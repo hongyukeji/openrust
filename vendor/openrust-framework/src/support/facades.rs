@@ -614,6 +614,10 @@ impl Route {
         crate::routing::RouteGroup::new().prefix(prefix)
     }
 
+    pub fn with_head(head: crate::head::Head) -> crate::routing::RouteGroup {
+        crate::routing::RouteGroup::new().with_head(head)
+    }
+
     pub fn name(prefix: impl Into<String>) -> crate::routing::RouteGroup {
         crate::routing::RouteGroup::new().name(prefix)
     }

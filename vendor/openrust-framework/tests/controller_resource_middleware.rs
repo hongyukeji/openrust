@@ -16,7 +16,7 @@ use openrust::{
     },
     support::{ProviderResult, ServiceProvider, facades::Route},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::{TcpListener, TcpStream},
@@ -228,6 +228,16 @@ async fn verify(routes: fn() -> Result<(), RoutingError>, oracle: &str) {
     let directory = tempfile::tempdir().unwrap();
     let application = || {
         Application::configure(directory.path().to_owned())
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"key":"a".repeat(32),"locale":"en","fallback_locale":"en"}),
+                    ),
+                    ("session".into(), json!({"driver":"array"})),
+                ]
+                .into())
+            })
             .with_providers(vec![Box::new(FixtureProvider)])
             .with_routing(Routing::default().web(routes))
             .with_middleware(|middleware| {
@@ -279,7 +289,7 @@ async fn verify(routes: fn() -> Result<(), RoutingError>, oracle: &str) {
         expected.insert(0, Value::String("global".into()));
         timeout(Duration::from_secs(6),async {
             let mut connection=TcpStream::connect(address).await.unwrap();
-            connection.write_all(format!("{verb} /{path} HTTP/1.1\r\nHost: {address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+            connection.write_all(format!("{verb} /{path} HTTP/1.1\r\nHost: {address}\r\nSec-Fetch-Site: same-origin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
             let mut response=String::new();
             connection.read_to_string(&mut response).await.unwrap();
             let (header,body)=response.split_once("\r\n\r\n").unwrap();

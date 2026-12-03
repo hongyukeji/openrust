@@ -80,6 +80,60 @@ async fn article_has_metadata(app: Application) {
 
 默认值、外层组、内层组、路由和处理器按顺序叠加。错误页配置可覆盖这些层。普通页面的自动规范地址默认去掉查询参数，可以用 `canonical_with_query` 指定保留的参数。
 
+## 套件与资源默认值 {#head-registrar-resources}
+
+在服务提供器注册阶段使用 `Registrar::head()` 设置套件默认值。应用的 `with_head` 回调随后运行，可以覆盖套件配置。`ResourceController::with_head` 及资源门面的 `with_head` 会应用到每个已注册动作，单条路由可继续覆盖。
+
+```rust
+use openrust::{
+    Application,
+    foundation::configuration::Routing,
+    head::Head,
+    http::HttpFuture,
+    support::{ProviderResult, ServiceProvider, facades::Route},
+    testing::MakesHttpRequests,
+    view::view,
+};
+
+struct CatalogProvider;
+
+impl ServiceProvider for CatalogProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(app.register_services(|services| {
+            services.head().defaults(Head::new().description("Package description"));
+        }))
+    }
+}
+
+fn catalog_application() -> Application {
+    app::testing::configure()
+        .with_providers(vec![Box::new(CatalogProvider)])
+        .with_head(|settings, _| {
+            settings.defaults(Head::new().description("Application description"));
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::with_head(Head::new().meta("section", "Catalog")).group(|| {
+                Route::get("/catalog", || view("head-demo"))?
+                    .with_head(Head::new().exact_title("Catalog"))?;
+                Ok(())
+            })
+        }))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = catalog_application)]
+async fn catalog_uses_application_defaults(app: Application) {
+    MakesHttpRequests::get(&app, "/catalog")
+        .await
+        .assert_ok()
+        .assert_head()
+        .title("Catalog")
+        .meta("section", "Catalog")
+        .meta("description", "Application description");
+}
+```
+
 ## 范围 {#scope}
 
 Inertia 响应和 SSR 接线分别跟踪。

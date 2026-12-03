@@ -1,5 +1,7 @@
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -9,6 +11,7 @@ use std::{
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
+    config::{ConfigError, Environment},
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -375,11 +378,23 @@ async fn transport(
     kernel.handle_transport(request).await
 }
 
+fn web_config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
+    Ok([
+        (
+            "app".into(),
+            json!({"key":"a".repeat(32),"locale":"en","fallback_locale":"en"}),
+        ),
+        ("session".into(), json!({"driver":"array"})),
+    ]
+    .into())
+}
+
 #[tokio::test]
 async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
     let temp = tempfile::tempdir().unwrap();
     let application = || {
         Application::configure(temp.path().to_owned())
+            .with_config(web_config)
             .with_providers(vec![Box::new(FixtureProvider)])
             .with_routing(Routing::default().web(web))
             .create()
@@ -455,7 +470,7 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
         let request_body = row["request_body"].as_str().unwrap_or("");
         timeout(Duration::from_secs(6), async {
             let mut socket = TcpStream::connect(address).await.unwrap();
-            socket.write_all(format!("{method} /{path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{request_body}", request_body.len()).as_bytes()).await.unwrap();
+            socket.write_all(format!("{method} /{path} HTTP/1.1\r\nHost: {address}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{request_body}", request_body.len()).as_bytes()).await.unwrap();
             let mut response = String::new();
             socket.read_to_string(&mut response).await.unwrap();
             let (head, actual) = response.split_once("\r\n\r\n").unwrap();
@@ -575,10 +590,11 @@ fn options_facade() -> Result<(), RoutingError> {
 }
 
 #[tokio::test]
-async fn resource_route_options_keep_supplemental_order_and_nested_parameters_over_tcp() {
+async fn resource_route_options_keep_static_priority_and_nested_parameters_over_tcp() {
     let temp = tempfile::tempdir().unwrap();
     let application = || {
         Application::configure(temp.path().to_owned())
+            .with_config(web_config)
             .with_providers(vec![Box::new(FixtureProvider)])
             .with_routing(Routing::default().web(options_facade))
             .create()
@@ -605,6 +621,12 @@ async fn resource_route_options_keep_supplemental_order_and_nested_parameters_ov
     });
     for row in options_oracle()["requests"].as_array().unwrap() {
         let path = row["uri"].as_str().unwrap();
+        // 固定 Rust 基线的字面路径优先级独立于笔记中的历史 PHP 注册顺序。
+        let expected = if path == "/late/photos/popular" {
+            json!({"action":"Closure","parameters":[]})
+        } else {
+            json!({"action":row["action"],"parameters":row["parameters"]})
+        };
         timeout(Duration::from_secs(6), async {
             let mut socket = TcpStream::connect(address).await.unwrap();
             socket
@@ -620,7 +642,7 @@ async fn resource_route_options_keep_supplemental_order_and_nested_parameters_ov
             assert!(header.starts_with("HTTP/1.1 200"), "{path}: {response}");
             assert_eq!(
                 serde_json::from_str::<Value>(body).unwrap(),
-                json!({"action":row["action"],"parameters":row["parameters"]}),
+                expected,
                 "{path}"
             );
         })

@@ -67,6 +67,7 @@ macro_rules! route_options {
 
 route_options! {
     name(name: &str) => name;
+    with_head(head: crate::head::Head) => with_head;
     middleware_name(name: impl Into<String>) => middleware_name;
     without_middleware(name: impl Into<String>) => without_middleware;
     can(ability: &str, parameters: &[&str]) => can;
@@ -179,6 +180,7 @@ resource_options! {
     scoped(bindings: &[(&str, &str)]);
     shallow();
     missing(handler: impl Handler + 'static);
+    with_head(head: crate::head::Head);
     with_trashed();
     with_trashed_for(actions: &[ResourceAction]);
     middleware(middleware: &[&str]);

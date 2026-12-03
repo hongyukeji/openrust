@@ -15,6 +15,7 @@ type Registration = Box<dyn for<'a> FnOnce(&'a Container) -> HttpFuture<'a, Prov
 pub struct Registrar<'a> {
     config: &'a dyn Repository,
     registrations: Vec<Registration>,
+    head: Option<crate::head::HeadConfig>,
 }
 
 impl<'a> Registrar<'a> {
@@ -22,11 +23,18 @@ impl<'a> Registrar<'a> {
         Self {
             config,
             registrations: Vec::new(),
+            head: None,
         }
     }
 
     pub fn config(&self) -> &dyn Repository {
         self.config
+    }
+
+    /// 为套件声明页面头部默认值及错误页元数据。
+    pub fn head(&mut self) -> &mut crate::head::HeadConfig {
+        self.head
+            .get_or_insert_with(crate::head::HeadConfig::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -102,6 +110,9 @@ impl<'a> Registrar<'a> {
     pub(crate) async fn register(self, container: &Container) -> ProviderResult {
         for register in self.registrations {
             register(container).await?;
+        }
+        if let Some(head) = self.head {
+            head.install(container)?;
         }
         Ok(())
     }

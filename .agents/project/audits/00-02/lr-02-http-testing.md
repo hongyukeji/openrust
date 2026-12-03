@@ -207,3 +207,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。实际 `./artisan test` 通过三语�
 Blade 的 `{!! head() !!}` 使用已对标签值与 JSON-LD 转义的结果。首轮 HTTP 暴露同步 Blade 工作者只继承 URL 导致路由和运行时层消失，已扩展现有只读渲染快照，保留请求和容器边界。基础渲染覆盖默认值、内外组、路由及当前处理器优先级，验证并发请求隔离、错误覆盖、脚本结束字符编码和无效 JSON-LD 在调试及普通路径上的行为。超出应用作用域时，`head::render` 返回 HTTP 错误。Inertia 传输的键控标签、SSR、套件 Registrar、资源路由与现有可失败的游标分页链接仍各自跟踪。
 
 macOS ARM64、Rust 1.95.0。应用路由、响应和渲染回归 6 项，Schema 单元 3 项，Sanctum 2 项，Head Rustdoc 15 项通过。实际 `./artisan test` 执行从三语文档提取的 6 项欢迎页和动态页面示例。实际 `route:list`、`route:cache` 与 `route:clear` 通过。独立二进制在缓存前后均通过 TCP GET 校验渲染标题、路由描述与指定查询键的 canonical，两个进程均以 SIGINT 退出 0。首轮 TCP 探针文件名遮蔽标准库 `http`，改名后完成两轮实测。三语站点与三个锚点、12 项浏览器验收、定向 Clippy（既有排除 3 类）和范围格式通过。临时启动配置、路由缓存、Blade 视图、教程探针及站点产物已复原或移除，日志位于 `target/tmp/lr02-head-render/`。
+
+## Head 套件与资源路由
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Registrar::head](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/container/registrar.rs) 与 [Resource::with_head](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/resource.rs)。Provider 通过真实的 `Application::register_services` 写入套件默认和错误层，应用注册回调随后覆盖对应键。Grouped Facade、单条 Facade 与资源 Facade 复用路由元数据。现有 Rust 资源注册返回错误传播结果，资源级配置从控制器配置或待登记门面提交，在每条动作的自定义回调前应用。主路由注册和缓存格式保持原有契约。
+
+实际 HTTP 内核验证了套件错误标题与内容层、应用同键覆盖，以及集合、成员和独立路由的优先级。两套现存 TCP 回归暴露旧夹具未配置语言、密钥、会话和同源请求。基线复现了中间件测试的 500，隔离诊断定位缺少 `app.locale`。补齐环境后，最后一条旧断言仍按 PHP 注册顺序预期动态路由。固定 Rust 优先使用同一方法及域名组中的字面路由，故仅更正现行行为断言与三语教程。历史 PHP 证据原样保留，本批未修改匹配机制。
+
+macOS ARM64、Rust 1.95.0。默认组合 12 项、Sanctum 3 项通过，覆盖 2 项控制器和资源中间件 TCP、7 项资源登记与 TCP 以及 3 项动态 Head。实际 Artisan 路由目录及三语教程提取的 9 项通过。范围格式、定向 Clippy（沿用三个基线排除）、三语站点、六个锚点与 12 项浏览器检查通过。临时配置、模板、教程探针和站点产物已清理，证据位于 `target/tmp/lr02-head-registration/`。

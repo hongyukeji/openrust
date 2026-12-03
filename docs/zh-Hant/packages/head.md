@@ -80,6 +80,60 @@ async fn article_has_metadata(app: Application) {
 
 預設值、外層群組、內層群組、路由和處理器依序疊加。錯誤頁設定可覆寫這些層。一般頁面的自動標準網址預設去掉查詢參數，可用 `canonical_with_query` 指定保留的參數。
 
+## 套件與資源預設值 {#head-registrar-resources}
+
+在服務提供者註冊階段使用 `Registrar::head()` 設定套件預設值。應用程式的 `with_head` 回呼隨後執行，可以覆寫套件設定。`ResourceController::with_head` 及資源門面的 `with_head` 會套用至每個已註冊動作，個別路由可繼續覆寫。
+
+```rust
+use openrust::{
+    Application,
+    foundation::configuration::Routing,
+    head::Head,
+    http::HttpFuture,
+    support::{ProviderResult, ServiceProvider, facades::Route},
+    testing::MakesHttpRequests,
+    view::view,
+};
+
+struct CatalogProvider;
+
+impl ServiceProvider for CatalogProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(app.register_services(|services| {
+            services.head().defaults(Head::new().description("Package description"));
+        }))
+    }
+}
+
+fn catalog_application() -> Application {
+    app::testing::configure()
+        .with_providers(vec![Box::new(CatalogProvider)])
+        .with_head(|settings, _| {
+            settings.defaults(Head::new().description("Application description"));
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::with_head(Head::new().meta("section", "Catalog")).group(|| {
+                Route::get("/catalog", || view("head-demo"))?
+                    .with_head(Head::new().exact_title("Catalog"))?;
+                Ok(())
+            })
+        }))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = catalog_application)]
+async fn catalog_uses_application_defaults(app: Application) {
+    MakesHttpRequests::get(&app, "/catalog")
+        .await
+        .assert_ok()
+        .assert_head()
+        .title("Catalog")
+        .meta("section", "Catalog")
+        .meta("description", "Application description");
+}
+```
+
 ## 範圍 {#scope}
 
 Inertia 回應和 SSR 整合分別追蹤。

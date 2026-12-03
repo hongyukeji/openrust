@@ -97,6 +97,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 测试请求克隆与调试输出已通过真实 HTTP、三种会话存储和三语 Artisan，调试不输出请求数据。[测试请求](audits/00-02/lr-02-http-testing.md#克隆测试请求与调试输出)
 - LR-02 普通 HTML 的 Head 响应断言已通过实际 Blade、TCP 欢迎页和三语 Artisan。Head 配置与渲染以及 Inertia 仍跟踪。[Head 断言](audits/00-02/lr-02-http-testing.md#html-head-断言)
 - LR-02 Head 配置、分组、路由、处理器和错误层已通过 Blade 实际渲染及缓存前后 TCP 验收，固定上游来源许可保留。套件、资源路由、游标及 Inertia 接线继续跟踪。[Head 渲染](audits/00-02/lr-02-http-testing.md#路由配置与-blade-页面头部)
+- LR-02 套件 Head Registrar 及资源、分组和单条路由门面已实测，三语教程和资源路由 TCP 回归通过。[Head 套件与资源路由](audits/00-02/lr-02-http-testing.md#head-套件与资源路由)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

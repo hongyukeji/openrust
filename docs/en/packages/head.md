@@ -80,6 +80,60 @@ async fn article_has_metadata(app: Application) {
 
 Defaults, outer groups, inner groups, the route and the handler apply in that order. Error metadata can override each layer. Automatic canonical URLs on normal pages omit query parameters unless you list them with `canonical_with_query`.
 
+## Package and resource defaults {#head-registrar-resources}
+
+During a provider’s registration, use `Registrar::head()` to set package defaults. Application `with_head` callbacks run later and may override them. `ResourceController::with_head` and the resource Facade’s `with_head` apply to each registered action. Individual route settings can override them.
+
+```rust
+use openrust::{
+    Application,
+    foundation::configuration::Routing,
+    head::Head,
+    http::HttpFuture,
+    support::{ProviderResult, ServiceProvider, facades::Route},
+    testing::MakesHttpRequests,
+    view::view,
+};
+
+struct CatalogProvider;
+
+impl ServiceProvider for CatalogProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(app.register_services(|services| {
+            services.head().defaults(Head::new().description("Package description"));
+        }))
+    }
+}
+
+fn catalog_application() -> Application {
+    app::testing::configure()
+        .with_providers(vec![Box::new(CatalogProvider)])
+        .with_head(|settings, _| {
+            settings.defaults(Head::new().description("Application description"));
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::with_head(Head::new().meta("section", "Catalog")).group(|| {
+                Route::get("/catalog", || view("head-demo"))?
+                    .with_head(Head::new().exact_title("Catalog"))?;
+                Ok(())
+            })
+        }))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = catalog_application)]
+async fn catalog_uses_application_defaults(app: Application) {
+    MakesHttpRequests::get(&app, "/catalog")
+        .await
+        .assert_ok()
+        .assert_head()
+        .title("Catalog")
+        .meta("section", "Catalog")
+        .meta("description", "Application description");
+}
+```
+
 ## Scope {#scope}
 
 The Inertia response and SSR hooks are tracked separately.

@@ -184,7 +184,7 @@ Call `Route::set_resource_verbs(&[("create", "new"), ("edit", "change")])?` befo
 
 ### Supplemental Resource Routes {#restful-supplementing-resource-controllers}
 
-Register a supplemental path before the resource routes. This lets `/photos/popular` reach the dedicated action before the member route can interpret “popular” as the photo identifier.
+Register a supplemental literal path with the resource. Within the same method and domain group, `/photos/popular` takes precedence over `/photos/{photo}` in either registration order.
 
 ```rust
 Route::get("/photos/popular", popular)?;

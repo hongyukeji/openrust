@@ -1,9 +1,13 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use http::StatusCode;
 
 use super::Head;
-use crate::http::IntoStatusCode;
+use crate::{
+    container::Container,
+    contracts::container::{BindingResolutionError, Container as _},
+    http::IntoStatusCode,
+};
 
 /// The application's head layers, configured with
 /// [`ApplicationBuilder::with_head`](crate::foundation::configuration::ApplicationBuilder::with_head).
@@ -18,6 +22,19 @@ pub struct HeadConfig {
 }
 
 impl HeadConfig {
+    pub(crate) fn install(self, container: &Container) -> Result<(), BindingResolutionError> {
+        let mut current = if container.bound::<Self>() {
+            (*container.make::<Self>()?).clone()
+        } else {
+            Self::default()
+        };
+        current.defaults(self.defaults).errors(self.errors);
+        for (status, head) in self.statuses {
+            current.error(status, head);
+        }
+        container.instance(Arc::new(current)).map(|_| ())
+    }
+
     /// Merges `head` into the defaults, the lowest layer, which applies to every route and page.
     ///
     /// The defaults' title renders as written. A title from any other layer renders through the

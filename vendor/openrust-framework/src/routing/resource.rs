@@ -149,6 +149,7 @@ pub struct ResourceController<C> {
     missing: Option<Arc<dyn Handler>>,
     singleton_lifecycle: SingletonLifecycle,
     middleware: ResourceMiddleware,
+    head: Option<crate::head::Head>,
     configure: Option<Box<Configure>>,
     controller_middleware: Option<fn() -> Vec<ControllerMiddleware>>,
 }
@@ -168,6 +169,7 @@ impl<C> Default for ResourceController<C> {
             missing: None,
             singleton_lifecycle: SingletonLifecycle::default(),
             middleware: ResourceMiddleware::default(),
+            head: None,
             configure: None,
             controller_middleware: None,
         }
@@ -177,6 +179,12 @@ impl<C> Default for ResourceController<C> {
 impl<C> ResourceController<C> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 将页面头部元数据合并到资源的每个已注册动作。
+    pub fn with_head(mut self, head: crate::head::Head) -> Self {
+        self.head = Some(self.head.take().unwrap_or_default().overlay(head));
+        self
     }
 
     pub fn action(
@@ -639,6 +647,9 @@ impl Router {
             };
             let uri = format!("{prefix}/{path}");
             let mut route = self.prepare_route(&uri, Arc::clone(handler))?;
+            if let Some(head) = &controller.head {
+                route.with_head(head.clone());
+            }
             let route_name = controller.names.get(&action).cloned().unwrap_or_else(|| {
                 format!("{}.{}", if shallow { leaf } else { name }, action.name())
             });

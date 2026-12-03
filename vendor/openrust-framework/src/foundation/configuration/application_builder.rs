@@ -156,14 +156,9 @@ impl ApplicationBuilder {
     ) -> Self {
         self.registered(move |application| {
             let repository = application.configuration_repository()?;
-            let container = application.container_handle();
-            let mut head = if container.bound::<crate::head::HeadConfig>() {
-                (*container.make::<crate::head::HeadConfig>()?).clone()
-            } else {
-                crate::head::HeadConfig::default()
-            };
+            let mut head = crate::head::HeadConfig::default();
             configure(&mut head, repository.as_ref());
-            container.instance(Arc::new(head))?;
+            head.install(&application.container_handle())?;
             Ok(())
         })
     }

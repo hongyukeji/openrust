@@ -184,7 +184,7 @@ Route::resource(
 
 ### 補充資源路由 {#restful-supplementing-resource-controllers}
 
-在資源路由之前註冊補充路徑。這樣 `/photos/popular` 會進入專用動作，成員路由稍後才會嘗試把 popular 當作相片識別碼。
+可為資源單獨註冊一個字面路徑。同一 HTTP 方法及網域群組內，`/photos/popular` 一律優先於 `/photos/{photo}`，與兩條路由的宣告順序無關。
 
 ```rust
 Route::get("/photos/popular", popular)?;

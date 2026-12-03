@@ -184,7 +184,7 @@ Route::resource(
 
 ### 补充资源路由 {#restful-supplementing-resource-controllers}
 
-在资源路由之前注册补充路径。这样 `/photos/popular` 会进入专用动作，成员路由稍后才会尝试把 popular 当作照片标识。
+可为资源单独注册一个字面路径。同一 HTTP 方法及域名组内，`/photos/popular` 始终优先于 `/photos/{photo}`，与两条路由的声明顺序无关。
 
 ```rust
 Route::get("/photos/popular", popular)?;
