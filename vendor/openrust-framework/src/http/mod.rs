@@ -6,6 +6,7 @@ mod api_result;
 mod binary_file_response;
 mod body;
 pub mod client;
+mod delete_after_send;
 mod download;
 mod error;
 mod extract;

@@ -721,6 +721,21 @@ async fn download_report() -> File {
 
 用 `name` 设置浏览器显示的文件名，用 `content_type` 覆盖推断的媒体类型。通过 `with_header` 或 `with_headers` 配置缓存策略。
 
+### 下载后删除临时文件 {#delete-after-send}
+
+为单次响应专门生成的文件可使用 `delete_after_send()`。GET 成功后删除文件，客户端中途断开时在响应正文释放后删除。HEAD、条件请求的 304 和 HTTP 错误保留文件。每次导出应使用独立且由应用控制的路径。
+
+```rust
+use openrust::http::File;
+
+async fn deliver_export() -> File {
+    File::download("storage/exports/export-a.txt")
+        .name("Report.txt")
+        .with_header("cache-control", "private, no-store")
+        .delete_after_send()
+}
+```
+
 ## 流式响应 {#streamed-responses}
 
 使用 `Response::stream` 发送原始数据块时，响应会带上 `X-Accel-Buffering: no`。

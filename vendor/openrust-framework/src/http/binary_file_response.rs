@@ -1,4 +1,9 @@
-use std::{io, ops::Range, path::Path, time::UNIX_EPOCH};
+use std::{
+    io,
+    ops::Range,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use futures_util::{TryStreamExt as _, stream};
 use http::{
@@ -30,6 +35,9 @@ pub(super) struct BinaryFile {
     mode: FileMode,
 }
 
+#[derive(Clone)]
+struct DisposableFilePath(PathBuf);
+
 impl Response {
     /// Streams a regular local file from a path chosen by the application.
     pub async fn file(path: impl AsRef<Path>, headers: HeaderMap) -> Result<Self, HttpError> {
@@ -53,6 +61,10 @@ impl Response {
         BinaryFile::open(path, headers, FileMode::Legacy).await
     }
 
+    pub(super) fn delete_binary_file_after_send(&mut self, path: PathBuf) {
+        self.parts_mut().extensions.insert(DisposableFilePath(path));
+    }
+
     pub(crate) fn prepare_binary_file(&mut self, method: &Method, request: &HeaderMap) {
         let Some(BinaryFile {
             mut file,
@@ -62,6 +74,7 @@ impl Response {
         else {
             return;
         };
+        let cleanup = self.parts_mut().extensions.remove::<DisposableFilePath>();
         self.content = None;
         if !self.status().is_success() {
             return;
@@ -124,6 +137,15 @@ impl Response {
                 ))
             });
             self.body = Body::from_stream(stream.try_flatten());
+        }
+        if method != Method::HEAD
+            && Self::allows_body(self.status())
+            && let Some(DisposableFilePath(cleanup)) = cleanup
+        {
+            let body = std::mem::replace(&mut self.body, Body::empty());
+            self.body = Body::new(super::delete_after_send::DeleteAfterSend::new(
+                body, cleanup,
+            ));
         }
     }
 }

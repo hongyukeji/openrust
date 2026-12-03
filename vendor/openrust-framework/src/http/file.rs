@@ -18,6 +18,7 @@ use super::{
 pub struct File {
     path: PathBuf,
     download: bool,
+    delete_after_send: bool,
     name: Option<String>,
     headers: Result<HeaderMap, HttpError>,
 }
@@ -28,6 +29,7 @@ impl File {
         Self {
             path: path.into(),
             download: false,
+            delete_after_send: false,
             name: None,
             headers: Ok(HeaderMap::new()),
         }
@@ -39,6 +41,12 @@ impl File {
             download: true,
             ..Self::new(path)
         }
+    }
+
+    /// 在发送完毕或客户端断开时移除本次响应独占的临时文件。
+    pub const fn delete_after_send(mut self) -> Self {
+        self.delete_after_send = true;
+        self
     }
 
     /// 为内联文件或附件设置供浏览器显示的名称。
@@ -101,6 +109,10 @@ impl Responsable for File {
             let value = filename_header(disposition, name)?;
             headers.entry(CONTENT_DISPOSITION).or_insert(value);
         }
-        BinaryFile::open(&path, headers, FileMode::Typed).await
+        let mut response = BinaryFile::open(&path, headers, FileMode::Typed).await?;
+        if self.delete_after_send {
+            response.delete_binary_file_after_send(path);
+        }
+        Ok(response)
     }
 }

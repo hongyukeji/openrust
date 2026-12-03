@@ -721,6 +721,21 @@ async fn download_report() -> File {
 
 Use `name` to set the displayed filename and `content_type` to override the inferred media type. Use `with_header` or `with_headers` to choose the cache policy.
 
+### Removing a Temporary File After Download {#delete-after-send}
+
+Use `delete_after_send()` for a file created exclusively for one response. A successful GET deletes it after sending the body. If the client disconnects mid-transfer, the file is removed after the body is dropped. HEAD, conditional 304 responses and HTTP errors keep the file. Use a unique, application-controlled path for each export.
+
+```rust
+use openrust::http::File;
+
+async fn deliver_export() -> File {
+    File::download("storage/exports/export-a.txt")
+        .name("Report.txt")
+        .with_header("cache-control", "private, no-store")
+        .delete_after_send()
+}
+```
+
 ## Streamed Responses {#streamed-responses}
 
 For a stream of raw chunks, `Response::stream` sends `X-Accel-Buffering: no`.
