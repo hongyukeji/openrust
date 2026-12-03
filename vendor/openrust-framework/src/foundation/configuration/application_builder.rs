@@ -20,7 +20,8 @@ use crate::{
     foundation::{
         Application, BootstrapError, Runner,
         application::{
-            CommandRegistrar, LifecycleCallback, MiddlewareConfigurator, RunnerRegistrar,
+            CommandRegistrar, HttpBootstrap, LifecycleCallback, MiddlewareConfigurator,
+            RunnerRegistrar,
         },
         bootstrap::ConfigLoader,
     },
@@ -475,10 +476,12 @@ impl ApplicationBuilder {
             base_path,
             self.load_config,
             providers,
-            routing,
-            self.middleware_configurators,
+            HttpBootstrap {
+                routing,
+                middleware: self.middleware_configurators,
+                exceptions: self.exceptions,
+            },
             self.commands,
-            self.exceptions,
             self.console_only,
         );
         *application

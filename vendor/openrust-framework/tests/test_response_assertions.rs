@@ -1667,7 +1667,8 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     );
     let expected_email = "ada@example.test";
     let email_matches = |value: &serde_json::Value| value.as_str() == Some(expected_email);
-    let predicates: [(&str, &dyn Fn(&serde_json::Value) -> bool); 3] = [
+    type SessionPredicate<'a> = (&'a str, &'a dyn Fn(&serde_json::Value) -> bool);
+    let predicates: [SessionPredicate<'_>; 3] = [
         ("_old_input.email", &email_matches),
         ("errors", &serde_json::Value::is_object),
         ("missing", &serde_json::Value::is_null),
@@ -1767,7 +1768,7 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     });
     assert!(!predicate_ran.get());
     fails(&first, |response| {
-        let predicates: [(&str, &dyn Fn(&serde_json::Value) -> bool); 2] = [
+        let predicates: [SessionPredicate<'_>; 2] = [
             ("errors", &serde_json::Value::is_object),
             ("_old_input.email", &serde_json::Value::is_null),
         ];

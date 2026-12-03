@@ -57,6 +57,12 @@ pub(crate) type PackageRoutes = fn() -> Result<(), crate::routing::RoutingError>
 pub(crate) type PackageCommands = fn() -> Result<(), ConsoleError>;
 pub(super) type MiddlewareConfigurator = Box<dyn FnOnce(&mut Middleware) + Send + Sync>;
 
+pub(super) struct HttpBootstrap {
+    pub routing: Option<Routing>,
+    pub middleware: Vec<MiddlewareConfigurator>,
+    pub exceptions: Option<Exceptions>,
+}
+
 /// Owns the application root, service container, and provider lifecycle.
 pub struct Application {
     pub(super) shared: Arc<ApplicationState>,
@@ -586,12 +592,15 @@ impl Application {
         base_path: PathBuf,
         load_config: ConfigLoader,
         providers: Vec<Box<dyn ServiceProvider>>,
-        routing: Option<Routing>,
-        middleware_configurators: Vec<MiddlewareConfigurator>,
+        http: HttpBootstrap,
         commands: CommandRegistrar,
-        exceptions: Option<Exceptions>,
         console_only: bool,
     ) -> Self {
+        let HttpBootstrap {
+            routing,
+            middleware: middleware_configurators,
+            exceptions,
+        } = http;
         let container = Arc::new(Container::default());
         container
             .instance(Arc::new(crate::console::ProgressDefinitions::default()))

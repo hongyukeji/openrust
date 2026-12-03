@@ -1,4 +1,6 @@
-use std::{any::TypeId, collections::HashMap, future::Future, io, ops::Deref, pin::Pin, sync::Arc};
+use std::{any::TypeId, collections::HashMap, future::Future, io, ops::Deref, sync::Arc};
+
+use futures_util::future::BoxFuture;
 
 use super::{BindingResolutionError, Container};
 use crate::contracts::container::Container as _;
@@ -55,11 +57,7 @@ pub struct __ServiceRegistration {
     pub crate_name: &'static str,
     pub name: &'static str,
     pub keys: fn() -> Vec<TypeId>,
-    pub register: for<'a> fn(
-        &'a Container,
-    ) -> Pin<
-        Box<dyn Future<Output = Result<(), BindingResolutionError>> + Send + 'a>,
-    >,
+    pub register: fn(&Container) -> BoxFuture<'_, Result<(), BindingResolutionError>>,
 }
 
 inventory::collect!(__ServiceRegistration);

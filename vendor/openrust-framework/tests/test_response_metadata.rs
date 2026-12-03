@@ -317,12 +317,13 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         .with_exceptions([openrust::contracts::debug::SharedException::new(
             std::io::Error::other("redirect-generation-diagnostic"),
         )]);
-    let checks: [(&str, fn(&TestResponse) -> &TestResponse); 2] = [
+    type RedirectCheck = fn(&TestResponse);
+    let checks: [(&str, RedirectCheck); 2] = [
         ("无法生成预期路由", |response| {
-            response.assert_redirect_to_route("missing", &[])
+            response.assert_redirect_to_route("missing", &[]);
         }),
         ("无法生成预期动作地址", |response| {
-            response.assert_redirect_to_action("MissingController@show", &[])
+            response.assert_redirect_to_action("MissingController@show", &[]);
         }),
     ];
     for (expected, check) in checks {

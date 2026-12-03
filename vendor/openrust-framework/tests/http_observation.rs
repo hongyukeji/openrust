@@ -445,7 +445,7 @@ async fn route_matched_listener_errors_prevent_the_route_handler() {
         kernel.handle(&mut incoming).await.status(),
         StatusCode::INTERNAL_SERVER_ERROR
     );
-    assert!(!incoming.attributes().get("handler_started").is_some());
+    assert!(incoming.attributes().get("handler_started").is_none());
 }
 
 #[tokio::test]

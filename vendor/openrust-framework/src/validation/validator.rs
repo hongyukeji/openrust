@@ -1640,8 +1640,8 @@ impl Validator {
                 } else {
                     self.data.attributes(&other)?.into_iter().any(|(_, item)| {
                         item.is_some_and(|item| {
-                            !item.as_array().is_some_and(|items| !items.is_empty())
-                                && !item.as_object().is_some_and(|items| !items.is_empty())
+                            item.as_array().is_none_or(Vec::is_empty)
+                                && item.as_object().is_none_or(serde_json::Map::is_empty)
                                 && strict_same(value, item)
                         })
                     })
@@ -1733,8 +1733,8 @@ impl Validator {
                 let mut duplicate = false;
                 for (field, other) in self.data.attributes(pattern)? {
                     let Some(other) = other.filter(|item| {
-                        !item.as_array().is_some_and(|items| !items.is_empty())
-                            && !item.as_object().is_some_and(|items| !items.is_empty())
+                        item.as_array().is_none_or(Vec::is_empty)
+                            && item.as_object().is_none_or(serde_json::Map::is_empty)
                     }) else {
                         continue;
                     };

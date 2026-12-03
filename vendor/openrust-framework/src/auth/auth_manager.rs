@@ -497,7 +497,7 @@ impl AuthManager {
         if let Some(actor) = self.test_user_for_guard(request, guard)? {
             return Ok(Some(actor));
         }
-        if !AuthContext::get(request).is_some_and(|context| context.selected.is_some()) {
+        if AuthContext::get(request).is_none_or(|context| context.selected.is_none()) {
             let resolver = self
                 .extensions
                 .read()
