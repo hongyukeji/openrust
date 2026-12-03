@@ -60,7 +60,33 @@ fn logout(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 
-fn app() -> TestApp {
+#[openrust::auth::page(login)]
+async fn login_page() -> &'static str {
+    "Sign in"
+}
+
+#[openrust::auth::page(home)]
+async fn home_page() -> &'static str {
+    "Account home"
+}
+
+#[openrust::auth::page(login)]
+async fn second_login_page() -> &'static str {
+    "Other sign in"
+}
+
+fn resume(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Ok(openrust::support::facades::Redirect::intended(
+            request,
+            "/dashboard",
+            Default::default(),
+        )?
+        .into())
+    })
+}
+
+fn app(marked_pages: bool) -> TestApp {
     TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
@@ -84,13 +110,25 @@ fn app() -> TestApp {
             })
             .with_routing(
                 Routing::default()
-                    .web(|| {
+                    .web(move || {
                         Route::get("/account", || "account")?;
                         Route::post("/login/{id}", login)?;
                         Route::post("/staff/login/{id}", login_staff)?;
                         Route::post("/logout", logout)?;
                         Route::get("/profile/{section}", profile)?;
                         Route::post("/profile/preview", preview)?;
+                        if marked_pages {
+                            Route::get("/sign-in", login_page)?.middleware_name("guest")?;
+                            Route::get("/dashboard", home_page)?.middleware_name("auth")?;
+                            Route::get("/resume", resume)?;
+                            Route::get("/legacy-private", || "private")?.middleware(
+                                std::sync::Arc::new(
+                                    openrust::auth::middleware::Authenticate::default()
+                                        .redirect_to("/legacy-login")
+                                        .unwrap(),
+                                ),
+                            )?;
+                        }
                         Ok(())
                     })
                     .api(|| {
@@ -101,8 +139,10 @@ fn app() -> TestApp {
     }).unwrap()
 }
 
-async fn setup() -> (TestApp, Box<dyn Authenticatable>, Box<dyn Authenticatable>) {
-    let mut app = app();
+async fn setup(
+    marked_pages: bool,
+) -> (TestApp, Box<dyn Authenticatable>, Box<dyn Authenticatable>) {
+    let mut app = app(marked_pages);
     app.boot().await.unwrap();
     let container = app.app().container();
     let connection = container
@@ -178,7 +218,7 @@ fn session_cookie(response: &TestResponse) -> &str {
 
 #[tokio::test]
 async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel() {
-    let (mut app, user, wrong) = setup().await;
+    let (mut app, user, wrong) = setup(false).await;
     app.get("/account").await.unwrap().assert_guest();
     app.call(
         http::Request::post("/login/001")
@@ -243,7 +283,7 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
 
 #[tokio::test]
 async fn status_accepts_the_http_type_and_numeric_values() {
-    let mut app = app();
+    let mut app = app(false);
     let response = app.get("/api/public").await.unwrap();
     response.assert_status(200).assert_status(StatusCode::OK);
     assert_eq!(999u16.into_status_code().as_u16(), 999);
@@ -257,7 +297,7 @@ async fn status_accepts_the_http_type_and_numeric_values() {
 
 #[tokio::test]
 async fn typed_identity_uses_the_current_session_and_keeps_body_extraction() {
-    let (mut app, _, _) = setup().await;
+    let (mut app, _, _) = setup(false).await;
     let guest = app
         .call(
             http::Request::get("/profile/private")
@@ -309,4 +349,161 @@ async fn typed_identity_uses_the_current_session_and_keeps_body_extraction() {
 
 fn assert_panics(invoke: impl FnOnce()) {
     assert!(catch_unwind(AssertUnwindSafe(invoke)).is_err());
+}
+
+#[tokio::test]
+async fn annotated_pages_redirect_and_preserve_only_the_browser_get_target() {
+    let (mut app, _, _) = setup(true).await;
+    let routes = app.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    let table: Vec<serde_json::Value> = serde_json::from_str(&routes.stdout).unwrap();
+    for uri in ["sign-in", "dashboard"] {
+        assert!(table.iter().any(|route| route["uri"] == uri));
+    }
+    app.get("/sign-in").await.unwrap().assert_ok();
+    let protected = "http://example.test/profile/private?tab=settings";
+
+    let head = app
+        .call(http::Request::head(protected).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    head.assert_status(302)
+        .assert_header("location", "http://example.test/sign-in");
+    assert_eq!(head.session("url.intended"), None);
+
+    let json = app
+        .call(
+            http::Request::get(protected)
+                .header("accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    json.assert_status(401);
+    assert_eq!(json.session("url.intended"), None);
+
+    let guest = app.get(protected).await.unwrap();
+    guest
+        .assert_status(302)
+        .assert_header("location", "http://example.test/sign-in")
+        .assert_session_has("url.intended", Some(&json!(protected)));
+    let middleware = app.get("/dashboard").await.unwrap();
+    middleware
+        .assert_status(302)
+        .assert_header("location", "http://example.test/sign-in");
+    app.get("/legacy-private")
+        .await
+        .unwrap()
+        .assert_status(302)
+        .assert_header("location", "/legacy-login");
+
+    let login = post(&mut app, "/login/001", Some(session_cookie(&guest)))
+        .await
+        .unwrap();
+    let cookie = session_cookie(&login);
+    for (uri, target) in [
+        ("/resume", protected),
+        ("/resume", "http://example.test/dashboard"),
+        ("/sign-in", "http://example.test/dashboard"),
+    ] {
+        app.call(
+            http::Request::get(uri)
+                .header("cookie", cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_status(302)
+        .assert_header("location", target);
+    }
+}
+
+#[tokio::test]
+async fn conflicting_page_marks_fail_route_boot() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|| {
+            Route::get("/login", login_page)?;
+            Route::get("/other", second_login_page)?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        format!("{error:?}").contains("认证页面重复登记"),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn browsers_reach_the_marked_login_over_tcp() {
+    use openrust::{
+        contracts::http::Kernel as _,
+        foundation::{Application, http::Kernel},
+    };
+    use tokio::net::TcpListener;
+
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
+                ("session".into(), json!({"driver":"array"})),
+                (
+                    "auth".into(),
+                    json!({"defaults":{"guard":"test"},"guards":{"test":{"driver":"wire-guest"}}}),
+                ),
+            ]
+            .into())
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::get("/sign-in", login_page)?.middleware_name("guest")?;
+            Route::get("/profile/{section}", profile)?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.container()
+        .make::<AuthManager>()
+        .unwrap()
+        .via_request("wire-guest", |_| Box::pin(async { Ok(None) }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = std::sync::Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let transport = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+
+    let response = transport
+        .get(format!("{origin}/profile/private?tab=one"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    let location = response.headers()["location"].to_str().unwrap();
+    assert_eq!(location, format!("{origin}/sign-in"));
+    let page = transport.get(location).send().await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.text().await.unwrap(), "Sign in");
+
+    let response = transport
+        .get(format!("{origin}/profile/private"))
+        .header("accept", "application/json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(!response.headers().contains_key("location"));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }

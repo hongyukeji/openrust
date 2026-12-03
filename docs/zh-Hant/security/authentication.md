@@ -19,6 +19,32 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 允許訪客存取時，在目前的請求上呼叫 `request.user_as::<User>(None).await?`，訪客回傳 `None`。傳入守衛名稱可以明確指定守衛。
 
+## 標記驗證頁面 {#marking-authentication-pages}
+
+標記登入頁與登入後首頁的處理器，並登記各自的 GET 路由。未登入的瀏覽器請求會重新導向標記的登入頁。有工作階段的 GET 請求會保留完整 URL，供 `Redirect::intended` 在登入後返回。預期 JSON 的請求仍會收到未驗證回應。
+
+```rust
+use openrust::{auth::page, routing::{Router, RoutingError}};
+
+#[page(login)]
+async fn sign_in() -> &'static str {
+    "Sign in"
+}
+
+#[page(home)]
+async fn dashboard() -> &'static str {
+    "Dashboard"
+}
+
+fn web(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/sign-in", sign_in)?.middleware_name("guest");
+    router.get("/dashboard", dashboard)?.middleware_name("auth");
+    Ok(())
+}
+```
+
+為登入頁附加 `guest`，已登入的使用者會重新導向標記的首頁。中介層明確設定的重新導向網址仍優先。
+
 ## 手動驗證使用者
 
 用應用程式選定的查詢欄位與密碼建立 `Credentials`。`attempt` 驗證憑證，依設定升級密碼雜湊，成功後輪換 Session ID 和 CSRF 權杖。登入處理器可使用 `attempt_throttled`，限流鍵由正規化帳號與可信用戶端位址產生。限流器原子記帳，達到上限回傳帶有 `Retry-After` 的 429，驗證通過後清除計數。

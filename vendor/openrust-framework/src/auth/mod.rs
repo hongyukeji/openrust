@@ -15,6 +15,7 @@ pub mod listeners;
 pub mod middleware;
 mod model_class;
 pub mod notifications;
+pub(crate) mod pages;
 pub mod passwords;
 #[doc(hidden)]
 pub mod policy_method;
@@ -37,6 +38,9 @@ pub use eloquent_user_provider::EloquentUserProvider;
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
+pub use openrust_routing_macros::auth_page as page;
+#[doc(hidden)]
+pub use pages::{__Page, __PageKind};
 pub use policy_method::{Ability, Access, Authorizable, Decision};
 pub use request_guard::RequestGuard;
 pub use session_guard::SessionGuard;

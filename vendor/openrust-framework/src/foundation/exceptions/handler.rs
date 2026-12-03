@@ -203,6 +203,23 @@ impl Handler {
         }
         let json = self.renders_json(request, &exception);
         let redirect = match error.for_rendering() {
+            HttpError::Unauthenticated if !json && !request.expects_json() => {
+                if let Some((owner, pages)) = self.owner.upgrade().and_then(|owner| {
+                    let pages = owner.make::<crate::auth::pages::AuthPages>().ok()?;
+                    Some((owner, pages))
+                }) {
+                    match pages.redirect_guest(&owner, request) {
+                        Ok(response) => response,
+                        Err(error) => {
+                            let error = Exception::Http(&error);
+                            let _ = self.report_with_request(request, &error).await;
+                            return self.render_default(request, &error, json);
+                        }
+                    }
+                } else {
+                    None
+                }
+            }
             HttpError::Validation(validation) if !json && validation.should_redirect() => {
                 super::validation_redirect::response(request, validation, config).await
             }

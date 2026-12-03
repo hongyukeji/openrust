@@ -19,6 +19,32 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 For a route that also accepts guests, call `request.user_as::<User>(None).await?` on the current request. It returns `None` for guests. Pass a guard name to use that guard explicitly.
 
+## Marking authentication pages {#marking-authentication-pages}
+
+Mark the login and authenticated home handlers, then register their GET routes. An unauthenticated browser request goes to the marked login page. A GET request with a session retains its full URL for `Redirect::intended`. Requests expecting JSON still receive the unauthorized response.
+
+```rust
+use openrust::{auth::page, routing::{Router, RoutingError}};
+
+#[page(login)]
+async fn sign_in() -> &'static str {
+    "Sign in"
+}
+
+#[page(home)]
+async fn dashboard() -> &'static str {
+    "Dashboard"
+}
+
+fn web(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/sign-in", sign_in)?.middleware_name("guest");
+    router.get("/dashboard", dashboard)?.middleware_name("auth");
+    Ok(())
+}
+```
+
+Attach `guest` to the login page to send authenticated users to the marked home page. Explicit middleware redirect targets still take precedence.
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

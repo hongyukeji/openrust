@@ -19,6 +19,32 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 允许访客访问时，在当前请求上调用 `request.user_as::<User>(None).await?`，访客返回 `None`。传入守卫名称可以显式选择守卫。
 
+## 标记认证页面 {#marking-authentication-pages}
+
+标记登录页和登录后首页的处理器，并登记各自的 GET 路由。未登录的浏览器请求会跳转到标记的登录页。有会话的 GET 请求会保留完整 URL，供 `Redirect::intended` 登录后回访。期望 JSON 的请求继续收到未认证响应。
+
+```rust
+use openrust::{auth::page, routing::{Router, RoutingError}};
+
+#[page(login)]
+async fn sign_in() -> &'static str {
+    "Sign in"
+}
+
+#[page(home)]
+async fn dashboard() -> &'static str {
+    "Dashboard"
+}
+
+fn web(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/sign-in", sign_in)?.middleware_name("guest");
+    router.get("/dashboard", dashboard)?.middleware_name("auth");
+    Ok(())
+}
+```
+
+为登录页附加 `guest`，已登录用户会跳转到标记的首页。中间件显式配置的跳转地址仍然优先。
+
 ## 手动认证用户
 
 用应用选定的查询列和密码创建 `Credentials`。`attempt` 验证凭据，按配置升级密码哈希，成功后轮换 Session ID 和 CSRF 令牌。登录处理器可使用 `attempt_throttled`，限流键由规范化账号和可信客户端地址生成。限流器原子记账，达到上限返回带 `Retry-After` 的 429，验证通过后清除计数。

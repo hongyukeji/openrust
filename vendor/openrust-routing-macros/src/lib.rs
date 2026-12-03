@@ -15,21 +15,47 @@ mod service;
 mod status;
 mod validation;
 
+/// 标记认证跳转所用的异步页面处理器。
+#[proc_macro_attribute]
+pub fn auth_page(args: TokenStream, input: TokenStream) -> TokenStream {
+    let page = parse_macro_input!(args as Ident);
+    let function = parse_macro_input!(input as syn::ItemFn);
+    let kind = match page.to_string().as_str() {
+        "login" => quote!(Login),
+        "home" => quote!(Home),
+        _ => {
+            return Error::new_spanned(page, "认证页面类型须为 login 或 home")
+                .into_compile_error()
+                .into();
+        }
+    };
+    if !plain_async_handler(&function.sig) {
+        return Error::new_spanned(&function.sig, "page 需要无泛型的安全异步函数")
+            .into_compile_error()
+            .into();
+    }
+    let name = &function.sig.ident;
+    quote! {
+        #function
+
+        ::openrust::auth::__inventory::submit! {
+            ::openrust::auth::__Page {
+                crate_name: ::core::env!("CARGO_CRATE_NAME"),
+                kind: ::openrust::auth::__PageKind::#kind,
+                handler: || ::openrust::routing::HandlerId::of(#name),
+                location: ::core::concat!(::core::file!(), ":", ::core::line!()),
+            }
+        }
+    }
+    .into()
+}
+
 /// 在处理器定义处检查实际的路由注册约束。
 #[proc_macro_attribute]
 pub fn debug_handler(args: TokenStream, input: TokenStream) -> TokenStream {
     let function = parse_macro_input!(input as syn::ItemFn);
     let signature = &function.sig;
-    if !args.is_empty()
-        || signature.asyncness.is_none()
-        || signature.unsafety.is_some()
-        || signature.constness.is_some()
-        || signature.abi.is_some()
-        || signature.variadic.is_some()
-        || signature.receiver().is_some()
-        || !signature.generics.params.is_empty()
-        || signature.generics.where_clause.is_some()
-    {
+    if !args.is_empty() || !plain_async_handler(signature) {
         return Error::new_spanned(
             signature,
             "debug_handler 需要无属性参数、无泛型的安全异步函数",
@@ -56,6 +82,17 @@ pub fn debug_handler(args: TokenStream, input: TokenStream) -> TokenStream {
         };
     }
     .into()
+}
+
+fn plain_async_handler(signature: &syn::Signature) -> bool {
+    signature.asyncness.is_some()
+        && signature.unsafety.is_none()
+        && signature.constness.is_none()
+        && signature.abi.is_none()
+        && signature.variadic.is_none()
+        && signature.receiver().is_none()
+        && signature.generics.params.is_empty()
+        && signature.generics.where_clause.is_none()
 }
 
 /// 为结构体声明独立于 HTTP 的验证规则。

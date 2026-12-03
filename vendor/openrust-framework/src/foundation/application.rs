@@ -1405,6 +1405,12 @@ impl Application {
             .container
             .alias("url", ServiceKey::typed::<crate::routing::UrlGenerator>())?;
         let route_table = routes.route_table();
+        let pages = crate::auth::pages::AuthPages::discover(
+            &route_table,
+            self.shared.service_crates.get().map_or(&[], Vec::as_slice),
+        )
+        .map_err(routing_failed)?;
+        self.shared.container.instance(Arc::new(pages))?;
         self.shared
             .routes
             .lock()

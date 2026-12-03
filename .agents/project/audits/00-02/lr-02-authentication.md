@@ -14,3 +14,13 @@
 - 范围格式、启用 Sanctum 的目标 Clippy（沿用既有基线例外）、三语站点锚点和 12 项浏览器检查通过。真实 Artisan 输出 6 条路由，根应用 GET 和 HEAD `/up` 返回 200，SIGINT 退出 0。
 
 执行日志与隔离源码位于 `target/tmp/lr02-authenticated-extractor/`。
+
+## 登录页、首页与访客回访
+
+对照固定版 `docs/authentication.md#marking-pages`、`macros/http/src/auth_page.rs` 及认证 `pages.rs`、`middleware.rs`。通过 `#[auth::page(login)]` 和 `#[auth::page(home)]` 标记处理器，按应用装配后的路由表建立页面映射。同一应用重复标记时在路由启动阶段报错。应用显式启用 crate 发现时，该 crate 的标记须有 GET 路由。其他 crate 的未挂载页面不会污染当前应用。
+
+普通浏览器未认证响应在异常渲染阶段使用已标记的登录页，真实 GET 请求有会话时写入原地址，`Redirect::intended` 消费后清除。JSON 请求、现有显式跳转、自定义异常渲染和未配置登录页的 401 保留原语义。`guest` 使用已注册的首页，未标记首页时仍按原有默认目标处理。密码重置和邮箱验证页及其通知消费者归下一批。
+
+默认 27 项通过，含真实环回 TCP、实际页面回访、会话、HEAD、显式地址优先、重复页面拒绝、Artisan 路由清单和三语提取示例。MySQL 8.4.13 独占夹具复验浏览器回访通过。Sanctum 组合 12 项通过，PostgreSQL 专项按原标记忽略，MySQL 可选令牌分支本次未在该组合提供数据源。未知页面类型和同步处理器两个编译拒绝符合预期。首轮 TCP 夹具未启动内核而返回 503，补齐引导后复验通过。
+
+宏严格 Clippy、启用 Sanctum 的框架目标 Clippy（沿用既有例外）、范围格式、三语锚点和 12 项浏览器检查通过。根应用实际 Artisan 列出 6 条路由，GET／HEAD `/up` 200，SIGINT 退出 0。独占 MySQL 夹具与文档构建产物已回收，日志保留于 `target/tmp/lr02-auth-pages/`。

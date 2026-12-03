@@ -67,6 +67,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 TestResponse 可按类型检查视图自身数据，并确认实际输出的单个 Blade 片段。真实渲染与既有共享数据断言已复验。[视图断言](audits/00-02/lr-02-http-testing.md#视图值与片段断言)
 - LR-02 的 TestResponse 可逐层核对原生 JSON 数据，覆盖额外键、类型谓词和合法 null 根值。旧可变闭包入口已复验。[JSON 断言](audits/00-02/lr-02-http-testing.md#结构化-json-断言)
 - LR-02 的 `Authenticated<U>` 和 `Request::user_as` 已通过实际会话、TCP 守卫和 Sanctum 令牌验收。访客和模型类型错误按实际异常管线处理。[类型化认证](audits/00-02/lr-02-authentication.md#类型化用户提取)
+- LR-02 的登录页与首页属性已验收。浏览器 TCP、JSON 401、会话回访、显式地址优先和重复页面拒绝通过。[认证页面](audits/00-02/lr-02-authentication.md#登录页首页与访客回访)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

@@ -37,7 +37,10 @@ impl RouteTable {
     where
         H: RouteHandler<Arguments>,
     {
-        let id = HandlerId::of(handler);
+        self.for_handler(HandlerId::of(handler))
+    }
+
+    pub(crate) fn for_handler(&self, id: HandlerId) -> impl Iterator<Item = &RouteInfo> {
         self.handlers
             .get(&id)
             .into_iter()
