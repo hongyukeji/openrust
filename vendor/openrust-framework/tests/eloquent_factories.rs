@@ -5,15 +5,20 @@ use std::{
 
 use openrust::database::eloquent::RelatedCollection;
 use openrust::{
+    Application,
     config::Repository,
     database::{
         Connection, DatabaseManager, Value,
         eloquent::{
             Attributes, Collection, Model, ModelMetadata, ModelState, NamedRelations,
-            factories::{Factory, FactoryDefinition, FactoryRecords},
+            factories::{Factory, FactoryDefinition, FactoryRecords, fake},
             relations::{BelongsTo, BelongsToMany, HasMany, HasOne, MorphMany, Pivot, Relation},
         },
     },
+    foundation::{configuration::Routing, http::Kernel},
+    http::Json as JsonResponse,
+    routing::Router,
+    testing::{__with_application, MakesHttpRequests},
 };
 use serde_json::{Value as Json, json};
 
@@ -102,6 +107,110 @@ fn authors() -> Factory<Author> {
 
 fn entries() -> Factory<Entry> {
     Factory::new(|| Attributes::from([("name".into(), "entry".into())]))
+}
+
+#[tokio::test]
+async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
+    use openrust::contracts::{
+        container::Container as _, foundation::Application as _, http::Kernel as _,
+    };
+
+    async fn transport(
+        axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,
+        request: axum::extract::Request,
+    ) -> axum::response::Response {
+        kernel.handle_transport(request).await
+    }
+
+    async fn example(seed_label: &str) -> (serde_json::Value, Value) {
+        let root = tempfile::tempdir().unwrap();
+        let app = Application::configure(root.path().to_owned())
+            .with_config(|_, _| {
+                Ok(BTreeMap::from([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({
+                            "default":"isolated",
+                            "connections":{"isolated":{"driver":"sqlite","database":":memory:"}}
+                        }),
+                    ),
+                ]))
+            })
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.get("/generated", || async {
+                    JsonResponse(fake(Some("en")).unwrap().uuid().to_string())
+                })?;
+                Ok(())
+            }))
+            .create()
+            .unwrap();
+        __with_application(app, seed_label, async |app| {
+            let connection = app
+                .container()
+                .make::<DatabaseManager>()
+                .unwrap()
+                .connection(None)
+                .unwrap();
+            connection.statement(
+                "CREATE TABLE factory_authors (id INTEGER PRIMARY KEY, name VARCHAR(80) NOT NULL)",
+                &[],
+            ).await.unwrap();
+            let model = Factory::<Author>::with_faker(|faker| {
+                Attributes::from([("name".into(), faker.uuid().to_string().into())])
+            })
+            .create_on(&connection)
+            .await
+            .unwrap();
+            let observed = Author::query_on(&connection).get().await.unwrap();
+            assert_eq!(observed.len(), 1);
+            let value = observed
+                .iter()
+                .next()
+                .unwrap()
+                .get_attribute("name")
+                .unwrap()
+                .clone();
+            assert_eq!(model.get_attribute("name"), Some(&value));
+
+            let result = MakesHttpRequests::get(&app, "/generated")
+                .await
+                .assert_ok()
+                .json()
+                .unwrap();
+            let shared = fake(Some("en")).unwrap();
+            shared.seed(17);
+            let mut kernel = Kernel::new(app);
+            kernel.bootstrap().await.unwrap();
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .unwrap();
+            let url = format!("http://{}/generated", listener.local_addr().unwrap());
+            let service = axum::Router::new()
+                .fallback(transport)
+                .with_state(Arc::new(kernel));
+            let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+            let response = reqwest::get(url).await.unwrap();
+            assert_eq!(response.status().as_u16(), 200);
+            let actual: String = serde_json::from_str(&response.text().await.unwrap()).unwrap();
+            server.abort();
+            assert!(server.await.unwrap_err().is_cancelled());
+            let expected = openrust::database::eloquent::factories::Faker::new("en").unwrap();
+            expected.seed(17);
+            assert_eq!(actual, expected.uuid().to_string());
+            (result, value)
+        })
+        .await
+    }
+
+    let (first, second, third) = tokio::join!(
+        example("path::same"),
+        example("path::same"),
+        example("path::another"),
+    );
+    assert_eq!(first, second);
+    assert_ne!(first.0, third.0);
+    assert_ne!(first.1, third.1);
 }
 
 async fn verify(config: Json, id: &str) {

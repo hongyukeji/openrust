@@ -1,6 +1,7 @@
 use openrust::{
     Application,
     contracts::{container::Container as _, foundation::Application as _},
+    database::eloquent::factories::{Faker, fake},
     database::{Connection, DatabaseManager},
     support::facades::Config,
     testing::MakesHttpRequests,
@@ -78,4 +79,18 @@ async fn explicit_factory_uses_an_independent_database(app: Application) {
             .unwrap()
             .is_empty()
     );
+}
+
+#[openrust::test]
+async fn starter_factory_generates_reproducible_faker_data(_app: Application) {
+    let faker = fake(Some("en")).unwrap();
+    let expected = Faker::new("en").unwrap();
+    // FNV-1a 对 starter_testing::starter_factory_generates_reproducible_faker_data 的结果。
+    expected.seed(0xba3d_4c0c_1596_5a70);
+    for _ in 0..8 {
+        assert_eq!(faker.uuid(), expected.uuid());
+    }
+    faker.seed(42);
+    expected.seed(42);
+    assert_eq!(fake(Some("en")).unwrap().uuid(), expected.uuid());
 }

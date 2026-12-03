@@ -537,11 +537,13 @@ impl Faker {
             _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
         };
         container
-            .singleton_if_named(&key, move |_| {
-                Ok(Arc::new(Self::with_canonical_locale(
-                    locale.clone(),
-                    application_timezone.clone(),
-                )))
+            .singleton_if_named(&key, move |container| {
+                let faker =
+                    Self::with_canonical_locale(locale.clone(), application_timezone.clone());
+                if let Ok(seed) = container.make::<crate::testing::TestFakerSeed>() {
+                    faker.seed(seed.0);
+                }
+                Ok(Arc::new(faker))
             })
             .map_err(|_| DatabaseError::InvalidConfiguration("app.faker_locale"))?;
         container

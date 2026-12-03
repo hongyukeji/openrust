@@ -71,9 +71,11 @@ pub(crate) fn expand(Arguments(factory): Arguments, function: ItemFn) -> Result<
             (quote!(#application), Some(quote!(#application)))
         };
         quote! {
-            ::openrust::testing::__with_application(#factory(), async move |#parameter| {
-                #name(#argument) #await_test
-            }).await
+            ::openrust::testing::__with_application(
+                #factory(),
+                ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#name)),
+                async move |#parameter| #name(#argument) #await_test,
+            ).await
         }
     } else {
         quote!(#name().await)

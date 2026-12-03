@@ -1,5 +1,9 @@
 //! Application fixtures for Cargo integration tests.
 
+use std::sync::Arc;
+
+use crate::contracts::{container::Container as _, foundation::Application as _};
+
 mod app;
 mod assertable_json;
 mod auth_assertions;
@@ -56,14 +60,32 @@ pub fn __run<F: std::future::Future>(future: F) -> F::Output {
 #[doc(hidden)]
 pub async fn __with_application<T>(
     mut application: crate::Application,
+    test_name: &str,
     run: impl AsyncFnOnce(crate::Application) -> T,
 ) -> T {
     application.use_testing_environment();
+    application
+        .container()
+        .instance(Arc::new(TestFakerSeed::from_name(test_name)))
+        .unwrap_or_else(|error| panic!("设置测试数据随机种子失败：{error}"));
     application
         .boot()
         .await
         .unwrap_or_else(|error| panic!("测试应用启动失败：{error}"));
     application.scope(run(application.share())).await
+}
+
+pub(crate) struct TestFakerSeed(pub(crate) u64);
+
+impl TestFakerSeed {
+    fn from_name(name: &str) -> Self {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for byte in name.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        Self(hash)
+    }
 }
 
 mod without_exception_handling;

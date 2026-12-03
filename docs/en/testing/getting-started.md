@@ -168,6 +168,23 @@ async fn configured_application(app: Application) {
 
 `with_env` and `with_envs` apply to one application and take precedence over the loaded values. `replace_env(Env::from_iter(...))` starts from only the supplied values. These builder options load configuration directly so a previous configuration cache cannot hide the override. Use the names `array` for cache and sessions and `null` for discarded broadcasts.
 
+### Repeatable test data {#test-faker-seed}
+
+The application test macro seeds Faker from the fully qualified test name. Repeating the same test with the same inputs and call order produces the same random sequence. Each application and locale keeps its own generator. Set an explicit seed for a fixture that needs a fixed sequence independent of the test name.
+
+```rust
+use openrust::{Application, database::eloquent::factories::fake};
+
+#[openrust::test]
+fn same_seed_repeats_the_sequence(_app: Application) {
+    let faker = fake(Some("en")).unwrap();
+    faker.seed(42);
+    let first = faker.uuid();
+    faker.seed(42);
+    assert_eq!(faker.uuid(), first);
+}
+```
+
 ## Creating tests {#creating-tests}
 
 Artisan generates feature tests in `tests/feature/` and unit tests in `tests/unit/`. A generated feature test boots a temporary application and checks its health route. A generated unit test uses Rust’s standard test harness.

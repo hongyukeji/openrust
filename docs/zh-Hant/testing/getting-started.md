@@ -168,6 +168,23 @@ async fn configured_application(app: Application) {
 
 `with_env` 和 `with_envs` 只覆蓋目前應用程式的值，並優先於已讀取的值。`replace_env(Env::from_iter(...))` 從明確提供的值開始。這些建構器選項直接載入設定，避免舊的設定快取覆蓋測試值。記憶體快取與工作階段使用 `array`，捨棄廣播使用 `null`。
 
+### 可重現的測試資料 {#test-faker-seed}
+
+應用程式測試屬性巨集依完整測試名稱初始化 Faker 的亂數種子。輸入與呼叫順序相同時，重複執行同一測試會產生相同的亂數序列。每個應用程式與語言使用各自的產生器。測試資料需要獨立於測試名稱的固定序列時，可明確設定種子。
+
+```rust
+use openrust::{Application, database::eloquent::factories::fake};
+
+#[openrust::test]
+fn same_seed_repeats_the_sequence(_app: Application) {
+    let faker = fake(Some("en")).unwrap();
+    faker.seed(42);
+    let first = faker.uuid();
+    faker.seed(42);
+    assert_eq!(faker.uuid(), first);
+}
+```
+
 ## 建立測試 {#creating-tests}
 
 Artisan 將功能測試寫入 `tests/feature/`，將單元測試寫入 `tests/unit/`。產生的功能測試會啟動暫存應用程式並檢查健康路由，單元測試使用 Rust 標準測試入口。
