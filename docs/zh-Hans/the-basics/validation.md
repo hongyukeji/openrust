@@ -1270,6 +1270,35 @@ struct StoreArticle {
 
 规则可以等待数据库查询并通过 `?` 传播服务错误。`field.reject(...)` 通过模板返回字段错误。`RuleError::invalid(...)` 原样显示文本，保留其中看起来像占位符的内容。前面加 `bail` 时，已有规则失败会跳过后续检查。`implicit()` 返回 `true` 时也检查缺失、空字符串和可空字段里的 null。
 
+### 读取当前请求 {#custom-rule-request}
+
+通过 `Valid<T>`、`ValidRequest<'_, T>` 或 `request.validate(rules)` 执行规则时，可以用 `field.request(rule_name)` 读取请求头和路由元数据。独立验证调用同一规则时返回带规则名称的执行错误。
+
+```rust
+use openrust::validation::{Field, RuleError, ValidationRule};
+
+struct RequestRegion;
+
+impl ValidationRule for RequestRegion {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let request = field.request("request_region")?;
+        let region = request.headers().get("x-region").and_then(|value| value.to_str().ok());
+        if region.is_some() && field.value.and_then(|value| value.as_str()) == region {
+            Ok(())
+        } else {
+            Err(field.reject("The region does not match this request."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct RegionalInput {
+    #[validate(RequestRegion)]
+    region: String,
+}
+```
+
 ## 链式规则构建器 {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` 编译到已有规则管线，共用执行顺序、错误消息、通配依赖和验证投影。导入 `RuleBuilder` 后可链式配置字符串和数组，同时保留已有 `Rule::min`、`Rule::max` 构造器；Rust 不允许静态构造器与固有实例方法同名。类型化构建器也可直接通过 `.into()` 传入。

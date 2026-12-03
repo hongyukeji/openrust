@@ -816,7 +816,7 @@ impl Request {
     ) -> Result<Bytes, HttpError> {
         match result {
             Ok(bytes) => {
-                self.body = Body::from(bytes.clone());
+                *self.body_mut() = Body::from(bytes.clone());
                 self.raw_input = RawBody::Ready(bytes.clone());
                 Ok(bytes)
             }

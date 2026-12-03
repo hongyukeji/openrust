@@ -770,6 +770,7 @@ impl Validator {
                                 let context = RuleContext {
                                     data: &self.data,
                                     original_data: None,
+                                    request: request.as_deref(),
                                     localizer: self.localizer.as_deref(),
                                     attribute: &attribute,
                                     messages: &self.messages,

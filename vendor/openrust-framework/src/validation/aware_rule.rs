@@ -19,6 +19,7 @@ impl Snapshot {
         RuleContext {
             data: &self.data,
             original_data: Some(original_data),
+            request: None,
             localizer: self.localizer.as_deref(),
             attribute,
             messages: &self.messages,

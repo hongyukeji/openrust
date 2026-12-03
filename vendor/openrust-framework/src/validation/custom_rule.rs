@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, error::Error, future::Future, sync::Arc};
 use crate::{
     contracts::validation::ValidationRule as ContextRule,
     database::DatabaseError,
-    http::{HttpError, UploadedFile},
+    http::{HttpError, Request, UploadedFile},
 };
 
 use super::{
@@ -83,11 +83,22 @@ pub struct Field<'a> {
     pub name: &'a str,
     pub value: Option<InputValue<'a>>,
     pub input: RuleInput<'a>,
+    request: Option<&'a Request>,
     canonical: &'a str,
     labels: &'a (dyn Fn(&str) -> String + Sync),
 }
 
 impl<'a> Field<'a> {
+    /// 获取正在验证的 HTTP 请求。独立验证时返回规则执行错误。
+    pub fn request(&self, rule: &str) -> Result<&'a Request, HttpError> {
+        self.request.ok_or_else(|| HttpError::Internal {
+            source: std::io::Error::other(format!(
+                "规则「{rule}」需要 HTTP 请求，请使用 Valid 或 request.validate 执行验证"
+            ))
+            .into(),
+        })
+    }
+
     /// 从与当前字段相同的对象读取其他字段。
     pub fn get(&self, name: &str) -> Option<InputValue<'a>> {
         self.input.get(&self.qualify(name))
@@ -296,6 +307,7 @@ impl<T: ValidationRule> ErasedFieldRule for FieldRule<T> {
                 name: attribute,
                 canonical: context.attribute,
                 input: RuleInput(context.data),
+                request: context.request,
                 value: context
                     .file()
                     .map(InputValue::File)

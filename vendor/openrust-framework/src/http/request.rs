@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     fmt,
-    sync::{Arc, OnceLock, Weak},
+    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
     time::Instant,
 };
 
@@ -62,7 +62,8 @@ pub struct Request {
     parts: RequestParts,
     pub(crate) proxy: super::ProxyRequest,
     real_method: Option<Method>,
-    body: Body,
+    // 共享借用只能读取请求元数据，正文仍然只通过独占借用访问。
+    body: Mutex<Body>,
     pub(crate) received_at: Instant,
     query_cache: OnceLock<serde_json::Value>,
     query_input: Option<serde_json::Value>,
@@ -141,7 +142,7 @@ impl Request {
             parts,
             proxy: Default::default(),
             real_method: None,
-            body,
+            body: Mutex::new(body),
             received_at: Instant::now(),
             query_cache: OnceLock::new(),
             query_input: None,
@@ -188,10 +189,18 @@ impl Request {
         &mut self.parts.extensions
     }
     pub fn take_body(&mut self) -> Body {
-        std::mem::replace(&mut self.body, Body::empty())
+        std::mem::replace(self.body_mut(), Body::empty())
     }
     pub fn into_parts(self) -> (RequestParts, Body) {
-        (self.parts, self.body)
+        (
+            self.parts,
+            self.body
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+    fn body_mut(&mut self) -> &mut Body {
+        self.body.get_mut().unwrap_or_else(PoisonError::into_inner)
     }
     pub fn method(&self) -> &Method {
         &self.parts.method

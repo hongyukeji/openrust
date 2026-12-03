@@ -106,6 +106,7 @@ pub type Value = serde_json::Value;
 pub struct RuleContext<'a> {
     pub data: &'a Data,
     pub(crate) original_data: Option<&'a Data>,
+    pub(crate) request: Option<&'a crate::http::Request>,
     pub(crate) localizer: Option<&'a crate::localization::Localizer>,
     pub(crate) attribute: &'a str,
     pub(crate) messages: &'a std::collections::BTreeMap<String, String>,

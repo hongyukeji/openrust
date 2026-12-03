@@ -25,7 +25,7 @@ impl FromRequest for Request {
             parts: request.parts.clone(),
             proxy: request.proxy.clone(),
             real_method: request.real_method.clone(),
-            body,
+            body: body.into(),
             received_at: request.received_at,
             query_cache: request.query_cache.clone(),
             query_input: request.query_input.clone(),

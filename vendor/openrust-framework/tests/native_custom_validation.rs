@@ -4,11 +4,13 @@ use openrust::{
     contracts::http::Kernel as _,
     database::DatabaseManager,
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{Json, StatusCode, UploadedFile, abort},
+    http::{HttpError, HttpFuture, Json, Request, StatusCode, UploadedFile, abort},
     routing::Router,
     support::facades::Db,
     testing::TestApp,
-    validation::{Field, Message, Rule, RuleError, Rules, Valid, ValidationRule},
+    validation::{
+        Field, Message, Rule, RuleError, RuleSet, Rules, Valid, Validate, ValidationRule,
+    },
 };
 use serde_json::{Value, json};
 
@@ -254,6 +256,45 @@ async fn subscriber(Valid(input): Valid<Subscriber>) -> Json<Value> {
     Json(json!({"email":input.email}))
 }
 
+struct RequestRegion;
+
+impl ValidationRule for RequestRegion {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let request = field.request("request_region")?;
+        let region = request
+            .headers()
+            .get("x-region")
+            .and_then(|value| value.to_str().ok());
+        if region.is_some() && field.value.and_then(|value| value.as_str()) == region {
+            Ok(())
+        } else {
+            Err(field.reject("The region does not match this request."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct RegionalInput {
+    #[validate(RequestRegion)]
+    region: String,
+}
+
+async fn typed_region(Valid(input): Valid<RegionalInput>) -> Json<Value> {
+    Json(json!({"region":input.region}))
+}
+
+fn raw_region(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let input = request
+            .validate(
+                RuleSet::new().field("region", [Rule::required(), Rule::custom(RequestRegion)])?,
+            )
+            .await?;
+        Ok(Json(input.into_value()))
+    })
+}
+
 fn configure(
     app: openrust::foundation::configuration::ApplicationBuilder,
 ) -> openrust::foundation::configuration::ApplicationBuilder {
@@ -282,6 +323,8 @@ fn configure(
         router.post("/shipment", shipment)?;
         router.post("/upload", upload)?;
         router.post("/subscriber", subscriber)?;
+        router.post("/typed-region", typed_region)?;
+        router.post("/raw-region", raw_region)?;
         Ok(())
     }))
 }
@@ -318,6 +361,23 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             .post(format!("{url}/{path}"))
             .header("accept", "application/json")
     };
+    for path in ["typed-region", "raw-region"] {
+        for (header, status) in [("north", 200), ("south", 422)] {
+            let response = post(path)
+                .header("x-region", header)
+                .json(&json!({"region":"north"}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status);
+            if status == 422 {
+                assert_eq!(
+                    response.json::<Value>().await.unwrap()["errors"]["region"][0],
+                    "The region does not match this request."
+                );
+            }
+        }
+    }
     for (path, input, status, field, message) in [
         ("article", json!({"slug":"test-slug"}), 200, "", ""),
         (
@@ -489,4 +549,23 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
     let routes = cli.artisan(["route:list", "--json"]).await;
     routes.assert_successful();
     assert!(routes.stdout.contains("api/subscriber"));
+}
+
+#[tokio::test]
+async fn a_request_rule_without_http_returns_an_execution_error() {
+    let error = RegionalInput {
+        region: "north".into(),
+    }
+    .validate()
+    .await
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        openrust::validation::ValidationError::Execution { .. }
+    ));
+    let mut cause: &dyn std::error::Error = &error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+    assert!(cause.to_string().contains("request_region"));
 }

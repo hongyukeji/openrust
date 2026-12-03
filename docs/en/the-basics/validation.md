@@ -1270,6 +1270,35 @@ struct StoreArticle {
 
 A rule can await database queries and propagate service errors with `?`. `field.reject(...)` reports a field error from a template. Use `RuleError::invalid(...)` when the text must be displayed as written, including any literal placeholders. Add `bail` before an expensive check to skip it after an earlier rule fails. Return `true` from `implicit()` to check missing fields, blank strings and nullable values.
 
+### Accessing the request {#custom-rule-request}
+
+Use `field.request(rule_name)` in a rule invoked by `Valid<T>`, `ValidRequest<'_, T>`, or `request.validate(rules)`. The shared request exposes headers and route metadata. Calling the same rule from standalone validation returns an execution error identifying the rule.
+
+```rust
+use openrust::validation::{Field, RuleError, ValidationRule};
+
+struct RequestRegion;
+
+impl ValidationRule for RequestRegion {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let request = field.request("request_region")?;
+        let region = request.headers().get("x-region").and_then(|value| value.to_str().ok());
+        if region.is_some() && field.value.and_then(|value| value.as_str()) == region {
+            Ok(())
+        } else {
+            Err(field.reject("The region does not match this request."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct RegionalInput {
+    #[validate(RequestRegion)]
+    region: String,
+}
+```
+
 ## Fluent Rule Builders {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` compile into the existing rule pipeline; validation order, error messages, wildcard dependencies and validated projection remain shared. Import `RuleBuilder` to chain string and array rules while preserving the existing `Rule::min` and `Rule::max` constructors: Rust cannot declare a static constructor and an inherent instance method with the same name. Typed builders also work directly through `.into()`.
