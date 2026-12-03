@@ -59,6 +59,7 @@ pub use native_email_verification::{
 pub use native_provider::{Provider, UserProvider};
 pub(crate) use native_request_guard::insert_test_actor;
 pub use openrust_routing_macros::auth_page as page;
+pub use openrust_routing_macros::policy;
 pub use openrust_routing_macros::{Authenticatable, MustVerifyEmail};
 #[doc(hidden)]
 pub use pages::{__Page, __PageKind};

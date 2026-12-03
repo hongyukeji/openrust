@@ -22,6 +22,42 @@ fn register_settings_gate(gate: &GateRegistry) {
 
 运行 `./artisan make:policy AccountPolicy --model=User` 生成策略。将生成的模块接入应用，在服务提供者中用 `gate.policy::<User>(AccountPolicy)` 注册。策略按 Rust 模型类型匹配。没有模型实例的权限可以传入 `PolicyTarget::of::<User>()`。
 
+### 类型化策略 {#typed-policy-attribute}
+
+在策略类型自身的 impl 块上使用 `#[policy]`。块内能力方法的第一个参数使用同一种用户类型，写成 `&User` 或 `Option<&User>`，后面最多三个参数。异步能力必须返回 `Send` Future。辅助方法写在另一个 impl 块中。
+
+```rust
+use openrust::auth::policy;
+
+struct User {
+    id: u64,
+    staff: bool,
+}
+
+struct Article {
+    author_id: u64,
+}
+
+struct ArticlePolicy;
+
+#[policy]
+impl ArticlePolicy {
+    fn before(user: &User, ability: &str) -> Option<bool> {
+        (user.staff && ability == "update").then_some(true)
+    }
+
+    fn update(user: &User, article: &Article) -> bool {
+        user.id == article.author_id
+    }
+
+    fn preview(user: Option<&User>) -> bool {
+        user.is_none()
+    }
+}
+```
+
+`before` 接收已认证用户，也可以接收能力名称。`Some(true)` 或 `Some(false)` 在能力执行前给出结论，`None` 继续执行能力方法。访客只能进入用户参数为 `Option` 的方法，而且不会运行该钩子。将 `ArticlePolicy::update` 这样的能力传给 `auth.authorize(policy, arguments)`。需要按名称通过 Gate 查找时，使用对应的命名策略注册入口。
+
 ## 策略发现与查询
 
 `get_policy_for` 接收模型实例或 `PolicyTarget::of::<User>()`，返回 `Result<Option<PolicyHandle>>`。句柄保留真实策略实例，可用 `downcast::<AccountPolicy>()` 取得 `Arc<AccountPolicy>`；`name()` 返回完整 Rust 类型名。显式 `policy` 映射优先，`policies()` 返回这些映射的独立快照，键为模型 `TypeId`，值为策略类型名。

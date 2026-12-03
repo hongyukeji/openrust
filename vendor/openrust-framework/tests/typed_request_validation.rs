@@ -228,6 +228,68 @@ impl Authenticatable for SignedInUser {
     }
 }
 
+struct PolicyBefore;
+
+#[openrust::auth::policy]
+impl PolicyBefore {
+    fn before(_: &SignedInUser, ability: &str) -> Option<bool> {
+        match ability {
+            "override_allow" => Some(true),
+            "override_deny" => Some(false),
+            _ => None,
+        }
+    }
+
+    fn override_allow(_: &SignedInUser) -> bool {
+        false
+    }
+
+    async fn override_deny(user: Option<&SignedInUser>) -> Result<Access, HttpError> {
+        tokio::task::yield_now().await;
+        Ok(if user.is_none() {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        })
+    }
+
+    fn check_title(_: &SignedInUser, title: &str) -> Access {
+        if title == "draft" {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
+}
+
+fn policy_before(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let allowed = request.can(PolicyBefore::override_allow, ()).await?;
+        Ok(Json(json!({"allowed": allowed})))
+    })
+}
+
+fn policy_before_async(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        request.authorize(PolicyBefore::override_deny, ()).await?;
+        Ok(Json(json!({"allowed": true})))
+    })
+}
+
+fn policy_before_fallback(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let title = request.query(Some("title")).and_then(|value| {
+            value
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .ok_or(HttpError::InvalidRequest)
+        })?;
+        request
+            .authorize(PolicyBefore::check_title, title.as_str())
+            .await?;
+        Ok(Json(json!({"allowed": true})))
+    })
+}
+
 struct PolicyPost {
     state: ModelState,
     checked: AtomicBool,
@@ -410,6 +472,9 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
         .post("/policy-mixed/{first}/{second}", mixed_articles)?
         .model::<PolicyPost>("first")?;
     router.post("/policy-public", public_article)?;
+    router.get("/policy-before", policy_before)?;
+    router.get("/policy-before-async", policy_before_async)?;
+    router.get("/policy-before-fallback", policy_before_fallback)?;
     router.post("/policy-can", can_create)?;
     router
         .post("/policy-compare/{first}/{second}/{third}", compare_articles)?
@@ -588,6 +653,29 @@ async fn policy_annotations_run_before_input_validation_and_share_bound_models()
         json_body(&post(address, "/api/policy-can", media, "{}", signed_in, 200).await),
         true
     );
+    for (path, auth, status, allowed) in [
+        ("/api/policy-before", "", 200, Some(false)),
+        ("/api/policy-before", signed_in, 200, Some(true)),
+        ("/api/policy-before-async", "", 200, Some(true)),
+        ("/api/policy-before-async", signed_in, 403, None),
+        (
+            "/api/policy-before-fallback?title=draft",
+            signed_in,
+            200,
+            Some(true),
+        ),
+        (
+            "/api/policy-before-fallback?title=other",
+            signed_in,
+            404,
+            None,
+        ),
+    ] {
+        let response = send(address, "GET", path, media, auth, "", status).await;
+        if let Some(allowed) = allowed {
+            assert_eq!(json_body(&response)["allowed"], allowed, "{path}");
+        }
+    }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     let mut artisan = TestApp::create(build).unwrap();

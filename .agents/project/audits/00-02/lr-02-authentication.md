@@ -156,3 +156,8 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 仅有路由身份时，会话操作要求有同型的 Web 会话守卫和会话。更改密码或验证邮箱时，已解析的路由身份必须与实际会话标识一致，防止一个账户的请求操作另一个账户的会话。受影响的旧邮箱通知和路由保护有回归覆盖。
 
 默认组合 6 项、Sanctum 组合 20 项通过，保留原 PostgreSQL SPA 专项忽略；有条件的既有 MySQL 会话用例不计作实际 MySQL 证据。显式 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的同型跨账户密码写入全部返回 403 且原哈希不变。实际三语教程由 Artisan 确认路由，通过实际 GET、HEAD、未认证 401 及服务错误传播。每个二进制复验 48 并发请求，两种账号与访客不串用，GET／HEAD `/up` 200，SIGINT 退出 0。初轮发现共享借用续过异步边界不满足 Send，经可变借用复验；另修正了隔离夹具的路由响应类型和 Python 模块名冲突。目标 Clippy（沿用既有例外）、范围格式、三语站点、锚点及 12 项浏览器检查通过。隔离应用及临时容器和站点产物已清理，证据位于 `target/tmp/lr02-native-request-guard/`。
+## 类型化策略属性与授权前置钩子
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的授权教程及 `macros/http/src/policy.rs`。通过 `openrust::auth::policy` 检查类型自身 impl 中的能力签名、统一用户类型和异步 Send。一次声明同步 `before`，可接收能力名称。已认证用户得到 `Some(bool)` 时短路，`None` 执行动作。访客跳过钩子，由参数是否允许 `Option<&User>` 决定分派。沿用 `Ability`、`Decision`、`Access` 与实际请求认证。宏为既有决定类型转换提前返回，不要求旧 Decision 实现新增方法，也不自动注册命名 Gate。 [固定策略宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/http/src/policy.rs)
+- 基线消费者缺少属性而编译失败。最终六项编译负例实际拒绝异型用户、接收者、按值用户、过多参数、异步 before 与非 Send 能力。真实 TCP 覆盖认证提前允许、异步提前拒绝、访客分派、None 回退，以及动作原有 404 拒绝。macOS ARM64、Rust 1.95.0 默认组合 8 项通过，含 SQLite 实际授权和命名 Gate 查找。inertia,sanctum 组合 7 项通过。MySQL 和 PostgreSQL 的旧 Gate 用例本批未运行。
+- 实际 Artisan 运行由英文、简体及繁体授权教程提取的消费者 3 项通过。格式、全工作区严格 Clippy、三语站点、3 个锚点和 12 项浏览器检查通过。可选组合首次触及磁盘停线，守卫持锁清理释放 21,771,366,400 字节，冷恢复后完整通过。编译负例脚本首次断言的诊断措辞过窄，补入按值用户用例并分别核对接收者与用户类型拒绝。临时源码和文档构建产物已清理。证据保留于 `target/tmp/lr02-policy-attribute/`。

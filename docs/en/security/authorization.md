@@ -22,6 +22,42 @@ fn register_settings_gate(gate: &GateRegistry) {
 
 Generate a policy with `./artisan make:policy AccountPolicy --model=User`. Add the generated module to the application and register the policy with `gate.policy::<User>(AccountPolicy)` in a service provider. Policies select the model by its Rust type. For an ability without a model instance, pass `PolicyTarget::of::<User>()`.
 
+### Typed policies {#typed-policy-attribute}
+
+Apply `#[policy]` to the inherent impl of a policy type. Every ability in that block takes the same user type first, as `&User` or `Option<&User>`, followed by up to three arguments. An async ability must produce a `Send` future. Place utility methods in another impl block.
+
+```rust
+use openrust::auth::policy;
+
+struct User {
+    id: u64,
+    staff: bool,
+}
+
+struct Article {
+    author_id: u64,
+}
+
+struct ArticlePolicy;
+
+#[policy]
+impl ArticlePolicy {
+    fn before(user: &User, ability: &str) -> Option<bool> {
+        (user.staff && ability == "update").then_some(true)
+    }
+
+    fn update(user: &User, article: &Article) -> bool {
+        user.id == article.author_id
+    }
+
+    fn preview(user: Option<&User>) -> bool {
+        user.is_none()
+    }
+}
+```
+
+`before` takes the signed-in user and can also take the ability name. `Some(true)` or `Some(false)` settles the decision before the ability runs. `None` continues into the ability. A guest reaches only methods whose user argument is optional and skips this hook. Pass a method such as `ArticlePolicy::update` to `auth.authorize(policy, arguments)`. Register a separate named Gate policy only when the application needs name-based Gate lookup.
+
 ## Policy discovery and lookup
 
 `get_policy_for` accepts a model instance or `PolicyTarget::of::<User>()` and returns `Result<Option<PolicyHandle>>`. The handle retains the actual policy instance: `downcast::<AccountPolicy>()` retrieves its `Arc<AccountPolicy>`, and `name()` returns its full Rust type name. Explicit `policy` mappings take precedence. `policies()` returns an independent snapshot keyed by model `TypeId`, with policy type names as values.

@@ -83,6 +83,36 @@ impl<D: Decision, E: Into<HttpError> + Send> Decision for Result<D, E> {
     }
 }
 
+/// 将 before 的决定转换为能力方法的原返回类型。
+#[doc(hidden)]
+pub trait PolicyBeforeResult {
+    fn from_before(allowed: bool) -> Self;
+}
+
+impl PolicyBeforeResult for bool {
+    fn from_before(allowed: bool) -> Self {
+        allowed
+    }
+}
+
+impl PolicyBeforeResult for Access {
+    fn from_before(allowed: bool) -> Self {
+        allowed.into()
+    }
+}
+
+impl PolicyBeforeResult for Response {
+    fn from_before(allowed: bool) -> Self {
+        allowed.into()
+    }
+}
+
+impl<D: PolicyBeforeResult, E> PolicyBeforeResult for Result<D, E> {
+    fn from_before(allowed: bool) -> Self {
+        Ok(D::from_before(allowed))
+    }
+}
+
 /// 检查指定类型的用户和策略参数，支持同步及异步方法。
 pub trait Ability<U, Args, Mode>: Copy + Send + Sync {
     fn check(

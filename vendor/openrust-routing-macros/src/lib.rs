@@ -13,6 +13,7 @@ mod embed;
 mod input_scalar;
 mod middleware;
 mod model_fill;
+mod policy;
 mod schema;
 mod section;
 mod seeder;
@@ -153,14 +154,26 @@ pub fn debug_handler(args: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 fn plain_async_handler(signature: &syn::Signature) -> bool {
-    signature.asyncness.is_some()
-        && signature.unsafety.is_none()
+    signature.asyncness.is_some() && plain_function(signature)
+}
+
+fn plain_function(signature: &syn::Signature) -> bool {
+    signature.unsafety.is_none()
         && signature.constness.is_none()
         && signature.abi.is_none()
         && signature.variadic.is_none()
         && signature.receiver().is_none()
         && signature.generics.params.is_empty()
         && signature.generics.where_clause.is_none()
+}
+
+/// 检查类型化策略方法，并将 before 钩子接入各项能力。
+#[proc_macro_attribute]
+pub fn policy(args: TokenStream, input: TokenStream) -> TokenStream {
+    parse_macro_input!(args as syn::parse::Nothing);
+    policy::expand(parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// 把包含类型化参数的异步函数接入 HTTP 中间件管线。
