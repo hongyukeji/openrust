@@ -4,9 +4,10 @@ mod array_session_handler;
 mod blocking;
 mod cache_based_session_handler;
 mod cookie_session_handler;
+mod current;
 mod database_session_handler;
 mod encrypted_store;
-mod facade;
+pub(crate) mod facade;
 mod facade_store;
 mod file_session_handler;
 pub mod middleware;
@@ -21,11 +22,11 @@ pub use array_session_handler::ArraySessionHandler;
 pub(crate) use blocking::{RouteBlock, SessionLock};
 pub use cache_based_session_handler::CacheBasedSessionHandler;
 pub use cookie_session_handler::CookieSessionHandler;
+pub use current::Session;
 pub use database_session_handler::{
     DatabaseSessionHandler, DatabaseSessionMetadata, DatabaseSessionRecord,
 };
 pub use encrypted_store::EncryptedStore;
-pub use facade::Session;
 pub use file_session_handler::FileSessionHandler;
 pub use null_session_handler::NullSessionHandler;
 pub use session_manager::SessionManager;

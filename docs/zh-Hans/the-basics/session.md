@@ -48,6 +48,20 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 用 `put_many` 同时写入多个键，支持点号路径。`replace` 更新指定键并保留其他属性。`has_old_input(Some(key))` 检查指定闪存字段是否非空，`has_old_input(None)` 检查旧输入是否包含任何条目。
 
+## 类型化会话参数 {#typed-session-argument}
+
+在启动会话的路由（如 `web` 组）中，把 `openrust::session::Session` 声明为处理器参数。处理器、克隆后的会话句柄和 `openrust::support::facades::Session` 门面访问同一份会话。缺少会话中间件时，请求在执行处理器前返回 500。静态调用从 `support::facades` 导入门面。
+
+```rust
+use openrust::{http::HttpError, session::Session};
+
+pub async fn show(session: Session) -> Result<String, HttpError> {
+    Ok(session.get::<String>("cart.item")?.unwrap_or_default())
+}
+```
+
+会话操作返回 `Result`，用于报告请求结束后访问句柄或驱动存储失败。轮换时驱动需要删除旧会话，调用 `regenerate` 和 `invalidate` 时使用 `.await`。向现有数组的下一个索引写入会追加元素，删除某个索引时该位置保留 `null`。
+
 ## 闪存数据
 
 `flash` 写入的值在当前请求和下一次请求可用。用 `keep` 延长指定字段的可用期，或用 `reflash` 将所有闪存数据保留到再下一次请求。

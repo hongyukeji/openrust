@@ -1,4 +1,4 @@
-use super::{Session, SessionResult};
+use super::{SessionResult, facade::Session};
 use crate::{
     contracts::session::Session as _,
     http::HttpError,

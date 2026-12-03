@@ -48,6 +48,20 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 用 `put_many` 同時寫入多個鍵，支援點號路徑。`replace` 更新指定鍵並保留其他屬性。`has_old_input(Some(key))` 檢查指定快閃欄位是否非空，`has_old_input(None)` 檢查舊輸入是否包含任何項目。
 
+## 型別化工作階段參數 {#typed-session-argument}
+
+在啟動工作階段的路由（例如 `web` 群組）中，將 `openrust::session::Session` 宣告為處理器參數。處理器、複製的工作階段控制代碼和 `openrust::support::facades::Session` 門面會存取同一份工作階段。缺少工作階段中介軟體時，請求會在執行處理器之前回傳 500。靜態呼叫時從 `support::facades` 匯入門面。
+
+```rust
+use openrust::{http::HttpError, session::Session};
+
+pub async fn show(session: Session) -> Result<String, HttpError> {
+    Ok(session.get::<String>("cart.item")?.unwrap_or_default())
+}
+```
+
+工作階段操作回傳 `Result`，用於回報請求結束後使用控制代碼或驅動程式儲存失敗。輪替時驅動程式需要刪除舊工作階段，呼叫 `regenerate` 和 `invalidate` 時使用 `.await`。對既有陣列的下一個索引寫入會附加項目，刪除某個索引時該位置保留 `null`。
+
 ## 快閃資料
 
 `flash` 寫入的值在目前請求和下一次請求可用。用 `keep` 延長指定欄位的可用時間，或用 `reflash` 將所有快閃資料保留到再下一次請求。

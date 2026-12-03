@@ -318,7 +318,7 @@ async fn start(
 ) {
     fn config(driver: &str) -> std::collections::BTreeMap<String, Value> {
         let mut config = [
-            ("app".into(), json!({"key": "a".repeat(32)})),
+            ("app".into(), json!({"key": "a".repeat(32), "locale": "en"})),
             (
                 "session".into(),
                 json!({
@@ -533,7 +533,7 @@ async fn start_local_driver(
     fn config(driver: &str) -> std::collections::BTreeMap<String, Value> {
         let cookie = driver.starts_with("cookie");
         [
-            ("app".into(), json!({"key": "a".repeat(32)})),
+            ("app".into(), json!({"key": "a".repeat(32), "locale": "en"})),
             (
                 "session".into(),
                 json!({
@@ -734,7 +734,7 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     };
     let port: u16 = port.parse().unwrap();
     let configuration = json!({
-        "app": {"key": "a".repeat(32)},
+        "app": {"key": "a".repeat(32), "locale": "en"},
         "session": {
             "driver": "redis", "store": "payloads", "connection": "sessions",
             "prefix": "session-only:", "lifetime": 2, "encrypt": true,
@@ -1242,7 +1242,7 @@ async fn provider_registers_a_request_bound_session_driver_per_application() {
                 Application::configure(root.path().to_path_buf())
                     .with_config(|_, _| {
                         Ok([
-                ("app".into(), json!({"key": "a".repeat(32)})),
+                ("app".into(), json!({"key": "a".repeat(32), "locale": "en"})),
                 ("session".into(), json!({
                     "driver": "redis", "store": "unavailable",
                     "cookie": "probe_session", "encrypt": true, "expire_on_close": true,

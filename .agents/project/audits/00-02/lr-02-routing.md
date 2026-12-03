@@ -171,3 +171,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。MySQL 8.4 夹具下默认组合 21 �
 对照固定 Rust 的 [RequestId](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request_id.rs) 与 `src/foundation/kernel.rs`。HTTP 内核为请求创建一个标识。合格的 1 至 128 字节 ASCII 传入值保留，其余使用现有系统随机源生成 32 位十六进制值。相同标识由 `openrust::http::RequestId` 类型化参数和 `Request::id` 读取，并添加到最终响应；应用自己设置的响应头保持原值。日志使用现有请求作用域的 Context 记录 `request_id`，包括已有响应终止作用域。固定 Rust 使用 tracing span。本地原生日志从 Context 读取结构化字段。原始请求头不重写，分布式 TraceContext 保持独立。本批未改变独立子任务或自定义流生产者的日志作用域。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。请求、异常、探活和日志默认组合 23 项通过，最终请求 ID 测试补验响应终止日志。Inertia＋Sanctum 组合 6 项通过。实际根二进制验证 GET/HEAD 探活、404、合法 ID、并发无效 ID 替代、显式响应头和真实文件里的处理器／终止记录，SIGINT 退出 0。真实 Artisan 路由清单、三语原文测试 3 项、目标 Clippy（既有三类基线排除）、范围格式、三语锚点及 12 项浏览器检查通过。证据在 `target/tmp/lr02-request-id/`。
+
+## 类型化会话参数
+
+对照固定 Rust 的 [Session 定义](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/session/mod.rs) 和 [处理器文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/handlers.md#handler-arguments)。`openrust::session::Session` 及 prelude 提供类型化路由参数，静态管理入口使用 `openrust::support::facades::Session`。复用同一请求的 Store、Cookie 与驱动，无会话路由在动作前返回 500。已覆盖克隆共享、类型化读取、读不到目标类型时保留原值、旧输入、闪存、ID 与令牌轮换、清空保留令牌、作废及之前访问路径。
+
+本地用请求身份约束句柄的生命周期，访问、序列化和存储错误返回原生 `Result`。删除旧会话由现有驱动异步执行，固定 Rust 以写入阶段调度删除。现有列表的替换、追加及删除留空按固定版处理；非连续索引改为关联对象时保留原值，固定 Rust 在这个边界重建对象。使用类型化中间件入口的专项留在路由／中间件契约，不能从处理器注册结果推定。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。默认组合 27 项通过，其中条件数据库用例用独占服务另跑。MySQL 8.4 与 Redis 8 组合 19 项通过，包含真实数据库会话、Redis 会话与锁，临时容器已回收。早期会话测试夹具缺默认语言导致 500，补英语后全部重跑。实际根二进制运行 Artisan 迁移与路由清单，在 SQLite 持久会话上验证回传 Cookie、闪存轮换、旧会话数据库记录删除、令牌和缺少会话的 500，SIGINT 退出 0。Artisan 三语示例 3 项、Inertia＋Sanctum 可选消费者 7 项、定向 Clippy（既有三类基线排除）、范围格式、三语锚点及 12 项文档浏览器检查通过。证据在 `target/tmp/lr02-typed-session/`。

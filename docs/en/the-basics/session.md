@@ -48,6 +48,20 @@ Use `push` to append to an array or associative array. `increment` and `decremen
 
 Use `put_many` to set multiple keys, including dotted paths. `replace` updates the supplied keys and keeps the other attributes. Use `has_old_input(Some(key))` to check for a non-null flashed field, or `has_old_input(None)` to check whether the old input bag has any entries.
 
+## Typed session argument {#typed-session-argument}
+
+Accept `openrust::session::Session` in a handler on a route that starts a session, such as the `web` group. The handler, its cloned session handles, and the `openrust::support::facades::Session` facade all access the same session. A route without session middleware returns 500 before invoking the handler. Import the facade from `support::facades` for static calls.
+
+```rust
+use openrust::{http::HttpError, session::Session};
+
+pub async fn show(session: Session) -> Result<String, HttpError> {
+    Ok(session.get::<String>("cart.item")?.unwrap_or_default())
+}
+```
+
+Session operations return a `Result` because a handle can outlive its request or the store can fail. Await `regenerate` and `invalidate` because the driver removes the old session. If an array already exists, writing at its next index appends the item, and forgetting an index leaves `null` at that position.
+
 ## Flash Data
 
 `flash` makes a value available immediately and on the next request. Use `keep` for selected keys or `reflash` for all flash data to retain it for another request.

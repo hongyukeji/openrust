@@ -403,32 +403,49 @@ fn child<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 pub(crate) fn insert(attributes: &mut BTreeMap<String, Value>, key: &str, value: Value) {
-    if let Some((root, rest)) = key.split_once('.') {
-        let mut parent = attributes.entry(root.to_owned()).or_insert(Value::Null);
-        let mut segments = rest.split('.').peekable();
-        while let Some(segment) = segments.next() {
-            if !parent.is_object() {
-                // JSON arrays keep their numeric keys when changed by a dotted path.
-                *parent = match std::mem::take(parent) {
-                    Value::Array(items) => Value::Object(
-                        items
-                            .into_iter()
-                            .enumerate()
-                            .map(|(index, value)| (index.to_string(), value))
-                            .collect(),
-                    ),
-                    _ => Value::Object(Map::new()),
-                };
+    let mut segments = key.split('.');
+    let mut parent = attributes
+        .entry(segments.next().unwrap_or_default().into())
+        .or_default();
+    for segment in segments {
+        parent = child_for_insert(parent, segment);
+    }
+    *parent = value;
+}
+
+fn child_for_insert<'a>(parent: &'a mut Value, segment: &str) -> &'a mut Value {
+    let index = match &*parent {
+        Value::Array(items) => segment
+            .parse::<usize>()
+            .ok()
+            .filter(|index| *index <= items.len()),
+        _ => None,
+    };
+    match (parent, index) {
+        (Value::Array(items), Some(index)) => {
+            if index == items.len() {
+                items.push(Value::Null);
             }
-            let map = parent.as_object_mut().expect("object created above");
-            if segments.peek().is_none() {
-                map.insert(segment.to_owned(), value);
-                break;
-            }
-            parent = map.entry(segment.to_owned()).or_insert(Value::Null);
+            &mut items[index]
         }
-    } else {
-        attributes.insert(key.to_owned(), value);
+        (Value::Object(items), _) => items.entry(segment).or_insert(Value::Null),
+        (parent, _) => {
+            // 非连续索引仍按关联数组处理，保留已存数据。
+            let items = match std::mem::take(parent) {
+                Value::Array(items) => items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| (index.to_string(), value))
+                    .collect(),
+                _ => Map::new(),
+            };
+            *parent = Value::Object(items);
+            parent
+                .as_object_mut()
+                .expect("object created above")
+                .entry(segment)
+                .or_insert(Value::Null)
+        }
     }
 }
 
@@ -445,17 +462,7 @@ pub(crate) fn remove(attributes: &mut BTreeMap<String, Value>, key: &str) -> Opt
             Value::Object(map) if last => return map.remove(segment),
             Value::Array(items) if last => {
                 let index = segment.parse::<usize>().ok()?;
-                if index >= items.len() {
-                    return None;
-                }
-                let mut indexed: Map<_, _> = std::mem::take(items)
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, value)| (index.to_string(), value))
-                    .collect();
-                let removed = indexed.remove(segment);
-                *parent = Value::Object(indexed);
-                return removed;
+                return items.get_mut(index).map(std::mem::take);
             }
             Value::Object(map) => parent = map.get_mut(segment)?,
             Value::Array(items) => parent = items.get_mut(segment.parse::<usize>().ok()?)?,

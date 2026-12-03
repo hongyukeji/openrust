@@ -19,6 +19,7 @@ use crate::{
     http::{
         FromRequest, FromRequestParts, HttpError, HttpFuture, RedirectResponse, Request, Response,
     },
+    session::Session,
     support::facades::current_container,
     support::{Collection, Fluent, Stringable},
     validation::{Query, QueryInput, ValidRequest, ValidatesRequest},
@@ -163,6 +164,12 @@ impl<T: ?Sized + Send + Sync + 'static> RouteDependency for Inject<T> {
 impl<T: ConfigSection> RouteDependency for Section<T> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
         resolve_service(request).await
+    }
+}
+
+impl RouteDependency for Session {
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        Self::extract(request).await
     }
 }
 

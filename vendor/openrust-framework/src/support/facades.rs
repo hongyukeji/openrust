@@ -39,7 +39,7 @@ pub use crate::pipeline::Pipeline;
 pub use crate::process::Process;
 pub use crate::queue::QueueFacade as Queue;
 pub use crate::redis::Redis;
-pub use crate::session::Session;
+pub use crate::session::facade::Session;
 pub use crate::testing::ParallelTestingFacade as ParallelTesting;
 pub use crate::validation::facade::Validator;
 pub use config::Config;
