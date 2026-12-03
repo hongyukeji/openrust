@@ -426,13 +426,13 @@ impl Router {
         })
     }
 
-    /// 注册 GET/HEAD 后备路由；仍继承组的前缀、域名和中间件。
+    /// 为常用 HTTP 方法注册后备路由；仍继承组的前缀、域名和中间件。
     #[track_caller]
     pub fn fallback<Arguments>(
         &mut self,
         handler: impl IntoRouteHandler<Arguments>,
     ) -> Result<&mut Route, RoutingError> {
-        let route = self.get("/{fallbackPlaceholder}", handler)?;
+        let route = self.any("/{fallbackPlaceholder}", handler)?;
         route.r#where("fallbackPlaceholder", ".*")?;
         Ok(route.fallback())
     }

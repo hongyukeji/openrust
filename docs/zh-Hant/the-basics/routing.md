@@ -58,7 +58,7 @@ Route::view("/hello/{name}", "welcome", ViewRouteOptions {
 
 ## 後備路由
 
-在 `routes/web.rs` 中宣告後備路由，處理沒有一般路由符合的 GET/HEAD 請求。後備路由繼承目前群組的前綴、網域與中介軟體。已符合處理器傳回錯誤或 404 回應時，不會再次嘗試後備路由。
+在 `routes/web.rs` 中宣告後備路由，處理沒有一般路由符合的 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS 和 QUERY 請求。後備路由繼承目前群組的前綴、網域與中介軟體。已符合處理器傳回錯誤或 404 回應時，不會再次嘗試後備路由。
 
 ```rust
 use openrust::support::facades::Route;
@@ -66,7 +66,20 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-一般路由始終優先，即使後備路由先宣告。多個後備路由可符合時先比較網域和路徑，同等優先順序依註冊順序選擇；同一方法、網域與註冊路徑的後宣告覆蓋先宣告。未符合的 POST 在後備路由符合其路徑時傳回 405 和 `Allow: GET, HEAD`；自動 OPTIONS 傳回 200。後備路由也是已註冊路由，優先於下文的靜態檔案掛載。
+一般路由始終優先，即使後備路由先宣告。多個後備路由可符合時先比較網域和路徑，同等優先順序依註冊順序選擇；同一方法、網域與註冊路徑的後宣告覆蓋先宣告。一般路由路徑存在時仍依其方法限制傳回 405 或自動 OPTIONS。Web 後備路由繼承 CSRF 驗證。如需讓沒有權杖的請求也進入缺少路由頁，用 `Route::fallback_with` 註冊，並在該路由上排除 `PreventRequestForgery`。後備路由也是已註冊路由，優先於下文的靜態檔案掛載。
+
+```rust
+use openrust::{
+    foundation::http::middleware::PreventRequestForgery,
+    http::HttpError,
+    support::facades::Route,
+};
+
+Route::fallback_with(|| Err::<&str, _>(HttpError::NotFound), |route| {
+    route.without_middleware_type::<PreventRequestForgery>();
+    Ok(())
+})?;
+```
 
 用 `Route::fallback(handler)?.name("missing")?;` 為備援路由命名。 `Router::fallback` 傳回可變路由；`route.fallback()` 可標記既有路由，`route.set_fallback(false)` 取消標記。路由快取保持該優先順序。
 

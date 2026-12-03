@@ -58,7 +58,7 @@ Use `Route::view(uri, view, options)?.name("welcome")?;` to name a view route. R
 
 ## Fallback Routes
 
-Declare a fallback in `routes/web.rs` to handle GET/HEAD requests that no ordinary route matches. It inherits the current group's prefix, domain and middleware. A handler's returned error or 404 response does not cause another fallback attempt.
+Declare a fallback in `routes/web.rs` to handle otherwise unmatched GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, and QUERY requests. It inherits the current group's prefix, domain and middleware. A handler's returned error or 404 response does not cause another fallback attempt.
 
 ```rust
 use openrust::support::facades::Route;
@@ -66,7 +66,20 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-Ordinary routes take precedence even when the fallback was declared earlier. Matching fallbacks use the same domain and path priorities, then registration order for ties; a later declaration for the same method, domain and registered URI replaces the earlier one. An unmatched POST returns 405 with `Allow: GET, HEAD` when the fallback matches its path; automatic OPTIONS returns 200. A fallback is a registered route, so it takes precedence over the static file mounts described below.
+Ordinary routes take precedence even when the fallback was declared earlier. Matching fallbacks use the same domain and path priorities, then registration order for ties; a later declaration for the same method, domain and registered URI replaces the earlier one. When an ordinary path exists, its method restriction still returns 405 or automatic OPTIONS. The Web fallback inherits CSRF validation. To render a missing-route page for requests with no CSRF token, register it with `Route::fallback_with` and exclude `PreventRequestForgery` on that route. A fallback is a registered route, so it takes precedence over the static file mounts described below.
+
+```rust
+use openrust::{
+    foundation::http::middleware::PreventRequestForgery,
+    http::HttpError,
+    support::facades::Route,
+};
+
+Route::fallback_with(|| Err::<&str, _>(HttpError::NotFound), |route| {
+    route.without_middleware_type::<PreventRequestForgery>();
+    Ok(())
+})?;
+```
 
 Use `Route::fallback(handler)?.name("missing")?;` to name the fallback. `Router::fallback` returns a mutable route; `route.fallback()` marks an existing route, and `route.set_fallback(false)` removes the marker. Routing cache preserves this precedence.
 

@@ -143,3 +143,9 @@ Sanctum 组合 6 项、目标 Clippy（沿用已有三个基线例外）、范�
 对照固定 `crates/http/src/routing/dispatch.rs` 与正常路径的 Axum 方法分发。先在各域名组选择最具体的路径，再匹配 HTTP 方法，因此显式路径的方法限制不会被更宽泛的参数路由或后备处理器覆盖。多个域名组均有处理器时，按是否指定域名及各组所选处理器的注册位置裁决。没有同类竞争的无域名字面路由沿用提前命中，缓存继续使用既有方法与首段索引。显式 HEAD 优先于自动补充的 GET HEAD。Router、Facade、配置闭包和资源注册共用同一自动补充行为。保留现有 Allow 顺序和缓存格式。默认后备方法集与固定 Rust 仍有差异，另批处理；保护日志的保守预扫描沿用原筛选。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。基线复现 `GET /contacts/create` 错误进入参数处理器并返回 200。修复后返回 405 和 `Allow: POST`，OPTIONS 返回 200 及同一方法集，带真实 CSRF Cookie 的 POST 命中固定路径。冷启动、Artisan `route:cache` 后的启动均实测，包含显式 HEAD、一般参数、后备、重叠域名和探活。两次 SIGINT 退出 0，`route:list --json` 和 `route:clear` 成功。默认路由和资源消费者 21 项通过，含 10,000 路由矩阵；Inertia 与 Sanctum 组合 8 项通过。实际 Artisan 三语示例 3 项、范围格式、定向 Clippy（沿用三类基线排除）、三语三个锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-route-resolution/`。
+
+## 默认后备方法
+
+固定 `Router::fallback` 显式登记常用方法并执行所在组的中间件。原先 POST 未知路径错误地得到只允许 GET／HEAD 的 405。Router 和 Facade 改用统一支持集合，固定上游的七个方法均进入后备，原生 QUERY 也沿用应用 `any` 集合。已有普通路径仍先判定 405／自动 OPTIONS，窄范围声明的自定义后备仍按自己的方法集处理。PHP Reference 文件保留原始结果，当前 PUT／POST／OPTIONS 等使用固定 Rust 的消费者断言。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。默认路由 6 项及 Inertia＋Sanctum 4 项通过。实际二进制冷启动和缓存启动实测：受保护的未知 POST 无令牌返回 419，带有效 Cookie 和 XSRF 令牌返回 404。显式排除 CSRF 的后备处理常用方法，含 POST、OPTIONS 及 QUERY；已知路径的方法错误仍为 405 并附 Allow。两次 SIGINT 退出 0，Artisan 路由清单和缓存生成／清除通过。Artisan 三语消费者 3 项和应用路由目录 4 项，范围格式、定向 Clippy（基线三类排除）、三语资源和 12 项文档浏览器检查通过。证据位于 `target/tmp/lr02-route-fallback/`。

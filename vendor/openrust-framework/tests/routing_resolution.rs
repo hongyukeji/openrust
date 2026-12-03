@@ -114,6 +114,16 @@ async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
         assert_eq!(parameter.text().await.unwrap(), "parameter");
         let fallback = client.get(format!("{origin}/none")).send().await.unwrap();
         assert_eq!(fallback.text().await.unwrap(), "fallback");
+        for method in ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "QUERY"] {
+            let response = client
+                .request(method.parse().unwrap(), format!("{origin}/none"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200, "{method} fallback");
+            assert!(!response.headers().contains_key("allow"));
+            assert_eq!(response.text().await.unwrap(), "fallback");
+        }
         let head = client
             .head(format!("{origin}/report"))
             .send()

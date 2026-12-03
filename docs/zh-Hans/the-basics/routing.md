@@ -58,7 +58,7 @@ Route::view("/hello/{name}", "welcome", ViewRouteOptions {
 
 ## 后备路由
 
-在 `routes/web.rs` 中声明后备路由，处理没有普通路由匹配的 GET/HEAD 请求。后备路由继承当前组的前缀、域名和中间件。已匹配处理器返回错误或 404 响应时，不会再次尝试后备路由。
+在 `routes/web.rs` 中声明后备路由，处理没有普通路由匹配的 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS 和 QUERY 请求。后备路由继承当前组的前缀、域名和中间件。已匹配处理器返回错误或 404 响应时，不会再次尝试后备路由。
 
 ```rust
 use openrust::support::facades::Route;
@@ -66,7 +66,20 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-普通路由始终优先，即使后备路由先声明。多个后备路由可匹配时先比较域名和路径，同等优先级按注册顺序选择；同一方法、域名和注册路径的后声明覆盖先声明。未匹配的 POST 在后备路由匹配其路径时返回 405 和 `Allow: GET, HEAD`；自动 OPTIONS 返回 200。后备路由也是已注册路由，优先于下文的静态文件挂载。
+普通路由始终优先，即使后备路由先声明。多个后备路由可匹配时先比较域名和路径，同等优先级按注册顺序选择；同一方法、域名和注册路径的后声明覆盖先声明。普通路由路径存在时仍按其方法限制返回 405 或自动 OPTIONS。Web 后备路由继承 CSRF 验证。如需让没有令牌的请求也进入缺失路由页，用 `Route::fallback_with` 注册，并在该路由上排除 `PreventRequestForgery`。后备路由也是已注册路由，优先于下文的静态文件挂载。
+
+```rust
+use openrust::{
+    foundation::http::middleware::PreventRequestForgery,
+    http::HttpError,
+    support::facades::Route,
+};
+
+Route::fallback_with(|| Err::<&str, _>(HttpError::NotFound), |route| {
+    route.without_middleware_type::<PreventRequestForgery>();
+    Ok(())
+})?;
+```
 
 用 `Route::fallback(handler)?.name("missing")?;` 命名后备路由。 `Router::fallback` 返回可变路由；`route.fallback()` 可标记已有路由，`route.set_fallback(false)` 取消标记。路由缓存保持该优先级。
 

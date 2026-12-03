@@ -511,7 +511,7 @@ impl Route {
         Self::r#match(&Router::all_methods(), uri, handler)
     }
 
-    /// 在普通路由均未匹配时执行 GET/HEAD 后备路由。
+    /// 在普通路由均未匹配时为常用 HTTP 方法执行后备处理器。
     #[track_caller]
     pub fn fallback<Arguments>(
         handler: impl IntoRouteHandler<Arguments>,
@@ -535,7 +535,7 @@ impl Route {
         configure: impl FnOnce(&mut crate::routing::Route) -> Result<(), RoutingError>,
     ) -> Result<RegisteredRoute, RoutingError> {
         Self::register_configured(
-            &[crate::http::Method::GET],
+            &Router::all_methods(),
             "/{fallbackPlaceholder}",
             handler,
             |route| {
