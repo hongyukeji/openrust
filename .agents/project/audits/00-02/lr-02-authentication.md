@@ -52,3 +52,13 @@
 默认组合 23 项通过，两个条件式外库分支另用真实数据库执行。MySQL 8.4.13 专项 2 项、PostgreSQL 18.7 专项 1 项与 Sanctum 组合 12 项通过。实际 TCP 处理器核对借用策略参数、访客可选身份、403 文案及 404 拒绝。真实 Web 内核用当前会话核对正确密码、错误密码、访客和确认状态。
 
 范围格式、目标 Clippy（沿用既有基线例外）、三语正文链接和 12 项浏览器检查通过。实际 Artisan 路由列表、根应用 GET 与 HEAD `/up`、SIGINT 退出 0 均已核对。临时数据库和站点产物已回收，证据保留于 `target/tmp/lr02-typed-auth-policy-password/`。
+
+## 类型化会话守卫配置
+
+对照固定版 `docs/authentication.md`、`src/foundation/mod.rs` 的 `with_auth` 与 `crates/http/src/auth/mod.rs` 的 `AuthConfig::session`。应用可声明 `auth.session::<Users<User>>()`，复用已经编译的 Eloquent 模型和既有用户提供器。配置在 Provider 注册后写入 `web` 守卫和 `users` 提供器。已有默认守卫、其他守卫及显式凭据指纹配置继续生效。通过该入口显式启用的 `web` 默认核对密码指纹，旧的无指纹会话需重新登录。其他会话守卫保持原有默认行为。
+
+本实现使用现有 `Repository` 配置接口，重复声明以应用启动错误返回。上游 `AuthConfig::discover`、通用原生 `Provider<U>`、模型派生和类型化密码更新仍按各自入口验收。
+
+默认组合 6 项通过，包含实际应用骨架、重复声明、显式守卫设置、缓存配置重载及 Web 登录。独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项真实内核登录专项，确认密码更新后的旧 `web` 会话被拒绝，同一应用的既有守卫会话继续有效。Sanctum 组合 13 项通过，PostgreSQL SPA 专项沿用原忽略标记。三语文档的三个配置片段在同一个消费者中分别执行，三语站点锚点与 12 项浏览器检查通过。
+
+独立副本的真实 `./artisan config:cache` 保存已编译模型和守卫配置，保留全局指纹默认值。缓存下的 `route:list --json` 输出 6 条路由，二进制在随机环回端口的 GET 和 HEAD `/up` 均返回 200，SIGINT 退出 0，`config:clear` 移除验收缓存。首轮二进制复验未通过，验收脚本在生成缓存后才设置禁用的 Runner 和端口，重试在生成缓存前固定这两项。范围格式及目标 Clippy（沿用既有基线例外）通过。日志在 `target/tmp/lr02-typed-auth-configuration/delivery/`，临时数据库与站点产物已回收。

@@ -4,6 +4,21 @@
 
 `auth.guards` 配置选择 Guard 及其提供器。`session` Guard 使用当前 Web 请求的 Session。受保护路由使用 `auth` 中间件别名，访客路由使用 `guest`。通过 `Auth::guard(request, None)?.user().await?` 读取身份。每个请求独立保存已解析身份与选中的 Guard。
 
+### 注册会话守卫 {#registering-the-session-guard}
+
+在应用构建器上使用 `with_auth`，为会话守卫指定 Eloquent 用户模型。
+
+```rust
+use openrust::model::Users;
+use crate::app::models::User;
+
+let builder = builder.with_auth(|auth, _config| {
+    auth.session::<Users<User>>();
+});
+```
+
+这会配置 `web` 守卫和 `users` 提供器，保留其他守卫和提供器选项。已显式配置的默认守卫仍然生效。类型化守卫签发的会话默认与用户当前的凭据指纹关联。现有应用启用后，尚未关联凭据的旧 `web` 会话需要重新登录。
+
 ## 读取类型化用户 {#retrieving-a-typed-user}
 
 处理器要求用户已登录时，使用 `Authenticated<User>`。当前守卫会在处理器运行前解析身份，访客收到应用的未认证响应。声明的模型应与守卫返回的模型一致，类型不匹配时返回服务端错误。

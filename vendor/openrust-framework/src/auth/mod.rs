@@ -5,6 +5,7 @@ mod auth_manager;
 mod auth_service_provider;
 mod authenticated;
 mod basic;
+mod configuration;
 pub(crate) mod console;
 mod credential_scope;
 mod database_user_provider;
@@ -33,6 +34,7 @@ pub use crate::__auth_model as model;
 pub use auth_manager::AuthManager;
 pub use auth_service_provider::AuthServiceProvider;
 pub use authenticated::Authenticated;
+pub use configuration::{AuthConfig, SessionUsers};
 pub use database_user_provider::{DatabaseUser, DatabaseUserProvider};
 pub use eloquent_user_provider::EloquentUserProvider;
 #[doc(hidden)]

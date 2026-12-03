@@ -28,6 +28,7 @@ pub mod localization;
 pub mod log;
 pub mod mail;
 pub mod model {
+    pub use crate::auth::EloquentUserProvider as Users;
     pub use crate::database::eloquent::{
         Assignments, Column, Fill, FillRef, FillValue, Model, update_filled,
     };

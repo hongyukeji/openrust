@@ -77,6 +77,19 @@ impl ApplicationBuilder {
         self
     }
 
+    /// 按编译期用户模型配置应用的会话认证。
+    pub fn with_auth(
+        self,
+        configure: impl FnOnce(&mut crate::auth::AuthConfig, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let repository = app.configuration_repository()?;
+            let mut auth = crate::auth::AuthConfig::default();
+            configure(&mut auth, repository.as_ref());
+            auth.install(app, repository.as_ref())
+        })
+    }
+
     /// 在 Provider 与工厂发现后声明服务。与 `registered` 一起按声明顺序执行。
     pub fn with_services(
         mut self,

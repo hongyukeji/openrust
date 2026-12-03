@@ -4,6 +4,21 @@
 
 The `auth.guards` configuration selects a guard and its provider. The `session` guard uses the current web request’s session. Attach the `auth` middleware alias to protected routes and `guest` to routes for guests. Read the resolved identity with `Auth::guard(request, None)?.user().await?`. Each request has its own resolved identities and selected guard.
 
+### Registering the session guard {#registering-the-session-guard}
+
+Use `with_auth` on the application builder to select an Eloquent model for the session guard.
+
+```rust
+use openrust::model::Users;
+use crate::app::models::User;
+
+let builder = builder.with_auth(|auth, _config| {
+    auth.session::<Users<User>>();
+});
+```
+
+This configures the `web` guard and the `users` provider. It preserves other guards and provider options. An explicit default guard remains selected. By default, sessions issued by the typed guard are bound to the user’s current credential fingerprint. Enabling this on an existing application requires users with older unbound `web` sessions to sign in again.
+
 ## Retrieving a typed user {#retrieving-a-typed-user}
 
 Use `Authenticated<User>` when the handler requires a signed-in user. The current guard resolves the user before the handler runs. A guest gets the application's unauthenticated response. Use the model returned by your guard. A model mismatch is a server error.

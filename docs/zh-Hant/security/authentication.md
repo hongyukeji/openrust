@@ -4,6 +4,21 @@
 
 `auth.guards` 設定選擇 Guard 及其提供器。`session` Guard 使用目前 Web 請求的 Session。受保護路由使用 `auth` 中介軟體別名，訪客路由使用 `guest`。透過 `Auth::guard(request, None)?.user().await?` 讀取身分。每個請求獨立儲存已解析身分及選定的 Guard。
 
+### 註冊工作階段守衛 {#registering-the-session-guard}
+
+在應用程式的建構器上使用 `with_auth`，為工作階段守衛指定 Eloquent 使用者模型。
+
+```rust
+use openrust::model::Users;
+use crate::app::models::User;
+
+let builder = builder.with_auth(|auth, _config| {
+    auth.session::<Users<User>>();
+});
+```
+
+這會設定 `web` 守衛和 `users` 提供器，保留其他守衛和提供器選項。已明確設定的預設守衛仍然生效。型別化守衛簽發的工作階段預設與使用者目前的憑證指紋關聯。既有應用程式啟用後，尚未關聯憑證的舊 `web` 工作階段需要重新登入。
+
 ## 讀取型別化使用者 {#retrieving-a-typed-user}
 
 處理器要求使用者已登入時，使用 `Authenticated<User>`。目前的守衛會在處理器執行前解析身分，訪客收到應用程式的未驗證回應。宣告的模型應與守衛回傳的模型一致，型別不符時回傳伺服器錯誤。

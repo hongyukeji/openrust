@@ -605,7 +605,12 @@ impl AuthManager {
             .and_then(|value| value.as_bool())
             .unwrap_or(true);
         let fingerprint_on_login = match self.config.get("auth.session_fingerprint_on_login") {
-            None => false,
+            None => {
+                name == "web"
+                    && self.container.upgrade().is_some_and(|container| {
+                        container.bound::<super::configuration::SessionConfigured>()
+                    })
+            }
             Some(Value::Bool(enabled)) => enabled,
             Some(_) => {
                 return Err(AuthError::Configuration(
