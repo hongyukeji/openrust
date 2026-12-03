@@ -49,6 +49,28 @@ pub struct View<'a> {
     pub ssr: bool,
 }
 
+/// Owned input for an adapter that dispatches the root view to an asynchronous renderer.
+pub struct OwnedView {
+    pub(crate) page: Page,
+    pub(crate) head: Vec<String>,
+    pub(crate) body: String,
+    pub(crate) data: Map<String, Value>,
+    pub(crate) ssr: bool,
+}
+
+impl OwnedView {
+    /// 借用根视图的页面、头部和正文数据。
+    pub fn as_view(&self) -> View<'_> {
+        View {
+            page: &self.page,
+            head: &self.head,
+            body: &self.body,
+            data: &self.data,
+            ssr: self.ssr,
+        }
+    }
+}
+
 /// A bare-bones document, used when no root view is configured.
 pub(crate) fn default_root_view(view: &View<'_>) -> String {
     format!(

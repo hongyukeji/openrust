@@ -5,10 +5,10 @@
 | 固定入口 | 本地入口与状态 |
 | --- | --- |
 | `Config`、`Middleware::version/configure`、`middleware`、`Adapter` | 可选功能连接现有 Web 中间件、应用配置、Vite 版本和会话。默认关闭功能的二进制已验。 |
-| `Middleware::root_view`、`RootPage::{page,head,body,ssr,view_data,view}` | 默认 Blade、视图自定义数据、首屏和部分重载的 Head 标签、SSR 对接与回退已验。完整 Blade 请求作用域仍有缺口，HTTP 端 `@csrf` 首轮返回 500。 |
+| `Middleware::root_view`、`RootPage::{page,head,body,ssr,view_data,view}` | 默认 Blade、视图自定义数据、首屏和部分重载的 Head 标签、SSR 对接与回退已验。异步桥接沿用原生 Blade 请求作用域，已通过真实 `@csrf`、查询和旧输入验收。 |
 | `render/share/flash`、`Page::with/with_view_data/flash/without_ssr` | 页面 HTML、JSON、共享和可选属性、闪存、页面级停用 SSR 已验；每个高级 Page 修饰仍须分别对照。 |
 | `location/clear_history/encrypt_history/preserve_fragment` | 已接协议入口，版本冲突重定向及 POST 到 GET 通过。各历史标志和外部跳转入口仍待独立消费者验收。 |
-| `Inertia`、`Request::inertia`、类型化处理器参数、`Middleware::error_page` | 见异常和请求句柄本批专项。 |
+| `Inertia`、`Request::inertia`、类型化处理器参数、`Middleware::error_page` | 异常组件、类型化参数和自定义异常渲染器已通过内核和 TCP，见专项。 |
 | `ValidationErrors`、默认与具名错误、`Config::all_errors` | 原生验证错误回跳、命名、多个错误、版本冲突后保留及一次性会话回传已验；请求句柄的显式错误入口见专项。 |
 | `AssertablePage`、`assert_inertia`、`assert_head`、局部及延迟重载 | 首屏、JSON、配置的 Head 属性、组件文件存在性以及同应用会话自动重载已验。 |
 | `IntoProp/IntoProps`、`PageObject`、`Prop/Props`、`props!` | 已接固定协议类型，基础 props、共享属性和可选属性通过应用、命令和实际 HTTP。更多序列化形式及 modifier 消费者需补验。 |

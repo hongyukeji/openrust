@@ -92,7 +92,7 @@ impl<'a> RenderContext<'a> {
             component_attributes: None,
             component_data: Vec::new(),
             gate_arguments: HashMap::new(),
-            request: Arc::default(),
+            request: super::request_data::current().unwrap_or_default(),
             extensions: Arc::default(),
             shared: Rc::default(),
         }

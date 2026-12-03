@@ -37,6 +37,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 Put `{!! $inertia_head !!}` in the document head and `{!! $inertia !!}` in the body of `resources/views/app.blade.html`. The adapter renders that root view on the first visit and sends page JSON to Inertia clients on subsequent requests. The default asset version comes from the Vite manifest hash. Tests can inspect either response with `response.assert_inertia().component("Pages/Index").equals("name", "Ada")`.
 
+The root Blade layout uses the active Web request, including query parameters and flashed input. Use `@csrf` when the layout includes a regular HTML form.
+
 ## Validation errors {#validation-errors}
 
 Use the normal Web validation pipeline for form requests. Redirected validation errors become the Inertia page’s `errors` prop. Incoming `X-Inertia-Error-Bag` can scope the default bag, and named form bags retain their names. The default sends the first message per field. Use `config.all_errors(true)` in `Middleware::configure` to receive every message.

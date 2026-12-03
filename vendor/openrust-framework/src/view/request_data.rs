@@ -60,6 +60,10 @@ pub(super) fn render_scope<T>(request: Arc<ViewRequestData>, render: impl FnOnce
     RENDER_REQUEST.sync_scope(request, render)
 }
 
+pub(super) fn current() -> Option<Arc<ViewRequestData>> {
+    RENDER_REQUEST.try_with(Arc::clone).ok()
+}
+
 pub(super) fn read(read: RequestRead) -> ViewResult<ViewValue> {
     RENDER_REQUEST
         .try_with(|request| request.query(RequestCheck::Read(read)))

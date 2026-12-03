@@ -10,7 +10,7 @@ use std::{
     any::TypeId,
     convert::Infallible,
     future::Future,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, OnceLock},
 };
 
 use ::inertia::{
@@ -108,19 +108,18 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                 .or_else(|| Vite::manifest_hash(None).ok().flatten())
                 .unwrap_or_default();
             let config = Config::new().version(version);
-            let failure = Arc::new(Mutex::new(None));
-            let root_failure = failure.clone();
             let head_prop = crate::head::inertia_prop_name()?;
             let root_head_prop = head_prop.clone();
-            let adapter = self.0.clone();
-            let config = config.root_view(move |view: &::inertia::View<'_>| {
-                let head = root_head(view, &root_head_prop);
-                match adapter.root_view(&RootPage(view, &head)) {
-                    Ok(html) => html.to_string(),
-                    Err(error) => {
-                        *root_failure.lock().expect("Inertia 错误锁中毒") = Some(error);
-                        String::new()
+            type RenderRequest = (::inertia::OwnedView, tokio::sync::oneshot::Sender<String>);
+            let (root_sender, mut root_views) = tokio::sync::mpsc::channel::<RenderRequest>(1);
+            let config = config.root_view_async(move |view| {
+                let root_sender = root_sender.clone();
+                async move {
+                    let (reply, result) = tokio::sync::oneshot::channel();
+                    if root_sender.send((view, reply)).await.is_err() {
+                        return String::new();
                     }
+                    result.await.unwrap_or_default()
                 }
             });
             let config = self.0.configure(configure_ssr(config)?);
@@ -157,7 +156,9 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             let failed_request = &request_access;
             let adapter = &self.0;
             let failure_head_prop = head_prop.clone();
-            let response = CURRENT
+            let mut root_failure = None;
+            let response = {
+                let mut protocol = std::pin::pin!(CURRENT
                 .scope(
                     OnceLock::new(),
                     layer.handle_with(
@@ -209,9 +210,38 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                             Next::render_error(&mut request, error).await.into()
                         },
                     ),
-                )
-                .await
-                .unwrap_or_else(|never| match never {});
+                ));
+                loop {
+                    tokio::select! {
+                        result = &mut protocol => break result.unwrap_or_else(|never| match never {}),
+                        Some((view, reply)) = root_views.recv() => {
+                            let mut request = request_access.lock().await;
+                            let adapter = self.0.clone();
+                            let name = root_head_prop.clone();
+                            let Inertia(inertia) = request.inertia().expect("根视图需要 Inertia 请求状态");
+                            let result = crate::view::render_in_http_scope(&mut request, move || {
+                                CURRENT.sync_scope(OnceLock::from(inertia), || {
+                                    let view = view.as_view();
+                                    let head = root_head(&view, &name);
+                                    adapter.root_view(&RootPage(&view, &head))
+                                })
+                            }).await;
+                            let html = match result {
+                                Ok(Ok(html)) => html.to_string(),
+                                Ok(Err(error)) => {
+                                    root_failure = Some(error);
+                                    String::new()
+                                }
+                                Err(error) => {
+                                    root_failure = Some(HttpError::Internal { source: Box::new(error) });
+                                    String::new()
+                                }
+                            };
+                            let _ = reply.send(html);
+                        }
+                    }
+                }
+            };
             let request = request_access.into_inner();
             request.extensions_mut().remove::<Inertia>();
             request.extensions_mut().remove::<ErrorPage>();
@@ -231,7 +261,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                     native.reflash();
                 }
             }
-            if let Some(error) = failure.lock().expect("Inertia 错误锁中毒").take() {
+            if let Some(error) = root_failure {
                 return Err(error);
             }
             Ok(response.into())

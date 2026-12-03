@@ -66,7 +66,7 @@ fn fixture() -> TestApp {
     std::fs::create_dir_all(&path).unwrap();
     std::fs::write(
         path.join("app.blade.html"),
-        "<html><head>{!! $inertia_head !!}</head><body>{!! $inertia !!}</body></html>",
+        "<html><head>{!! $inertia_head !!}</head><body><form>@csrf</form><b>{{ request()->query('tab', 'default') }}</b><i>{{ old('email', 'none') }}</i>{!! $inertia !!}</body></html>",
     )
     .unwrap();
     app
@@ -161,4 +161,27 @@ async fn named_errors_keep_every_message_without_changing_the_json_validation_re
         .assert_unprocessable()
         .assert_header_missing("x-inertia");
     assert!(json_validation.json::<Value>().unwrap()["errors"]["email"].is_array());
+}
+
+#[tokio::test]
+async fn root_blade_uses_real_request_queries_csrf_and_session_flash() {
+    let fixture = fixture();
+    let app = fixture.app();
+    let initial = MakesHttpRequests::get(app, "/form?tab=signup").await;
+    initial.assert_ok().assert_see_html("<b>signup</b>");
+    let token = initial.session("_token").and_then(Value::as_str).unwrap();
+    initial.assert_see_html(format!("name=\"_token\" value=\"{token}\""));
+    let redirect = app
+        .post("/form")
+        .with_cookies_from(&initial)
+        .from("/form?tab=signup")
+        .form(json!({"_token":token,"email":"invalid email"}))
+        .header("x-inertia", "true")
+        .await;
+    redirect.assert_redirect(Some("/form?tab=signup"));
+    let page = MakesHttpRequests::get(app, "/form?tab=signup")
+        .with_cookies_from(&redirect)
+        .await;
+    page.assert_ok().assert_see_html("<i>invalid email</i>");
+    page.assert_inertia().has("errors.email");
 }

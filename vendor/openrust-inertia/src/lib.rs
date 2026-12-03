@@ -70,7 +70,7 @@ pub use crate::protocol::redirect;
 pub use crate::request::Request;
 pub use crate::response::Response;
 pub use crate::session::Session;
-pub use crate::view::{RootView, View};
+pub use crate::view::{OwnedView, RootView, View};
 
 /// The HTTP response type of the framework-agnostic core.
 pub type HttpResponse = http::Response<String>;

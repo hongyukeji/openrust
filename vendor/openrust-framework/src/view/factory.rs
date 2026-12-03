@@ -23,7 +23,6 @@ use super::{
     engines::EngineResolver,
     file_view_finder::{ViewSource, relative_name, valid_segment},
     rendering::{RenderContext, render_error},
-    request_data::ViewRequestData,
 };
 
 /// Creates named views from the application's finder and engines.
@@ -487,15 +486,11 @@ impl Factory {
     pub(super) fn render_in_request(
         &self,
         mut view: View,
-        request: ViewRequestData,
         capture_local_json: bool,
     ) -> ViewResult<(String, super::RenderedView)> {
         let mut context = RenderContext::new(Some(self));
-        context.request = Arc::new(request);
         let mut details = RenderedViewDetails::default();
-        let html = super::request_data::render_scope(context.request.clone(), || {
-            self.render_view_ref(&mut view, &mut context, Some(&mut details))
-        })?;
+        let html = self.render_view_ref(&mut view, &mut context, Some(&mut details))?;
         let mut data = self.get_shared();
         if let Some(errors) = super::middleware::shared_errors() {
             data.insert("errors".into(), errors);

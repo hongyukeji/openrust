@@ -37,6 +37,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 创建 `resources/views/app.blade.html`，在 `<head>` 中插入 `{!! $inertia_head !!}`，在正文插入 `{!! $inertia !!}`。首次访问时适配器渲染根视图，后续 Inertia 请求返回页面 JSON。默认资源版本使用 Vite 清单哈希。测试中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 检查两种响应。
 
+根 Blade 布局可以读取当前 Web 请求的查询参数和闪存输入。布局包含普通 HTML 表单时，使用 `@csrf` 生成令牌字段。
+
 ## 验证错误 {#validation-errors}
 
 表单请求使用现有 Web 验证流程。验证失败重定向后，错误进入 Inertia 页面属性 `errors`。`X-Inertia-Error-Bag` 可为默认错误包指定作用域，具名表单错误包保留原名称。默认每个字段返回第一条消息。在 `Middleware::configure` 中调用 `config.all_errors(true)` 可返回全部消息。

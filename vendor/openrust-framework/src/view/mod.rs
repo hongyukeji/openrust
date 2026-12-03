@@ -304,43 +304,11 @@ impl View {
                     source: io::Error::other("No view factory is available for this request.")
                         .into(),
                 })?;
-            let context = crate::support::facades::context_snapshot();
-            let render_snapshot =
-                crate::http::request_context::ViewRenderSnapshot::capture(request);
-            let locale = crate::localization::LocaleSnapshot::capture();
-            let scope = crate::container::ScopeSnapshot::capture();
-            let errors = middleware::shared_errors();
-            let (check_sender, mut checks) = tokio::sync::mpsc::channel(1);
-            let request_data = request_data::ViewRequestData::capture(request, check_sender);
-            // 在发起阻塞渲染前读取测试任务的捕获状态。
             let capture_local_json = crate::testing::captures_test_response();
-            let mut rendering = tokio::task::spawn_blocking(move || {
-                middleware::render_scope(errors, || {
-                    locale.run(|| {
-                        scope.run(|| {
-                            context.run(|| {
-                                crate::http::request_context::ViewRenderSnapshot::run(
-                                    render_snapshot,
-                                    || {
-                                        factory.render_in_request(
-                                            self,
-                                            request_data,
-                                            capture_local_json,
-                                        )
-                                    },
-                                )
-                            })
-                        })
-                    })
-                })
-            });
-            let rendered = loop {
-                tokio::select! {
-                    result = &mut rendering => break result,
-                    Some(query) = checks.recv() => query.resolve(request).await,
-                }
-            };
-            let (html, original) = rendered??;
+            let (html, original) = render_in_http_scope(request, move || {
+                factory.render_in_request(self, capture_local_json)
+            })
+            .await??;
 
             let mut response = Response::new(StatusCode::OK, Body::from(html));
             response.parts_mut().extensions.insert(Arc::new(original));
@@ -350,6 +318,43 @@ impl View {
             );
             Ok(response)
         })
+    }
+}
+
+/// 在同步 Blade 工作者里保留请求作用域，并在异步侧处理请求查询。
+pub(crate) async fn render_in_http_scope<T: Send + 'static>(
+    request: &mut Request,
+    render: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, tokio::task::JoinError> {
+    let context = crate::support::facades::context_snapshot();
+    let render_snapshot = crate::http::request_context::ViewRenderSnapshot::capture(request);
+    let locale = crate::localization::LocaleSnapshot::capture();
+    let scope = crate::container::ScopeSnapshot::capture();
+    let errors = middleware::shared_errors();
+    let (check_sender, mut checks) = tokio::sync::mpsc::channel(1);
+    let request_data = Arc::new(request_data::ViewRequestData::capture(
+        request,
+        check_sender,
+    ));
+    let mut rendering = tokio::task::spawn_blocking(move || {
+        middleware::render_scope(errors, || {
+            locale.run(|| {
+                scope.run(|| {
+                    context.run(|| {
+                        crate::http::request_context::ViewRenderSnapshot::run(
+                            render_snapshot,
+                            || request_data::render_scope(request_data, render),
+                        )
+                    })
+                })
+            })
+        })
+    });
+    loop {
+        tokio::select! {
+            result = &mut rendering => return result,
+            Some(query) = checks.recv() => query.resolve(request).await,
+        }
     }
 }
 

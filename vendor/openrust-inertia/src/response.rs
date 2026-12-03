@@ -14,7 +14,7 @@ use crate::page::Page;
 use crate::props::{self, IntoProp, PropError, Props, PropsResolver};
 use crate::session::Handoff;
 use crate::ssr::Rendered;
-use crate::view::View;
+use crate::view::OwnedView;
 
 /// A page render.
 ///
@@ -175,7 +175,7 @@ impl Response {
         let mut response = if inertia.request().is_inertia() {
             json(&page)
         } else {
-            document(&inertia, &page, &view_data, ssr).await
+            document(&inertia, page, view_data, ssr).await
         };
 
         for (name, value) in &headers {
@@ -290,11 +290,11 @@ fn json(page: &Page) -> HttpResponse {
 }
 
 /// The root view's HTML document, for first visits.
-async fn document(inertia: &Inertia, page: &Page, data: &Map<String, Value>, ssr: bool) -> HttpResponse {
+async fn document(inertia: &Inertia, page: Page, data: Map<String, Value>, ssr: bool) -> HttpResponse {
     let config = inertia.config();
 
     let rendered = match (&config.gateway, ssr) {
-        (Some(gateway), true) => gateway.dispatch(page, inertia.request()).await,
+        (Some(gateway), true) => gateway.dispatch(&page, inertia.request()).await,
         _ => None,
     };
 
@@ -304,17 +304,19 @@ async fn document(inertia: &Inertia, page: &Page, data: &Map<String, Value>, ssr
         body: format!(
             r#"<script data-page="{id}" type="application/json">{json}</script><div id="{id}"></div>"#,
             id = config.root_id,
-            json = html_safe_json(page),
+            json = html_safe_json(&page),
         ),
     });
 
-    let html = config.render_root_view(&View {
-        page,
-        head: &head,
-        body: &body,
-        data,
-        ssr,
-    });
+    let html = config
+        .render_root_view(OwnedView {
+            page,
+            head,
+            body,
+            data,
+            ssr,
+        })
+        .await;
 
     let mut response = HttpResponse::new(html);
     let headers = response.headers_mut();

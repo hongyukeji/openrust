@@ -1,12 +1,12 @@
 //! Application-wide Inertia configuration.
 
 use std::fmt;
-use std::sync::Arc;
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use crate::props::Props;
 use crate::request::Request;
 use crate::ssr::{DynGateway, Gateway};
-use crate::view::{RootView, View, default_root_view};
+use crate::view::{OwnedView, RootView, default_root_view};
 
 type Share = dyn Fn(&Request) -> Props + Send + Sync;
 type ResolveUrl = dyn Fn(&Request) -> String + Send + Sync;
@@ -26,7 +26,7 @@ type ResolveUrl = dyn Fn(&Request) -> String + Send + Sync;
 #[derive(Clone)]
 pub struct Config {
     version: Version,
-    root_view: Arc<dyn RootView>,
+    root_view: RootRenderer,
     pub(crate) root_id: String,
     pub(crate) shares: Vec<Arc<Share>>,
     pub(crate) url_resolver: Option<Arc<ResolveUrl>>,
@@ -35,6 +35,15 @@ pub struct Config {
     pub(crate) expose_shared_prop_keys: bool,
     pub(crate) preserve_big_integers: bool,
     pub(crate) all_errors: bool,
+}
+
+type RenderFuture = Pin<Box<dyn Future<Output = String> + Send>>;
+type AsyncRoot = dyn Fn(OwnedView) -> RenderFuture + Send + Sync;
+
+#[derive(Clone)]
+enum RootRenderer {
+    Sync(Arc<dyn RootView>),
+    Async(Arc<AsyncRoot>),
 }
 
 #[derive(Clone)]
@@ -48,7 +57,7 @@ impl Config {
     pub fn new() -> Self {
         Self {
             version: Version::Fixed(String::new()),
-            root_view: Arc::new(default_root_view),
+            root_view: RootRenderer::Sync(Arc::new(default_root_view)),
             root_id: "app".to_owned(),
             shares: Vec::new(),
             url_resolver: None,
@@ -84,12 +93,25 @@ impl Config {
 
     /// Set the template for the HTML document of first visits.
     pub fn root_view(mut self, root_view: impl RootView) -> Self {
-        self.root_view = Arc::new(root_view);
+        self.root_view = RootRenderer::Sync(Arc::new(root_view));
         self
     }
 
-    pub(crate) fn render_root_view(&self, view: &View<'_>) -> String {
-        self.root_view.render(view)
+    /// Allow an adapter to dispatch the root view to its HTTP-aware renderer.
+    pub fn root_view_async<F, Fut>(mut self, root_view: F) -> Self
+    where
+        F: Fn(OwnedView) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = String> + Send + 'static,
+    {
+        self.root_view = RootRenderer::Async(Arc::new(move |view| Box::pin(root_view(view))));
+        self
+    }
+
+    pub(crate) async fn render_root_view(&self, view: OwnedView) -> String {
+        match &self.root_view {
+            RootRenderer::Sync(renderer) => renderer.render(&view.as_view()),
+            RootRenderer::Async(renderer) => renderer(view).await,
+        }
     }
 
     /// Set the id of the element the app mounts in (`app` by default).
