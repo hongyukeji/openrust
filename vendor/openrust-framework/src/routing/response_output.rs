@@ -136,7 +136,8 @@ where
 
 struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
 
-trait RouteDependency: Send + Sized + 'static {
+#[doc(hidden)]
+pub trait RouteDependency: Send + Sized + 'static {
     fn resolve(request: &mut Request) -> impl Future<Output = Result<Self, HttpError>> + Send;
 }
 

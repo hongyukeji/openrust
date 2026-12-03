@@ -1,9 +1,6 @@
 use std::{cmp::Ordering, collections::HashMap, panic::Location, sync::Arc};
 
-use crate::contracts::{
-    http::Middleware,
-    routing::{Handler, UrlRoutable},
-};
+use crate::contracts::routing::{Handler, UrlRoutable};
 
 use super::{
     MiddlewareEntry, RoutingError,
@@ -332,8 +329,8 @@ impl Route {
             .chain(self.handler.controller_middleware())
     }
 
-    pub fn middleware(&mut self, middleware: Arc<dyn Middleware>) -> &mut Self {
-        self.middleware.push(MiddlewareEntry::Instance(middleware));
+    pub fn middleware(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
+        self.middleware.push(middleware.into());
         self.resolved_middleware = None;
         self
     }

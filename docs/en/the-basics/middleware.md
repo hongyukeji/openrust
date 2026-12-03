@@ -14,6 +14,43 @@ The command creates `app/http/middleware/admin/ensure_tenant.rs` and declares it
 
 An existing source file is kept unless you pass `--force`. To customize the template, run `./artisan stub:publish` and edit `stubs/middleware.rs.stub`.
 
+## Write middleware as an async function {#function-middleware}
+
+Use `#[middleware]` to turn a function into a typed middleware factory. Put route extractors and injected services before `&mut Request` and `Next`. Put configuration values after them. The generated factory creates a middleware value, and each invocation clones its configuration values. The function can return `Response` or `Result<Response, HttpError>`.
+
+```rust
+use openrust::{
+    http::{HttpError, Next, Request, Response, StatusCode, abort, middleware},
+    routing::{Params, Router, RoutingError},
+};
+
+#[derive(serde::Deserialize)]
+struct Article {
+    id: u64,
+}
+
+#[middleware]
+async fn match_parity(
+    Params(article): Params<Article>,
+    request: &mut Request,
+    next: Next<'_>,
+    expected: u64,
+) -> Result<Response, HttpError> {
+    if article.id % 2 != expected {
+        return Err(abort(StatusCode::NOT_FOUND, "找不到文章", Default::default()));
+    }
+    Ok(next.run(request).await)
+}
+
+fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/articles/{id}", || "Article")?
+        .middleware(match_parity(0));
+    Ok(())
+}
+```
+
+The request, error renderer, and downstream continuation are shared with trait-based middleware. To exclude the example middleware by type, call `without_middleware_type::<MatchParity>()`.
+
 ## Default Locale Middleware {#locale-middleware}
 
 The framework automatically installs `openrust::http::middleware::SetLocale`. It runs after Cookie decryption and queuing on protected Web routes, before ordinary Web Session; stateless APIs use no preference Cookie. See [Automatic and fixed language](../digging-deeper/localization.md#locale-preference) and [Custom locale selection](../digging-deeper/localization.md#custom-locale-selection) for persistence, disabling, execution order and callbacks. [URL selection](../digging-deeper/localization.md#locale-query) and [`app.locale_header`](../digging-deeper/localization.md#locale-header) can be configured or disabled independently. At startup, its default candidates come from [application translation resources](../digging-deeper/localization.md#available-locales); explicit candidate lists take precedence.

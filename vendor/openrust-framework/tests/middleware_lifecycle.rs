@@ -78,19 +78,22 @@ fn data(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 async fn cors_uses_host_paths_and_wraps_real_http_errors() {
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok([(
-                "cors".into(),
-                json!({
-                    "paths": {"0": "api/*", "restricted.test": ["/private/*"]},
-                    "allowed_origins": ["https://client.test", "https://*.apps.test"],
-                    "allowed_origins_patterns": ["#^https://preview[0-9]+\\.test$#"],
-                    "allowed_methods": ["POST", "GET"],
-                    "allowed_headers": ["*"],
-                    "exposed_headers": ["X-Trace"],
-                    "max_age": 600,
-                    "supports_credentials": true
-                }),
-            )]
+            Ok([
+                ("app".into(), json!({"locale": "en"})),
+                (
+                    "cors".into(),
+                    json!({
+                        "paths": {"0": "api/*", "restricted.test": ["/private/*"]},
+                        "allowed_origins": ["https://client.test", "https://*.apps.test"],
+                        "allowed_origins_patterns": ["#^https://preview[0-9]+\\.test$#"],
+                        "allowed_methods": ["POST", "GET"],
+                        "allowed_headers": ["*"],
+                        "exposed_headers": ["X-Trace"],
+                        "max_age": 600,
+                        "supports_credentials": true
+                    }),
+                ),
+            ]
             .into())
         })
         .with_middleware(|middleware| {
@@ -126,7 +129,11 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
     assert!(error.starts_with("HTTP/1.1 404 "));
     assert!(error.contains("access-control-allow-origin: https://preview42.test"));
     assert!(error.contains("access-control-expose-headers: X-Trace"));
-    assert!(error.ends_with(r#"{"message":"Not Found"}"#));
+    let (_, body) = error.split_once("\r\n\r\n").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(body).unwrap(),
+        json!({"success": false, "code": "not_found", "message": "Not Found"})
+    );
     let plain_options = send(address, "OPTIONS /api/data HTTP/1.1\r\nHost: app.test\r\nOrigin: https://client.test\r\nConnection: close\r\n\r\n").await;
     assert!(
         !plain_options.starts_with("HTTP/1.1 204 "),
@@ -148,6 +155,7 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
     let callbacks = Arc::new(AtomicUsize::new(0));
     let calls = callbacks.clone();
     let disabled = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_middleware(move |middleware| {
             middleware.skip_cors_when(move |_| {
                 calls.fetch_add(1, Ordering::Relaxed);
@@ -173,10 +181,13 @@ async fn cors_skip_callbacks_apply_only_to_the_configured_application() {
     let application = || {
         Application::configure(std::env::temp_dir())
             .with_config(|_, _| {
-                Ok([(
-                    "cors".into(),
-                    json!({"paths": ["api/*"], "allowed_origins": ["*"]}),
-                )]
+                Ok([
+                    ("app".into(), json!({"locale": "en"})),
+                    (
+                        "cors".into(),
+                        json!({"paths": ["api/*"], "allowed_origins": ["*"]}),
+                    ),
+                ]
                 .into())
             })
             .with_middleware(|middleware| {
@@ -338,6 +349,7 @@ async fn termination_waits_for_the_stream_and_follows_resolved_route_order() {
         gate: Some(gate.clone()),
     });
     let app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_middleware(move |middleware| {
             middleware
                 .append_terminable(global)

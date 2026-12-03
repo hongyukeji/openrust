@@ -52,6 +52,7 @@ pub use http_response_exception::HttpResponseException;
 pub use json::Json;
 pub(crate) use json::native_rejection;
 pub use next::Next;
+pub use openrust_routing_macros::middleware;
 pub(crate) use proxy::{ProxyPolicy, ProxyRequest};
 pub use proxy::{RequestSecurity, TrustedProxyHeaders};
 pub use redirect::Redirect;
@@ -72,6 +73,27 @@ pub use streamed_response::{StreamedEvent, StreamedJson};
 pub(crate) use trusted_hosts::TrustedHosts;
 pub(crate) use uploaded_file::{UPLOAD_NEWTYPE, with_decoding_file};
 pub use uploaded_file::{UploadedFile, UploadedFileValue};
+
+pub use crate::contracts::http::Middleware;
+#[doc(hidden)]
+pub use crate::routing::RouteDependency as __MiddlewareDependency;
+
+#[doc(hidden)]
+pub trait __MiddlewareResult {
+    fn into_result(self) -> Result<Response, HttpError>;
+}
+
+impl __MiddlewareResult for Response {
+    fn into_result(self) -> Result<Response, HttpError> {
+        Ok(self)
+    }
+}
+
+impl __MiddlewareResult for Result<Response, HttpError> {
+    fn into_result(self) -> Result<Response, HttpError> {
+        self
+    }
+}
 
 /// A request lifecycle step that can be awaited by a multithreaded runtime.
 pub type HttpFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

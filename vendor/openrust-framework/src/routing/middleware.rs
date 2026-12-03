@@ -48,6 +48,12 @@ impl From<&str> for MiddlewareEntry {
     }
 }
 
+impl<M: Middleware> From<M> for MiddlewareEntry {
+    fn from(middleware: M) -> Self {
+        Self::Instance(Arc::new(middleware))
+    }
+}
+
 impl<M: Middleware + 'static> From<Arc<M>> for MiddlewareEntry {
     fn from(middleware: Arc<M>) -> Self {
         Self::Instance(middleware)

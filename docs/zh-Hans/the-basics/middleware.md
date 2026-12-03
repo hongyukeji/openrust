@@ -14,6 +14,43 @@
 
 默认保留已有源文件。传入 `--force` 才会覆盖。需要自定义模板时，执行 `./artisan stub:publish` 后编辑 `stubs/middleware.rs.stub`。
 
+## 以异步函数编写中间件 {#function-middleware}
+
+使用 `#[middleware]` 把函数转换为类型化中间件工厂。在 `&mut Request` 和 `Next` 之前声明路由抽取项和服务依赖，在其后声明配置值。生成的工厂创建中间件值，每次请求会克隆配置值。函数可返回 `Response` 或 `Result<Response, HttpError>`。
+
+```rust
+use openrust::{
+    http::{HttpError, Next, Request, Response, StatusCode, abort, middleware},
+    routing::{Params, Router, RoutingError},
+};
+
+#[derive(serde::Deserialize)]
+struct Article {
+    id: u64,
+}
+
+#[middleware]
+async fn match_parity(
+    Params(article): Params<Article>,
+    request: &mut Request,
+    next: Next<'_>,
+    expected: u64,
+) -> Result<Response, HttpError> {
+    if article.id % 2 != expected {
+        return Err(abort(StatusCode::NOT_FOUND, "找不到文章", Default::default()));
+    }
+    Ok(next.run(request).await)
+}
+
+fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/articles/{id}", || "Article")?
+        .middleware(match_parity(0));
+    Ok(())
+}
+```
+
+函数式与 Trait 中间件共用请求、异常渲染和下游处理。可通过 `without_middleware_type::<MatchParity>()` 按类型排除示例中间件。
+
 ## 默认语言中间件 {#locale-middleware}
 
 框架自动装配 `openrust::http::middleware::SetLocale`，在安全 Web 路由的 Cookie 解密和队列之后、普通 Web Session 之前执行；无状态 API 不读取偏好 Cookie。保存、关闭、执行顺序及回调见[自动与固定语言](../digging-deeper/localization.md#locale-preference)和[自定义语言选择](../digging-deeper/localization.md#custom-locale-selection)。[URL 选择](../digging-deeper/localization.md#locale-query)与[`app.locale_header`](../digging-deeper/localization.md#locale-header)可独立配置或关闭。默认候选在启动时从[应用翻译资源](../digging-deeper/localization.md#available-locales)发现，显式候选列表优先。

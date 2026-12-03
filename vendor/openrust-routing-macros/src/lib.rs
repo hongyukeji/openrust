@@ -10,6 +10,7 @@ use syn::{
 
 mod authenticatable;
 mod input_scalar;
+mod middleware;
 mod model_fill;
 mod section;
 mod seeder;
@@ -129,6 +130,15 @@ fn plain_async_handler(signature: &syn::Signature) -> bool {
         && signature.receiver().is_none()
         && signature.generics.params.is_empty()
         && signature.generics.where_clause.is_none()
+}
+
+/// 把包含类型化参数的异步函数接入 HTTP 中间件管线。
+#[proc_macro_attribute]
+pub fn middleware(args: TokenStream, input: TokenStream) -> TokenStream {
+    parse_macro_input!(args as syn::parse::Nothing);
+    middleware::expand(parse_macro_input!(input as syn::ItemFn))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// 登记可由 Artisan 调用的播种函数。

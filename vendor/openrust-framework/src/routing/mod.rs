@@ -45,6 +45,8 @@ pub use openrust_routing_macros::{controller, debug_handler};
 pub use params::Params;
 pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
+#[doc(hidden)]
+pub use response_output::RouteDependency;
 pub use route::{Route, RouteMetadata};
 pub use route_group::{RouteGroup, RouterGroup};
 pub use route_table::RouteTable;

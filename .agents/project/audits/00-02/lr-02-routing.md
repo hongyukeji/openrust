@@ -211,3 +211,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版复现可选路由遗漏重叠�
 固定上游先按实际路径收集各 HTTP 方法，再将路径模板写入同域的匹配树。本框架在应用启动、读取路由缓存前拒绝静态文字和变量位置一致但参数名不同的普通路由，诊断包括两个模板和两个注册位置。尾部可选段按展开后的路径核对。相同名称的不同方法、不同域名、普通参数与跨段通配符可组合，显式 PCRE 约束与原生的中间可选段及参数后缀继续使用原有匹配行为。 [固定编译入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L542) [固定失败用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/http.rs#L558)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。父快照中确认同形不同名可以启动。最终真实 HTTP 复验同名方法、异域、约束与原生扩展。实际二进制和 Artisan 在同形冲突下以状态 1 退出，既有缓存文件字节不变。合法缓存启动的 GET、HEAD、POST 及 SIGINT 退出 0 通过。默认框架相关消费者 14 项通过，其中独立两个专项以最终夹具复验；根应用路由目录 4 项通过，Artisan 三语文档示例 3 项通过。目录测试由已不允许的重复 GET 夹具调整为同地址独立 GET、POST，保留处理器身份和公开消费断言。定向 Clippy 沿用已登记的三个既有 lint 排除，三语构建、章节锚点及 12 项浏览器检查通过。可选组合数据库专项不在本批实测范围。证据见 `target/tmp/lr02-route-shapes/`。
+
+## 类型化函数中间件
+
+对照固定 Rust v0.1.3 的 [middleware 宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/http/src/middleware.rs)和[实际消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/middleware_functions.rs)。应用通过 `#[middleware]` 定义异步函数，前置原生抽取项复用路由依赖解析，`&mut Request` 与 `Next<'_>` 沿用当前请求管线，尾部可克隆的配置由工厂函数接收。宏生成 PascalCase 类型供按类型排除。路由继续接受既有 Arc 中间件，并可直接注册工厂产出的实例。旧 v0.x 的 Axum/Tower 适配未引入第二条运行管线。固定 Rust 的所有权式 Request、直接第三方抽取签名及全局注册写法差异继续登记和核对。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。原基线编译拒绝属性及函数工厂入口。最终默认真实 HTTP 和回归 12 项通过，可选 Inertia／Sanctum 7 项通过。应用与路由中间件顺序、抽取失败、403、真实 TCP、类型排除、CORS 404 与 SIGINT 关停均有消费者证据。旧生命周期夹具因缺 `app.locale` 返回 500，补齐配置并按照当前异常响应核对 404 后 5 项通过。宏签名解析测试和严格宏 Clippy 通过，三语教程由实际 Artisan 编译运行 3 项，路由清单按既有约定将实例显示为 Closure，测试复验了该分类；站点构建、三个锚点和 12 项浏览器检查通过。根工作区格式检查通过。全工作区严格 Clippy 暴露七处既有诊断，本批定向检查暂排除三类既有 lint，后续独立修正并复验。证据在 `target/tmp/lr02-typed-middleware/`。
