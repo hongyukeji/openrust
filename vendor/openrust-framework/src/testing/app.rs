@@ -5,14 +5,14 @@ use tokio::task::JoinHandle;
 
 use crate::{
     console::Output,
-    contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
+    contracts::{container::Container as _, foundation::Application as _},
     database::{
         Connection, DatabaseResult, test_events, test_mysql::MySqlTestDatabase,
         test_query_counts::TestQueryCounts,
     },
     events::{Dispatcher, EventFake},
     foundation::{Application, BootstrapError, configuration::ApplicationBuilder, http::Kernel},
-    http::{Body, Request},
+    http::Body,
     support::{
         TestClock,
         facades::{Facade, application_scope},
@@ -129,97 +129,26 @@ impl TestApp {
         let kernel = self
             .http
             .get_or_insert_with(|| Kernel::new(self.app.share()));
-        kernel.bootstrap().await?;
-        let (mut parts, body) = request.into_parts();
-        // 测试入口同样通过应用 URL 生成器补全相对地址，保留子路径和根配置。
-        if parts.uri.scheme().is_none() {
-            use crate::contracts::routing::UrlGenerator as _;
-            let generator = self
-                .app
-                .container()
-                .get::<crate::routing::UrlGenerator>("url")?;
-            let base = self.app.config()?.get("app.url");
-            let base: ::http::Uri = base
-                .as_ref()
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("http://localhost")
-                .parse()?;
-            let generator = generator
-                .with_uri(Some(base.clone()))
-                .with_base_url(base.path().trim_end_matches('/').to_owned());
-            let path = parts.uri.to_string();
-            let target = generator.to(path.strip_prefix('/').unwrap_or(&path), &[], None)?;
-            parts.uri = target.trim_matches('/').parse()?;
-        }
-        let mut request = Request::from_parts(parts, body);
         #[cfg(feature = "sanctum")]
-        if let Some(identity) = &self.sanctum_identity {
-            request.parts_mut().extensions.insert(identity.clone());
-        }
-        let (response, exceptions) =
-            super::exception_handler_fake::collect_response_exceptions(async {
-                let (parts, body) =
-                    super::exception_handler_fake::catch_reported(kernel.handle(&mut request))
-                        .await?
-                        .into_parts();
-                let response_time: std::time::SystemTime =
-                    self.clock.now().unwrap_or_else(jiff::Timestamp::now).into();
-                let urls = self
-                    .app
-                    .container()
-                    .get::<crate::routing::UrlGenerator>("url")?
-                    .for_request(&request);
-                let captured = self
-                    .app
-                    .scope(async {
-                        if self.capture_body_failures {
-                            super::body_capture::capture_with_failure(body, self.response_capture)
-                                .await
-                        } else {
-                            TestResponse::capture_body(body, self.response_capture)
-                                .await
-                                .map(|body| (body, None))
-                        }
-                    })
-                    .await;
-                use crate::contracts::session::Session as _;
-                let session = request
-                    .session()
-                    .ok()
-                    .map(|session| serde_json::to_value(session.all()).expect("Session 可序列化"))
-                    .unwrap_or_default();
-                let session_login_key = if session.is_object() {
-                    use crate::auth::{AuthManager, SessionGuard};
-                    let guard = AuthManager::selected_guard(&request)
-                        .map(str::to_owned)
-                        .or_else(|| {
-                            self.app
-                                .container()
-                                .make::<AuthManager>()
-                                .ok()
-                                .map(|auth| auth.get_default_driver())
-                        });
-                    guard.as_deref().map(SessionGuard::storage_key)
-                } else {
-                    None
-                };
-                kernel.terminate(request.parts(), &parts).await;
-                let encrypter = self
-                    .app
-                    .container()
-                    .make::<dyn crate::contracts::encryption::Encrypter>()
-                    .ok();
-                let (body, body_failure) = captured?;
-                Ok::<_, Box<dyn Error + Send + Sync>>(
-                    TestResponse::from_parts(parts, body, response_time)
-                        .with_body_failure(body_failure)
-                        .with_request_context(urls, self.clock.clone())
-                        .with_session(session, session_login_key)
-                        .with_encrypter(encrypter),
-                )
-            })
-            .await;
-        response.map(|response| response.with_exceptions(exceptions))
+        let request = {
+            let mut request = request;
+            if let Some(identity) = &self.sanctum_identity {
+                request.extensions_mut().insert(identity.clone());
+            }
+            request
+        };
+        super::request_dispatch::dispatch(
+            kernel,
+            request,
+            super::request_dispatch::DispatchOptions {
+                capture: self.response_capture,
+                capture_body_failures: self.capture_body_failures,
+                use_host_header: false,
+                referer: None,
+                clock: Some(self.clock.clone()),
+            },
+        )
+        .await
     }
 
     /// Dispatches a GET request through the application's HTTP kernel.

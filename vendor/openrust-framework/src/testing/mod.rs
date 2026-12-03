@@ -16,6 +16,8 @@ pub use exception_handler_fake::{ExceptionHandlerFake, ExceptionType};
 pub mod json;
 mod json_assertions;
 mod redirect_assertions;
+mod request;
+mod request_dispatch;
 mod response;
 mod response_metadata;
 mod session_assertions;
@@ -32,6 +34,7 @@ pub use facade_spy::{FacadeSpy, ReceivedCalls};
 pub use redirect_assertions::RedirectRoute;
 #[doc(hidden)]
 pub use redirect_assertions::{ByHandler, ByName};
+pub use request::{MakesHttpRequests, TestRequest};
 pub use response::{ContentValues, HeaderExpectation, ResponseTextExpectation, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;
@@ -48,7 +51,7 @@ pub use parallel::{
 
 /// 应用测试常用的类型与宏。
 pub mod prelude {
-    pub use super::{TestApp, TestCommand, TestResponse};
+    pub use super::{MakesHttpRequests, TestApp, TestCommand, TestRequest, TestResponse};
     pub use crate::prelude::*;
     pub use serde_json::json;
 }

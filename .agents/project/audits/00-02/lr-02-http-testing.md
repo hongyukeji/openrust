@@ -81,3 +81,11 @@
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。
 
 默认组合 68 项通过。路由缓存部署子夹具由父测试启动，直接运行标记为忽略。另有 Sanctum 21 项和从三语文档提取执行的 3 项通过。真实内核覆盖加密、明文、有时效及移除的 Cookie，以及实际文件下载、Unicode 名称、内联响应和错误名称。实际 Artisan 路由列表、根应用 GET 与 HEAD `/up`、SIGINT 退出 0、范围严格 Clippy、三语站点锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-cookie-download-assertions/`。
+
+## 应用级测试请求的构建与分发
+
+对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/request.rs` 与 Testing「Making requests」。`MakesHttpRequests` 为应用提供按方法构建请求、请求头、Bearer 令牌、来源地址、指定对端 IP、JSON、URL 编码表单和原始正文。由于 `Application::get` 已是容器服务解析入口，显式使用 `MakesHttpRequests::get(app, uri)`；其余方法可在应用上直接调用。默认相对 URL 使用应用设置，Host 头可选另一来源，模拟对端为 127.0.0.1，请求标记同源。预设来源页按最终请求的来源解析。
+
+`TestApp::call` 与新构建器使用同一内核、请求终止和响应捕获。原调用保留返回 `Result`、未设置对端及默认返回正文流错误的行为。新构建器的 `await` 返回 `TestResponse`，也提供 `send().await` 处理分发失败；部分正文流错误可断言。Cookie 回传、Session 种子、模拟身份、附件及跟随重定向留作后续独立验收。
+
+默认组合 17 项、Sanctum 12 项及直接提取执行的三语文档示例 3 项通过。内核回归覆盖连接 IP 与转发头、Host 覆盖、绝对及相对 URL、端口、查询尾部斜杠、来源地址、并行请求、正文与 CSRF 419。真实 Artisan 路由清单及实际二进制的 GET、POST、PUT、PATCH、DELETE 和跨站请求通过，GET／HEAD `/up` 200，SIGINT 后退出 0。最初的样例把固有 `get` 当成 HTTP 入口，已改为公开 Trait 的显式调用；原始正文夹具改为读取实际字节。目标 Clippy（沿用既有例外）、范围格式、三语站点、锚点及 12 项浏览器检查通过。隔离应用探针已还原，站点产物已移除，证据保留于 `target/tmp/lr02-test-request-builder/`。

@@ -18,6 +18,36 @@ async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send 
 }
 ```
 
+## Building application requests {#native-request-builder}
+
+Import `MakesHttpRequests` on the application to build a test request, then await it to get a `TestResponse`. Use `get`, `head`, `post`, `put`, `patch` and `delete`, or `request(method, uri)` for another method. Use `MakesHttpRequests::get(app, uri)` for GET. The application’s inherent `get` resolves a container service.
+
+```rust
+use openrust::{
+    foundation::configuration::Routing,
+    testing::{MakesHttpRequests, TestApp},
+};
+
+#[tokio::test]
+async fn test_health_requests() {
+    let fixture = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().health("/up"))
+    }).unwrap();
+    let app = fixture.app();
+
+    MakesHttpRequests::get(app, "up")
+        .header("accept", "application/json")
+        .with_ip([203, 0, 113, 7])
+        .await
+        .assert_ok();
+    app.head("/up").await.assert_ok().assert_content("");
+}
+```
+
+Relative addresses use `APP_URL`. A custom Host header selects the host for a relative request. The default peer is `127.0.0.1`, and requests send `Sec-Fetch-Site: same-origin`. Use `header`, `token`, `with_ip` and `from` to set headers, a Bearer token, the peer address or the referrer. `json` sets both the content type and Accept header. Use `form` for URL-encoded fields and `body` for raw bytes.
+
+Awaiting a request reports dispatch failures as test failures. Use `send().await` to handle a dispatch error explicitly. A body stream that fails after the response began can be inspected with `assert_body_failed`.
+
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.

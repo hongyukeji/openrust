@@ -18,6 +18,36 @@ async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send 
 }
 ```
 
+## 构建应用测试请求 {#native-request-builder}
+
+导入 `MakesHttpRequests` 后可在应用实例上构建测试请求，等待后得到 `TestResponse`。常用方法有 `get`、`head`、`post`、`put`、`patch` 和 `delete`，其他方法通过 `request(method, uri)` 发送。 GET 使用 `MakesHttpRequests::get(app, uri)`。应用固有的 `get` 用于解析容器服务。
+
+```rust
+use openrust::{
+    foundation::configuration::Routing,
+    testing::{MakesHttpRequests, TestApp},
+};
+
+#[tokio::test]
+async fn test_health_requests() {
+    let fixture = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().health("/up"))
+    }).unwrap();
+    let app = fixture.app();
+
+    MakesHttpRequests::get(app, "up")
+        .header("accept", "application/json")
+        .with_ip([203, 0, 113, 7])
+        .await
+        .assert_ok();
+    app.head("/up").await.assert_ok().assert_content("");
+}
+```
+
+相对地址使用 `APP_URL`，自定义 Host 头可改变相对请求的主机。请求默认来自 `127.0.0.1`，并发送 `Sec-Fetch-Site: same-origin`。使用 `header`、`token`、`with_ip` 和 `from` 设置请求头、Bearer 令牌、对端地址或来源页。`json` 同时设置内容类型和 Accept 头。`form` 发送 URL 编码表单，`body` 发送原始字节。
+
+直接等待请求时，分发失败会使测试失败。需要自行处理分发错误时使用 `send().await`。响应开始后发生正文流错误，可用 `assert_body_failed` 检查。
+
 ## 检查响应
 
 `TestResponse` 提供状态、响应头和正文。用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 断言。正文捕获限制为 1 MiB，超时为五秒。验证连接元数据等传输行为时，启动监听器并使用 HTTP 客户端。
