@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, error::Error, future::Future, sync::Arc};
+use std::{borrow::Cow, collections::BTreeMap, error::Error, future::Future, sync::Arc};
 
 use crate::{
     contracts::validation::ValidationRule as ContextRule,
@@ -144,7 +144,8 @@ impl<'a> RuleInput<'a> {
     }
 
     fn field(self, name: &str) -> Option<(String, Option<&'a Value>)> {
-        let segments = path::parse(name).ok()?;
+        let canonical = self.canonical_name(name)?;
+        let segments = path::parse(&canonical).ok()?;
         if segments
             .iter()
             .any(|segment| matches!(segment, path::Segment::Any))
@@ -154,6 +155,14 @@ impl<'a> RuleInput<'a> {
         let fields =
             path::expand(self.0.as_value(), &segments, &mut path::Budget::default()).ok()?;
         fields.into_iter().next()
+    }
+
+    fn canonical_name<'name>(self, name: &'name str) -> Option<Cow<'name, str>> {
+        if self.0.submitted_renames().next().is_none() {
+            Some(Cow::Borrowed(name))
+        } else {
+            self.0.canonical_key(name).map(Cow::Owned)
+        }
     }
 
     fn item(self, parent: &str, key: &str, value: &'a Value) -> InputValue<'a> {
@@ -195,7 +204,9 @@ impl<'a> Field<'a> {
     }
 
     pub fn other_label(&self, name: &str) -> String {
-        (self.labels)(&self.qualify(name))
+        let path = self.qualify(name);
+        let canonical = self.input.canonical_name(&path);
+        (self.labels)(canonical.as_deref().unwrap_or(&path))
     }
 
     /// 拒绝字段。提示沿用验证器的字段标签、列表位置与模板替换。
@@ -203,7 +214,7 @@ impl<'a> Field<'a> {
         RuleError::Rejected(message.into())
     }
 
-    fn qualify<'name>(&self, name: &'name str) -> std::borrow::Cow<'name, str> {
+    fn qualify<'name>(&self, name: &'name str) -> Cow<'name, str> {
         match path::parent(self.canonical).ok().flatten() {
             Some(parent) => format!("{parent}.{name}").into(),
             None => name.into(),

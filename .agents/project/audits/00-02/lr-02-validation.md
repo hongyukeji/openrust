@@ -600,3 +600,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Rust v0.1.3 的 `Field.input` 与 HTTP `InputValue` 的标量和容器访问。复用验证 Data 的 JSON 树和已关联上传对象。原有借用值继续支持轻量复制；新增形状和数值检查及 JSON 容器视图。在 `RuleInput` 上按路径借用元素并解析已有文件引用，避免构造第二棵输入树。文件引用和索引都沿用现有规范路径。
 - 实际 multipart TCP 验证两个按序文件、由包含字面点号的对象键读取第三个文件、按路径和迭代访问获得同一文件引用、元数据数字与布尔、根字段和数组长度，错误布局返回 422。回归既有规则上下文、查询／正文限制和解码。原始提交字段和类型化投影在规则视图中的完整区分仍单列。
 - macOS ARM64 / Rust 1.95.0 默认 SQLite 27 项，MySQL 8.4.13 的 Inertia／Sanctum 组合 27 项，PostgreSQL 18.7 两项。通过实际 Artisan 执行三语文档的 multipart 示例 3 项。主二进制 GET／HEAD /up、JSON 404、SIGINT 退出 0。全仓格式、Rust 1.100.0 严格 Clippy、三语站点三个锚点及 12 项浏览器检查通过。回收临时容器、文档产物和教程，验收证据在 `target/tmp/lr02-rule-input-view/`。
+
+## 自定义规则读取已提交的别名路径
+
+- 对照固定 Rust v0.1.3 `Field::get` 和 `other_label` 对提交名称的解析。复用现有 Data 别名映射。规则读取字段、数组、对象和标签时均能解析实际使用的别名和声明名。单个字段及根对象仍使用原有投影视图，完整原始输入视图单列。
+- 真实 JSON 与 multipart TCP 覆盖同一列表项内从别名读取兄弟字段及其标签、跨层别名、布尔／数字／字符串视图，以及含字面点号的上传键。声明路径和提交路径读取同一个上传对象，失败使用实际提交的字段名。
+- macOS ARM64 / Rust 1.95.0 默认 SQLite 27 项，MySQL 8.4.13 的 Inertia／Sanctum 组合 27 项，PostgreSQL 18.7 定向 2 项。实际 Artisan 运行 3 个三语别名上传消费者。主二进制 GET／HEAD /up、JSON 404、SIGINT 退出 0。全仓格式、Rust 1.100.0 严格 Clippy、站点三个锚点与 12 项浏览器检查通过。回收相应容器、教程及文档构建产物，验收证据在 `target/tmp/lr02-rule-input-aliases/`。

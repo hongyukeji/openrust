@@ -52,7 +52,7 @@ impl PostalCode {
 impl ValidationRule for PostalCode {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         let country = field
-            .get("country")
+            .get("nation")
             .and_then(|value| value.as_str())
             .unwrap_or_default();
         let region = field
@@ -74,7 +74,7 @@ impl ValidationRule for PostalCode {
                 .with("country", country)
                 .with("region", region)
                 .with("field_label", field.label())
-                .with("country_label", field.other_label("country")),
+                .with("country_label", field.other_label("nation")),
         ))
     }
 }
@@ -213,6 +213,7 @@ async fn syntax(Valid(input): Valid<SlugBatch>) -> Json<Value> {
 
 #[openrust::input]
 struct Address {
+    #[serde(alias = "nation")]
     #[validate(label = "destination country")]
     country: String,
     #[validate(
@@ -250,13 +251,13 @@ struct AttachmentLayout;
 
 impl ValidationRule for AttachmentLayout {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let names = field.input.array("files").map(|items| {
+        let names = field.input.array("documents").map(|items| {
             items
                 .filter_map(InputValue::as_file)
                 .map(UploadedFile::get_client_original_name)
                 .collect::<Vec<_>>()
         });
-        let receipt = field.input.object("receipts").and_then(|mut fields| {
+        let receipt = field.input.object("proofs").and_then(|mut fields| {
             fields.find(|(name, value)| *name == "proof.pdf" && value.is_file())
         });
         let from_path = field
@@ -267,11 +268,24 @@ impl ValidationRule for AttachmentLayout {
             .and_then(|(_, value)| value.as_file())
             .zip(from_path)
             .is_some_and(|(file, from_path)| std::ptr::eq(file, from_path));
-        let flags = field.input.get("metadata").and_then(InputValue::as_object);
+        let flags = field
+            .input
+            .get("about")
+            .filter(|value| value.is_object())
+            .and_then(InputValue::as_object);
         let pages = field
             .input
-            .get("metadata.pages")
+            .get("about.pageCount")
+            .filter(|value| value.is_number())
             .and_then(InputValue::as_number);
+        let enabled = field
+            .input
+            .get("about.enabled")
+            .is_some_and(|value| value.is_bool() && value.as_bool() == Some(true));
+        let source = field
+            .input
+            .get("about.source")
+            .is_some_and(|value| value.is_string() && value.as_str() == Some("client"));
         let has_root = field
             .input
             .fields()
@@ -284,6 +298,8 @@ impl ValidationRule for AttachmentLayout {
                 .and_then(Value::as_bool)
                 == Some(true)
             && pages.and_then(serde_json::Number::as_u64) == Some(2)
+            && enabled
+            && source
             && has_root
             && array_count == Some(2)
         {
@@ -296,15 +312,20 @@ impl ValidationRule for AttachmentLayout {
 #[openrust::input]
 struct AttachmentMetadata {
     enabled: bool,
+    #[serde(alias = "pageCount")]
     pages: u32,
+    source: String,
 }
 
 #[openrust::input]
 #[validate(anyone)]
 struct Attachments {
+    #[serde(alias = "documents")]
     #[validate(AttachmentLayout)]
     files: Vec<UploadedFile>,
+    #[serde(alias = "proofs")]
     receipts: std::collections::BTreeMap<String, UploadedFile>,
+    #[serde(alias = "about")]
     metadata: AttachmentMetadata,
 }
 
@@ -459,14 +480,14 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
         ),
         (
             "shipment",
-            json!({"region":"north","addresses":[{"country":"CA","postal_code":"A123"}],"approved":true}),
+            json!({"region":"north","addresses":[{"nation":"CA","postal_code":"A123"}],"approved":true}),
             200,
             "",
             "",
         ),
         (
             "shipment",
-            json!({"region":"north","addresses":[{"country":"CA","postal_code":"A123"},{"country":"US","postal_code":"12345"}],"approved":true}),
+            json!({"region":"north","addresses":[{"nation":"CA","postal_code":"A123"},{"nation":"US","postal_code":"12345"}],"approved":true}),
             422,
             "addresses.1.postal_code",
             "2 postal code: US / north (postal code, destination country)",
@@ -598,14 +619,18 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
     for (second, status) in [("second.txt", 200), ("wrong.txt", 422)] {
         use reqwest::multipart::{Form, Part};
         let form = Form::new()
-            .part("files[0]", Part::text("first body").file_name("first.txt"))
-            .part("files[1]", Part::text("second body").file_name(second))
             .part(
-                "receipts[proof.pdf]",
+                "documents[0]",
+                Part::text("first body").file_name("first.txt"),
+            )
+            .part("documents[1]", Part::text("second body").file_name(second))
+            .part(
+                "proofs[proof.pdf]",
                 Part::text("proof body").file_name("proof.pdf"),
             )
-            .text("metadata[enabled]", "on")
-            .text("metadata[pages]", "2");
+            .text("about[enabled]", "on")
+            .text("about[pageCount]", "2")
+            .text("about[source]", "client");
         let response = post("upload-group").multipart(form).send().await.unwrap();
         assert_eq!(response.status().as_u16(), status);
         let body = response.json::<Value>().await.unwrap();
@@ -613,7 +638,7 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             assert_eq!(body, json!({"files":2,"receipts":1,"pages":2}));
         } else {
             assert_eq!(
-                body["errors"]["files"][0],
+                body["errors"]["documents"][0],
                 "The attachment layout is invalid."
             );
         }

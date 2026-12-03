@@ -1363,6 +1363,8 @@ struct RegionalQuery {
 
 Use `field.input.array(path)` to iterate in array order and `field.input.object(path)` to read object keys and values. These views borrow the existing uploaded files. Use `field.input.fields()` for the root object. The `as_array()` and `as_object()` methods on an input value expose its JSON view.
 
+Paths may use the declared input name or the alias actually used in the request. Sibling labels resolve through the same mapping.
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
@@ -1371,7 +1373,9 @@ struct StartsWithManifest;
 
 impl ValidationRule for StartsWithManifest {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let first = field.input.array("attachments").and_then(|mut files| files.next());
+        let first = field.input.array("documents")
+            .or_else(|| field.input.array("attachments"))
+            .and_then(|mut files| files.next());
         if first.and_then(InputValue::as_file)
             .is_some_and(|file| file.get_client_original_name() == "manifest.txt")
         {
@@ -1385,6 +1389,7 @@ impl ValidationRule for StartsWithManifest {
 #[openrust::input]
 #[validate(anyone)]
 struct Upload {
+    #[serde(alias = "documents")]
     #[validate(StartsWithManifest)]
     attachments: Vec<UploadedFile>,
 }

@@ -1363,6 +1363,8 @@ struct RegionalQuery {
 
 用 `field.input.array(path)` 按数组顺序读取元素，用 `field.input.object(path)` 读取对象的键和值。这两个视图借用已有的上传文件。读取根对象可用 `field.input.fields()`。输入值的 `as_array()` 和 `as_object()` 提供 JSON 视图。
 
+路径可以使用声明的输入名或请求实际提交的别名。相邻字段标签使用同一映射。
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
@@ -1371,7 +1373,9 @@ struct StartsWithManifest;
 
 impl ValidationRule for StartsWithManifest {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let first = field.input.array("attachments").and_then(|mut files| files.next());
+        let first = field.input.array("documents")
+            .or_else(|| field.input.array("attachments"))
+            .and_then(|mut files| files.next());
         if first.and_then(InputValue::as_file)
             .is_some_and(|file| file.get_client_original_name() == "manifest.txt")
         {
@@ -1385,6 +1389,7 @@ impl ValidationRule for StartsWithManifest {
 #[openrust::input]
 #[validate(anyone)]
 struct Upload {
+    #[serde(alias = "documents")]
     #[validate(StartsWithManifest)]
     attachments: Vec<UploadedFile>,
 }
