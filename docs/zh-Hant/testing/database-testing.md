@@ -59,6 +59,43 @@ async fn seeds_an_author_on_demand(app: Application) -> ProviderResult {
 
 建構器要求啟用 `refresh_database()`。填入種子資料會在應用程式啟動和遷移完成後，於測試交易內執行。在交易外呼叫 `Application::seed` 會傳回錯誤。若建構器的夾具失敗，測試主體不會執行，交易會回復。
 
+### 一次性播種基準資料 {#seed-once}
+
+啟用 `refresh_database()` 後，把標記了 `#[seeder]` 的函式傳給建構器的 `seed_once(函式)`。播種在遷移之後執行，資料在測試交易開啟前提交。多次呼叫 `seed_once` 時，以最後一次為準。應用程式測試工廠目前為每個應用程式建立獨立的 SQLite 記憶體資料庫。
+
+```rust
+use openrust::{Application, database::seeder, support::{ProviderResult, facades::Db}, testing::MakesHttpRequests};
+
+#[seeder]
+async fn baseline_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+fn application_with_baseline() -> Application {
+    app::testing::configure()
+        .seed_once(baseline_author)
+        .seed(baseline_author)
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = application_with_baseline)]
+async fn starts_from_seeded_baseline(app: Application) -> ProviderResult {
+    app.seed(baseline_author).await?;
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
+同一測試內，基準資料與先前成功的 `seed` 已執行的註冊函式會略過。每次新增的播種呼叫都有自己的儲存點，失敗的寫入會回復，函式也不會視為已完成。未標記的一般夾具函式保留原有呼叫方式，可以執行多次。
+
 ## 遷移與填充
 
 在 Builder 回呼中依應用程式的組裝方式註冊遷移和 Seeder，再執行 `test.artisan(["migrate", "--seed"]).await.assert_successful()`。在同一夾具內重新建表和填充時使用 `migrate:fresh --seed`。新夾具從空資料庫檔案開始，透過各自的資料庫檔案實現隔離。

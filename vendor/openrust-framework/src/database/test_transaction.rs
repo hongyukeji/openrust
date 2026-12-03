@@ -1,7 +1,10 @@
 use std::{
     future::Future,
     ops::{Deref, DerefMut},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -15,6 +18,8 @@ use super::{
 struct Session {
     connection: Connection,
     physical: Arc<Mutex<Option<PhysicalConnection>>>,
+    interrupted: Arc<AtomicBool>,
+    seeding: Arc<Mutex<()>>,
 }
 
 impl Session {
@@ -28,6 +33,8 @@ impl Session {
         Ok(Self {
             connection,
             physical: Arc::new(Mutex::new(Some(physical))),
+            interrupted: Arc::new(AtomicBool::new(false)),
+            seeding: Arc::new(Mutex::new(())),
         })
     }
 
@@ -47,12 +54,46 @@ impl Session {
             .map_err(|_| DatabaseError::UnsupportedOperation("test database session is in use"))?
             .take()
             .ok_or(DatabaseError::TransactionInterrupted)?;
+        if self.interrupted.load(Ordering::Relaxed) {
+            return Err(DatabaseError::TransactionInterrupted);
+        }
         physical.control(description, command).await?;
         if is_private_sqlite(&self.connection) {
             // 保留内存库的连接和已迁移的表。取消或回滚失败仍会关闭连接。
             physical.retire_on_drop(false);
         }
         Ok(())
+    }
+}
+
+struct SeederSavepoint {
+    session: Session,
+    pending: bool,
+}
+
+impl SeederSavepoint {
+    async fn control(
+        &self,
+        operation: &'static str,
+        command: TransactionCommand,
+    ) -> DatabaseResult<()> {
+        self.session
+            .physical
+            .try_lock()
+            .map_err(|_| DatabaseError::UnsupportedOperation("test database session is in use"))?
+            .as_mut()
+            .ok_or(DatabaseError::TransactionInterrupted)?
+            .control(operation, command)
+            .await
+    }
+}
+
+impl Drop for SeederSavepoint {
+    fn drop(&mut self) {
+        if self.pending {
+            // 取消或控制命令失败时禁止继续使用状态未知的外层事务。
+            self.session.interrupted.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -111,6 +152,9 @@ pub(super) fn checkout(connection: &Connection) -> DatabaseResult<Option<QueryPh
     let Some(session) = session(connection) else {
         return Ok(None);
     };
+    if session.interrupted.load(Ordering::Relaxed) {
+        return Err(DatabaseError::TransactionInterrupted);
+    }
     let physical = session
         .physical
         .try_lock_owned()
@@ -165,10 +209,36 @@ pub(crate) async fn run_private_sqlite<T>(
 }
 
 /// 批量执行播种函数，让它们通过普通查询入口共享选中的事务。
-pub(super) async fn run_seeder_transaction<T>(
+pub(crate) async fn run_seeder_transaction<T, E: From<DatabaseError>>(
     connection: Connection,
-    work: impl Future<Output = DatabaseResult<T>>,
-) -> DatabaseResult<T> {
+    work: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
+    if let Some(session) = session(&connection) {
+        let _seeding = session
+            .seeding
+            .clone()
+            .try_lock_owned()
+            .map_err(|_| DatabaseError::UnsupportedOperation("当前数据库事务已有播种保存点"))?;
+        if session.interrupted.load(Ordering::Relaxed) {
+            return Err(DatabaseError::TransactionInterrupted.into());
+        }
+        let mut savepoint = SeederSavepoint {
+            session,
+            pending: true,
+        };
+        savepoint
+            .control("begin seeder savepoint", TransactionCommand::Begin)
+            .await?;
+        let result = SEED_CONNECTION.scope(connection, work).await;
+        let (operation, command) = if result.is_ok() {
+            ("release seeder savepoint", TransactionCommand::Commit)
+        } else {
+            ("roll back seeder savepoint", TransactionCommand::RollBack)
+        };
+        savepoint.control(operation, command).await?;
+        savepoint.pending = false;
+        return result;
+    }
     let session = Session::start(connection.clone(), "begin seeder transaction").await?;
     let mut sessions = SESSIONS.try_with(Clone::clone).unwrap_or_default();
     sessions.push(session.clone());

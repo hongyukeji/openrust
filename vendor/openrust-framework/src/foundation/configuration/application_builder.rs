@@ -15,7 +15,7 @@ use crate::{
     contracts::container::Container as _,
     database::{
         migrations::{MigrationEntry, MigrationRegistry},
-        seeder::{CompiledSeeders, SeederEntry, SeederRegistry},
+        seeder::{__CompiledSeeder, CompiledSeeders, SeederEntry, SeederRegistry, compiled_seeder},
     },
     foundation::{
         Application, BootstrapError, Runner,
@@ -40,6 +40,8 @@ pub struct ApplicationBuilder {
     packages: crate::foundation::PackageManifest,
     migrations: Option<&'static [MigrationEntry]>,
     seeders: Option<&'static [SeederEntry]>,
+    refresh_database: bool,
+    seed_once: Option<&'static __CompiledSeeder>,
     test_seeders: Vec<crate::testing::TestSeeder>,
     routing: Option<Routing>,
     routing_configurator: Option<RoutingConfigurator>,
@@ -66,6 +68,8 @@ impl ApplicationBuilder {
             packages: Default::default(),
             migrations: None,
             seeders: None,
+            refresh_database: false,
+            seed_once: None,
             test_seeders: Vec::new(),
             routing: None,
             routing_configurator: None,
@@ -94,10 +98,31 @@ impl ApplicationBuilder {
     }
 
     /// 在测试环境中迁移私有内存数据库并在测试结束时回滚写入。
-    pub fn refresh_database(self) -> Self {
-        self.with_services(|services| {
-            services.instance(crate::testing::RefreshDatabase);
-        })
+    pub fn refresh_database(mut self) -> Self {
+        self.refresh_database = true;
+        self
+    }
+
+    /// 在迁移后为独立测试数据库播种一次，保留已提交的基线数据。
+    ///
+    /// 需要启用 `refresh_database`。再次设置会替换先前的函数。
+    ///
+    /// # Panics
+    ///
+    /// 传入的函数未使用 `#[seeder]` 登记时会 panic。
+    #[track_caller]
+    pub fn seed_once<S, F>(mut self, seeder: S) -> Self
+    where
+        S: Fn() -> F,
+        F: std::future::Future,
+    {
+        self.seed_once = Some(compiled_seeder(&seeder).unwrap_or_else(|| {
+            panic!(
+                "seed_once 需要 #[seeder] 登记的函数：{}",
+                std::any::type_name::<S>()
+            )
+        }));
+        self
     }
 
     /// 在每次应用测试的事务内运行播种函数，需要启用 `refresh_database`。
@@ -395,6 +420,9 @@ impl ApplicationBuilder {
     }
 
     pub fn create(mut self) -> Result<Application, BootstrapError> {
+        if self.seed_once.is_some() && !self.refresh_database {
+            return Err(BootstrapError::SeedOnceWithoutRefresh);
+        }
         let invalid_path = |source| BootstrapError::InvalidBasePath {
             path: self.base_path.clone(),
             source,
@@ -481,6 +509,11 @@ impl ApplicationBuilder {
         }
         if let Some(entries) = self.seeders {
             container.instance(Arc::new(SeederRegistry(entries)))?;
+        }
+        if self.refresh_database {
+            container.instance(Arc::new(crate::testing::RefreshDatabase::new(
+                self.seed_once,
+            )))?;
         }
         if !self.test_seeders.is_empty() {
             container.instance(Arc::new(crate::testing::TestSeeders(

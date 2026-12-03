@@ -328,3 +328,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - macOS ARM64、Rust 1.95.0。隔离源码编译三语教程的同一段代码，实际 `main artisan migrate --force`、无名称播种和指定名称播种均退出 0；指定失败函数退出 1 并报告根错误。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的真实 HTTP `/up`、`/seed-probe` 均返回 200，后者确认两次成功命令共两行、嵌套重复调用去重、失败写入未提交。三个 HTTP 进程收到 SIGINT 均退出 0。两个服务端夹具自动删除。
 - `testing_refresh_database` 默认和 `inertia,sanctum` 组合各 6 项通过，含模型事件静默与恢复、旧测试事务及失败回滚。`database_testing` 使用实际 MySQL 的 15 项回归全部通过。初轮两个旧夹具覆盖配置时遗漏必需的 `app.locale`，补齐为 `en` 后复验通过。传统 SQLite 和真实 MySQL Artisan 播种各 1 项通过，夹具同样补齐 locale。宏包全目标严格 Clippy、框架定向 Clippy（沿用既有三项全局约束豁免）、改动文件格式、三语文档构建、三个章节锚点和 12 个浏览器场景通过。
 - 测试默认播种 `seed_once`、跨测试调用图、自动刷新服务器数据库、编译期函数的逐项 Artisan 进度及对应生成器继续单列。没有把显式 MySQL 测试夹具算作自动服务器刷新。命令和原始输出位于 `target/tmp/lr02-compiled-seeder/`。
+
+## 测试基线播种与单次测试的调用图
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `ApplicationBuilder::seed_once`、`seeders::registered/seed_test`、`docs/testing.md` 与 `tests/seeders.rs`。构建器支持最后一次设置生效，使用函数类型查找 `#[seeder]` 注册元数据。未标记函数明确拒绝，缺 `refresh_database` 时创建失败。测试环境内迁移后提交基线播种；每次测试载入基线调用图，跳过已完成的子播种。
+- `Application::seed` 与构建器的 `seed` 共享该测试的完成图。以所选物理连接的保存点包住每次新调用。失败还原写入并允许再次尝试，取消或控制语句失败后停止使用状态未知的事务。旧的普通测试夹具可重复运行。编译期 Artisan 在已有事务内使用同一保存点，保留事务外整批提交与回滚。
+- 实际 SQLite 测试 HTTP 读取确认基线一行、测试内新种子两行、测试回滚后仍一行。基线失败、未登记函数、未刷新、成功去重、失败重试及取消回归通过。初轮 Debug 默认线程栈复现栈溢出；对种子事务 Future 装箱后用默认栈复验。MySQL 8.4.13 托管测试事务中运行真实 Artisan 调度，成功和失败保存点及外层回滚均通过。
+- macOS ARM64、Rust 1.95.0。默认组合在提供真实 MySQL 时 13 项通过。`inertia,sanctum` 组合执行其余 12 个用例通过，MySQL 专项因未配置夹具按条件返回。实际 `main artisan test --offline --locked --test lr02_seed_once_tutorial` 直接提取并执行三语文档，各运行 `#[openrust::test]`、真实测试数据库和内核 `/up`，3/3 通过。定向格式、宏包全目标严格 Clippy、框架定向 Clippy（沿用三项基线豁免）、三语站点构建、三个章节锚点及 12 个浏览器场景通过。
+- 自动测试工厂目前对每个应用使用私有 SQLite 内存数据库。固定上游的服务器数据库副本、按种子命名的槽位、跨应用重用及重建尚待验收，托管 MySQL 保存点通过不替代这一范围。逐函数 Artisan 进度继续跟踪。原始记录位于 `target/tmp/lr02-seed-once/`。

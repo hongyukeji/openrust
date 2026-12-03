@@ -59,6 +59,43 @@ async fn seeds_an_author_on_demand(app: Application) -> ProviderResult {
 
 The builder requires `refresh_database()`. Seeding runs in the application test transaction, after startup and migrations. Calling `Application::seed` outside that transaction returns an error. If a builder fixture fails, the test body does not run and its transaction rolls back.
 
+### Seed the baseline once {#seed-once}
+
+Call `seed_once(function)` with a function marked `#[seeder]` on a builder that enables `refresh_database()`. The function runs after migration, and its rows are committed before the test transaction opens. A later `seed_once` replaces the previous function. The application test factory currently gives each application its own in-memory SQLite database.
+
+```rust
+use openrust::{Application, database::seeder, support::{ProviderResult, facades::Db}, testing::MakesHttpRequests};
+
+#[seeder]
+async fn baseline_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+fn application_with_baseline() -> Application {
+    app::testing::configure()
+        .seed_once(baseline_author)
+        .seed(baseline_author)
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = application_with_baseline)]
+async fn starts_from_seeded_baseline(app: Application) -> ProviderResult {
+    app.seed(baseline_author).await?;
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
+A registered seeder already run by the baseline or an earlier successful `seed` call is skipped inside the same test. Each new call has its own savepoint, so a failed seeder leaves neither its writes nor a completed entry. Ordinary fixture functions without the attribute retain their existing behavior and can run more than once.
+
 ## Migrations and seeders
 
 Register application migrations and seeders in the builder callback as you would in the application. Then run `test.artisan(["migrate", "--seed"]).await.assert_successful()`. To rebuild the schema and seed again in the same fixture, use `migrate:fresh --seed`. Each new fixture starts with an empty database file. Each database file provides a separate test boundary.

@@ -1,4 +1,8 @@
-use std::{error::Error, future::Future, sync::Mutex};
+use std::{
+    error::Error,
+    future::Future,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use crate::{
     Application,
@@ -6,18 +10,35 @@ use crate::{
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
         migrations::{Migrator, RunOptions},
+        seeder::{
+            __CompiledSeeder, SeedGraph, run_compiled_seeder, run_seed_graph, running_seed_graph,
+        },
         test_transaction,
     },
     support::ProviderResult,
 };
 
-pub(crate) struct RefreshDatabase;
+pub(crate) struct RefreshDatabase {
+    seeder: Option<&'static __CompiledSeeder>,
+    baseline: OnceLock<SeedGraph>,
+}
 
 pub(crate) type TestSeeder = Box<dyn FnOnce() -> DatabaseFuture<'static, ProviderResult> + Send>;
 
 pub(crate) struct TestSeeders(pub(crate) Mutex<Vec<TestSeeder>>);
 
+tokio::task_local! {
+    static TEST_SEED_GRAPH: Arc<tokio::sync::Mutex<SeedGraph>>;
+}
+
 impl RefreshDatabase {
+    pub(crate) fn new(seeder: Option<&'static __CompiledSeeder>) -> Self {
+        Self {
+            seeder,
+            baseline: OnceLock::new(),
+        }
+    }
+
     pub(crate) async fn prepare(application: &Application) -> DatabaseResult<()> {
         let container = application.container();
         if !container.bound::<Self>() {
@@ -46,6 +67,13 @@ impl RefreshDatabase {
             .make::<Migrator>()
             .map_err(DatabaseError::Unavailable)?;
         migrator.run(None, &[], RunOptions::default()).await?;
+        let refresh = container
+            .make::<Self>()
+            .map_err(DatabaseError::Unavailable)?;
+        if let Some(seeder) = refresh.seeder {
+            let seeded = run_compiled_seeder(connection, seeder).await?;
+            let _ = refresh.baseline.set(seeded);
+        }
         Ok(())
     }
 
@@ -69,13 +97,19 @@ impl RefreshDatabase {
         } else {
             Vec::new()
         };
-        test_transaction::run_private_sqlite(connection, async {
+        let baseline = container
+            .make::<Self>()?
+            .baseline
+            .get()
+            .cloned()
+            .unwrap_or_default();
+        let test = TEST_SEED_GRAPH.scope(Arc::new(tokio::sync::Mutex::new(baseline)), async {
             for seeder in seeders {
                 application.seed(seeder).await?;
             }
             Ok(test.await)
-        })
-        .await?
+        });
+        test_transaction::run_private_sqlite(connection, test).await?
     }
 
     fn connection(application: &Application) -> DatabaseResult<Connection> {
@@ -105,7 +139,28 @@ impl Application {
         if !test_transaction::active(&connection) {
             return Err(DatabaseError::UnsupportedOperation("测试播种需要有效的测试事务").into());
         }
-        self.scope(test_transaction::limit_seeder(connection, seeder))
-            .await
+        self.scope(Box::pin(async {
+            if running_seed_graph() {
+                return test_transaction::limit_seeder(connection, seeder).await;
+            }
+            let history = TEST_SEED_GRAPH.try_with(Arc::clone).ok();
+            let mut completed = match history {
+                Some(history) => Some(history.lock_owned().await),
+                None => None,
+            };
+            // 将事务和回调 future 放在堆上，避免 Debug 测试线程栈随嵌套调用膨胀。
+            let seeded = Box::pin(test_transaction::run_seeder_transaction(
+                connection,
+                run_seed_graph(completed.as_deref().cloned().unwrap_or_default(), async {
+                    seeder().await
+                }),
+            ))
+            .await?;
+            if let Some(completed) = completed.as_mut() {
+                **completed = seeded;
+            }
+            Ok(())
+        }))
+        .await
     }
 }

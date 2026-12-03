@@ -63,6 +63,7 @@ pub(super) fn expand(args: TokenStream, function: ItemFn) -> syn::Result<TokenSt
             ::openrust::database::seeder::__CompiledSeeder {
                 crate_name: ::core::env!("CARGO_CRATE_NAME"),
                 name: #registered_name,
+                path: || ::std::any::type_name_of_val(&#name),
                 default: #default,
                 run: || ::std::boxed::Box::pin(async {
                     #name().await.map_err(::core::convert::Into::into)

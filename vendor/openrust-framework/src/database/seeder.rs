@@ -25,11 +25,21 @@ pub use inventory as __inventory;
 pub struct __CompiledSeeder {
     pub crate_name: &'static str,
     pub name: &'static str,
+    pub path: fn() -> &'static str,
     pub default: bool,
     pub run: fn() -> DatabaseFuture<'static, ProviderResult>,
 }
 
 inventory::collect!(__CompiledSeeder);
+
+pub(crate) type SeedGraph = BTreeSet<&'static str>;
+
+pub(crate) fn compiled_seeder<S>(_: &S) -> Option<&'static __CompiledSeeder> {
+    let path = std::any::type_name::<S>();
+    inventory::iter::<__CompiledSeeder>
+        .into_iter()
+        .find(|entry| (entry.path)() == path)
+}
 
 pub(crate) struct CompiledSeeders {
     named: BTreeMap<&'static str, &'static __CompiledSeeder>,
@@ -80,7 +90,44 @@ impl CompiledSeeders {
 }
 
 tokio::task_local! {
-    static COMPILED_SEED_RUN: RefCell<BTreeSet<&'static str>>;
+    static COMPILED_SEED_RUN: RefCell<SeedGraph>;
+}
+
+pub(crate) fn running_seed_graph() -> bool {
+    COMPILED_SEED_RUN.try_with(|_| ()).is_ok()
+}
+
+pub(crate) async fn run_seed_graph<E>(
+    completed: SeedGraph,
+    work: impl Future<Output = Result<(), E>>,
+) -> Result<SeedGraph, E> {
+    COMPILED_SEED_RUN
+        .scope(RefCell::new(completed), async {
+            work.await?;
+            Ok(COMPILED_SEED_RUN.with(|run| run.take()))
+        })
+        .await
+}
+
+pub(crate) async fn run_compiled_seeder(
+    connection: Connection,
+    seeder: &'static __CompiledSeeder,
+) -> DatabaseResult<SeedGraph> {
+    Box::pin(test_transaction::run_seeder_transaction(
+        connection,
+        async {
+            run_seed_graph(
+                SeedGraph::new(),
+                super::eloquent::concerns::unguarded((seeder.run)()),
+            )
+            .await
+            .map_err(|source| DatabaseError::CompiledSeederFailed {
+                seeder: seeder.name.to_owned(),
+                source,
+            })
+        },
+    ))
+    .await
 }
 
 #[doc(hidden)]
@@ -305,24 +352,10 @@ pub(crate) async fn run(
     if container.bound::<CompiledSeeders>()
         && let Some(seeder) = container.make::<CompiledSeeders>()?.find(name)
     {
-        let work = async {
-            COMPILED_SEED_RUN
-                .scope(
-                    RefCell::default(),
-                    super::eloquent::concerns::unguarded((seeder.run)()),
-                )
-                .await
-                .map_err(|source| DatabaseError::CompiledSeederFailed {
-                    seeder: seeder.name.to_owned(),
-                    source,
-                })
-        };
-        return manager
-            .using_connection(
-                &selected,
-                test_transaction::run_seeder_transaction(connection, work),
-            )
-            .await;
+        manager
+            .using_connection(&selected, run_compiled_seeder(connection, seeder))
+            .await?;
+        return Ok(());
     }
     let registry =
         container.get::<SeederRegistry>(crate::container::ServiceKey::typed::<SeederRegistry>())?;

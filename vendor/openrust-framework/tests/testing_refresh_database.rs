@@ -12,7 +12,7 @@ use openrust::{
     config::{ConfigError, Env, Environment, Value},
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     database::{
-        Connection, DatabaseFuture, DatabaseManager, DatabaseResult,
+        Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
         eloquent::{
             Attributes, Model, ModelMetadata, ModelState,
             concerns::{ModelEvent, ModelEventListener, ModelEventResponse},
@@ -460,4 +460,163 @@ async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
         .assert_successful();
     assert_eq!(creating.load(Ordering::Relaxed), 1);
     app.get("/records").await.unwrap().assert_json_exact(3);
+}
+
+#[openrust::database::seeder]
+async fn test_only_extra() -> openrust::support::ProviderResult {
+    compiled_child().await?;
+    insert_record(44).await
+}
+
+#[tokio::test]
+async fn seed_once_commits_rows_and_deduplicates_test_seed_calls() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = configure(root.path())
+        .refresh_database()
+        .seed_once(compiled_failure)
+        .seed_once(compiled_default)
+        .seed(compiled_child)
+        .seed(test_only_extra)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let conn = connection(&app);
+    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 1);
+    __with_application(app, "seed_once_deduplicates", async |app| {
+        app.seed(test_only_extra).await.unwrap();
+        app.seed(compiled_default).await.unwrap();
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_json_exact(2);
+    })
+    .await;
+    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 1);
+    assert_eq!(
+        conn.table("test_records")
+            .r#where("id", "=", 42_i64)
+            .count("*")
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+#[should_panic(expected = "seed_once 需要 #[seeder]")]
+fn seed_once_requires_registered_function() {
+    let root = tempfile::tempdir().unwrap();
+    let _ = configure(root.path()).seed_once(|| async { Ok::<_, std::io::Error>(()) });
+}
+
+#[test]
+fn seed_once_without_refresh_cannot_create_an_application() {
+    let root = tempfile::tempdir().unwrap();
+    let error = configure(root.path()).seed_once(compiled_child).create();
+    assert!(
+        error
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("refresh_database")
+    );
+}
+
+#[tokio::test]
+async fn failed_seed_does_not_leave_rows_or_a_completed_graph() {
+    let root = tempfile::tempdir().unwrap();
+    let app = configure(root.path()).refresh_database().create().unwrap();
+    __with_application(app, "failed_seed_graph", async |app| {
+        for _ in 0..2 {
+            let error = app.seed(compiled_failure).await.unwrap_err();
+            assert!(error.to_string().contains("探针播种失败"));
+            MakesHttpRequests::get(&app, "/records")
+                .await
+                .assert_json_exact(0);
+        }
+        app.seed(test_only_extra).await.unwrap();
+        app.seed(test_only_extra).await.unwrap();
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_json_exact(2);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn failed_baseline_seeder_rolls_back_before_application_boot_finishes() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = configure(root.path())
+        .refresh_database()
+        .seed_once(compiled_failure)
+        .create()
+        .unwrap();
+    let error = app.boot().await.unwrap_err();
+    assert!(error.to_string().contains("探针播种失败"));
+    assert_eq!(
+        connection(&app)
+            .table("test_records")
+            .count("*")
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn cancelled_seed_cannot_leave_an_open_savepoint_in_use() {
+    let root = tempfile::tempdir().unwrap();
+    let app = configure(root.path()).refresh_database().create().unwrap();
+    let cancelled = tokio::spawn(__with_application(app, "cancelled_seed", async |app| {
+        let inserted = tokio::sync::Notify::new();
+        tokio::select! {
+            biased;
+            result = app.seed(|| async {
+                insert_record(45).await?;
+                inserted.notify_one();
+                std::future::pending().await
+            }) => panic!("播种不应完成：{result:?}"),
+            () = inserted.notified() => {}
+        };
+        assert!(matches!(
+            connection(&app).table("test_records").count("*").await,
+            Err(DatabaseError::TransactionInterrupted)
+        ));
+    }))
+    .await
+    .unwrap_err();
+    assert!(
+        cancelled
+            .to_string()
+            .contains(&DatabaseError::TransactionInterrupted.to_string())
+    );
+}
+
+#[tokio::test]
+async fn compiled_artisan_seeding_uses_a_savepoint_in_an_owned_mysql_transaction() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    let mut app = openrust::testing::TestApp::mysql(&url, |builder| {
+        builder
+            .with_migrations(MIGRATIONS)
+            .discover_services(env!("CARGO_CRATE_NAME"))
+    })
+    .await
+    .unwrap();
+    app.refresh_database(Default::default(), |fixture| {
+        Box::pin(async move {
+            fixture.artisan(["db:seed"]).await.assert_successful();
+            fixture
+                .artisan(["db:seed", "compiled_failure"])
+                .await
+                .assert_exit_code(1);
+            fixture.assert_database_count("test_records", 1).await?;
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+    app.assert_database_count("test_records", 0).await.unwrap();
+    app.close().await.unwrap();
 }
