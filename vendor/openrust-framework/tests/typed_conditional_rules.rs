@@ -213,3 +213,150 @@ async fn declared_conditions_check_aliased_siblings_on_real_http() {
         .await
         .assert_successful();
 }
+
+async fn programmatic(mut request: Request) -> Result<&'static str, HttpError> {
+    use openrust::validation::{Rule, Rules};
+
+    let input = request
+        .input(None)
+        .await?
+        .ok_or(HttpError::InvalidRequest)?;
+    let input = input.as_object().ok_or(HttpError::InvalidRequest)?;
+    Rules::new()
+        .field("address", [Rule::required_if_value("mode", "ship")])
+        .field("carrier", [Rule::required_unless_value("mode", "pickup")])
+        .field("label", [Rule::prohibited_if_value("enabled", true)])
+        .field("notes", [Rule::prohibited_unless_value("mode", "pickup")])
+        .field("agreed", [Rule::accepted_if_value("mode", "ship")])
+        .field("declined", [Rule::declined_if_value("mode", "ship")])
+        .field(
+            "confirmation",
+            [Rule::present_if_value("package", ["a", "b"])],
+        )
+        .field("insurance", [Rule::present_unless_value("mode", "pickup")])
+        .field(
+            "handoff",
+            [Rule::missing_if_value(
+                "meta",
+                json!({"revision": 1, "flags":["same"]}),
+            )],
+        )
+        .field("allergens", [Rule::missing_unless_value("mode", "pickup")])
+        .field(
+            "null_reason",
+            [Rule::required_if_value("optional", None::<u32>)],
+        )
+        .field(
+            "legacy_absence",
+            [Rule::missing_if_value("not_submitted", ())],
+        )
+        .field(
+            "items.*.reason",
+            [Rule::required_if_value("quantity", 5_u32)],
+        )
+        .validate(input)
+        .await?;
+    Ok("accepted")
+}
+
+#[tokio::test]
+async fn rules_builder_compares_typed_values_in_real_requests() {
+    use openrust::validation::RuleValue;
+
+    let app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|router: &mut Router| {
+            router.post("/programmatic-conditions", programmatic)?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://{}/api/programmatic-conditions",
+        listener.local_addr().unwrap()
+    );
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .no_proxy()
+        .build()
+        .unwrap();
+    let post = || client.post(&url).header("accept", "application/json");
+
+    let response = post()
+        .json(&json!({
+            "mode":"ship","enabled":"on","label":"invalid","notes":"invalid","agreed":"no",
+            "declined":"yes","package":["a","b"],"meta":{"revision":1.0,"flags":["same"]},
+            "handoff":"invalid","allergens":null,"optional":null,"legacy_absence":null,
+            "items":[{"quantity":"05.0"},{"quantity":"4"}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    let errors = body["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 13, "{errors:?}");
+    for key in [
+        "address",
+        "carrier",
+        "label",
+        "notes",
+        "agreed",
+        "declined",
+        "confirmation",
+        "insurance",
+        "handoff",
+        "allergens",
+        "null_reason",
+        "legacy_absence",
+        "items.0.reason",
+    ] {
+        assert!(errors.contains_key(key), "{key}: {errors:?}");
+    }
+
+    let response = post()
+        .json(&json!({
+            "mode":"pickup","label":"allowed","package":["b","a"],
+            "meta":{"revision":"1","flags":["same"]},"handoff":"allowed",
+            "items":[{"quantity":5,"reason":"supplied"},{"quantity":"4"}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = response.text().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, "accepted");
+
+    let response = post()
+        .form(&[
+            ("mode", "pickup"),
+            ("enabled", "yes"),
+            ("label", "excluded"),
+            ("items[0][quantity]", "005.0"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["items.0.reason", "label"].into_iter().collect()
+    );
+    assert!(RuleValue::try_from(i128::from(i64::MAX)).is_ok());
+    assert!(RuleValue::try_from(i128::MIN).is_err());
+    assert!(RuleValue::try_from(u128::MAX).is_err());
+    server.abort();
+}

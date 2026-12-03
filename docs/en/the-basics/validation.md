@@ -778,6 +778,26 @@ struct StoreShipment {
 
 Text comparisons are case-sensitive. Boolean and numeric comparison values also accept the matching submitted text, such as `"on"` for `true` and `"2"` for `2`. Use `required_if_accepted`, `required_if_declined`, `prohibited_if_accepted`, or `prohibited_if_declined` for a checkbox dependency. `accepted_if` and `declined_if` apply the checkbox rule to the annotated field.
 
+### Programmatic conditions {#programmatic-conditional-rules}
+
+The conditional constructors ending in `_value` take a field path and one typed comparison value. A nested field refers to its own object. String comparisons preserve case. Arrays and objects are compared as complete values.
+
+```rust
+use openrust::validation::{Rule, Rules, ValidationResult};
+use serde_json::{Map, Value};
+
+async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
+    Rules::new()
+        .field("address", [Rule::required_if_value("delivery", "ship")])
+        .field("signature", [Rule::required_if_value("registered", true)])
+        .field("pickup_code", [Rule::prohibited_unless_value("delivery", "pickup")])
+        .validate(input)
+        .await
+}
+```
+
+Use `required_if_value` when a rule depends on another input field. The existing `required_if` accepts a Boolean or a callback. A missing dependency skips `required_if_value`. The other typed comparisons with null also match a missing dependency. Convert `i128` and `u128` with `RuleValue::try_from`. It rejects values outside the validator’s exact JSON integer range.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

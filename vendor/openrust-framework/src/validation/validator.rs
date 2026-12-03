@@ -994,9 +994,12 @@ impl Validator {
                 ConditionParameters::Legacy(parameters) => {
                     dependent_matches(other, &parameters[1..], self.has_boolean_rule(first)?)
                 }
-                ConditionParameters::Declared { expected, .. } => expected
-                    .as_ref()
-                    .is_some_and(|expected| declared_condition_matches(other, expected)),
+                ConditionParameters::Declared { expected, .. } => {
+                    (name != "required_if" || other.is_some())
+                        && expected.as_ref().is_some_and(|expected| {
+                            declared_condition_matches(other.unwrap_or(&Value::Null), expected)
+                        })
+                }
             };
             if name.ends_with("_unless") {
                 !matched
@@ -2775,10 +2778,7 @@ fn declined(value: Option<&Value>) -> bool {
     })
 }
 
-fn declared_condition_matches(actual: Option<&Value>, expected: &Value) -> bool {
-    let Some(actual) = actual else {
-        return false;
-    };
+fn declared_condition_matches(actual: &Value, expected: &Value) -> bool {
     match expected {
         Value::Bool(true) => accepted(Some(actual)),
         Value::Bool(false) => declined(Some(actual)),
@@ -2789,6 +2789,30 @@ fn declared_condition_matches(actual: Option<&Value>, expected: &Value) -> bool 
             (Some(actual), Some(expected)) => actual == expected,
             _ => false,
         },
+        _ => strict_condition_value_matches(actual, expected),
+    }
+}
+
+fn strict_condition_value_matches(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Number(_), Value::Number(_)) => super::numeric_rule::number(actual)
+            .zip(super::numeric_rule::number(expected))
+            .is_some_and(|(actual, expected)| actual == expected),
+        (Value::Array(actual), Value::Array(expected)) => {
+            actual.len() == expected.len()
+                && actual
+                    .iter()
+                    .zip(expected)
+                    .all(|(actual, expected)| strict_condition_value_matches(actual, expected))
+        }
+        (Value::Object(actual), Value::Object(expected)) => {
+            actual.len() == expected.len()
+                && actual.iter().all(|(key, actual)| {
+                    expected
+                        .get(key)
+                        .is_some_and(|expected| strict_condition_value_matches(actual, expected))
+                })
+        }
         _ => actual == expected,
     }
 }

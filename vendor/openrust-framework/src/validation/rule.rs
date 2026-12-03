@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::{
-    ValidationError, ValidationResult, Value,
+    RuleValue, ValidationError, ValidationResult, Value,
     rules::{AnyOf, AnyOfRules, Dimensions, EncodingRule, Exists, File, Password, Unique},
 };
 
@@ -29,7 +29,41 @@ pub(super) enum ConditionParameters {
     },
 }
 
+macro_rules! value_conditions {
+    ($($(#[$meta:meta])* $method:ident => $rule:literal),+ $(,)?) => {
+        $(
+            $(#[$meta])*
+            pub fn $method(field: impl Into<String>, value: impl Into<RuleValue>) -> Self {
+                Self::declared_condition($rule, [field.into()], Some(value.into().0))
+            }
+        )+
+    };
+}
+
 impl Rule {
+    value_conditions!(
+        /// 依赖字段存在且匹配比较值时，当前字段必须填写。
+        required_if_value => "required_if",
+        /// 依赖字段与比较值不同的时候，当前字段必须填写。
+        required_unless_value => "required_unless",
+        /// 依赖字段与比较值匹配时，当前字段必须为空。
+        prohibited_if_value => "prohibited_if",
+        /// 依赖字段与比较值不同的时候，当前字段必须为空。
+        prohibited_unless_value => "prohibited_unless",
+        /// 依赖字段与比较值匹配时，当前字段必须为接受值。
+        accepted_if_value => "accepted_if",
+        /// 依赖字段与比较值匹配时，当前字段必须为拒绝值。
+        declined_if_value => "declined_if",
+        /// 依赖字段与比较值匹配时，当前字段必须提交。
+        present_if_value => "present_if",
+        /// 依赖字段与比较值不同的时候，当前字段必须提交。
+        present_unless_value => "present_unless",
+        /// 依赖字段与比较值匹配时，当前字段必须缺失。
+        missing_if_value => "missing_if",
+        /// 依赖字段与比较值不同的时候，当前字段必须缺失。
+        missing_unless_value => "missing_unless",
+    );
+
     #[doc(hidden)]
     pub fn declared_condition<const N: usize>(
         name: &'static str,

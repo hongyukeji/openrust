@@ -778,6 +778,26 @@ struct StoreShipment {
 
 文本比较区分大小写。布尔值和数值也匹配等价的请求文本，例如 `"on"` 匹配 `true`，`"2"` 匹配 `2`。依赖其他字段的复选框状态时，使用 `required_if_accepted`、`required_if_declined`、`prohibited_if_accepted` 或 `prohibited_if_declined`。`accepted_if` 和 `declined_if` 则检查当前字段的复选框值。
 
+### 程序化条件规则 {#programmatic-conditional-rules}
+
+以 `_value` 结尾的条件构造器接收字段路径和一个类型化比较值。嵌套字段从所属对象查找依赖。字符串区分大小写。数组和对象按完整值比较。
+
+```rust
+use openrust::validation::{Rule, Rules, ValidationResult};
+use serde_json::{Map, Value};
+
+async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
+    Rules::new()
+        .field("address", [Rule::required_if_value("delivery", "ship")])
+        .field("signature", [Rule::required_if_value("registered", true)])
+        .field("pickup_code", [Rule::prohibited_unless_value("delivery", "pickup")])
+        .validate(input)
+        .await
+}
+```
+
+依赖另一个输入字段时使用 `required_if_value`。已有的 `required_if` 接收布尔值或回调。依赖字段未提交时，`required_if_value` 跳过。其他类型化条件比较 null 时，也匹配缺失的依赖字段。用 `RuleValue::try_from` 转换 `i128` 和 `u128`。超出验证器精确表示范围的 JSON 整数会被拒绝。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

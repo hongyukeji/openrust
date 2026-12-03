@@ -778,6 +778,26 @@ struct StoreShipment {
 
 文字比較區分大小寫。布林值和數值也匹配等價的請求文字，例如 `"on"` 匹配 `true`，`"2"` 匹配 `2`。依賴其他欄位的核取方塊狀態時，使用 `required_if_accepted`、`required_if_declined`、`prohibited_if_accepted` 或 `prohibited_if_declined`。`accepted_if` 和 `declined_if` 則檢查當前欄位的核取方塊值。
 
+### 程式化條件規則 {#programmatic-conditional-rules}
+
+以 `_value` 結尾的條件建構方法接收欄位路徑和一個型別化比較值。巢狀欄位從所屬物件查找依賴。字串區分大小寫。陣列和物件按完整值比較。
+
+```rust
+use openrust::validation::{Rule, Rules, ValidationResult};
+use serde_json::{Map, Value};
+
+async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
+    Rules::new()
+        .field("address", [Rule::required_if_value("delivery", "ship")])
+        .field("signature", [Rule::required_if_value("registered", true)])
+        .field("pickup_code", [Rule::prohibited_unless_value("delivery", "pickup")])
+        .validate(input)
+        .await
+}
+```
+
+依賴另一個輸入欄位時使用 `required_if_value`。既有的 `required_if` 接收布林值或回呼。依賴欄位未提交時，`required_if_value` 會略過。其他型別化條件比較 null 時，也匹配缺少的依賴欄位。用 `RuleValue::try_from` 轉換 `i128` 和 `u128`。超出驗證器精確表示範圍的 JSON 整數會被拒絕。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。
