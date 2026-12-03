@@ -53,7 +53,7 @@ impl Migration for Definition {
                         &["static_key_scope", "started_at"],
                         Some("ai_usage_scope_started_index"),
                     );
-                    table.string("usage_state", 24).default("legacy");
+                    table.string("usage_state", 24);
                     table.big_integer("dispatch_started_at").nullable();
                     table.string("upstream_request_id", 255).nullable();
                     table.string("reported_model", 255).nullable();

@@ -299,11 +299,7 @@ impl DatabaseConversationStore {
     }
 
     pub(crate) fn approval_store(&self) -> crate::approval_store::ApprovalStore {
-        crate::approval_store::ApprovalStore::new(
-            self.connection.clone(),
-            self.attachment_disk.clone(),
-            self.messages.clone(),
-        )
+        crate::approval_store::ApprovalStore::new(self.connection.clone(), self.messages.clone())
     }
 
     pub async fn conversation_belongs_to(
@@ -434,65 +430,6 @@ impl DatabaseConversationStore {
             next_cursor: page.next_cursor().map(Cursor::encode).transpose()?,
             previous_cursor: page.previous_cursor().map(Cursor::encode).transpose()?,
         }))
-    }
-
-    pub(crate) async fn migrate_attachments(&self) -> DatabaseResult<u64> {
-        let mut migrated = 0;
-        let mut after = None::<String>;
-        loop {
-            let mut query = self
-                .connection
-                .table(&self.messages)
-                .use_write_pdo()
-                .select(["id", "attachments"])
-                .r#where("role", "=", "user")
-                .where_like("attachments", "%base64-%", true)
-                .order_by("id", "asc");
-            if let Some(after) = &after {
-                query = query.r#where("id", ">", after.as_str());
-            }
-            let Some(row) = query.first().await? else {
-                return Ok(migrated);
-            };
-            let id = text(&row, "id")?;
-            let legacy = text(&row, "attachments")?;
-            after = Some(id.to_owned());
-            if !attachment_storage::is_inline(legacy).map_err(attachment_error)? {
-                continue;
-            }
-            let attachments = attachment_storage::read(id, legacy)
-                .await
-                .map_err(attachment_error)?;
-            let files = attachment_storage::write(&self.attachment_disk, id, &attachments)
-                .await
-                .map_err(attachment_error)?;
-            let references = match files.json() {
-                Ok(references) => references,
-                Err(error) => {
-                    files.discard().await;
-                    return Err(attachment_error(error));
-                }
-            };
-            if !matches!(attachment_storage::read(id, &references).await, Ok(verified) if verified == attachments)
-            {
-                files.discard().await;
-                return Err(DatabaseError::InvalidQuery("AI 会话附件迁移校验失败"));
-            }
-            // 更新条件保证两个迁移进程不会互相覆盖引用。
-            match self
-                .connection
-                .table(&self.messages)
-                .r#where("id", "=", id)
-                .r#where("attachments", "=", legacy)
-                .update(Record::from([("attachments".into(), references.into())]))
-                .await
-            {
-                Ok(1) => migrated += 1,
-                Ok(_) => files.discard().await,
-                // 驱动未确认结果时保留文件，避免删除已更新的引用。
-                Err(error) => return Err(error),
-            }
-        }
     }
 
     pub(crate) async fn store_turn_with_approval(
@@ -965,10 +902,6 @@ impl ConversationStore for DatabaseConversationStore {
     }
 }
 
-fn attachment_error(_: AiError) -> DatabaseError {
-    DatabaseError::InvalidQuery("AI 会话附件迁移失败")
-}
-
 fn storage_error(_: DatabaseError) -> AiError {
     AiError::ConversationStorageUnavailable
 }
@@ -1258,7 +1191,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn legacy_tool_history_replays_only_answered_calls_before_final_text() {
+    fn incomplete_tool_history_replays_only_answered_calls_before_final_text() {
         let steps = json!([{
             "tool_calls":[
                 {"id":"answered","name":"lookup","arguments":{"key":"a"}},

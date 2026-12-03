@@ -180,10 +180,10 @@ impl DeliveryStore {
         if self.endpoints().permission_in(&snapshot, tx).await? == EndpointPermission::Revoked {
             return Err(Error::EndpointRevoked);
         }
-        let legacy_id = hash(format!("{}:{key}", self.scope_key).as_bytes());
+        let key_digest = hash(format!("{}:{key}", self.scope_key).as_bytes());
         let parent = tx.transaction_level();
         tx.begin_transaction().await?;
-        let result = self.persist_submission(tx, &legacy_id, &snapshot).await;
+        let result = self.persist_submission(tx, &key_digest, &snapshot).await;
         match result {
             Ok(id) => {
                 tx.commit().await?;
@@ -199,11 +199,11 @@ impl DeliveryStore {
     async fn persist_submission(
         &self,
         tx: &mut Transaction,
-        legacy_id: &str,
+        key_digest: &str,
         snapshot: &Snapshot,
     ) -> Result<String> {
         let binding = self
-            .bind_idempotency_key(tx, IdempotencyKind::Delivery, legacy_id)
+            .bind_idempotency_key(tx, IdempotencyKind::Delivery, key_digest)
             .await?;
         let id = binding.id;
         if binding.new_record {

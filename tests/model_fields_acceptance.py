@@ -450,35 +450,9 @@ async fn main() {
             compile_code('custom-table-getter', custom_model.read_text(), deny_warnings=True)
         finally:
             custom_model.unlink()
-        # 旧版内嵌区域迁移到顶部的新分区；边界由 Rust 语法位置确认。
         section = refreshed.index('openrust::model_fields!')
         model_start = refreshed.index('pub struct FieldReferenceProbe')
-        business = refreshed[:section] + refreshed[model_start:]
-        legacy_block = (
-            '// openrust:model-fields begin\n'
-            'openrust::database::eloquent::model_fields! {\n'
-            '    @model FieldReferenceProbe;\n'
-            '    impl FieldReferenceProbe { pub const FULL_NAME = "full_name"; }\n'
-            '}\n// openrust:model-fields end\n')
-        legacy = business.replace('ModelMetadata::new(FieldReferenceProbe::TABLE)', f'ModelMetadata::new("{table}")') + '\n' + legacy_block
-        generated.write_text(legacy)
-        artisan('legacy-check', 'model:fields', 'FieldReferenceProbe', '--check', success=False)
-        assert generated.read_text() == legacy
-        artisan('legacy-migrate', 'model:fields', 'FieldReferenceProbe')
-        migrated = generated.read_text()
-        assert 'openrust:model-fields' not in migrated and '@model' not in migrated
-        assert 'ModelMetadata::new(FieldReferenceProbe::TABLE)' in migrated and migrated.count(f'"{table}"') == 1
-        assert migrated.index('openrust::model_fields!') < migrated.index('pub struct FieldReferenceProbe')
-        assert migrated.endswith('// 保留业务代码\n')
-        compile_code('migrated', migrated + reference.replace('::NAME', '::FULL_NAME'), deny_warnings=True)
         for label, broken in [
-            ('legacy-business-item', legacy.replace('// openrust:model-fields end', 'pub fn business_logic() -> bool { true }\n// openrust:model-fields end')),
-            ('legacy-wrong-model', legacy.replace('@model FieldReferenceProbe;', '@model AnotherProbe;')),
-            ('legacy-wrong-owner', legacy.replace('impl FieldReferenceProbe { pub const', 'impl AnotherProbe { pub const')),
-            ('legacy-macro-attribute', legacy.replace('openrust::database::eloquent::model_fields!', '#[cfg(any())]\nopenrust::database::eloquent::model_fields!')),
-            ('damaged', legacy.replace('// openrust:model-fields end', '// removed end')),
-            ('duplicate-marker', legacy + '// openrust:model-fields begin\n'),
-            ('reversed-marker', legacy.replace('// openrust:model-fields begin', '// openrust:model-fields TEMP').replace('// openrust:model-fields end', '// openrust:model-fields begin').replace('// openrust:model-fields TEMP', '// openrust:model-fields end')),
             ('duplicate-section', refreshed + refreshed[section:model_start]),
             ('new-unknown-argument', refreshed.replace('#[generated(command =', '#[generated(unknown =', 1)),
             ('new-wrong-owner', refreshed.replace('    FieldReferenceProbe {', '    AnotherProbe {', 1)),
@@ -518,17 +492,7 @@ async fn main() {
         generated.write_text(refreshed.replace('command = "artisan model:fields FieldReferenceProbe"', 'command = "artisan model:fields FieldReferenceProbe",'))
         artisan('metadata-trailing-comma', 'model:fields', 'FieldReferenceProbe')
         assert generated.read_text() == refreshed
-        # 上一版顶部紧凑布局可原地升级，不留下第二份分区或表名字符串。
-        old_header = '/*\n|--------------------------------------------------------------------------\n| 模型字段\n|--------------------------------------------------------------------------\n|\n| 根据数据库表结构生成字段与说明，通过 model:fields 命令同步。\n| 调整表结构或列说明后，请重新同步并构建；不要直接修改此区域。\n|\n*/\n'
-        old_compact = refreshed[:section] + old_header + refreshed[section:]
-        old_compact = old_compact.replace('    #[generated(command = "artisan model:fields FieldReferenceProbe")]\n', '').replace(
-            f'        TABLE = "{table}";\n', '').replace('ModelMetadata::new(FieldReferenceProbe::TABLE)', f'ModelMetadata::new("{table}")')
-        generated.write_text(old_compact)
-        artisan('compact-upgrade-check', 'model:fields', 'FieldReferenceProbe', '--check', success=False)
-        assert generated.read_text() == old_compact
-        artisan('compact-upgrade', 'model:fields', 'FieldReferenceProbe')
-        assert generated.read_text() == refreshed
-        artisan('compact-upgrade-stable', 'model:fields', 'FieldReferenceProbe', '--check')
+        business = refreshed[:section] + refreshed[model_start:]
         # 不在 derive / 文档属性和模型类型之间插入；真实语法解析避开字符串中的括号。
         decorated = ('//! 模型模块说明\n#![allow(dead_code)]\n' + business).replace(
             'pub struct FieldReferenceProbe',

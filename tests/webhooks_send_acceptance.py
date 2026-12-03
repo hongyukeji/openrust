@@ -495,7 +495,6 @@ def exercise(binary, env, log, receiver, driver, sql):
             assert state == "succeeded\t1", (identifier, state, attempts(identifier))
             update(identifier, "deadline=1")
 
-        scope_hash = hashlib.sha256(SCOPE.encode()).hexdigest()
         pending = submit("expiry-pending")
         old = submit("expiry-direct")
         enqueue(old)
@@ -505,16 +504,10 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert read(old) == "succeeded\t1"
         update(old, "deadline=1")
 
-        legacy = submit("expiry-legacy")
-        db(f"DELETE FROM webhook_idempotency_keys WHERE record_id='{legacy}'")
-        old_legacy = hashlib.sha256(f"{scope_hash}:expiry-legacy".encode()).hexdigest()
-        db(f"UPDATE webhook_deliveries SET id='{old_legacy}' WHERE id='{legacy}'")
-        finish(old_legacy)
         assert prune("--days=0", "--idempotency=delivery")["candidates"] == 0
-        assert prune("--days=0")["pruned"] == 2
+        assert prune("--days=0")["pruned"] == 1
         assert prune("--days=1", "--idempotency=delivery")["candidates"] == 0
-        for identifier in (old, old_legacy):
-            update(identifier, "payload_pruned_at=1")
+        update(old, "payload_pruned_at=1")
         assert prune("--days=0", "--idempotency=delivery", "--pretend", "--limit=1") == {
             "kind": "delivery", "candidates": 1, "expired": 0, "pretend": True
         }
@@ -522,10 +515,8 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert prune("--days=0", "--idempotency=delivery", "--messages", success=False) is None
         assert submit("expiry-direct") == old
         hold(old)
-        assert prune("--days=0", "--idempotency=delivery")["expired"] == 1
+        assert prune("--days=0", "--idempotency=delivery")["expired"] == 0
         assert submit("expiry-direct") == old
-        legacy_replacement = submit("expiry-legacy")
-        assert legacy_replacement != old_legacy and read(old_legacy) == "succeeded\t1"
         hold(old, "--release")
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             jobs = [pool.submit(prune, "--days=0", "--idempotency=delivery") for _ in range(2)]
@@ -546,11 +537,9 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert inspected["idempotency_expired_at"] > 0 and inspected["attempts"] == 1
 
         old_publish = publish("expiry-publish")
-        old_message = hashlib.sha256(f"webhook-publication:{scope_hash}:expiry-publish".encode()).hexdigest()
         assert old_publish["delivery_ids"] == []
-        record = old_publish["message_id"]
-        db(f"DELETE FROM webhook_idempotency_keys WHERE record_id='{record}'")
-        db(f"UPDATE webhook_messages SET id='{old_message}', created_at=1 WHERE id='{record}'")
+        old_message = old_publish["message_id"]
+        db(f"UPDATE webhook_messages SET created_at=1 WHERE id='{old_message}'")
         assert prune("--days=0", "--messages")["pruned"] == 1
         assert prune("--days=1", "--idempotency=publication")["expired"] == 0
         db(f"UPDATE webhook_messages SET body_pruned_at=1 WHERE id='{old_message}'")
@@ -581,34 +570,27 @@ def exercise(binary, env, log, receiver, driver, sql):
         migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
                      "2026_11_25_000000_mark_webhook_deliveries_idempotency_expiry.rs")
         command("migrate:rollback", migration, "--step=1000", "--force", success=False)
-        print(f"{driver}: 幂等期限、旧键回退、业务保留、并发及旧 Worker 隔离通过")
+        print(f"{driver}: 幂等期限、业务保留、并发及旧 Worker 隔离通过")
         return
 
     if env.get("FIXTURE_SEND_KEY_BINDINGS"):
-        legacy = json.loads(env["FIXTURE_SEND_LEGACY_RECEIPTS"])
         scope_hash = hashlib.sha256(SCOPE.encode()).hexdigest()
-        old_delivery = hashlib.sha256(f"{scope_hash}:legacy-submission".encode()).hexdigest()
-        old_message = hashlib.sha256(f"webhook-publication:{scope_hash}:legacy-message".encode()).hexdigest()
-        assert legacy[0]["id"] == old_delivery and legacy[1]["message_id"] == old_message
-        assert sql("SELECT count(*) FROM webhook_idempotency_keys") == "0"
+        admin("create", "fixture-endpoint")
+        admin("subscribe", "fixture-endpoint", "--topic=invoice.paid", "--schema=1")
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            deliveries = [pool.submit(submit, "legacy-submission") for _ in range(3)]
-            publications = [pool.submit(publish, "legacy-message") for _ in range(3)]
-            assert [job.result() for job in deliveries] == [old_delivery] * 3
-            assert [job.result() for job in publications] == [legacy[1]] * 3
+            deliveries = [pool.submit(submit, "same-submission") for _ in range(3)]
+            publications = [pool.submit(publish, "same-message") for _ in range(3)]
+            delivery_ids = [job.result() for job in deliveries]
+            receipts = [job.result() for job in publications]
+        assert delivery_ids == [delivery_ids[0]] * 3
+        assert receipts == [receipts[0]] * 3
         assert sql("SELECT count(*) FROM webhook_idempotency_keys") == "2"
-        submit("legacy-submission", body=b"changed", expected=409)
-        publish("legacy-message", {"different": True}, expected=409)
-
-        enqueue(old_delivery)
-        enqueue(legacy[1]["delivery_ids"][0])
-        command(*worker)
-        command(*worker)
-        captured("legacy-submission")
-        assert read(legacy[1]["delivery_ids"][0]) == "succeeded\t1"
-        with receiver.mutex:
-            legacy_payload = receiver.received[old_message][0][2]
-        assert json.loads(legacy_payload)["data"] == {"status": "retry"}
+        submit("same-submission", body=b"changed", expected=409)
+        publish("same-message", {"different": True}, expected=409)
+        for identifier in [delivery_ids[0], *receipts[0]["delivery_ids"]]:
+            enqueue(identifier)
+            command(*worker)
+            assert read(identifier) == "succeeded\t1"
 
         rollback = [submit("identity-rollback", mode="rollback") for _ in range(2)]
         assert len(set(rollback)) == 2 and all(not read(identifier) for identifier in rollback)
@@ -625,12 +607,12 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert renewed["message_id"] != hashlib.sha256(
             f"webhook-publication:{scope_hash}:new-message".encode()).hexdigest()
         assert renewed == publish("new-message")
-        assert renewed["delivery_ids"] != legacy[1]["delivery_ids"]
+        assert renewed["delivery_ids"] != receipts[0]["delivery_ids"]
         assert all(read(identifier) for identifier in renewed["delivery_ids"])
         migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
                      "2026_11_25_000000_create_webhook_idempotency_keys_table.rs")
         command("migrate:rollback", migration, "--step=1000", "--force", success=False)
-        print(f"{driver}: 旧版升级、幂等映射、并发首写、原事务回滚和稳定 HTTP 收据通过")
+        print(f"{driver}: 幂等映射、并发首写、原事务回滚和稳定 HTTP 收据通过")
         return
 
     if env.get("FIXTURE_SEND_RETENTION"):
@@ -2418,32 +2400,6 @@ def main():
 
             def sql(query):
                 return helpers["database_rows"](helpers["database_container"](), query).strip()
-
-            if env.get("FIXTURE_SEND_KEY_BINDINGS"):
-                legacy_binary = Path(env["FIXTURE_SEND_LEGACY_BINARY"]).resolve()
-                routes["command"](legacy_binary, env, "migrate", "--force")
-                routes["command"](legacy_binary, env, "webhooks:fixture-endpoint", "create", "legacy-endpoint")
-                routes["command"](legacy_binary, env, "webhooks:fixture-endpoint", "subscribe", "legacy-endpoint",
-                                  "--topic=invoice.paid", "--schema=1")
-                with (Path(root) / "legacy-process.log").open("w+") as log:
-                    old = http_helpers["serve"](legacy_binary, env, log)
-                    receipts = []
-                    try:
-                        for route, body in (("normal/legacy-submission", BODY),
-                                            ("publish/legacy-message", b'{"status":"retry"}')):
-                            connection = http.client.HTTPConnection("127.0.0.1", app_port, timeout=20)
-                            try:
-                                connection.request("POST", f"/api/outbound/{route}", body,
-                                                   {"Accept": "application/json"})
-                                response = connection.getresponse()
-                                payload = json.loads(response.read())
-                                assert response.status == 202, payload
-                                receipts.append(payload)
-                            finally:
-                                connection.close()
-                    finally:
-                        http_helpers["stop"](old)
-                env["FIXTURE_SEND_LEGACY_RECEIPTS"] = json.dumps(receipts)
 
             routes["command"](binary, env, "migrate", "--force")
             routes["command"](binary, env, "config:cache")

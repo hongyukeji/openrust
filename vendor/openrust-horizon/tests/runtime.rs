@@ -393,7 +393,6 @@ async fn same_named_master_cannot_overwrite_an_owner_or_remove_its_replacement()
             .await
             .unwrap();
         repository.pause_supervisor(supervisor).await.unwrap();
-        repository.push_command(supervisor, "pause").await.unwrap();
         queue
             .push(
                 supervisor,
@@ -425,13 +424,6 @@ async fn same_named_master_cannot_overwrite_an_owner_or_remove_its_replacement()
     for supervisor in &supervisors {
         assert!(repository.supervisor(supervisor).await.unwrap().is_none());
         assert!(!repository.supervisor_paused(supervisor).await.unwrap());
-        assert!(
-            repository
-                .pop_commands(supervisor)
-                .await
-                .unwrap()
-                .is_empty()
-        );
         assert!(queue.pending(supervisor).await.unwrap().is_empty());
     }
     app.get("/api/claim").await.unwrap().assert_ok();
@@ -450,6 +442,7 @@ async fn artisan_supervisor_commands_select_the_local_host_and_report_master_sta
     let repository = app.app().make::<Repository>().await.unwrap();
     let host = hostname::get().unwrap().into_string().unwrap();
     let peer = format!("{host}-peer");
+    let basename = openrust::support::Str::slug(&host);
 
     let inactive = app.artisan(["horizon:status"]).await;
     inactive.assert_exit_code(2);
@@ -504,13 +497,16 @@ async fn artisan_supervisor_commands_select_the_local_host_and_report_master_sta
         ),
         (
             "second:shared-high",
-            json!({"host":host,"status":"running","pid":1}),
+            json!({"host":host,"basename":basename,"status":"running","pid":1}),
         ),
         (
             "third:remote-only",
             json!({"host":peer,"status":"running","pid":1}),
         ),
-        ("fourth:legacy-only", json!({"status":"running","pid":1})),
+        (
+            "fourth:missing-name",
+            json!({"host":host,"status":"running","pid":1}),
+        ),
     ] {
         repository.heartbeat_supervisor(name, &state).await.unwrap();
     }
@@ -519,7 +515,7 @@ async fn artisan_supervisor_commands_select_the_local_host_and_report_master_sta
     assert!(local.stdout.contains("high is running"));
     for (name, key) in [
         ("remote-only", "third:remote-only"),
-        ("legacy-only", "fourth:legacy-only"),
+        ("missing-name", "fourth:missing-name"),
     ] {
         app.artisan(["horizon:supervisor-status", name])
             .await
@@ -1883,28 +1879,6 @@ async fn redis_horizon_repositories_preserve_job_lifecycle_tags_snapshots_and_pr
     );
     store.pause_supervisor("master:supervisor").await.unwrap();
     assert!(store.supervisor_paused("master:supervisor").await.unwrap());
-    assert!(
-        store
-            .pop_commands("master:supervisor")
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    store
-        .push_command("master:supervisor", "terminate")
-        .await
-        .unwrap();
-    assert_eq!(
-        store.pop_commands("master:supervisor").await.unwrap(),
-        vec!["terminate"]
-    );
-    assert!(
-        store
-            .pop_commands("master:supervisor")
-            .await
-            .unwrap()
-            .is_empty()
-    );
     store.processes().orphaned("master", &[7, 8]).await.unwrap();
     let observed = store.processes().all_orphans("master").await.unwrap();
     store.processes().orphaned("master", &[7, 9]).await.unwrap();

@@ -321,8 +321,6 @@ def verify_migration_publication(binary, database, port):
         if package == "webhook-client":
             server_dir = source / "vendor/openrust-webhook-server/database/migrations"
             assert all(not (application_dir / original.name).exists() for original in server_dir.glob("*.rs"))
-    timestamp = application_dir / "2026_11_25_000001_extend_webhook_calls_for_update_time.rs"
-    assert timestamp in published
     custom = application_dir / "2026_11_25_000001_create_webhook_calls_table.rs"
     marker = b'                    table.string("name", 128);'
     assert published[custom].count(marker) == 1

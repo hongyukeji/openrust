@@ -515,8 +515,7 @@ async fn user_preset_keeps_the_public_api_information_route_and_adds_authenticat
 }
 
 #[tokio::test]
-async fn user_preset_upgrades_stock_password_and_registration_actions_without_overwriting_custom_code()
- {
+async fn user_preset_preserves_current_password_and_registration_actions() {
     let root = Root::new();
     let mut kernel = root.user_kernel();
     let mut output = Output::default();
@@ -533,36 +532,7 @@ async fn user_preset_upgrades_stock_password_and_registration_actions_without_ov
     );
     let action = root.0.join("app/actions/fortify/mod.rs");
     let source = root.read("app/actions/fortify/mod.rs");
-    let legacy_function = r#"async fn save_password(user: &mut User, input: &RequestValue) -> Result<(), HttpError> {
-        let password = Hash::make(text(input, "password")?, &HashOptions::new()).await?;
-        user.force_fill([("password".into(), password.into())].into())?.save().await?;
-        Ok(())
-    }"#;
-    let legacy = openrust::foundation::console::source_edit::replace_generated_function(
-        &source,
-        &source,
-        legacy_function,
-        "save_password",
-    )
-    .unwrap();
-    assert_ne!(legacy, source);
-    std::fs::write(
-        &action,
-        format!("{legacy}\n// keep app helper\nfn custom_rule() {{}}\n"),
-    )
-    .unwrap();
-    let creation = root.0.join("app/actions/fortify/create_new_user.rs");
-    let source = root.read("app/actions/fortify/create_new_user.rs");
-    let addition = r#"            #[cfg(feature = "sanctum")]
-            if openrust::support::facades::Config::has("user.profile")? {
-                let mut user = user;
-                openrust_fortify::starter::credentials::refresh_created(&mut user).await?;
-                return Ok(Box::new(user) as Box<dyn Account>);
-            }
-"#;
-    let legacy = source.replacen(addition, "", 1);
-    assert_ne!(legacy, source);
-    std::fs::write(&creation, legacy).unwrap();
+    std::fs::write(action, format!("{source}\nfn custom_rule() {{}}\n")).unwrap();
     for _ in 0..2 {
         let mut output = Output::default();
         assert_eq!(
@@ -641,74 +611,6 @@ async fn user_resource_inline_module_is_rejected_before_user_files_are_modified(
     assert_eq!(root.read("app/models/user.rs"), user);
     assert!(!root.0.join("config/user.rs").exists());
     assert!(!root.0.join("app/http/resources/user_resource.rs").exists());
-}
-
-#[test]
-fn transactional_action_upgrade_preserves_comments_and_rejects_custom_legacy_actions() {
-    use openrust::foundation::console::source_edit::add_generated_trait_methods;
-    let template = "struct Update; impl Action for Update { fn update(&self) { work(); } fn validate_for_transaction(&self) {} fn update_in_transaction(&self) {} }";
-    let original = "struct Update; impl Action for Update { // 业务解释保留\r\n fn update(&self) { work(); } }";
-    let updated = add_generated_trait_methods(
-        original,
-        template,
-        "Action",
-        &["validate_for_transaction", "update_in_transaction"],
-    )
-    .unwrap();
-    assert!(updated.contains("业务解释保留"));
-    assert!(updated.contains("\r\n"));
-    assert!(updated.contains("fn validate_for_transaction"));
-    assert_eq!(
-        add_generated_trait_methods(
-            &updated,
-            template,
-            "Action",
-            &["validate_for_transaction", "update_in_transaction"]
-        )
-        .unwrap(),
-        updated
-    );
-    assert!(
-        add_generated_trait_methods(
-            &original.replace("work();", "business();"),
-            template,
-            "Action",
-            &["validate_for_transaction", "update_in_transaction"]
-        )
-        .is_err()
-    );
-    assert!(
-        add_generated_trait_methods(
-            &updated.replace("fn update_in_transaction", "fn custom_transaction"),
-            template,
-            "Action",
-            &["validate_for_transaction", "update_in_transaction"]
-        )
-        .is_err()
-    );
-    let attributed = template.replace(
-        "fn validate_for_transaction",
-        "#[inline] fn validate_for_transaction",
-    );
-    let upgrade = add_generated_trait_methods(
-        original,
-        &attributed,
-        "Action",
-        &["validate_for_transaction", "update_in_transaction"],
-    )
-    .unwrap();
-    assert!(upgrade.contains("#[inline]"));
-    let customized = updated.replace("work();", "business();");
-    assert_eq!(
-        add_generated_trait_methods(
-            &customized,
-            template,
-            "Action",
-            &["validate_for_transaction", "update_in_transaction"]
-        )
-        .unwrap(),
-        customized
-    );
 }
 
 #[tokio::test]

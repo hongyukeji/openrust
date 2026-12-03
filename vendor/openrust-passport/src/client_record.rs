@@ -13,10 +13,9 @@ impl std::fmt::Debug for ClientRecord {
     }
 }
 impl ClientRecord {
-    pub(crate) fn new<M: ClientModel>(model: M, connection: Connection) -> Self {
+    pub(crate) fn new<M: ClientModel>(model: M) -> Self {
         Self(Arc::new(Loaded {
             model: Arc::new(Mutex::new(model)),
-            connection,
         }))
     }
     /// Borrows the very same typed model for application-specific methods.
@@ -34,9 +33,6 @@ impl ClientRecord {
         transaction: &mut openrust::database::Transaction,
     ) -> DatabaseResult<()> {
         self.0.refresh_for_update(transaction).await
-    }
-    pub(crate) async fn columns(&self) -> DatabaseResult<Vec<String>> {
-        self.0.columns().await
     }
     pub(crate) async fn assign_and_save(&self, attributes: Attributes) -> DatabaseResult<bool> {
         self.0.assign_and_save(attributes).await
@@ -88,7 +84,6 @@ trait LoadedClient: Send + Sync {
         scopes: &'a [crate::Scope],
     ) -> DatabaseFuture<'a, DatabaseResult<bool>>;
     fn has_scope<'a>(&'a self, scope: &'a str) -> DatabaseFuture<'a, DatabaseResult<bool>>;
-    fn columns(&self) -> DatabaseFuture<'_, DatabaseResult<Vec<String>>>;
     fn assign_and_save(&self, attributes: Attributes) -> DatabaseFuture<'_, DatabaseResult<bool>>;
     fn as_any(&self) -> &dyn Any;
     fn attribute<'a>(&'a self, key: &'a str) -> DatabaseFuture<'a, DatabaseResult<Option<Value>>>;
@@ -103,7 +98,6 @@ trait LoadedClient: Send + Sync {
 }
 struct Loaded<M> {
     model: Arc<Mutex<M>>,
-    connection: Connection,
 }
 impl<M: ClientModel> LoadedClient for Loaded<M> {
     fn connection(&self) -> DatabaseFuture<'_, DatabaseResult<Connection>> {
@@ -131,15 +125,6 @@ impl<M: ClientModel> LoadedClient for Loaded<M> {
     }
     fn has_scope<'a>(&'a self, scope: &'a str) -> DatabaseFuture<'a, DatabaseResult<bool>> {
         Box::pin(async move { self.model.lock().await.has_scope(scope) })
-    }
-    fn columns(&self) -> DatabaseFuture<'_, DatabaseResult<Vec<String>>> {
-        Box::pin(async move {
-            let table = self.model.lock().await.get_table();
-            self.connection
-                .get_schema_builder()
-                .get_column_listing(table)
-                .await
-        })
     }
     fn assign_and_save(&self, attributes: Attributes) -> DatabaseFuture<'_, DatabaseResult<bool>> {
         Box::pin(async move {

@@ -9,10 +9,13 @@ fn config(
     _: &std::path::Path,
     _: &openrust::config::Environment,
 ) -> Result<BTreeMap<String, Value>, openrust::config::ConfigError> {
-    Ok(BTreeMap::from([(
-        "cashier".into(),
-        json!({"default":"custom","drivers":{"custom":{"driver":"stripe","secret":"test","webhook_secret":"whsec_test","endpoint":"https://api.stripe.com","live":false}}}),
-    )]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en"})),
+        (
+            "cashier".into(),
+            json!({"default":"custom","drivers":{"custom":{"driver":"stripe","secret":"test","webhook_secret":"whsec_test","endpoint":"https://api.stripe.com","live":false}}}),
+        ),
+    ]))
 }
 #[tokio::test]
 async fn provider_discovery_is_lazy_preserves_custom_profiles_and_facade_uses_application_scope() {
@@ -122,7 +125,7 @@ async fn package_environment_defaults_load_only_after_provider_registration() {
     let path =
         std::env::temp_dir().join(format!("openrust-cashier-provider-{}", std::process::id()));
     std::fs::create_dir_all(&path).unwrap();
-    std::fs::write(path.join(".env"),"CASHIER_DRIVER=paddle\nCASHIER_LIVE=true\nSTRIPE_SECRET=stripe_env_secret\nSTRIPE_WEBHOOK_SECRET=stripe_endpoint_secret\nPADDLE_API_KEY=lower_priority_secret\nPADDLE_AUTH_CODE=paddle_env_secret\nPADDLE_SANDBOX=true\nPADDLE_WEBHOOK_SECRET=paddle_endpoint_secret\n").unwrap();
+    std::fs::write(path.join(".env"),"CASHIER_DRIVER=paddle\nCASHIER_LIVE=true\nSTRIPE_SECRET=stripe_env_secret\nSTRIPE_WEBHOOK_SECRET=stripe_endpoint_secret\nPADDLE_AUTH_CODE=paddle_env_secret\nPADDLE_SANDBOX=true\nPADDLE_WEBHOOK_SECRET=paddle_endpoint_secret\n").unwrap();
     let mut app = Application::configure(path.clone())
         .with_config(|_, _| Ok(BTreeMap::new()))
         .with_providers(vec![Box::new(CashierServiceProvider)])
@@ -137,7 +140,7 @@ async fn package_environment_defaults_load_only_after_provider_registration() {
     assert_eq!(values["default"], "paddle");
     assert_eq!(values["secret"], "stripe_env_secret");
     assert_eq!(values["paddle"]["api_key"], "paddle_env_secret");
-    assert_eq!(values["paddle"]["sandbox"], false);
+    assert_eq!(values["paddle"]["sandbox"], true);
     let manager = app.make::<CashierManager>().await.unwrap();
     assert_eq!(
         manager.driver("paddle").unwrap().provider(),
@@ -279,6 +282,7 @@ async fn named_http_factory_is_exercised_via_artisan_and_real_http_without_chang
         database["redis"] = json!({"default":{"url":redis},"options":{"prefix":"cashier-probe:"}});
     }
     let config: BTreeMap<String, Value> = BTreeMap::from([
+        ("app".into(), json!({"locale":"en"})),
         ("database".into(), database),
         (
             "cashier".into(),

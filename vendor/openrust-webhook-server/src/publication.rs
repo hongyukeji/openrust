@@ -155,7 +155,7 @@ impl DeliveryStore {
         policy: &TargetPolicy,
     ) -> Result<PublishedMessage> {
         let binding = self
-            .bind_idempotency_key(tx, IdempotencyKind::Publication, &input.legacy_id)
+            .bind_idempotency_key(tx, IdempotencyKind::Publication, &input.key_digest)
             .await?;
         let message_id = binding.id;
         if !binding.new_record {
@@ -323,7 +323,7 @@ pub(crate) fn read_delivery_manifest(manifest: &str) -> Result<Vec<String>> {
 
 struct Publication<'a> {
     topic: &'a EventType,
-    legacy_id: String,
+    key_digest: String,
     fingerprint: String,
     body: String,
     body_digest: String,
@@ -349,10 +349,10 @@ impl<'a> Publication<'a> {
             &serde_json::to_vec(&(&topic.name, topic.schema_version, &body_digest, options))
                 .map_err(|_| Error::InvalidRecord)?,
         );
-        let legacy_id = hash(format!("webhook-publication:{scope}:{key}").as_bytes());
+        let key_digest = hash(format!("webhook-publication:{scope}:{key}").as_bytes());
         Ok(Self {
             topic,
-            legacy_id,
+            key_digest,
             fingerprint,
             body,
             body_digest,

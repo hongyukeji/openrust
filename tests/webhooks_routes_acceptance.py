@@ -109,7 +109,7 @@ def check_processing_lease(binary, env, root, port, driver, sql):
             assert updated_at(released) >= fresh["received_at"]
             assert updated_at(released, "outside") is None
 
-            write_database(driver, sql, f"UPDATE webhook_calls SET created_at=1, updated_at=NULL WHERE id='{released}'")
+            write_database(driver, sql, f"UPDATE webhook_calls SET created_at=1, updated_at=1 WHERE id='{released}'")
             assert updated_at(released) == 1
             command(binary, current, "webhooks:record", released, "webhook-acceptance",
                     '--save-exception={"message":"timestamp-fixture"}')
@@ -118,7 +118,7 @@ def check_processing_lease(binary, env, root, port, driver, sql):
             write_database(driver, sql, f"UPDATE webhook_calls SET updated_at={future} WHERE id='{released}'")
             command(binary, current, "webhooks:record", released, "webhook-acceptance", "--clear-exception")
             assert updated_at(released) == future
-            write_database(driver, sql, f"UPDATE webhook_calls SET created_at={fresh['received_at']}, updated_at=NULL WHERE id='{released}'")
+            write_database(driver, sql, f"UPDATE webhook_calls SET created_at={fresh['received_at']}, updated_at={fresh['received_at']} WHERE id='{released}'")
             run("release")
             assert state(released) == "1\t0\t0" and not (root / "release").exists()
             run("release")
@@ -148,7 +148,7 @@ def check_processing_lease(binary, env, root, port, driver, sql):
                 "SELECT queue,payload,0,NULL,available_at,created_at FROM jobs"
             )
             halted = dispatch(b"leased-stop-on-error")
-            write_database(driver, sql, f"UPDATE webhook_calls SET created_at=1, updated_at=NULL WHERE id='{halted}'")
+            write_database(driver, sql, f"UPDATE webhook_calls SET created_at=1, updated_at=1 WHERE id='{halted}'")
             failed_count = int(sql("SELECT COUNT(*) FROM failed_jobs"))
             write_database(driver, sql, duplicate)
             run("halted")
@@ -1939,21 +1939,6 @@ def main():
      record=send("/api/package/post",json.dumps(exported["payload"]).encode(),
                  content_type="application/json",expected_name="spatie")
      assert record["payload"]==exported["payload"] and record["attachments"] is None
-     if phase == "unique":
-      file=root/"legacy-attachments.json"
-      for archived, expected in (
-          (exported,{"0":{"name":"旧版.bin","mime":"application/octet-stream","bytes":[0,255,97]}}),
-          ({"attachments":None}|exported,{"0":{"name":"旧版.bin","mime":"application/octet-stream","bytes":[0,255,97]}}),
-          ({"attachments":[]}|exported,{}),
-          ({"attachments":{"file":old_file}}|exported,{"file":{"name":"旧版.bin","mime":"application/octet-stream","bytes":[0,255,97]}}),
-      ):
-       file.write_text(json.dumps(archived))
-       assert json.loads(command(binary,current,"webhooks:fixture-restore-legacy-attachments",str(file))) == expected
-      file.write_text(json.dumps({"attachments":[old_file|{"content":"@bad!"}]}|exported))
-      invalid=subprocess.run([str(binary),"artisan","webhooks:fixture-restore-legacy-attachments",str(file)],
-                             env=current,capture_output=True,text=True,timeout=20)
-      assert invalid.returncode != 0 and "@bad!" not in invalid.stdout + invalid.stderr
-      assert "Webhook 存储记录无效" in invalid.stdout + invalid.stderr
      record=send("/api/package/post",b'a=1&a=2&message=%20keep%20',content_type="application/x-www-form-urlencoded",expected_name="spatie")
      assert record["payload"]=={"a":"2","message":" keep "} and record["attachments"] is None
      multipart=(
@@ -2049,19 +2034,5 @@ def main():
   check_attachment_storage(binary,env,root,port,driver,sql)
   check_retention(binary,env,root,port,driver,sql)
   check_dispatch_recovery(binary,env,root,port,driver,sql)
-  legacy_id=sql("SELECT id FROM webhook_calls WHERE name='default' ORDER BY id LIMIT 1")
-  assert "add_payload_to_webhook_calls_table" in command(binary,env,"migrate:rollback","--step=14","--force")
-  assert "add_payload_to_webhook_calls_table" in command(binary,env,"migrate","--force")
-  legacy=json.loads(command(binary,env,"webhooks:record",legacy_id,"webhook-acceptance"))
-  assert bytes(legacy["body"])==b"default" and legacy["payload"] is None and legacy["attachments"] is None
-  created_at = int(sql(f"SELECT created_at FROM webhook_calls WHERE id='{legacy_id}'"))
-  update_time = "2026_11_25_000001_extend_webhook_calls_for_update_time"
-  migration = f"--path=vendor/openrust-webhook-client/database/migrations/{update_time}.rs"
-  assert update_time in command(binary,env,"migrate:rollback",migration,"--step=1000","--force")
-  assert update_time in command(binary,env,"migrate",migration,"--force")
-  assert sql(f"SELECT CASE WHEN updated_at IS NULL THEN 1 ELSE 0 END FROM webhook_calls WHERE id='{legacy_id}'") == "1"
-  assert json.loads(command(binary,env,"webhooks:record",legacy_id,"webhook-acceptance","--updated-at")) == created_at
-  assert json.loads(command(binary,env,"webhooks:record",legacy_id,"webhook-acceptance")) == legacy
-
   print(f"{driver}: 公开路由／控制器 {requests} 个真实 HTTP、{workers} 个独立 Worker；方法／HEAD／Allow／组／覆盖／参数／约束／局部 CSRF／工厂／缓存与唯一名称通过")
 if __name__=="__main__":main()

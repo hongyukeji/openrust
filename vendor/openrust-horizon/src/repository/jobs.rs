@@ -833,10 +833,6 @@ return 1
     }
     async fn delete(&self, record: &JobRecord) -> Result<()> {
         let id = &record.id;
-        let legacy = encode(
-            &serde_json::to_string(&(&record.connection, &record.queue, id))
-                .map_err(|_| Error::InvalidRecord)?,
-        );
         let mut keys = vec![self.key(id)?];
         keys.extend(
             [
@@ -850,8 +846,7 @@ return 1
             ]
             .map(|kind| self.index(kind)),
         );
-        keys.extend([self.0.key(&format!("job:{legacy}")), self.0.key("recent")]);
-        self.0.eval("redis.call('DEL',KEYS[1],KEYS[1]..':retries',KEYS[1]..':parents',KEYS[9]);for i=2,8 do redis.call('ZREM',KEYS[i],ARGV[1]) end;redis.call('ZREM',KEYS[10],ARGV[2]);return 1",keys,vec![id.clone(),legacy]).await?;
+        self.0.eval("redis.call('DEL',KEYS[1],KEYS[1]..':retries',KEYS[1]..':parents');for i=2,8 do redis.call('ZREM',KEYS[i],ARGV[1]) end;return 1",keys,vec![id.clone()]).await?;
         Ok(())
     }
     pub async fn delete_monitored(&self, ids: &[String]) -> Result<()> {

@@ -345,20 +345,6 @@ impl PromptAttachmentArchive {
         Ok(())
     }
 
-    pub(crate) async fn verify(&self, record: &str, prompt: &OwnedPrompt) -> AiResult<()> {
-        let saved = self.files.read(record).await?;
-        let expected = prompt.attachments.iter().chain(
-            prompt
-                .messages
-                .iter()
-                .flat_map(|message| &message.attachments),
-        );
-        if !saved.iter().eq(expected) {
-            return Err(AiError::ConversationStorageUnavailable);
-        }
-        Ok(())
-    }
-
     pub(crate) async fn discard(&self) {
         self.files.discard().await;
     }

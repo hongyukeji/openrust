@@ -56,12 +56,6 @@ mod app {
         }
     }
 }
-impl Clone for app::models::User {
-    fn clone(&self) -> Self {
-        use openrust::database::eloquent::Model;
-        Self::from_state(self.state().clone())
-    }
-}
 #[cfg(feature = "sanctum")]
 impl openrust::sanctum::HasApiTokens for app::models::User {}
 impl openrust_fortify::TwoFactorAuthenticatable for app::models::User {}

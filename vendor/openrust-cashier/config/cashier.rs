@@ -7,8 +7,7 @@ use serde_json::json;
 |--------------------------------------------------------------------------
 | CASHIER_DRIVER 默认 stripe。Stripe 与 Paddle 的 API 密钥、Webhook 密钥
 | 分别配置。CASHIER_LIVE 默认 false；生产环境需显式启用并使用生产密钥。
-| Paddle 原生 PADDLE_AUTH_CODE 优先于 PADDLE_API_KEY，PADDLE_SANDBOX 默认 false。
-| 显式 CASHIER_LIVE 兼容旧账户模式并优先于 PADDLE_SANDBOX。
+| Paddle 使用 PADDLE_AUTH_CODE，PADDLE_SANDBOX 默认 false。
 | drivers 为额外具名账户，覆盖同名供应商原生配置；包启动不访问网络或数据库。
 */
 pub(crate) fn load(environment: &Environment) -> Result<Value, ConfigError> {
@@ -19,9 +18,9 @@ pub(crate) fn load(environment: &Environment) -> Result<Value, ConfigError> {
         "webhook":{"secret":get(environment,"STRIPE_WEBHOOK_SECRET","")?},
         "live":live(environment)?,
         "paddle":{
-            "api_key":environment.get_utf8("PADDLE_AUTH_CODE")?.or(environment.get_utf8("PADDLE_API_KEY")?).unwrap_or(""),
+            "api_key":environment.get_utf8("PADDLE_AUTH_CODE")?.unwrap_or(""),
             "webhook_secret":get(environment,"PADDLE_WEBHOOK_SECRET","")?,
-            "sandbox":match environment.get_utf8("CASHIER_LIVE")? { Some(_) => !live(environment)?, None => boolean(environment,"PADDLE_SANDBOX",false)? }
+            "sandbox":boolean(environment,"PADDLE_SANDBOX",false)?
         },
         "drivers":{}
 

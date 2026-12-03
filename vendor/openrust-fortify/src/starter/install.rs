@@ -324,101 +324,6 @@ fn initialize<'a>(
             };
             model_updated.push_str(&format!("{newline}#[cfg(feature = \"fortify\")]{newline}impl openrust_fortify::TwoFactorAuthenticatable for User {{}}{newline}"));
         }
-        let action_path = root.join("app/actions/fortify/mod.rs");
-        let action_edit = if action_path.exists() && !options.force {
-            let previous = read(&action_path)?;
-            let template = include_str!("../../stubs/mod.rs");
-            let legacy = r#"async fn save_password(user: &mut User, input: &RequestValue) -> Result<(), HttpError> {
-                let password = Hash::make(text(input, "password")?, &HashOptions::new()).await?;
-                user.force_fill([("password".into(), password.into())].into())?.save().await?;
-                Ok(())
-            }"#;
-            if openrust::foundation::console::source_edit::replace_generated_function(
-                &previous,
-                template,
-                template,
-                "save_password",
-            )
-            .is_ok()
-            {
-                None
-            } else {
-                let updated =
-                    openrust::foundation::console::source_edit::replace_generated_function(
-                        &previous,
-                        legacy,
-                        template,
-                        "save_password",
-                    )?;
-                Some((previous, updated))
-            }
-        } else {
-            None
-        };
-        let create_path = root.join("app/actions/fortify/create_new_user.rs");
-        let create_edit = if create_path.exists() && !options.force {
-            let previous = read(&create_path)?;
-            let template = include_str!("../../stubs/create_new_user.rs");
-            let addition = r#"            #[cfg(feature = "sanctum")]
-            if openrust::support::facades::Config::has("user.profile")? {
-                let mut user = user;
-                openrust_fortify::starter::credentials::refresh_created(&mut user).await?;
-                return Ok(Box::new(user) as Box<dyn Account>);
-            }
-"#;
-            let legacy = template.replacen(addition, "", 1);
-            if legacy == template {
-                return Err(ConsoleError::new("内置注册Action升级模板不一致"));
-            }
-            if openrust::foundation::console::source_edit::replace_generated_method(
-                &previous,
-                template,
-                template,
-                "CreatesNewUsers",
-                "create",
-            )
-            .is_ok()
-            {
-                None
-            } else {
-                let updated = openrust::foundation::console::source_edit::replace_generated_method(
-                    &previous,
-                    &legacy,
-                    template,
-                    "CreatesNewUsers",
-                    "create",
-                )?;
-                Some((previous, updated))
-            }
-        } else {
-            None
-        };
-        let mut transaction_edits = Vec::new();
-        for (relative, template, contract) in [
-            (
-                "app/actions/fortify/update_user_profile_information.rs",
-                include_str!("../../stubs/update_user_profile_information.rs"),
-                "UpdatesUserProfileInformation",
-            ),
-            (
-                "app/actions/fortify/update_user_password.rs",
-                include_str!("../../stubs/update_user_password.rs"),
-                "UpdatesUserPasswords",
-            ),
-        ] {
-            let path = root.join(relative);
-            if path.exists() && !options.force {
-                let previous = read(&path)?;
-                let updated =
-                    openrust::foundation::console::source_edit::add_generated_trait_methods(
-                        &previous,
-                        template,
-                        contract,
-                        &["validate_for_transaction", "update_in_transaction"],
-                    )?;
-                transaction_edits.push((path, previous, updated));
-            }
-        }
         let bootstrap = root.join("bootstrap/app.rs");
         let middleware_edit = if bootstrap.exists() {
             let previous = read(&bootstrap)?;
@@ -561,19 +466,10 @@ fn initialize<'a>(
                 ),
             )?;
         }
-        for (path, previous, updated) in transaction_edits {
-            replace(&path, &previous, &updated)?;
-        }
         if let Some((previous, updated)) = provider_edit {
             replace(&provider_path, &previous, &updated)?;
         }
 
-        if let Some((previous, updated)) = create_edit {
-            replace(&create_path, &previous, &updated)?;
-        }
-        if let Some((previous, updated)) = action_edit {
-            replace(&action_path, &previous, &updated)?;
-        }
         wire_deletion_module(root)?;
         if let Some((previous, updated)) = api_edit {
             replace(&api, &previous, &updated)?;

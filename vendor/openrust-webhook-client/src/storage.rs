@@ -467,20 +467,13 @@ impl WebhookStore for DatabaseWebhookStore {
 
     fn updated_at<'a>(&'a self, id: &'a str) -> HttpFuture<'a, Result<Option<i64>>> {
         Box::pin(async move {
-            let row = self.row(id, &["scope", "created_at", "updated_at"]).await?;
-            row.map(|row| {
-                let field = if matches!(row.get("updated_at"), Some(Value::Null)) {
-                    "created_at"
-                } else {
-                    "updated_at"
-                };
-                match row.get(field) {
-                    Some(Value::Integer(value)) => Ok(*value),
-                    Some(Value::Unsigned(value)) => {
-                        i64::try_from(*value).map_err(|_| Error::InvalidRecord)
-                    }
-                    _ => Err(Error::InvalidRecord),
+            let row = self.row(id, &["scope", "updated_at"]).await?;
+            row.map(|row| match row.get("updated_at") {
+                Some(Value::Integer(value)) => Ok(*value),
+                Some(Value::Unsigned(value)) => {
+                    i64::try_from(*value).map_err(|_| Error::InvalidRecord)
                 }
+                _ => Err(Error::InvalidRecord),
             })
             .transpose()
         })
@@ -617,6 +610,6 @@ pub(crate) fn database_clock(connection: &Connection) -> &'static str {
 
 fn update_time(clock: &str) -> Expression {
     Expression::new(format!(
-        "case when coalesce(updated_at, created_at) > {clock} then coalesce(updated_at, created_at) else {clock} end"
+        "case when updated_at > {clock} then updated_at else {clock} end"
     ))
 }

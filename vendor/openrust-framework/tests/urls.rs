@@ -741,7 +741,7 @@ async fn signs_and_redirects_over_real_http() {
     config
         .set("app.url", json!("http://canonical.test"))
         .unwrap();
-    config.set("app.url_explicit", json!(true)).unwrap();
+    config.set("app.prefer_app_url", json!(true)).unwrap();
     let response = exchange(address, "/links", &host, 200).await;
     let links: serde_json::Value =
         serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();

@@ -21,8 +21,9 @@ async fn native_artisan_registers_billing_migration_without_api_keys_and_preserv
     for lang in ["en", "zh-Hans", "zh-Hant"] {
         std::fs::create_dir_all(path.join(format!("lang/{lang}"))).unwrap();
         std::fs::copy(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join(format!("lang/{lang}/schema.json")),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "vendor/openrust-framework/src/localization/lang/{lang}/schema.json"
+            )),
             path.join(format!("lang/{lang}/schema.json")),
         )
         .unwrap();
@@ -66,7 +67,7 @@ async fn native_artisan_registers_billing_migration_without_api_keys_and_preserv
             .env("DB_DATABASE", path.join("database/database.sqlite"))
             .env("LOG_CHANNEL", "null")
             .env("STRIPE_SECRET", "")
-            .env("PADDLE_API_KEY", "")
+            .env("PADDLE_AUTH_CODE", "")
             .env(
                 "CASHIER_LIVE",
                 if stale_environment {

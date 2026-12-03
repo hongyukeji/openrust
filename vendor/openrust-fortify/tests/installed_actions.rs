@@ -20,12 +20,6 @@ mod app {
     }
 }
 
-impl Clone for app::models::User {
-    fn clone(&self) -> Self {
-        use openrust::database::eloquent::Model;
-        Self::from_state(self.state().clone())
-    }
-}
 impl openrust_fortify::TwoFactorAuthenticatable for app::models::User {}
 impl openrust_fortify::passkeys::PasskeyAuthenticatable for app::models::User {}
 

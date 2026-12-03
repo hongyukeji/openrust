@@ -87,7 +87,7 @@ return 1
             return Err(Error::InvalidRecord);
         }
         match self.supervisor_operation(
-            "redis.call('DEL',KEYS[1],KEYS[3],KEYS[4],KEYS[5]);redis.call('ZREM',KEYS[2],ARGV[1]);return 1",
+            "redis.call('DEL',KEYS[1],KEYS[3],KEYS[4]);redis.call('ZREM',KEYS[2],ARGV[1]);return 1",
             self.supervisor_keys(name).to_vec(), vec![name.into()], ownership,
         ).await {
             Ok(_) | Err(Error::MasterOwnershipLost) => Ok(()),
@@ -125,13 +125,12 @@ return 1
         }
         Ok(())
     }
-    fn supervisor_keys(&self, name: &str) -> [String; 5] {
+    fn supervisor_keys(&self, name: &str) -> [String; 4] {
         let encoded = super::encode(name);
         [
             self.key(&format!("supervisor:{encoded}")),
             self.key("supervisors"),
             self.key(&format!("supervisor-paused:{encoded}")),
-            self.key(&format!("commands:{encoded}")),
             self.command_queue_key(name),
         ]
     }
@@ -245,43 +244,6 @@ return 1
             Value::Int(count) => Ok(count > 0),
             _ => Err(Error::Redis),
         }
-    }
-    pub async fn push_command(&self, name: &str, command: &str) -> Result<()> {
-        if !valid_process_name(name)
-            || command.is_empty()
-            || command.len() > 8192
-            || command.chars().any(char::is_control)
-        {
-            return Err(Error::InvalidRecord);
-        }
-        self.eval(
-            "redis.call('RPUSH',KEYS[1],ARGV[1]);redis.call('EXPIRE',KEYS[1],3600);return 1",
-            vec![self.key(&format!("commands:{}", super::encode(name)))],
-            vec![command.into()],
-        )
-        .await?;
-        Ok(())
-    }
-    pub async fn pop_commands(&self, name: &str) -> Result<Vec<String>> {
-        self.take_supervisor_commands(name, None).await
-    }
-    pub(crate) async fn take_supervisor_commands(
-        &self,
-        name: &str,
-        ownership: Option<&MasterOwnership>,
-    ) -> Result<Vec<String>> {
-        if !valid_process_name(name) {
-            return Err(Error::InvalidRecord);
-        }
-        let value = self
-            .supervisor_operation(
-                "local v=redis.call('LRANGE',KEYS[1],0,-1);redis.call('DEL',KEYS[1]);return v",
-                vec![self.key(&format!("commands:{}", super::encode(name)))],
-                vec![],
-                ownership,
-            )
-            .await?;
-        string_list(value)
     }
 }
 async fn names(repository: &Repository, kind: &str, age: u64) -> Result<Vec<String>> {

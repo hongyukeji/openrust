@@ -68,7 +68,7 @@ fn configuration(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, Co
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"testing","host":"127.0.0.1","port":0}),
+            json!({"env":"testing","host":"127.0.0.1","port":0,"locale":"en"}),
         ),
         (
             "database".into(),
@@ -929,100 +929,6 @@ async fn mysql_documented_client_helper_runs_inside_its_application_lifecycle() 
                     .plain_secret
                     .is_none()
             );
-        })
-        .await;
-    cleanup(&app).await;
-}
-
-#[tokio::test]
-async fn mysql_legacy_client_columns_keep_owners_redirects_and_secret_mutators() {
-    if !mysql_required() {
-        return;
-    }
-    let root = Root::new();
-    let app = root.application().await;
-    let db = app
-        .make::<DatabaseManager>()
-        .await
-        .unwrap()
-        .connection(Some("oauth"))
-        .unwrap();
-    db.get_schema_builder()
-        .create("oauth_clients", |table| {
-            table.uuid("id").primary();
-            table.big_integer("user_id").nullable();
-            table.string("name", None);
-            table.string("secret", None).nullable();
-            table.string("provider", None).nullable();
-            table.text("redirect");
-            table.boolean("personal_access_client");
-            table.boolean("password_client");
-            table.boolean("revoked");
-            table.timestamps();
-        })
-        .await
-        .unwrap();
-    let user =
-        OwnerUser::new_instance_on(&db, Attributes::from([("id".into(), 7_i64.into())])).unwrap();
-    let owner = openrust_passport::ClientOwner::for_user(&user).unwrap();
-    app.container()
-        .scope(async {
-            let repo = app.make::<ClientRepository>().await.unwrap();
-            let created = repo
-                .create_authorization_code_grant_client(
-                    "legacy owner",
-                    &["https://old.test/a".into(), "https://old.test/b".into()],
-                    true,
-                    Some(&owner),
-                    false,
-                )
-                .await
-                .unwrap();
-            assert_eq!(
-                created.get_attribute_value("user_id").await.unwrap(),
-                Some(7_i64.into())
-            );
-            assert!(!created.first_party().await.unwrap());
-            assert!(created.has_grant_type("authorization_code").await.unwrap());
-            assert_eq!(
-                created.redirect_uris().await.unwrap().as_value(),
-                &json!(["https://old.test/a", "https://old.test/b"])
-            );
-            assert!(
-                repo.update(&created, "legacy renamed", &["https://new.test/cb".into()])
-                    .await
-                    .unwrap()
-            );
-            let loaded = repo
-                .find(created.get_key().await.unwrap())
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(
-                loaded.redirect_uris().await.unwrap().as_value(),
-                &json!(["https://new.test/cb"])
-            );
-            assert!(
-                loaded
-                    .model::<Client>()
-                    .unwrap()
-                    .lock()
-                    .await
-                    .plain_secret
-                    .is_none()
-            );
-            assert_eq!(repo.for_user(&owner).await.unwrap().count(), 1);
-            let personal = repo
-                .create_personal_access_grant_client("legacy personal", None)
-                .await
-                .unwrap();
-            assert!(personal.has_grant_type("personal_access").await.unwrap());
-            let password = repo
-                .create_password_grant_client("legacy password", Some("users"), true)
-                .await
-                .unwrap();
-            assert!(password.has_grant_type("password").await.unwrap());
-            assert!(!password.has_grant_type("personal_access").await.unwrap());
         })
         .await;
     cleanup(&app).await;

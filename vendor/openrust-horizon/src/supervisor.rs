@@ -494,15 +494,6 @@ impl Supervisor {
         {
             return Ok(Some(0));
         }
-        for command in self
-            .repository
-            .take_supervisor_commands(&self.id, self.ownership.as_ref())
-            .await?
-        {
-            if let Some(status) = self.apply_command(Command::legacy(&command)?).await? {
-                return Ok(Some(status));
-            }
-        }
         let incoming = if let Some(queue) = queue {
             self.repository
                 .take_custom_commands(queue, &self.id, self.ownership.as_ref())

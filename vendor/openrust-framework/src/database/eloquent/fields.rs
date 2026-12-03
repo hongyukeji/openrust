@@ -64,19 +64,15 @@ macro_rules! model_fields {
         $crate::model_fields! { $model { $($fields)* } }
     };
     ($model:ident { $($(#[$attribute:meta])* $field:ident = $column:literal;)* }) => {
+        $crate::database::eloquent::__inventory::submit! {
+            $crate::database::eloquent::__FieldModel::new::<$model>(module_path!(), stringify!($model))
+        }
         $crate::model_fields! {
-            @model $model;
             #[allow(dead_code, reason = "数据库列集合包含应用尚未引用的字段")]
             impl $model {
                 $($(#[$attribute])* pub const $field = $column;)*
             }
         }
-    };
-    (@model $model:ident; $(#[$implementation:meta])* impl $same:ty { $($fields:tt)* }) => {
-        $crate::database::eloquent::__inventory::submit! {
-            $crate::database::eloquent::__FieldModel::new::<$model>(module_path!(), stringify!($model))
-        }
-        $crate::model_fields! { $(#[$implementation])* impl $same { $($fields)* } }
     };
     ($(#[$implementation:meta])* impl $model:ty { $($(#[$attribute:meta])* $visibility:vis const $field:ident = $column:literal;)* }) => {
         $(#[$implementation])*

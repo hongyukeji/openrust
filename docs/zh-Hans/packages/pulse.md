@@ -70,7 +70,7 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `groups` 和按模式设置的 `threshold` 用有序的 `[[pattern, value], ...]` 表达首次匹配规则。例如 `[["/^orders:\\d+$/", "orders:*"]]`；对象形式按 JSON 对象的键顺序匹配。任务采样以任务 UUID 保持生命周期一致。请求指标使用匹配路由，避免为每个动态 ID 创建指标键；外部 HTTP 去掉 URL 用户名和密码。`u` 启用 Unicode 字符类。`r` 修饰符需要 PCRE2 10.43 或更新版本。
 
-缓存分组的字节模式可能产生非法 UTF-8。Pulse 在 Redis 和 SQLite 中保留原始字节，Cache 卡片仅在显示时使用替换字符。PostgreSQL 和严格模式 MySQL 在存储时拒绝非法键，非严格模式 MySQL 按数据库的文本规则转换。旧版 Redis 消费进程会把字节键载荷留在队列中，启用可能产生此类键的规则前请先完成消费进程升级。
+缓存分组的字节模式可能产生非法 UTF-8。Pulse 在 Redis 和 SQLite 中保留原始字节，Cache 卡片仅在显示时使用替换字符。PostgreSQL 和严格模式 MySQL 在存储时拒绝非法键，非严格模式 MySQL 按数据库的文本规则转换。
 
 分组模式仅使用 `(*UTF)` 时，零宽匹配后若从 UTF-8 码点内部继续，会返回 PCRE2 起始偏移错误。可添加 `u` 修饰符，让替换按完整 Unicode 字符推进。
 
@@ -105,8 +105,6 @@ let totals = Pulse::aggregate_total(&["orders".into()], "sum", 3600).await?;
 ## 用户 {#users}
 
 用量记录读取原生认证已经解析的用户。先运行认证中间件或 `Auth::user(request).await?`；队列投递可用 `remember_user` 明确关联操作者。用量卡片显示姓名和补充信息，头像按需加载。默认认证 Provider 提供姓名、邮箱和头像。找不到用户时显示 ID 和占位头像。有邮箱但没有头像时，Pulse 使用 Gravatar 哈希。`Pulse::user` 定制字段，或在扩展启动前绑定 `ResolvesUsers` 自定义用户键与加载行为。Eloquent 认证 Provider 根据主键一次查询多个用户资料，通用 Provider 继续按 ID 逐个加载。
-
-`Pulse::users` 的回调可用 `User::from_profile(name, email, extra, avatar)` 单独提供邮箱、补充信息和头像。
 
 ## 命令 {#commands}
 

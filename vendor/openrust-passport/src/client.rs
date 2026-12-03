@@ -17,12 +17,7 @@ pub trait ClientModel: Model {
         Self::query_on(connection)
     }
     fn first_party(&self) -> DatabaseResult<bool> {
-        let key = if self.state().get_attributes().contains_key("user_id") {
-            "user_id"
-        } else {
-            "owner_id"
-        };
-        Ok(!truthy(self.get_attribute_value(key)?.as_ref()))
+        Ok(!truthy(self.get_attribute_value("owner_id")?.as_ref()))
     }
     fn confidential(&self) -> bool {
         truthy(self.state().get_attribute("secret"))
@@ -60,12 +55,6 @@ pub trait ClientModel: Model {
     }
     fn owner(&self) -> openrust::database::eloquent::relations::MorphTo<Self> {
         openrust::database::eloquent::relations::MorphTo::new("owner_type", "owner_id")
-    }
-    fn user<U: Model>(&self) -> openrust::database::eloquent::relations::BelongsTo<Self, U> {
-        openrust::database::eloquent::relations::BelongsTo::new(
-            "user_id",
-            U::from_state(ModelState::default()).get_key_name(),
-        )
     }
     fn redirect_uris(&self) -> DatabaseResult<PhpArray> {
         array(self.get_attribute_value("redirect_uris")?)
@@ -280,54 +269,13 @@ impl Client {
         Ok(value)
     }
     fn redirect_value(&self) -> DatabaseResult<Value> {
-        let raw = self.state().get_attribute("redirect_uris");
-        if raw.is_some_and(|raw| {
-            truthy(Some(raw))
-                || matches!(raw, Value::Json(value) if value.is_array() || value.is_object())
-        }) {
-            return array(self.attributes.get_attribute_value("redirect_uris")?)
-                .map(|value| Value::Json(value.into()));
-        }
-        let legacy = self.state().get_attribute("redirect");
-        if truthy(legacy) {
-            let value = secret_input(legacy.ok_or_else(invalid)?)?.ok_or_else(invalid)?;
-            Ok(Value::Json(serde_json::Value::Array(
-                value.split(',').map(|v| v.into()).collect(),
-            )))
-        } else {
-            Ok(Value::Json(serde_json::json!([])))
-        }
+        array(self.attributes.get_attribute_value("redirect_uris")?)
+            .map(|value| Value::Json(value.into()))
     }
+
     fn grant_value(&self) -> DatabaseResult<Value> {
-        if !matches!(
-            self.state().get_attribute("grant_types"),
-            None | Some(Value::Null)
-        ) {
-            return array(self.attributes.get_attribute_value("grant_types")?)
-                .map(|value| Value::Json(value.into()));
-        }
-        let redirects = !self.redirect_uris()?.is_empty();
-        let confidential = self.confidential();
-        let grants = [
-            ("authorization_code", redirects),
-            ("client_credentials", confidential && self.first_party()?),
-            ("implicit", redirects),
-            (
-                "password",
-                truthy(self.get_attribute_value("password_client")?.as_ref()),
-            ),
-            (
-                "personal_access",
-                truthy(self.get_attribute_value("personal_access_client")?.as_ref())
-                    && confidential,
-            ),
-            ("refresh_token", true),
-            ("urn:ietf:params:oauth:grant-type:device_code", true),
-        ]
-        .into_iter()
-        .filter_map(|(name, enabled)| enabled.then_some(name))
-        .collect::<Vec<_>>();
-        Ok(Value::Json(serde_json::json!(grants)))
+        array(self.attributes.get_attribute_value("grant_types")?)
+            .map(|value| Value::Json(value.into()))
     }
 }
 fn invalid() -> DatabaseError {
@@ -336,6 +284,7 @@ fn invalid() -> DatabaseError {
 fn array(value: Option<Value>) -> DatabaseResult<PhpArray> {
     match value {
         Some(Value::Json(value)) => PhpArray::try_from(value),
+        None | Some(Value::Null) => Ok(PhpArray::default()),
         _ => Err(invalid()),
     }
 }

@@ -14,8 +14,6 @@ use crate::{
 
 use super::{model_make_command::validated_parts, source_edit};
 
-const BEGIN: &str = "// openrust:model-fields begin";
-const END: &str = "// openrust:model-fields end";
 fn generated_section(model: &str) -> String {
     format!(
         "    #[generated(command = {:?})]",
@@ -318,128 +316,10 @@ fn constant_name(column: &str) -> Result<String, ConsoleError> {
     Ok(field)
 }
 
-// 通过宏前紧邻的配置式块注释定位说明，不依赖语言、标题或翻译历史。
-fn configuration_section_start(prefix: &str) -> Option<usize> {
-    let prefix = prefix.trim_end();
-    if !prefix.ends_with("*/") {
-        return None;
-    }
-    let start = prefix
-        .rfind("\n/*")
-        .map(|offset| offset + 1)
-        .or_else(|| prefix.starts_with("/*").then_some(0))?;
-    let mut lines = prefix[start..].lines();
-    if lines.next()? != "/*" {
-        return None;
-    }
-    let lines = lines.collect::<Vec<_>>();
-    if lines.last().copied()? != "*/"
-        || !lines[..lines.len() - 1]
-            .iter()
-            .all(|line| line.starts_with('|'))
-    {
-        return None;
-    }
-    let separators = lines
-        .iter()
-        .filter(|line| {
-            line.strip_prefix('|')
-                .is_some_and(|text| text.len() >= 8 && text.bytes().all(|byte| byte == b'-'))
-        })
-        .count();
-    (separators >= 2).then_some(start)
-}
-
 pub(super) fn merge(source: &str, block: &str, name: &str) -> Result<String, ConsoleError> {
     let parts = validated_parts(name)?;
     let class = *parts.last().expect("validated");
-    let (original, original_base) = parse_source(source)?;
-    let legacy_macros = original
-        .items
-        .iter()
-        .filter_map(|item| {
-            let syn::Item::Macro(item) = item else {
-                return None;
-            };
-            (item.mac.path.segments.last()?.ident == "model_fields").then(|| {
-                original_base
-                    + item
-                        .mac
-                        .path
-                        .segments
-                        .first()
-                        .expect("macro path")
-                        .ident
-                        .span()
-                        .byte_range()
-                        .start
-            })
-        })
-        .collect::<Vec<_>>();
     let mut source = source.to_owned();
-    // 旧版标记仅用于迁移；新格式直接使用完整 Rust 宏的语法边界。
-    let mut begin = None;
-    let mut end = None;
-    let mut offset = 0;
-    for line in source.split_inclusive('\n') {
-        match line.trim_end_matches(['\r', '\n']) {
-            BEGIN if begin.is_none() => begin = Some(offset),
-            END if end.is_none() => end = Some(offset + line.len()),
-            BEGIN | END => return Err(ConsoleError::new("模型字段生成区域的标记重复。")),
-            _ => {}
-        }
-        offset += line.len();
-    }
-    if let (Some(start), Some(finish)) = (begin, end)
-        && start < finish
-        && !legacy_macros
-            .iter()
-            .any(|offset| (start..finish).contains(offset))
-    {
-        // 原始字符串内的同名文本不是生成区域。
-        begin = None;
-        end = None;
-    }
-    match (begin, end) {
-        (None, None) => {}
-        (Some(begin), Some(end)) if begin < end => {
-            // 标记只界定候选区域；混入业务项或其他模型时不能整段删除。
-            let legacy = syn::parse_file(&source[begin..end]).map_err(error)?;
-            let [syn::Item::Macro(item)] = legacy.items.as_slice() else {
-                return Err(ConsoleError::new(
-                    "旧模型字段区域混有其他源码，未修改文件。",
-                ));
-            };
-            let owns_model = legacy_owns_model(item.mac.tokens.clone(), class);
-            if !item.attrs.is_empty()
-                || item
-                    .mac
-                    .path
-                    .segments
-                    .last()
-                    .is_none_or(|segment| segment.ident != "model_fields")
-                || !owns_model
-            {
-                return Err(ConsoleError::new(
-                    "旧模型字段区域不属于当前模型或含有附加属性，未修改文件。",
-                ));
-            }
-            // 移走文件末尾的旧分区时，同时移除它与业务代码之间的一行空白。
-            let begin = if end == source.len() && source[..begin].ends_with("\r\n\r\n") {
-                begin - 2
-            } else if end == source.len() && source[..begin].ends_with("\n\n") {
-                begin - 1
-            } else {
-                begin
-            };
-            source.replace_range(begin..end, "");
-        }
-        _ => {
-            return Err(ConsoleError::new(
-                "模型字段生成区域的标记不完整或顺序错误。",
-            ));
-        }
-    }
     let (file, base) = parse_source(&source)?;
     let declarations = file
         .items
@@ -476,42 +356,26 @@ pub(super) fn merge(source: &str, block: &str, name: &str) -> Result<String, Con
         .collect::<Vec<_>>();
     match declarations.as_slice() {
         [] => {
-            // 生成宏被删改时不能仅因不认识旧文案便插入第二份说明。
-            if source
-                .match_indices("*/")
-                .any(|(end, _)| configuration_section_start(&source[..end + 2]).is_some())
-            {
-                return Err(ConsoleError::new(
-                    "模型中存在配置式说明但没有可识别的字段宏，未修改源码。",
-                ));
+            let command = format!("{:?}", format!("artisan model:fields {}", parts.join("/")));
+            if file.items.iter().any(|item| {
+                matches!(item, syn::Item::Macro(item) if item.mac.tokens.to_string().contains(&command))
+            }) {
+                return Err(ConsoleError::new("找不到与生成命令匹配的字段宏，未修改源码。"));
             }
         }
-        [(start, end, true)] if begin.is_none() => {
+        [(start, end, true)] => {
             let item = syn::parse_str::<syn::ItemMacro>(&source[*start..*end]).map_err(error)?;
-            let (_, generated) = model_tokens(item.mac.tokens)?;
-            if generated {
-                if !file.items.iter().any(|item| match item {
-                    syn::Item::Struct(item) => item.ident == class,
-                    syn::Item::Enum(item) => item.ident == class,
-                    _ => false,
-                }) {
-                    return Err(ConsoleError::new("找不到目标模型类型，未修改源码。"));
-                }
-                // 原地替换整个宏；边界外的注释、换行和业务项保持原文。
-                source.replace_range(*start..*end, block.trim_end_matches('\n'));
-                return bind_table(&source, class);
+            model_tokens(item.mac.tokens)?;
+            if !file.items.iter().any(|item| match item {
+                syn::Item::Struct(item) => item.ident == class,
+                syn::Item::Enum(item) => item.ident == class,
+                _ => false,
+            }) {
+                return Err(ConsoleError::new("找不到目标模型类型，未修改源码。"));
             }
-            let section = match configuration_section_start(&source[..*start]) {
-                Some(section) => section,
-                // 说明被完整删除时，仍可凭唯一且无附加属性的字段宏恢复。
-                None if !source[..*start].trim_end().ends_with("*/") => *start,
-                None => {
-                    return Err(ConsoleError::new("模型字段说明边界已损坏，未修改源码。"));
-                }
-            };
-            let trailing =
-                source[*end..].len() - source[*end..].trim_start_matches(['\r', '\n']).len();
-            source.replace_range(section..end + trailing, "");
+            // 刷新唯一字段宏，保留宏外的注释、换行和业务项。
+            source.replace_range(*start..*end, block.trim_end_matches('\n'));
+            return bind_table(&source, class);
         }
         _ => {
             return Err(ConsoleError::new(
@@ -663,34 +527,6 @@ fn bind_table(source: &str, class: &str) -> Result<String, ConsoleError> {
         updated.replace_range(range, &format!("{class}::TABLE"));
     }
     Ok(updated)
-}
-
-// 旧宏的注册类型和常量所属类型都必须匹配，只迁移生成器支持的列常量语法。
-fn legacy_owns_model(tokens: proc_macro2::TokenStream, class: &str) -> bool {
-    use syn::parse::Parser as _;
-
-    let parser = |input: syn::parse::ParseStream<'_>| -> syn::Result<bool> {
-        let _: syn::Token![@] = input.parse()?;
-        let keyword: syn::Ident = input.parse()?;
-        let model: syn::Ident = input.parse()?;
-        let _: syn::Token![;] = input.parse()?;
-        let _ = input.call(syn::Attribute::parse_outer)?;
-        let _: syn::Token![impl] = input.parse()?;
-        let owner: syn::Ident = input.parse()?;
-        let fields;
-        syn::braced!(fields in input);
-        while !fields.is_empty() {
-            let _ = fields.call(syn::Attribute::parse_outer)?;
-            let _: syn::Visibility = fields.parse()?;
-            let _: syn::Token![const] = fields.parse()?;
-            let _: syn::Ident = fields.parse()?;
-            let _: syn::Token![=] = fields.parse()?;
-            let _: syn::LitStr = fields.parse()?;
-            let _: syn::Token![;] = fields.parse()?;
-        }
-        Ok(keyword == "model" && model == class && owner == class)
-    };
-    parser.parse2(tokens).unwrap_or(false)
 }
 
 // 新模型尚未编入命令程序时，复用生成区中唯一维护的表名，不退回类名推断。

@@ -13,32 +13,22 @@ pub(crate) struct MasterNames(RwLock<Option<Resolver>>);
 
 impl MasterNames {
     pub(crate) fn basename(&self, host: &str) -> Result<String> {
-        let (basename, _) = self.resolve(host)?;
-        Ok(basename)
-    }
-
-    fn resolve(&self, host: &str) -> Result<(String, bool)> {
         let resolver = self
             .0
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let legacy = resolver.is_none();
         let basename = resolver.map_or_else(|| Str::slug(host), |resolver| resolver());
         if basename.chars().any(char::is_control) {
             return Err(Error::InvalidConfiguration);
         }
-        Ok((basename, legacy))
+        Ok(basename)
     }
 
     pub(crate) fn local(&self) -> Result<LocalMasters> {
         let host = hostname()?;
-        let (basename, legacy) = self.resolve(&host)?;
-        Ok(LocalMasters {
-            host,
-            basename,
-            legacy,
-        })
+        let basename = self.basename(&host)?;
+        Ok(LocalMasters { host, basename })
     }
 
     pub(crate) fn determine_using(
@@ -90,15 +80,12 @@ pub(crate) fn basename_from_name(name: &str) -> Option<&str> {
 pub(crate) struct LocalMasters {
     host: String,
     basename: String,
-    legacy: bool,
 }
 
 impl LocalMasters {
     pub(crate) fn matches(&self, heartbeat: &Value) -> bool {
         heartbeat["host"].as_str() == Some(self.host.as_str())
-            && heartbeat["basename"]
-                .as_str()
-                .map_or(self.legacy, |basename| basename == self.basename)
+            && heartbeat["basename"].as_str() == Some(self.basename.as_str())
     }
 }
 

@@ -15,7 +15,6 @@ pub(crate) type Handler = Arc<dyn Fn(&Error) + Send + Sync>;
 pub struct Options {
     pub(crate) recorders: RwLock<Vec<Arc<dyn crate::recorders::Recorder>>>,
     css: RwLock<Vec<crate::Css>>,
-    legacy_users: RwLock<Option<Arc<crate::LegacyUserResolver>>>,
     pub(crate) registers_routes: AtomicBool,
     filters: RwLock<Vec<Filter>>,
     handler: RwLock<Option<Handler>>,
@@ -26,7 +25,6 @@ impl Default for Options {
         Self {
             recorders: RwLock::default(),
             css: RwLock::default(),
-            legacy_users: RwLock::default(),
             registers_routes: AtomicBool::new(true),
             filters: RwLock::default(),
             handler: RwLock::default(),
@@ -144,7 +142,7 @@ impl Pulse {
         self
     }
     pub async fn resolve_users(&self, keys: &[String]) -> Result<Arc<dyn crate::ResolvesUsers>> {
-        let users = self.user_resolver();
+        let users = self.users.clone();
         self.ignore(users.load(keys)).await?;
         Ok(users)
     }
@@ -155,35 +153,8 @@ impl Pulse {
         + Sync
         + 'static,
     ) -> Result<&Self> {
-        self.user_resolver()
-            .set_field_resolver(Arc::new(resolver))?;
+        self.users.set_field_resolver(Arc::new(resolver))?;
         Ok(self)
-    }
-    fn user_resolver(&self) -> Arc<dyn crate::ResolvesUsers> {
-        self.options
-            .legacy_users
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .map(|resolver| {
-                Arc::new(crate::LegacyUsers::new(resolver)) as Arc<dyn crate::ResolvesUsers>
-            })
-            .unwrap_or_else(|| self.users.clone())
-    }
-    /// Prefer user or a native ResolvesUsers binding for new applications.
-    pub fn users(
-        &self,
-        resolver: impl Fn(&[String]) -> Result<std::collections::BTreeMap<String, crate::User>>
-        + Send
-        + Sync
-        + 'static,
-    ) -> &Self {
-        *self
-            .options
-            .legacy_users
-            .write()
-            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(resolver));
-        self
     }
     pub fn with_options(mut self, options: Arc<Options>) -> Self {
         self.options = options;
@@ -423,7 +394,7 @@ impl Pulse {
         *self
             .remembered_user_id
             .write()
-            .unwrap_or_else(|e| e.into_inner()) = self.user_resolver().key(user);
+            .unwrap_or_else(|e| e.into_inner()) = self.users.key(user);
         self
     }
     pub fn authenticated_user_id_resolver(
@@ -433,7 +404,7 @@ impl Pulse {
         let key = Auth::manager()
             .ok()
             .and_then(|auth| auth.resolved_user(None))
-            .and_then(|user| self.user_resolver().key(user.as_ref()));
+            .and_then(|user| self.users.key(user.as_ref()));
         move |pulse| {
             key.clone()
                 .or_else(|| pulse.resolve_authenticated_user_id())
@@ -444,7 +415,7 @@ impl Pulse {
         Auth::manager()
             .ok()
             .and_then(|a| a.resolved_user(None))
-            .and_then(|u| self.user_resolver().key(u.as_ref()))
+            .and_then(|u| self.users.key(u.as_ref()))
             .or_else(|| {
                 self.remembered_user_id
                     .read()

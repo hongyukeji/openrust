@@ -399,4 +399,4 @@ If the delivery database is unreachable, registration and sending fail. When Red
 
 When resizing the application, keep the delivery database and queue configuration available to the remaining Workers. Put a new replica behind the load balancer after its configuration, routes and job handlers are ready. Remove retiring replicas from the load balancer before stopping them.
 
-For an additive schema upgrade, apply the migrations once, drain each old instance from the load balancer and then start its replacement. Keep both versions on the same queue during the transition. Enable new idempotency expiration and cleanup commands after upgrading all writers and cleanup processes.
+Use the same OpenRust version across the HTTP replicas and queue Workers. When a development release changes the schema or job payload, stop the old processes before starting the new build with its matching schema and queue.

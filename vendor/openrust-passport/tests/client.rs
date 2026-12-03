@@ -22,14 +22,18 @@ fn hydrated(attributes: impl IntoIterator<Item = (&'static str, Value)>) -> Clie
 }
 
 #[test]
-fn client_grant_and_redirect_accessors_preserve_shapes_and_fixed_fallback_order() {
+fn client_grant_and_redirect_accessors_preserve_json_shapes() {
     let mut client = hydrated([
-        ("redirect", "https://one.test/cb,https://two.test/cb".into()),
+        (
+            "redirect_uris",
+            Value::Json(json!(["https://one.test/cb", "https://two.test/cb"])),
+        ),
         ("secret", "hash".into()),
-        ("user_id", Value::Null),
-        ("owner_id", 42_i64.into()),
-        ("password_client", true.into()),
-        ("personal_access_client", true.into()),
+        ("owner_id", Value::Null),
+        (
+            "grant_types",
+            Value::Json(json!(["authorization_code", "client_credentials"])),
+        ),
     ]);
     assert!(client.first_party().unwrap());
     assert!(client.confidential());
@@ -39,15 +43,7 @@ fn client_grant_and_redirect_accessors_preserve_shapes_and_fixed_fallback_order(
     );
     assert_eq!(
         client.grant_types().unwrap().as_value(),
-        &json!([
-            "authorization_code",
-            "client_credentials",
-            "implicit",
-            "password",
-            "personal_access",
-            "refresh_token",
-            "urn:ietf:params:oauth:grant-type:device_code"
-        ])
+        &json!(["authorization_code", "client_credentials"])
     );
     client.state_mut().set_attribute("redirect_uris", "[]");
     assert!(client.redirect_uris().unwrap().is_empty());
@@ -95,14 +91,7 @@ fn client_projection_hides_raw_secret_and_uses_model_accessors_and_uuid_strategy
     let json = client.to_array().unwrap();
     assert!(!json.contains_key("secret"));
     assert_eq!(json["revoked"], false);
-    assert_eq!(
-        json["grant_types"],
-        json!([
-            "client_credentials",
-            "refresh_token",
-            "urn:ietf:params:oauth:grant-type:device_code"
-        ])
-    );
+    assert_eq!(json["grant_types"], json!([]));
     assert_eq!(json["redirect_uris"], json!([]));
     assert!(client.plain_secret.is_none());
     assert_eq!(

@@ -188,19 +188,13 @@ impl ClientRepository {
         name: &str,
         redirect_uris: &[String],
     ) -> DatabaseResult<bool> {
-        let columns = client.columns().await?;
-        let redirects = if columns.iter().any(|column| column == "redirect_uris") {
-            (
-                "redirect_uris",
-                Value::Json(serde_json::json!(redirect_uris)),
-            )
-        } else {
-            ("redirect", Value::Text(redirect_uris.join(",")))
-        };
         client
             .assign_and_save(Attributes::from([
                 ("name".into(), name.into()),
-                (redirects.0.into(), redirects.1),
+                (
+                    "redirect_uris".into(),
+                    Value::Json(serde_json::json!(redirect_uris)),
+                ),
             ]))
             .await
     }
@@ -324,35 +318,22 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
     ) -> DatabaseFuture<'_, DatabaseResult<Vec<ClientRecord>>> {
         Box::pin(async move {
             let connection = self.connection()?;
-            let prototype = M::from_state(Default::default());
-            let columns = connection
-                .get_schema_builder()
-                .get_column_listing(prototype.get_table())
-                .await?;
-            let legacy = columns.iter().any(|column| column == "user_id");
-            let owner_key = if legacy { "user_id" } else { "owner_id" };
             let mut query = <M as ClientModel>::new_query(&connection);
             query
                 .r#where("revoked", "=", false)
-                .r#where(owner_key, "=", user.id)
-                .where_nested(|conditions| conditions.where_not_null(owner_key));
-            if !legacy {
-                query.r#where("owner_type", "=", user.morph_class);
-            }
+                .r#where("owner_id", "=", user.id)
+                .r#where("owner_type", "=", user.morph_class);
             if let Some(id) = id {
-                return query.find(id).await.map(|model| {
-                    model
-                        .into_iter()
-                        .map(|model| ClientRecord::new(model, connection.clone()))
-                        .collect()
-                });
+                return query
+                    .find(id)
+                    .await
+                    .map(|model| model.into_iter().map(ClientRecord::new).collect());
             }
-            query.order_by("name", "asc").get().await.map(|models| {
-                models
-                    .into_iter()
-                    .map(|model| ClientRecord::new(model, connection.clone()))
-                    .collect()
-            })
+            query
+                .order_by("name", "asc")
+                .get()
+                .await
+                .map(|models| models.into_iter().map(ClientRecord::new).collect())
         })
     }
     fn personal_access<'a>(
@@ -385,7 +366,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                 });
             for model in query.order_by(&created, "desc").get().await? {
                 if model.has_grant_type("personal_access")? {
-                    return Ok(Some(ClientRecord::new(model, connection)));
+                    return Ok(Some(ClientRecord::new(model)));
                 }
             }
             Ok(None)
@@ -398,11 +379,6 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
             let mut model = <M as ClientModel>::new_query(&connection)
                 .make_async(Attributes::new())
                 .await?;
-            let columns = connection
-                .get_schema_builder()
-                .get_column_listing(model.get_table())
-                .await?;
-            let has = |column: &str| columns.iter().any(|name| name == column);
             let mut attributes = Attributes::from([
                 ("name".into(), client.name.into()),
                 (
@@ -419,40 +395,21 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                 ),
                 ("revoked".into(), false.into()),
             ]);
-            if has("redirect_uris") {
-                attributes.insert(
-                    "redirect_uris".into(),
-                    Value::Json(serde_json::json!(client.redirects)),
-                );
-            } else {
-                attributes.insert("redirect".into(), client.redirects.join(",").into());
-            }
-            if has("grant_types") {
-                attributes.insert(
-                    "grant_types".into(),
-                    Value::Json(serde_json::json!(client.grants)),
-                );
-            } else {
-                attributes.insert(
-                    "personal_access_client".into(),
-                    client.grants.contains(&"personal_access").into(),
-                );
-                attributes.insert(
-                    "password_client".into(),
-                    client.grants.contains(&"password").into(),
-                );
-            }
+            attributes.insert(
+                "redirect_uris".into(),
+                Value::Json(serde_json::json!(client.redirects)),
+            );
+            attributes.insert(
+                "grant_types".into(),
+                Value::Json(serde_json::json!(client.grants)),
+            );
             if let Some(owner) = client.owner {
-                if has("user_id") {
-                    attributes.insert("user_id".into(), owner.id);
-                } else {
-                    attributes.insert("owner_id".into(), owner.id);
-                    attributes.insert("owner_type".into(), owner.morph_class.into());
-                }
+                attributes.insert("owner_id".into(), owner.id);
+                attributes.insert("owner_type".into(), owner.morph_class.into());
             }
             model.force_fill_async(attributes).await?;
             model.save().await?;
-            Ok(ClientRecord::new(model, connection))
+            Ok(ClientRecord::new(model))
         })
     }
     fn valid_id(&self, id: &Value) -> bool {
@@ -466,7 +423,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
             <M as ClientModel>::new_query(&connection)
                 .find(id)
                 .await
-                .map(|model| model.map(|model| ClientRecord::new(model, connection)))
+                .map(|model| model.map(ClientRecord::new))
         })
     }
 }

@@ -19,16 +19,6 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    pub(crate) fn legacy(name: &str) -> Result<Self> {
-        match name {
-            "pause" => Ok(Self::Pause),
-            "continue" => Ok(Self::Continue),
-            "restart" => Ok(Self::Restart),
-            "terminate" => Ok(Self::Terminate(0)),
-            _ => Err(Error::InvalidRecord),
-        }
-    }
-
     pub(crate) fn queued(item: QueuedCommand) -> Result<Self> {
         match item.command.as_str() {
             PAUSE => Ok(Self::Pause),

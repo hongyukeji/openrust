@@ -10,10 +10,6 @@ mod attempt_migration;
 mod configuration;
 mod console;
 mod contracts;
-#[path = "../database/migrations/2026_11_25_000005_add_deferred_processing_to_webhook_calls_table.rs"]
-mod deferred_migration;
-#[path = "../database/migrations/2026_11_25_000007_add_deferred_route_to_webhook_calls_table.rs"]
-mod deferred_route_migration;
 #[path = "../database/migrations/2026_11_25_000013_create_webhook_dispatch_intents_table.rs"]
 mod dispatch_intents_migration;
 mod error;
@@ -36,20 +32,13 @@ mod retention;
 mod routes;
 pub use routes::{WebhookRouteOptions, WebhookRouter, WebhookRoutes};
 pub mod events;
-#[path = "../database/migrations/2026_11_25_000003_add_processing_lease_to_webhook_calls_table.rs"]
-mod lease_migration;
 #[path = "../database/migrations/2026_11_25_000001_create_webhook_calls_table.rs"]
 mod migration;
 pub mod models;
 mod payload;
-#[path = "../database/migrations/2026_11_25_000002_add_payload_to_webhook_calls_table.rs"]
-mod payload_migration;
-pub use payload_migration::AddPayloadToWebhookCallsTable;
 mod processor;
 mod signature_validator;
 mod storage;
-#[path = "../database/migrations/2026_11_25_000001_extend_webhook_calls_for_update_time.rs"]
-mod update_time_migration;
 pub mod verification;
 #[path = "../database/migrations/2026_11_25_000010_create_webhook_verification_audits_table.rs"]
 mod verification_migration;
@@ -158,13 +147,8 @@ impl ServiceProvider for WebhookClientServiceProvider {
 }
 openrust::compiled_migration_assets!("webhook-client";
     "2026_11_25_000001_create_webhook_calls_table.rs" => migration,
-    "2026_11_25_000001_extend_webhook_calls_for_update_time.rs" => update_time_migration,
-    "2026_11_25_000002_add_payload_to_webhook_calls_table.rs" => payload_migration,
-    "2026_11_25_000003_add_processing_lease_to_webhook_calls_table.rs" => lease_migration,
     "2026_11_25_000004_create_webhook_event_receipts_table.rs" => identity_migration,
-    "2026_11_25_000005_add_deferred_processing_to_webhook_calls_table.rs" => deferred_migration,
     "2026_11_25_000006_create_webhook_processing_attempts_table.rs" => attempt_migration,
-    "2026_11_25_000007_add_deferred_route_to_webhook_calls_table.rs" => deferred_route_migration,
     "2026_11_25_000008_add_expiry_to_webhook_event_receipts_table.rs" => event_expiry_migration,
     "2026_11_25_000009_create_webhook_hints_table.rs" => hints_migration,
     "2026_11_25_000010_create_webhook_verification_audits_table.rs" => verification_migration,

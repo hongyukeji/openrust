@@ -207,15 +207,6 @@ impl Pulse {
     ) -> crate::Result<std::sync::Arc<dyn crate::ResolvesUsers>> {
         Self::manager()?.resolve_users(keys).await
     }
-    pub fn users(
-        callback: impl Fn(&[String]) -> crate::Result<std::collections::BTreeMap<String, crate::User>>
-        + Send
-        + Sync
-        + 'static,
-    ) -> crate::Result<()> {
-        Self::manager()?.users(callback);
-        Ok(())
-    }
     pub fn user(
         callback: impl Fn(&dyn openrust::contracts::auth::Authenticatable) -> crate::User
         + Send

@@ -7,10 +7,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     AiError, AiResult, Attachment, DocumentAttachment, ImageAttachment,
-    attachments::{
-        MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, decode_stored_attachments,
-        validate_prompt_attachments,
-    },
+    attachments::{MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, validate_prompt_attachments},
     media_storage,
 };
 
@@ -133,9 +130,6 @@ pub(crate) async fn write(
 }
 
 pub(crate) async fn read(record: &str, json: &str) -> AiResult<Vec<Attachment>> {
-    if is_inline(json)? {
-        return decode_stored_attachments(json);
-    }
     let files: StoredFiles =
         serde_json::from_str(json).map_err(|_| AiError::MediaStorageUnavailable)?;
     files.read(record).await
@@ -232,21 +226,6 @@ impl StoredFiles {
         }
         Ok(attachments)
     }
-}
-
-pub(crate) fn is_inline(json: &str) -> AiResult<bool> {
-    // 检查旧记录的类型时跳过附件值，避免额外解码一份 Base64。
-    #[derive(Deserialize)]
-    struct Shape<'a> {
-        #[serde(rename = "type")]
-        kind: Option<&'a str>,
-    }
-
-    let entries: Vec<Shape<'_>> =
-        serde_json::from_str(json).map_err(|_| AiError::MediaStorageUnavailable)?;
-    Ok(entries
-        .iter()
-        .any(|entry| matches!(entry.kind, Some("base64-image" | "base64-document"))))
 }
 
 fn directory(record: &str) -> AiResult<String> {

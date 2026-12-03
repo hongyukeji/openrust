@@ -877,11 +877,6 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
         .iter()
         .find(|(id, _)| *id == custom_id)
         .map(|(_, items)| items.as_slice());
-    let legacy = groups
-        .iter()
-        .flat_map(|(_, items)| items.iter().copied())
-        .find(|item| item["metadata"]["key"] == custom_id);
-    let items = items.or_else(|| legacy.as_ref().map(std::slice::from_ref));
     let Some(items) = items else {
         return not_found();
     };

@@ -919,7 +919,7 @@ async fn mysql_owner_and_user_relations_keep_primary_and_authentication_keys_dis
         .unwrap()
         .unwrap();
     in_app(&app, async {
-        let mut client = Client::new_instance_on(
+        let client = Client::new_instance_on(
             &database(&app).await,
             Attributes::from([
                 ("owner_id".into(), user.get_key().unwrap().clone()),
@@ -939,16 +939,6 @@ async fn mysql_owner_and_user_relations_keep_primary_and_authentication_keys_dis
             owner.downcast_ref::<ManagementUser>().unwrap().get_key(),
             user.get_key()
         );
-        assert_eq!(
-            client
-                .user::<ManagementUser>()
-                .get_results(&client)
-                .await
-                .unwrap()
-                .unwrap()
-                .get_key(),
-            user.get_key()
-        );
         let token = Token::new_instance_on(
             &database(&app).await,
             Attributes::from([("user_id".into(), 991_i64.into())]),
@@ -963,16 +953,6 @@ async fn mysql_owner_and_user_relations_keep_primary_and_authentication_keys_dis
             .unwrap()
             .unwrap();
         assert_eq!(resolved.get_key(), user.get_key());
-        // Relationship keys are primary keys even if URL binding uses another column.
-        client.state_mut().set_attribute("user_id", Value::Null);
-        assert!(
-            client
-                .user::<ManagementUser>()
-                .get_results(&client)
-                .await
-                .unwrap()
-                .is_none()
-        );
     })
     .await;
     main.get_schema_builder()

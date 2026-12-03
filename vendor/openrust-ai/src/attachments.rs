@@ -116,16 +116,6 @@ pub(crate) enum StoredAttachment<'a> {
     },
 }
 
-pub(crate) fn decode_stored_attachments(json: &str) -> AiResult<Vec<Attachment>> {
-    const MAX_JSON_BYTES: usize = MAX_ATTACHMENT_BYTES.div_ceil(3) * 4 + MAX_ATTACHMENTS * 4096;
-    if json.len() > MAX_JSON_BYTES {
-        return Err(AiError::MediaTooLarge);
-    }
-    let stored: Vec<StoredAttachment<'_>> =
-        serde_json::from_str(json).map_err(|_| AiError::InvalidResponse)?;
-    restore_inline_attachments(stored)
-}
-
 pub(crate) fn restore_inline_attachments(
     stored: Vec<StoredAttachment<'_>>,
 ) -> AiResult<Vec<Attachment>> {

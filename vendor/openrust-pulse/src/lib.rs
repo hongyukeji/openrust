@@ -16,7 +16,7 @@ mod provider;
 mod pulse;
 pub mod storage;
 mod users;
-pub use users::{FieldResolver, LegacyUserResolver, LegacyUsers, ResolvesUsers, User, Users};
+pub use users::{FieldResolver, ResolvesUsers, User, Users};
 pub mod contracts {
     pub use crate::ResolvesUsers;
     pub use crate::ingests::Ingest;

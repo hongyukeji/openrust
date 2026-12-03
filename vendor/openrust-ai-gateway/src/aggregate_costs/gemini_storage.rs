@@ -290,7 +290,6 @@ pub(super) async fn totals(
     let mut rows = query.cursor();
     let mut current = None::<(String, String)>;
     let mut events = Vec::new();
-    let mut observed = BTreeSet::new();
     while let Some(row) = rows.try_next().await? {
         let provider = text(&row, "provider")?;
         let id = text(&row, "resource_id")?;
@@ -301,52 +300,15 @@ pub(super) async fn totals(
             .as_ref()
             .is_some_and(|(old_provider, old_id)| old_provider != &provider || old_id != &id)
         {
-            let (previous, id) = current.take().expect("已读取上一条资源");
-            observed.insert(id);
+            let (previous, _) = current.take().expect("已读取上一条资源");
             record(&mut totals, scopes, previous, &events, window)?;
             events.clear();
         }
         current = Some((provider, id));
         events.push(Event::decode(&row)?);
     }
-    if let Some((provider, id)) = current {
-        observed.insert(id);
+    if let Some((provider, _)) = current {
         record(&mut totals, scopes, provider, &events, window)?;
-    }
-    drop(rows);
-    // 生命周期记账迁移前已有的有效映射也可能跨入账期。
-    let query = transaction
-        .table("ai_gateway_gemini_caches")
-        .select(["id", "provider"])
-        .where_in(
-            "provider",
-            scopes
-                .keys()
-                .map(|provider| Value::from(provider.as_str()))
-                .collect(),
-        )
-        .where_not_null("upstream_name")
-        .r#where("created_at", "<", window.1)
-        .where_nested(|query| {
-            query
-                .where_null("deleted_at")
-                .or_where("deleted_at", ">", window.0)
-        });
-    let mut rows = query.cursor();
-    while let Some(row) = rows.try_next().await? {
-        let provider = text(&row, "provider")?;
-        let Some(currencies) = scopes.get(&provider) else {
-            continue;
-        };
-        let name = format!("cachedContents/{}", text(&row, "id")?);
-        if !observed.contains(&name) {
-            for currency in currencies {
-                totals
-                    .entry((provider.clone(), currency.clone()))
-                    .or_default()
-                    .add(None)?;
-            }
-        }
     }
     Ok(totals)
 }

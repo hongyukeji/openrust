@@ -798,8 +798,6 @@ SDK 將已完成的使用者訊息和助理訊息一起儲存。下一次提示�
 
 對話訊息和待審批快照在資料庫儲存檔案參照。附件預設寫入 `local` 磁碟，檔案可見性為私人。可在 `config/ai.rs` 設定 `conversations.attachments.disk`，或使用 `AI_CONVERSATION_ATTACHMENTS_DISK` 為多個應用程式程序設定共用的私人磁碟。變更設定時，須保留既有紀錄所參照的磁碟。
 
-已有 Base64 內嵌附件的應用程式可以執行 `./artisan ai:migrate-attachments`。命令寫入並驗證檔案後才更新資料庫參照。移轉失敗的紀錄可繼續依舊格式讀取。命令可以重複執行，JSON 輸出提供移轉的訊息與審批數量。
-
 需要其他對話後端時，實作 `ConversationStore`，並在應用程式啟動時透過 `Ai::set_conversation_store(Arc::new(store))` 登錄。`Ai::conversation_store()` 回傳目前的儲存實作。實作負責檢查參與者歸屬，並以原子操作儲存使用者和助手訊息。需要持久工具審批時使用 `DatabaseConversationStore`。自訂儲存可實作 `supports_attachments` 和 `store_turn_with_message` 以支援附件。
 
 匯入歷史記錄時，可透過 `Ai::conversation_store()` 依序呼叫 `store_conversation`、`store_user_message` 和 `store_assistant_message`。建立時可傳入既有 ID，傳入 `None` 會產生 UUIDv7。每次寫入都需要參與者，新增訊息時會核對會話歸屬。使用者附件由預設資料庫後端寫入設定的私有磁碟。儲存助手訊息時可傳入 `Some(&error)`，記錄會標示為 `failed` 並保存錯誤摘要。每次呼叫各自提交，普通 Agent 會話仍以整輪為單位進行不可分割的儲存。

@@ -167,35 +167,3 @@ impl ResolvesUsers for Users {
             .unwrap_or_else(|| missing_user(key))
     }
 }
-
-pub type LegacyUserResolver = dyn Fn(&[String]) -> Result<BTreeMap<String, User>> + Send + Sync;
-/// Bulk callback adapter for the upstream deprecated users API.
-pub struct LegacyUsers {
-    resolver: Arc<LegacyUserResolver>,
-    resolved: RwLock<BTreeMap<String, User>>,
-}
-impl LegacyUsers {
-    pub fn new(resolver: Arc<LegacyUserResolver>) -> Self {
-        Self {
-            resolver,
-            resolved: RwLock::default(),
-        }
-    }
-}
-impl ResolvesUsers for LegacyUsers {
-    fn load<'a>(&'a self, keys: &'a [String]) -> PulseFuture<'a, ()> {
-        Box::pin(async move {
-            let users = (self.resolver)(keys)?;
-            *self.resolved.write().unwrap_or_else(|e| e.into_inner()) = users;
-            Ok(())
-        })
-    }
-    fn find(&self, key: &str) -> User {
-        self.resolved
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(key)
-            .cloned()
-            .unwrap_or_else(|| missing_user(key))
-    }
-}

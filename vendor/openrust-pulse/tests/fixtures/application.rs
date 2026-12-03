@@ -31,8 +31,36 @@ impl openrust::contracts::auth::Authenticatable for Operator {
         "remember_token"
     }
 }
+struct FixtureUsers;
+impl openrust_pulse::ResolvesUsers for FixtureUsers {
+    fn load<'a>(&'a self, _: &'a [String]) -> openrust_pulse::PulseFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn find(&self, key: &str) -> openrust_pulse::User {
+        let mut user = openrust_pulse::User::from_profile(format!("ID: {key}"), None, None, None);
+        if key == "42" {
+            user.extra = Some("<img src=x onerror=window.compromised=true>".into());
+            user.avatar = Some(
+                "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                    .into(),
+            );
+        }
+        user
+    }
+}
 struct Access;
 impl ServiceProvider for Access {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            use openrust::contracts::{container::Container as _, foundation::Application as _};
+            app.container()
+                .scoped::<dyn openrust_pulse::ResolvesUsers, _>(|_| {
+                    Ok(std::sync::Arc::new(FixtureUsers))
+                })?;
+            Ok(())
+        })
+    }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.make::<openrust::auth::AuthManager>()
@@ -57,24 +85,6 @@ impl ServiceProvider for Access {
                         openrust::auth::access::Response::deny("Forbidden")
                     })
                 })
-            });
-            app.make::<openrust_pulse::Pulse>().await?.users(|keys| {
-                Ok(keys
-                    .iter()
-                    .filter(|key| key.as_str() == "42")
-                    .map(|key| {
-                        (
-                            key.clone(),
-                            openrust_pulse::User {
-                                name: "ID: 42".into(),
-                                extra: Some("<img src=x onerror=window.compromised=true>".into()),
-                                avatar: Some(
-                                    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7".into(),
-                                ),
-                            },
-                        )
-                    })
-                    .collect())
             });
             Ok(())
         })

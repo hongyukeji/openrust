@@ -23,8 +23,8 @@ impl IdempotencyKind {
         }
     }
 
-    pub(crate) fn key_id(self, legacy_id: &str) -> String {
-        hash(format!("webhook-idempotency:{}:{legacy_id}", self.name()).as_bytes())
+    pub(crate) fn key_id(self, key_digest: &str) -> String {
+        hash(format!("webhook-idempotency:{}:{key_digest}", self.name()).as_bytes())
     }
 
     pub(crate) fn table(self) -> &'static str {
@@ -41,15 +41,15 @@ pub(crate) struct KeyBinding {
 }
 
 impl DeliveryStore {
-    /// 与投递或发布使用同一事务。旧键首次重试时沿用原记录。
+    /// 与投递或发布使用同一事务。
     pub(crate) async fn bind_idempotency_key(
         &self,
         tx: &mut Transaction,
         kind: IdempotencyKind,
-        legacy_id: &str,
+        key_digest: &str,
     ) -> Result<KeyBinding> {
         let name = kind.name();
-        let key = kind.key_id(legacy_id);
+        let key = kind.key_id(key_digest);
         let random = Str::uuid().map_err(|_| Error::InvalidRecord)?;
         let id = hash(format!("webhook-record:{name}:{random}").as_bytes());
         let inserted = tx
@@ -82,36 +82,6 @@ impl DeliveryStore {
             });
         }
 
-        let existing = tx
-            .table(kind.table())
-            .r#where("scope_key", "=", self.scope_key.as_str())
-            .r#where("id", "=", legacy_id)
-            .where_null("idempotency_expired_at")
-            .select(["id"])
-            .shared_lock()
-            .first()
-            .await?;
-        if existing.is_some() {
-            if tx
-                .table(KEYS)
-                .r#where("scope_key", "=", self.scope_key.as_str())
-                .r#where("kind", "=", name)
-                .r#where("id", "=", key.as_str())
-                .update(
-                    [("record_id".into(), legacy_id.into())]
-                        .into_iter()
-                        .collect(),
-                )
-                .await?
-                != 1
-            {
-                return Err(Error::InvalidRecord);
-            }
-            return Ok(KeyBinding {
-                id: legacy_id.to_owned(),
-                new_record: false,
-            });
-        }
         Ok(KeyBinding {
             id,
             new_record: true,
