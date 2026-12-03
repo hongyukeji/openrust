@@ -278,6 +278,48 @@ class BuildGuardTest(unittest.TestCase):
         self.assertFalse(self.artifact.exists())
         self.assertTrue(self.source.exists())
 
+    @unittest.skipIf(os.name == 'nt', '验证 POSIX 进程行为')
+    def test_stop_fails_if_a_member_stays_alive_after_the_recheck(self):
+        from types import SimpleNamespace
+        from build_guard import stop
+
+        child = SimpleNamespace(pid=123, wait=lambda **_: 0)
+        failure = PermissionError(1, '受控进程组收尾拒绝')
+        with (
+            patch('build_guard.signal_group', side_effect=[None, failure]) as signals,
+            patch('build_guard.group_has_live_processes', return_value=True),
+            patch('build_guard.time.monotonic', side_effect=[0, 2]),
+        ):
+            with self.assertRaises(PermissionError):
+                stop(child, signal.SIGINT)
+            self.assertEqual(signals.call_count, 2)
+
+    @unittest.skipIf(os.name == 'nt', '验证 POSIX 进程行为')
+    def test_stop_waits_for_exiting_members_after_retired_group_refuses_signal(self):
+        import build_guard
+        original = build_guard.signal_group
+
+        def signals(child, signum):
+            if child.returncode is None:
+                return original(child, signum)
+            raise PermissionError(1, '受控进程组收尾拒绝')
+
+        marker = self.root / 'exit-race-ready'
+        script = (
+            'import signal,time; from pathlib import Path; '
+            'signal.signal(signal.SIGINT, lambda *_: exit(0)); '
+            'Path("exit-race-ready").touch(); time.sleep(30)'
+        )
+        self.project.free = lambda: STOP_BYTES if marker.exists() and self.artifact.exists() else STOP_BYTES + 1024
+        with (
+            patch('build_guard.signal_group', side_effect=signals),
+            patch('build_guard.group_has_live_processes', side_effect=[True, False]) as inspect,
+        ):
+            self.assertEqual(run(self.project, self.command(script), self.env, interval=.01), 75)
+            self.assertEqual(inspect.call_count, 2)
+        self.assertFalse(self.artifact.exists())
+        self.assertTrue(self.source.exists())
+
 
 if __name__ == '__main__':
     unittest.main()

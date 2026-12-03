@@ -185,7 +185,16 @@ def stop(child, signum):
             signal_group(child, signal.SIGKILL)
             child.wait()
     # 收尾仍存活的同组子进程；不向其他协作者发信号。
-    signal_group(child, signal.SIGTERM)
+    try:
+        signal_group(child, signal.SIGTERM)
+    except PermissionError:
+        # 在 macOS 上，主进程已回收时，刚收到中断的同组子进程可能仍在退出。
+        # 只等待并核对，不重发信号，仍存活则禁止清理。
+        deadline = time.monotonic() + 1
+        while group_has_live_processes(child.pid):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.05)
 
 
 @contextmanager

@@ -88,3 +88,9 @@ Pennant、core-ecosystem及API小crate目录已同盘迁入项目tmp/同名目�
 Pulse原生配置与默认骨架3项测试已通过后，df Available降至30,331,816KiB，触发既定32GB自动清理。核对无本项目Cargo／rustc／rustdoc或文档构建进程、lsof无目标目录占用后，持有五处target中的六个Cargo排他锁，清空全部编译产物及三处指南dist，保留锁文件原inode。源码、WIP、日志、依赖下载、独立交付、数据库与数据卷均保留；Docker卷列表前后完全相同。
 
 清理窗口实测可用31,061,225,472→122,468,278,272字节，净增91,407,052,800字节；清理后122.468GB（114.057GiB）。记录与安全脚本位于项目tmp/openrust-pulse-20261121/cleanup-result.json及cleanup_builds.py。macOS同一探针句柄同时持有flock与lockf也会冲突，已实测确认并仅使用Cargo兼容flock，不将该探针冲突误记为外部锁占用。用户仍授权持续开发，空间恢复后接续验收；未联系其他对话。
+
+## macOS 进程组收尾与停线清理
+
+严格检查和 SQLite 槽位验收期间两次遇到收尾 `SIGTERM` 返回 `EPERM`。两次都在确认项目构建退出后通过守卫重新持锁清理并恢复。守卫现在会在主进程已回收后的最终信号失败时短暂复核进程组，只有同组活进程全部退出才进入原有清理流程。存活进程持续存在或进程表读取失败仍阻止清理。此处不重发信号，原有项目归属检查、Cargo 锁检查和 32 GB 阈值继续生效。
+
+macOS ARM64 执行 `python3 -B tests/build_guard_test.py`。20 项通过，Windows 专用项跳过 1 项。包含实际子进程中断与清理、受控短暂存活组及持续存活组，以及锁、源码、日志和数据保留。验证使用项目内隔离夹具。证据见 `target/tmp/build-guard-retired-group/tests.log`。
