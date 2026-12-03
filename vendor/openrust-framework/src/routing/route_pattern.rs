@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Write as _, sync::Arc};
 
 use regex::{Regex, RegexBuilder};
 
-use super::RoutingError;
+use super::{RoutingError, request_path::RequestPath};
 
 const SEPARATORS: &str = "/,;.:-_~+*=@|";
 const PCRE_LIMITS: &str = "(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=1000)(*LIMIT_HEAP=8192)";
@@ -12,7 +12,10 @@ const PCRE_BAD_RELATIVE_REFERENCE: i32 = 129;
 
 enum Matcher {
     Linear(Regex),
-    Pcre(Box<pcre2::bytes::Regex>),
+    Pcre {
+        regex: Box<pcre2::bytes::Regex>,
+        structure: Option<Regex>,
+    },
     Literal(Box<str>),
 }
 
@@ -185,10 +188,19 @@ impl RoutePattern {
             .rposition(|token| !matches!(token, Token::Parameter { optional: true, .. }))
             .map_or(0, |index| index + 1);
         let mut expression = String::from(r"\A");
-        let mut constrained = false;
+        let constrained = tokens.iter().any(|token| {
+            matches!(token, Token::Parameter { name, .. } if constraints.contains_key(*name))
+        });
+        let mut structure = (constrained && !host).then(|| String::from(r"\A"));
         for (index, token) in tokens.iter().enumerate() {
             match token {
-                Token::Literal(text) => expression.push_str(&regex::escape(text)),
+                Token::Literal(text) => {
+                    let literal = regex::escape(text);
+                    expression.push_str(&literal);
+                    if let Some(structure) = &mut structure {
+                        structure.push_str(&literal);
+                    }
+                }
                 Token::Parameter {
                     name,
                     separator,
@@ -197,60 +209,73 @@ impl RoutePattern {
                 } => {
                     let optional = index >= optional_start;
                     let mut separator = *separator;
-                    if index == 0 && optional && separator == "/" {
-                        expression.push('/');
+                    let keeps_slash = index == 0 && optional && separator == "/";
+                    if keeps_slash {
                         separator = "";
                     }
-                    if optional {
-                        expression.push_str("(?:");
-                    }
-
-                    let default;
-                    let constraint = if let Some(constraint) = constraints.get(*name) {
-                        constrained = true;
-                        constraint.as_str()
-                    } else if *wildcard {
-                        ".+"
+                    let default = if *wildcard {
+                        ".+".into()
                     } else {
                         let separator = tokens[index + 1..]
                             .iter()
                             .find_map(Token::static_prefix)
                             .filter(|&ch| ch != '/' && SEPARATORS.contains(ch));
                         let excluded = if host { "/." } else { "/" };
-                        default = separator.map_or_else(
+                        separator.map_or_else(
                             || format!("[^{excluded}]+"),
                             |ch| format!("[^{excluded}{}]+", regex::escape(&ch.to_string())),
-                        );
-                        &default
+                        )
                     };
-                    write!(
-                        expression,
-                        "{}(?P<{name}>{constraint})",
-                        regex::escape(separator)
-                    )
-                    .expect("writing to String");
+                    let constraint = constraints
+                        .get(*name)
+                        .map_or(default.as_str(), String::as_str);
+                    let structural_constraint = if constraint == ".*" { ".*" } else { &default };
+                    let separator = regex::escape(separator);
+                    for (pattern, rule) in std::iter::once((&mut expression, constraint)).chain(
+                        structure
+                            .iter_mut()
+                            .map(|structure| (structure, structural_constraint)),
+                    ) {
+                        if keeps_slash {
+                            pattern.push('/');
+                        }
+                        if optional {
+                            pattern.push_str("(?:");
+                        }
+                        write!(pattern, "{separator}(?P<{name}>{rule})")
+                            .expect("writing to String");
+                    }
                 }
             }
         }
-        expression.push_str(&")?".repeat(tokens.len() - optional_start));
-        expression.push_str(r"\z");
-        let matcher = if constrained {
-            compile_pcre(&expression, host)
-                .map(|regex| Matcher::Pcre(Box::new(regex)))
-                .map_err(|source| RoutingError::InvalidPcreRoutePattern {
-                    uri: uri.to_owned(),
-                    source,
-                })?
-        } else {
-            RegexBuilder::new(&expression)
+        let optional_end = ")?".repeat(tokens.len() - optional_start);
+        for pattern in std::iter::once(&mut expression).chain(structure.iter_mut()) {
+            pattern.push_str(&optional_end);
+            pattern.push_str(r"\z");
+        }
+        let compile_linear = |pattern: &str| {
+            RegexBuilder::new(pattern)
                 .case_insensitive(host)
                 .dot_matches_new_line(true)
                 .build()
-                .map(Matcher::Linear)
                 .map_err(|source| RoutingError::InvalidRoutePattern {
                     uri: uri.to_owned(),
                     source,
-                })?
+                })
+        };
+        let matcher = if constrained {
+            let regex = compile_pcre(&expression, host).map_err(|source| {
+                RoutingError::InvalidPcreRoutePattern {
+                    uri: uri.to_owned(),
+                    source,
+                }
+            })?;
+            Matcher::Pcre {
+                regex: Box::new(regex),
+                structure: structure.as_deref().map(compile_linear).transpose()?,
+            }
+        } else {
+            Matcher::Linear(compile_linear(&expression)?)
         };
         Ok(Self {
             matcher,
@@ -266,7 +291,7 @@ impl RoutePattern {
         match &self.matcher {
             Matcher::Literal(literal) => literal.as_ref() == path,
             Matcher::Linear(regex) => regex.is_match(path),
-            Matcher::Pcre(regex) => regex.captures(path.as_bytes()).is_ok_and(|captures| {
+            Matcher::Pcre { regex, .. } => regex.captures(path.as_bytes()).is_ok_and(|captures| {
                 captures.is_some_and(|captures| {
                     self.parameters.iter().all(|(name, _)| {
                         captures
@@ -275,6 +300,34 @@ impl RoutePattern {
                     })
                 })
             }),
+        }
+    }
+
+    pub(super) fn matches_path(&self, path: &RequestPath<'_>) -> bool {
+        let Some(masked) = path.masked() else {
+            return self.matches(path.decoded());
+        };
+        match &self.matcher {
+            Matcher::Literal(literal) => literal.as_ref() == masked,
+            Matcher::Linear(regex) => regex.is_match(masked),
+            Matcher::Pcre { regex, structure } => {
+                let Some(structural) = structure
+                    .as_ref()
+                    .and_then(|pattern| pattern.captures(masked))
+                else {
+                    return false;
+                };
+                regex
+                    .captures(path.decoded().as_bytes())
+                    .is_ok_and(|captures| {
+                        captures.is_some_and(|captures| {
+                            self.parameters.iter().all(|(name, _)| {
+                                structural.name(name).map(|value| value.range())
+                                    == captures.name(name).map(|value| value.start()..value.end())
+                            })
+                        })
+                    })
+            }
         }
     }
 
@@ -306,7 +359,7 @@ impl RoutePattern {
                         .map(|value| value.as_str())
                 })
             }
-            Matcher::Pcre(regex) => {
+            Matcher::Pcre { regex, .. } => {
                 let captures = regex.captures(path.as_bytes()).ok().flatten();
                 self.parameter_values(defaults, |name| {
                     captures
@@ -316,6 +369,23 @@ impl RoutePattern {
                 })
             }
         }
+    }
+
+    pub(super) fn path_parameters(
+        &self,
+        path: &RequestPath<'_>,
+        defaults: &HashMap<String, String>,
+    ) -> Vec<(String, String)> {
+        if let (Matcher::Linear(regex), Some(masked)) = (&self.matcher, path.masked()) {
+            let captures = regex.captures(masked);
+            return self.parameter_values(defaults, |name| {
+                captures
+                    .as_ref()?
+                    .name(name)
+                    .and_then(|value| path.decoded().get(value.range()))
+            });
+        }
+        self.parameters(path.decoded(), defaults)
     }
 
     fn parameter_values<'a>(

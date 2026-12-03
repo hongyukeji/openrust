@@ -9,6 +9,7 @@ use super::{
     MiddlewareEntry, RoutingError,
     binding::{self, Binding, BindingPlan, Resolver},
     middleware::MiddlewareStack,
+    request_path::RequestPath,
     route_pattern::{RoutePattern, constraint},
 };
 
@@ -413,16 +414,16 @@ impl Route {
         self.r#where(name, &values.join("|"))
     }
 
-    pub(super) fn matches(&self, host: &str, path: &str) -> bool {
+    pub(super) fn matches(&self, host: &str, path: &RequestPath<'_>) -> bool {
         self.host_pattern
             .as_ref()
             .is_none_or(|pattern| pattern.matches(host))
-            && self.pattern.matches(path)
+            && self.pattern.matches_path(path)
     }
 
-    pub(super) fn parameters(&self, host: &str, path: &str) -> Vec<(String, String)> {
+    pub(super) fn parameters(&self, host: &str, path: &RequestPath<'_>) -> Vec<(String, String)> {
         let Some(pattern) = &self.host_pattern else {
-            return self.pattern.parameters(path, &self.defaults);
+            return self.pattern.path_parameters(path, &self.defaults);
         };
         let mut parameters = pattern.parameters(host, &HashMap::new());
         let defaults = self
@@ -431,7 +432,7 @@ impl Route {
             .filter(|(key, _)| !parameters.iter().any(|(name, _)| name == *key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        for (key, value) in self.pattern.parameters(path, &defaults) {
+        for (key, value) in self.pattern.path_parameters(path, &defaults) {
             if let Some((_, previous)) = parameters.iter_mut().find(|(name, _)| *name == key) {
                 *previous = value;
             } else {

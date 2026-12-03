@@ -261,6 +261,28 @@ async fn composed(
 
 `RouteOptions` is the application's type implementing `ConfigSection` for the options used by the handler.
 
+### Encoded separators {#encoded-path-separators}
+
+A slash encoded as `%2F` stays inside its original path segment. For the route below, `GET /documents/sales%2F2025` passes `sales/2025` to the handler. A literal slash separates route segments. The router decodes a captured parameter once, so `%252F` gives the text `%2F`. Links generated with `route!(document, "sales/2025")` preserve the parameter boundary.
+
+```rust
+use openrust::{routing::{Params, RoutingError}, support::facades::Route};
+
+#[derive(serde::Deserialize)]
+struct Document {
+    key: String,
+}
+
+async fn document(Params(Document { key }): Params<Document>) -> String {
+    key
+}
+
+pub fn register_documents() -> Result<(), RoutingError> {
+    Route::get("/documents/{key}", document)?;
+    Ok(())
+}
+```
+
 ### Route matching priority {#route-specificity}
 
 Within each domain, the router selects the most specific path and then checks the method. A literal segment takes priority over a parameter, and a parameter takes priority over a wildcard. If `/contacts/create` only accepts POST, a GET request receives 405 with `Allow: POST`, even if an earlier GET route matches `/contacts/{id}`. An automatic OPTIONS request receives 200 with the allowed methods. A matching domain takes precedence over a route without a domain. When multiple domain groups have a handler for the request, the registration order of their selected handlers decides the result.

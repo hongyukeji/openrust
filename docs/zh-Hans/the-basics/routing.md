@@ -261,6 +261,28 @@ async fn composed(
 
 `RouteOptions` 是应用中实现了 `ConfigSection` 的类型，用于读取处理器所需的配置段。
 
+### 编码分隔符 {#encoded-path-separators}
+
+编码成 `%2F` 的斜杠留在原路径段内。下例的 `GET /documents/sales%2F2025` 向处理器传入 `sales/2025`。字面斜杠分隔路径段。参数只解码一次，因此 `%252F` 得到文本 `%2F`。使用 `route!(document, "sales/2025")` 生成的链接保留参数边界。
+
+```rust
+use openrust::{routing::{Params, RoutingError}, support::facades::Route};
+
+#[derive(serde::Deserialize)]
+struct Document {
+    key: String,
+}
+
+async fn document(Params(Document { key }): Params<Document>) -> String {
+    key
+}
+
+pub fn register_documents() -> Result<(), RoutingError> {
+    Route::get("/documents/{key}", document)?;
+    Ok(())
+}
+```
+
 ### 路由匹配优先级 {#route-specificity}
 
 同一域名组先逐段选择最具体的路径，再检查 HTTP 方法。字面段优先于参数，参数优先于通配符。如果 `/contacts/create` 只接受 POST，即使先注册了 GET `/contacts/{id}`，访问固定路径的 GET 仍返回 405 和 `Allow: POST`，自动 OPTIONS 返回 200 和允许的方法。符合条件的域名优先于无域名路由。多个域名组都能处理请求时，以各组选中处理器的注册顺序决定。

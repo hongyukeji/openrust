@@ -14,6 +14,7 @@ mod model_response;
 pub(crate) mod params;
 mod params_de;
 mod redirector;
+mod request_path;
 mod resource;
 mod response_output;
 mod route;

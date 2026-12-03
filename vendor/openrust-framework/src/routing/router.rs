@@ -6,7 +6,6 @@ use std::{
     sync::Arc,
 };
 
-use percent_encoding::percent_decode_str;
 use serde::Serialize;
 
 use crate::{
@@ -20,6 +19,7 @@ use super::{
     binding::{self, Resolver},
     events::RouteMatched,
     middleware::MiddlewareRegistry,
+    request_path::RequestPath,
     route_pattern::constraint,
     static_mount::StaticMount,
 };
@@ -720,7 +720,7 @@ impl Router {
         None
     }
 
-    fn matched(&self, method: &Method, host: &str, path: &str) -> Option<&Route> {
+    fn matched(&self, method: &Method, host: &str, path: &RequestPath<'_>) -> Option<&Route> {
         let routes = self.by_method.get(method)?;
         let mut fallback = None;
         let mut selected: Option<&Route> = None;
@@ -750,7 +750,7 @@ impl Router {
         };
         if let Some(cache) = &self.route_cache {
             cache
-                .candidates(method, path)
+                .candidates(method, path.matching())
                 .map(|position| routes[position])
                 .any(&mut select);
         } else {
@@ -759,7 +759,12 @@ impl Router {
         selected.or(fallback)
     }
 
-    fn resolve(&self, requested: &Method, host: &str, path: &str) -> RouteResolution<'_> {
+    fn resolve(
+        &self,
+        requested: &Method,
+        host: &str,
+        path: &RequestPath<'_>,
+    ) -> RouteResolution<'_> {
         let mut domains = HashMap::<Option<&str>, HostMatches<'_>>::new();
         let methods = self
             .by_method
@@ -787,7 +792,7 @@ impl Router {
             };
             let found = match &self.route_cache {
                 Some(cache) => cache
-                    .candidates(verb, path)
+                    .candidates(verb, path.matching())
                     .map(|position| indices[position])
                     .find(|&index| select(index)),
                 None => indices.iter().copied().find(|&index| select(index)),
@@ -851,10 +856,7 @@ impl Router {
             .remove::<super::middleware::MatchedRouteDomain>();
         request.session_block = None;
         request.apply_method_override().await?;
-        let path = request.uri().path().trim_end_matches('/');
-        let path = percent_decode_str(if path.is_empty() { "/" } else { path })
-            .decode_utf8()
-            .map_err(|_| HttpError::InvalidRequest)?;
+        let path = RequestPath::new(request.uri().path())?;
         let authority = (self.has_domains && request.uri().host().is_none())
             .then(|| request.headers().get(::http::header::HOST))
             .flatten()
@@ -873,7 +875,7 @@ impl Router {
                     })
                     && let Some(response) = self
                         .static_response(
-                            &path,
+                            path.decoded(),
                             request.method(),
                             request.headers(),
                             request.uri().path().ends_with('/'),
@@ -915,10 +917,7 @@ impl Router {
         }) {
             return None;
         }
-        let raw = request.uri().path().trim_end_matches('/');
-        let path = percent_decode_str(if raw.is_empty() { "/" } else { raw })
-            .decode_utf8()
-            .ok()?;
+        let path = RequestPath::new(request.uri().path()).ok()?;
         let authority = (self.has_domains && request.uri().host().is_none())
             .then(|| request.headers().get(::http::header::HOST))
             .flatten()
@@ -955,10 +954,7 @@ impl Router {
             .ok_or_else(|| HttpError::Internal {
                 source: std::io::Error::other(format!("命名路由 {name:?} 不存在")).into(),
             })?;
-        let path = request.uri().path().trim_end_matches('/');
-        let path = percent_decode_str(if path.is_empty() { "/" } else { path })
-            .decode_utf8()
-            .map_err(|_| HttpError::InvalidRequest)?;
+        let path = RequestPath::new(request.uri().path())?;
         let host = request
             .uri()
             .host()
@@ -972,16 +968,13 @@ impl Router {
                     .map(|authority| authority.host().to_owned())
             })
             .unwrap_or_default();
-        let path = path.into_owned();
         let parameters = route.parameters(&host, &path);
         self.run_route(request, route, parameters).await
     }
 
     // 在全局中间件和 RequestReceived 之前识别保护路由；覆盖方法覆写及 405。
     pub(crate) fn protect_sensitive_request(&self, request: &Request) {
-        let raw = request.uri().path().trim_end_matches('/');
-        let Ok(path) = percent_decode_str(if raw.is_empty() { "/" } else { raw }).decode_utf8()
-        else {
+        let Ok(path) = RequestPath::new(request.uri().path()) else {
             return;
         };
         let authority = request
@@ -1131,10 +1124,7 @@ impl Router {
         if let Some((allowed, api_route)) = mismatch {
             return method_not_allowed(request, allowed.to_vec(), api_route);
         }
-        let path = percent_decode_str(request.uri().path().trim_end_matches('/'))
-            .decode_utf8()
-            .map_err(|_| HttpError::InvalidRequest)?;
-        let path = if path.is_empty() { "/" } else { &path };
+        let path = RequestPath::new(request.uri().path())?;
         let authority = request
             .headers()
             .get(::http::header::HOST)
@@ -1150,7 +1140,7 @@ impl Router {
             .iter()
             .map(|verb| Method::from_bytes(verb.as_bytes()).expect("valid HTTP method"))
             .filter(|method| {
-                self.matched(method, host, path).is_some_and(|route| {
+                self.matched(method, host, &path).is_some_and(|route| {
                     api_route |= route.is_api();
                     true
                 })
@@ -1159,7 +1149,7 @@ impl Router {
         if allowed.is_empty() {
             if let Some(response) = self
                 .static_response(
-                    path,
+                    path.decoded(),
                     request.method(),
                     request.headers(),
                     request.uri().path().ends_with('/'),
