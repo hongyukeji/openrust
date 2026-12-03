@@ -124,6 +124,41 @@ async fn health_check(app: Application) {
 
 若测试接收 `Application` 参数且省略工厂，宏会调用 `app::testing::create`。仅提供二进制目标的项目应显式指定工厂。工厂负责所需的数据库初始化和夹具数据。
 
+### 配置测试应用工厂 {#application-test-environment}
+
+`for_testing` 以指定目录为应用根，优先读取 `.env.testing`，该文件缺失时读取 `.env`。进程环境优先于文件。缺少的配置使用本地测试默认值，例如内存缓存和会话、同步队列。密钥为空时为当前应用生成独立密钥。
+
+```rust
+use openrust::{Application, foundation::configuration::Routing, support::facades::Config};
+use openrust::testing::MakesHttpRequests;
+
+fn test_application() -> Application {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    Application::configure(root.clone())
+        .for_testing(&root)
+        .with_env("APP_NAME", "Billing")
+        .with_config(|_, env| {
+            Ok([("app".into(), serde_json::json!({
+                "name": env.get_utf8("APP_NAME")?,
+                "env": env.get_utf8("APP_ENV")?,
+                "locale": "en",
+            }))].into())
+        })
+        .with_routing(Routing::default().health("/up"))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = test_application)]
+async fn configured_application(app: Application) {
+    assert_eq!(Config::string("app.name").unwrap(), "Billing");
+    assert_eq!(Config::string("app.env").unwrap(), "testing");
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
+
+`with_env` 和 `with_envs` 只覆盖当前应用的值，并优先于已读取的值。`replace_env(Env::from_iter(...))` 从显式提供的值开始。这些构建器选项直接加载配置，避免旧的配置缓存覆盖测试值。内存缓存和会话使用 `array`，丢弃广播使用 `null`。
+
 ## 创建测试 {#creating-tests}
 
 Artisan 把功能测试写入 `tests/feature/`，把单元测试写入 `tests/unit/`。生成的功能测试引导临时应用并检查健康路由，单元测试使用 Rust 标准测试入口。

@@ -1,8 +1,15 @@
-use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use super::routing::{ChannelRoutes, RoutingConfigurator};
 use super::{Exceptions, Middleware, Routing};
 use crate::{
+    config::{Environment, EnvironmentOptions, EnvironmentSource},
     console::{Application as Artisan, ConsoleError},
     contracts::config::Repository,
     contracts::container::Container as _,
@@ -24,6 +31,7 @@ use crate::{
 /// Collects the configuration used to create an application.
 pub struct ApplicationBuilder {
     base_path: PathBuf,
+    environment: EnvironmentOptions,
     lifecycle: [Vec<LifecycleCallback>; 3],
     schedule_configurators: Vec<super::super::application::ScheduleConfigurator>,
     load_config: ConfigLoader,
@@ -48,6 +56,7 @@ impl ApplicationBuilder {
     pub(crate) fn new(base_path: PathBuf) -> Self {
         Self {
             base_path,
+            environment: EnvironmentOptions::default(),
             lifecycle: Default::default(),
             schedule_configurators: Vec::new(),
             load_config: |_, _| Ok(BTreeMap::new()),
@@ -67,6 +76,37 @@ impl ApplicationBuilder {
             exceptions: None,
             runners: None,
         }
+    }
+
+    /// 使用显式环境快照读取配置。
+    pub fn replace_env(mut self, environment: Environment) -> Self {
+        self.environment.source = EnvironmentSource::Replaced(environment);
+        self
+    }
+
+    /// 以指定目录为应用根，读取测试环境并填充本地测试默认值。
+    pub fn for_testing(mut self, base_path: impl AsRef<Path>) -> Self {
+        self.base_path = base_path.as_ref().to_owned();
+        self.environment.source = EnvironmentSource::Testing;
+        self
+    }
+
+    /// 覆盖此应用读取的一个环境值。
+    pub fn with_env(self, key: impl Into<String>, value: impl Into<OsString>) -> Self {
+        self.with_envs([(key, value)])
+    }
+
+    /// 覆盖此应用读取的环境值，重复键以后一次声明为准。
+    pub fn with_envs<K: Into<String>, V: Into<OsString>>(
+        mut self,
+        values: impl IntoIterator<Item = (K, V)>,
+    ) -> Self {
+        self.environment.overrides.extend(
+            values
+                .into_iter()
+                .map(|(key, value)| (key.into(), value.into())),
+        );
+        self
     }
 
     pub fn registered(
@@ -367,6 +407,11 @@ impl ApplicationBuilder {
             self.exceptions,
             self.console_only,
         );
+        *application
+            .shared
+            .environment_input
+            .lock()
+            .expect("环境配置锁已损坏") = self.environment;
         *application
             .shared
             .routing_configurator

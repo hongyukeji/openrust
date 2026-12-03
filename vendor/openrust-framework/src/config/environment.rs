@@ -14,6 +14,33 @@ pub struct Environment {
     pub(crate) values: HashMap<String, OsString>,
 }
 
+impl<K: Into<String>, V: Into<OsString>> FromIterator<(K, V)> for Environment {
+    fn from_iter<T: IntoIterator<Item = (K, V)>>(values: T) -> Self {
+        Self {
+            paths: Weak::new(),
+            file: PathBuf::new(),
+            values: values
+                .into_iter()
+                .map(|(key, value)| (key.into(), value.into()))
+                .collect(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct EnvironmentOptions {
+    pub(crate) source: EnvironmentSource,
+    pub(crate) overrides: HashMap<String, OsString>,
+}
+
+#[derive(Default)]
+pub(crate) enum EnvironmentSource {
+    #[default]
+    Inherited,
+    Testing,
+    Replaced(Environment),
+}
+
 impl Environment {
     /// Resolves configuration paths using this snapshot's owning application.
     /// Standalone snapshots fall back to their own environment and supplied base.

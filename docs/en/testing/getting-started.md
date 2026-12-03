@@ -124,6 +124,41 @@ async fn health_check(app: Application) {
 
 If a test takes an `Application` argument and omits the factory, the macro calls `app::testing::create`. In a project that only builds a binary, supply an explicit factory. The factory owns any database initialization and test data it needs.
 
+### Configuring an application factory {#application-test-environment}
+
+`for_testing` uses the supplied directory as the application root and reads `.env.testing`, falling back to `.env` when the test file is absent. Process environment values take precedence over the file. Missing settings use local test defaults, including in-memory cache and sessions, a synchronous queue and a fresh encryption key when the key is blank.
+
+```rust
+use openrust::{Application, foundation::configuration::Routing, support::facades::Config};
+use openrust::testing::MakesHttpRequests;
+
+fn test_application() -> Application {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    Application::configure(root.clone())
+        .for_testing(&root)
+        .with_env("APP_NAME", "Billing")
+        .with_config(|_, env| {
+            Ok([("app".into(), serde_json::json!({
+                "name": env.get_utf8("APP_NAME")?,
+                "env": env.get_utf8("APP_ENV")?,
+                "locale": "en",
+            }))].into())
+        })
+        .with_routing(Routing::default().health("/up"))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = test_application)]
+async fn configured_application(app: Application) {
+    assert_eq!(Config::string("app.name").unwrap(), "Billing");
+    assert_eq!(Config::string("app.env").unwrap(), "testing");
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
+
+`with_env` and `with_envs` apply to one application and take precedence over the loaded values. `replace_env(Env::from_iter(...))` starts from only the supplied values. These builder options load configuration directly so a previous configuration cache cannot hide the override. Use the names `array` for cache and sessions and `null` for discarded broadcasts.
+
 ## Creating tests {#creating-tests}
 
 Artisan generates feature tests in `tests/feature/` and unit tests in `tests/unit/`. A generated feature test boots a temporary application and checks its health route. A generated unit test uses Rust’s standard test harness.

@@ -131,3 +131,13 @@
 默认组合 23 项通过，另有路由缓存的原部署子进程入口保留忽略。Sanctum 组合 11 项通过。真 TCP 验证测试启动回调、两次访问和容器共享，同一进程的其他测试各有独立应用。测试体启动失败保护、普通异常及标准 `Result` 返回均实测。真实 Artisan `route:list --json` 与 `./artisan test` 通过，后者运行三语正文原样提取的 6 项单元及内核 HTTP 示例。宏 crate 的 all-targets 严格 Clippy、框架目标 Clippy（沿用三个基线例外）、范围格式、三语锚点和 12 项浏览器检查通过。首次编译定位到测试夹具捕获闭包不符合现有配置函数指针，改为无捕获加载器后复验。
 
 四个真实编译负例均按预期拒绝，包括不支持的属性选项、多参数、泛型及工厂返回类型不一致。临时消费者、负例源码和三语站点构建产物已移除。证据位于 `target/tmp/lr02-test-attribute/`。
+
+## 测试工厂的环境选择与覆盖
+
+核对固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Configuring your tests](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/testing.md#configuring-your-tests)、`ApplicationBuilder::for_testing/replace_env/with_env/with_envs` 和 `Env::from_testing_dir`。复用环境快照、dotenv 加载和应用引导。指定测试目录时优先读取 `.env.testing`，缺失后读取 `.env`。继承进程环境且优先于文件，再应用单应用的覆盖。可用 `config::Env` 提供完整替代快照。需要直接加载的应用跳过既有配置缓存读取，普通应用保持缓存策略。未修改进程环境和工作目录。
+
+缓存和会话使用已有的 `array` 驱动，广播使用 `null` 驱动。缺失的调试、bcrypt、队列、邮件和密钥按本机测试用途初始化。显式覆盖优先，包括显式给出的密钥。用既有加密服务按实际 cipher 生成定长密钥，密钥不写入磁盘。其他扩展的测试默认值、应用骨架的默认工厂、数据库策略和 Faker 种子按实际消费者另验。
+
+默认框架组合 28 项通过，已有部署子进程入口保留 1 项直接运行忽略。Sanctum 组合 10 项通过。真 TCP 与已有测试客户端验证了同根目录两应用的独立覆盖、进程优先于文件、完全替换、普通文件回退、坏缓存保留且跳过、实际 AES-128-GCM 加解密和两组应用密钥不能互解。首次 TCP 夹具只完成应用引导，内核仍返回 503，补齐已存在的 HTTP 内核引导后通过。目标 Clippy 沿用此前三个基线例外。
+
+根应用配置及缓存 8 项通过。原清单补入早已由应用加载的 `api` 段。实际 `./artisan test` 三语提取的测试工厂各 1 项通过。隔离根程序 `./artisan route:list --json`、真实欢迎页读取覆盖后的名称、GET／HEAD `/up` 和 SIGINT 退出 0 均通过。三语构建、三个锚点、12 项浏览器检查和范围格式通过。隔离环境文件、消费者、装配探针与站点产物已移除或复原。证据位于 `target/tmp/lr02-testing-environment/`。

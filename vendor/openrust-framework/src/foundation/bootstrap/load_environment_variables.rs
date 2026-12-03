@@ -1,6 +1,12 @@
-use std::{env, io, path::Path};
+use std::{collections::HashMap, env, ffi::OsString, io, path::Path};
 
-use crate::config::{ConfigError, Environment};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use zeroize::Zeroizing;
+
+use crate::{
+    config::{ConfigError, Environment, EnvironmentOptions, EnvironmentSource},
+    encryption::{Cipher, Encrypter},
+};
 
 /// Captures environment variables and the selected environment file.
 pub struct LoadEnvironmentVariables;
@@ -11,6 +17,28 @@ impl LoadEnvironmentVariables {
         selected_env: Option<&str>,
     ) -> Result<Environment, ConfigError> {
         Self::load(Self::snapshot(base_path, selected_env, false)?)
+    }
+
+    pub(crate) fn with_options(
+        base: &Path,
+        selected: Option<&str>,
+        testing: bool,
+        options: EnvironmentOptions,
+    ) -> Result<Environment, ConfigError> {
+        let mut environment = match options.source {
+            EnvironmentSource::Inherited => Self::load(Self::snapshot(base, selected, testing)?)?,
+            EnvironmentSource::Testing => {
+                let mut environment = Self::load(Self::snapshot(base, None, true)?)?;
+                configure_test_environment(base, &mut environment, &options.overrides)?;
+                environment
+            }
+            EnvironmentSource::Replaced(mut environment) => {
+                environment.file = base.join(".env");
+                environment
+            }
+        };
+        environment.values.extend(options.overrides);
+        Ok(environment)
     }
 
     pub(crate) fn snapshot(
@@ -100,6 +128,59 @@ impl LoadEnvironmentVariables {
         }
         Ok(environment)
     }
+}
+
+fn configure_test_environment(
+    base: &Path,
+    environment: &mut Environment,
+    overrides: &HashMap<String, OsString>,
+) -> Result<(), ConfigError> {
+    environment
+        .values
+        .insert("APP_BASE_PATH".into(), base.into());
+    for (key, value) in [
+        ("APP_DEBUG", "true"),
+        ("BCRYPT_ROUNDS", "4"),
+        ("BROADCAST_CONNECTION", "null"),
+        ("CACHE_STORE", "array"),
+        ("MAIL_MAILER", "log"),
+        ("QUEUE_CONNECTION", "sync"),
+        ("SESSION_DRIVER", "array"),
+    ] {
+        if !overrides.contains_key(key)
+            && environment
+                .get_utf8(key)?
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            environment.values.insert(key.into(), value.into());
+        }
+    }
+    if !overrides.contains_key("APP_KEY")
+        && environment
+            .get_utf8("APP_KEY")?
+            .is_none_or(|key| key.trim().is_empty())
+    {
+        let configured = match overrides.get("APP_CIPHER") {
+            Some(cipher) => Some(cipher.to_str().ok_or_else(|| ConfigError::InvalidType {
+                key: "APP_CIPHER".into(),
+                expected: "valid UTF-8",
+            })?),
+            None => environment.get_utf8("APP_CIPHER")?,
+        }
+        .filter(|cipher| !cipher.trim().is_empty());
+        let cipher = configured
+            .map(str::parse)
+            .transpose()
+            .map_err(ConfigError::TestKeyGeneration)?
+            .unwrap_or(Cipher::Aes256Cbc);
+        let key = Zeroizing::new(
+            Encrypter::generate_key(cipher).map_err(ConfigError::TestKeyGeneration)?,
+        );
+        let mut encoded = String::from("base64:");
+        STANDARD.encode_string(&*key, &mut encoded);
+        environment.values.insert("APP_KEY".into(), encoded.into());
+    }
+    Ok(())
 }
 
 fn file_error(path: &Path, error: dotenvy::Error) -> ConfigError {

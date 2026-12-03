@@ -23,6 +23,7 @@ pub enum ConfigError {
         actual: &'static str,
     },
     MacroContextUnavailable,
+    TestKeyGeneration(crate::encryption::EncryptException),
     InvalidEnvironmentName,
     InvalidEnvironmentFile {
         path: PathBuf,
@@ -54,6 +55,7 @@ impl fmt::Display for ConfigError {
                 "配置宏 {name} 类型不匹配：需要 {expected}，实际 {actual}"
             ),
             Self::MacroContextUnavailable => f.write_str("配置宏需要应用上下文或独立仓储"),
+            Self::TestKeyGeneration(_) => f.write_str("生成测试应用密钥失败"),
             Self::InvalidEnvironmentName => f.write_str("invalid environment name"),
             Self::InvalidEnvironmentFile { path } => {
                 write!(f, "invalid environment file syntax in {}", path.display())
@@ -72,6 +74,7 @@ impl Error for ConfigError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Unavailable(source) => Some(source),
+            Self::TestKeyGeneration(source) => Some(source),
             Self::ReadFailed { source, .. } => Some(source),
             _ => None,
         }

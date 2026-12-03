@@ -124,6 +124,41 @@ async fn health_check(app: Application) {
 
 若測試接收 `Application` 參數且省略工廠，巨集會呼叫 `app::testing::create`。僅有二進位目標的專案應明確指定工廠。工廠負責所需的資料庫初始化及測試資料。
 
+### 設定測試應用程式工廠 {#application-test-environment}
+
+`for_testing` 以指定的目錄為應用程式根目錄，優先讀取 `.env.testing`，檔案缺少時讀取 `.env`。程序環境優先於檔案。缺少的設定使用本機測試預設值，例如記憶體快取與工作階段、同步佇列。金鑰為空時為目前應用程式產生獨立金鑰。
+
+```rust
+use openrust::{Application, foundation::configuration::Routing, support::facades::Config};
+use openrust::testing::MakesHttpRequests;
+
+fn test_application() -> Application {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    Application::configure(root.clone())
+        .for_testing(&root)
+        .with_env("APP_NAME", "Billing")
+        .with_config(|_, env| {
+            Ok([("app".into(), serde_json::json!({
+                "name": env.get_utf8("APP_NAME")?,
+                "env": env.get_utf8("APP_ENV")?,
+                "locale": "en",
+            }))].into())
+        })
+        .with_routing(Routing::default().health("/up"))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = test_application)]
+async fn configured_application(app: Application) {
+    assert_eq!(Config::string("app.name").unwrap(), "Billing");
+    assert_eq!(Config::string("app.env").unwrap(), "testing");
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
+
+`with_env` 和 `with_envs` 只覆蓋目前應用程式的值，並優先於已讀取的值。`replace_env(Env::from_iter(...))` 從明確提供的值開始。這些建構器選項直接載入設定，避免舊的設定快取覆蓋測試值。記憶體快取與工作階段使用 `array`，捨棄廣播使用 `null`。
+
 ## 建立測試 {#creating-tests}
 
 Artisan 將功能測試寫入 `tests/feature/`，將單元測試寫入 `tests/unit/`。產生的功能測試會啟動暫存應用程式並檢查健康路由，單元測試使用 Rust 標準測試入口。

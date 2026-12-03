@@ -40,6 +40,7 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     assert_eq!(
         defaults.keys().map(String::as_str).collect::<Vec<_>>(),
         [
+            "api",
             "app",
             "auth",
             "broadcasting",

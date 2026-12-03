@@ -8,7 +8,7 @@ use std::{
 
 use crate::foundation::bootstrap::LoadEnvironmentVariables;
 
-use super::{ConfigError, Environment, Value};
+use super::{ConfigError, Environment, EnvironmentOptions, EnvironmentSource, Value};
 
 pub(crate) struct ConfigurationCache {
     pub(crate) path: PathBuf,
@@ -22,7 +22,18 @@ impl ConfigurationCache {
         selected: Option<&str>,
         use_cache: bool,
         testing: bool,
+        options: EnvironmentOptions,
     ) -> Result<Self, ConfigError> {
+        if !matches!(options.source, EnvironmentSource::Inherited) || !options.overrides.is_empty()
+        {
+            let environment =
+                LoadEnvironmentVariables::with_options(base, selected, testing, options)?;
+            return Ok(Self {
+                path: Self::path(base, &environment),
+                environment,
+                values: None,
+            });
+        }
         let mut environment = LoadEnvironmentVariables::snapshot(base, selected, testing)?;
         let mut path = Self::path(base, &environment);
         let mut values = if use_cache { Self::read(&path)? } else { None };

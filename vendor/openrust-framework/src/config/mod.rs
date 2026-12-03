@@ -23,6 +23,8 @@ pub use section::{
 pub use section::{ConfigSection, Section};
 
 pub use environment::Environment;
+pub use environment::Environment as Env;
+pub(crate) use environment::{EnvironmentOptions, EnvironmentSource};
 pub(crate) use environment_file::render_environment;
 pub use environment_file::{
     EnvironmentDocument, EnvironmentEditor, EnvironmentFile, EnvironmentFileError,

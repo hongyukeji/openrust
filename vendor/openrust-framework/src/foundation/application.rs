@@ -24,7 +24,7 @@ use super::{
 };
 use crate::{
     auth::{configuration::AuthPageCrates, pages::AuthPages},
-    config::{ConfigError, Repository, Value, cache::ConfigurationCache},
+    config::{ConfigError, EnvironmentOptions, Repository, Value, cache::ConfigurationCache},
     console::{Application as Artisan, ConsoleError, Output, task_command::TaskCommand},
     container::{Container, EnvironmentQuery, EnvironmentResult, ServiceKey},
     contracts::{
@@ -72,6 +72,7 @@ pub(super) struct ApplicationState {
     public_path: RwLock<Option<PathBuf>>,
     paths: Arc<super::Paths>,
     load_config: ConfigLoader,
+    pub(super) environment_input: Mutex<EnvironmentOptions>,
     testing_environment: AtomicBool,
     pub(super) container: Arc<Container>,
     providers: Mutex<Vec<Box<dyn ServiceProvider>>>,
@@ -686,6 +687,7 @@ impl Application {
             public_path: RwLock::new(None),
             paths,
             load_config,
+            environment_input: Mutex::default(),
             testing_environment: AtomicBool::new(false),
             container,
             providers: Mutex::new(providers),
@@ -1081,6 +1083,13 @@ impl Application {
         }
 
         let configuration_failed = |source| BootstrapError::ConfigurationFailed { source };
+        let environment_input = std::mem::take(
+            &mut *self
+                .shared
+                .environment_input
+                .lock()
+                .expect("环境配置锁已损坏"),
+        );
         let ConfigurationCache {
             path: cache_path,
             mut environment,
@@ -1090,6 +1099,7 @@ impl Application {
             selected,
             use_cache && !self.shared.console_only,
             self.shared.testing_environment.load(Ordering::Relaxed),
+            environment_input,
         )
         .map_err(configuration_failed)?;
         environment.paths = Arc::downgrade(&self.shared.paths);
