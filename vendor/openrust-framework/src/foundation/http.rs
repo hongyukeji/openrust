@@ -39,7 +39,7 @@ use crate::{
     },
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
-        middleware::{ValidatePathEncoding, ValidatePostSize},
+        middleware::ValidatePostSize,
         request_id::{self, RequestId},
     },
     view::Factory,
@@ -379,11 +379,7 @@ impl http::Kernel for Kernel {
                         .expect("ready kernel has an API prefix")
                         .clone(),
                 );
-                let origin = match ValidatePathEncoding::validate(request.parts().uri.path()) {
-                    Ok(()) => self.prepare_request_origin(request).await,
-                    Err(error) => Err(error),
-                };
-                if let Err(error) = origin {
+                if let Err(error) = self.prepare_request_origin(request).await {
                     return crate::http::request_context::scope(
                         self.application.container_handle(),
                         request.uri().clone(),

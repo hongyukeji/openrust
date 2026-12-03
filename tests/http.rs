@@ -526,8 +526,17 @@ async fn reports_missing_routes_and_available_methods_through_global_middleware(
 
     let (mut malformed, trace) = request(Method::GET, "/api/v1/users/%FF");
     let response = kernel.handle(&mut malformed).await;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(trace.lock().unwrap().is_empty());
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert!(malformed.route("name").is_none());
+    assert_eq!(
+        *trace.lock().unwrap(),
+        [
+            ("prepended", true),
+            ("appended", true),
+            ("appended", false),
+            ("prepended", false),
+        ]
+    );
 
     let (mut request, _) = request(Method::OPTIONS, "/api/v1/explicit");
     let response = kernel.handle(&mut request).await;
@@ -682,7 +691,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                 |router| {
                     router
                         .r#match(
-                            &[Method::GET, Method::POST],
+                            &[Method::POST],
                             "/bound/{post:id}/{tab:code?}",
                             show_bound_post,
                         )?

@@ -5,7 +5,7 @@ use crate::{
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode, abort},
 };
 
-/// Rejects paths whose decoded bytes are not valid UTF-8.
+/// 全局前置时，将无法解码为 UTF-8 的路径拒绝为 HTTP 400。
 pub struct ValidatePathEncoding;
 
 impl ValidatePathEncoding {

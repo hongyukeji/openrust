@@ -57,7 +57,7 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 
 ### 請求邊界 {#request-boundaries}
 
-路徑經百分號解碼後若不是有效 UTF-8，HTTP 核心回傳 400。宣告的 `Content-Length` 超過設定上限時，框架在讀取本文前回傳 HTTP 413。`app.request_body_limit` 以位元組為單位，預設應用程式可透過 `APP_REQUEST_BODY_LIMIT` 設定。緩衝讀取包含分塊傳輸的請求，串流路由使用明確指定的上限。專案隨附的 Nginx 設定預設為 8 MiB，提高經代理的請求上限時需同步調整 `client_max_body_size`。
+路徑經百分號解碼後若不是有效 UTF-8，路由器在執行路由中介層及處理器前回傳 HTTP 404。需要回傳 HTTP 400 時，可在全域中介層堆疊前置 `openrust::http::middleware::ValidatePathEncoding`。宣告的 `Content-Length` 超過設定上限時，框架在讀取本文前回傳 HTTP 413。`app.request_body_limit` 以位元組為單位，預設應用程式可透過 `APP_REQUEST_BODY_LIMIT` 設定。緩衝讀取包含分塊傳輸的請求，串流路由使用明確指定的上限。專案隨附的 Nginx 設定預設為 8 MiB，提高經代理的請求上限時需同步調整 `client_max_body_size`。
 
 `APP_REQUEST_FIELD_LIMIT` 預設為 1024，分別限制查詢字串、URL 編碼表單和 multipart 表單中的欄位數。multipart 檔案部分計入欄位數。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 預設每個 multipart 文字部分為 1 MiB，以位元組計。超出上限會傳回 HTTP 413。對應的應用程式設定鍵為 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 

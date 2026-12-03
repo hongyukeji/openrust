@@ -223,3 +223,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。原基线编译拒绝属性及函数�
 在 macOS ARM64、Rust 1.95.0 锁定依赖环境，修正认证解析、验证比较、容器注册回调的七处生产诊断（含私有应用装配的参数分组），以及响应断言、HTTP 观测夹具的四处诊断。保留公开签名、运行行为和错误传播。默认组合回归 116 项通过，覆盖认证、自定义异常、服务发现、HTTP 路由中间件、响应断言、验证比较和教程。实际二进制的 Artisan 路由清单返回六条，GET／HEAD 探活、JSON 404 及 SIGINT 退出 0 已验。根工作区格式检查及 `cargo clippy --offline --locked -p openrust-framework -p openrust-routing-macros --all-targets --keep-going -- -D warnings` 通过，无 lint 排除。全工作区检查还报告 `openrust-ai` 七处、`openrust-evm-wallet-vanity` 三处既有诊断，留给对应包复验。
 
 定向验收曾触及 32 GB 停线并退出 75，首次发送收尾信号返回 EPERM。确认项目构建进程已退出后，守卫按项目规则重新获取 Cargo 锁，清理 39,891,173,376 字节的产物，随后复验通过。源码、日志和锁保留。证据见 `target/tmp/lr02-strict-gate/`。
+
+## 无效 UTF-8 路径
+
+固定 Rust 将无法解码为 UTF-8 的路径参数作为未匹配页面返回 HTTP 404。本地取消内核的强制 400，路由路径解码失败走既有 404 异常管线，保留全局中间件，且不进入路由参数绑定、路由中间件、静态文件查找或处理器。应用仍可在全局栈前置既有 `ValidatePathEncoding` 以显式保留 400。原生路由在方法选择前解码路径。固定路由器的跨方法选择和异常之外的请求边界继续按各自入口核对。查询字符串的解析规则沿用自身契约。 [上游路由装配](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L780) [上游真实消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/routing.rs#L368)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。实际旧二进制以三个坏路径复现默认 400。修正后默认框架 HTTP 与观测 38 项、根应用真实 HTTP 和 Artisan 16 项、Inertia／Sanctum 43 项通过。核对非 UTF-8 参数、未登记路径、HEAD 无正文、有效编码路径和原有显式 400。根测试原先同时登记重叠 GET，已按该夹具既有 POST 按 ID 与 GET 按 slug 的断言意图改为不重叠登记，原有路由编号和列表字段保留。实际二进制探活、GET／HEAD 无效路径 404、Artisan 路由清单和 SIGINT 退出 0 通过。范围严格 Clippy、根工作区格式、三语站点构建、三个文档锚点与 12 项浏览器检查通过。证据见 `target/tmp/lr02-invalid-utf8/`。

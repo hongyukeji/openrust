@@ -292,7 +292,7 @@ async fn handled_observes_rendered_errors_context_and_headers_without_consuming_
         ("GET", "/missing", 404),
         ("HEAD", "/ok", 200),
         ("GET", "/stream", 200),
-        ("GET", "/%FF", 400),
+        ("GET", "/%FF", 404),
     ] {
         let before = jiff::Timestamp::now().as_millisecond();
         let mut incoming = request(method, path);
@@ -319,7 +319,7 @@ async fn handled_observes_rendered_errors_context_and_headers_without_consuming_
                 .extensions
                 .get::<openrust::routing::RouteMetadata>()
                 .is_some(),
-            status != 404 && status != 400
+            status != 404
         );
         if path != "/ok" {
             assert!(event.route_name.is_none());

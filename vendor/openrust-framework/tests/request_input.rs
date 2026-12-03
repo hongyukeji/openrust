@@ -944,12 +944,32 @@ async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
         "/path-encoding/%C0%AF",
         "/missing/%ED%A0%80",
     ] {
-        let (_, body) = send(address, "GET", path, "", b"", 400).await;
+        let (_, body) = send(address, "GET", path, "", b"", 404).await;
         assert_eq!(
             serde_json::from_str::<Value>(&body).unwrap()["message"],
-            "Malformed URL."
+            "Not Found"
         );
     }
+    let (headers, body) = send(address, "HEAD", "/path-encoding/%FF", "", b"", 404).await;
+    assert!(!headers.contains("\r\nallow:"));
+    assert!(body.is_empty());
+
+    let (legacy_address, legacy_server) = start_with(
+        "strict-transport-validation",
+        std::env::temp_dir(),
+        |builder| {
+            builder.with_middleware(|middleware| {
+                middleware.prepend(Arc::new(openrust::http::middleware::ValidatePathEncoding));
+            })
+        },
+    )
+    .await;
+    let (_, body) = send(legacy_address, "GET", "/path-encoding/%FF", "", b"", 400).await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["message"],
+        "Malformed URL."
+    );
+    legacy_server.abort();
 
     async fn read_response(socket: &mut tokio::net::TcpStream) -> String {
         let mut response = String::new();

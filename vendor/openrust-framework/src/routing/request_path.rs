@@ -15,7 +15,7 @@ impl<'a> RequestPath<'a> {
         let raw = if raw.is_empty() { "/" } else { raw };
         let decoded = percent_decode_str(raw)
             .decode_utf8()
-            .map_err(|_| HttpError::InvalidRequest)?;
+            .map_err(|_| HttpError::NotFound)?;
         let masked = if matches!(&decoded, Cow::Owned(_))
             && raw
                 .as_bytes()
@@ -27,7 +27,7 @@ impl<'a> RequestPath<'a> {
             Some(
                 percent_decode_str(&raw)
                     .decode_utf8()
-                    .map_err(|_| HttpError::InvalidRequest)?
+                    .map_err(|_| HttpError::NotFound)?
                     .into_owned(),
             )
         } else {
