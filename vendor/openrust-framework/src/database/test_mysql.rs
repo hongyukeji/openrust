@@ -21,6 +21,14 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) struct MySqlTestOwners(pub BTreeMap<String, Arc<MySqlTestOwner>>);
 
+impl MySqlTestOwners {
+    pub(crate) fn owns(&self, connection: &super::Connection) -> bool {
+        self.0
+            .get(connection.get_name())
+            .is_some_and(|owner| owner.is_schema(connection.get_database_name()))
+    }
+}
+
 pub(crate) struct MySqlTestOwner {
     name: String,
     token: String,

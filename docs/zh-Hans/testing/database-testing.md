@@ -136,6 +136,49 @@ async fn run_migrations(
 
 调用 `close().await` 等待清理。它先关闭应用连接池，再核验管理租约、归属标记及其他活动连接。核验失败时，错误会提供保留的库名以便检查。夹具被丢弃时，会在仍运行的 Tokio runtime 上尝试清理。
 
+### 在引导时准备托管 MySQL 库 {#managed-mysql-on-boot}
+
+在 `TestApp::mysql` 创建的夹具上，用 `ApplicationBuilder::refresh_database()` 在应用引导时准备默认库。`seed_once` 提交基线，`database_transaction` 为测试开启回滚事务，并读取基线的播种调用图。执行迁移前会核对数据库归属。
+
+```rust
+use openrust::{
+    database::{migrations::MigrationEntry, seeder},
+    support::{ProviderResult, facades::Db},
+    testing::TestApp,
+};
+
+#[seeder]
+async fn baseline_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+async fn check_baseline(
+    admin_url: &str,
+    migrations: &'static [MigrationEntry],
+) -> ProviderResult {
+    let mut test = TestApp::mysql(admin_url, |builder| {
+        builder
+            .with_migrations(migrations)
+            .refresh_database()
+            .seed_once(baseline_author)
+    }).await?;
+
+    test.database_transaction(|test| Box::pin(async move {
+        test.app().seed(baseline_author).await?;
+        test.assert_database_count("users", 1).await?;
+        Ok(())
+    })).await?;
+
+    test.close().await
+}
+```
+
 ### 恢复遗留的 MySQL 测试库 {#recovering-mysql-test-schemas}
 
 要在测试进程被终止后恢复，使用 `TestApp::mysql_with_recovery` 或 `TestApp::mysql_connections_with_recovery`。传入夹具临时根目录之外、已存在的本地私有目录。Unix 上使用权限 `0700`。每个库在创建前写入一份 `test_db_<id>.json` 归属记录。记录包含服务器标识和归属令牌，需私下保存。连接 URL 和凭据另行保管。

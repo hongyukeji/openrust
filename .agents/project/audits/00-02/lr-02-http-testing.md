@@ -352,3 +352,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - macOS ARM64、Rust 1.95.0。把三语文档原样的发现函数装入隔离根骨架，移除该隔离应用的自动发现，从而仅通过公开回调注册。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的实际二进制中，测试环境可运行具名播种，local 环境同名命令退出 1。验证三库的覆盖及否定路径、错误迁移预检、GET `/up` 与 `/seed-probe` 200、已提交 3 行及 SIGINT 退出 0。仓库实际骨架的注册配置保持。
 - 真实 MySQL 的数据库回归及应用测试 30 项通过，包含最终配置、两次回调、重复 crate 和函数／旧类冲突。旧类 Artisan 在 SQLite 和 MySQL 上各 1 项通过。`inertia,sanctum` 的配置回调消费者 1 项通过。定向 Clippy（沿用三项基线豁免）、范围格式、三语站点和三个锚点、12 个浏览器场景通过。原始日志在 `target/tmp/lr02-seeder-registry/`。
 - 服务器测试副本和跨应用基线重用继续按 LR-02／LR-03 的测试数据库范围处理。
+
+## 托管 MySQL 测试库的引导自动刷新
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `crates/database/src/db/migrations/refresh.rs`、`ApplicationBuilder::refresh_database` 与 `docs/testing.md`。将引导自动迁移接入现有 `TestApp::mysql` 所持有的默认库。迁移管理器和测试播种共享同一个默认连接归属检查。复用已验证的 MySQL 所有者、连接验证及回滚，保留已有 SQLite 内存库机制及普通连接的拒绝边界。
+- `seed_once` 引导提交基线后，`TestApp::database_transaction` 使用同一调用图。测试事务里的配置播种和按需播种共享连接，所写的额外记录随事务回滚。托管库之外的连接在任何迁移前拒绝；原数据库目录经另一个连接验证不变。基线反例在 MySQL 8.4.13 真实复现此前自动刷新拒绝托管库。
+- macOS ARM64、Rust 1.95.0，MySQL 8.4.13。真实环回 HTTP 在事务前、事务中由隔离请求、事务完成后均读取 1 条基线。事务内同一请求作用域先读取两条，再通过 `app.seed` 增至三条。事务内运行实际 Artisan 调度的 `migrate:status` 成功。关闭夹具后独立库和临时 MySQL 容器按原路径回收。
+- 默认组合 32 项实际通过，含 17 项 SQLite／MySQL 自动刷新和 Seeder 回归、15 项既有数据库测试；`inertia,sanctum` 组合在真实 MySQL 下 17 项通过。三语章节直接提取后经实际 `main artisan test --offline --locked --test lr02_managed_mysql_tutorial` 运行 3 项通过。范围格式、定向 Clippy（沿用三项基线排除）、三语站点、三个锚点和 12 个浏览器场景通过。原始记录位于 `target/tmp/lr02-managed-mysql-refresh/`。
+- 本批需要现有托管 MySQL 夹具。直接基于配置分配或重用测试库，以及按固定版支持 PostgreSQL、持久 SQLite、按种子划分槽位和指纹刷新，继续跟踪。

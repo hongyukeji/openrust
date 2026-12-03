@@ -202,17 +202,28 @@ impl DatabaseManager {
         self.connection_named(&name)
     }
 
+    pub(crate) fn can_refresh_test_database(
+        &self,
+        connection: &Connection,
+    ) -> DatabaseResult<bool> {
+        Ok(connection.get_name() == self.get_default_connection()?
+            && (super::test_transaction::is_private_sqlite(connection)
+                || self
+                    .mysql_test_owners
+                    .as_ref()
+                    .is_some_and(|owners| owners.owns(connection))))
+    }
+
     pub(super) fn migration_connection(&self, name: Option<&str>) -> DatabaseResult<Connection> {
         let connection = self.connection(name)?;
         if self
             .container
             .upgrade()
             .is_some_and(|container| container.bound::<crate::testing::RefreshDatabase>())
-            && (!super::test_transaction::is_private_sqlite(&connection)
-                || connection.get_name() != self.get_default_connection()?)
+            && !self.can_refresh_test_database(&connection)?
         {
             return Err(DatabaseError::UnsupportedOperation(
-                "测试迁移只允许默认的 SQLite 内存数据库",
+                "测试迁移只允许默认的 SQLite 内存数据库或托管 MySQL 数据库",
             ));
         }
         if connection.query_role.is_none() && connection.has_direct_connection() {

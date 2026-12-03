@@ -171,13 +171,17 @@ async fn migrates_before_http_and_rolls_back_an_application_test() {
     assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
     assert_eq!(conn.table("migrations").count("*").await.unwrap(), 1);
 
+    let kernel = Kernel::new(configure(root.path()).refresh_database().create().unwrap());
+    assert_eq!(served_records(kernel).await, "0");
+}
+
+async fn served_records(mut kernel: Kernel) -> String {
     async fn transport(
         axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,
         request: axum::extract::Request,
     ) -> axum::response::Response {
         kernel.handle_transport(request).await
     }
-    let mut kernel = Kernel::new(configure(root.path()).refresh_database().create().unwrap());
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
@@ -189,9 +193,10 @@ async fn migrates_before_http_and_rolls_back_an_application_test() {
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     let response = reqwest::get(url).await.unwrap();
     assert_eq!(response.status().as_u16(), 200);
-    assert_eq!(response.text().await.unwrap(), "0");
+    let body = response.text().await.unwrap();
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+    body
 }
 
 #[tokio::test]
@@ -706,4 +711,93 @@ async fn configured_compiled_seeder_cannot_shadow_an_existing_class() {
     let error = app.boot().await.unwrap_err();
     let cause = std::error::Error::source(&error).unwrap().to_string();
     assert!(cause.contains("compiled_child") && cause.contains("同名 Seeder 类冲突"));
+}
+
+#[tokio::test]
+async fn managed_mysql_app_refreshes_and_keeps_only_the_committed_seed_baseline() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    let mut fixture = openrust::testing::TestApp::mysql(&url, |builder| {
+        builder
+            .with_migrations(MIGRATIONS)
+            .refresh_database()
+            .seed_once(compiled_default)
+            .seed(|| insert_record(41))
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.get("/records", || async {
+                    Ok::<_, openrust::http::HttpError>(Json(
+                        Db::connection(None)?
+                            .table("test_records")
+                            .count("*")
+                            .await?,
+                    ))
+                })?;
+                Ok(())
+            }))
+    })
+    .await
+    .unwrap();
+    assert_eq!(served_records(fixture.http_kernel()).await, "1");
+    fixture
+        .database_transaction(|fixture| {
+            Box::pin(async move {
+                fixture.get("/records").await?.assert_json_exact(2);
+                fixture.app().seed(test_only_extra).await?;
+                fixture.app().seed(compiled_default).await?;
+                fixture.get("/records").await?.assert_json_exact(3);
+                assert_eq!(served_records(fixture.http_kernel()).await, "1");
+                fixture
+                    .artisan(["migrate:status"])
+                    .await
+                    .assert_successful();
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+    assert_eq!(served_records(fixture.http_kernel()).await, "1");
+    fixture.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn automatic_refresh_refuses_a_mysql_connection_without_fixture_ownership() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    use sqlx::Connection as _;
+    let mut db = sqlx::MySqlConnection::connect(&url).await.unwrap();
+    let catalog = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'test_records'",
+        )
+    };
+    let existing = catalog().fetch_one(&mut db).await.unwrap();
+    let mut fixture = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                let url = std::env::var("TEST_MYSQL_URL").unwrap();
+                Ok([
+                    ("app".into(), json!({"env":"testing", "locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({"default":"mysql", "connections":{"mysql":{"url":url}}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_migrations(MIGRATIONS)
+            .refresh_database()
+            .seed_once(compiled_default)
+    })
+    .unwrap();
+    let error = fixture
+        .database()
+        .await
+        .err()
+        .expect("拒绝非托管 MySQL 数据库");
+    assert!(error.to_string().contains("需要独立的 SQLite 内存数据库"));
+    assert_eq!(catalog().fetch_one(&mut db).await.unwrap(), existing);
 }

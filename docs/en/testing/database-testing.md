@@ -136,6 +136,49 @@ async fn run_migrations(
 
 Call `close().await` to wait for cleanup. It closes application pools and deletes the schema only after verifying the management lease, ownership marker, and absence of other connected sessions. If a check fails, the error reports the schema name for inspection. A dropped fixture attempts cleanup while its Tokio runtime is running.
 
+### Prepare an owned MySQL schema during boot {#managed-mysql-on-boot}
+
+On a fixture created by `TestApp::mysql`, call `ApplicationBuilder::refresh_database()` to prepare its default schema during application boot. `seed_once` commits the baseline and `database_transaction` starts a rollback transaction for the test. The configured test transaction shares the baseline’s seeder history. The builder validates schema ownership before migrating.
+
+```rust
+use openrust::{
+    database::{migrations::MigrationEntry, seeder},
+    support::{ProviderResult, facades::Db},
+    testing::TestApp,
+};
+
+#[seeder]
+async fn baseline_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+async fn check_baseline(
+    admin_url: &str,
+    migrations: &'static [MigrationEntry],
+) -> ProviderResult {
+    let mut test = TestApp::mysql(admin_url, |builder| {
+        builder
+            .with_migrations(migrations)
+            .refresh_database()
+            .seed_once(baseline_author)
+    }).await?;
+
+    test.database_transaction(|test| Box::pin(async move {
+        test.app().seed(baseline_author).await?;
+        test.assert_database_count("users", 1).await?;
+        Ok(())
+    })).await?;
+
+    test.close().await
+}
+```
+
 ### Recovering an abandoned MySQL test schema {#recovering-mysql-test-schemas}
 
 To recover after a test process is terminated, use `TestApp::mysql_with_recovery` or `TestApp::mysql_connections_with_recovery`. Pass an existing private directory on the local filesystem, outside the fixture’s temporary root. On Unix, use mode `0700`. Each schema gets an `test_db_<id>.json` receipt before creation. The receipt contains a server identifier and an ownership token. Keep it private. Connection URLs and credentials stay outside the receipt.

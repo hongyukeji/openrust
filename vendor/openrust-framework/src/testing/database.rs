@@ -22,7 +22,7 @@ use crate::{
 };
 
 use super::{
-    TestApp, TestCommand,
+    RefreshDatabase, TestApp, TestCommand,
     database_migrations::{finish_database_work, fresh_migration_arguments},
 };
 
@@ -314,7 +314,9 @@ impl TestApp {
         self.boot().await?;
         let manager = self.app().make::<DatabaseManager>().await?;
         let connections = select_connections(&manager, names.iter().copied())?;
-        test_transaction::run(connections, async { test(self).await }).await?
+        let application = self.app().share();
+        let work = RefreshDatabase::in_transaction(&application, async { test(self).await });
+        test_transaction::run(connections, work).await??
     }
 
     /// Prepares a managed MySQL schema, then runs one rollback-isolated test.
@@ -391,10 +393,7 @@ impl TestApp {
             .container()
             .make::<MySqlTestOwners>()
             .map_err(crate::database::DatabaseError::Unavailable)?;
-        Ok(owners
-            .0
-            .get(connection.get_name())
-            .is_some_and(|owner| owner.is_schema(connection.get_database_name())))
+        Ok(owners.owns(connection))
     }
 
     pub(super) async fn wait_for_refresh(&mut self) {

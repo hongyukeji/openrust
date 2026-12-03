@@ -97,7 +97,7 @@ impl ApplicationBuilder {
         self
     }
 
-    /// 在测试环境中迁移私有内存数据库并在测试结束时回滚写入。
+    /// 在测试环境中迁移私有 SQLite 内存库或托管 MySQL 库，测试结束后回滚写入。
     pub fn refresh_database(mut self) -> Self {
         self.refresh_database = true;
         self

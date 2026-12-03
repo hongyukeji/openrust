@@ -58,11 +58,6 @@ impl RefreshDatabase {
             ));
         }
         let connection = Self::connection(application)?;
-        if !test_transaction::is_private_sqlite(&connection) {
-            return Err(DatabaseError::UnsupportedOperation(
-                "自动刷新需要独立的 SQLite 内存数据库",
-            ));
-        }
         let migrator = container
             .make::<Migrator>()
             .map_err(DatabaseError::Unavailable)?;
@@ -81,11 +76,26 @@ impl RefreshDatabase {
         application: &Application,
         test: impl Future<Output = T>,
     ) -> Result<T, Box<dyn Error + Send + Sync>> {
+        if !application.container().bound::<Self>() {
+            return Ok(test.await);
+        }
+        let connection = Self::connection(application)?;
+        let work = Self::in_transaction(application, test);
+        if test_transaction::is_private_sqlite(&connection) {
+            test_transaction::run_private_sqlite(connection, work).await?
+        } else {
+            test_transaction::run(vec![connection], work).await?
+        }
+    }
+
+    pub(crate) async fn in_transaction<T>(
+        application: &Application,
+        test: impl Future<Output = T>,
+    ) -> Result<T, Box<dyn Error + Send + Sync>> {
         let container = application.container();
         if !container.bound::<Self>() {
             return Ok(test.await);
         }
-        let connection = Self::connection(application)?;
         let seeders = if container.bound::<TestSeeders>() {
             std::mem::take(
                 &mut *container
@@ -103,21 +113,28 @@ impl RefreshDatabase {
             .get()
             .cloned()
             .unwrap_or_default();
-        let test = TEST_SEED_GRAPH.scope(Arc::new(tokio::sync::Mutex::new(baseline)), async {
-            for seeder in seeders {
-                application.seed(seeder).await?;
-            }
-            Ok(test.await)
-        });
-        test_transaction::run_private_sqlite(connection, test).await?
+        TEST_SEED_GRAPH
+            .scope(Arc::new(tokio::sync::Mutex::new(baseline)), async {
+                for seeder in seeders {
+                    application.seed(seeder).await?;
+                }
+                Ok(test.await)
+            })
+            .await
     }
 
     fn connection(application: &Application) -> DatabaseResult<Connection> {
-        application
+        let manager = application
             .container()
             .make::<DatabaseManager>()
-            .map_err(DatabaseError::Unavailable)?
-            .connection(None)
+            .map_err(DatabaseError::Unavailable)?;
+        let connection = manager.connection(None)?;
+        if !manager.can_refresh_test_database(&connection)? {
+            return Err(DatabaseError::UnsupportedOperation(
+                "自动刷新需要独立的 SQLite 内存数据库或托管 MySQL 数据库",
+            ));
+        }
+        Ok(connection)
     }
 }
 
