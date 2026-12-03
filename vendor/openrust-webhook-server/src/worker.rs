@@ -9,7 +9,7 @@ use openrust::{
     support::facades::Config,
 };
 
-use crate::{DeliveryService, Error, Result, events, extensions};
+use crate::{DeliveryProgress, DeliveryService, Error, Result, events, extensions};
 
 impl DeliveryService {
     /// 注册指定范围的发送任务，Worker 和应用应使用同一份策略配置。
@@ -51,8 +51,9 @@ impl DeliveryService {
             self.queue_route(queue, &snapshot.job, snapshot.connection.as_deref())?;
         let selected_queue = snapshot.queue.clone();
         let payload = Payload::new(name, id)?.with_options(JobOptions {
-            // 重试由投递记录控制，底层任务不叠加额度。
-            max_tries: Some(1),
+            // 网络尝试额度由投递记录控制，队列释放不计入该额度。
+            max_tries: Some(0),
+            fail_on_timeout: true,
             timeout: Some(Duration::from_secs(u64::from(snapshot.timeout) + 3)),
             ..Default::default()
         });
@@ -117,10 +118,11 @@ struct DeliveryJob {
 impl JobHandler for DeliveryJob {
     fn handle<'a>(
         &'a self,
-        _: &'a mut JobContext<'_>,
+        context: &'a mut JobContext<'_>,
         payload: &'a Payload,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
+            context.fail_without_retry();
             let id = payload.data().as_str().ok_or(QueueError::InvalidPayload)?;
             let (progress, throw) = self
                 .service
@@ -129,6 +131,24 @@ impl JobHandler for DeliveryJob {
                 .map_err(queue_error)?;
             if throw && progress.is_final_failure() {
                 return Err(queue_error(Error::DeliveryFailed));
+            }
+            if matches!(
+                progress,
+                DeliveryProgress::Pending | DeliveryProgress::Unavailable
+            ) && let Some(snapshot) =
+                self.service.store.snapshot(id).await.map_err(queue_error)?
+                && !matches!(
+                    self.service.store.check_endpoint(&snapshot).await,
+                    Err(Error::EndpointPaused)
+                )
+                && let Some(delay) = self
+                    .service
+                    .store
+                    .retry_delay(id, progress == DeliveryProgress::Pending)
+                    .await
+                    .map_err(queue_error)?
+            {
+                context.release(delay);
             }
             Ok(())
         })

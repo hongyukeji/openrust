@@ -1,12 +1,14 @@
 use openrust::config::{ConfigError, Environment, Value};
 
-pub fn load(_: &Environment) -> Result<Value, ConfigError> {
-    Ok(defaults())
+pub fn load(env: &Environment) -> Result<Value, ConfigError> {
+    let mut config = defaults();
+    config["concurrency_cache"] = env.get_utf8("WEBHOOK_SERVER_CONCURRENCY_CACHE")?.into();
+    Ok(config)
 }
 
 pub(crate) fn defaults() -> Value {
     serde_json::json!({
-        "queue":"default", "connection":null, "http_verb":"post",
+        "queue":"default", "connection":null, "concurrency_cache":null, "http_verb":"post",
         "signer":"default", "signature_header_name":"Signature",
         "timestamp_header_name":"Timestamp", "webhook_id_header_name":"Webhook-Id",
         "headers":{"Content-Type":"application/json"}, "timeout_in_seconds":3, "tries":3,

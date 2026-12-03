@@ -80,5 +80,18 @@ pub trait Storage: Send + Sync {
     ) -> crate::PulseFuture<'a, indexmap::IndexMap<String, Option<f64>>>;
     fn store<'a>(&'a self, items: &'a [crate::Item]) -> crate::PulseFuture<'a, ()>;
     fn trim(&self) -> crate::PulseFuture<'_, ()>;
+    /// 将批次凭据和指标一起持久化。同一批次 ID 重放时不可重复累计。
+    fn store_batch<'a>(
+        &'a self,
+        _: &'a str,
+        _: i64,
+        _: &'a [crate::Item],
+    ) -> crate::PulseFuture<'a, ()> {
+        Box::pin(async {
+            Err(crate::Error::InvalidConfiguration(
+                "Pulse 存储未实现队列批次去重".into(),
+            ))
+        })
+    }
     fn purge<'a>(&'a self, types: Option<&'a [String]>) -> crate::PulseFuture<'a, ()>;
 }

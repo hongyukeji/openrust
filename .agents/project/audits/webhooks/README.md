@@ -77,3 +77,11 @@ Windows x64 MSVC 使用 Rust 1.95.0 和固定源码 `21d3ada5516467d7a8d4e538ef7
 Windows x64、Rust 1.95.0 补验 WC-03。具名配置的路由读取方持有旧快照期间，另一线程替换同名登记。当前路由读取返回新修订，旧快照仍可读取，另一个账户未受影响，名称仍区分大小写。provider 2 项、factories 16 项、contracts 6 项通过。日志为 target/tmp/moderation-win-02f9871d9/webhook-config-repository-windows.log。[固定配置仓库](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookConfigRepository.php)
 
 Windows x64 MSVC 与 Rust 1.95.0 在固定源码 `013360a62e671f3134c1f051fb468b9d42a3c857` 上复验收发包。通过构建守卫执行 `cargo test --locked --offline -p openrust-webhook-client -p openrust-webhook-server --tests`，9 个目标共 51 项通过。用 `tests/webhooks_docs.py` 从同一源码提取三语示例，再运行带 `webhook-client,webhook-server` 特性的 `webhooks_docs_generated`，6 组通过。示例首轮触及 32 GB 磁盘停线，构建守卫持锁清理项目产物后，在同一源码上重新构建成功。日志见 `target/tmp/webhook-recovery-win/contracts-013360a62/` 的 `packages.log`、`docs.log` 和 `docs-retry.log`。本批覆盖包级契约及应用示例，跨主机与正式交付矩阵继续开放。
+
+## 2026-12-03 出站投递复用框架队列和缓存
+
+固定 Spatie Worker 在可重试的响应后释放原任务。OpenRust 继续由投递记录计算重试资格、退避、`Retry-After` 和截止时间，正常重试交给 `JobContext::release`。队列任务丢失或派发失败时仍由持久投递扫描恢复，恢复窗口为下次可发送时间加 60 秒。终止失败保留原失败记录和回调。 [固定 Spatie Worker](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/src/CallWebhookJob.php) · [固定 Laravel Rust 队列接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md)
+
+并发名额复用框架缓存 `funnel`，缓存仓储与队列连接分别配置。端点无空位时显式释放已获取的范围名额。发送结果提交数据库后释放名额，进程被杀时由 TTL 回收。投递历史、发送与人工重放的业务配额继续使用数据库事务。缓存状态丢失会影响短期并发名额，持久业务记录仍由数据库保存。 [固定 Laravel Rust 缓存接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/cache.md)
+
+macOS ARM64、Rust 1.95.0 使用独立 HTTP 接收器、Artisan、Worker 和两套应用配置验收。SQLite 配 database 或 Redis 队列均保留重试作业 UUID。收到 503 后按 `Retry-After` 等待，新 Worker 到期后完成第二次尝试，期间无需调度命令补派。丢失队列任务、并发 Scheduler、进程崩溃补派也分别通过。并发覆盖 SQLite 配 database、file 和 Redis 缓存，以及 PostgreSQL 18.7、MySQL 8.4.13 配 database 缓存。具名端点及投递范围的名额隔离、发送额度回滚与 Worker 强杀后的 TTL 回收均通过。SQLite 另通过发送和人工重放的持久配额复验。测试使用 Redis 8.10.3，证据见 `target/tmp/pulse-webhook-refactor/` 下的队列、缓存及限额专项日志。SQLite 完整发送回归也通过，见同目录 `webhook-sqlite-full-confirmed.log`。三语文档构建与桌面／移动检查见 `docs-final.log`。全仓格式检查和两个扩展的 Rust 1.95.0 严格 Clippy 通过。Rust 1.100.0 的同一 Clippy 命令遇到框架已有的 `byte_char_slices` 和 `chunks_exact_to_as_chunks` 诊断，见 `static.log`。本轮未复验独立物理主机或正式发布组合。

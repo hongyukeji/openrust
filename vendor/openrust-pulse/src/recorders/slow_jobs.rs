@@ -58,7 +58,9 @@ impl SlowJobStarts {
         timestamp: Timestamp,
     ) {
         if let Some(e) = event.downcast_ref::<JobProcessing>() {
-            if e.connection_name != "sync" {
+            if e.connection_name != "sync"
+                && e.job.payload.name() != crate::ingests::STORE_BATCH_JOB
+            {
                 let attempt = Attempt::new(&e.connection_name, &e.job);
                 let started_at = Arc::new(timestamp);
                 let cleanup = AttemptCleanup {

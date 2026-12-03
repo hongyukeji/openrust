@@ -1373,7 +1373,6 @@ fn api_routes() -> Result<(), openrust::routing::RoutingError> {
             Ok(())
         },
     )?;
-    Route::webhooks("/package/overlap", Options::new().name("default"))?;
     Route::webhooks("/package/overlap", Options::new().name("spatie"))?;
     Route::group(
         openrust::routing::RouteGroup::new()

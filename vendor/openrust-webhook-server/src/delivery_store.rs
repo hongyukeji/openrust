@@ -15,7 +15,7 @@ use crate::{
     endpoints::{EndpointPermission, EndpointStore},
     events::WebhookTransportFailure,
     idempotency::IdempotencyKind,
-    limits::{self, DeliveryConcurrencyLimits, DeliveryLimits},
+    limits::{self, DeliveryLimits},
     publication::MESSAGES,
     replay::ReplayRecord,
     snapshot::Snapshot,
@@ -514,6 +514,52 @@ impl DeliveryStore {
         Ok(())
     }
 
+    /// 完成普通重试的队列释放前，为恢复扫描保留确认窗口。
+    pub(crate) async fn retry_delay(
+        &self,
+        id: &str,
+        pending: bool,
+    ) -> Result<Option<std::time::Duration>> {
+        let clock = self.clock();
+        let candidates = self
+            .owned_row(self.connection.table(DELIVERIES), id)
+            .r#where("state", "=", "pending")
+            .where_raw(&format!("deadline > {clock}"), vec![])
+            .where_column("attempts", "<", "maximum_tries");
+        let mut candidates = if pending {
+            candidates
+        } else {
+            candidates.where_raw(&format!("available_at > {clock}"), vec![])
+        };
+        let row = candidates
+            .clone_query()
+            .use_write_pdo()
+            .select(["available_at"])
+            .select_raw(&format!("{clock} as now"), vec![])
+            .first()
+            .await?;
+        let Some(row) = row else { return Ok(None) };
+        let available = number(&row, "available_at")?;
+        let now = number(&row, "now")?;
+        let changed = candidates
+            .r#where("available_at", "=", available)
+            .update_with(
+                [assignment(
+                    "next_wake_at",
+                    Value::from(
+                        available
+                            .max(now)
+                            .saturating_add(i64::from(WAKE_COOLDOWN_SECONDS)),
+                    ),
+                )]
+                .into_iter()
+                .collect(),
+            )
+            .await?;
+        Ok((changed > 0)
+            .then(|| std::time::Duration::from_secs(available.saturating_sub(now).max(0) as u64)))
+    }
+
     async fn mark_wake(&self, candidates: Builder<'_>) -> Result<bool> {
         let clock = self.clock();
         let value = Expression::new(format!("{clock} + {WAKE_COOLDOWN_SECONDS}"));
@@ -615,19 +661,9 @@ impl DeliveryStore {
         id: &str,
         claim: &Claim,
         limits: DeliveryLimits,
-        concurrency: DeliveryConcurrencyLimits,
     ) -> Result<()> {
         let mut tx = self.connection.begin_transaction().await?;
         let result = async {
-            let endpoint = claim
-                .snapshot
-                .endpoint
-                .as_ref()
-                .map(|endpoint| endpoint.id.as_str());
-            let limit_active = concurrency.applies(endpoint.is_some());
-            if limit_active {
-                concurrency.lock(&mut tx, &self.scope_key).await?;
-            }
             let now = self.time_in(&mut tx).await?;
             if let Some(limit) = limits.sends_per_scope {
                 limits::consume(&mut tx, &self.scope_key, "scope", "", limit, now).await?;
@@ -647,8 +683,7 @@ impl DeliveryStore {
                 .await?;
             }
             let clock = self.clock();
-            let owned = self
-                .owned_row(tx.table(DELIVERIES), id)
+            self.owned_row(tx.table(DELIVERIES), id)
                 .r#where("state", "=", "running")
                 .r#where("owner", "=", claim.token.as_str())
                 .where_raw(
@@ -660,20 +695,6 @@ impl DeliveryStore {
                 .first()
                 .await?
                 .ok_or(Error::LeaseLost)?;
-            if limit_active {
-                // 使用包含余量的领取租约，避免秒级截止时间提前释放尚在途的连接。
-                let lease_until = number(&owned, "lease_until")?;
-                concurrency
-                    .acquire(
-                        &mut tx,
-                        &self.scope_key,
-                        endpoint,
-                        &claim.token,
-                        now,
-                        lease_until,
-                    )
-                    .await?;
-            }
             Ok(())
         }
         .await;

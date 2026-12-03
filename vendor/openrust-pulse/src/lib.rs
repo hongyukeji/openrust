@@ -35,7 +35,7 @@ pub type PulseFuture<'a, T> =
 
 #[derive(Debug)]
 pub enum Error {
-    Redis(openrust::redis::RedisError),
+    Queue(openrust::queue::QueueError),
     Event(openrust::events::EventError),
     Io(std::io::Error),
     Auth(openrust::auth::AuthError),
@@ -55,7 +55,7 @@ impl std::fmt::Display for Error {
             Self::Event(e) => write!(f, "Pulse event registration failed: {e}"),
             Self::Container(e) => write!(f, "Pulse service resolution failed: {e}"),
             Self::Cache(e) => write!(f, "Pulse cache operation failed: {e}"),
-            Self::Redis(e) => write!(f, "Pulse Redis operation failed: {e}"),
+            Self::Queue(e) => write!(f, "Pulse 队列操作失败: {e}"),
             Self::Database(e) => write!(f, "Pulse database operation failed: {e}"),
             Self::InvalidAggregate(a) => write!(
                 f,
@@ -75,7 +75,7 @@ impl std::error::Error for Error {
             Self::Event(e) => Some(e),
             Self::Container(e) => Some(e),
             Self::Cache(e) => Some(e),
-            Self::Redis(e) => Some(e),
+            Self::Queue(e) => Some(e),
             Self::Database(e) => Some(e),
             Self::InvalidPayload(e) => Some(e),
             _ => None,
@@ -93,9 +93,9 @@ impl From<serde_json::Error> for Error {
     }
 }
 
-impl From<openrust::redis::RedisError> for Error {
-    fn from(e: openrust::redis::RedisError) -> Self {
-        Self::Redis(e)
+impl From<openrust::queue::QueueError> for Error {
+    fn from(e: openrust::queue::QueueError) -> Self {
+        Self::Queue(e)
     }
 }
 

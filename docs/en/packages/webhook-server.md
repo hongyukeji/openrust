@@ -293,6 +293,8 @@ Register `webhook-server:recover` with the application's scheduler and run `./ar
 
 Recovery reserves a 60-second wake-up window before pushing to the queue. A later scan can recover an unsent or lost job after that window. A Worker claim or a committed retry outcome clears the window, so the delivery's existing lease and retry schedule control the next attempt. Each scan selects at most `--limit` records and allows up to 30 seconds for dispatch. Multiple schedulers coordinate through the shared database. Keep the configured Worker route available on each node. If a scheduler exits after reserving a delivery, another scheduler can recover it on a later tick once the reservation expires.
 
+A queued Worker releases the same job back to its configured queue with the delay calculated from the delivery policy and `Retry-After`. Recovery can dispatch a replacement after the due time and a 60-second window if the queued job was lost. Synchronous sends record the next attempt for the recovery command.
+
 In a cluster, all Workers must use the same primary delivery database. Delivery lease deadlines use that database’s clock. Keep node clocks synchronized for TLS certificate validation.
 
 ```sh
@@ -332,7 +334,9 @@ Register `DeliveryLimits` in the application on each node. A scope limit include
 
 When a send reaches a limit, the delivery waits until the bucket resets with its original attempt budget and deadline. A limited replay registration returns an error with the next eligible Unix timestamp. Keep the limit configuration consistent on all nodes sharing the delivery database.
 
-Use `register_delivery_concurrency_limits` with `DeliveryConcurrencyLimits` to cap in-flight sends per scope or named endpoint. Each enabled field takes a `NonZeroU32`. The same endpoint keeps its limit across configuration revisions. A delivery that cannot reserve a slot remains pending and keeps its attempt and rate budgets. Slots free when the attempt settles or its lease expires. Before enabling the limit, apply migrations, upgrade all Workers, and let earlier sends settle. Use the same policy on every replica.
+Use `register_delivery_concurrency_limits` with `DeliveryConcurrencyLimits` to cap in-flight sends per scope or named endpoint. Each enabled field takes a `NonZeroU32`. The same endpoint keeps its limit across configuration revisions. A delivery that cannot reserve a slot remains pending and keeps its attempt and rate budgets.
+
+Concurrency slots use the framework cache. Set `WEBHOOK_SERVER_CONCURRENCY_CACHE` to a named store or use the application default. All sending processes must use the same shared lock store and cache prefix. The concurrency store must provide real shared locks. The `null` and `failover` drivers are unavailable for this setting. A slot is released after the send result is recorded, or expires after the send timeout plus five seconds if the process stops. Cache flushes or lost cache data also remove slots. Persistent sending and replay quotas still use the database.
 
 ### Inspect deliveries and attempts {#inspect}
 

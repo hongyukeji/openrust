@@ -1967,7 +1967,7 @@ def main():
      send("/api/package/methods",method="OPTIONS",stored=False,header=("Allow","GET,HEAD,POST,PUT,PATCH,DELETE,QUERY"))
      send("/api/package/methods",method="TRACE",status=405,stored=False,header=("Allow","GET, HEAD, POST, PUT, PATCH, DELETE, QUERY"))
      send("/api/package/resolved",b"router-current-name",expected_name="spatie")
-     send("/api/package/overlap",b"last-wins",expected_name="spatie")
+     send("/api/package/overlap",b"configured-handler",expected_name="spatie")
      send("/api/package/provider/standard?config=custom",b'{"name":"standard"}',expected_name="spatie")
      send("/api/package/provider/%E4%B8%AD%E6%96%87?path=%2F",b"encoded-path",expected_name="spatie")
      send("/api/package/domain/callback",b"domain",host="Acme.WEBHOOK.test",expected_name="spatie")

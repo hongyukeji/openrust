@@ -1065,6 +1065,7 @@ def exercise(binary, env, log, receiver, driver, sql):
         return
 
     if env.get("FIXTURE_SEND_CONCURRENCY"):
+        cache_store = env["WEBHOOK_SERVER_CONCURRENCY_CACHE"]
         scope_hash = hashlib.sha256(SCOPE.encode()).hexdigest()
         def charged():
             return sql(f"SELECT used FROM webhook_rate_buckets WHERE kind='scope' AND scope_key='{scope_hash}'")
@@ -1077,22 +1078,15 @@ def exercise(binary, env, log, receiver, driver, sql):
 
         def holder(key, endpoint, node):
             identifier = submit(key, f"endpoint-{endpoint}", current=node)
-            if key == "slot-hold-two":
-                update(identifier, f"deadline={int(time.time()) + 15}")
             enqueue(identifier)
             process = subprocess.Popen([str(binary), "artisan", *worker], env=node,
                                        stdout=log, stderr=log, text=True)
             held.append(process)
             assert receiver.entered[key].wait(timeout=8)
             assert read(identifier) == "running\t1"
-            slot, lease, deadline = map(int, sql(
-                "SELECT a.send_lease_until,d.lease_until,d.deadline FROM webhook_delivery_attempts a "
-                f"JOIN webhook_deliveries d ON a.delivery_id=d.id WHERE d.id='{identifier}'"
-            ).split())
-            assert slot == lease and slot > 0
-            if key == "slot-hold-two":
-                assert slot > deadline
-            return identifier, process
+            if cache_store == "database":
+                assert int(sql("SELECT COUNT(*) FROM cache_locks")) >= 2
+            return identifier, process, time.time()
 
         command("webhooks:fixture-endpoint", "create", "one")
         command("webhooks:fixture-endpoint", "create", "two")
@@ -1110,11 +1104,11 @@ def exercise(binary, env, log, receiver, driver, sql):
         peer_http = http_helpers["serve"](binary, peer, log)
         held = []
         try:
-            first, first_worker = holder("slot-hold-one", "one", env)
+            first, first_worker, _ = holder("slot-hold-one", "one", env)
             same_endpoint = submit("slot-same-endpoint", "endpoint-one", current=peer)
             reject_without_attempt(same_endpoint, "slot-same-endpoint")
             assert charged() == "1"
-            second, second_worker = holder("slot-hold-two", "two", peer)
+            second, second_worker, second_started = holder("slot-hold-two", "two", peer)
             waiting = submit("slot-same-scope", current=peer)
             reject_without_attempt(waiting, "slot-same-scope")
             assert charged() == "2"
@@ -1141,8 +1135,14 @@ def exercise(binary, env, log, receiver, driver, sql):
             reject_without_attempt(after_crash, "slot-after-crash")
             assert charged() == "3"
             update(second, "lease_until=0")
-            routes["write_database"](driver, sql,
-                f"UPDATE webhook_delivery_attempts SET send_lease_until=0 WHERE delivery_id='{second}'")
+            # The killed worker cannot release its framework cache slots. Let
+            # the real TTL expire while the peer continues to use the same store.
+            if cache_store == "database":
+                expires = int(sql("SELECT MAX(expiration) FROM cache_locks"))
+            else:
+                timeout = json.loads(sql(f"SELECT snapshot FROM webhook_deliveries WHERE id='{second}'"))["timeout"]
+                expires = second_started + timeout + 5
+            time.sleep(max(0, expires - time.time() + 1.05))
             update(after_crash, "available_at=0")
             assert '"succeeded"' in send(after_crash, current=peer)
             assert charged() == "4"
@@ -1153,9 +1153,8 @@ def exercise(binary, env, log, receiver, driver, sql):
             update(waiting, "available_at=0")
             assert '"succeeded"' in send(waiting, current=peer)
             captured("slot-same-scope")
-            assert sql("SELECT COUNT(*) FROM webhook_delivery_attempts WHERE send_lease_until IS NOT NULL AND finished_at IS NULL") == "0"
-            assert "create_webhook_delivery_attempts_table" in command("migrate:rollback", migration, "--step=1000", "--force")
-            assert "create_webhook_delivery_attempts_table" in command("migrate", migration, "--force")
+            if cache_store == "database":
+                assert sql(f"SELECT COUNT(*) FROM cache_locks WHERE expiration>{int(time.time())}") == "0"
 
             keys = ("slot-hold-race-one", "slot-hold-race-two")
             nodes = (env, peer)
@@ -1190,7 +1189,7 @@ def exercise(binary, env, log, receiver, driver, sql):
                     process.kill()
                     process.wait(timeout=8)
             http_helpers["stop"](peer_http)
-        print(f"{driver}: 两节点发送在途范围／端点上限、速率回滚、独立 Worker 崩溃后回收和迁移通过", flush=True)
+        print(f"{driver}/{cache_store}: 两节点发送在途范围／端点上限、速率回滚、独立 Worker 崩溃后回收和迁移通过", flush=True)
         return
 
     if env.get("FIXTURE_SEND_LIMITS"):
@@ -1565,7 +1564,8 @@ def exercise(binary, env, log, receiver, driver, sql):
 
         def redis_cli(*tokens):
             return subprocess.check_output(
-                ["docker", "exec", redis_container, "redis-cli", "--raw", *tokens],
+                ["docker", "exec", "-e", "REDISCLI_AUTH=" + (urlsplit(env["REDIS_URL"]).password or ""),
+                 redis_container, "redis-cli", "--raw", *tokens],
                 text=True, timeout=10,
             ).strip()
 
@@ -1649,12 +1649,25 @@ def exercise(binary, env, log, receiver, driver, sql):
 
         retry = submit("retry")
         assert recover()["queued"] == 1
+        def retry_wire(delayed=False):
+            if redis_container:
+                if delayed:
+                    wire, = redis_cli("ZRANGE", redis_key + ":delayed", "0", "-1").splitlines()
+                else:
+                    wire, = redis_items(retry)
+                return json.loads(json.loads(wire)["payload"])
+            return json.loads(sql("SELECT payload FROM jobs WHERE queue='webhook-outgoing' "
+                                  f"AND payload LIKE '%{retry}%' AND reserved_at IS NULL"))
+        original = retry_wire()["uuid"]
         command(*worker)
-        assert read(retry) == "pending\t1" and marker(retry) == "0"
+        assert read(retry) == "pending\t1" and marker(retry) != "0"
+        assert retry_wire(delayed=True)["uuid"] == original
         assert recover()["candidates"] == 0
-        update(retry, "available_at=0")
-        command("schedule:run")
-        assert queued_for(retry) == 1
+        command(*worker)
+        captured("retry")
+        available = int(sql(f"SELECT available_at FROM webhook_deliveries WHERE id='{retry}'"))
+        assert int(marker(retry)) >= available + 60
+        time.sleep(max(0, available - time.time() + 1.05))
         command(*worker)
         assert attempts(retry) == "1\thttp_failure\t503\n2\tsucceeded\t204"
         captured("retry", 2)
@@ -1776,7 +1789,7 @@ def exercise(binary, env, log, receiver, driver, sql):
     enqueue(concurrent_id)
     first_wire = json.loads(sql("SELECT payload FROM jobs ORDER BY id LIMIT 1"))
     assert first_wire["data"] == concurrent_id
-    assert first_wire["options"]["max_tries"] == 1
+    assert first_wire["options"]["max_tries"] == 0
     assert SECRET.decode() not in sql("SELECT snapshot FROM webhook_deliveries")
     process = subprocess.Popen([str(binary), "artisan", *worker], env=env, stdout=log, stderr=log)
     try:
@@ -1905,6 +1918,17 @@ def exercise(binary, env, log, receiver, driver, sql):
     command("webhook-server:inspect", disconnected, "--scope", SCOPE, "--transport=1", "--attempts", success=False)
     command("migrate:rollback", attempts_migration, "--step=1000", "--force", success=False)
 
+    # These native jobs are delayed after a transient transport failure. Expire
+    # the fixture deliveries and let the Worker settle them before the crash probe.
+    for identifier in failed_transports.values():
+        if not read(identifier).startswith("pending"):
+            continue
+        update(identifier, "deadline=0")
+        routes["write_database"](driver, sql, "UPDATE jobs SET available_at=0 "
+                                 f"WHERE payload LIKE '%{identifier}%'")
+        command(*worker)
+        assert read(identifier) == "expired\t1"
+
     for scope, auth, status in ((SCOPE, True, 200), (SCOPE, False, 403), ("other-scope", True, 403)):
         connection = http.client.HTTPConnection("127.0.0.1", int(env["APP_PORT"]), timeout=20)
         try:
@@ -2019,7 +2043,8 @@ def exercise(binary, env, log, receiver, driver, sql):
     continued = submit("custom-continue", "builder-custom-async")
     command(*worker)
     assert read(continued) == "pending\t1"
-    assert '"succeeded"' in send(continued)
+    command(*worker)
+    assert read(continued) == "succeeded\t2"
     captured("custom-continue", 2)
 
     missing = submit("custom-missing", "builder-custom-async")
@@ -2354,6 +2379,13 @@ def main():
                 "FIXTURE_JOB_HOOK_LOG": str(Path(root) / "job-hooks.jsonl"),
                 "HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1", "NO_PROXY": "",
             }
+            if env.get("FIXTURE_SEND_CONCURRENCY"):
+                env["WEBHOOK_SERVER_CONCURRENCY_CACHE"] = env.get("WEBHOOK_SERVER_CONCURRENCY_CACHE", "database")
+                env["APP_STORAGE_PATH"] = str(Path(root) / "shared-storage")
+                if redis_url := env.get("TEST_WEBHOOK_CACHE_REDIS_URL"):
+                    env.update(REDIS_URL=redis_url, REDIS_PREFIX=Path(root).name + ":")
+                    env.pop("REDIS_USERNAME", None)
+                    env.pop("REDIS_PASSWORD", None)
             if profile:
                 env["FIXTURE_SEND_TLS_DIR"] = str(tls)
                 if profile != "proxy-clear":

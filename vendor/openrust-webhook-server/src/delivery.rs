@@ -211,16 +211,20 @@ impl DeliveryService {
         let remaining = u64::try_from(claim.deadline - claim.timestamp).unwrap_or(0);
         let duration = Duration::from_secs(remaining.min(u64::from(claim.snapshot.timeout)));
         let deadline = started + duration;
+        let mut leases = Vec::new();
         let TransportAttempt {
             result: attempt,
             response,
             retry_at,
-        } = match tokio::time::timeout_at(deadline, self.attempt(id, &claim, deadline)).await {
+        } = match tokio::time::timeout_at(deadline, self.attempt(id, &claim, deadline, &mut leases))
+            .await
+        {
             Ok(outcome) => outcome,
             Err(_) => TransportAttempt::failed(WebhookTransportFailure::DeadlineExceeded),
         };
         if attempt.outcome == "paused" || retry_at.is_some() {
             let deferred = self.store.defer_claim(id, &claim, retry_at).await;
+            crate::concurrency::release_slots(leases).await;
             events::reconciled_unknown(self.store.scope(), id, unknown_attempt).await;
             deferred?;
             return Ok((DeliveryProgress::Pending, false));
@@ -249,6 +253,7 @@ impl DeliveryService {
         };
         let elapsed = started.elapsed();
         let progress = self.store.finish(id, &claim, attempt, backoff).await;
+        crate::concurrency::release_slots(leases).await;
         events::reconciled_unknown(self.store.scope(), id, unknown_attempt).await;
         let progress = progress?;
         let throw = claim.snapshot.throws_on_failure;
@@ -332,7 +337,13 @@ impl DeliveryService {
         }
     }
 
-    async fn attempt(&self, id: &str, claim: &Claim, deadline: Instant) -> TransportAttempt {
+    async fn attempt(
+        &self,
+        id: &str,
+        claim: &Claim,
+        deadline: Instant,
+        leases: &mut Vec<openrust::cache::limiters::ConcurrencyLease>,
+    ) -> TransportAttempt {
         let snapshot = &claim.snapshot;
         if let Some(result) = self.endpoint_stop(snapshot).await {
             return result.into();
@@ -413,15 +424,28 @@ impl DeliveryService {
         let Ok(concurrency) = limits::concurrency() else {
             return AttemptResult::transient("unresolved").into();
         };
-        if limits.sends_per_scope.is_some()
-            || limits.sends_per_endpoint.is_some() && snapshot.endpoint.is_some()
-            || concurrency.applies(snapshot.endpoint.is_some())
+        let endpoint = snapshot
+            .endpoint
+            .as_ref()
+            .map(|endpoint| endpoint.id.as_str());
+        *leases = match concurrency
+            .acquire(&self.store.worker_key(), endpoint, snapshot.timeout)
+            .await
         {
-            match self
-                .store
-                .reserve_send(id, claim, limits, concurrency)
-                .await
-            {
+            Ok(leases) => leases,
+            Err(Error::RateLimited { retry_at }) => {
+                return TransportAttempt {
+                    result: AttemptResult::failure("rate_limited"),
+                    response: None,
+                    retry_at: Some(retry_at),
+                };
+            }
+            Err(_) => return AttemptResult::transient("unresolved").into(),
+        };
+        if limits.sends_per_scope.is_some()
+            || limits.sends_per_endpoint.is_some() && endpoint.is_some()
+        {
+            match self.store.reserve_send(id, claim, limits).await {
                 Ok(()) => {}
                 Err(Error::RateLimited { retry_at }) => {
                     return TransportAttempt {
@@ -432,9 +456,9 @@ impl DeliveryService {
                 }
                 Err(_) => return AttemptResult::transient("unresolved").into(),
             }
-            if let Some(result) = self.endpoint_stop(snapshot).await {
-                return result.into();
-            }
+        }
+        if let Some(result) = self.endpoint_stop(snapshot).await {
+            return result.into();
         }
         let duration = deadline.saturating_duration_since(Instant::now());
         if duration.is_zero() {

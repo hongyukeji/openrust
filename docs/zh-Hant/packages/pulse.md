@@ -19,7 +19,9 @@ Pulse 收集應用程式效能指標，提供慢請求、慢 SQL、慢工作、�
 
 `PULSE_ENABLED` 控制收集。預設直接寫入資料庫；`PULSE_DB_CONNECTION` 選擇指標連線，`PULSE_STORAGE_KEEP` 預設為 `7 days`。`PULSE_INGEST_BUFFER` 預設 5000，超過時嘗試寫入；一般 HTTP、Artisan 與 Worker 生命週期結束時也會寫入。程序被強制終止或工作取消不保證寫入。
 
-需要分離收集與持久化時設定 `PULSE_INGEST_DRIVER=redis`，透過 `PULSE_REDIS_CONNECTION` 選擇原生 Redis 連線，再執行消費命令。`PULSE_INGEST_KEEP` 接受保留時間，編譯型設定也可傳入筆數。Redis 儲存失敗保留串流項目供重試；多消費者和寫入成功後刪除串流失敗不保證嚴格一次處理。
+需要非同步寫入指標時設定 `PULSE_INGEST_DRIVER=queue`，執行 `./artisan migrate` 和 `./artisan queue:work --queue=pulse`。`PULSE_QUEUE_CONNECTION` 選擇具名 Worker 連線，留空時使用 `QUEUE_CONNECTION`。指定連線時，把連線名稱作為 `queue:work` 的第一個參數。`PULSE_QUEUE` 可以修改佇列名稱。面板快取仍由 `PULSE_CACHE_DRIVER` 或應用程式預設快取設定決定。依佇列驅動的承載大小限制設定 `PULSE_INGEST_BUFFER`。
+
+批次 UUID 與指標在同一資料庫交易中寫入，重複消費只累計一次。批次入列七天後到期。切換前先用原版本處理完 Redis 串流中尚未消費的資料，切換後由框架 Worker 消費已設定的佇列。
 
 `PULSE_CACHE_DRIVER` 選擇原生快取 store，用於伺服器節流、檢查鎖及重新啟動通知。多個程序應共用快取連線與前綴；file 快取僅在共用相同檔案系統時跨程序生效。
 
@@ -70,13 +72,13 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `groups` 與按模式設定的 `threshold` 使用有序的 `[[pattern, value], ...]` 表達首次符合規則。例如 `[["/^orders:\\d+$/", "orders:*"]]`；物件形式按 JSON 物件的鍵順序比對。工作取樣以工作 UUID 保持生命週期一致。請求指標使用符合的路由，避免為每個動態 ID 建立指標鍵；外部 HTTP 移除 URL 使用者名稱與密碼。`u` 啟用 Unicode 字元類別。`r` 修飾符需要 PCRE2 10.43 或更新版本。
 
-快取分組的位元組模式可能產生非法 UTF-8。Pulse 在 Redis 和 SQLite 中保留原始位元組，Cache 卡片僅在顯示時使用替代字元。PostgreSQL 和嚴格模式 MySQL 在儲存時拒絕非法鍵，非嚴格模式 MySQL 按資料庫的文字規則轉換。舊版 Redis 消費程序會將位元組鍵負載保留在佇列中，啟用可能產生此類鍵的規則前請先完成消費程序升級。
+快取分組的位元組模式可能產生非法 UTF-8。佇列承載和 SQLite 保留原始位元組，Cache 卡片僅在顯示時使用替代字元。PostgreSQL 和嚴格模式 MySQL 在儲存時拒絕非法鍵，非嚴格模式 MySQL 按資料庫的文字規則轉換。
 
 分組模式僅使用 `(*UTF)` 時，零寬比對後若從 UTF-8 碼點內部繼續，會傳回 PCRE2 起始位移錯誤。可新增 `u` 修飾符，讓取代依完整 Unicode 字元推進。
 
 用 `Pulse::graph_bytes` 按原始位元組讀取圖表序列，即使顯示標籤相同也能分辨不同序列。文字版 `Pulse::graph` 要求鍵為有效 UTF-8。
 
-用 `Pulse::set_bytes` 寫入帶原始位元組鍵的儀表值，用 `Pulse::values_bytes` 按原始位元組篩選。SQLite 保留無效 UTF-8 鍵並以資料庫 `Value::Bytes` 傳回。PostgreSQL 和 MySQL 依照欄位編碼與 SQL 模式處理。透過 Redis 傳送帶位元組鍵的儀表值前，請先更新所有 `pulse:work` 消費者。窮舉比對 `Item` 的自訂篩選器與儲存需要處理 `Item::ByteValue`。
+用 `Pulse::set_bytes` 寫入帶原始位元組鍵的儀表值，用 `Pulse::values_bytes` 按原始位元組篩選。SQLite 保留無效 UTF-8 鍵並以資料庫 `Value::Bytes` 傳回。PostgreSQL 和 MySQL 依照欄位編碼與 SQL 模式處理。窮舉比對 `Item` 的自訂篩選器與儲存需要處理 `Item::ByteValue`。非同步收集模式下，自訂儲存需要原子實作 `Storage::store_batch`。
 
 慢查詢 `location` 使用資料庫事件擷取的呼叫位置，Release 建置也可記錄。沒有可用位置時寫入空字串，關閉 `location` 時寫入空值。`Exceptions` 採集框架例外處理器回報的例外（含回報的工作失敗），也採集直接向 Pulse 回報的例外。呼叫 `Pulse::report_exception(error).await?` 可向 Pulse 提交 Rust 錯誤。在錯誤發生處使用 `SharedException::located(error)` 可擷取原始碼檔案與行號。監聽器可訂閱 `NativeExceptionReported::NAME` 讀取原始錯誤。已有型別名稱與位置時，可呼叫 `Pulse::report(class, location)`。僅將錯誤附加到應用程式日誌不會向 Pulse 回報。
 
@@ -118,4 +120,4 @@ let totals = Pulse::aggregate_total(&["orders".into()], "sum", 3600).await?;
 ./artisan pulse:purge --force
 ```
 
-`pulse:check` 將下一次檢查安排在本次檢查開始一秒後，伺服器記錄器按取樣週期工作。`VAPOR_SSM_PATH` 啟用 Vapor 時只檢查一次，`SharedBeat.instance` 為 `vapor`。其他環境下，每次執行命令使用一個 16 位英數字元執行個體識別碼，可加 `--once` 只檢查一次。`pulse:work` 消費 Redis 串流並定期清理舊指標，每輪處理完成後等待一秒。直接儲存模式無須執行該程序。`pulse:restart` 通知長期執行的兩類命令結束，由程序管理器重新啟動。`pulse:clear` 與 `pulse:purge` 清理指定型別或全部指標，正式環境需要確認或 `--force`。部署後使用 `./main artisan`。
+`pulse:check` 將下一次檢查安排在本次檢查開始一秒後，伺服器記錄器按取樣週期工作。`VAPOR_SSM_PATH` 啟用 Vapor 時只檢查一次，`SharedBeat.instance` 為 `vapor`。其他環境下，每次執行命令使用一個 16 位英數字元執行個體識別碼，可加 `--once` 只檢查一次。`pulse:work` 定期清除過期指標，兩輪之間等待一秒。非同步寫入由框架 Worker 執行。`pulse:restart` 通知長期執行的兩類命令結束，由程序管理器重新啟動。`pulse:clear` 與 `pulse:purge` 清理指定型別或全部指標，正式環境需要確認或 `--force`。部署後使用 `./main artisan`。

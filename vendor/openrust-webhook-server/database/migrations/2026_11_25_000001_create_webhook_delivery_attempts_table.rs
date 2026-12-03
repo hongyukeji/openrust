@@ -30,22 +30,6 @@ impl Migration for CreateWebhookDeliveryAttempts {
                         .cascade_on_delete();
                     table.big_integer("transfer_time_micros").nullable();
                     table.integer("transport_failure").nullable();
-                    table.string("send_scope_key", 64).nullable();
-                    table.string("send_endpoint_id", 64).nullable();
-                    table.big_integer("send_lease_until").nullable();
-                    table.index(
-                        &["send_scope_key", "finished_at", "send_lease_until"],
-                        Some("webhook_attempt_scope_slot"),
-                    );
-                    table.index(
-                        &[
-                            "send_scope_key",
-                            "send_endpoint_id",
-                            "finished_at",
-                            "send_lease_until",
-                        ],
-                        Some("webhook_attempt_endpoint_slot"),
-                    );
                 })
                 .await
         })

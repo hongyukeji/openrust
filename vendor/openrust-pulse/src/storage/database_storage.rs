@@ -262,6 +262,10 @@ impl DatabaseStorage {
         assignments
     }
     pub async fn store(&self, items: &[Item]) -> Result<()> {
+        self.store_items(items, None).await
+    }
+
+    async fn store_items(&self, items: &[Item], batch: Option<(Arc<str>, i64)>) -> Result<()> {
         if items.is_empty() {
             return Ok(());
         }
@@ -318,6 +322,9 @@ impl DatabaseStorage {
                 (rows, assignments)
             })
             .collect();
+        // 只在处理队列批次时清理凭据，并留出一天处理缓冲。
+        let prune_before =
+            (batch.is_some() && fastrand::u32(0..1000) == 0).then(|| (self.clock)() - 86_400);
         let entries = Arc::new(entries);
         let values = Arc::new(values);
         let updates = Arc::new(updates);
@@ -325,10 +332,30 @@ impl DatabaseStorage {
         self.connection
             .transaction(
                 move |transaction| {
+                    let batch = batch.clone();
                     let entries = entries.clone();
                     let values = values.clone();
                     let updates = updates.clone();
                     Box::pin(async move {
+                        if let Some(before) = prune_before {
+                            transaction
+                                .table("pulse_ingest_batches")
+                                .r#where("expires_at", "<=", before)
+                                .delete()
+                                .await?;
+                        }
+                        if let Some((id, expires_at)) = batch {
+                            let inserted = transaction
+                                .table("pulse_ingest_batches")
+                                .insert_or_ignore(&[Record::from([
+                                    ("id".into(), id.as_ref().into()),
+                                    ("expires_at".into(), expires_at.into()),
+                                ])])
+                                .await?;
+                            if inserted == 0 {
+                                return Ok(());
+                            }
+                        }
                         for rows in entries.chunks(chunk) {
                             transaction
                                 .table("pulse_entries")
@@ -516,6 +543,14 @@ impl super::Storage for DatabaseStorage {
 
     fn store<'a>(&'a self, items: &'a [Item]) -> crate::PulseFuture<'a, ()> {
         Box::pin(self.store(items))
+    }
+    fn store_batch<'a>(
+        &'a self,
+        id: &'a str,
+        expires_at: i64,
+        items: &'a [Item],
+    ) -> crate::PulseFuture<'a, ()> {
+        Box::pin(self.store_items(items, Some((Arc::from(id), expires_at))))
     }
     fn purge<'a>(&'a self, types: Option<&'a [String]>) -> crate::PulseFuture<'a, ()> {
         Box::pin(self.purge(types))

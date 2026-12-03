@@ -1,5 +1,11 @@
-use crate::{Item, PulseFuture, Result, storage::Storage};
+use crate::{Item, PulseFuture, storage::Storage};
 use std::sync::Arc;
+
+use openrust::{
+    contracts::{container::Container as _, foundation::Application as _, queue::JobHandler},
+    queue::{DispatchOptions, JobContext, Payload, QueueError, QueueFuture, QueueResult},
+    support::facades::{App, Facade as _},
+};
 pub trait Ingest: Send + Sync {
     fn ingest<'a>(&'a self, items: &'a [Item]) -> PulseFuture<'a, ()>;
     fn trim(&self) -> PulseFuture<'_, ()>;
@@ -29,137 +35,85 @@ impl Ingest for NullIngest {
         Box::pin(async { Ok(0) })
     }
 }
-pub struct RedisIngest {
-    connection: Arc<openrust::redis::connections::Connection>,
-    stream: String,
-    chunk: usize,
-    keep: Retention,
+pub(crate) const STORE_BATCH_JOB: &str = "pulse.store-batch";
+const BATCH_LIFETIME: i64 = 7 * 24 * 60 * 60;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Batch {
+    expires_at: i64,
+    items: Vec<Item>,
 }
-pub enum Retention {
-    Seconds(i64),
-    Entries(u64),
+
+pub(crate) struct QueueIngest {
+    pub queue: Arc<openrust::queue::QueueManager>,
+    pub storage: Arc<dyn Storage>,
+    pub connection: String,
+    pub queue_name: String,
 }
-impl RedisIngest {
-    pub fn new(connection: Arc<openrust::redis::connections::Connection>) -> Self {
-        let stream = connection.key("pulse:ingest");
-        Self {
-            connection,
-            stream,
-            chunk: 1000,
-            keep: Retention::Seconds(604800),
-        }
-    }
-    pub fn with_chunk(mut self, chunk: usize) -> Result<Self> {
-        if chunk == 0 {
-            return Err(crate::Error::InvalidConfiguration(
-                "ingest.redis.chunk must be positive".into(),
-            ));
-        }
-        self.chunk = chunk;
-        Ok(self)
-    }
-    pub fn with_keep(mut self, keep: Retention) -> Self {
-        self.keep = keep;
-        self
-    }
-}
-impl Ingest for RedisIngest {
+
+impl Ingest for QueueIngest {
     fn ingest<'a>(&'a self, items: &'a [Item]) -> PulseFuture<'a, ()> {
         Box::pin(async move {
-            let mut pipeline = openrust::redis::Pipeline::new();
-            for item in items {
-                pipeline
-                    .cmd("XADD")
-                    .arg(&self.stream)
-                    .arg("*")
-                    .arg("data")
-                    .arg(serde_json::to_vec(item)?)
-                    .ignore();
-            }
             if !items.is_empty() {
-                self.connection.pipeline(&pipeline).await?;
-            }
-            Ok(())
-        })
-    }
-    fn trim(&self) -> PulseFuture<'_, ()> {
-        Box::pin(async move {
-            let (strategy, keep) = match self.keep {
-                Retention::Entries(n) => (b"MAXLEN".as_slice(), n.to_string()),
-                Retention::Seconds(s) => {
-                    let now = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis() as i64;
-                    (b"MINID".as_slice(), (now - s * 1000).to_string())
-                }
-            };
-            self.connection
-                .command(
-                    "XTRIM",
-                    &[self.stream.as_bytes(), strategy, b"~", keep.as_bytes()],
-                )
-                .await?;
-            Ok(())
-        })
-    }
-    fn digest<'a>(&'a self, storage: &'a dyn Storage) -> PulseFuture<'a, usize> {
-        Box::pin(async move {
-            use openrust::redis::Value;
-            let mut total = 0;
-            loop {
-                let chunk = self.chunk.to_string();
-                let payload = self
-                    .connection
-                    .command(
-                        "XRANGE",
-                        &[
-                            self.stream.as_bytes(),
-                            b"-",
-                            b"+",
-                            b"COUNT",
-                            chunk.as_bytes(),
-                        ],
+                let payload = Payload::new(
+                    STORE_BATCH_JOB,
+                    Batch {
+                        expires_at: crate::Pulse::now() + BATCH_LIFETIME,
+                        items: items.to_vec(),
+                    },
+                )?;
+                self.queue
+                    .dispatch(
+                        payload,
+                        DispatchOptions {
+                            connection: Some(self.connection.clone()),
+                            queue: Some(self.queue_name.clone()),
+                            after_commit: Some(false),
+                            ..Default::default()
+                        },
+                        None,
                     )
                     .await?;
-                let Value::Array(rows) = payload else {
-                    return Err(crate::Error::StateUnavailable);
-                };
-                if rows.is_empty() {
-                    return Ok(total);
-                }
-                let mut items = Vec::new();
-                let mut ids = Vec::new();
-                for row in rows {
-                    let Value::Array(row) = row else {
-                        return Err(crate::Error::StateUnavailable);
-                    };
-                    let [Value::BulkString(id), Value::Array(fields)] = row.as_slice() else {
-                        return Err(crate::Error::StateUnavailable);
-                    };
-                    let data = fields
-                        .chunks_exact(2)
-                        .find_map(|f| match f {
-                            [Value::BulkString(key), Value::BulkString(value)]
-                                if key == b"data" =>
-                            {
-                                Some(value)
-                            }
-                            _ => None,
-                        })
-                        .ok_or(crate::Error::StateUnavailable)?;
-                    items.push(serde_json::from_slice::<Item>(data)?);
-                    ids.push(id.clone());
-                }
-                storage.store(&items).await?;
-                let mut args = vec![self.stream.as_bytes()];
-                args.extend(ids.iter().map(Vec::as_slice));
-                self.connection.command("XDEL", &args).await?;
-                total += items.len();
-                if items.len() < self.chunk {
-                    return Ok(total);
-                }
             }
+            Ok(())
+        })
+    }
+
+    fn trim(&self) -> PulseFuture<'_, ()> {
+        self.storage.trim()
+    }
+
+    fn digest<'a>(&'a self, _: &'a dyn Storage) -> PulseFuture<'a, usize> {
+        Box::pin(async { Ok(0) })
+    }
+}
+
+pub(crate) struct StoreBatch;
+
+impl JobHandler for StoreBatch {
+    fn handle<'a>(
+        &'a self,
+        _: &'a mut JobContext<'_>,
+        payload: &'a Payload,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let batch: Batch = serde_json::from_value(payload.data().clone())
+                .map_err(|_| QueueError::InvalidPayload)?;
+            if batch.expires_at <= crate::Pulse::now() {
+                return Ok(());
+            }
+            let result = async {
+                let app = App::get_facade_root().map_err(|_| crate::Error::StateUnavailable)?;
+                let pulse = app.container().make::<crate::Pulse>()?;
+                let storage = app.container().make::<dyn Storage>()?;
+                pulse
+                    .ignore(storage.store_batch(payload.uuid(), batch.expires_at, &batch.items))
+                    .await
+            }
+            .await;
+            result.map_err(|source| QueueError::Execution {
+                source: Arc::new(source),
+            })
         })
     }
 }

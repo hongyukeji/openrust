@@ -309,7 +309,7 @@ impl Recorders {
                     .map(|e| ("released", &e.connection_name, &e.job.queue, &e.job.payload))
             })
         {
-            if connection != "sync" {
+            if connection != "sync" && job.name() != crate::ingests::STORE_BATCH_JOB {
                 let recorder = self.clone();
                 let name = job.display_name().to_owned();
                 let uuid = job.uuid().to_owned();

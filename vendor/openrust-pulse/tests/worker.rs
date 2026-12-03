@@ -1,5 +1,6 @@
 use openrust::{
     contracts::events::{Dispatcher as _, Event, Listener},
+    contracts::foundation::Application as _,
     contracts::queue::JobHandler,
     events::{Delivery, Dispatcher, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::Application,
@@ -53,8 +54,17 @@ fn execution(source: impl std::error::Error + Send + Sync + 'static) -> QueueErr
 }
 struct Register {
     values: Arc<Mutex<Vec<Value>>>,
+    ingest_driver: &'static str,
 }
 impl ServiceProvider for Register {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.config()?
+                .set("pulse.ingest.driver", json!(self.ingest_driver))?;
+            Ok(())
+        })
+    }
+
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.make::<QueueManager>()
@@ -82,6 +92,7 @@ impl Listener for JobPreflight {
 
 async fn worker_application(
     values: Arc<Mutex<Vec<Value>>>,
+    ingest_driver: &'static str,
 ) -> (TestApp, openrust::database::Connection, &'static str) {
     let driver = worker_queue_driver();
     let mut app = TestApp::create(move |builder| builder.with_config(|root, _| {
@@ -95,6 +106,7 @@ async fn worker_application(
             });
         }
         Ok([
+        ("app".into(),json!({"locale":"en","fallback_locale":"en"})),
         ("pulse".into(),json!({"ingest":{"driver":"storage","buffer":5000,"trim":{"lottery":[0,1]}},"recorders":{"Queues":{"sample_rate":1},"SlowJobs":{"threshold":0},"Exceptions":{},"Servers":false}})),
         ("database".into(), database),
         ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -102,7 +114,7 @@ async fn worker_application(
             "database":{"driver":"database","table":"jobs","queue":"default","retry_after":90},
             "redis":{"driver":"redis","connection":"default","queue":"default","retry_after":90}
         },"failed":{"driver":"null"}})),
-    ].into())}).with_providers(vec![Box::new(PulseServiceProvider), Box::new(Register { values })])).unwrap();
+    ].into())}).with_providers(vec![Box::new(PulseServiceProvider), Box::new(Register { values, ingest_driver })])).unwrap();
     std::fs::write(app.root().join("worker.sqlite"), []).unwrap();
     app.boot().await.unwrap();
     app.app()
@@ -171,7 +183,7 @@ fn worker_database(root: &std::path::Path) -> Value {
 #[tokio::test]
 async fn native_worker_records_job_attempts_failures_and_flushes_each_scoped_buffer() {
     let values = Arc::new(Mutex::new(Vec::new()));
-    let (mut app, connection, driver) = worker_application(values.clone()).await;
+    let (mut app, connection, driver) = worker_application(values.clone(), "storage").await;
     let queue = app.app().make::<QueueManager>().await.unwrap();
     for fail in [false, true, false, false] {
         queue
@@ -279,7 +291,7 @@ impl Listener for TimeoutProbe {
 #[tokio::test]
 async fn embedded_worker_timeout_clears_unsettled_slow_job_attempt() {
     use openrust::contracts::foundation::Application as _;
-    let (mut app, connection, driver) = worker_application(Arc::default()).await;
+    let (mut app, connection, driver) = worker_application(Arc::default(), "storage").await;
     let probe = Arc::new(TimeoutProbe::default());
     app.app()
         .make::<Dispatcher>()
@@ -375,4 +387,83 @@ async fn embedded_worker_timeout_clears_unsettled_slow_job_attempt() {
         2
     );
     assert_eq!(transport.size(None).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn queue_ingest_persists_a_replayed_batch_only_once() {
+    use openrust::queue::DispatchOptions;
+    use openrust_pulse::Entry;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let (mut app, connection, driver) = worker_application(Arc::default(), "queue").await;
+    let pulse = app.app().make::<openrust_pulse::Pulse>().await.unwrap();
+    pulse.record("ingest", "live", Some(1), None).await.count();
+    assert_eq!(pulse.ingest().await, 1);
+    let queue = app.app().make::<QueueManager>().await.unwrap();
+    let transport = queue.connection(Some(driver)).unwrap();
+    assert_eq!(transport.size(Some("pulse")).await.unwrap(), 1);
+    assert_eq!(
+        connection.table("pulse_entries").count("*").await.unwrap(),
+        0
+    );
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let entry = openrust_pulse::Item::from(Entry::new(now, "ingest", "duplicate", Some(1)).count());
+    let batch = Payload::new(
+        "pulse.store-batch",
+        json!({"expires_at": now+60, "items":[entry]}),
+    )
+    .unwrap();
+    let expired = Payload::new(
+        "pulse.store-batch",
+        json!({"expires_at": now-1, "items":[entry]}),
+    )
+    .unwrap();
+    for payload in [batch.clone(), batch, expired] {
+        queue
+            .dispatch(
+                payload,
+                DispatchOptions {
+                    queue: Some("pulse".into()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+    }
+    app.artisan([
+        "queue:work",
+        driver,
+        "--queue=pulse",
+        "--stop-when-empty",
+        "--sleep=0",
+        "--memory=0",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(transport.size(Some("pulse")).await.unwrap(), 0);
+    assert_eq!(
+        connection
+            .table("pulse_ingest_batches")
+            .count("*")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        connection.table("pulse_entries").count("*").await.unwrap(),
+        2
+    );
+    assert_eq!(
+        connection
+            .table("pulse_aggregates")
+            .r#where("value", ">", 1)
+            .count("*")
+            .await
+            .unwrap(),
+        0
+    );
 }

@@ -345,3 +345,11 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 ### WSL2 用户级 systemd 的退出与重启
 
 复用 `f61af25af` 的 Linux AMD64 Release，在 Windows x64 的 Ubuntu 24.04 WSL2 下直接执行 ELF。用户级 systemd 255 以临时服务和 `Restart=always` 管理 `artisan pulse:check`，使用独立 SQLite 和文件缓存。首次运行写入一个 CPU 样本。独立 `pulse:restart` 发出共享信号后，systemd 启动新 PID 并写入第二个样本。向新主进程发送 SIGKILL 后，日志记录 `status=9/KILL`，systemd 再次启动新 PID 并写入第三个样本。显式停止后服务无活动 PID，日志恰有两次自动重启，SQLite 完整性检查通过，并保留成功的 `pulse:check` 与 `pulse:restart` Telescope 记录。首轮断言使用了当前日志级别未输出的状态消息，改为核对停止记录、活动 PID 和重启次数后整轮通过。脚本与日志见 `target/tmp/pulse-telescope-linux-release/wsl-systemd/`。独立 Linux 主机的系统级服务和 Windows SCM 继续按目标环境验收。
+
+## 2026-12-03 框架队列摄取
+
+固定 PHP Pulse 使用 Redis Stream 写入、读取和确认。OpenRust 的异步摄取由框架 QueueManager 投递，使用标准 Worker 的领取、重试及确认。应用分别选择队列连接和缓存仓储。直接存储仍为默认配置，原 Redis Stream 摄取入口已移除。 [固定 Pulse RedisIngest](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Ingests/RedisIngest.php) · [固定 Laravel Rust 队列接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md)
+
+配套的 `pulse_ingest_batches` 按作业 UUID 记录已处理批次，与明细、仪表值和累加聚合在同一事务提交。过期任务不再写入。队列批次按采样率清理到期超过一天的凭据。Pulse 自有作业的队列和慢任务事件从采集范围排除，避免再次派发。批次表单独迁移，原三张指标表和迁移标识保持原样。
+
+macOS ARM64、Rust 1.95.0 隔离源码中，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的 database 队列通过实际 Artisan 迁移和消费；SQLite 存储搭配 Redis 8.10.3 队列也通过。测试先核对采集只派发队列消息，再重复投递同一 UUID 和投递已到期批次，清空队列后明细与聚合仅包含有效的两个批次。Pulse 与 Webhook Server 两包合计 65 项通过，见 `target/tmp/pulse-webhook-refactor/acceptance-build.log`，驱动补验见同目录 `pulse-matrix-1.95.log`。三语文档及两种挂载路径的桌面／移动浏览器检查见 `docs-final.log`。构建守卫触及磁盘停线后持锁清理本项目编译产物，释放 39.43 GB 后恢复验收，日志、数据库和数据卷保留。本次未在 Linux x86_64、Windows 或实际 SQS 上复跑。

@@ -19,7 +19,9 @@ Pulse 收集应用性能指标，提供慢请求、慢 SQL、慢任务、外部 
 
 `PULSE_ENABLED` 控制采集。默认直接写入数据库；`PULSE_DB_CONNECTION` 选择指标连接，`PULSE_STORAGE_KEEP` 默认 `7 days`。`PULSE_INGEST_BUFFER` 默认 5000，超过时尝试入库；普通 HTTP、Artisan 和 Worker 生命周期结束时也会入库。进程被强制结束或任务取消不保证入库。
 
-需要分离采集与持久化时设置 `PULSE_INGEST_DRIVER=redis`，通过 `PULSE_REDIS_CONNECTION` 选择原生 Redis 连接，再运行消费命令。`PULSE_INGEST_KEEP` 接受保留时长，编译型配置也可传入条数。Redis 存储失败保留流条目供重试；多消费者和写库成功后删除流失败不保证严格一次处理。
+需要异步写入指标时设置 `PULSE_INGEST_DRIVER=queue`，执行 `./artisan migrate` 和 `./artisan queue:work --queue=pulse`。`PULSE_QUEUE_CONNECTION` 选择具名 Worker 连接，留空时使用 `QUEUE_CONNECTION`。指定连接时，把连接名作为 `queue:work` 的第一个参数。`PULSE_QUEUE` 可以修改队列名称。面板缓存仍由 `PULSE_CACHE_DRIVER` 或应用默认缓存配置决定。按队列驱动的载荷大小限制设置 `PULSE_INGEST_BUFFER`。
+
+批次 UUID 与指标在同一数据库事务中写入，重复消费只累计一次。批次入队七天后过期。切换前先用原版本处理完 Redis 流中尚未消费的数据，切换后由框架 Worker 消费已配置的队列。
 
 `PULSE_CACHE_DRIVER` 选择原生缓存 store，用于服务器节流、检查锁和重启通知。多个进程应共享缓存连接与前缀；file 缓存仅在共享同一文件系统时跨进程生效。
 
@@ -70,13 +72,13 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `groups` 和按模式设置的 `threshold` 用有序的 `[[pattern, value], ...]` 表达首次匹配规则。例如 `[["/^orders:\\d+$/", "orders:*"]]`；对象形式按 JSON 对象的键顺序匹配。任务采样以任务 UUID 保持生命周期一致。请求指标使用匹配路由，避免为每个动态 ID 创建指标键；外部 HTTP 去掉 URL 用户名和密码。`u` 启用 Unicode 字符类。`r` 修饰符需要 PCRE2 10.43 或更新版本。
 
-缓存分组的字节模式可能产生非法 UTF-8。Pulse 在 Redis 和 SQLite 中保留原始字节，Cache 卡片仅在显示时使用替换字符。PostgreSQL 和严格模式 MySQL 在存储时拒绝非法键，非严格模式 MySQL 按数据库的文本规则转换。
+缓存分组的字节模式可能产生非法 UTF-8。队列载荷和 SQLite 保留原始字节，Cache 卡片仅在显示时使用替换字符。PostgreSQL 和严格模式 MySQL 在存储时拒绝非法键，非严格模式 MySQL 按数据库的文本规则转换。
 
 分组模式仅使用 `(*UTF)` 时，零宽匹配后若从 UTF-8 码点内部继续，会返回 PCRE2 起始偏移错误。可添加 `u` 修饰符，让替换按完整 Unicode 字符推进。
 
 用 `Pulse::graph_bytes` 按原始字节读取图表序列，即使显示标签相同也能区分不同序列。文本版 `Pulse::graph` 要求键为有效 UTF-8。
 
-用 `Pulse::set_bytes` 写入带原始字节键的仪表值，用 `Pulse::values_bytes` 按原始字节筛选。SQLite 保留无效 UTF-8 键并以数据库 `Value::Bytes` 返回。PostgreSQL 和 MySQL 依照列编码与 SQL 模式处理。通过 Redis 发送带字节键的仪表值前，请先更新所有 `pulse:work` 消费者。穷举匹配 `Item` 的自定义过滤器与存储需要处理 `Item::ByteValue`。
+用 `Pulse::set_bytes` 写入带原始字节键的仪表值，用 `Pulse::values_bytes` 按原始字节筛选。SQLite 保留无效 UTF-8 键并以数据库 `Value::Bytes` 返回。PostgreSQL 和 MySQL 依照列编码与 SQL 模式处理。穷举匹配 `Item` 的自定义过滤器与存储需要处理 `Item::ByteValue`。异步采集模式下，自定义存储需要原子实现 `Storage::store_batch`。
 
 慢查询 `location` 使用数据库事件捕获的调用位置，Release 构建也可记录。没有可用位置时写入空字符串，关闭 `location` 时写入空值。`Exceptions` 采集框架异常处理器报告的异常（含报告的任务失败），也采集直接向 Pulse 报告的异常。调用 `Pulse::report_exception(error).await?` 可向 Pulse 提交 Rust 错误。在错误发生处使用 `SharedException::located(error)` 可捕获源码文件和行号。监听器可订阅 `NativeExceptionReported::NAME` 读取原始错误。已有类型名和位置时，可调用 `Pulse::report(class, location)`。仅将错误附加到应用日志不会向 Pulse 报告。
 
@@ -118,4 +120,4 @@ let totals = Pulse::aggregate_total(&["orders".into()], "sum", 3600).await?;
 ./artisan pulse:purge --force
 ```
 
-`pulse:check` 将下一次检查安排在本次检查开始一秒后，服务器记录器按采样周期工作。`VAPOR_SSM_PATH` 启用 Vapor 时只检查一次，`SharedBeat.instance` 为 `vapor`。其他环境下，每次运行命令使用一个 16 位字母数字实例标识，可加 `--once` 只检查一次。`pulse:work` 消费 Redis 流并定期清理旧指标，每轮处理完毕后等待一秒。直接存储模式无需运行该进程。`pulse:restart` 通知长期运行的两类命令退出，由进程管理器重启。`pulse:clear` 与 `pulse:purge` 清理指定类型或全部指标，生产环境需要确认或 `--force`。部署后使用 `./main artisan`。
+`pulse:check` 将下一次检查安排在本次检查开始一秒后，服务器记录器按采样周期工作。`VAPOR_SSM_PATH` 启用 Vapor 时只检查一次，`SharedBeat.instance` 为 `vapor`。其他环境下，每次运行命令使用一个 16 位字母数字实例标识，可加 `--once` 只检查一次。`pulse:work` 定期清理过期指标，两轮之间等待一秒。异步写入由框架 Worker 执行。`pulse:restart` 通知长期运行的两类命令退出，由进程管理器重启。`pulse:clear` 与 `pulse:purge` 清理指定类型或全部指标，生产环境需要确认或 `--force`。部署后使用 `./main artisan`。

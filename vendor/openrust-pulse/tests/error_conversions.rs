@@ -44,7 +44,13 @@ async fn public_consumer_reports_domain_and_returns_redacted_server_error() {
     let counter = reported.clone();
     let mut app = TestApp::create(move |builder| {
         builder
-            .with_config(|_, _| Ok([("app".into(), serde_json::json!({"debug":false}))].into()))
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"debug":false,"locale":"en","fallback_locale":"en"}),
+                )]
+                .into())
+            })
             .with_exceptions(move |exceptions| {
                 exceptions.report::<openrust_pulse::Error>(move |_| {
                     counter.store(true, std::sync::atomic::Ordering::SeqCst);

@@ -572,27 +572,16 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
         })
     }
 
-    let redis_ingest = std::env::var_os("PULSE_TEST_INGEST_REDIS").is_some();
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|root, env| {
                 let mut values = config(root, env)?;
-                values.get_mut("app").unwrap()["key"] =
-                    "01234567890123456789012345678901".into();
+                values.get_mut("app").unwrap()["key"] = "01234567890123456789012345678901".into();
                 values.get_mut("app").unwrap()["cipher"] = "AES-256-CBC".into();
                 values.get_mut("database").unwrap()["connections"]["test"]["max_connections"] =
                     json!(1);
                 values.get_mut("pulse").unwrap()["recorders"]["CacheInteractions"] =
                     json!({"sample_rate":1,"ignore":[],"groups":[["/(?=)/","X"]]});
-                if std::env::var_os("PULSE_TEST_INGEST_REDIS").is_some() {
-                    values.get_mut("database").unwrap()["redis"] = json!({
-                        "client": "redis",
-                        "options": {"prefix": format!("pulse-ingest-binary-{:032x}:", fastrand::u128(..))},
-                        "default": {"url": std::env::var("TEST_REDIS_URL").expect("isolated Redis URL required")},
-                    });
-                    values.get_mut("pulse").unwrap()["ingest"]["driver"] = "redis".into();
-                    values.get_mut("pulse").unwrap()["ingest"]["redis"] = json!({"chunk": 2});
-                }
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
@@ -652,29 +641,6 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
             .unwrap()
             .assert_ok();
     }
-    if redis_ingest {
-        let pulse = app.app().make::<Pulse>().await.unwrap();
-        if matches!(driver, "pgsql" | "mysql") && !non_strict {
-            let state = if driver == "pgsql" { "22021" } else { "HY000" };
-            // 首批不可写入时须保留在流中，后续批次也不能越过它。
-            for _ in 0..2 {
-                let Err(openrust_pulse::Error::Database(
-                    openrust::database::DatabaseError::Driver { source, .. },
-                )) = pulse.digest().await
-                else {
-                    panic!("严格数据库应拒绝首批非 UTF-8 分组键");
-                };
-                assert_eq!(
-                    source.as_database_error().unwrap().code().as_deref(),
-                    Some(state)
-                );
-                assert_eq!(db.table("pulse_entries").count("*").await.unwrap(), 0);
-                assert_eq!(db.table("pulse_aggregates").count("*").await.unwrap(), 0);
-            }
-            return;
-        }
-        assert_eq!(pulse.digest().await.unwrap(), 3);
-    }
     let rows = db
         .table("pulse_entries")
         .order_by("id", "asc")
@@ -694,10 +660,6 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
     warm.assert_ok();
     let warm: serde_json::Value = serde_json::from_slice(warm.body()).unwrap();
     assert_eq!(warm["cache"], cards["cache"]);
-    if redis_ingest {
-        let pulse = app.app().make::<Pulse>().await.unwrap();
-        assert_eq!(pulse.digest().await.unwrap(), 0);
-    }
     let cache = cards["cache"].as_array().unwrap();
 
     match driver {
@@ -786,7 +748,7 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
 #[tokio::test]
 async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
     use openrust::database::Value;
-    use openrust_pulse::{ByteValue, Pulse, facades::Pulse as PulseFacade};
+    use openrust_pulse::{ByteValue, facades::Pulse as PulseFacade};
 
     const RAW: &[u8] = b"X\xc3X\xa9X";
     const OTHER: &[u8] = b"X\xc3X\xaaX";
@@ -828,23 +790,12 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
         })
     }
 
-    let redis_ingest = std::env::var_os("PULSE_TEST_INGEST_REDIS").is_some();
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|root, env| {
                 let mut values = config(root, env)?;
                 values.get_mut("database").unwrap()["connections"]["test"]["max_connections"] =
                     json!(1);
-                if std::env::var_os("PULSE_TEST_INGEST_REDIS").is_some() {
-                    values.get_mut("database").unwrap()["redis"] = json!({
-                        "client":"redis",
-                        "options":{"prefix":format!("pulse-values-{:032x}:", fastrand::u128(..))},
-                        "default":{"url":std::env::var("TEST_REDIS_URL").unwrap()},
-                    });
-                    let ingest = &mut values.get_mut("pulse").unwrap()["ingest"];
-                    ingest["driver"] = "redis".into();
-                    ingest["redis"] = json!({"chunk":10});
-                }
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
@@ -874,10 +825,6 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
     }
 
     app.get("/api/value-keys/text").await.unwrap().assert_ok();
-    let pulse = app.app().make::<Pulse>().await.unwrap();
-    if redis_ingest {
-        assert_eq!(pulse.digest().await.unwrap(), 2);
-    }
     let text = storage
         .values("probe", Some(&["text".into()]))
         .await
@@ -898,11 +845,6 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
                 .await
                 .unwrap()
                 .assert_ok();
-        }
-        if redis_ingest {
-            let expected = if driver == "sqlite" { 4 } else { 2 };
-            assert_eq!(pulse.digest().await.unwrap(), expected);
-            assert_eq!(pulse.digest().await.unwrap(), 0);
         }
         let expected_key = if driver == "sqlite" {
             Value::Bytes(RAW.to_vec())

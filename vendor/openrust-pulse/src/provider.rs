@@ -1,6 +1,6 @@
 use crate::{
     Pulse,
-    ingests::{Ingest, NullIngest, RedisIngest, Retention, StorageIngest},
+    ingests::{Ingest, NullIngest, QueueIngest, STORE_BATCH_JOB, StorageIngest, StoreBatch},
     storage::{DatabaseStorage, Storage},
 };
 use openrust::{
@@ -13,6 +13,8 @@ use openrust::{
     support::{ProviderResult, ServiceProvider},
 };
 use std::sync::Arc;
+#[path = "../database/migrations/2026_12_03_000000_create_pulse_ingest_batches_table.rs"]
+mod ingest_batches_migration;
 #[path = "../database/migrations/2026_11_21_000000_create_pulse_tables.rs"]
 mod migration;
 pub struct PulseServiceProvider;
@@ -114,35 +116,32 @@ impl ServiceProvider for PulseServiceProvider {
                         Ok(Arc::new(StorageIngest(c.make::<dyn Storage>()?)) as Arc<dyn Ingest>)
                     }
                     None | Some("null") => Ok(Arc::new(NullIngest) as Arc<dyn Ingest>),
-                    Some("redis") => {
-                        let name = config
-                            .get("pulse.ingest.redis.connection")
-                            .and_then(|v| v.as_str().map(str::to_owned));
-                        let connection = c
-                            .make::<openrust::redis::RedisManager>()?
-                            .connection(name.as_deref())
-                            .map_err(binding)?;
-                        let chunk = config
-                            .get("pulse.ingest.redis.chunk")
-                            .and_then(|v| v.as_u64())
-                            .ok_or_else(|| invalid("invalid Redis chunk"))?;
-                        let keep = config
-                            .get("pulse.ingest.trim.keep")
-                            .unwrap_or("7 days".into());
-                        let keep = if let Some(n) = keep.as_u64() {
-                            Retention::Entries(n)
-                        } else {
-                            Retention::Seconds(duration(&keep).map_err(binding)?)
-                        };
-                        Ok(Arc::new(
-                            RedisIngest::new(connection)
-                                .with_chunk(
-                                    usize::try_from(chunk)
-                                        .map_err(|_| invalid("chunk overflow"))?,
-                                )
-                                .map_err(binding)?
-                                .with_keep(keep),
-                        ) as Arc<dyn Ingest>)
+                    Some("queue") => {
+                        let connection = config
+                            .get("pulse.ingest.queue.connection")
+                            .filter(|v| !v.is_null())
+                            .or_else(|| config.get("queue.default"))
+                            .and_then(|v| v.as_str().map(str::to_owned))
+                            .ok_or_else(|| invalid("Pulse queue connection is missing"))?;
+                        let queue = c.make::<openrust::queue::QueueManager>()?;
+                        if !queue
+                            .connection_is_direct_worker_queue(&connection)
+                            .map_err(binding)?
+                        {
+                            return Err(invalid(
+                                "Pulse requires an asynchronous Worker queue connection",
+                            ));
+                        }
+                        let queue_name = config
+                            .get("pulse.ingest.queue.name")
+                            .and_then(|v| v.as_str().map(str::to_owned))
+                            .unwrap_or_else(|| "pulse".into());
+                        Ok(Arc::new(QueueIngest {
+                            queue,
+                            storage: c.make::<dyn Storage>()?,
+                            connection,
+                            queue_name,
+                        }) as Arc<dyn Ingest>)
                     }
                     _ => Err(invalid("unknown ingest driver")),
                 }
@@ -233,6 +232,18 @@ impl ServiceProvider for PulseServiceProvider {
                 "pulse-config",
             )?;
             self.load_migrations_from(app, Self::migrations()).await?;
+            if app
+                .config()?
+                .get("pulse.ingest.driver")
+                .as_ref()
+                .and_then(|v| v.as_str())
+                == Some("queue")
+            {
+                app.make::<openrust::queue::QueueManager>()
+                    .await?
+                    .register(STORE_BATCH_JOB, Arc::new(StoreBatch))
+                    .map_err(binding)?;
+            }
             if app.config()?.get("pulse.enabled").and_then(|v| v.as_bool()) != Some(false) {
                 crate::recorders::register(
                     app.make::<openrust::events::Dispatcher>().await?.as_ref(),
@@ -262,6 +273,10 @@ impl PulseServiceProvider {
             openrust::database::migrations::MigrationEntry::new(
                 "vendor/openrust-pulse/database/migrations/2026_11_21_000000_create_pulse_tables.rs",
                 &migration::MIGRATION,
+            ),
+            openrust::database::migrations::MigrationEntry::new(
+                "vendor/openrust-pulse/database/migrations/2026_12_03_000000_create_pulse_ingest_batches_table.rs",
+                &ingest_batches_migration::MIGRATION,
             ),
         ];
         MIGRATIONS
