@@ -99,6 +99,23 @@ struct ControlQuery {
     export: String,
 }
 
+#[openrust::query]
+#[serde(default, deny_unknown_fields)]
+struct StrictQuery {
+    #[serde(alias = "p")]
+    page: u32,
+    q: String,
+}
+
+impl Default for StrictQuery {
+    fn default() -> Self {
+        Self {
+            page: 1,
+            q: String::new(),
+        }
+    }
+}
+
 fn default_limit() -> u8 {
     20
 }
@@ -148,6 +165,10 @@ async fn controls(Query(query): Query<ControlQuery>) -> Json<Value> {
     Json(json!({"page":query.page,"export":query.export}))
 }
 
+async fn strict(Query(query): Query<StrictQuery>) -> Json<Value> {
+    Json(json!({"page":query.page,"q":query.q}))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/search", search)?;
     router.get("/search-explicit", explicit)?;
@@ -157,6 +178,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/regional-explicit", region_explicit)?;
     router.get("/regional-facade", region_facade)?;
     router.get("/controls", controls)?;
+    router.get("/strict", strict)?;
     router.post("/search/{id}", body)?;
     Ok(())
 }
@@ -208,6 +230,14 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     });
     let result = send(address, "GET", "/api/search?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
+    for query in ["page=bad&q=rust", "p=bad&q=rust", "p=&q=rust"] {
+        let result = send(address, "GET", &format!("/api/strict?{query}"), "", 200).await;
+        assert_eq!(result, json!({"page":1,"q":"rust"}));
+    }
+    for query in ["extra=1", "extra=", "extra=+"] {
+        let result = send(address, "GET", &format!("/api/strict?{query}"), "", 400).await;
+        assert!(result["errors"]["extra"].is_array(), "{query}: {result}");
+    }
     let result = send(
         address,
         "GET",

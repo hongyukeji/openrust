@@ -73,6 +73,7 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 use openrust::prelude::*;
 
 #[openrust::query]
+#[serde(deny_unknown_fields)]
 struct Search {
     #[validate(min_length(2))]
     q: String,
@@ -96,6 +97,8 @@ async fn index(Query(search): Query<Search>) -> String {
 在獨立的 Axum 路由器中，`Query<T>` 會將目前請求部件交給驗證規則。處理器可在它之後繼續擷取本文。
 
 Rust 欄位名稱以底線開頭時，也可用 `#[default = 運算式]` 設定查詢預設值，並透過 Serde 指定查詢參數名稱。
+
+使用 `#[serde(deny_unknown_fields)]` 後，`?q=rust&store=2&extra=` 會回傳 400，並指出未知參數 `extra`。已宣告參數的空值仍使用對應的預設值。
 
 ### 型別化 JSON 本文 {#typed-json-bodies}
 

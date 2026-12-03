@@ -633,3 +633,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `tests/validation_messages.rs` 中 `_account_type` 与别名条件用法，以及 `macros/validation/src/validation/mod.rs` 的查询表达式默认值。为验证字段导航及查询默认值生成合法的内部方法名，保留开头下划线数量以区分同一结构体中的 `status`、`_status`、`__status`。字段的 Rust 声明、Serde 字段名和查询参数按原名解析。
 - macOS ARM64／Rust 1.95.0。父版本用实际消费者复现四处生成方法触发严格命名错误。修复后真实 TCP 验证别名只触发正确字段的条件、同名词干分离、显式查询值及无效查询值的表达式默认回退。默认 18 项，MySQL 8.4.13 环境 Inertia／Sanctum 组合 13 项，PostgreSQL 18.7 环境查询回归 2 项通过。三语字段规则示例以实际 Artisan 验证有效和失败请求，共 3 项。实际二进制 GET／HEAD 探活、JSON 404 和 SIGINT，格式、工作区全目标严格 Clippy、三语站点、6 处正文锚点及 12 项浏览器检查通过。证据见 `target/tmp/lr02-field-identifier/`。
+
+## 严格查询拒绝未知空参数
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`tests/validation.rs` 的 `query_with_serde_default_and_deny_unknown_fields_rejects_unknown_params` 与类型化查询的默认值判定。查询宏使用 Serde 的已声明输入名和别名，严格结构先保留未知空参数，由 Serde 给出对应字段错误。已知空参数继续回退到声明的默认值或缺失状态。
+- macOS ARM64／Rust 1.95.0。父提交在真实 TCP 上接受了未知的 `extra=` 并返回 200。修复后未知的非空、空串和空白参数均返回带 `extra` 键的 400。已知名字、别名及空值回退通过。默认 27 项和 MySQL 8.4.13 环境 Inertia／Sanctum 组合 16 项通过。三语查询示例经实际 Artisan 3 项通过。实际制品 GET／HEAD 探活、JSON 404、SIGINT 退出 0，格式、工作区全目标严格 Clippy、三语构建和 12 项浏览器检查通过。证据见 `target/tmp/lr02-strict-query-fields/`。

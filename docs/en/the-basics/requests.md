@@ -73,6 +73,7 @@ Declare a query type with `#[openrust::query]` and take `Query<T>` in a handler.
 use openrust::prelude::*;
 
 #[openrust::query]
+#[serde(deny_unknown_fields)]
 struct Search {
     #[validate(min_length(2))]
     q: String,
@@ -96,6 +97,8 @@ Typed query inputs mask fields declared with the `Password` type or a password v
 In a standalone Axum router, `Query<T>` passes the current HTTP parts to validation rules. A body extractor can follow it in the same handler.
 
 A query field with a leading underscore in its Rust name can use `#[default = expression]` and a separate Serde query name.
+
+With `#[serde(deny_unknown_fields)]`, `?q=rust&store=2&extra=` returns 400 for `extra`. Empty values still use the declared fallbacks for known parameters.
 
 ### Typed JSON Bodies {#typed-json-bodies}
 

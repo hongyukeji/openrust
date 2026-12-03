@@ -68,15 +68,36 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
     };
     let name = &input.ident;
     let rename_all = input_name(&input.attrs, "rename_all")?;
-    let container_default = serde_attributes(&input.attrs)?
+    let container_serde = serde_attributes(&input.attrs)?;
+    let container_default = container_serde
         .iter()
         .any(|attribute| attribute.path().is_ident("default"));
+    let deny_unknown_fields = container_serde
+        .iter()
+        .any(|attribute| attribute.path().is_ident("deny_unknown_fields"));
     let mut lenient = Vec::new();
     let mut defaults = Vec::new();
+    let mut known_parameters = Vec::new();
     for field in &mut fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
         let field_name = decoded_field_name(field, rename_all.as_ref())?;
-        let serde_default = serde_attributes(&field.attrs)?
+        let field_serde = serde_attributes(&field.attrs)?;
+        if deny_unknown_fields
+            && !field_serde.iter().any(|attribute| {
+                let path = attribute.path();
+                path.is_ident("flatten")
+                    || path.is_ident("skip")
+                    || path.is_ident("skip_deserializing")
+            })
+        {
+            let aliases = field_aliases(&field_serde, &field_name)?;
+            let cfg = field
+                .attrs
+                .iter()
+                .filter(|attribute| attribute.path().is_ident("cfg"));
+            known_parameters.push(quote!(#(#cfg)* &[#field_name, #(#aliases),*]));
+        }
+        let serde_default = field_serde
             .iter()
             .any(|attribute| attribute.path().is_ident("default"));
         let mut attributes = field
@@ -146,12 +167,21 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
             }
         }
     });
+    let empty_parameters = deny_unknown_fields.then(|| {
+        quote! {
+            fn drops_empty_parameter(name: &str) -> bool {
+                let known: &[&[&str]] = &[#(#known_parameters),*];
+                known.iter().any(|names| names.contains(&name))
+            }
+        }
+    });
     let query_impl = quote! {
         #(#cfg)*
         const _: () = {
             #default_functions
             impl #implementation ::openrust::validation::QueryInput for #name #application #constraints {
                 fn lenient_fields() -> &'static [&'static str] { &[#(#lenient),*] }
+                #empty_parameters
             }
         };
     };

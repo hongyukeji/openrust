@@ -33,6 +33,12 @@ pub trait QueryInput: FromInput {
     fn lenient_fields() -> &'static [&'static str] {
         &[]
     }
+
+    /// 严格结构保留未知的空参数，由 Serde 拒绝该参数。
+    #[doc(hidden)]
+    fn drops_empty_parameter(_name: &str) -> bool {
+        true
+    }
 }
 
 /// 已解码及验证的 URL 查询参数，不包含请求正文。
@@ -131,8 +137,10 @@ impl<T: QueryInput + Send> Query<T> {
                     .flat_map(|(_, aliases)| aliases.iter().copied()),
             )
             .collect::<Vec<_>>();
-        values.retain(|_, value| {
-            !(value.is_null() || value.as_str().is_some_and(|value| value.trim().is_empty()))
+        values.retain(|name, value| {
+            let empty =
+                value.is_null() || value.as_str().is_some_and(|value| value.trim().is_empty());
+            !(empty && T::drops_empty_parameter(name))
         });
         let declared = T::declared_rules()?;
         // 解析器一次最多给出一个形状错误。每次重试必须实际删除一个无效参数。

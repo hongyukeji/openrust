@@ -73,6 +73,7 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。默认上�
 use openrust::prelude::*;
 
 #[openrust::query]
+#[serde(deny_unknown_fields)]
 struct Search {
     #[validate(min_length(2))]
     q: String,
@@ -96,6 +97,8 @@ async fn index(Query(search): Query<Search>) -> String {
 在独立的 Axum 路由器里，`Query<T>` 会把当前请求部件交给验证规则。处理器可以在它之后继续抽取正文。
 
 Rust 字段名以下划线开头时，也可用 `#[default = 表达式]` 设置查询默认值，并通过 Serde 指定查询参数名。
+
+使用 `#[serde(deny_unknown_fields)]` 后，`?q=rust&store=2&extra=` 会返回 400，并指出未知参数 `extra`。已声明参数的空值仍使用对应的默认值。
 
 ### 类型化 JSON 正文 {#typed-json-bodies}
 
