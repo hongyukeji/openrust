@@ -2,6 +2,8 @@
 
 集中列出已发现的未完成事项及条件性后续；已完成范围和验收边界见[当前交接](current.md)及对应主题记录。本页不是全框架审计已经结束的声明，接手时仍须按最新源码和逐项账本核对。
 
+已完成事项及详细验收入口见[待办归档](audits/completed-todo.md)，原计划见[开发计划归档](plans/archive/README.md)。
+
 2026-12-02 起，接续任务优先按 Laravel Rust 核对应用骨架、框架接口和可观察行为，并以 Laravel PHP 补充 Rust 上游未覆盖或未定义的部分。历史验收以各批次记录当时的来源为准。 [上游参考](conventions.md#上游参考)
 
 ## Laravel Rust 对齐开发与接续
@@ -12,9 +14,7 @@
 
 ### 1. LR-01 骨架、容器与运行入口
 
-- [x] **P0 macOS 初始化与进程入口**。以干净源码和隔离 MySQL／Redis 验证 `init:full` 首装、幂等重跑、单机和双副本、任务与迁移恢复；源码和独立制品已通过 HTTP 探活、Artisan 帮助及路由命令、错误退出和关停。直接传命令、运行时与 dotenv 时序的差异留在账本接续裁决。[P0 验收记录](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)
-- [x] **P1 容器公开契约**。公开解析、类型化注册、配置段、生命周期、覆盖顺序和错误传播通过独立集成消费者，已验证 HTTP、Artisan、普通 SQLite Worker 与硬隔离 Worker。惰性启动、取消等待、服务和套件发现均有实际证据。[P1 验收与差异](audits/00-02/lr-01-macos-container.md)
-- [x] **P2 默认骨架与实际消费者**。macOS 干净骨架和独立套件宿主通过 HTTP、Artisan、默认关闭及显式启用、资源发布、缓存前后配置和路由、SQLite 迁移与回滚、探活及关停。应用和测试 Prelude 接入三语。完整上游 Prelude 尚涉及 HTTP／模型／视图等后续入口，Inertia、频道范例及编译嵌入 Schema 差异见 [P2 验收](audits/00-02/lr-01-macos-skeleton.md)。
+P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-todo.md#lr-01-macos-骨架容器与运行入口)
 
 LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统 Registrar 访问器与聚合发现随对应领域继续核对。后续主线按计划进入 LR-02，Linux 64 位生产验收与 Windows 发布验收归 REL-V01。
 
@@ -22,7 +22,6 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **依赖与范围**。先用 LR-01 已验的路由装配、内核和服务解析。核对路由处理器及参数绑定、URL 与重定向、中间件、请求／响应、Cookie、Session、CSRF、认证与授权、Validation、`TestResponse`；旧验证及断言余项按固定 Rust 源码和测试重新裁决。
 - **验收标准**。以应用 HTTP 和公开测试消费者覆盖成功、验证失败、未登录与无权、会话隔离，以及 JSON、Cookie、路由重定向及其参数断言。共享 Session／Cookie 或路由装配有改动时，回归认证入门套件与既有控制器。
-- [x] 路由文件累加及无组入口。核对 `Routing::web`、`api`、`routes` 的声明顺序、默认组、自定义 API 前缀与错误传播。[路由验收](audits/00-02/lr-02-routing.md)
 - [ ] **路由组公开契约**。链式前缀、域名、中间件、按类型排除及组级模型绑定已通过。继续复验裸组、Head 元数据与兼容入口。[路由验收](audits/00-02/lr-02-routing.md#链式路由组)
 - [ ] **类型化路由处理器**。单个 `Params<T>`、请求具名解析和请求部件抽取通过。CurrentRoute、HandlerId 和应用路由表消费者也通过。按处理器生成普通 URL、签名链接与重定向已通过。跨段通配符和链接回访已通过。参数、服务和类型化配置组合已通过。 路由处理器诊断已通过真实处理器和五种编译拒绝验证。手动 `RouteModel`、`Bound<T>` 与按需查找已通过，模型属性宏和隐式关联绑定继续核对。同一方法的逐段特异性、域名与后备优先级已通过真实 HTTP 和路由缓存。继续核对跨方法选择、正文及自定义抽取器、普通参数的编码斜杠。[路由参数](audits/00-02/lr-02-routing.md#类型化路由参数)
 - [ ] **类型化认证**。`Authenticated<U>` 与 `Request::user_as` 已在守卫、Web 会话和 Sanctum 真实消费者通过验收。登录页与首页标记、浏览器回访和显式地址优先已验收。邮箱验证和重置密码页面已通过邮件链接和 TCP 回访。`Auth<U>` 的身份读取、凭据验证、登录与登出已实测。类型化策略与当前密码检查已通过实际请求。`with_auth` 声明会话守卫及编译期模型已通过三库和真实配置缓存验收。认证页面的显式 crate 发现经独立包、HTTP 和实际 Artisan 验收。类型化密码更新、凭据失效、主库读取和并发条件写入已通过三库与真实 HTTP。数据库和内存旧会话主动回收已通过三库、加密会话、混合守卫及清理失败验收。类型化密码哈希与记住登录令牌已通过三库、实际 HTTP 和编译负例。类型化用户身份与 Authenticatable 派生已通过真实守卫和三语 HTTP。类型化自定义用户提供器已通过三库、实际配置缓存和 HTTP。继续核对借用型输入组合和原生模型装配。[认证验收](audits/00-02/lr-02-authentication.md) 原生邮箱验证派生、类型化路由保护、签名、队列邮件和自定义提供器写入均已验收。HTTP 启动已校验验证页面配置，独立 Artisan 仍可执行。验证邮件独立视图已通过实际投递与覆盖验收。原生模型提供器依赖 LR-03 类型化模型和持久化钩子，待联合验收；类型化 MailFake 载荷读取归 LR-04 邮件契约跟踪。类型化请求守卫、每请求按类型的身份缓存和三库跨账号写入防护已验收。
@@ -49,20 +48,6 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **依赖与范围**。三语导航已按固定 Rust 章节重排。随 LR-01 至 LR-05 逐项记录实际行为，对照固定 Rust 的 67 个入口标注同等、部分对应、Rust 适配或缺口；沿用现有页面路径和项目扩展文档。最终交付组合依赖适用批次闭合。
 - **验收标准**。简中、繁中和英文的章节、命令、配置与支持边界一致。运行相关教程与生成模板，完成三语内容、链接、站点构建和浏览器检查；固定提交、锁文件、目标和 feature 后进入 [REL-V01](#平台与发布条件)。
 
-LR-01 已在 Windows x64 核对健康路径冲突、路由配置闭包、探活中间件顺序及独立进程的启动与基本关停。standalone Artisan、TCP GET／HEAD、错误配置退出和 Windows 关停实测通过。继续核对应用装配、公开容器和包发现，发布组合及运行中任务排空留在 REL-V01。[路由契约与消费者验收](audits/00-02/lr-01-health-routing.md)
-
-LR-01 的配置驱动命令注册已接入 Artisan，按上游顺序支持应用命令覆盖同名套件命令。[命令注册验收](audits/00-02/lr-01-command-registration.md)
-
-LR-01 的应用服务注册顺序和同类型覆盖已通过 HTTP、Artisan 与构建器生命周期回归。继续核对编译期发现及套件装配。[应用服务注册验收](audits/00-02/lr-01-container-registration.md)
-
-LR-01 的套件发现与资源发布已通过启用和关闭的独立宿主验收。应用服务的编译期发现、实际扩展组合和发布矩阵继续按对应批次推进。[套件发现验收](audits/00-02/lr-01-package-discovery.md)
-
-LR-01 已支持 Form Request 混合注入、派生配置段、内建配置段替换及缓存往返、工厂容器借用和 HTTP 错误状态派生。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
-
-LR-01 根应用独立制品已通过配置缓存、初始化预检、启动边界及三库迁移复验。macOS 完整 `init:full` 已随 P0 通过，最终发布组合按 REL-V01 复验。[根应用独立制品复验](audits/00-02/lr-01-health-routing.md#根应用独立制品回归)
-
-历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
-
 ## 待认领的缺口
 
 以下项目尚未在项目账本确认承接记录。接手前核对[当前交接](current.md)与专项负责人，认领后登记承接范围及外部条件。
@@ -88,54 +73,12 @@ LR-01 根应用独立制品已通过配置缓存、初始化预检、启动边�
 | 常规 · 可并行 | **Pulse、Telescope、Horizon**。依赖相应数据库／Redis 和 LR-04 的日志、事件、任务与关停契约。 | 按账本实测 Pulse Recorder／面板、Telescope Watcher／查询和 Horizon 真实 Redis 的 Worker、选主、恢复与排空。目标 Redis、服务管理器与最终制品随发布验收。[观测扩展账本](audits/extension-parity.md) |
 | 条件性 · 上游或发布 | **PCRE2 与 New Relic**。PCRE2 等固定上游提供等价接口；New Relic 实机需要授权租户及目标制品。 | 替换 PCRE2 补丁前复验受影响的选项、许可及三语支持矩阵。New Relic 核对真实摄取、NRQL、APM、错误及日志页面。[PCRE2 待办](#laravel-对齐后续边界) · [供应商验收](#供应商专用能力) |
 
-## 用户认证入门套件
-
-- [x] **API-A01 完整用户套件（本地契约已闭合）**：A01-01至05实现及本地可控验收完成，证据／清理与外部发布条件见[最终记录](audits/user-auth-starter/README.md#a01-final-closure)。真实供应商、实体设备及完整部署矩阵单列；不推送／发布。
-
-## 语言标识统一迁移
-
-- [x] **BCP 47 本仓迁移与旧数据升级范围已核对**。本地配置已更新。框架尚未发布，用户确认没有需要迁移的旧数据，旧数据脚本已在 `4c99c8341` 移除。全新安装的数据库翻译回归见[本地化验收记录](audits/03-07/locale-bcp47-2026-11-22.md)。实际使用旧语言标识的独立应用可参考[升级说明](../../docs/zh-Hans/digging-deeper/localization.md#bcp47-upgrade)。最终交付组合验收见 REL-V01。
-
 ## Laravel 对齐后续边界
 
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 - [ ] **Tinker 正式应用适配入口及 Windows x64 标准 Release**。Artisan 核心 43 节、Controllers 30 节保留已有证据。Tinker 从 `41925919f` 后的最新源码接续，普通表达式单次求值、命令允许清单、应用闭包命令和 SQLite 模型事务已有 Windows 实测。余项见[接续计划](plans/tinker-native-repl.md#正式交付与验收)与[当前交接](current.md)。
 
-- [x] **Reverb 用户登录协议**：`userRoutes`／`authenticateUser` 与 `pusher:signin`、套接字身份、定向投递及重连已通过真实 HTTP、Artisan、Echo、HTTPS 和两节点 Redis 验收。托管 Pusher 实例另按发布范围核对。[验收记录](audits/08-02/README.md#user-sign-in)
-- [x] **Fortify 偶发 Session 失败复现**：旧 HTTP 测试夹具在共享 MySQL schema 删建固定会话表，复现了缺表 `1146 / 42S02` 和 HTTP 500。改用每个应用独占的 schema，三个相关测试组及跨进程回归均通过。[复现与验收](audits/laravel-code-audit-2026-11-21.md#fortify-session-夹具隔离)
 - [ ] **PCRE2 补丁上游跟进**。截至 2026-11-28，crates.io 最新仍为 0.2.11。固定上游源码还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[固定上游 RegexBuilder](https://github.com/BurntSushi/rust-pcre2/blob/9f269262a71d88605c67bd3fcc8633970aa6ad81/src/bytes.rs)
-
-## 自定义驱动与文本翻译能力（2026-11-25）
-
-本节来自用户对“支付／短信／翻译能否像 Laravel 文件存储一样扩展驱动”的复核，属于代码与公开契约补齐，不是等待供应商账号的验收事项。初次只读审计登记后，以下各项按最新实现和验收更新。接手时先复查最新源码及固定上游，按项目原生命名和既有模块职责设计；“可配置多个名称”不等于“可注册外部实现”。用户随后明确：本节“翻译”指把输入文本翻译为指定语言的机器翻译能力，要求像短信／存储一样支持服务商配置与自定义驱动；不是Lang语言词条查询或Loader来源替换。此前误记的Loader问题移至DRV-06独立跟踪，不替代此需求。
-
-本轮从顺序2开始持续开发，当前实现、回归、真实消费者与未验边界见[驱动扩展验收](audits/driver-extensions/README.md)；本节初始只读结论由各项最新记录补充。
-
-- [x] **DRV-01 文件系统自定义驱动（2026-11-25 定向验收闭合，真实供应商发布边界保留）**
-  - **已完成：** [FilesystemManager](../../vendor/openrust-framework/src/filesystem/filesystem_manager.rs)和Storage已提供extend／build_from_config；[FilesystemAdapter](../../vendor/openrust-framework/src/filesystem/filesystem_adapter.rs)通过custom承载外部Cloud／Filesystem实现，不要求下游修改内部枚举。具名并发缓存、失败重试、工厂替换与应用隔离、路径保护和流式取消均通过实际消费者；详见[验收](audits/driver-extensions/README.md)。
-  - **处理范围：** 对照固定Laravel FilesystemManager的自定义工厂和适配层职责，补外部后端可承载的适配接缝及注册／解析入口。保留Storage、Factory、FilesystemAdapter的既有公开返回类型和行为；不能只加extend注册表，最终仍要求调用方修改内部枚举。保持local／S3的路径保护、权限、流式操作、错误策略和临时URL行为。
-  - **验收：** 从独立消费crate实现测试后端，在应用Provider注册，经真实Storage具名磁盘入口完成读写、删除及错误传播；覆盖未知驱动、配置错误、同驱动多配置、实例复用、替换后缓存失效、应用隔离及配置缓存前后。云／临时URL等可选能力不支持时明确返回错误，不伪装成功。
-
-- [x] **DRV-02 Pay 自定义支付驱动（本地交付完成）**
-  - **已完成：** `PayManager::extend`、`PayDriver` 和 `DriverNotification` 接入原 `Pay`／`Gateway` 入口；独立消费者、微信与支付宝协议、三库真实 HTTP／Artisan、事务及缓存通过。见[支付验收](audits/pay/README.md#custom-drivers)。真实商户与资金验收仍在下文发布边界。
-  - **处理范围：** 提供可由外部crate实现的支付契约与应用实例内工厂注册，打通Pay::driver到Gateway的实际消费者；核对[公共输入／结果与VerifiedNotification](../../vendor/openrust-pay/src/types.rs)对外部实现的可构造性和信任边界，不通过直接开放全部私有验签字段绕过既有校验。保留内置微信／支付宝、订单／金额／场景、密钥快照、错误及回调语义；不顺带承诺新币种、服务商或新支付产品。
-  - **验收：** 外部测试驱动经Provider注册，使用原Pay入口执行支付、查询、关闭、退款及回调，明确不支持操作；内置协议正反例继续通过。保持DatabaseNotifications的去重、行锁、业务回调及完成标记在同一事务边界；涉及共享存储的改动按项目三库规则实测。未知驱动、工厂失败重试、具名隔离、替换／旧句柄、配置缓存、HTTP与独立Artisan均需覆盖。
-
-- [x] **DRV-03 文本机器翻译与七个内置驱动（本地交付完成）**。命名、分批迁移及验收见[本地化与文本翻译拆分计划](plans/archive/localization-and-text-translation.md)。
-  - **已完成：** [TR-01、TR-02A／B／C](audits/localization-and-text-translation/README.md#tr-01-文本翻译底座)均已交付。独立包、外部驱动契约、七个驱动的协议验收和三语文档齐备。LibreTranslate 另通过本地真实模型翻译。
-  - **需求与现状：** 接收原文与目标语言，返回翻译后的文本；源语言显式指定或按服务商能力自动识别。现有[localization 模块](../../vendor/openrust-framework/src/localization/mod.rs)负责语言资源查询、替换及复数选择，[Loader](../../vendor/openrust-framework/src/contracts/localization/loader.rs)负责词条来源。文本翻译通过独立包的 Translate 门面调用。
-  - **处理范围：** 按拆分计划交付 DeepL、LibreTranslate、Azure、Google Cloud、腾讯云、阿里云及百度翻译开放平台，分批适配和逐家验收。提供异步文本翻译契约、具名服务商配置、默认驱动解析、外部crate可实现的驱动与应用Provider工厂注册；明确原文／译文、源／目标语言及供应商错误语义。支持同驱动多份配置、应用隔离和可预测的实例复用／配置刷新，复用现有HTTP Client、配置与容器机制；不预先引入复杂翻译平台，也不把网络翻译隐式接入Lang／__／Blade词条查询。
-  - **验收：** 独立消费crate实现自定义驱动，经正式公开入口把文本翻译为指定语言；实测HTTP、独立Artisan和Worker装配及配置缓存前后。覆盖未知驱动、配置错误、空文本、Unicode、语言标签与不支持语言、服务商超时／限流／错误响应、工厂失败重试、同驱动具名隔离、替换／旧句柄和多应用隔离。对未实现的自动识别／批量等可选能力明确边界；模拟服务商验收记录协议与装配覆盖，真实供应商凭据就绪后另验实际译文和错误，不把模拟成功当成真实翻译效果。同步三语用法及验收记录，不改既有Lang公开契约。
-
-- [x] **DRV-04 Cashier 具名账户 HTTP 扩展**：对照固定 Stripe／Paddle 上游后核定现有 HTTP Factory 为扩展入口，支持账户中间件与测试传输；Stripe／Paddle 的计费语义继续由现有契约处理。实际 HTTP、Artisan、账户隔离和客户端缓存回归通过。[范围与验收](audits/pay/cashier.md#account-http)
-
-- [x] **DRV-05 短信既有扩展消费者与三语示例补齐（2026-11-25 三语、HTTP／Artisan及三库双队列闭合）**
-  - **已有能力：** [SmsDriver／SmsManager::extend](../../vendor/openrust-framework/src/notifications/sms/sms_manager.rs)及[自定义驱动测试](../../vendor/openrust-framework/tests/sms_manager.rs)已存在，覆盖实例复用、显式配置刷新、失败重试、工厂替换及应用隔离。此项不是新增短信驱动引擎，也不以Sms门面没有同名extend就判为无法扩展。
-  - **处理与验收：** 在[三语短信指南](../../docs/zh-Hans/digging-deeper/sms.md#custom-sms-providers)补外部SmsDriver实现、Provider解析Manager注册工厂、具名配置及Sms::driver调用的完整可编译示例，并实测HTTP与独立Artisan／队列Worker的装配。替换工厂／修改配置后，沿用forget_drivers与旧SmsSender保留快照的既有规则；常驻进程须获得自己的注册，不序列化闭包或依赖父进程内存。
-
-- [x] **DRV-06 语言资源默认 Loader 可替换性**。L10N-01／L10N-02 已交付。按应用 Provider 注册 `lang.loader` 并配置 `lang.resources`，普通 Lang 查询使用启动时发布的来源。显式刷新保留运行时覆盖，支持失败回退。数据库包已迁名，三库 HTTP／Artisan／Worker 与配置缓存通过。见[拆分验收](audits/localization-and-text-translation/README.md#l10n-02-默认-loader-与数据库词条)。
-
-**共同交付标准：** 每项保持既有公开契约和应用隔离；注册、解析、执行和错误路径必须由实际公开消费者验证。优先复用现有契约／Manager／Provider，不新增全局注册表，不把SDK、存储适配与业务流程重新混入模型。支持范围及Rust适配写入相关三语正文和逐项验收记录，通过相应格式／严格Clippy与相关回归后逐批本地提交、清理本批临时产物，不推送。DRV-01至DRV-03可按文件归属独立推进，复用统一的生命周期验收要求；DRV-04先核定边界，DRV-05复用现有实现，DRV-06单独处理语言资源装配。真实供应商资金、凭据、投递与正式环境验证继续归下节，不能用模拟驱动通过消除这些未验边界。
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 
@@ -156,7 +99,6 @@ LR-01 根应用独立制品已通过配置缓存、初始化预检、启动边�
 
 ## 供应商专用能力
 
-- [x] **LOG-S01 New Relic APM 独立扩展及协议模拟验收**，按用户确认的范围闭合。[逐项验收记录](plans/log-supplier-integrations.md#合成业务数据与实际-otlp-模拟验收)
 - [ ] **LOG-S01 发布实机验收**，使用授权租户核对 New Relic 摄取、NRQL、APM 与错误和日志页面；[Windows ARM64](plans/log-supplier-integrations.md#windows-arm64-otlp) 已通过原生 OTLP 协议验收；Windows x86_64 发布制品及托管 SQS 身份按发布环境复核。[验收边界](plans/log-supplier-integrations.md#合成业务数据与实际-otlp-模拟验收)
 
 ## 条件性后续与已知限制（不是新增功能缺陷）
@@ -194,30 +136,18 @@ LR-01 根应用独立制品已通过配置缓存、初始化预检、启动边�
 
 ## 顺序 2–10 交接（Webhook 恢复事件与组合制品验收）
 
-- [x] **Webhook 恢复事件实现与 SQLite 验收**。本地提交 `cb8151df1` 已包含 `WebhookCallUnknownEvent`、验收夹具、三语文档和[执行记录](audits/webhooks/dispatch-events.md#恢复尝试的-unknown-事件)。真实 HTTP、Artisan、独立 Worker、SQLite Scheduler 都通过，确认监听器能读取已提交状态，双 Scheduler 只通知一次。扩展包 11 个测试、夹具和扩展包的严格 Clippy、格式检查及三语站点构建均通过。
-- [x] **Webhook 恢复事件跨后端复验**。2026-11-27 在 Windows x64、Rust 1.95.0 上固定 `cb8151df1cd48a3197ead72f415287363dea24b9`，仅在隔离清单登记夹具示例，以 `cargo +1.95.0 build --locked --features webhook-client,webhook-server --example webhook-unknown-fixture` 构建。隔离 PostgreSQL 18.7 和 MySQL 8.4.13 各通过 database、Redis 8.12.0 两种队列的双 Scheduler 与恢复事件验收。两库也通过无 `FIXTURE_SEND_SCHEDULE` 的 HTTP／Worker 回归，Windows 运行使用 `PYTHONUTF8=1` 解码进程输出。修复 Redis 夹具首轮 PING 早于端口就绪时退出的问题。日志位于 `target/tmp/webhook-recovery-win/`。
-- [x] **较新 Linux 生产 Dockerfile 验收**。冻结源码 `6a7874a3cb04a5319a9fdfa98d28a82d328a3f26` 的九扩展 ARM64 镜像已出包。在 Windows x64 Docker 的 ARM64 仿真中通过 11 份许可比对、九扩展发现、58 项 SQLite 迁移及幂等重跑、缓存前后 HTTP、签名 Reverb、独立 Worker、SIGTERM 和本地 OTLP。[发行验收记录](audits/extension-release-licenses.md#较新-linux-arm64-镜像完整复验)
-- [x] **Windows x64 候选制品与 Docker Desktop**。原生九扩展 ZIP 已验收 SQLite、PostgreSQL、MySQL、独立 Artisan 与 Worker、Ctrl+C 关停、Reverb、本地 OTLP 和升级恢复。Windows Docker Desktop 已用冻结 Linux ARM64 镜像验收 Compose 的首次迁移、缓存后 HTTP、MySQL 重启及关停。[Windows 实测记录](audits/extension-goal-gates.md#windows-x64-docker-desktop-compose-复验)
+已通过的恢复事件、跨后端复验和候选制品见[历史验收](audits/completed-todo.md#webhook-恢复事件与候选制品验收)。
+
 - [ ] **实机与外部条件**。最终 Windows 组合仍需在选定快照上复验，并补齐 x64 服务管理器自动拉起及无编译工具链的安装环境。原生 Linux x86_64 需已核实的隔离主机登录及非交互 Docker 权限。macOS Developer ID 与公证、生产 TLS、托管 SQS 和真实审核／翻译／短信／支付／订阅／New Relic 环境按[顺序 2–10 验收账本](audits/extension-goal-gates.md)分项推进。先确认测试身份、范围、回调和费用授权，再核验真实服务。协议模拟和虚机证据按各自范围保留。
-- **已提交及交接状态**。版权打包 `6db5a9be0`，Windows ZIP 实测 `146f7e907`，两种 Linux 冻结候选复验 `fae3a31e1`，macOS 冷构建 `6a7874a3c`，环境就绪复查 `f02caf1b6`，较新 Linux 停点 `fb9ced397`。本工作流的构建与验收均已退出。未推送。日志和构建产物留给汇总工作流，顺序 2–10 未闭合。
 
 <a id="observability-handoff"></a>
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
-- **已本地提交。** Telescope 的 Artisan 仓储恢复 `5a51f8358`、历史排除键 `796f6b595`、调度用户和诊断载荷 `3097087b1`。Pulse 的卡片筛选链接 `071ea533b` 经固定 Livewire 3.8.12／4.4.10 和原生桌面／移动验收。Horizon 的集群实现 `12c1459b0`、Linux 自动选主证据 `352a6be6b`／`2cbc59c43`、Linux Supervisor 排空 `3227965d2` 已提交。三扩展同批默认回归 159 项通过。系统用户调度已有 macOS 真正切换到 `nobody`、Redis 锁释放、三库字段验证和 Windows 11 ARM64 上 AMD64 测试程序的三项证据。详细见[对齐账本](audits/extension-parity.md)。
-- **调度作业诊断已完成跨库复验。** `5f0b2a769` 修复默认描述及 `command`，沿用作业展示名、显式标题和原调度互斥键。原批次 SQLite 实际 Artisan、`telescope:show --json`、92 项回归和严格 Clippy 已通过。2026-11-27 在 Windows x64、Rust 1.95.0 和 Docker Desktop 4.100.1 上，以固定快照 `5f0b2a76978b1a9d864bb3a4c77f0ec020f917c5` 和隔离夹具执行 `cargo +1.95.0 test --locked -p openrust-telescope --test provider scheduled_jobs_report_callback_and_display_description -- --exact`。使用 `TELESCOPE_TEST_DRIVER=pgsql` 和 `mysql`，PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，两批容器均已回收。日志位于 `target/tmp/telescope-win/{pgsql,mysql}.log`。
-- **Linux 与发布验收。** Windows x64 Docker 的 Linux AMD64 Debian 已用 Rust 1.95.0、sudo 及 Redis 8.12.0 通过调度用户矩阵。前台与后台命令均以 nobody 执行，核对文件所有者、环境文件、后台钩子及 Redis 互斥释放，SQLite Telescope 验证真实前台命令的 user 和 output。原停止的容器按全名查询无残留。[调度验收记录](audits/telescope/README.md#linux-后台调度用户与-redis-锁)。Horizon 目标 Release、实际 Redis 端点、物理 x86_64 及部署矩阵继续按 REL-V01 验收。Pulse 和 Telescope 剩余契约按各自账本推进。
-- **Horizon Windows 集群验收。** Windows x64 开发构建在 Redis 8.12.0 上通过五种拓扑的双向 TLS，以及框架客户端的槽迁移、客户端证书轮换和服务端证书与 CA 信任迁移。固定提交 `fdf736df2` 的 Horizon Release 验收程序在明文三主三副本上通过独立队列与共槽队列两种自动选主场景，原 Master 均保留租约并继续处理任务。最终交付组合、目标 Redis 端点和 SCM 仍待验收。[Horizon Windows 验收](audits/horizon/README.md#windows-x64-原生进程复验)
-- **Windows Provider 复验。** Telescope 在固定快照 `ddf6b905c` 上修正视图路径的测试断言后，原生 Windows x64 通过默认 Provider 38 项及独占 Redis 8.12.0 的命令观察。另在 PostgreSQL 18.7 和 MySQL 8.4.13 验证出站 HTTP、请求与身份快照、视图观察、Worker 与批任务、暂停恢复、清理和控制台查询。各项范围和日志见 [Telescope Windows 验收](audits/telescope/README.md#windows-视图路径回归)。
-- **Pulse Worker Windows 复验。** 固定快照 `ddf6b905c` 以 Windows x64 和 Rust 1.95.0 验证 SQLite、PostgreSQL 18.7、MySQL 8.4.13。三库分别搭配数据库队列和独占 Redis 8.12.0 队列，六组共十二项通过。见 [Pulse Worker 验收](audits/pulse/README.md#windows-worker-队列复验)。
+- [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与完整 Livewire 生命周期、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
 
 <a id="artisan-controllers-handoff"></a>
 
 ## 固定教程逐章对齐交接（2026-11-26，Artisan REPL 与 Controllers）
 
-Artisan 核心 43 节、Controllers 30 节的历史验收分别见[命令逐节账本](audits/artisan-tutorial/section-map.json)和[控制器逐节账本](audits/controllers-tutorial/section-map.json)。旧隔离快照、原生终端、引擎和应用接线证据留在[Tinker 专项](plans/tinker-native-repl.md)及[当前交接](current.md)。后续开发从已提交实现及上方 Tinker 待办接续。
-
-## Vendor 目录统一
-
-- [x] 27 个自有包按 `package.name` 迁入 `vendor/<Cargo 包名>/`，核对 3,493 个文件和 786 个锁定依赖，迁移前后成员与解析关系一致。更新构建和发布脚本、测试、项目指引及三语文档。Rust 1.95 全工作区、全目标和全 feature 编译检查、格式和命名检查、许可核对及三语站点通过。macOS ARM64 独立 Release 在其他工作目录实测四组 `vendor:publish`、迁移路径与 SQLite 账本名称、`route:list`、`/up` 和网关鉴权。独立包示例采用工作区的本地补丁，实测启用、禁用、发现、缓存、HTTP、Artisan 及 SQLite。保留固定提交与历史验收快照引用。
+已交付的核心和控制器章节见[教程验收入口](audits/completed-todo.md#artisan-核心与控制器教程验收)。正式 Tinker 应用入口与 Windows Release 仍见[开发待办](#laravel-对齐后续边界)。
