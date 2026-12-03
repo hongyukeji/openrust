@@ -442,13 +442,35 @@ pub fn merge(head: impl Into<Head>) {
 
 /// 渲染当前页面的安全 HTML 标签。应用作用域中的非 HTTP 调用只渲染默认值。
 pub fn render() -> Result<HtmlString, HttpError> {
+    Ok(HtmlString::new(document()?.html()))
+}
+
+#[cfg(feature = "inertia")]
+pub(crate) fn keyed() -> Result<Vec<String>, HttpError> {
+    Ok(document()?.keyed())
+}
+
+#[cfg(feature = "inertia")]
+pub(crate) fn inertia_prop_name() -> Result<String, HttpError> {
+    let config = head_config()?;
+    Ok(config
+        .as_deref()
+        .map_or("head", HeadConfig::inertia_prop_name)
+        .to_owned())
+}
+
+fn head_config() -> Result<Option<std::sync::Arc<HeadConfig>>, HttpError> {
     let container = current_container().ok_or_else(|| HttpError::Internal {
         source: std::io::Error::other("Head 渲染需要当前应用").into(),
     })?;
-    let config = container
+    Ok(container
         .bound::<HeadConfig>()
         .then(|| container.make::<HeadConfig>())
-        .transpose()?;
+        .transpose()?)
+}
+
+fn document() -> Result<render::Document, HttpError> {
+    let config = head_config()?;
     let app_name = Config::string_with_default("app.name", "Application")?;
     let head = request_context::page_head().unwrap_or_default();
     let fallback = HeadConfig::default();
@@ -483,7 +505,7 @@ pub fn render() -> Result<HtmlString, HttpError> {
             );
         }
     }
-    Ok(HtmlString::new(document.html()))
+    Ok(document)
 }
 
 fn is_attribute_name(name: &str) -> bool {

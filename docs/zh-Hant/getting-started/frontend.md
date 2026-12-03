@@ -14,6 +14,7 @@ Blade 用法見[視圖](../the-basics/views.md)，資源清單與開發伺服器
 
 ```rust
 use openrust::{
+    head::{self, Head},
     inertia::{self, Middleware, Page, props},
     routing::RoutingError,
     support::facades::Route,
@@ -24,6 +25,7 @@ struct Pages;
 impl Middleware for Pages {}
 
 async fn index() -> Page {
+    head::merge(Head::new().title_template("%s").title("Example"));
     inertia::render("Pages/Index", props! { name => "Ada" })
 }
 
@@ -33,8 +35,8 @@ pub fn register() -> Result<(), RoutingError> {
 }
 ```
 
-建立 `resources/views/app.blade.html`，在頁面正文插入 `{!! $inertia !!}`。首次造訪時配接器會渲染根視圖，後續 Inertia 請求會回傳頁面 JSON。預設資源版本使用 Vite 清單雜湊。測試中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 檢查兩種回應。
+建立 `resources/views/app.blade.html`，在 `<head>` 插入 `{!! $inertia_head !!}`，在正文插入 `{!! $inertia !!}`。首次造訪時配接器會渲染根視圖，後續 Inertia 請求會回傳頁面 JSON。預設資源版本使用 Vite 清單雜湊。測試中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 檢查兩種回應。
 
 ## 範圍 {#scope}
 
-前端用戶端由應用程式自行安裝與設定，應用骨架尚未提供前端範本或安裝指令。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。框架 Head 整合、SSR 預設設定及例外頁面仍待單獨驗收。
+前端用戶端由應用程式自行安裝與設定，應用骨架尚未提供前端範本或安裝指令。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。SSR 預設設定及例外頁面仍待單獨驗收。

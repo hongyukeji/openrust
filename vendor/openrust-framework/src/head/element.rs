@@ -12,6 +12,18 @@ use super::schema::SchemaEntry;
 pub(crate) struct Key(String);
 
 impl Key {
+    pub(crate) fn title() -> Self {
+        Self("title".to_owned())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn child(&self, property: &str) -> Self {
+        Self(format!("{}:{property}", self.0))
+    }
+
     fn hashed(prefix: &str, value: &str) -> Self {
         let digest = digest(&SHA256, value.as_bytes());
         let mut key = format!("{prefix}:");
@@ -159,9 +171,10 @@ impl Element {
 
     /// Appends the element's tags to `out`. A schema appends nothing, because the renderer
     /// renders schemas and reports their problems separately.
-    pub(crate) fn tags(&self, urls: &Urls<'_>, out: &mut Vec<Tag>) {
+    pub(crate) fn tags(&self, key: &Key, urls: &Urls<'_>, out: &mut Vec<Tag>) {
         match self {
             Self::Meta(meta) => out.push(Tag::meta(
+                key.clone(),
                 meta.attribute.as_str(),
                 &meta.name,
                 &meta.content,
@@ -176,17 +189,23 @@ impl Element {
                     Href::Url(href) if link.rel == "canonical" => urls.resolve(href),
                     Href::Url(href) => href.clone(),
                 };
-                out.push(Tag::link(&link.rel, &href, &link.attributes));
+                out.push(Tag::link(key.clone(), &link.rel, &href, &link.attributes));
             }
-            Self::OgMedia(media) => media.tags(urls, out),
+            Self::OgMedia(media) => media.tags(key, urls, out),
             Self::TwitterImage(image) => {
                 let url = urls.resolve(&image.url);
-                out.push(Tag::meta("name", "twitter:image", &url, None));
+                out.push(Tag::meta(key.clone(), "name", "twitter:image", &url, None));
                 if let Some(alt) = &image.alt {
-                    out.push(Tag::meta("name", "twitter:image:alt", alt, None));
+                    out.push(Tag::meta(
+                        key.child("alt"),
+                        "name",
+                        "twitter:image:alt",
+                        alt,
+                        None,
+                    ));
                 }
             }
-            Self::Schema(SchemaEntry::Valid(json)) => out.push(Tag::json_ld(json)),
+            Self::Schema(SchemaEntry::Valid(json)) => out.push(Tag::json_ld(key.clone(), json)),
             Self::Schema(SchemaEntry::Invalid(_)) => {}
         }
     }
@@ -820,9 +839,10 @@ impl OgMedia {
         }
     }
 
-    fn tags(&self, urls: &Urls<'_>, out: &mut Vec<Tag>) {
+    fn tags(&self, key: &Key, urls: &Urls<'_>, out: &mut Vec<Tag>) {
         let property = self.kind.property();
         out.push(Tag::meta(
+            key.clone(),
             "property",
             property,
             &urls.resolve(&self.url),
@@ -831,7 +851,13 @@ impl OgMedia {
 
         let mut push = |child: &str, content: &str| {
             let name = format!("{property}:{child}");
-            out.push(Tag::meta("property", &name, content, None));
+            out.push(Tag::meta(
+                key.child(child),
+                "property",
+                &name,
+                content,
+                None,
+            ));
         };
         if let Some(secure_url) = &self.secure_url {
             push("secure_url", &urls.resolve(secure_url));

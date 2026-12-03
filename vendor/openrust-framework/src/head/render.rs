@@ -1,6 +1,6 @@
 //! 将合并后的页面元数据渲染为 HTML。
 
-use super::element::Element;
+use super::element::{Element, Key};
 use super::resolve::Resolved;
 use super::schema::{SchemaEntry, SchemaProblem};
 use crate::support::escape_html;
@@ -61,6 +61,7 @@ impl Page<'_> {
 /// 一个渲染后的页面标签。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Tag {
+    key: Key,
     markup: Markup,
 }
 
@@ -83,12 +84,14 @@ enum Markup {
 
 impl Tag {
     pub(crate) fn meta(
+        key: Key,
         attribute: &'static str,
         name: &str,
         content: &str,
         media: Option<String>,
     ) -> Self {
         Self {
+            key,
             markup: Markup::Meta {
                 attribute,
                 name: name.to_owned(),
@@ -98,8 +101,14 @@ impl Tag {
         }
     }
 
-    pub(crate) fn link(rel: &str, href: &str, attributes: &[(String, Option<String>)]) -> Self {
+    pub(crate) fn link(
+        key: Key,
+        rel: &str,
+        href: &str,
+        attributes: &[(String, Option<String>)],
+    ) -> Self {
         Self {
+            key,
             markup: Markup::Link {
                 rel: rel.to_owned(),
                 href: href.to_owned(),
@@ -108,16 +117,20 @@ impl Tag {
         }
     }
 
-    pub(crate) fn json_ld(json: &str) -> Self {
+    pub(crate) fn json_ld(key: Key, json: &str) -> Self {
         Self {
+            key,
             markup: Markup::JsonLd(json.to_owned()),
         }
     }
 
-    fn write(&self, out: &mut String) {
+    fn write(&self, out: &mut String, keyed: bool) {
         let open = |out: &mut String, element: &str| {
             out.push('<');
             out.push_str(element);
+            if keyed {
+                attribute(out, "data-inertia", self.key.as_str());
+            }
         };
 
         match &self.markup {
@@ -150,6 +163,9 @@ impl Tag {
                 attribute(out, "rel", rel);
                 attribute(out, "href", href);
                 for (name, value) in attributes {
+                    if keyed && name.eq_ignore_ascii_case("data-inertia") {
+                        continue;
+                    }
                     match value {
                         Some(value) => attribute(out, name, value),
                         None => {
@@ -207,9 +223,21 @@ impl Document {
             if index != 0 {
                 output.push('\n');
             }
-            tag.write(&mut output);
+            tag.write(&mut output, false);
         }
         output
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(crate) fn keyed(&self) -> Vec<String> {
+        self.tags
+            .iter()
+            .map(|tag| {
+                let mut output = String::new();
+                tag.write(&mut output, true);
+                output
+            })
+            .collect()
     }
 }
 
@@ -219,17 +247,18 @@ pub(crate) fn render(resolved: &Resolved, urls: &Urls<'_>) -> (Document, Vec<Sch
     let mut tags = Vec::new();
     if !resolved.title.is_empty() {
         tags.push(Tag {
+            key: Key::title(),
             markup: Markup::Title(resolved.title.clone()),
         });
     }
     let mut problems = Vec::new();
 
-    let mut elements: Vec<_> = resolved.elements.values().collect();
-    elements.sort_by_key(|element| element.family());
-    for element in elements {
+    let mut elements: Vec<_> = resolved.elements.iter().collect();
+    elements.sort_by_key(|(_, element)| element.family());
+    for (key, element) in elements {
         match element {
             Element::Schema(SchemaEntry::Invalid(problem)) => problems.push(problem.clone()),
-            element => element.tags(urls, &mut tags),
+            element => element.tags(key, urls, &mut tags),
         }
     }
 

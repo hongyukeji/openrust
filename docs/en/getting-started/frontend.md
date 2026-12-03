@@ -14,6 +14,7 @@ Enable `inertia` in your project’s Cargo features. Define the following handle
 
 ```rust
 use openrust::{
+    head::{self, Head},
     inertia::{self, Middleware, Page, props},
     routing::RoutingError,
     support::facades::Route,
@@ -24,6 +25,7 @@ struct Pages;
 impl Middleware for Pages {}
 
 async fn index() -> Page {
+    head::merge(Head::new().title_template("%s").title("Example"));
     inertia::render("Pages/Index", props! { name => "Ada" })
 }
 
@@ -33,8 +35,8 @@ pub fn register() -> Result<(), RoutingError> {
 }
 ```
 
-Create `resources/views/app.blade.html` and insert `{!! $inertia !!}` in the document body. The adapter renders that root view on the first visit and sends page JSON to Inertia clients on subsequent requests. The default asset version comes from the Vite manifest hash. Tests can inspect either response with `response.assert_inertia().component("Pages/Index").equals("name", "Ada")`.
+Put `{!! $inertia_head !!}` in the document head and `{!! $inertia !!}` in the body of `resources/views/app.blade.html`. The adapter renders that root view on the first visit and sends page JSON to Inertia clients on subsequent requests. The default asset version comes from the Vite manifest hash. Tests can inspect either response with `response.assert_inertia().component("Pages/Index").equals("name", "Ada")`.
 
 ## Scope {#scope}
 
-Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash. Framework Head integration, SSR defaults, and exception pages still require separate verification.
+Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash. SSR defaults and exception pages still require separate verification.

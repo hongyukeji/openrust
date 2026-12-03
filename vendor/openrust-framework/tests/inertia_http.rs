@@ -3,6 +3,7 @@
 use openrust::{
     contracts::{foundation::Application as _, http::Middleware as HttpMiddleware},
     foundation::configuration::Routing,
+    head::{self, Head, Link, OgImage},
     http::{HttpError, Response, StatusCode},
     inertia::{self, Middleware, Page, Props, props},
     routing::Router,
@@ -24,6 +25,14 @@ impl Middleware for Pages {
 }
 
 async fn visit() -> Page {
+    head::merge(
+        Head::new()
+            .title("Visits & pages")
+            .description("Page metadata")
+            .og_image(OgImage::new("/one.png").alt("One"))
+            .og_image(OgImage::new("/two.png").alt("Two"))
+            .link(Link::new("search", "/search").attr("DATA-INERTIA", "custom")),
+    );
     inertia::render(
         "Pages/Index",
         props! {
@@ -35,6 +44,10 @@ async fn visit() -> Page {
 }
 
 fn fixture() -> TestApp {
+    fixture_with_head("head")
+}
+
+fn fixture_with_head(name: &'static str) -> TestApp {
     let app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
@@ -47,10 +60,14 @@ fn fixture() -> TestApp {
                 ]
                 .into())
             })
+            .with_head(move |config, _| { config.inertia_prop(name); })
             .with_routing(Routing::default().web(|router: &mut Router| {
                 let middleware: Arc<dyn HttpMiddleware> = inertia::middleware(Pages);
                 router.get("/pages", visit)?.middleware(middleware.clone());
                 router.get("/without", visit)?;
+                router.get("/conflict", || async {
+                    inertia::render("Pages/Conflict", props! { "head.value" => "shadow" })
+                })?.middleware(middleware.clone());
                 router
                     .put("/save", || async {
                         inertia::flash("status", "saved")?;
@@ -68,7 +85,7 @@ fn fixture() -> TestApp {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(
         root.join("app.blade.html"),
-        "<!doctype html><title>{{ $heading }}</title><main>{!! $inertia !!}</main>",
+        "<!doctype html><html><head>{!! $inertia_head !!}</head><body><main data-heading=\"{{ $heading }}\">{!! $inertia !!}</main></body></html>",
     )
     .unwrap();
     app
@@ -79,7 +96,11 @@ async fn first_visit_partial_reload_and_version_mismatch_use_public_inertia_prot
     let fixture = fixture();
     let app = fixture.app();
     let response = MakesHttpRequests::get(app, "/pages").await;
-    response.assert_ok().assert_head().title("Example layout");
+    response
+        .assert_ok()
+        .assert_head()
+        .title("Visits & pages · Example");
+    response.assert_see("Example layout", true);
     response
         .assert_inertia()
         .component("Pages/Index")
@@ -101,7 +122,8 @@ async fn first_visit_partial_reload_and_version_mismatch_use_public_inertia_prot
         .assert_inertia()
         .component("Pages/Index")
         .equals("details", "optional detail")
-        .missing("user");
+        .missing("user")
+        .missing("head");
     MakesHttpRequests::get(app, "/pages")
         .header("x-inertia", "true")
         .header("x-inertia-version", "outdated")
@@ -136,4 +158,57 @@ async fn mutation_redirect_uses_one_time_flash_in_the_application_session() {
         .assert_ok()
         .assert_inertia()
         .missing_flash("status");
+}
+
+#[tokio::test]
+async fn first_visit_and_partial_head_share_the_same_stable_tags() {
+    let fixture = fixture_with_head("_metadata");
+    let app = fixture.app();
+    let response = MakesHttpRequests::get(app, "/pages").await;
+    response
+        .assert_ok()
+        .assert_head()
+        .title("Visits & pages · Example");
+    let title = "<title data-inertia=\"title\">Visits &amp; pages · Example</title>";
+    let markup = response.text();
+    assert!(markup.contains(title));
+    assert!(!markup.contains("DATA-INERTIA=\"custom\""));
+    response
+        .assert_inertia()
+        .contains("_metadata", title)
+        .missing("head");
+
+    let partial = MakesHttpRequests::get(app, "/pages")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .header("x-inertia-partial-component", "Pages/Index")
+        .header("x-inertia-partial-data", "_metadata")
+        .await;
+    partial
+        .assert_ok()
+        .assert_inertia()
+        .contains("_metadata", title)
+        .missing("user");
+    let page: serde_json::Value = serde_json::from_str(&partial.text()).unwrap();
+    let tags = page["props"]["_metadata"].as_array().unwrap();
+    let media: Vec<_> = tags
+        .iter()
+        .filter_map(|tag| {
+            let tag = tag.as_str()?;
+            if !tag.contains("og:image:alt") {
+                return None;
+            }
+            Some(tag.split_once("data-inertia=\"")?.1.split_once('"')?.0)
+        })
+        .collect();
+    assert_eq!(media.len(), 2);
+    assert_ne!(media[0], media[1]);
+}
+
+#[tokio::test]
+async fn reserved_nested_head_prop_fails_the_render() {
+    let fixture = fixture();
+    MakesHttpRequests::get(fixture.app(), "/conflict")
+        .await
+        .assert_status(500);
 }

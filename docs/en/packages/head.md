@@ -134,6 +134,22 @@ async fn catalog_uses_application_defaults(app: Application) {
 }
 ```
 
+## Inertia pages {#inertia-pages}
+
+Stable Head tags are included in the first HTML response and in the Inertia `head` prop. A partial reload returns those tags only when requested. To use a different prop name, set the frontend client’s `serverHead` option to the same value.
+
+```rust
+use openrust::foundation::configuration::ApplicationBuilder;
+
+pub fn configure_head(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_head(|head, _| {
+        head.inertia_prop("_metadata");
+    })
+}
+```
+
+[Frontend setup](../getting-started/frontend.md#inertia-pages)
+
 ## Scope {#scope}
 
-The Inertia response and SSR hooks are tracked separately.
+SSR startup and fallback are tracked separately.

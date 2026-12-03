@@ -19,6 +19,7 @@ pub struct HeadConfig {
     pub(super) defaults: Head,
     errors: Head,
     statuses: HashMap<StatusCode, Head>,
+    inertia_prop: Option<String>,
 }
 
 impl HeadConfig {
@@ -29,6 +30,9 @@ impl HeadConfig {
             Self::default()
         };
         current.defaults(self.defaults).errors(self.errors);
+        if let Some(name) = self.inertia_prop {
+            current.inertia_prop(name);
+        }
         for (status, head) in self.statuses {
             current.error(status, head);
         }
@@ -68,6 +72,17 @@ impl HeadConfig {
             .overlay(head);
         self.statuses.insert(status, layer);
         self
+    }
+
+    /// 设置 Inertia 页面收到的头部属性。默认名称为 `head`。
+    pub fn inertia_prop(&mut self, name: impl Into<String>) -> &mut Self {
+        self.inertia_prop = Some(name.into());
+        self
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(crate) fn inertia_prop_name(&self) -> &str {
+        self.inertia_prop.as_deref().unwrap_or("head")
     }
 
     /// An error page's layer. It starts with the status reason as the title, then merges the

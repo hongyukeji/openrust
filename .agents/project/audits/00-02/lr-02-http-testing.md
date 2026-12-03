@@ -225,3 +225,9 @@ macOS ARM64、Rust 1.95.0。默认组合 12 项、Sanctum 3 项通过，覆盖 2
 macOS ARM64、Rust 1.95.0、锁定依赖，Inertia 实际内核测试 2 项通过，覆盖首屏、局部可选属性、旧版本 409、缺少中间件 500、变更请求 303 与会话 Cookie 往返后仅一次可见的闪存。真正的 `main artisan test --offline --locked --features inertia` 运行三语文档提取的 3 个消费者，`main artisan route:list --json` 列出 Web 页面路由。真实 TCP 验证 `GET /up`、页面首屏和 JSON、Vite 清单版本、伪造转发协议头时的 409 跳转及 SIGINT 退出 0。首次 Artisan 探针借用了显式 Router 后调用 Facade，已改用无参登记闭包并补齐探针中的 Application trait 导入。首次 TCP 使用未解码的 HTML 搜索组件名，改为提取页面 JSON 后通过。三语站点、三个锚点及 12 项浏览器检查通过。探针代码、临时 Blade、Vite 清单及站点构建产物已清理。证据位于 `target/tmp/lr02-inertia-http/` 和 `target/tmp/lr02-inertia-upstream/`。
 
 默认关闭功能时的普通 Head 断言 2 项，`inertia,sanctum` 组合的协议 HTTP 2 项均通过。范围格式、组合定向 Clippy 通过，沿用三类已有基线 lint 排除。组合运行首次触及 32 GB 守卫，停止后持锁清理编译输出 43,249,557,504 字节。清理后在同一源码快照重新构建并通过两个组合，保留首轮停线日志。未重复运行历史数据库或发布平台验收。
+
+## Inertia Head 标签与局部重载
+
+对照固定框架的 `share_head`、`RootPage::head` 和 `HeadConfig::inertia_prop`。同一套 Head 渲染器生成普通 Blade 标签或带 `data-inertia` 的标签。键使用既有合并身份，图片子字段沿用父键前缀。初次 Blade 从已经解析的页面属性复用标记，无需再次渲染。局部重载通过上游 lazy 属性选择，只在客户端要求时传送。保留其他 SSR 标签并过滤同键和重复标题，SSR 网关启动与回退仍待验。应用定义可通过 `HeadConfig::inertia_prop` 覆盖属性名，页面和共享属性试图写入保留路径时归入现有错误边界。
+
+macOS ARM64、Rust 1.95.0。Inertia 组合下内核 9 项、Inertia 与 Sanctum 组合 4 项、关闭功能的普通 Head 5 项全通过。实际二进制的三语示例组合通过 Artisan 3 项，真实 TCP 覆盖首屏、协议 JSON、局部重载中的同一稳定标题、Vite 版本和来源校验，SIGINT 退出 0。首次测试固定应用名自动附在标题后，调整验收预期保留该行为。TCP 的部分数据响应还保留上游强制共享的空错误包，按实际协议验证。范围格式、定向 Clippy（沿用三类基线排除）、六个三语锚点和 12 项浏览器检查通过。快照临时模板、清单和站点产物已清理。证据位于 `target/tmp/lr02-inertia-head/`。协议 JSON 的 `assert_head` 及 `assert_inertia` 自动重载继续核对。

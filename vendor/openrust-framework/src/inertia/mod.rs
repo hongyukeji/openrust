@@ -99,9 +99,12 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             let config = self.0.configure(Config::new().version(version));
             let failure = Arc::new(Mutex::new(None));
             let root_failure = failure.clone();
+            let head_prop = crate::head::inertia_prop_name()?;
+            let root_head_prop = head_prop.clone();
             let adapter = self.0.clone();
             let config = config.root_view(move |view: &::inertia::View<'_>| {
-                match adapter.root_view(&RootPage(view)) {
+                let head = root_head(view, &root_head_prop);
+                match adapter.root_view(&RootPage(view, &head)) {
                     Ok(html) => html.to_string(),
                     Err(error) => {
                         *root_failure.lock().expect("Inertia 错误锁中毒") = Some(error);
@@ -147,6 +150,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                                 .get::<ProtocolInertia>()
                                 .cloned()
                                 .expect("Inertia 层必须为当前请求建立状态");
+                            share_head(&inertia, head_prop);
                             for (key, prop) in shared {
                                 inertia.share(key, prop);
                             }
@@ -179,8 +183,73 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
     }
 }
 
+fn share_head(inertia: &ProtocolInertia, name: String) {
+    inertia.before_render(move |shared, page| {
+        for keys in [&*shared, page] {
+            if let Some(key) = keys.keys().find(|key| {
+                fn contains_path(parent: &str, child: &str) -> bool {
+                    child
+                        .strip_prefix(parent)
+                        .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('.'))
+                }
+
+                contains_path(&name, key) || contains_path(key, &name)
+            }) {
+                return Err(::inertia::props::PropError::new(std::io::Error::other(
+                    format!("Inertia 页面属性 `{key}` 与页面头部属性 `{name}` 冲突"),
+                )));
+            }
+        }
+        shared.insert(name, ::inertia::try_lazy(|| async { crate::head::keyed() }));
+        Ok(())
+    });
+}
+
+// 首屏复用刚解析过的头部属性，保留未与框架标签冲突的 SSR 标记。
+fn root_head(view: &::inertia::View<'_>, name: &str) -> String {
+    let mut path = name.split('.');
+    let head = path
+        .next()
+        .and_then(|first| view.page.props.get(first))
+        .and_then(|first| path.try_fold(first, |value, segment| value.get(segment)));
+    let keyed = head
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect::<Vec<_>>();
+    let keys = keyed
+        .iter()
+        .filter_map(|tag| tag_key(tag))
+        .collect::<std::collections::HashSet<_>>();
+    let has_title = keyed.iter().any(|tag| is_title(tag));
+    keyed
+        .iter()
+        .copied()
+        .chain(view.head.iter().map(String::as_str).filter(|tag| {
+            !(tag_key(tag).is_some_and(|key| keys.contains(key)) || has_title && is_title(tag))
+        }))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn tag_key(tag: &str) -> Option<&str> {
+    let opening = tag.split_once('>').map_or(tag, |(opening, _)| opening);
+    let (_, key) = opening.split_once(" data-inertia=\"")?;
+    key.split_once('"').map(|(key, _)| key)
+}
+
+fn is_title(tag: &str) -> bool {
+    let tag = tag.trim_start().as_bytes();
+    tag.get(..6)
+        .is_some_and(|name| name.eq_ignore_ascii_case(b"<title"))
+        && tag
+            .get(6)
+            .is_some_and(|byte| *byte == b'>' || byte.is_ascii_whitespace())
+}
+
 /// 首次加载时用于渲染 Blade 根模板的页面数据。
-pub struct RootPage<'a>(&'a ::inertia::View<'a>);
+pub struct RootPage<'a>(&'a ::inertia::View<'a>, &'a str);
 
 impl RootPage<'_> {
     pub const fn page(&self) -> &PageObject {
@@ -200,7 +269,7 @@ impl RootPage<'_> {
     }
 
     pub fn head(&self) -> HtmlString {
-        HtmlString::new(self.0.head.join("\n"))
+        HtmlString::new(self.1)
     }
 
     pub fn view(&self, name: &str) -> View {

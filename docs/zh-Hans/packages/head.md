@@ -134,6 +134,22 @@ async fn catalog_uses_application_defaults(app: Application) {
 }
 ```
 
+## Inertia 页面 {#inertia-pages}
+
+首屏 HTML 和 Inertia 的 `head` 属性使用同一组带稳定键的头部标签。局部重载仅在请求该属性时返回这些标签。如果更改属性名称，前端客户端的 `serverHead` 选项也应使用同一个值。
+
+```rust
+use openrust::foundation::configuration::ApplicationBuilder;
+
+pub fn configure_head(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_head(|head, _| {
+        head.inertia_prop("_metadata");
+    })
+}
+```
+
+[前端接入](../getting-started/frontend.md#inertia-pages)
+
 ## 范围 {#scope}
 
-Inertia 响应和 SSR 接线分别跟踪。
+SSR 启动和回退另行验收。

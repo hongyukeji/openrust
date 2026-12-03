@@ -134,6 +134,22 @@ async fn catalog_uses_application_defaults(app: Application) {
 }
 ```
 
+## Inertia 頁面 {#inertia-pages}
+
+首屏 HTML 與 Inertia 的 `head` 屬性使用同一組帶穩定鍵的頭部標籤。局部重新載入只在請求該屬性時回傳這些標籤。如果變更屬性名稱，前端用戶端的 `serverHead` 選項也應使用相同的值。
+
+```rust
+use openrust::foundation::configuration::ApplicationBuilder;
+
+pub fn configure_head(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_head(|head, _| {
+        head.inertia_prop("_metadata");
+    })
+}
+```
+
+[前端整合](../getting-started/frontend.md#inertia-pages)
+
 ## 範圍 {#scope}
 
-Inertia 回應和 SSR 整合分別追蹤。
+SSR 啟動和回退另行驗收。
