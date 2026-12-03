@@ -18,7 +18,7 @@ It uses the 41 quotes from the framework baseline. In a color terminal, the quot
 
 On Windows, use `artisan.bat`. The compiled application accepts the same commands through `main artisan`.
 
-Listing and help exit with status 0. Unknown commands and invalid arguments exit with status 1. Entries marked `Planned` have help available and exit with status 1 when invoked.
+Listing and help exit with status 0. Unknown commands and invalid arguments exit with status 1. A `Planned` entry has help and exits with status 1 when invoked. Some retained entries follow Laravel PHP command names. An enabled extension can replace a placeholder or add its own commands to the list.
 
 Commands generated under `app/console/commands` are registered when the application is built. Use `with_commands` and `app/console/commands/mod.rs` for explicit registration. Declare the console routes from `routes/console.rs` through `with_routing` in `bootstrap/app.rs`. A command registered under the same name replaces its planned entry.
 
@@ -38,7 +38,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 ### Interactive Application Shell {#tinker}
 
-The core command catalog lists `tinker` as `Planned`. The interactive application shell is tracked as an optional extension. Installation, command execution, allowlists and type aliases are part of that extension.
+The command list shows `pail` and `tinker` only when their respective features are enabled. Enable `pail` for [live log output](../the-basics/logging.md#tailing-log-messages-using-pail) or `tinker` for the interactive application shell. The enabled extension registers the working command.
 
 Enable the optional `tinker` feature to open an Evcxr session. Supply the executable with `--engine` or put it on your PATH. Artisan creates a temporary Cargo workspace using the application's local patches and a copy of its lock file when available.
 

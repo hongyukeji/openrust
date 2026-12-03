@@ -6,11 +6,7 @@ use clap::Command;
 impl Application {
     /// Registers the framework's planned command catalog before application commands.
     pub fn register_planned_commands(&mut self) -> Result<(), ConsoleError> {
-        for &(name, description) in FRAMEWORK_COMMANDS
-            .iter()
-            .chain(RUNTIME_COMMANDS)
-            .chain(SKELETON_PACKAGES)
-        {
+        for &(name, description) in FRAMEWORK_COMMANDS {
             self.add_planned(
                 Command::new(name).about(description).visible_aliases(
                     ALIASES
@@ -23,7 +19,7 @@ impl Application {
     }
 }
 
-// the reference implementation public commands, plus console completion.
+// Laravel PHP 兼容命令及 Symfony Console 的补全入口。
 const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("about", "Show application and environment information"),
     ("cache:clear", "Clear application cache entries"),
@@ -124,28 +120,7 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("view:clear", "Remove compiled views"),
 ];
 
-// the reference implementation public commands without a the framework counterpart.
-const RUNTIME_COMMANDS: &[(&str, &str)] = &[
-    ("build", "Compile the application for a target platform"),
-    ("jwt:secret", "Generate a JWT signing secret"),
-    ("make:agent", "Generate an AI agent"),
-    ("make:filter", "Generate a validation filter"),
-    ("make:package", "Generate an extension package"),
-    ("make:tool", "Generate an AI tool"),
-    (
-        "package:install",
-        "Install an application extension package",
-    ),
-    ("package:uninstall", "Remove an installed extension package"),
-];
-
-// Commands provided by packages referenced by the framework application skeleton.
-const SKELETON_PACKAGES: &[(&str, &str)] = &[
-    ("pail", "Follow the application's log output"),
-    ("tinker", "Open an interactive application shell"),
-];
-
-// Public aliases exposed by the fixed the framework baseline.
+// 固定 Laravel PHP 基线的公开别名。
 const ALIASES: &[(&str, &str)] = &[
     ("make:cache-table", "cache:table"),
     ("make:config", "config:make"),

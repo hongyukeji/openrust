@@ -221,18 +221,40 @@ fn artisan_inspire_honors_ansi_output_flags() {
 }
 
 #[test]
-fn artisan_reserves_reference_commands_without_running_them() {
-    let list = artisan(&["list", "--raw"]);
+fn artisan_lists_supported_commands_and_retained_placeholders() {
+    let list = artisan(&["list", "--format=json"]);
     assert!(list.status.success());
-    let list = String::from_utf8(list.stdout).unwrap();
-    let entries: Vec<_> = list
-        .lines()
-        .filter(|line| line.split_whitespace().next() == Some("build"))
-        .collect();
-    assert_eq!(entries.len(), 1);
-    assert!(entries[0].ends_with("[Planned]"));
+    let list: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    let commands = list["commands"].as_array().unwrap();
+    let command = |name| commands.iter().find(|entry| entry["name"] == name);
 
-    let help = artisan(&["help", "build"]);
+    for name in [
+        "build",
+        "jwt:secret",
+        "make:filter",
+        "make:package",
+        "package:install",
+        "package:uninstall",
+    ] {
+        assert!(command(name).is_none(), "{name}");
+    }
+    for (name, enabled) in [
+        ("make:agent", cfg!(feature = "ai")),
+        ("make:tool", cfg!(feature = "ai")),
+        ("pail", cfg!(feature = "pail")),
+        ("tinker", cfg!(feature = "tinker")),
+    ] {
+        assert_eq!(
+            command(name).and_then(|entry| entry["implemented"].as_bool()),
+            enabled.then_some(true),
+            "{name}",
+        );
+        assert_eq!(artisan(&["help", name]).status.success(), enabled, "{name}");
+    }
+    assert_eq!(command("about").unwrap()["implemented"], false);
+
+    assert!(!artisan(&["help", "build"]).status.success());
+    let help = artisan(&["help", "about"]);
     assert!(help.status.success());
     assert!(
         String::from_utf8(help.stdout)

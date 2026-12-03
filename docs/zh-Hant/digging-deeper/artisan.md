@@ -18,7 +18,7 @@ Console Kernel [引導應用程式](../architecture-concepts/lifecycle.md)後分
 
 Windows 上使用 `artisan.bat`。編譯後的應用程式透過 `main artisan` 接收相同的命令。
 
-清單和說明成功時傳回結束代碼 0。未知命令和無效引數傳回 1。標示為 `Planned` 的項目可以檢視說明，執行時傳回 1。
+清單和說明成功時傳回結束代碼 0。未知命令和無效引數傳回 1。標示為 `Planned` 的項目可以檢視說明，執行時傳回 1。部分保留項目沿用 Laravel PHP 的命令名稱。啟用擴充套件後，套件可取代預留項目，也可在清單中註冊自己的命令。
 
 產生到 `app/console/commands` 的命令在建置時註冊。需要明確註冊時，使用 `with_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中宣告 `routes/console.rs` 的控制台路由。應用程式命令可以取代同名預留項目。
 
@@ -38,7 +38,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 ### 互動式應用程式 Shell {#tinker}
 
-核心命令清單將 `tinker` 標為 `Planned`。互動式應用程式 Shell 單列為可選擴充，安裝、命令執行、允許清單和型別別名均屬於擴充範圍。
+命令清單僅在對應的 feature 啟用後顯示 `pail` 或 `tinker`。啟用 `pail` 可[即時檢視記錄](../the-basics/logging.md#tailing-log-messages-using-pail)，啟用 `tinker` 可使用互動式應用程式 Shell。套件啟用後會註冊可執行命令。
 
 啟用選用的 `tinker` feature 後即可啟動 Evcxr。透過 `--engine` 指定執行檔，或預先將其加入 PATH。Artisan 會建立暫存 Cargo 工作區，沿用應用程式的本機修補，並在應用程式已有鎖定檔時複製一份。
 

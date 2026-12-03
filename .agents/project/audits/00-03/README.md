@@ -1,5 +1,41 @@
 # 00-03 Artisan 基线与发布目录
 
+## 历史占位命令裁决
+
+按[固定 Laravel Rust 框架与骨架](../../plans/laravel-rebuild-baseline.md#laravel-rust-主基线)核对命令定义、应用注册和相应文档。下表中的兼容名在该 Rust 基线没有同名命令，继续保留可查看帮助的占位项，避免改动既有 PHP 兼容入口。核对源码为 [Laravel PHP v13.40.0](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc)。`completion` 由 Laravel 的 Symfony Console 基类注册，见 [Symfony Console 默认命令](https://github.com/symfony/console/blob/7.4/Application.php)。
+
+| 命令 | 保留依据与 Rust 侧对应 |
+| --- | --- |
+| `about` | PHP 应用与环境摘要。Rust 可从配置与应用读取所需信息。 |
+| `completion` | Symfony Console 的 Shell 补全入口。固定 Rust 应用未提供对应命令。 |
+| `db` | PHP 通过命令打开数据库客户端。Rust 可直接使用数据库驱动对应的客户端。 |
+| `db:monitor` | PHP 数据库连接量检查。固定 Rust 应用未提供对应 CLI。 |
+| `db:show` | PHP 数据库概要。Rust 的 Schema 检查 API 可列出表。 |
+| `db:table` | PHP 表概要。Rust 的 Schema 检查 API 可读取列与索引。 |
+| `docs` | PHP 文档快捷入口。Rust 官方文档可直接查阅。 |
+| `config:publish` | PHP 框架配置发布。Rust 包通过代码声明配置，OpenRust 现有 `vendor:publish` 继续提供套件发布。 |
+| `make:cast` | PHP 模型属性转换生成器。Rust 模型使用类型与转换实现。 |
+| `make:channel` | PHP 广播频道生成器。Rust 直接声明频道及其处理器。 |
+| `make:config` | PHP 配置文件生成器。Rust 直接编写配置段。别名 `config:make` 保留。 |
+| `make:exception` | PHP 异常类型生成器。Rust 直接定义错误类型。 |
+| `make:middleware` | PHP 中间件生成器。Rust 直接定义和注册中间件。 |
+| `make:queue-batches-table` | PHP 批作业迁移生成器。Rust 提供通用 `make:migration`，保留 `queue:batches-table`。 |
+| `make:queue-failed-table` | PHP 失败作业迁移生成器。Rust 提供通用 `make:migration`，保留 `queue:failed-table`。 |
+| `make:queue-table` | PHP 作业表迁移生成器。Rust 提供通用 `make:migration`，保留 `queue:table`。 |
+| `make:scope` | PHP 模型作用域生成器。Rust 直接声明查询约束。 |
+| `make:session-table` | PHP 会话表迁移生成器。Rust 提供通用 `make:migration`，保留 `session:table`。 |
+| `make:view` | PHP 视图文件生成器。Rust 直接编写模板。 |
+| `model:show` | PHP 模型概要。Rust 以类型化定义和 Schema API 核对模型及列。 |
+| `session:garbage-collect` | PHP 手动会话清理。Rust 的 Session 中间件按配置概率触发过期清理。 |
+
+从默认表移除起初由旧参考引入的 `build`、`jwt:secret`、`make:agent`、`make:filter`、`make:package`、`make:tool`、`package:install`、`package:uninstall` 八个占位。构建使用 Cargo。AI 扩展自己的 `make:agent` 与 `make:tool` 仍由该扩展注册。Pail、Tinker 仅在对应 feature 启用时注册实际命令。默认列表与帮助均不提供这两个入口。
+
+以 `cff76f948` 的隔离源码叠加本批改动，在 macOS ARM64、Rust 1.95.0 运行 `cargo run --offline --locked --bin main -- artisan list --format=json`，确认默认列表保留上表 21 个占位及 5 个别名，八个旧占位和未启用的 Pail、Tinker 均未列出。默认应用的进程回归 `cargo test --offline --locked --test feature artisan_lists_supported_commands_and_retained_placeholders` 通过，含已移除命令、可选命令及保留占位的帮助。移除 Pail 和 Tinker 的默认占位前，实际 `pail,tinker` 组合的列表与帮助已确认两者由扩展注册为可执行命令。删除默认占位后，最终 `pail,tinker,ai` 组合的重跑因 32 GB 磁盘停线中断，本轮无该组合的最终通过证据。
+
+三语内容、站点构建、两个挂载路径的 12 个浏览器组合和全部导航页通过，改动范围格式与 Git 差异检查通过。全仓格式仍报告 35 个与基线一致的文件，严格 Clippy 报告未修改文件的 7 条诊断。日志位于 `target/tmp/artisan-planned-catalog/`。
+
+## 初始交付记录
+
 本批复现脚本、清单和结果可在 Git 提交 `67d28aab` 的 `.agents/project/audits/00-03/` 下查阅。复现命令使用独立的历史检出。
 
 2026-11-11 按本单元条件验收通过。代码基线为 `197e7a0e`，依赖 00-01 和 00-02 候选。未暂存、提交或推送。

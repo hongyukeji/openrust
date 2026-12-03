@@ -41,7 +41,7 @@ cargo run
 | Windows CMD / PowerShell | `.\artisan.bat list` | `.\artisan.bat help list` |
 | Cargo | `cargo run -- artisan list` | `cargo run -- artisan help list` |
 
-命令列表按命名空间分组，标有 `Planned` 的命令已预留入口，执行时会提示尚未实现。 [Artisan 指南](docs/zh-Hans/digging-deeper/artisan.md)
+命令列表按命名空间分组。标有 `Planned` 的命令可查看帮助，执行时会提示尚未实现。启用对应的 Cargo feature 后，可选扩展会注册实际命令。 [Artisan 指南](docs/zh-Hans/digging-deeper/artisan.md)
 
 ### 构建二进制
 
