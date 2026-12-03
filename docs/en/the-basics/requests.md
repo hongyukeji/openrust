@@ -375,6 +375,25 @@ Use `request.file_value("photos.*.image").await?` for a group or wildcard select
 
 See the [controller example](./controllers.md) for input handling and a JSON response.
 
+### File names, types and extensions {#upload-file-metadata}
+
+Use `client_name()`, `client_extension()` and `client_content_type()` to read what the browser sent. `content_type()` and `extension()` identify recognized formats from the first 8192 bytes. Plain text and CSV usually have no signature. Use `size()` for the byte count and `bytes().await?` to read the contents.
+
+```rust
+use openrust::http::UploadedFile;
+use serde_json::{Value, json};
+
+async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
+    let bytes = file.bytes().await?;
+    Ok(json!({
+        "name": file.client_name(),
+        "size": file.size(),
+        "content_type": file.content_type(),
+        "read_bytes": bytes.len(),
+    }))
+}
+```
+
 ## Configuring Trusted Proxies {#configuring-trusted-proxies}
 
 Configure trusted proxy addresses during application assembly. Forwarding headers from an untrusted peer have no effect. The policy accepts exact IP addresses and CIDRs for IPv4 and IPv6. The header mask selects which fields the proxy can set.

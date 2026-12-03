@@ -1,5 +1,5 @@
 use std::{
-    fmt,
+    fmt, io,
     sync::{Arc, OnceLock},
 };
 
@@ -58,9 +58,20 @@ impl UploadedFile {
         }
     }
 
-    /// The filename supplied by the client. Treat it as display data.
-    pub fn get_client_original_name(&self) -> &str {
+    /// 浏览器提供的文件名，只应作为显示信息。
+    pub fn client_name(&self) -> &str {
         self.path.rsplit(['/', '\\']).next().unwrap_or_default()
+    }
+
+    /// 浏览器提供的文件扩展名。
+    pub fn client_extension(&self) -> Option<&str> {
+        std::path::Path::new(self.client_name())
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+    }
+
+    pub fn get_client_original_name(&self) -> &str {
+        self.client_name()
     }
 
     /// The original client path, which may include directories.
@@ -68,9 +79,23 @@ impl UploadedFile {
         &self.path
     }
 
-    /// The media type supplied by the client.
-    pub fn get_client_mime_type(&self) -> Option<&str> {
+    /// 浏览器声明的媒体类型。
+    pub fn client_content_type(&self) -> Option<&str> {
         self.media_type.as_deref()
+    }
+
+    pub fn get_client_mime_type(&self) -> Option<&str> {
+        self.client_content_type()
+    }
+
+    /// 上传内容的字节数。
+    pub fn size(&self) -> u64 {
+        self.content.len() as u64
+    }
+
+    /// 读取本次上传的完整字节。
+    pub async fn bytes(&self) -> io::Result<Vec<u8>> {
+        Ok(self.content.to_vec())
     }
 
     pub fn get_size(&self) -> usize {
@@ -81,11 +106,14 @@ impl UploadedFile {
         self.content.clone()
     }
 
-    /// Detects a file extension from the received bytes.
+    /// 根据内容签名识别媒体类型。
+    pub fn content_type(&self) -> Option<&'static str> {
+        self.signature_type().map(|(_, media)| media)
+    }
+
+    /// 根据内容签名识别扩展名。
     pub fn extension(&self) -> Option<&'static str> {
-        self.detected_type()
-            .map(|(extension, _)| extension)
-            .filter(|extension| !extension.is_empty())
+        self.signature_type().map(|(extension, _)| extension)
     }
 
     pub(crate) fn detected_type(&self) -> Option<(&'static str, &'static str)> {
@@ -96,16 +124,9 @@ impl UploadedFile {
     }
 
     pub(crate) fn signature_type(&self) -> Option<(&'static str, &'static str)> {
-        *self
-            .metadata
-            .signature
-            .get_or_init(|| detect_signature(&self.content))
-    }
-
-    pub(crate) fn client_extension(&self) -> Option<&str> {
-        std::path::Path::new(self.get_client_original_name())
-            .extension()
-            .and_then(std::ffi::OsStr::to_str)
+        *self.metadata.signature.get_or_init(|| {
+            detect_signature(&self.content[..self.content.len().min(SIGNATURE_BYTES)])
+        })
     }
 
     /// Returns the same server-generated basename for this upload and its clones.
@@ -114,7 +135,9 @@ impl UploadedFile {
             return Ok(name);
         }
         let mut name = random_name()?;
-        if let Some(extension) = self.extension() {
+        if let Some((extension, _)) = self.detected_type()
+            && !extension.is_empty()
+        {
             name.push('.');
             name.push_str(extension);
         }
@@ -212,6 +235,8 @@ impl<'de> serde::Deserialize<'de> for UploadedFile {
 fn detect_type(content: &[u8]) -> Option<(&'static str, &'static str)> {
     detect_signature(content).or_else(|| detect_text_type(content))
 }
+
+const SIGNATURE_BYTES: usize = 8192;
 
 fn detect_signature(content: &[u8]) -> Option<(&'static str, &'static str)> {
     infer::get(content).map(|kind| (kind.extension(), kind.mime_type()))

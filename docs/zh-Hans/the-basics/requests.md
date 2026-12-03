@@ -375,6 +375,25 @@ fn normalize_email(request: &mut Request) {
 
 输入读取和 JSON 响应的完整示例见[控制器](./controllers.md)。
 
+### 文件名、类型和扩展名 {#upload-file-metadata}
+
+用 `client_name()`、`client_extension()` 和 `client_content_type()` 读取浏览器提交的信息。`content_type()` 和 `extension()` 用前 8192 字节的内容签名识别格式。普通文本和 CSV 通常没有文件签名。用 `size()` 读取字节数，用 `bytes().await?` 读取文件内容。
+
+```rust
+use openrust::http::UploadedFile;
+use serde_json::{Value, json};
+
+async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
+    let bytes = file.bytes().await?;
+    Ok(json!({
+        "name": file.client_name(),
+        "size": file.size(),
+        "content_type": file.content_type(),
+        "read_bytes": bytes.len(),
+    }))
+}
+```
+
 ## 配置可信代理 {#configuring-trusted-proxies}
 
 在应用装配时配置可信代理地址。来自非可信对端的转发头不会生效。策略接受 IPv4 和 IPv6 的精确地址与 CIDR。头部掩码指定允许代理设置的字段。

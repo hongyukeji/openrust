@@ -831,6 +831,7 @@ async fn start_with(
                 Ok(())
             })?;
             Route::r#match(&[Method::POST], "/uploads", uploads)?;
+            Route::post("/upload-metadata", upload_metadata)?;
             Route::r#match(&[Method::GET, Method::POST], "/all-input", all_input)?;
             Route::r#match(
                 &[Method::GET, Method::POST, Method::PATCH],
@@ -1916,6 +1917,85 @@ async fn real_http_dynamic_field_lookup_falls_back_to_raw_and_bound_route_values
     server.abort();
 }
 
+fn upload_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let file = request
+            .file("file")
+            .await?
+            .ok_or(HttpError::InvalidRequest)?;
+        let bytes = file.bytes().await.map_err(|source| HttpError::Internal {
+            source: Box::new(source),
+        })?;
+        let basename = file.hash_name().expect("服务器生成存储名称");
+        assert_eq!(basename, file.clone().hash_name().unwrap());
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "client_name": file.client_name(),
+                "client_extension": file.client_extension(),
+                "client_content_type": file.client_content_type(),
+                "content_type": file.content_type(),
+                "extension": file.extension(),
+                "size": file.size(),
+                "bytes": bytes,
+                "generated_extension": std::path::Path::new(basename).extension().and_then(std::ffi::OsStr::to_str),
+            }),
+        )
+    })
+}
+
+#[tokio::test]
+async fn real_http_upload_metadata_separates_client_claims_from_file_content() {
+    let (address, server) = start("upload-metadata").await;
+    for (name, declared, bytes, signature, extension, generated) in [
+        (
+            "photos/report.CSV",
+            "text/plain",
+            b"\x89PNG\r\n\x1a\nimage".as_slice(),
+            Some("image/png"),
+            Some("png"),
+            "png",
+        ),
+        (
+            "photos/avatar.PNG",
+            "image/png",
+            b"name,address\nAda,test\n".as_slice(),
+            None,
+            None,
+            "txt",
+        ),
+    ] {
+        let mut multipart = format!(
+            "--meta\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {declared}\r\n\r\n",
+        ).into_bytes();
+        multipart.extend_from_slice(bytes);
+        multipart.extend_from_slice(b"\r\n--meta--\r\n");
+        let (_, body) = send(
+            address,
+            "POST",
+            "/upload-metadata",
+            "multipart/form-data; boundary=meta",
+            &multipart,
+            200,
+        )
+        .await;
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "client_name": name.split_once('/').unwrap().1,
+                "client_extension": name.rsplit_once('.').unwrap().1,
+                "client_content_type": declared,
+                "content_type": signature,
+                "extension": extension,
+                "size": bytes.len(),
+                "bytes": bytes,
+                "generated_extension": generated,
+            })
+        );
+    }
+    server.abort();
+}
 #[tokio::test]
 async fn native_request_conversion_preserves_a_lazy_body_and_transport_parts() {
     use std::sync::atomic::{AtomicUsize, Ordering};

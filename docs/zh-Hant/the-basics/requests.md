@@ -375,6 +375,25 @@ fn normalize_email(request: &mut Request) {
 
 輸入讀取及 JSON 回應的完整範例見[控制器](./controllers.md)。
 
+### 檔案名稱、類型和副檔名 {#upload-file-metadata}
+
+用 `client_name()`、`client_extension()` 和 `client_content_type()` 讀取瀏覽器送出的資訊。`content_type()` 和 `extension()` 用前 8192 個位元組的內容特徵識別格式。純文字和 CSV 通常沒有檔案特徵。用 `size()` 讀取位元組數，用 `bytes().await?` 讀取檔案內容。
+
+```rust
+use openrust::http::UploadedFile;
+use serde_json::{Value, json};
+
+async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
+    let bytes = file.bytes().await?;
+    Ok(json!({
+        "name": file.client_name(),
+        "size": file.size(),
+        "content_type": file.content_type(),
+        "read_bytes": bytes.len(),
+    }))
+}
+```
+
 ## 設定可信任代理 {#configuring-trusted-proxies}
 
 在應用程式裝配時設定可信任的代理位址。來自非可信任對端的轉送標頭不會生效。策略接受 IPv4 與 IPv6 的確切位址和 CIDR。標頭遮罩指定允許代理設定的欄位。

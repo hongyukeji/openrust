@@ -308,3 +308,11 @@ macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项�
 真实 TCP 使用两套应用密钥验证实例和 Crypt 门面同源、跨应用拒绝和历史密钥轮换。可信代理转发主机非法时，自定义异常渲染可使用同一应用密钥，返回的密文由该应用成功解密。真实请求覆盖无密钥时的加密故障和普通响应，测试未将密钥写入响应。修正原 Cookie 和 Crypt TCP 夹具缺少默认应用语言的问题，未调整业务默认配置。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 34 项、inertia＋sanctum 18 项、三语加密教程实际 Artisan 3 项通过。工作区格式、严格 all-targets Clippy、三语站点构建、12 项浏览器检查和三语锚点均通过。构建守卫 2 次触及磁盘停线，清理后重跑，通过数只计最终退出 0 的运行。证据见 `target/tmp/lr02-request-encrypter/`。
+
+## 上传文件元数据与字节读取
+
+对照 Laravel Rust `7837d40d8` 的 `docs/requests.md#file-names-types-and-extensions`、`crates/http/src/http/upload.rs` 和固定签名探测上限。公开 `client_name`、`client_extension`、`client_content_type`、`content_type`、`extension`、`size` 和异步 `bytes`。前两类元数据分别来自浏览器声明及前 8192 字节的内容签名。纯文本和 CSV 无签名时返回 None。兼容的存储名称仍可使用既有的文本检测，文件验证与已有本地存储消费者均复验。字节读取使用本框架现有的有界正文缓存，保留已有零拷贝 `get`，不引入每个文件的额外磁盘写入。临时文件路径、上传数量边界及原生存储 Builder 仍单列。
+
+真实 multipart TCP 验证 PNG 声明为文本和 CSV 声明为 PNG 的两种请求。客户端文件名及扩展名保持本值，真实 MIME 与扩展名来自签名，文本存储名称仍有 txt 后缀。请求读取的字节与客户端所提交内容一致。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 51 项、inertia＋sanctum 41 项和三语请求教程实际 Artisan 3 项通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑，通过数只计最终退出 0 的运行。证据见 `target/tmp/lr02-upload-metadata/`。
