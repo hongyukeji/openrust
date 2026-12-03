@@ -101,6 +101,8 @@ struct UpdatePost {
 
 同一回應可同時回報解碼錯誤和其他欄位的宣告規則錯誤。解碼失敗的欄位仍可回報已宣告的型別或格式錯誤，缺少或為 null 時可回報必填類錯誤。欄位型別不符時，其自訂業務規則在解碼成功後才執行。
 
+某個欄位解碼失敗時，宣告規則仍可讀取成功解碼的欄位及其文字轉換結果。本例中，提交無效裝置編號並指定模式 `live` 時，會同時收到裝置編號錯誤與簽名缺少錯誤。
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
@@ -117,6 +119,10 @@ struct UpdateDevice {
     #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
     #[validate(invalid = "Enter a hexadecimal device ID.")]
     device_id: u32,
+    #[transform(uppercase)]
+    mode: Option<String>,
+    #[validate(required_if(mode, "LIVE"))]
+    signature: Option<String>,
 }
 ```
 

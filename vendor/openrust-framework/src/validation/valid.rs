@@ -191,12 +191,29 @@ impl Request {
                     Some(data.uploaded_files()),
                 );
                 data.normalize_aliases::<T>();
-                // 解码未完成时，只从动态规则读取应当隐藏的密码路径。
-                if let Some(partial) = partial
-                    && let Ok(rules) = partial.fluent_rules(self, declared.clone().into()).await
-                    && let Ok(rules) = RuleSet::try_from(rules)
-                {
-                    let _ = super::secret_paths::remember_rule_secrets(self, &rules, &data);
+                if let Some(partial) = partial {
+                    // 解码未完成时，只从动态规则读取应当隐藏的密码路径。
+                    if let Ok(rules) = partial
+                        .value
+                        .fluent_rules(self, declared.clone().into())
+                        .await
+                        && let Ok(rules) = RuleSet::try_from(rules)
+                    {
+                        let _ = super::secret_paths::remember_rule_secrets(self, &rules, &data);
+                    }
+                    let failed = partial
+                        .replaced
+                        .iter()
+                        .map(Vec::as_slice)
+                        .chain(failures.iter().map(DecodeFailure::path))
+                        .map(|path| data.canonical_segments(path))
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(failed) = failed
+                        && let Some(projection) = partial.value.recovered_validation_data()
+                    {
+                        // 即使恢复了 DTO，未解码字段也须继续使用真实提交值。
+                        let _ = data.overlay_projection_except(projection, &failed);
+                    }
                 }
                 let errors = decode_errors(self, data, declared, &form, failures).await?;
                 let error = ValidationException::new(errors).for_form(form);

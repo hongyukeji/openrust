@@ -900,6 +900,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 #(#data)*
                 ::openrust::validation::Data::new(::openrust::validation::Value::Object(data))
             }
+
+            fn recovered_validation_data(&self) -> ::core::option::Option<::openrust::validation::Data> {
+                <Self as ::openrust::validation::Validate>::validation_data(self).ok()
+            }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
             fn project_uploads(&self, files: &mut ::openrust::validation::__private::ProjectedUploads)

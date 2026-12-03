@@ -63,6 +63,11 @@ pub trait Validate {
     /// 返回供验证器检查的结构化字段。
     fn validation_data(&self) -> ValidationResult<Data>;
 
+    #[doc(hidden)]
+    fn recovered_validation_data(&self) -> Option<Data> {
+        None
+    }
+
     /// 使用当前应用的验证服务，独立调用时使用内置规则。
     fn validate(&self) -> impl Future<Output = ValidationResult<()>> + Send
     where

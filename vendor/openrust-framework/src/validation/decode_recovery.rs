@@ -12,11 +12,16 @@ use super::{
 const MAX_READS: usize = 256;
 const MAX_READ_BYTES: usize = 32 * 1024 * 1024;
 
+pub(super) struct Recovered<T> {
+    pub(super) value: T,
+    pub(super) replaced: HashSet<Vec<String>>,
+}
+
 pub(super) fn recover<T: DeserializeOwned + Validate>(
     data: &Data,
     json: bool,
     first: &DecodeFailure,
-) -> Option<T> {
+) -> Option<Recovered<T>> {
     if first.path().is_empty() {
         return None;
     }
@@ -30,7 +35,7 @@ pub(super) fn recover<T: DeserializeOwned + Validate>(
             reads = reads.checked_sub(1)?;
             set(&mut input, &path, value)?;
             match decode_input::<T>(&input, json, Some(data.uploaded_files())) {
-                Ok(input) => return Some(input),
+                Ok(value) => return Some(Recovered { value, replaced }),
                 Err(next) if next.path().is_empty() => continue,
                 Err(next) if !next.matches_path(&path) => {
                     next_path = Some(next.path().to_vec());

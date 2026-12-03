@@ -135,16 +135,6 @@ impl DecodeFailure {
         });
         errors.add(key, message);
     }
-
-    pub(super) fn is_beneath(&self, canonical: &str) -> bool {
-        let Ok(parent) = path::parse(canonical) else {
-            return false;
-        };
-        parent.len() < self.path.len()
-            && parent.iter().zip(&self.path).all(
-                |(segment, key)| matches!(segment, path::Segment::Key(parent) if parent == key),
-            )
-    }
 }
 
 pub(super) fn decode_detailed<'de, T, D>(source: D) -> Result<T, DecodeFailure>

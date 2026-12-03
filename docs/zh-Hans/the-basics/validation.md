@@ -101,6 +101,8 @@ struct UpdatePost {
 
 同一响应可以同时报告解码错误和其他字段的声明规则错误。解码失败的字段仍可报告声明的类型或格式错误，缺失或为 null 时可报告必填类错误。字段类型不符时，其自定义业务规则在解码成功后才执行。
 
+某个字段解码失败时，声明规则仍可读取成功解码的字段及其文本转换结果。本例中，提交无效设备编号并指定模式 `live` 时，会同时收到设备编号错误和签名缺失错误。
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
@@ -117,6 +119,10 @@ struct UpdateDevice {
     #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
     #[validate(invalid = "Enter a hexadecimal device ID.")]
     device_id: u32,
+    #[transform(uppercase)]
+    mode: Option<String>,
+    #[validate(required_if(mode, "LIVE"))]
+    signature: Option<String>,
 }
 ```
 

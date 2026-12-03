@@ -134,26 +134,41 @@ impl Data {
     }
 
     pub(super) fn overlay_projection(&mut self, projection: Data) -> ValidationResult<()> {
+        self.overlay_projection_except(projection, &[])
+    }
+
+    pub(super) fn overlay_projection_except(
+        &mut self,
+        projection: Data,
+        failed: &[Vec<String>],
+    ) -> ValidationResult<()> {
         fn merge(
             raw: &mut Value,
             projected: Value,
             path: &mut Vec<String>,
             metadata: &mut ProjectionMetadata,
+            failed: &[Vec<String>],
         ) {
+            if failed.iter().any(|failed| failed == path) {
+                return;
+            }
+            let has_failed_child = || failed.iter().any(|failed| failed.starts_with(path));
             match (raw, projected) {
                 (Value::Object(raw), Value::Object(projected)) => {
                     for (key, value) in projected {
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
-                            merge(submitted, value, path, metadata);
+                            merge(submitted, value, path, metadata, failed);
                             path.pop();
                         }
                     }
                 }
+                // 集合解码可能去重或改变顺序，不能按位置合并含有占位值的序列。
+                (_, _) if has_failed_child() => {}
                 (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
                     for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
                         path.push(index.to_string());
-                        merge(submitted, value, path, metadata);
+                        merge(submitted, value, path, metadata, failed);
                         path.pop();
                     }
                 }
@@ -190,6 +205,7 @@ impl Data {
             projection.input,
             &mut Vec::new(),
             &mut metadata,
+            failed,
         );
         self.replace_input(updated)?;
         self.projection = metadata;
@@ -257,6 +273,21 @@ impl Data {
 
     pub(super) fn canonical_key(&self, submitted: &str) -> Option<String> {
         self.aliases.canonical_key(submitted)
+    }
+
+    pub(super) fn canonical_segments(&self, submitted: &[String]) -> Option<Vec<String>> {
+        let path = submitted
+            .iter()
+            .try_fold(String::new(), |prefix, name| path::join(&prefix, name))
+            .ok()?;
+        path::parse(&self.canonical_key(&path)?)
+            .ok()?
+            .into_iter()
+            .map(|segment| match segment {
+                path::Segment::Key(key) => Some(key),
+                path::Segment::Any => None,
+            })
+            .collect()
     }
 
     fn forget_projection(&mut self, attribute: &str) {

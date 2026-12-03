@@ -158,9 +158,18 @@ impl Validator {
         &self,
         failure: &super::decoded_input::DecodeFailure,
     ) -> bool {
-        self.stopped_collections
-            .iter()
-            .any(|path| failure.is_beneath(path))
+        failure
+            .field_path()
+            .and_then(|path| self.data.canonical_key(&path))
+            .is_some_and(|field| {
+                self.stopped_collections
+                    .iter()
+                    .any(|parent| descendant_of(&field, parent))
+                    || self
+                        .decode_failures
+                        .iter()
+                        .any(|parent| descendant_of(&field, parent))
+            })
     }
 
     pub(super) fn remember_decode_failures(
@@ -597,6 +606,13 @@ impl Validator {
                     continue;
                 }
                 let decode_failed = self.decode_failures.contains(&attribute);
+                if self
+                    .decode_failures
+                    .iter()
+                    .any(|parent| descendant_of(&attribute, parent))
+                {
+                    continue;
+                }
                 let error_key = self.data.error_key(&attribute);
                 if !sometimes || value.is_some() {
                     let attribute_for_query = if wildcard {
@@ -2966,4 +2982,10 @@ fn type_diagnostic_rule(rule: &Kind) -> bool {
                     | UploadRule::Extensions(_)
             )
     )
+}
+
+fn descendant_of(field: &str, parent: &str) -> bool {
+    field
+        .strip_prefix(parent)
+        .is_some_and(|suffix| suffix.starts_with('.'))
 }

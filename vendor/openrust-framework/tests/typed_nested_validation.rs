@@ -155,6 +155,33 @@ struct Transfer {
 }
 
 #[openrust::input]
+#[validate(anyone)]
+struct ShipmentQuote {
+    #[serde(alias = "parcelWeight")]
+    #[validate(invalid = "Enter a whole weight.")]
+    weight: u32,
+    #[serde(alias = "address")]
+    #[validate(invalid = "Enter a destination.")]
+    destination: Destination,
+    #[validate(required_if(destination.country, "GB"))]
+    postal_code: Option<String>,
+    #[validate(required_if(weight, 0))]
+    zero_weight_reason: Option<String>,
+    #[serde(default)]
+    options: BTreeSet<Option<u32>>,
+    #[validate(required_if(options, json!([null, 3])))]
+    option_notes: Option<String>,
+}
+
+#[openrust::input]
+struct Destination {
+    #[serde(alias = "country-code")]
+    #[transform(uppercase)]
+    #[validate(required)]
+    country: String,
+}
+
+#[openrust::input]
 struct TicketContact {
     #[serde(alias = "seat-id")]
     #[validate(invalid = "Enter a whole seat identifier.")]
@@ -286,6 +313,10 @@ async fn transfer(Valid(input): Valid<Transfer>) -> Json<Value> {
     Json(json!({"amount":input.amount,"currency":input.currency}))
 }
 
+async fn quote_shipment(Valid(input): Valid<ShipmentQuote>) -> Json<Value> {
+    Json(json!({"weight":input.weight,"country":input.destination.country}))
+}
+
 fn preview(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move { Ok(ticket_count(request.parse().await?)) })
 }
@@ -344,6 +375,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
         .middleware_name("precognitive");
     router.post("/tickets-preview", preview)?;
     router.post("/transfers", transfer)?;
+    router.post("/quotes", quote_shipment)?;
     router.post("/aliased-upload", upload)?;
     router.post("/posts", store_post)?;
     router.post("/categories/{id}", show_category)?;
@@ -536,6 +568,74 @@ async fn malformed_fields_keep_decode_messages_and_other_fields_run_declared_rul
         reply["errors"]["transferAmount"],
         json!(["Rejected by the business rule."])
     );
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn typed_sibling_rules_see_transformed_values_and_never_see_placeholders() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    for (media, body) in [
+        (
+            "application/json",
+            r#"{"parcelWeight":"heavy","address":{"country-code":"gb"}}"#,
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "parcelWeight=heavy&address[country-code]=gb",
+        ),
+    ] {
+        let reply = send(address, "/api/quotes", media, body, 422).await;
+        assert_eq!(
+            reply["errors"]["parcelWeight"],
+            json!(["Enter a whole weight."])
+        );
+        assert!(reply["errors"]["postal_code"].is_array(), "{reply}");
+        assert!(reply["errors"]["zero_weight_reason"].is_null(), "{reply}");
+    }
+
+    let reply = send(
+        address,
+        "/api/quotes",
+        "application/json",
+        r#"{"weight":5,"address":false}"#,
+        422,
+    )
+    .await;
+    assert_eq!(reply["errors"], json!({"address":["Enter a destination."]}));
+
+    let reply = send(
+        address,
+        "/api/quotes",
+        "application/json",
+        r#"{"weight":5,"destination":{"country":"US"},"options":["broken",3]}"#,
+        422,
+    )
+    .await;
+    assert!(reply["errors"]["options.0"].is_array(), "{reply}");
+    assert!(reply["errors"]["option_notes"].is_null(), "{reply}");
+
+    let reply = send(
+        address,
+        "/api/quotes",
+        "application/json",
+        r#"{"weight":5,"destination":{"country":"gb"},"postal_code":"N1"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(reply, json!({"weight":5,"country":"GB"}));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

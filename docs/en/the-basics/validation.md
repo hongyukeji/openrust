@@ -101,6 +101,8 @@ Use `#[serde(deserialize_with = "...")]` or `#[serde(with = "...")]` on fields w
 
 Decoding errors and declared rule failures on other fields can appear in the same response. A field that fails decoding can still report a declared type or format error, or a presence error when its value is missing or null. Custom business rules on a field with the wrong type wait until it decodes.
 
+When one field fails to decode, declared rules can still read successfully decoded fields, including their text transformations. In this example, submitting a malformed device ID with mode `live` returns errors for both the device ID and the missing signature.
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
@@ -117,6 +119,10 @@ struct UpdateDevice {
     #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
     #[validate(invalid = "Enter a hexadecimal device ID.")]
     device_id: u32,
+    #[transform(uppercase)]
+    mode: Option<String>,
+    #[validate(required_if(mode, "LIVE"))]
+    signature: Option<String>,
 }
 ```
 
