@@ -96,7 +96,7 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
                             "泛型查询使用 serde(default = \"函数\") 声明默认值",
                         ));
                     }
-                    let method = format_ident!("__query_default_{}", ident.unraw());
+                    let method = generated_field_method("__query_default", ident);
                     let method_path = LitStr::new(&format!("{name}::{method}"), ident.span());
                     let value = &default.value;
                     let ty = &field.ty;
@@ -1233,7 +1233,19 @@ fn rule_field_path(
 }
 
 fn validation_field_method(field: &syn::Ident) -> syn::Ident {
-    format_ident!("__field_{}", field.unraw())
+    generated_field_method("__field", field)
+}
+
+fn generated_field_method(prefix: &str, field: &syn::Ident) -> syn::Ident {
+    let field_name = field.unraw().to_string();
+    let stem = field_name.trim_start_matches('_');
+    let leading = field_name.len() - stem.len();
+    if leading == 0 {
+        format_ident!("{prefix}_{stem}", span = field.span())
+    } else {
+        // 保留开头下划线的数量，避免 foo、_foo 和 __foo 共享生成的方法。
+        format_ident!("{prefix}{leading}_{stem}", span = field.span())
+    }
 }
 
 fn check_db_identifier(name: &LitStr) -> syn::Result<()> {

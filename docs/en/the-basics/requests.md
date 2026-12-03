@@ -95,6 +95,8 @@ Typed query inputs mask fields declared with the `Password` type or a password v
 
 In a standalone Axum router, `Query<T>` passes the current HTTP parts to validation rules. A body extractor can follow it in the same handler.
 
+A query field with a leading underscore in its Rust name can use `#[default = expression]` and a separate Serde query name.
+
 ### Typed JSON Bodies {#typed-json-bodies}
 
 Take `Json<T>` as the last handler argument to decode the JSON body. Return `Json(value)` to send a JSON response. Path parameters and injected services can precede the body argument.

@@ -182,6 +182,46 @@ struct Destination {
 }
 
 #[openrust::input]
+struct ReferenceNames {
+    status: String,
+    #[serde(alias = "legacy")]
+    _status: String,
+    __status: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ReferenceInput {
+    labels: ReferenceNames,
+    #[validate(required_if(labels.status, "required"))]
+    plain: Option<String>,
+    #[validate(required_if(labels._status, "required"))]
+    private: Option<String>,
+    #[validate(required_if(labels.__status, "required"))]
+    internal: Option<String>,
+}
+
+#[openrust::query]
+struct ReferenceQuery {
+    #[default = 2]
+    page: u32,
+    #[serde(rename = "overridePage")]
+    #[default = 7]
+    _page: u32,
+}
+
+async fn reference_input(Valid(input): Valid<ReferenceInput>) -> Json<Value> {
+    Json(json!({
+        "status":[input.labels.status, input.labels._status, input.labels.__status],
+        "notes":[input.plain, input.private, input.internal]
+    }))
+}
+
+async fn reference_query(Query(query): Query<ReferenceQuery>) -> Json<Value> {
+    Json(json!({"page":query.page, "overridePage":query._page}))
+}
+
+#[openrust::input]
 struct TicketContact {
     #[serde(alias = "seat-id")]
     #[validate(invalid = "Enter a whole seat identifier.")]
@@ -376,6 +416,8 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/tickets-preview", preview)?;
     router.post("/transfers", transfer)?;
     router.post("/quotes", quote_shipment)?;
+    router.post("/private-references", reference_input)?;
+    router.post("/private-query", reference_query)?;
     router.post("/aliased-upload", upload)?;
     router.post("/posts", store_post)?;
     router.post("/categories/{id}", show_category)?;
@@ -636,6 +678,53 @@ async fn typed_sibling_rules_see_transformed_values_and_never_see_placeholders()
     )
     .await;
     assert_eq!(reply, json!({"weight":5,"country":"GB"}));
+    let reply = send(
+        address,
+        "/api/private-references",
+        "application/json",
+        r#"{"labels":{"status":"open","legacy":"required","__status":"open"}}"#,
+        422,
+    )
+    .await;
+    assert_eq!(
+        reply["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["private"]
+    );
+    let reply = send(
+        address,
+        "/api/private-references",
+        "application/json",
+        r#"{"labels":{"status":"required","_status":"open","__status":"required"},"plain":"a","internal":"b"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        reply,
+        json!({"status":["required","open","required"],"notes":["a",null,"b"]})
+    );
+    let reply = send(
+        address,
+        "/api/private-query?page=bad",
+        "application/json",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(reply, json!({"page":2,"overridePage":7}));
+    let reply = send(
+        address,
+        "/api/private-query?page=5&overridePage=11",
+        "application/json",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(reply, json!({"page":5,"overridePage":11}));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

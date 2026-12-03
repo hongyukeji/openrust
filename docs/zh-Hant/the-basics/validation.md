@@ -798,15 +798,16 @@ struct RegisterTerms {
 
 ### 引用其他欄位 {#typed-rule-field-references}
 
-在比較規則中可寫 Rust 欄位名稱或以點號連接的 Rust 欄位路徑。輸入巨集檢查欄位是否存在，並解析為 Serde 名稱。帶引號的字串直接表示序列化路徑。清單中的每個物件各自解析引用。
+在比較規則中可寫 Rust 欄位名稱或以點號連接的 Rust 欄位路徑。輸入巨集檢查完整的 Rust 欄位名稱，包括開頭的底線，並解析為 Serde 名稱。帶引號的字串直接表示序列化路徑。清單中的每個物件各自解析引用。
 
 ```rust
 #[openrust::input]
 #[serde(rename_all = "camelCase")]
 #[validate(anyone)]
 struct QuantityRange {
-    min_units: u64,
-    #[validate(gte(min_units))]
+    #[serde(rename = "minUnits")]
+    _min_units: u64,
+    #[validate(gte(_min_units))]
     max_units: u64,
 }
 ```

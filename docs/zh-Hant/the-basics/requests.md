@@ -95,6 +95,8 @@ async fn index(Query(search): Query<Search>) -> String {
 
 在獨立的 Axum 路由器中，`Query<T>` 會將目前請求部件交給驗證規則。處理器可在它之後繼續擷取本文。
 
+Rust 欄位名稱以底線開頭時，也可用 `#[default = 運算式]` 設定查詢預設值，並透過 Serde 指定查詢參數名稱。
+
 ### 型別化 JSON 本文 {#typed-json-bodies}
 
 用 `Json<T>` 作為處理器的最後一個參數，解析 JSON 本文。回傳 `Json(value)` 即可送出 JSON 回應。路由參數和注入的服務可以放在本文參數前面。

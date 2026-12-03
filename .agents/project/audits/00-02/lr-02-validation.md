@@ -628,3 +628,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/query.rs` 的 `FromRequestParts`。独立 Axum 抽取器用当前 HTTP 部件构造无正文请求，复用同一个 `query_as` 验证入口。规则能读取请求头、URI、扩展。用守卫在正常返回、拒绝和取消时归还部件，后置抽取器继续取得原正文。服务及会话由承载的应用负责装配。
 - macOS ARM64／Rust 1.95.0。父提交的独立 Axum 请求规则失败为 500。修复使匹配请求头的请求返回 200，规则拒绝返回 400。真实 TCP 验证在同一处理器继续读取正文，直接抽取还核对扩展、请求头及取消后的原 URI。默认 29 项、MySQL 8.4.13 环境 Inertia／Sanctum 组合 21 项及 PostgreSQL 18.7 环境查询回归 2 项通过。实际 Artisan 执行三语查询和规则请求示例 6 项。实际制品 GET／HEAD 探活、JSON 404、SIGINT、格式、工作区严格 Clippy、六处章节锚点及 12 项浏览器检查通过。
 - 首次专项夹具发现生成方法遇到字段开头下划线时违反命名检查，单列核对宏。本单元先用普通字段复现请求上下文问题。首轮组合留下已废弃的 trait 导入，并触发磁盘停止。移除导入，守卫清理后从冷缓存复验。证据见 `target/tmp/lr02-axum-query-context/`。
+
+## 前导下划线字段的类型化导航和默认值
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `tests/validation_messages.rs` 中 `_account_type` 与别名条件用法，以及 `macros/validation/src/validation/mod.rs` 的查询表达式默认值。为验证字段导航及查询默认值生成合法的内部方法名，保留开头下划线数量以区分同一结构体中的 `status`、`_status`、`__status`。字段的 Rust 声明、Serde 字段名和查询参数按原名解析。
+- macOS ARM64／Rust 1.95.0。父版本用实际消费者复现四处生成方法触发严格命名错误。修复后真实 TCP 验证别名只触发正确字段的条件、同名词干分离、显式查询值及无效查询值的表达式默认回退。默认 18 项，MySQL 8.4.13 环境 Inertia／Sanctum 组合 13 项，PostgreSQL 18.7 环境查询回归 2 项通过。三语字段规则示例以实际 Artisan 验证有效和失败请求，共 3 项。实际二进制 GET／HEAD 探活、JSON 404 和 SIGINT，格式、工作区全目标严格 Clippy、三语站点、6 处正文锚点及 12 项浏览器检查通过。证据见 `target/tmp/lr02-field-identifier/`。

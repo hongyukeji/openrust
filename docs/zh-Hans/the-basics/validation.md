@@ -798,15 +798,16 @@ struct RegisterTerms {
 
 ### 引用其他字段 {#typed-rule-field-references}
 
-在比较规则中可写 Rust 字段名或点号连接的 Rust 字段路径。输入宏检查字段是否存在，并解析为 Serde 名称。带引号的字符串直接表示序列化路径。列表中的每个对象分别解析自己的引用。
+在比较规则中可写 Rust 字段名或点号连接的 Rust 字段路径。输入宏检查完整的 Rust 字段名，包括开头的下划线，并解析为 Serde 名称。带引号的字符串直接表示序列化路径。列表中的每个对象分别解析自己的引用。
 
 ```rust
 #[openrust::input]
 #[serde(rename_all = "camelCase")]
 #[validate(anyone)]
 struct QuantityRange {
-    min_units: u64,
-    #[validate(gte(min_units))]
+    #[serde(rename = "minUnits")]
+    _min_units: u64,
+    #[validate(gte(_min_units))]
     max_units: u64,
 }
 ```

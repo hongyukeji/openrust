@@ -798,15 +798,16 @@ struct RegisterTerms {
 
 ### Referencing another field {#typed-rule-field-references}
 
-Write a Rust field name or a dotted Rust field path in a comparison rule. The input macro checks that the field exists and resolves its Serde name. A quoted string names the serialized path directly. Each object in a list resolves its own references.
+Write a Rust field name or a dotted Rust field path in a comparison rule. The input macro checks the Rust name, including any leading underscores, and resolves its Serde name. A quoted string names the serialized path directly. Each object in a list resolves its own references.
 
 ```rust
 #[openrust::input]
 #[serde(rename_all = "camelCase")]
 #[validate(anyone)]
 struct QuantityRange {
-    min_units: u64,
-    #[validate(gte(min_units))]
+    #[serde(rename = "minUnits")]
+    _min_units: u64,
+    #[validate(gte(_min_units))]
     max_units: u64,
 }
 ```
