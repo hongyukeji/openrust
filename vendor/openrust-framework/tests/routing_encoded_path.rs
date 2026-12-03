@@ -46,6 +46,28 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .get("/numeric/{id}/report", || "numbers only")?
         .where_number("id")?;
+    router
+        .get("/mixed/{id}/{key}", |params: Params<Document>| {
+            document(params)
+        })?
+        .where_number("id")?;
+    router
+        .get("/mixed-leading/{key}/{id}", |params: Params<Document>| {
+            document(params)
+        })?
+        .where_number("id")?;
+    router
+        .get(
+            "/mixed-constrained/{id}/{key}",
+            |params: Params<Document>| document(params),
+        )?
+        .where_number("id")?
+        .r#where("key", "(?:[a-z]+/)+[a-z]+")?;
+    router
+        .get("/mixed-repeat/{first}/{key}", |params: Params<Document>| {
+            document(params)
+        })?
+        .r#where("key", r"\k<first>")?;
     router.group_with(RouteGroup::new().prefix("/absent"), |router| {
         router.fallback(|Params(Missing { path }): Params<Missing>| async move { path })?;
         Ok(())
@@ -111,6 +133,10 @@ async fn decoded_slash_remains_data_with_or_without_route_cache() {
             ("/wild/sales%2f2025/q4", "sales/2025/q4"),
             ("/checked/sales%2fcurrent", "sales/current"),
             ("/absent/sales%2Fcurrent/archive", "sales/current/archive"),
+            ("/mixed/17/sales%2Fcurrent", "sales/current"),
+            ("/mixed-leading/caf%C3%A9%2Farchives/17", "café/archives"),
+            ("/mixed-constrained/17/sales%2Fcurrent", "sales/current"),
+            ("/mixed-repeat/demo/demo", "demo"),
         ] {
             let result = client.get(format!("{origin}{path}")).send().await.unwrap();
             assert_eq!(result.status(), 200, "{path}");
@@ -125,6 +151,11 @@ async fn decoded_slash_remains_data_with_or_without_route_cache() {
             "/documents%2Fsales%2F2025",
             "/numeric/17%2Freport",
             "/absent%2Fsales",
+            "/mixed/no/sales%2Fcurrent",
+            "/mixed/17/sales/current",
+            "/mixed-leading/path/17%2F18",
+            "/mixed-constrained/17/sales%2F2025",
+            "/mixed-repeat/demo/different",
         ] {
             assert_eq!(
                 client

@@ -15,6 +15,7 @@ enum Matcher {
     Pcre {
         regex: Box<pcre2::bytes::Regex>,
         structure: Option<Regex>,
+        parameter_constraints: Option<Vec<(String, pcre2::bytes::Regex)>>,
     },
     Literal(Box<str>),
 }
@@ -336,6 +337,21 @@ impl RoutePattern {
             Matcher::Pcre {
                 regex: Box::new(regex),
                 structure: structure.as_deref().map(compile_linear).transpose()?,
+                parameter_constraints: if !host
+                    && parameters
+                        .iter()
+                        .any(|(name, _)| !constraints.contains_key(*name))
+                {
+                    parameters
+                        .iter()
+                        .filter_map(|(name, _)| constraints.get(*name).map(|rule| (*name, rule)))
+                        .map(|(name, rule)| {
+                            parameter_constraint(rule).map(|pattern| (name.to_owned(), pattern))
+                        })
+                        .collect()
+                } else {
+                    None
+                },
             }
         } else {
             Matcher::Linear(compile_linear(&expression)?)
@@ -373,25 +389,46 @@ impl RoutePattern {
         match &self.matcher {
             Matcher::Literal(literal) => literal.as_ref() == masked,
             Matcher::Linear(regex) => regex.is_match(masked),
-            Matcher::Pcre { regex, structure } => {
-                let Some(structural) = structure
-                    .as_ref()
-                    .and_then(|pattern| pattern.captures(masked))
-                else {
-                    return false;
-                };
-                regex
-                    .captures(path.decoded().as_bytes())
-                    .is_ok_and(|captures| {
-                        captures.is_some_and(|captures| {
-                            self.parameters.iter().all(|(name, _)| {
-                                structural.name(name).map(|value| value.range())
-                                    == captures.name(name).map(|value| value.start()..value.end())
-                            })
+            Matcher::Pcre { .. } => self.constrained_captures(path, masked).is_some(),
+        }
+    }
+
+    fn constrained_captures<'a>(
+        &self,
+        path: &RequestPath<'_>,
+        masked: &'a str,
+    ) -> Option<regex::Captures<'a>> {
+        let Matcher::Pcre {
+            regex,
+            structure,
+            parameter_constraints,
+        } = &self.matcher
+        else {
+            return None;
+        };
+        let structural = structure.as_ref()?.captures(masked)?;
+        let matches_full_path = regex
+            .captures(path.decoded().as_bytes())
+            .ok()
+            .flatten()
+            .is_some_and(|captures| {
+                self.parameters.iter().all(|(name, _)| {
+                    structural.name(name).map(|value| value.range())
+                        == captures.name(name).map(|value| value.start()..value.end())
+                })
+            });
+        let matches_parameters = || {
+            parameter_constraints.as_ref().is_some_and(|constraints| {
+                constraints.iter().all(|(name, constraint)| {
+                    structural.name(name).is_none_or(|parameter| {
+                        path.decoded().get(parameter.range()).is_some_and(|value| {
+                            constraint.is_match(value.as_bytes()).unwrap_or(false)
                         })
                     })
-            }
-        }
+                })
+            })
+        };
+        (matches_full_path || matches_parameters()).then_some(structural)
     }
 
     pub(super) fn uri_without_binding_fields(&self) -> Option<&str> {
@@ -443,11 +480,13 @@ impl RoutePattern {
         path: &RequestPath<'_>,
         defaults: &HashMap<String, String>,
     ) -> Vec<(String, String)> {
-        if let (Matcher::Linear(regex), Some(masked)) = (&self.matcher, path.masked()) {
-            let captures = regex.captures(masked);
+        if let Some(captures) = path.masked().and_then(|masked| match &self.matcher {
+            Matcher::Linear(regex) => regex.captures(masked),
+            Matcher::Pcre { .. } => self.constrained_captures(path, masked),
+            Matcher::Literal(_) => None,
+        }) {
             return self.parameter_values(defaults, |name| {
                 captures
-                    .as_ref()?
                     .name(name)
                     .and_then(|value| path.decoded().get(value.range()))
             });
@@ -476,6 +515,19 @@ impl RoutePattern {
         parameters.extend(remaining_defaults);
         parameters
     }
+}
+
+fn parameter_constraint(rule: &str) -> Option<pcre2::bytes::Regex> {
+    // 路径级锚点、断言和反向引用依赖完整匹配上下文。
+    if rule.contains(['^', '$'])
+        || [r"\A", r"\z", r"\b", r"\B"]
+            .iter()
+            .any(|anchor| rule.contains(anchor))
+        || Regex::new(rule).is_err()
+    {
+        return None;
+    }
+    compile_pcre(&format!(r"\A(?:{rule})\z"), false).ok()
 }
 
 pub(super) fn constraint(name: &str, expression: &str) -> Result<String, RoutingError> {

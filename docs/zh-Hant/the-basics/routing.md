@@ -265,6 +265,8 @@ async fn composed(
 
 編碼成 `%2F` 的斜線保留在原路徑段內。下例的 `GET /documents/sales%2F2025` 將 `sales/2025` 傳給處理器。字面斜線分隔路徑段。參數只解碼一次，因此 `%252F` 得到文字 `%2F`。使用 `route!(document, "sales/2025")` 產生的連結保留參數邊界。
 
+其他段含編碼斜線時，獨立參數約束仍然生效。下方第二條路由接受 `/collections/17/sales%2F2025`，非數字集合 ID 會被拒絕。需要完整路徑上下文的 PCRE 運算式繼續依完整路徑比對，例如環視和反向參照。
+
 ```rust
 use openrust::{routing::{Params, RoutingError}, support::facades::Route};
 
@@ -279,6 +281,11 @@ async fn document(Params(Document { key }): Params<Document>) -> String {
 
 pub fn register_documents() -> Result<(), RoutingError> {
     Route::get("/documents/{key}", document)?;
+    Route::get(
+        "/collections/{id}/{key}",
+        |Params(Document { key }): Params<Document>| async move { key },
+    )?
+    .where_number("id")?;
     Ok(())
 }
 ```

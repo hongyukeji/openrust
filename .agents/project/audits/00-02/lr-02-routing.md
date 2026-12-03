@@ -229,3 +229,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。原基线编译拒绝属性及函数�
 固定 Rust 将无法解码为 UTF-8 的路径参数作为未匹配页面返回 HTTP 404。本地取消内核的强制 400，路由路径解码失败走既有 404 异常管线，保留全局中间件，且不进入路由参数绑定、路由中间件、静态文件查找或处理器。应用仍可在全局栈前置既有 `ValidatePathEncoding` 以显式保留 400。原生路由在方法选择前解码路径。固定路由器的跨方法选择和异常之外的请求边界继续按各自入口核对。查询字符串的解析规则沿用自身契约。 [上游路由装配](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L780) [上游真实消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/routing.rs#L368)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。实际旧二进制以三个坏路径复现默认 400。修正后默认框架 HTTP 与观测 38 项、根应用真实 HTTP 和 Artisan 16 项、Inertia／Sanctum 43 项通过。核对非 UTF-8 参数、未登记路径、HEAD 无正文、有效编码路径和原有显式 400。根测试原先同时登记重叠 GET，已按该夹具既有 POST 按 ID 与 GET 按 slug 的断言意图改为不重叠登记，原有路由编号和列表字段保留。实际二进制探活、GET／HEAD 无效路径 404、Artisan 路由清单和 SIGINT 退出 0 通过。范围严格 Clippy、根工作区格式、三语站点构建、三个文档锚点与 12 项浏览器检查通过。证据见 `target/tmp/lr02-invalid-utf8/`。
+
+## 编码斜杠与独立参数约束
+
+固定 Rust 以路由分段匹配，再从 RawPathParams 解码参数。OpenRust 的显式 PCRE 约束属于既有扩展。旧版在完整解码路径上验证正则时会误把另一参数内部的编码斜杠当作分隔符。现在保留完整匹配，必要时用现有路径结构和独立参数的 PCRE 表达式核验原始捕获范围。全路径锚点、环视、反向引用等上下文表达式沿用既有整条路径机制，其编码分隔符组合继续登记。未引入请求路径二次解码。 [固定 Rust 路由解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L780)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合路由错误返回 404。修正后默认框架 8 项、根应用 16 项、Inertia／Sanctum 6 项通过。编译三语共用教程原文进入实际二进制，验证单次解码、两种编码、数字约束失败及未编码斜杠的 404，冷启动及路由缓存启动结果一致。Artisan 路由清单、缓存与清除、探活、SIGINT 退出 0、定向严格 Clippy、根格式检查及三语站点和 12 项浏览器检查均通过。证据见 `target/tmp/lr02-pcre-encoded/`。

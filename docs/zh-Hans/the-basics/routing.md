@@ -265,6 +265,8 @@ async fn composed(
 
 编码成 `%2F` 的斜杠留在原路径段内。下例的 `GET /documents/sales%2F2025` 向处理器传入 `sales/2025`。字面斜杠分隔路径段。参数只解码一次，因此 `%252F` 得到文本 `%2F`。使用 `route!(document, "sales/2025")` 生成的链接保留参数边界。
 
+其他段含编码斜杠时，独立参数约束仍然生效。下面第二条路由接受 `/collections/17/sales%2F2025`，非数字集合 ID 会被拒绝。需要完整路径上下文的 PCRE 表达式继续按整条路径匹配，例如环视和反向引用。
+
 ```rust
 use openrust::{routing::{Params, RoutingError}, support::facades::Route};
 
@@ -279,6 +281,11 @@ async fn document(Params(Document { key }): Params<Document>) -> String {
 
 pub fn register_documents() -> Result<(), RoutingError> {
     Route::get("/documents/{key}", document)?;
+    Route::get(
+        "/collections/{id}/{key}",
+        |Params(Document { key }): Params<Document>| async move { key },
+    )?
+    .where_number("id")?;
     Ok(())
 }
 ```
