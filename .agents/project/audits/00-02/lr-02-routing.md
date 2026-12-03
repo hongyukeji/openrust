@@ -276,3 +276,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`http/request.rs::transform_input` 和默认输入中间件。默认修剪与空串转换只登记请求级回调，输入首次解码时按顺序处理；应用公开方法接收具名字段映射，已读的缓存立即更新，重复读取不会重复转换。空查询与表单允许补充字段，保持未补充时的既有空数组表示。正文、上传项和原始 URI 继续使用原缓存与限制。 [固定请求实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
 - 基线实际 TCP 中，忽略正文的路由仍因畸形 JSON 先行返回 400。最终同请求返回 200，直接 Axum JSON 非法语法保留原生纯文本 400，应用主动读取时仍使用自身异常渲染。JSON 和表单测试覆盖既有修剪、空值、原始字节、分离的查询与正文缓存、早注册和晚注册、同次多读及两个来源为空时的补充字段。正文上限、流式读取、上传和旧输入禁止回填密码均复验。
 - macOS ARM64、Rust 1.95.0 默认 56 项、`inertia,sanctum` 18 项、实际 Artisan 三语教程 3 项通过。全工作区严格 Clippy 与格式、三语站点、3 个锚点及 12 项浏览器检查通过。默认验收及最后 Artisan 初次触及磁盘停线，守卫分别释放 20,379,303,936 和 20,173,344,768 字节后恢复。早期可选组合因后续完善空输入场景而主动结束，未计入通过。临时教程和站点产物已回收，保留 `target/tmp/lr02-lazy-input/` 证据。
+
+## 原生 Request 往返与读取
+
+以 `379632266` 为父快照，对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs` 中 `from_http`、`into_http`、`load_input`、`content`、`extension` 与 `extensions_mut`。服务内核和 TestApp 承接原生输入，移交已读取的 JSON／表单、解析后的 multipart 文件、请求扩展和原始方法。原生调用方可重放缓冲的非 multipart 正文。multipart 在原生扩展内携带已解析状态；回到框架后既有 `body_bytes` 仍能访问原始有界缓存，`content` 与固定版一样返回 None。套用现有 `From`、`Into`、`to_http_request` 调用时保留既有传输行为。往返复用要求正文和请求目标一致；代理、路由绑定、会话借用和作用域仍由应用生命周期管理。沿用已有 `id` 并验收传输请求里的真实标识。
+
+按值 Request 预加载仍阻止非法 JSON 与超限正文。只有完整、合法且含超出浮点范围数字的 JSON 可把数字类型判定延后到 `Request::parse`；继续拒绝非 Decimal 超范围字段。基线使用相同 TCP 正例复现 `wide/owned 1e400` 返回 400，修复后按值处理器收到精确 Decimal，范围超出规则返回 422，非法 JSON 和普通浮点溢出仍返回 400。通用 serde JSON 解码与数据库写入不计入本批。
+
+macOS ARM64、Rust 1.95 隔离验收：默认 48 项，可选 inertia＋sanctum 45 项，均无失败。HTTP 实测包含 JSON、URL 编码表单和真实 multipart 的往返、扩展、原始字节和缓存转换只执行一次；覆盖未读正文、大小限制与按值/借用处理器。TestApp 请求消费者回归 23 项通过、1 项由父测试安排的子进程入口标记忽略。实际 `main artisan test` 编译并执行三语文档原例 3 项通过。全工作区 fmt 与严格 all-targets Clippy、站点构建、12 项浏览器检查及三语锚点通过。可选组合和严格 Clippy 的首次运行分别触发磁盘守卫，释放 19,237,965,824 与 18,659,733,504 字节后重跑通过，中断运行未计入结果。Artisan 首次运行的三项消费者通过后因验收脚本被编辑导致外层退出失败，冻结脚本后重跑并以退出 0 的记录为准。证据见 `target/tmp/lr02-native-request-roundtrip/`。

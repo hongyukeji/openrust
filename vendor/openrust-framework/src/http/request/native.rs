@@ -1,12 +1,31 @@
+use std::sync::OnceLock;
+
 use axum::body::Bytes;
-use http::{Extensions, Request as NativeRequest, Uri, Version};
+use http::{Extensions, Method, Request as NativeRequest, Uri, Version};
+use serde_json::Value;
 
 use crate::http::{Body, FromRequest, HttpError, Request};
 
+use super::input::{InputFailure, JsonDocument, Payload, RawBody};
+
+#[derive(Clone)]
+struct TransportInput {
+    raw_input: RawBody,
+    query_cache: OnceLock<Result<Value, InputFailure>>,
+    query_input: Option<Value>,
+    payload_input: Option<Result<Payload, InputFailure>>,
+    form_input: Option<Value>,
+    json_input: Option<Result<JsonDocument, InputFailure>>,
+    body_limit: usize,
+    field_limit: usize,
+    multipart_text_limit: usize,
+    streaming_body_limit: Option<usize>,
+    real_method: Option<Method>,
+}
+
 impl From<NativeRequest<Body>> for Request {
     fn from(request: NativeRequest<Body>) -> Self {
-        let (parts, body) = request.into_parts();
-        Self::from_parts(parts, body)
+        Self::from_http(request)
     }
 }
 
@@ -64,6 +83,73 @@ impl FromRequest for Request {
 }
 
 impl Request {
+    /// 包装原生请求，恢复同一请求经 `into_http` 转交的输入缓存。
+    pub fn from_http(request: NativeRequest<Body>) -> Self {
+        let (mut parts, body) = request.into_parts();
+        let input = parts.extensions.remove::<TransportInput>();
+        let mut request = Self::from_parts(parts, body);
+        if let Some(input) = input {
+            request.raw_input = input.raw_input;
+            request.query_cache = input.query_cache;
+            request.query_input = input.query_input;
+            request.payload_input = input.payload_input;
+            request.form_input = input.form_input;
+            request.json_input = input.json_input;
+            request.body_limit = input.body_limit;
+            request.field_limit = input.field_limit;
+            request.multipart_text_limit = input.multipart_text_limit;
+            request.streaming_body_limit = input.streaming_body_limit;
+            request.real_method = input.real_method;
+        }
+        request
+    }
+
+    /// 移交原生请求及其输入缓存。已解析的 multipart 文件随扩展转交。
+    pub fn into_http(mut self) -> NativeRequest<Body> {
+        let multipart = self.payload_input.as_ref().is_some_and(Result::is_ok)
+            && self
+                .media_type()
+                .is_ok_and(|media| media == "multipart/form-data");
+        if multipart {
+            *self.body_mut() = Body::empty();
+        } else if let RawBody::Ready(bytes) = &self.raw_input {
+            let body = Body::from(bytes.clone());
+            *self.body_mut() = body;
+        }
+        let input = TransportInput {
+            raw_input: std::mem::take(&mut self.raw_input),
+            query_cache: std::mem::take(&mut self.query_cache),
+            query_input: self.query_input.take(),
+            payload_input: self.payload_input.take(),
+            form_input: self.form_input.take(),
+            json_input: self.json_input.take(),
+            body_limit: self.body_limit,
+            field_limit: self.field_limit,
+            multipart_text_limit: self.multipart_text_limit,
+            streaming_body_limit: self.streaming_body_limit,
+            real_method: self.real_method.take(),
+        };
+        self.extensions_mut().insert(input);
+        let (parts, body) = self.into_parts();
+        NativeRequest::from_parts(parts, body)
+    }
+
+    /// 读取指定类型的请求扩展。
+    pub fn extension<T: Send + Sync + 'static>(&self) -> Option<&T> {
+        self.extensions().get()
+    }
+
+    /// 返回已经读取的原始正文。尚未读取或 multipart 请求返回 `None`。
+    pub fn content(&self) -> Option<&Bytes> {
+        let RawBody::Ready(bytes) = &self.raw_input else {
+            return None;
+        };
+        (!self
+            .media_type()
+            .is_ok_and(|media| media == "multipart/form-data"))
+        .then_some(bytes)
+    }
+
     /// Returns the transport protocol version.
     pub fn version(&self) -> Version {
         self.parts.version

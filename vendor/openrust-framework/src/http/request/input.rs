@@ -780,17 +780,33 @@ impl Request {
             self.raw_input = RawBody::Failed(InputFailure::Invalid);
             return Ok((self.take_body(), RawBody::Unread));
         }
+        let bytes = self.load_body_input(true).await?;
+        Ok((Body::from(bytes), self.raw_input.clone()))
+    }
+
+    /// 在请求正文限额内读取并解析输入。重复调用时复用现有缓存。
+    pub async fn load_input(&mut self) -> Result<(), HttpError> {
+        self.load_body_input(false).await.map(|_| ())
+    }
+
+    async fn load_body_input(&mut self, allow_typed_decimal: bool) -> Result<Bytes, HttpError> {
         let bytes = self.body_bytes().await?;
         let media = self.media_type()?;
         if is_json_media(&media) {
-            self.json_document().await?;
+            match self.json_document().await {
+                Ok(_) => {}
+                // 仍由 Request::parse 按 DTO 的字段类型决定哪些数字可以解码。
+                Err(HttpError::InvalidRequest)
+                    if allow_typed_decimal && crate::validation::has_wide_json_numbers(&bytes) => {}
+                Err(error) => return Err(error),
+            }
         } else if matches!(
             media.as_str(),
             "application/x-www-form-urlencoded" | "multipart/form-data"
         ) {
-            self.payload().await?;
+            self.form_values().await?;
         }
-        Ok((Body::from(bytes), self.raw_input.clone()))
+        Ok(bytes)
     }
 
     /// Returns a bounded copy-on-write view of the original body bytes.

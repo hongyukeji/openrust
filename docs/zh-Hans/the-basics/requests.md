@@ -225,9 +225,24 @@ let ips = Request::ips()?; // Vec<std::net::IpAddr>
 
 ### 原生 HTTP 请求 {#native-http-requests}
 
-HTTP 服务将每个原生请求交给 `Kernel::handle_transport`，由它调用 `Request::from(native)` 建立框架请求。可信代理处理和方法覆盖都在本次请求的生命周期内执行。
+HTTP 服务将原生请求交给 `Kernel::handle_transport`，由它调用 `Request::from_http` 建立框架请求。可信代理处理和方法覆盖在本次请求的生命周期内执行。
 
-与 Rust HTTP 库互操作时，用 `Request::from(native)` 接收拥有所有权的 `http::Request<Body>`，用 `into()` 转回原生请求。所有权转换会移动当前正文流、请求头、协议版本和扩展。在路由中用 `request.to_http_request().await?` 创建带缓冲正文的独立原生请求。它使用应用的缓冲正文上限，框架请求仍可读取正文。
+用 `Request::from_http(native)` 和 `request.into_http()` 在框架与原生 HTTP 中间件之间移交同一个请求。往返转换保留已解析的输入、上传文件和请求扩展。`load_input().await?` 在配置的正文限额内读取输入。`content()` 读取已缓存的原始字节，multipart 请求返回 `None`。已解析的 multipart 数据和上传文件句柄通过请求扩展移交。 往返转换适用于正文和请求目标保持原样的请求。路由绑定、会话借用等应用生命周期状态由原框架请求持有。
+
+```rust
+use openrust::http::{Body, HttpError, Request};
+
+async fn hand_off(
+    native: axum::http::Request<Body>,
+) -> Result<axum::http::Request<Body>, HttpError> {
+    let mut request = Request::from_http(native);
+    request.load_input().await?;
+    request.extensions_mut().insert(42_u32);
+    Ok(request.into_http())
+}
+```
+
+用 `extension::<T>()` 和 `extensions_mut()` 读取和附加类型化元数据，`id()` 读取 HTTP 内核分配的请求标识。在路由里可用 `request.to_http_request().await?` 创建独立原生副本，框架请求仍可读取正文。普通传输转换仍可使用 `From` 和 `Into`。
 
 原生请求携带 `original_uri()` 返回的传输 URI，以及 `method()` 返回的生效方法，包括方法覆盖后的结果。用 `uri()` 读取可信代理处理后的框架 URI，用 `get_real_method()` 读取原始方法。`version()` 和 `extensions()` 读取对应的传输元数据。
 

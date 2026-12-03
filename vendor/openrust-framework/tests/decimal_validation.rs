@@ -93,6 +93,10 @@ fn parse_wide(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpE
     })
 }
 
+async fn parse_owned_wide(mut request: Request) -> Result<Json<Value>, HttpError> {
+    parse_wide(&mut request).await
+}
+
 #[test]
 fn decimal_keeps_precision_scale_and_equality_across_arithmetic_and_serde() {
     let base: Decimal = "9007199254740993.25".parse().unwrap();
@@ -176,6 +180,7 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             router.post("/invoice", inspect_invoice)?;
             router.post("/wide", validate_wide)?;
             router.post("/wide/parse", parse_wide)?;
+            router.post("/wide/owned", parse_owned_wide)?;
             Ok(())
         }))
         .create()
@@ -268,7 +273,7 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             assert_eq!(body["totals"], json!({"USD.v1":"0.300","debt":"-4.100"}));
         }
     }
-    for endpoint in ["wide", "wide/parse"] {
+    for endpoint in ["wide", "wide/parse", "wide/owned"] {
         for amount in ["1e400", "1.250e-400", "1.25e1000"] {
             let response = client
                 .post(format!("{url}/{endpoint}"))

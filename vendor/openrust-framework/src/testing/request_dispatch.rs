@@ -78,7 +78,7 @@ pub(super) async fn dispatch(
             .insert(header::REFERER, HeaderValue::from_str(address.as_str())?);
     }
     let test_request_uri = options.use_host_header.then(|| parts.uri.clone());
-    let mut request = Request::from_parts(parts, body);
+    let mut request = Request::from_http(::http::Request::from_parts(parts, body));
     let (response, exceptions) =
         super::exception_handler_fake::collect_response_exceptions(async {
             let (parts, body) =

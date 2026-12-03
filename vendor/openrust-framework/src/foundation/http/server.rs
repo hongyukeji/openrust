@@ -155,7 +155,7 @@ impl Kernel {
         self: Arc<Self>,
         incoming: TransportRequest,
     ) -> TransportResponse {
-        let mut request = Request::from(incoming);
+        let mut request = Request::from_http(incoming);
         let response = self.handle(&mut request).await;
         if request
             .parts()

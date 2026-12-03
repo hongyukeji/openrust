@@ -193,7 +193,7 @@ impl Request {
         &mut self.parts
     }
     /// 仅变更请求扩展时保留已解析的请求数据。
-    pub(crate) fn extensions_mut(&mut self) -> &mut ::http::Extensions {
+    pub fn extensions_mut(&mut self) -> &mut ::http::Extensions {
         &mut self.parts.extensions
     }
     pub fn take_body(&mut self) -> Body {

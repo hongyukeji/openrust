@@ -225,9 +225,24 @@ With repeated `Accept` header fields, the first field is used, as in the pinned 
 
 ### Native HTTP Requests {#native-http-requests}
 
-The HTTP server passes each owned transport request to `Kernel::handle_transport`, which constructs the framework request with `Request::from(native)`. The kernel applies trusted proxies and method overrides within that request’s lifecycle.
+The HTTP server passes each owned transport request to `Kernel::handle_transport`, which builds the framework request with `Request::from_http`. The kernel applies trusted proxies and method overrides during the request lifecycle.
 
-For interoperability with Rust HTTP libraries, convert an owned `http::Request<Body>` using `Request::from(native)` and move it back with `into()`. Ownership conversion moves the current body stream along with its headers, protocol version and extensions. Inside a route, use `request.to_http_request().await?` for an independent native request with a buffered body. It uses the application's buffered body limit, and the body remains available to the framework request.
+Use `Request::from_http(native)` and `request.into_http()` to move the same request between framework and native HTTP middleware. The round trip preserves parsed input, uploaded files and extensions. `load_input().await?` reads input up to the configured body limit. `content()` exposes the original bytes after reading and returns `None` for multipart requests. An already-parsed multipart body travels as input and file handles in the request extensions. Use this round trip with the same body and request target. Route bindings, session leases and other application lifecycle state remain in the framework request that owns them.
+
+```rust
+use openrust::http::{Body, HttpError, Request};
+
+async fn hand_off(
+    native: axum::http::Request<Body>,
+) -> Result<axum::http::Request<Body>, HttpError> {
+    let mut request = Request::from_http(native);
+    request.load_input().await?;
+    request.extensions_mut().insert(42_u32);
+    Ok(request.into_http())
+}
+```
+
+Use `extension::<T>()` and `extensions_mut()` to read and attach typed metadata. `id()` reads the request ID assigned by the HTTP kernel. To create an independent native copy inside a route, use `request.to_http_request().await?`, which keeps the original request available. Plain `From` and `Into` conversions remain available for transport interoperability.
 
 The native request uses the transport URI from `original_uri()` and the effective method from `method()`, including any method override. Use `uri()` for the framework URI after trusted-proxy processing and `get_real_method()` for the original method. `version()` and `extensions()` read the corresponding transport metadata.
 

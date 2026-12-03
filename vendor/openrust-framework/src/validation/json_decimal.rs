@@ -15,17 +15,23 @@ struct DecimalField<'body> {
 type DecimalFields<'body> = BTreeMap<Vec<String>, DecimalField<'body>>;
 
 pub(super) async fn prepare<T: Validate>(request: &mut Request) -> Result<(), HttpError> {
-    request.prepare_json_input(project_wide_numbers::<T>).await
+    request
+        .prepare_json_input(|raw| project_wide_numbers(raw, T::accepts_decimal))
+        .await
 }
 
-fn project_wide_numbers<T: Validate>(raw: &[u8]) -> Option<Value> {
+pub(crate) fn has_wide_json_numbers(raw: &[u8]) -> bool {
+    project_wide_numbers(raw, |_| true).is_some()
+}
+
+fn project_wide_numbers(raw: &[u8], accepts: impl Fn(&[String]) -> bool) -> Option<Value> {
     // 先校验完整 JSON 语法，不把不合法的数字文本变成有效的字符串字段。
     serde_json::from_slice::<IgnoredAny>(raw).ok()?;
     let mut replacements = Vec::new();
     NumberSource { raw, index: 0 }.value(&mut Vec::new(), &mut |path, range| {
         let text = std::str::from_utf8(&raw[range.clone()]).ok()?;
         if serde_json::from_str::<Number>(text).is_err() {
-            if !T::accepts_decimal(path) {
+            if !accepts(path) {
                 return None;
             }
             replacements.push(range);

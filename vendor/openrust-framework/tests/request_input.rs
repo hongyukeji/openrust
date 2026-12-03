@@ -852,6 +852,7 @@ async fn start_with(
                 },
             )?;
             Route::r#match(&[Method::PATCH], "/native-input", native_input)?;
+            Route::post("/native-input", native_input_round_trip)?;
             Route::get("/native/sync", || NativeResponse::new(Body::from("sync")))?;
             Route::get("/native/async", || async {
                 Ok::<_, HttpError>(NativeResponse::new(Body::from("async")))
@@ -1924,6 +1925,122 @@ async fn native_request_conversion_preserves_a_lazy_body_and_transport_parts() {
         Request::from(native).to_http_request().await,
         Err(HttpError::PayloadTooLarge)
     ));
+}
+
+#[tokio::test]
+async fn named_native_conversion_transfers_a_buffered_body_and_extensions() {
+    let raw = br#"{"name":"Ada"}"#;
+    let native = ::http::Request::post("/round-trip")
+        .header("content-type", "application/json")
+        .body(Body::from(raw.as_slice()))
+        .unwrap();
+    let mut request = Request::from_http(native);
+    assert!(request.content().is_none());
+    assert!(request.id().is_none());
+    request.load_input().await.unwrap();
+    request.extensions_mut().insert(42_u32);
+    assert_eq!(request.content().unwrap().as_ref(), raw);
+    let native = request.into_http();
+    assert_eq!(native.extensions().get::<u32>(), Some(&42));
+    assert_eq!(
+        axum::body::to_bytes(native.into_body(), 128).await.unwrap(),
+        raw.as_slice(),
+    );
+
+    let native = ::http::Request::post("/round-trip")
+        .header("content-length", "8388609")
+        .body(Body::empty())
+        .unwrap();
+    assert!(matches!(
+        Request::from_http(native).load_input().await,
+        Err(HttpError::PayloadTooLarge)
+    ));
+}
+
+async fn native_input_round_trip(mut request: Request) -> Result<Response, HttpError> {
+    request.transform_input(|fields| {
+        if let Some(name) = fields.get_mut("name")
+            && let Some(text) = name.as_str()
+        {
+            *name = Value::String(format!("{text}!"));
+        }
+    });
+    request.load_input().await?;
+    request.merge(json!({"added": true})).await?;
+    request.extensions_mut().insert(43_u32);
+
+    let mut native = request.into_http();
+    let multipart = native.headers()["content-type"]
+        .to_str()
+        .unwrap()
+        .starts_with("multipart/form-data");
+    if multipart {
+        let body = std::mem::take(native.body_mut());
+        assert!(axum::body::to_bytes(body, 0).await.unwrap().is_empty());
+    }
+    let mut request = Request::from_http(native);
+    request.load_input().await?;
+    let contents = request
+        .content()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
+    let contents = contents.map(str::to_owned);
+    let file = request.file("upload").await?;
+    Response::json(
+        StatusCode::OK,
+        json!({
+            "id": request.id(),
+            "ext": request.extension::<u32>(),
+            "input": request.input(None).await?,
+            "body": contents,
+            "file": file.map(|file| file.get().to_vec()),
+        }),
+    )
+}
+
+#[tokio::test]
+async fn real_http_native_conversion_restores_transformed_input_and_uploads() {
+    let (address, server) = start("native-round-trip").await;
+    let multipart = b"--test\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nAda\r\n--test\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nabc\r\n--test--\r\n";
+    for (media, bytes, content, file) in [
+        (
+            "application/json",
+            br#"{"name":" Ada "}"#.as_slice(),
+            Some(r#"{"name":" Ada "}"#),
+            Value::Null,
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            b"name=+Ada+",
+            Some("name=+Ada+"),
+            Value::Null,
+        ),
+        (
+            "multipart/form-data; boundary=test",
+            multipart.as_slice(),
+            None,
+            json!([97, 98, 99]),
+        ),
+    ] {
+        let (_, body) = send_with_headers(
+            address,
+            "POST",
+            "/native-input?query=kept",
+            media,
+            bytes,
+            200,
+            "X-Request-Id: native-round-trip\r\n",
+        )
+        .await;
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(value["id"], "native-round-trip");
+        assert_eq!(value["ext"], 43);
+        assert_eq!(value["input"]["name"], "Ada!");
+        assert_eq!(value["input"]["query"], "kept");
+        assert_eq!(value["input"]["added"], true);
+        assert_eq!(value["body"], json!(content));
+        assert_eq!(value["file"], file);
+    }
+    server.abort();
 }
 
 #[tokio::test]
