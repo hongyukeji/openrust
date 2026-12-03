@@ -294,6 +294,26 @@ Route::get("/contacts/{id}", || "contact")?;
 Route::post("/contacts/create", || "created")?;
 ```
 
+### 重复的路由定义 {#duplicate-route-definitions}
+
+应用启动时会拒绝 HTTP 方法、域名和注册路径模板均相同的普通路由。内联绑定字段（例如 `{ticket:slug}`）与 `{ticket}` 使用同一路径，错误会给出两处注册位置。不同方法或域名可以使用相同的模板。GET 隐式支持的 HEAD 与显式注册的 HEAD 可以共存。同组同前缀的后备路由仍以后注册的为准。
+
+```rust
+use openrust::{
+    http::{Method, Response, StatusCode},
+    routing::{Router, RoutingError},
+};
+
+fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/tickets/{ticket}", || "ticket")?;
+    router.on(&[Method::HEAD], "/tickets/{ticket}", || {
+        Response::empty(StatusCode::NO_CONTENT)
+    })?;
+    router.post("/tickets/{ticket}", || "updated")?;
+    Ok(())
+}
+```
+
 ### 自定义请求抽取器 {#custom-request-extractors}
 
 从请求头或请求扩展读取值时实现 `FromRequestParts`。参数按签名顺序提取，后面的抽取器可以读取前面插入的扩展。读取正文的参数实现 `FromRequest`，一个处理器最多接收一个，放在参数末尾。使用 `Request::body_bytes` 读取正文会应用配置的大小限制。抽取错误由应用的异常渲染器处理。 要让自定义抽取器参与 Precognition，把 `FromRequest::VALIDATES` 设为 `true`。预验证成功时返回 204，并跳过处理器动作。

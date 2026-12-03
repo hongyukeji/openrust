@@ -1400,6 +1400,7 @@ impl Application {
                 .set(uri)
                 .expect("健康路径只配置一次");
         }
+        routes.validate_unique_routes().map_err(routing_failed)?;
         let loaded = routes.load_cache(&route_cache_path);
         self.shared
             .route_cache

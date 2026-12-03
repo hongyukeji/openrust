@@ -24,6 +24,13 @@ pub enum RoutingError {
     ConflictingStorageRoute {
         uri: String,
     },
+    DuplicateRoute {
+        method: String,
+        uri: String,
+        domain: Option<String>,
+        first: &'static std::panic::Location<'static>,
+        second: &'static std::panic::Location<'static>,
+    },
     ConflictingHealthRoute {
         uri: String,
     },
@@ -81,6 +88,19 @@ impl fmt::Display for RoutingError {
             Self::InvalidUri { uri } => write!(f, "invalid route URI {uri:?}"),
             Self::ConflictingStorageRoute { uri } => {
                 write!(f, "multiple served disks share {uri:?}")
+            }
+            Self::DuplicateRoute {
+                method,
+                uri,
+                domain,
+                first,
+                second,
+            } => {
+                write!(f, "重复注册路由 {method} {uri:?}")?;
+                if let Some(domain) = domain {
+                    write!(f, "（域名 {domain:?}）")?;
+                }
+                write!(f, "，注册位置为 {first} 和 {second}")
             }
             Self::ConflictingHealthRoute { uri } => {
                 write!(

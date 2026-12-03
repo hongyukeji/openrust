@@ -252,6 +252,32 @@ impl Router {
         self.routes_with_info().map(|(_, info)| info).collect()
     }
 
+    /// 在应用装配阶段拒绝同一域名、路径和方法的重复普通路由。
+    pub(crate) fn validate_unique_routes(&self) -> Result<(), RoutingError> {
+        let mut registered = HashMap::with_capacity(self.routes.len());
+        let mut methods = HashSet::new();
+        for route in self.routes.iter().filter(|route| !route.is_fallback) {
+            methods.clear();
+            let domain = route.domain.as_deref();
+            let uri = route.registration_uri();
+            for method in route.methods.iter().map(String::as_str) {
+                if (method == "HEAD" && route.implicit_head) || !methods.insert(method) {
+                    continue;
+                }
+                if let Some(first) = registered.insert((domain, uri, method), route.definition) {
+                    return Err(RoutingError::DuplicateRoute {
+                        method: method.into(),
+                        uri: uri.into(),
+                        domain: domain.map(str::to_owned),
+                        first,
+                        second: route.definition,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn has_health_route_conflict(&self, uri: &str) -> bool {
         self.routes.iter().any(|route| {
             route.registration_uri() == uri

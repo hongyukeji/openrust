@@ -59,14 +59,22 @@ fn facade_routes() -> Result<(), RoutingError> {
         "/match/{id}",
         echo,
     )?;
-    Route::any("/any-first", first)?;
+    let non_post = [
+        Method::GET,
+        Method::PUT,
+        Method::PATCH,
+        Method::DELETE,
+        Method::OPTIONS,
+        Method::from_bytes(b"QUERY").unwrap(),
+    ];
+    Route::r#match(&non_post, "/any-first", first)?;
     Route::post("/any-first", last)?;
     Route::post("/any-last", first)?;
-    Route::any("/any-last", last)?;
-    Route::r#match(&[Method::GET, Method::POST], "/match-first", first)?;
+    Route::r#match(&non_post, "/any-last", last)?;
+    Route::get("/match-first", first)?;
     Route::post("/match-first", last)?;
     Route::post("/match-last", first)?;
-    Route::r#match(&[Method::GET, Method::POST], "/match-last", last)?;
+    Route::get("/match-last", last)?;
     Route::r#match(&[Method::HEAD], "/head-first", first)?;
     Route::get("/head-first", last)?;
     Route::get("/head-last", first)?;
@@ -121,7 +129,7 @@ async fn transport(
 }
 
 #[tokio::test]
-async fn method_dispatch_and_registration_order_survive_route_cache() {
+async fn distinct_method_registration_orders_survive_route_cache() {
     let root = tempfile::tempdir().unwrap();
     let client = reqwest::Client::new();
     for cached in [false, true] {
@@ -220,11 +228,11 @@ async fn method_dispatch_and_registration_order_survive_route_cache() {
         for (method, path, expected) in [
             ("POST", "any-first", "last"),
             ("GET", "any-first", "first"),
-            ("POST", "any-last", "last"),
+            ("POST", "any-last", "first"),
             ("GET", "any-last", "last"),
             ("POST", "match-first", "last"),
             ("GET", "match-first", "first"),
-            ("POST", "match-last", "last"),
+            ("POST", "match-last", "first"),
             ("GET", "match-last", "last"),
             ("POST", "literal/overlap", "last"),
             ("GET", "match/42", "GET:42"),

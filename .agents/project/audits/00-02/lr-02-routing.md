@@ -193,3 +193,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。默认和异常回归 7 项通过，�
 `router.group(|router| ...)` 在当前作用域执行注册，因此继承父组已有的域名、前缀和中间件，无需分配或压入空配置。本地闭包继续返回 `Result<(), RoutingError>` 传递注册错误。原先直接传入配置值的调用迁移为 `router.group_with(settings, register)`。链式配置和静态 `Route::group(settings, register)` 保持现有签名。默认路由文件、广播认证、Sanctum 和 Passport 都在原配置组中注册。历史测量用的独立原型按历史版本保存。 [固定 Router::group](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L365)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。框架默认回归 21 项通过，含 10,000 路由匹配矩阵、命名元数据、路由缓存和中间件排除。根应用 37 项、URL 策略 1 项、可选 Inertia＋Sanctum 10 项以及 MySQL 8.4 下的 Passport 授权码套件 53 项通过。Sanctum 专项 1 项和 Passport 外部浏览器专项 3 项保持跳过。旧 HTTP 夹具补充默认语言，并分别核对字面优先级、下层参数路由按方法替换、编码斜杠、API 默认异常格式和通用 HTML 状态页。实际根二进制在冷启动和缓存启动核对继承前缀内的 GET／HEAD、外部路径 404、探活以及 SIGINT 退出 0。Artisan 路由清单、缓存写入／清除、三语原文 3 项、根应用、框架和 Passport 的目标 Clippy（既有基线排除）、范围格式、三语锚点和 12 项浏览器检查通过。磁盘停线期间保留其他构建，恢复可用空间后复验未完成范围。证据在 `target/tmp/lr02-bare-group/`。
+
+## 应用启动拒绝重复路由注册
+
+在应用、包及公开资源路由装配结束后，检查普通路由的域名、明确登记的方法与归一化模板。内联绑定字段归同一注册路径。明确的 HEAD 与 GET 自动补充的 HEAD 可以共存，后备路由继续按相同域名和前缀替换。报告首个重复及两处定义位置，发生在路由缓存读取前。无应用装配的独立 Router 保持原有调度能力，可选参数展开的交集和参数形状冲突另行核对。 [固定 Laravel Rust 路由编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L540)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。基线实测同一路径重复 GET 时启动成功。修复后实际运行应用、Artisan 路由清单和缓存命令均以状态 1 拒绝重复，并保留原缓存文件的字节。不同方法、域名、显式 HEAD 和后备替换已验。既有方法测试改用合法的不相交方法集，并复验不同登记顺序与路由缓存。默认框架消费者 10 项通过，Artisan 三语示例 3 项通过，实际 HTTP 缓存启动和 SIGINT 退出 0。Inertia＋Sanctum 组合 13 项通过，既有外部夹具跳过 1 项。MySQL 8.4 的 Passport 授权码真实消费者另验 1 项。范围格式、定向 Clippy（既有基线排除）、三语锚点及 12 项站点浏览器检查通过。证据在 `target/tmp/lr02-route-conflicts/`。

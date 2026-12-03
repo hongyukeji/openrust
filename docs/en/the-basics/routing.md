@@ -294,6 +294,26 @@ Route::get("/contacts/{id}", || "contact")?;
 Route::post("/contacts/create", || "created")?;
 ```
 
+### Duplicate route definitions {#duplicate-route-definitions}
+
+During bootstrap, the application rejects a second ordinary route with the same method, domain, and registered path pattern. An inline binding field such as `{ticket:slug}` does not make a different path from `{ticket}`. The diagnostic identifies both registration locations. Different methods and domains can share the same pattern. GET's implicit HEAD does not conflict with a separately registered HEAD. A later fallback for the same group and prefix still replaces the earlier fallback.
+
+```rust
+use openrust::{
+    http::{Method, Response, StatusCode},
+    routing::{Router, RoutingError},
+};
+
+fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/tickets/{ticket}", || "ticket")?;
+    router.on(&[Method::HEAD], "/tickets/{ticket}", || {
+        Response::empty(StatusCode::NO_CONTENT)
+    })?;
+    router.post("/tickets/{ticket}", || "updated")?;
+    Ok(())
+}
+```
+
 ### Custom request extractors {#custom-request-extractors}
 
 Implement `FromRequestParts` for values read from headers or request extensions. Arguments are extracted in signature order, so a later extractor can read an extension inserted by an earlier one. Implement `FromRequest` for an argument that reads the body. A handler accepts at most one body extractor, placed last. Use `Request::body_bytes` to apply the configured body-size limit. Extraction errors use the application's exception renderer. To validate custom input during Precognition, set `FromRequest::VALIDATES` on the extractor. A successful preflight returns 204 without calling the action.
