@@ -105,3 +105,11 @@
 默认数组会话、实际 MySQL 8.4.13 和 PostgreSQL 18.7 均通过身份隔离、同请求两种消费者、次请求访客、会话预设合并、重定向仅应用一次、并发双用户以及数据库会话用户列为空。三语教程示例已直接编译并运行。真实 Artisan 路由清单及根二进制实际 HTTP 验证 Web 写入和加密会话 Cookie 回访、独立访客及伪造测试身份请求头 401、GET／HEAD `/up` 与 SIGINT 退出 0。
 
 默认组合 12 项、Sanctum 组合 18 项通过，保留原 PostgreSQL SPA 专项忽略；已有条件式驱动用例不计作本批实际会话证据。两个数据库隔离批次各复验 2 项，临时容器已移除。目标 Clippy（沿用既有例外）、范围格式、三语站点和 12 项浏览器检查通过。隔离源码中的探针和文档消费者已还原、站点产物已移除。证据位于 `target/tmp/lr02-test-request-session/`。
+
+## 测试请求的 multipart 附件
+
+对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `TestRequest::attach`、`crates/client/src/http/client/attachment.rs` 及 Testing 上传章节。`Attachment` 提供内存字节、应用相对路径、大小及 PNG 夹具、文件名和媒体类型。原生测试请求复用当前 HTTP 客户端的 multipart 编码器。表单字段与文件组合为同一正文；禁止混用 JSON 或原始正文。请求在发送前完成编码，从而在 307／308 保持原字节和边界。出站客户端既有 `PendingRequest::attach` 和流式 `attach_file` 继续处理原有 Part 调用，出站附件接口归 LR-04 联合核对。
+
+定向回归覆盖有效 PNG、伪造媒体内容 422、重复文件键、Unicode 文件名、相对路径字节、307 后字段和附件保留、缺文件、目录、无效字段或文件名及正文冲突。直接提取运行三语上传示例。实际 Artisan 路由清单和根二进制验证有效上传、422 失败、多个实际文件字节和普通字段、GET／HEAD `/up`、SIGINT 退出 0。
+
+默认和 Sanctum 组合各 14 项、直接提取的三语教程消费者 3 项、三个文档锚点和 12 项浏览器检查均通过。目标 Clippy 沿用本批之前的三个基线 lint 例外。隔离源码中的探针已还原，站点构建产物已移除。证据位于 `target/tmp/lr02-test-request-attachments/`。

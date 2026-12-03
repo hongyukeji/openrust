@@ -91,6 +91,24 @@ pub async fn check_cart(app: &Application, member: &Member) {
 }
 ```
 
+### 上傳測試附件 {#test-request-attachments}
+
+使用 `attach` 傳送 multipart 檔案，其他欄位使用 `form`。`Attachment::from_data` 接收記憶體位元組，`Attachment::from_path` 在傳送時讀取磁碟檔案。相對路徑以應用程式根目錄為準。預設媒體類型依檔名推斷，可使用 `named` 或 `mime` 設定用戶端中繼資料。
+
+使用 `fake` 驗證檔案大小規則，使用 `fake_image` 產生指定尺寸的 PNG。處理器仍會檢測並驗證實際檔案內容。multipart 上傳不能同時攜帶 JSON 或原始正文。
+
+```rust
+use openrust::{Application, http::client::Attachment, testing::MakesHttpRequests};
+
+pub async fn upload_avatar(app: &Application) {
+    app.post("/upload/avatar")
+        .attach("avatar", Attachment::fake_image("avatar.png", 32, 32))
+        .form([("display_name", "Ada")])
+        .await
+        .assert_ok();
+}
+```
+
 ## 檢查回應
 
 `TestResponse` 提供狀態、回應標頭與內容。使用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 斷言。內容擷取限制為 1 MiB，逾時為五秒。驗證連線中繼資料等傳輸行為時，啟動監聽器並使用 HTTP 用戶端。

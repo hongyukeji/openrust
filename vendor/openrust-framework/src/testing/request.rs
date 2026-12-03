@@ -8,15 +8,19 @@ use std::{
 };
 
 use axum::{body::Bytes, extract::ConnectInfo};
+use futures_util::TryStreamExt as _;
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri, header};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::{
     auth::{Authenticatable, insert_test_actor},
-    contracts::auth::Authenticatable as LegacyUser,
+    contracts::{auth::Authenticatable as LegacyUser, foundation::Application as _},
     foundation::{Application, http::Kernel},
-    http::Body,
+    http::{
+        Body,
+        client::{Attachment, Form},
+    },
     support::utc_now_for,
 };
 
@@ -84,6 +88,7 @@ pub struct TestRequest {
     referer: Option<HeaderValue>,
     cookies: RequestCookies,
     session: Option<Map<String, Value>>,
+    attachments: Vec<(String, Attachment)>,
     extensions: http::Extensions,
     follow_redirects: bool,
 }
@@ -110,6 +115,7 @@ impl TestRequest {
             referer: None,
             cookies: RequestCookies::default(),
             session: None,
+            attachments: Vec::new(),
             extensions: http::Extensions::new(),
             follow_redirects: false,
         }
@@ -164,6 +170,12 @@ impl TestRequest {
             .body(encoded)
     }
 
+    /// 附加一个 multipart 文件。其他字段使用 `form` 提供。
+    pub fn attach(mut self, name: &str, attachment: impl Into<Attachment>) -> Self {
+        self.attachments.push((name.to_owned(), attachment.into()));
+        self
+    }
+
     /// 在首个 Web 请求的 Session 载入后写入测试数据，键支持点路径。
     #[track_caller]
     pub fn with_session(mut self, values: impl Serialize) -> Self {
@@ -203,6 +215,7 @@ impl TestRequest {
     /// 以可失败的方式发送测试请求。
     pub async fn send(mut self) -> Result<TestResponse, Box<dyn Error + Send + Sync>> {
         const MAX_REDIRECTS: usize = 10;
+        self.prepare_multipart().await?;
         let mut kernel = Kernel::new(self.application.share());
         let mut response = self.dispatch(&mut kernel).await?;
         let mut followed = 0;
@@ -228,6 +241,60 @@ impl TestRequest {
             response = next;
         }
         Ok(response)
+    }
+
+    async fn prepare_multipart(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if self.attachments.is_empty() {
+            return Ok(());
+        }
+        let mut form = Form::new();
+        if self.headers.get(header::CONTENT_TYPE).is_some_and(|value| {
+            value.to_str().is_ok_and(|value| {
+                value.split(';').next() == Some("application/x-www-form-urlencoded")
+            })
+        }) {
+            let fields: Vec<(String, String)> = serde_urlencoded::from_bytes(&self.body)?;
+            for (name, value) in fields {
+                form = form.text(name, value);
+            }
+        } else if !self.body.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "附件需与 form 字段一起提交，不能同时指定 JSON 或原始正文",
+            )
+            .into());
+        }
+        for (name, attachment) in std::mem::take(&mut self.attachments) {
+            if name.chars().any(char::is_control) {
+                return Err(
+                    io::Error::new(io::ErrorKind::InvalidInput, "附件字段名包含控制字符").into(),
+                );
+            }
+            let part = attachment
+                .buffered_part(self.application.base_path())
+                .await?;
+            form = form.part(name, part);
+        }
+        self.headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_str(&format!(
+                "multipart/form-data; boundary={}",
+                form.boundary()
+            ))?,
+        );
+        let bytes = form
+            .into_stream()
+            .try_fold(Vec::new(), |mut bytes, chunk| async move {
+                bytes.extend_from_slice(&chunk);
+                Ok(bytes)
+            })
+            .await?;
+        if self.headers.contains_key(header::CONTENT_LENGTH) {
+            self.headers
+                .insert(header::CONTENT_LENGTH, HeaderValue::from(bytes.len()));
+        }
+        self.body = bytes.into();
+        Ok(())
     }
 
     async fn dispatch(

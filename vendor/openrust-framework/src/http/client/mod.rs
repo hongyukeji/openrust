@@ -1,6 +1,7 @@
 //! Outbound HTTP requests, responses, and application-local testing.
 
 pub mod aliyun_rpc;
+mod attachment;
 mod batch;
 mod body;
 mod destination;
@@ -20,6 +21,7 @@ mod transport;
 mod uri_template;
 mod websocket;
 
+pub use attachment::Attachment;
 pub use batch::{Batch, BatchProgress, BatchResults};
 pub use body::ResponseResource;
 pub use destination::{PinnedHttpProxy, PinnedProxy, PinnedSocksProxy};

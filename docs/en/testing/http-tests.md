@@ -91,6 +91,24 @@ pub async fn check_cart(app: &Application, member: &Member) {
 }
 ```
 
+### Uploading test files {#test-request-attachments}
+
+Use `attach` to send multipart files and `form` for the other fields. `Attachment::from_data` uses in-memory bytes, and `Attachment::from_path` reads a file when the request is sent. Relative paths resolve against the application root. The file name determines the default media type. Use `named` or `mime` to set the client metadata.
+
+Use `fake` to exercise file-size rules and `fake_image` to generate a PNG with specific dimensions. The handler still detects and validates the actual content. A multipart upload cannot also carry a JSON or raw request body.
+
+```rust
+use openrust::{Application, http::client::Attachment, testing::MakesHttpRequests};
+
+pub async fn upload_avatar(app: &Application) {
+    app.post("/upload/avatar")
+        .attach("avatar", Attachment::fake_image("avatar.png", 32, 32))
+        .form([("display_name", "Ada")])
+        .await
+        .assert_ok();
+}
+```
+
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.
