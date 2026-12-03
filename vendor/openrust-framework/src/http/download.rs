@@ -1,6 +1,5 @@
-use std::{convert::Infallible, error::Error, fmt, sync::Arc};
+use std::{convert::Infallible, fmt};
 
-use async_stream::try_stream;
 use axum::body::Bytes;
 use futures_util::{Stream, StreamExt as _};
 use http::{
@@ -11,7 +10,7 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 use super::{
     Body, HttpError, Response, ResponseKind, ResponseOutput, StatusCode, parse_response_header,
-    streamed_response::{ByteStream, StreamError, StreamReporter},
+    streamed_response::{ByteStream, StreamError, report_stream_errors},
 };
 
 pub(crate) fn filename_header(disposition: &str, name: &str) -> Result<HeaderValue, HttpError> {
@@ -145,23 +144,8 @@ impl ResponseOutput for Download {
 
         let response = match self.body {
             DownloadBody::Ready(body) => Response::new(StatusCode::OK, body),
-            DownloadBody::Stream(mut source) => {
-                let reporter = StreamReporter::current();
-                let stream: ByteStream = Box::pin(try_stream! {
-                    while let Some(item) = source.next().await {
-                        match item {
-                            Ok(bytes) => yield bytes,
-                            Err(error) => {
-                                let error: Arc<dyn Error + Send + Sync> = Arc::from(error);
-                                if let Some(reporter) = &reporter {
-                                    reporter.report(error.clone()).await;
-                                }
-                                Err::<(), StreamError>(error.into())?;
-                            }
-                        }
-                    }
-                });
-                Response::new(StatusCode::OK, Body::from_stream(stream))
+            DownloadBody::Stream(source) => {
+                Response::new(StatusCode::OK, report_stream_errors(source))
                     .with_kind(ResponseKind::Stream)
             }
         };

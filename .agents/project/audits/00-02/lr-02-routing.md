@@ -450,3 +450,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 59 项、inertia＋sanctum 52 项�
 内核消费者覆盖非空和空文件、HEAD、304、416、中间件改为 204 后仍保留、完整发送后回访 404。真实 HTTP 向客户端发送了一部分 32 MiB 文件，确认路径仍存在后客户端主动断开，再观察路径删除。三语示例编入实际应用并由 Artisan 列出。真实 HTTP 另外验证完整下载删除、错误／仅响应头保留及继续探活；SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 60 项、inertia＋sanctum 53 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 4 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-file-cleanup/`。
+
+## JsonStream 逐项响应
+
+对照固定 Laravel Rust `7837d40d8` 的响应教程、`http/streamed.rs` 和逐项编码测试。公开 `JsonStream::new`、`try_new`、`key` 与响应头配置。复用既有逐项编码流程。原生 JSON 流使用固定 Rust 的 Serde 编码保留 UTF-8 和斜杠，旧工厂沿用原转义规则。生成内容下载与原生 JSON 流共用应用内报告和截断正文流程。既有 `StreamedJson` 和 SSE 对应入口维持现有调用。
+
+内核验证根数组、具名数组、空结果、UTF-8 字节、响应头、源失败和序列化失败时的部分数据及单次报告。三语教程编入真二进制并由实际 Artisan 显示。真实 GET／HEAD 验证成功数据、响应头、无正文和源失败时客户端发现 JSON 截断、应用仅记录一次错误，探活及 SIGINT 退出 0。复验文件下载、SSE 和现有门面路径。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 56 项、inertia＋sanctum 54 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 4 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-native-json-stream/`。

@@ -771,6 +771,24 @@ let data = StreamedJson::object([("users", StreamedJson::items(users))]);
 let response = Response::stream_json(StatusCode::OK, data);
 ```
 
+#### 傳回 JsonStream {#typed-json-stream}
+
+傳回 `JsonStream::new(items)` 可逐項編碼 JSON 陣列，無須先收集資料。資料來源可能失敗時使用 `JsonStream::try_new`。透過 `key` 將陣列放入 JSON 物件的指定欄位。字串使用 Serde 的標準 UTF-8 JSON 編碼。來源資料或序列化發生錯誤時，框架會回報錯誤並中止傳輸，未完成的 JSON 不會被補齊。
+
+```rust
+use openrust::{http::JsonStream, stream};
+
+async fn list_names() -> JsonStream {
+    JsonStream::new(stream::iter(["Ada", "林"]))
+}
+
+async fn list_reports() -> JsonStream {
+    JsonStream::new(stream::iter([1001, 1002]))
+        .key("reports")
+        .with_header("cache-control", "no-store")
+}
+```
+
 ### 伺服器傳送事件（SSE） {#event-streams}
 
 `Response::event_stream` 傳送 `text/event-stream` 並關閉快取與代理緩衝。`StreamedEvent::message` 使用 `update` 事件。具名文字事件使用 `StreamedEvent::new`，JSON 資料使用 `StreamedEvent::json`。預設結束事件帶有 `</stream>`。`Response::event_stream_with_end` 接收自訂結束事件，傳入 `None` 可省略結束事件。

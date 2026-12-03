@@ -771,6 +771,24 @@ let data = StreamedJson::object([("users", StreamedJson::items(users))]);
 let response = Response::stream_json(StatusCode::OK, data);
 ```
 
+#### Returning a JsonStream {#typed-json-stream}
+
+Return `JsonStream::new(items)` to serialize items as a JSON array without collecting them. Use `JsonStream::try_new` for a source that can fail. Chain `key` to place the array under a field in a JSON object. String values use Serde’s standard UTF-8 JSON encoding. A source or serialization error is reported and the transport ends before the incomplete JSON value is closed.
+
+```rust
+use openrust::{http::JsonStream, stream};
+
+async fn list_names() -> JsonStream {
+    JsonStream::new(stream::iter(["Ada", "林"]))
+}
+
+async fn list_reports() -> JsonStream {
+    JsonStream::new(stream::iter([1001, 1002]))
+        .key("reports")
+        .with_header("cache-control", "no-store")
+}
+```
+
 ### Event Streams (SSE) {#event-streams}
 
 `Response::event_stream` sends `text/event-stream` and disables cache and proxy buffering. `StreamedEvent::message` uses the `update` event. Use `StreamedEvent::new` for named text events and `StreamedEvent::json` for JSON payloads. The default last event carries `</stream>`. Use `Response::event_stream_with_end` to supply a final event or pass `None` to omit it.

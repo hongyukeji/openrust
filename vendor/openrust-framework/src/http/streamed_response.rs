@@ -4,7 +4,7 @@ use async_stream::try_stream;
 use axum::body::Bytes;
 use futures_util::{Stream, StreamExt as _, stream};
 use http::{
-    HeaderValue,
+    HeaderName, HeaderValue,
     header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE},
 };
 use serde::Serialize;
@@ -19,8 +19,8 @@ use crate::{
 };
 
 use super::{
-    Body, HeaderMap, HttpError, Response, StatusCode, filename_header,
-    json_formatter::JsonFormatter,
+    Body, HeaderMap, HttpError, Response, ResponseOutput, StatusCode, filename_header,
+    json_formatter::JsonFormatter, parse_response_header,
 };
 
 pub(super) type StreamError = Box<dyn Error + Send + Sync>;
@@ -161,6 +161,124 @@ impl StreamedJson {
             yield Bytes::from_static(close);
         }))
     }
+}
+
+/// 逐项编码异步流中的数据并返回 JSON 数组。
+#[must_use]
+pub struct JsonStream {
+    items: StreamedJson,
+    key: Option<String>,
+    headers: Result<HeaderMap, HttpError>,
+}
+
+impl JsonStream {
+    /// 发送不会失败的数据源。
+    pub fn new<S>(items: S) -> Self
+    where
+        S: Stream + Send + 'static,
+        S::Item: Serialize,
+    {
+        Self::try_new(items.map(Ok::<_, std::convert::Infallible>))
+    }
+
+    /// 发送可能失败的数据源；遇到首个错误时记录并中断响应。
+    pub fn try_new<S, T, E>(items: S) -> Self
+    where
+        S: Stream<Item = Result<T, E>> + Send + 'static,
+        T: Serialize,
+        E: Into<StreamError>,
+    {
+        Self {
+            items: StreamedJson::sequence(b"[", b"]", items, |item, bytes| {
+                serde_json::to_writer(bytes, &item)
+            }),
+            key: None,
+            headers: Ok(HeaderMap::new()),
+        }
+    }
+
+    /// 将流式数组放在 JSON 对象内的指定属性下。
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// 设置流式 JSON 响应的响应头。
+    pub fn with_header<K, V>(mut self, name: K, value: V) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        self.headers = self.headers.and_then(|mut headers| {
+            let (name, value) = parse_response_header(name, value)?;
+            headers.insert(name, value);
+            Ok(headers)
+        });
+        self
+    }
+
+    /// 批量设置流式 JSON 响应的响应头。
+    pub fn with_headers<K, V>(mut self, headers: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        for (name, value) in headers {
+            self = self.with_header(name, value);
+        }
+        self
+    }
+}
+
+impl ResponseOutput for JsonStream {
+    fn into_response(self) -> Result<Response, HttpError> {
+        let headers = self.headers?;
+        let StreamedJson(items) = self.items;
+        let data: ByteStream = if let Some(key) = self.key {
+            let mut prefix = vec![b'{'];
+            serde_json::to_writer(&mut prefix, &key)?;
+            prefix.push(b':');
+            Box::pin(
+                stream::once(async { Ok(Bytes::from(prefix)) })
+                    .chain(items)
+                    .chain(stream::once(async { Ok(Bytes::from_static(b"}")) })),
+            )
+        } else {
+            items
+        };
+        Ok(Response::new(StatusCode::OK, report_stream_errors(data))
+            .with_kind(super::ResponseKind::Stream)
+            .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+            .with_headers(headers))
+    }
+}
+
+impl std::fmt::Debug for JsonStream {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("JsonStream")
+            .field("key", &self.key)
+            .finish_non_exhaustive()
+    }
+}
+
+pub(super) fn report_stream_errors(mut source: ByteStream) -> Body {
+    let reporter = StreamReporter::current();
+    let stream: ByteStream = Box::pin(try_stream! {
+        while let Some(item) = source.next().await {
+            match item {
+                Ok(bytes) => yield bytes,
+                Err(error) => {
+                    let error: Arc<dyn Error + Send + Sync> = Arc::from(error);
+                    if let Some(reporter) = &reporter {
+                        reporter.report(error.clone()).await;
+                    }
+                    Err::<(), StreamError>(error.into())?;
+                }
+            }
+        }
+    });
+    Body::from_stream(stream)
 }
 
 /// An event and its payload in a server-sent event response.

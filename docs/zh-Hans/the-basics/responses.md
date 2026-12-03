@@ -771,6 +771,24 @@ let data = StreamedJson::object([("users", StreamedJson::items(users))]);
 let response = Response::stream_json(StatusCode::OK, data);
 ```
 
+#### 返回 JsonStream {#typed-json-stream}
+
+返回 `JsonStream::new(items)` 可逐项编码 JSON 数组，无需先收集数据。数据源可能失败时使用 `JsonStream::try_new`。通过 `key` 把数组放入 JSON 对象的指定字段。字符串使用 Serde 的标准 UTF-8 JSON 编码。源数据或序列化发生错误时，框架会报告错误并中止传输，未完成的 JSON 不会被补齐。
+
+```rust
+use openrust::{http::JsonStream, stream};
+
+async fn list_names() -> JsonStream {
+    JsonStream::new(stream::iter(["Ada", "林"]))
+}
+
+async fn list_reports() -> JsonStream {
+    JsonStream::new(stream::iter([1001, 1002]))
+        .key("reports")
+        .with_header("cache-control", "no-store")
+}
+```
+
 ### 服务端发送事件（SSE） {#event-streams}
 
 `Response::event_stream` 发送 `text/event-stream` 并关闭缓存和代理缓冲。`StreamedEvent::message` 使用 `update` 事件。命名文本事件使用 `StreamedEvent::new`，JSON 数据使用 `StreamedEvent::json`。默认结束事件携带 `</stream>`。`Response::event_stream_with_end` 接收自定义结束事件，传入 `None` 可省略结束事件。
