@@ -243,8 +243,21 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     }
     for query in ["extra=1", "extra=", "extra=+"] {
         let result = send(address, "GET", &format!("/api/strict?{query}"), "", 400).await;
-        assert!(result["errors"]["extra"].is_array(), "{query}: {result}");
+        assert_eq!(
+            result["errors"]["extra"][0], "The extra field is prohibited.",
+            "{query}: {result}"
+        );
     }
+    let result = send(address, "GET", "/api/strict?p=bad&extra=1&other=", "", 400).await;
+    assert_eq!(
+        result["errors"]["extra"][0],
+        "The extra field is prohibited."
+    );
+    assert_eq!(
+        result["errors"]["other"][0],
+        "The other field is prohibited."
+    );
+    assert!(result["errors"]["p"].is_null(), "{result}");
     let result = send(
         address,
         "GET",

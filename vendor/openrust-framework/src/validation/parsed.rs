@@ -38,8 +38,19 @@ impl Request {
         match decoded_input::decode_input(input, json, uploads) {
             Ok(parsed) => Ok(parsed),
             Err(first) => {
+                let mut unknown = Vec::new();
+                let _ = super::decode_recovery::recover::<T>(
+                    input,
+                    json,
+                    uploads,
+                    &first,
+                    &mut unknown,
+                );
                 let mut errors = MessageBag::default();
-                for failure in InputProbe::collect::<T>(input, json, first, uploads) {
+                for failure in InputProbe::collect::<T>(input, json, first, uploads)
+                    .into_iter()
+                    .chain(unknown)
+                {
                     failure.append_to(&mut errors);
                 }
                 Err(HttpError::Validation(Box::new(

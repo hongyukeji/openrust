@@ -1709,6 +1709,27 @@ fn store_strict(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 @enderror
 ```
 
+### 型別化輸入中的未知欄位 {#typed-unknown-fields}
+
+型別化輸入可在結構體上宣告 `#[serde(deny_unknown_fields)]`。未宣告的鍵會依送出欄位名稱回報 `prohibited` 錯誤，空值亦然。宣告只作用於目前結構體；需要拒絕未知鍵的巢狀結構體須分別宣告。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[serde(deny_unknown_fields)]
+#[validate(anyone)]
+struct ArticleInput {
+    title: String,
+}
+
+async fn store(Valid(article): Valid<ArticleInput>) -> Json<String> {
+    Json(article.title)
+}
+```
+
+`Valid<T>`、`Request::parse` 和 `Json<T>` 透過 HTTP 422 JSON 回應傳回欄位錯誤，嚴格的 `Query<T>` 則回傳 400。使用 `Valid<T>` 的 Web 表單可在重新導向後從表單錯誤袋讀取錯誤。
+
 ## 產生規則物件 {#creating-custom-rules}
 
 使用不同名稱，分別產生一般規則和隱式規則：

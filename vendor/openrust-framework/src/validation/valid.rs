@@ -183,13 +183,21 @@ impl Request {
                 Ok(input)
             }
             Err(failure) => {
-                let partial = decode_recovery::recover::<T>(&data, json, failure.path().to_vec());
-                let failures = InputProbe::collect::<T>(
+                let mut unknown = Vec::new();
+                let partial = decode_recovery::recover::<T>(
+                    data.as_value(),
+                    json,
+                    Some(data.uploaded_files()),
+                    &failure,
+                    &mut unknown,
+                );
+                let mut failures = InputProbe::collect::<T>(
                     data.as_value(),
                     json,
                     failure,
                     Some(data.uploaded_files()),
                 );
+                failures.extend(unknown);
                 data.normalize_aliases::<T>();
                 if let Some(partial) = partial {
                     // 解码未完成时，只从动态规则读取应当隐藏的密码路径。

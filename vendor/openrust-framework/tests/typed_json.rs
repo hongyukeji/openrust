@@ -18,6 +18,7 @@ use tokio::{
 };
 
 #[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Post {
     title: String,
 }
@@ -301,4 +302,29 @@ async fn json_is_also_a_native_axum_request_extractor() {
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert!(body["errors"]["0.title"].is_array(), "{body}");
     assert!(body["errors"]["1.title"].is_array(), "{body}");
+
+    let request = http::Request::post("/")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"[{"title":false,"admin":true},{"title":"Two","extra":""}]"#,
+        ))
+        .unwrap();
+    let rejection = Json::<Vec<Post>>::from_request(request, &())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(rejection.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let bytes = axum::body::to_bytes(rejection.into_body(), 4096)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(body["errors"]["0.title"].is_array(), "{body}");
+    assert_eq!(
+        body["errors"]["0.admin"][0],
+        "The 0.admin field is prohibited."
+    );
+    assert_eq!(
+        body["errors"]["1.extra"][0],
+        "The 1.extra field is prohibited."
+    );
 }

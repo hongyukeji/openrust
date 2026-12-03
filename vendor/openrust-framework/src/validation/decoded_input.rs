@@ -31,22 +31,30 @@ pub(crate) fn decode_json<T: DeserializeOwned>(source: &Value) -> Result<T, Mess
         Ok(value) => return Ok(value),
         Err(failure) => failure,
     };
-    let path = first.path().to_vec();
-    let mut errors = first.into_errors();
+    let mut errors = MessageBag::default();
+    first.append_to(&mut errors);
     // 占位值只用来找出其他字段的解码错误。返回给处理器的值必须来自第一次成功解码。
     let _ = super::decode_recovery::recover_with(
         source,
-        path,
+        &first,
         |input| decode_detailed::<T, _>(input),
         |failure| failure.append_to(&mut errors),
     );
     Err(errors)
 }
 
+#[derive(Clone)]
 pub(super) struct DecodeFailure {
     path: Vec<String>,
-    missing: bool,
+    kind: FailureKind,
     message: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FailureKind {
+    Missing,
+    UnknownField,
+    Invalid,
 }
 
 impl DecodeFailure {
@@ -65,9 +73,17 @@ impl DecodeFailure {
     pub(super) fn missing_field(name: &str) -> Self {
         Self {
             path: vec![name.to_owned()],
-            missing: true,
+            kind: FailureKind::Missing,
             message: None,
         }
+    }
+
+    pub(super) fn is_unknown_field(&self) -> bool {
+        self.kind == FailureKind::UnknownField
+    }
+
+    pub(super) fn set_message(&mut self, message: String) {
+        self.message = Some(message);
     }
 
     pub(super) fn prepend(&mut self, prefix: &[String]) {
@@ -94,7 +110,7 @@ impl DecodeFailure {
 
     pub(super) fn with_presentation<T: Validate>(mut self) -> Self {
         if self.message.is_none()
-            && !self.missing
+            && self.kind == FailureKind::Invalid
             && let Some(presentation) = T::input_presentation(&self.path)
         {
             let key = self.path.join(".");
@@ -120,13 +136,7 @@ impl DecodeFailure {
         self
     }
 
-    pub(super) fn into_errors(self) -> MessageBag {
-        let mut errors = MessageBag::default();
-        self.append_to(&mut errors);
-        errors
-    }
-
-    pub(super) fn append_to(self, errors: &mut MessageBag) {
+    pub(super) fn append_to(&self, errors: &mut MessageBag) {
         let key = if self.path.is_empty() {
             "body".to_owned()
         } else {
@@ -135,11 +145,18 @@ impl DecodeFailure {
         if errors.has(key.as_str()) {
             return;
         }
-        let message = self.message.unwrap_or_else(|| {
-            if self.missing {
-                format!("{key} 字段不能为空。")
-            } else {
-                format!("{key} 字段不符合预期类型。")
+        let message = self.message.clone().unwrap_or_else(|| match self.kind {
+            FailureKind::Missing => format!("{key} 字段不能为空。"),
+            FailureKind::Invalid => format!("{key} 字段不符合预期类型。"),
+            FailureKind::UnknownField => {
+                let rule = "validation.prohibited";
+                let attributes = [("attribute".to_owned(), key.clone())].into();
+                crate::localization::Lang::get(rule, &attributes, None)
+                    .ok()
+                    .filter(|message| message != rule)
+                    .unwrap_or_else(|| {
+                        validator::replace(validator::fallback("prohibited"), &attributes)
+                    })
             }
         });
         errors.add(key, message);
@@ -180,12 +197,27 @@ fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFail
     // 缺字段和重复字段的错误由 Serde 结构体访问器报告，路径位于父对象。
     let named_field = |prefix| message.strip_prefix(prefix)?.strip_suffix('`');
     let missing = named_field("missing field `");
+    let unknown = message.strip_prefix("unknown field `").and_then(|message| {
+        message
+            .strip_suffix("`, there are no fields")
+            .or_else(|| message.rsplit_once("`, expected ").map(|(field, _)| field))
+    });
     if let Some(field) = missing.or_else(|| named_field("duplicate field `")) {
+        path.push(field.to_owned());
+    } else if let Some(field) = unknown
+        && path.last().is_none_or(|current| current != field)
+    {
         path.push(field.to_owned());
     }
     DecodeFailure {
         path,
-        missing: missing.is_some(),
+        kind: if missing.is_some() {
+            FailureKind::Missing
+        } else if unknown.is_some() {
+            FailureKind::UnknownField
+        } else {
+            FailureKind::Invalid
+        },
         message: None,
     }
 }

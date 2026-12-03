@@ -1709,6 +1709,27 @@ fn store_strict(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 @enderror
 ```
 
+### 类型化输入中的未知字段 {#typed-unknown-fields}
+
+对类型化输入，在结构体上声明 `#[serde(deny_unknown_fields)]`。未声明的键按提交字段名报告 `prohibited` 错误，空值也一样。声明只作用于当前结构体；需要拒绝未知键的嵌套结构体要分别声明。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[serde(deny_unknown_fields)]
+#[validate(anyone)]
+struct ArticleInput {
+    title: String,
+}
+
+async fn store(Valid(article): Valid<ArticleInput>) -> Json<String> {
+    Json(article.title)
+}
+```
+
+`Valid<T>`、`Request::parse` 和 `Json<T>` 在 JSON 响应中以 422 返回字段错误，严格的 `Query<T>` 返回 400。使用 `Valid<T>` 的 Web 表单在重定向后从表单错误袋读取错误。
+
 ## 生成规则对象 {#creating-custom-rules}
 
 使用不同名称，分别生成普通规则和隐式规则：

@@ -126,6 +126,24 @@ async fn save_draft(Valid(draft): Valid<ContactDraft>) -> Json<Value> {
     draft_reply(draft)
 }
 
+#[openrust::input]
+#[serde(deny_unknown_fields)]
+#[validate(anyone)]
+struct StrictDraft {
+    title: String,
+}
+
+fn parse_strict_draft(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let draft = request.parse::<StrictDraft>().await?;
+        Ok(Json(json!({"title": draft.title})))
+    })
+}
+
+async fn validate_strict_draft(Valid(draft): Valid<StrictDraft>) -> Json<Value> {
+    Json(json!({"title": draft.title}))
+}
+
 #[derive(Deserialize, Validate)]
 struct RenameTeam {
     #[validate(required, max_length(12))]
@@ -375,6 +393,8 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/facade", via_facade)?;
     router.post("/parse-draft", parse_draft)?;
     router.post("/parse-current-draft", parse_current_draft)?;
+    router.post("/parse-strict-draft", parse_strict_draft)?;
+    router.post("/validate-strict-draft", validate_strict_draft)?;
     router.post("/validate-draft", save_draft)?;
     router
         .post("/borrow/{id}", borrow_request)?
@@ -605,6 +625,28 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     let media = "application/json";
+
+    for route in ["/api/parse-strict-draft", "/api/validate-strict-draft"] {
+        let success = post(address, route, media, r#"{"title":"Draft"}"#, "", 200).await;
+        assert_eq!(json_body(&success), json!({"title":"Draft"}));
+        for (content_type, body) in [
+            (media, r#"{"title":"Draft","admin":true,"extra":""}"#),
+            (
+                "application/x-www-form-urlencoded",
+                "title=Draft&admin=true&extra=",
+            ),
+        ] {
+            let errors = json_body(&post(address, route, content_type, body, "", 422).await);
+            assert_eq!(
+                errors["errors"]["admin"][0], "The admin field is prohibited.",
+                "{errors}"
+            );
+            assert_eq!(
+                errors["errors"]["extra"][0], "The extra field is prohibited.",
+                "{errors}"
+            );
+        }
+    }
 
     let omitted = send(address, "PATCH", "/api/profile/edit", media, "", "{}", 200).await;
     let decoded = json_body(&omitted);

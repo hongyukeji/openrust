@@ -1709,6 +1709,27 @@ A named bag also works with `@error` and its `@else` fallback:
 @enderror
 ```
 
+### Typed input with unknown fields {#typed-unknown-fields}
+
+For a typed input, place `#[serde(deny_unknown_fields)]` on the input struct. Unknown keys are reported by submitted field name with the `prohibited` message, including keys whose values are empty. The declaration applies only to that struct. Apply it separately to nested structs that also reject unknown keys.
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[serde(deny_unknown_fields)]
+#[validate(anyone)]
+struct ArticleInput {
+    title: String,
+}
+
+async fn store(Valid(article): Valid<ArticleInput>) -> Json<String> {
+    Json(article.title)
+}
+```
+
+`Valid<T>`, `Request::parse` and `Json<T>` report field errors with JSON status 422. A strict `Query<T>` reports them with status 400. For a Web form using `Valid<T>`, the errors are available in the form error bag after the redirect.
+
 ## Generate rule objects {#creating-custom-rules}
 
 Create a normal rule or an implicit rule with the following commands (use separate names):

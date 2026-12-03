@@ -1,7 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+
+use crate::http::UploadedFile;
 
 use super::{
     Data, Validate,
@@ -36,24 +38,32 @@ impl<T: Validate> Recovered<T> {
 }
 
 pub(super) fn recover<T: DeserializeOwned + Validate>(
-    data: &Data,
+    source: &Value,
     json: bool,
-    path: Vec<String>,
+    uploads: Option<&BTreeMap<String, UploadedFile>>,
+    first: &DecodeFailure,
+    failures: &mut Vec<DecodeFailure>,
 ) -> Option<Recovered<T>> {
     recover_with(
-        data.as_value(),
-        path,
-        |input| decode_input::<T>(input, json, Some(data.uploaded_files())),
-        |_| {},
+        source,
+        first,
+        |input| decode_input::<T>(input, json, uploads),
+        |failure| {
+            if failure.is_unknown_field() {
+                failures.push(failure);
+            }
+        },
     )
 }
 
 pub(super) fn recover_with<T>(
     source: &Value,
-    mut path: Vec<String>,
+    first: &DecodeFailure,
     mut decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
     mut report: impl FnMut(DecodeFailure),
 ) -> Option<Recovered<T>> {
+    let mut path = first.path().to_vec();
+    let mut remove_unknown = first.is_unknown_field();
     if path.is_empty() {
         return None;
     }
@@ -67,19 +77,19 @@ pub(super) fn recover_with<T>(
         let mut next_path = None;
         for value in candidates() {
             reads = reads.checked_sub(1)?;
-            set(&mut input, &path, value)?;
+            update(&mut input, &path, (!remove_unknown).then_some(value))?;
             match decode(&input) {
                 Ok(value) => return Some(Recovered { value, replaced }),
-                Err(next) if next.path().is_empty() => continue,
-                Err(next) if !next.matches_path(&path) => {
-                    if replaced.contains(next.path()) {
-                        continue;
-                    }
+                Err(next) if !next.path().is_empty() && !replaced.contains(next.path()) => {
                     next_path = Some(next.path().to_vec());
+                    remove_unknown = next.is_unknown_field();
                     report(next);
                     break;
                 }
                 Err(_) => {}
+            }
+            if remove_unknown {
+                return None;
             }
         }
         path = next_path?;
@@ -117,7 +127,7 @@ fn candidates() -> impl Iterator<Item = Value> {
     )
 }
 
-fn set(input: &mut Value, path: &[String], value: Value) -> Option<()> {
+fn update(input: &mut Value, path: &[String], value: Option<Value>) -> Option<()> {
     let (field, parent) = path.split_last()?;
     let mut input = input;
     for part in parent {
@@ -127,11 +137,14 @@ fn set(input: &mut Value, path: &[String], value: Value) -> Option<()> {
             _ => return None,
         };
     }
-    match input {
-        Value::Object(fields) => {
+    match (input, value) {
+        (Value::Object(fields), Some(value)) => {
             fields.insert(field.clone(), value);
         }
-        Value::Array(items) => *items.get_mut(field.parse::<usize>().ok()?)? = value,
+        (Value::Object(fields), None) => {
+            fields.shift_remove(field)?;
+        }
+        (Value::Array(items), Some(value)) => *items.get_mut(field.parse::<usize>().ok()?)? = value,
         _ => return None,
     }
     Some(())

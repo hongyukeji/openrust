@@ -155,8 +155,8 @@ impl<T: QueryInput + Send> Query<T> {
                         (Some(decoded), Vec::new())
                     }
                     Err(failure) => {
-                        let first = failure.path().to_vec();
-                        let failures =
+                        let first = failure.clone();
+                        let mut failures =
                             InputProbe::collect::<T>(data.as_value(), false, failure, None);
                         if retries > 0 {
                             let mut removed = false;
@@ -170,7 +170,13 @@ impl<T: QueryInput + Send> Query<T> {
                                 continue;
                             }
                         }
-                        let partial = decode_recovery::recover::<T>(&data, false, first);
+                        let partial = decode_recovery::recover::<T>(
+                            data.as_value(),
+                            false,
+                            None,
+                            &first,
+                            &mut failures,
+                        );
                         data.normalize_aliases::<T>();
                         if let Some(partial) = partial {
                             partial.overlay_projection(&mut data, &failures);

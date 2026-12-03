@@ -643,3 +643,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/mod.rs` 的 `strip_failed_lenient` 及 `typed.rs` 的重复字段恢复。Serde 的重复字段错误归到声明字段。类型化查询回退时移除该字段的主名称和全部声明别名，继续在其他参数上验证。仍通过同一个有界重试和 Serde 默认值入口。
 - macOS ARM64／Rust 1.95.0。父提交用真实 TCP 复现同时传主名称和别名时返回 `body` 400。修复后两种提交顺序及无效主名称与有效别名组合均使用默认值，其他参数保持独立。默认 26 项和 MySQL 8.4.13 环境 Inertia／Sanctum 组合 15 项通过。三语查询示例经实际 Artisan 3 项通过。实际制品 GET／HEAD 探活、API 404、SIGINT 退出 0，格式、工作区全目标严格 Clippy、三语站点及 12 项浏览器检查通过。证据见 `target/tmp/lr02-query-alias-fallback/`。
+## 类型化输入拒绝未知字段
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`validation/typed.rs` 的 `Kind::Unknown` 与解码回读测试。基线的同名 Serde 声明已经能拒绝查询中的未知空参数，但在 TCP 和原生 Axum 消费者均复现通用类型文案。现在按提交字段名渲染 `validation.prohibited`；`Valid<T>` 与 `Query<T>` 经应用验证器的字段名和翻译分派，其他解码入口使用同一消息键。
+- 保留 Serde 路径收集与已有回读上限。只在诊断副本中丢弃未知键，继续收集同次多个未知键和其他声明字段的失败。实际处理器仍要求原始输入成功解码。JSON、表单、嵌套数组及空查询参数通过实际消费者；原生 Axum `Json<T>` 仍报告 422，严格查询仍返回 400，声明允许回退的坏参数仍按字段回退。普通解码失败的动态规则仍只提取密码路径。Serde 未知枚举成员及自定义解码类型继续按对应类型契约检查。
+- macOS ARM64、Rust 1.95.0 默认组合 21 项、`inertia,sanctum` 组合 18 项通过。实际 Artisan 编译运行提取自三语教程的 3 项请求用例均通过。全工作区格式、严格 Clippy、三语站点、三个教程锚点及 12 项浏览器检查通过。最终默认组首次触及 32 GB 停线，构建守卫保留锁后释放 22,507,606,016 字节，冷恢复后的完整成功记录计入验收。隔离教程测试和文档产物已清理，保留证据 `target/tmp/lr02-unknown-field-errors/`。

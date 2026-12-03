@@ -185,10 +185,19 @@ impl Validator {
         errors: &mut MessageBag,
         failures: Vec<super::decoded_input::DecodeFailure>,
     ) {
-        for failure in failures
+        for mut failure in failures
             .into_iter()
             .filter(|failure| !self.skips_decode_failure(failure))
         {
+            if failure.is_unknown_field()
+                && let Some(field) = failure.field_path()
+            {
+                failure.set_message(self.format_message(
+                    &field,
+                    &field,
+                    RuleFailure::new("validation.prohibited"),
+                ));
+            }
             failure.append_to(errors);
         }
     }
@@ -2638,7 +2647,7 @@ fn canonical_base64(value: &str) -> bool {
         .is_ok()
 }
 
-fn fallback(rule: &str) -> &str {
+pub(super) fn fallback(rule: &str) -> &str {
     match rule {
         "current_password" => "The password is incorrect.",
         "confirmed" => "The :attribute field confirmation does not match.",
