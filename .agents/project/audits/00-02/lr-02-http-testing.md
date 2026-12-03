@@ -89,3 +89,11 @@
 `TestApp::call` 与新构建器使用同一内核、请求终止和响应捕获。原调用保留返回 `Result`、未设置对端及默认返回正文流错误的行为。新构建器的 `await` 返回 `TestResponse`，也提供 `send().await` 处理分发失败；部分正文流错误可断言。Cookie 回传、Session 种子、模拟身份、附件及跟随重定向留作后续独立验收。
 
 默认组合 17 项、Sanctum 12 项及直接提取执行的三语文档示例 3 项通过。内核回归覆盖连接 IP 与转发头、Host 覆盖、绝对及相对 URL、端口、查询尾部斜杠、来源地址、并行请求、正文与 CSRF 419。真实 Artisan 路由清单及实际二进制的 GET、POST、PUT、PATCH、DELETE 和跨站请求通过，GET／HEAD `/up` 200，SIGINT 后退出 0。最初的样例把固有 `get` 当成 HTTP 入口，已改为公开 Trait 的显式调用；原始正文夹具改为读取实际字节。目标 Clippy（沿用既有例外）、范围格式、三语站点、锚点及 12 项浏览器检查通过。隔离应用探针已还原，站点产物已移除，证据保留于 `target/tmp/lr02-test-request-builder/`。
+
+## 测试 Cookie 回传与同源重定向
+
+对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 中 `TestRequest::cookie/with_cookies_from/follow_redirects` 及 Testing 的 Cookie 和重定向章节。测试构建器可指定明文 Cookie；标记仅通过内部请求扩展传递，普通 HTTP Cookie 继续走现有解密和名称校验。回传使用原始响应头的值，保留加密载荷，遵守响应的删除与有效期；手动传入值可覆盖回传值。同源重定向保存沿途有效的 Cookie 和报告。307／308 保留方法与字节，其他重定向改 GET 或保持 HEAD。跨来源时返回原响应，最多跟随十次，正文流失败的响应保留供断言。
+
+回归覆盖 API 与 Web 的手动明文、Unicode 与分隔符、真实加密回传、普通头明文拒绝、删除、Unix epoch 到期、测试时钟推进后过期、首个重定向覆盖旧值、沿途 Cookie、302 方法转换、307／308 重放、HEAD 和跨源停止及循环保护。三语示例直接提取执行；真实 Artisan 装配和二进制 HTTP 验证加密原文、删除、302 到 307 的回传、308 POST 字节回放、GET／HEAD `/up`，以及 SIGINT 退出 0。首轮实际二进制夹具误用了根应用仅测试可见的 `http` crate，改为由实际响应类型推断请求头类型后复验。
+
+默认与 Sanctum 组合各 26 项，三语文档消费者 3 项均通过。目标 Clippy（沿用既有例外）、范围格式、三语站点锚点和 12 项浏览器检查通过。隔离路由、测试及站点产物已回收。验收证据位于 `target/tmp/lr02-test-request-cookies/`。

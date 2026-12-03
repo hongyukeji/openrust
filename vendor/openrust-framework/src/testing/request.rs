@@ -2,6 +2,7 @@
 use std::{
     error::Error,
     future::{Future, IntoFuture},
+    io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     pin::Pin,
 };
@@ -13,10 +14,12 @@ use serde::Serialize;
 use crate::{
     foundation::{Application, http::Kernel},
     http::Body,
+    support::utc_now_for,
 };
 
 use super::{
     TestResponse,
+    request_cookies::RequestCookies,
     request_dispatch::{DispatchOptions, dispatch},
 };
 
@@ -73,6 +76,8 @@ pub struct TestRequest {
     body: Bytes,
     ip: IpAddr,
     referer: Option<HeaderValue>,
+    cookies: RequestCookies,
+    follow_redirects: bool,
 }
 
 impl TestRequest {
@@ -95,6 +100,8 @@ impl TestRequest {
             body: Bytes::new(),
             ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             referer: None,
+            cookies: RequestCookies::default(),
+            follow_redirects: false,
         }
     }
 
@@ -147,24 +154,79 @@ impl TestRequest {
             .body(encoded)
     }
 
+    /// 以明文值设置测试 Cookie，优先于回传的同名 Cookie。
+    #[track_caller]
+    pub fn cookie(mut self, name: &str, value: impl AsRef<str>) -> Self {
+        self.cookies.insert(name, value.as_ref());
+        self
+    }
+
+    /// 回传上一响应及其重定向中设置的仍有效的 Cookie。
+    pub fn with_cookies_from(mut self, response: &TestResponse) -> Self {
+        self.cookies.receive(response, false);
+        self
+    }
+
+    /// 跟随同源重定向，同时传递沿途有效的 Cookie。
+    pub fn follow_redirects(mut self) -> Self {
+        self.follow_redirects = true;
+        self
+    }
+
     /// 以可失败的方式发送测试请求。
-    pub async fn send(self) -> Result<TestResponse, Box<dyn Error + Send + Sync>> {
+    pub async fn send(mut self) -> Result<TestResponse, Box<dyn Error + Send + Sync>> {
+        const MAX_REDIRECTS: usize = 10;
+        let mut kernel = Kernel::new(self.application.share());
+        let mut response = self.dispatch(&mut kernel).await?;
+        let mut followed = 0;
+        while self.follow_redirects
+            && let Some(target) = redirect_target(&response)
+        {
+            if followed == MAX_REDIRECTS {
+                return Err(io::Error::other("测试请求已跟随十次重定向，可能存在循环").into());
+            }
+            followed += 1;
+            if !matches!(response.status.as_u16(), 307 | 308) {
+                if self.method != Method::HEAD {
+                    self.method = Method::GET;
+                }
+                self.body = Bytes::new();
+                self.headers.remove(header::CONTENT_TYPE);
+                self.headers.remove(header::CONTENT_LENGTH);
+            }
+            self.cookies.receive(&response, true);
+            self.uri = target;
+            let mut next = self.dispatch(&mut kernel).await?;
+            next.inherit_redirect_metadata(&mut response);
+            response = next;
+        }
+        Ok(response)
+    }
+
+    async fn dispatch(
+        &self,
+        kernel: &mut Kernel,
+    ) -> Result<TestResponse, Box<dyn Error + Send + Sync>> {
         let mut request = ::http::Request::builder()
-            .method(self.method)
-            .uri(self.uri)
-            .body(Body::from(self.body))?;
-        *request.headers_mut() = self.headers;
+            .method(self.method.clone())
+            .uri(self.uri.clone())
+            .body(Body::from(self.body.clone()))?;
+        *request.headers_mut() = self.headers.clone();
         request
             .extensions_mut()
             .insert(ConnectInfo(SocketAddr::new(self.ip, 0)));
+        self.cookies.apply(
+            &mut request,
+            utc_now_for(Some(&self.application.container_handle())).into(),
+        )?;
         dispatch(
-            &mut Kernel::new(self.application),
+            kernel,
             request,
             DispatchOptions {
                 capture: Default::default(),
                 capture_body_failures: true,
                 use_host_header: true,
-                referer: self.referer,
+                referer: self.referer.clone(),
                 clock: None,
             },
         )
@@ -183,4 +245,19 @@ impl IntoFuture for TestRequest {
                 .unwrap_or_else(|error| panic!("测试请求失败：{error}"))
         })
     }
+}
+
+fn redirect_target(response: &TestResponse) -> Option<Uri> {
+    if response.body_failure.is_some()
+        || !matches!(response.status.as_u16(), 301 | 302 | 303 | 307 | 308)
+    {
+        return None;
+    }
+    let source = url::Url::parse(&response.test_request_uri.as_ref()?.to_string()).ok()?;
+    let mut target = source.join(response.header("location")?).ok()?;
+    if source.origin() != target.origin() {
+        return None;
+    }
+    target.set_fragment(None);
+    target.as_str().parse().ok()
 }

@@ -339,6 +339,15 @@ impl TestResponse {
         }
     }
 
+    pub(super) fn replay_cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
+        let (explicit, max_age) = Self::cookie_lifetime(cookie);
+        if max_age.is_some() {
+            self.cookie_expiration(cookie)
+        } else {
+            explicit
+        }
+    }
+
     pub(super) fn decode_cookie_value(header: &str) -> Result<Cow<'_, str>, CookieError> {
         let (_, raw_value) = header
             .split(';')

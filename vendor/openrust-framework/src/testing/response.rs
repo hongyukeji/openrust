@@ -29,6 +29,8 @@ pub struct TestResponse {
     pub(super) original_view: Option<std::sync::Arc<crate::view::RenderedView>>,
     pub(super) urls: Option<crate::routing::UrlGenerator>,
     pub(super) response_time: std::time::SystemTime,
+    pub(super) test_request_uri: Option<http::Uri>,
+    pub(super) earlier_cookies: Vec<super::request_cookies::ResponseCookie>,
     pub(super) clock: std::sync::Arc<crate::support::TestClock>,
     pub(super) encrypter: Option<std::sync::Arc<dyn crate::contracts::encryption::Encrypter>>,
 }
@@ -84,6 +86,8 @@ impl TestResponse {
             original_view: view,
             urls: None,
             response_time,
+            test_request_uri: None,
+            earlier_cookies: Vec::new(),
             clock: std::sync::Arc::new(crate::support::TestClock::default()),
             encrypter: None,
         }
@@ -405,6 +409,11 @@ impl TestResponse {
     ) -> Self {
         self.exceptions = exceptions.into_iter().collect();
         self
+    }
+
+    pub(super) fn prepend_reports(&mut self, previous: &mut Self) {
+        self.exceptions
+            .splice(0..0, std::mem::take(&mut previous.exceptions));
     }
 
     /// 返回与此测试响应关联的异常。

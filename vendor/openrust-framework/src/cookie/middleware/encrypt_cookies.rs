@@ -73,9 +73,17 @@ impl EncryptCookies {
         Ok(())
     }
 
-    fn decrypt(&self, encrypter: &dyn Encrypter, cookies: &mut Value) {
+    fn decrypt(
+        &self,
+        encrypter: &dyn Encrypter,
+        cookies: &mut Value,
+        plaintext: Option<&crate::testing::PlaintextRequestCookies>,
+    ) {
         let apply = |name: &str, value: &mut Value| {
-            if !self.is_disabled(name) && Self::decrypt_value(encrypter, name, value).is_err() {
+            if !self.is_disabled(name)
+                && !plaintext.is_some_and(|cookies| cookies.0.contains(name))
+                && Self::decrypt_value(encrypter, name, value).is_err()
+            {
                 *value = Value::Null;
             }
         };
@@ -187,7 +195,10 @@ impl Middleware for EncryptCookies {
         Box::pin(async move {
             let encrypter = self.resolve_encrypter()?;
             let mut cookies = request.cookie(None)?.unwrap_or_default();
-            self.decrypt(encrypter.as_ref(), &mut cookies);
+            let plaintext = request
+                .extensions()
+                .get::<crate::testing::PlaintextRequestCookies>();
+            self.decrypt(encrypter.as_ref(), &mut cookies, plaintext);
             let previous = request.replace_cookies(Some(cookies));
             let previous_encryption = request.cookie_encryption.replace(CookieEncryption {
                 encrypter: encrypter.clone(),

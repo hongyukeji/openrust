@@ -48,6 +48,27 @@ Relative addresses use `APP_URL`. A custom Host header selects the host for a re
 
 Awaiting a request reports dispatch failures as test failures. Use `send().await` to handle a dispatch error explicitly. A body stream that fails after the response began can be inspected with `assert_body_failed`.
 
+### Replaying cookies and redirects {#test-request-cookies-and-redirects}
+
+Use `cookie` to supply a plain-text test value. `with_cookies_from` replays the response’s cookie values on the wire, including encrypted values. Deleted and expired cookies are skipped. A manually supplied cookie takes precedence over a cookie replayed from a response.
+
+`follow_redirects` follows up to ten redirects within the original origin. It keeps the method and body on 307 and 308, preserves HEAD, and uses GET for other followed redirects. Cookies set along the way carry forward. A redirect to another origin is returned for inspection.
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+pub async fn check_cookie_round_trip(app: &Application) {
+    let response = app.post("/cookies/start").follow_redirects().await;
+    response.assert_ok();
+    MakesHttpRequests::get(app, "/cookies/current")
+        .with_cookies_from(&response)
+        .cookie("theme", "dark")
+        .await
+        .assert_ok()
+        .assert_json_path("theme", &serde_json::json!("dark"));
+}
+```
+
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.

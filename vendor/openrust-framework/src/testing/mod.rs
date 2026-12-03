@@ -17,6 +17,8 @@ pub mod json;
 mod json_assertions;
 mod redirect_assertions;
 mod request;
+mod request_cookies;
+pub(crate) use request_cookies::PlaintextRequestCookies;
 mod request_dispatch;
 mod response;
 mod response_metadata;

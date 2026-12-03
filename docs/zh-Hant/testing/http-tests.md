@@ -48,6 +48,27 @@ async fn test_health_requests() {
 
 直接等待請求時，分派失敗會使測試失敗。需要自行處理分派錯誤時使用 `send().await`。回應開始後發生正文串流錯誤，可用 `assert_body_failed` 檢查。
 
+### 回傳 Cookie 和跟隨重新導向 {#test-request-cookies-and-redirects}
+
+使用 `cookie` 提供測試明文值。`with_cookies_from` 回傳實際回應標頭中的 Cookie，包括加密值。已刪除和過期的 Cookie 不會送出。手動指定的同名 Cookie 優先於回應回傳值。
+
+`follow_redirects` 最多跟隨十次同源重新導向。307 和 308 保留方法和正文，HEAD 保留，其他重新導向使用 GET。沿途設定的有效 Cookie 會繼續回傳。跨來源重新導向直接回傳供斷言。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+pub async fn check_cookie_round_trip(app: &Application) {
+    let response = app.post("/cookies/start").follow_redirects().await;
+    response.assert_ok();
+    MakesHttpRequests::get(app, "/cookies/current")
+        .with_cookies_from(&response)
+        .cookie("theme", "dark")
+        .await
+        .assert_ok()
+        .assert_json_path("theme", &serde_json::json!("dark"));
+}
+```
+
 ## 檢查回應
 
 `TestResponse` 提供狀態、回應標頭與內容。使用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 斷言。內容擷取限制為 1 MiB，逾時為五秒。驗證連線中繼資料等傳輸行為時，啟動監聽器並使用 HTTP 用戶端。
