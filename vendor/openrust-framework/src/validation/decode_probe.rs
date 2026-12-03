@@ -7,7 +7,7 @@ use crate::http::UploadedFile;
 
 use super::{
     Validate,
-    decoded_input::{DecodeFailure, decode_detailed},
+    decoded_input::{DecodeFailure, decode_custom, decode_detailed},
     form_value::{FormValue, UploadTarget},
     path,
 };
@@ -62,9 +62,7 @@ impl InputProbe {
         if !self.available() {
             return;
         }
-        let submitted = std::iter::once(name)
-            .chain(aliases.iter().copied())
-            .find_map(|key| fields.get(key).map(|value| (key, value)));
+        let submitted = submitted_field(fields, name, aliases);
         let Some((key, value)) = submitted else {
             if !default && T::deserialize(MissingField).is_err() {
                 let mut failure = DecodeFailure::missing_field(name);
@@ -101,21 +99,7 @@ impl InputProbe {
             let result = if self.json {
                 decode_detailed::<T, _>(value)
             } else {
-                let position = if self.uploads.is_empty() {
-                    None
-                } else {
-                    self.prefix
-                        .iter()
-                        .try_fold(String::new(), |prefix, name| path::join(&prefix, name))
-                        .ok()
-                };
-                let value = value.clone();
-                let input = match position {
-                    Some(position) => {
-                        FormValue::with_uploads(value, &self.uploads, position, self.upload_target)
-                    }
-                    None => FormValue::new(value),
-                };
+                let input = self.form_input(value);
                 decode_detailed::<T, _>(input)
             };
             let Err(mut failure) = result else {
@@ -129,6 +113,70 @@ impl InputProbe {
             }
         }
         children(value, self);
+    }
+
+    fn form_input(&self, value: &Value) -> FormValue<'_> {
+        let position = if self.uploads.is_empty() {
+            None
+        } else {
+            self.prefix
+                .iter()
+                .try_fold(String::new(), |prefix, name| path::join(&prefix, name))
+                .ok()
+        };
+        let value = value.clone();
+        match position {
+            Some(position) => {
+                FormValue::with_uploads(value, &self.uploads, position, self.upload_target)
+            }
+            None => FormValue::new(value),
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn custom_field(
+        &mut self,
+        fields: &Map<String, Value>,
+        name: &str,
+        aliases: &[&str],
+        default: bool,
+        json_decoder: impl FnOnce(
+            serde_path_to_error::Deserializer<'_, '_, &Value>,
+        ) -> Result<(), serde_json::Error>,
+        form_decoder: impl FnOnce(
+            serde_path_to_error::Deserializer<'_, '_, FormValue<'_>>,
+        ) -> Result<(), de::value::Error>,
+    ) {
+        if !self.available() {
+            return;
+        }
+        self.remaining -= 1;
+        let Some((key, value)) = submitted_field(fields, name, aliases) else {
+            // Serde 要求带自定义解码器的字段显式声明默认值，缺键时不调用解码器。
+            if !default {
+                let mut failure = DecodeFailure::missing_field(name);
+                failure.prepend(&self.prefix);
+                self.push(failure);
+            }
+            return;
+        };
+        self.prefix.push(key.to_owned());
+        if !self
+            .failures
+            .iter()
+            .any(|failure| failure.starts_with(&self.prefix))
+        {
+            let result = if self.json {
+                decode_custom(value, json_decoder)
+            } else {
+                decode_custom(self.form_input(value), form_decoder)
+            };
+            if let Err(mut failure) = result {
+                failure.prepend(&self.prefix);
+                self.push(failure);
+            }
+        }
+        self.prefix.pop();
     }
 
     pub fn sequence(&mut self, value: &Value, inspect: impl Fn(&Value, &mut Self)) {
@@ -168,6 +216,16 @@ impl InputProbe {
             self.failures.push(failure);
         }
     }
+}
+
+fn submitted_field<'a>(
+    fields: &'a Map<String, Value>,
+    name: &str,
+    aliases: &[&str],
+) -> Option<(&'a String, &'a Value)> {
+    std::iter::once(name)
+        .chain(aliases.iter().copied())
+        .find_map(|key| fields.get_key_value(key))
 }
 
 pub struct DecodeField<T>(PhantomData<fn() -> T>);

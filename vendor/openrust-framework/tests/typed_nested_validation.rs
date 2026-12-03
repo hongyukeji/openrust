@@ -127,7 +127,11 @@ struct Tickets {
     #[validate(invalid = "The seat count must be a whole number.")]
     seats: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_hex")]
+    #[validate(invalid = "Enter a hexadecimal extra value.")]
     extra: u32,
+    #[serde(default, with = "hex_field", alias = "second-extra")]
+    #[validate(invalid = "Enter a hexadecimal second value.")]
+    extra_alt: u32,
     #[serde(alias = "recipient")]
     contact: Option<TicketContact>,
 }
@@ -161,6 +165,12 @@ struct AliasedUpload {
 fn deserialize_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let value = <String as serde::Deserialize>::deserialize(input)?;
     u32::from_str_radix(&value, 16).map_err(serde::de::Error::custom)
+}
+
+mod hex_field {
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+        super::deserialize_hex(input)
+    }
 }
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize, Enum)]
@@ -708,6 +718,31 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
         )
         .await;
         assert_eq!(form["errors"], multiple["errors"]);
+
+        for (input, content_type) in [
+            (
+                r#"{"quantity":"two","extra":"zz","second-extra":"xyz"}"#,
+                "application/json",
+            ),
+            (
+                "quantity=two&extra=zz&second-extra=xyz",
+                "application/x-www-form-urlencoded",
+            ),
+        ] {
+            let failure = send(address, uri, content_type, input, 422).await;
+            assert_eq!(
+                failure["errors"]["quantity"][0], "Enter a whole ticket quantity.",
+                "{failure}"
+            );
+            assert_eq!(
+                failure["errors"]["extra"][0], "Enter a hexadecimal extra value.",
+                "{failure}"
+            );
+            assert_eq!(
+                failure["errors"]["second-extra"][0], "Enter a hexadecimal second value.",
+                "{failure}"
+            );
+        }
 
         let nested = send(address, uri, media,
             r#"{"quantity":2,"batches":[{"fr.CA":"many","en":"none"},null,{"de":"two"}],"contact":{"seat-id":"first","notify":"eventually"}}"#,

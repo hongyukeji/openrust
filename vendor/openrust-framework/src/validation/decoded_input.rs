@@ -144,28 +144,42 @@ where
     T: DeserializeOwned,
     D: de::Deserializer<'de>,
 {
-    serde_path_to_error::deserialize(source).map_err(|error| {
-        let mut path = Vec::new();
-        for segment in error.path() {
-            match segment {
-                Segment::Map { key } => path.push(key.clone()),
-                Segment::Seq { index } => path.push(index.to_string()),
-                Segment::Enum { variant } => path.push(variant.clone()),
-                Segment::Unknown => {}
-            }
+    serde_path_to_error::deserialize(source)
+        .map_err(|error| failed_decode(error.path(), &error.inner().to_string()))
+}
+
+pub(super) fn decode_custom<'de, D>(
+    source: D,
+    decode: impl FnOnce(serde_path_to_error::Deserializer<'_, '_, D>) -> Result<(), D::Error>,
+) -> Result<(), DecodeFailure>
+where
+    D: de::Deserializer<'de>,
+{
+    let mut track = serde_path_to_error::Track::new();
+    decode(serde_path_to_error::Deserializer::new(source, &mut track))
+        .map_err(|error| failed_decode(&track.path(), &error.to_string()))
+}
+
+fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFailure {
+    let mut path = Vec::new();
+    for segment in value {
+        match segment {
+            Segment::Map { key } => path.push(key.clone()),
+            Segment::Seq { index } => path.push(index.to_string()),
+            Segment::Enum { variant } => path.push(variant.clone()),
+            Segment::Unknown => {}
         }
-        let message = error.inner().to_string();
-        // Serde 的结构体缺字段错误通常绑定在父对象路径。
-        let missing = message
-            .strip_prefix("missing field `")
-            .and_then(|field| field.strip_suffix('`'));
-        if let Some(field) = missing {
-            path.push(field.to_owned());
-        }
-        DecodeFailure {
-            path,
-            missing: missing.is_some(),
-            message: None,
-        }
-    })
+    }
+    // Serde 的结构体缺字段错误通常绑定在父对象路径。
+    let missing = message
+        .strip_prefix("missing field `")
+        .and_then(|field| field.strip_suffix('`'));
+    if let Some(field) = missing {
+        path.push(field.to_owned());
+    }
+    DecodeFailure {
+        path,
+        missing: missing.is_some(),
+        message: None,
+    }
 }

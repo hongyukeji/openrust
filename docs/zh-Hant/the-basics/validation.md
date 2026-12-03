@@ -95,6 +95,30 @@ struct UpdatePost {
 }
 ```
 
+### 自訂欄位解碼器 {#custom-field-decoders}
+
+欄位使用專用輸入格式時，可以宣告 `#[serde(deserialize_with = "...")]` 或 `#[serde(with = "...")]`。`Valid<T>` 對 JSON 和表單使用同一個解碼器。多個欄位解碼失敗時，回應可依提交時的欄位名稱分別回報錯誤。用 `#[validate(invalid = "...")]` 設定錯誤文案。
+
+```rust
+use serde::{Deserialize, Deserializer};
+
+fn decode_hex<'de, D: Deserializer<'de>>(source: D) -> Result<u32, D::Error> {
+    let input = String::deserialize(source)?;
+    u32::from_str_radix(&input, 16).map_err(serde::de::Error::custom)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct UpdateDevice {
+    count: u32,
+    #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
+    #[validate(invalid = "Enter a hexadecimal device ID.")]
+    device_id: u32,
+}
+```
+
+自訂解碼欄位可以省略時，使用 Serde 的 `default` 宣告預設值。
+
 ### 根據請求附加規則 {#adding-rules-from-the-request}
 
 在 `ValidatesRequest::rules` 中使用已解碼的表單和目前請求附加規則。下面的訂單表單查找實作了 `RouteModel` 的商品，並按庫存限制數量。處理器隨後呼叫 `request.model("product").await?` 會重用查找結果。授權失敗時不會執行此規則回呼。

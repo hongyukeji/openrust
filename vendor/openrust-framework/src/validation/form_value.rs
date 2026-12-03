@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use crate::http::{UPLOAD_NEWTYPE, UploadedFile, with_decoding_file};
 
-pub(super) struct FormValue<'files>(Value, Option<UploadPosition<'files>>);
+#[doc(hidden)]
+pub struct FormValue<'files>(Value, Option<UploadPosition<'files>>);
 
 pub(super) type UploadTarget = fn(&[String]) -> bool;
 

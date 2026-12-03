@@ -95,6 +95,30 @@ struct UpdatePost {
 }
 ```
 
+### 自定义字段解码器 {#custom-field-decoders}
+
+字段使用专用输入格式时，可以声明 `#[serde(deserialize_with = "...")]` 或 `#[serde(with = "...")]`。`Valid<T>` 对 JSON 和表单使用同一个解码器。多个字段解码失败时，响应可以按提交时的字段名分别报告错误。用 `#[validate(invalid = "...")]` 配置错误文案。
+
+```rust
+use serde::{Deserialize, Deserializer};
+
+fn decode_hex<'de, D: Deserializer<'de>>(source: D) -> Result<u32, D::Error> {
+    let input = String::deserialize(source)?;
+    u32::from_str_radix(&input, 16).map_err(serde::de::Error::custom)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct UpdateDevice {
+    count: u32,
+    #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
+    #[validate(invalid = "Enter a hexadecimal device ID.")]
+    device_id: u32,
+}
+```
+
+自定义解码字段允许省略时，使用 Serde 的 `default` 声明默认值。
+
 ### 根据请求追加规则 {#adding-rules-from-the-request}
 
 在 `ValidatesRequest::rules` 中使用已解码的表单和当前请求追加规则。下面的订单表单查找实现了 `RouteModel` 的商品，并按库存限制数量。处理器随后调用 `request.model("product").await?` 会复用查找结果。授权失败时不会执行此规则回调。

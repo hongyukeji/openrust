@@ -95,6 +95,30 @@ struct UpdatePost {
 }
 ```
 
+### Custom field decoders {#custom-field-decoders}
+
+Use `#[serde(deserialize_with = "...")]` or `#[serde(with = "...")]` on fields with their own input format. `Valid<T>` uses the same decoder for its JSON and form input. When several fields fail to decode, the response can report each submitted field name. Set `#[validate(invalid = "...")]` to provide its message.
+
+```rust
+use serde::{Deserialize, Deserializer};
+
+fn decode_hex<'de, D: Deserializer<'de>>(source: D) -> Result<u32, D::Error> {
+    let input = String::deserialize(source)?;
+    u32::from_str_radix(&input, 16).map_err(serde::de::Error::custom)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct UpdateDevice {
+    count: u32,
+    #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
+    #[validate(invalid = "Enter a hexadecimal device ID.")]
+    device_id: u32,
+}
+```
+
+Use Serde’s `default` when a field with a custom decoder may be omitted.
+
 ### Adding rules from the request {#adding-rules-from-the-request}
 
 In `ValidatesRequest::rules`, use the decoded form and the current request to append rules. The order form below reads a product implementing `RouteModel` and limits the quantity to the available stock. A later `request.model("product").await?` in the handler uses the same lookup. If authorization fails, this rules hook never runs.

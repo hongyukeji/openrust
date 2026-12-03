@@ -362,6 +362,33 @@ fn has_bare_default(attrs: &[Meta]) -> bool {
         .any(|attr| matches!(attr, Meta::Path(path) if path.is_ident("default")))
 }
 
+fn custom_decoder(serde: &[Meta]) -> syn::Result<Option<syn::ExprPath>> {
+    for attr in serde {
+        let Meta::NameValue(value) = attr else {
+            continue;
+        };
+        let module = attr.path().is_ident("with");
+        if module || attr.path().is_ident("deserialize_with") {
+            let Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(path),
+                ..
+            }) = &value.value
+            else {
+                return Err(Error::new_spanned(
+                    &value.value,
+                    "请用字符串声明 Serde 解码路径",
+                ));
+            };
+            let mut decoder = path.parse::<syn::ExprPath>()?;
+            if module {
+                decoder.path.segments.push(parse_quote!(deserialize));
+            }
+            return Ok(Some(decoder));
+        }
+    }
+    Ok(None)
+}
+
 fn deserialize_bound(attrs: &[Meta]) -> syn::Result<Option<Vec<syn::WherePredicate>>> {
     for attribute in attrs.iter().filter(|attr| attr.path().is_ident("bound")) {
         let bound = match attribute {
@@ -542,13 +569,23 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
             normalization.push(quote!(aliases.field(input, #name, &[#(#aliases),*], #child);));
         }
-        if inspect_decode && can_inspect {
+        if inspect_decode && accepts_field {
             let default = has_default || serde.iter().any(|attr| attr.path().is_ident("default"));
-            let children = probe_children(ty);
-            inspections.push(quote! {
-                (&::openrust::validation::__private::DecodeField::<#ty>::NEW)
-                    .inspect(input, probe, #name, &[#(#aliases),*], #default, #children);
-            });
+            if can_inspect {
+                let children = probe_children(ty);
+                inspections.push(quote! {
+                    (&::openrust::validation::__private::DecodeField::<#ty>::NEW)
+                        .inspect(input, probe, #name, &[#(#aliases),*], #default, #children);
+                });
+            } else if let Some(decoder) = custom_decoder(&serde)? {
+                inspections.push(quote! {
+                    probe.custom_field(
+                        input, #name, &[#(#aliases),*], #default,
+                        |source| #decoder(source).map(|_: #ty| ()),
+                        |source| #decoder(source).map(|_: #ty| ()),
+                    );
+                });
+            }
         }
         let type_tokens = quote!(#ty);
         let mut declared = Vec::new();

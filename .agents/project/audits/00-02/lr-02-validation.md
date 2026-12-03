@@ -530,3 +530,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `Decoded::matches_condition` 与 `conditional_presence_rules_compare_array_and_object_expectations_canonically`。沿用字段导航和标量比较。有序数组／列表逐项比较，HashSet、BTreeSet 与 IndexSet 核对成员并忽略顺序及重复，键值映射核对完整键集合与递归的类型化值。保留程序化原始聚合、带引号路径和既有字符串入口。
 - 实际 TCP 的 JSON／表单覆盖顺序敏感的浮点列表、乱序且重复的集合、带数值文本的集合预期值、布尔列表、嵌套时间戳映射及别名对象。逆序列表、不同成员和不同映射键不会触发该条件。测试同时确认原始字段路径不会自动得到集合语义。自定义 Serde 对象更复杂的类型恢复和数值超范围问题仍单列。
 - macOS ARM64 / Rust 1.95.0，初轮默认定向 7 项通过，包含布尔列表的最终 Inertia／Sanctum 组合 14 项通过。实际 Artisan 编译运行三语集合教程 3 项，原生 HTTP GET／HEAD /up、JSON 404 及 SIGINT 退出 0。Rust 1.100.0 全工作区严格 Clippy、根格式、三语站点、三个目标锚点及 12 项浏览器检查通过。已回收临时教程和文档构建产物，保留编译缓存及 `target/tmp/lr02-aggregate-conditions/` 的验收日志。Linux／Windows 目标留在发布验收。
+
+## 自定义字段解码的多项错误
+
+- 对照固定 Rust 的类型化输入、字段别名和逐字段诊断。接通现有 InputProbe 对 Serde `deserialize_with` 与 `with` 的探查。主解码失败后，使用同一个声明的解码器分别检查尚未定位错误的独立字段，沿用 JSON／表单的原生反序列化路径、上传位置和探查预算。失败字段使用实际提交名和声明的 `invalid` 消息。Serde 默认值仍允许缺键，带自定义解码器的字段缺键时由 Serde 原语义判定。
+- 实际 TCP 在 `Valid<T>` 和 `request.parse::<T>()` 两个入口覆盖普通字段和两个自定义字段同时失败、JSON／表单、别名、正确的十六进制输入，以及省略可选字段。动态规则的替代值调用及其脱敏行为保持现状。固定版测试 `request_rules_never_read_a_field_that_failed_to_decode` 要求解码失败后不调用动态规则，本仓旧验收依赖这个调用识别临时密码别名，兼容裁决单列。
+- macOS ARM64 / Rust 1.95.0，默认 18 项及 Inertia／Sanctum 组合 21 项通过，包含动态规则及现有旧输入脱敏回归。实际 Artisan 编译运行三语教程 3 项，真实主二进制 GET／HEAD /up、JSON 404 及 SIGINT 退出 0。Rust 1.100.0 全工作区严格 Clippy、根格式、站点、三个目标锚点及 12 项浏览器检查通过。已清理临时教程和文档构建产物，保留可复用编译缓存与 `target/tmp/lr02-custom-decoders/` 下的日志。Linux／Windows 复验归发布阶段。
