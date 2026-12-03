@@ -249,3 +249,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 专项 5 项，Inertia 与 Sa
 对照固定框架的 `config::inertia::Inertia`、HTTP Inertia 的 `config` 装配和 Inertia 教程的 SSR 段。应用配置只在启用 inertia feature 时加载 `INERTIA_SSR`，默认关闭。沿用固定协议包的 HTTP 网关，使用应用 Vite 热文件、默认生产服务和 `bootstrap/ssr/app.js`，缓存策略沿用应用调试配置。应用 `Middleware::configure` 在默认配置组装之后执行，第一个响应的 Head 和标记去重沿用同一解析结果。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 组合和 Sanctum 组合各 6 项实际内核回归，通过 Node 渲染端的生产协议和 Vite 热文件路径，覆盖页面级关闭、应用级关闭、渲染失败、产物缺失和渲染端不可达。实际二进制的三语 Artisan 3 项和普通 Inertia TCP 回归通过。实际 `config:show inertia` 读取启用及关闭，错误配置退出非零。以真实 Node HTTP 夹具执行 `node bootstrap/ssr/app.js`，核对渲染后的首屏、Head 去重及 SIGINT；未安装或验收实际 Vue／React／Svelte 项目的完整前端构建。关闭 feature 的根二进制锁定构建、范围格式、定向 Clippy（沿用基线三类排除）、三语三个锚点及 12 项浏览器检查通过。临时模板、热文件、产物和进程已清理。证据位于 `target/tmp/lr02-inertia-ssr/`。
+
+## Inertia 表单错误与会话回传
+
+对照固定 Inertia 教程的表单验证章节及 `Session::pull` 和版本冲突处理。协议页面读取现有 Web 验证产生的 `ViewErrorBag`，保留包名、字段和消息顺序，并与协议错误合并。普通 Web 错误由现有闪存老化，适配器只移除已消费的协议存储键，无需覆盖同次请求产生的新错误。带协议版本头的 409 重新闪存，随后浏览器加载页面仍能读取原错误与输入。默认只交付字段第一条错误，遵循 `X-Inertia-Error-Bag` 和 `Config::all_errors`，原有 422 JSON 保持不变。
+
+macOS ARM64、Rust 1.95.0。实测先复现默认包与具名包在 Inertia 页面上缺失，修复后专项 2 项通过。Inertia 与 Sanctum 组合共 8 项、关闭功能的 Web 和 Blade 验证回归 9 项通过。三语示例经实际 Artisan 3 项通过，真实 TCP 使用原生 XSRF Cookie，通过 POST、302、旧版本 409、下次访问的错误展示和一次性消费。首次 TCP 将 `@csrf` 放入根 Blade，复现缺少请求作用域的 500。Inertia JS 的标准 Cookie 提交已验收，Blade 根视图的请求作用域另行收口。
+
+范围格式、定向 Clippy（基线三类排除）、三语三个锚点及 12 项浏览器检查通过。首轮 Clippy 触及 32 GB 停线，守卫停止进程组时收到系统权限错误。确认无存活项目构建后使用守卫持锁清理 42,306,461,696 字节并复验通过。未计入中断运行的结果。证据位于 `target/tmp/lr02-inertia-validation/`。本批保留范围内的日志，临时文档产物和应用探针已清理。

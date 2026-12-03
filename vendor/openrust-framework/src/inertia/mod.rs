@@ -19,7 +19,7 @@ pub use ::inertia::{
 };
 
 use crate::{
-    contracts::{http::Middleware as HttpMiddleware, support::Responsable},
+    contracts::{http::Middleware as HttpMiddleware, session::Session as _, support::Responsable},
     http::{Body, HttpError, HttpFuture, Next, Request, Response, StatusCode},
     support::{
         HtmlString,
@@ -173,10 +173,15 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                 )
                 .await
                 .unwrap_or_else(|never| match never {});
-            if let Some(session) = session
-                && let Ok(native) = request.session_mut()
-            {
-                session.apply(native)?;
+            if let Ok(native) = request.session_mut() {
+                if let Some(session) = session {
+                    session.apply(native)?;
+                }
+                if response.status() == StatusCode::CONFLICT
+                    && response.headers().contains_key(::inertia::header::VERSION)
+                {
+                    native.reflash();
+                }
             }
             if let Some(error) = failure.lock().expect("Inertia 错误锁中毒").take() {
                 return Err(error);

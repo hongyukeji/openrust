@@ -37,6 +37,18 @@ pub fn register() -> Result<(), RoutingError> {
 
 建立 `resources/views/app.blade.html`，在 `<head>` 插入 `{!! $inertia_head !!}`，在正文插入 `{!! $inertia !!}`。首次造訪時配接器會渲染根視圖，後續 Inertia 請求會回傳頁面 JSON。預設資源版本使用 Vite 清單雜湊。測試中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 檢查兩種回應。
 
+## 驗證錯誤 {#validation-errors}
+
+表單請求沿用既有 Web 驗證流程。驗證失敗重新導向後，錯誤會進入 Inertia 頁面屬性 `errors`。`X-Inertia-Error-Bag` 可為預設錯誤包指定範圍，具名表單錯誤包會保留原名。預設每個欄位會回傳第一則訊息。在 `Middleware::configure` 中呼叫 `config.all_errors(true)` 即可回傳所有訊息。
+
+```rust
+use openrust::http::{HttpError, Response};
+
+pub async fn reject_duplicate_email() -> Result<Response, HttpError> {
+    openrust::invalid!(email => "This email is already registered.");
+}
+```
+
 ## 伺服器端渲染 {#server-side-rendering}
 
 設定 `INERTIA_SSR=true` 啟用伺服器端渲染。存在 Vite 熱檔案時，配接器會請求開發伺服器的 `/__inertia_ssr`。部署時將伺服器端產物建置到 `bootstrap/ssr/app.js`，在應用程式旁執行 `node bootstrap/ssr/app.js`。預設正式渲染端監聽 `127.0.0.1:13714`。缺少產物、無法連線至渲染端或渲染失敗時，自動回退至瀏覽器渲染頁面。
