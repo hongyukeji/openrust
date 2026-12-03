@@ -155,6 +155,8 @@ async fn sign_in(
 
 Pass `true` for remember to issue an encrypted, HTTP-only cookie. The guard can restore a session using the persisted remember token and a fingerprint of the current password hash. `logout` removes the current guard and rotates the token. Use `logout_and_invalidate` when the application also needs to discard the entire session and rotate its CSRF token.
 
+When reading or writing a remember token through a typed model column, use `auth::RememberToken`. It binds as text and hides its content in debug output. Use `RememberToken::try_from(value)` when reading a returned database value.
+
 ## HTTP Basic Authentication {#http-basic-authentication}
 
 Attach `auth.basic` to a web route to authenticate with a session guard. The default lookup field is `email`. Use `auth.basic:web,username` to select a guard and a different field. Invalid or missing credentials produce HTTP 401 with `WWW-Authenticate: Basic`. An existing valid session also satisfies the middleware.

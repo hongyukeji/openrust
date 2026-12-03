@@ -52,6 +52,26 @@ pub async fn refresh_password(password: &[u8], stored: &str) -> HashResult<Optio
 OpenRust 在阻塞執行緒上執行密碼操作。每個應用程式預設允許兩個並行操作，容量用盡時傳回 `CapacityExhausted`。已存雜湊或操作參數超出預算時傳回 `ExecutionLimit`。預設上限為 bcrypt 成本 16，Argon 記憶體 256 MiB、迭代成本 10 和 4 個平行通道。可用 `hashing.max_concurrent_operations` 和 `hashing.execution_limits` 設定。
 
 
+## 型別化密碼雜湊 {#typed-password-hashes}
+
+使用 `hash::make` 依所設定的驅動程式建立 `PasswordHash`，超過 72 UTF-8 位元組的密碼會被拒絕。除錯輸出會隱藏雜湊內容，讀取原文需要明確操作。這個型別可繫結至資料庫查詢和填入型別化模型欄位。使用 `PasswordHash::try_from(value)` 從文字欄位讀取。
+
+```rust
+use openrust::{hash::{self, Password, PasswordHash}, http::HttpError};
+
+pub async fn refresh_hash(
+    password: Password,
+    stored: PasswordHash,
+) -> Result<Option<PasswordHash>, HttpError> {
+    if hash::check(&password, &stored).await && hash::needs_rehash(&stored) {
+        return Ok(Some(hash::make(password).await?));
+    }
+    Ok(None)
+}
+```
+
+需要為單次操作指定選項，或區分驗證故障與密碼不符時，使用 `Hash` 門面。
+
 ## 修改實例預設參數
 
 在可變的具體雜湊實例上呼叫 `BcryptHasher::set_rounds(rounds)`，或 `ArgonHasher` / `Argon2IdHasher` 的 `set_memory(kib)`、`set_time(iterations)`、`set_threads(threads)`。這些方法支援鏈式呼叫，只修改目前實例的預設參數。單次操作傳入的選項優先，資源上限仍在實際執行時檢查。

@@ -132,21 +132,21 @@ async fn config_facade_question_mark_preserves_failure_type_reporting_and_redact
             serde_json::Value::String(_) => |_, _| {
                 Ok([(
                     "app".into(),
-                    json!({"debug": false, "locale_form_field": "locale"}),
+                    json!({"debug": false, "locale": "en", "fallback_locale": "en", "locale_form_field": "locale"}),
                 )]
                 .into())
             },
             serde_json::Value::Null => |_, _| {
                 Ok([(
                     "app".into(),
-                    json!({"debug": false, "locale_form_field": null}),
+                    json!({"debug": false, "locale": "en", "fallback_locale": "en", "locale_form_field": null}),
                 )]
                 .into())
             },
             _ => |_, _| {
                 Ok([(
                     "app".into(),
-                    json!({"debug": false, "locale_form_field": {"secret": "private-token"}}),
+                    json!({"debug": false, "locale": "en", "fallback_locale": "en", "locale_form_field": {"secret": "private-token"}}),
                 )]
                 .into())
             },

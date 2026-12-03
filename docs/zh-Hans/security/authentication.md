@@ -155,6 +155,8 @@ async fn sign_in(
 
 将 remember 参数设为 `true` 会签发加密、HTTP-only 的 Cookie。Guard 使用持久化 remember 令牌和当前密码哈希的指纹恢复会话。`logout` 清除当前 Guard 并轮换令牌。若应用还需要丢弃整个会话并轮换 CSRF 令牌，使用 `logout_and_invalidate`。
 
+通过类型化模型列读写记住登录令牌时，可使用 `auth::RememberToken`。该类型以文本绑定，调试输出隐藏内容。读取数据库返回值时使用 `RememberToken::try_from(value)`。
+
 ## HTTP Basic 认证 {#http-basic-authentication}
 
 在 Web 路由上使用 `auth.basic`，通过会话 Guard 认证。默认按 `email` 查找用户。可用 `auth.basic:web,username` 指定 Guard 和查找字段。凭据缺失或无效时，响应为 HTTP 401，并带有 `WWW-Authenticate: Basic`。已有有效会话也可通过中间件。

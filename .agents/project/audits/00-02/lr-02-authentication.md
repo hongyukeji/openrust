@@ -90,3 +90,13 @@ Fortify 凭据回归在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过 1 项�
 根应用默认 6 项、Sanctum 组合 24 项通过，既有 PostgreSQL SPA 专项沿用忽略标记。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 的明文和加密矩阵各通过两项，均在旧设备再次访问前直接检查数据库删行，并核对同一记录的其他守卫仍可访问。数组存储的直接消费者确认旧记录已删除，当前及无关记录保留。数据库方言本批实测覆盖上述三库。
 
 实际 Artisan 迁移、播种与路由清单通过。真实二进制的三语处理器在加密 SQLite 中分别将同一用户旧会话数从 2／3／3 降为 1。通过临时触发器阻止一个旧会话删除后，密码更新仍返回 204，当前设备为 200，旧设备为 401，应用日志有清理失败告警。GET／HEAD `/up` 均为 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有例外）、三语文档和 12 项浏览器检查通过。独占容器、临时数据库、文档产物均已回收。证据保留于 `target/tmp/lr02-stale-session-cleanup/`。
+
+## 原生认证凭据类型
+
+对照固定版 `crates/core/src/hash/mod.rs`、`crates/core/src/auth/remember_token.rs` 及 `docs/hashing.md`。新增 `hash::PasswordHash`、`auth::RememberToken` 和 `hash::make`、`check`、`needs_rehash`。凭据类型隐藏调试内容，通过现有数据库 `Value` 和类型化模型列按文本读取和写入。自由函数沿用应用选定的驱动，支持已有 bcrypt 和 Argon 配置。需要逐次选项或具体失败原因时使用原有 `Hash` 门面。
+
+类型化创建和 `Auth<U>::update_password` 共用 72 字节上限。超限通过原有错误管线返回 422。固定版的独立 `PasswordTooLong` 类型在此体现为 `HashError::PasswordTooLong` 分支。兼容的字节型 `Hash::make` 与数据库字段格式保持现行行为。固定上游的完整模型派生、SQLx 类型适配及通用类型化用户提供器仍分别跟踪。
+
+SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型列写入、文本读取和验证。MySQL 8.4.13 与 PostgreSQL 18.7 分别复验真实数据往返。四个编译负例确认两个类型均无 Serde 序列化和反序列化。既有哈希、哈希属性转换、异常转换及真实认证共 47 项，根应用认证 6 项均通过。两处旧测试最初因替换配置后缺失语言项阻断实际 HTTP，补齐夹具后重新执行通过。
+
+实际 Artisan 路由清单及三语文档的哈希更新示例均在真实二进制执行，覆盖匹配时升级、无需升级、密码错误与 75 字节密码返回 422。GET／HEAD `/up` 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有基线例外）、三语文档锚点和 12 项浏览器检查通过。临时数据库与站点产物已回收，隔离应用已还原，日志保留于 `target/tmp/lr02-native-credential-types/`。

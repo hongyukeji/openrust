@@ -21,6 +21,7 @@ pub(crate) mod pages;
 pub mod passwords;
 #[doc(hidden)]
 pub mod policy_method;
+mod remember_token;
 mod request_guard;
 pub(crate) mod session_fingerprint;
 mod session_guard;
@@ -45,6 +46,7 @@ pub use openrust_routing_macros::auth_page as page;
 #[doc(hidden)]
 pub use pages::{__Page, __PageKind};
 pub use policy_method::{Ability, Access, Authorizable, Decision};
+pub use remember_token::RememberToken;
 pub use request_guard::RequestGuard;
 pub use session_guard::SessionGuard;
 pub use token_guard::TokenGuard;

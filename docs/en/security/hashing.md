@@ -51,6 +51,25 @@ pub async fn refresh_password(password: &[u8], stored: &str) -> HashResult<Optio
 
 OpenRust runs password operations on blocking workers. The application defaults to two concurrent operations and returns `CapacityExhausted` when both are busy. A stored hash or operation may also return `ExecutionLimit` if its costs exceed the application budget. The default maxima are bcrypt cost 16 and Argon memory 256 MiB, time cost 10, and 4 lanes. Configure these limits with `hashing.max_concurrent_operations` and `hashing.execution_limits`.
 
+## Typed password hashes {#typed-password-hashes}
+
+Use `hash::make` to create a `PasswordHash` with the configured driver. It rejects passwords over 72 UTF-8 bytes. The type redacts its debug output and requires explicit access to the underlying text. It can bind to database queries and fill typed model columns. Read a text column into it with `PasswordHash::try_from(value)`.
+
+```rust
+use openrust::{hash::{self, Password, PasswordHash}, http::HttpError};
+
+pub async fn refresh_hash(
+    password: Password,
+    stored: PasswordHash,
+) -> Result<Option<PasswordHash>, HttpError> {
+    if hash::check(&password, &stored).await && hash::needs_rehash(&stored) {
+        return Ok(Some(hash::make(password).await?));
+    }
+    Ok(None)
+}
+```
+
+Use the `Hash` facade when the application needs per-operation options or needs to distinguish a verification error from a password mismatch.
 
 ## Changing instance defaults
 

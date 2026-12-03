@@ -10,6 +10,7 @@ mod hashing_service_provider;
 mod legacy_bcrypt;
 mod parameters;
 mod password;
+mod password_hash;
 
 use std::{future::Future, pin::Pin};
 
@@ -21,6 +22,31 @@ pub use facade::Hash;
 pub use hash_manager::HashManager;
 pub use hashing_service_provider::HashingServiceProvider;
 pub use password::{MAX_PASSWORD_BYTES, Password};
+pub use password_hash::PasswordHash;
+
+/// 使用当前应用配置生成可存储的密码哈希。
+pub async fn make(password: impl AsRef<str>) -> HashResult<PasswordHash> {
+    let password = password.as_ref();
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(HashError::PasswordTooLong);
+    }
+    Hash::make(password, &HashOptions::default())
+        .await
+        .map(PasswordHash::from)
+}
+
+/// 核对密码。不匹配或无法验证时返回 false。
+pub async fn check(password: impl AsRef<str>, hash: impl AsRef<str>) -> bool {
+    matches!(
+        Hash::check(password.as_ref(), hash.as_ref(), &HashOptions::default()).await,
+        Ok(true)
+    )
+}
+
+/// 按当前应用配置检查哈希是否需要更新。
+pub fn needs_rehash(hash: impl AsRef<str>) -> bool {
+    Hash::needs_rehash(hash.as_ref(), &HashOptions::default()).unwrap_or(true)
+}
 
 pub type HashFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type HashResult<T> = Result<T, HashError>;
@@ -47,6 +73,7 @@ pub enum HashError {
     AlgorithmMismatch,
     InvalidOptions,
     InvalidInput,
+    PasswordTooLong,
     HashingFailed,
 }
 
@@ -60,6 +87,7 @@ impl std::fmt::Display for HashError {
             Self::AlgorithmMismatch => "The stored hash does not use the configured algorithm.",
             Self::InvalidOptions => "Invalid password hashing options.",
             Self::InvalidInput => "Invalid password input for the configured hash driver.",
+            Self::PasswordTooLong => "密码长度不能超过 72 字节。",
             Self::ExecutionLimit => "Password hashing parameters exceed the execution budget.",
             Self::CapacityExhausted => "Password hashing capacity is exhausted.",
             Self::HashingFailed => "The password hashing operation failed.",

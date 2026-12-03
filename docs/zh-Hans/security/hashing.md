@@ -52,6 +52,26 @@ pub async fn refresh_password(password: &[u8], stored: &str) -> HashResult<Optio
 OpenRust 在阻塞线程上运行密码操作。每个应用默认允许两个并发操作，容量耗尽时返回 `CapacityExhausted`。已存哈希或操作参数超出预算时返回 `ExecutionLimit`。默认上限为 bcrypt 成本 16，Argon 内存 256 MiB、迭代成本 10 和 4 个并行通道。可用 `hashing.max_concurrent_operations` 和 `hashing.execution_limits` 配置。
 
 
+## 类型化密码哈希 {#typed-password-hashes}
+
+使用 `hash::make` 按配置的驱动创建 `PasswordHash`，超过 72 UTF-8 字节的密码会被拒绝。调试输出会隐藏哈希内容，读取原文需要显式操作。该类型可以绑定到数据库查询及填充类型化模型列。使用 `PasswordHash::try_from(value)` 从文本列读取。
+
+```rust
+use openrust::{hash::{self, Password, PasswordHash}, http::HttpError};
+
+pub async fn refresh_hash(
+    password: Password,
+    stored: PasswordHash,
+) -> Result<Option<PasswordHash>, HttpError> {
+    if hash::check(&password, &stored).await && hash::needs_rehash(&stored) {
+        return Ok(Some(hash::make(password).await?));
+    }
+    Ok(None)
+}
+```
+
+需要为单次操作指定选项，或区分验证故障与密码不匹配时，使用 `Hash` 门面。
+
 ## 修改实例默认参数
 
 在可变的具体哈希实例上调用 `BcryptHasher::set_rounds(rounds)`，或 `ArgonHasher` / `Argon2IdHasher` 的 `set_memory(kib)`、`set_time(iterations)`、`set_threads(threads)`。这些方法支持链式调用，只修改当前实例的默认参数。单次操作传入的选项优先，资源上限仍在实际执行时检查。

@@ -322,6 +322,13 @@ impl From<crate::notifications::NotificationError> for HttpError {
 
 impl From<crate::hashing::HashError> for HttpError {
     fn from(source: crate::hashing::HashError) -> Self {
+        if matches!(source, crate::hashing::HashError::PasswordTooLong) {
+            return abort(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                source.to_string(),
+                HeaderMap::new(),
+            );
+        }
         Self::Internal {
             source: Box::new(source),
         }

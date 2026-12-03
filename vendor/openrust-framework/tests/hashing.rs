@@ -320,14 +320,17 @@ async fn custom_hash_driver_resolves_its_own_application_over_http() {
     }
 
     fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
-        Ok(BTreeMap::from([(
-            "hashing".into(),
-            json!({
-                "driver":"tenant",
-                "bcrypt":{"rounds":4},
-                "argon":{"memory":1024,"time":2,"threads":1}
-            }),
-        )]))
+        Ok(BTreeMap::from([
+            ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+            (
+                "hashing".into(),
+                json!({
+                    "driver":"tenant",
+                    "bcrypt":{"rounds":4},
+                    "argon":{"memory":1024,"time":2,"threads":1}
+                }),
+            ),
+        ]))
     }
 
     fn hash(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

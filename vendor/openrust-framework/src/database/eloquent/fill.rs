@@ -63,6 +63,8 @@ fill_scalars!(
     u64 => Value::Unsigned,
     Vec<u8> => Value::Bytes,
     serde_json::Value => Value::Json,
+    crate::hash::PasswordHash => Value::from,
+    crate::auth::RememberToken => Value::from,
 );
 
 impl<T, V: FillValue<T>> FillValue<Option<T>> for Option<V> {

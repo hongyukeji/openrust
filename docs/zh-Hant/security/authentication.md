@@ -155,6 +155,8 @@ async fn sign_in(
 
 將 remember 參數設為 `true` 會簽發加密、HTTP-only 的 Cookie。Guard 使用持久化 remember 權杖和目前密碼雜湊的指紋恢復工作階段。`logout` 清除目前 Guard 並輪換權杖。若應用程式還需捨棄整個工作階段並輪換 CSRF 權杖，使用 `logout_and_invalidate`。
 
+透過型別化模型欄位讀寫記住登入權杖時，可使用 `auth::RememberToken`。這個型別以文字繫結，除錯輸出隱藏內容。讀取資料庫回傳值時使用 `RememberToken::try_from(value)`。
+
 ## HTTP Basic 驗證 {#http-basic-authentication}
 
 在 Web 路由上使用 `auth.basic`，透過工作階段 Guard 驗證。預設以 `email` 尋找使用者。可用 `auth.basic:web,username` 指定 Guard 和查找欄位。憑證缺少或無效時，回應為 HTTP 401，並附上 `WWW-Authenticate: Basic`。已有效的工作階段也可通過中介軟體。

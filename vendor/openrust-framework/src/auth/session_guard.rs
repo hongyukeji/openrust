@@ -23,10 +23,10 @@ use crate::{
     },
     cookie::{CookieOptions, facade::Cookie},
     events::{Dispatcher, EventContext},
-    hashing::{HashOptions, Password},
-    http::Request,
+    hash::{self, Password},
+    http::{HttpError, Request},
     session::PASSWORD_CONFIRMED_AT,
-    support::facades::{Facade as _, Hash, RateLimiter},
+    support::facades::{Facade as _, RateLimiter},
 };
 
 use super::{AuthError, AuthFuture, AuthIdentifier, AuthResult, Credentials};
@@ -873,15 +873,13 @@ impl<'a> SessionGuard<'a> {
         let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
             && (self.request.cookie(Some(&self.recaller))?.is_some()
                 || Cookie::has_queued(&self.recaller, None)?);
-        let hash = Hash::make(password, &HashOptions::default())
-            .await
-            .map_err(AuthError::backend)?;
+        let hash = hash::make(password).await.map_err(HttpError::from)?;
         if user.get_auth_password() == Some(hash.as_str()) {
             return Err(AuthError::Configuration("密码哈希未更新，无法撤销其他设备"));
         }
         let refreshed = self
             .provider
-            .update_password_hash(user.as_ref(), &hash)
+            .update_password_hash(user.as_ref(), hash.as_str())
             .await?;
         let Some(refreshed) =
             refreshed.filter(|user| user.get_auth_password() == Some(hash.as_str()))

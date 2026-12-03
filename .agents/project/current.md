@@ -74,6 +74,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 `with_auth` 可用 `model::Users<User>` 注册会话守卫。SQLite、MySQL 和 PostgreSQL 的 Web 登录、其他守卫隔离、实际 Artisan 配置缓存与缓存后 HTTP 启动均通过。[守卫配置验收](audits/00-02/lr-02-authentication.md#类型化会话守卫配置)
 - LR-02 的 `AuthConfig::discover` 可显式选择包中的认证页面。独立包的浏览器回访、JSON 401、未挂载时 Artisan 拒绝启动和应用隔离均通过。[页面发现验收](audits/00-02/lr-02-authentication.md#显式发现认证页面)
 - LR-02 的 `Auth<U>::update_password` 通过三语真实 HTTP、SQLite／MySQL／PostgreSQL 和 Fortify 回归。会话和记住登录失效、数据库及内存主动回收、其他守卫隔离以及实际清理失败均有验收。[密码更新验收](audits/00-02/lr-02-authentication.md#类型化密码更新) · [会话回收](audits/00-02/lr-02-authentication.md#密码更新后的会话主动回收)
+- LR-02 的 `PasswordHash`、`RememberToken` 及原生哈希函数已通过三库类型化列、实际 HTTP、编译负例和旧门面回归。[凭据类型验收](audits/00-02/lr-02-authentication.md#原生认证凭据类型)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)
