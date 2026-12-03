@@ -255,61 +255,30 @@ impl Request {
             .cloned()
             .unwrap_or_default();
         if self.method() != Method::POST
-            || self.streaming_body_limit.is_some()
+            || (!policy.uses_native_rules() && self.streaming_body_limit.is_some())
             || policy.allowed().is_some_and(|methods| methods.is_empty())
         {
             return Ok(());
         }
 
-        let header = self
-            .headers()
-            .get("x-http-method-override")
-            .map(|header| header.to_str().map_err(|_| HttpError::InvalidRequest))
-            .transpose()?
-            .filter(|method| !matches!(*method, "" | "0"));
-        let method = if let Some(header) = header {
-            header.to_ascii_uppercase()
-        } else {
-            if !policy.parameter {
-                return Ok(());
+        let header = match self.headers().get("x-http-method-override") {
+            Some(header) => match header.to_str() {
+                Ok(value) => Some(value),
+                Err(_) if policy.uses_native_rules() => None,
+                Err(_) => return Err(HttpError::InvalidRequest),
+            },
+            None => None,
+        }
+        .filter(|method| policy.uses_native_rules() || !matches!(*method, "" | "0"));
+        let method = match header {
+            Some(header) => Some(header.to_ascii_uppercase()),
+            None if policy.parameter => {
+                self.method_override_field(policy.uses_native_rules())
+                    .await?
             }
-            let content_type = self
-                .headers()
-                .get(::http::header::CONTENT_TYPE)
-                .and_then(|header| header.to_str().ok())
-                .unwrap_or_default();
-            let media = content_type.split(';').next().unwrap_or_default().trim();
-            let field = if media.eq_ignore_ascii_case("multipart/form-data")
-                && matches!(self.raw_input, RawBody::Unread)
-            {
-                let content_type = content_type.to_owned();
-                self.raw_input = RawBody::Failed(InputFailure::Invalid);
-                let (field, body) =
-                    multipart_preview::peek_field(self.take_raw_body(), &content_type, "_method")
-                        .await;
-                *self.body_mut() = body;
-                self.raw_input = RawBody::Unread;
-                field.map(Value::String)
-            } else if (media.eq_ignore_ascii_case("application/x-www-form-urlencoded")
-                || media.eq_ignore_ascii_case("multipart/form-data"))
-                && !self.declared_body_exceeds(self.buffer_limit())
-            {
-                self.payload().await?.fields.get("_method").cloned()
-            } else {
-                None
-            };
-            let field = match field {
-                Some(field) => Some(field),
-                None => self.query(Some("_method"))?,
-            };
-            let Some(field) = field else {
-                return Ok(());
-            };
-            field
-                .as_str()
-                .ok_or(HttpError::InvalidRequest)?
-                .to_ascii_uppercase()
+            None => None,
         };
+        let Some(method) = method else { return Ok(()) };
 
         if matches!(
             method.as_str(),
@@ -330,6 +299,60 @@ impl Request {
             Method::from_bytes(method.as_bytes()).map_err(|_| HttpError::InvalidRequest)?;
         self.real_method = Some(std::mem::replace(&mut self.parts.method, method));
         Ok(())
+    }
+
+    async fn method_override_field(&mut self, native: bool) -> Result<Option<String>, HttpError> {
+        let field = if self.streaming_body_limit.is_some() {
+            None
+        } else {
+            self.body_method_override_field(native).await?
+        };
+        let field = if native {
+            field.filter(Value::is_string)
+        } else {
+            field
+        };
+        let value = match field {
+            Some(value) => Some(value),
+            None => self.query(Some("_method"))?,
+        };
+        match value.as_ref().and_then(Value::as_str) {
+            Some(method) => Ok(Some(method.to_ascii_uppercase())),
+            None if value.is_none() || native => Ok(None),
+            None => Err(HttpError::InvalidRequest),
+        }
+    }
+
+    async fn body_method_override_field(
+        &mut self,
+        native: bool,
+    ) -> Result<Option<Value>, HttpError> {
+        let content_type = self
+            .headers()
+            .get(::http::header::CONTENT_TYPE)
+            .and_then(|header| header.to_str().ok())
+            .unwrap_or_default();
+        let media = content_type.split(';').next().unwrap_or_default().trim();
+        let multipart = media.eq_ignore_ascii_case("multipart/form-data");
+        if multipart && matches!(self.raw_input, RawBody::Unread) {
+            let content_type = content_type.to_owned();
+            self.raw_input = RawBody::Failed(InputFailure::Invalid);
+            let (field, body) =
+                multipart_preview::peek_field(self.take_raw_body(), &content_type, "_method").await;
+            *self.body_mut() = body;
+            self.raw_input = RawBody::Unread;
+            return Ok(field.map(Value::String));
+        }
+
+        let inspectable = !native
+            || matches!(self.raw_input, RawBody::Ready(_))
+            || self.declared_content_length().is_some()
+            || self.buffer_limit() == usize::MAX;
+        let form = multipart || media.eq_ignore_ascii_case("application/x-www-form-urlencoded");
+        if inspectable && form && !self.declared_body_exceeds(self.buffer_limit()) {
+            return Ok(self.payload().await?.fields.get("_method").cloned());
+        }
+        Ok(None)
     }
 
     /// Reads the input source and adds query keys that the source does not supply.
@@ -1112,11 +1135,15 @@ impl Request {
             }
         })
     }
-    fn declared_body_exceeds(&self, limit: usize) -> bool {
+    fn declared_content_length(&self) -> Option<u64> {
         self.headers()
             .get(::http::header::CONTENT_LENGTH)
             .and_then(|header| header.to_str().ok())
             .and_then(|header| header.parse::<u64>().ok())
+    }
+
+    fn declared_body_exceeds(&self, limit: usize) -> bool {
+        self.declared_content_length()
             .is_some_and(|size| size > limit as u64)
     }
 

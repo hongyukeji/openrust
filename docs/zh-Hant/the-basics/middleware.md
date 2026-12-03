@@ -103,6 +103,18 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## HTTP 方法覆寫 {#spoof-methods}
+
+全域 `SpoofMethods` 中介層允許 POST 表單在路由比對前選擇 PUT、PATCH 或 DELETE。表單可使用隱藏欄位 `_method`，用戶端也可傳送 `X-HTTP-Method-Override`。該標頭含有文字值時優先使用，原始傳輸方法仍可透過 `get_real_method()` 讀取。
+
+```html
+<form method="post" action="/reports/1">
+    <input type="hidden" name="_method" value="PATCH">
+</form>
+```
+
+multipart 表單須把 `_method` 放在第一個檔案欄位前。未宣告長度或超過全域緩衝額度的 URL 編碼表單，可透過標頭或查詢參數指定覆寫方法。應用程式需要自訂策略時，請使用 `MethodOverride::new`。
+
 ## 請求本文位元組上限 {#request-body-limits}
 
 `LimitBody` 限制一般本文的位元組數，以及 multipart 文字欄位的合計位元組數。`LimitUploads` 限制整個 multipart 本文，包含檔案及分隔邊界。路由設定優先，其次是路由群組和全域中介層。宣告長度超限時，在執行路由中介層前傳回 HTTP 413。沒有宣告長度的本文會在讀取時檢查。

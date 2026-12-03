@@ -724,7 +724,10 @@ async fn method_override_policy_is_per_application_and_headers_remain_available(
         &default,
         Method::POST,
         "/api/override",
-        &[("content-type", "application/x-www-form-urlencoded")],
+        &[
+            ("content-type", "application/x-www-form-urlencoded"),
+            ("content-length", "14"),
+        ],
         "_method=DELETE",
     )
     .await;

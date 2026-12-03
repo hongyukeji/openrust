@@ -370,3 +370,11 @@ macOS ARM64／Rust 1.95 隔离验收。核心默认 69 项、inertia＋sanctum 5
 实际 TCP 上传请求用同一文件的两个克隆 并发取得路径、按路径读取字节并在请求完成后核对删除。独立上传对象验证保留最后一份克隆期间路径仍可读取。用三语教程提取实际 Rust 代码构建应用，Artisan 看到新消费者，真实 HTTP 数出两个有效行。无效临时目录使该请求返回 500，探活仍成功。正常运行的暂存目录在请求完成后为空，SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 61 项、inertia＋sanctum 48 项通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-upload-path/`。
+
+## 原生方法覆写
+
+对照固定 Laravel Rust `7837d40d8` 的 `defaults.rs` 和 `http/middleware/spoofing.rs`。公开全局 `SpoofMethods`，在路由匹配和应用追加的全局中间件之前应用覆写。默认只允许 POST 覆写为 PUT、PATCH 或 DELETE，拒绝作为覆写目标的值保持原方法。文本请求头优先，包括不支持的请求头值。非文本头与未提供头相同，继续检查表单。URL 编码表单无有效长度或超过全局额度时从查询／请求头指定方法。multipart 在首个文件前探测字段，转交完整正文。显式 `MethodOverride::new` 保留旧允许范围和非法输入响应。路由直接调用继续复用同一解析入口。
+
+实际消费者验证默认方法集合、全局中间件已看到生效方法、重复挂载复用结果、显式兼容策略、HTTP 原始方法、分块传输和允许的头部覆写。现有 CSRF 回归验证非法目标保持 POST 时仍执行令牌校验。实际 main 使用从三语教程提取的表单字段，完成有效 PATCH、不支持的 OPTIONS 头、无声明长度的正文和 PUT 请求头及非文本覆写头回退的五次 HTTP 验收。实际 Artisan 路由列表与 SIGINT 退出 0 通过。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 73 项、inertia＋sanctum 48 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 3 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-spoof-methods/`。

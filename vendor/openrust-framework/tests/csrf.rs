@@ -348,7 +348,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "/update/42",
             form_headers.clone(),
             "_method=put%20".into(),
-            400,
+            419,
             "",
         ),
         (
@@ -356,7 +356,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "/update/42",
             form_headers.clone(),
             "_method[]=put".into(),
-            400,
+            419,
             "",
         ),
         (

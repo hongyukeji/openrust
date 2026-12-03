@@ -103,6 +103,18 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## Method spoofing {#spoof-methods}
+
+The global `SpoofMethods` middleware allows a POST form to select PUT, PATCH, or DELETE before routing. Use a hidden `_method` field or set `X-HTTP-Method-Override` in a client. A text header takes precedence. The original transport method remains available through `get_real_method()`.
+
+```html
+<form method="post" action="/reports/1">
+    <input type="hidden" name="_method" value="PATCH">
+</form>
+```
+
+For multipart forms, place `_method` before the first file. For URL-encoded forms without a declared length or larger than the global buffered-body budget, use the header or query parameter. Use `MethodOverride::new` only when an application needs an explicit policy.
+
 ## Request body limits {#request-body-limits}
 
 Use `LimitBody` for ordinary bodies and the combined bytes of multipart text fields. Use `LimitUploads` for the whole multipart body, including files and boundaries. Limits set on a route take precedence over its group and global middleware. A declared length over the effective limit produces HTTP 413 before route middleware runs. Bodies without a declared length are checked while being read.

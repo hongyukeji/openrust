@@ -362,6 +362,7 @@ async fn streaming_body_is_opt_in_bounded_and_skips_form_method_override() {
             .call(
                 http::Request::post(format!("http://example.test/api/{path}"))
                     .header("content-type", "application/x-www-form-urlencoded")
+                    .header("content-length", form.len())
                     .body(Body::from(form))
                     .unwrap(),
             )

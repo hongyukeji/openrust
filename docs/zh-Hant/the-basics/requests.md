@@ -235,6 +235,8 @@ PHP 程序全域設定不複製成並行請求共用的可變靜態狀態，對�
 
 `get_http_method_parameter_override()` 與 `get_allowed_http_method_override()` 讀取目前應用的有效策略，在路由比對前套用，不會跨應用洩漏。沒有 CGI 入口的原生服務中，`get_script_name()` 為空字串，基礎路徑來自可信代理前綴。`server(key)` 回傳明確的傳輸中繼資料，`REMOTE_ADDR` 保留原始連線地址，客戶端地址使用 `ip()`。
 
+全域預設策略允許 PUT、PATCH 和 DELETE。可透過 `MethodOverride::new` 明確設定應用程式所需的目標方法。
+
 在 multipart 表單中，把隱藏的 `_method` 欄位放在第一個檔案欄位前。路由比對前只探測有限的本文前綴，正常解析時重播已讀位元組。方法覆寫標頭仍優先。表單本文超過路由比對前的讀取上限時，可以透過標頭或查詢參數覆寫方法。
 
 ## 用戶端 IP 位址 {#request-ip-address}

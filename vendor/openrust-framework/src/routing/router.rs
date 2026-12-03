@@ -13,7 +13,7 @@ use crate::{
     contracts::{container::Container as _, events::Dispatcher as _},
     http::{
         HttpError, HttpFuture, Method, Next, Request, Response, StatusCode,
-        middleware::{BodyLimits, TimedOut, Timeout},
+        middleware::{BodyLimits, MethodOverrideApplied, TimedOut, Timeout},
     },
 };
 
@@ -972,7 +972,13 @@ impl Router {
             .extensions_mut()
             .remove::<super::middleware::MatchedRouteDomain>();
         request.session_block = None;
-        request.apply_method_override().await?;
+        if request
+            .extensions_mut()
+            .remove::<MethodOverrideApplied>()
+            .is_none()
+        {
+            request.apply_method_override().await?;
+        }
         let raw = request.uri().path();
         let (path, path_error) = match RequestPath::new(raw) {
             Ok(path) => (path, None),

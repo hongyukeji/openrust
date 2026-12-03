@@ -235,6 +235,8 @@ Process-wide PHP settings are represented by explicit Rust configuration rather 
 
 `get_http_method_parameter_override()` and `get_allowed_http_method_override()` expose the effective per-application policy, applied before routing. On a native server without CGI, `get_script_name()` is empty and the base path comes from the trusted proxy prefix. `server(key)` exposes explicit transport metadata: `REMOTE_ADDR` is the original connection address; use `ip()` for the client address.
 
+The default global policy allows PUT, PATCH, and DELETE. An explicit `MethodOverride::new` policy preserves the application's configured method set.
+
 For a multipart form, put the hidden `_method` field before the first file input. The router examines a bounded prefix before matching the route, then replays those bytes for normal parsing. A method-override header still takes precedence. Use the header or a query parameter when the form body exceeds the pre-routing read budget.
 
 ## Client IP addresses {#request-ip-address}

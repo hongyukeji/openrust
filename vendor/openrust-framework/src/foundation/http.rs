@@ -39,7 +39,7 @@ use crate::{
     },
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
-        middleware::{BodyLimits, Timeout},
+        middleware::{BodyLimits, MethodOverrideApplied, SpoofMethods, Timeout},
         request_id::{self, RequestId},
     },
     view::Factory,
@@ -293,12 +293,15 @@ impl Kernel {
                         ),
                     ),
                 );
+                self.middleware
+                    .global
+                    .insert(maintenance_index + 1, Arc::new(SpoofMethods));
                 self.middleware.global.insert(
-                    maintenance_index + 1,
+                    maintenance_index + 2,
                     Arc::new(std::mem::take(&mut self.middleware.trim_strings)),
                 );
                 self.middleware.global.insert(
-                    maintenance_index + 2,
+                    maintenance_index + 3,
                     Arc::new(std::mem::take(&mut self.middleware.empty_strings_to_null)),
                 );
                 if self
@@ -366,6 +369,7 @@ impl http::Kernel for Kernel {
                     .remove::<crate::http::middleware::PrivateLocaleResponse>();
                 request.matched_route = false;
                 request.api_route = false;
+                request.extensions_mut().remove::<MethodOverrideApplied>();
                 request
                     .extensions_mut()
                     .insert(self.middleware.method_override.clone());

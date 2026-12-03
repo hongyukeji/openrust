@@ -103,6 +103,18 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## HTTP 方法覆写 {#spoof-methods}
+
+全局 `SpoofMethods` 中间件允许 POST 表单在路由匹配前选择 PUT、PATCH 或 DELETE。表单可使用隐藏字段 `_method`，客户端也可发送 `X-HTTP-Method-Override`。该请求头包含文本值时优先使用它，原始传输方法仍可通过 `get_real_method()` 读取。
+
+```html
+<form method="post" action="/reports/1">
+    <input type="hidden" name="_method" value="PATCH">
+</form>
+```
+
+multipart 表单需要把 `_method` 放在首个文件字段前。没有声明长度或超过全局缓冲额度的 URL 编码表单，可通过请求头或查询参数指定覆写方法。应用需要自定义策略时，使用 `MethodOverride::new`。
+
 ## 请求正文字节上限 {#request-body-limits}
 
 `LimitBody` 限制普通正文的字节数，以及 multipart 文本字段的总字节数。`LimitUploads` 限制整个 multipart 正文，包括文件和分隔边界。路由配置优先，其次是路由组和全局中间件。声明长度超限时，在执行路由中间件前返回 HTTP 413。没有声明长度的正文在读取时检查。
