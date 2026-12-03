@@ -4,6 +4,25 @@
 
 將視圖放在 `resources/views`。路由透過 `view` 回傳具名視圖。例如 `view("admin.profile")` 依照 `view.paths` 的目錄順序，在每個目錄尋找 `admin/profile.blade.html` 和 `admin/profile.html`。
 
+### 將檢視渲染為 HTML {#rendering-a-view-as-html}
+
+在應用程式作用域內呼叫 `render()` 取得 `Html`。渲染會借用檢視，因此仍可重用或複製它。範本需要非同步的請求或授權輔助方法時，直接傳回 `View`。
+
+```rust
+use openrust::{
+    http::{Html, HttpError},
+    view::view,
+};
+
+async fn receipt_total() -> Result<Html, HttpError> {
+    let receipt = view("receipt")
+        .with("title", "Income & expenses")
+        .fragment("total");
+
+    Ok(receipt.render()?)
+}
+```
+
 ## 傳遞資料給視圖
 
 使用 `with` 傳遞資料。[Blade 範本](./blade.md)可透過 `$name` 讀取該值。

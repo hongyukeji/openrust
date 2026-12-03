@@ -5,7 +5,7 @@ use futures_util::TryStreamExt as _;
 use openrust::{
     contracts::{
         config::Repository, container::Container as _, foundation::Application as _,
-        http::Kernel as _, view::View as _,
+        http::Kernel as _,
     },
     database::{
         Connection, DatabaseFuture, DatabaseManager, DatabaseResult, Db, Row, Transaction, Value,
@@ -964,7 +964,7 @@ fn pagination_links(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         let locale = locale.as_str().unwrap_or("en");
         Lang::with_locale(locale, async {
             let query = Article::query()?.order_by("id", "asc");
-            let mut view = match mode.as_str() {
+            let view = match mode.as_str() {
                 Some("json") => {
                     let page = query.paginate(2).await?;
                     return Response::json(StatusCode::OK, page.map(|_| ()));
@@ -1005,12 +1005,7 @@ fn pagination_links(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                     page.links()
                 }
             }?;
-            let html = view.render()?;
-            let mut response = Response::new(StatusCode::OK, html.into());
-            response
-                .parts_mut()
-                .headers
-                .insert("content-type", "text/html; charset=utf-8".parse().unwrap());
+            let response = Response::from(view.render()?);
             Ok(response)
         })
         .await
@@ -3595,6 +3590,7 @@ async fn styled_server_with_config(
     )
     .unwrap();
     let mut app = Application::configure(base.path().to_path_buf())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(StyleProvider(style))])
         .with_routing(Routing::default().api(routes))
         .create()
@@ -3986,7 +3982,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             &Paginator::view_factory()?,
             &CursorPaginator::view_factory()?,
         );
-        let mut view = numbered.links()?;
+        let view = numbered.links()?;
         let html = view.render()?;
         Response::json(
             StatusCode::OK,

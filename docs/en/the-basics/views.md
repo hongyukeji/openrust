@@ -4,6 +4,25 @@
 
 Store views under `resources/views`. The `view` helper returns a named view from a route. For example, `view("admin.profile")` looks for `admin/profile.blade.html` and `admin/profile.html` in each directory configured in `view.paths`, in order.
 
+### Rendering a view as HTML {#rendering-a-view-as-html}
+
+Call `render()` in the application scope to get an `Html` value. Rendering borrows the view, so it can be reused or cloned. Return the `View` itself when templates use asynchronous request or authorization helpers.
+
+```rust
+use openrust::{
+    http::{Html, HttpError},
+    view::view,
+};
+
+async fn receipt_total() -> Result<Html, HttpError> {
+    let receipt = view("receipt")
+        .with("title", "Income & expenses")
+        .fragment("total");
+
+    Ok(receipt.render()?)
+}
+```
+
 ## Passing Data to Views
 
 Pass data with `with`. The [Blade template](./blade.md) can read this value as `$name`.

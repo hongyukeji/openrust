@@ -128,23 +128,24 @@ impl RenderedView {
 }
 
 /// A named view to be rendered when the HTTP response is prepared.
+#[derive(Clone)]
 pub struct View {
     name: Cow<'static, str>,
     data: ViewData,
     binding: Option<Box<ViewBinding>>,
     created: bool,
-    creation_error: Option<ViewError>,
+    creation_error: Option<Arc<ViewError>>,
     options: Option<Box<ViewOptions>>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ViewOptions {
     fragments: Option<FragmentSelection>,
     iterations: HashMap<String, ViewIteration>,
     gate_arguments: HashMap<String, Arc<crate::auth::access::Argument>>,
     status: Option<StatusCode>,
     headers: HeaderMap,
-    header_error: Option<HttpError>,
+    header_error: Option<crate::http::InvalidResponseHeader>,
 }
 
 #[derive(Clone)]
@@ -153,6 +154,7 @@ enum FragmentSelection {
     All,
 }
 
+#[derive(Clone)]
 struct ViewBinding {
     factory: Factory,
     file: Option<PathBuf>,
@@ -173,7 +175,7 @@ pub fn view(name: impl Into<Cow<'static, str>>) -> View {
         options: None,
     };
     if let Ok(factory) = ViewFacade::get_facade_root() {
-        view.creation_error = factory.call_creator(&mut view).err();
+        view.creation_error = factory.call_creator(&mut view).err().map(Arc::new);
     }
     view
 }
@@ -218,7 +220,7 @@ impl View {
         V: TryInto<HeaderValue>,
     {
         let options = self.options.get_or_insert_default();
-        match crate::http::parse_response_header(name, value) {
+        match crate::http::pending_header(name, value) {
             Ok((name, value)) => {
                 options.headers.insert(name, value);
             }
@@ -339,7 +341,25 @@ impl View {
         self
     }
 
-    pub(crate) fn render(
+    /// 在当前应用作用域中渲染视图，返回 HTML。
+    #[track_caller]
+    pub fn render(&self) -> ViewResult<Html> {
+        use crate::support::facades::{self, Facade as _, View as ViewFacade};
+
+        assert!(
+            facades::current_container().is_some(),
+            "渲染视图需要应用作用域"
+        );
+        let view = self.clone();
+        if let Some(binding) = &self.binding {
+            return binding.factory.render_view(view).map(Html::raw);
+        }
+        ViewFacade::get_facade_root()?
+            .render_view(view)
+            .map(Html::raw)
+    }
+
+    pub(crate) fn render_response(
         mut self,
         request: &mut Request,
     ) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -368,7 +388,7 @@ impl View {
             })
             .await??;
             if let Some(error) = header_error {
-                return Err(error);
+                return Err(error.into_http_error());
             }
 
             let mut response = Response::new(status, Body::from(html));
@@ -419,6 +439,16 @@ pub(crate) async fn render_in_http_scope<T: Send + 'static>(
     }
 }
 
+impl std::fmt::Debug for View {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("View")
+            .field("name", &self.name)
+            .field("data", &self.data)
+            .finish_non_exhaustive()
+    }
+}
+
 impl From<crate::contracts::container::BindingResolutionError> for ViewError {
     fn from(source: crate::contracts::container::BindingResolutionError) -> Self {
         Self::Unavailable(source)
@@ -427,6 +457,6 @@ impl From<crate::contracts::container::BindingResolutionError> for ViewError {
 
 impl crate::contracts::support::Responsable for View {
     async fn to_response(self, request: &mut Request) -> Result<Response, HttpError> {
-        self.render(request).await
+        self.render_response(request).await
     }
 }

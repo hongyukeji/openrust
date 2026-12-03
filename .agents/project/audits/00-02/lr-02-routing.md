@@ -490,3 +490,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 60 项、inertia＋sanctum 58 项�
 实际内核及三语教程消费者验证两个克隆使用独立下载名，保留相同文件内容与缓存头，非法头从克隆到发送仍返回 500。复验现有条件请求、范围、一次性文件清理及下载、会话消费者。真实 Artisan 显示教程路由，探活和 SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 61 项、inertia＋sanctum 54 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。继续复用本轮经磁盘停线调整的隔离构建，关闭增量，使用四个并发与代码生成单元及 opt-level=1。测试与实际入口均采用同一源码和功能组合，仓库配置和停线不变。证据见 `target/tmp/lr02-file-builder-clone/`。
+
+## 借用视图渲染 HTML
+
+固定 Laravel Rust `7837d40d8` 的 `view/mod.rs` 提供 `View::render(&self)`、`Clone` 和 `Debug`。在当前应用作用域中，OpenRust 复用现有 Factory、Blade、共享绑定及片段处理，使用借用入口直接返回 `Html`。离开应用作用域时按固定版本触发 panic。响应路径继续提供原有异步请求数据和授权查询，错误仍由应用异常处理。同步返回的错误采用已有的 `ViewError`。
+
+SQLite 分页的真实 HTTP 消费者已迁移到类型化正文，并复验分页视图样式、错误回退与应用隔离。内核覆盖同一视图重复渲染、克隆、片段、字符转义、缺失视图及无应用上下文。三语发布示例被编入真实二进制，Artisan 列出入口，HTTP 验证片段、错误回退、HEAD 无正文和探活，SIGINT 退出 0。视图作为事件数据与正文任务作用域按对应生命周期继续核对。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。继续复用经磁盘停线调整的隔离构建，关闭增量并复用 opt-level=1 的同一 Rust 1.95 配置。仓库配置和停线均不变。证据见 `target/tmp/lr02-view-render/`。

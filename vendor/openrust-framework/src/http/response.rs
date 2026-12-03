@@ -302,7 +302,7 @@ impl Response {
         request: &mut Request,
     ) -> HttpFuture<'_, Result<Self, HttpError>> {
         Box::pin(async move {
-            let mut response = view.render(request).await?.with_headers(headers);
+            let mut response = view.render_response(request).await?.with_headers(headers);
             response.parts.status = status;
             if !Self::allows_body(status) {
                 response.body = Body::empty();
@@ -605,13 +605,13 @@ where
 }
 
 #[derive(Clone, Debug)]
-pub(super) enum InvalidResponseHeader {
+pub(crate) enum InvalidResponseHeader {
     Name,
     Value(HeaderName),
 }
 
 impl InvalidResponseHeader {
-    pub(super) fn into_http_error(self) -> HttpError {
+    pub(crate) fn into_http_error(self) -> HttpError {
         let message = match self {
             Self::Name => "响应头名称无效".into(),
             Self::Value(name) => format!("响应头 {name} 的值无效"),
@@ -622,7 +622,7 @@ impl InvalidResponseHeader {
     }
 }
 
-pub(super) fn pending_header<K, V>(
+pub(crate) fn pending_header<K, V>(
     name: K,
     value: V,
 ) -> Result<(HeaderName, HeaderValue), InvalidResponseHeader>

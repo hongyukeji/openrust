@@ -4,6 +4,25 @@
 
 将视图放在 `resources/views`。路由通过 `view` 返回命名视图。比如 `view("admin.profile")` 按 `view.paths` 的目录顺序，在每个目录查找 `admin/profile.blade.html` 和 `admin/profile.html`。
 
+### 把视图渲染为 HTML {#rendering-a-view-as-html}
+
+在应用作用域内调用 `render()` 获取 `Html`。渲染借用视图，因此还可复用或克隆它。模板需要异步的请求或授权助手时，直接返回 `View`。
+
+```rust
+use openrust::{
+    http::{Html, HttpError},
+    view::view,
+};
+
+async fn receipt_total() -> Result<Html, HttpError> {
+    let receipt = view("receipt")
+        .with("title", "Income & expenses")
+        .fragment("total");
+
+    Ok(receipt.render()?)
+}
+```
+
 ## 向视图传递数据
 
 用 `with` 传递数据。[Blade 模板](./blade.md)可以通过 `$name` 读取该值。

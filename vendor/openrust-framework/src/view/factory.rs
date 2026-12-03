@@ -535,7 +535,8 @@ impl Factory {
         mut details: Option<&mut RenderedViewDetails>,
     ) -> ViewResult<String> {
         if let Some(error) = view.creation_error.take() {
-            return Err(error);
+            return Err(Arc::try_unwrap(error)
+                .unwrap_or_else(|error| ViewError::RenderFailed(Box::new(error))));
         }
         let fragments = view.options.as_ref().and_then(|options| {
             context
