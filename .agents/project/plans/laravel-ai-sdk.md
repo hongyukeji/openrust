@@ -103,7 +103,7 @@
 
 ### AI 模块国际化
 
-从 AI-03 的 [`AgentTool`](../../../vendor/openrust-ai/src/agent_tool.rs) 开始，将默认委托描述和 `task` 参数说明纳入 AI 包语言资源。工具定义生成时按当前应用语言解析译文，用命名占位符传入子 Agent 名称。应用提供的工具说明、提示词和审批理由由应用控制。复用 `Lang`、ServiceProvider 的包语言资源注册、应用覆写及既有回退机制。框架内置译文覆盖[项目规定的 18 种运行时语言](localization-18-locales.md#目标与边界)，沿用 BCP 47。开发者文档维持简体中文、繁體中文和英文。
+从 AI-03 的 [`AgentTool`](../../../vendor/openrust-ai/src/agent_tool.rs) 开始，将默认委托描述和 `task` 参数说明纳入 AI 包语言资源。工具定义生成时按当前应用语言解析译文，用命名占位符传入子 Agent 名称。应用提供的工具说明、提示词和审批理由由应用控制。复用 `Lang`、ServiceProvider 的包语言资源注册、应用覆写及既有回退机制。框架内置译文覆盖[项目规定的 18 种运行时语言](archive/localization-18-locales.md#目标与边界)，沿用 BCP 47。开发者文档维持简体中文、繁體中文和英文。
 
 | 范围 | 验收 |
 |---|---|

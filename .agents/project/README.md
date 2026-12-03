@@ -11,7 +11,7 @@
 - 数据库访问、模型与业务服务各司其职，保留 Active Record 公开契约；实现与复核遵循[分层规范](conventions.md#模型数据库访问与业务服务分层)，不将具体查询或整套业务流程堆入模型文件。
 - `docs/` 面向应用开发者，保留用法和实际支持限制；计划、进度、代理交接与验收证据归入本目录对应主题。见[文档规范](conventions.md#文档规范)与[文档站维护指南](guides/documentation.md)。
 
-- Rust 标识符按原生命名统一，机制与行为仍按固定基线验收；旧大小写保留要求已被替代。迁移范围、顺序与验收边界见[命名统一计划](plans/rust-naming-unification.md)。
+- Rust 标识符按原生命名统一，机制与行为仍按固定基线验收；旧大小写保留要求已被替代。迁移范围、顺序与验收边界见[命名统一计划](plans/archive/rust-naming-unification.md)。
 
 - 日常开发和测试使用较新的稳定版 Rust，代码和依赖兼容 `rust-version`，发布前使用最低支持版本实际构建和测试。见[验收清单](conventions.md#验收清单)。
 - 已授权任务完成并通过相关测试／检查后默认单独本地提交，不推送；当次任务的明确例外优先。见[Git 操作](conventions.md#git-操作)。
@@ -22,5 +22,6 @@
 
 - [项目规范](conventions.md)提供完整的开发、文档与验收规则。
 - [Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)列出当前功能簇、依赖顺序和验收条件。原分批计划保留[旧版复用参考](plan.md#旧版复用参考)和历史编号。
+- [已完成计划归档](plans/archive/README.md)保留原方案、验收入口和后续发布边界。
 - [当前交接](current.md)记录验收结果、开发停点和恢复条件。
 - [项目上下文](context.md)保存 AI 代理跨对话接续所需的背景、已确认决定和待确认事项。

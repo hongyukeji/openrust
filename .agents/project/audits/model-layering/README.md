@@ -76,7 +76,7 @@ MySQL 和 PostgreSQL 分别由 `tests/mysql_acceptance.py`、`tests/postgres_acc
 
 ## 应用基础入口验收
 
-应用模型、仓储、服务分别公开框架 `Model`、`Repository`／`EloquentRepository<M>`、`TransactionalService`。首版通过 Rust trait 默认方法与可覆写接口复用现有 Eloquent 和数据库事务。`UserRepository` 与 `UserService` 可直接用于应用，并由测试入口消费。相关接口边界见[实施方案](../../plans/application-data-services.md)。
+应用模型、仓储、服务分别公开框架 `Model`、`Repository`／`EloquentRepository<M>`、`TransactionalService`。首版通过 Rust trait 默认方法与可覆写接口复用现有 Eloquent 和数据库事务。`UserRepository` 与 `UserService` 可直接用于应用，并由测试入口消费。相关接口边界见[实施方案](../../plans/archive/application-data-services.md)。
 
 - 在 `fdb0b3e22` 的隔离源码与本批改动上使用 Rust 1.94.0。`application_data_services` 覆盖字符串主键、具名连接、表前缀、读取作用域覆写、分页、创建、更新、模型事件取消、软删除、缺失和数据库错误。还验证应用 `UserService` 事务更新、幂等及出错回滚。
 - SQLite、隔离 PostgreSQL 18.7 和 MySQL 8.4.13 执行同一测试函数。实际日志位于 `target/tmp/application-data-services/`，源码核对见 `source-sha256.txt`。

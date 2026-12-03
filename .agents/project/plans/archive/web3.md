@@ -1,6 +1,6 @@
 # Web3 SDK 扩展与 EVM 靓号钱包开发计划
 
-首版已实现并完成 Windows 验收，见[验收记录](../audits/web3/README.md)。计划范围包括可选的 `openrust-web3` 扩展及独立可选的 `openrust-evm-wallet-vanity` 工具 `evm:wallet:vanity`。扩展默认关闭，由需要 Web3 的应用显式启用。
+首版已实现并完成 Windows 验收，见[验收记录](../../audits/web3/README.md)。计划范围包括可选的 `openrust-web3` 扩展及独立可选的 `openrust-evm-wallet-vanity` 工具 `evm:wallet:vanity`。扩展默认关闭，由需要 Web3 的应用显式启用。
 
 ## 方案调研与复用
 
@@ -8,19 +8,19 @@
 
 | 对象与版本 | 采用方式与依据 |
 | --- | --- |
-| Laravel Rust 主基线与 Laravel PHP 补充基线 | 优先按 Laravel Rust 核对扩展注册、容器注入、命令装配及公开契约。包发现、配置发布或命令行为在 Rust 上游缺少对应依据时，查阅 Laravel PHP。 [固定上游版本](laravel-rebuild-baseline.md) |
+| Laravel Rust 主基线与 Laravel PHP 补充基线 | 优先按 Laravel Rust 核对扩展注册、容器注入、命令装配及公开契约。包发现、配置发布或命令行为在 Rust 上游缺少对应依据时，查阅 Laravel PHP。 [固定上游版本](../laravel-rebuild-baseline.md) |
 | Alloy `f67ec62` 与 Foundry Cast `5f86124` | 直接依赖 Alloy 的本地签名及 Keystore 能力，链上阶段再启用 RPC。Foundry 源码的并行搜索和首尾字节匹配可用于设计对照。其命令把私钥写入终端和普通 JSON，搜索循环缺少本需求的任务断点。因此首版用包内的小型搜索循环和现有 SQLite 连接与事务能力。 [Alloy 源码](https://github.com/alloy-rs/alloy/tree/f67ec62bb97eb302422a5df76048831590c4b853) · [Foundry 搜索和保存源码](https://github.com/foundry-rs/foundry/blob/5f86124b03b15c4f6c16e06a22b5a6b73a249edb/crates/cast/src/cmd/wallet/vanity.rs) |
 | 1inch profanity2 `623adf9` 与 1miner `cd6b6df` | 作为 GPU 候选。公开起始公钥和偏移的设计让私钥保留在本地。已查阅的匹配格式支持固定位和通配位，中间禁用字符、稳定的批次进度和持久化仍需验收。1miner 的 CPU 对照自检可用于后续验证 GPU 结果。 [profanity2](https://github.com/1inch/profanity2/tree/623adf9e6b9789820df5a4feadbffb9e1fb41a94) · [1miner 搜索文档](https://github.com/1inch/1miner/blob/cd6b6df5c038e5abf85f075a78c2ae21a44952a2/docs/modes/profanity.md) |
 | Laravel EVM `2f510e4` 与 web3.php `716082d` | Laravel EVM 的钱包与网络职责分离可作为链上阶段参考。命名连接沿用框架数据库配置的 `default` 与 `connections` 组织方式。其充值监控和业务迁移属于产品层。web3.php 可作 JSON-RPC、ABI 和合约 API 的生态对照，运行时由 Alloy 提供。 [Laravel EVM](https://github.com/it-healer/laravel-evm/tree/2f510e4428a455987d846964ce08dd59420cc333) · [web3.php](https://github.com/web3p/web3.php/tree/716082dd45709e3950c9dddfd4e39d2fe1fb300b) |
 
-当前仓库可复用 `openrust-pay` 的包发现、配置合并和发布方式，以及框架的 Artisan 定义、隐藏输入和数据库事务。旧版 `origin/v0.x` 的 `6d1a81924` 中，按 EVM、Web3、靓号和 secp256k1 相关路径检索，当前未找到可复用模块。 [现有支付扩展装配](../../../vendor/openrust-pay/src/lib.rs) · [扩展装配规范](../conventions.md#默认应用与扩展装配)
+当前仓库可复用 `openrust-pay` 的包发现、配置合并和发布方式，以及框架的 Artisan 定义、隐藏输入和数据库事务。旧版 `origin/v0.x` 的 `6d1a81924` 中，按 EVM、Web3、靓号和 secp256k1 相关路径检索，当前未找到可复用模块。 [现有支付扩展装配](../../../../vendor/openrust-pay/src/lib.rs) · [扩展装配规范](../../conventions.md#默认应用与扩展装配)
 
 ### 首版结构与使用方式
 
 - 应用骨架沿用现有扩展的 Cargo 装配方式，通过默认关闭的 `web3` feature 启用可选依赖 `openrust-web3`。Web3 SDK 依赖由扩展包管理。应用显式启用后通过现有包发现加载 Provider，配置模板按需发布。应用需要靓号命令时单独启用 `evm-wallet-vanity`。工具依赖 Web3 包的签名能力。
 - 包级 Provider 负责服务绑定、配置合并与发布、命令注册。配置沿用 `config/web3.rs`，发布标签沿用同类扩展的命名习惯，使用 `web3-config`。链上连接使用 `web3.connections`。靓号工具通过自己的 Provider 注册命令，并以 `evm-wallet-vanity-config` 发布配置。
 - `evm:wallet:vanity` 沿用 Artisan 的“命名空间:动作”命名。命令负责解析选项、读取密码、调用搜索和输出状态。首版用一个命令完成试算、运行和恢复，内部服务各自处理规则匹配、搜索和 SQLite 持久化。钱包操作直接复用 Alloy 类型及 API，链上阶段按实际调用场景提供容器注入。
-- 任务级单写者是恢复正确性的约束。框架的 `--isolated` 是调用方可选的命令隔离开关，任务存储需要自动保护同一任务的写入。每小时保存由搜索进程内部计时，命中及优雅退出触发立即保存。 [Laravel Artisan 命令隔离](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/artisan.md#isolatable-commands) · [当前命令定义](../../../vendor/openrust-framework/src/console/command.rs)
+- 任务级单写者是恢复正确性的约束。框架的 `--isolated` 是调用方可选的命令隔离开关，任务存储需要自动保护同一任务的写入。每小时保存由搜索进程内部计时，命中及优雅退出触发立即保存。 [Laravel Artisan 命令隔离](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/artisan.md#isolatable-commands) · [当前命令定义](../../../../vendor/openrust-framework/src/console/command.rs)
 
 ## 交付顺序
 

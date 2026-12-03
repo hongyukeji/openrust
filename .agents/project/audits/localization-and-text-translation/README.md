@@ -1,6 +1,6 @@
 # 本地化与文本机器翻译验收
 
-范围和正式协议见[拆分计划](../../plans/localization-and-text-translation.md)。使用固定 Laravel v13.40.0 的词条解析和装配行为，以及计划已核定的 Rust 命名。复核 `v0.x` 的语言目录和 FileLoader 提交 `0d34dfd2c`、`d61369b56`，沿用主线已有实现。
+范围和正式协议见[拆分计划](../../plans/archive/localization-and-text-translation.md)。使用固定 Laravel v13.40.0 的词条解析和装配行为，以及计划已核定的 Rust 命名。复核 `v0.x` 的语言目录和 FileLoader 提交 `0d34dfd2c`、`d61369b56`，沿用主线已有实现。
 
 ## L10N-01 核心迁移
 

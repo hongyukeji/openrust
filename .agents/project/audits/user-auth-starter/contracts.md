@@ -1,6 +1,6 @@
 # API-A01 公开入口核定与验收索引
 
-本表沿用[唯一计划](../../plans/user-auth-starter-kit.md)，证据及源码组合见[实施记录](README.md)。它是入口核定索引，不是另一份开发计划。路径表示逻辑路径：API 组使用 `api.prefix`，原生认证网页遵循 Fortify 的前缀与域名；账户页面采用套件实际注册的 `/user/...`。应用生成的当前用户路由由 `install:api` 装配，原有公开 API 信息路由保留。
+本表沿用[唯一计划](../../plans/archive/user-auth-starter-kit.md)，证据及源码组合见[实施记录](README.md)。它是入口核定索引，不是另一份开发计划。路径表示逻辑路径：API 组使用 `api.prefix`，原生认证网页遵循 Fortify 的前缀与域名；账户页面采用套件实际注册的 `/user/...`。应用生成的当前用户路由由 `install:api` 装配，原有公开 API 信息路由保留。
 
 共同契约：套件业务 JSON 使用 ApiResponse 与应用语言；原生WebAuthn／SDK协议保持其既有结构，HTML 使用原生重定向、错误包和闪存。204 零正文，凭据响应禁止缓存。Cookie 写操作保持 CSRF；纯 Bearer 客户端不依赖 Cookie。套件因素／账户路由接入 sensitive，秘密不进入 old input、URI或后台诊断。账户 API 核对实际所选模型、令牌归属及能力；需要近期确认的操作绑定用户、当前设备／令牌、用途、凭据状态和有效期。错误不授予令牌或恢复权限。
 

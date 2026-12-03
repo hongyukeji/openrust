@@ -6,7 +6,7 @@
 
 ## Rust 命名统一
 
-2026-11-23 用户确认按 Rust 原生命名统一标识符，替代旧的上游大小写保留要求；固定行为基线、数据和外部协议契约不变。[专项计划](plans/rust-naming-unification.md)列出 N-01 至 N-06 的范围、依赖与验收条件，用户已追加授权实施并分批本地提交；N-01 已完成盘点，其余按[专项验收](audits/rust-naming/README.md)推进，不计作功能簇已完成。
+2026-11-23 用户确认按 Rust 原生命名统一标识符，替代旧的上游大小写保留要求；固定行为基线、数据和外部协议契约不变。[专项计划](plans/archive/rust-naming-unification.md)列出 N-01 至 N-06 的范围、依赖与验收条件，用户已追加授权实施并分批本地提交；N-01 已完成盘点，其余按[专项验收](audits/rust-naming/README.md)推进，不计作功能簇已完成。
 
 ## 每批怎样闭合
 
@@ -144,7 +144,7 @@
 
 ## Web3 SDK 可选扩展
 
-`openrust-web3` 默认关闭，由需要 Web3 的应用显式启用。基础包提供 EVM 钱包签名和链上连接。离线靓号生成由独立的 `openrust-evm-wallet-vanity` 包提供。配置规则、每小时断点、加密保存、恢复及验收条件见 [Web3 SDK 扩展与 EVM 靓号钱包开发计划](plans/web3.md)。
+`openrust-web3` 默认关闭，由需要 Web3 的应用显式启用。基础包提供 EVM 钱包签名和链上连接。离线靓号生成由独立的 `openrust-evm-wallet-vanity` 包提供。配置规则、每小时断点、加密保存、恢复及验收条件见 [Web3 SDK 扩展与 EVM 靓号钱包开发计划](plans/archive/web3.md)。
 
 ## 多平台二进制打包工作流（暂缓）
 
@@ -183,7 +183,7 @@ API 基础文件与接线默认预置；`install:api` 按需安装认证，缺�
 <a id="artisan-init"></a>
 <a id="install-full"></a>
 
-2026-11-26 用户确认新增非交互式 `artisan init:full`，完整预设使用开发者提供的 MySQL 和 Redis。两入口共用安装流程，`artisan init` 保留交互向导。已通过单机和本机双副本验收。见[完整初始化开发计划](plans/init-full.md)和[实际验收](audits/00-03/init-full.md)。
+2026-11-26 用户确认新增非交互式 `artisan init:full`，完整预设使用开发者提供的 MySQL 和 Redis。两入口共用安装流程，`artisan init` 保留交互向导。已通过单机和本机双副本验收。见[完整初始化开发计划](plans/archive/init-full.md)和[实际验收](audits/00-03/init-full.md)。
 
 2026-11-19 原方案统一使用 `artisan init`，取消之前的 `install:full` 命令，也不保留为别名或第二个公开入口。完整安装能力并入初始化流程，各模块单项安装命令继续保留。此决定覆盖此前命令命名及同时保留两个入口的建议。旧 `install-full` 锚点仅供既有文档链接继续定位，不表示保留命令。2026-11-20 统一初始化的实现与本批三平台受控验收已完成，见[完整认证扩展验收](audits/00-03/init-auth.md)。外部供应商与最终发布环境仍按[版本验收清单](audits/core-closure-ledger.md#v010-acceptance)跟踪，不将本批完成等同于全项目可发布。
 
@@ -285,13 +285,13 @@ Fortify、Socialite 的包源码固定版本与对应 JS／Passkey 依赖须在�
 
 ### 相关 API 扩展
 
-2026-11-24用户已确认完整版用户认证入门套件：网页、用户API、账户中心和可选认证配套按[正式执行计划](plans/user-auth-starter-kit.md)实施，原待讨论方案被替代。2026-11-26已完成A01-01至05实现与本地组合验收，5／5阶段；证据及独立发布条件见[最终记录](audits/user-auth-starter/README.md#a01-final-closure)，不等同整个框架发布完成。
+2026-11-24用户已确认完整版用户认证入门套件：网页、用户API、账户中心和可选认证配套按[正式执行计划](plans/archive/user-auth-starter-kit.md)实施，原待讨论方案被替代。2026-11-26已完成A01-01至05实现与本地组合验收，5／5阶段；证据及独立发布条件见[最终记录](audits/user-auth-starter/README.md#a01-final-closure)，不等同整个框架发布完成。
 
-再次审计的4项P1、5项P2与安装预检边界已补为[S01至S10执行契约](plans/user-auth-starter-kit.md#审计补充执行契约)，包含逐项批次归属。书面补齐不代表实现／验收完成，相关安全前置门禁须在对应写路径开发前满足。
+再次审计的4项P1、5项P2与安装预检边界已补为[S01至S10执行契约](plans/archive/user-auth-starter-kit.md#审计补充执行契约)，包含逐项批次归属。书面补齐不代表实现／验收完成，相关安全前置门禁须在对应写路径开发前满足。
 
 | 单元 | 前置依赖 | 第一代交付与文档 | 验收与边界 |
 | --- | --- | --- | --- |
-| <a id="unit-api-a01"></a>API-A01 完整用户认证入门套件（本地契约已闭合） | API-F01、既有Sanctum／认证／邮件、ApiResponse及init | 复用现有组件交付Blade完整网页、用户API、账户中心、邮件闭环及可选认证接线；[正式决策与批次](plans/user-auth-starter-kit.md) | A01-01至05已逐项实现、实际验收并本地提交；真实供应商、实体设备和完整发布矩阵见验收记录，不推送／发布。 |
+| <a id="unit-api-a01"></a>API-A01 完整用户认证入门套件（本地契约已闭合） | API-F01、既有Sanctum／认证／邮件、ApiResponse及init | 复用现有组件交付Blade完整网页、用户API、账户中心、邮件闭环及可选认证接线；[正式决策与批次](plans/archive/user-auth-starter-kit.md) | A01-01至05已逐项实现、实际验收并本地提交；真实供应商、实体设备和完整发布矩阵见验收记录，不推送／发布。 |
 | <a id="unit-api-f01"></a>API-F01 Fortify 无界面认证 | 04-04、04-05、04-07、05-08、06-07 | 固定 [Fortify 文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/fortify.md)：按功能开关接注册、登录／登出、密码重置／确认、邮件验证、2FA／恢复码、认证流水线、动作和响应定制 | 复用已过的认证基础；真实 HTTP／MySQL、限流、JSON／Web、Session 轮换、挑战重放、邮件协议和关闭视图；源码包版本先固定 |
 | <a id="unit-api-f02"></a>API-F02 Fortify Passkeys | API-F01、固定 Passkey 依赖 | 同一固定文档的 passkeys 全生命周期；挑战、注册／列表／删除、认证与密码确认接口、JS 客户端对接 | 浏览器 WebAuthn／受控认证器、真实 HTTP／MySQL；challenge 单次消费、origin／RP ID、用户绑定、过期与并发；未验收前不得宣称已支持 |
 | <a id="unit-api-s01"></a>API-S01 Socialite | HTTP Client、Session、认证基础 | 固定 [Socialite 文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/socialite.md) 的驱动、redirect／user、scope、可选参数、stateless、token／refresh 和用户映射；逐个核对官方 Facebook／X／LinkedIn／Google／GitHub／GitLab／Bitbucket／Slack 驱动，区分 OAuth／OIDC | 先固定包版本，逐驱动受控 HTTP 协议验收；state／错误回调／撤销／provider 定制／隔离；真实供应商授权需对应测试应用、凭据和回调域名，模拟不冒充实机 |

@@ -22,7 +22,7 @@
 ## Laravel 到 Rust 的移植原则
 
 - 从固定 Laravel Rust 骨架和框架定位对应实现，按其公开入口、默认装配、生命周期、默认值和可观察行为核对。采用 Laravel PHP 补充设计时，记录所补的契约和 Rust 适配依据，并通过实际消费者验收。
-- Rust 标识符采用原生命名：类型／trait／枚举及变体用 `UpperCamelCase`，函数／方法／变量／参数／字段／模块／宏用 `snake_case`，常量与静态变量用 `SCREAMING_SNAKE_CASE`。例如局部变量使用 `base_path`，Builder 方法使用 `with_routing`。2026-11-23 用户确认此规则替代此前保留上游标识符大小写的要求；现有代码按[命名统一计划](plans/rust-naming-unification.md)分批迁移，不将待迁移代码视为已完成。
+- Rust 标识符采用原生命名：类型／trait／枚举及变体用 `UpperCamelCase`，函数／方法／变量／参数／字段／模块／宏用 `snake_case`，常量与静态变量用 `SCREAMING_SNAKE_CASE`。例如局部变量使用 `base_path`，Builder 方法使用 `with_routing`。2026-11-23 用户确认此规则替代此前保留上游标识符大小写的要求；现有代码按[命名统一计划](plans/archive/rust-naming-unification.md)分批迁移，不将待迁移代码视为已完成。
 - 采用 PHP 补充基线时，命名参数、动态加载、异常等按需转换为 Rust 的 Builder、静态注册、`Result` 和异步接口，保留原有职责和调用时机。公开 Rust 方法采用 `with_routing`、`with_exceptions` 等表达；命令、配置键、环境变量、序列化字段、事件字符串、模板表达式和外部协议按各自既定契约保留，不能随 Rust 标识符机械替换。必要的命名例外限定最小范围并记录原因，迁移范围和验收见上述计划。
 - 所有 workspace 包通过 `[lints] workspace = true` 继承三种命名 lint 的 `deny`；不再为旧大小写保留命名豁免。`python3 tests/rust_naming.py` 核对成员策略和真实 Cargo 正反消费者。宏展开声明、生成源码和三语 Rust 示例须一起验收，FFI／外部字段与字符串契约独立裁决；历史验收不改写。
 - Rust 机制能带来更好的性能时，可以替换内部实现，前提是保持 Laravel 的核心机制、公开契约、默认值和错误行为。以针对性的测试验证等价行为，以测量支持性能收益。对每项语言适配或性能取舍，记录对应的 Laravel 源码、采用的 Rust 实现、原因和验证结果，并在交付时告知用户。
@@ -129,7 +129,7 @@ Docker 方案调研区分开发环境与发布运行环境：Sail／Laradock用�
 
 ## 请求与模板国际化
 
-- **运行时翻译范围。** 运行时翻译直接支持 18 种语言，由框架内置语言资源提供默认译文，应用可在 `lang/` 按需覆盖。语言标识与覆盖范围见[语言资源计划](plans/localization-18-locales.md#目标与边界)。
+- **运行时翻译范围。** 运行时翻译直接支持 18 种语言，由框架内置语言资源提供默认译文，应用可在 `lang/` 按需覆盖。语言标识与覆盖范围见[语言资源计划](plans/archive/localization-18-locales.md#目标与边界)。
 - **语言标识标准。** 用户于 2026-11-22 确认全项目迁移至 BCP 47，覆盖配置、公开接口、资源及文档目录／URL。该决定覆盖旧下划线约定；规范化不混同文字体系与地区，第三方原生标识仅在边界适配。实现与迁移按[统一迁移方案](audits/03-07/locale-bcp47-2026-11-22.md)执行，实际结果见[验收记录](audits/03-07/locale-bcp47-2026-11-22.md)。旧下划线公开输入显式报错；不默认保留目录副本、旧 URL 或运行时兼容别名。
 
 - 标签规范化复用现有 ICU Locale／CLDR canonicalizer，保留地区、文字、变体及支持的扩展；不把 `zh-CN` 改为 `zh-Hans`。ICU Unicode Locale 未覆盖的 grandfathered、独立 private-use、extlang 形式须显式失败，不能静默截断。浏览器从可用语言候选中选择语言资源，显式文字体系优先，未知文字不按地区猜测。Faker、外部 API、原始 CLDR／许可数据仅在消费者边界保留原生标识，公开接口与输出使用 BCP 47。
