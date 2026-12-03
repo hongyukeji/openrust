@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use serde_json::{Number, Value};
 
@@ -6,15 +6,15 @@ use crate::http::Request;
 
 use super::Validate;
 
-struct DecimalField<'input, 'body> {
-    value: &'input mut Value,
+struct DecimalField<'body> {
+    number: Number,
     submitted: Option<&'body str>,
 }
 
-type DecimalFields<'input, 'body> = BTreeMap<Vec<String>, DecimalField<'input, 'body>>;
+type DecimalFields<'body> = BTreeMap<Vec<String>, DecimalField<'body>>;
 
 /// 只投影声明为 Decimal 的字段，普通请求输入保留既有 JSON 表示。
-pub(super) fn preserve<T: Validate>(request: &Request, input: &mut Value) {
+pub(super) fn preserve<T: Validate>(request: &Request, input: &mut Arc<Value>) {
     let mut fields = BTreeMap::new();
     decimal_fields::<T>(input, &mut Vec::new(), &mut fields);
     if fields.is_empty() {
@@ -26,35 +26,41 @@ pub(super) fn preserve<T: Validate>(request: &Request, input: &mut Value) {
         let mut source = NumberSource { raw, index: 0 };
         let _ = source.value(&mut Vec::new(), &mut fields);
     }
+    let input = Arc::make_mut(input);
     for (path, field) in fields {
-        let Value::Number(number) = field.value else {
-            continue;
-        };
         let submitted = field.submitted.filter(|text| {
             !updated.iter().any(|prefix| path.starts_with(prefix))
-                && serde_json::from_str::<Number>(text).is_ok_and(|parsed| parsed == *number)
+                && serde_json::from_str::<Number>(text).is_ok_and(|parsed| parsed == field.number)
         });
-        *field.value = Value::String(submitted.map_or_else(|| number.to_string(), str::to_owned));
+        let value = path.iter().try_fold(&mut *input, |value, key| match value {
+            Value::Array(items) => items.get_mut(key.parse::<usize>().ok()?),
+            Value::Object(items) => items.get_mut(key),
+            _ => None,
+        });
+        if let Some(value) = value {
+            *value =
+                Value::String(submitted.map_or_else(|| field.number.to_string(), str::to_owned));
+        }
     }
 }
 
-fn decimal_fields<'input, T: Validate>(
-    value: &'input mut Value,
+fn decimal_fields<T: Validate>(
+    value: &Value,
     path: &mut Vec<String>,
-    fields: &mut DecimalFields<'input, '_>,
+    fields: &mut DecimalFields<'_>,
 ) {
     match value {
-        Value::Number(_) if T::accepts_decimal(path) => {
+        Value::Number(number) if T::accepts_decimal(path) => {
             fields.insert(
                 path.clone(),
                 DecimalField {
-                    value,
+                    number: number.clone(),
                     submitted: None,
                 },
             );
         }
         Value::Array(items) => {
-            for (index, item) in items.iter_mut().enumerate() {
+            for (index, item) in items.iter().enumerate() {
                 path.push(index.to_string());
                 decimal_fields::<T>(item, path, fields);
                 path.pop();
@@ -84,11 +90,7 @@ impl<'body> NumberSource<'body> {
         self.raw.get(self.index).copied()
     }
 
-    fn value(
-        &mut self,
-        path: &mut Vec<String>,
-        fields: &mut DecimalFields<'_, 'body>,
-    ) -> Option<()> {
+    fn value(&mut self, path: &mut Vec<String>, fields: &mut DecimalFields<'body>) -> Option<()> {
         match self.next_value()? {
             b'{' => self.group(path, fields, true),
             b'[' => self.group(path, fields, false),
@@ -113,7 +115,7 @@ impl<'body> NumberSource<'body> {
     fn group(
         &mut self,
         path: &mut Vec<String>,
-        fields: &mut DecimalFields<'_, 'body>,
+        fields: &mut DecimalFields<'body>,
         object: bool,
     ) -> Option<()> {
         self.index += 1;

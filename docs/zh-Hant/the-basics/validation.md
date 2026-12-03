@@ -1318,7 +1318,7 @@ struct StoreArticle {
 }
 ```
 
-`field.value` 讀取送出的欄位，上傳檔案可用 `as_file()` 存取。`field.get("country")` 從同一個物件（包含清單項目）讀取其他欄位，`field.input.get("country")` 從完整輸入讀取。可透過 `Message::new(template).with("country", country)` 設定自訂預留位置，`Slug.message("請選擇有效的 :attribute。")` 可以覆寫該欄位的提示。`field.label()` 和 `field.other_label("country")` 讀取驗證器使用的欄位標籤。
+`field.value` 讀取目前的驗證值，上傳檔案可用 `as_file()` 存取。`field.get("country")` 從同一個物件（包含清單項目）讀取其他欄位，`field.input.get("country")` 從完整輸入讀取。可透過 `Message::new(template).with("country", country)` 設定自訂預留位置，`Slug.message("請選擇有效的 :attribute。")` 可以覆寫該欄位的提示。`field.label()` 和 `field.other_label("country")` 讀取驗證器使用的欄位標籤。
 
 規則可以等待資料庫查詢並透過 `?` 傳遞服務錯誤。`field.reject(...)` 透過範本回傳欄位錯誤。`RuleError::invalid(...)` 原樣顯示文字，保留其中看起來像預留位置的內容。前面加 `bail` 時，已有規則失敗會跳過後續檢查。`implicit()` 回傳 `true` 時也檢查缺漏、空字串和可空欄位中的 null。
 
@@ -1365,6 +1365,8 @@ struct RegionalQuery {
 
 路徑可使用宣告的輸入名稱或請求實際提交的別名。相鄰欄位的標籤使用相同對應。
 
+`field.submitted_value()` 讀取目前欄位型別轉換前的值。`field.input.submitted()` 依用戶端送出時使用的鍵讀取完整輸入，包括別名及上傳檔案。這兩個入口讀取經過請求中介層和輸入準備的解析結果。例如表單送出的 `2` 在此檢視中仍為字串，型別化驗證值則可以是數字。
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
@@ -1373,8 +1375,9 @@ struct StartsWithManifest;
 
 impl ValidationRule for StartsWithManifest {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let first = field.input.array("documents")
-            .or_else(|| field.input.array("attachments"))
+        let submitted = field.input.submitted();
+        let first = submitted.array("documents")
+            .or_else(|| submitted.array("attachments"))
             .and_then(|mut files| files.next());
         if first.and_then(InputValue::as_file)
             .is_some_and(|file| file.get_client_original_name() == "manifest.txt")

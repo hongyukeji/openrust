@@ -606,3 +606,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Rust v0.1.3 `Field::get` 和 `other_label` 对提交名称的解析。复用现有 Data 别名映射。规则读取字段、数组、对象和标签时均能解析实际使用的别名和声明名。单个字段及根对象仍使用原有投影视图，完整原始输入视图单列。
 - 真实 JSON 与 multipart TCP 覆盖同一列表项内从别名读取兄弟字段及其标签、跨层别名、布尔／数字／字符串视图，以及含字面点号的上传键。声明路径和提交路径读取同一个上传对象，失败使用实际提交的字段名。
 - macOS ARM64 / Rust 1.95.0 默认 SQLite 27 项，MySQL 8.4.13 的 Inertia／Sanctum 组合 27 项，PostgreSQL 18.7 定向 2 项。实际 Artisan 运行 3 个三语别名上传消费者。主二进制 GET／HEAD /up、JSON 404、SIGINT 退出 0。全仓格式、Rust 1.100.0 严格 Clippy、站点三个锚点与 12 项浏览器检查通过。回收相应容器、教程及文档构建产物，验收证据在 `target/tmp/lr02-rule-input-aliases/`。
+
+## 自定义规则读取类型转换前的提交值
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/mod.rs` 的 `Field::value`、`Field::input`，以及 `http/input.rs` 的上传值。应用可用 `field.submitted_value()` 读取当前字段原值，或 `field.input.submitted()` 读取完整解析输入。原始视图以提交键访问并保留上传文件句柄；正文经过既有中间件及输入准备。已有 `field.value`、`field.get` 和 `field.input` 的默认投影供现有消费者继续使用。原始快照共享不可变输入值及上传句柄，别名、点路径和分支定位复用现有实现。未调整 HTTP 解析和线上的数据格式。
+- macOS ARM64／Rust 1.95.0。真实 TCP 验证 multipart 文件与原始文本、带字面点号的 JSON 别名，以及大小写转换前后视图。默认 34 项通过，含 Decimal、类型化查询、AnyOf 和正文上限。MySQL 8.4.13 的 Inertia／Sanctum 组合 27 项和 PostgreSQL 的原生规则消费者 2 项通过。实际 Artisan 运行三语上传示例，验证成功和错误路径。真实制品通过 HTTP 探活、JSON 404 和 SIGINT；三语构建、章节锚点和 12 项浏览器检查通过。最低工具链格式检查及 stable 工作区全目标严格 Clippy 通过。
+- 第一轮编译发现 `Request::parse` 亦使用 Decimal，复用同一入口后重验。其后磁盘守卫以 75 停止一轮并释放 28,034,428,928 字节，该轮未计入通过。原始证据见 `target/tmp/lr02-submitted-rule-input/`。

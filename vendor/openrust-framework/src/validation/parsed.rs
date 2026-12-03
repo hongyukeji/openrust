@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::de::DeserializeOwned;
 
 use crate::{
@@ -26,11 +28,11 @@ impl Request {
             multipart = Data::from_request(self).await?;
             (multipart.as_value(), Some(multipart.uploaded_files()))
         } else {
-            scalar = self.input(None).await?.unwrap_or_default();
+            scalar = Arc::new(self.input(None).await?.unwrap_or_default());
             if json {
                 super::json_decimal::preserve::<T>(self, &mut scalar);
             }
-            (&scalar, None)
+            (scalar.as_ref(), None)
         };
         super::secret_paths::remember_input_secrets::<T>(self, input);
         match decoded_input::decode_input(input, json, uploads) {

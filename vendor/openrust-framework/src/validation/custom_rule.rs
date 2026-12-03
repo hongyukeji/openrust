@@ -94,13 +94,24 @@ impl<'a> InputValue<'a> {
 
 /// 自定义规则可读取的完整验证输入。
 #[derive(Clone, Copy)]
-pub struct RuleInput<'a>(&'a Data);
+pub struct RuleInput<'a> {
+    data: &'a Data,
+    submitted: bool,
+}
 
 impl<'a> RuleInput<'a> {
+    /// 读取类型转换和字段别名归一化之前的输入，按原始提交名查找。
+    pub fn submitted(self) -> Self {
+        Self {
+            submitted: true,
+            ..self
+        }
+    }
+
     /// 按点路径读取字段，缺失字段返回 None。
     pub fn get(self, name: &str) -> Option<InputValue<'a>> {
         let (canonical, value) = self.field(name)?;
-        match self.0.file(&canonical) {
+        match self.data.input_snapshot(self.submitted).1.get(&canonical) {
             Some(file) => Some(InputValue::File(file)),
             None => value.map(InputValue::Json),
         }
@@ -135,8 +146,9 @@ impl<'a> RuleInput<'a> {
     /// 读取输入根对象的字段。
     pub fn fields(self) -> Option<impl ExactSizeIterator<Item = (&'a str, InputValue<'a>)>> {
         Some(
-            self.0
-                .as_value()
+            self.data
+                .input_snapshot(self.submitted)
+                .0
                 .as_object()?
                 .iter()
                 .map(move |(key, value)| (key.as_str(), self.item("", key, value))),
@@ -152,23 +164,27 @@ impl<'a> RuleInput<'a> {
         {
             return None;
         }
-        let fields =
-            path::expand(self.0.as_value(), &segments, &mut path::Budget::default()).ok()?;
+        let fields = path::expand(
+            self.data.input_snapshot(self.submitted).0,
+            &segments,
+            &mut path::Budget::default(),
+        )
+        .ok()?;
         fields.into_iter().next()
     }
 
     fn canonical_name<'name>(self, name: &'name str) -> Option<Cow<'name, str>> {
-        if self.0.submitted_renames().next().is_none() {
+        if self.submitted || self.data.submitted_renames().next().is_none() {
             Some(Cow::Borrowed(name))
         } else {
-            self.0.canonical_key(name).map(Cow::Owned)
+            self.data.canonical_key(name).map(Cow::Owned)
         }
     }
 
     fn item(self, parent: &str, key: &str, value: &'a Value) -> InputValue<'a> {
         path::join(parent, key)
             .ok()
-            .and_then(|path| self.0.file(&path))
+            .and_then(|path| self.data.input_snapshot(self.submitted).1.get(&path))
             .map_or(InputValue::Json(value), InputValue::File)
     }
 }
@@ -197,6 +213,14 @@ impl<'a> Field<'a> {
     /// 从与当前字段相同的对象读取其他字段。
     pub fn get(&self, name: &str) -> Option<InputValue<'a>> {
         self.input.get(&self.qualify(name))
+    }
+
+    /// 读取当前字段在类型转换前提交的值或文件。
+    pub fn submitted_value(&self) -> Option<InputValue<'a>> {
+        let name = self.input.data.submitted_key(self.canonical);
+        self.input
+            .submitted()
+            .get(name.as_deref().unwrap_or(self.canonical))
     }
 
     pub fn label(&self) -> String {
@@ -403,7 +427,10 @@ impl<T: ValidationRule> ErasedFieldRule for FieldRule<T> {
             let field = Field {
                 name: attribute,
                 canonical: context.attribute,
-                input: RuleInput(context.data),
+                input: RuleInput {
+                    data: context.data,
+                    submitted: false,
+                },
                 request: context.request,
                 value: context
                     .file()

@@ -215,6 +215,19 @@ impl InputAliases {
     }
 
     fn submitted_path(&self, attribute: &str) -> Option<String> {
+        Some(self.submitted_segments(attribute)?.join("."))
+    }
+
+    pub(super) fn submitted_key(&self, attribute: &str) -> Option<String> {
+        if self.renamed.is_empty() {
+            return None;
+        }
+        self.submitted_segments(attribute)?
+            .iter()
+            .try_fold(String::new(), |prefix, key| path::join(&prefix, key).ok())
+    }
+
+    fn submitted_segments(&self, attribute: &str) -> Option<Vec<String>> {
         let mut prefix = String::new();
         let mut submitted = Vec::new();
         for segment in path::parse(attribute).ok()? {
@@ -224,6 +237,6 @@ impl InputAliases {
             prefix = path::join(&prefix, &key).ok()?;
             submitted.push(self.renamed.get(&prefix).cloned().unwrap_or(key));
         }
-        Some(submitted.join("."))
+        Some(submitted)
     }
 }

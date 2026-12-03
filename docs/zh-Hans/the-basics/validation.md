@@ -1318,7 +1318,7 @@ struct StoreArticle {
 }
 ```
 
-`field.value` 读取提交的字段，上传文件可用 `as_file()` 访问。`field.get("country")` 从同一个对象（包括列表项）读取其他字段，`field.input.get("country")` 从完整输入读取。可通过 `Message::new(template).with("country", country)` 设置自定义占位符，`Slug.message("请选择有效的 :attribute。")` 可以覆盖该字段的提示。`field.label()` 和 `field.other_label("country")` 读取验证器使用的字段标签。
+`field.value` 读取当前的验证值，上传文件可用 `as_file()` 访问。`field.get("country")` 从同一个对象（包括列表项）读取其他字段，`field.input.get("country")` 从完整输入读取。可通过 `Message::new(template).with("country", country)` 设置自定义占位符，`Slug.message("请选择有效的 :attribute。")` 可以覆盖该字段的提示。`field.label()` 和 `field.other_label("country")` 读取验证器使用的字段标签。
 
 规则可以等待数据库查询并通过 `?` 传播服务错误。`field.reject(...)` 通过模板返回字段错误。`RuleError::invalid(...)` 原样显示文本，保留其中看起来像占位符的内容。前面加 `bail` 时，已有规则失败会跳过后续检查。`implicit()` 返回 `true` 时也检查缺失、空字符串和可空字段里的 null。
 
@@ -1365,6 +1365,8 @@ struct RegionalQuery {
 
 路径可以使用声明的输入名或请求实际提交的别名。相邻字段标签使用同一映射。
 
+`field.submitted_value()` 读取当前字段类型转换前的值。`field.input.submitted()` 按客户端提交时使用的键读取完整输入，包括别名和上传文件。这两个入口读取的是经过请求中间件和输入准备的解析结果。例如表单提交的 `2` 在该视图中仍为字符串，类型化验证值则可以是数字。
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
@@ -1373,8 +1375,9 @@ struct StartsWithManifest;
 
 impl ValidationRule for StartsWithManifest {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let first = field.input.array("documents")
-            .or_else(|| field.input.array("attachments"))
+        let submitted = field.input.submitted();
+        let first = submitted.array("documents")
+            .or_else(|| submitted.array("attachments"))
             .and_then(|mut files| files.next());
         if first.and_then(InputValue::as_file)
             .is_some_and(|file| file.get_client_original_name() == "manifest.txt")

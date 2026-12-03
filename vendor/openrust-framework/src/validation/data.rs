@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 use serde_json::Value;
 
@@ -9,11 +9,54 @@ use super::{Validate, ValidationError, ValidationResult, input_aliases::InputAli
 /// Structured request data supplied to a validator.
 #[derive(Clone, Debug)]
 pub struct Data {
-    input: Value,
+    input: Arc<Value>,
     projection: ProjectionMetadata,
     aliases: InputAliases,
     uploads: BTreeMap<String, UploadedFile>,
     upload_shape: Value,
+    submitted: Option<Arc<SubmittedInput>>,
+}
+
+struct SubmittedInput {
+    input: Arc<Value>,
+    uploads: BTreeMap<String, UploadedFile>,
+}
+
+impl std::fmt::Debug for SubmittedInput {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SubmittedInput")
+            .finish_non_exhaustive()
+    }
+}
+
+impl SubmittedInput {
+    fn scope(&self, attribute: &str, wrapped: bool) -> ValidationResult<Self> {
+        let input = path::expand(
+            &self.input,
+            &path::parse(attribute)?,
+            &mut path::Budget::default(),
+        )?
+        .into_iter()
+        .next()
+        .and_then(|(_, value)| value)
+        .cloned()
+        .unwrap_or(Value::Null);
+        let relative = relative_scope(attribute, wrapped);
+        let uploads = self
+            .uploads
+            .iter()
+            .filter_map(|(key, file)| Some((relative(key)?, file.clone())))
+            .collect();
+        Ok(Self {
+            input: Arc::new(if wrapped {
+                Value::Array(vec![input])
+            } else {
+                input
+            }),
+            uploads,
+        })
+    }
 }
 
 /// 收集已构造输入中的文件，并复用请求上传形状的索引格式。
@@ -55,11 +98,12 @@ impl Data {
     pub fn new(input: Value) -> ValidationResult<Self> {
         check(&input)?;
         Ok(Self {
-            input,
+            input: Arc::new(input),
             projection: ProjectionMetadata::default(),
             aliases: InputAliases::default(),
             uploads: BTreeMap::new(),
             upload_shape: Value::Null,
+            submitted: None,
         })
     }
 
@@ -68,11 +112,37 @@ impl Data {
     }
 
     pub(super) fn preserve_json_decimals<T: Validate>(&mut self, request: &Request) {
+        self.remember_submission();
         super::json_decimal::preserve::<T>(request, &mut self.input);
     }
 
     pub(super) fn into_parts(self) -> (Value, BTreeMap<String, UploadedFile>) {
-        (self.input, self.uploads)
+        drop(self.submitted);
+        (Arc::unwrap_or_clone(self.input), self.uploads)
+    }
+
+    pub(super) fn remember_submission(&mut self) {
+        self.submitted.get_or_insert_with(|| {
+            Arc::new(SubmittedInput {
+                input: Arc::clone(&self.input),
+                uploads: self.uploads.clone(),
+            })
+        });
+    }
+
+    pub(super) fn has_submission(&self) -> bool {
+        self.submitted.is_some()
+    }
+
+    pub(super) fn input_snapshot(
+        &self,
+        submitted: bool,
+    ) -> (&Value, &BTreeMap<String, UploadedFile>) {
+        if let Some(snapshot) = self.submitted.as_deref().filter(|_| submitted) {
+            (&snapshot.input, &snapshot.uploads)
+        } else {
+            (&self.input, &self.uploads)
+        }
     }
 
     /// Combines request input and the typed uploads from the multipart parser.
@@ -91,7 +161,7 @@ impl Data {
     fn attach_uploads(&mut self, indices: &Value, files: &[UploadedFile]) -> ValidationResult<()> {
         if !files.is_empty() {
             self.upload_shape = collect_uploads(indices, files, "", &mut self.uploads)?;
-            merge_uploads(&mut self.input, &self.upload_shape);
+            merge_uploads(Arc::make_mut(&mut self.input), &self.upload_shape);
             check(&self.input)?;
         }
         Ok(())
@@ -103,11 +173,12 @@ impl Data {
         let (input, upload_shape) = request_values(input, "", 0, &mut uploads)?;
         check(&input)?;
         Ok(Self {
-            input,
+            input: Arc::new(input),
             projection: ProjectionMetadata::default(),
             aliases: InputAliases::default(),
             uploads,
             upload_shape,
+            submitted: None,
         })
     }
 
@@ -131,7 +202,7 @@ impl Data {
             merge_uploads(&mut input, &self.upload_shape);
             check(&input)?;
         }
-        self.input = input;
+        self.input = Arc::new(input);
         Ok(())
     }
 
@@ -208,11 +279,11 @@ impl Data {
             return Ok(());
         }
         // 保留未投影的原始值，如嵌套对象中的确认字段。
-        let mut updated = self.input.clone();
+        let mut updated = self.input.as_ref().clone();
         let mut metadata = ProjectionMetadata::default();
         merge(
             &mut updated,
-            projection.input,
+            Arc::unwrap_or_clone(projection.input),
             &mut Vec::new(),
             &mut metadata,
             failed,
@@ -277,7 +348,8 @@ impl Data {
     }
 
     pub(super) fn normalize_aliases<T: Validate>(&mut self) {
-        if let Some(fields) = self.input.as_object_mut() {
+        self.remember_submission();
+        if let Some(fields) = Arc::make_mut(&mut self.input).as_object_mut() {
             T::normalize_input_aliases(fields, &mut self.aliases);
         }
         self.normalize_upload_aliases();
@@ -287,9 +359,13 @@ impl Data {
         &mut self,
         aliases: &[(String, Vec<String>)],
     ) -> ValidationResult<()> {
+        self.remember_submission();
         for (name, aliases) in aliases {
-            self.aliases
-                .preferred_path(&mut self.input, &path::parse(name)?, aliases)?;
+            self.aliases.preferred_path(
+                Arc::make_mut(&mut self.input),
+                &path::parse(name)?,
+                aliases,
+            )?;
         }
         self.normalize_upload_aliases();
         Ok(())
@@ -330,6 +406,10 @@ impl Data {
         self.aliases.canonical_key(submitted)
     }
 
+    pub(super) fn submitted_key(&self, canonical: &str) -> Option<String> {
+        self.aliases.submitted_key(canonical)
+    }
+
     pub(super) fn canonical_segments(&self, submitted: &[String]) -> Option<Vec<String>> {
         let path = submitted
             .iter()
@@ -363,7 +443,7 @@ impl Data {
     /// 排除字段时同步移除上传文件及其形状，避免再次合并恢复已排除的数据。
     pub(super) fn forget(&mut self, attribute: &str) -> ValidationResult<()> {
         let segments = path::parse(attribute)?;
-        path::forget(&mut self.input, &segments)?;
+        path::forget(Arc::make_mut(&mut self.input), &segments)?;
         self.forget_projection(attribute);
         self.forget_files(attribute)
     }
@@ -395,23 +475,7 @@ impl Data {
         wrapped: bool,
     ) -> ValidationResult<Self> {
         check(&input)?;
-        let prefix = format!("{attribute}.");
-        let relative = |path: &str| {
-            let key = if path == attribute {
-                ""
-            } else {
-                path.strip_prefix(&prefix)?
-            };
-            Some(if wrapped {
-                if key.is_empty() {
-                    "0".to_owned()
-                } else {
-                    format!("0.{key}")
-                }
-            } else {
-                key.to_owned()
-            })
-        };
+        let relative = relative_scope(attribute, wrapped);
         let uploads = self
             .uploads
             .iter()
@@ -452,12 +516,21 @@ impl Data {
         } else {
             shape
         };
+        let submitted = self
+            .submitted
+            .as_ref()
+            .map(|snapshot| {
+                let submitted = self.submitted_key(attribute);
+                snapshot.scope(submitted.as_deref().unwrap_or(attribute), wrapped)
+            })
+            .transpose()?;
         Ok(Self {
-            input,
+            input: Arc::new(input),
             projection,
             aliases: self.aliases.scoped(relative),
             uploads,
             upload_shape,
+            submitted: submitted.map(Arc::new),
         })
     }
 
@@ -475,6 +548,26 @@ impl Data {
             &path::parse(attribute)?,
             &mut path::Budget::default(),
         )
+    }
+}
+
+fn relative_scope(attribute: &str, wrapped: bool) -> impl Fn(&str) -> Option<String> {
+    let prefix = format!("{attribute}.");
+    move |path: &str| {
+        let key = if path == attribute {
+            ""
+        } else {
+            path.strip_prefix(&prefix)?
+        };
+        Some(if wrapped {
+            if key.is_empty() {
+                "0".to_owned()
+            } else {
+                format!("0.{key}")
+            }
+        } else {
+            key.to_owned()
+        })
     }
 }
 

@@ -71,6 +71,9 @@ pub(super) fn bind(attribute: &str, rules: NestedRuleSet) -> ValidationResult<Ru
 
 impl RuleSet {
     pub(super) fn compile_for_data(self, data: &mut Arc<Data>) -> ValidationResult<Self> {
+        if !data.has_submission() {
+            Arc::make_mut(data).remember_submission();
+        }
         if !self.aliases.is_empty() {
             Arc::make_mut(data).normalize_rule_aliases(&self.aliases)?;
         }

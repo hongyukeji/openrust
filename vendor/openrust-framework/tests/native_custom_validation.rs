@@ -103,9 +103,11 @@ impl ValidationRule for NamedUpload {
             .input
             .get(field.name)
             .and_then(|value| value.as_file());
-        if let (Some(file), Some(looked_up)) = (file, looked_up)
+        let submitted = field.submitted_value().and_then(InputValue::as_file);
+        if let (Some(file), Some(looked_up), Some(submitted)) = (file, looked_up, submitted)
             && std::ptr::eq(file, looked_up)
             && file.get_client_original_name() == "approved.txt"
+            && submitted.get_client_original_name() == file.get_client_original_name()
         {
             return Ok(());
         }
@@ -291,7 +293,29 @@ impl ValidationRule for AttachmentLayout {
             .fields()
             .is_some_and(|mut root| root.any(|(key, value)| key == "files" && value.is_array()));
         let array_count = field.value.and_then(InputValue::as_array).map(<[_]>::len);
+        let submitted = field.input.submitted();
+        let submitted_names = submitted.array("documents").map(|items| {
+            items
+                .filter_map(InputValue::as_file)
+                .map(UploadedFile::get_client_original_name)
+                .collect::<Vec<_>>()
+        });
         if names.as_deref() == Some(&["first.txt", "second.txt"])
+            && submitted_names == names
+            && submitted.get("files").is_none()
+            && submitted
+                .get("about.pageCount")
+                .and_then(InputValue::as_str)
+                == Some("2")
+            && submitted.get("about.enabled").and_then(InputValue::as_str) == Some("on")
+            && submitted
+                .get(r"proofs.proof\.pdf")
+                .is_some_and(InputValue::is_file)
+            && field
+                .submitted_value()
+                .and_then(InputValue::as_array)
+                .map(<[_]>::len)
+                == Some(2)
             && valid_receipt
             && flags
                 .and_then(|flags| flags.get("enabled"))
@@ -333,6 +357,44 @@ async fn upload_group(Valid(input): Valid<Attachments>) -> Json<Value> {
     Json(
         json!({"files":input.files.len(),"receipts":input.receipts.len(),"pages":input.metadata.pages}),
     )
+}
+
+struct SubmittedContact;
+
+impl ValidationRule for SubmittedContact {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        if field.value.and_then(InputValue::as_str) == Some("wholesale")
+            && field.submitted_value().and_then(InputValue::as_str) == Some("WHOLESALE")
+            && field
+                .input
+                .get(r"account\.kind")
+                .and_then(InputValue::as_str)
+                == Some("wholesale")
+            && field
+                .input
+                .submitted()
+                .get(r"account\.kind")
+                .and_then(InputValue::as_str)
+                == Some("WHOLESALE")
+            && field.input.submitted().get("contact").is_none()
+        {
+            return Ok(());
+        }
+        Err(field.reject("Submit an uppercase account kind."))
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Contact {
+    #[serde(alias = "account.kind")]
+    #[transform(lowercase)]
+    #[validate(SubmittedContact)]
+    contact: String,
+}
+
+async fn contact(Valid(input): Valid<Contact>) -> String {
+    input.contact
 }
 
 #[openrust::input]
@@ -413,6 +475,7 @@ fn configure(
         router.post("/shipment", shipment)?;
         router.post("/upload", upload)?;
         router.post("/upload-group", upload_group)?;
+        router.post("/contact", contact)?;
         router.post("/subscriber", subscriber)?;
         router.post("/typed-region", typed_region)?;
         router.post("/raw-region", raw_region)?;
@@ -640,6 +703,22 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             assert_eq!(
                 body["errors"]["documents"][0],
                 "The attachment layout is invalid."
+            );
+        }
+    }
+    for (kind, status) in [("WHOLESALE", 200), ("wholesale", 422)] {
+        let response = post("contact")
+            .json(&json!({"account.kind":kind}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), status);
+        if status == 200 {
+            assert_eq!(response.text().await.unwrap(), "wholesale");
+        } else {
+            assert_eq!(
+                response.json::<Value>().await.unwrap()["errors"]["account.kind"][0],
+                "Submit an uppercase account kind."
             );
         }
     }

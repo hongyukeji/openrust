@@ -1318,7 +1318,7 @@ struct StoreArticle {
 }
 ```
 
-`field.value` contains the submitted value when present, including uploaded files through `as_file()`. `field.get("country")` reads a sibling field in the same object, including in a list item. `field.input.get("country")` reads from the whole input. Use `Message::new(template).with("country", country)` for custom placeholders. An attribute such as `Slug.message("Choose a valid :attribute.")` changes the wording for one field. Use `field.label()` and `field.other_label("country")` to read the same labels the validator uses.
+`field.value` contains the current validation value when present, including uploaded files through `as_file()`. `field.get("country")` reads a sibling field in the same object, including in a list item. `field.input.get("country")` reads from the whole input. Use `Message::new(template).with("country", country)` for custom placeholders. An attribute such as `Slug.message("Choose a valid :attribute.")` changes the wording for one field. Use `field.label()` and `field.other_label("country")` to read the same labels the validator uses.
 
 A rule can await database queries and propagate service errors with `?`. `field.reject(...)` reports a field error from a template. Use `RuleError::invalid(...)` when the text must be displayed as written, including any literal placeholders. Add `bail` before an expensive check to skip it after an earlier rule fails. Return `true` from `implicit()` to check missing fields, blank strings and nullable values.
 
@@ -1365,6 +1365,8 @@ Use `field.input.array(path)` to iterate in array order and `field.input.object(
 
 Paths may use the declared input name or the alias actually used in the request. Sibling labels resolve through the same mapping.
 
+Use `field.submitted_value()` for the current field before type conversion. Use `field.input.submitted()` to read the full input by the keys the client submitted, including aliases and uploads. Both read the parsed input after request middleware and input preparation. A form value such as `2` remains a string in this view even when the validation value is a number.
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
@@ -1373,8 +1375,9 @@ struct StartsWithManifest;
 
 impl ValidationRule for StartsWithManifest {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let first = field.input.array("documents")
-            .or_else(|| field.input.array("attachments"))
+        let submitted = field.input.submitted();
+        let first = submitted.array("documents")
+            .or_else(|| submitted.array("attachments"))
             .and_then(|mut files| files.next());
         if first.and_then(InputValue::as_file)
             .is_some_and(|file| file.get_client_original_name() == "manifest.txt")
