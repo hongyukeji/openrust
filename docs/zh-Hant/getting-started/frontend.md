@@ -148,6 +148,45 @@ impl Middleware for Pages {
 
 自訂例外渲染器可透過 `request.inertia()` 渲染其他元件。路由處理器也可直接接收型別化的 `Inertia` 參數。
 
+## 重新導向與歷史記錄 {#inertia-navigation}
+
+用 `inertia::location` 發起瀏覽器整頁跳轉。Inertia 請求收到 HTTP 409 及 `X-Inertia-Location`，一般瀏覽器請求收到 302。重新導向前呼叫 `clear_history`、`preserve_fragment` 和 `flash`，資料經 Web 工作階段傳到下一頁。`encrypt_history` 設定目前頁面的策略，頁面層級設定優先。把 `expired` 接入 `respond_async`，讓 Inertia 的 CSRF 失敗傳回 303 並暫存一次提示。經 `Middleware::share` 把工作階段提示傳為 `props.status`。
+
+```rust
+use openrust::{
+    http::{HttpError, Redirect, Request, Response, StatusCode},
+    routing::RedirectOptions,
+    support::facades::Redirect as RedirectFacade,
+    inertia,
+};
+
+pub fn checkout() -> Result<Response, HttpError> {
+    inertia::location("https://checkout.example/pay")
+}
+
+pub fn finish() -> Result<Redirect, HttpError> {
+    inertia::clear_history()?;
+    inertia::preserve_fragment()?;
+    inertia::flash("notice", "saved")?;
+    Ok(Redirect::to("/complete"))
+}
+
+pub fn expired(response: Response, request: &mut Request) -> Response {
+    if response.status().as_u16() != 419 || !request.headers().contains_key("x-inertia") {
+        return response;
+    }
+
+    let options = RedirectOptions {
+        status: StatusCode::SEE_OTHER,
+        ..Default::default()
+    };
+    RedirectFacade::back(request, Some("/complete"), options)
+        .and_then(|redirect| redirect.with(request, "status", serde_json::json!("Please try again.")))
+        .map(Into::into)
+        .unwrap_or(response)
+}
+```
+
 ## 伺服器端渲染 {#server-side-rendering}
 
 設定 `INERTIA_SSR=true` 啟用伺服器端渲染。存在 Vite 熱檔案時，配接器會請求開發伺服器的 `/__inertia_ssr`。部署時將伺服器端產物建置到 `bootstrap/ssr/app.js`，在應用程式旁執行 `node bootstrap/ssr/app.js`。預設正式渲染端監聽 `127.0.0.1:13714`。缺少產物、無法連線至渲染端或渲染失敗時，自動回退至瀏覽器渲染頁面。

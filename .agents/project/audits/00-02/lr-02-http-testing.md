@@ -287,3 +287,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。滚动专项 2 项和 Sanctum 组合 
 对照固定实时属性文档及 `on`／`on_channel`。复用实际广播事件的频道和别名。公共、私有和成员频道共享原生类型，协议元数据以频道类型区分访问权限，频道名称保持原始名称。`on_channel` 使用公开 `BroadcastName` 得到静态名称，避免从可能与实际广播不一致的 Rust 类型名推断。运行期别名使用 `on(&event)`。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。原生内核通过公共、私有、成员频道、别名、空频道失败、静态名称及限频元数据。实际 `main` 与 `main artisan reverb:start` 在独立回环端口运行。独立 WebSocket 消费者按真实页面元数据订阅公共频道，HTTP 触发应用事件，经原生广播收到相同频道和事件名，随后实际局部重载仅返回目标属性。两个进程 SIGINT 退出 0。Artisan 执行三语示例 3 项，Inertia＋Sanctum 组合 5 项，范围格式、定向 Clippy（基线三类排除）、三语三个锚点和 12 项文档浏览器检查通过。证据在 `target/tmp/lr02-inertia-live/`。本批未引入 SPA SDK，正式浏览器自动订阅及私有／成员授权集成留在对应扩展组合验收。
+
+## Inertia 导航、历史与过期回跳
+
+公开自由函数 `inertia::flash` 对照固定上游返回序列化错误。原实现返回 200 并丢弃错误值，修复后经原生异常处理返回 500；保留请求句柄和 Page 方法链原有签名。跨站导航的普通请求返回 302，Inertia 请求返回 409 和 `X-Inertia-Location`。PUT 302 按协议转为 303，清除历史、保留片段及闪存通过同一个 Web 会话传到下一页并老化。页面级历史配置覆盖当前请求配置。CSRF 在 Inertia 中间件前执行，JSON 保持 419，三语教程的 `respond_async` 使用原生异步响应阶段和 Web 会话在 Inertia 访问中返回 303 及一次性提示。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。导航、异常及验证内核共 9 项通过。实际二进制通过 302／409、携带真实令牌和 Cookie 的 PUT 303、会话老化、闪存序列化失败、JSON 419 与过期回跳，SIGINT 退出 0。Artisan 三语消费者 3 项；关闭功能时 Head 2 项及异常套件通过，异常套件中的 Redis 专项因无夹具未执行。范围格式、定向 Clippy（沿用基线三类排除）、三语三个锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-inertia-navigation/`。前端 Web Crypto 和浏览器历史仍属于实际客户端组合验收。

@@ -505,8 +505,11 @@ pub fn share(key: impl Into<String>, value: impl IntoProp) -> Result<(), HttpErr
 }
 
 pub fn flash(key: impl Into<String>, value: impl serde::Serialize) -> Result<(), HttpError> {
-    current()?.flash(key, value);
-    Ok(())
+    current()?
+        .try_flash(key, value)
+        .map_err(|error| HttpError::Internal {
+            source: error.into(),
+        })
 }
 
 pub fn location(url: impl AsRef<str>) -> Result<Response, HttpError> {

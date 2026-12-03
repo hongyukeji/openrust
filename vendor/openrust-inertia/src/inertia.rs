@@ -126,14 +126,17 @@ impl Inertia {
     /// Flash data to the next page, in its `flash` field. Unlike props, flash
     /// data isn't kept in the browser history, which suits notifications.
     pub fn flash(&self, key: impl Into<String>, value: impl Serialize) -> &Self {
-        let key = key.into();
-        match serde_json::to_value(value) {
-            Ok(value) => {
-                self.pending().handoff.flash.insert(key, value);
-            }
-            Err(error) => tracing::error!(%error, "failed to serialize Inertia flash data"),
+        if let Err(error) = self.try_flash(key, value) {
+            tracing::error!(%error, "failed to serialize Inertia flash data");
         }
         self
+    }
+
+    /// Flash data, returning a serialization error to fallible callers.
+    pub fn try_flash(&self, key: impl Into<String>, value: impl Serialize) -> Result<(), serde_json::Error> {
+        let value = serde_json::to_value(value)?;
+        self.pending().handoff.flash.insert(key.into(), value);
+        Ok(())
     }
 
     /// Share validation errors with the next page, in the default error bag.
