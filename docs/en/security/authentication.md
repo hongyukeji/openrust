@@ -78,6 +78,8 @@ An unsuccessful attempt returns a validation error for the login field. `validat
 
 Override `Authenticatable::username_field` on the model to use a login field other than `email`.
 
+Use `auth.check_password(&password).await?` to check the current password. It returns `false` for a guest or a user without a password. To require recent confirmation, use the [password confirmation flow](#password-confirmation).
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

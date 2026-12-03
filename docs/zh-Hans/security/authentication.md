@@ -78,6 +78,8 @@ pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result
 
 登录字段默认为 `email`。可在模型的 `Authenticatable` 实现中覆盖 `username_field`。
 
+通过 `auth.check_password(&password).await?` 核对当前密码。访客和未设置密码的用户返回 `false`。需要记录最近一次确认时，使用[密码确认流程](#password-confirmation)。
+
 ## 手动认证用户
 
 用应用选定的查询列和密码创建 `Credentials`。`attempt` 验证凭据，按配置升级密码哈希，成功后轮换 Session ID 和 CSRF 令牌。登录处理器可使用 `attempt_throttled`，限流键由规范化账号和可信客户端地址生成。限流器原子记账，达到上限返回带 `Retry-After` 的 429，验证通过后清除计数。

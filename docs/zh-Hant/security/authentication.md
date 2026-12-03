@@ -78,6 +78,8 @@ pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result
 
 登入欄位預設為 `email`。可在模型的 `Authenticatable` 實作中覆寫 `username_field`。
 
+透過 `auth.check_password(&password).await?` 核對目前密碼。訪客和未設定密碼的使用者回傳 `false`。需要記錄最近一次確認時，使用[密碼確認流程](#password-confirmation)。
+
 ## 手動驗證使用者
 
 用應用程式選定的查詢欄位與密碼建立 `Credentials`。`attempt` 驗證憑證，依設定升級密碼雜湊，成功後輪換 Session ID 和 CSRF 權杖。登入處理器可使用 `attempt_throttled`，限流鍵由正規化帳號與可信用戶端位址產生。限流器原子記帳，達到上限回傳帶有 `Retry-After` 的 429，驗證通過後清除計數。

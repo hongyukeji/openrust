@@ -44,3 +44,11 @@
 现有 `Authenticatable` 使用能保留整型与字符串的 `AuthIdentifier`，因此 `id` 返回该类型。固定版的类型化 `Auth<U>` 直接位于 `auth`，本实现保留原门面全名，类型化句柄位于 `auth::guard`。
 
 目标 Clippy（沿用既有例外）、范围格式、三语站点锚点及 12 项浏览器检查通过。实际 Artisan 列出 6 条路由，根进程 GET 与 HEAD `/up` 返回 200，SIGINT 退出 0。构建产物按范围回收，最终验收记录位于 `target/tmp/lr02-typed-auth/delivery/`。
+
+## 类型化守卫的策略与当前密码
+
+对照固定版 `Auth<U>::can`、`authorize` 和 `check_password`。策略沿用同一 `Ability` 契约，普通用户策略拒绝访客，接收可选用户的策略可以允许访客。拒绝状态和消息进入原有异常管线。密码检查沿用应用哈希服务，访客或未设置密码的用户返回 false，会话确认状态保持原样。
+
+默认组合 23 项通过，两个条件式外库分支另用真实数据库执行。MySQL 8.4.13 专项 2 项、PostgreSQL 18.7 专项 1 项与 Sanctum 组合 12 项通过。实际 TCP 处理器核对借用策略参数、访客可选身份、403 文案及 404 拒绝。真实 Web 内核用当前会话核对正确密码、错误密码、访客和确认状态。
+
+范围格式、目标 Clippy（沿用既有基线例外）、三语正文链接和 12 项浏览器检查通过。实际 Artisan 路由列表、根应用 GET 与 HEAD `/up`、SIGINT 退出 0 均已核对。临时数据库和站点产物已回收，证据保留于 `target/tmp/lr02-typed-auth-policy-password/`。

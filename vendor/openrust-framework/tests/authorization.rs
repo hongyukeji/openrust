@@ -10,7 +10,7 @@ use std::{
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     auth::{
-        AuthFuture, AuthIdentifier, AuthManager, AuthResult, Authenticated, DatabaseUser,
+        Access, AuthFuture, AuthIdentifier, AuthManager, AuthResult, Authenticated, DatabaseUser,
         access::{Argument, GateRegistry, Policy, PolicyTarget, Response as Decision},
         guard::Auth as TypedAuth,
         middleware::Authorize,
@@ -180,6 +180,35 @@ async fn typed_guard_identity(auth: TypedAuth<Identity>) -> Result<JsonResponse<
     })))
 }
 
+fn view_private(user: &Identity, owner: &str) -> Access {
+    if user.0 == owner {
+        Access::allow()
+    } else if user.0 == "editor" {
+        Access::deny("Only the owner can view this document.")
+    } else {
+        Access::deny_as_not_found()
+    }
+}
+
+async fn view_public(_: Option<&Identity>) -> bool {
+    true
+}
+
+async fn typed_guard_can(auth: TypedAuth<Identity>) -> Result<JsonResponse<Json>, HttpError> {
+    let owner = String::from("owner");
+    Ok(JsonResponse(json!({
+        "private":auth.can(view_private, owner.as_str()).await?,
+        "public":auth.can(view_public, ()).await?,
+        "password":auth.check_password(&openrust::hash::Password::from("fixture")).await?,
+    })))
+}
+
+async fn typed_guard_authorize(auth: TypedAuth<Identity>) -> Result<JsonResponse<Json>, HttpError> {
+    let owner = String::from("owner");
+    auth.authorize(view_private, owner.as_str()).await?;
+    Ok(JsonResponse(json!({"ok":true})))
+}
+
 async fn incompatible_identity(_: Authenticated<DatabaseUser>) -> JsonResponse<Json> {
     JsonResponse(json!({"unexpected": true}))
 }
@@ -199,6 +228,8 @@ fn api() -> Result<(), RoutingError> {
     Route::get("/user", explicit)?;
     Route::get("/typed-user", typed_identity)?;
     Route::get("/typed-guard-user", typed_guard_identity)?;
+    Route::get("/typed-guard-can", typed_guard_can)?;
+    Route::get("/typed-guard-authorize", typed_guard_authorize)?;
     Route::get("/typed-wrong", incompatible_identity)?;
     Route::get("/typed-request-user", typed_request_identity)?;
     for ability in ["before", "after", "denied", "unknown", "status"] {
@@ -395,6 +426,19 @@ async fn verify(config: Json) {
         request(address, "/typed-guard-user", "", 200).await,
         json!({"id": null, "active": false})
     );
+    for (user, permitted) in [("", false), ("other", false), ("owner", true)] {
+        assert_eq!(
+            request(address, "/typed-guard-can", user, 200).await,
+            json!({"private":permitted,"public":true,"password":false})
+        );
+    }
+    request(address, "/typed-guard-authorize", "", 403).await;
+    assert_eq!(
+        request(address, "/typed-guard-authorize", "editor", 403).await["message"],
+        "Only the owner can view this document."
+    );
+    request(address, "/typed-guard-authorize", "other", 404).await;
+    request(address, "/typed-guard-authorize", "owner", 200).await;
     request(address, "/typed-wrong", "owner", 500).await;
     assert_eq!(
         request(address, "/typed-request-user", "editor", 200).await,

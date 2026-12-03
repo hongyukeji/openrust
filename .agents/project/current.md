@@ -70,6 +70,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的登录页与首页属性已验收。浏览器 TCP、JSON 401、会话回访、显式地址优先和重复页面拒绝通过。[认证页面](audits/00-02/lr-02-authentication.md#登录页首页与访客回访)
 - LR-02 已补齐重置密码和邮箱验证页面标记。实际邮件、TCP 回访、旧命名路由与 Fortify 回归通过，签名验证覆盖 SQLite、MySQL 与 PostgreSQL。[邮件用途的认证页面](audits/00-02/lr-02-authentication.md#邮件用途的认证页面)
 - LR-02 的类型化守卫已通过登录、记住登录、凭据验证和登出验收，三语示例以根应用模型执行。替代身份列与类型不符的失败路径已实测。[类型化守卫](audits/00-02/lr-02-authentication.md#类型化守卫的会话入口)
+- LR-02 的类型化守卫新增策略检查与当前密码验证。真实 HTTP 覆盖访客／登录、403 文案、404 策略和会话确认状态。[策略与当前密码](audits/00-02/lr-02-authentication.md#类型化守卫的策略与当前密码)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

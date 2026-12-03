@@ -5,14 +5,15 @@ use std::{future::IntoFuture, marker::PhantomData, sync::Arc};
 use crate::{
     contracts::auth::{Authenticatable, Guard as _, StatefulGuard as _},
     database::Value,
-    hashing::Password,
+    hashing::{HashOptions, Password},
     http::HttpError,
-    support::facades::{Lang, RequestHandle},
+    support::facades::{Hash, Lang, RequestHandle},
     validation::InvalidInput,
 };
 
 use super::{
-    Auth as Facade, AuthError, AuthFuture, AuthIdentifier, Credentials, authenticated::typed_user,
+    Ability, Auth as Facade, AuthError, AuthFuture, AuthIdentifier, Credentials,
+    authenticated::typed_user,
 };
 
 /// 异步路由处理器的认证参数，复用当前请求的守卫和会话。
@@ -40,6 +41,46 @@ impl<U: Authenticatable + Clone> Auth<U> {
 
     pub async fn check(&self) -> Result<bool, HttpError> {
         self.read(|user| user.is_some()).await
+    }
+
+    /// 使用当前身份执行类型化策略；接受可选用户的策略也可以允许访客。
+    pub async fn can<Args: Send, Mode>(
+        &self,
+        ability: impl Ability<U, Args, Mode>,
+        args: Args,
+    ) -> Result<bool, HttpError> {
+        Ok(ability
+            .check(self.user().await?.as_ref(), args)
+            .await?
+            .allowed())
+    }
+
+    /// 执行类型化策略并保留拒绝状态和文案。
+    pub async fn authorize<Args: Send, Mode>(
+        &self,
+        ability: impl Ability<U, Args, Mode>,
+        args: Args,
+    ) -> Result<(), HttpError> {
+        ability
+            .check(self.user().await?.as_ref(), args)
+            .await?
+            .authorize()
+    }
+
+    /// 验证当前用户的密码。访客和无密码用户返回 false。
+    pub async fn check_password(&self, password: &Password) -> Result<bool, HttpError> {
+        let Some(hash) = self
+            .read(|user| {
+                user.and_then(Authenticatable::get_auth_password)
+                    .map(str::to_owned)
+            })
+            .await?
+        else {
+            return Ok(false);
+        };
+        Ok(Hash::check(password, &hash, &HashOptions::default())
+            .await
+            .map_err(AuthError::backend)?)
     }
 
     async fn read<T: 'static>(&self, read: fn(Option<&U>) -> T) -> Result<T, HttpError> {

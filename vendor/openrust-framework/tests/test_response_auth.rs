@@ -98,6 +98,21 @@ async fn typed_logout(auth: TypedAuth<DatabaseUser>) -> Result<Response, HttpErr
     Ok(Response::no_content())
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct ConfirmPassword {
+    #[validate(required)]
+    password: Password,
+}
+
+async fn confirm_current_password(
+    auth: TypedAuth<DatabaseUser>,
+    Valid(form): Valid<ConfirmPassword>,
+) -> Result<Json<serde_json::Value>, HttpError> {
+    let matches = auth.check_password(&form.password).await?;
+    Ok(Json(json!({"matches":matches})))
+}
+
 fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = AuthIdentifier::from(request.route("id").unwrap());
@@ -184,6 +199,7 @@ fn app(marked_pages: bool) -> TestApp {
                         Route::post("/typed/validate", validate_credentials)?;
                         Route::post("/typed/login-validated", login_validated_user)?;
                         Route::post("/typed/logout", typed_logout)?;
+                        Route::post("/typed/check-password", confirm_current_password)?;
                         Route::get("/typed/user", typed_identity)?;
                         if marked_pages {
                             Route::get("/sign-in", login_page)?.middleware_name("guest")?;
@@ -697,6 +713,25 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
         .assert_ok()
         .assert_json_path("check", &json!(false))
         .assert_guest();
+
+    for (password, cookie, matches) in [
+        ("fixture-password", Some(session_cookie(&login)), true),
+        ("wrong-pass", Some(session_cookie(&login)), false),
+        ("fixture-password", None, false),
+    ] {
+        let response = post_web(
+            &mut app,
+            send_json("/typed/check-password"),
+            Body::from(json!({"password":password}).to_string()),
+            cookie,
+        )
+        .await
+        .unwrap();
+        response
+            .assert_ok()
+            .assert_json_path("matches", &json!(matches));
+        assert!(response.session("auth.password_confirmed_at").is_none());
+    }
 
     post(&mut app, "/typed/logout", Some(session_cookie(&login)))
         .await

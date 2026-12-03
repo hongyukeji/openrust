@@ -60,6 +60,8 @@ Use `Gate::authorize(request, "edit-settings", &[]).await?` in a handler or atta
 
 Use the same Gate abilities to conditionally render controls in [Blade authorization directives](../the-basics/blade#authorization-directives).
 
+With [a typed authentication guard](./authentication.md#typed-guard-sign-in), call `auth.can(policy, args).await?` to get a boolean decision or `auth.authorize(policy, args).await?` to apply the policy’s denial status and message. A policy that receives `Option<&User>` can decide whether to allow guests.
+
 ## Decisions and hooks
 
 `inspect` returns the authorization decision. A refusal returns HTTP 403 by default. Use `Response::deny_with_status` or `Response::deny_as_not_found` to change the status. `before` may decide early. `after` may supply a decision when the ability and `before` left it unresolved.

@@ -60,6 +60,8 @@ let resolved = Gate::resolve_policy::<AccountPolicy>()?;
 
 可在 [Blade 授权指令](../the-basics/blade#authorization-directives)中用同一组 Gate 能力决定是否显示页面控件。
 
+使用[类型化认证守卫](./authentication.md#typed-guard-sign-in)时，`auth.can(policy, args).await?` 返回布尔结论，`auth.authorize(policy, args).await?` 保留策略指定的拒绝状态和文案。接收 `Option<&User>` 的策略可以决定是否允许访客。
+
 ## 授权结果与回调
 
 `inspect` 返回授权结果。拒绝默认返回 HTTP 403，可用 `Response::deny_with_status` 或 `Response::deny_as_not_found` 改变状态码。`before` 可以提前给出结果。权限检查与 `before` 都未给出结果时，`after` 可以补充。
