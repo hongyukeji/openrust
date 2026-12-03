@@ -56,7 +56,7 @@ pub mod str {
 pub mod support;
 pub mod testing;
 pub mod time {
-    pub use jiff::{Timestamp, civil};
+    pub use jiff::{Timestamp, Zoned as ZonedDateTime, civil};
 }
 pub mod url;
 pub mod validation;

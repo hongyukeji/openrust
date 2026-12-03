@@ -1,8 +1,31 @@
 # 邮箱验证
 
+## 派生邮箱验证 {#deriving-email-verification}
+
+在具体用户类型上派生 `MustVerifyEmail`，默认读取 `email` 和 `email_verified_at`。其他字段名可加 `#[auth(email)]` 或 `#[auth(email_verified_at)]`。验证状态可以是布尔值、可选时间戳、当地日期时间或带时区日期时间。
+
+```rust
+use openrust::{
+    auth::{Authenticatable, MustVerifyEmail, RememberToken},
+    hash::PasswordHash,
+    time::Timestamp,
+};
+
+#[derive(Clone, Authenticatable, MustVerifyEmail)]
+pub struct Member {
+    pub id: u64,
+    pub email: String,
+    pub email_verified_at: Option<Timestamp>,
+    pub password: Option<PasswordHash>,
+    pub remember_token: Option<RememberToken>,
+}
+```
+
+为路由附加 `RequireVerifiedEmail` 以检查派生的状态。已登录但未通过验证的用户在访问 HTML 时会前往标记的提示页。期望 JSON 或应用未标记提示页时返回 403。访客采用正常的未认证响应。
+
 ## 验证路由
 
-认证用户通过 `Authenticatable` 暴露 `MustVerifyEmail`。派发 `Registered` 时，框架会给具备该能力且尚未验证的用户发送通知。
+使用现有通知监听器时，认证用户通过 `Authenticatable` 暴露 `contracts::auth::MustVerifyEmail`。派发 `Registered` 时，框架会给具备该能力且尚未验证的用户发送通知。
 
 用 `#[auth::page(verification_notice)]` 标记提示页处理器，用 `#[auth::page(verify_email)]` 标记签名链接处理器。为两者登记 GET 路由，并为签名路由声明 `{id}` 和 `{hash}`，附加 `auth` 和 `signed`。应用也可以沿用命名路由 `verification.notice` 和 `verification.verify`。在链接处理器中加载当前登录账号的可变模型，再调用 `fulfill`。
 

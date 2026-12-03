@@ -77,6 +77,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 `PasswordHash`、`RememberToken` 及原生哈希函数已通过三库类型化列、实际 HTTP、编译负例和旧门面回归。[凭据类型验收](audits/00-02/lr-02-authentication.md#原生认证凭据类型)
 - LR-02 的 `Authenticatable` Trait 与派生已通过异步处理器、现有守卫、五类编译诊断及三语实际 HTTP。支持原生整数、字符串、UUID 和 ULID 标识。[用户身份派生](audits/00-02/lr-02-authentication.md#用户身份派生)
 - LR-02 的类型化自定义用户提供器接入 `with_auth`，三库登录、缓存下会话、记住登录、密码修改及旧写入拒绝均已验收。[用户提供器服务](audits/00-02/lr-02-authentication.md#类型化用户提供器服务)
+- LR-02 邮箱验证派生及类型化路由保护已通过实际 HTTP、Artisan 和编译负例。原生签名链接、通知和提供器写入继续单独跟踪。[邮箱验证派生验收](audits/00-02/lr-02-authentication.md#邮箱验证派生与路由保护)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

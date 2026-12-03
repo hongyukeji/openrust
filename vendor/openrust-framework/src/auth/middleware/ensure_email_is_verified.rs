@@ -1,6 +1,6 @@
 use crate::{
     auth::{
-        Auth, AuthError,
+        Auth, AuthError, native_email_verification,
         pages::{__PageKind, AuthPages, remember_and_redirect},
     },
     contracts::http::Middleware,
@@ -28,39 +28,56 @@ impl Middleware for EnsureEmailIsVerified {
         request: &'a mut Request,
         next: Next<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Box::pin(async move {
-            let user = Auth::user(request).await?;
-            if user.as_ref().is_some_and(|user| {
-                user.as_email_verification()
-                    .is_none_or(|user| user.has_verified_email())
-            }) {
-                return Ok(next.run(request).await);
-            }
-            let page = if self.route.is_none() {
-                AuthPages::marked(__PageKind::VerificationNotice)
-            } else {
-                None
-            };
-            if page.is_some() && user.is_none() {
-                return Err(HttpError::Unauthenticated);
-            }
-            if request.expects_json() {
-                return Err(HttpError::AuthorizationDenied(
-                    "Your email address is not verified.".into(),
-                ));
-            }
-            if let Some(handler) = page {
-                return remember_and_redirect(Url::for_request(request)?, handler, request);
-            }
-            let url = Url::route(
-                self.route.as_deref().unwrap_or("verification.notice"),
-                &[],
-                true,
-            )?;
-            let location = url
-                .parse::<::http::HeaderValue>()
-                .map_err(AuthError::backend)?;
-            Ok(Response::empty(StatusCode::FOUND).header(::http::header::LOCATION, location))
-        })
+        Box::pin(require_verified(request, next, self.route.as_deref(), true))
     }
+}
+
+/// 使用已标记的提示页要求当前用户完成邮箱验证。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RequireVerifiedEmail;
+
+impl Middleware for RequireVerifiedEmail {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(require_verified(request, next, None, false))
+    }
+}
+
+async fn require_verified<'a>(
+    request: &'a mut Request,
+    next: Next<'a>,
+    route: Option<&str>,
+    named_fallback: bool,
+) -> Result<Response, HttpError> {
+    let user = Auth::user(request).await?;
+    if user
+        .as_deref()
+        .is_some_and(native_email_verification::verified)
+    {
+        return Ok(next.run(request).await);
+    }
+    let page = if route.is_none() {
+        AuthPages::marked(__PageKind::VerificationNotice)
+    } else {
+        None
+    };
+    if user.is_none() && (!named_fallback || page.is_some()) {
+        return Err(HttpError::Unauthenticated);
+    }
+    if request.expects_json() || (!named_fallback && page.is_none()) {
+        return Err(HttpError::AuthorizationDenied(
+            "Your email address is not verified.".into(),
+        ));
+    }
+    if let Some(handler) = page {
+        return remember_and_redirect(Url::for_request(request)?, handler, request);
+    }
+    let url = Url::route(route.unwrap_or("verification.notice"), &[], true)?;
+    let location = url
+        .parse::<::http::HeaderValue>()
+        .map_err(AuthError::backend)?;
+    Ok(Response::empty(StatusCode::FOUND).header(::http::header::LOCATION, location))
 }

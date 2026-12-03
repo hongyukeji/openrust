@@ -1,8 +1,31 @@
 # Email Verification
 
+## Deriving email verification {#deriving-email-verification}
+
+Derive `MustVerifyEmail` on a concrete user type. By convention it reads `email` and `email_verified_at`. Use `#[auth(email)]` or `#[auth(email_verified_at)]` for different field names. The state may be a boolean or an optional timestamp, civil datetime or zoned datetime.
+
+```rust
+use openrust::{
+    auth::{Authenticatable, MustVerifyEmail, RememberToken},
+    hash::PasswordHash,
+    time::Timestamp,
+};
+
+#[derive(Clone, Authenticatable, MustVerifyEmail)]
+pub struct Member {
+    pub id: u64,
+    pub email: String,
+    pub email_verified_at: Option<Timestamp>,
+    pub password: Option<PasswordHash>,
+    pub remember_token: Option<RememberToken>,
+}
+```
+
+Attach `RequireVerifiedEmail` to a route to check the derived state. A signed-in user who still needs verification goes to the marked prompt for an HTML request. Requests expecting JSON and applications without a marked prompt receive 403. Guests receive the normal unauthenticated response.
+
 ## Verification routing
 
-Expose `MustVerifyEmail` through the authenticatable user. Dispatching `Registered` sends a verification notification to an unverified user who exposes that capability.
+Expose `contracts::auth::MustVerifyEmail` through the authenticatable user to use the existing notification listener. Dispatching `Registered` sends a verification notification to an unverified user who exposes that capability.
 
 Mark the prompt handler with `#[auth::page(verification_notice)]` and the signed-link handler with `#[auth::page(verify_email)]`. Register a GET route for each, with `{id}` and `{hash}` on the signed route, and apply both `auth` and `signed` to that route. The named routes `verification.notice` and `verification.verify` are available for applications without marks. In the link handler, load a mutable model for the authenticated account and call `fulfill`.
 

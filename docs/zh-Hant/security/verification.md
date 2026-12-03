@@ -1,8 +1,31 @@
 # 信箱驗證
 
+## 衍生電子郵件驗證 {#deriving-email-verification}
+
+在具體使用者型別上衍生 `MustVerifyEmail`，預設讀取 `email` 和 `email_verified_at`。其他欄位名稱可加 `#[auth(email)]` 或 `#[auth(email_verified_at)]`。驗證狀態可以是布林值、可選時間戳記、當地日期時間或含時區日期時間。
+
+```rust
+use openrust::{
+    auth::{Authenticatable, MustVerifyEmail, RememberToken},
+    hash::PasswordHash,
+    time::Timestamp,
+};
+
+#[derive(Clone, Authenticatable, MustVerifyEmail)]
+pub struct Member {
+    pub id: u64,
+    pub email: String,
+    pub email_verified_at: Option<Timestamp>,
+    pub password: Option<PasswordHash>,
+    pub remember_token: Option<RememberToken>,
+}
+```
+
+為路由附加 `RequireVerifiedEmail` 以檢查衍生的狀態。已登入但尚未通過驗證的使用者在存取 HTML 時會前往標記的提示頁。預期 JSON 或應用程式未標記提示頁時回傳 403。訪客採用正常的未驗證回應。
+
 ## 驗證路由
 
-認證使用者透過 `Authenticatable` 提供 `MustVerifyEmail`。派送 `Registered` 時，框架會對具備該能力且尚未驗證的使用者傳送通知。
+使用現有通知監聽器時，認證使用者透過 `Authenticatable` 提供 `contracts::auth::MustVerifyEmail`。派送 `Registered` 時，框架會對具備該能力且尚未驗證的使用者傳送通知。
 
 用 `#[auth::page(verification_notice)]` 標記提示頁處理器，用 `#[auth::page(verify_email)]` 標記簽章連結處理器。為兩者登記 GET 路由，並為簽章路由宣告 `{id}` 和 `{hash}`，附加 `auth` 和 `signed`。應用程式也可以沿用具名路由 `verification.notice` 和 `verification.verify`。在連結處理器中載入目前登入帳號的可變模型，再呼叫 `fulfill`。
 

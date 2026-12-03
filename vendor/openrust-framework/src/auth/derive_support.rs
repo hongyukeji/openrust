@@ -112,3 +112,54 @@ impl RememberTokenField for Option<RememberToken> {
         *self = token.map(RememberToken::from);
     }
 }
+
+/// 由邮箱验证派生实现，并由会话守卫发现。
+pub trait DerivedMustVerifyEmail {}
+
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 无法作为邮箱验证状态字段",
+    label = "使用 bool 或可选的 Timestamp、civil::DateTime、ZonedDateTime"
+)]
+pub trait EmailVerifiedField {
+    fn verified(&self) -> bool;
+    fn verify(&mut self);
+}
+
+impl EmailVerifiedField for bool {
+    fn verified(&self) -> bool {
+        *self
+    }
+
+    fn verify(&mut self) {
+        *self = true;
+    }
+}
+
+fn verification_time() -> jiff::Zoned {
+    crate::support::Date::now(None)
+        .map(|date| date.as_date_time().clone())
+        .unwrap_or_else(|_| {
+            let owner = crate::support::facades::current_container();
+            crate::support::utc_now_for(owner.as_deref()).to_zoned(jiff::tz::TimeZone::UTC)
+        })
+}
+
+macro_rules! optional_verification_time {
+    ($($time:ty => $value:expr),+ $(,)?) => {$(
+        impl EmailVerifiedField for Option<$time> {
+            fn verified(&self) -> bool {
+                self.is_some()
+            }
+
+            fn verify(&mut self) {
+                *self = Some(($value)(verification_time()));
+            }
+        }
+    )+};
+}
+
+optional_verification_time!(
+    jiff::Timestamp => |time: jiff::Zoned| time.timestamp(),
+    jiff::civil::DateTime => |time: jiff::Zoned| time.datetime(),
+    jiff::Zoned => |time| time,
+);

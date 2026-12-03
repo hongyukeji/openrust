@@ -20,6 +20,7 @@ pub mod listeners;
 pub mod middleware;
 mod model_class;
 mod native_authenticatable;
+mod native_email_verification;
 mod native_provider;
 pub mod notifications;
 pub(crate) mod pages;
@@ -45,12 +46,16 @@ pub use database_user_provider::{DatabaseUser, DatabaseUserProvider};
 pub use eloquent_user_provider::EloquentUserProvider;
 #[doc(hidden)]
 pub use inventory as __inventory;
+pub use middleware::RequireVerifiedEmail;
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
 pub use native_authenticatable::Authenticatable;
+#[doc(hidden)]
+pub use native_email_verification::__VerifiedUser;
+pub use native_email_verification::{MustVerifyEmail, verify_of};
 pub use native_provider::{Provider, UserProvider};
-pub use openrust_routing_macros::Authenticatable;
 pub use openrust_routing_macros::auth_page as page;
+pub use openrust_routing_macros::{Authenticatable, MustVerifyEmail};
 #[doc(hidden)]
 pub use pages::{__Page, __PageKind};
 pub use policy_method::{Ability, Access, Authorizable, Decision};

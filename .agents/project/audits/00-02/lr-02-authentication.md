@@ -118,3 +118,9 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 实际 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 个类型化服务消费者，覆盖延迟容器解析、具名登录字段、保留前导零的标识、读取会话、旧哈希升级、记住登录、密码修改及旧快照拒绝。禁用账户后，实际回访返回 401。默认骨架与 Eloquent 认证 6 项、Sanctum 组合 16 项通过，既有 PostgreSQL SPA 定向测试沿用忽略标记。
 
 三语配置在隔离应用分别通过真实 Artisan `config:cache`、`route:list --json` 和 `config:clear`。实际 HTTP 核对配置缓存下登录、记住登录恢复、错误密码 422、修改成功后当前设备可用、旧记住登录凭据 401 和新密码重新登录。GET／HEAD `/up` 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有例外）、三语锚点与 12 项浏览器通过。首轮实际应用夹具把签名里的用户和表单类型留为私有，修正夹具可见性后重跑。测试 SQLite 文件、配置缓存、临时容器和站点产物已清理。证据保留于 `target/tmp/lr02-native-user-provider/`。
+
+## 邮箱验证派生与路由保护
+
+对照固定版 `macros/http/src/authenticatable.rs`、`crates/http/src/auth/verification.rs`、`auth/middleware.rs` 及邮箱验证文档。原生 `MustVerifyEmail` 派生登记具体用户类型。支持邮箱和状态字段的惯例名及显式标记。验证状态可用布尔值、可选时间戳、当地日期时间和带时区日期时间。内存状态回调使用当前应用时钟和时区。新 `RequireVerifiedEmail` 与原有 `verified` 都识别派生出的状态。新入口为未标记提示页的未验证请求返回 403；原有具名提示页和旧身份能力继续兼容。此批覆盖派生和路由保护；原生 `EmailVerification<U>` 的签名验证、通知与提供器条件写入仍在后续批次。
+
+默认组合 9 项和 Sanctum 组合 8 项通过，既有 PostgreSQL SPA 专项保持忽略。四个编译负例验证缺字段、状态类型错误、泛型派生和封闭 Trait。三语示例由实际 Artisan 路由清单确认装配，并通过真实 HTTP 验证 401、302 到标记页、JSON 403 和已验证 200。GET／HEAD `/up` 200，SIGINT 退出 0。范围格式、宏严格 Clippy、框架目标 Clippy（沿用既有基线例外）、三语构建、锚点与 12 项浏览器检查均通过。隔离应用已还原。日志保留于 `target/tmp/lr02-derived-email-verification/`。

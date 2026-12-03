@@ -4,73 +4,96 @@ use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::{Data, DeriveInput, Error, Field, Fields, ext::IdentExt as _, spanned::Spanned as _};
 
-pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
-    let name = &user.ident;
-    let Data::Struct(data) = &user.data else {
-        return Err(Error::new_spanned(
-            name,
-            "Authenticatable 需要具名字段结构体",
-        ));
-    };
-    let Fields::Named(fields) = &data.fields else {
-        return Err(Error::new_spanned(
-            name,
-            "Authenticatable 需要具名字段结构体",
-        ));
-    };
-    let mut marked = BTreeMap::new();
-    for field in &fields.named {
-        for attribute in field
-            .attrs
-            .iter()
-            .filter(|attribute| attribute.path().is_ident("auth"))
-        {
-            attribute.parse_nested_meta(|meta| {
-                let role = meta
-                    .path
-                    .get_ident()
-                    .map(ToString::to_string)
-                    .ok_or_else(|| meta.error("认证字段角色需要一个名称"))?;
-                if !matches!(
-                    role.as_str(),
-                    "id" | "password"
-                        | "remember_token"
-                        | "username"
-                        | "email"
-                        | "email_verified_at"
-                ) {
-                    return Err(meta.error(format!("未知认证字段角色 {role}")));
-                }
-                if marked.insert(role.clone(), field).is_some() {
-                    return Err(meta.error(format!("只能声明一个 #[auth({role})] 字段")));
-                }
-                Ok(())
-            })?;
+struct UserFields<'a> {
+    user: &'a syn::Ident,
+    derive: &'static str,
+    named: &'a syn::FieldsNamed,
+    marked: BTreeMap<String, &'a Field>,
+}
+
+impl<'a> UserFields<'a> {
+    fn parse(user: &'a DeriveInput, derive: &'static str) -> syn::Result<Self> {
+        let named = match &user.data {
+            Data::Struct(data) => match &data.fields {
+                Fields::Named(fields) => Some(fields),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(named) = named else {
+            return Err(Error::new_spanned(
+                &user.ident,
+                format!("{derive} 需要具名字段结构体"),
+            ));
+        };
+        let mut marked = BTreeMap::new();
+        for field in &named.named {
+            for attribute in field
+                .attrs
+                .iter()
+                .filter(|attribute| attribute.path().is_ident("auth"))
+            {
+                attribute.parse_nested_meta(|meta| {
+                    let role = meta
+                        .path
+                        .get_ident()
+                        .map(ToString::to_string)
+                        .ok_or_else(|| meta.error("认证字段角色需要一个名称"))?;
+                    if !matches!(
+                        role.as_str(),
+                        "id" | "password"
+                            | "remember_token"
+                            | "username"
+                            | "email"
+                            | "email_verified_at"
+                    ) {
+                        return Err(meta.error(format!("未知认证字段角色 {role}")));
+                    }
+                    if marked.insert(role.clone(), field).is_some() {
+                        return Err(meta.error(format!("只能声明一个 #[auth({role})] 字段")));
+                    }
+                    Ok(())
+                })?;
+            }
         }
+        Ok(Self {
+            user: &user.ident,
+            derive,
+            named,
+            marked,
+        })
     }
-    let find = |role: &str| {
-        marked.get(role).copied().or_else(|| {
-            fields
+
+    fn find(&self, role: &str) -> Option<&'a Field> {
+        self.marked.get(role).copied().or_else(|| {
+            self.named
                 .named
                 .iter()
                 .find(|field| field_name(field).unraw() == role)
         })
-    };
-    let required = |role: &str| {
-        find(role).ok_or_else(|| {
+    }
+
+    fn require(&self, role: &str) -> syn::Result<&'a Field> {
+        self.find(role).ok_or_else(|| {
             Error::new_spanned(
-                name,
-                format!("Authenticatable 需要 {role} 字段或 #[auth({role})] 标记"),
+                self.user,
+                format!("{} 需要 {role} 字段或 #[auth({role})] 标记", self.derive),
             )
         })
-    };
-    let id = required("id")?;
-    let password = required("password")?;
-    let token = required("remember_token")?;
-    let username = marked
+    }
+}
+
+pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
+    let name = &user.ident;
+    let fields = UserFields::parse(&user, "Authenticatable")?;
+    let id = fields.require("id")?;
+    let password = fields.require("password")?;
+    let token = fields.require("remember_token")?;
+    let username = fields
+        .marked
         .get("username")
         .copied()
-        .or_else(|| find("email"))
+        .or_else(|| fields.find("email"))
         .map(|field| field_name(field).unraw().to_string());
     let (login_field, username) = match username {
         Some(name) => (
@@ -161,4 +184,52 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
 
 fn field_name(field: &Field) -> &syn::Ident {
     field.ident.as_ref().expect("具名结构体的字段有名称")
+}
+
+pub(crate) fn expand_must_verify_email(user: DeriveInput) -> syn::Result<TokenStream> {
+    let name = &user.ident;
+    if !user.generics.params.is_empty() {
+        return Err(Error::new_spanned(
+            &user.generics,
+            "MustVerifyEmail 需要具体的非泛型用户类型",
+        ));
+    }
+    let fields = UserFields::parse(&user, "MustVerifyEmail")?;
+    let email = fields.require("email")?;
+    let verified = fields.require("email_verified_at")?;
+    let email_value = field_name(email);
+    let verification_value = field_name(verified);
+    let email_read = quote_spanned! {email.ty.span()=>
+        ::core::convert::AsRef::<str>::as_ref(&self.#email_value)
+    };
+    let verified_read = quote_spanned! {verified.ty.span()=>
+        ::openrust::auth::__private::EmailVerifiedField::verified(&self.#verification_value)
+    };
+    let verify = quote_spanned! {verified.ty.span()=>
+        ::openrust::auth::__private::EmailVerifiedField::verify(&mut user.#verification_value)
+    };
+
+    Ok(quote! {
+        #[automatically_derived]
+        impl ::openrust::auth::MustVerifyEmail for #name {
+            fn email_for_verification(&self) -> &str { #email_read }
+            fn has_verified_email(&self) -> bool { #verified_read }
+        }
+
+        #[automatically_derived]
+        impl ::openrust::auth::__private::DerivedMustVerifyEmail for #name {}
+
+        ::openrust::auth::__inventory::submit! {
+            ::openrust::auth::__VerifiedUser {
+                user: ::core::any::TypeId::of::<#name>,
+                verified: |user| user.downcast_ref::<#name>()
+                    .is_some_and(<#name as ::openrust::auth::MustVerifyEmail>::has_verified_email),
+                verify: |user| {
+                    if let ::core::option::Option::Some(user) = user.downcast_mut::<#name>() {
+                        #verify;
+                    }
+                },
+            }
+        }
+    })
 }

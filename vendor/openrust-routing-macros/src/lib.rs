@@ -24,6 +24,14 @@ pub fn derive_authenticatable(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// 标记具有邮箱验证地址及状态的具体用户类型。
+#[proc_macro_derive(MustVerifyEmail, attributes(auth))]
+pub fn derive_must_verify_email(input: TokenStream) -> TokenStream {
+    authenticatable::expand_must_verify_email(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 标记认证跳转所用的异步页面处理器。
 #[proc_macro_attribute]
 pub fn auth_page(args: TokenStream, input: TokenStream) -> TokenStream {
