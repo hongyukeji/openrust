@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, sync::Arc};
+use std::{any::TypeId, collections::BTreeSet, sync::Arc};
 
 use serde_json::{Map, Value};
 
@@ -82,6 +82,7 @@ type SessionRegistration =
 
 pub(super) struct SessionConfigured {
     pub(super) user: &'static str,
+    pub(super) user_type: TypeId,
     pub(super) verifies_email: bool,
     pub(super) legacy_pages: bool,
 }
@@ -103,6 +104,7 @@ impl AuthConfig {
             P::register,
             SessionConfigured {
                 user: std::any::type_name::<P::User>(),
+                user_type: TypeId::of::<P::User>(),
                 verifies_email: verifies_email::<P::User>(),
                 legacy_pages: P::LEGACY_PAGES,
             },

@@ -148,3 +148,11 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 定向默认及 Sanctum 组合各 4 项通过。原生邮件覆盖默认视图、繁体中文正文、同进程两应用覆盖隔离、HTML 签名链接转义和纯文本 URL。实际 Artisan 路由清单以及三语处理器实际二进制通过：英语和简体中文检查默认到期文案，繁体中文环境装入教程中的 Blade 覆盖。实际收到的链接继续核对访客 401、篡改、交叉账户与更换地址 403、有效和重访 204，且只验证一个账户、投递一封邮件。GET／HEAD `/up` 200，SIGINT 退出 0。
 
 目标 Clippy（沿用基线例外）、格式、三语文档构建、锚点及 12 项浏览器检查通过。隔离源码内的模板覆盖及应用补丁已还原，临时数据库和站点产物已移除。证据保留于 `target/tmp/lr02-native-verification-view/`。
+
+## 路由的类型化请求守卫
+
+对照固定版 `crates/http/src/auth/{mod,middleware,guard}.rs` 和认证文档。新增实现于容器服务的 `auth::guard::RequestGuard`，通过 `Authenticate::via::<G>()` 挂到路由。身份按请求和具体用户类型保存。首个成功解析供相同类型的后续中间件与 `Authenticated<U>`、`Auth<U>`、未指定守卫名的 `Request::user_as` 共用；不同类型可并存。显式命名的守卫及旧 `AuthManager::via_request` 继续使用原入口。类型化 Trait 放在 `guard` 子模块，保留既有根路径同名的运行时守卫类型。当前流式请求正文不实现 `Sync`，异步 Trait 使用 `&mut Request` 传入原请求。
+
+仅有路由身份时，会话操作要求有同型的 Web 会话守卫和会话。更改密码或验证邮箱时，已解析的路由身份必须与实际会话标识一致，防止一个账户的请求操作另一个账户的会话。受影响的旧邮箱通知和路由保护有回归覆盖。
+
+默认组合 6 项、Sanctum 组合 20 项通过，保留原 PostgreSQL SPA 专项忽略；有条件的既有 MySQL 会话用例不计作实际 MySQL 证据。显式 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的同型跨账户密码写入全部返回 403 且原哈希不变。实际三语教程由 Artisan 确认路由，通过实际 GET、HEAD、未认证 401 及服务错误传播。每个二进制复验 48 并发请求，两种账号与访客不串用，GET／HEAD `/up` 200，SIGINT 退出 0。初轮发现共享借用续过异步边界不满足 Send，经可变借用复验；另修正了隔离夹具的路由响应类型和 Python 模块名冲突。目标 Clippy（沿用既有例外）、范围格式、三语站点、锚点及 12 项浏览器检查通过。隔离应用及临时容器和站点产物已清理，证据位于 `target/tmp/lr02-native-request-guard/`。

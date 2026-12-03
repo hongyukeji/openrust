@@ -18,7 +18,8 @@ use crate::{
 
 use super::{
     __private::DerivedMustVerifyEmail,
-    Auth as Facade, AuthIdentifier, Authenticatable,
+    AuthIdentifier, Authenticatable,
+    guard::session_for,
     notifications::{email_hash, route_id, verification_url},
 };
 
@@ -147,11 +148,7 @@ impl<U: MustVerifyEmail + LegacyUser> EmailVerification<U> {
     pub async fn verify(&self) -> Result<U, HttpError> {
         self.request
             .with_async(|request| {
-                Box::pin(async move {
-                    Facade::session_guard(request, None)?
-                        .verify_email::<U>()
-                        .await
-                })
+                Box::pin(async move { session_for::<U>(request)?.verify_email::<U>().await })
             })
             .await
     }

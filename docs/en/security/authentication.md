@@ -333,6 +333,53 @@ For an identity registered with `AuthManager::register_model`, `manager.user_mor
 
 Synchronous callbacks can use `manager.resolved_user(None)` or `Auth::resolved_user(None)?` to read an identity already resolved in the current HTTP request, without enabling log listeners. `None` follows `should_use` and the default guard; `Some("web")` selects that guard explicitly. These Rust adapters do not run asynchronous authentication or query a user provider. An unresolved guard, guest, or call outside the owning request scope returns `None`; callbacks needing lazy authentication must resolve the guard first in asynchronous middleware.
 
+### Typed request guards {#typed-request-guards}
+
+Implement `auth::guard::RequestGuard` on a container service and attach `Authenticate::via::<G>()` to the route. The guard can use the request headers and return a user for that request. Every successful resolution is reused for that user type during the request. The guard borrows `&mut Request` across asynchronous work because the streaming request body is not `Sync`.
+
+```rust
+use std::sync::Arc;
+
+use openrust::{
+    auth::{AuthResult, Authenticate, Authenticated, guard::RequestGuard},
+    container::{Inject, singleton},
+    http::Request,
+    routing::RoutingError,
+    support::facades::Route,
+};
+
+use crate::app::{models::ApiAccount, services::ApiKeyStore};
+
+#[singleton]
+pub struct ApiKeys {
+    #[inject]
+    keys: Inject<ApiKeyStore>,
+}
+
+impl RequestGuard for ApiKeys {
+    type User = ApiAccount;
+
+    async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
+        let Some(key) = request.bearer_token()? else {
+            return Ok(None);
+        };
+        self.keys.find(key).await
+    }
+}
+
+async fn current(Authenticated(account): Authenticated<ApiAccount>) -> String {
+    account.id.clone()
+}
+
+pub fn register() -> Result<(), RoutingError> {
+    Route::get("/key-account", current)?
+        .middleware(Arc::new(Authenticate::via::<ApiKeys>()))?;
+    Ok(())
+}
+```
+
+`Authenticated<ApiAccount>`, `Auth<ApiAccount>` and `Request::user_as::<ApiAccount>(None)` read the route identity. Passing an explicit guard name still uses that configured guard. Session operations require a session guard configured for the same user type. The existing named request guard is also available through `AuthManager::via_request`.
+
 ## Request authentication caches {#request-auth-cache}
 
 After committing an identity change, reset resolved guards before resolving the user again:

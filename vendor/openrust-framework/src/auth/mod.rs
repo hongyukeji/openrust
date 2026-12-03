@@ -22,6 +22,7 @@ mod model_class;
 mod native_authenticatable;
 pub(crate) mod native_email_verification;
 mod native_provider;
+mod native_request_guard;
 pub mod notifications;
 pub(crate) mod pages;
 pub mod passwords;
@@ -46,7 +47,7 @@ pub use database_user_provider::{DatabaseUser, DatabaseUserProvider};
 pub use eloquent_user_provider::EloquentUserProvider;
 #[doc(hidden)]
 pub use inventory as __inventory;
-pub use middleware::RequireVerifiedEmail;
+pub use middleware::{Authenticate, RequireVerifiedEmail};
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
 pub use native_authenticatable::Authenticatable;

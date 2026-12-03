@@ -1,9 +1,14 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use openrust::{
     auth::{
-        AuthError, AuthResult, Authenticatable, EmailVerification, InvalidVerificationLink,
-        MustVerifyEmail, Provider, RememberToken, UserProvider, guard::Auth, page,
+        AuthError, AuthResult, Authenticatable, Authenticate, EmailVerification,
+        InvalidVerificationLink, MustVerifyEmail, Provider, RememberToken, UserProvider,
+        guard::{Auth, RequestGuard},
+        page,
     },
     container::{Inject, singleton},
     contracts::container::BindingResolutionError,
@@ -11,7 +16,7 @@ use openrust::{
     database::{Connection, DatabaseManager, Value},
     foundation::configuration::Routing,
     hash::{HashOptions, Password, PasswordHash},
-    http::{Body, HttpError, Json, Response, StatusCode},
+    http::{Body, HttpError, Json, Request, Response, StatusCode},
     mail::{Address, MailManager},
     routing::Router,
     support::{Date, DateTimezone},
@@ -210,6 +215,33 @@ async fn update(
     Ok(Json(auth.check_password(&form.password).await?))
 }
 
+#[singleton]
+struct MemberKey;
+
+impl RequestGuard for MemberKey {
+    type User = Member;
+
+    async fn user(&self, request: &mut Request) -> AuthResult<Option<Member>> {
+        Ok(request
+            .bearer_token()?
+            .filter(|token| *token == "other-account")
+            .map(|_| Member {
+                id: "0008".into(),
+                handle: "other".into(),
+                email: "other@example.test".into(),
+                email_verified_at: false,
+                password: None,
+                remember_token: None,
+            }))
+    }
+}
+
+async fn guarded_update(auth: Auth<Member>) -> Result<Response, HttpError> {
+    auth.update_password(&Password::from("password-from-other-identity"))
+        .await?;
+    Ok(Response::no_content())
+}
+
 fn cookie<'a>(response: &'a TestResponse, name: &str) -> &'a str {
     response
         .headers()
@@ -274,6 +306,8 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                 router.post("/login", login)?;
                 router.get("/account", identity)?.middleware_name("auth");
                 router.post("/password", update)?;
+                router.post("/password/guarded", guarded_update)?
+                    .middleware(Arc::new(Authenticate::via::<MemberKey>()));
                 router.post("/email/verification", send_verification)?;
                 router.get("/email/verify/{id}/{hash}", verify_email)?;
                 Ok(())
@@ -451,6 +485,20 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .assert_ok()
         .assert_exact_json(&json!({"id":"0007","handle":"member"}));
     app.call(account(remember)).await.unwrap().assert_ok();
+    let mut guarded = post("/password/guarded", session, json!({}));
+    guarded
+        .headers_mut()
+        .insert("authorization", "Bearer other-account".parse().unwrap());
+    app.call(guarded).await.unwrap().assert_status(403);
+    assert_eq!(
+        provider
+            .find(&before.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .auth_password(),
+        before.auth_password(),
+    );
     let updated = app.call(post("/password", &format!("{session}; {remember}"), json!({
         "current_password":"original-secret", "password":"new-secret","password_confirmation":"new-secret"
     }))).await.unwrap();

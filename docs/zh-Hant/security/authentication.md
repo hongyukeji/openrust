@@ -333,6 +333,53 @@ let providers = serde_json::json!({
 
 同步回呼可用 `manager.resolved_user(None)` 或 `Auth::resolved_user(None)?` 讀取目前 HTTP 請求中已解析的身分，無需啟用日誌監聽。`None` 遵循 `should_use` 和預設 Guard，`Some("web")` 明確選擇指定 Guard。這些 Rust 適配入口不會觸發非同步驗證或查詢使用者提供器；尚未解析、訪客或處於所屬請求作用域之外時回傳 `None`。需要惰性驗證的回呼應先在非同步中介軟體中解析 Guard。
 
+### 型別化請求守衛 {#typed-request-guards}
+
+在容器服務上實作 `auth::guard::RequestGuard`，並為目標路由掛上 `Authenticate::via::<G>()`。守衛可以透過請求標頭查詢目前身分。同一次請求中，相同使用者型別成功解析一次後會重複使用該身分。 非同步守衛使用 `&mut Request` 借用，因為串流請求正文未實作 `Sync`。
+
+```rust
+use std::sync::Arc;
+
+use openrust::{
+    auth::{AuthResult, Authenticate, Authenticated, guard::RequestGuard},
+    container::{Inject, singleton},
+    http::Request,
+    routing::RoutingError,
+    support::facades::Route,
+};
+
+use crate::app::{models::ApiAccount, services::ApiKeyStore};
+
+#[singleton]
+pub struct ApiKeys {
+    #[inject]
+    keys: Inject<ApiKeyStore>,
+}
+
+impl RequestGuard for ApiKeys {
+    type User = ApiAccount;
+
+    async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
+        let Some(key) = request.bearer_token()? else {
+            return Ok(None);
+        };
+        self.keys.find(key).await
+    }
+}
+
+async fn current(Authenticated(account): Authenticated<ApiAccount>) -> String {
+    account.id.clone()
+}
+
+pub fn register() -> Result<(), RoutingError> {
+    Route::get("/key-account", current)?
+        .middleware(Arc::new(Authenticate::via::<ApiKeys>()))?;
+    Ok(())
+}
+```
+
+`Authenticated<ApiAccount>`、`Auth<ApiAccount>` 和 `Request::user_as::<ApiAccount>(None)` 都可讀取路由身分。明確指定守衛名稱時仍讀取該設定守衛。工作階段操作需要為相同使用者型別設定工作階段守衛。既有具名請求守衛仍透過 `AuthManager::via_request` 註冊。
+
 ## 請求認證快取 {#request-auth-cache}
 
 身分變更提交後，可以清理已解析的 Guard，再重新取得目前使用者：

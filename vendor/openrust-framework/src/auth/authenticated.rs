@@ -42,6 +42,11 @@ impl Request {
         &mut self,
         guard: Option<&str>,
     ) -> AuthResult<Option<U>> {
+        if guard.is_none()
+            && let Some(user) = self.request_guard_user::<U>()
+        {
+            return Ok(Some(user.clone()));
+        }
         self.user(guard)
             .await?
             .map(|user| typed_user(user.as_ref()).cloned())

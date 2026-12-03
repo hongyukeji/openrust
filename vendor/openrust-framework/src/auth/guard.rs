@@ -1,20 +1,25 @@
 //! 当前请求的类型化认证操作。
 
-use std::{future::IntoFuture, marker::PhantomData, sync::Arc};
+use std::{any::TypeId, future::IntoFuture, marker::PhantomData, sync::Arc};
 
 use crate::{
-    contracts::auth::{Authenticatable, Guard as _, StatefulGuard as _},
+    contracts::{
+        auth::{Authenticatable, Guard as _, StatefulGuard as _},
+        container::Container as _,
+    },
     database::Value,
     hashing::{HashOptions, Password},
-    http::HttpError,
-    support::facades::{Hash, Lang, RequestHandle},
+    http::{HttpError, Request},
+    support::facades::{Hash, Lang, RequestHandle, current_container},
     validation::InvalidInput,
 };
 
 use super::{
-    Ability, Auth as Facade, AuthError, AuthFuture, AuthIdentifier, Credentials,
-    authenticated::typed_user,
+    Ability, Auth as Facade, AuthError, AuthFuture, AuthIdentifier, Credentials, SessionGuard,
+    authenticated::typed_user, configuration::SessionConfigured,
 };
+
+pub use super::native_request_guard::{AuthenticateVia, RequestGuard};
 
 /// 异步路由处理器的认证参数，复用当前请求的守卫和会话。
 pub struct Auth<U> {
@@ -89,9 +94,10 @@ impl<U: Authenticatable + Clone> Auth<U> {
         self.request
             .with_async(move |request| {
                 Box::pin(async move {
-                    Facade::session_guard(request, None)?
+                    session_for::<U>(request)?
                         .update_password::<U>(&password)
                         .await?;
+                    request.clear_request_guard_user::<U>();
                     Ok(())
                 })
             })
@@ -102,6 +108,9 @@ impl<U: Authenticatable + Clone> Auth<U> {
         self.request
             .with_async(move |request| {
                 Box::pin(async move {
+                    if let Some(user) = request.request_guard_user::<U>() {
+                        return Ok(read(Some(user)));
+                    }
                     let user = request.user(None).await?;
                     Ok(read(user.as_deref().map(typed_user).transpose()?))
                 })
@@ -115,7 +124,7 @@ impl<U: Authenticatable + Clone> Auth<U> {
         self.request
             .with_async(move |request| {
                 Box::pin(async move {
-                    Ok(Facade::session_guard(request, None)?
+                    Ok(session_for::<U>(request)?
                         .validate_user::<U>(&credentials)
                         .await?)
                 })
@@ -143,9 +152,8 @@ impl<U: Authenticatable + Clone> Auth<U> {
         self.request
             .with_async(|request| {
                 Box::pin(async {
-                    Facade::session_guard(request, None)?
-                        .logout_and_invalidate()
-                        .await?;
+                    session_for::<U>(request)?.logout_and_invalidate().await?;
+                    request.clear_request_guard_user::<U>();
                     Ok(())
                 })
             })
@@ -182,7 +190,7 @@ impl<'a, U: Authenticatable + Clone> IntoFuture for PendingAttempt<'a, U> {
             auth.request
                 .with_async(move |request| {
                     Box::pin(async move {
-                        let mut guard = Facade::session_guard(request, None)?;
+                        let mut guard = session_for::<U>(request)?;
                         let Some(user) = guard
                             .login_candidate(
                                 &credentials,
@@ -201,7 +209,9 @@ impl<'a, U: Authenticatable + Clone> IntoFuture for PendingAttempt<'a, U> {
                         };
                         guard.login(user, remember).await?;
                         let current = guard.user().await?.ok_or(AuthError::InvalidIdentity)?;
-                        Ok(typed_user::<U>(current)?.clone())
+                        let current = typed_user::<U>(current)?.clone();
+                        request.clear_request_guard_user::<U>();
+                        Ok(current)
                     })
                 })
                 .await
@@ -236,15 +246,32 @@ impl<'a, U: Authenticatable + Clone> IntoFuture for PendingLogin<'a, U> {
                 .request
                 .with_async(move |request| {
                     Box::pin(async move {
-                        Facade::session_guard(request, None)?
+                        session_for::<U>(request)?
                             .login(Box::new(user), remember)
                             .await?;
+                        request.clear_request_guard_user::<U>();
                         Ok(())
                     })
                 })
                 .await
         })
     }
+}
+
+pub(super) fn session_for<U: Authenticatable + Clone>(
+    request: &mut Request,
+) -> Result<SessionGuard<'_>, HttpError> {
+    if request.request_guard_user::<U>().is_some() {
+        let owner = current_container().ok_or(AuthError::Configuration("认证需要应用容器"))?;
+        if !request.has_session()
+            || !owner.bound::<SessionConfigured>()
+            || owner.make::<SessionConfigured>()?.user_type != TypeId::of::<U>()
+        {
+            return Err(AuthError::Configuration("当前无状态身份没有匹配的会话守卫").into());
+        }
+        return Ok(Facade::session_guard(request, Some("web"))?);
+    }
+    Ok(Facade::session_guard(request, None)?)
 }
 
 fn credentials<U: Authenticatable>(login: &str, password: &Password) -> Credentials {

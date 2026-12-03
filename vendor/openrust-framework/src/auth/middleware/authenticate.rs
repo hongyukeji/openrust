@@ -1,5 +1,8 @@
 use crate::{
-    auth::{Auth, AuthError, AuthResult},
+    auth::{
+        Auth, AuthError, AuthResult,
+        guard::{AuthenticateVia, RequestGuard},
+    },
     contracts::http::Middleware,
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
 };
@@ -12,6 +15,12 @@ pub struct Authenticate {
 }
 
 impl Authenticate {
+    /// 从容器解析路由专用的请求守卫。
+    #[must_use]
+    pub fn via<G: RequestGuard>() -> AuthenticateVia<G> {
+        AuthenticateVia::new()
+    }
+
     pub fn new(guards: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
             guards: guards.into_iter().map(Into::into).collect(),

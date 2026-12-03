@@ -849,6 +849,22 @@ impl<'a> SessionGuard<'a> {
         .await
     }
 
+    // 会话与路由守卫可能识别同类型的不同账户，禁止替他人写入凭据或验证状态。
+    fn ensure_request_identity<U: Authenticatable + Clone>(
+        &self,
+        session_user: &dyn Authenticatable,
+    ) -> AuthResult<()> {
+        if let Some(route_user) = self.request.request_guard_user::<U>()
+            && !super::providers::same_identity(
+                &route_user.get_auth_identifier(),
+                &session_user.get_auth_identifier(),
+            )
+        {
+            return Err(HttpError::AuthorizationDenied(String::new()).into());
+        }
+        Ok(())
+    }
+
     pub(super) async fn verify_email<U>(&mut self) -> Result<U, HttpError>
     where
         U: Authenticatable + super::MustVerifyEmail,
@@ -858,6 +874,7 @@ impl<'a> SessionGuard<'a> {
         self.resolve().await?;
         let state = self.state().ok_or(HttpError::Unauthenticated)?;
         let user = state.user.clone().ok_or(HttpError::Unauthenticated)?;
+        self.ensure_request_identity::<U>(user.as_ref())?;
         let typed = super::authenticated::typed_user::<U>(user.as_ref())?;
         if !self.request.has_valid_signature(true)? {
             return Err(HttpError::InvalidSignature);
@@ -891,7 +908,7 @@ impl<'a> SessionGuard<'a> {
         Ok(verified)
     }
 
-    pub(super) async fn update_password<U: Authenticatable>(
+    pub(super) async fn update_password<U: Authenticatable + Clone>(
         &mut self,
         password: &Password,
     ) -> AuthResult<()> {
@@ -904,6 +921,7 @@ impl<'a> SessionGuard<'a> {
             .user
             .clone()
             .ok_or(crate::http::HttpError::Unauthenticated)?;
+        self.ensure_request_identity::<U>(user.as_ref())?;
         super::authenticated::typed_user::<U>(user.as_ref())?;
         if !self.fingerprint_on_login {
             return Err(AuthError::Configuration("密码更新需要会话凭据指纹"));
