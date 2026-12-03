@@ -33,8 +33,17 @@ async fn starter_factory_shares_the_http_and_artisan_application(app: Applicatio
     );
 
     MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    for table in ["users", "cache", "jobs", "sms_deliveries"] {
+        assert!(
+            database(&app)
+                .get_schema_builder()
+                .has_table(table)
+                .await
+                .unwrap()
+        );
+    }
     assert_eq!(
-        app.handle_command(&["migrate".into(), "--force".into()])
+        app.handle_command(&["migrate:status".into()])
             .await
             .unwrap(),
         0

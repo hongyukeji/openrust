@@ -122,7 +122,7 @@ async fn health_check(app: Application) {
 }
 ```
 
-應用程式骨架已提供 `app::testing::create`，接收 `Application` 的測試可以省略工廠參數。預設工廠沿用應用程式裝配，為每個應用程式提供獨立的 SQLite 記憶體資料庫。遷移由測試依需求執行。可呼叫 `app::testing::configure()` 自訂工廠。只有二進位目標的專案仍可使用明確指定的工廠。
+應用程式骨架已提供 `app::testing::create`，接收 `Application` 的測試可以省略工廠參數。預設工廠沿用應用程式裝配，為每個應用程式提供獨立的 SQLite 記憶體資料庫。工廠在啟動時執行已註冊的遷移，並在每個應用程式測試結束後回復寫入。可呼叫 `app::testing::configure()` 自訂工廠。只有二進位目標的專案仍可使用明確指定的工廠。
 
 ```rust
 use openrust::{Application, testing::MakesHttpRequests};

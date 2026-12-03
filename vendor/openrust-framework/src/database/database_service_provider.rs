@@ -70,4 +70,11 @@ impl ServiceProvider for DatabaseServiceProvider {
             Ok(())
         })
     }
+
+    fn boot<'a>(&'a mut self, application: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async {
+            crate::testing::RefreshDatabase::prepare(application).await?;
+            Ok(())
+        })
+    }
 }

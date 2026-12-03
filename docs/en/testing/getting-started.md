@@ -122,7 +122,7 @@ async fn health_check(app: Application) {
 }
 ```
 
-The application skeleton supplies `app::testing::create`, so application tests can take an `Application` without naming a factory. The default factory shares the application assembly and runs on a fresh in-memory SQLite database per application. Run migrations explicitly when the test needs tables. Use `app::testing::configure()` to customize the factory. If your project only builds a binary, use an explicit factory.
+The application skeleton supplies `app::testing::create`, so application tests can take an `Application` without naming a factory. The default factory shares the application assembly and runs on a fresh in-memory SQLite database per application. The factory runs registered migrations during boot and rolls back writes after each application test. Use `app::testing::configure()` to customize the factory. If your project only builds a binary, use an explicit factory.
 
 ```rust
 use openrust::{Application, testing::MakesHttpRequests};

@@ -204,6 +204,17 @@ impl DatabaseManager {
 
     pub(super) fn migration_connection(&self, name: Option<&str>) -> DatabaseResult<Connection> {
         let connection = self.connection(name)?;
+        if self
+            .container
+            .upgrade()
+            .is_some_and(|container| container.bound::<crate::testing::RefreshDatabase>())
+            && (!super::test_transaction::is_private_sqlite(&connection)
+                || connection.get_name() != self.get_default_connection()?)
+        {
+            return Err(DatabaseError::UnsupportedOperation(
+                "测试迁移只允许默认的 SQLite 内存数据库",
+            ));
+        }
         if connection.query_role.is_none() && connection.has_direct_connection() {
             self.connection_named(&format!("{}::direct", connection.get_name()))
         } else {

@@ -40,7 +40,12 @@ impl Session {
             .ok_or(DatabaseError::TransactionInterrupted)?;
         physical
             .control("roll back test transaction", TransactionCommand::RollBack)
-            .await
+            .await?;
+        if is_private_sqlite(&self.connection) {
+            // 保留内存库的连接和已迁移的表。取消或回滚失败仍会关闭连接。
+            physical.retire_on_drop(false);
+        }
+        Ok(())
     }
 }
 
@@ -109,6 +114,29 @@ pub(crate) async fn run<T>(
     test: impl Future<Output = T>,
 ) -> DatabaseResult<T> {
     validate(&connections)?;
+    run_validated(connections, test).await
+}
+
+pub(crate) fn is_private_sqlite(connection: &Connection) -> bool {
+    connection.is_sqlite() && connection.get_database_name() == ":memory:"
+}
+
+pub(crate) async fn run_private_sqlite<T>(
+    connection: Connection,
+    test: impl Future<Output = T>,
+) -> DatabaseResult<T> {
+    if !is_private_sqlite(&connection) || active(&connection) {
+        return Err(DatabaseError::UnsupportedOperation(
+            "测试刷新需要未被占用的 SQLite 内存连接",
+        ));
+    }
+    run_validated(vec![connection], test).await
+}
+
+async fn run_validated<T>(
+    connections: Vec<Connection>,
+    test: impl Future<Output = T>,
+) -> DatabaseResult<T> {
     let mut started = Vec::with_capacity(connections.len());
     for connection in connections {
         match Session::start(connection).await {
@@ -157,15 +185,22 @@ impl QueryPhysical {
     }
 
     pub(super) fn validate(&self, sql: &str, prepared: bool) -> DatabaseResult<()> {
-        if matches!(self, Self::Scoped { .. }) {
+        if let Self::Scoped { physical, .. } = self {
             let verb = sql.split_ascii_whitespace().next().unwrap_or_default();
-            let allowed = [
+            let data_statement = [
                 "SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "WITH", "SHOW", "EXPLAIN",
-            ];
-            if !prepared
-                || !allowed
+            ]
+            .iter()
+            .any(|allowed| verb.eq_ignore_ascii_case(allowed));
+            let sqlite = matches!(physical.as_ref(), Some(PhysicalConnection::Sqlite(_)));
+            let sqlite_schema = sqlite
+                && ["CREATE", "ALTER", "DROP"]
                     .iter()
-                    .any(|allowed| verb.eq_ignore_ascii_case(allowed))
+                    .any(|allowed| verb.eq_ignore_ascii_case(allowed));
+            // SQLite 的预备执行器也可能处理多条语句。测试事务禁止拼接语句。
+            if !prepared
+                || !(data_statement || sqlite_schema)
+                || (sqlite && sql.trim().trim_end_matches(';').contains(';'))
             {
                 return Err(DatabaseError::UnsupportedOperation(
                     "test transaction requires a prepared transactional statement",

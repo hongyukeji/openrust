@@ -4,6 +4,23 @@
 
 Use `TestApp::sqlite` to give each test application its own SQLite file. During provider registration the fixture replaces the configured connections and selects SQLite. The file lives under the test root, so tests can run in parallel with independent data.
 
+### Automatic SQLite migration {#automatic-sqlite-refresh}
+
+The application test factory adds `refresh_database()` to its builder. It runs the registered migrations during boot on the application’s private in-memory SQLite database. Tests declared with `#[openrust::test]` run inside a transaction that rolls back their writes at the end.
+
+```rust
+use openrust::{Application, support::facades::{Db, Schema}};
+
+#[openrust::test]
+async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    assert!(Schema::has_table("users").await?);
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 0);
+    Ok(())
+}
+```
+
+The automatic migration uses the default in-memory SQLite connection in the testing environment. A migration that selects another connection fails before running on it. For managed MySQL, use the fixture and transaction API described below.
+
 ## Migrations and seeders
 
 Register application migrations and seeders in the builder callback as you would in the application. Then run `test.artisan(["migrate", "--seed"]).await.assert_successful()`. To rebuild the schema and seed again in the same fixture, use `migrate:fresh --seed`. Each new fixture starts with an empty database file. Each database file provides a separate test boundary.

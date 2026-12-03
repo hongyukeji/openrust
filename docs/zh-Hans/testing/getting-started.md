@@ -122,7 +122,7 @@ async fn health_check(app: Application) {
 }
 ```
 
-应用骨架已提供 `app::testing::create`，接收 `Application` 的测试可以省略工厂参数。默认工厂复用应用装配，为每个应用提供独立的 SQLite 内存数据库。迁移由测试按需运行。可调用 `app::testing::configure()` 定制工厂。仅提供二进制目标的项目仍可使用显式工厂。
+应用骨架已提供 `app::testing::create`，接收 `Application` 的测试可以省略工厂参数。默认工厂复用应用装配，为每个应用提供独立的 SQLite 内存数据库。工厂在启动时运行已注册的迁移，并在每个应用测试结束后回滚写入。可调用 `app::testing::configure()` 定制工厂。仅提供二进制目标的项目仍可使用显式工厂。
 
 ```rust
 use openrust::{Application, testing::MakesHttpRequests};

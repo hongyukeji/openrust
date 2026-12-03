@@ -20,6 +20,8 @@ pub use exception_handler_fake::{ExceptionHandlerFake, ExceptionType};
 pub mod json;
 mod json_assertions;
 mod redirect_assertions;
+mod refresh_database;
+pub(crate) use refresh_database::RefreshDatabase;
 mod request;
 mod request_cookies;
 pub(crate) use request_cookies::PlaintextRequestCookies;
@@ -72,7 +74,10 @@ pub async fn __with_application<T>(
         .boot()
         .await
         .unwrap_or_else(|error| panic!("测试应用启动失败：{error}"));
-    application.scope(run(application.share())).await
+    let test = application.scope(run(application.share()));
+    RefreshDatabase::run(&application, test)
+        .await
+        .unwrap_or_else(|error| panic!("测试数据库事务失败：{error}"))
 }
 
 pub(crate) struct TestFakerSeed(pub(crate) u64);

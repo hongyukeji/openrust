@@ -161,3 +161,13 @@
 首次编译触及 32 GB 停线，中断不计验收。守卫持锁释放 45,939,527,680 字节，恢复后以同一隔离快照重建并复验。证据位于 `target/tmp/lr02-faker-seed/`。
 
 Sanctum 组合 11 项通过，其中 MySQL 条件用例沿用同一批独立真实证据。目标 Clippy 沿用既有三个基线排除。实际 `./artisan test` 运行三语原样示例共 3 项，独立 Artisan 路由清单成功。临时教程源码已移除。
+
+## 自动迁移 SQLite 测试数据库
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Testing the database](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/testing.md#refreshing-the-database)、`ApplicationBuilder::refresh_database` 和 `src/db/provider.rs`。默认应用工厂在引导时通过现有 `Migrator` 迁移每应用的私有 SQLite 内存库。测试属性宏复用数据库任务作用域及现有回滚执行器。成功回滚后保留 SQLite 连接，使该应用的迁移表继续可用。连接在回滚失败或查询中止后按原机制退出复用。
+
+仅测试配置可启用自动刷新。默认连接为文件或服务端库时拒绝自动迁移，迁移指定其他连接也会在执行前失败。SQLite 事务允许预备的单条 DDL 和数据语句。SQLx SQLite 可执行拼接语句，故测试作用域拒绝多语句调用，带分号的数据值可通过参数绑定。既有托管 MySQL 刷新入口和保护策略保持。自动管理服务器数据库、测试 Seeder 及跨测试复用基线继续跟踪。
+
+默认框架 10 项、根应用 3 项和 Sanctum 10 项通过。用实际 TCP 核对引导完成时已有表，在应用测试回调中以 HTTP 写入再读回，回调返回错误后实测写入回滚且迁移账本保留。生产配置、已有数据库文件、迁移指定外库及拼接事务语句均被拒绝，文件字节一致。实际 Artisan `migrate:status` 列出 4 项启动迁移。根隔离用例首轮遇到仅供 MySQL 使用的 DDL 保护，区分后通过。独立 MySQL 8.4.13 的原刷新回归 3 项通过，容器已移除。目标 Clippy 沿用三个基线排除，三语站点、三个锚点、12 项浏览器检查及范围格式通过。
+
+实际 `./artisan test` 直接运行三语教程提取的示例共 3 项，独立 `./artisan route:list --json` 返回 6 条路由。临时教程源码和站点产物已移除，证据位于 `target/tmp/lr02-db-refresh/`。

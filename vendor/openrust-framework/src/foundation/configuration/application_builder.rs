@@ -91,6 +91,13 @@ impl ApplicationBuilder {
         self
     }
 
+    /// 在测试环境中迁移私有内存数据库并在测试结束时回滚写入。
+    pub fn refresh_database(self) -> Self {
+        self.with_services(|services| {
+            services.instance(crate::testing::RefreshDatabase);
+        })
+    }
+
     /// 覆盖此应用读取的一个环境值。
     pub fn with_env(self, key: impl Into<String>, value: impl Into<OsString>) -> Self {
         self.with_envs([(key, value)])

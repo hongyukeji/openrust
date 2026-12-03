@@ -4,6 +4,23 @@
 
 用 `TestApp::sqlite` 為每個測試應用程式建立自己的 SQLite 檔案。夾具在 Provider 註冊階段替換資料庫連線並選擇 SQLite。檔案位於測試根目錄內，平行測試使用各自的資料。
 
+### 自動遷移 SQLite 測試資料庫 {#automatic-sqlite-refresh}
+
+預設應用程式測試工廠透過建構器呼叫 `refresh_database()`。應用程式引導時，已註冊的遷移在該應用程式的獨立 SQLite 記憶體資料庫中執行。使用 `#[openrust::test]` 宣告的應用程式測試在交易內執行，測試結束時回復寫入。
+
+```rust
+use openrust::{Application, support::facades::{Db, Schema}};
+
+#[openrust::test]
+async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    assert!(Schema::has_table("users").await?);
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 0);
+    Ok(())
+}
+```
+
+自動遷移僅在測試環境使用預設的記憶體 SQLite 連線。遷移若指定其他連線，會在執行前失敗。受管理的 MySQL 可使用下文的測試環境與交易介面。
+
 ## 遷移與填充
 
 在 Builder 回呼中依應用程式的組裝方式註冊遷移和 Seeder，再執行 `test.artisan(["migrate", "--seed"]).await.assert_successful()`。在同一夾具內重新建表和填充時使用 `migrate:fresh --seed`。新夾具從空資料庫檔案開始，透過各自的資料庫檔案實現隔離。

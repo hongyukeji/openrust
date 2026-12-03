@@ -25,4 +25,5 @@ pub fn configure() -> ApplicationBuilder {
             ("SESSION_DRIVER", "array"),
             ("SMS_DRIVER", "log"),
         ])
+        .refresh_database()
 }
