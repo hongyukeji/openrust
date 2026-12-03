@@ -477,6 +477,25 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             .find(|attribute| attribute.path().is_ident("__openrust_transform"))
             .map(|attribute| transform_direction(&attribute.parse_args()?))
             .transpose()?;
+        if transform.is_some() && mentions_generic(quote!(#ty), &generic_names) {
+            generics.make_where_clause().predicates.push(parse_quote!(
+                #ty: ::openrust::validation::__private::serde::de::DeserializeOwned
+                    + ::openrust::validation::TransformText
+                    + ::openrust::validation::__private::Serialize
+            ));
+        }
+        let confirmation = transform.map(|transform| {
+            quote! {{
+                use ::openrust::validation::__private::{
+                    ConfirmationCollection as _, ConfirmationRule as _, FieldInput,
+                };
+                let field = &FieldInput::<#ty>::NEW;
+                field.transformed_confirmation(
+                    ::openrust::validation::TextTransform::#transform,
+                    field.is_confirmation_set(),
+                )
+            }}
+        });
         let can_inspect = !serde.iter().any(|attr| {
             [
                 "flatten",
@@ -504,6 +523,9 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             } else {
                 quote!(|_, _| {})
             };
+            if let Some(confirmation) = &confirmation {
+                normalization.push(quote!(aliases.field_confirmation(#name, #confirmation);));
+            }
             normalization.push(quote!(aliases.field(input, #name, &[#(#aliases),*], #child);));
         }
         if inspect_decode && can_inspect {
@@ -556,25 +578,9 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     password_item_depths.extend(declaration.password_depths);
                     item_presentations.extend(declaration.presentations);
                 } else if meta.path.is_ident("confirmed")
-                    && let Some(transform) = &transform
+                    && let Some(confirmation) = &confirmation
                 {
-                    if mentions_generic(type_tokens.clone(), &generic_names) {
-                        generics.make_where_clause().predicates.push(parse_quote!(
-                            #ty: ::openrust::validation::__private::serde::de::DeserializeOwned
-                                + ::openrust::validation::TransformText
-                                + ::openrust::validation::__private::Serialize
-                        ));
-                    }
-                    declared.push(quote! {{
-                        use ::openrust::validation::__private::{
-                            ConfirmationCollection as _, ConfirmationRule as _, FieldInput,
-                        };
-                        let field = &FieldInput::<#ty>::NEW;
-                        field.transformed_confirmation(
-                            ::openrust::validation::TextTransform::#transform,
-                            field.is_confirmation_set(),
-                        )
-                    }});
+                    declared.push(confirmation.clone());
                 } else {
                     password |=
                         meta.path.is_ident("password") || meta.path.is_ident("current_password");

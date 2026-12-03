@@ -257,7 +257,7 @@ struct RegisterUser {
 
 类型化请求解码时会执行转换，验证、请求规则和处理器都读取转换后的值。默认值、`Request::parse` 和 `Json<T>` 正文解码也会执行转换。Web 表单失败后仍按原始输入回填。
 
-使用 `confirmed` 时，确认字段使用输入名称加 `_confirmation`。验证器按字段类型解码确认值，应用相同转换后再比较。
+使用 `confirmed` 时，确认字段使用输入名称加 `_confirmation`。验证器按字段类型解码确认值，应用相同转换后再比较。类型化请求通过 `fluent_rules` 追加的 `Rule::confirmed()` 也采用此规则。
 
 ### 将输入保存到模型 {#saving-the-input-to-a-model}
 

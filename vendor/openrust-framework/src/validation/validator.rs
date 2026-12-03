@@ -1854,22 +1854,14 @@ impl Validator {
                 };
                 (!passes).then_some("email")
             }
-            (Kind::Confirmed(other), Some(value)) => {
-                let other = other
-                    .clone()
-                    .unwrap_or_else(|| format!("{attribute}_confirmation"));
-                let other = dependent_path(pattern, attribute, &other)?;
-                let other = self
-                    .data
-                    .attributes(&other)?
-                    .into_iter()
-                    .next()
-                    .and_then(|(_, value)| value);
-                (!strict_same(value, other.unwrap_or(&Value::Null))).then_some("confirmed")
-            }
-            (Kind::TransformedConfirmation(confirmation), Some(value)) => {
-                let other =
-                    dependent_path(pattern, attribute, &format!("{attribute}_confirmation"))?;
+            (Kind::Confirmed(_) | Kind::TransformedConfirmation(_), Some(value)) => {
+                let (other, confirmation) = match rule {
+                    Kind::Confirmed(other) => (other.as_deref(), self.data.confirmation(attribute)),
+                    Kind::TransformedConfirmation(confirmation) => (None, Some(confirmation)),
+                    _ => unreachable!(),
+                };
+                let path = other.map_or_else(|| format!("{attribute}_confirmation"), str::to_owned);
+                let other = dependent_path(pattern, attribute, &path)?;
                 let other = self
                     .data
                     .attributes(&other)?
@@ -1877,10 +1869,15 @@ impl Validator {
                     .next()
                     .and_then(|(_, value)| value)
                     .unwrap_or(&Value::Null);
-                let form_encoded = request
-                    .as_ref()
-                    .is_none_or(|request| !request.has_json_content_type());
-                (!confirmation.matches(value, other, form_encoded)).then_some("confirmed")
+                let matched = if let Some(confirmation) = confirmation {
+                    let form_encoded = request
+                        .as_ref()
+                        .is_none_or(|request| !request.has_json_content_type());
+                    confirmation.matches(value, other, form_encoded)
+                } else {
+                    strict_same(value, other)
+                };
+                (!matched).then_some("confirmed")
             }
             (Kind::Array, Some(value)) if !value.is_array() && !value.is_object() => Some("array"),
             (Kind::Dimensions(rule), Some(_)) => (!rule.passes(file)?).then_some("dimensions"),

@@ -2,12 +2,16 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use super::{ValidationError, ValidationResult, path, validator::unescape};
+use super::{
+    Rule, ValidationError, ValidationResult, path, rule::Kind,
+    text_transform::TransformedConfirmation, validator::unescape,
+};
 
 /// 将用于规则的规范字段键映射回实际提交键。
 #[derive(Clone, Debug, Default)]
 pub struct InputAliases {
     renamed: BTreeMap<String, String>,
+    confirmations: BTreeMap<String, TransformedConfirmation>,
     path: Vec<String>,
 }
 
@@ -41,6 +45,24 @@ impl InputAliases {
             visit(value, self);
         }
         self.path.pop();
+    }
+
+    /// 记录规范字段的类型化确认策略，供后续追加的动态规则使用。
+    pub fn field_confirmation(&mut self, name: &str, rule: Rule) {
+        if let Kind::TransformedConfirmation(confirmation) = rule.0
+            && let Ok(path) = self
+                .path
+                .iter()
+                .map(String::as_str)
+                .chain(std::iter::once(name))
+                .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+        {
+            self.confirmations.insert(path, confirmation);
+        }
+    }
+
+    pub(super) fn confirmation(&self, field: &str) -> Option<&TransformedConfirmation> {
+        self.confirmations.get(field)
     }
 
     /// 在指定对象中按规则声明顺序取首个别名，错误键保留提交名称。
@@ -172,6 +194,11 @@ impl InputAliases {
                 .renamed
                 .iter()
                 .filter_map(|(field, alias)| Some((relative(field)?, alias.clone())))
+                .collect(),
+            confirmations: self
+                .confirmations
+                .iter()
+                .filter_map(|(field, confirmation)| Some((relative(field)?, confirmation.clone())))
                 .collect(),
             path: Vec::new(),
         }

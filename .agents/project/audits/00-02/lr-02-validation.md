@@ -497,3 +497,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。父快照对仅大小写不同的确�
 沿用固定版将大小写转换应用于已解码类型值的机制。本框架继续使用已有 Serde 远程定义，在泛型结构体上共用源类型参数、解码范围和字段类型约束。泛型 `#[input]`、`#[query]` 与同名属性共用入口，声明式确认从实际字段类型解码。当前支持的类型由 `TransformText` 约定，原始输入保持。复杂自定义容器反序列化、独立派生值投影、`Sometimes` 的组合及动态确认另项跟踪。 [固定类型化转换宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/validation/src/validation/mod.rs)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。旧快照拒绝泛型输入和查询两个公开声明。最终真实 TCP 验证带 Unicode、确认值和默认列表的递归泛型输入，以及显式 Serde 反序列化约束的类型化查询。默认 36 项消费者通过，含既有 SQLite 转换和验证 HTTP。实际 Artisan 路由清单及三语文档例子 3 项通过，Inertia＋Sanctum 组合 8 项通过，框架定向 Clippy（沿用三个既有 lint 排除）、宏包全目标严格 Clippy、三语站点锚点及 12 项浏览器检查通过。功能组合证据与命令日志保存在 `target/tmp/lr02-generic-input-transforms/`。
+
+## 动态确认规则复用类型化字段转换
+
+固定验证流程先构造并转换类型化输入，再运行请求规则，包括动态追加的确认。本框架在取得提交别名与嵌套字段的同一次遍历中记录转换字段的确认策略。动态 `Rule::confirmed()` 按具体字段路径复用同一类型化解码器与转换，覆盖嵌套列表的通配规则。非类型化数据仍用既有严格比较。未转换字段的类型化确认及嵌套无序集合等剩余特例继续跟踪。 [固定确认字段处理](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/text.rs#L164)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。父快照返回 422，包含根字段和嵌套项的错误。修复后真实 TCP 通过泛型输入和嵌套项的 Unicode 确认，真实请求内核验证不匹配仅在对应嵌套项返回 422。默认消费者 37 项通过，含旧数组、文件、查询和程序化规则。实际二进制 Artisan 路由清单与三语文档示例 3 项通过，Inertia＋Sanctum 组合 9 项通过。宏包严格 Clippy、定向框架 Clippy（沿用三个基线排除）、三语站点锚点及 12 项浏览器检查的证据位于 `target/tmp/lr02-dynamic-confirmation/`。

@@ -14,7 +14,7 @@ use openrust::{
     },
     prelude::*,
     testing::TestApp,
-    validation::{Query, Rule},
+    validation::{Query, Rule, Rules, ValidatesRequest},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -186,12 +186,74 @@ async fn generic_transform_types_bind_in_real_request_consumers() {
         .assert_json_path("query", &json!("open"));
 }
 
+#[openrust::input]
+struct DynamicConfirmation<T>
+where
+    T: openrust::validation::TransformText + Serialize,
+{
+    #[transform(lowercase)]
+    email: T,
+    recipients: Vec<Recipient>,
+}
+
+#[openrust::input]
+struct Recipient {
+    #[transform(uppercase)]
+    code: String,
+}
+
+impl ValidatesRequest for DynamicConfirmation<String> {
+    async fn authorize(_: &mut Request) -> Result<bool, HttpError> {
+        Ok(true)
+    }
+
+    async fn fluent_rules(&self, _: &mut Request, rules: Rules) -> Result<Rules, HttpError> {
+        assert_eq!(self.email, "hello@example.test");
+        Ok(rules
+            .field("email", [Rule::confirmed()])
+            .field("recipients.*.code", [Rule::confirmed()]))
+    }
+}
+
+async fn dynamic_confirmation(Valid(input): Valid<DynamicConfirmation<String>>) -> Json<Value> {
+    Json(json!({"email": input.email, "code": input.recipients[0].code}))
+}
+
+#[tokio::test]
+async fn dynamic_confirmed_uses_field_transformation_for_nested_values() {
+    let mut app = TestApp::create(build).unwrap();
+    for (confirmation, status) in [("jö", 200), ("different", 422)] {
+        let request = http::Request::post("/api/dynamic-confirm")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .body(openrust::http::Body::from(
+                json!({
+                    "email": "Hello@EXAMPLE.test",
+                    "email_confirmation": "hello@Example.test",
+                    "recipients": [{"code": "Jö", "code_confirmation": confirmation}],
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(status);
+        if status == 200 {
+            response.assert_json_path("code", &json!("JÖ"));
+        } else {
+            let errors = response.json::<Value>().unwrap();
+            assert!(errors["errors"]["recipients.0.code"].is_array());
+            assert!(errors["errors"].get("email").is_none());
+        }
+    }
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/register", register)?;
     router.post("/preview", parse)?;
     router.post("/batch", raw)?;
     router.post("/confirm", confirm)?;
     router.post("/generic-confirm", generic_case)?;
+    router.post("/dynamic-confirm", dynamic_confirmation)?;
     router.get("/search-query", search_query)?;
     Ok(())
 }
@@ -349,6 +411,16 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
         query.json::<Value>().await.unwrap(),
         json!({"query":"open"})
     );
+
+    let dynamic = post(
+        address,
+        "/api/dynamic-confirm",
+        media,
+        r#"{"email":"Hello@EXAMPLE.test","email_confirmation":"hello@Example.test","recipients":[{"code":"Jö","code_confirmation":"jö"}]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(dynamic, json!({"email":"hello@example.test","code":"JÖ"}));
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

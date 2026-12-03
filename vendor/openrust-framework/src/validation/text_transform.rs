@@ -61,7 +61,7 @@ impl<T> ConfirmationCollection for &FieldInput<T> {
 
 type NormalizeConfirmation = fn(&Value, TextTransform, bool) -> Option<Value>;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(super) struct TransformedConfirmation {
     transform: TextTransform,
     set: bool,

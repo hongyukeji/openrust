@@ -257,7 +257,7 @@ struct RegisterUser {
 
 型別化請求解碼時會執行轉換，驗證、請求規則及處理器都讀取轉換後的值。預設值、`Request::parse` 和 `Json<T>` 本文解碼也會執行轉換。Web 表單失敗後仍依原始輸入回填。
 
-使用 `confirmed` 時，確認欄位採用輸入名稱加上 `_confirmation`。驗證器依欄位型別解碼確認值，套用相同轉換後再比較。
+使用 `confirmed` 時，確認欄位採用輸入名稱加上 `_confirmation`。驗證器依欄位型別解碼確認值，套用相同轉換後再比較。型別化請求透過 `fluent_rules` 新增的 `Rule::confirmed()` 也採用此規則。
 
 ### 將輸入儲存到模型 {#saving-the-input-to-a-model}
 

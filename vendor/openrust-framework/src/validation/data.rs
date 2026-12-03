@@ -240,6 +240,13 @@ impl Data {
         self.aliases.renamed()
     }
 
+    pub(super) fn confirmation(
+        &self,
+        attribute: &str,
+    ) -> Option<&super::text_transform::TransformedConfirmation> {
+        self.aliases.confirmation(attribute)
+    }
+
     pub(super) fn error_key(&self, field: &str) -> String {
         self.aliases.error_key(field)
     }
