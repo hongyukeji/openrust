@@ -142,11 +142,6 @@ impl UsageStore {
             .collect()
     }
 
-    pub(crate) async fn claim_ark_video(&self, attempt: &str, due: i64) -> DatabaseResult<bool> {
-        self.claim_deferred(PENDING, attempt, due, now().saturating_add(60))
-            .await
-    }
-
     pub(crate) async fn find_ark_video(
         &self,
         id: &str,

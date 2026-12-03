@@ -314,7 +314,7 @@ Use the signed item ID returned by `input_items` as the `id` in an explicit `ite
 
 ### Background Responses {#responses-background}
 
-Run `artisan ai:gateway:responses:recover --limit=50` to check due background responses when clients are no longer polling. The command uses the original upstream connection and credentials. An upstream 404 is reported as `missing` and polling continues. When retrieval returns 410, the gateway records `background_expired`, stops polling, and releases the receivable reservation. Usage remains unknown, and output token and provider cost reservations remain held. Import matching provider billing evidence and use `ai:gateway:budget:reconcile` to settle the cost reservation.
+Run `artisan ai:gateway:responses:recover --limit=50` to enqueue polls for due background responses when clients are no longer polling. The Worker uses the original upstream connection and credentials. Polling continues after an upstream 404. When retrieval returns 410, the gateway records `background_expired`, stops polling, and releases the receivable reservation. Usage remains unknown, and output token and provider cost reservations remain held. Import matching provider billing evidence and use `ai:gateway:budget:reconcile` to settle the cost reservation.
 
 On supporting OpenAI Responses upstreams, set `background_options.completion_window` to `2h` or `8h`. Enable `background` and omit `stream` or set it to `false`. The gateway sends `service_tier: "default"` for these windows and scopes `continuation_id` to the gateway key, public model, and upstream connection. The default `soonest` window supports streaming.
 
@@ -585,6 +585,14 @@ Set `image_tasks_disk` to a private disk accessible from both the HTTP and worke
 If the gateway uses a named connection, pass the same connection as the first argument to `queue:work`. For drivers with a `retry_after` setting, use a value greater than the image job's 310-second timeout. Size the worker memory limit for the expected image payloads.
 
 Schedule `ai:gateway:images:dispatch` to restore pending jobs after an interrupted dispatch or queue data loss. A pending task becomes eligible for redispatch five minutes after its previous dispatch attempt. Schedule `ai:gateway:images:recover` to settle interrupted tasks using their saved result. A task already in progress is never sent upstream again by either command.
+
+### Gateway resource polling {#gateway-poll-queue}
+
+Run `./artisan queue:work --queue=ai-gateway-polls` and schedule `ai:gateway:poll:dispatch` every minute to reconcile pending background Responses and xAI or Ark video tasks. `ai:gateway:responses:recover` and `ai:gateway:videos:recover` queue the same work for specific resource types. These commands report how many jobs were dispatched. The Worker queries the existing upstream resource and records its result in the usage ledger.
+
+Set `ai_gateway.queue_connection` to override the application's default queue connection. Image jobs also accept `image_tasks_queue_connection`. Poll deduplication uses the application's default cache store, configured separately. The usage ledger remains the source for redispatch after queue or cache data loss.
+
+AI SDK OAuth connections cache encrypted access tokens through the application's cache configuration. Use `cache_store` inside the OAuth connection options to select another named store with lock support. Access-token caching uses the application encryption key. Refresh-token rotation and revocation use the existing persistent credential store.
 
 ### Persist gateway usage {#gateway-usage}
 

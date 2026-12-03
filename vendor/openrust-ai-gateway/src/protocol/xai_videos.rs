@@ -282,77 +282,65 @@ async fn status(request: &mut Request, download: bool) -> HttpResult {
     Response::json(StatusCode::OK, result)
 }
 
-pub(crate) async fn recover(
+pub(crate) async fn poll(
     gateway: &Gateway,
-    limit: u64,
-) -> openrust::database::DatabaseResult<Value> {
-    use openrust::database::DatabaseError;
-    let store = gateway
-        .store_for(StorageFeature::XaiVideos)
-        .ok_or(DatabaseError::InvalidQuery("未启用网关用量记录"))?;
-    let mut claimed = 0;
-    let mut terminal = 0;
-    for (attempt, id, due) in store.due_xai_videos(limit).await? {
-        if !store.claim_xai_video(&attempt, due).await? {
-            continue;
-        }
-        claimed += 1;
-        let Some(task) = store.xai_video_for_recovery(&id).await? else {
-            continue;
-        };
-        let Some(target) = gateway
-            .models
-            .get(&task.model)
-            .into_iter()
-            .flat_map(|model| model.video_recovery_targets())
-            .find(|target| scope(&task.model, target).as_deref() == Some(&task.scope))
-        else {
-            continue;
-        };
-        let cache = gateway.account_cache_store.as_deref();
-        let lease = if let Some(account) = &target.account {
-            if let Some(cooldown) = &account.cooldown
-                && !matches!(cooldown.remaining(cache).await, Ok(None))
-            {
-                continue;
-            }
-            match account.acquire(cache).await {
-                Ok(Admission::Allowed(lease)) => lease,
-                _ => continue,
-            }
-        } else {
-            None
-        };
-        let video = target.provider.xai_video_gateway().expect("已校验视频连接");
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            video.get_video(&task.upstream_id),
-        )
-        .await;
-        if let Some(lease) = lease {
-            let _ = lease.release().await;
-        }
-        let Ok(Ok(response)) = result else {
-            continue;
-        };
-        let data = if response.status() == StatusCode::GONE {
-            json!({"status":"expired"})
-        } else if response.successful() {
-            let Ok(data) = response.json::<Value>() else {
-                continue;
-            };
-            data
-        } else {
-            continue;
-        };
-        if let Some(state) = data["status"].as_str()
-            && let Some(settlement) = video_settlement(&task, state, &data, response.status())
+    store: &crate::usage::UsageStore,
+    id: &str,
+) -> openrust::database::DatabaseResult<()> {
+    let Some(task) = store.xai_video_for_recovery(id).await? else {
+        return Ok(());
+    };
+    let Some(target) = gateway
+        .models
+        .get(&task.model)
+        .into_iter()
+        .flat_map(|model| model.video_recovery_targets())
+        .find(|target| scope(&task.model, target).as_deref() == Some(&task.scope))
+    else {
+        return Ok(());
+    };
+    let cache = gateway.account_cache_store.as_deref();
+    let lease = if let Some(account) = &target.account {
+        if let Some(cooldown) = &account.cooldown
+            && !matches!(cooldown.remaining(cache).await, Ok(None))
         {
-            store.finish_xai_video(&task, settlement).await?;
-            terminal += 1;
+            return Ok(());
         }
+        match account.acquire(cache).await {
+            Ok(Admission::Allowed(lease)) => lease,
+            _ => return Ok(()),
+        }
+    } else {
+        None
+    };
+    let video = target.provider.xai_video_gateway().expect("已校验视频连接");
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        video.get_video(&task.upstream_id),
+    )
+    .await;
+    if let Some(lease) = lease {
+        let _ = lease.release().await;
     }
-    Ok(json!({"claimed":claimed,"terminal":terminal}))
+    let Ok(Ok(response)) = result else {
+        return Ok(());
+    };
+    let data = if response.status() == StatusCode::GONE {
+        json!({"status":"expired"})
+    } else if response.successful() {
+        let Ok(data) = response.json::<Value>() else {
+            return Ok(());
+        };
+        data
+    } else {
+        return Ok(());
+    };
+    if let Some(state) = data["status"].as_str()
+        && let Some(settlement) = video_settlement(&task, state, &data, response.status())
+    {
+        store.finish_xai_video(&task, settlement).await?;
+    }
+    Ok(())
 }
 
 fn video_settlement(

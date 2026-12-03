@@ -11,6 +11,7 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             // "support-chat": {"provider": "deepseek", "model": "上游模型 ID"},
         },
         "account_session_ttl": null,
+        "queue_connection": null,
         "accounts": {
             // "deepseek": {"cooldown_seconds": 30, "max_concurrent_requests": 4},
         },

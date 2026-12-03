@@ -43,6 +43,7 @@ struct Configuration {
     account_cache_store: Option<String>,
     account_session_ttl: Option<i64>,
     image_tasks_disk: Option<String>,
+    queue_connection: Option<String>,
     image_tasks_queue_connection: Option<String>,
     #[serde(default)]
     image_task_result_origins: HashSet<String>,
@@ -514,6 +515,7 @@ pub(crate) struct Gateway {
     pub(crate) managed_keys: Option<KeyStore>,
     pub(crate) usage_store: Option<UsageStore>,
     pub(crate) image_tasks_disk: Option<String>,
+    pub(crate) queue_connection: Option<String>,
     pub(crate) image_tasks_queue_connection: Option<String>,
     pub(crate) image_task_result_origins: HashSet<String>,
     pub(crate) video_task_result_origins: HashSet<String>,
@@ -928,6 +930,7 @@ impl Gateway {
             billing,
             usage_store,
             image_tasks_disk: config.image_tasks_disk,
+            queue_connection: config.queue_connection,
             image_tasks_queue_connection: config.image_tasks_queue_connection,
             image_task_result_origins: config.image_task_result_origins,
             video_task_result_origins: config.video_task_result_origins,

@@ -1,12 +1,14 @@
 use std::{
     path::PathBuf,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, SystemTime},
 };
 
 use http::{HeaderValue, StatusCode, header};
 use openrust::{
+    cache::{Cache, Repository, Ttl, Value as CacheValue},
     config::Environment,
+    contracts::cache::{Lock, LockProvider as _, Repository as _},
     encryption::{Crypt, Encrypter},
     filesystem::File,
     http::client::{self, Factory, PendingRequest},
@@ -14,7 +16,6 @@ use openrust::{
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use tokio::sync::Mutex;
 
 use crate::{AiError, AiResult};
 
@@ -27,6 +28,7 @@ pub(crate) struct ClientCredentialsConfig {
     client_id: String,
     client_secret_env: String,
     scope: Option<String>,
+    cache_store: Option<String>,
     refresh: Option<RefreshConfig>,
 }
 
@@ -42,13 +44,85 @@ pub(crate) struct ClientCredentials {
     config: ClientCredentialsConfig,
     environment: Arc<Environment>,
     http: Arc<Factory>,
-    access: Mutex<Option<AccessToken>>,
     connection: (String, String),
 }
 
-struct AccessToken {
-    authorization: HeaderValue,
-    expires_at: Instant,
+struct AccessCache {
+    repository: Arc<Repository>,
+    cipher: Arc<Encrypter>,
+    key: String,
+}
+
+impl AccessCache {
+    async fn lock(&self) -> client::Result<Box<dyn Lock>> {
+        let mut lock = self
+            .repository
+            .lock(
+                &format!("{}:lock", self.key),
+                Some(Duration::from_secs(120)),
+                None,
+            )
+            .map_err(|_| client::Error::Configuration)?;
+        lock.block(Duration::from_secs(30))
+            .await
+            .map_err(|_| client::Error::ConnectionNotEstablished)?;
+        Ok(lock)
+    }
+
+    async fn get(&self) -> client::Result<Option<HeaderValue>> {
+        let value = self
+            .repository
+            .get(&self.key)
+            .await
+            .map_err(|_| client::Error::ConnectionNotEstablished)?;
+        let Some(CacheValue::Json(serde_json::Value::String(sealed))) = value else {
+            return Ok(None);
+        };
+        let Ok(bytes) = self.cipher.decrypt_string(&sealed) else {
+            return Ok(None);
+        };
+        let Ok((expires_at, token)) = serde_json::from_slice::<(SystemTime, Vec<u8>)>(&bytes)
+        else {
+            return Ok(None);
+        };
+        if expires_at <= SystemTime::now() {
+            return Ok(None);
+        }
+        let mut header =
+            HeaderValue::from_bytes(&token).map_err(|_| client::Error::Configuration)?;
+        header.set_sensitive(true);
+        Ok(Some(header))
+    }
+
+    async fn put(&self, token: &HeaderValue, expires_at: SystemTime) -> client::Result<()> {
+        let entry = serde_json::to_vec(&(expires_at, token.as_bytes()))
+            .map_err(|_| client::Error::Configuration)?;
+        let sealed = self
+            .cipher
+            .encrypt_string(&entry)
+            .map_err(|_| client::Error::Configuration)?;
+        let written = self
+            .repository
+            .put(
+                &self.key,
+                &CacheValue::from(serde_json::Value::String(sealed)),
+                Some(Ttl::Until(expires_at)),
+            )
+            .await
+            .map_err(|_| client::Error::ConnectionNotEstablished)?;
+        if !written {
+            return Err(client::Error::ConnectionNotEstablished);
+        }
+        Ok(())
+    }
+
+    async fn forget(&self) -> client::Result<()> {
+        self.repository
+            .forget(&self.key)
+            .await
+            .map_err(|_| client::Error::ConnectionNotEstablished)?;
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -83,7 +157,13 @@ impl ClientCredentialsConfig {
     ) -> AiResult<ClientCredentials> {
         validate_url(&self.token_url)?;
         validate_url(upstream_url)?;
-        if self.client_id.trim().is_empty() || self.client_secret_env.trim().is_empty() {
+        if self.client_id.trim().is_empty()
+            || self.client_secret_env.trim().is_empty()
+            || self
+                .cache_store
+                .as_ref()
+                .is_some_and(|store| store.trim().is_empty())
+        {
             return Err(AiError::InvalidConfiguration(FIELD));
         }
         if refresh_grant != self.refresh.is_some()
@@ -105,7 +185,6 @@ impl ClientCredentialsConfig {
             config: self.clone(),
             environment,
             http,
-            access: Mutex::new(None),
             connection: (name.into(), upstream_url.into()),
         })
     }
@@ -165,26 +244,76 @@ impl ClientCredentials {
                     .insert(header::AUTHORIZATION, authorization.clone());
                 let response = next.run(request).await?;
                 if response.status() == StatusCode::UNAUTHORIZED {
-                    let mut access = credentials.access.lock().await;
-                    if access
-                        .as_ref()
-                        .is_some_and(|token| token.authorization == authorization)
-                    {
-                        *access = None;
-                    }
+                    credentials.invalidate(&authorization).await?;
                 }
                 Ok(response)
             })
         })
     }
 
-    async fn get(&self) -> client::Result<HeaderValue> {
-        let mut access = self.access.lock().await;
-        let now = Instant::now();
-        if let Some(token) = access.as_ref().filter(|token| now < token.expires_at) {
-            return Ok(token.authorization.clone());
+    fn access_cache(&self) -> client::Result<Option<AccessCache>> {
+        let cipher = match Crypt::get_facade_root() {
+            Ok(cipher) => cipher,
+            Err(_) if self.config.cache_store.is_none() => return Ok(None),
+            Err(_) => return Err(client::Error::Configuration),
+        };
+        let repository = Cache::store(self.config.cache_store.as_deref())
+            .map_err(|_| client::Error::Configuration)?;
+        let namespace = self.namespace().map_err(|_| client::Error::Configuration)?;
+        let scope = serde_json::to_vec(&(&self.connection, namespace))
+            .map_err(|_| client::Error::Configuration)?;
+        Ok(Some(AccessCache {
+            repository,
+            cipher,
+            key: format!("ai:oauth:access:{:x}", Sha256::digest(scope)),
+        }))
+    }
+
+    async fn invalidate(&self, authorization: &HeaderValue) -> client::Result<()> {
+        let Some(cache) = self.access_cache()? else {
+            return Ok(());
+        };
+        let mut lock = cache.lock().await?;
+        let result = async {
+            if cache.get().await?.as_ref() == Some(authorization) {
+                cache.forget().await?;
+            }
+            Ok(())
         }
-        *access = None;
+        .await;
+        let _ = lock.release().await;
+        result
+    }
+
+    async fn get(&self) -> client::Result<HeaderValue> {
+        let Some(cache) = self.access_cache()? else {
+            return self.issue().await.map(|(token, _)| token);
+        };
+        let mut lock = cache.lock().await?;
+        let result = async {
+            if let Some(token) = cache.get().await? {
+                if let Some(config) = &self.config.refresh {
+                    let file = self.refresh_file(config).await?;
+                    let initial = self
+                        .initial_refresh_token(config)
+                        .map_err(|_| client::Error::Configuration)?;
+                    if file.read(initial).await?.is_none() {
+                        return Err(client::Error::ConnectionNotEstablished);
+                    }
+                }
+                return Ok(token);
+            }
+            let (token, expires_at) = self.issue().await?;
+            cache.put(&token, expires_at).await?;
+            Ok(token)
+        }
+        .await;
+        let _ = lock.release().await;
+        result
+    }
+
+    async fn issue(&self) -> client::Result<(HeaderValue, SystemTime)> {
+        let now = SystemTime::now();
         let refreshed = match &self.config.refresh {
             Some(config) => Some(self.refresh(config).await?),
             None => None,
@@ -207,14 +336,10 @@ impl ClientCredentials {
         authorization.set_sensitive(true);
         let ttl = Duration::from_secs(token.expires_in.min(86_400));
         let expires_at = now + ttl - (ttl / 10).min(Duration::from_secs(30));
-        if expires_at <= Instant::now() {
+        if expires_at <= SystemTime::now() {
             return Err(client::Error::ConnectionNotEstablished);
         }
-        *access = Some(AccessToken {
-            authorization: authorization.clone(),
-            expires_at,
-        });
-        Ok(authorization)
+        Ok((authorization, expires_at))
     }
 
     async fn exchange(&self, form: Vec<(&str, &str)>) -> client::Result<TokenResponse> {
@@ -290,7 +415,20 @@ impl ClientCredentials {
             .revoke_url
             .as_deref()
             .ok_or(AiError::EndpointNotSupported)?;
-        let mut access = self.access.lock().await;
+        let Some(cache) = self.access_cache().map_err(crate::text::transport_error)? else {
+            return self.revoke_token(config, url).await;
+        };
+        let mut lock = cache.lock().await.map_err(crate::text::transport_error)?;
+        let result = async {
+            self.revoke_token(config, url).await?;
+            cache.forget().await.map_err(crate::text::transport_error)
+        }
+        .await;
+        let _ = lock.release().await;
+        result
+    }
+
+    async fn revoke_token(&self, config: &RefreshConfig, url: &str) -> AiResult<()> {
         let file = self
             .refresh_file(config)
             .await
@@ -312,7 +450,6 @@ impl ClientCredentials {
             }
             file.save(None).map_err(crate::text::transport_error)?;
         }
-        *access = None;
         Ok(())
     }
 

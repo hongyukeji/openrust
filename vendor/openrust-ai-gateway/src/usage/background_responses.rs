@@ -8,7 +8,7 @@ use crate::{
     output_quota,
 };
 
-const PENDING: &str = "background_pending";
+pub(crate) const PENDING: &str = "background_pending";
 
 impl UsageAttempt {
     pub(crate) async fn park_background(&self, resource: &str, target: &str) -> DatabaseResult<()> {
@@ -34,15 +34,7 @@ impl UsageAttempt {
 }
 
 impl UsageStore {
-    pub(crate) async fn background_due(
-        &self,
-        at: i64,
-        limit: u64,
-    ) -> DatabaseResult<Vec<openrust::database::Row>> {
-        self.deferred_due(PENDING, at, limit).await
-    }
-
-    pub(super) async fn deferred_due(
+    pub(crate) async fn deferred_due(
         &self,
         outcome: &str,
         at: i64,
@@ -68,16 +60,31 @@ impl UsageStore {
             .await
     }
 
-    pub(crate) async fn claim_background(
+    pub(crate) async fn deferred_poll(
         &self,
-        id: &str,
+        outcome: &str,
+        attempt: &str,
         due: i64,
-        next: i64,
-    ) -> DatabaseResult<bool> {
-        self.claim_deferred(PENDING, id, due, next).await
+    ) -> DatabaseResult<Option<openrust::database::Row>> {
+        self.connection
+            .table(TABLE)
+            .use_write_pdo()
+            .select([
+                "id",
+                "resource_id",
+                "model",
+                "background_target",
+                "background_poll_at",
+            ])
+            .r#where("id", "=", attempt)
+            .r#where("outcome", "=", outcome)
+            .r#where("background_poll_at", "=", due)
+            .where_null("finished_at")
+            .first()
+            .await
     }
 
-    pub(super) async fn claim_deferred(
+    pub(crate) async fn claim_deferred(
         &self,
         outcome: &str,
         id: &str,

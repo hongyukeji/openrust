@@ -82,10 +82,15 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         }
         Ok::<_, Box<dyn Error + Send + Sync>>(())
     });
+    static QUEUE_TABLES: &[openrust::database::migrations::MigrationEntry] =
+        &[openrust::database::migrations::MigrationEntry::new(
+            "database/migrations/2026_11_01_000001_create_queue_tables.rs",
+            &openrust::queue::QueueTables,
+        )];
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
         providers.extend(openrust_ai_gateway::package_providers());
-        builder.with_providers(providers).with_config(|base, env| {
+        builder.with_providers(providers).with_migrations(QUEUE_TABLES).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["unversioned_paths"] = true.into();
             gateway["models"] = json!({
@@ -118,6 +123,9 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             };
             Ok([
                 ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","connection":"fixture","table":"jobs","retry_after":60}},"failed":{"driver":"null"}})),
+                ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
+
                 ("ai_gateway".into(), gateway),
                 ("ai".into(), json!({"providers":{"ark":{"driver":"openai-compatible","ark_video_tasks":true,"url":env.get_utf8("ARK_URL")?,"key_env":"ARK_SECRET"}}})),
                 ("database".into(),json!({"default":"fixture","connections":{"fixture":database}})),
@@ -260,13 +268,18 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(Some("fixture"))?;
-    for claimed in [1, 0] {
+    for dispatched in [1, 0] {
         let recovery = app.artisan(["ai:gateway:videos:recover", "--ark"]).await;
         recovery.assert_successful();
         assert_eq!(
             serde_json::from_str::<Value>(&recovery.stdout)?,
-            json!({"claimed":claimed,"terminal":0})
+            json!({"dispatched":dispatched})
         );
+        if dispatched == 1 {
+            Box::pin(app.artisan(["queue:work", "--queue=ai-gateway-polls", "--once"]))
+                .await
+                .assert_successful();
+        }
     }
     assert_eq!(
         db.table("ai_gateway_usage")
@@ -280,11 +293,19 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             .await?,
         1
     );
-    let recovery = app.artisan(["ai:gateway:videos:recover", "--ark"]).await;
-    recovery.assert_successful();
+    app.artisan(["ai:gateway:poll:dispatch"])
+        .await
+        .assert_successful();
+    Box::pin(app.artisan(["queue:work", "--queue=ai-gateway-polls", "--once"]))
+        .await
+        .assert_successful();
     assert_eq!(
-        serde_json::from_str::<Value>(&recovery.stdout)?,
-        json!({"claimed":1,"terminal":1})
+        db.table("ai_gateway_usage")
+            .r#where("resource_id", "=", completed_id)
+            .where_not_null("finished_at")
+            .count("*")
+            .await?,
+        1
     );
     for _ in 0..2 {
         let status = app

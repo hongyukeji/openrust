@@ -878,107 +878,75 @@ fn background_target(target: &Target) -> Option<String> {
     ]))
 }
 
-pub(crate) async fn recover_background(
+pub(crate) async fn poll_background(
     gateway: &Gateway,
-    limit: u64,
-) -> openrust::database::DatabaseResult<Value> {
-    use crate::managed_keys::{integer, now, text};
-    use openrust::database::DatabaseError;
-
-    let store = gateway
-        .usage_store
-        .as_ref()
-        .ok_or(DatabaseError::InvalidQuery("未启用网关用量记录"))?;
-    let mut settled = 0;
-    let mut unavailable = 0;
-    let mut missing = 0;
-    let mut expired = 0;
-    let mut pending = 0;
-    for row in store.background_due(now(), limit).await? {
-        let attempt = text(&row, "id")?;
-        let resource = text(&row, "resource_id")?;
-        let identity = text(&row, "background_target")?;
-        let due = integer(&row, "background_poll_at")?.ok_or(DatabaseError::InvalidScalar)?;
-        if !store
-            .claim_background(&attempt, due, now().saturating_add(60))
-            .await?
+    store: &UsageStore,
+    attempt: &str,
+    row: &openrust::database::Row,
+) -> openrust::database::DatabaseResult<()> {
+    use crate::managed_keys::text;
+    let resource = text(row, "resource_id")?;
+    let identity = text(row, "background_target")?;
+    let Some(id) = resource
+        .strip_prefix("openai-response:")
+        .filter(|id| valid_upstream(id))
+    else {
+        return Ok(());
+    };
+    let Some(target) = gateway
+        .models
+        .get(&text(row, "model")?)
+        .into_iter()
+        .flat_map(|model| model.background_targets())
+        .find(|target| background_target(target).as_deref() == Some(identity.as_str()))
+    else {
+        return Ok(());
+    };
+    let lease = if let Some(account) = &target.account {
+        match account
+            .acquire(gateway.account_cache_store.as_deref())
+            .await
         {
-            continue;
-        }
-        let Some(id) = resource
-            .strip_prefix("openai-response:")
-            .filter(|id| valid_upstream(id))
-        else {
-            unavailable += 1;
-            continue;
-        };
-        let Some(target) = gateway
-            .models
-            .get(&text(&row, "model")?)
-            .into_iter()
-            .flat_map(|model| model.background_targets())
-            .find(|target| background_target(target).as_deref() == Some(identity.as_str()))
-        else {
-            unavailable += 1;
-            continue;
-        };
-        let lease = if let Some(account) = &target.account {
-            match account
-                .acquire(gateway.account_cache_store.as_deref())
-                .await
-            {
-                Ok(Admission::Allowed(lease)) => lease,
-                _ => {
-                    unavailable += 1;
-                    continue;
-                }
+            Ok(Admission::Allowed(lease)) => lease,
+            _ => {
+                return Ok(());
             }
-        } else {
-            None
-        };
-        let response = tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            target.provider.response_resource(id, false),
-        )
-        .await;
-        if let Some(lease) = lease {
-            let _ = lease.release().await;
         }
-        let Ok(Ok(response)) = response else {
-            unavailable += 1;
-            continue;
-        };
-        match response.status() {
-            StatusCode::NOT_FOUND => {
-                // 404 可能是暂时缺失，保留轮询及预占。
-                missing += 1;
-                continue;
-            }
-            StatusCode::GONE => {
-                expire_background(store, &attempt, id).await?;
-                expired += 1;
-                continue;
-            }
-            _ => {}
-        }
-        let Ok(data) = response.json::<Value>() else {
-            unavailable += 1;
-            continue;
-        };
-        if !response.status().is_success() || data["id"] != id {
-            unavailable += 1;
-            continue;
-        }
-        match finish_background(store, &attempt, id, &data, target.provider.as_ref()).await {
-            Ok(true) => settled += 1,
-            Ok(false) => pending += 1,
-            Err(_) => unavailable += 1,
-        }
-    }
-    Ok(
-        json!({"settled": settled, "pending": pending, "missing": missing,
-            "expired": expired, "unavailable": unavailable}),
+    } else {
+        None
+    };
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        target.provider.response_resource(id, false),
     )
+    .await;
+    if let Some(lease) = lease {
+        let _ = lease.release().await;
+    }
+    let Ok(Ok(response)) = response else {
+        return Ok(());
+    };
+    match response.status() {
+        StatusCode::NOT_FOUND => {
+            // 404 可能是暂时缺失，保留轮询及预占。
+            return Ok(());
+        }
+        StatusCode::GONE => {
+            expire_background(store, attempt, id).await?;
+            return Ok(());
+        }
+        _ => {}
+    }
+    let Ok(data) = response.json::<Value>() else {
+        return Ok(());
+    };
+    if !response.status().is_success() || data["id"] != id {
+        return Ok(());
+    }
+    finish_background(store, attempt, id, &data, target.provider.as_ref())
+        .await
+        .map_err(|_| openrust::database::DatabaseError::InvalidQuery("无法结算后台响应轮询"))?;
+    Ok(())
 }
 
 async fn expire_background(

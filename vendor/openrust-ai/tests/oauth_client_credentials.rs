@@ -329,7 +329,7 @@ fn oauth_app(
     let app = TestApp::create(move |builder| {
         builder.with_providers(openrust_ai::package_providers())
             .with_singletons::<OldRequest, _>(move |_| Ok(wait_for_old_request.clone()))
-            .with_config(|_, env| {
+            .with_config(|root, env| {
                 let url = env.get_utf8("UPSTREAM_URL")?;
                 let token_url = env.get_utf8("TOKEN_URL")?;
                 let mode = env.get("OAUTH_REFRESH").as_deref() == Some("true");
@@ -339,6 +339,9 @@ fn oauth_app(
                         "token_url":token_url,
                         "client_id":client_id,"client_secret_env":client_secret_env,"scope":"video:read"
                     });
+                    if !mode {
+                        settings["cache_store"] = "access".into();
+                    }
                     if mode {
                         settings["refresh"] = json!({"initial_token_env":initial_token_env,
                             "state_directory":configured_directory,"revoke_url":env.get_utf8("REVOKE_URL").unwrap()});
@@ -352,6 +355,7 @@ fn oauth_app(
                 };
                 Ok([
                     ("app".into(), json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+                    ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"},"access":{"driver":"file","path":root.join("access-cache")}}})),
                     ("ai".into(), json!({"providers":{
                         "a":connection("a","OAUTH_SECRET_A","OAUTH_INITIAL_A"),
                         "b":connection("b","OAUTH_SECRET_B","OAUTH_INITIAL_B")

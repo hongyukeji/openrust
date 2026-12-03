@@ -28,6 +28,7 @@ mod invocation;
 mod localization;
 mod managed_keys;
 mod output_quota;
+mod poll_queue;
 mod protocol;
 mod reconciliation;
 mod session_affinity;
@@ -154,12 +155,15 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     let unversioned_paths = gateway.unversioned_paths;
                     let antigravity = gateway.has_antigravity_accounts();
                     let gateway = Arc::new(gateway);
-                    if gateway
-                        .store_for(storage::StorageFeature::ImageTasks)
-                        .is_some()
-                    {
+                    if gateway.store_for(storage::StorageFeature::Usage).is_some() {
                         let queue = app.container().make::<openrust::queue::QueueManager>()?;
-                        protocol::image_tasks::register(&queue, gateway.clone())?;
+                        poll_queue::register(&queue, gateway.clone())?;
+                        if gateway
+                            .store_for(storage::StorageFeature::ImageTasks)
+                            .is_some()
+                        {
+                            protocol::image_tasks::register(&queue, gateway.clone())?;
+                        }
                     }
                     app.container().instance(gateway)?;
                     self.load_routes_from(app, protocol::routes)?;

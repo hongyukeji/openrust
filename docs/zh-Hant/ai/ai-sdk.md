@@ -314,7 +314,7 @@ Schedule::configure(|schedule| {
 
 ### Responses 背景執行 {#responses-background}
 
-用戶端停止查詢後，可執行 `artisan ai:gateway:responses:recover --limit=50` 查詢已到輪詢時間的背景回應。命令使用原上游連線和憑證。上游傳回 404 時回報 `missing` 並繼續輪詢。查詢收到 410 時，閘道將嘗試記為 `background_expired`，停止輪詢並釋放下游應收預留。未知的用量、輸出 Token 配額預留及上游成本預留會保留。匯入相符的供應商帳單後，可用 `ai:gateway:budget:reconcile` 核銷成本預留。
+用戶端停止查詢後，可執行 `artisan ai:gateway:responses:recover --limit=50` 派送已到輪詢時間的背景回應。Worker 使用原上游連線和憑證。上游傳回 404 時繼續輪詢。查詢收到 410 時，閘道將嘗試記為 `background_expired`，停止輪詢並釋放下游應收預留。未知的用量、輸出 Token 配額預留及上游成本預留會保留。匯入相符的供應商帳單後，可用 `ai:gateway:budget:reconcile` 核銷成本預留。
 
 支援延時級別的 OpenAI Responses 上游可用 `background_options.completion_window` 選擇 `2h` 或 `8h`。請求須開啟 `background` 並省略 `stream` 或設為 `false`。閘道為延時級別明確傳送標準服務層級 `service_tier: "default"`，並依 Key、公開模型與上游連線限定 `continuation_id` 的範圍。預設的 `soonest` 時間窗支援串流回應。
 
@@ -585,6 +585,14 @@ Google 用戶端以 `x-goog-api-key` 存取 `/antigravity/v1beta/models` 及單�
 如果閘道設定了具名連線，將同一連線作為 `queue:work` 的第一個參數。佇列驅動有 `retry_after` 時，將其設為大於 310 秒，超過圖片任務的逾時時間。依圖片大小為該 Worker 設定記憶體上限。
 
 將 `ai:gateway:images:dispatch` 加入排程，在派送中斷或佇列資料遺失後恢復待執行的任務。距離上次嘗試派送滿五分鐘的待執行任務可以重新入列。將 `ai:gateway:images:recover` 加入排程，使用已儲存的結果恢復中斷任務。已開始處理的任務不會由這兩個命令再次送往上游。
+
+### 閘道資源輪詢 {#gateway-poll-queue}
+
+執行 `./artisan queue:work --queue=ai-gateway-polls`，並每分鐘排程 `ai:gateway:poll:dispatch`，處理待核對的背景 Responses、xAI 影片及方舟影片。`ai:gateway:responses:recover` 和 `ai:gateway:videos:recover` 可以按資源類型派送。命令回傳派送數量。Worker 查詢既有的上游資源，並將結果寫入用量帳本。
+
+透過 `ai_gateway.queue_connection` 覆寫應用程式預設佇列連線。圖片任務也可個別設定 `image_tasks_queue_connection`。輪詢去重使用應用程式的預設快取，快取驅動個別設定。佇列或快取資料遺失後，仍可從用量帳本重新派送。
+
+AI SDK 的 OAuth 連線透過應用程式快取儲存加密的存取權杖。可在 OAuth 連線設定中使用 `cache_store`，選取支援鎖的具名快取。存取權杖快取使用應用程式加密金鑰。重新整理權杖的輪替和撤銷繼續使用持久憑證儲存。
 
 ### 持久化閘道用量 {#gateway-usage}
 

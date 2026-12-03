@@ -15,7 +15,7 @@ use openrust::{
         DispatchOptions, JobContext, JobOptions, Payload, QueueError, QueueFuture, QueueManager,
         QueueResult,
     },
-    support::facades::{Crypt, Http, Queue, Storage},
+    support::facades::{Crypt, Http, Storage},
 };
 use openrust_ai::{ImageAttachment, TextEndpoint};
 use serde::{Deserialize, Serialize};
@@ -376,13 +376,12 @@ impl JobHandler for ImageTaskJob {
 }
 
 fn worker_connection(gateway: &Gateway) -> QueueResult<(Arc<QueueManager>, String)> {
-    let queue = Queue::manager()?;
-    let connection = queue.connection(gateway.image_tasks_queue_connection.as_deref())?;
-    let name = connection.get_connection_name();
-    if !queue.connection_is_direct_worker_queue(&name)? {
-        return Err(QueueError::InvalidConfiguration);
-    }
-    Ok((queue, name))
+    crate::poll_queue::worker_connection(
+        gateway
+            .image_tasks_queue_connection
+            .as_deref()
+            .or(gateway.queue_connection.as_deref()),
+    )
 }
 
 async fn enqueue(

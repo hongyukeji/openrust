@@ -1497,3 +1497,11 @@ macOS、Rust 1.95.0 上使用项目内隔离源码及构建目录。MySQL 8.4.13
 原 `ai:gateway:images:run` 的扫描执行由框架 Worker 接管。调度 `ai:gateway:images:dispatch` 重派未开始执行的任务，既有任务记录在派发失败或丢失时仍可使用。等待重新派发与执行时分别使用现有任务截止时间，并以任务状态区分。Worker 领取队列消息后，原有状态条件阻止重复出站。`ai:gateway:images:recover` 使用保存的检查点完成任务，缺少检查点的中断任务保留待核对结果。本次无迁移变更，异步视频、Gemini 批次和 Live 的执行方式维持既有契约。
 
 macOS、Rust 1.95.0 下，SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 的数据库队列通过独立 Artisan Worker 的图片生成和编辑验收，覆盖重复投递、既有预算及私有文件下载。MySQL 和 PostgreSQL 强杀保存检查点后的 Worker，恢复结果并核对上游仅执行一次。Redis 8.10.3 夹具清空本次专用队列，复验由持久任务记录重派及仅出站一次。SQLite HTTP 套件 29 项通过，网关迁移 3 项通过，框架原有 SQLite 队列回归通过，三语构建和 12 项浏览器检查通过。Debug 独立 Worker 夹具使用 8 MiB 测试线程栈并关闭该夹具的 Worker 内存退出阈值。公开 HTTPS 图片和实际供应商未验收。日志位于 `target/tmp/gateway-image-queue/`。
+
+### AI 队列与缓存独立配置 {#ai-queue-cache}
+
+后台 Responses、xAI 视频和方舟视频由 `ai:gateway:poll:dispatch` 将到期任务交给框架队列。原有两个恢复命令只选择各自资源，再走同一派发入口。Worker 处理 `ai-gateway-polls`，使用已登记的用量尝试 ID 和轮询版本回读任务，不接收客户凭据，也不重发生成请求。框架缓存锁用于减少重复投递，用量账本的条件更新在锁过期或缓存丢失后依然阻止同一轮询被重复执行。对需要持续远端连接的 Live 会话和由供应商执行的批次保留各自既有状态和恢复契约。图片沿用同一个队列连接解析入口。`ai_gateway.queue_connection` 独立于应用缓存配置。 [Laravel Rust 固定版队列](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md) · [Laravel Rust 固定版缓存](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/cache.md)
+
+SDK 已有 Agent、媒体和 Embeddings 分别复用框架队列与缓存。OAuth 访问令牌移入框架缓存，凭证与精确有效期以应用密钥加密，默认使用应用缓存，也可单独配置具名存储。框架锁协调填充与失效，迟到的 401 不清理已更新令牌。刷新令牌轮换和撤销的持久凭据文件仍为权威来源。读取已缓存访问令牌时核对该持久状态，缓存丢失后也不会重放已标记不确定的刷新。未配置应用密钥的客户端凭证连接直接向供应商换取令牌。框架队列、缓存源码和迁移未改动。
+
+macOS、Rust 1.95.0 下实测 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的数据库队列，以及 Redis 8.10.3 队列与文件缓存的组合。覆盖真实 Artisan 派发、Worker 执行、重复派发抑制、后台响应终态与保留预算、两家视频供应商任务恢复。SDK OAuth 命名文件缓存和默认数组缓存 5 项通过，覆盖隔离、过期、乱序 401、轮换、撤销以及跨进程不确定状态。SQLite 网关 HTTP 29 项通过，三库迁移矩阵复验，三语构建和 Chrome 12 项通过。供应商使用隔离协议夹具，其他队列驱动、真实供应商及发布平台未在本轮验收。证据位于 `target/tmp/gateway-poll-queue/`。

@@ -5251,6 +5251,12 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         },
     );
     let env_file = files.path().join("gateway.env");
+    let queued_recovery = recovery;
+    let environment = if queued_recovery {
+        format!("{environment}POLL_QUEUE_FIXTURE=true\n")
+    } else {
+        environment
+    };
     fs::write(&env_file, environment)?;
     let mut app = background_app(&env_file, &database)?;
     app.artisan(["migrate", "--force"])
@@ -5579,16 +5585,32 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                         .collect(),
                 )
                 .await?;
-            let result = app
-                .artisan(["ai:gateway:responses:recover", "--limit=1"])
-                .await;
+            let command = if expiry {
+                "ai:gateway:responses:recover"
+            } else {
+                "ai:gateway:poll:dispatch"
+            };
+            let result = app.artisan([command, "--limit=1"]).await;
             result.assert_successful();
-            let report: Value = serde_json::from_str(&result.stdout)?;
-            assert_eq!(report["missing"], missing);
-            assert_eq!(report["settled"], settled);
-            assert_eq!(report["expired"], expired);
-            assert_eq!(report["unavailable"], unavailable);
-            assert_eq!(report["pending"], pending);
+            let expected = missing + settled + expired + unavailable + pending;
+            assert_eq!(
+                serde_json::from_str::<Value>(&result.stdout)?["dispatched"],
+                expected
+            );
+            let duplicate = app.artisan([command, "--limit=1"]).await;
+            duplicate.assert_successful();
+            assert_eq!(
+                serde_json::from_str::<Value>(&duplicate.stdout)?["dispatched"],
+                0
+            );
+            let status = timeout(
+                Duration::from_secs(45),
+                image_worker(&env_file, &database)?
+                    .env("BACKGROUND_FIXTURE_POLL", "1")
+                    .status(),
+            )
+            .await??;
+            assert!(status.success());
             if missing == 1 || pending == 1 {
                 for (name, flag) in [("team", None), ("openai", Some("--account"))] {
                     if flag.is_none() && !expiry {
@@ -6459,7 +6481,9 @@ fn background_app_with_schedule(
             "database/migrations/2026_11_01_000001_create_queue_tables.rs",
             &openrust::queue::QueueTables,
         )];
-    let database_queue = fs::read_to_string(env_file)?.contains("IMAGE_TASK_FIXTURE=true")
+    let fixture_env = fs::read_to_string(env_file)?;
+    let database_queue = (fixture_env.contains("IMAGE_TASK_FIXTURE=true")
+        || fixture_env.contains("POLL_QUEUE_FIXTURE=true"))
         && std::env::var_os("HORIZON_TEST_REDIS_URL").is_none();
     let app = TestApp::create(|builder| {
         let builder = if database_queue {
@@ -6511,7 +6535,8 @@ fn background_app_with_schedule(
                 None => json!({"driver":"sqlite","database":env.get("BACKGROUND_TEST_DATABASE").map_or_else(|| base.join("background.sqlite"), std::path::PathBuf::from)}),
             };
             values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
-            if env.get("IMAGE_TASK_FIXTURE") == Some("true") {
+            let polling = env.get("POLL_QUEUE_FIXTURE") == Some("true");
+            if polling || env.get("IMAGE_TASK_FIXTURE") == Some("true") {
                 let (name, driver) = match env.get("HORIZON_TEST_REDIS_URL") {
                     Some(url) => {
                         let prefix = env.get("BACKGROUND_TEST_PREFIX").unwrap();
@@ -6522,6 +6547,10 @@ fn background_app_with_schedule(
                     None => ("database", json!({"driver":"database","connection":"fixture","table":"jobs","retry_after":370})),
                 };
                 values.insert("queue".into(), json!({"default":name,"connections":{(name):driver},"failed":{"driver":"null"}}));
+                if polling {
+                    let path = std::path::Path::new(env.get("BACKGROUND_TEST_DATABASE").unwrap()).with_extension("cache");
+                    values.insert("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":path}}}));
+                }
                 values.insert("filesystems".into(), json!({"default":"local",
                     "disks":{"local":{"driver":"local","root":env.get("IMAGE_TASK_STORAGE")}}}));
             }
@@ -6652,14 +6681,14 @@ async fn image_worker_process_fixture() -> TestResult {
         });
     }
 
-    app.artisan([
-        "queue:work",
-        "--queue=ai-gateway-images",
-        "--stop-when-empty",
-        "--memory=0",
-    ])
-    .await
-    .assert_successful();
+    let lane = if std::env::var_os("BACKGROUND_FIXTURE_POLL").is_some() {
+        "--queue=ai-gateway-polls"
+    } else {
+        "--queue=ai-gateway-images"
+    };
+    app.artisan(["queue:work", lane, "--stop-when-empty", "--memory=0"])
+        .await
+        .assert_successful();
     Ok(())
 }
 

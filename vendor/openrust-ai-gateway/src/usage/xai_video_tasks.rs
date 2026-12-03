@@ -1,10 +1,10 @@
 use openrust::database::{DatabaseError, DatabaseResult, query::Record};
 
 use super::{Settlement, UsageStore};
-use crate::managed_keys::{integer, text};
+use crate::managed_keys::text;
 
 const TABLE: &str = "ai_gateway_xai_video_tasks";
-const PENDING: &str = "video_pending";
+pub(crate) const PENDING: &str = "video_pending";
 
 pub(crate) struct VideoTask {
     pub(crate) id: String,
@@ -99,28 +99,6 @@ impl UsageStore {
                 },
                 3,
             )
-            .await
-    }
-
-    pub(crate) async fn due_xai_videos(
-        &self,
-        limit: u64,
-    ) -> DatabaseResult<Vec<(String, String, i64)>> {
-        self.deferred_due(PENDING, super::now(), limit)
-            .await?
-            .iter()
-            .map(|row| {
-                Ok((
-                    text(row, "id")?,
-                    text(row, "resource_id")?,
-                    integer(row, "background_poll_at")?.ok_or(DatabaseError::InvalidScalar)?,
-                ))
-            })
-            .collect()
-    }
-
-    pub(crate) async fn claim_xai_video(&self, attempt: &str, due: i64) -> DatabaseResult<bool> {
-        self.claim_deferred(PENDING, attempt, due, super::now().saturating_add(60))
             .await
     }
 

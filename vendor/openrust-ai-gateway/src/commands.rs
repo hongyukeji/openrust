@@ -372,21 +372,44 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         }),
     )?.with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
+        "ai:gateway:poll:dispatch {--limit= : 每种资源最多派发的轮询数量，默认 50}",
+        AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let gateway = command_gateway()?;
+                usage_store(&gateway)?;
+                let limit = bounded_limit(input, 50, 100)?;
+                let dispatched = crate::poll_queue::dispatch(
+                    &gateway,
+                    limit as u64,
+                    crate::poll_queue::Resource::ALL,
+                )
+                .await
+                .map_err(|_| ConsoleError::new("无法派发网关资源轮询"))?;
+                write_json(output, json!({"dispatched":dispatched}))?;
+                Ok(0)
+            })
+        }),
+    )?
+    .with_help_namespace(NAMESPACE)?;
+    Artisan::command_with(
         "ai:gateway:responses:recover {--limit= : 最多查询条数，默认 50}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 let limit = bounded_limit(input, 50, 100)?;
-                let report =
-                    crate::protocol::response_state::recover_background(&gateway, limit as u64)
-                        .await
-                        .map_err(|_| {
-                            ConsoleError::new(localized_error(
-                                "responses_recover_failed",
-                                "无法恢复后台响应",
-                            ))
-                        })?;
-                write_json(output, report)?;
+                let dispatched = crate::poll_queue::dispatch(
+                    &gateway,
+                    limit as u64,
+                    &[crate::poll_queue::Resource::Responses],
+                )
+                .await
+                .map_err(|_| {
+                    ConsoleError::new(localized_error(
+                        "responses_recover_failed",
+                        "无法恢复后台响应",
+                    ))
+                })?;
+                write_json(output, json!({"dispatched":dispatched}))?;
                 Ok(0)
             })
         }),
@@ -398,17 +421,27 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 let limit = bounded_limit(input, 50, 100)?;
-                let report = if input.option("ark") == Some(Value::Bool(true)) {
+                let dispatched = if input.option("ark") == Some(Value::Bool(true)) {
                     feature_store(&gateway, StorageFeature::ArkVideos)?;
-                    crate::protocol::ark_videos::recover(&gateway, limit as u64).await
+                    crate::poll_queue::dispatch(
+                        &gateway,
+                        limit as u64,
+                        &[crate::poll_queue::Resource::ArkVideo],
+                    )
+                    .await
                 } else {
                     feature_store(&gateway, StorageFeature::XaiVideos)?;
-                    crate::protocol::xai_videos::recover(&gateway, limit as u64).await
+                    crate::poll_queue::dispatch(
+                        &gateway,
+                        limit as u64,
+                        &[crate::poll_queue::Resource::XaiVideo],
+                    )
+                    .await
                 }
                 .map_err(|_| {
                     ConsoleError::new(localized_error("videos_recover_failed", "无法恢复视频任务"))
                 })?;
-                write_json(output, report)?;
+                write_json(output, json!({"dispatched":dispatched}))?;
                 Ok(0)
             })
         }),

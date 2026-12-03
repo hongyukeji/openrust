@@ -314,7 +314,7 @@ Schedule::configure(|schedule| {
 
 ### Responses 后台执行 {#responses-background}
 
-客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 查询已到轮询时间的后台响应。命令使用原上游连接和凭据。上游返回 404 时报告 `missing` 并继续轮询。查询收到 410 时，网关将尝试记为 `background_expired`，停止轮询并释放下游应收预占。未知的用量、输出 Token 配额预占和上游成本预占保留。导入匹配的供应商账单后，可用 `ai:gateway:budget:reconcile` 核销成本预占。
+客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 派发已到轮询时间的后台响应。Worker 使用原上游连接和凭据。上游返回 404 时继续轮询。查询收到 410 时，网关将尝试记为 `background_expired`，停止轮询并释放下游应收预占。未知的用量、输出 Token 配额预占和上游成本预占保留。导入匹配的供应商账单后，可用 `ai:gateway:budget:reconcile` 核销成本预占。
 
 支持延时档的 OpenAI Responses 上游可用 `background_options.completion_window` 选择 `2h` 或 `8h`。请求须开启 `background` 并省略 `stream` 或设为 `false`。网关为延时档明确发送标准服务层级 `service_tier: "default"`，并按 Key、公开模型和上游连接限定 `continuation_id` 的作用域。默认的 `soonest` 时间窗支持流式响应。
 
@@ -585,6 +585,14 @@ Google 客户端使用 `x-goog-api-key` 访问 `/antigravity/v1beta/models` 及�
 如果网关配置了具名连接，将同一连接作为 `queue:work` 的第一个参数。队列驱动有 `retry_after` 时，将其设为大于 310 秒，超过图片任务的超时。按图片体积为该 Worker 配置内存上限。
 
 将 `ai:gateway:images:dispatch` 加入调度，在派发中断或队列数据丢失后恢复待执行任务。距上次派发尝试满五分钟的待执行任务可重新入队。将 `ai:gateway:images:recover` 加入调度，使用已保存的结果恢复中断任务。已开始处理的任务不会由这两个命令再次发往上游。
+
+### 网关资源轮询 {#gateway-poll-queue}
+
+运行 `./artisan queue:work --queue=ai-gateway-polls`，并每分钟调度 `ai:gateway:poll:dispatch`，处理待核对的后台 Responses、xAI 视频及方舟视频。`ai:gateway:responses:recover` 和 `ai:gateway:videos:recover` 可以按资源类型派发。命令返回派发数量。Worker 查询已有的上游资源，并将结果写入用量账本。
+
+通过 `ai_gateway.queue_connection` 覆盖应用默认队列连接。图片任务还可单独设置 `image_tasks_queue_connection`。轮询去重使用应用的默认缓存，缓存驱动独立配置。队列或缓存数据丢失后，仍可从用量账本重新派发。
+
+AI SDK 的 OAuth 连接通过应用缓存保存加密的访问令牌。可在 OAuth 连接选项中设置 `cache_store`，选择支持锁的具名缓存。访问令牌缓存使用应用加密密钥。刷新令牌轮换和撤销继续使用持久凭据存储。
 
 ### 持久化网关用量 {#gateway-usage}
 
