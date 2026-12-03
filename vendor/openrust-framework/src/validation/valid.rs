@@ -191,7 +191,7 @@ impl Request {
                     Some(data.uploaded_files()),
                 );
                 data.normalize_aliases::<T>();
-                // 替代值只用于识别敏感字段，验证仍使用声明规则和原始输入。
+                // 解码未完成时，只从动态规则读取应当隐藏的密码路径。
                 if let Some(partial) = partial
                     && let Ok(rules) = partial.fluent_rules(self, declared.clone().into()).await
                     && let Ok(rules) = RuleSet::try_from(rules)
@@ -217,6 +217,7 @@ async fn decode_errors(
     failures: Vec<DecodeFailure>,
 ) -> Result<MessageBag, HttpError> {
     let mut validator = Validator::make(data, rules)?;
+    validator.remember_decode_failures(&failures);
     let mut errors = match run_validator(request, &mut validator, form).await {
         Ok(()) => MessageBag::default(),
         Err(HttpError::Validation(error)) => error.errors().clone(),

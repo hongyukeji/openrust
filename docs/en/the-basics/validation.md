@@ -99,6 +99,8 @@ struct UpdatePost {
 
 Use `#[serde(deserialize_with = "...")]` or `#[serde(with = "...")]` on fields with their own input format. `Valid<T>` uses the same decoder for its JSON and form input. When several fields fail to decode, the response can report each submitted field name. Set `#[validate(invalid = "...")]` to provide its message.
 
+Decoding errors and declared rule failures on other fields can appear in the same response. A field that fails decoding can still report a declared type or format error, or a presence error when its value is missing or null. Custom business rules on a field with the wrong type wait until it decodes.
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
@@ -110,6 +112,7 @@ fn decode_hex<'de, D: Deserializer<'de>>(source: D) -> Result<u32, D::Error> {
 #[openrust::input]
 #[validate(anyone)]
 struct UpdateDevice {
+    #[validate(min_value(1))]
     count: u32,
     #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
     #[validate(invalid = "Enter a hexadecimal device ID.")]

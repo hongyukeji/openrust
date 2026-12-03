@@ -276,14 +276,18 @@ impl InputProbe {
         };
         if let Some(child) = child {
             match path::join(&selection.prefix, child) {
-                Ok(path) => selection.patterns.is_match(path.as_bytes()),
+                Ok(path) => selection
+                    .patterns
+                    .is_match(super::validator::unescape(&path).as_bytes()),
                 Err(_) => {
                     selection.limited = true;
                     false
                 }
             }
         } else {
-            selection.patterns.is_match(selection.prefix.as_bytes())
+            selection
+                .patterns
+                .is_match(super::validator::unescape(&selection.prefix).as_bytes())
         }
     }
 

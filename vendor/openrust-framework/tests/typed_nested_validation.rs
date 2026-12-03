@@ -14,7 +14,7 @@ use openrust::{
     },
     prelude::*,
     testing::TestApp,
-    validation::Rule,
+    validation::{Field, Rule, RuleError, ValidationRule},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -134,6 +134,24 @@ struct Tickets {
     extra_alt: u32,
     #[serde(alias = "recipient")]
     contact: Option<TicketContact>,
+}
+
+struct RejectBusinessValue;
+
+impl ValidationRule for RejectBusinessValue {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        Err(field.reject("Rejected by the business rule."))
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Transfer {
+    #[serde(alias = "transferAmount")]
+    #[validate(required, RejectBusinessValue, invalid = "Enter a whole amount.")]
+    amount: u32,
+    #[validate(RejectBusinessValue)]
+    currency: String,
 }
 
 #[openrust::input]
@@ -264,6 +282,10 @@ async fn reserve(Valid(input): Valid<Tickets>) -> Json<Value> {
     ticket_count(input)
 }
 
+async fn transfer(Valid(input): Valid<Transfer>) -> Json<Value> {
+    Json(json!({"amount":input.amount,"currency":input.currency}))
+}
+
 fn preview(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move { Ok(ticket_count(request.parse().await?)) })
 }
@@ -321,6 +343,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
         .post("/tickets", reserve)?
         .middleware_name("precognitive");
     router.post("/tickets-preview", preview)?;
+    router.post("/transfers", transfer)?;
     router.post("/aliased-upload", upload)?;
     router.post("/posts", store_post)?;
     router.post("/categories/{id}", show_category)?;
@@ -430,6 +453,89 @@ async fn typed_precognition_decodes_only_selected_input() {
         );
     }
 
+    let headers = "Precognition: true\r\nPrecognition-Validate-Only: batches.0.tax.rate\r\n";
+    let response = send_with_headers(
+        address,
+        "/api/tickets",
+        "application/json",
+        r#"{"batches":[{"tax.rate":"many"}]}"#,
+        headers,
+        422,
+    )
+    .await;
+    let reply: Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert!(reply["errors"]["batches.0.tax.rate"].is_array(), "{reply}");
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn malformed_fields_keep_decode_messages_and_other_fields_run_declared_rules() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    for (media, body) in [
+        (
+            "application/json",
+            r#"{"transferAmount":"bad","currency":"USD"}"#,
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "transferAmount=bad&currency=USD",
+        ),
+    ] {
+        let reply = send(address, "/api/transfers", media, body, 422).await;
+        assert_eq!(
+            reply["errors"],
+            json!({
+                "transferAmount":["Enter a whole amount."],
+                "currency":["Rejected by the business rule."]
+            })
+        );
+    }
+
+    let reply = send(
+        address,
+        "/api/transfers",
+        "application/json",
+        r#"{"currency":"USD"}"#,
+        422,
+    )
+    .await;
+    assert!(
+        reply["errors"]["amount"][0]
+            .as_str()
+            .unwrap()
+            .contains("required")
+    );
+    assert_eq!(
+        reply["errors"]["currency"],
+        json!(["Rejected by the business rule."])
+    );
+
+    let reply = send(
+        address,
+        "/api/transfers",
+        "application/json",
+        r#"{"transferAmount":12,"currency":"USD"}"#,
+        422,
+    )
+    .await;
+    assert_eq!(
+        reply["errors"]["transferAmount"],
+        json!(["Rejected by the business rule."])
+    );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

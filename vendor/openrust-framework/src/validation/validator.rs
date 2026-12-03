@@ -77,6 +77,7 @@ pub struct Validator {
     attributes: BTreeMap<String, String>,
     values: BTreeMap<String, BTreeMap<String, String>>,
     errors: MessageBag,
+    decode_failures: std::collections::BTreeSet<String>,
     stopped_collections: Vec<String>,
     result: Option<ValidatedInput>,
     pub exclude_unvalidated_array_keys: bool,
@@ -135,6 +136,7 @@ impl Validator {
             attributes,
             values: BTreeMap::new(),
             errors: MessageBag::default(),
+            decode_failures: Default::default(),
             stopped_collections: Vec::new(),
             result: None,
             exclude_unvalidated_array_keys: true,
@@ -159,6 +161,16 @@ impl Validator {
         self.stopped_collections
             .iter()
             .any(|path| failure.is_beneath(path))
+    }
+
+    pub(super) fn remember_decode_failures(
+        &mut self,
+        failures: &[super::decoded_input::DecodeFailure],
+    ) {
+        self.decode_failures = failures
+            .iter()
+            .filter_map(|failure| self.data.canonical_key(&failure.field_path()?))
+            .collect();
     }
 
     fn compile_rules(&mut self, rules: RuleSet) {
@@ -584,6 +596,7 @@ impl Validator {
                 if !all_rules.accepts(index, &unescape(&attribute)) {
                     continue;
                 }
+                let decode_failed = self.decode_failures.contains(&attribute);
                 let error_key = self.data.error_key(&attribute);
                 if !sometimes || value.is_some() {
                     let attribute_for_query = if wildcard {
@@ -622,6 +635,20 @@ impl Validator {
                         };
                         if flags.sometimes && value.is_none() {
                             continue;
+                        }
+                        if decode_failed {
+                            let permitted = if value.is_none_or(Value::is_null) {
+                                match rule {
+                                    Kind::Aware(rule) => rule.is_implicit(),
+                                    Kind::Custom(rule) => rule.is_implicit(),
+                                    _ => implicit_builtin(rule, &self.extensions),
+                                }
+                            } else {
+                                type_diagnostic_rule(rule)
+                            };
+                            if !permitted {
+                                continue;
+                            }
                         }
                         let extension_parameters = if let Kind::Extension(name, parameters) = rule {
                             self.extension_parameters(name, parameters, pattern, &attribute)?
@@ -1001,7 +1028,11 @@ impl Validator {
                         && expected.as_ref().is_some_and(|expected| {
                             let actual = other.unwrap_or(&Value::Null);
                             match matcher {
-                                Some(compare) if !actual.is_null() && !expected.is_null() => {
+                                Some(compare)
+                                    if !actual.is_null()
+                                        && !expected.is_null()
+                                        && !self.decode_failures.contains(first) =>
+                                {
                                     compare(actual, expected)
                                 }
                                 _ => declared_condition_matches(actual, expected),
@@ -2911,4 +2942,28 @@ fn implicit_builtin(rule: &Kind, extensions: &super::extensions::Extensions) -> 
             | Kind::Present
     ) || matches!(rule,Kind::Conditional{name,..}if implicit_condition(name))
         || matches!(rule,Kind::Extension(name,_)if extensions.implicit.contains(name))
+}
+
+fn type_diagnostic_rule(rule: &Kind) -> bool {
+    use super::{
+        format_rule::FormatRule, rules::UploadRule, scalar_rules::ScalarRule,
+        temporal_rule::TemporalRule,
+    };
+    matches!(
+        rule,
+        Kind::String
+            | Kind::PasswordBytes
+            | Kind::Uuid
+            | Kind::UuidVersion(_)
+            | Kind::Format(FormatRule::Uuid(_))
+            | Kind::Scalar(ScalarRule::Ulid | ScalarRule::Ip(_) | ScalarRule::List)
+            | Kind::Date
+            | Kind::Temporal(TemporalRule::CalendarDate | TemporalRule::DateTime)
+            | Kind::Upload(
+                UploadRule::File
+                    | UploadRule::Image
+                    | UploadRule::Mimes(_)
+                    | UploadRule::Extensions(_)
+            )
+    )
 }

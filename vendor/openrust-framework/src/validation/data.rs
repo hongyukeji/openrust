@@ -255,6 +255,10 @@ impl Data {
         self.aliases.error_key(field)
     }
 
+    pub(super) fn canonical_key(&self, submitted: &str) -> Option<String> {
+        self.aliases.canonical_key(submitted)
+    }
+
     fn forget_projection(&mut self, attribute: &str) {
         let is_child = |path: &str, parent: &str| {
             path.strip_prefix(parent)

@@ -45,6 +45,14 @@ impl DecodeFailure {
         &self.path
     }
 
+    pub(super) fn field_path(&self) -> Option<String> {
+        self.root()?;
+        self.path
+            .iter()
+            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+            .ok()
+    }
+
     pub(super) fn missing_field(name: &str) -> Self {
         Self {
             path: vec![name.to_owned()],

@@ -99,6 +99,8 @@ struct UpdatePost {
 
 欄位使用專用輸入格式時，可以宣告 `#[serde(deserialize_with = "...")]` 或 `#[serde(with = "...")]`。`Valid<T>` 對 JSON 和表單使用同一個解碼器。多個欄位解碼失敗時，回應可依提交時的欄位名稱分別回報錯誤。用 `#[validate(invalid = "...")]` 設定錯誤文案。
 
+同一回應可同時回報解碼錯誤和其他欄位的宣告規則錯誤。解碼失敗的欄位仍可回報已宣告的型別或格式錯誤，缺少或為 null 時可回報必填類錯誤。欄位型別不符時，其自訂業務規則在解碼成功後才執行。
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
@@ -110,6 +112,7 @@ fn decode_hex<'de, D: Deserializer<'de>>(source: D) -> Result<u32, D::Error> {
 #[openrust::input]
 #[validate(anyone)]
 struct UpdateDevice {
+    #[validate(min_value(1))]
     count: u32,
     #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
     #[validate(invalid = "Enter a hexadecimal device ID.")]
