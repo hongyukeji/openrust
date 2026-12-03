@@ -778,6 +778,27 @@ struct StoreShipment {
 
 文字比較區分大小寫。布林值和數值也匹配等價的請求文字，例如 `"on"` 匹配 `true`，`"2"` 匹配 `2`。依賴其他欄位的核取方塊狀態時，使用 `required_if_accepted`、`required_if_declined`、`prohibited_if_accepted` 或 `prohibited_if_declined`。`accepted_if` 和 `declined_if` 則檢查當前欄位的核取方塊值。
 
+### 已解碼欄位的條件比較 {#decoded-conditional-rules}
+
+用 Rust 欄位名稱引用浮點數、日期或時間欄位時，按解碼後的型別比較。讀數轉為 `f32` 後等於 `0.3` 時，必須填寫 `reading_note`。`2025-01-01T12:00:00Z` 與規則中的偏移時間表示同一時刻，因此必須填寫 `time_note`。
+
+```rust
+use openrust::time::Timestamp;
+
+#[openrust::input]
+#[validate(anyone)]
+struct SensorReading {
+    reading: f32,
+    observed: Timestamp,
+    #[validate(required_if(reading, 0.3))]
+    reading_note: Option<String>,
+    #[validate(required_if(observed, "2025-01-01T07:00:00-05:00"))]
+    time_note: Option<String>,
+}
+```
+
+加引號的欄位路徑使用序列化後的欄位名稱和原始值比較規則。
+
 ### 程式化條件規則 {#programmatic-conditional-rules}
 
 以 `_value` 結尾的條件建構方法接收欄位路徑和一個型別化比較值。巢狀欄位從所屬物件查找依賴。字串區分大小寫。陣列和物件按完整值比較。

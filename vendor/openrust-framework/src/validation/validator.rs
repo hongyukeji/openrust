@@ -994,10 +994,18 @@ impl Validator {
                 ConditionParameters::Legacy(parameters) => {
                     dependent_matches(other, &parameters[1..], self.has_boolean_rule(first)?)
                 }
-                ConditionParameters::Declared { expected, .. } => {
+                ConditionParameters::Declared {
+                    expected, matcher, ..
+                } => {
                     (name != "required_if" || other.is_some())
                         && expected.as_ref().is_some_and(|expected| {
-                            declared_condition_matches(other.unwrap_or(&Value::Null), expected)
+                            let actual = other.unwrap_or(&Value::Null);
+                            match matcher {
+                                Some(compare) if !actual.is_null() && !expected.is_null() => {
+                                    compare(actual, expected)
+                                }
+                                _ => declared_condition_matches(actual, expected),
+                            }
                         })
                 }
             };

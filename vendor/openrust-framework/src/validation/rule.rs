@@ -26,6 +26,7 @@ pub(super) enum ConditionParameters {
     Declared {
         fields: Vec<String>,
         expected: Option<Value>,
+        matcher: Option<super::typed_condition::ConditionMatcher>,
     },
 }
 
@@ -75,6 +76,7 @@ impl Rule {
             parameters: ConditionParameters::Declared {
                 fields: fields.into(),
                 expected,
+                matcher: None,
             },
         })
     }

@@ -214,6 +214,44 @@ async fn declared_conditions_check_aliased_siblings_on_real_http() {
         .assert_successful();
 }
 
+#[openrust::input]
+struct Measurement {
+    #[serde(alias = "reading", rename = "temp.value")]
+    temperature: Option<f32>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct DecodedConditions {
+    measurement: Option<Box<Measurement>>,
+    #[validate(required_if(measurement.temperature, 0.3))]
+    temperature_note: Option<String>,
+    observed: openrust::time::Timestamp,
+    #[validate(required_if(observed, "2025-01-01T07:00:00-05:00"))]
+    timestamp_note: Option<String>,
+    calendar: openrust::time::civil::Date,
+    #[validate(required_if(calendar, "2025-01-01"))]
+    date_note: Option<String>,
+    local: openrust::time::civil::DateTime,
+    #[validate(required_if(local, "2025-01-01 12:00:00.000"))]
+    datetime_note: Option<String>,
+    clock: openrust::time::civil::Time,
+    #[validate(required_if(clock, "12:00:00.000"))]
+    time_note: Option<String>,
+    #[validate(required_if("clock", "12:00:00.000"))]
+    raw_time_note: Option<String>,
+    zone: openrust::time::ZonedDateTime,
+    #[validate(required_if(zone, "2025-01-01T07:00:00-05:00[America/New_York]"))]
+    zone_note: Option<String>,
+    text: Option<String>,
+    #[validate(required_if(text, "0.3"))]
+    exact_text: Option<String>,
+}
+
+async fn decoded(Valid(_): Valid<DecodedConditions>) -> &'static str {
+    "decoded"
+}
+
 async fn programmatic(mut request: Request) -> Result<&'static str, HttpError> {
     use openrust::validation::{Rule, Rules};
 
@@ -260,12 +298,13 @@ async fn programmatic(mut request: Request) -> Result<&'static str, HttpError> {
 }
 
 #[tokio::test]
-async fn rules_builder_compares_typed_values_in_real_requests() {
+async fn programmatic_and_decoded_conditions_run_on_real_http() {
     use openrust::validation::RuleValue;
 
     let app = TestApp::create(|builder| {
         builder.with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/programmatic-conditions", programmatic)?;
+            router.post("/decoded-conditions", decoded)?;
             Ok(())
         }))
     })
@@ -355,6 +394,92 @@ async fn rules_builder_compares_typed_values_in_real_requests() {
             .collect::<std::collections::BTreeSet<_>>(),
         ["items.0.reason", "label"].into_iter().collect()
     );
+    let decoded_url = url.replace("/programmatic-conditions", "/decoded-conditions");
+    let post_decoded = || {
+        client
+            .post(&decoded_url)
+            .header("accept", "application/json")
+    };
+    let mut input = json!({
+        "measurement":{"reading":0.3000000005}, "observed":"2025-01-01T12:00:00Z",
+        "calendar":"2025-01-01","local":"2025-01-01T12:00:00","clock":"12:00:00",
+        "zone":"2025-01-01T12:00:00Z[UTC]", "text":"0.3000000005",
+    });
+    let response = post_decoded().json(&input).send().await.unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        [
+            "temperature_note",
+            "timestamp_note",
+            "date_note",
+            "datetime_note",
+            "time_note",
+            "zone_note"
+        ]
+        .into_iter()
+        .collect(),
+    );
+    for name in [
+        "temperature_note",
+        "timestamp_note",
+        "date_note",
+        "datetime_note",
+        "time_note",
+        "zone_note",
+    ] {
+        input[name] = json!("supplied");
+    }
+    let response = post_decoded().json(&input).send().await.unwrap();
+    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    let response = post_decoded()
+        .form(&[
+            ("measurement[reading]", "0.30"),
+            ("observed", "2025-01-02T12:00:00Z"),
+            ("calendar", "2025-01-02"),
+            ("local", "2025-01-01T13:00:00"),
+            ("clock", "12:01:00"),
+            ("zone", "2025-01-01T13:00:00Z[UTC]"),
+            ("text", "0.30"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["temperature_note"],
+    );
+    let response = post_decoded()
+        .form(&[
+            ("measurement[reading]", "invalid"),
+            ("observed", "invalid"),
+            ("calendar", "2025-01-02"),
+            ("local", "2025-01-01T13:00:00"),
+            ("clock", "12:01:00"),
+            ("zone", "2025-01-01T13:00:00Z[UTC]"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    let errors = body["errors"].as_object().unwrap();
+    assert!(errors.contains_key("observed"), "{errors:?}");
+    assert!(!errors.contains_key("temperature_note"), "{errors:?}");
+    assert!(!errors.contains_key("timestamp_note"), "{errors:?}");
     assert!(RuleValue::try_from(i128::from(i64::MAX)).is_ok());
     assert!(RuleValue::try_from(i128::MIN).is_err());
     assert!(RuleValue::try_from(u128::MAX).is_err());

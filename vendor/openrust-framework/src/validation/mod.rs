@@ -38,6 +38,7 @@ mod scalar_rules;
 mod secret_paths;
 mod sometimes;
 mod text_transform;
+mod typed_condition;
 pub(crate) mod unknown_fields;
 mod valid;
 mod validated_input;

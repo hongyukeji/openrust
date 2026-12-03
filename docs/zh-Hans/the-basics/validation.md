@@ -778,6 +778,27 @@ struct StoreShipment {
 
 文本比较区分大小写。布尔值和数值也匹配等价的请求文本，例如 `"on"` 匹配 `true`，`"2"` 匹配 `2`。依赖其他字段的复选框状态时，使用 `required_if_accepted`、`required_if_declined`、`prohibited_if_accepted` 或 `prohibited_if_declined`。`accepted_if` 和 `declined_if` 则检查当前字段的复选框值。
 
+### 已解码字段的条件比较 {#decoded-conditional-rules}
+
+用 Rust 字段名引用浮点数、日期或时间字段时，按解码后的类型比较。读数转为 `f32` 后等于 `0.3` 时，必须填写 `reading_note`。`2025-01-01T12:00:00Z` 与规则中的偏移时间表示同一时刻，因此必须填写 `time_note`。
+
+```rust
+use openrust::time::Timestamp;
+
+#[openrust::input]
+#[validate(anyone)]
+struct SensorReading {
+    reading: f32,
+    observed: Timestamp,
+    #[validate(required_if(reading, 0.3))]
+    reading_note: Option<String>,
+    #[validate(required_if(observed, "2025-01-01T07:00:00-05:00"))]
+    time_note: Option<String>,
+}
+```
+
+加引号的字段路径使用序列化后的字段名和原始值比较规则。
+
 ### 程序化条件规则 {#programmatic-conditional-rules}
 
 以 `_value` 结尾的条件构造器接收字段路径和一个类型化比较值。嵌套字段从所属对象查找依赖。字符串区分大小写。数组和对象按完整值比较。

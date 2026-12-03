@@ -1089,13 +1089,49 @@ fn each_rule(
     })
 }
 
+enum RuleFieldPath {
+    Name(TokenStream),
+    Typed(Vec<syn::Ident>),
+}
+
+impl RuleFieldPath {
+    fn path(self) -> TokenStream {
+        self.expression(|path, _| path)
+    }
+
+    fn expression(
+        self,
+        finish: impl FnOnce(TokenStream, Option<TokenStream>) -> TokenStream,
+    ) -> TokenStream {
+        match self {
+            Self::Name(name) => finish(name, None),
+            Self::Typed(fields) => {
+                let steps = fields.iter().map(|field| {
+                    let method = validation_field_method(field);
+                    quote_spanned!(field.span()=>
+                        let field = field.next().#method(&mut path);
+                    )
+                });
+                let value = finish(quote!(path.join(".")), Some(quote!(field)));
+                quote!({
+                    let mut path = ::std::vec::Vec::new();
+                    let field = ::openrust::validation::__private::FieldNav::<Self>::NEW;
+                    #(#steps)*
+                    let _ = &field;
+                    #value
+                })
+            }
+        }
+    }
+}
+
 fn rule_field_path(
     input: syn::parse::ParseStream<'_>,
     on_struct: bool,
-) -> syn::Result<TokenStream> {
+) -> syn::Result<RuleFieldPath> {
     if input.peek(LitStr) {
         let name = input.parse::<LitStr>()?;
-        return Ok(quote!(#name));
+        return Ok(RuleFieldPath::Name(quote!(#name)));
     }
 
     let mut fields = vec![input.call(syn::Ident::parse_any)?];
@@ -1103,27 +1139,16 @@ fn rule_field_path(
         input.parse::<Token![.]>()?;
         fields.push(input.call(syn::Ident::parse_any)?);
     }
-    if !on_struct {
+    if on_struct {
+        Ok(RuleFieldPath::Typed(fields))
+    } else {
         let name = fields
             .iter()
             .map(|field| field.unraw().to_string())
             .collect::<Vec<_>>()
             .join(".");
-        return Ok(quote!(#name));
+        Ok(RuleFieldPath::Name(quote!(#name)))
     }
-    let steps = fields.iter().map(|field| {
-        let method = validation_field_method(field);
-        quote_spanned!(field.span()=>
-            let field = field.next().#method(&mut path);
-        )
-    });
-    Ok(quote!({
-        let mut path = ::std::vec::Vec::new();
-        let field = ::openrust::validation::__private::FieldNav::<Self>::NEW;
-        #(#steps)*
-        let _ = field;
-        path.join(".")
-    }))
 }
 
 fn validation_field_method(field: &syn::Ident) -> syn::Ident {
@@ -1533,10 +1558,18 @@ fn declared_rule(
                 return Err(content.error("请提供一个字段及其比较值"));
             }
             let name = rule.to_string();
-            quote!(::openrust::validation::Rule::declared_condition(
-                #name, [::std::string::String::from(#field)],
-                Some(::openrust::validation::Value::from(#expected)),
-            ))
+            field.expression(|path, typed| match typed {
+                Some(typed) => quote!({
+                    use ::openrust::validation::__private::ConditionField as _;
+                    #typed.condition_rule(
+                        #name, #path, ::openrust::validation::Value::from(#expected),
+                    )
+                }),
+                None => quote!(::openrust::validation::Rule::declared_condition(
+                    #name, [::std::string::String::from(#path)],
+                    Some(::openrust::validation::Value::from(#expected)),
+                )),
+            })
         }
         "required_if_accepted"
         | "required_if_declined"
@@ -1555,7 +1588,7 @@ fn declared_rule(
             syn::parenthesized!(content in meta.input);
             let mut fields = Vec::new();
             while !content.is_empty() {
-                fields.push(rule_field_path(&content, on_struct)?);
+                fields.push(rule_field_path(&content, on_struct)?.path());
                 if !content.is_empty() {
                     content.parse::<Token![,]>()?;
                 }
@@ -1574,7 +1607,7 @@ fn declared_rule(
         | "before" | "before_or_equal" | "date_equals" => {
             let content;
             syn::parenthesized!(content in meta.input);
-            let name = rule_field_path(&content, on_struct)?;
+            let name = rule_field_path(&content, on_struct)?.path();
             if !content.is_empty() {
                 return Err(content.error("请提供一个字段名称"));
             }

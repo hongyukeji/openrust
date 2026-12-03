@@ -778,6 +778,27 @@ struct StoreShipment {
 
 Text comparisons are case-sensitive. Boolean and numeric comparison values also accept the matching submitted text, such as `"on"` for `true` and `"2"` for `2`. Use `required_if_accepted`, `required_if_declined`, `prohibited_if_accepted`, or `prohibited_if_declined` for a checkbox dependency. `accepted_if` and `declined_if` apply the checkbox rule to the annotated field.
 
+### Conditions on decoded fields {#decoded-conditional-rules}
+
+Refer to the Rust field by name to compare floating-point and date or time fields after decoding. A reading that rounds to `0.3` as `f32` requires `reading_note`. A timestamp of `2025-01-01T12:00:00Z` names the same instant as the offset in this rule and requires `time_note`.
+
+```rust
+use openrust::time::Timestamp;
+
+#[openrust::input]
+#[validate(anyone)]
+struct SensorReading {
+    reading: f32,
+    observed: Timestamp,
+    #[validate(required_if(reading, 0.3))]
+    reading_note: Option<String>,
+    #[validate(required_if(observed, "2025-01-01T07:00:00-05:00"))]
+    time_note: Option<String>,
+}
+```
+
+A quoted field path uses the serialized field name and raw comparison rules.
+
 ### Programmatic conditions {#programmatic-conditional-rules}
 
 The conditional constructors ending in `_value` take a field path and one typed comparison value. A nested field refers to its own object. String comparisons preserve case. Arrays and objects are compared as complete values.
