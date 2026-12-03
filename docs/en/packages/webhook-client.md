@@ -115,7 +115,7 @@ For example, a profile named `payments` may use `scope="billing/site-a"`, `signi
 
 Validators, profiles and responses are constructed before processing. Stores are resolved only after validation and profile acceptance; a valid ignored event does not open storage. The job factory is checked for registration up front but constructs the dispatcher after saving and before clearing the old exception. Missing configuration and invalid signatures are ordinary errors: the default controller returns 500, matching the fixed package source, unless your [exception handling](../the-basics/errors.md) maps them differently. Body-limit failures remain 413. Earlier examples that call a validator directly can choose their own response policy.
 
-The controller uses native `Request::body_bytes_with_limit`: raw bytes are retained, including when middleware has already parsed JSON/form input, and cached bytes must still satisfy the endpoint limit. This method cannot increase the native 8 MiB raw-reader ceiling. An earlier middleware read may already have consumed data up to its own limit; the smaller endpoint limit does not retroactively reduce that memory use.
+The controller uses native `Request::body_bytes_with_limit`: raw bytes are retained, including when middleware has already parsed JSON/form input, and cached bytes must still satisfy the endpoint limit. Registered webhook routes use an 8 MiB raw-body limit, or the configured application request-body limit when explicitly set. Each endpoint's lower limit still applies. An earlier middleware read may already have consumed data up to its own limit; the smaller endpoint limit does not retroactively reduce that memory use.
 
 ## Custom implementations and snapshots {#customization}
 

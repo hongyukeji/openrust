@@ -70,13 +70,13 @@ Use `request.fluent(Some("user")).await?` to wrap a group of ordinary input as a
 
 Use `scope("user")` for an independent nested bag. Scalar and file scopes use index `0`. Use `set("user.name", RequestValue::Value(serde_json::json!("Ada")))?` to edit a typed bag. Wildcard paths update existing children, and the original request keeps its input.
 
-OpenRust preserves the body bytes for subsequent reads after successful collection. The default limit is 8 MiB. Invalid input returns 400, and oversized input returns 413.
+OpenRust preserves the body bytes for subsequent reads after successful collection. Ordinary bodies default to 2 MiB, and multipart uploads to 16 MiB. Multipart text fields share the ordinary body budget. Invalid input returns 400, and oversized input returns 413.
 
 ### Request Boundaries {#request-boundaries}
 
-The router returns HTTP 404 when a path does not decode as valid UTF-8. This happens before route middleware and handlers run. Applications that require HTTP 400 can prepend `openrust::http::middleware::ValidatePathEncoding` to the global middleware stack. A declared `Content-Length` above the configured limit returns HTTP 413 before the framework reads the body. The application setting `app.request_body_limit` takes a byte count. In the default application, set it with `APP_REQUEST_BODY_LIMIT`. Buffered input, including chunked requests, uses this limit. Streaming routes use their explicit limit. The bundled Nginx configuration defaults to 8 MiB. Adjust `client_max_body_size` if you raise the limit for requests sent through that proxy.
+The router returns HTTP 404 when a path does not decode as valid UTF-8. This happens before route middleware and handlers run. Applications that require HTTP 400 can prepend `openrust::http::middleware::ValidatePathEncoding` to the global middleware stack. A declared `Content-Length` above the configured limit returns HTTP 413 before the framework reads the body. If you set `APP_REQUEST_BODY_LIMIT`, the application uses that value in bytes for both defaults. An explicit `LimitBody` or `LimitUploads` can override the corresponding limit. Streaming routes keep their explicit stream limit. The bundled Nginx configuration defaults to 16 MiB. Adjust `client_max_body_size` if you raise the limit for requests sent through that proxy.
 
-`APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. `APP_REQUEST_MULTIPART_TEXT_LIMIT` defaults to 1 MiB per multipart text part and measures bytes. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
+`APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. Set `APP_REQUEST_MULTIPART_TEXT_LIMIT` to add a byte cap to each multipart text part. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
 
 ### Request diagnostics {#request-diagnostics}
 

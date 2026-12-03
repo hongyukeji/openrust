@@ -120,7 +120,7 @@ Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
 })?;
 ```
 
-兩個型別都可用 `bytes(..)` 精確設定長度，或用 `none()` 取消該上限。全域設定在中介層設定中透過 `Arc::new(...)` 附加。未設定對應中介層時，沿用應用程式的本文大小設定。
+兩個型別都可用 `bytes(..)` 精確設定長度，或用 `none()` 取消該上限。全域設定在中介層設定中透過 `Arc::new(...)` 附加。一般本文預設 2 MiB，multipart 本文預設 16 MiB，由本機磁碟註冊的簽署上傳也使用上傳額度。明確設定 `APP_REQUEST_BODY_LIMIT` 可按位元組調整應用程式預設值。
 
 ## 處理器逾時 {#handler-timeouts}
 

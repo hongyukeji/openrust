@@ -886,6 +886,35 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
         "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"
     ));
     assert!(response.ends_with("private data"));
+    let large = "z".repeat(3 * 1024 * 1024);
+    exchange_with(address, "PUT", upload, &host, &large, "", 204).await;
+    let response = exchange(address, download, &host, 200).await;
+    assert!(response.ends_with(&large));
+
+    // 分块传输超限后，磁盘上的既有文件仍保持已提交内容。
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket.write_all(format!(
+        "PUT {upload} HTTP/1.1\r\nHost: {host}\r\nAccept: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+    ).as_bytes()).await.unwrap();
+    let chunk = vec![b'a'; 1024 * 1024];
+    for _ in 0..16 {
+        socket.write_all(b"100000\r\n").await.unwrap();
+        socket.write_all(&chunk).await.unwrap();
+        socket.write_all(b"\r\n").await.unwrap();
+    }
+    socket.write_all(b"1\r\n!\r\n0\r\n\r\n").await.unwrap();
+    let mut rejection = String::new();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        socket.read_to_string(&mut rejection),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(rejection.starts_with("HTTP/1.1 413 "), "{rejection}");
+    let response = exchange(address, download, &host, 200).await;
+    assert!(response.ends_with(&large));
+
     exchange(address, download.split('?').next().unwrap(), &host, 404).await;
     exchange(address, target("expired"), &host, 404).await;
     let response = exchange(address, "/storage/public.txt", &host, 200).await;

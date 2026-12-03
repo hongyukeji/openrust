@@ -679,3 +679,55 @@ async fn nullable_response_uses_the_same_default_as_an_omitted_response() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default() {
+    use openrust::{foundation::configuration::Routing, http::Body, testing::TestApp};
+    use openrust_webhook_client::{
+        WebhookClientServiceProvider, WebhookRouteOptions, WebhookRoutes,
+    };
+
+    const MAX: usize = 3 * 1024 * 1024;
+    let trace = Trace::default();
+    let seen = trace.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                ("app".into(), json!({"locale":"en"})),
+                ("webhook-client".into(), json!({"configs":[{
+                    "name":"one","signing_secret":null,"signature_validator":"vendor",
+                    "webhook_profile":"vendor","webhook_response":"vendor","webhook_model":"vendor",
+                    "process_webhook_job":"vendor","max_body_bytes":MAX,
+                }]})),
+            ].into())
+            })
+            .with_providers(vec![Box::new(WebhookClientServiceProvider)])
+            .registered(move |app| {
+                register(app, &seen, true, true, false);
+                Ok(())
+            })
+            .with_routing(Routing::default().api(|| {
+                openrust::support::facades::Route::webhooks(
+                    "/callback",
+                    WebhookRouteOptions::default().name("one"),
+                )
+            }))
+    })
+    .unwrap();
+
+    for (size, expected) in [
+        (MAX, StatusCode::ACCEPTED),
+        (MAX + 1, StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        let request = http::Request::post("/api/callback")
+            .header("content-type", "text/plain")
+            .header("content-length", size.to_string())
+            .body(Body::from(vec![b'x'; size]))
+            .unwrap();
+        app.call(request).await.unwrap().assert_status(expected);
+    }
+    let seen = trace.lock().unwrap();
+    assert_eq!(seen.iter().filter(|entry| **entry == "store").count(), 1);
+    assert_eq!(seen.iter().filter(|entry| **entry == "dispatch").count(), 1);
+}

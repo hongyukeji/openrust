@@ -798,6 +798,7 @@ impl Router {
         let route = self.add_route(methods, uri, Arc::new(handler))?;
         route.r#where("path", ".+")?.name(name);
         route.public_files_first = !upload;
+        route.storage_upload = upload;
         Ok(())
     }
 
@@ -1199,7 +1200,11 @@ impl Router {
                 .map(|item| item.middleware_type_name().to_owned())
                 .collect();
         }
-        request.apply_route_body_limits(body_limits, route.streaming_body_limit)?;
+        request.apply_route_body_limits(
+            body_limits,
+            route.streaming_body_limit,
+            route.storage_upload,
+        )?;
         if let Some(container) = crate::support::facades::current_container() {
             let events = container.make::<crate::events::Dispatcher>()?;
             if events.observes(RouteMatched::NAME) {

@@ -4,11 +4,11 @@ use eventsource_stream::Eventsource as _;
 use futures_util::StreamExt as _;
 use http::{HeaderMap, HeaderValue, header};
 use openrust::{
-    http::{HttpError, HttpFuture, Request, Response, StatusCode, client},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode, client, middleware::LimitBody},
     routing::{RouteGroup, Router, RoutingError},
     support::{
         Str,
-        facades::{Facade, RateLimiter, Route},
+        facades::{Config, Facade, RateLimiter, Route},
     },
 };
 use openrust_ai::{AiError, TextEndpoint};
@@ -109,8 +109,18 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         router.get("/{call_id}", live::sideband_codex)?;
         Ok(())
     })?;
+    let max_part = gemini_batches::upload::PART_LIMIT;
+    let part_limit = Config::get("app.request_body_limit")
+        .map_err(|source| RoutingError::ExtensionRegistration {
+            source: Box::new(source),
+        })?
+        .and_then(|value| value.as_u64())
+        .and_then(|value| usize::try_from(value).ok())
+        .map_or(max_part, |configured| configured.min(max_part));
     Route::group(RouteGroup::new().prefix("/upload/v1beta"), |router| {
-        router.post("/files", gemini_batches::upload::upload_route)?;
+        router
+            .post("/files", gemini_batches::upload::upload_route)?
+            .middleware(LimitBody::bytes(part_limit));
         Ok(())
     })?;
     Route::group(RouteGroup::new().prefix("/download/v1beta"), |router| {

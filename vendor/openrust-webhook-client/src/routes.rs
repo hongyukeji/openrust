@@ -1,7 +1,10 @@
 use crate::{Error, Result, http::controllers::WebhookController};
 use openrust::{
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
-    http::Method,
+    http::{
+        Method,
+        middleware::{LimitBody, LimitUploads},
+    },
     routing::{Route, Router, RoutingError},
     support::{
         Str,
@@ -57,7 +60,7 @@ pub(crate) fn unique_token(config: &dyn Repository) -> Result<bool> {
         _ => Err(Error::InvalidConfig("add_unique_token_to_route_name")),
     }
 }
-fn prepare(options: WebhookRouteOptions) -> Result<(Vec<Method>, String)> {
+fn prepare(options: WebhookRouteOptions) -> Result<(Vec<Method>, String, usize)> {
     let mut methods = Vec::with_capacity(options.methods.len());
     for method in options.methods {
         // 固定源码确实包含 QUERY；不擅自扩大为 HEAD、OPTIONS 或接受大写注册参数。
@@ -92,7 +95,16 @@ fn prepare(options: WebhookRouteOptions) -> Result<(Vec<Method>, String)> {
     } else {
         String::new()
     };
-    Ok((methods, format!("webhook-client-{}{suffix}", options.name)))
+    let bytes = config
+        .get("app.request_body_limit")
+        .and_then(|value| value.as_u64())
+        .and_then(|value| usize::try_from(value).ok())
+        .unwrap_or(8 * 1024 * 1024);
+    Ok((
+        methods,
+        format!("webhook-client-{}{suffix}", options.name),
+        bytes,
+    ))
 }
 fn registration(source: Error) -> RoutingError {
     RoutingError::ExtensionRegistration {
@@ -110,11 +122,14 @@ impl WebhookRoutes for FacadeRoute {
         options: WebhookRouteOptions,
         configure: impl FnOnce(&mut Route) -> std::result::Result<(), RoutingError>,
     ) -> std::result::Result<(), RoutingError> {
-        let (methods, name) = prepare(options).map_err(registration)?;
+        let (methods, name, bytes) = prepare(options).map_err(registration)?;
         Self::match_with(&methods, uri, WebhookController, |route| {
             route.name(&name).set_action(
                 "openrust_webhook_client::http::controllers::WebhookController::invoke",
             )?;
+            route
+                .middleware(LimitBody::bytes(bytes))
+                .middleware(LimitUploads::bytes(bytes));
             configure(route)
         })
     }
@@ -126,11 +141,14 @@ impl WebhookRouter for Router {
         uri: &str,
         options: WebhookRouteOptions,
     ) -> std::result::Result<&mut Route, RoutingError> {
-        let (methods, name) = prepare(options).map_err(registration)?;
+        let (methods, name, bytes) = prepare(options).map_err(registration)?;
         let route = self.r#match(&methods, uri, WebhookController)?;
         route
             .name(&name)
             .set_action("openrust_webhook_client::http::controllers::WebhookController::invoke")?;
+        route
+            .middleware(LimitBody::bytes(bytes))
+            .middleware(LimitUploads::bytes(bytes));
         Ok(route)
     }
 }

@@ -12,7 +12,7 @@ use crate::usage::gemini_batch_files::{
     BatchFile, DISK, MAX_PARTS, UploadPart, directory, valid_id,
 };
 
-const PART_LIMIT: usize = 8 * 1024 * 1024;
+pub(in crate::protocol) const PART_LIMIT: usize = 8 * 1024 * 1024;
 const FILE_LIMIT: usize = 32 * 1024 * 1024;
 
 pub(in crate::protocol) fn upload_route(request: &mut Request) -> HttpFuture<'_, HttpResult> {

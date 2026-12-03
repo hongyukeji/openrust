@@ -33,6 +33,13 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         .map_or_else(|_| json!(port), |port| json!(port));
     let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
     let locale = get_locale(env, "APP_LOCALE", "", &fallback_locale)?;
+    let request_limit = |name| {
+        if env.get_utf8(name)?.is_some() {
+            get(env, name, 0)
+        } else {
+            Ok(Value::Null)
+        }
+    };
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -55,10 +62,10 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         */
         "env": get(env, "APP_ENV", "production")?,
         "debug": get(env, "APP_DEBUG", false)?,
-        // 请求缓冲与输入解析的正文上限，单位为字节。
-        "request_body_limit": get(env, "APP_REQUEST_BODY_LIMIT", 8 * 1024 * 1024)?,
+        // 可选的正文与 multipart 单字段字节上限。
+        "request_body_limit": request_limit("APP_REQUEST_BODY_LIMIT")?,
         "request_field_limit": get(env, "APP_REQUEST_FIELD_LIMIT", 1024)?,
-        "request_multipart_text_limit": get(env, "APP_REQUEST_MULTIPART_TEXT_LIMIT", 1024 * 1024)?,
+        "request_multipart_text_limit": request_limit("APP_REQUEST_MULTIPART_TEXT_LIMIT")?,
 
         /*
         |--------------------------------------------------------------------------

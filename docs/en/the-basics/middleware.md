@@ -120,7 +120,7 @@ Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
 })?;
 ```
 
-Both types accept `bytes(..)` for an exact limit or `none()` to remove that limit. Add a global setting with `Arc::new(...)` in the middleware configuration. The existing application size setting supplies the fallback when no byte-limit middleware applies.
+Both types accept `bytes(..)` for an exact limit or `none()` to remove that limit. Add a global setting with `Arc::new(...)` in the middleware configuration. The defaults are 2 MiB for ordinary bodies and 16 MiB for multipart bodies. Registered signed local uploads also use the upload budget. Set `APP_REQUEST_BODY_LIMIT` to apply a custom application-wide fallback in bytes.
 
 ## Handler timeouts {#handler-timeouts}
 

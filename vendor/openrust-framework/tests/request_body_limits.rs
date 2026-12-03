@@ -67,7 +67,7 @@ async fn chunked_budget_stops_at_first_excess_and_cannot_be_retried() {
 }
 #[tokio::test]
 async fn requested_budget_never_increases_the_existing_global_limit() {
-    let mut request = request(Body::empty(), Some("8388609"));
+    let mut request = request(Body::empty(), Some("2097153"));
     assert!(matches!(
         request.body_bytes_with_limit(usize::MAX).await,
         Err(HttpError::PayloadTooLarge)
@@ -240,4 +240,83 @@ async fn cancelled_read_never_turns_a_consumed_stream_into_an_empty_retry() {
         request.body_bytes().await,
         Err(HttpError::InvalidRequest)
     ));
+}
+
+#[tokio::test]
+async fn native_defaults_split_buffered_body_upload_and_multipart_text_budgets() {
+    use openrust::{
+        foundation::configuration::Routing,
+        http::{Json, StatusCode},
+        routing::Router,
+        testing::TestApp,
+    };
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|router: &mut Router| {
+            router.post("/size", |mut request: Request| async move {
+                request.body_bytes().await.map(|body| Json(body.len()))
+            })?;
+            router.post("/upload", |mut request: Request| async move {
+                request.has_file("file").await.map(Json)
+            })?;
+            router
+                .post("/raised", |mut request: Request| async move {
+                    request.body_bytes().await.map(|body| Json(body.len()))
+                })?
+                .middleware(openrust::http::middleware::LimitBody::megabytes(4));
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    const MIB: usize = 1024 * 1024;
+    for (size, expected) in [
+        (2 * MIB, StatusCode::OK),
+        (2 * MIB + 1, StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        let request = http::Request::post("/api/size")
+            .header("content-type", "text/plain")
+            .body(Body::from(vec![b'a'; size]))
+            .unwrap();
+        app.call(request).await.unwrap().assert_status(expected);
+    }
+
+    let native = http::Request::post("/api/raised")
+        .header("content-type", "text/plain")
+        .body(Body::from(vec![b'a'; 3 * MIB]))
+        .unwrap();
+    app.call(Request::from_http(native).into_http())
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact(3 * MIB);
+
+    let media = "multipart/form-data; boundary=body-limit";
+    for (ordinary, expected) in [
+        (2 * MIB, StatusCode::OK),
+        (2 * MIB + 1, StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        let mut body =
+            b"--body-limit\r\nContent-Disposition: form-data; name=\"label\"\r\n\r\n".to_vec();
+        body.extend(std::iter::repeat_n(b'a', ordinary));
+        body.extend_from_slice(b"\r\n--body-limit\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.bin\"\r\n\r\n");
+        body.extend(std::iter::repeat_n(b'x', 3 * MIB));
+        body.extend_from_slice(b"\r\n--body-limit--\r\n");
+        let request = http::Request::post("/api/upload")
+            .header("content-type", media)
+            .body(Body::from(body))
+            .unwrap();
+        app.call(request).await.unwrap().assert_status(expected);
+    }
+
+    let declared = http::Request::post("/api/upload")
+        .header("content-type", media)
+        .header("content-length", (16 * MIB + 1).to_string())
+        .header("x-http-method-override", "POST")
+        .body(Body::empty())
+        .unwrap();
+    app.call(declared)
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
 }

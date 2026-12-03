@@ -279,6 +279,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             "{\"key\":\"first\",\"request\":{\"content\":{\"parts\":[{\"text\":\"first\"}]}}}\n",
             "{\"key\":\"second\",\"request\":{\"content\":{\"parts\":[{\"text\":\"second\"}]}}}\n",
         );
+        let rows = format!("{}{rows}", " ".repeat(3 * 1024 * 1024));
         let started = app
             .call(
                 http::Request::post("/upload/v1beta/files")
@@ -302,6 +303,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
                     .header("x-goog-api-key", "embed-caller")
                     .header("x-goog-upload-command", "upload, finalize")
                     .header("x-goog-upload-offset", "0")
+                    .header("content-length", rows.len().to_string())
                     .body(Body::from(rows))?,
             )
             .await?;

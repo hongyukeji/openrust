@@ -133,13 +133,21 @@ impl Handler for SignedFile {
             let disk = Storage::disk(Some(&self.disk))?;
             if self.upload {
                 let path = path.to_owned();
-                let mut body = StreamReader::new(
-                    request
-                        .take_body()
-                        .into_data_stream()
-                        .map_err(std::io::Error::other),
-                );
-                if !disk.write_stream(&path, &mut body).await? {
+                let mut oversized = false;
+                let stream = request.take_body().into_data_stream().map_err(|error| {
+                    let cause: &dyn std::error::Error = &error;
+                    oversized = std::iter::successors(Some(cause), |source| source.source())
+                        .take(32)
+                        .any(|source| source.is::<http_body_util::LengthLimitError>());
+                    std::io::Error::other(error)
+                });
+                let mut body = StreamReader::new(stream);
+                let written = disk.write_stream(&path, &mut body).await;
+                drop(body);
+                if oversized {
+                    return Err(HttpError::PayloadTooLarge);
+                }
+                if !written? {
                     return Err(FilesystemError::from(std::io::Error::other(
                         "could not store uploaded file",
                     ))

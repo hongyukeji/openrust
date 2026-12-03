@@ -229,7 +229,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 镜像的发行声明位于 `/app/THIRD_PARTY_NOTICES.md`，包括 SQLite 源码标识、其 Rust 封装的许可证，以及随包分发的 PCRE2、AWS-LC 和 ring 声明。构建工具链的 Rust 标准库版权报告位于 `/app/COPYRIGHT-library.html`。构建直接或通过依赖引入 `webhook-client` 或 `webhook-server` 时，对应包的第三方声明和许可证原文位于 `/app/licenses/<包名>/`。
 
-Nginx 请求体上限为 8 MiB，与框架输入限制一致。代理读取和发送超时使用 Nginx 默认的 60 秒；流式响应与 WebSocket 应及时传送数据或心跳。确需更长空闲等待时，在 `docker/nginx/default.conf` 中按需设置相应超时。
+随附的 Nginx 请求体上限为 16 MiB。框架对普通正文和 multipart 上传分别执行 2 MiB 和 16 MiB 的默认上限。代理读取和发送超时使用 Nginx 默认的 60 秒；流式响应与 WebSocket 应及时传送数据或心跳。确需更长空闲等待时，在 `docker/nginx/default.conf` 中按需设置相应超时。
 
 ### 更新与回滚
 

@@ -120,7 +120,7 @@ Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
 })?;
 ```
 
-两个类型都可用 `bytes(..)` 精确设置字节数，或用 `none()` 取消该上限。全局设置在中间件配置中通过 `Arc::new(...)` 追加。未配置对应中间件时，沿用应用的正文大小设置。
+两个类型都可用 `bytes(..)` 精确设置字节数，或用 `none()` 取消该上限。全局设置在中间件配置中通过 `Arc::new(...)` 追加。普通正文默认 2 MiB，multipart 正文默认 16 MiB，由本地磁盘注册的签名上传也使用上传额度。显式设置 `APP_REQUEST_BODY_LIMIT` 可按字节调整应用默认值。
 
 ## 处理器超时 {#handler-timeouts}
 

@@ -37,10 +37,8 @@ pub struct AxumBody<T>(pub T);
 impl<T: axum::extract::FromRequest<()> + Send + 'static> FromRequest for AxumBody<T> {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         let mut transport = request.to_http_request().await?.map(Body::from);
-        if request.has_explicit_body_limit() {
-            // 已按显式路由约束收集完成。避免应用 Axum 固定的默认缓冲限额。
-            axum::extract::DefaultBodyLimit::disable().apply(&mut transport);
-        }
+        // 请求正文已按框架生效的限额完整读取。
+        axum::extract::DefaultBodyLimit::disable().apply(&mut transport);
         T::from_request(transport, &())
             .await
             .map(Self)

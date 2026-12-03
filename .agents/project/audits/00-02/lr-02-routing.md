@@ -352,3 +352,13 @@ multipart 的方法覆写使用最多 64 KiB 的前缀探测，首个文件前�
 诊断确认原有 CSRF 夹具遗漏 app.locale 导致请求 500。补上夹具语言配置后，现有 CSRF HTTP 回归通过。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 79 项、inertia＋sanctum 58 项、全工作区格式和严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-body-byte-limits/`。
+
+## 普通正文和上传默认额度
+
+对照固定 Laravel Rust `7837d40d8` 的公开中间件文档、`http/middleware/limits.rs`、`storage/web.rs` 和固定请求消费者。独立默认值为普通正文 2 MiB 和 multipart／本地签名上传 16 MiB。multipart 普通字段合计受普通正文额度约束。保留 `APP_REQUEST_BODY_LIMIT` 对两项默认值的字节覆盖及 `APP_REQUEST_MULTIPART_TEXT_LIMIT` 的独立细分覆盖。两项应用配置未设置时让框架计算默认额度。直接 Axum 消费者使用框架既定的完整读取结果。转交未读取的原生请求时保留流，按接收路由配置限额。项目附带的 Nginx 上限同步为 16 MiB。
+
+接入默认额度后，注册的 Webhook 入口仍采用既有 8 MiB 上限或显式应用配置。Gemini 的分片端点继续按 8 MiB 和更低的应用配置限制分片。真实 HTTP 消费者验证约 3 MiB Webhook 正文仍通过端点筛选、存储和派发夹具，超限不派发。Gemini SQLite 和本地协议对端验收超过 2 MiB 的分片与后续批处理。真实签名存储路由接受超过普通正文额度的上传，实际分块超限 413 后保留原文件。原生请求转交的提升限额亦已复验。
+
+实测 main 二进制普通正文 2 MiB 通过、再多一字节返回 413、上传 3 MiB 可读取。三语请求中间件示例、实际 Artisan 配置和路由列表、探活与 SIGINT 退出 0 通过。使用仓库配置的 Nginx 容器语法检查退出 0。本批原始应用 HTTP 从本机运行，代理端到端及实机平台组合归发布复验。multipart 临时文件及流式落盘继续单列。
+
+macOS ARM64／Rust 1.95 隔离验收。核心默认 69 项、inertia＋sanctum 54 项、Webhook 17 项、Gemini 1 项通过。全工作区格式和严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 3 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-default-input-limits/`。

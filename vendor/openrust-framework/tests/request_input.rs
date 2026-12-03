@@ -1003,7 +1003,7 @@ async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
         response
     }
 
-    for (length, expected) in [(8 * 1024 * 1024, 204), (8 * 1024 * 1024 + 1, 413)] {
+    for (length, expected) in [(2 * 1024 * 1024, 204), (2 * 1024 * 1024 + 1, 413)] {
         let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
         let head = format!(
             "GET /response-empty HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Length: {length}\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n"
@@ -1024,11 +1024,11 @@ async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
 
     let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
     let head = format!(
-        "POST /normalize-input HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: application/x-www-form-urlencoded\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n800001\r\n"
+        "POST /normalize-input HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: application/x-www-form-urlencoded\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n200001\r\n"
     );
     socket.write_all(head.as_bytes()).await.unwrap();
     socket
-        .write_all(&vec![b'x'; 8 * 1024 * 1024 + 1])
+        .write_all(&vec![b'x'; 2 * 1024 * 1024 + 1])
         .await
         .unwrap();
     let response = read_response(&mut socket).await;

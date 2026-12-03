@@ -75,9 +75,10 @@ pub struct Request {
     pub(crate) cookie_encryption: Option<crate::cookie::CookieEncryption>,
     session: session_lease::SessionLease,
     raw_input: input::RawBody,
-    body_limit: usize,
+    body_limit: Option<usize>,
     global_body_limits: super::middleware::BodyLimits,
     route_body_limits: super::middleware::BodyLimits,
+    storage_upload: bool,
     form_limits: input::FormLimits,
     pub(crate) streaming_body_limit: Option<usize>,
     payload_input: Option<Result<input::Payload, input::InputFailure>>,
@@ -161,9 +162,10 @@ impl Request {
             cookie_encryption: None,
             session: session_lease::SessionLease::default(),
             raw_input: input::RawBody::Unread,
-            body_limit: input::DEFAULT_BODY_BYTES,
+            body_limit: None,
             global_body_limits: Default::default(),
             route_body_limits: Default::default(),
+            storage_upload: false,
             form_limits: input::FormLimits::default(),
             streaming_body_limit: None,
             payload_input: None,
@@ -200,7 +202,7 @@ impl Request {
         let body = self.take_raw_body();
         match self
             .streaming_limit()
-            .or_else(|| self.explicit_body_limit().flatten())
+            .or_else(|| self.effective_body_limit())
         {
             Some(max) => Body::new(http_body_util::Limited::new(body, max)),
             None => body,

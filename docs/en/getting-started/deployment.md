@@ -229,7 +229,7 @@ Separate optional features with commas, for example `APP_BUILD_FEATURES=webhook-
 
 The image includes distribution notices at `/app/THIRD_PARTY_NOTICES.md`, including SQLite's source identification, the license for its Rust wrapper, and the notices for bundled PCRE2, AWS-LC, and ring. The build toolchain's Rust standard library copyright report is at `/app/COPYRIGHT-library.html`. When the build includes `webhook-client` or `webhook-server`, directly or as a dependency, its notices and license texts are under `/app/licenses/<package>/`.
 
-Nginx permits request bodies up to 8 MiB, matching the framework input limit. Proxy read and send timeouts use the Nginx default of 60 seconds; streaming and WebSocket connections should exchange data or heartbeats promptly. Configure longer idle timeouts in `docker/nginx/default.conf` only when needed.
+The bundled Nginx configuration permits request bodies up to 16 MiB. The framework separately caps ordinary bodies at 2 MiB and multipart uploads at 16 MiB by default. Proxy read and send timeouts use the Nginx default of 60 seconds; streaming and WebSocket connections should exchange data or heartbeats promptly. Configure longer idle timeouts in `docker/nginx/default.conf` only when needed.
 
 ### Updates and rollback
 

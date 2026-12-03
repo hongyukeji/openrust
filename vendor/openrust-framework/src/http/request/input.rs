@@ -20,9 +20,9 @@ use super::{query, variables::VariableBag};
 mod multipart_preview;
 mod mutation;
 
-pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
+const DEFAULT_BODY_BYTES: usize = 2 * 1024 * 1024;
+const DEFAULT_UPLOAD_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_FORM_FIELDS: usize = 1000;
-const DEFAULT_MULTIPART_TEXT_BYTES: usize = 1024 * 1024;
 const DEFAULT_MULTIPART_FILES: usize = 20;
 
 type InputTransform = dyn Fn(&mut Value) -> Result<(), HttpError> + Send + Sync;
@@ -102,7 +102,7 @@ impl Default for FormLimits {
             parts: query::DEFAULT_FIELD_LIMIT,
             fields: DEFAULT_FORM_FIELDS,
             files: DEFAULT_MULTIPART_FILES,
-            text_bytes_per_part: DEFAULT_MULTIPART_TEXT_BYTES,
+            text_bytes_per_part: usize::MAX,
         }
     }
 }
@@ -968,19 +968,22 @@ impl Request {
 
     pub(crate) fn clear_route_body_limits(&mut self) {
         self.route_body_limits = BodyLimits::default();
+        self.storage_upload = false;
     }
 
     pub(crate) fn apply_route_body_limits(
         &mut self,
         route: BodyLimits,
         streaming: Option<usize>,
+        storage_upload: bool,
     ) -> Result<(), HttpError> {
         self.route_body_limits = route;
         self.streaming_body_limit = streaming;
+        self.storage_upload = storage_upload;
         let bytes = self
             .streaming_limit()
             .unwrap_or_else(|| self.buffer_limit());
-        let text_limit = self.resolved_body_limits().body().flatten();
+        let text_limit = self.multipart_text_limit();
         let text_exceeds = self
             .payload_input
             .as_ref()
@@ -1004,18 +1007,16 @@ impl Request {
         self.route_body_limits.or(self.global_body_limits)
     }
 
-    pub(crate) fn has_explicit_body_limit(&self) -> bool {
-        self.explicit_body_limit().is_some()
-    }
-
-    pub(super) fn explicit_body_limit(&self) -> Option<Option<usize>> {
-        let limits = self.resolved_body_limits();
-        let multipart = self
-            .headers()
+    fn is_multipart_body(&self) -> bool {
+        self.headers()
             .get(::http::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.split(';').next())
-            .is_some_and(|media| media.trim().eq_ignore_ascii_case("multipart/form-data"));
+            .is_some_and(|media| media.trim().eq_ignore_ascii_case("multipart/form-data"))
+    }
+
+    fn explicit_body_limit(&self, multipart: bool) -> Option<Option<usize>> {
+        let limits = self.resolved_body_limits();
         if multipart {
             limits.upload()
         } else {
@@ -1023,40 +1024,51 @@ impl Request {
         }
     }
 
+    pub(super) fn effective_body_limit(&self) -> Option<usize> {
+        let multipart = self.storage_upload || self.is_multipart_body();
+        let default = if multipart {
+            DEFAULT_UPLOAD_BYTES
+        } else {
+            DEFAULT_BODY_BYTES
+        };
+        self.explicit_body_limit(multipart)
+            .unwrap_or(Some(self.body_limit.unwrap_or(default)))
+    }
+
     fn buffer_limit(&self) -> usize {
-        self.explicit_body_limit()
-            .unwrap_or(Some(self.body_limit))
-            .unwrap_or(usize::MAX)
+        self.effective_body_limit().unwrap_or(usize::MAX)
+    }
+
+    fn multipart_text_limit(&self) -> Option<usize> {
+        self.resolved_body_limits()
+            .body()
+            .unwrap_or(Some(self.body_limit.unwrap_or(DEFAULT_BODY_BYTES)))
     }
 
     pub(super) fn streaming_limit(&self) -> Option<usize> {
         self.streaming_body_limit.map(|explicit| {
-            self.explicit_body_limit()
+            self.explicit_body_limit(self.storage_upload || self.is_multipart_body())
                 .flatten()
                 .map_or(explicit, |limit| explicit.min(limit))
         })
     }
 
     pub(crate) fn configure_input_limits(&mut self, config: Option<Value>, server: Option<Value>) {
-        let limit = |section: Option<&Value>, name, default| {
+        let limit = |section: Option<&Value>, name| {
             section
                 .and_then(|section| section.get(name))
                 .and_then(Value::as_u64)
                 .and_then(|value| usize::try_from(value).ok())
-                .unwrap_or(default)
         };
         let config = config.as_ref();
         let server = server.as_ref();
-        self.body_limit = limit(config, "request_body_limit", DEFAULT_BODY_BYTES);
+        self.body_limit = limit(config, "request_body_limit");
         let limits = FormLimits {
-            parts: limit(config, "request_field_limit", query::DEFAULT_FIELD_LIMIT),
-            fields: limit(server, "max_input_vars", DEFAULT_FORM_FIELDS),
-            files: limit(server, "max_file_uploads", DEFAULT_MULTIPART_FILES),
-            text_bytes_per_part: limit(
-                config,
-                "request_multipart_text_limit",
-                DEFAULT_MULTIPART_TEXT_BYTES,
-            ),
+            parts: limit(config, "request_field_limit").unwrap_or(query::DEFAULT_FIELD_LIMIT),
+            fields: limit(server, "max_input_vars").unwrap_or(DEFAULT_FORM_FIELDS),
+            files: limit(server, "max_file_uploads").unwrap_or(DEFAULT_MULTIPART_FILES),
+            text_bytes_per_part: limit(config, "request_multipart_text_limit")
+                .unwrap_or(usize::MAX),
         };
         if limits.parts != self.form_limits.parts {
             self.query_cache.take();
@@ -1262,7 +1274,7 @@ impl Request {
                     bytes,
                     &boundary,
                     self.form_limits,
-                    self.resolved_body_limits().body().flatten(),
+                    self.multipart_text_limit(),
                 )
                 .await
             }
