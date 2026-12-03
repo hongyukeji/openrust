@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use super::{HttpError, Request, RequestParts};
+use super::{Body, HttpError, HttpResponseException, Request, RequestParts};
 
 /// 从当前请求的元数据提取处理器参数。
 pub trait FromRequestParts: Send + Sized + 'static {
@@ -15,4 +15,33 @@ pub trait FromRequest: Send + Sized + 'static {
     const VALIDATES: bool = false;
 
     fn from_request(request: &mut Request) -> impl Future<Output = Result<Self, HttpError>> + Send;
+}
+
+/// 将 Axum 的请求部件抽取器接入原生路由。
+pub struct AxumParts<T>(pub T);
+
+impl<T: axum::extract::FromRequestParts<()> + Send + 'static> FromRequestParts for AxumParts<T> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        T::from_request_parts(parts, &())
+            .await
+            .map(Self)
+            .map_err(axum_rejection)
+    }
+}
+
+/// 在应用的正文大小限制内执行 Axum 正文抽取器。
+pub struct AxumBody<T>(pub T);
+
+impl<T: axum::extract::FromRequest<()> + Send + 'static> FromRequest for AxumBody<T> {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        let transport = request.to_http_request().await?.map(Body::from);
+        T::from_request(transport, &())
+            .await
+            .map(Self)
+            .map_err(axum_rejection)
+    }
+}
+
+fn axum_rejection(rejection: impl axum::response::IntoResponse) -> HttpError {
+    HttpResponseException::from_extractor(rejection.into_response().into()).into()
 }

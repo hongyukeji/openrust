@@ -19,6 +19,11 @@ pub(crate) async fn handle_http_error(
     request: &mut crate::http::Request,
     error: crate::http::HttpError,
 ) -> crate::http::Response {
+    if let crate::http::HttpError::Response(rejection) = &error
+        && rejection.is_extractor_rejection()
+    {
+        return error.bare_response();
+    }
     let error = std::sync::Arc::new(error);
     let response =
         view_exception::scope(error.clone(), handler.handle_http(request, error.clone())).await;

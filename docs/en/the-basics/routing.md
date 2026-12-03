@@ -334,6 +334,30 @@ fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### Axum extractors {#axum-extractors}
+
+Wrap a third-party Axum metadata extractor in `AxumParts<T>` and a body extractor in `AxumBody<T>`. The latter reads through the existing bounded body cache. A rejection produced by the Axum extractor keeps its status, headers, and body. A failure while buffering the request still uses the application's exception renderer. Use the router's `Params<T>` for path and domain parameters. Add the framework's Axum version to your application's normal Cargo dependencies before using its extractors.
+
+```rust
+use axum::extract::Extension;
+use openrust::{
+    http::{AxumBody, AxumParts, RequestId},
+    routing::{Router, RoutingError},
+};
+
+async fn receive(
+    AxumParts(Extension(id)): AxumParts<Extension<RequestId>>,
+    AxumBody(message): AxumBody<String>,
+) -> String {
+    format!("{id}: {message}")
+}
+
+fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
+    router.post("/bridge", receive)?;
+    Ok(())
+}
+```
+
 ### Diagnosing a route handler {#debug-handler}
 
 Add `#[debug_handler]` to an async function to check its signature at the definition. It uses the same handler contract as route registration. Put an extractor that reads the body after arguments such as `Params<T>`. If the function holds a non-`Send` value across `.await`, the compiler highlights that value and where it crosses the await.

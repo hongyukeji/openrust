@@ -47,7 +47,7 @@ pub use body::Body;
 pub(crate) use download::filename_header;
 pub(crate) use error::api_error_code;
 pub use error::{HttpError, abort, abort_responsable, abort_response};
-pub use extract::{FromRequest, FromRequestParts};
+pub use extract::{AxumBody, AxumParts, FromRequest, FromRequestParts};
 pub use http_response_exception::HttpResponseException;
 pub use json::Json;
 pub(crate) use json::native_rejection;

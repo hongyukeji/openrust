@@ -334,6 +334,30 @@ fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### Axum 抽取器 {#axum-extractors}
+
+第三方 Axum 請求部件抽取器使用 `AxumParts<T>`，本文抽取器使用 `AxumBody<T>`。本文轉接器透過現有的大小受限快取讀取本文。Axum 抽取器產生的拒絕回應保留狀態、標頭和本文。快取本文時發生的錯誤仍由應用程式的例外轉譯器處理。路徑與網域參數使用路由器的 `Params<T>`。 使用範例前，在應用程式 Cargo 的一般相依套件中加入與框架版本一致的 Axum。
+
+```rust
+use axum::extract::Extension;
+use openrust::{
+    http::{AxumBody, AxumParts, RequestId},
+    routing::{Router, RoutingError},
+};
+
+async fn receive(
+    AxumParts(Extension(id)): AxumParts<Extension<RequestId>>,
+    AxumBody(message): AxumBody<String>,
+) -> String {
+    format!("{id}: {message}")
+}
+
+fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
+    router.post("/bridge", receive)?;
+    Ok(())
+}
+```
+
 ### 診斷路由處理器 {#debug-handler}
 
 為非同步函式加上 `#[debug_handler]`，可在函式定義處依實際路由註冊的約束檢查簽名。讀取本文的擷取器應放在 `Params<T>` 等參數之後。如果函式持有不滿足 `Send` 的值跨過 `.await`，編譯器會指出該值和對應的等待位置。

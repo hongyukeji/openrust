@@ -334,6 +334,30 @@ fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### Axum 抽取器 {#axum-extractors}
+
+第三方 Axum 请求部件抽取器使用 `AxumParts<T>`，正文抽取器使用 `AxumBody<T>`。正文适配器通过现有的有大小限制的缓存读取正文。Axum 抽取器自己的拒绝响应保留状态、响应头和正文。缓存正文时发生的错误仍由应用异常渲染器处理。路径与域名参数使用路由器的 `Params<T>`。 使用示例前，在应用 Cargo 的常规依赖中加入与框架版本一致的 Axum。
+
+```rust
+use axum::extract::Extension;
+use openrust::{
+    http::{AxumBody, AxumParts, RequestId},
+    routing::{Router, RoutingError},
+};
+
+async fn receive(
+    AxumParts(Extension(id)): AxumParts<Extension<RequestId>>,
+    AxumBody(message): AxumBody<String>,
+) -> String {
+    format!("{id}: {message}")
+}
+
+fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
+    router.post("/bridge", receive)?;
+    Ok(())
+}
+```
+
 ### 诊断路由处理器 {#debug-handler}
 
 给异步函数添加 `#[debug_handler]`，可在函数定义处按真实路由注册的约束检查签名。读取正文的提取器应放在 `Params<T>` 等参数之后。如果函数持有不满足 `Send` 的值跨过 `.await`，编译器会指出该值和对应的等待位置。

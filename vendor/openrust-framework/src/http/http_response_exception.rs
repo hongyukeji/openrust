@@ -10,6 +10,7 @@ use super::{Response, StatusCode};
 pub struct HttpResponseException {
     status: StatusCode,
     response: Mutex<Option<Response>>,
+    extractor_rejection: bool,
 }
 
 impl HttpResponseException {
@@ -17,7 +18,19 @@ impl HttpResponseException {
         Self {
             status: response.status(),
             response: Mutex::new(Some(response)),
+            extractor_rejection: false,
         }
+    }
+
+    pub(crate) fn from_extractor(response: Response) -> Self {
+        Self {
+            extractor_rejection: true,
+            ..Self::new(response)
+        }
+    }
+
+    pub(crate) fn is_extractor_rejection(&self) -> bool {
+        self.extractor_rejection
     }
 
     pub const fn status(&self) -> StatusCode {
