@@ -17,7 +17,8 @@ use crate::{
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
     http::{
-        FromRequest, FromRequestParts, HttpError, HttpFuture, RedirectResponse, Request, Response,
+        Created, FromRequest, FromRequestParts, HttpError, HttpFuture, NoContent, RedirectResponse,
+        Request, Response, StatusCode,
     },
     session::Session,
     support::facades::current_container,
@@ -65,6 +66,9 @@ impl DirectOutput for RedirectResponse {}
 impl<T: Serialize + Send> DirectOutput for crate::http::Json<T> {}
 impl DirectOutput for crate::image::Image {}
 impl DirectOutput for crate::view::View {}
+impl<T: Serialize + Send> DirectOutput for Created<T> {}
+impl DirectOutput for NoContent {}
+impl<T: Responsable> DirectOutput for (StatusCode, T) {}
 
 trait Output {
     fn respond(

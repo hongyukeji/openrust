@@ -386,3 +386,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 73 项、inertia＋sanctum 48 项�
 验收覆盖公开路由的直接调用和旧门面、可信代理基础路径与端口、原始路径末尾斜杠、重复参数和方括号。三语教程同一示例提取为实际应用路由，用实际二进制验证保序、替换、清除、完整删除、探活与 SIGINT 退出 0。独立 Artisan `route:list --path=query-links --json` 找到教程路由。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 80 项、inertia＋sanctum 55 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。因上一批 Clippy 增量缓存多次触发磁盘停线，仅此批 Clippy 关闭增量，保留测试与构建的默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-request-url-query/`。
+
+## 创建、空响应与状态组合
+
+固定 Laravel Rust `7837d40d8` 的响应教程、`http/success.rs` 和响应转换源码。公开 `Created<T>`、`NoContent`、`(StatusCode, T)` 和 `Response::with_status`，由现有输出转换与 HTTP 内核执行。创建响应使用框架 JSON 序列化。状态元组先执行原本的响应构造；序列化或渲染失败继续由应用异常管线处理。原生 `from_http/into_http` 复用既有传输转换；本批验证协议版本、重复头、请求扩展和正文。既有 `Response::new(status, body)` 保留，固定版单参数构造及统一同步 `IntoResponse` 与旧输出约定的签名差异仍单列。
+
+真实二进制编译三语正式教程，从实际 HTTP 验收 POST → JSON 201、DELETE → 无正文 204、GET 和 HEAD → 202，验证探活与 SIGINT 退出 0。实际 Artisan 枚举三条教程路由。内核测试另覆盖状态修改、JSON 状态元组及失败回退 500。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 18 项、inertia＋sanctum 10 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-response-success/`。

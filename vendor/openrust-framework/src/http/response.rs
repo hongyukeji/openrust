@@ -14,8 +14,8 @@ use crate::{
 };
 
 use super::{
-    Body, HeaderMap, HttpError, HttpFuture, Method, Request, ResponseParts, StatusCode,
-    abort_response,
+    Body, HeaderMap, HttpError, HttpFuture, IntoStatusCode, Method, Request, ResponseParts,
+    StatusCode, abort_response,
 };
 
 #[derive(Clone)]
@@ -153,6 +153,23 @@ impl Response {
     /// Returns an error that exits the handler with this response.
     pub fn throw_response(self) -> HttpError {
         abort_response(self)
+    }
+
+    /// 包装在 HTTP 服务和中间件间传递的原生响应。
+    pub fn from_http(response: http::Response<Body>) -> Self {
+        response.into()
+    }
+
+    /// 将响应传回 HTTP 服务，保留状态、扩展、响应头和正文。
+    pub fn into_http(self) -> http::Response<Body> {
+        self.into()
+    }
+
+    /// 设置响应状态码。整数越界时触发 panic。
+    #[track_caller]
+    pub fn with_status(mut self, status: impl IntoStatusCode) -> Self {
+        self.parts.status = status.into_status_code();
+        self
     }
 
     pub fn new(status: StatusCode, body: Body) -> Self {

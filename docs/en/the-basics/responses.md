@@ -17,6 +17,34 @@ Route::get("/numbers", || [1, 2, 3])?;
 
 Arrays, vectors, `serde_json::Value`, JSON maps, support collections and JSON-backed `Fluent` bags become HTTP 200 JSON. Ordered collections preserve their keys, so sparse numeric keys produce a JSON object. Use `Response::json` when you need to choose the status explicitly.
 
+### Created, No Content, and Status Codes {#created-and-no-content}
+
+Return `Created(value)` for JSON with HTTP 201. The value implements `Serialize`. Return `NoContent` for HTTP 204 with an empty body. To set the status on another handler result, return `(StatusCode, value)`. The value uses its usual response conversion.
+
+```rust
+use openrust::http::{Created, NoContent, StatusCode};
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Receipt {
+    number: u32,
+}
+
+async fn store_receipt() -> Created<Receipt> {
+    Created(Receipt { number: 42 })
+}
+
+async fn destroy_receipt() -> NoContent {
+    NoContent
+}
+
+async fn queue_export() -> (StatusCode, &'static str) {
+    (StatusCode::ACCEPTED, "Export queued")
+}
+```
+
+Use `response.with_status(503)` or pass a `StatusCode` to change a prepared response while preserving its headers and content. The HTTP kernel still suppresses the body for HEAD, informational statuses, 204 and 304.
+
 ### Native HTTP Responses {#native-http-responses}
 
 Route closures and controller actions can return an `http::Response<Body>`. The router adapts it to the framework response and sends it through the same middleware and HTTP response preparation. This also applies to asynchronous handlers and validated FormRequest actions.
@@ -30,6 +58,8 @@ Route::get("/native", || {
 ```
 
 Use `Response::from(native)` to open a native response in framework code and `into()` to move it back. Conversion preserves status, repeated headers, protocol version, extensions and the current body stream. The HTTP kernel applies HEAD and bodyless status rules when serving the response.
+
+Use `Response::from_http(native)` and `response.into_http()` to move between native and framework responses. The existing `From` and `Into` conversions also work.
 
 ### Request-aware Responses {#responsable}
 

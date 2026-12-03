@@ -17,6 +17,34 @@ Route::get("/numbers", || [1, 2, 3])?;
 
 数组、向量、`serde_json::Value`、JSON 映射、支持层集合以及基于 JSON 的 `Fluent` 属性集合会转换为 HTTP 200 JSON。有序集合保留键，稀疏数字键会输出为 JSON 对象。需要显式指定状态码时用 `Response::json`。
 
+### 创建成功、空响应和状态码 {#created-and-no-content}
+
+返回 `Created(value)` 可将实现 `Serialize` 的值序列化为 JSON，并发送 HTTP 201。返回 `NoContent` 可发送没有正文的 HTTP 204。其他处理器可返回 `(StatusCode, value)` 来指定状态码，其中的值按原有规则转换为响应。
+
+```rust
+use openrust::http::{Created, NoContent, StatusCode};
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Receipt {
+    number: u32,
+}
+
+async fn store_receipt() -> Created<Receipt> {
+    Created(Receipt { number: 42 })
+}
+
+async fn destroy_receipt() -> NoContent {
+    NoContent
+}
+
+async fn queue_export() -> (StatusCode, &'static str) {
+    (StatusCode::ACCEPTED, "Export queued")
+}
+```
+
+使用 `response.with_status(503)` 或传入 `StatusCode` 来更改已构造响应的状态，保留响应头和内容。HTTP 内核仍按协议处理 HEAD、信息性状态码、204 和 304 的空正文。
+
 ### 原生 HTTP 响应 {#native-http-responses}
 
 路由闭包和控制器方法可以返回 `http::Response<Body>`。路由器将其转换为框架响应，继续经过相同的中间件和 HTTP 响应准备流程。异步处理器和完成 FormRequest 验证的方法同样适用。
@@ -30,6 +58,8 @@ Route::get("/native", || {
 ```
 
 用 `Response::from(native)` 将原生响应接入框架，用 `into()` 转回原生类型。转换保留状态码、重复响应头、协议版本、扩展和当前正文流。HTTP 内核在发送时处理 HEAD 和无正文状态码。
+
+用 `Response::from_http(native)` 和 `response.into_http()` 在原生响应与框架响应之间转换，也可以继续使用 `From` 和 `Into`。
 
 ### 依赖请求的响应 {#responsable}
 

@@ -31,6 +31,7 @@ mod response;
 mod response_factory;
 mod status;
 mod streamed_response;
+mod success;
 mod trusted_hosts;
 mod uploaded_file;
 
@@ -71,6 +72,7 @@ pub(crate) use response_factory::ResponseServiceProvider;
 pub use response_factory::{ResponseFactory, ResponseMacro};
 pub use status::IntoStatusCode;
 pub use streamed_response::{StreamedEvent, StreamedJson};
+pub use success::{Created, NoContent};
 pub(crate) use trusted_hosts::TrustedHosts;
 pub(crate) use uploaded_file::{UPLOAD_NEWTYPE, with_decoding_file};
 pub use uploaded_file::{UploadedFile, UploadedFileValue};
