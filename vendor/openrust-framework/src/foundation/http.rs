@@ -346,6 +346,11 @@ impl http::Kernel for Kernel {
                 if !self.ready {
                     return Response::empty(StatusCode::SERVICE_UNAVAILABLE);
                 }
+                request
+                    .extensions_mut()
+                    .insert(crate::encryption::RequestEncrypter::new(
+                        &self.application.container_handle(),
+                    ));
                 crate::http::middleware::ProtectSensitiveData::clear(request);
                 if let Some(router) = &self.routes {
                     router.protect_sensitive_request(request);

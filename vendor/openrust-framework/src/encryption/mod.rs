@@ -4,6 +4,9 @@ mod encrypter;
 mod encryption_service_provider;
 mod facade;
 mod payload;
+mod request;
+
+pub(crate) use request::RequestEncrypter;
 
 pub use encrypter::Encrypter;
 pub use encryption_service_provider::EncryptionServiceProvider;

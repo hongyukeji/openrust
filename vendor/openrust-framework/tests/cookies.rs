@@ -133,12 +133,15 @@ async fn transport(
 async fn start(key: u8, previous: Option<u8>) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok([(
-                "session".into(),
-                json!({
-                    "path": "/", "domain": "example.test", "secure": true, "same_site": "strict"
-                }),
-            )]
+            Ok([
+                ("app".into(), json!({"locale": "en"})),
+                (
+                    "session".into(),
+                    json!({
+                        "path": "/", "domain": "example.test", "secure": true, "same_site": "strict"
+                    }),
+                ),
+            ]
             .into())
         })
         .with_middleware(move |middleware| {

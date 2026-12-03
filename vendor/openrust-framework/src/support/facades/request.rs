@@ -310,6 +310,10 @@ impl Request {
     pub fn query_or(key: &str, default: impl Into<Value>) -> Result<Value, HttpError> {
         Self::instance()?.with(|request| request.query_or(key, default))?
     }
+    pub fn encrypter() -> Result<Arc<crate::encryption::Encrypter>, HttpError> {
+        Self::instance()?.with(|request| request.encrypter_handle().cloned())?
+    }
+
     pub fn cookie(key: Option<&str>) -> Result<Option<Value>, HttpError> {
         Self::instance()?.with(|request| request.cookie(key))?
     }

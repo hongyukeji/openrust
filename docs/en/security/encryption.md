@@ -39,3 +39,21 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
     Crypt::decrypt_string(payload)
 }
 ```
+
+### The current request's encrypter {#request-encrypter}
+
+Use `request.encrypter()?` in a handler or exception renderer to borrow the encrypter registered by that request's application. It reads the application's current and previous keys when first used. A standalone request that has never entered the HTTP kernel has no application encrypter. Within a request, `openrust::support::facades::Request::encrypter()?` returns a shared handle for consumers without a request argument.
+
+```rust
+use openrust::http::{HttpError, Json, Request};
+
+async fn seal(request: Request) -> Result<Json<String>, HttpError> {
+    request
+        .encrypter()?
+        .encrypt_string(b"payload")
+        .map(Json)
+        .map_err(|source| HttpError::Internal {
+            source: Box::new(source),
+        })
+}
+```

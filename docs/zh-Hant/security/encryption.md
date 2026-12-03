@@ -39,3 +39,21 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
     Crypt::decrypt_string(payload)
 }
 ```
+
+### 取得目前請求的加密器 {#request-encrypter}
+
+在處理器或例外呈現器中，用 `request.encrypter()?` 借用目前請求所屬應用程式註冊的加密器。首次使用時解析應用程式目前的金鑰和歷史金鑰。未經 HTTP 核心處理的獨立請求沒有應用程式加密器。在請求範圍內沒有請求參數的使用者可以用 `openrust::support::facades::Request::encrypter()?` 取得共用控制代碼。
+
+```rust
+use openrust::http::{HttpError, Json, Request};
+
+async fn seal(request: Request) -> Result<Json<String>, HttpError> {
+    request
+        .encrypter()?
+        .encrypt_string(b"payload")
+        .map(Json)
+        .map_err(|source| HttpError::Internal {
+            source: Box::new(source),
+        })
+}
+```

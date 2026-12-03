@@ -300,3 +300,11 @@ macOS ARM64 与 Rust 1.95 隔离实测。默认 66 项、inertia＋sanctum 组�
 `bearer_token` 仅接受位于 Authorization 开头的不区分大小写的 Bearer 方案及随后非空的令牌。保留已有 Rust 错误返回签名，头值编码异常仍可通过 HTTP 错误渲染。预取识别新增 `Sec-Purpose: prefetch;prerender`，其余预取标头仍按各自完整值比较。基线真实应用反例中预渲染未识别预取，修复后 WEB Session 保留原跳转地址及路由。裸 TCP 同时覆盖受信与不受信代理、默认 443 的显式保留、原始编码斜杠、请求头缓存刷新、有效与无效 Bearer 形式，以及正文和查询的继续读取。
 
 macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项，三语文档消费者实际 Artisan 3 项通过。MySQL 8.4.13 的真实 Passport 资源守卫用例通过，含有效令牌、签名和声明拒绝、认证提供器及实际用户查找。全工作区格式、严格 Clippy、三语站点、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。通过数仅计最终退出 0 的运行。证据见 `target/tmp/lr02-request-metadata/`。
+
+## 请求级加密器
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs` 中 `Request::encrypter` 和 `crates/core/src/crypt/mod.rs` 中 `of_request`。HTTP 内核在代理校验之前把当前应用的加密器访问入口写入请求扩展。应用已注册的加密器由其容器按需解析，请求保留同一单例的共享引用，而不是按请求复制密钥。请求公开 `encrypter() -> Result<&Encrypter, HttpError>`；门面返回 `Arc<Encrypter>`，供无请求参数的处理器使用。独立请求没有应用绑定，未配置密钥的普通无加密路由仍可启动并处理请求。
+
+真实 TCP 使用两套应用密钥验证实例和 Crypt 门面同源、跨应用拒绝和历史密钥轮换。可信代理转发主机非法时，自定义异常渲染可使用同一应用密钥，返回的密文由该应用成功解密。真实请求覆盖无密钥时的加密故障和普通响应，测试未将密钥写入响应。修正原 Cookie 和 Crypt TCP 夹具缺少默认应用语言的问题，未调整业务默认配置。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 34 项、inertia＋sanctum 18 项、三语加密教程实际 Artisan 3 项通过。工作区格式、严格 all-targets Clippy、三语站点构建、12 项浏览器检查和三语锚点均通过。构建守卫 2 次触及磁盘停线，清理后重跑，通过数只计最终退出 0 的运行。证据见 `target/tmp/lr02-request-encrypter/`。

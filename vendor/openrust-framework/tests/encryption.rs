@@ -1,6 +1,18 @@
+use std::{net::SocketAddr, sync::Arc};
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use openrust::encryption::{Cipher, DecryptException, EncryptException, Encrypter};
-use serde_json::Value;
+use openrust::{
+    contracts::{foundation::Application as _, http::Kernel as _},
+    encryption::{Cipher, Crypt, DecryptException, EncryptException, Encrypter},
+    foundation::{Application, configuration::Routing, http::Kernel},
+    http::{Body, HttpError, Request, Response, StatusCode},
+    support::facades::{Facade as _, Request as RequestFacade, Route},
+};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+};
 
 const CIPHERS: &[Cipher] = &[
     Cipher::Aes128Cbc,
@@ -113,7 +125,7 @@ async fn crypt_uses_each_apps_current_and_previous_keys_over_http() {
         Ok(BTreeMap::from([(
             "app".into(),
             serde_json::json!({
-                "cipher": "AES-256-CBC", "key": key, "previous_keys": previous,
+                "cipher": "AES-256-CBC", "key": key, "previous_keys": previous, "locale": "en",
             }),
         )]))
     }
@@ -220,5 +232,166 @@ async fn crypt_uses_each_apps_current_and_previous_keys_over_http() {
     for task in [first_task, rotated_task, missing_task] {
         task.abort();
         let _ = task.await;
+    }
+}
+
+fn seal(encrypter: &Encrypter, status: StatusCode) -> Result<Response, HttpError> {
+    let ciphertext = encrypter
+        .encrypt_string(b"application scope")
+        .map_err(|source| HttpError::Internal {
+            source: Box::new(source),
+        })?;
+    Ok(Response::new(status, Body::from(ciphertext)))
+}
+
+async fn seal_request(request: Request) -> Result<Response, HttpError> {
+    let encrypter = request.encrypter()?;
+    assert!(std::ptr::eq(encrypter, Crypt::get_facade_root()?.as_ref()));
+    seal(encrypter, StatusCode::OK)
+}
+
+async fn seal_facade() -> Result<Response, HttpError> {
+    let encrypter = RequestFacade::encrypter()?;
+    assert!(Arc::ptr_eq(&encrypter, &Crypt::get_facade_root()?));
+    seal(&encrypter, StatusCode::OK)
+}
+
+async fn open_request(request: Request) -> Result<Response, HttpError> {
+    let ciphertext = request.header("x-ciphertext")?.unwrap_or_default();
+    let result = request.encrypter()?.decrypt_string(ciphertext);
+    Ok(match result {
+        Ok(plaintext) => Response::new(StatusCode::OK, Body::from(plaintext)),
+        Err(_) => Response::empty(StatusCode::BAD_REQUEST),
+    })
+}
+
+async fn start_http_encryption(
+    key: Option<char>,
+    previous: Option<char>,
+) -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>) {
+    let repeated_key = |character: char| character.to_string().repeat(32);
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().into())
+        .registered(move |app| {
+            let config = app.config()?;
+            config.set("app.key", json!(key.map(repeated_key)))?;
+            config.set(
+                "app.previous_keys",
+                json!(previous.into_iter().map(repeated_key).collect::<Vec<_>>()),
+            )?;
+            config.set("app.locale", json!("en"))?;
+            Ok(())
+        })
+        .with_middleware(|middleware| {
+            middleware
+                .trust_proxies(&["127.0.0.1"], openrust::http::TrustedProxyHeaders::DEFAULT)
+                .unwrap();
+        })
+        .with_exceptions(|exceptions| {
+            exceptions.render::<HttpError>(|error, request| {
+                if !matches!(error, HttpError::InvalidRequest) {
+                    return None;
+                }
+                seal(request.encrypter().ok()?, StatusCode::BAD_REQUEST).ok()
+            });
+        })
+        .with_routing(Routing::default().routes(|| {
+            Route::get("/seal", seal_request)?;
+            Route::get("/facade", seal_facade)?;
+            Route::get("/open", open_request)?;
+            Route::get("/plain", || "ready")?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    (root, address, server)
+}
+
+async fn send_encryption_request(
+    address: SocketAddr,
+    path: &str,
+    ciphertext: &str,
+    forwarded_host: Option<&str>,
+) -> (StatusCode, String) {
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    let forwarded =
+        forwarded_host.map_or_else(String::new, |host| format!("X-Forwarded-Host: {host}\r\n"));
+    socket
+        .write_all(format!(
+            "GET {path} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nX-Ciphertext: {ciphertext}\r\nConnection: close\r\n{forwarded}\r\n"
+        ).as_bytes())
+        .await
+        .unwrap();
+    let mut result = String::new();
+    socket.read_to_string(&mut result).await.unwrap();
+    let (headers, body) = result.split_once("\r\n\r\n").unwrap();
+    (
+        headers.split_whitespace().nth(1).unwrap().parse().unwrap(),
+        body.into(),
+    )
+}
+
+#[tokio::test]
+async fn request_encrypter_matches_the_application_through_real_http_and_errors() {
+    let (one, two, missing) = tokio::join!(
+        start_http_encryption(Some('a'), None),
+        start_http_encryption(Some('b'), Some('a')),
+        start_http_encryption(None, None),
+    );
+    let (direct, facade) = tokio::join!(
+        send_encryption_request(one.1, "/seal", "", None),
+        send_encryption_request(two.1, "/facade", "", None),
+    );
+    assert_eq!(direct.0, StatusCode::OK);
+    assert_eq!(facade.0, StatusCode::OK);
+    let (rotated, isolated) = tokio::join!(
+        send_encryption_request(two.1, "/open", &direct.1, None),
+        send_encryption_request(one.1, "/open", &facade.1, None),
+    );
+    assert_eq!(rotated, (StatusCode::OK, "application scope".into()));
+    assert_eq!(isolated.0, StatusCode::BAD_REQUEST);
+
+    let (status, ciphertext) =
+        send_encryption_request(two.1, "/seal", "", Some("invalid@example.test")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        send_encryption_request(two.1, "/open", &ciphertext, None).await,
+        (StatusCode::OK, "application scope".into())
+    );
+    assert_eq!(
+        send_encryption_request(missing.1, "/seal", "", None)
+            .await
+            .0,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(
+        send_encryption_request(missing.1, "/plain", "", None).await,
+        (StatusCode::OK, "ready".into())
+    );
+    assert!(
+        Request::from_http(http::Request::new(Body::empty()))
+            .encrypter()
+            .is_err()
+    );
+    assert!(RequestFacade::encrypter().is_err());
+
+    for (_, _, server) in [one, two, missing] {
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
     }
 }
