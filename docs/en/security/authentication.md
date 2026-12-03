@@ -34,6 +34,29 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 For a route that also accepts guests, call `request.user_as::<User>(None).await?` on the current request. It returns `None` for guests. Pass a guard name to use that guard explicitly.
 
+### Deriving a user identity {#deriving-an-authenticatable-user}
+
+Use `#[derive(Authenticatable)]` on a named struct with an ID, password hash and remember token. The credential fields can be optional for users without a password or remember token. The derive uses `id`, `password` and `remember_token` by convention. Mark different field names with `#[auth(...)]`. Login uses the field marked `username` or the email field.
+
+```rust
+use openrust::{
+    auth::{Authenticatable, RememberToken},
+    hash::PasswordHash,
+};
+
+#[derive(Clone, Authenticatable)]
+pub struct Member {
+    #[auth(id)]
+    pub member_key: String,
+    #[auth(username)]
+    pub handle: String,
+    pub password: Option<PasswordHash>,
+    pub remember_token: Option<RememberToken>,
+}
+```
+
+`auth_id()` retains the field's Rust type. A derived user can be returned to the existing request guard and accessed as `Authenticated<Member>`. The existing guards store signed and unsigned integer IDs, and store strings, UUIDs and ULIDs as text.
+
 ## Marking authentication pages {#marking-authentication-pages}
 
 Mark the login and authenticated home handlers, then register their GET routes. An unauthenticated browser request goes to the marked login page. A GET request with a session retains its full URL for `Redirect::intended`. Requests expecting JSON still receive the unauthorized response.

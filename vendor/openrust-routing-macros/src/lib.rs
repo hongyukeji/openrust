@@ -8,12 +8,21 @@ use syn::{
     punctuated::Punctuated,
 };
 
+mod authenticatable;
 mod input_scalar;
 mod model_fill;
 mod section;
 mod service;
 mod status;
 mod validation;
+
+/// 根据具名字段生成用户身份和凭据访问。
+#[proc_macro_derive(Authenticatable, attributes(auth))]
+pub fn derive_authenticatable(input: TokenStream) -> TokenStream {
+    authenticatable::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 标记认证跳转所用的异步页面处理器。
 #[proc_macro_attribute]

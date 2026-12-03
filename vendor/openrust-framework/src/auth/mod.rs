@@ -1,5 +1,8 @@
 //! Authentication drivers, user providers, and authorization.
 
+#[doc(hidden)]
+#[path = "derive_support.rs"]
+pub mod __private;
 pub mod access;
 mod auth_manager;
 mod auth_service_provider;
@@ -16,6 +19,7 @@ pub mod guard;
 pub mod listeners;
 pub mod middleware;
 mod model_class;
+mod native_authenticatable;
 pub mod notifications;
 pub(crate) mod pages;
 pub mod passwords;
@@ -42,6 +46,8 @@ pub use eloquent_user_provider::EloquentUserProvider;
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
+pub use native_authenticatable::Authenticatable;
+pub use openrust_routing_macros::Authenticatable;
 pub use openrust_routing_macros::auth_page as page;
 #[doc(hidden)]
 pub use pages::{__Page, __PageKind};

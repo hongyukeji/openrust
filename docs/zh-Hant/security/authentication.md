@@ -34,6 +34,29 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 允許訪客存取時，在目前的請求上呼叫 `request.user_as::<User>(None).await?`，訪客回傳 `None`。傳入守衛名稱可以明確指定守衛。
 
+### 衍生使用者身分 {#deriving-an-authenticatable-user}
+
+在具名結構體上使用 `#[derive(Authenticatable)]`，結構體須包含識別碼、密碼雜湊和記住登入權杖欄位。後兩項可用 `Option` 表示沒有對應憑證。預設讀取 `id`、`password` 和 `remember_token`，可透過 `#[auth(...)]` 指定其他欄位。登入欄位採用 `username` 標記或電子郵件欄位。
+
+```rust
+use openrust::{
+    auth::{Authenticatable, RememberToken},
+    hash::PasswordHash,
+};
+
+#[derive(Clone, Authenticatable)]
+pub struct Member {
+    #[auth(id)]
+    pub member_key: String,
+    #[auth(username)]
+    pub handle: String,
+    pub password: Option<PasswordHash>,
+    pub remember_token: Option<RememberToken>,
+}
+```
+
+`auth_id()` 保留欄位的 Rust 型別。衍生的使用者可由現有請求守衛回傳，並透過 `Authenticated<Member>` 讀取。現有守衛依原格式儲存有號和無號整數，並以文字保存字串、UUID 和 ULID。
+
 ## 標記驗證頁面 {#marking-authentication-pages}
 
 標記登入頁與登入後首頁的處理器，並登記各自的 GET 路由。未登入的瀏覽器請求會重新導向標記的登入頁。有工作階段的 GET 請求會保留完整 URL，供 `Redirect::intended` 在登入後返回。預期 JSON 的請求仍會收到未驗證回應。

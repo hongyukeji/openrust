@@ -34,6 +34,29 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 允许访客访问时，在当前请求上调用 `request.user_as::<User>(None).await?`，访客返回 `None`。传入守卫名称可以显式选择守卫。
 
+### 派生用户身份 {#deriving-an-authenticatable-user}
+
+在具名结构体上使用 `#[derive(Authenticatable)]`，结构体须包含标识、密码哈希和记住登录令牌字段。后两项可用 `Option` 表示没有对应凭据。默认读取 `id`、`password` 和 `remember_token`，可通过 `#[auth(...)]` 指定其他字段。登录字段采用 `username` 标记或邮箱字段。
+
+```rust
+use openrust::{
+    auth::{Authenticatable, RememberToken},
+    hash::PasswordHash,
+};
+
+#[derive(Clone, Authenticatable)]
+pub struct Member {
+    #[auth(id)]
+    pub member_key: String,
+    #[auth(username)]
+    pub handle: String,
+    pub password: Option<PasswordHash>,
+    pub remember_token: Option<RememberToken>,
+}
+```
+
+`auth_id()` 保留字段的 Rust 类型。派生出的用户可由现有请求守卫返回，并通过 `Authenticated<Member>` 读取。现有守卫按原格式存储有符号和无符号整数，并以文本保存字符串、UUID 和 ULID。
+
 ## 标记认证页面 {#marking-authentication-pages}
 
 标记登录页和登录后首页的处理器，并登记各自的 GET 路由。未登录的浏览器请求会跳转到标记的登录页。有会话的 GET 请求会保留完整 URL，供 `Redirect::intended` 登录后回访。期望 JSON 的请求继续收到未认证响应。

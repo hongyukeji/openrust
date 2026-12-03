@@ -100,3 +100,11 @@ Fortify 凭据回归在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过 1 项�
 SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型列写入、文本读取和验证。MySQL 8.4.13 与 PostgreSQL 18.7 分别复验真实数据往返。四个编译负例确认两个类型均无 Serde 序列化和反序列化。既有哈希、哈希属性转换、异常转换及真实认证共 47 项，根应用认证 6 项均通过。两处旧测试最初因替换配置后缺失语言项阻断实际 HTTP，补齐夹具后重新执行通过。
 
 实际 Artisan 路由清单及三语文档的哈希更新示例均在真实二进制执行，覆盖匹配时升级、无需升级、密码错误与 75 字节密码返回 422。GET／HEAD `/up` 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有基线例外）、三语文档锚点和 12 项浏览器检查通过。临时数据库与站点产物已回收，隔离应用已还原，日志保留于 `target/tmp/lr02-native-credential-types/`。
+
+## 用户身份派生
+
+对照固定版 `macros/http/src/authenticatable.rs`、`crates/http/src/auth/mod.rs` 和认证文档。新增 `auth::Authenticatable` 类型化 Trait 及同名派生。惯例字段和 `#[auth(...)]` 都可声明标识、密码或记住登录令牌。凭据字段接受类型化值或 `Option`。用户名显式标记优先，邮箱字段为后备。派生同时生成现有 `contracts::auth::Authenticatable` 实现，继续使用已装配的请求守卫、类型化用户提取和凭据检查。
+
+在原生入口保留字段的实际标识类型。现有守卫的身份兼容层保留 64 位以内整数的符号，字符串保持原值，UUID、ULID 使用文本形式。现有会话格式不增加复合标识。重复标记、缺字段和凭据类型错误由派生或编译器报告。通用类型化用户提供器和邮箱验证派生继续单独验收。
+
+默认 12 项、Sanctum 组合 8 项通过。既有 PostgreSQL SPA 专项沿用忽略标记。验证惯例字段、重命名字段、可空凭据、凭据写回、泛型 UUID／ULID 及真实内核中的 `Authenticated<U>` 和 `Auth<U>`。编译负例覆盖缺字段、重复字段标记、无效角色、错误凭据类型和复合标识。三语文档的 `Member` 各通过实际请求守卫。访客 401，已认证 200，标识保留前导零。真实 Artisan 路由清单、GET／HEAD `/up` 200、SIGINT 退出 0。宏严格 Clippy、框架目标 Clippy（沿用既有基线例外）、范围格式、三语文档锚点与 12 项浏览器通过。隔离夹具和站点产物已回收，日志保留于 `target/tmp/lr02-native-auth-derive/`。
