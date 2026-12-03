@@ -240,15 +240,15 @@ impl Notification for LoginCode {
 
 `send_text`、`send_template` 和 `SmsSender::submit` 返回 `SmsSubmission`，包含供应商、提交状态和厂商消息 ID（如有）。`Logged` 表示本地已记录，`Accepted` 表示厂商已受理。业务可以保存该结果，在验证厂商回执或主动查询后，用供应商和消息 ID 调用 `record_delivery` 更新送达状态。底层 `send` 仍返回厂商原始响应。
 
-明确的 HTTP 429 可以按任务策略重试。网络中断或响应异常导致受理结果未知时，Worker 停止自动重试。补发前先与厂商记录核对。短信已提交后，`NotificationSent` 监听器的错误会单独记录。
+### 排队短信的投递状态
 
-### Worker 崩溃后恢复
+使用应用的现有队列配置选择驱动。database 队列可在没有 Redis 时运行。短信模块通过队列派发任务，使用独立的持久文件缓存记录投递状态，无需创建数据库表。所有派发端和 Worker 须使用同一个 `storage/framework/sms-deliveries` 目录（设置 `APP_STORAGE_PATH` 时位于对应目录下）。多台主机须使用支持跨主机文件锁、原子重命名和持久写入的共享文件系统。清空普通缓存不会删除这些投递记录。
 
-在启动生产 Worker 前运行 `./artisan migrate --force`。排队短信使用应用默认 SQL 连接上的 `sms_deliveries` 表，即使队列本身使用 Redis。所有 Worker 须连接同一个记录库。
+每次派发分配一个投递 ID。Worker 原子领取并持久化 `submitting` 后才请求供应商。已受理结果会在触发 `NotificationSent` 前持久化。只有供应商明确未受理且错误可重试时，任务才可按队列策略使用原 ID 重试。遇到响应丢失、结果不明、领取后进程中断或投递记录缺失时，自动重试、`queue:retry` 和重放都不会补发。
 
-Worker 在调用厂商前按队列任务 UUID 登记，并在触发 `NotificationSent` 之前保存提交结果。接手的 Worker 遇到已受理的任务会直接确认队列。如果上一次仍是 `submitting` 或结果未知，任务会进入失败记录供核对。先查厂商记录，再决定是否创建新任务补发。
+可用 `Sms::queued_status(id)` 查询状态。验证回执或厂商查询结果，且能唯一匹配这笔投递时，可用 `Sms::confirm_queued_acceptance(id, &submission)` 确认受理。查无记录、匹配不唯一或回执延迟时继续核对。
 
-队列仍可能重投或重试时，保留对应发送记录。升级前先停旧 Worker，核对发送中途被中断的历史任务。记录表覆盖升级后执行的发送尝试。
+迁移服务器时，Redis 队列数据可能不会一并迁移，未消费的任务可能丢失。先停止派发端与 Worker，再迁移短信投递缓存目录，核对记录后再重放已保存的任务。从较旧的缓存备份恢复时，先暂停发送并对账。
 
 ## 注册供应商 {#custom-sms-providers}
 

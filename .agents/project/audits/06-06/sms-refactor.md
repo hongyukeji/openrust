@@ -64,3 +64,15 @@ Rust 适配用每个配置名的独立初始化锁保证并发首次解析只创
 在集成基线重新通过短信8项、根配置1＋init14、Worker构建及三库完整双队列复验；全workspace/all-targets/all-features严格Clippy（`-D warnings`）和fmt通过，日志 `integration-{sms,configuration-init,worker-build,workers-postgres,workers-mysql,workers-sqlite,clippy,fmt}.log`。初轮Clippy发现新测试在改用已有HTTP响应方式后残留未使用Value导入，已删除并通过集成严格复验；初始失败日志仍保留。集成后的文档内容检查亦通过。
 
 确认本批构建／Worker均结束后，删除独占target、站点dist及cache，仅解除共享node_modules符号链接；源码、上游副本、日志与全部数据卷保留。清理前后Available为36,738,756／40,959,008 KiB，净增4,220,252 KiB；原始读数见本批cleanup.json，共享并行活动可能影响差值。
+
+## 2026-12-03 队列与持久缓存防重
+
+短信通过应用既有的 Queue 连接派发。默认数据库队列可独立于 Redis 运行。删除原短信建表迁移，源码没有短信专用迁移、旧数据迁移或兼容层。其他通知继续使用各自的现有载荷。
+
+缓存模块复用文件后端的跨进程锁、临时文件和原子替换逻辑。短信投递记录独立保存于 `storage/framework/sms-deliveries`。领取状态完成同步写入后才允许调用供应商。状态缺失、记录损坏或上一次结果不明均停止发送，人工重试和跨队列重放保留原投递 ID。清空普通文件缓存不影响投递记录。多主机须共享支持跨主机锁和持久写入的文件系统，迁移或恢复旧备份前需停发并对账。
+
+参考固定 Laravel Rust v0.1.3 的 [Telnyx 短信实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/notifications/src/sms/telnyx.rs) 保留稳定投递身份。供应商明确未受理且错误可重试时才重新开放领取，例如 Vonage 的明确限流与带错误码 20429 的 Twilio 响应。普通 HTTP 429 和响应丢失保持为待核对。供应商受理确认入口要求业务侧先验证唯一关联的回执或查单结果。 [Twilio 20429 文档](https://www.twilio.com/docs/api/errors/20429)
+
+使用隔离 HTTP 协议端点、独立 Artisan Worker 进程和独占测试依赖。PostgreSQL 18.7、MySQL 8.4.13 与 SQLite 3.54.1 的 database、Redis 双队列均验证发送前强杀、供应商已受理但尚未落盘时强杀、结果落盘但队列未确认时强杀、并发消费、人工重放及状态缺失。提升含旧任务的 Redis 副本时旧 Worker 仍在线，清理普通文件缓存和清空隔离 Redis 后再导入原任务，重复供应商请求均为零。SQLite 另验完全无 Redis。另使用无效数据库路径和 null 失败任务驱动验证 Redis 队列可以直接派发和消费短信。新安装迁移确认没有短信专用表。日志位于 `target/tmp/sms-durable-delivery/cache-final-*.log`。
+
+短信管理器和供应商协议 7 项通过，三语站点构建和两种路径共 6 项浏览器检查通过。工作区 Rust 1.95 严格 Clippy 报告认证、容器、应用构造及验证器中的既有 lint，保留原范围。实际 HTTP 调用使用夹具。真实供应商、运营商及手机收信未验。共享文件系统的跨主机故障切换和 Windows 实机列为发布环境验收。

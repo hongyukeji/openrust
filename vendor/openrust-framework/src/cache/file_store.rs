@@ -22,8 +22,8 @@ super::store::impl_store!(FileStore);
 
 impl FileStore {
     pub fn new(path: PathBuf, lock_path: PathBuf) -> Self {
-        let data = Arc::new(FileBackend(path.join("entries")));
-        let locks = Arc::new(FileBackend(lock_path.join("locks")));
+        let data = Arc::new(FileBackend::new(path.join("entries")));
+        let locks = Arc::new(FileBackend::new(lock_path.join("locks")));
         Self(StoreCore::new(
             Engine::File(data),
             Engine::File(locks),
@@ -34,12 +34,22 @@ impl FileStore {
     }
 }
 
-pub(super) struct FileBackend(PathBuf);
+pub(super) struct FileBackend {
+    path: PathBuf,
+    durable: bool,
+}
 
 impl FileBackend {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            durable: false,
+        }
+    }
+
     fn lock_root(&self) -> io::Result<(Dir, std::fs::File)> {
-        std::fs::create_dir_all(&self.0).map_err(io_context("create cache directory"))?;
-        let root = Dir::open_ambient_dir(&self.0, ambient_authority())
+        std::fs::create_dir_all(&self.path).map_err(io_context("create cache directory"))?;
+        let root = Dir::open_ambient_dir(&self.path, ambient_authority())
             .map_err(io_context("open cache directory"))?;
         let gate = open_gate(&root).map_err(io_context("open cache gate"))?;
         if !gate.metadata()?.is_file() {
@@ -90,6 +100,11 @@ impl FileBackend {
                 let written = (|| {
                     serde_json::to_writer(&mut file, &record).map_err(backend)?;
                     file.flush()?;
+                    if self.durable {
+                        file.into_std().sync_all()?;
+                        return publish_durable(&self.path, &root, &temporary, &name)
+                            .map_err(backend);
+                    }
                     drop(file);
                     root.rename(&temporary, &root, name)
                         .map_err(io_context("publish cache entry"))
@@ -111,8 +126,8 @@ impl FileBackend {
 
     pub(super) fn flush_distinct(&self, other: &Self) -> CacheResult<()> {
         let (root, _gate) = self.lock_root()?;
-        match std::fs::canonicalize(&other.0) {
-            Ok(path) if path == std::fs::canonicalize(&self.0)? => {
+        match std::fs::canonicalize(&other.path) {
+            Ok(path) if path == std::fs::canonicalize(&self.path)? => {
                 return Err(CacheError::LockStoreNotSeparate);
             }
             Ok(_) => {}
@@ -139,6 +154,93 @@ impl FileBackend {
         }
         Ok(())
     }
+}
+
+/// 复用文件缓存的跨进程原子更新，保存在普通缓存清理范围之外。
+pub(crate) async fn change_durable<T: Send + 'static>(
+    directory: PathBuf,
+    key: String,
+    update: impl FnOnce(Option<super::Value>) -> CacheResult<(Option<super::Value>, T)> + Send + 'static,
+) -> CacheResult<T> {
+    let digest = key_digest(&key);
+    let backend = FileBackend {
+        path: directory.join(&digest[..2]),
+        durable: true,
+    };
+    tokio::task::spawn_blocking(move || {
+        backend.change(&key, |record| {
+            let (value, result) = update(record.map(|record| record.value))?;
+            let change = value.map_or(Change::Keep, |value| {
+                Change::Write(Record {
+                    value,
+                    expires: super::engine::FOREVER,
+                })
+            });
+            Ok((change, result))
+        })
+    })
+    .await
+    .map_err(super::backend)?
+}
+
+#[cfg(unix)]
+fn publish_durable(
+    path: &std::path::Path,
+    root: &Dir,
+    source: &str,
+    destination: &str,
+) -> io::Result<()> {
+    root.rename(source, root, destination)?;
+    // 新目录的入口也须持久化，重启后才可继续信任此前的投递决定。
+    for ancestor in path.ancestors().filter(|path| !path.as_os_str().is_empty()) {
+        std::fs::File::open(ancestor)?.sync_all()?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn publish_durable(
+    path: &std::path::Path,
+    _root: &Dir,
+    source: &str,
+    destination: &str,
+) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+    let path = path.canonicalize()?;
+    let wide = |name| {
+        path.join(name)
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    let source = wide(source);
+    let destination = wide(destination);
+    // 路径在同一目录内，以 NUL 终止，在调用期间有效。
+    if unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            destination.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn publish_durable(
+    _path: &std::path::Path,
+    _root: &Dir,
+    _source: &str,
+    _destination: &str,
+) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(unix)]

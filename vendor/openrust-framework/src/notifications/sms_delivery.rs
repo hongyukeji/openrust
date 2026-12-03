@@ -1,19 +1,25 @@
-use serde::Serialize;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
-    database::{Connection, DatabaseError, Value},
-    support::facades::Db,
+    cache::{CacheError, Value as CacheValue, change_durable_file},
+    support::facades::{App, Facade},
 };
 
 use super::{
-    NotificationError, NotificationResult, channels::ChannelResponse, delivery, sms::SmsFailure,
-    sms::SmsFailureKind,
+    NotificationResult,
+    channels::ChannelResponse,
+    delivery, new_id,
+    sms::{SmsFailure, SmsFailureKind, SmsSubmission},
 };
 
-const TABLE: &str = "sms_deliveries";
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum Status {
+/// 已持久化的队列短信投递状态。
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueuedSmsStatus {
+    Ready,
     Submitting,
     Accepted,
     Retryable,
@@ -21,154 +27,191 @@ pub(super) enum Status {
     Unknown,
 }
 
-impl Status {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Submitting => "submitting",
-            Self::Accepted => "accepted",
-            Self::Retryable => "retryable",
-            Self::Rejected => "rejected",
-            Self::Unknown => "unknown",
+pub(super) use QueuedSmsStatus as Status;
+
+#[derive(Deserialize, Serialize)]
+struct Record {
+    status: Status,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    submission: Option<Value>,
+}
+
+impl Record {
+    fn finished(status: Status, submission: Option<Value>) -> Self {
+        Self {
+            status,
+            owner: None,
+            submission,
         }
     }
 }
 
-pub(super) struct SmsDelivery<'a> {
-    connection: Connection,
-    id: &'a str,
+#[derive(Deserialize, Serialize)]
+pub(super) struct SmsTicket {
+    id: uuid::Uuid,
 }
 
-impl<'a> SmsDelivery<'a> {
-    pub(super) fn new(id: &'a str) -> NotificationResult<Self> {
+impl SmsTicket {
+    pub(super) async fn admit() -> NotificationResult<Self> {
+        let ticket = Self {
+            id: uuid::Uuid::parse_str(&new_id()?).map_err(delivery)?,
+        };
+        let created = ticket
+            .ledger()?
+            .change(|record| {
+                if record.is_some() {
+                    return (None, false);
+                }
+                (Some(Record::finished(Status::Ready, None)), true)
+            })
+            .await?;
+        if !created {
+            return Err(delivery("短信投递记录已存在。"));
+        }
+        Ok(ticket)
+    }
+
+    pub(super) fn ledger(&self) -> NotificationResult<SmsDelivery> {
+        SmsDelivery::new(self.id)
+    }
+}
+
+pub(super) struct SmsDelivery {
+    directory: PathBuf,
+    id: uuid::Uuid,
+}
+
+impl SmsDelivery {
+    pub(super) fn new(id: uuid::Uuid) -> NotificationResult<Self> {
+        let app = App::get_facade_root().map_err(delivery)?;
         Ok(Self {
-            connection: Db::connection(None).map_err(NotificationError::Database)?,
+            directory: app.storage_path("framework/sms-deliveries"),
             id,
         })
     }
 
-    pub(super) async fn status(&self) -> NotificationResult<Option<Status>> {
-        let value = self
-            .row()
-            .value("status")
-            .await
-            .map_err(NotificationError::Database)?;
-        match value {
-            Value::Null => Ok(None),
-            Value::Text(status) => match status.as_str() {
-                "submitting" => Ok(Some(Status::Submitting)),
-                "accepted" => Ok(Some(Status::Accepted)),
-                "retryable" => Ok(Some(Status::Retryable)),
-                "rejected" => Ok(Some(Status::Rejected)),
-                "unknown" => Ok(Some(Status::Unknown)),
-                _ => Err(delivery("The stored SMS delivery status is invalid.")),
-            },
-            _ => Err(delivery("The stored SMS delivery status is invalid.")),
-        }
+    pub(super) fn id(&self) -> uuid::Uuid {
+        self.id
     }
 
-    /// The primary key and conditional update let exactly one worker enter a given attempt.
-    pub(super) async fn claim(&self, previous: Option<Status>) -> NotificationResult<bool> {
-        let now = crate::support::timestamp_seconds(jiff::Timestamp::now());
-        if previous == Some(Status::Retryable) {
-            let changed = self
-                .row()
-                .r#where("status", "=", Status::Retryable.as_str())
-                .update(
-                    [
-                        ("status".into(), Status::Submitting.as_str().into()),
-                        ("submission".into(), Value::Null),
-                        ("updated_at".into(), now.into()),
-                    ]
-                    .into_iter()
-                    .collect(),
-                )
-                .await
-                .map_err(NotificationError::Database)?;
-            return Ok(changed == 1);
-        }
+    pub(super) async fn status(&self) -> NotificationResult<Option<Status>> {
+        self.change(|record| (None, record.map(|record| record.status)))
+            .await
+    }
 
-        let row = [
-            ("id".into(), self.id.into()),
-            ("status".into(), Status::Submitting.as_str().into()),
-            ("created_at".into(), now.into()),
-            ("updated_at".into(), now.into()),
-        ]
-        .into_iter()
-        .collect();
-        match self.connection.table(TABLE).insert(&[row]).await {
-            Ok(inserted) => Ok(inserted),
-            Err(DatabaseError::Driver { source, .. })
-                if source
-                    .as_database_error()
-                    .is_some_and(|error| error.is_unique_violation()) =>
-            {
-                Ok(false)
+    /// 只有原子领取成功并同步到磁盘，才允许向供应商提交。
+    pub(super) async fn claim(&self, previous: Status, owner: &str) -> NotificationResult<bool> {
+        let owner = owner.to_owned();
+        self.change(move |record| {
+            if !record.is_some_and(|record| record.status == previous) {
+                return (None, false);
             }
-            Err(error) => Err(NotificationError::Database(error)),
-        }
+            (
+                Some(Record {
+                    status: Status::Submitting,
+                    owner: Some(owner),
+                    submission: None,
+                }),
+                true,
+            )
+        })
+        .await
     }
 
     pub(super) async fn finish(
         &self,
+        owner: &str,
         result: &NotificationResult<Option<ChannelResponse>>,
     ) -> NotificationResult<Status> {
-        #[derive(Serialize)]
-        struct Failure<'a> {
-            code: &'a str,
-        }
-
         let (status, submission) = match result {
-            Ok(Some(ChannelResponse::Sms(submission))) => (
-                Status::Accepted,
-                serde_json::to_string(submission)
-                    .map(Value::from)
-                    .map_err(delivery)?,
-            ),
-            Ok(_) => (Status::Accepted, Value::Null),
+            Ok(response) => {
+                let submission = match response {
+                    Some(ChannelResponse::Sms(submission)) => {
+                        Some(serde_json::to_value(submission).map_err(delivery)?)
+                    }
+                    _ => None,
+                };
+                (Status::Accepted, submission)
+            }
             Err(error) => {
                 let failure = SmsFailure::from_notification(error);
-                let status = match failure.map(|failure| failure.kind) {
-                    Some(SmsFailureKind::Retryable) => Status::Retryable,
-                    Some(SmsFailureKind::Rejected) => Status::Rejected,
+                let state = match failure {
+                    Some(failure) if failure.can_retry_submission() => Status::Retryable,
+                    Some(failure) if failure.kind == SmsFailureKind::Rejected => Status::Rejected,
                     _ => Status::Unknown,
                 };
-                let code = failure.and_then(|failure| failure.code.as_deref());
-                let submission = match code {
-                    Some(code) => serde_json::to_string(&Failure { code })
-                        .map(Value::from)
-                        .map_err(delivery)?,
-                    None => Value::Null,
-                };
-                (status, submission)
+                let submission = failure
+                    .and_then(|failure| failure.code.as_deref())
+                    .map(|code| serde_json::json!({"code": code}));
+                (state, submission)
             }
         };
+        let owner = owner.to_owned();
         let changed = self
-            .row()
-            .r#where("status", "=", Status::Submitting.as_str())
-            .update(
-                [
-                    ("status".into(), status.as_str().into()),
-                    ("submission".into(), submission),
-                    (
-                        "updated_at".into(),
-                        crate::support::timestamp_seconds(jiff::Timestamp::now()).into(),
-                    ),
-                ]
-                .into_iter()
-                .collect(),
-            )
-            .await
-            .map_err(NotificationError::Database)?;
-        if changed != 1 {
-            return Err(delivery("Could not confirm the stored SMS delivery state."));
+            .change(move |record| {
+                if !record.is_some_and(|record| {
+                    record.status == Status::Submitting
+                        && record.owner.as_deref() == Some(owner.as_str())
+                }) {
+                    return (None, false);
+                }
+                (Some(Record::finished(status, submission)), true)
+            })
+            .await?;
+        if !changed {
+            return Err(delivery(format!(
+                "无法确认短信投递结果，请核对投递 ID {}。",
+                self.id
+            )));
         }
         Ok(status)
     }
 
-    fn row(&self) -> crate::database::query::Builder<'static> {
-        self.connection
-            .table(TABLE)
-            .use_write_pdo()
-            .r#where("id", "=", self.id)
+    pub(super) async fn accept_verified(
+        &self,
+        submission: &SmsSubmission,
+    ) -> NotificationResult<bool> {
+        let submission = serde_json::to_value(submission).map_err(delivery)?;
+        self.change(move |record| {
+            if !record
+                .is_some_and(|record| matches!(record.status, Status::Submitting | Status::Unknown))
+            {
+                return (None, false);
+            }
+            (
+                Some(Record::finished(Status::Accepted, Some(submission))),
+                true,
+            )
+        })
+        .await
     }
+
+    async fn change<T: Send + 'static>(
+        &self,
+        update: impl FnOnce(Option<Record>) -> (Option<Record>, T) + Send + 'static,
+    ) -> NotificationResult<T> {
+        change_durable_file(self.directory.clone(), self.id.to_string(), move |value| {
+            let record = match value {
+                Some(CacheValue::Json(value)) => {
+                    Some(serde_json::from_value(value).map_err(cache_json)?)
+                }
+                Some(CacheValue::Bytes(_)) => return Err(CacheError::InvalidValue),
+                None => None,
+            };
+            let (record, result) = update(record);
+            let value = record
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(cache_json)?;
+            Ok((value.map(CacheValue::Json), result))
+        })
+        .await
+        .map_err(delivery)
+    }
+}
+
+fn cache_json(_: serde_json::Error) -> CacheError {
+    CacheError::InvalidValue
 }

@@ -169,6 +169,11 @@ impl Listener for SmsTestObserver {
                     assert!(sending.request.url.query().is_none());
                     assert!(!sending.request.headers.contains_key("authorization"));
                     assert!(sending.request.body.is_none());
+                    if let Some(path) = std::env::var_os("SMS_TEST_BEFORE_REQUEST") {
+                        std::fs::write(path, b"claimed before provider request")
+                            .expect("write worker checkpoint");
+                        std::future::pending::<()>().await;
+                    }
                 }
                 return Ok(None);
             }

@@ -1,6 +1,10 @@
 use crate::{container::ServiceKey, support::facades::Facade};
 
-use super::{NotificationResult, SmsManager, SmsSender, SmsSubmission, delivery};
+use super::{
+    NotificationResult, QueuedSmsStatus, SmsManager, SmsSender, SmsSubmission, SmsSubmissionStatus,
+    delivery,
+};
+use crate::notifications::sms_delivery::SmsDelivery;
 
 /// Resolves SMS drivers for the current application.
 pub struct Sms;
@@ -14,6 +18,26 @@ impl Facade for Sms {
 }
 
 impl Sms {
+    /// 读取同一投递 ID 的持久状态。缺失记录不授权重发。
+    pub async fn queued_status(id: uuid::Uuid) -> NotificationResult<Option<QueuedSmsStatus>> {
+        SmsDelivery::new(id)?.status().await
+    }
+
+    /// 业务侧已验证签名或查单身份，并确认供应商消息与投递 ID 唯一对应后，记录受理结果。
+    pub async fn confirm_queued_acceptance(
+        id: uuid::Uuid,
+        submission: &SmsSubmission,
+    ) -> NotificationResult<bool> {
+        if submission.provider.trim().is_empty()
+            || submission.message_ids.is_empty()
+            || submission.message_ids.iter().any(|id| id.trim().is_empty())
+            || submission.status == SmsSubmissionStatus::Logged
+        {
+            return Err(delivery("核对短信受理结果需要可匹配的供应商和消息 ID。"));
+        }
+        SmsDelivery::new(id)?.accept_verified(submission).await
+    }
+
     pub fn get_default_driver() -> NotificationResult<String> {
         Self::get_facade_root()
             .map_err(delivery)?

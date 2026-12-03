@@ -10,6 +10,7 @@ mod sms_manager;
 mod sms_sender;
 mod submission;
 
+pub use super::sms_delivery::QueuedSmsStatus;
 pub use facade::Sms;
 pub use failure::{SmsFailure, SmsFailureKind};
 pub(super) use message::international_number;

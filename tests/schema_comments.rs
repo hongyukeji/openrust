@@ -162,14 +162,14 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
     let languages = Languages::new();
     let root = languages.0.clone();
     let registry = builtin_registry();
-    for (number, (locale, user_name, email, status)) in [
-        ("en", "Users", "Email", "accepted=accepted"),
-        ("zh-Hans", "用户表", "邮箱", "accepted=已受理"),
+    for (number, (locale, user_name, email)) in [
+        ("en", "Users", "Email"),
+        ("zh-Hans", "用户表", "邮箱"),
         // 地区标签不自动合并到简体资源；精确目录缺失时使用配置的繁体回退。
-        ("zh-CN", "使用者資料表", "電子郵件", "accepted=已受理"),
-        ("zh-Hant", "使用者資料表", "電子郵件", "accepted=已受理"),
-        ("fr", "Utilisateurs", "Courriel", "accepted=已受理"),
-        ("ja", "使用者資料表", "電子郵件", "accepted=已受理"),
+        ("zh-CN", "使用者資料表", "電子郵件"),
+        ("zh-Hant", "使用者資料表", "電子郵件"),
+        ("fr", "Utilisateurs", "Courriel"),
+        ("ja", "使用者資料表", "電子郵件"),
     ]
     .into_iter()
     .enumerate()
@@ -190,10 +190,10 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
         db.unprepared(&format!("create schema {namespace}")).await.unwrap();
         let migrator = Migrator::new(manager.clone(),registry.clone(),"migrations".into(),root.clone());
         let rows = migrator.run(None,&[],RunOptions::default()).await.unwrap();
-        assert_eq!(rows.len(),12);
+        assert_eq!(rows.len(),11);
         let mut schema = db.get_schema_builder();
         let tables = schema.get_tables(Some(&namespace)).await.unwrap();
-        assert_eq!(tables.len(),17);
+        assert_eq!(tables.len(),16);
         for table in &tables {
             assert!(table.comment.as_deref().is_some_and(|s|!s.is_empty() && !s.starts_with("schema.")),"{locale}: {}",table.name);
             for column in schema.get_columns(&table.name).await.unwrap() {
@@ -203,8 +203,6 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
         assert_eq!(tables.iter().find(|t|t.name=="users").unwrap().comment.as_deref(),Some(user_name), "table comment: {locale}");
         let columns = schema.get_columns("users").await.unwrap();
         assert_eq!(columns.iter().find(|c|c.name=="email").unwrap().comment.as_deref(),Some(email));
-        let columns = schema.get_columns("sms_deliveries").await.unwrap();
-        assert!(columns.iter().find(|c|c.name=="status").unwrap().comment.as_deref().unwrap().contains(status), "locale={locale}, status={:?}", columns.iter().find(|c|c.name=="status").unwrap().comment);
         schema.table("users", |table| { table.string("nickname", None).nullable().comment("Nickname"); }).await.unwrap();
         assert_eq!(schema.get_columns("users").await.unwrap().iter().find(|c|c.name=="nickname").unwrap().comment.as_deref(),Some("Nickname"));
         schema.table("users", |table| { table.string("nickname", None).nullable().comment("Owner's nickname").change(); }).await.unwrap();
@@ -228,7 +226,7 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
         }
         db.statement("comment on column users.email is null", &[]).await.unwrap();
         assert!(schema.get_columns("users").await.unwrap().iter().find(|c|c.name=="email").unwrap().comment.is_none());
-        assert_eq!(migrator.reset(None,&[],false).await.unwrap().len(),12);
+        assert_eq!(migrator.reset(None,&[],false).await.unwrap().len(),11);
         assert!(!schema.has_table("users").await.unwrap());
         // Failed callbacks must not execute partial DDL.
         let result = openrust::localization::Lang::with_locale("de", schema.create("invalid_catalog", |table| -> openrust::database::DatabaseResult<()> {
@@ -313,11 +311,11 @@ async fn builtin_migrations_run_on_mysql_and_sqlite() {
                 let db = manager.connection(None).unwrap();
                 let mut schema = db.get_schema_builder();
                 let migrator = Migrator::new(manager.clone(), builtin_registry(), "migrations".into(), root);
-                assert_eq!(migrator.run(None, &[], RunOptions::default()).await.unwrap().len(), 12);
+                assert_eq!(migrator.run(None, &[], RunOptions::default()).await.unwrap().len(), 11);
                 // MySQL 默认列举所有可见 schema；本夹具只检查本库的内置迁移。
                 let namespace = (driver == "mysql").then(|| db.get_database_name());
                 let tables = schema.get_tables(namespace).await.unwrap();
-                assert_eq!(tables.len(), 17, "{driver}: {locale}");
+                assert_eq!(tables.len(), 16, "{driver}: {locale}");
                 if driver == "mysql" {
                     for table in &tables {
                         assert!(table.comment.as_deref().is_some_and(|s| !s.is_empty() && !s.starts_with("schema.")), "{locale}: {}", table.name);
@@ -343,7 +341,7 @@ async fn builtin_migrations_run_on_mysql_and_sqlite() {
                 })).await.unwrap();
                 assert!(matches!(result, Err(openrust::database::DatabaseError::Translation(_))), "{driver}: {locale}: {result:?}");
                 assert!(!schema.has_table("invalid_catalog").await.unwrap());
-                assert_eq!(migrator.reset(None, &[], false).await.unwrap().len(), 12);
+                assert_eq!(migrator.reset(None, &[], false).await.unwrap().len(), 11);
                 assert!(!schema.has_table("users").await.unwrap());
                 schema.drop("migrations").await.unwrap();
                 Ok(())

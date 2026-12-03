@@ -57,6 +57,7 @@ pub use facade::Cache;
 pub use failover_store::FailoverStore;
 pub use file_lock::FileLock;
 pub use file_store::FileStore;
+pub(crate) use file_store::change_durable as change_durable_file;
 pub use flexible::FlexibleOptions;
 pub use helper::cache;
 pub use lock::Lock;

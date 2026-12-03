@@ -333,6 +333,7 @@ impl<'a> NotificationSender<'a> {
                             notification.inner.queue_job_options(recipient, channel),
                             notification.inner.queue_middleware(recipient, channel),
                             notification.inner.should_encrypt(recipient, channel),
+                            driver.is_sms(),
                             transaction,
                         )
                         .await?;

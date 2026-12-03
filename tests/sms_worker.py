@@ -15,6 +15,7 @@ import tempfile
 from threading import Event, Thread
 import time
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent.parent
 MAKE_SERVER = runpy.run_path(str(ROOT / "tests/support/sms/mock.py"))["make_server"]
@@ -62,42 +63,72 @@ def database_settings():
     return "mysql", mysql
 
 
-def database_rows(container, query):
+def database_rows(container, query, *, write=False):
     if os.environ.get("TEST_SMS_SQLITE") == "1":
         import sqlite3
         from contextlib import closing
-        with closing(sqlite3.connect(f"file:{container}?mode=ro", uri=True)) as connection:
+        mode = "rw" if write else "ro"
+        with closing(sqlite3.connect(f"file:{container}?mode={mode}", uri=True)) as connection:
             rows = []
             for statement in query.split(";"):
                 if statement.strip():
                     rows.extend("\t".join("" if value is None else str(value) for value in row)
                                 for row in connection.execute(statement))
+            if write:
+                connection.commit()
             return "\n".join(rows)
     if os.environ.get("TEST_POSTGRES_URL"):
         return run([
             "docker", "exec", container, "sh", "-ec",
             'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "\t" -c "$1"',
             "openrust-sms-test", query,
-        ])
+        ]).removesuffix("\n")
     return run([
         "docker", "exec", container, "sh", "-ec",
         'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4 --batch --raw --skip-column-names "$MYSQL_DATABASE" -e "$1"',
         "sh", query,
-    ])
+    ]).removesuffix("\n")
 
 
 def queued_payloads(backend, queue_name, encrypted=False):
     if backend == "database":
         wire = database_rows(
             database_container(),
-            "SELECT payload FROM jobs ORDER BY id",
+            f"SELECT payload FROM jobs WHERE queue = '{queue_name}' ORDER BY id",
         )
     else:
         wire = redis_payload(os.environ["SMS_DEMO_REDIS_CONTAINER"], queue_name)
     jobs = [json.loads(row) for row in wire.splitlines()]
     if backend == "redis":
         jobs = [json.loads(job["payload"]) for job in jobs]
-    return wire, [job["data"] if encrypted else job["data"]["payload"] for job in jobs]
+    return wire, [job["data"] if encrypted else job["data"]["sms_delivery"]["job"]["payload"] for job in jobs]
+
+
+def queued_ticket(backend, wire):
+    envelope = json.loads(wire.splitlines()[0])
+    job = json.loads(envelope["payload"]) if backend == "redis" else envelope
+    return job, job["data"]["sms_delivery"]["ticket"]["id"]
+
+
+def delivery_file(env, delivery_id):
+    digest = hashlib.sha256(delivery_id.encode()).hexdigest()
+    return Path(env["APP_STORAGE_PATH"]) / "framework" / "sms-deliveries" / digest[:2] / f"{digest}.record"
+
+
+def delivery_state(env, delivery_id):
+    return json.loads(delivery_file(env, delivery_id).read_text())["value"]["Json"]
+
+
+def replay_on_database(db, job, queue):
+    replay = job | {"uuid": str(uuid4())}
+    payload = json.dumps(replay, separators=(",", ":")).replace("'", "''")
+    now = int(time.time())
+    database_rows(db,
+        "INSERT INTO jobs (queue, payload, attempts, available_at, created_at) "
+        f"VALUES ('{queue}', '{payload}', 0, {now}, {now})",
+        write=True,
+    )
+    return replay["uuid"]
 
 
 def check_backend(binary, backend, env, requests):
@@ -670,7 +701,7 @@ def check_hardened_worker(binary, backend, env, receipts, endpoint):
     for message in messages[1:]:
         run(artisan + ["sms:demo", number, message], env)
     wire, jobs = queued_payloads(backend, queue, encrypted=True)
-    assert len(jobs) == 3 and all(job.get("encrypted_delivery") for job in jobs)
+    assert len(jobs) == 3 and all(job.get("encrypted_sms_delivery") for job in jobs)
     assert all(value not in wire for value in (number, *messages, "shared-worker-secret"))
     worker = env | {"SMS_TEST_LISTENER_FAIL": "1"}
     log = Path(env["APP_BASE_PATH"]) / "storage/logs/app.log"
@@ -680,21 +711,26 @@ def check_hardened_worker(binary, backend, env, receipts, endpoint):
         stream.seek(before)
         lines = stream.read().decode().splitlines()
     events = [line for line in lines if "The SMS " in line and ("accepted the submission" in line or "listener failed" in line)]
-    assert ["accepted the submission" in line for line in events] == [True, False, True, False], events
+    assert ["accepted the submission" in line for line in events] == [True, False], events
     assert all(value not in "\n".join(events) for value in (number, *messages, "shared-worker-secret"))
-    accepted = [receipts.get(timeout=5)[1]["c"] for _ in range(4)]
-    assert accepted == [*messages, messages[-1]], accepted
+    accepted = [receipts.get(timeout=5)[1]["c"] for _ in messages]
+    assert accepted == list(messages), accepted
     assert receipts.empty()
     failure = database_rows(database_container(),
         f"SELECT payload FROM failed_jobs WHERE queue = '{queue}'")
-    assert "encrypted_delivery" in failure and all(value not in failure for value in (number, *messages))
-    print(f"{backend}: encrypted queue and failed payloads, redacted HTTP event, terminal unknown status, listener failure, and retryable HTTP 429 passed", flush=True)
+    assert failure.count("encrypted_sms_delivery") == 2 and all(value not in failure for value in (number, *messages))
+    print(f"{backend}: encrypted payloads, redacted HTTP event, response loss and unproven HTTP 429 stop without retry", flush=True)
 
 
 def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
     db = database_container()
     artisan = [binary, "artisan"]
-    for checkpoint, expected_status in (("after-receipt", "accepted"), ("before-receipt", "submitting")):
+    checkpoints = (
+        ("before-request", "submitting"),
+        ("before-receipt", "submitting"),
+        ("after-receipt", "accepted"),
+    )
+    for checkpoint, expected_status in checkpoints:
         queue = f"sms-crash-{checkpoint}-{backend}"
         content = f"crash-{checkpoint}-{backend}"
         marker = Path(env["APP_BASE_PATH"]) / queue
@@ -708,25 +744,39 @@ def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
         }
         run(artisan + ["sms:demo", "+8613800138000", content], options)
         wire, _ = queued_payloads(backend, queue)
-        envelope = json.loads(wire.splitlines()[0])
-        job_id = (json.loads(envelope["payload"]) if backend == "redis" else envelope)["uuid"]
-        assert not database_rows(db, f"SELECT status FROM sms_deliveries WHERE id = '{job_id}'")
+        job, delivery_id = queued_ticket(backend, wire)
+        job_id = job["uuid"]
+        assert not delivery_file(env, job_id).exists()
+        assert delivery_state(env, delivery_id)["status"] == "ready"
         worker = artisan + ["queue:work", backend, "--once", "--timeout=0", "--tries=3"]
-        crashing = options | {"SMS_TEST_CRASH_READY": str(marker)} if checkpoint == "after-receipt" else options
+        crashing = options.copy()
+        if checkpoint == "before-request":
+            crashing["SMS_TEST_BEFORE_REQUEST"] = str(marker)
+        elif checkpoint == "after-receipt":
+            crashing["SMS_TEST_CRASH_READY"] = str(marker)
         with tempfile.TemporaryFile(mode="w+t") as output:
             process = subprocess.Popen(worker, env=crashing, cwd=ROOT, stdout=output, stderr=output)
             try:
-                assert receipts.get(timeout=12)[1]["c"] == content
-                if checkpoint == "after-receipt":
+                if checkpoint != "before-request":
+                    assert receipts.get(timeout=12)[1]["c"] == content
+                if checkpoint != "before-receipt":
                     deadline = time.monotonic() + 12
                     while not marker.exists():
                         assert process.poll() is None and time.monotonic() < deadline
                         time.sleep(0.02)
-                saved = database_rows(db, f"SELECT status, submission FROM sms_deliveries WHERE id = '{job_id}'")
-                assert saved.split("\t", 1)[0] == expected_status, saved
-                assert "shared-worker-secret" not in saved and content not in saved and "13800138000" not in saved
+                saved = delivery_state(env, delivery_id)
+                assert saved["status"] == expected_status, saved
+                assert not any(private in json.dumps(saved) for private in ("shared-worker-secret", content, "13800138000"))
                 if checkpoint == "after-receipt":
-                    assert json.loads(saved.split("\t", 1)[1])["provider"] == "smsbao"
+                    assert saved["submission"]["provider"] == "smsbao"
+                if checkpoint == "before-receipt":
+                    replay_queue = f"sms-concurrent-{backend}"
+                    replay_uuid = replay_on_database(db, job, replay_queue)
+                    run(artisan + ["queue:work", "database", "--once", "--tries=3"],
+                        options | {"DB_QUEUE": replay_queue})
+                    failure = database_rows(db, f"SELECT payload FROM failed_jobs WHERE uuid = '{replay_uuid}'")
+                    assert json.loads(failure)["data"]["sms_delivery"]["ticket"]["id"] == delivery_id
+                    assert receipts.empty(), "Concurrent replay submitted the SMS again"
                 process.kill()
                 assert process.wait(timeout=5) == -9
             finally:
@@ -738,21 +788,124 @@ def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
         run(worker, options)
         assert receipts.empty(), "The replacement worker submitted the SMS again"
         failed = database_rows(db, f"SELECT COUNT(*) FROM failed_jobs WHERE queue = '{queue}'").strip()
-        assert failed == ("1" if checkpoint == "before-receipt" else "0"), failed
-        if checkpoint == "before-receipt":
+        assert failed == ("0" if checkpoint == "after-receipt" else "1"), failed
+        if checkpoint != "after-receipt":
             failed_id = database_rows(db, f"SELECT uuid FROM failed_jobs WHERE queue = '{queue}'").strip()
             assert failed_id == job_id
             run(artisan + ["queue:retry", failed_id], options)
             run(worker, options)
             assert receipts.empty(), "Retrying an unresolved job submitted the SMS again"
             assert database_rows(db, f"SELECT COUNT(*) FROM failed_jobs WHERE queue = '{queue}'").strip() == "1"
-        assert database_rows(db, f"SELECT status FROM sms_deliveries WHERE id = '{job_id}'").strip() == expected_status
+        assert delivery_state(env, delivery_id)["status"] == expected_status
+        assert not delivery_file(env, job_id).exists()
         if backend == "database":
             assert database_rows(db, f"SELECT COUNT(*) FROM jobs WHERE queue = '{queue}'").strip() == "0"
         else:
             assert not run(["docker", "exec", os.environ["SMS_DEMO_REDIS_CONTAINER"],
                             "redis-cli", "--raw", "--scan", "--pattern", f"*queues:{queue}*"]).strip()
     print(f"{backend}: SIGKILL before and after saving acceptance, replacement Worker made zero duplicate provider calls", flush=True)
+
+
+def check_missing_delivery(binary, backend, env, receipts):
+    queue = f"sms-missing-{backend}"
+    options = env | {
+        "QUEUE_CONNECTION": backend, "DB_QUEUE": queue, "REDIS_QUEUE": queue,
+        "QUEUE_FAILED_DRIVER": "database-uuids", "SMS_DRIVER": "primary",
+        "SMS_ALPHA_TOKEN": ALPHA_TOKEN,
+    }
+    db = database_container()
+    artisan = [binary, "artisan"]
+    run(artisan + ["sms:demo", NUMBER, "missing-durable-delivery"], options)
+    wire, _ = queued_payloads(backend, queue)
+    job, delivery_id = queued_ticket(backend, wire)
+    delivery_file(env, delivery_id).unlink()
+    worker = artisan + ["queue:work", backend, "--once", "--tries=3"]
+    run(worker, options)
+    run(artisan + ["queue:retry", job["uuid"]], options)
+    run(worker, options)
+    assert receipts.empty()
+    assert not delivery_file(env, delivery_id).exists()
+    failure = database_rows(db, f"SELECT payload FROM failed_jobs WHERE uuid = '{job['uuid']}'")
+    assert json.loads(failure)["data"]["sms_delivery"]["ticket"]["id"] == delivery_id
+    print(f"{backend}: missing durable cache record blocked original job and manual replay", flush=True)
+
+
+def check_redis_promotion(binary, env, receipts, provider, endpoint):
+    queue = "sms-redis-promotion"
+    master = os.environ["SMS_DEMO_REDIS_CONTAINER"]
+    ip = run(["docker", "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", master]).strip()
+    fixture = run([
+        "docker", "run", "--pull", "never", "--rm", "-d", "--tmpfs", "/data:rw,size=64m",
+        "-p", "127.0.0.1::6379", "--label", "org.openrust.acceptance.purpose=sms-redis-promotion",
+        "redis:8", "redis-server", "--replicaof", ip, "6379",
+    ]).strip()
+    provider.release_crash_response.clear()
+    artisan = [binary, "artisan"]
+    options = env | {
+        "QUEUE_CONNECTION": "redis", "REDIS_QUEUE": queue, "QUEUE_FAILED_DRIVER": "database-uuids",
+        "SMS_DRIVER": "smsbao", "SMS_SMSBAO_ENDPOINT": endpoint,
+        "SMS_SMSBAO_USERNAME": "shared-user", "SMS_SMSBAO_API_KEY": "shared-worker-secret",
+    }
+    worker = artisan + ["queue:work", "redis", "--once", "--timeout=0"]
+    try:
+        deadline = time.monotonic() + 20
+        while "master_link_status:up" not in run(["docker", "exec", fixture, "redis-cli", "INFO", "replication"]):
+            assert time.monotonic() < deadline, "Redis replica failed to synchronize"
+            time.sleep(0.2)
+        content = "crash-before-receipt-redis-promotion"
+        run(artisan + ["sms:demo", "+8613800138000", content], options)
+        wire, _ = queued_payloads("redis", queue)
+        job, delivery_id = queued_ticket("redis", wire)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                if redis_payload(fixture, queue) == wire:
+                    break
+            except AssertionError:
+                pass
+            assert time.monotonic() < deadline, "Replica never received the original job"
+            time.sleep(0.05)
+        # 将副本与旧主隔离，保留领取前的队列快照。
+        run(["docker", "exec", fixture, "redis-cli", "REPLICAOF", ip, "1"])
+        with tempfile.TemporaryFile(mode="w+t") as output:
+            old = subprocess.Popen(worker, env=options, cwd=ROOT, stdout=output, stderr=output)
+            try:
+                assert receipts.get(timeout=10)[1]["c"] == content
+                assert delivery_state(env, delivery_id)["status"] == "submitting"
+                run(["docker", "exec", fixture, "redis-cli", "REPLICAOF", "NO", "ONE"])
+                assert redis_payload(fixture, queue) == wire
+                key = run(["docker", "exec", fixture, "redis-cli", "--raw",
+                           "--scan", "--pattern", f"*queues:{queue}"]).strip()
+                address = run(["docker", "port", fixture, "6379/tcp"]).strip()
+                promoted = options | {"REDIS_PORT": address.rsplit(":", 1)[-1]}
+                run(worker, promoted)
+                run(artisan + ["queue:retry", job["uuid"]], promoted)
+                run(worker, promoted)
+                assert old.poll() is None and receipts.empty()
+                provider.release_crash_response.set()
+                assert old.wait(timeout=12) == 0
+                assert delivery_state(env, delivery_id)["status"] == "accepted"
+                run(artisan + ["cache:clear", "file"], promoted)
+                assert delivery_state(env, delivery_id)["status"] == "accepted"
+                run(artisan + ["queue:retry", job["uuid"]], promoted)
+                run(worker, promoted)
+                assert receipts.empty()
+                # 模拟迁移未保留 Redis 数据，只恢复导出的原始任务。
+                redis = ["docker", "exec", fixture, "redis-cli", "--raw"]
+                assert run(redis + ["FLUSHDB", "SYNC"]).strip() == "OK"
+                assert run(redis + ["DBSIZE"]).strip() == "0"
+                assert run(redis + ["RPUSH", key, wire.strip()]).strip() == "1"
+                run(worker, promoted)
+                assert receipts.empty()
+                assert run(redis + ["LLEN", key]).strip() == "0"
+            finally:
+                provider.release_crash_response.set()
+                if old.poll() is None:
+                    old.kill()
+                    old.wait(timeout=5)
+        print("redis: stale replica promotion and replay into empty Redis sent zero duplicate provider requests", flush=True)
+    finally:
+        run(["docker", "stop", fixture])
 
 
 def main():
@@ -772,21 +925,31 @@ def main():
             aliyun_endpoint = f"http://127.0.0.1:{aliyun.server_port}"
             env = dict(os.environ) | {
                 "APP_BASE_PATH": root,
+                "APP_STORAGE_PATH": str(Path(root) / "storage"),
                 "APP_ENV": "local",
                 "CACHE_STORE": os.environ.get("CACHE_STORE", "array"),
                 "DB_CONNECTION": driver,
                 "DB_URL": database_url or "",
                 "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
                 "REDIS_HOST": "127.0.0.1",
-                "REDIS_PORT": os.environ["SMS_DEMO_REDIS_PORT"],
+                "REDIS_PORT": os.environ.get("SMS_DEMO_REDIS_PORT", "1"),
                 "REDIS_DB": "0",
                 "SMS_ALPHA_URL": f"{origin}/alpha",
                 "SMS_BETA_URL": f"{origin}/beta",
             }
             print(f"SMS Worker database={driver} cache={env.get('CACHE_STORE')}", flush=True)
+            env.pop("REDIS_URL", None)
             if driver == "sqlite":
                 env.pop("DB_URL", None)
             try:
+                if os.environ.get("TEST_SMS_DATABASE_ONLY") == "1":
+                    env["REDIS_PORT"] = "1"
+                    check_backend(binary, "database", env, requests)
+                    check_hardened_worker(binary, "database", env, aliyun_receipts, aliyun_endpoint)
+                    check_crash_recovery(binary, "database", env, aliyun_receipts, aliyun, aliyun_endpoint)
+                    check_missing_delivery(binary, "database", env, requests)
+                    check_vonage(binary, "database", env, aliyun_receipts, aliyun_endpoint)
+                    return
                 check_backend(binary, "database", env, requests)
                 check_backend(binary, "redis", env, requests)
                 for backend in ("database", "redis"):
@@ -799,6 +962,8 @@ def main():
                     check_crash_recovery(binary, backend, env, aliyun_receipts, aliyun, aliyun_endpoint)
                 for backend in ("database", "redis"):
                     check_vonage(binary, backend, env, aliyun_receipts, aliyun_endpoint)
+                    check_missing_delivery(binary, backend, env, requests)
+                check_redis_promotion(binary, env, aliyun_receipts, aliyun, aliyun_endpoint)
                 if driver == "sqlite":
                     header = Path(env["DB_DATABASE"]).read_bytes()[:100]
                     version = int.from_bytes(header[96:100], "big")

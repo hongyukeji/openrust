@@ -3114,7 +3114,7 @@ fn user() -> User {
 }
 
 async fn drop_delivery_tables(db: &openrust::database::Connection) {
-    for table in ["notifications", "jobs", "failed_jobs", "sms_deliveries"] {
+    for table in ["notifications", "jobs", "failed_jobs"] {
         db.get_schema_builder().drop_if_exists(table).await.unwrap();
     }
 }

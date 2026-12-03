@@ -101,18 +101,20 @@ impl Vonage {
             })
             .collect::<NotificationResult<Vec<_>>>()?;
         if let Some(status) = statuses.iter().find(|status| **status != 0) {
-            let kind = if statuses.iter().all(|status| *status == 1) {
-                SmsFailureKind::Retryable
-            } else if statuses.contains(&0) {
+            let reason = "The Vonage SMS API rejected one or more message parts.";
+            let code = status.to_string();
+            if statuses.iter().all(|status| *status == 1) {
+                return Err(delivery(SmsFailure::not_accepted_retryable(
+                    Some(&code),
+                    reason,
+                )));
+            }
+            let kind = if statuses.contains(&0) {
                 SmsFailureKind::SubmissionUnknown
             } else {
                 SmsFailureKind::Rejected
             };
-            return Err(delivery(SmsFailure::new(
-                kind,
-                Some(&status.to_string()),
-                "The Vonage SMS API rejected one or more message parts.",
-            )));
+            return Err(delivery(SmsFailure::new(kind, Some(&code), reason)));
         }
         if messages
             .iter()

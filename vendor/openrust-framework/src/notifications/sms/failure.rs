@@ -11,6 +11,7 @@ pub struct SmsFailure {
     pub kind: SmsFailureKind,
     pub code: Option<String>,
     reason: &'static str,
+    definitely_not_accepted: bool,
 }
 
 impl std::fmt::Display for SmsFailure {
@@ -39,7 +40,20 @@ impl SmsFailure {
                 })
                 .map(str::to_owned),
             reason,
+            definitely_not_accepted: false,
         }
+    }
+
+    /// 仅在供应商明确确认本次请求未受理且可以重试时使用。
+    pub fn not_accepted_retryable(code: Option<&str>, reason: &'static str) -> Self {
+        Self {
+            definitely_not_accepted: true,
+            ..Self::new(SmsFailureKind::Retryable, code, reason)
+        }
+    }
+
+    pub(in crate::notifications) fn can_retry_submission(&self) -> bool {
+        self.kind == SmsFailureKind::Retryable && self.definitely_not_accepted
     }
 
     pub fn from_notification(error: &crate::notifications::NotificationError) -> Option<&Self> {

@@ -20,7 +20,11 @@ try {
                 assert.equal(response.status(), 200);
                 await page.locator("#sms-driver-lifecycle").waitFor();
                 const body = await page.locator("main").innerText();
-                for (const api of ["SmsManager", "forgetDrivers", "get_default_driver", "SmsSender", "SmsChannel::using", "to_sms", "api_key"]) {
+                for (const api of [
+                    "SmsManager", "forget_drivers", "get_default_driver", "SmsSender",
+                    "SmsChannel::using", "to_sms", "api_key", "Sms::queued_status",
+                    "Sms::confirm_queued_acceptance", "queue:retry", "storage/framework/sms-deliveries",
+                ]) {
                     assert(body.includes(api), `${language}: missing ${api}`);
                 }
                 assert(!body.includes("to_sms_template"));
@@ -28,7 +32,7 @@ try {
                 assert(body.includes("SMS_VONAGE_API_KEY"));
                 assert(!body.includes("config/vonage.rs"));
                 assert.deepEqual(errors, []);
-                console.log(`${mount} ${language}: SMS driver lifecycle and channel documentation PASS`);
+                console.log(`${mount} ${language}: SMS lifecycle, channel and queued delivery documentation PASS`);
             }
             await page.close();
         } finally {

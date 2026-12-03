@@ -33,7 +33,7 @@ async fn starter_factory_shares_the_http_and_artisan_application(app: Applicatio
     );
 
     MakesHttpRequests::get(&app, "/up").await.assert_ok();
-    for table in ["users", "cache", "jobs", "sms_deliveries"] {
+    for table in ["users", "cache", "jobs"] {
         assert!(
             database(&app)
                 .get_schema_builder()

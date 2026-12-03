@@ -240,15 +240,15 @@ For messages containing verification codes or other sensitive data, override `No
 
 `send_text`, `send_template`, and `SmsSender::submit` return an `SmsSubmission` with its provider, submission status, and available provider message IDs. `Logged` is a local log entry and `Accepted` means the provider accepted the submission. Store the result and use `record_delivery` with the provider and message ID after verifying an official callback or querying the provider. The lower-level `send` still returns the provider response.
 
-An explicit HTTP 429 may retry within the job policy. When the network or provider response leaves acceptance unknown, the Worker stops automatic retries. Match the submission against provider records before resending. A `NotificationSent` listener error after an accepted SMS is logged independently.
+### Queued SMS delivery state
 
-### Recovery after a Worker crash
+Choose a driver using the application's existing queue configuration. The database queue can run without Redis. The SMS module uses the queue to dispatch jobs and a dedicated persistent file cache for delivery state. It creates no database tables. All dispatchers and workers must share the same directory at `storage/framework/sms-deliveries` (under `APP_STORAGE_PATH` if set). Multi-host deployments require a shared filesystem with cross-host file locking, atomic rename and durable writes. Ordinary cache clearing leaves this directory intact.
 
-Run `./artisan migrate --force` before starting production Workers. Queued SMS uses the `sms_deliveries` table on the application’s default SQL connection, including when Redis holds the queue. All Workers must use the same database for these records.
+Every dispatch receives a delivery ID. A worker atomically claims the delivery and persists `submitting` before contacting the provider. It records acceptance before firing `NotificationSent`. A confirmed retryable rejection is eligible for a retry under the queue policy with the original delivery ID. A lost response, an uncertain result, a crash after claiming, or a missing delivery record prevents resubmission through automatic retry, `queue:retry`, and replay.
 
-The Worker claims the queue job UUID before it calls the provider and stores the submission result before firing `NotificationSent`. A replacement Worker acknowledges an already accepted job without sending the SMS again. If the prior attempt is still marked `submitting` or has an unknown outcome, the job is marked failed for review. Check with the provider before creating a replacement job.
+Use `Sms::queued_status(id)` to inspect the state. Call `Sms::confirm_queued_acceptance(id, &submission)` once a verified callback or provider lookup uniquely identifies the delivery. Keep investigating when a record is missing, the match is ambiguous, or the callback is pending.
 
-Keep the delivery rows while their jobs can still be redelivered or retried. Before upgrading, stop old Workers and reconcile any jobs interrupted during a send. The table records attempts made after the upgrade.
+Redis jobs may be left behind during server migration. Stop the dispatchers and workers, migrate the SMS cache directory, and reconcile delivery records before replaying saved jobs. Pause sending and reconcile before restoring an older cache backup.
 
 ## Registering providers {#custom-sms-providers}
 

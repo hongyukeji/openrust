@@ -404,7 +404,6 @@ async fn verify(mysql: Option<&str>) {
     let mut schema = db.get_schema_builder();
     for name in [
         "personal_access_tokens",
-        "sms_deliveries",
         "job_chain_deliveries",
         "job_batches_continuations",
         "job_batches_additions",
@@ -423,12 +422,6 @@ async fn verify(mysql: Option<&str>) {
         schema.drop_if_exists(name).await.unwrap();
     }
     let run = |args: &[&str]| root.run("local", mysql, args);
-    let rollback_sms = || {
-        assert!(
-            success(run(&["migrate:rollback", "--step=1"])).contains("create_sms_deliveries_table")
-        );
-    };
-
     assert_eq!(run(&["migrate:status"]).status.code(), Some(1));
     let cancelled = root.run("production", mysql, &["migrate", "--no-interaction"]);
     assert_eq!(cancelled.status.code(), Some(1));
@@ -529,8 +522,6 @@ async fn verify(mysql: Option<&str>) {
         schema.has_table("personal_access_tokens").await.unwrap(),
         sanctum_migration().is_some()
     );
-    assert!(schema.has_table("sms_deliveries").await.unwrap());
-    rollback_sms();
     assert!(!schema.has_table("sms_deliveries").await.unwrap());
     if let Some(path) = sanctum_migration() {
         #[cfg(feature = "sanctum")]
@@ -544,9 +535,7 @@ async fn verify(mysql: Option<&str>) {
     assert!(!schema.has_table("jobs").await.unwrap());
     let upgrade = success(run(&["migrate"]));
     assert!(upgrade.contains("create_jobs_table"));
-    assert!(upgrade.contains("create_sms_deliveries_table"));
     assert!(!upgrade.contains("create_failed_jobs_table"));
-    rollback_sms();
     if sanctum_migration().is_some() {
         assert!(
             success(run(&["migrate:rollback", "--step=1"]))

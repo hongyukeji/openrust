@@ -240,15 +240,15 @@ impl Notification for LoginCode {
 
 `send_text`、`send_template` 和 `SmsSender::submit` 回傳 `SmsSubmission`，內含供應商、提交狀態和廠商訊息 ID（如有）。`Logged` 表示已記錄在本機，`Accepted` 表示廠商已受理。業務可以儲存這筆結果，在驗證廠商回執或主動查詢後，用供應商和訊息 ID 呼叫 `record_delivery` 更新送達狀態。底層 `send` 仍回傳廠商原始回應。
 
-明確的 HTTP 429 可以依工作策略重試。網路中斷或回應異常導致受理結果未知時，Worker 會停止自動重試。補發前請先核對廠商記錄。簡訊已提交後，`NotificationSent` 監聽器的錯誤會單獨記錄。
+### 排隊簡訊的投遞狀態
 
-### Worker 當機後復原
+使用應用程式現有的佇列設定選擇驅動程式。database 佇列可在沒有 Redis 時執行。簡訊模組透過佇列派送工作，使用獨立的持久檔案快取記錄投遞狀態，無需建立資料表。所有派送端和 Worker 須使用同一個 `storage/framework/sms-deliveries` 目錄（設定 `APP_STORAGE_PATH` 時位於對應目錄下）。多台主機須使用支援跨主機檔案鎖、原子重新命名和持久寫入的共用檔案系統。清空一般快取不會刪除這些投遞記錄。
 
-啟動正式環境的 Worker 前執行 `./artisan migrate --force`。排入佇列的簡訊使用應用程式預設 SQL 連線的 `sms_deliveries` 資料表，即使佇列本身使用 Redis。所有 Worker 須連線至同一個記錄資料庫。
+每次派送分配一個投遞 ID。Worker 原子領取並持久化 `submitting` 後才請求供應商。已受理結果會在觸發 `NotificationSent` 前持久化。只有供應商明確未受理且錯誤可重試時，工作才可按佇列策略使用原 ID 重試。遇到回應遺失、結果不明、領取後程序中斷或投遞記錄缺失時，自動重試、`queue:retry` 和重播都不會補發。
 
-Worker 在呼叫廠商前依佇列工作的 UUID 登記，並在觸發 `NotificationSent` 之前儲存提交結果。接手的 Worker 遇到已受理的工作會直接確認佇列。如果上一次仍為 `submitting` 或結果未知，工作會列入失敗記錄以供核對。先查詢廠商記錄，再決定是否建立新工作補送。
+可用 `Sms::queued_status(id)` 查詢狀態。驗證回執或廠商查詢結果，且能唯一對應這筆投遞時，可用 `Sms::confirm_queued_acceptance(id, &submission)` 確認受理。查無記錄、對應不唯一或回執延遲時繼續核對。
 
-佇列仍可能重新投遞或重試時，保留對應的傳送記錄。升級前先停止舊 Worker，核對傳送途中被中斷的歷史工作。資料表記錄升級後執行的傳送嘗試。
+遷移伺服器時，Redis 佇列資料可能不會一併移轉，未消費的工作可能遺失。先停止派送端與 Worker，再移轉簡訊投遞快取目錄，核對記錄後再重播已儲存的工作。從較舊的快取備份還原時，先暫停發送並完成對帳。
 
 ## 註冊供應商 {#custom-sms-providers}
 

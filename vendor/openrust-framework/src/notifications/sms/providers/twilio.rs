@@ -4,7 +4,7 @@ use url::Url;
 use crate::notifications::{NotificationFuture, NotificationResult, delivery};
 
 use super::{
-    super::{SmsDriver, SmsMessage, SmsTemplateParameters},
+    super::{SmsDriver, SmsFailure, SmsMessage, SmsTemplateParameters},
     endpoint, rejected, request, required, response, setting, unknown,
 };
 
@@ -67,13 +67,23 @@ impl SmsDriver for Twilio {
             } else {
                 fields.push(("Body", message.content()));
             }
-            let payload = response(
-                request()?
-                    .as_form()
-                    .with_basic_auth(&self.api_key_sid, &self.api_key_secret)
-                    .post(self.endpoint.as_str(), &fields)
-                    .await,
-            )?;
+            let result = request()?
+                .as_form()
+                .with_basic_auth(&self.api_key_sid, &self.api_key_secret)
+                .post(self.endpoint.as_str(), &fields)
+                .await;
+            if let Ok(response) = &result
+                && response.status().as_u16() == 429
+                && response
+                    .json::<Value>()
+                    .is_ok_and(|body| body["code"].as_u64() == Some(20429))
+            {
+                return Err(delivery(SmsFailure::not_accepted_retryable(
+                    Some("20429"),
+                    "Twilio 未受理达到并发上限的短信请求。",
+                )));
+            }
+            let payload = response(result)?;
             let id = payload["sid"].as_str().filter(|value| !value.is_empty());
             if matches!(
                 payload["status"].as_str(),
