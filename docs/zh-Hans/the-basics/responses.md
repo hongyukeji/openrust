@@ -744,6 +744,27 @@ let response = Response::stream_json(StatusCode::OK, data);
 
 `Response::stream_download` 按块发送下载内容。提供文件名时，框架按指定的处置方式生成 `Content-Disposition`，并按需附加 UTF-8 文件名。文件名为 `None` 时，由调用者提供的响应头决定处置方式。
 
+### 下载动态生成的内容 {#downloads-of-generated-content}
+
+用 `Download::new(name, body)` 返回已生成的内容，例如 CSV。媒体类型由文件名推断，也可通过 `content_type` 覆盖。不会失败的分块使用 `Download::stream`，可能失败的流使用 `Download::try_stream`。遇到第一个源错误时，应用报告该错误并中止下载。
+
+```rust
+use std::io;
+
+use openrust::{http::Download, stream};
+
+async fn export_ready() -> Download {
+    Download::new("users.csv", "id,name\n42,Ada\n")
+}
+
+async fn export_stream() -> Download {
+    let rows = stream::iter([Ok::<_, io::Error>("id,name\n"), Ok("42,Ada\n")]);
+    Download::try_stream("users.csv", rows)
+}
+```
+
+可通过 `openrust::stream` 构建异步流，也可使用任何现有的 `Stream` 实现。
+
 ## 响应宏 {#response-macros}
 
 在 Service Provider 的 `boot` 中注册异步响应宏。宏接收 JSON 值参数并返回 HTTP 响应。

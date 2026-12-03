@@ -57,6 +57,7 @@ pub mod str {
     pub use ulid::Ulid;
     pub use uuid::Uuid;
 }
+pub mod stream;
 pub mod support;
 pub mod testing;
 pub mod time {

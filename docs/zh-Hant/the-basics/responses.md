@@ -744,6 +744,27 @@ let response = Response::stream_json(StatusCode::OK, data);
 
 `Response::stream_download` 分段傳送下載內容。提供檔名時，框架依指定的處置方式產生 `Content-Disposition`，並視需要附加 UTF-8 檔名。檔名為 `None` 時，由呼叫端提供的回應標頭決定處置方式。
 
+### 下載動態產生的內容 {#downloads-of-generated-content}
+
+用 `Download::new(name, body)` 傳回已產生的內容，例如 CSV。媒體類型由檔名推斷，也可透過 `content_type` 覆寫。不會失敗的區塊使用 `Download::stream`，可能失敗的串流使用 `Download::try_stream`。遇到第一個來源錯誤時，應用程式會回報該錯誤並中止下載。
+
+```rust
+use std::io;
+
+use openrust::{http::Download, stream};
+
+async fn export_ready() -> Download {
+    Download::new("users.csv", "id,name\n42,Ada\n")
+}
+
+async fn export_stream() -> Download {
+    let rows = stream::iter([Ok::<_, io::Error>("id,name\n"), Ok("42,Ada\n")]);
+    Download::try_stream("users.csv", rows)
+}
+```
+
+可透過 `openrust::stream` 建構非同步串流，也可使用任何既有的 `Stream` 實作。
+
 ## 回應巨集 {#response-macros}
 
 在 Service Provider 的 `boot` 中註冊非同步回應巨集。巨集接收 JSON 值參數並回傳 HTTP 回應。

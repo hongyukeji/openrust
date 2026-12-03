@@ -45,6 +45,7 @@ pub struct ApiResultErrors;
 
 pub use api_result::{ApiResult, ApiResultPath, PageMeta};
 pub use body::Body;
+pub use download::Download;
 pub(crate) use download::filename_header;
 pub(crate) use error::api_error_code;
 pub use error::{HttpError, abort, abort_responsable, abort_response};

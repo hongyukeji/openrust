@@ -1,4 +1,4 @@
-use std::{error::Error, pin::Pin};
+use std::{error::Error, pin::Pin, sync::Arc};
 
 use async_stream::try_stream;
 use axum::body::Bytes;
@@ -10,7 +10,7 @@ use http::{
 use serde::Serialize;
 
 use crate::{
-    container::ServiceKey,
+    container::{Container, ServiceKey},
     contracts::{
         container::Container as _,
         debug::{Exception, ExceptionHandler},
@@ -23,8 +23,31 @@ use super::{
     json_formatter::JsonFormatter,
 };
 
-type StreamError = Box<dyn Error + Send + Sync>;
-type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, StreamError>> + Send>>;
+pub(super) type StreamError = Box<dyn Error + Send + Sync>;
+pub(super) type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, StreamError>> + Send>>;
+
+pub(super) struct StreamReporter {
+    container: Arc<Container>,
+    handler: Arc<dyn ExceptionHandler>,
+}
+
+impl StreamReporter {
+    pub(super) fn current() -> Option<Self> {
+        let container = facades::current_container()?;
+        let handler = container
+            .get::<dyn ExceptionHandler>(ServiceKey::typed::<dyn ExceptionHandler>())
+            .ok()?;
+        Some(Self { container, handler })
+    }
+
+    pub(super) async fn report(&self, error: Arc<dyn Error + Send + Sync>) {
+        let shared = crate::contracts::debug::SharedException::from_arc(error);
+        facades::scope(self.container.clone(), async {
+            let _ = self.handler.report(&Exception::Error(&shared)).await;
+        })
+        .await;
+    }
+}
 
 /// A JSON document assembled incrementally from values, containers and item streams.
 pub struct StreamedJson(ByteStream);
@@ -218,12 +241,7 @@ impl Response {
     where
         E: Into<StreamError> + 'static,
     {
-        let reporter = facades::current_container().and_then(|container| {
-            let handler = container
-                .get::<dyn ExceptionHandler>(ServiceKey::typed::<dyn ExceptionHandler>())
-                .ok()?;
-            Some((container, handler))
-        });
+        let reporter = StreamReporter::current();
         let events = try_stream! {
             let mut source = std::pin::pin!(source.map(|event| {
                 event.map_err(Into::<StreamError>::into).map(StreamedEvent::encode)
@@ -232,11 +250,8 @@ impl Response {
                 match event {
                     Ok(frame) => yield frame,
                     Err(error) => {
-                        if let Some((container, handler)) = &reporter {
-                            facades::scope(container.clone(), async {
-                                let shared = crate::contracts::debug::SharedException::from_arc(std::sync::Arc::from(error));
-                            let _ = handler.report(&Exception::Error(&shared)).await;
-                            }).await;
+                        if let Some(reporter) = &reporter {
+                            reporter.report(Arc::from(error)).await;
                             return;
                         }
                         Err(error)?;

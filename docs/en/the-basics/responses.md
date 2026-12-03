@@ -744,6 +744,27 @@ Once the headers have been sent, a JSON or download source failure ends the body
 
 `Response::stream_download` sends byte chunks as a download. With a filename, it builds `Content-Disposition` using the requested disposition and adds a UTF-8 filename when needed. With `None`, the supplied headers determine the disposition.
 
+### Downloads of Generated Content {#downloads-of-generated-content}
+
+Return `Download::new(name, body)` for generated contents such as a CSV. The filename supplies the media type unless you override it with `content_type`. Use `Download::stream` for infallible chunks and `Download::try_stream` for a stream that may fail. The application reports the first source error and ends the download with a transport error.
+
+```rust
+use std::io;
+
+use openrust::{http::Download, stream};
+
+async fn export_ready() -> Download {
+    Download::new("users.csv", "id,name\n42,Ada\n")
+}
+
+async fn export_stream() -> Download {
+    let rows = stream::iter([Ok::<_, io::Error>("id,name\n"), Ok("42,Ada\n")]);
+    Download::try_stream("users.csv", rows)
+}
+```
+
+Use the `openrust::stream` helpers to build an async stream or use an existing implementation of `Stream`.
+
 ## Response Macros {#response-macros}
 
 Register an asynchronous response macro from a service provider's `boot` method. The macro receives the arguments as JSON values and returns an HTTP response.
