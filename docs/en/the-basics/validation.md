@@ -259,6 +259,8 @@ Typed request decoding applies the transformation before validation, request rul
 
 For `confirmed`, submit the companion field under the input name followed by `_confirmation`. The validator decodes it as the field's type and applies the same transformation before comparing the values. This also applies to `Rule::confirmed()` added by a typed request's `fluent_rules` hook.
 
+A typed numeric field compares numbers after decoding. A form can confirm a field set to `42` with `042`. In JSON, both values must use a number when the field expects an integer.
+
 ### Saving input to a model {#saving-the-input-to-a-model}
 
 Use `#[openrust::input(fills = Post)]` to bind validated fields to a model. Define typed `Column<Post, T>` constants on the model, such as `Post::HEADLINE` and `Post::SUMMARY`. Use `#[fill(column = "headline")]` when the destination name differs from the input field. Use `#[fill(skip)]` for fields used only by validation.

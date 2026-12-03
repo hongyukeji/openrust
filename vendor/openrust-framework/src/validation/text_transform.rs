@@ -33,7 +33,23 @@ pub trait ConfirmationRule {
 
 impl<T: TransformText + DeserializeOwned + Serialize> ConfirmationRule for FieldInput<T> {
     fn transformed_confirmation(&self, transform: TextTransform, is_set: bool) -> Rule {
-        TransformedConfirmation::rule::<T>(transform, is_set)
+        TypedConfirmation::transformed::<T>(transform, is_set)
+    }
+}
+
+pub trait PlainConfirmationRule {
+    fn typed_confirmation(&self, is_set: bool) -> Rule;
+}
+
+impl<T: DeserializeOwned + Serialize> PlainConfirmationRule for FieldInput<T> {
+    fn typed_confirmation(&self, is_set: bool) -> Rule {
+        TypedConfirmation::plain::<T>(is_set)
+    }
+}
+
+impl<T> PlainConfirmationRule for &FieldInput<T> {
+    fn typed_confirmation(&self, _: bool) -> Rule {
+        Rule::confirmed()
     }
 }
 
@@ -59,38 +75,47 @@ impl<T> ConfirmationCollection for &FieldInput<T> {
     }
 }
 
-type NormalizeConfirmation = fn(&Value, TextTransform, bool) -> Option<Value>;
+type NormalizeConfirmation = fn(&Value, Option<TextTransform>, bool) -> Option<Value>;
 
 #[derive(Clone, Debug)]
-pub(super) struct TransformedConfirmation {
-    transform: TextTransform,
+pub(super) struct TypedConfirmation {
+    transform: Option<TextTransform>,
     set: bool,
     normalize: NormalizeConfirmation,
 }
 
-impl TransformedConfirmation {
-    fn rule<T: TransformText + DeserializeOwned + Serialize>(
+impl TypedConfirmation {
+    fn plain<T: DeserializeOwned + Serialize>(set: bool) -> Rule {
+        Rule::new(Kind::TypedConfirmation(Self {
+            transform: None,
+            set,
+            normalize: |value, _, form_encoded| {
+                serde_json::to_value(Self::decode::<T>(value, form_encoded)?).ok()
+            },
+        }))
+    }
+
+    fn transformed<T: TransformText + DeserializeOwned + Serialize>(
         transform: TextTransform,
         set: bool,
     ) -> Rule {
-        fn normalize<T: TransformText + DeserializeOwned + Serialize>(
-            input: &Value,
-            transform: TextTransform,
-            form_encoded: bool,
-        ) -> Option<Value> {
-            let mut input = if form_encoded {
-                T::deserialize(FormValue::new(input.clone())).ok()?
-            } else {
-                T::deserialize(input).ok()?
-            };
-            input.transform_text(transform);
-            serde_json::to_value(input).ok()
-        }
-        Rule::new(Kind::TransformedConfirmation(Self {
-            transform,
+        Rule::new(Kind::TypedConfirmation(Self {
+            transform: Some(transform),
             set,
-            normalize: normalize::<T>,
+            normalize: |value, transform, form_encoded| {
+                let mut value = Self::decode::<T>(value, form_encoded)?;
+                value.transform_text(transform?);
+                serde_json::to_value(value).ok()
+            },
         }))
+    }
+
+    fn decode<T: DeserializeOwned>(value: &Value, form_encoded: bool) -> Option<T> {
+        if form_encoded {
+            T::deserialize(FormValue::new(value.clone())).ok()
+        } else {
+            T::deserialize(value).ok()
+        }
     }
 
     pub(super) fn matches(&self, value: &Value, confirmation: &Value, form_encoded: bool) -> bool {

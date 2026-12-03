@@ -120,7 +120,7 @@ pub(super) enum Kind {
     NativeEmail,
     Email(super::rules::Email),
     Confirmed(Option<String>),
-    TransformedConfirmation(super::text_transform::TransformedConfirmation),
+    TypedConfirmation(super::text_transform::TypedConfirmation),
     CurrentPassword(Option<String>),
     DefaultPassword,
     PasswordBytes,
@@ -168,7 +168,7 @@ impl Rule {
                 Some(("current_password", guard.iter().cloned().collect()))
             }
             Kind::Confirmed(field) => Some(("confirmed", field.iter().cloned().collect())),
-            Kind::TransformedConfirmation(_) => Some(("confirmed", Vec::new())),
+            Kind::TypedConfirmation(_) => Some(("confirmed", Vec::new())),
             Kind::Min(bound) => Some(("min", vec![bound.to_string()])),
             Kind::Max(bound) => Some(("max", vec![bound.to_string()])),
             _ => None,

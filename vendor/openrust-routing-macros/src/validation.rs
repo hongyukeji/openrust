@@ -484,18 +484,26 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     + ::openrust::validation::__private::Serialize
             ));
         }
-        let confirmation = transform.map(|transform| {
-            quote! {{
-                use ::openrust::validation::__private::{
-                    ConfirmationCollection as _, ConfirmationRule as _, FieldInput,
-                };
-                let field = &FieldInput::<#ty>::NEW;
-                field.transformed_confirmation(
+        let (confirmation_trait, confirmation_call) = match &transform {
+            Some(transform) => (
+                quote!(ConfirmationRule),
+                quote!(field.transformed_confirmation(
                     ::openrust::validation::TextTransform::#transform,
                     field.is_confirmation_set(),
-                )
-            }}
-        });
+                )),
+            ),
+            None => (
+                quote!(PlainConfirmationRule),
+                quote!(field.typed_confirmation(field.is_confirmation_set())),
+            ),
+        };
+        let confirmation = quote! {{
+            use ::openrust::validation::__private::{
+                ConfirmationCollection as _, #confirmation_trait as _, FieldInput,
+            };
+            let field = &FieldInput::<#ty>::NEW;
+            #confirmation_call
+        }};
         let can_inspect = !serde.iter().any(|attr| {
             [
                 "flatten",
@@ -523,8 +531,14 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             } else {
                 quote!(|_, _| {})
             };
-            if let Some(confirmation) = &confirmation {
+            if transform.is_some() {
                 normalization.push(quote!(aliases.field_confirmation(#name, #confirmation);));
+            } else {
+                normalization.push(quote! {
+                    if aliases.records_plain_confirmations() {
+                        aliases.field_confirmation(#name, #confirmation);
+                    }
+                });
             }
             normalization.push(quote!(aliases.field(input, #name, &[#(#aliases),*], #child);));
         }
@@ -577,9 +591,14 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     each.push(declaration.rule);
                     password_item_depths.extend(declaration.password_depths);
                     item_presentations.extend(declaration.presentations);
-                } else if meta.path.is_ident("confirmed")
-                    && let Some(confirmation) = &confirmation
-                {
+                } else if meta.path.is_ident("confirmed") {
+                    if transform.is_none() && mentions_generic(type_tokens.clone(), &generic_names)
+                    {
+                        generics.make_where_clause().predicates.push(parse_quote!(
+                            #ty: ::openrust::validation::__private::serde::de::DeserializeOwned
+                                + ::openrust::validation::__private::Serialize
+                        ));
+                    }
                     declared.push(confirmation.clone());
                 } else {
                     password |=

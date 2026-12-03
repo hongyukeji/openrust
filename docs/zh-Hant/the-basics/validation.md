@@ -259,6 +259,8 @@ struct RegisterUser {
 
 使用 `confirmed` 時，確認欄位採用輸入名稱加上 `_confirmation`。驗證器依欄位型別解碼確認值，套用相同轉換後再比較。型別化請求透過 `fluent_rules` 新增的 `Rule::confirmed()` 也採用此規則。
 
+型別化數值欄位會在解碼後比較數值。表單可用 `042` 確認值為 `42` 的欄位。JSON 中整數型別的欄位及確認值都應提交為數字。
+
 ### 將輸入儲存到模型 {#saving-the-input-to-a-model}
 
 用 `#[openrust::input(fills = Post)]` 將已驗證欄位連結到模型。模型宣告型別化 `Column<Post, T>` 常數，例如 `Post::HEADLINE` 和 `Post::SUMMARY`。輸入欄位和目標欄名不同時使用 `#[fill(column = "headline")]`。只參與驗證的欄位使用 `#[fill(skip)]`。

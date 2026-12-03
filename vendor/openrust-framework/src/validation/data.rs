@@ -243,8 +243,12 @@ impl Data {
     pub(super) fn confirmation(
         &self,
         attribute: &str,
-    ) -> Option<&super::text_transform::TransformedConfirmation> {
+    ) -> Option<&super::text_transform::TypedConfirmation> {
         self.aliases.confirmation(attribute)
+    }
+
+    pub(super) fn enable_plain_confirmations(&mut self) {
+        self.aliases.enable_plain_confirmations();
     }
 
     pub(super) fn error_key(&self, field: &str) -> String {

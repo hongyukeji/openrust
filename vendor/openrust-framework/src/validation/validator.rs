@@ -1854,10 +1854,10 @@ impl Validator {
                 };
                 (!passes).then_some("email")
             }
-            (Kind::Confirmed(_) | Kind::TransformedConfirmation(_), Some(value)) => {
+            (Kind::Confirmed(_) | Kind::TypedConfirmation(_), Some(value)) => {
                 let (other, confirmation) = match rule {
                     Kind::Confirmed(other) => (other.as_deref(), self.data.confirmation(attribute)),
-                    Kind::TransformedConfirmation(confirmation) => (None, Some(confirmation)),
+                    Kind::TypedConfirmation(confirmation) => (None, Some(confirmation)),
                     _ => unreachable!(),
                 };
                 let path = other.map_or_else(|| format!("{attribute}_confirmation"), str::to_owned);

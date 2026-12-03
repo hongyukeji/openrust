@@ -3,15 +3,16 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use super::{
-    Rule, ValidationError, ValidationResult, path, rule::Kind,
-    text_transform::TransformedConfirmation, validator::unescape,
+    Rule, ValidationError, ValidationResult, path, rule::Kind, text_transform::TypedConfirmation,
+    validator::unescape,
 };
 
 /// 将用于规则的规范字段键映射回实际提交键。
 #[derive(Clone, Debug, Default)]
 pub struct InputAliases {
     renamed: BTreeMap<String, String>,
-    confirmations: BTreeMap<String, TransformedConfirmation>,
+    confirmations: BTreeMap<String, TypedConfirmation>,
+    record_plain_confirmations: bool,
     path: Vec<String>,
 }
 
@@ -49,7 +50,7 @@ impl InputAliases {
 
     /// 记录规范字段的类型化确认策略，供后续追加的动态规则使用。
     pub fn field_confirmation(&mut self, name: &str, rule: Rule) {
-        if let Kind::TransformedConfirmation(confirmation) = rule.0
+        if let Kind::TypedConfirmation(confirmation) = rule.0
             && let Ok(path) = self
                 .path
                 .iter()
@@ -61,8 +62,16 @@ impl InputAliases {
         }
     }
 
-    pub(super) fn confirmation(&self, field: &str) -> Option<&TransformedConfirmation> {
+    pub(super) fn confirmation(&self, field: &str) -> Option<&TypedConfirmation> {
         self.confirmations.get(field)
+    }
+
+    pub(super) fn enable_plain_confirmations(&mut self) {
+        self.record_plain_confirmations = true;
+    }
+
+    pub fn records_plain_confirmations(&self) -> bool {
+        self.record_plain_confirmations
     }
 
     /// 在指定对象中按规则声明顺序取首个别名，错误键保留提交名称。
@@ -200,6 +209,7 @@ impl InputAliases {
                 .iter()
                 .filter_map(|(field, confirmation)| Some((relative(field)?, confirmation.clone())))
                 .collect(),
+            record_plain_confirmations: self.record_plain_confirmations,
             path: Vec::new(),
         }
     }

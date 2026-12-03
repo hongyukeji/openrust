@@ -259,6 +259,8 @@ struct RegisterUser {
 
 使用 `confirmed` 时，确认字段使用输入名称加 `_confirmation`。验证器按字段类型解码确认值，应用相同转换后再比较。类型化请求通过 `fluent_rules` 追加的 `Rule::confirmed()` 也采用此规则。
 
+类型化数值字段在解码后比较数值。表单可用 `042` 确认值为 `42` 的字段。JSON 中整数类型的字段及确认值都应提交为数字。
+
 ### 将输入保存到模型 {#saving-the-input-to-a-model}
 
 用 `#[openrust::input(fills = Post)]` 将已验证字段关联到模型。模型声明类型化 `Column<Post, T>` 常量，例如 `Post::HEADLINE` 和 `Post::SUMMARY`。输入字段和目标列名称不同时使用 `#[fill(column = "headline")]`。只参与验证的字段使用 `#[fill(skip)]`。

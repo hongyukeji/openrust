@@ -194,6 +194,7 @@ where
     #[transform(lowercase)]
     email: T,
     recipients: Vec<Recipient>,
+    units: Option<u32>,
 }
 
 #[openrust::input]
@@ -211,12 +212,13 @@ impl ValidatesRequest for DynamicConfirmation<String> {
         assert_eq!(self.email, "hello@example.test");
         Ok(rules
             .field("email", [Rule::confirmed()])
-            .field("recipients.*.code", [Rule::confirmed()]))
+            .field("recipients.*.code", [Rule::confirmed()])
+            .field("units", [Rule::confirmed()]))
     }
 }
 
 async fn dynamic_confirmation(Valid(input): Valid<DynamicConfirmation<String>>) -> Json<Value> {
-    Json(json!({"email": input.email, "code": input.recipients[0].code}))
+    Json(json!({"email": input.email, "code": input.recipients[0].code, "units": input.units}))
 }
 
 #[tokio::test]
@@ -247,11 +249,68 @@ async fn dynamic_confirmed_uses_field_transformation_for_nested_values() {
     }
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct ConfirmedCount {
+    #[validate(confirmed)]
+    count: u32,
+}
+
+async fn confirm_count(Valid(input): Valid<ConfirmedCount>) -> Json<Value> {
+    Json(json!({"count": input.count}))
+}
+
+#[tokio::test]
+async fn confirmed_values_are_decoded_as_the_field_type() {
+    let mut app = TestApp::create(build).unwrap();
+    for (mime, payload, status) in [
+        (
+            "application/x-www-form-urlencoded",
+            "count=42&count_confirmation=042",
+            200,
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "count=42&count_confirmation=43",
+            422,
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "count=42&count_confirmation=invalid",
+            422,
+        ),
+        (
+            "application/json",
+            r#"{"count":42,"count_confirmation":"42"}"#,
+            422,
+        ),
+        (
+            "application/json",
+            r#"{"count":42,"count_confirmation":42}"#,
+            200,
+        ),
+    ] {
+        let request = http::Request::post("/api/confirm-count")
+            .header("content-type", mime)
+            .header("accept", "application/json")
+            .body(openrust::http::Body::from(payload))
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(status);
+        if status == 200 {
+            response.assert_json_path("count", &json!(42));
+        } else {
+            response.assert_json_validation_errors(&["count"]);
+        }
+    }
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/register", register)?;
     router.post("/preview", parse)?;
     router.post("/batch", raw)?;
     router.post("/confirm", confirm)?;
+    router.post("/confirm-count", confirm_count)?;
     router.post("/generic-confirm", generic_case)?;
     router.post("/dynamic-confirm", dynamic_confirmation)?;
     router.get("/search-query", search_query)?;
@@ -415,12 +474,15 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
     let dynamic = post(
         address,
         "/api/dynamic-confirm",
-        media,
-        r#"{"email":"Hello@EXAMPLE.test","email_confirmation":"hello@Example.test","recipients":[{"code":"Jö","code_confirmation":"jö"}]}"#,
+        "application/x-www-form-urlencoded",
+        "email=Hello%40EXAMPLE.test&email_confirmation=hello%40Example.test&recipients%5B0%5D%5Bcode%5D=J%C3%B6&recipients%5B0%5D%5Bcode_confirmation%5D=j%C3%B6&units=42&units_confirmation=042",
         200,
     )
     .await;
-    assert_eq!(dynamic, json!({"email":"hello@example.test","code":"JÖ"}));
+    assert_eq!(
+        dynamic,
+        json!({"email":"hello@example.test","code":"JÖ","units":42})
+    );
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

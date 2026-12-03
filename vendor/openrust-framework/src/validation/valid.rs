@@ -148,10 +148,18 @@ impl Request {
             decoded_input::decode_input::<T>(data.as_value(), json, Some(data.uploaded_files()));
         match input {
             Ok(input) => {
-                let rules = input
+                let rules: RuleSet = input
                     .fluent_rules(self, declared.into())
                     .await?
                     .try_into()?;
+                if rules
+                    .fields
+                    .iter()
+                    .flat_map(|(_, rules)| rules)
+                    .any(|rule| matches!(rule.0, super::rule::Kind::Confirmed(_)))
+                {
+                    data.enable_plain_confirmations();
+                }
                 data.normalize_aliases::<T>();
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
                 data.overlay_projection(input.validation_data()?)?;
