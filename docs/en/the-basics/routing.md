@@ -413,6 +413,26 @@ fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### Accept an owned request {#owned-request}
+
+Put `Request` last in an async handler to read the body and request metadata together. Ordinary routes use bounded input buffering. A route configured with `streaming_body(limit)` gives the handler the one-shot body stream.
+
+```rust
+use openrust::{http::{HttpError, Json, Request}, routing::{Params, RoutingError}, support::facades::Route};
+use serde_json::{Value, json};
+
+async fn save(Params(id): Params<u64>, mut request: Request) -> Result<Json<Value>, HttpError> {
+    Ok(Json(json!({"id": id, "message": request.input("message").await?})))
+}
+
+fn register_owned() -> Result<(), RoutingError> {
+    Route::post("/owned/{id}", save)?;
+    Ok(())
+}
+```
+
+The HTTP pipeline retains its request metadata for middleware after the handler. Update the active web session through `request.session_mut()` and the pipeline saves it after the handler returns. Keep the request with a borrowed session inside the handler.
+
 ### Diagnosing a route handler {#debug-handler}
 
 Add `#[debug_handler]` to an async function to check its signature at the definition. It uses the same handler contract as route registration. Put an extractor that reads the body after arguments such as `Params<T>`. If the function holds a non-`Send` value across `.await`, the compiler highlights that value and where it crosses the await.

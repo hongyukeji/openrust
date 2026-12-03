@@ -30,7 +30,7 @@ impl TrustedProxyHeaders {
     pub const DEFAULT: u8 = Self::FOR | Self::HOST | Self::PROTO | Self::PORT | Self::PREFIX;
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ProxyRequest {
     pub(crate) trusted: bool,
     pub(crate) uri: Option<Uri>,

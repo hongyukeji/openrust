@@ -413,6 +413,26 @@ fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### 按值接收請求 {#owned-request}
+
+將 `Request` 放在非同步處理常式的參數末尾，即可讀取本文和請求中繼資料。一般路由使用有大小限制的輸入快取。使用 `streaming_body(limit)` 設定的路由會把一次性本文串流交給處理常式。
+
+```rust
+use openrust::{http::{HttpError, Json, Request}, routing::{Params, RoutingError}, support::facades::Route};
+use serde_json::{Value, json};
+
+async fn save(Params(id): Params<u64>, mut request: Request) -> Result<Json<Value>, HttpError> {
+    Ok(Json(json!({"id": id, "message": request.input("message").await?})))
+}
+
+fn register_owned() -> Result<(), RoutingError> {
+    Route::post("/owned/{id}", save)?;
+    Ok(())
+}
+```
+
+HTTP 管線保留自己的請求中繼資料，供處理常式返回後的中介軟體使用。處理常式可以透過 `request.session_mut()` 修改目前的 Web 工作階段，返回後由管線儲存。帶有借用工作階段的請求應在處理常式內使用。
+
 ### 診斷路由處理器 {#debug-handler}
 
 為非同步函式加上 `#[debug_handler]`，可在函式定義處依實際路由註冊的約束檢查簽名。讀取本文的擷取器應放在 `Params<T>` 等參數之後。如果函式持有不滿足 `Send` 的值跨過 `.await`，編譯器會指出該值和對應的等待位置。

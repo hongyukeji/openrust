@@ -35,6 +35,7 @@ impl From<CookieError> for crate::http::HttpError {
 #[derive(Clone, Default)]
 pub(crate) struct ResponseCookies(pub(crate) Vec<(::http::HeaderValue, Cookie)>);
 
+#[derive(Clone)]
 pub(crate) struct CookieEncryption {
     pub(crate) encrypter: std::sync::Arc<dyn crate::contracts::encryption::Encrypter>,
     pub(crate) exceptions: std::sync::Arc<std::collections::HashSet<String>>,

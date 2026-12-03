@@ -413,6 +413,26 @@ fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### 按值接收请求 {#owned-request}
+
+将 `Request` 放在异步处理器的参数末尾，即可读取正文和请求元数据。普通路由使用有大小限制的输入缓存。使用 `streaming_body(limit)` 配置的路由会将一次性正文流交给处理器。
+
+```rust
+use openrust::{http::{HttpError, Json, Request}, routing::{Params, RoutingError}, support::facades::Route};
+use serde_json::{Value, json};
+
+async fn save(Params(id): Params<u64>, mut request: Request) -> Result<Json<Value>, HttpError> {
+    Ok(Json(json!({"id": id, "message": request.input("message").await?})))
+}
+
+fn register_owned() -> Result<(), RoutingError> {
+    Route::post("/owned/{id}", save)?;
+    Ok(())
+}
+```
+
+HTTP 管线保留自己的请求元数据，供处理器返回后的中间件使用。处理器可以通过 `request.session_mut()` 修改当前 Web 会话，返回后由管线保存。带有借用会话的请求应在处理器内使用。
+
 ### 诊断路由处理器 {#debug-handler}
 
 给异步函数添加 `#[debug_handler]`，可在函数定义处按真实路由注册的约束检查签名。读取正文的提取器应放在 `Params<T>` 等参数之后。如果函数持有不满足 `Send` 的值跨过 `.await`，编译器会指出该值和对应的等待位置。

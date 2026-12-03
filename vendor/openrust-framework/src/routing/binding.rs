@@ -93,6 +93,7 @@ impl<'a> BindingContext<'a> {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Binding {
     pub(crate) name: String,
     pub(crate) field: Option<String>,
@@ -101,7 +102,7 @@ pub(crate) struct Binding {
     pub(crate) resolver: Resolver,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct BindingPlan {
     pub(crate) bindings: Vec<Binding>,
     pub(crate) missing: Option<Arc<dyn Handler>>,

@@ -25,6 +25,7 @@ mod metadata;
 mod native;
 mod precognition;
 pub(crate) mod query;
+mod session_lease;
 mod signature;
 mod validation;
 pub(crate) use query::{parse as parse_query, parse_uri as parse_uri_query};
@@ -70,7 +71,7 @@ pub struct Request {
     cookie_cache: OnceLock<serde_json::Value>,
     decrypted_cookies: Option<serde_json::Value>,
     pub(crate) cookie_encryption: Option<crate::cookie::CookieEncryption>,
-    session: Option<crate::session::Store>,
+    session: session_lease::SessionLease,
     raw_input: input::RawBody,
     pub(crate) body_limit: usize,
     field_limit: usize,
@@ -149,7 +150,7 @@ impl Request {
             cookie_cache: OnceLock::new(),
             decrypted_cookies: None,
             cookie_encryption: None,
-            session: None,
+            session: session_lease::SessionLease::default(),
             raw_input: input::RawBody::Unread,
             body_limit: input::DEFAULT_BODY_BYTES,
             field_limit: query::DEFAULT_FIELD_LIMIT,
@@ -401,7 +402,7 @@ impl Request {
     }
 
     pub fn has_session(&self) -> bool {
-        self.session.is_some()
+        self.session.as_ref().is_some()
     }
 
     pub fn session(&self) -> Result<&crate::session::Store, crate::session::SessionError> {
@@ -420,11 +421,24 @@ impl Request {
 
     pub(crate) fn attach_session(&mut self, session: crate::session::Store) {
         context::set_session_cache(self, Some(session.cache_attributes().clone()));
-        self.session = Some(session);
+        self.session.set(session);
+    }
+
+    pub(crate) fn restore_handler_session(&mut self) -> Result<(), crate::session::SessionError> {
+        if self.session.reclaim()? {
+            context::set_session_cache(
+                self,
+                self.session
+                    .as_ref()
+                    .map(|store| store.cache_attributes().clone()),
+            );
+        }
+        Ok(())
     }
 
     pub(crate) fn take_session(&mut self) -> Option<crate::session::Store> {
         context::set_session_cache(self, None);
+        self.session.reclaim().ok()?;
         self.session.take()
     }
 

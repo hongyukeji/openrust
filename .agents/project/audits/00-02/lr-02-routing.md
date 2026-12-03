@@ -243,3 +243,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过。隔离源码中 33 个成员的格式检查通过。证据见 `target/tmp/clippy-1-100/workspace-strict-confirmed.log` 和 `fmt-snapshot.log`。构建曾触及磁盘停线，项目守卫持锁清理编译产物后恢复。
 
 定向回归覆盖实际 Artisan 控制器生成、图像转换和 HTTP 响应、数据库验证规则、Redis 8 单实例限流、AI SDK 与网关 HTTP／Gemini／回退／Live，以及内容审核、Reverb、Webhook 签名和钱包匹配。图像夹具补齐语言配置。AI 工具调试测试按既有验收记录使用 8 MiB 测试线程栈，36 项通过。现有跨进程专用忽略项与独立 Redis 集群未复跑。证据见同目录 `regressions-final.log`。
+
+## 处理器按值接收 Request
+
+- 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `crates/http/src/{http/request.rs,routing/handler.rs}`。旧版 v0.x 通过 Axum 的 `RequestInfo` 提取部件。当前用现有原生 `FromRequest` 接入 `Router`、`Route` 和 `#[debug_handler]`，以 `Request` 作为唯一的末尾正文参数，前置的类型化路由参数及请求扩展由原有抽取链提供。
+- 普通路由在有界缓存中读取正文并预加载 JSON、表单和 multipart，保留现有输入变换、原生参数与正文限制。显式流式路由交付原生单次流，沿用流式大小限制。响应管线继续持有原传输头、路由上下文及终止回调；处理器内可以修改自己的传输头。正文缓存复用共享字节，Web 会话通过归还槽将同一 Store 交回中间件正常保存。携带会话的按值请求作用域限于处理器，越过返回边界会报告错误。现有借用版请求入口和第三方适配器保持。
+- 实际 TCP 通过同一请求的自定义部件、类型化路径、JSON、表单、正文和流式超限。覆盖解析失败、middleware 在处理器之后仍能检查请求、文件上传，以及 Web 会话写入、实际会话 Cookie 回传和控制器返回错误后的会话写回。直接第三方 Axum 抽取签名与依赖其私有路由参数的入口仍按独立项核对。
+- macOS ARM64 / Rust 1.95.0 默认回归 20 项，可选 Inertia／Sanctum 及会话回归 38 项。最终提取器 3 项额外定向复验通过。实际 Artisan 提取、编译和运行三语文档 3 例，真实二进制 GET／HEAD /up、JSON 404 和 SIGINT 退出 0。根格式、Rust 1.100.0 全工作区严格 Clippy、三语站点、3 个目标锚点和 12 项浏览器检查通过。
+- 初轮夹具用了不存在的响应头变更方法，且错误选取了第一个 Set-Cookie。改用公开 header 方法和具名应用会话 Cookie 后复验。实际 Artisan 初轮临时测试依赖根应用未引入的 http crate，改用框架的 MakesHttpRequests。单独运行二进制探针时曾漏传禁用附属 Runner 的变量，已用本批 HTTP 验收配置复验。中间失败均未计为通过。日志位于 `target/tmp/lr02-owned-request/`，临时教程及站点构建产物已回收，保留编译缓存。Linux 与 Windows 实机复验归发布阶段。

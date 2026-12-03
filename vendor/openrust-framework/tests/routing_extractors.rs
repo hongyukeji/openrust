@@ -2,10 +2,18 @@ use std::{path::Path, sync::Arc};
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
-    contracts::http::Kernel as _,
+    contracts::{
+        http::{Kernel as _, Middleware},
+        session::Session as _,
+    },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{FromRequest, FromRequestParts, HttpError, Json, Request, RequestParts, StatusCode},
+    http::{
+        Body, FromRequest, FromRequestParts, HttpError, HttpFuture, Json, Next, Request,
+        RequestParts, Response, StatusCode,
+    },
     routing::{Params, Router, RoutingError, debug_handler},
+    support::facades::Route,
+    testing::TestApp,
 };
 use serde_json::{Value, json};
 
@@ -70,11 +78,64 @@ async fn store_json(Project(project): Project, Json(data): Json<Value>) -> Json<
     Json(json!({"project": project, "data": data}))
 }
 
+#[debug_handler]
+async fn own_input(
+    Project(project): Project,
+    Params(id): Params<u32>,
+    mut request: Request,
+) -> Result<Json<Value>, HttpError> {
+    let extension = request.extensions().get::<Project>().unwrap().0.clone();
+    let value = request.input("message").await?;
+    let route = request.route_name();
+    let json = Json(
+        json!({"project":project, "extension":extension, "id":id, "route":route, "message":value}),
+    );
+    request.parts_mut().headers.remove("x-project");
+    Ok(json)
+}
+
+#[debug_handler]
+async fn own_stream(mut request: Request) -> Result<Json<Value>, HttpError> {
+    use futures_util::TryStreamExt as _;
+    let stream = request.take_streaming_body()?;
+    let chunks: Vec<_> = stream.try_collect().await?;
+    assert!(request.take_streaming_body().is_err());
+    Ok(Json(json!(chunks.concat())))
+}
+
+struct AfterOwnedRequest;
+
+impl Middleware for AfterOwnedRequest {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let mut response = next.run(request).await;
+            if response.status() == StatusCode::OK {
+                assert_eq!(request.header("x-project")?, Some("docs"));
+                assert_eq!(request.input("message").await?, Some(json!("hello")));
+                response = response.header(
+                    http::HeaderName::from_static("x-after-owned"),
+                    http::HeaderValue::from_static("true"),
+                );
+            }
+            Ok(response)
+        })
+    }
+}
+
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .post("/messages/{id}", store)?
         .middleware_name("precognitive");
     router.post("/messages-json", store_json)?;
+    router
+        .post("/owned/{id}", own_input)?
+        .name("owned.input")
+        .middleware(Arc::new(AfterOwnedRequest) as Arc<dyn Middleware>);
+    router.post("/owned-stream", own_stream)?.streaming_body(15);
     Ok(())
 }
 
@@ -176,5 +237,174 @@ async fn custom_extractors_run_in_order_on_real_http_requests() {
         response.json::<Value>().await.unwrap(),
         json!({"project":"docs","data":{"message":"hello"}}),
     );
+    let post_owned = || {
+        client
+            .post(format!("{origin}/api/owned/42"))
+            .header("x-project", "docs")
+            .header("content-type", "application/json")
+    };
+    let response = post_owned()
+        .body(r#"{"message":"hello"}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-after-owned"], "true");
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"project":"docs","extension":"docs","id":42,"route":"owned.input","message":"hello"})
+    );
+    assert_eq!(
+        post_owned()
+            .body(r#"{"message":"#)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        post_owned()
+            .body("x".repeat(33))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let response = client
+        .post(format!("{origin}/api/owned/42"))
+        .header("x-project", "docs")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("message=hello")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.json::<Value>().await.unwrap()["message"], "hello");
+    let stream = || client.post(format!("{origin}/api/owned-stream"));
+    let received = stream().body("raw").send().await.unwrap();
+    assert_eq!(received.status(), StatusCode::OK);
+    assert_eq!(
+        received.json::<Value>().await.unwrap(),
+        json!([114, 97, 119])
+    );
+    assert_eq!(
+        stream().body("x".repeat(16)).send().await.unwrap().status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
     server.abort();
+}
+
+async fn change_owned_session(mut request: Request) -> Result<Json<Value>, HttpError> {
+    let prior = request
+        .session()?
+        .get("visits")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    request.session_mut()?.put("visits", json!(prior + 1))?;
+    Ok(Json(json!({"visits":prior + 1})))
+}
+
+async fn error_with_owned_session(mut request: Request) -> Result<Json<Value>, HttpError> {
+    request.session_mut()?.put("owned_error", json!(true))?;
+    Err(HttpError::AuthorizationDenied("拒绝".into()))
+}
+
+#[tokio::test]
+async fn owned_request_returns_the_web_session_before_response_storage() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env":"testing","locale":"en","key":"a".repeat(32)}),
+                    ),
+                    (
+                        "session".into(),
+                        json!({"driver":"array","cookie":"owned-request","lottery":[0,100]}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/owned-session", change_owned_session)?;
+                Route::get("/owned-error", error_with_owned_session)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let response = app.get("/owned-session").await.unwrap();
+    response
+        .assert_ok()
+        .assert_json_exact(json!({"visits":1}))
+        .assert_session_has("visits", Some(&json!(1)));
+    let cookie = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .find(|cookie| cookie.starts_with("owned-request="))
+        .unwrap();
+    let header = cookie.split_once(';').unwrap().0;
+    let response = app
+        .call(
+            http::Request::get("/owned-session")
+                .header("cookie", header)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_json_exact(json!({"visits":2}))
+        .assert_session_has("visits", Some(&json!(2)));
+    app.get("/owned-error")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::FORBIDDEN)
+        .assert_session_has("owned_error", Some(&json!(true)));
+}
+
+#[tokio::test]
+async fn owned_request_retains_multipart_fields_and_files() {
+    async fn upload(mut request: Request) -> Result<Json<Value>, HttpError> {
+        let name = request.input("name").await?;
+        let file = request
+            .file("file")
+            .await?
+            .ok_or(HttpError::InvalidRequest)?;
+        Ok(Json(json!({
+            "name": name,
+            "file": file.get_client_original_name(),
+            "size": file.get_size(),
+        })))
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|| {
+            Route::post("/owned-upload", upload)?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let body = concat!(
+        "--owned\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nexample\r\n",
+        "--owned\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n",
+        "Content-Type: text/plain\r\n\r\ntext\r\n--owned--\r\n",
+    );
+    let response = app
+        .call(
+            http::Request::post("/api/owned-upload")
+                .header("content-type", "multipart/form-data; boundary=owned")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_json_exact(json!({"name":"example", "file":"a.txt", "size":4}));
 }

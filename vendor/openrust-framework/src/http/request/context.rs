@@ -116,6 +116,7 @@ pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Outp
                 .source
                 .try_lock()
                 .expect("request lease escaped resolution");
+            let _ = request.session.reclaim();
             refresh_metadata(&request);
             std::mem::swap(self.destination, &mut request);
         }

@@ -336,6 +336,7 @@ macro_rules! body_handlers {
                     let output = request.with_container(async {
                         (self.0)($($arg,)* body).await
                     }).await;
+                    request.restore_handler_session()?;
                     output.respond(request).await
                 })
             }

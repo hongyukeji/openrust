@@ -39,7 +39,7 @@ impl From<HttpError> for InputFailure {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) enum RawBody {
     #[default]
     Unread,
@@ -47,6 +47,7 @@ pub(super) enum RawBody {
     Failed(InputFailure),
 }
 
+#[derive(Clone)]
 pub(super) enum JsonDocument {
     Empty,
     Value(Value, Option<Vec<Vec<String>>>),
@@ -67,6 +68,7 @@ impl JsonDocument {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Payload {
     fields: Value,
     file_indices: Value,
@@ -743,6 +745,27 @@ impl Request {
             Value::Object(fields) => fields.values().any(is_file),
             _ => is_file(&value),
         })
+    }
+
+    pub(super) async fn body_for_owned_handler(&mut self) -> Result<(Body, RawBody), HttpError> {
+        if self.streaming_body_limit.is_some() && matches!(self.raw_input, RawBody::Unread) {
+            if self.declared_body_exceeds_limit() {
+                return Err(HttpError::PayloadTooLarge);
+            }
+            self.raw_input = RawBody::Failed(InputFailure::Invalid);
+            return Ok((self.take_body(), RawBody::Unread));
+        }
+        let bytes = self.body_bytes().await?;
+        let media = self.media_type()?;
+        if is_json_media(&media) {
+            self.json_document().await?;
+        } else if matches!(
+            media.as_str(),
+            "application/x-www-form-urlencoded" | "multipart/form-data"
+        ) {
+            self.payload().await?;
+        }
+        Ok((Body::from(bytes), self.raw_input.clone()))
     }
 
     /// Returns a bounded copy-on-write view of the original body bytes.
