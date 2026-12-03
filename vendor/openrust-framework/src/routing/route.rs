@@ -47,6 +47,7 @@ pub struct Route {
     /// 普通匹配优先；同组同路径的覆盖仍使用原有注册规则。
     pub is_fallback: bool,
     pub(super) methods: Vec<String>,
+    pub(super) implicit_head: bool,
     pub(super) uri: String,
     pub(super) name: String,
     pub(super) domain: Option<String>,
@@ -99,6 +100,7 @@ impl Route {
         Ok(Self {
             is_fallback: false,
             methods: Vec::new(),
+            implicit_head: false,
             uri,
             name: String::new(),
             domain,

@@ -36,7 +36,7 @@ Route::any("/callback", CallbackController::handle)?;
 
 多個指定方法共用處理器時使用 `r#match`，集合包含 GET 時自動補充 HEAD。空集合回傳 `RoutingError::MissingMethods`。只有端點確實需要接受全部支援的方法時才使用 `any`，集合依序為 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS、QUERY，不包含 TRACE 或 CONNECT。
 
-對於相同方法、網域和註冊路徑，後宣告覆蓋先宣告的處理器；`any` 和 `r#match` 也遵循此規則，沒有獨立優先順序。不同但重疊的路徑模式按宣告順序首次匹配，因此應將具體路徑放在較寬泛的模式之前。
+同一方法、網域和路徑的後一次明確註冊覆蓋前一次。明確的 HEAD 優先於 GET 自動提供的 HEAD，宣告順序不影響此規則。
 
 ## 檢視路由
 
@@ -250,7 +250,14 @@ async fn composed(
 
 ### 路由比對優先順序 {#route-specificity}
 
-同一網域內按路徑逐段選擇，固定路徑段優先於參數，參數優先於萬用字元。例如，即使先註冊 `/users/{user}`，`/users/create` 也會命中固定路由。已設定網域的符合路由優先於未設定網域的路由。多個網域群組可符合時，取第一個符合群組；同一群組內同等特異性的路由依註冊順序選擇。
+同一網域群組先逐段選擇最具體的路徑，再檢查 HTTP 方法。固定路徑段優先於參數，參數優先於萬用字元。如果 `/contacts/create` 只接受 POST，即使先註冊 GET `/contacts/{id}`，存取固定路徑的 GET 仍傳回 405 和 `Allow: POST`，自動 OPTIONS 傳回 200 和允許的方法。符合條件的網域優先於無網域路由。多個網域群組都能處理請求時，以各群組選中處理器的註冊順序決定。
+
+```rust
+use openrust::support::facades::Route;
+
+Route::get("/contacts/{id}", || "contact")?;
+Route::post("/contacts/create", || "created")?;
+```
 
 ### 診斷路由處理器 {#debug-handler}
 

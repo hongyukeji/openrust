@@ -441,11 +441,7 @@ impl Route {
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
     ) -> Result<RegisteredRoute, RoutingError> {
-        Self::r#match(
-            &[crate::http::Method::GET, crate::http::Method::HEAD],
-            uri,
-            handler,
-        )
+        Self::r#match(&[crate::http::Method::GET], uri, handler)
     }
 
     /// 在当前应用作用域注册 POST 路由。
@@ -580,12 +576,7 @@ impl Route {
         handler: impl IntoRouteHandler<Arguments>,
         configure: impl FnOnce(&mut crate::routing::Route) -> Result<(), RoutingError>,
     ) -> Result<(), RoutingError> {
-        Self::register_configured(
-            &[crate::http::Method::GET, crate::http::Method::HEAD],
-            uri,
-            handler,
-            configure,
-        )?;
+        Self::register_configured(&[crate::http::Method::GET], uri, handler, configure)?;
         Ok(())
     }
 

@@ -250,7 +250,11 @@ async fn method_dispatch_and_registration_order_survive_route_cache() {
             assert_eq!(response.status(), 200);
             assert_eq!(
                 response.headers()["content-length"],
-                if path == "match/42" { "7" } else { "4" }
+                match path {
+                    "match/42" => "7",
+                    "head-first" => "5",
+                    _ => "4",
+                }
             );
             assert!(response.bytes().await.unwrap().is_empty());
         }

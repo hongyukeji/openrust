@@ -58,7 +58,7 @@ impl ResourceAction {
             Self::Store => vec![Method::POST],
             Self::Update => vec![Method::PUT, Method::PATCH],
             Self::Destroy => vec![Method::DELETE],
-            _ => vec![Method::GET, Method::HEAD],
+            _ => vec![Method::GET],
         }
     }
 }

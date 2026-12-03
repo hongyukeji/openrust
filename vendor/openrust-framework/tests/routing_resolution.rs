@@ -1,0 +1,138 @@
+use std::{ffi::OsString, path::Path, sync::Arc};
+
+use axum::{extract::State, handler::Handler as _};
+use openrust::{
+    contracts::http::Kernel as _,
+    foundation::{Application, configuration::Routing, http::Kernel},
+    http::Method,
+    routing::{RouteGroup, Router, RoutingError},
+};
+use serde_json::json;
+
+fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/contacts/{id}", || "parameter")?;
+    router.post("/contacts/create", || "create")?;
+
+    router
+        .on(&[Method::HEAD], "/report", || "ignored")?
+        .name("report.head");
+    router.get("/report", || "from GET")?.name("report.get");
+
+    router.group(
+        RouteGroup::new().domain("{company}.example.test"),
+        |router| {
+            router.get("/domain/{page}", || "domain parameter")?;
+            Ok(())
+        },
+    )?;
+    router.group(RouteGroup::new().domain("acme.example.test"), |router| {
+        router.get("/domain/news", || "literal host")?;
+        Ok(())
+    })?;
+    router.group(
+        RouteGroup::new().domain("{company}.example.test"),
+        |router| {
+            router.get("/domain/news", || "parameter host")?;
+            Ok(())
+        },
+    )?;
+    router.fallback(|| "fallback")?;
+    Ok(())
+}
+
+fn app(root: &Path) -> Application {
+    Application::configure(root.to_path_buf())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+        .with_routing(Routing::default().web(routes))
+        .create()
+        .unwrap()
+}
+
+async fn transport(
+    State(kernel): State<Arc<Kernel>>,
+    request: axum::extract::Request,
+) -> axum::response::Response {
+    kernel.handle_transport(request).await
+}
+
+#[tokio::test]
+async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
+    let root = tempfile::tempdir().unwrap();
+    for cached in [false, true] {
+        if cached {
+            assert_eq!(
+                app(root.path())
+                    .handle_command(&[OsString::from("route:cache")])
+                    .await
+                    .unwrap(),
+                0
+            );
+        }
+        let mut kernel = Kernel::new(app(root.path()));
+        kernel.bootstrap().await.unwrap();
+        assert_eq!(kernel.get_application().routes_are_cached(), cached);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                transport.with_state(Arc::new(kernel)).into_make_service(),
+            )
+            .await
+            .unwrap();
+        });
+        let client = reqwest::Client::new();
+
+        let rejected = client
+            .get(format!("{origin}/contacts/create"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), 405);
+        assert_eq!(rejected.headers()["allow"], "POST");
+        let options = client
+            .request(
+                reqwest::Method::OPTIONS,
+                format!("{origin}/contacts/create"),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(options.status(), 200);
+        assert_eq!(options.headers()["allow"], "POST");
+        let matched = client
+            .post(format!("{origin}/contacts/create"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(matched.text().await.unwrap(), "create");
+        let parameter = client
+            .get(format!("{origin}/contacts/123"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(parameter.text().await.unwrap(), "parameter");
+        let fallback = client.get(format!("{origin}/none")).send().await.unwrap();
+        assert_eq!(fallback.text().await.unwrap(), "fallback");
+        let head = client
+            .head(format!("{origin}/report"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(head.headers()["content-length"], "7");
+
+        for (host, content) in [
+            ("acme.example.test", "literal host"),
+            ("other.example.test", "parameter host"),
+        ] {
+            let reply = client
+                .get(format!("{origin}/domain/news"))
+                .header("host", host)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(reply.text().await.unwrap(), content);
+        }
+        server.abort();
+    }
+}

@@ -36,7 +36,7 @@ Route::any("/callback", CallbackController::handle)?;
 
 Use `r#match` to share a handler across an explicit set of methods. GET in that set also adds HEAD. An empty set returns `RoutingError::MissingMethods`. Use `any` only when the same endpoint should accept all supported methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS and QUERY, in that order. It does not include TRACE or CONNECT.
 
-For the same method, domain and registered path, a later declaration replaces the earlier handler. This also applies to `any` and `r#match`: they have no separate priority. For different overlapping patterns, the first matching declaration wins. Declare specific paths before broader patterns.
+A later explicit registration for the same method, domain and path replaces the earlier handler. An explicit HEAD handler takes priority over the HEAD supplied by GET, regardless of declaration order.
 
 ## View Routes
 
@@ -250,7 +250,14 @@ async fn composed(
 
 ### Route matching priority {#route-specificity}
 
-Within the same domain, matching starts at the first path segment and prefers a literal over a parameter, then a parameter over a wildcard. For example, `/users/create` wins over `/users/{user}` even when the parameter route was registered first. An explicit domain takes precedence over routes with no domain. When several domains match, the first matching domain group takes precedence. Routes of equal specificity in that group follow registration order.
+Within each domain, the router selects the most specific path and then checks the method. A literal segment takes priority over a parameter, and a parameter takes priority over a wildcard. If `/contacts/create` only accepts POST, a GET request receives 405 with `Allow: POST`, even if an earlier GET route matches `/contacts/{id}`. An automatic OPTIONS request receives 200 with the allowed methods. A matching domain takes precedence over a route without a domain. When multiple domain groups have a handler for the request, the registration order of their selected handlers decides the result.
+
+```rust
+use openrust::support::facades::Route;
+
+Route::get("/contacts/{id}", || "contact")?;
+Route::post("/contacts/create", || "created")?;
+```
 
 ### Diagnosing a route handler {#debug-handler}
 

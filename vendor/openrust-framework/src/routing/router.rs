@@ -28,6 +28,55 @@ const VERBS: &[&str] = &[
     "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "QUERY",
 ];
 
+enum RouteResolution<'a> {
+    Matched(&'a Route),
+    MethodNotAllowed {
+        allowed: Vec<Method>,
+        api_route: bool,
+    },
+    Missing,
+}
+
+#[derive(Default)]
+struct HostMatches<'a> {
+    path: Option<(usize, &'a Route)>,
+    routes: Vec<(&'a Method, usize, &'a Route)>,
+    fallback: Option<(usize, &'a Route)>,
+}
+
+impl<'a> HostMatches<'a> {
+    fn consider(&mut self, method: &'a Method, index: usize, route: &'a Route) {
+        if route.is_fallback {
+            if self.fallback.is_none_or(|(previous, candidate)| {
+                route.is_more_specific_than(candidate)
+                    || (!candidate.is_more_specific_than(route) && index < previous)
+            }) {
+                self.fallback = Some((index, route));
+            }
+            return;
+        }
+
+        let replaces_path = self.path.is_none_or(|(previous, candidate)| {
+            route.is_more_specific_than(candidate)
+                || (!candidate.is_more_specific_than(route) && index < previous)
+        });
+        if replaces_path {
+            if self.path.is_some_and(|(_, candidate)| {
+                candidate.registration_uri() != route.registration_uri()
+            }) {
+                self.routes.clear();
+            }
+            self.path = Some((index, route));
+        }
+        if self
+            .path
+            .is_some_and(|(_, candidate)| candidate.registration_uri() == route.registration_uri())
+        {
+            self.routes.push((method, index, route));
+        }
+    }
+}
+
 struct RouteDispatcher<'a>(&'a dyn Handler);
 
 impl Handler for RouteDispatcher<'_> {
@@ -294,7 +343,7 @@ impl Router {
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
     ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::GET, Method::HEAD], uri, handler)
+        self.r#match(&[Method::GET], uri, handler)
     }
 
     /// 注册仅接受 POST 的路由，并返回可配置的路由对象。
@@ -710,6 +759,85 @@ impl Router {
         selected.or(fallback)
     }
 
+    fn resolve(&self, requested: &Method, host: &str, path: &str) -> RouteResolution<'_> {
+        let mut domains = HashMap::<Option<&str>, HostMatches<'_>>::new();
+        let methods = self
+            .by_method
+            .get_key_value(requested)
+            .into_iter()
+            .chain(self.by_method.iter().filter(|(verb, _)| *verb != requested));
+        for (verb, indices) in methods {
+            let mut select = |index: usize| {
+                let route = &self.routes[index];
+                if (route.is_fallback && verb != requested) || !route.matches(host, path) {
+                    return false;
+                }
+                if !self.has_domains
+                    && verb == requested
+                    && route.is_literal()
+                    && !route.is_fallback
+                {
+                    return true;
+                }
+                domains
+                    .entry(route.domain.as_deref())
+                    .or_default()
+                    .consider(verb, index, route);
+                false
+            };
+            let found = match &self.route_cache {
+                Some(cache) => cache
+                    .candidates(verb, path)
+                    .map(|position| indices[position])
+                    .find(|&index| select(index)),
+                None => indices.iter().copied().find(|&index| select(index)),
+            };
+            if let Some(index) = found {
+                return RouteResolution::Matched(&self.routes[index]);
+            }
+        }
+
+        let routes = domains.values().flat_map(|matches| &matches.routes);
+        if let Some((_, _, route)) = routes
+            .clone()
+            .filter(|(verb, _, _)| *verb == requested)
+            .min_by_key(|(_, index, route)| (route.domain.is_none(), *index))
+        {
+            return RouteResolution::Matched(route);
+        }
+
+        let mut allowed = Vec::new();
+        let mut api_route = false;
+        for &(verb, _, route) in routes {
+            api_route |= route.is_api();
+            if !allowed.contains(verb) {
+                allowed.push(verb.clone());
+            }
+        }
+        if !allowed.is_empty() {
+            fn method_order(method: &Method) -> usize {
+                VERBS
+                    .iter()
+                    .position(|verb| *verb == method.as_str())
+                    .unwrap_or(usize::MAX)
+            }
+            allowed.sort_unstable_by(|left, right| {
+                method_order(left)
+                    .cmp(&method_order(right))
+                    .then_with(|| left.as_str().cmp(right.as_str()))
+            });
+            return RouteResolution::MethodNotAllowed { allowed, api_route };
+        }
+
+        domains
+            .values()
+            .filter_map(|matches| matches.fallback)
+            .min_by_key(|(index, route)| (route.domain.is_none(), *index))
+            .map_or(RouteResolution::Missing, |(_, route)| {
+                RouteResolution::Matched(route)
+            })
+    }
+
     pub async fn dispatch(&self, request: &mut Request) -> Result<Response, HttpError> {
         self.prepare_streaming_body(request);
         request.set_route_parameters(None);
@@ -737,34 +865,42 @@ impl Router {
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
-        if let Some(route) = self.matched(request.method(), host, &path) {
-            if route.public_files_first
-                && request.uri().query().is_none_or(|query| {
-                    !query.split('&').any(|part| part.starts_with("signature="))
-                })
-                && let Some(response) = self
-                    .static_response(
-                        &path,
-                        request.method(),
-                        request.headers(),
-                        request.uri().path().ends_with('/'),
-                    )
-                    .await
-            {
-                return Ok(self.localize_response(request, response).await);
+        let mismatch = match self.resolve(request.method(), host, &path) {
+            RouteResolution::Matched(route) => {
+                if route.public_files_first
+                    && request.uri().query().is_none_or(|query| {
+                        !query.split('&').any(|part| part.starts_with("signature="))
+                    })
+                    && let Some(response) = self
+                        .static_response(
+                            &path,
+                            request.method(),
+                            request.headers(),
+                            request.uri().path().ends_with('/'),
+                        )
+                        .await
+                {
+                    return Ok(self.localize_response(request, response).await);
+                }
+                let parameters = route.parameters(host, &path);
+                return self.run_route(request, route, parameters).await;
             }
-            let parameters = route.parameters(host, &path);
-            return self.run_route(request, route, parameters).await;
-        }
+            RouteResolution::MethodNotAllowed { allowed, api_route } => Some((allowed, api_route)),
+            RouteResolution::Missing => None,
+        };
+        let mismatch = mismatch
+            .as_ref()
+            .map(|(allowed, api_route)| (allowed.as_slice(), *api_route));
 
         if self.locale_middleware.is_empty() {
-            return self.dispatch_unmatched(request).await;
+            return self.dispatch_unmatched(request, mismatch).await;
         }
-        Ok(
-            Next::new(&self.locale_middleware, &UnmatchedDispatcher(self))
-                .run(request)
-                .await,
+        Ok(Next::new(
+            &self.locale_middleware,
+            &UnmatchedDispatcher(self, mismatch),
         )
+        .run(request)
+        .await)
     }
 
     pub(crate) fn prepare_streaming_body(&self, request: &mut Request) {
@@ -793,8 +929,10 @@ impl Router {
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
-        self.matched(request.method(), host, &path)?
-            .streaming_body_limit
+        let RouteResolution::Matched(route) = self.resolve(request.method(), host, &path) else {
+            return None;
+        };
+        route.streaming_body_limit
     }
 
     /// 使用当前请求重新绑定命名路由，并运行目标路由的中间件与处理器。
@@ -985,7 +1123,14 @@ impl Router {
             .await
     }
 
-    async fn dispatch_unmatched(&self, request: &mut Request) -> Result<Response, HttpError> {
+    async fn dispatch_unmatched(
+        &self,
+        request: &mut Request,
+        mismatch: Option<(&[Method], bool)>,
+    ) -> Result<Response, HttpError> {
+        if let Some((allowed, api_route)) = mismatch {
+            return method_not_allowed(request, allowed.to_vec(), api_route);
+        }
         let path = percent_decode_str(request.uri().path().trim_end_matches('/'))
             .decode_utf8()
             .map_err(|_| HttpError::InvalidRequest)?;
@@ -1025,12 +1170,20 @@ impl Router {
             }
             return Err(HttpError::NotFound);
         }
-        if request.method() == Method::OPTIONS {
-            return Ok(Response::empty(StatusCode::OK).with_allow(&allowed, ","));
-        }
-        request.api_route = api_route;
-        Err(HttpError::MethodNotAllowed { allowed })
+        method_not_allowed(request, allowed, api_route)
     }
+}
+
+fn method_not_allowed(
+    request: &mut Request,
+    allowed: Vec<Method>,
+    api_route: bool,
+) -> Result<Response, HttpError> {
+    if request.method() == Method::OPTIONS {
+        return Ok(Response::empty(StatusCode::OK).with_allow(&allowed, ","));
+    }
+    request.api_route = api_route;
+    Err(HttpError::MethodNotAllowed { allowed })
 }
 
 struct StaticResponseDispatcher(std::sync::Mutex<Option<Response>>);
@@ -1046,13 +1199,13 @@ impl Handler for StaticResponseDispatcher {
 }
 
 // 未匹配路由的错误页及公开静态资源仍执行默认语言处理，不启用 Web Cookie 管线。
-struct UnmatchedDispatcher<'a>(&'a Router);
+struct UnmatchedDispatcher<'a>(&'a Router, Option<(&'a [Method], bool)>);
 impl Handler for UnmatchedDispatcher<'_> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Box::pin(self.0.dispatch_unmatched(request))
+        Box::pin(self.0.dispatch_unmatched(request, self.1))
     }
 }
 
@@ -1173,6 +1326,7 @@ impl Router {
     pub(super) fn insert_route(&mut self, methods: &[Method], mut route: Route) -> &mut Route {
         let head = (methods.contains(&Method::GET) && !methods.contains(&Method::HEAD))
             .then_some(Method::HEAD);
+        route.implicit_head = head.is_some();
         let all_methods = methods.iter().chain(head.iter());
         // 元数据保留原始方法顺序和重复项；补充的 HEAD 仍在最后。
         let mut metadata = Vec::with_capacity(methods.len() + usize::from(head.is_some()));
@@ -1198,7 +1352,12 @@ impl Router {
                 previous.registration_uri() == route.registration_uri()
                     && previous.domain == route.domain
             }) {
-                *slot = index;
+                if *method != Method::HEAD
+                    || !route.implicit_head
+                    || self.routes[*slot].implicit_head
+                {
+                    *slot = index;
+                }
             } else {
                 routes.push(index);
             }

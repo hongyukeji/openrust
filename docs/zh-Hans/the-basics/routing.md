@@ -36,7 +36,7 @@ Route::any("/callback", CallbackController::handle)?;
 
 多个指定方法共用处理器时使用 `r#match`，集合包含 GET 时自动补充 HEAD。空集合返回 `RoutingError::MissingMethods`。只有端点确实需要接受全部支持的方法时才使用 `any`，集合依次为 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS、QUERY，不包含 TRACE 或 CONNECT。
 
-对于相同方法、域名和注册路径，后声明覆盖先声明的处理器；`any` 和 `r#match` 也遵循此规则，没有独立优先级。不同但重叠的路径模式按声明顺序首次匹配，因此应将具体路径放在较宽泛的模式之前。
+同一方法、域名和路径的后一次显式注册覆盖前一次。显式 HEAD 优先于 GET 自动提供的 HEAD，声明顺序不影响这一规则。
 
 ## 视图路由
 
@@ -250,7 +250,14 @@ async fn composed(
 
 ### 路由匹配优先级 {#route-specificity}
 
-同一域名内按路径逐段选择，字面段优先于参数，参数优先于通配符。例如，即使先注册 `/users/{user}`，`/users/create` 也会命中字面路由。配置了域名的匹配路由优先于未配置域名的路由。多个域名组可匹配时，取第一个匹配组；同一组内特异性相同的路由按注册顺序选择。
+同一域名组先逐段选择最具体的路径，再检查 HTTP 方法。字面段优先于参数，参数优先于通配符。如果 `/contacts/create` 只接受 POST，即使先注册了 GET `/contacts/{id}`，访问固定路径的 GET 仍返回 405 和 `Allow: POST`，自动 OPTIONS 返回 200 和允许的方法。符合条件的域名优先于无域名路由。多个域名组都能处理请求时，以各组选中处理器的注册顺序决定。
+
+```rust
+use openrust::support::facades::Route;
+
+Route::get("/contacts/{id}", || "contact")?;
+Route::post("/contacts/create", || "created")?;
+```
 
 ### 诊断路由处理器 {#debug-handler}
 
