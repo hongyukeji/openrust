@@ -848,6 +848,29 @@ struct ShipmentGroups {
 }
 ```
 
+### 类型化结构体的条件 {#struct-conditional-rules}
+
+类型化结构体按序列化名称和已解码类型比较声明字段，忽略比较对象中结构体未声明的键。比较对象省略的键按 null 处理。本例提交读数 `0.3000000005` 且没有偏移量时，必须填写 `notes`。加引号的字段路径仍比较完整对象。
+
+```rust
+use serde_json::json;
+
+#[openrust::input]
+struct Reading {
+    #[serde(alias = "sample")]
+    value: f32,
+    offset: Option<i32>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Calibrate {
+    readings: Vec<Reading>,
+    #[validate(required_if(readings, json!([{"value":0.3,"source":"lab"}])))]
+    notes: Option<String>,
+}
+```
+
 ### 程序化条件规则 {#programmatic-conditional-rules}
 
 以 `_value` 结尾的条件构造器接收字段路径和一个类型化比较值。嵌套字段从所属对象查找依赖。字符串区分大小写。数组和对象按完整值比较。

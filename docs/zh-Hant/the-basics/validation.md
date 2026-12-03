@@ -848,6 +848,29 @@ struct ShipmentGroups {
 }
 ```
 
+### 型別化結構體的條件 {#struct-conditional-rules}
+
+型別化結構體依序列化名稱和已解碼型別比較宣告欄位，忽略比較物件中結構體未宣告的鍵。比較物件省略的鍵以 null 處理。本例提交讀數 `0.3000000005` 且沒有偏移量時，必須填寫 `notes`。加引號的欄位路徑仍比較完整物件。
+
+```rust
+use serde_json::json;
+
+#[openrust::input]
+struct Reading {
+    #[serde(alias = "sample")]
+    value: f32,
+    offset: Option<i32>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Calibrate {
+    readings: Vec<Reading>,
+    #[validate(required_if(readings, json!([{"value":0.3,"source":"lab"}])))]
+    notes: Option<String>,
+}
+```
+
 ### 程式化條件規則 {#programmatic-conditional-rules}
 
 以 `_value` 結尾的條件建構方法接收欄位路徑和一個型別化比較值。巢狀欄位從所屬物件查找依賴。字串區分大小寫。陣列和物件按完整值比較。

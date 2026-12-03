@@ -120,7 +120,7 @@ pub mod __private {
     };
     use std::marker::PhantomData;
 
-    pub use super::super::typed_condition::ConditionField;
+    pub use super::super::typed_condition::{ConditionField, ConditionOperand};
     pub use super::super::typed_values::ChoiceField;
     pub use serde;
     pub use serde::Serialize;

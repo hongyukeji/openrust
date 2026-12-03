@@ -489,6 +489,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut secrets = Vec::new();
     let mut aliases_by_field = Vec::new();
     let mut field_methods = Vec::new();
+    let mut condition_fields = Vec::new();
+    let mut flattened = false;
     let has_default = serde_attributes(&input.attrs)?
         .iter()
         .any(|attr| attr.path().is_ident("default"));
@@ -497,6 +499,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let name = decoded_field_name(field, rename_all.as_ref())?;
         let ty = &field.ty;
         let serde = serde_attributes(&field.attrs)?;
+        flattened |= serde.iter().any(|attr| attr.path().is_ident("flatten"));
         let aliases = field_aliases(&serde, &name)?;
         let transform = field
             .attrs
@@ -729,6 +732,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             field_path.push(character);
         }
         if accepts_field {
+            condition_fields.push(quote! {
+                let actual_value = actual.get(#name).unwrap_or(&::openrust::validation::Value::Null);
+                let expected_value = expected.get(#name).unwrap_or(&::openrust::validation::Value::Null);
+                if !::openrust::validation::__private::FieldNav::<#ty>::NEW
+                    .matches_field(actual_value, expected_value)
+                {
+                    return false;
+                }
+            });
             let method = validation_field_method(ident);
             field_methods.push(quote! {
                 pub fn #method(
@@ -780,6 +792,32 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     }
     let name = input.ident;
     let (implementation, application, constraints) = generics.split_for_impl();
+    let condition = (!flattened).then(|| {
+        let compare = if condition_fields.is_empty() {
+            quote!(actual.is_object() && expected.is_object())
+        } else {
+            quote! {
+                use ::openrust::validation::__private::ConditionField as _;
+                let (Some(actual), Some(expected)) = (actual.as_object(), expected.as_object()) else {
+                    return false;
+                };
+                #(#condition_fields)*
+                true
+            }
+        };
+        quote! {
+            impl #implementation ::openrust::validation::__private::ConditionOperand
+                for #name #application #constraints
+            {
+                fn matches(
+                    actual: &::openrust::validation::Value,
+                    expected: &::openrust::validation::Value,
+                ) -> bool {
+                    #compare
+                }
+            }
+        }
+    });
     let form = form.map(|form| quote!(fn form() -> &'static str { #form }));
     let inspect = (!inspections.is_empty()).then(|| quote! {
         fn inspect_input(
@@ -840,6 +878,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 }
             }
         };
+
+        #condition
 
         impl #implementation ::openrust::validation::Validate for #name #application #constraints {
             fn declared_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {

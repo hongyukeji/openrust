@@ -18,6 +18,7 @@ pub(super) type ConditionMatcher = fn(&Value, &Value) -> bool;
 #[doc(hidden)]
 pub trait ConditionField {
     fn condition_rule(self, name: &'static str, field: String, expected: Value) -> Rule;
+    fn matches_field(self, actual: &Value, expected: &Value) -> bool;
 }
 
 impl<T: ConditionOperand> ConditionField for FieldNav<T> {
@@ -31,15 +32,24 @@ impl<T: ConditionOperand> ConditionField for FieldNav<T> {
             },
         })
     }
+
+    fn matches_field(self, actual: &Value, expected: &Value) -> bool {
+        operands_match::<T>(actual, expected)
+    }
 }
 
 impl<T: ?Sized> ConditionField for &FieldNav<T> {
     fn condition_rule(self, name: &'static str, field: String, expected: Value) -> Rule {
         Rule::declared_condition(name, [field], Some(expected))
     }
+
+    fn matches_field(self, actual: &Value, expected: &Value) -> bool {
+        declared_condition_matches(actual, expected)
+    }
 }
 
-trait ConditionOperand {
+#[doc(hidden)]
+pub trait ConditionOperand {
     fn matches(actual: &Value, expected: &Value) -> bool;
 }
 

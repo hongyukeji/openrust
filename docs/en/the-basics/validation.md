@@ -848,6 +848,29 @@ struct ShipmentGroups {
 }
 ```
 
+### Conditions on typed structures {#struct-conditional-rules}
+
+A typed structure compares its declared fields by their serialized names and decoded types. Keys in the comparison object that the structure does not declare are ignored. An omitted comparison key represents null. In this example a submitted reading of `0.3000000005` with no offset requires `notes`. A quoted field path still compares the complete object.
+
+```rust
+use serde_json::json;
+
+#[openrust::input]
+struct Reading {
+    #[serde(alias = "sample")]
+    value: f32,
+    offset: Option<i32>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Calibrate {
+    readings: Vec<Reading>,
+    #[validate(required_if(readings, json!([{"value":0.3,"source":"lab"}])))]
+    notes: Option<String>,
+}
+```
+
 ### Programmatic conditions {#programmatic-conditional-rules}
 
 The conditional constructors ending in `_value` take a field path and one typed comparison value. A nested field refers to its own object. String comparisons preserve case. Arrays and objects are compared as complete values.

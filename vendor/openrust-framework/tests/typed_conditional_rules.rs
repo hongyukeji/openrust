@@ -287,6 +287,46 @@ async fn aggregates(Valid(_): Valid<AggregateConditions>) -> &'static str {
     "aggregate conditions passed"
 }
 
+#[openrust::input]
+struct Calibration {
+    #[serde(alias = "reading", rename = "rms.value")]
+    rms: f32,
+    #[serde(deserialize_with = "decode_levels")]
+    levels: Vec<u32>,
+    observed: openrust::time::Timestamp,
+    label: Option<String>,
+}
+
+fn decode_levels<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<u32>, D::Error> {
+    let text = <String as serde::Deserialize>::deserialize(input)?;
+    text.split(',')
+        .map(|value| u32::from_str_radix(value, 16).map_err(serde::de::Error::custom))
+        .collect()
+}
+
+fn calibration_condition() -> Value {
+    json!([{
+        "rms.value": 0.3,
+        "levels": ["10", "11"],
+        "observed": "2025-01-01T07:00:00-05:00",
+        "metadata": "ignored by the typed comparison"
+    }])
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct TypedObjectConditions {
+    profiles: Vec<Calibration>,
+    #[validate(required_if(profiles, calibration_condition()))]
+    note: Option<String>,
+    #[validate(required_if("profiles", calibration_condition()))]
+    raw_note: Option<String>,
+}
+
+async fn objects(Valid(_): Valid<TypedObjectConditions>) -> &'static str {
+    "object conditions passed"
+}
+
 async fn programmatic(mut request: Request) -> Result<&'static str, HttpError> {
     use openrust::validation::{Rule, Rules};
 
@@ -341,6 +381,7 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
             router.post("/programmatic-conditions", programmatic)?;
             router.post("/decoded-conditions", decoded)?;
             router.post("/aggregate-conditions", aggregates)?;
+            router.post("/object-conditions", objects)?;
             Ok(())
         }))
     })
@@ -599,5 +640,42 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
     assert!(RuleValue::try_from(i128::from(i64::MAX)).is_ok());
     assert!(RuleValue::try_from(i128::MIN).is_err());
     assert!(RuleValue::try_from(u128::MAX).is_err());
+
+    let object_url = url.replace("/programmatic-conditions", "/object-conditions");
+    let post_object = || {
+        client
+            .post(&object_url)
+            .header("accept", "application/json")
+    };
+    let mut input = json!({
+        "profiles":[{"reading":0.3000000005,"levels":"a,b","observed":"2025-01-01T12:00:00Z"}]
+    });
+    let response = post_object().json(&input).send().await.unwrap();
+    assert_eq!(response.status(), 422);
+    let errors: Value = response.json().await.unwrap();
+    assert!(errors["errors"]["note"].is_array(), "{errors}");
+    assert!(errors["errors"]["raw_note"].is_null(), "{errors}");
+
+    let response = post_object()
+        .form(&[
+            ("profiles[0][reading]", "0.3000000005"),
+            ("profiles[0][levels]", "a,b"),
+            ("profiles[0][observed]", "2025-01-01T12:00:00Z"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let errors: Value = response.json().await.unwrap();
+    assert!(errors["errors"]["note"].is_array(), "{errors}");
+    assert!(errors["errors"]["raw_note"].is_null(), "{errors}");
+
+    input["profiles"][0]["label"] = json!("non-null");
+    let response = post_object().json(&input).send().await.unwrap();
+    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    input["profiles"][0]["label"] = Value::Null;
+    input["profiles"][0]["levels"] = json!("b,a");
+    let response = post_object().json(&input).send().await.unwrap();
+    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
     server.abort();
 }
