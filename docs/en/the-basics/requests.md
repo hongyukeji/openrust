@@ -369,7 +369,7 @@ fn normalize_email(request: &mut Request) {
 
 Use `request.file("attachments.0").await?` to retrieve one multipart upload. The returned `UploadedFile` provides bytes, the client filename and the client media type. Validate the content before storing it.
 
-Use `request.file_value("photos.*.image").await?` for a group or wildcard selection and `request.all_files().await?` for the whole file bag. Both use `UploadedFileValue` to represent files and keyed groups. Fields submitted without a filename are omitted, while a named zero-byte file remains available. Surviving numeric keys keep their original positions.
+Use `request.file_value("photos.*.image").await?` for a group or wildcard selection and `request.all_files().await?` for the whole file bag. Both use `UploadedFileValue` to represent files and keyed groups. Empty placeholders with neither a filename nor content are omitted. A named zero-byte file or an unnamed part with content still counts as an upload. Surviving numeric keys keep their original positions.
 
 `request.has_file("attachments").await?` checks a file or the immediate members of a group. To check deeper uploads, select the nested field or use a wildcard path.
 
@@ -392,6 +392,14 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
         "read_bytes": bytes.len(),
     }))
 }
+```
+
+### Upload count limit {#upload-count-limit}
+
+Each multipart request can upload up to 20 files by default. Set `SERVER_MAX_FILE_UPLOADS` to configure `server.max_file_uploads`. The kernel returns HTTP 413 when the request exceeds this count, even when the body stays within its byte limit. Use `0` to disallow file uploads.
+
+```sh
+SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
 
 ## Configuring Trusted Proxies {#configuring-trusted-proxies}

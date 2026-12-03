@@ -358,23 +358,19 @@ impl http::Kernel for Kernel {
                 let started_at = std::time::Instant::now();
                 let request_started_at = jiff::Timestamp::now().as_millisecond();
                 request
-                    .parts_mut()
-                    .extensions
+                    .extensions_mut()
                     .remove::<crate::http::middleware::LocaleSelection>();
                 request
-                    .parts_mut()
-                    .extensions
+                    .extensions_mut()
                     .remove::<crate::http::middleware::PrivateLocaleResponse>();
                 request.matched_route = false;
                 request.api_route = false;
                 request
-                    .parts_mut()
-                    .extensions
+                    .extensions_mut()
                     .insert(self.middleware.method_override.clone());
                 request.route_name = None;
                 request
-                    .parts_mut()
-                    .extensions
+                    .extensions_mut()
                     .remove::<crate::routing::RouteMetadata>();
                 let previous_api_prefix = request.api_prefix.replace(
                     self.application
@@ -413,16 +409,17 @@ impl http::Kernel for Kernel {
                 let previous_exceptions = request
                     .exceptions
                     .replace(Arc::downgrade(&self.application.container_handle()));
+                let config = self.application.config().ok();
                 request.configure_input_limits(
-                    self.application
-                        .config()
-                        .ok()
-                        .and_then(|config| config.get("app")),
+                    config.as_ref().and_then(|config| config.get("app")),
+                    config
+                        .as_ref()
+                        .and_then(|config| config.get("server.max_file_uploads")),
                 );
                 if let Some(router) = &self.routes {
                     router.prepare_streaming_body(request);
                 }
-                let previous_views = request.parts_mut().extensions.insert(
+                let previous_views = request.extensions_mut().insert(
                     self.views
                         .as_ref()
                         .expect("ready kernel has a view factory")

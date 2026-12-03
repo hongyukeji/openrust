@@ -369,7 +369,7 @@ fn normalize_email(request: &mut Request) {
 
 用 `request.file("attachments.0").await?` 读取单个 multipart 上传文件。`UploadedFile` 提供文件字节，以及客户端给出的文件名和媒体类型。保存前应校验文件内容。
 
-用 `request.file_value("photos.*.image").await?` 读取一组文件或通配符匹配结果，用 `request.all_files().await?` 读取整个文件集合。两者用 `UploadedFileValue` 表示文件和带键集合。没有文件名的上传字段会被移除，有文件名的零字节文件仍可读取，保留其余文件的数字索引。
+用 `request.file_value("photos.*.image").await?` 读取一组文件或通配符匹配结果，用 `request.all_files().await?` 读取整个文件集合。两者用 `UploadedFileValue` 表示文件和带键集合。没有文件名也没有内容的占位字段会被移除。具名零字节文件和含内容的无名文件都计为上传。保留其余文件的数字索引。
 
 `request.has_file("attachments").await?` 检查单个文件或集合的直接成员。要检查更深层的文件，请指定嵌套字段或用通配符选取。
 
@@ -392,6 +392,14 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
         "read_bytes": bytes.len(),
     }))
 }
+```
+
+### 上传文件数量限制 {#upload-count-limit}
+
+每个 multipart 请求默认最多上传 20 个文件。用 `SERVER_MAX_FILE_UPLOADS` 配置 `server.max_file_uploads`。文件数超限时，HTTP 内核返回 413，即使正文大小还在字节上限之内。设置为 `0` 可禁止上传文件。
+
+```sh
+SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
 
 ## 配置可信代理 {#configuring-trusted-proxies}

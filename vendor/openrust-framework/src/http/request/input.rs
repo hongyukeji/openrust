@@ -19,6 +19,7 @@ mod mutation;
 
 pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
 pub(super) const DEFAULT_MULTIPART_TEXT_BYTES: usize = 1024 * 1024;
+pub(super) const DEFAULT_MULTIPART_FILES: usize = 20;
 
 type InputTransform = dyn Fn(&mut Value) -> Result<(), HttpError> + Send + Sync;
 
@@ -902,7 +903,11 @@ impl Request {
         self.declared_body_exceeds(self.streaming_body_limit.unwrap_or(self.body_limit))
     }
 
-    pub(crate) fn configure_input_limits(&mut self, config: Option<Value>) {
+    pub(crate) fn configure_input_limits(
+        &mut self,
+        config: Option<Value>,
+        max_file_uploads: Option<Value>,
+    ) {
         let limit = |name, default| {
             config
                 .as_ref()
@@ -919,6 +924,24 @@ impl Request {
         self.field_limit = fields;
         self.multipart_text_limit =
             limit("request_multipart_text_limit", DEFAULT_MULTIPART_TEXT_BYTES);
+        let files = max_file_uploads
+            .and_then(|value| value.as_u64())
+            .and_then(|value| usize::try_from(value).ok())
+            .unwrap_or(DEFAULT_MULTIPART_FILES);
+        if files != self.multipart_file_limit {
+            self.multipart_file_limit = files;
+            match self.payload_input.as_ref() {
+                Some(Ok(payload)) if payload.files.len() <= files => {}
+                Some(Ok(_)) => {
+                    self.payload_input = Some(Err(InputFailure::Limit));
+                    self.form_input.take();
+                }
+                _ => {
+                    self.payload_input.take();
+                    self.form_input.take();
+                }
+            }
+        }
     }
 
     /// 读取路由已显式启用的一次性字节流，并对实际读取字节执行上限。
@@ -1106,6 +1129,7 @@ impl Request {
                     &boundary,
                     self.field_limit,
                     self.multipart_text_limit,
+                    self.multipart_file_limit,
                 )
                 .await
             }
@@ -1169,6 +1193,7 @@ async fn parse_multipart(
     boundary: &str,
     field_limit: usize,
     text_limit: usize,
+    file_limit: usize,
 ) -> Result<Payload, InputFailure> {
     let stream = stream::once(async move { Ok::<_, std::io::Error>(bytes) });
     let mut multipart = multer::Multipart::new(stream, boundary);
@@ -1187,10 +1212,13 @@ async fn parse_multipart(
         let media = field.content_type().map(ToString::to_string);
         let bytes = field.bytes().await.map_err(multipart_error)?;
         if let Some(filename) = filename {
-            if filename.is_empty() {
+            if filename.is_empty() && bytes.is_empty() {
                 has_empty_upload = true;
                 file_indices.insert(&name, String::new())?;
             } else {
+                if files.len() >= file_limit {
+                    return Err(InputFailure::Limit);
+                }
                 file_indices.insert(&name, files.len().to_string())?;
                 files.push(UploadedFile::from_bytes(filename, media, bytes));
             }

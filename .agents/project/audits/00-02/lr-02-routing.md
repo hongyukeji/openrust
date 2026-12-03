@@ -316,3 +316,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 34 项、inertia＋sanctum 18 项�
 真实 multipart TCP 验证 PNG 声明为文本和 CSV 声明为 PNG 的两种请求。客户端文件名及扩展名保持本值，真实 MIME 与扩展名来自签名，文本存储名称仍有 txt 后缀。请求读取的字节与客户端所提交内容一致。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 51 项、inertia＋sanctum 41 项和三语请求教程实际 Artisan 3 项通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑，通过数只计最终退出 0 的运行。证据见 `target/tmp/lr02-upload-metadata/`。
+
+## 单个请求的上传文件数量
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/core/src/config/server.rs` 和 `crates/http/src/http/upload.rs`。应用由 `server.max_file_uploads` 配置独立文件上限，环境变量 `SERVER_MAX_FILE_UPLOADS` 默认为 20，超出返回 413。`filename=""` 且内容空的未选择文件占位不计数，具名空文件和有内容的无名文件计数。旧的正文缓冲与总表单项限制继续生效。应用接收已解析的原生 Request 时重新核对较严的上限，限额内保留已变更的表单字段。
+
+回归先用未修改的框架通过 TCP 复现第 21 个文件仍返回 200，修复后默认第 20 个通过、第 21 个返回 413。实测 0 和 2 的应用覆盖、匿名占位、具名空文件及已解析请求。实际 main 二进制先通过探活，在限额为 2 时连续请求 2、3、2 个文件得到 200、413、200，SIGINT 退出 0。实际 Artisan 确認默认值 20、非法负值退出 1，并直接执行三语教程的命令验证覆盖为 10。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 47 项、inertia＋sanctum 44 项和三语 Artisan 示例 3 条通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-upload-count/`。字节级上传／正文限制、普通输入字段上限、临时文件及存储 Builder 继续单列。

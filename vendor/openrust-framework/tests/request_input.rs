@@ -832,6 +832,7 @@ async fn start_with(
             })?;
             Route::r#match(&[Method::POST], "/uploads", uploads)?;
             Route::post("/upload-metadata", upload_metadata)?;
+            Route::post("/upload-count", upload_count)?;
             Route::r#match(&[Method::GET, Method::POST], "/all-input", all_input)?;
             Route::r#match(
                 &[Method::GET, Method::POST, Method::PATCH],
@@ -1996,6 +1997,133 @@ async fn real_http_upload_metadata_separates_client_claims_from_file_content() {
     }
     server.abort();
 }
+async fn upload_count(mut request: Request) -> Result<openrust::http::Json<usize>, HttpError> {
+    let count = match request.file_value("files").await? {
+        Some(UploadedFileValue::Files(files)) => files.len(),
+        _ => 0,
+    };
+    Ok(openrust::http::Json(count))
+}
+
+fn multipart_upload_count(named: usize, extra: &[u8]) -> Vec<u8> {
+    let part = b"--limit\r\nContent-Disposition: form-data; name=\"files[]\"; filename=\"empty.txt\"\r\n\r\n\r\n";
+    let mut body = part.repeat(named);
+    body.extend_from_slice(
+        b"--limit\r\nContent-Disposition: form-data; name=\"files[]\"; filename=\"\"\r\n\r\n",
+    );
+    body.extend_from_slice(extra);
+    body.extend_from_slice(b"\r\n--limit--\r\n");
+    body
+}
+
+#[tokio::test]
+async fn real_http_rejects_the_twenty_first_upload() {
+    let (address, server) = start("upload-count").await;
+    let (_, response) = send(
+        address,
+        "POST",
+        "/upload-count",
+        "multipart/form-data; boundary=limit",
+        &multipart_upload_count(20, b""),
+        200,
+    )
+    .await;
+    assert_eq!(serde_json::from_str::<Value>(&response).unwrap(), 20);
+    send(
+        address,
+        "POST",
+        "/upload-count",
+        "multipart/form-data; boundary=limit",
+        &multipart_upload_count(21, b""),
+        413,
+    )
+    .await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn real_http_upload_file_limit_is_per_request_and_ignores_only_empty_parts() {
+    for limit in [0, 2] {
+        let (address, server) =
+            start_with("configured-upload-count", std::env::temp_dir(), |builder| {
+                builder.registered(move |app| {
+                    app.config()?.set("server.max_file_uploads", json!(limit))?;
+                    Ok(())
+                })
+            })
+            .await;
+        for extra in [b"".as_slice(), b"without-file-name", b""] {
+            let expected = if extra.is_empty() { 200 } else { 413 };
+            let (_, response) = send(
+                address,
+                "POST",
+                "/upload-count",
+                "multipart/form-data; boundary=limit",
+                &multipart_upload_count(limit, extra),
+                expected,
+            )
+            .await;
+            if expected == 200 {
+                assert_eq!(serde_json::from_str::<Value>(&response).unwrap(), limit);
+            }
+        }
+        server.abort();
+    }
+
+    let (address, server) = start("unnamed-upload").await;
+    let (_, response) = send(
+        address,
+        "POST",
+        "/upload-count",
+        "multipart/form-data; boundary=limit",
+        &multipart_upload_count(1, b"without-file-name"),
+        200,
+    )
+    .await;
+    assert_eq!(serde_json::from_str::<Value>(&response).unwrap(), 2);
+    server.abort();
+}
+
+#[tokio::test]
+async fn cached_multipart_input_obeys_the_receiving_application_limit() {
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .registered(|app| {
+                app.config()?.set("server.max_file_uploads", json!(1))?;
+                Ok(())
+            })
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.post("/upload-count", upload_count)?;
+                router.post("/fields", |mut request: Request| async move {
+                    request.input(Some("tag")).await.map(openrust::http::Json)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let native = http::Request::post("/api/upload-count")
+        .header("content-type", "multipart/form-data; boundary=limit")
+        .body(Body::from(multipart_upload_count(2, b"")))
+        .unwrap();
+    let mut request = Request::from_http(native);
+    request.load_input().await.unwrap();
+    let response = app.call(request.into_http()).await.unwrap();
+    response.assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+
+    let native = http::Request::post("/api/fields")
+        .header("content-type", "multipart/form-data; boundary=limit")
+        .body(Body::from(multipart_upload_count(1, b"")))
+        .unwrap();
+    let mut request = Request::from_http(native);
+    request.load_input().await.unwrap();
+    request.merge(json!({"tag":"retained"})).await.unwrap();
+    app.call(request.into_http())
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact("retained");
+}
+
 #[tokio::test]
 async fn native_request_conversion_preserves_a_lazy_body_and_transport_parts() {
     use std::sync::atomic::{AtomicUsize, Ordering};

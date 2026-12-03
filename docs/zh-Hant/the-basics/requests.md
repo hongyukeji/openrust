@@ -369,7 +369,7 @@ fn normalize_email(request: &mut Request) {
 
 用 `request.file("attachments.0").await?` 讀取單一 multipart 上傳檔案。`UploadedFile` 提供檔案位元組，以及用戶端提供的檔名和媒體類型。儲存前應驗證檔案內容。
 
-用 `request.file_value("photos.*.image").await?` 讀取一組檔案或萬用字元比對結果，用 `request.all_files().await?` 讀取整個檔案集合。兩者用 `UploadedFileValue` 表示檔案及帶鍵集合。沒有檔名的上傳欄位會被移除，有檔名的零位元組檔案仍可讀取，其餘檔案保留原有的數字索引。
+用 `request.file_value("photos.*.image").await?` 讀取一組檔案或萬用字元比對結果，用 `request.all_files().await?` 讀取整個檔案集合。兩者用 `UploadedFileValue` 表示檔案及帶鍵集合。沒有檔名和內容的預留欄位會被移除。具名的零位元組檔案和有內容的未命名檔案都算一次上傳。保留其餘檔案的數字索引。
 
 `request.has_file("attachments").await?` 檢查單一檔案或集合的直接成員。若要檢查更深層的檔案，請指定巢狀欄位或使用萬用字元選取。
 
@@ -392,6 +392,14 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
         "read_bytes": bytes.len(),
     }))
 }
+```
+
+### 上傳檔案數量限制 {#upload-count-limit}
+
+每個 multipart 請求預設最多上傳 20 個檔案。用 `SERVER_MAX_FILE_UPLOADS` 設定 `server.max_file_uploads`。檔案數超過上限時，即使本文大小仍在位元組限制內，HTTP 核心也會傳回 413。設定為 `0` 可禁止上傳檔案。
+
+```sh
+SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
 
 ## 設定可信任代理 {#configuring-trusted-proxies}
