@@ -1,6 +1,10 @@
 //! 将 Inertia 页面协议接入框架的 HTTP、Blade 与会话机制。
 
+mod request;
 mod session;
+
+pub use crate::http::Response as HttpResponse;
+pub use request::Inertia;
 
 use std::{
     any::TypeId,
@@ -14,8 +18,8 @@ use ::inertia::{
 };
 
 pub use ::inertia::{
-    Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, always, defer, lazy, merge,
-    optional, props, testing::AssertablePage,
+    Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, ValidationErrors, always, defer,
+    lazy, merge, optional, props, testing::AssertablePage, try_lazy,
 };
 
 use crate::{
@@ -64,6 +68,11 @@ pub trait Middleware: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Props, HttpError>> + Send {
         let _ = request;
         async { Ok(Props::new()) }
+    }
+
+    /// 选择路由内异常所使用的 Inertia 页面组件。
+    fn error_page(&self) -> Option<&str> {
+        None
     }
 
     fn configure(&self, config: Config) -> Config {
@@ -140,8 +149,14 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                 protocol.extensions_mut().insert(session.clone());
             }
 
-            let kernel_request = &mut *request;
-            let prop_failure = failure.clone();
+            let previous = request.extensions_mut().remove::<Inertia>();
+            let previous_error = request.extensions_mut().remove::<ErrorPage>();
+            let error_page = self.0.error_page().map(str::to_owned);
+            let request_access = tokio::sync::Mutex::new(&mut *request);
+            let kernel_request = &request_access;
+            let failed_request = &request_access;
+            let adapter = &self.0;
+            let failure_head_prop = head_prop.clone();
             let response = CURRENT
                 .scope(
                     OnceLock::new(),
@@ -153,26 +168,59 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                                 .get::<ProtocolInertia>()
                                 .cloned()
                                 .expect("Inertia 层必须为当前请求建立状态");
-                            share_head(&inertia, head_prop);
+                            let mut kernel_request = kernel_request.lock().await;
+                            kernel_request
+                                .extensions_mut()
+                                .insert(Inertia(inertia.clone()));
+                            if let Some(component) = error_page {
+                                kernel_request.extensions_mut().insert(ErrorPage(component));
+                            }
+                            share_head(&inertia, head_prop, false);
                             for (key, prop) in shared {
                                 inertia.share(key, prop);
                             }
                             CURRENT.with(|active| {
                                 let _ = active.set(inertia);
                             });
-                            Ok::<_, Infallible>(next.run(kernel_request).await.into())
+                            Ok::<_, Infallible>(next.run(&mut kernel_request).await.into())
                         },
                         async move |error| {
-                            *prop_failure.lock().expect("Inertia 错误锁中毒") =
-                                Some(HttpError::Internal {
-                                    source: error.into_inner(),
-                                });
-                            http::Response::from(Response::empty(StatusCode::INTERNAL_SERVER_ERROR))
+                            let mut request = failed_request.lock().await;
+                            let error = HttpError::Internal {
+                                source: error.into_inner(),
+                            };
+                            if request.extensions().get::<ErrorPage>().is_some()
+                                && let Some(Inertia(inertia)) = request.inertia()
+                            {
+                                match adapter.share(&mut request).await {
+                                    Ok(shared) => {
+                                        for (key, prop) in shared {
+                                            inertia.share(key, prop.rescue());
+                                        }
+                                    }
+                                    Err(share_error) => {
+                                        let _ = crate::foundation::exceptions::Exceptions::report_for_request(
+                                            &mut request, share_error,
+                                        ).await;
+                                    }
+                                }
+                                share_head(&inertia, failure_head_prop, true);
+                            }
+                            Next::render_error(&mut request, error).await.into()
                         },
                     ),
                 )
                 .await
                 .unwrap_or_else(|never| match never {});
+            let request = request_access.into_inner();
+            request.extensions_mut().remove::<Inertia>();
+            request.extensions_mut().remove::<ErrorPage>();
+            if let Some(previous) = previous {
+                request.extensions_mut().insert(previous);
+            }
+            if let Some(component) = previous_error {
+                request.extensions_mut().insert(component);
+            }
             if let Ok(native) = request.session_mut() {
                 if let Some(session) = session {
                     session.apply(native)?;
@@ -202,24 +250,60 @@ fn configure_ssr(config: Config) -> Result<Config, HttpError> {
     Ok(config.ssr(gateway))
 }
 
-fn share_head(inertia: &ProtocolInertia, name: String) {
+#[derive(Clone)]
+struct ErrorPage(String);
+
+pub(crate) fn render_error_page(
+    request: &Request,
+    status: StatusCode,
+    message: &str,
+) -> Option<Response> {
+    let component = &request.extensions().get::<ErrorPage>()?.0;
+    let Inertia(inertia) = request.inertia()?;
+    let message = if status == StatusCode::FORBIDDEN {
+        message
+    } else {
+        status.canonical_reason().unwrap_or(message)
+    };
+    crate::http::request_context::with_page_head(|head| head.status = Some(status));
+    let response = inertia.render(
+        component,
+        props! { error => serde_json::json!({
+            "status": status.as_u16(),
+            "message": message,
+        }) },
+    );
+    Some(pending_page(response, status))
+}
+
+fn pending_page(page: ProtocolResponse, status: StatusCode) -> Response {
+    use axum::response::IntoResponse as _;
+    let mut response = Response::from(page.into_response());
+    response.parts_mut().status = status;
+    response
+}
+
+fn share_head(inertia: &ProtocolInertia, name: String, rescue: bool) {
     inertia.before_render(move |shared, page| {
         for keys in [&*shared, page] {
-            if let Some(key) = keys.keys().find(|key| {
-                fn contains_path(parent: &str, child: &str) -> bool {
-                    child
-                        .strip_prefix(parent)
-                        .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('.'))
-                }
+            if !rescue
+                && let Some(key) = keys.keys().find(|key| {
+                    fn contains_path(parent: &str, child: &str) -> bool {
+                        child
+                            .strip_prefix(parent)
+                            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('.'))
+                    }
 
-                contains_path(&name, key) || contains_path(key, &name)
-            }) {
+                    contains_path(&name, key) || contains_path(key, &name)
+                })
+            {
                 return Err(::inertia::props::PropError::new(std::io::Error::other(
                     format!("Inertia 页面属性 `{key}` 与页面头部属性 `{name}` 冲突"),
                 )));
             }
         }
-        shared.insert(name, ::inertia::try_lazy(|| async { crate::head::keyed() }));
+        let head = ::inertia::try_lazy(|| async { crate::head::keyed() });
+        shared.insert(name, if rescue { head.rescue() } else { head });
         Ok(())
     });
 }
@@ -306,15 +390,44 @@ impl RootPage<'_> {
 }
 
 /// 路由处理器返回的 Inertia 页面。
-pub struct Page(Result<ProtocolResponse, HttpError>);
+pub struct Page(Result<ProtocolResponse, HttpError>, StatusCode);
 
 impl Page {
     fn map(self, configure: impl FnOnce(ProtocolResponse) -> ProtocolResponse) -> Self {
-        Self(self.0.map(configure))
+        Self(self.0.map(configure), self.1)
+    }
+
+    pub fn with_status(mut self, status: impl crate::http::IntoStatusCode) -> Self {
+        self.1 = status.into_status_code();
+        self
     }
 
     pub fn with(self, key: impl Into<String>, value: impl IntoProp) -> Self {
         self.map(|page| page.with(key, value))
+    }
+
+    pub fn with_header<K, V>(self, name: K, value: V) -> Self
+    where
+        K: TryInto<http::HeaderName>,
+        K::Error: std::fmt::Debug,
+        V: TryInto<http::HeaderValue>,
+        V::Error: std::fmt::Debug,
+    {
+        self.map(|page| page.with_header(name, value))
+    }
+
+    pub fn with_headers<K, V>(self, headers: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: TryInto<http::HeaderName>,
+        K::Error: std::fmt::Debug,
+        V: TryInto<http::HeaderValue>,
+        V::Error: std::fmt::Debug,
+    {
+        self.map(|page| page.with_headers(headers))
+    }
+
+    pub fn preserve_big_integers(self, preserve: bool) -> Self {
+        self.map(|page| page.preserve_big_integers(preserve))
     }
 
     pub fn with_view_data(self, key: impl Into<String>, value: impl serde::Serialize) -> Self {
@@ -340,13 +453,15 @@ impl Page {
 
 impl Responsable for Page {
     async fn to_response(self, _: &mut Request) -> Result<Response, HttpError> {
-        use axum::response::IntoResponse as _;
-        Ok(self.0?.into_response().into())
+        Ok(pending_page(self.0?, self.1))
     }
 }
 
 pub fn render(component: impl Into<String>, props: impl IntoProps) -> Page {
-    Page(current().map(|inertia| inertia.render(component, props)))
+    Page(
+        current().map(|inertia| inertia.render(component, props)),
+        StatusCode::OK,
+    )
 }
 
 pub fn share(key: impl Into<String>, value: impl IntoProp) -> Result<(), HttpError> {

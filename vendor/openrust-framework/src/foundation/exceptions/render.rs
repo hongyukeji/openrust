@@ -53,6 +53,17 @@ pub(super) fn default_response(
     let sources =
         (status.is_server_error() && !matches!(error, Some(HttpError::Aborted { .. })) && debug)
             .then(|| debug_sources(exception));
+    #[cfg(feature = "inertia")]
+    if !json
+        && (status.is_client_error() || status.is_server_error())
+        && sources.is_none()
+        && let Some(response) = crate::inertia::render_error_page(request, status, message)
+    {
+        return match error {
+            Some(error) => error.with_response_headers(response),
+            None => response,
+        };
+    }
     if json && (request.is_api_request() || request.wraps_json_errors()) {
         let message = json_message(error, status, message, sources.as_deref());
         let code = if matches!(error, Some(HttpError::InvalidSignature)) {

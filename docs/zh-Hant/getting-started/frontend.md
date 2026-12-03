@@ -49,10 +49,24 @@ pub async fn reject_duplicate_email() -> Result<Response, HttpError> {
 }
 ```
 
+## 例外頁面 {#error-pages}
+
+在 `Middleware::error_page` 回傳元件名稱，為經過 Inertia 中介軟體的路由渲染例外頁面。頁面保留 HTTP 狀態碼，並取得含 `status` 與 `message` 的 `error` 屬性。採用相同中介軟體的 Web 後備路由也可涵蓋未符合的 URL。JSON 例外及偵錯頁面繼續遵循應用程式既有例外策略。
+
+```rust
+impl Middleware for Pages {
+    fn error_page(&self) -> Option<&str> {
+        Some("Pages/Error")
+    }
+}
+```
+
+自訂例外渲染器可透過 `request.inertia()` 渲染其他元件。路由處理器也可直接接收型別化的 `Inertia` 參數。
+
 ## 伺服器端渲染 {#server-side-rendering}
 
 設定 `INERTIA_SSR=true` 啟用伺服器端渲染。存在 Vite 熱檔案時，配接器會請求開發伺服器的 `/__inertia_ssr`。部署時將伺服器端產物建置到 `bootstrap/ssr/app.js`，在應用程式旁執行 `node bootstrap/ssr/app.js`。預設正式渲染端監聽 `127.0.0.1:13714`。缺少產物、無法連線至渲染端或渲染失敗時，自動回退至瀏覽器渲染頁面。
 
 ## 範圍 {#scope}
 
-前端用戶端由應用程式自行安裝與設定，應用骨架尚未提供前端範本或安裝指令。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。Inertia 例外頁面另行追蹤。
+前端用戶端由應用程式自行安裝與設定，應用骨架尚未提供前端範本或安裝指令。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。

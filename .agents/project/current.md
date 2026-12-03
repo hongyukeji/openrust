@@ -19,7 +19,7 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 | 验证 | 类型化请求、`Rules`、multipart、精确 Decimal、密码规则、三库数据规则和模型填充已有实测。剩余重点是完整输入视图、子类型别名、定制解码与动态钩子顺序、策略注册、程序化条件和剩余规则、超范围 Decimal 及写入。模型生成列与高级写入随 LR-03 核对。 [验证账本](audits/00-02/lr-02-validation.md) |
 | HTTP 测试与异常响应 | 测试请求、响应断言、根测试工厂、私有 SQLite 自动迁移与回滚、测试事务播种已有证据。继续核对服务器数据库自动刷新、编译期 Seeder、`seed_once`、播种调用图去重，以及 Head 游标与 Inertia。Head 套件 Registrar 和资源路由已提交 `740da3e21`，九个三语 Artisan 示例通过。 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md) |
 
-**Inertia。** 固定协议源码通过本地 openrust-inertia 和 openrust-inertia-macros 保留 Rust 1.95。应用使用原 openrust::inertia 入口。已验收根 Blade、Inertia JSON、局部重载、Vite 版本、会话闪存及 `TestResponse::assert_inertia`。Head 键控标签、首屏和局部重载已验收。协议 Head 断言、自动测试重载和 SSR 网关及回退已验收。表单验证错误包与版本重载的会话回传已验收。继续核对异常页面、根 Blade 请求作用域及余下公开入口。 [验收记录](audits/00-02/lr-02-http-testing.md#inertia-页面协议与响应断言)
+**Inertia。** 固定协议源码通过本地 openrust-inertia 和 openrust-inertia-macros 保留 Rust 1.95。应用使用原 openrust::inertia 入口。已验收根 Blade、Inertia JSON、局部重载、Vite 版本、会话闪存及 `TestResponse::assert_inertia`。Head 键控标签、首屏和局部重载已验收。协议 Head 断言、自动测试重载和 SSR 网关及回退已验收。表单验证错误包与版本重载的会话回传已验收。异常页面与请求句柄已验收。继续核对根 Blade 请求作用域及余下公开入口。 [验收记录](audits/00-02/lr-02-http-testing.md#inertia-页面协议与响应断言)
 
 **回归边界。** LR-01／LR-02 的部分基线曾复现全仓格式、严格 Clippy、语言与启动夹具，以及 Worker 错误文本断言失败。定向检查按账本的真实范围复用，最终固定快照重新运行适用门禁。 [容器与 Worker 基线](audits/00-02/lr-01-macos-container.md) · [HTTP 测试账本](audits/00-02/lr-02-http-testing.md)
 

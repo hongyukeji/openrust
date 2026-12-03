@@ -247,6 +247,13 @@ impl<U: Authenticatable + Clone> RouteDependency for Auth<U> {
     }
 }
 
+#[cfg(feature = "inertia")]
+impl RouteDependency for crate::inertia::Inertia {
+    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
+        Self::current()
+    }
+}
+
 macro_rules! injected_handlers {
     ($(($($service:ident),+)),+ $(,)?) => {$(
         impl<Action, Fut, T, $($service),+> IntoRouteHandler<(InjectedResponse, ($($service,)+), Fut, T)> for Action

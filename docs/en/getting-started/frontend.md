@@ -49,10 +49,24 @@ pub async fn reject_duplicate_email() -> Result<Response, HttpError> {
 }
 ```
 
+## Exception pages {#error-pages}
+
+Return a component from `Middleware::error_page` to use it for errors on routes that run the Inertia middleware. The page keeps the HTTP status and receives an `error` prop with its `status` and `message`. A Web fallback registered with the same middleware also covers unmatched URLs. JSON errors and debug pages keep the application’s existing exception policy.
+
+```rust
+impl Middleware for Pages {
+    fn error_page(&self) -> Option<&str> {
+        Some("Pages/Error")
+    }
+}
+```
+
+Custom exception renderers can call `request.inertia()` to render a different component. A route handler can also take `Inertia` as a typed argument.
+
 ## Server-side rendering {#server-side-rendering}
 
 Set `INERTIA_SSR=true` to enable server-side rendering. When the Vite hot file exists, the adapter uses the development server’s `/__inertia_ssr` endpoint. For deployment, build the server bundle at `bootstrap/ssr/app.js` and run it with `node bootstrap/ssr/app.js` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.
 
 ## Scope {#scope}
 
-Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash. Inertia exception pages are tracked separately.
+Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash.

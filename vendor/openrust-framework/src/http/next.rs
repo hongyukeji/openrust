@@ -38,27 +38,25 @@ impl<'a> Next<'a> {
         };
         match result {
             Ok(response) => response,
-            Err(error) => match request
-                .exceptions
-                .as_ref()
-                .and_then(std::sync::Weak::upgrade)
-            {
-                Some(container) => {
-                    use crate::contracts::container::Container as _;
-                    match container.make::<dyn crate::contracts::debug::ExceptionHandler>() {
-                        Ok(handler) => {
-                            crate::foundation::exceptions::handle_http_error(
-                                handler.as_ref(),
-                                request,
-                                error,
-                            )
-                            .await
-                        }
-                        Err(source) => super::HttpError::from(source).bare_response(),
-                    }
-                }
-                None => error.bare_response(),
-            },
+            Err(error) => Self::render_error(request, error).await,
+        }
+    }
+
+    pub(crate) async fn render_error(request: &mut Request, error: super::HttpError) -> Response {
+        let Some(container) = request
+            .exceptions
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+        else {
+            return error.bare_response();
+        };
+        use crate::contracts::container::Container as _;
+        match container.make::<dyn crate::contracts::debug::ExceptionHandler>() {
+            Ok(handler) => {
+                crate::foundation::exceptions::handle_http_error(handler.as_ref(), request, error)
+                    .await
+            }
+            Err(source) => super::HttpError::from(source).bare_response(),
         }
     }
 }

@@ -49,10 +49,24 @@ pub async fn reject_duplicate_email() -> Result<Response, HttpError> {
 }
 ```
 
+## 异常页面 {#error-pages}
+
+在 `Middleware::error_page` 中返回组件名称，为经过 Inertia 中间件的路由渲染异常页面。页面保留 HTTP 状态码，并收到包含 `status` 和 `message` 的 `error` 属性。采用同一中间件的 Web 后备路由可以覆盖未匹配的 URL。JSON 异常和调试页面继续遵循应用原有异常策略。
+
+```rust
+impl Middleware for Pages {
+    fn error_page(&self) -> Option<&str> {
+        Some("Pages/Error")
+    }
+}
+```
+
+自定义异常渲染器可通过 `request.inertia()` 渲染其他组件。路由处理器也可直接接收类型化的 `Inertia` 参数。
+
 ## 服务端渲染 {#server-side-rendering}
 
 设置 `INERTIA_SSR=true` 启用服务端渲染。存在 Vite 热文件时，适配器请求开发服务器的 `/__inertia_ssr`。部署时将服务端产物构建到 `bootstrap/ssr/app.js`，在应用旁运行 `node bootstrap/ssr/app.js`。默认生产渲染端监听 `127.0.0.1:13714`。缺少产物、渲染端不可达或渲染失败时，自动回退到浏览器渲染页面。
 
 ## 范围 {#scope}
 
-前端客户端由应用自行安装和配置，应用骨架未提供前端模板或安装命令。框架已接入根视图、共享和可选属性、局部重载、版本协商、重定向和会话闪存。Inertia 异常页面另行跟踪。
+前端客户端由应用自行安装和配置，应用骨架未提供前端模板或安装命令。框架已接入根视图、共享和可选属性、局部重载、版本协商、重定向和会话闪存。

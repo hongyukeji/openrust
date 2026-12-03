@@ -257,3 +257,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 组合和 Sanctum 组合各 6
 macOS ARM64、Rust 1.95.0。实测先复现默认包与具名包在 Inertia 页面上缺失，修复后专项 2 项通过。Inertia 与 Sanctum 组合共 8 项、关闭功能的 Web 和 Blade 验证回归 9 项通过。三语示例经实际 Artisan 3 项通过，真实 TCP 使用原生 XSRF Cookie，通过 POST、302、旧版本 409、下次访问的错误展示和一次性消费。首次 TCP 将 `@csrf` 放入根 Blade，复现缺少请求作用域的 500。Inertia JS 的标准 Cookie 提交已验收，Blade 根视图的请求作用域另行收口。
 
 范围格式、定向 Clippy（基线三类排除）、三语三个锚点及 12 项浏览器检查通过。首轮 Clippy 触及 32 GB 停线，守卫停止进程组时收到系统权限错误。确认无存活项目构建后使用守卫持锁清理 42,306,461,696 字节并复验通过。未计入中断运行的结果。证据位于 `target/tmp/lr02-inertia-validation/`。本批保留范围内的日志，临时文档产物和应用探针已清理。
+
+## Inertia 异常页和请求句柄
+
+对照固定上游 `Middleware::error_page`、`Request::inertia`、类型化 `Inertia`、`Page::with_status/with_header/with_headers/preserve_big_integers` 与异常章节。请求句柄与协议中间件共享同一状态，接入本仓的类型化路由依赖和原生 Response。仅在请求经过 Inertia 中间件并配置异常组件时渲染组件。保留自定义异常渲染器优先级、HTTP 状态与元数据、原有 JSON 协商和调试视图。属性求值失败通过已有异常边界，错误页重新共享属性，逐项跳过二次失败的属性。 [逐类型对照](lr-02-inertia-contracts.md)
+
+macOS ARM64、Rust 1.95.0。异常页与验证内核 5 项、Inertia 和 Sanctum 组合 11 项、关闭功能的异常及 Head 8 项均通过。实际 Artisan 运行 3 组三语示例，实际 TCP 验证 Web 后备 404 的 HTML 和协议 JSON、普通 API 的 JSON 404、原有表单错误回传与 SIGINT 退出 0。类型化句柄、共享属性、显式错误包回跳、状态及响应头、调试 500、失败属性恢复和自定义渲染器已有专项证据。范围格式、定向 Clippy（沿用三类基线排除）、三语三个锚点和 12 项浏览器检查通过。日志位于 `target/tmp/lr02-inertia-errors/`，临时应用探针与站点产物已清理。
