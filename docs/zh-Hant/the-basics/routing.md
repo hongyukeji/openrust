@@ -391,7 +391,27 @@ fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
 
 ### Axum 抽取器 {#axum-extractors}
 
-第三方 Axum 請求部件抽取器使用 `AxumParts<T>`，本文抽取器使用 `AxumBody<T>`。本文轉接器透過現有的大小受限快取讀取本文。Axum 抽取器產生的拒絕回應保留狀態、標頭和本文。快取本文時發生的錯誤仍由應用程式的例外轉譯器處理。路徑與網域參數使用路由器的 `Params<T>`。 使用範例前，在應用程式 Cargo 的一般相依套件中加入與框架版本一致的 Axum。
+處理器可直接接收 `axum::extract::Query<T>`、`axum::Form<T>` 或 `axum::Json<T>`。表單和 JSON 本文參數放在最後。需要應用程式驗證訊息或 Web 表單錯誤袋時，使用框架的 `Query<T>` 和 `Valid<T>`。
+
+```rust
+use axum::{Form, extract::Query};
+
+#[derive(serde::Deserialize)]
+struct Page {
+    page: u32,
+}
+
+#[derive(serde::Deserialize)]
+struct Entry {
+    title: String,
+}
+
+async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
+    format!("{}: {}", page.page, entry.title)
+}
+```
+
+其他 Axum 擷取器可透過 `AxumParts<T>` 讀取請求中繼資料，或透過 `AxumBody<T>` 讀取本文。本文擷取使用現有的有界快取。Axum 擷取器的拒絕回應保留原本的狀態、標頭及本文。擷取前的錯誤仍由應用程式的例外呈現器處理，例如請求本文超限，或輸入正規化已發現 JSON 語法錯誤。路由已配對的路徑和網域參數使用 `Params<T>`。在應用程式 Cargo 相依項目中加入框架使用的 Axum 版本。
 
 ```rust
 use axum::extract::Extension;

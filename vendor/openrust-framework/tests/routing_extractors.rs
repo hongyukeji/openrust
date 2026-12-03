@@ -126,11 +126,44 @@ impl Middleware for AfterOwnedRequest {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct AxumCount {
+    count: u32,
+}
+
+#[debug_handler]
+async fn axum_query(
+    Project(project): Project,
+    Params(id): Params<u32>,
+    axum::extract::Query(input): axum::extract::Query<AxumCount>,
+) -> Json<Value> {
+    Json(json!({"project": project, "id": id, "count": input.count}))
+}
+
+#[debug_handler]
+async fn axum_form(
+    Params(id): Params<u32>,
+    axum::Form(input): axum::Form<AxumCount>,
+) -> Json<Value> {
+    Json(json!({"id": id, "count": input.count}))
+}
+
+#[debug_handler]
+async fn axum_json(
+    Params(id): Params<u32>,
+    axum::Json(input): axum::Json<AxumCount>,
+) -> Json<Value> {
+    Json(json!({"id": id, "count": input.count}))
+}
+
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .post("/messages/{id}", store)?
         .middleware_name("precognitive");
     router.post("/messages-json", store_json)?;
+    router.get("/axum/{id}", axum_query)?;
+    router.post("/axum/{id}/form", axum_form)?;
+    router.post("/axum/{id}/json", axum_json)?;
     router
         .post("/owned/{id}", own_input)?
         .name("owned.input")
@@ -190,6 +223,109 @@ async fn custom_extractors_run_in_order_on_real_http_requests() {
                 "id": 42, "message": message}),
         );
     }
+
+    let axum_route = format!("{origin}/api/axum/42");
+    let response = client
+        .get(format!("{axum_route}?count=7"))
+        .header("x-project", "external")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"id": 42, "count": 7, "project": "external"})
+    );
+    let response = client
+        .get(format!("{axum_route}?count=bad"))
+        .header("x-project", "external")
+        .header("accept", "application/json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response.headers()["content-type"],
+        "text/plain; charset=utf-8"
+    );
+    assert!(
+        response
+            .text()
+            .await
+            .unwrap()
+            .starts_with("Failed to deserialize query string:")
+    );
+
+    for (suffix, media_type, body, status) in [
+        (
+            "form",
+            "application/x-www-form-urlencoded",
+            "count=8",
+            StatusCode::OK,
+        ),
+        (
+            "form",
+            "application/x-www-form-urlencoded",
+            "count=bad",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "form",
+            "text/plain",
+            "count=8",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        ("json", "application/json", r#"{"count":8}"#, StatusCode::OK),
+        (
+            "json",
+            "application/json",
+            r#"{"count":"bad"}"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "json",
+            "application/json",
+            r#"{"count":"#,
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let response = client
+            .post(format!("{axum_route}/{suffix}"))
+            .header("accept", "application/json")
+            .header("content-type", media_type)
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status, "{suffix} {body}");
+        if status == StatusCode::OK {
+            assert_eq!(
+                response.json::<Value>().await.unwrap(),
+                json!({"id": 42, "count": 8})
+            );
+        } else {
+            let expected = if suffix == "json" && status == StatusCode::BAD_REQUEST {
+                "application/json"
+            } else {
+                "text/plain; charset=utf-8"
+            };
+            assert_eq!(
+                response.headers()["content-type"],
+                expected,
+                "{suffix} {body}"
+            );
+        }
+    }
+    let response = client
+        .post(format!("{axum_route}/form"))
+        .header("accept", "application/json")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(format!("count={}", "8".repeat(33)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(response.headers()["content-type"], "application/json");
 
     let response = post().body("missing header").send().await.unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);

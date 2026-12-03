@@ -1,5 +1,7 @@
 use std::future::Future;
 
+use serde::de::DeserializeOwned;
+
 use super::{Body, HttpError, HttpResponseException, Request, RequestParts};
 
 /// 从当前请求的元数据提取处理器参数。
@@ -39,6 +41,30 @@ impl<T: axum::extract::FromRequest<()> + Send + 'static> FromRequest for AxumBod
             .await
             .map(Self)
             .map_err(axum_rejection)
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Query<T> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        AxumParts::<Self>::from_request_parts(parts)
+            .await
+            .map(|value| value.0)
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Form<T> {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        AxumBody::<Self>::from_request(request)
+            .await
+            .map(|value| value.0)
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Json<T> {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        AxumBody::<Self>::from_request(request)
+            .await
+            .map(|value| value.0)
     }
 }
 

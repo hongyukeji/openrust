@@ -391,7 +391,27 @@ fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
 
 ### Axum 抽取器 {#axum-extractors}
 
-第三方 Axum 请求部件抽取器使用 `AxumParts<T>`，正文抽取器使用 `AxumBody<T>`。正文适配器通过现有的有大小限制的缓存读取正文。Axum 抽取器自己的拒绝响应保留状态、响应头和正文。缓存正文时发生的错误仍由应用异常渲染器处理。路径与域名参数使用路由器的 `Params<T>`。 使用示例前，在应用 Cargo 的常规依赖中加入与框架版本一致的 Axum。
+处理器可直接接收 `axum::extract::Query<T>`、`axum::Form<T>` 或 `axum::Json<T>`。表单和 JSON 正文参数放在最后。需要应用验证消息或 Web 表单错误袋时，使用框架的 `Query<T>` 和 `Valid<T>`。
+
+```rust
+use axum::{Form, extract::Query};
+
+#[derive(serde::Deserialize)]
+struct Page {
+    page: u32,
+}
+
+#[derive(serde::Deserialize)]
+struct Entry {
+    title: String,
+}
+
+async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
+    format!("{}: {}", page.page, entry.title)
+}
+```
+
+其他 Axum 抽取器可通过 `AxumParts<T>` 读取请求元数据，或通过 `AxumBody<T>` 读取正文。正文抽取使用现有的有界缓存。Axum 抽取器的拒绝响应保留原状态、响应头和正文。抽取前的错误仍由应用异常渲染器处理，例如请求正文超限，或输入正规化已发现 JSON 语法错误。路由已匹配的路径和域名参数使用 `Params<T>`。在应用 Cargo 依赖中加入框架使用的 Axum 版本。
 
 ```rust
 use axum::extract::Extension;

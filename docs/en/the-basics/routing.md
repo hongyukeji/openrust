@@ -391,7 +391,27 @@ fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
 
 ### Axum extractors {#axum-extractors}
 
-Wrap a third-party Axum metadata extractor in `AxumParts<T>` and a body extractor in `AxumBody<T>`. The latter reads through the existing bounded body cache. A rejection produced by the Axum extractor keeps its status, headers, and body. A failure while buffering the request still uses the application's exception renderer. Use the router's `Params<T>` for path and domain parameters. Add the framework's Axum version to your application's normal Cargo dependencies before using its extractors.
+Use `axum::extract::Query<T>`, `axum::Form<T>`, or `axum::Json<T>` directly in a handler. Place the form or JSON argument last. Prefer the framework's `Query<T>` and `Valid<T>` when input errors should use the application's validation messages or its form error bag.
+
+```rust
+use axum::{Form, extract::Query};
+
+#[derive(serde::Deserialize)]
+struct Page {
+    page: u32,
+}
+
+#[derive(serde::Deserialize)]
+struct Entry {
+    title: String,
+}
+
+async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
+    format!("{}: {}", page.page, entry.title)
+}
+```
+
+Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T>` for the body. Body extractors use the existing bounded body cache. The Axum extractor's rejection retains its status, headers, and body. The application’s exception renderer still handles errors raised before extraction, such as the request-body size limit or invalid JSON detected by input normalization. For matched path and domain parameters, use `Params<T>`. Add the framework's Axum version to your application's Cargo dependencies.
 
 ```rust
 use axum::extract::Extension;
