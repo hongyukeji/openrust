@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Recuperar tarefas de vídeo pendentes"
     },
-    "ai:gateway:images:run": {
-      "description": "Executar tarefas de imagem em fila"
+    "ai:gateway:images:dispatch": {
+      "description": "Reenfileirar tarefas de imagem pendentes"
     },
     "ai:gateway:images:prune": {
       "description": "Limpar tarefas de imagem expiradas"

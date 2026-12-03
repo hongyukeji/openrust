@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "กู้คืนงานวิดีโอที่รอดำเนินการ"
     },
-    "ai:gateway:images:run": {
-      "description": "เรียกใช้งานภาพในคิว"
+    "ai:gateway:images:dispatch": {
+      "description": "ส่งงานรูปภาพที่รอเข้าคิวอีกครั้ง"
     },
     "ai:gateway:images:prune": {
       "description": "ล้างงานภาพที่หมดอายุ"

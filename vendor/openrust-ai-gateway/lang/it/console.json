@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Recupera le attività video in sospeso"
     },
-    "ai:gateway:images:run": {
-      "description": "Esegui le attività di immagini in coda"
+    "ai:gateway:images:dispatch": {
+      "description": "Reinserisci in coda le attività di immagine"
     },
     "ai:gateway:images:prune": {
       "description": "Ripulisci le attività di immagini scadute"

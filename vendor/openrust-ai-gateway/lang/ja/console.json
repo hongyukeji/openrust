@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "保留中の動画タスクを復旧する"
     },
-    "ai:gateway:images:run": {
-      "description": "キュー内の画像タスクを実行する"
+    "ai:gateway:images:dispatch": {
+      "description": "待機中の画像タスクを再キューイング"
     },
     "ai:gateway:images:prune": {
       "description": "期限切れの画像タスクを整理する"

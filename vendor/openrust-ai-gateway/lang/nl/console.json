@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Herstel openstaande videotaken"
     },
-    "ai:gateway:images:run": {
-      "description": "Voer afbeeldingstaken in de wachtrij uit"
+    "ai:gateway:images:dispatch": {
+      "description": "Openstaande afbeeldingstaken opnieuw in de wachtrij zetten"
     },
     "ai:gateway:images:prune": {
       "description": "Ruim verlopen afbeeldingstaken op"

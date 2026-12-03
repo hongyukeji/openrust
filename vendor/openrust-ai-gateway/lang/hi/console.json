@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "लंबित वीडियो कार्य पुनर्प्राप्त करें"
     },
-    "ai:gateway:images:run": {
-      "description": "कतार में मौजूद छवि कार्य चलाएँ"
+    "ai:gateway:images:dispatch": {
+      "description": "लंबित इमेज कार्यों को फिर कतार में डालें"
     },
     "ai:gateway:images:prune": {
       "description": "समय सीमा पार कर चुके छवि कार्य साफ़ करें"

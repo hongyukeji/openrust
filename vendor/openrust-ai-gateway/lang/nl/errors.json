@@ -125,7 +125,7 @@
   "responses_recover_failed": "Achtergrondantwoorden konden niet worden hersteld.",
   "videos_recover_failed": "Videotaken konden niet worden hersteld.",
   "batch_files_prune_failed": "Verlopen batchbestanden konden niet worden opgeruimd.",
-  "image_tasks_run_failed": "Asynchrone afbeeldingstaken konden niet worden uitgevoerd.",
+  "image_tasks_dispatch_failed": "Asynchrone afbeeldingstaken konden niet in de wachtrij worden gezet.",
   "image_tasks_prune_failed": "Verlopen afbeeldingstaken konden niet worden opgeruimd.",
   "image_tasks_recover_failed": "Onderbroken afbeeldingstaken konden niet worden hersteld.",
   "billing_report_id_invalid": "Het ID van de leveranciersfactuur moet uit 64 hexadecimale cijfers bestaan.",

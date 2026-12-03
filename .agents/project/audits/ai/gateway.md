@@ -1489,3 +1489,11 @@ macOS、Rust 1.95.0 上使用项目内隔离源码及构建目录。MySQL 8.4.13
 历史验收夹具从固定远端提交提取 5 份原迁移，先用旧 Artisan 入口建库，再带已发布旧文件启动新 Provider。分开复验 Vertex 原迁移已执行、未执行和已建列但漏记账三种状态，比较原账本、样本 Key 和方舟任务数据，检查重复迁移与历史回滚预检。PostgreSQL 的历史夹具按独立 schema 隔离，SQLite 与 MySQL 按独立文件或表前缀隔离。
 
 功能回归覆盖供应商计费、分页对账和定时拉取、Gemini 批任务与跨进程读取、Vertex 图片批次、xAI 与方舟视频任务归属与恢复、图片 Worker、后台 Responses 恢复与取消、Live 与 Realtime 计量。SQLite 网关 HTTP 共 29 项通过，公共 HTTPS 图片项按测试定义跳过，两个辅助进程入口由父测试调用。MySQL 和 PostgreSQL 均额外实测图片 Worker 在保存结果检查点后退出、通过 Artisan 恢复、保持单次上游调用与私有结果下载。框架迁移回归 SQLite 3 项、MySQL 4 项、PostgreSQL 1 项通过。文档构建、Chrome 12 组语言与路径组合及三个网关章节通过。供应商协议、金额和重试行为用受控夹具验证。此次未访问实际供应商账单、公共 HTTPS 图片样本或用户部署数据库，未执行 Windows 和 Linux 的应用端发布验收。证据位于 `target/tmp/gateway-storage/` 的 `matrix-*.log`、`runtime-*.log`、`http-sqlite-final.log`、`worker-*.log`、`framework-*.log` 与三语站点日志。
+
+### 异步图片接入框架队列 {#gateway-image-queue}
+
+图片提交在现有任务、预算写入提交后派发任务 ID，由 `queue:work --queue=ai-gateway-images` 执行。可选用应用默认队列或 `image_tasks_queue_connection` 指定具名连接。沿用 SDK 媒体任务的 `QueueManager::register`、`JobHandler` 和 `Payload` 模式。框架的队列驱动、Worker、重试与确认实现均未改动。新入口符合框架的具名队列和数据库事务边界。 [Laravel Rust 固定队列文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md)
+
+原 `ai:gateway:images:run` 的扫描执行由框架 Worker 接管。调度 `ai:gateway:images:dispatch` 重派未开始执行的任务，既有任务记录在派发失败或丢失时仍可使用。等待重新派发与执行时分别使用现有任务截止时间，并以任务状态区分。Worker 领取队列消息后，原有状态条件阻止重复出站。`ai:gateway:images:recover` 使用保存的检查点完成任务，缺少检查点的中断任务保留待核对结果。本次无迁移变更，异步视频、Gemini 批次和 Live 的执行方式维持既有契约。
+
+macOS、Rust 1.95.0 下，SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 的数据库队列通过独立 Artisan Worker 的图片生成和编辑验收，覆盖重复投递、既有预算及私有文件下载。MySQL 和 PostgreSQL 强杀保存检查点后的 Worker，恢复结果并核对上游仅执行一次。Redis 8.10.3 夹具清空本次专用队列，复验由持久任务记录重派及仅出站一次。SQLite HTTP 套件 29 项通过，网关迁移 3 项通过，框架原有 SQLite 队列回归通过，三语构建和 12 项浏览器检查通过。Debug 独立 Worker 夹具使用 8 MiB 测试线程栈并关闭该夹具的 Worker 内存退出阈值。公开 HTTPS 图片和实际供应商未验收。日志位于 `target/tmp/gateway-image-queue/`。

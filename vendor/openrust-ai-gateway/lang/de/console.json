@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Ausstehende Videoaufgaben wiederaufnehmen"
     },
-    "ai:gateway:images:run": {
-      "description": "Bildaufgaben aus der Warteschlange ausführen"
+    "ai:gateway:images:dispatch": {
+      "description": "Bildaufgaben erneut in die Warteschlange stellen"
     },
     "ai:gateway:images:prune": {
       "description": "Abgelaufene Bildaufgaben bereinigen"

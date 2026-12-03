@@ -125,7 +125,7 @@
   "responses_recover_failed": "Impossible de récupérer les réponses en arrière-plan.",
   "videos_recover_failed": "Impossible de récupérer les tâches vidéo.",
   "batch_files_prune_failed": "Impossible de nettoyer les fichiers de lots expirés.",
-  "image_tasks_run_failed": "Impossible d’exécuter les tâches d’image asynchrones.",
+  "image_tasks_dispatch_failed": "Impossible de mettre en file les tâches d’image asynchrones.",
   "image_tasks_prune_failed": "Impossible de nettoyer les tâches d’image expirées.",
   "image_tasks_recover_failed": "Impossible de récupérer les tâches d’image interrompues.",
   "billing_report_id_invalid": "L’identifiant de la facture du fournisseur doit comporter 64 chiffres hexadécimaux.",

@@ -574,6 +574,18 @@ Google 用戶端以 `x-goog-api-key` 存取 `/antigravity/v1beta/models` 及單�
 
 從 5 檔案的閘道版本升級時，沿用應用程式原有的遷移帳本和具名連線，啟用所需功能後執行 `./artisan migrate`。新的逐表遷移會識別已記帳的合併遷移，保留其資料表、資料和帳本。如果舊資源遷移已執行而 Vertex 結果鍵遷移尚未執行，啟用 Gemini/Vertex 批次工作會補齊結果鍵欄位。此升級可安全重跑。
 
+### 非同步圖片 Worker {#gateway-image-workers}
+
+將 `image_tasks_disk` 指向 HTTP 和 Worker 程序皆可存取的私密磁碟。圖片任務使用應用程式的預設佇列連線，可透過 `image_tasks_queue_connection` 指定資料庫、Redis 等具名 Worker 連線。使用資料庫佇列時，執行應用程式內建的佇列遷移。
+
+```shell
+./artisan queue:work --queue=ai-gateway-images --memory=256
+```
+
+如果閘道設定了具名連線，將同一連線作為 `queue:work` 的第一個參數。佇列驅動有 `retry_after` 時，將其設為大於 310 秒，超過圖片任務的逾時時間。依圖片大小為該 Worker 設定記憶體上限。
+
+將 `ai:gateway:images:dispatch` 加入排程，在派送中斷或佇列資料遺失後恢復待執行的任務。距離上次嘗試派送滿五分鐘的待執行任務可以重新入列。將 `ai:gateway:images:recover` 加入排程，使用已儲存的結果恢復中斷任務。已開始處理的任務不會由這兩個命令再次送往上游。
+
 ### 持久化閘道用量 {#gateway-usage}
 
 在 `config/ai_gateway.rs` 設定 `usage.enabled = true` 後執行遷移。多個執行個體共用用量資料庫時，可透過 `usage.connection` 指定連線。

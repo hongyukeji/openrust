@@ -125,7 +125,7 @@
   "responses_recover_failed": "백그라운드 응답을 복구할 수 없습니다.",
   "videos_recover_failed": "동영상 작업을 복구할 수 없습니다.",
   "batch_files_prune_failed": "만료된 배치 파일을 정리할 수 없습니다.",
-  "image_tasks_run_failed": "비동기 이미지 작업을 실행할 수 없습니다.",
+  "image_tasks_dispatch_failed": "비동기 이미지 작업을 대기열에 추가할 수 없습니다.",
   "image_tasks_prune_failed": "만료된 이미지 작업을 정리할 수 없습니다.",
   "image_tasks_recover_failed": "중단된 이미지 작업을 복구할 수 없습니다.",
   "billing_report_id_invalid": "공급업체 청구서 ID는 64자리 16진수여야 합니다.",

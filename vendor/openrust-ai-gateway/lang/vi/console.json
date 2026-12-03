@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Khôi phục tác vụ video đang chờ"
     },
-    "ai:gateway:images:run": {
-      "description": "Chạy tác vụ hình ảnh trong hàng đợi"
+    "ai:gateway:images:dispatch": {
+      "description": "Đưa lại tác vụ hình ảnh đang chờ vào hàng đợi"
     },
     "ai:gateway:images:prune": {
       "description": "Dọn dẹp tác vụ hình ảnh đã hết hạn"

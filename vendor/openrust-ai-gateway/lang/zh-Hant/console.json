@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "復原待處理的影片任務"
     },
-    "ai:gateway:images:run": {
-      "description": "執行佇列中的圖片任務"
+    "ai:gateway:images:dispatch": {
+      "description": "重新派送待執行的圖片任務"
     },
     "ai:gateway:images:prune": {
       "description": "清除已過期的圖片任務"

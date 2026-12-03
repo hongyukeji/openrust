@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Восстановить ожидающие видеозадачи"
     },
-    "ai:gateway:images:run": {
-      "description": "Выполнить задачи обработки изображений из очереди"
+    "ai:gateway:images:dispatch": {
+      "description": "Повторно поставить задачи изображений в очередь"
     },
     "ai:gateway:images:prune": {
       "description": "Очистить просроченные задачи обработки изображений"

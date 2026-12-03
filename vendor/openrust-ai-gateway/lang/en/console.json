@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Recover pending video tasks"
     },
-    "ai:gateway:images:run": {
-      "description": "Run queued image tasks"
+    "ai:gateway:images:dispatch": {
+      "description": "Requeue pending image tasks"
     },
     "ai:gateway:images:prune": {
       "description": "Prune expired image tasks"

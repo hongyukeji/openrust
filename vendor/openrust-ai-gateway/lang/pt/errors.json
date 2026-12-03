@@ -125,7 +125,7 @@
   "responses_recover_failed": "Não foi possível recuperar as respostas em segundo plano.",
   "videos_recover_failed": "Não foi possível recuperar as tarefas de vídeo.",
   "batch_files_prune_failed": "Não foi possível limpar os arquivos de lote expirados.",
-  "image_tasks_run_failed": "Não foi possível executar as tarefas assíncronas de imagem.",
+  "image_tasks_dispatch_failed": "Não foi possível enfileirar as tarefas assíncronas de imagem.",
   "image_tasks_prune_failed": "Não foi possível limpar as tarefas de imagem expiradas.",
   "image_tasks_recover_failed": "Não foi possível recuperar as tarefas de imagem interrompidas.",
   "billing_report_id_invalid": "O ID da fatura do fornecedor deve conter 64 dígitos hexadecimais.",

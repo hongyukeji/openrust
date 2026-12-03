@@ -4038,14 +4038,43 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     .await?;
     assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(denied.json::<Value>()?["error"]["code"], "budget_exceeded");
-    for count in [1, 0] {
-        let result = app.artisan(["ai:gateway:images:run"]).await;
-        result.assert_successful();
-        assert_eq!(
-            serde_json::from_str::<Value>(&result.stdout)?["processed"],
-            count
-        );
+    let manager = app.app().make::<openrust::queue::QueueManager>().await?;
+    let queue = manager.connection(None)?;
+    assert_eq!(queue.size(Some("ai-gateway-images")).await?, 1);
+    if std::env::var_os("HORIZON_TEST_REDIS_URL").is_some() {
+        app.artisan(["queue:clear", "--queue=ai-gateway-images", "--force"])
+            .await
+            .assert_successful();
+        assert_eq!(queue.size(Some("ai-gateway-images")).await?, 0);
     }
+    let task_db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    task_db
+        .table("ai_gateway_image_tasks")
+        .r#where("id", "=", poll.rsplit('/').next().unwrap())
+        .update(
+            [("claim_deadline".into(), 1_i64.into())]
+                .into_iter()
+                .collect(),
+        )
+        .await?;
+    let dispatch = app.artisan(["ai:gateway:images:dispatch"]).await;
+    dispatch.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&dispatch.stdout)?["dispatched"],
+        1
+    );
+    let repeat = app.artisan(["ai:gateway:images:dispatch"]).await;
+    repeat.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&repeat.stdout)?["dispatched"],
+        0
+    );
+    run_image_worker(&env_file, &database).await?;
+    run_image_worker(&env_file, &database).await?;
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     let result = send(&mut app, &poll, Some("Bearer first-caller"), None)
         .await?
@@ -4205,12 +4234,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             .await?,
         1
     );
-    let worker = app.artisan(["ai:gateway:images:run"]).await;
-    worker.assert_successful();
-    assert_eq!(
-        serde_json::from_str::<Value>(&worker.stdout)?["processed"],
-        0
-    );
+    run_image_worker(&env_file, &database).await?;
     assert_eq!(
         send(&mut app, &location, Some("Bearer first-caller"), None)
             .await?
@@ -4376,12 +4400,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         "画像タスクの実行が中断されました。結果は確認待ちです。"
     );
     assert!(!directory.exists());
-    let result = app.artisan(["ai:gateway:images:run"]).await;
-    result.assert_successful();
-    assert_eq!(
-        serde_json::from_str::<Value>(&result.stdout)?["processed"],
-        0
-    );
+    run_image_worker(&env_file, &database).await?;
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
     let request_id = id.strip_prefix("imgtask_").unwrap();
@@ -4481,12 +4500,7 @@ async fn recover_after_checkpoint_process_exit(
     let location = accepted.headers()["location"].to_str()?;
     let data = accepted.json::<Value>()?;
     let id = data["id"].as_str().unwrap();
-    let mut worker = tokio::process::Command::new(std::env::current_exe()?)
-        .kill_on_drop(true)
-        .args(["--ignored", "--exact", "image_worker_process_fixture"])
-        .env("BACKGROUND_FIXTURE_ENV", env_file)
-        .env("BACKGROUND_FIXTURE_DB", database)
-        .spawn()?;
+    let mut worker = image_worker(env_file, database)?.spawn()?;
     let checkpoint = timeout(Duration::from_secs(15), async {
         loop {
             let row = db
@@ -4641,24 +4655,6 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         .await
         .assert_successful();
     let path = "/v1/images/edits/async";
-    let factory = app.app().make::<openrust::http::client::Factory>().await?;
-    let downloads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let observed_downloads = downloads.clone();
-    factory.fake(move |request| {
-        let host = request.url().host_str()?;
-        if !host.ends_with(".fixture.invalid") {
-            return None;
-        }
-        assert_eq!(host, "assets.fixture.invalid");
-        assert_eq!(request.url().query(), Some("signature=fixture"));
-        assert!(request.headers().get("authorization").is_none());
-        observed_downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Some(Ok(openrust::http::client::Response::new(
-            StatusCode::OK,
-            http::HeaderMap::new(),
-            openrust::support::Str::from_base64(PNG).unwrap(),
-        )))
-    });
     let token = Some("Bearer first-caller");
     let impossible = send(
         &mut app,
@@ -4772,13 +4768,8 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         "{}",
         String::from_utf8_lossy(multipart.body())
     );
-    let worker = app.artisan(["ai:gateway:images:run"]).await;
-    worker.assert_successful();
-    assert_eq!(
-        serde_json::from_str::<Value>(&worker.stdout)?["processed"],
-        4
-    );
-    assert_eq!(downloads.load(std::sync::atomic::Ordering::SeqCst), 1);
+    run_image_worker(&env_file, &database).await?;
+    assert_eq!(fs::read(env_file.with_extension("asset-downloads"))?, b"1");
     let reader = background_app(&env_file, &database)?;
     let overrides = reader.app().lang_path("vendor/ai-gateway/fr");
     fs::create_dir_all(&overrides)?;
@@ -4876,12 +4867,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         assert_eq!(error["error"]["code"], code);
         assert_eq!(error["error"]["message"], message);
     }
-    let repeated = app.artisan(["ai:gateway:images:run"]).await;
-    repeated.assert_successful();
-    assert_eq!(
-        serde_json::from_str::<Value>(&repeated.stdout)?["processed"],
-        0
-    );
+    run_image_worker(&env_file, &database).await?;
     let db = app
         .app()
         .make::<openrust::database::DatabaseManager>()
@@ -4954,9 +4940,7 @@ async fn async_image_task_downloads_over_https() -> TestResult {
     )
     .await?;
     assert_eq!(accepted.status(), StatusCode::ACCEPTED);
-    app.artisan(["ai:gateway:images:run"])
-        .await
-        .assert_successful();
+    run_image_worker(&env_file, &database).await?;
     let task = send(
         &mut app,
         accepted.headers()["location"].to_str()?,
@@ -6440,12 +6424,49 @@ fn background_app(
     background_app_with_schedule(env_file, database, false)
 }
 
+fn image_worker(
+    env_file: &std::path::Path,
+    database: &std::path::Path,
+) -> std::io::Result<tokio::process::Command> {
+    let mut worker = tokio::process::Command::new(std::env::current_exe()?);
+    worker
+        .kill_on_drop(true)
+        .args(["--ignored", "--exact", "image_worker_process_fixture"])
+        // Debug 夹具运行在 libtest 线程上，使用与常规 Artisan 进程相当的栈空间。
+        .env("RUST_MIN_STACK", "8388608")
+        .env("BACKGROUND_FIXTURE_ENV", env_file)
+        .env("BACKGROUND_FIXTURE_DB", database);
+    Ok(worker)
+}
+
+async fn run_image_worker(env_file: &std::path::Path, database: &std::path::Path) -> TestResult {
+    let status = timeout(
+        Duration::from_secs(45),
+        image_worker(env_file, database)?.status(),
+    )
+    .await??;
+    assert!(status.success(), "图片队列 Worker 执行失败 {status}");
+    Ok(())
+}
+
 fn background_app_with_schedule(
     env_file: &std::path::Path,
     database: &std::path::Path,
     schedule_cost_pull: bool,
 ) -> TestResult<TestApp> {
+    static QUEUE_MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
+        &[openrust::database::migrations::MigrationEntry::new(
+            "database/migrations/2026_11_01_000001_create_queue_tables.rs",
+            &openrust::queue::QueueTables,
+        )];
+    let database_queue = fs::read_to_string(env_file)?.contains("IMAGE_TASK_FIXTURE=true")
+        && std::env::var_os("HORIZON_TEST_REDIS_URL").is_none();
     let app = TestApp::create(|builder| {
+        let builder = if database_queue {
+            builder.with_migrations(QUEUE_MIGRATIONS)
+        } else {
+            builder
+        };
         let builder = if schedule_cost_pull {
             builder.with_schedule(|schedule| {
                 schedule
@@ -6490,7 +6511,17 @@ fn background_app_with_schedule(
                 None => json!({"driver":"sqlite","database":env.get("BACKGROUND_TEST_DATABASE").map_or_else(|| base.join("background.sqlite"), std::path::PathBuf::from)}),
             };
             values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
-            if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
+            if env.get("IMAGE_TASK_FIXTURE") == Some("true") {
+                let (name, driver) = match env.get("HORIZON_TEST_REDIS_URL") {
+                    Some(url) => {
+                        let prefix = env.get("BACKGROUND_TEST_PREFIX").unwrap();
+                        values.get_mut("database").unwrap()["redis"] =
+                            json!({"options":{"prefix":format!("{prefix}:")},"default":{"url":url}});
+                        ("redis", json!({"driver":"redis","connection":"default","retry_after":370}))
+                    }
+                    None => ("database", json!({"driver":"database","connection":"fixture","table":"jobs","retry_after":370})),
+                };
+                values.insert("queue".into(), json!({"default":name,"connections":{(name):driver},"failed":{"driver":"null"}}));
                 values.insert("filesystems".into(), json!({"default":"local",
                     "disks":{"local":{"driver":"local","root":env.get("IMAGE_TASK_STORAGE")}}}));
             }
@@ -6592,9 +6623,43 @@ async fn image_worker_process_fixture() -> TestResult {
     let env_file = std::path::PathBuf::from(std::env::var_os("BACKGROUND_FIXTURE_ENV").unwrap());
     let database = std::path::PathBuf::from(std::env::var_os("BACKGROUND_FIXTURE_DB").unwrap());
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["ai:gateway:images:run"])
-        .await
-        .assert_successful();
+    if fs::read_to_string(&env_file)?.contains("BACKGROUND_TEST_PREFIX=ige_") {
+        use std::io::Write as _;
+        const ASSET: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+        app.boot().await?;
+        let factory = app.app().make::<openrust::http::client::Factory>().await?;
+        let downloads = env_file.with_extension("asset-downloads");
+        factory.fake(move |request| {
+            let host = request.url().host_str()?;
+            if !host.ends_with(".fixture.invalid") {
+                return None;
+            }
+            assert_eq!(host, "assets.fixture.invalid");
+            assert_eq!(request.url().query(), Some("signature=fixture"));
+            assert!(request.headers().get("authorization").is_none());
+            fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&downloads)
+                .unwrap()
+                .write_all(b"1")
+                .unwrap();
+            Some(Ok(openrust::http::client::Response::new(
+                StatusCode::OK,
+                http::HeaderMap::new(),
+                openrust::support::Str::from_base64(ASSET).unwrap(),
+            )))
+        });
+    }
+
+    app.artisan([
+        "queue:work",
+        "--queue=ai-gateway-images",
+        "--stop-when-empty",
+        "--memory=0",
+    ])
+    .await
+    .assert_successful();
     Ok(())
 }
 

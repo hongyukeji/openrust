@@ -415,21 +415,21 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     )?
     .with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
-        "ai:gateway:images:run {--limit= : 最多执行任务数，默认 10}",
+        "ai:gateway:images:dispatch {--limit= : 最多重新派发任务数，默认 10}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 feature_store(&gateway, StorageFeature::ImageTasks)?;
                 let limit = bounded_limit(input, 10, 100)?;
-                let processed = crate::protocol::image_tasks::run(&gateway, limit as u64)
+                let dispatched = crate::protocol::image_tasks::dispatch(&gateway, limit as u64)
                     .await
                     .map_err(|_| {
                         ConsoleError::new(localized_error(
-                            "image_tasks_run_failed",
-                            "无法执行异步图片任务",
+                            "image_tasks_dispatch_failed",
+                            "无法派发异步图片任务",
                         ))
                     })?;
-                write_json(output, json!({"processed":processed}))?;
+                write_json(output, json!({"dispatched":dispatched}))?;
                 Ok(0)
             })
         }),

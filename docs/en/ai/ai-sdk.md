@@ -574,6 +574,18 @@ Enable `billing.reconciliation` before scheduling OpenAI cost pulls or running s
 
 When upgrading from the five-file gateway baseline, keep the migration ledger and the existing named connections. Run `./artisan migrate` with the required features enabled. The new per-table entries recognize the recorded grouped migrations without re-creating their tables or rewriting history. If the old resource migration ran without its Vertex result-key migration, enabling Gemini/Vertex batches completes the result-key column through an additive, rerunnable upgrade. Leave existing data and migration history in place.
 
+### Async image workers {#gateway-image-workers}
+
+Set `image_tasks_disk` to a private disk accessible from both the HTTP and worker processes. Tasks use the application's default queue connection. Set `image_tasks_queue_connection` to select a named worker connection, such as `database` or `redis`. For the database driver, run the application's standard queue migrations.
+
+```shell
+./artisan queue:work --queue=ai-gateway-images --memory=256
+```
+
+If the gateway uses a named connection, pass the same connection as the first argument to `queue:work`. For drivers with a `retry_after` setting, use a value greater than the image job's 310-second timeout. Size the worker memory limit for the expected image payloads.
+
+Schedule `ai:gateway:images:dispatch` to restore pending jobs after an interrupted dispatch or queue data loss. A pending task becomes eligible for redispatch five minutes after its previous dispatch attempt. Schedule `ai:gateway:images:recover` to settle interrupted tasks using their saved result. A task already in progress is never sent upstream again by either command.
+
 ### Persist gateway usage {#gateway-usage}
 
 Set `usage.enabled` to `true` in `config/ai_gateway.rs` and run the migration. Set `usage.connection` to a named database connection when gateways share a usage database.

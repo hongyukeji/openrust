@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Bekleyen video görevlerini kurtar"
     },
-    "ai:gateway:images:run": {
-      "description": "Kuyruktaki görüntü görevlerini çalıştır"
+    "ai:gateway:images:dispatch": {
+      "description": "Bekleyen görsel görevlerini yeniden kuyruğa al"
     },
     "ai:gateway:images:prune": {
       "description": "Süresi dolan görüntü görevlerini temizle"

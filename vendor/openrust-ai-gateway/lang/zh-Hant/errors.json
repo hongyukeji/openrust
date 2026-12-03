@@ -125,7 +125,7 @@
   "responses_recover_failed": "無法復原背景回應",
   "videos_recover_failed": "無法復原影片任務",
   "batch_files_prune_failed": "無法清理已過期的批次檔案",
-  "image_tasks_run_failed": "無法執行非同步圖片任務",
+  "image_tasks_dispatch_failed": "無法派送非同步圖片任務",
   "image_tasks_prune_failed": "無法清理過期圖片任務",
   "image_tasks_recover_failed": "無法復原中斷的圖片任務",
   "billing_report_id_invalid": "供應商帳單 ID 須為 64 位十六進位值",

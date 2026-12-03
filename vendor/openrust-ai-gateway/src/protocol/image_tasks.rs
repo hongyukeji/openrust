@@ -1,3 +1,5 @@
+use std::{sync::Arc, time::Duration};
+
 use crate::storage::StorageFeature;
 
 use super::{
@@ -5,10 +7,15 @@ use super::{
     authorize, image_upload, relay_request, resources,
 };
 use openrust::{
+    contracts::queue::JobHandler,
     database::{DatabaseError, DatabaseResult},
     filesystem::{FilesystemAdapter, Visibility, WriteOptions},
     http::Body,
-    support::facades::{Crypt, Http, Storage},
+    queue::{
+        DispatchOptions, JobContext, JobOptions, Payload, QueueError, QueueFuture, QueueManager,
+        QueueResult,
+    },
+    support::facades::{Crypt, Http, Queue, Storage},
 };
 use openrust_ai::{ImageAttachment, TextEndpoint};
 use serde::{Deserialize, Serialize};
@@ -16,10 +23,12 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
+const JOB_NAME: &str = "ai-gateway:image-task";
+const QUEUE_NAME: &str = "ai-gateway-images";
 const MAX_RESULT: usize = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
-struct Job {
+struct ImageRequest {
     id: String,
     token: String,
     body: Value,
@@ -103,6 +112,9 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     let key = match authorize(&gateway, token.as_deref(), PROTOCOL).await {
         Ok(key) => key,
         Err(error) => return error,
+    };
+    let Ok((queue, connection)) = worker_connection(&gateway) else {
+        return unavailable();
     };
     let content_type = (edit && image_upload::is_multipart(request)).then(|| {
         request.headers()[http::header::CONTENT_TYPE]
@@ -246,7 +258,7 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
         );
     }
     let id = format!("imgtask_{}", Str::ulid());
-    let job = Job {
+    let job = ImageRequest {
         id: id.clone(),
         token: token.expect("已鉴权"),
         body: if multipart.is_some() {
@@ -306,6 +318,16 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
             None => unavailable(),
         };
     }
+    // 任务记录先提交。即使队列暂时不可用，已接收的任务也可由派发命令恢复。
+    if Box::pin(enqueue(store, &queue, &connection, &id))
+        .await
+        .is_err()
+    {
+        let _ = openrust::support::facades::Log::warning(
+            "图片任务入队失败，等待重新派发",
+            &serde_json::Map::from_iter([("task_id".into(), json!(id))]),
+        );
+    }
     let location = format!("/v1/images/tasks/{id}");
     Ok(Response::json(
         StatusCode::ACCEPTED,
@@ -328,60 +350,140 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     ))
 }
 
-pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
+pub(crate) fn register(queue: &QueueManager, gateway: Arc<Gateway>) -> QueueResult<()> {
+    queue.register(JOB_NAME, Arc::new(ImageTaskJob(gateway)))
+}
+
+struct ImageTaskJob(Arc<Gateway>);
+
+impl JobHandler for ImageTaskJob {
+    fn handle<'a>(
+        &'a self,
+        _: &'a mut JobContext<'_>,
+        payload: &'a Payload,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let id = payload
+                .data()
+                .as_str()
+                .filter(|id| valid_id(id))
+                .ok_or(QueueError::InvalidPayload)?;
+            Box::pin(run(&self.0, id))
+                .await
+                .map_err(QueueError::execution)
+        })
+    }
+}
+
+fn worker_connection(gateway: &Gateway) -> QueueResult<(Arc<QueueManager>, String)> {
+    let queue = Queue::manager()?;
+    let connection = queue.connection(gateway.image_tasks_queue_connection.as_deref())?;
+    let name = connection.get_connection_name();
+    if !queue.connection_is_direct_worker_queue(&name)? {
+        return Err(QueueError::InvalidConfiguration);
+    }
+    Ok((queue, name))
+}
+
+async fn enqueue(
+    store: &crate::usage::UsageStore,
+    queue: &QueueManager,
+    connection: &str,
+    id: &str,
+) -> QueueResult<bool> {
+    if !store
+        .reserve_image_dispatch(id)
+        .await
+        .map_err(QueueError::execution)?
+    {
+        return Ok(false);
+    }
+    let payload = Payload::new(JOB_NAME, id)?.with_options(JobOptions {
+        timeout: Some(Duration::from_secs(
+            crate::usage::image_tasks::EXECUTION_SECONDS + 10,
+        )),
+        ..JobOptions::default()
+    });
+    queue
+        .dispatch(
+            payload,
+            DispatchOptions {
+                connection: Some(connection.to_owned()),
+                queue: Some(QUEUE_NAME.into()),
+                ..DispatchOptions::default()
+            },
+            None,
+        )
+        .await?;
+    Ok(true)
+}
+
+pub(crate) async fn dispatch(gateway: &Gateway, limit: u64) -> QueueResult<u64> {
     let store = gateway
         .store_for(StorageFeature::ImageTasks)
-        .ok_or(DatabaseError::InvalidScalar)?;
+        .ok_or(QueueError::InvalidConfiguration)?;
+    let (queue, connection) = worker_connection(gateway)?;
+    let mut dispatched = 0;
+    for row in store
+        .undispatched_image_tasks(limit)
+        .await
+        .map_err(QueueError::execution)?
+    {
+        let id = crate::managed_keys::text(&row, "id").map_err(QueueError::execution)?;
+        dispatched += u64::from(enqueue(store, &queue, &connection, &id).await?);
+    }
+    Ok(dispatched)
+}
+
+async fn run(gateway: &Gateway, id: &str) -> DatabaseResult<()> {
+    let Some(store) = gateway.store_for(StorageFeature::ImageTasks) else {
+        return Ok(());
+    };
     let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
     let crypt = Crypt::get_facade_root().map_err(|_| DatabaseError::InvalidScalar)?;
-    let mut processed = 0;
-    for row in store.queued_image_tasks(limit).await? {
-        let id = crate::managed_keys::text(&row, "id")?;
-        let owner = crate::managed_keys::text(&row, "owner")?;
-        if !valid_id(&id) || !store.claim_image_task(&id).await? {
-            continue;
-        }
-        let path = format!("{}/request", directory(&id));
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(crate::usage::image_tasks::EXECUTION_SECONDS),
-            async {
-                let job = disk
-                    .get(&path)
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|bytes| {
-                        std::str::from_utf8(&bytes)
-                            .ok()
-                            .and_then(|sealed| crypt.decrypt_string(sealed).ok())
-                    })
-                    .and_then(|bytes| serde_json::from_slice::<Job>(&bytes).ok())
-                    .filter(|job| job.id == id);
-                execute(gateway, &disk, &owner, job?).await
-            },
-        )
-        .await
-        .ok()
-        .flatten();
-        let (status, body) = match result {
-            Some(Ok(result)) => result,
-            Some(Err(_)) => return Err(DatabaseError::InvalidQuery("图片任务结算失败")),
-            None => (
-                502,
-                json!({
-                    "code":"image_task_failed","message":"图片任务未能完成"
-                }),
-            ),
-        };
-        store.settle_image_task(&id, status, body).await?;
-        if (200..300).contains(&status) {
-            let _ = disk.delete(&path).await;
-        } else {
-            let _ = disk.delete_directory(&directory(&id)).await;
-        }
-        processed += 1;
+    if !store.claim_image_task(id).await? {
+        return Ok(());
     }
-    Ok(processed)
+    let owner = store.image_task_owner(id).await?;
+    let path = format!("{}/request", directory(id));
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(crate::usage::image_tasks::EXECUTION_SECONDS),
+        async {
+            let job = disk
+                .get(&path)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|bytes| {
+                    std::str::from_utf8(&bytes)
+                        .ok()
+                        .and_then(|sealed| crypt.decrypt_string(sealed).ok())
+                })
+                .and_then(|bytes| serde_json::from_slice::<ImageRequest>(&bytes).ok())
+                .filter(|job| job.id == id);
+            execute(gateway, &disk, &owner, job?).await
+        },
+    )
+    .await
+    .ok()
+    .flatten();
+    let (status, body) = match result {
+        Some(Ok(result)) => result,
+        Some(Err(_)) => return Err(DatabaseError::InvalidQuery("图片任务结算失败")),
+        None => (
+            502,
+            json!({
+                "code":"image_task_failed","message":"图片任务未能完成"
+            }),
+        ),
+    };
+    store.settle_image_task(id, status, body).await?;
+    if (200..300).contains(&status) {
+        let _ = disk.delete(&path).await;
+    } else {
+        let _ = disk.delete_directory(&directory(id)).await;
+    }
+    Ok(())
 }
 
 pub(crate) async fn recover(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
@@ -483,7 +585,7 @@ async fn execute(
     gateway: &Gateway,
     disk: &FilesystemAdapter,
     owner: &str,
-    job: Job,
+    job: ImageRequest,
 ) -> Option<Result<(i64, Value), openrust::http::HttpError>> {
     let key = gateway.authorize(&job.token).await.ok()??;
     if key.usage_owner().invocation_scope("image-tasks") != owner {
@@ -518,7 +620,14 @@ async fn execute(
         id: &job.id,
         request_id: job.id.strip_prefix("imgtask_")?,
     };
-    let response = relay_request(&mut request, endpoint, None, None, Some(delivery)).await;
+    let response = Box::pin(relay_request(
+        &mut request,
+        endpoint,
+        None,
+        None,
+        Some(delivery),
+    ))
+    .await;
     let response = match response {
         Ok(response) => response,
         Err(error) => return Some(Err(error)),

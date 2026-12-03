@@ -13,6 +13,7 @@ use super::UsageStore;
 
 const TABLE: &str = "ai_gateway_image_tasks";
 pub(crate) const EXECUTION_SECONDS: u64 = 300;
+const DISPATCH_RETRY_SECONDS: i64 = 300;
 const CLAIM_SECONDS: i64 = EXECUTION_SECONDS as i64 + 60;
 
 impl UsageStore {
@@ -58,18 +59,58 @@ impl UsageStore {
             .await
     }
 
-    pub(crate) async fn queued_image_tasks(&self, limit: u64) -> DatabaseResult<Vec<Row>> {
+    pub(crate) async fn undispatched_image_tasks(&self, limit: u64) -> DatabaseResult<Vec<Row>> {
         self.connection
             .table(TABLE)
             .use_write_pdo()
-            .select(["id", "owner"])
+            .select(["id"])
             .r#where("status", "=", "queued")
             .r#where("expires_at", ">", now())
+            .where_nested(|query| {
+                query
+                    .where_null("claim_deadline")
+                    .or_where("claim_deadline", "<=", now())
+            })
             .order_by("created_at", "asc")
             .order_by("id", "asc")
             .limit(limit)
             .get()
             .await
+    }
+
+    // queued 的截止时间限制重复派发频率，processing 的截止时间保护业务结算。
+    pub(crate) async fn reserve_image_dispatch(&self, id: &str) -> DatabaseResult<bool> {
+        let at = now();
+        Ok(self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", id)
+            .r#where("status", "=", "queued")
+            .r#where("expires_at", ">", at)
+            .where_nested(|query| {
+                query
+                    .where_null("claim_deadline")
+                    .or_where("claim_deadline", "<=", at)
+            })
+            .update(Record::from([(
+                "claim_deadline".into(),
+                at.saturating_add(DISPATCH_RETRY_SECONDS).into(),
+            )]))
+            .await?
+            == 1)
+    }
+
+    pub(crate) async fn image_task_owner(&self, id: &str) -> DatabaseResult<String> {
+        let row = self
+            .connection
+            .table(TABLE)
+            .use_write_pdo()
+            .select(["owner"])
+            .r#where("id", "=", id)
+            .first()
+            .await?
+            .ok_or(DatabaseError::InvalidScalar)?;
+        text(&row, "owner")
     }
 
     pub(crate) async fn claim_image_task(&self, id: &str) -> DatabaseResult<bool> {

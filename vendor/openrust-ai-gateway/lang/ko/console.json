@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "대기 중인 동영상 작업 복구"
     },
-    "ai:gateway:images:run": {
-      "description": "대기열의 이미지 작업 실행"
+    "ai:gateway:images:dispatch": {
+      "description": "대기 중인 이미지 작업 다시 대기열에 추가"
     },
     "ai:gateway:images:prune": {
       "description": "만료된 이미지 작업 정리"

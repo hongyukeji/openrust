@@ -153,7 +153,15 @@ impl ServiceProvider for AiGatewayServiceProvider {
                 )? {
                     let unversioned_paths = gateway.unversioned_paths;
                     let antigravity = gateway.has_antigravity_accounts();
-                    app.container().instance(Arc::new(gateway))?;
+                    let gateway = Arc::new(gateway);
+                    if gateway
+                        .store_for(storage::StorageFeature::ImageTasks)
+                        .is_some()
+                    {
+                        let queue = app.container().make::<openrust::queue::QueueManager>()?;
+                        protocol::image_tasks::register(&queue, gateway.clone())?;
+                    }
+                    app.container().instance(gateway)?;
                     self.load_routes_from(app, protocol::routes)?;
                     if unversioned_paths {
                         self.load_routes_from(app, protocol::unversioned_routes)?;

@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "استعد مهام الفيديو المعلّقة"
     },
-    "ai:gateway:images:run": {
-      "description": "نفّذ مهام الصور المنتظرة"
+    "ai:gateway:images:dispatch": {
+      "description": "إعادة إرسال مهام الصور إلى قائمة الانتظار"
     },
     "ai:gateway:images:prune": {
       "description": "نظّف مهام الصور المنتهية الصلاحية"

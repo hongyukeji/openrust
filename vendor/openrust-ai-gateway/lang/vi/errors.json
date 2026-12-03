@@ -125,7 +125,7 @@
   "responses_recover_failed": "Không thể khôi phục các phản hồi chạy nền.",
   "videos_recover_failed": "Không thể khôi phục các tác vụ video.",
   "batch_files_prune_failed": "Không thể dọn dẹp các tệp lô đã hết hạn.",
-  "image_tasks_run_failed": "Không thể chạy các tác vụ hình ảnh bất đồng bộ.",
+  "image_tasks_dispatch_failed": "Không thể đưa tác vụ hình ảnh bất đồng bộ vào hàng đợi.",
   "image_tasks_prune_failed": "Không thể dọn dẹp các tác vụ hình ảnh đã hết hạn.",
   "image_tasks_recover_failed": "Không thể khôi phục các tác vụ hình ảnh bị gián đoạn.",
   "billing_report_id_invalid": "Mã hóa đơn của nhà cung cấp phải có 64 chữ số thập lục phân.",

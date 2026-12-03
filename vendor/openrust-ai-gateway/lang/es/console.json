@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Recuperar las tareas de vídeo pendientes"
     },
-    "ai:gateway:images:run": {
-      "description": "Ejecutar las tareas de imagen en cola"
+    "ai:gateway:images:dispatch": {
+      "description": "Volver a encolar las tareas de imagen"
     },
     "ai:gateway:images:prune": {
       "description": "Limpiar las tareas de imagen caducadas"

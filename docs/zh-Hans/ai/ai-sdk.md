@@ -574,6 +574,18 @@ Google 客户端使用 `x-goog-api-key` 访问 `/antigravity/v1beta/models` 及�
 
 从 5 文件的网关版本升级时，沿用应用原有迁移账本和具名连接，启用所需功能后执行 `./artisan migrate`。新的逐表迁移会识别已记账的合并迁移，保留其表、数据和账本。如果旧资源迁移已执行而 Vertex 结果键迁移尚未执行，启用 Gemini/Vertex 批任务会补齐结果键列。该升级可安全重跑。
 
+### 异步图片 Worker {#gateway-image-workers}
+
+将 `image_tasks_disk` 指向 HTTP 和 Worker 进程均可访问的私有磁盘。图片任务使用应用默认的队列连接，可通过 `image_tasks_queue_connection` 指定数据库、Redis 等具名 Worker 连接。使用数据库队列时，执行应用自带的队列迁移。
+
+```shell
+./artisan queue:work --queue=ai-gateway-images --memory=256
+```
+
+如果网关配置了具名连接，将同一连接作为 `queue:work` 的第一个参数。队列驱动有 `retry_after` 时，将其设为大于 310 秒，超过图片任务的超时。按图片体积为该 Worker 配置内存上限。
+
+将 `ai:gateway:images:dispatch` 加入调度，在派发中断或队列数据丢失后恢复待执行任务。距上次派发尝试满五分钟的待执行任务可重新入队。将 `ai:gateway:images:recover` 加入调度，使用已保存的结果恢复中断任务。已开始处理的任务不会由这两个命令再次发往上游。
+
 ### 持久化网关用量 {#gateway-usage}
 
 在 `config/ai_gateway.rs` 设置 `usage.enabled = true` 后执行迁移。多实例共享用量数据库时，可通过 `usage.connection` 指定连接。

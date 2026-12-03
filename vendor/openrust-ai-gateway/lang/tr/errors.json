@@ -125,7 +125,7 @@
   "responses_recover_failed": "Arka plan yanıtları kurtarılamadı.",
   "videos_recover_failed": "Video görevleri kurtarılamadı.",
   "batch_files_prune_failed": "Süresi dolan toplu işlem dosyaları temizlenemedi.",
-  "image_tasks_run_failed": "Eşzamansız görüntü görevleri çalıştırılamadı.",
+  "image_tasks_dispatch_failed": "Eşzamansız görsel görevleri kuyruğa alınamadı.",
   "image_tasks_prune_failed": "Süresi dolan görüntü görevleri temizlenemedi.",
   "image_tasks_recover_failed": "Kesintiye uğrayan görüntü görevleri kurtarılamadı.",
   "billing_report_id_invalid": "Sağlayıcı faturası kimliği 64 onaltılık basamak içermelidir.",

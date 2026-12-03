@@ -125,7 +125,7 @@
   "responses_recover_failed": "تعذّرت استعادة الاستجابات التي تعمل في الخلفية.",
   "videos_recover_failed": "تعذّرت استعادة مهام الفيديو.",
   "batch_files_prune_failed": "تعذّر تنظيف ملفات الدفعات منتهية الصلاحية.",
-  "image_tasks_run_failed": "تعذّر تنفيذ مهام الصور غير المتزامنة.",
+  "image_tasks_dispatch_failed": "تعذّر إدراج مهام الصور غير المتزامنة في قائمة الانتظار.",
   "image_tasks_prune_failed": "تعذّر تنظيف مهام الصور منتهية الصلاحية.",
   "image_tasks_recover_failed": "تعذّرت استعادة مهام الصور المتوقفة.",
   "billing_report_id_invalid": "يجب أن يتكون معرّف فاتورة المورّد من 64 خانة سداسية عشرية.",

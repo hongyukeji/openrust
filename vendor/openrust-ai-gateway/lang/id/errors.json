@@ -125,7 +125,7 @@
   "responses_recover_failed": "Respons latar belakang tidak dapat dipulihkan.",
   "videos_recover_failed": "Tugas video tidak dapat dipulihkan.",
   "batch_files_prune_failed": "Berkas batch yang kedaluwarsa tidak dapat dibersihkan.",
-  "image_tasks_run_failed": "Tugas gambar asinkron tidak dapat dijalankan.",
+  "image_tasks_dispatch_failed": "Tugas gambar asinkron tidak dapat dimasukkan ke antrean.",
   "image_tasks_prune_failed": "Tugas gambar yang kedaluwarsa tidak dapat dibersihkan.",
   "image_tasks_recover_failed": "Tugas gambar yang terhenti tidak dapat dipulihkan.",
   "billing_report_id_invalid": "ID tagihan penyedia harus berisi 64 digit heksadesimal.",

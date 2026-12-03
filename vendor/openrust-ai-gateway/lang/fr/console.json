@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Récupérer les tâches vidéo en attente"
     },
-    "ai:gateway:images:run": {
-      "description": "Exécuter les tâches d’image en file d’attente"
+    "ai:gateway:images:dispatch": {
+      "description": "Remettre en file les tâches d’image"
     },
     "ai:gateway:images:prune": {
       "description": "Nettoyer les tâches d’image expirées"

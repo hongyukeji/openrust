@@ -12,8 +12,8 @@
     "ai:gateway:videos:recover": {
       "description": "Pulihkan tugas video yang tertunda"
     },
-    "ai:gateway:images:run": {
-      "description": "Jalankan tugas gambar dalam antrean"
+    "ai:gateway:images:dispatch": {
+      "description": "Antrekan kembali tugas gambar yang tertunda"
     },
     "ai:gateway:images:prune": {
       "description": "Bersihkan tugas gambar yang kedaluwarsa"
