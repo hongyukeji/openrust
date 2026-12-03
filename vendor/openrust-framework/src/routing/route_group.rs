@@ -38,6 +38,12 @@ impl<'a> RouterGroup<'a> {
         self
     }
 
+    /// 为组内路由合并页面头部元数据。
+    pub fn with_head(mut self, head: crate::head::Head) -> Self {
+        self.settings = self.settings.with_head(head);
+        self
+    }
+
     /// 从组的路由管线排除指定类型，包括继承的路由中间件。
     pub fn without_middleware<M: 'static>(mut self) -> Self {
         self.settings
@@ -77,6 +83,7 @@ pub struct RouteGroup {
     pub(super) excluded_middleware: Vec<String>,
     pub(super) excluded_middleware_types: Vec<std::any::TypeId>,
     pub(super) scoped_bindings: Option<bool>,
+    pub(super) head: Option<crate::head::Head>,
 }
 
 impl RouteGroup {
@@ -94,6 +101,11 @@ impl RouteGroup {
 
     pub fn prefix(mut self, prefix: impl Into<String>) -> Self {
         self.prefix = prefix.into();
+        self
+    }
+
+    pub fn with_head(mut self, head: crate::head::Head) -> Self {
+        self.head = Some(self.head.take().unwrap_or_default().overlay(head));
         self
     }
 

@@ -71,6 +71,7 @@ pub struct Route {
     with_trashed_bindings: bool,
     missing: Option<Arc<dyn Handler>>,
     pub(super) session_block: Option<crate::session::RouteBlock>,
+    pub(super) head: Option<Arc<crate::head::Head>>,
 }
 
 impl Route {
@@ -122,6 +123,7 @@ impl Route {
             with_trashed_bindings: false,
             missing: None,
             session_block: None,
+            head: None,
         })
     }
 
@@ -173,6 +175,16 @@ impl Route {
         }
         self.controller_action = Some(action.to_owned());
         Ok(self)
+    }
+
+    pub fn with_head(&mut self, head: crate::head::Head) -> &mut Self {
+        self.head = Some(Arc::new(
+            self.head
+                .take()
+                .map_or_else(crate::head::Head::new, Arc::unwrap_or_clone)
+                .overlay(head),
+        ));
+        self
     }
 
     pub fn name(&mut self, name: &str) -> &mut Self {

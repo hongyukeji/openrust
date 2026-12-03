@@ -170,6 +170,9 @@ impl Handler {
         if matches!(error, HttpError::DumpAndDie(_)) {
             return error.bare_response();
         }
+        crate::http::request_context::with_page_head(|head| {
+            head.status = Some(error.for_rendering().status());
+        });
         let exception = Exception::Http(error);
         let configuration_snapshot = self.configuration();
         let config = configuration_snapshot.as_ref();

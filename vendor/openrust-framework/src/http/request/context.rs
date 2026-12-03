@@ -94,6 +94,7 @@ struct RequestContext {
     identity: OnceLock<Arc<()>>,
     session_cache: Mutex<Option<crate::session::CacheAttributes>>,
     route: Mutex<RouteValues>,
+    page_head: OnceLock<Mutex<crate::head::RequestHead>>,
 }
 
 tokio::task_local! {
@@ -195,6 +196,7 @@ pub(crate) async fn scope<F: Future>(
                 identity: OnceLock::new(),
                 session_cache: Mutex::default(),
                 route: Mutex::default(),
+                page_head: OnceLock::new(),
             },
             future,
         )
@@ -203,6 +205,48 @@ pub(crate) async fn scope<F: Future>(
 
 pub(crate) fn with_client_ips<T>(get: impl FnOnce(&[std::net::IpAddr]) -> T) -> Option<T> {
     with_metadata(|metadata| get(&metadata.client_ips))
+}
+
+pub(crate) fn with_page_head<T>(
+    update: impl FnOnce(&mut crate::head::RequestHead) -> T,
+) -> Option<T> {
+    with_context(|context| {
+        update(
+            &mut context
+                .page_head
+                .get_or_init(Mutex::default)
+                .lock()
+                .expect("请求 Head 锁中毒"),
+        )
+    })
+}
+
+fn active_page_head() -> Option<crate::head::RequestHead> {
+    with_context(|context| {
+        context
+            .page_head
+            .get()
+            .map(|head| head.lock().expect("请求 Head 锁中毒").clone())
+    })
+    .flatten()
+}
+
+pub(crate) fn page_head() -> Option<crate::head::RequestHead> {
+    active_page_head()
+        .or_else(|| ViewRenderSnapshot::current(|snapshot| snapshot.head.clone()).flatten())
+}
+
+pub(crate) fn set_route_head(head: Option<Arc<crate::head::Head>>) {
+    with_context(|context| {
+        let state = if head.is_some() {
+            Some(context.page_head.get_or_init(Mutex::default))
+        } else {
+            context.page_head.get()
+        };
+        if let Some(state) = state {
+            state.lock().expect("请求 Head 锁中毒").route = head;
+        }
+    });
 }
 
 pub(crate) fn with_uri<T>(get: impl FnOnce(&crate::http::Uri) -> T) -> Option<T> {
@@ -219,32 +263,34 @@ pub(crate) fn with_attributes<T>(get: impl FnOnce(&RequestAttributes) -> T) -> O
     with_metadata(|metadata| get(&metadata.attributes))
 }
 
-// 同步模板线程只继承只读 URL 信息，不持有或复制可变请求。
+// 同步模板线程接收只读请求信息的快照，不持有可变请求。
 #[derive(Clone)]
-pub(crate) struct UrlSnapshot {
+pub(crate) struct ViewRenderSnapshot {
     owner: Weak<Container>,
     uri: crate::http::Uri,
     base_url: String,
+    head: Option<crate::head::RequestHead>,
 }
 tokio::task_local! {
-    static RENDER_URL: UrlSnapshot;
+    static VIEW_RENDER: ViewRenderSnapshot;
 }
-impl UrlSnapshot {
+impl ViewRenderSnapshot {
     pub(crate) fn capture(request: &Request) -> Option<Self> {
         Some(Self {
             owner: Arc::downgrade(&current_container()?),
             uri: crate::routing::url_uri(request.uri(), request.headers().get(http::header::HOST)),
             base_url: request.get_base_url().to_owned(),
+            head: active_page_head(),
         })
     }
     pub(crate) fn run<T>(snapshot: Option<Self>, render: impl FnOnce() -> T) -> T {
         match snapshot {
-            Some(snapshot) => RENDER_URL.sync_scope(snapshot, render),
+            Some(snapshot) => VIEW_RENDER.sync_scope(snapshot, render),
             None => render(),
         }
     }
     fn current<T>(read: impl FnOnce(&Self) -> T) -> Option<T> {
-        RENDER_URL
+        VIEW_RENDER
             .try_with(|snapshot| {
                 let owner = snapshot.owner.upgrade()?;
                 current_container().filter(|active| Arc::ptr_eq(active, &owner))?;
@@ -263,7 +309,7 @@ pub(crate) fn with_url_uri() -> Option<crate::http::Uri> {
         ));
     }
     with_metadata(|metadata| crate::routing::url_uri(&metadata.uri, metadata.host.as_ref()))
-        .or_else(|| UrlSnapshot::current(|snapshot| snapshot.uri.clone()))
+        .or_else(|| ViewRenderSnapshot::current(|snapshot| snapshot.uri.clone()))
 }
 
 pub(crate) fn base_url() -> Option<String> {
@@ -271,7 +317,7 @@ pub(crate) fn base_url() -> Option<String> {
         return Some(request.get_base_url().to_owned());
     }
     with_metadata(|metadata| metadata.base_url.clone())
-        .or_else(|| UrlSnapshot::current(|snapshot| snapshot.base_url.clone()))
+        .or_else(|| ViewRenderSnapshot::current(|snapshot| snapshot.base_url.clone()))
 }
 
 fn with_metadata<T>(get: impl FnOnce(&Metadata) -> T) -> Option<T> {

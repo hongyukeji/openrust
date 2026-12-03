@@ -505,6 +505,10 @@ impl Router {
         RouterGroup::new(self).middleware(middleware)
     }
 
+    pub fn with_head(&mut self, head: crate::head::Head) -> RouterGroup<'_> {
+        RouterGroup::new(self).with_head(head)
+    }
+
     pub fn without_middleware<M: 'static>(&mut self) -> RouterGroup<'_> {
         RouterGroup::new(self).without_middleware::<M>()
     }
@@ -859,6 +863,7 @@ impl Router {
         parameters: Vec<(String, String)>,
     ) -> Result<Response, HttpError> {
         // 命名分发会替换当前路由；不保留原路由参数、模型、域名和终结器。
+        crate::http::request_context::set_route_head(route.head.clone());
         request.clear_route_resolver();
         request.route_terminators.clear();
         request
@@ -1102,6 +1107,9 @@ impl Router {
             constraints.extend(group.constraints.clone());
         }
         let mut route = Route::new(uri, domain, handler, middleware, constraints)?;
+        for head in self.groups.iter().filter_map(|group| group.head.clone()) {
+            route.with_head(head);
+        }
         match self
             .groups
             .iter()

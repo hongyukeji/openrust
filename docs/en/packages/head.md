@@ -2,7 +2,7 @@
 
 ## Support status {#support-status}
 
-Author page metadata in [Blade layouts and components](../the-basics/blade.md). Application HTTP tests can inspect the rendered HTML head.
+Configure defaults with `ApplicationBuilder::with_head`. Use the same `with_head` method on a router, a group, or an individual route. The handler can apply the page’s metadata with `head::merge`.
 
 ## Available entry points {#available-entry-points}
 
@@ -30,6 +30,56 @@ async fn welcome_includes_page_metadata(app: Application) {
 }
 ```
 
+## Rendering metadata {#rendering-head}
+
+Add the helper to the Blade layout’s `<head>`. The renderer escapes tag values and protects JSON-LD script content. Test the resulting HTML using `assert_head`.
+
+```html
+<!doctype html>
+<html><head>{!! head() !!}</head><body>About</body></html>
+```
+
+```rust
+use openrust::{
+    Application,
+    foundation::configuration::Routing,
+    head::{self, Head},
+    routing::Router,
+    testing::MakesHttpRequests,
+    view::view,
+};
+
+fn application_with_head() -> Application {
+    app::testing::configure()
+        .with_head(|settings, _| {
+            settings.defaults(Head::new().title_template("%s | Example").canonical());
+        })
+        .with_routing(Routing::default().routes(|router: &mut Router| {
+            router
+                .get("/article", || {
+                    head::merge(Head::new().title("About"));
+                    view("head-demo")
+                })?
+                .with_head(Head::new().description("About this application"));
+            Ok(())
+        }))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = application_with_head)]
+async fn article_has_metadata(app: Application) {
+    MakesHttpRequests::get(&app, "/article")
+        .await
+        .assert_ok()
+        .assert_head()
+        .title("About | Example")
+        .meta("description", "About this application");
+}
+```
+
+Defaults, outer groups, inner groups, the route and the handler apply in that order. Error metadata can override each layer. Automatic canonical URLs on normal pages omit query parameters unless you list them with `canonical_with_query`.
+
 ## Scope {#scope}
 
-Assertions require a complete HTML response and inspect only head elements. The page-metadata builder, default and route-level metadata, and assertions for Inertia responses are tracked separately.
+The Inertia response and SSR hooks are tracked separately.

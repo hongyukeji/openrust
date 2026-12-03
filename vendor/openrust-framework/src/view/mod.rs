@@ -305,7 +305,8 @@ impl View {
                         .into(),
                 })?;
             let context = crate::support::facades::context_snapshot();
-            let url = crate::http::request_context::UrlSnapshot::capture(request);
+            let render_snapshot =
+                crate::http::request_context::ViewRenderSnapshot::capture(request);
             let locale = crate::localization::LocaleSnapshot::capture();
             let scope = crate::container::ScopeSnapshot::capture();
             let errors = middleware::shared_errors();
@@ -318,13 +319,16 @@ impl View {
                     locale.run(|| {
                         scope.run(|| {
                             context.run(|| {
-                                crate::http::request_context::UrlSnapshot::run(url, || {
-                                    factory.render_in_request(
-                                        self,
-                                        request_data,
-                                        capture_local_json,
-                                    )
-                                })
+                                crate::http::request_context::ViewRenderSnapshot::run(
+                                    render_snapshot,
+                                    || {
+                                        factory.render_in_request(
+                                            self,
+                                            request_data,
+                                            capture_local_json,
+                                        )
+                                    },
+                                )
                             })
                         })
                     })

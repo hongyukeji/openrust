@@ -27,6 +27,7 @@ enum Operation {
     ViteHtml,
     ViteMacro(String),
     Request(RequestOperation),
+    Head,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,6 +74,7 @@ impl Helper {
             ("in_array", Operation::InArray, 2, 3),
             ("old", Operation::Request(RequestOperation::Old), 0, 2),
             ("config", Operation::Config, 1, 2),
+            ("head", Operation::Head, 0, 0),
             ("route", Operation::Route, 1, 3),
             ("URL::route", Operation::Route, 1, 3),
             ("Config::get", Operation::Config, 1, 2),
@@ -295,6 +297,9 @@ impl Helper {
                     .map(ViewValue::String)
                     .map_err(|source| super::ViewError::RenderFailed(Box::new(source)))
             }
+            Operation::Head => crate::head::render()
+                .map(|html| ViewValue::String(html.to_string()))
+                .map_err(|source| super::ViewError::RenderFailed(Box::new(source))),
             Operation::Config | Operation::HasConfig => {
                 let key = arguments[0]
                     .as_ref()

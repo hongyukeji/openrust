@@ -1,0 +1,68 @@
+use std::collections::HashMap;
+
+use http::StatusCode;
+
+use super::Head;
+use crate::http::IntoStatusCode;
+
+/// The application's head layers, configured with
+/// [`ApplicationBuilder::with_head`](crate::foundation::configuration::ApplicationBuilder::with_head).
+///
+/// Each call merges into what earlier calls set, so packages set defaults first and the
+/// application's settings win.
+#[derive(Clone, Debug, Default)]
+pub struct HeadConfig {
+    pub(super) defaults: Head,
+    errors: Head,
+    statuses: HashMap<StatusCode, Head>,
+}
+
+impl HeadConfig {
+    /// Merges `head` into the defaults, the lowest layer, which applies to every route and page.
+    ///
+    /// The defaults' title renders as written. A title from any other layer renders through the
+    /// [title template](Head::title_template). The defaults' Open Graph images, videos, and audio
+    /// files show only on pages with none of that kind of their own.
+    pub fn defaults(&mut self, head: Head) -> &mut Self {
+        self.defaults = std::mem::take(&mut self.defaults).overlay(head);
+        self
+    }
+
+    /// Merges `head` into the metadata of every error page. Error metadata takes precedence over
+    /// route and page metadata.
+    pub fn errors(&mut self, head: Head) -> &mut Self {
+        self.errors = std::mem::take(&mut self.errors).overlay(head);
+        self
+    }
+
+    /// Merges `head` into the metadata of one error status, given as a number or a
+    /// [`StatusCode`]. This metadata takes precedence over [`errors`](Self::errors).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the number isn't a status code.
+    #[track_caller]
+    pub fn error(&mut self, status: impl IntoStatusCode, head: Head) -> &mut Self {
+        let status = status.into_status_code();
+        let layer = self
+            .statuses
+            .remove(&status)
+            .unwrap_or_default()
+            .overlay(head);
+        self.statuses.insert(status, layer);
+        self
+    }
+
+    /// An error page's layer. It starts with the status reason as the title, then merges the
+    /// metadata for every error, then the metadata for this status.
+    pub(crate) fn error_layer(&self, status: StatusCode) -> Head {
+        let layer = Head::new()
+            .title(status.canonical_reason().unwrap_or("HTTP 错误"))
+            .overlay(self.errors.clone());
+
+        match self.statuses.get(&status) {
+            Some(head) => layer.overlay(head.clone()),
+            None => layer,
+        }
+    }
+}

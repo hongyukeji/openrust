@@ -149,6 +149,25 @@ impl ApplicationBuilder {
         })
     }
 
+    /// 配置当前应用页面头部的默认值与错误页元数据。
+    pub fn with_head(
+        self,
+        configure: impl FnOnce(&mut crate::head::HeadConfig, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |application| {
+            let repository = application.configuration_repository()?;
+            let container = application.container_handle();
+            let mut head = if container.bound::<crate::head::HeadConfig>() {
+                (*container.make::<crate::head::HeadConfig>()?).clone()
+            } else {
+                crate::head::HeadConfig::default()
+            };
+            configure(&mut head, repository.as_ref());
+            container.instance(Arc::new(head))?;
+            Ok(())
+        })
+    }
+
     /// 在 Provider 与工厂发现后声明服务。与 `registered` 一起按声明顺序执行。
     pub fn with_services(
         mut self,

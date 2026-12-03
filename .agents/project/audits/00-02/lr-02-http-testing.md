@@ -199,3 +199,11 @@ macOS ARM64、Rust 1.95.0，默认和 Sanctum 各 11 项通过。实际 HTTP 内
 默认框架 20 项、Sanctum 组合 2 项通过。实际 Blade 通过 HTTP 内核渲染，覆盖带实体的标题和链接、OG 属性、JSON-LD、隐式头部、同名正文标签、脚本和注释。负例验证重复标题、JSON 和流传输中断。首轮流测试缺少既有 `assert_body_failed()` 确认，按测试捕获契约修复夹具后通过。动态 Head 构建器、默认／错误／路由层、Blade 运行时入口以及 Inertia 分支仍有交付项，本批只关闭普通 HTML 响应断言。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。实际 `./artisan test` 通过三语欢迎页示例共 3 项，`./artisan route:list --json` 返回 6 条路由。根二进制 TCP 验证欢迎页标题与 viewport、API、GET／HEAD 探活和 SIGINT 退出 0。范围格式、定向 Clippy（既有三个 lint 排除）、三语站点三个锚点及 12 项浏览器检查通过。独有的文档探针与构建站点已移除，证据保留于 `target/tmp/lr02-test-head-html/`。
+
+## 路由、配置与 Blade 页面头部
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Head 实现](https://github.com/laravel/rust-framework/tree/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/head)。复用固定上游的 MIT 构建器、分层规则、标签和 JSON-LD 结构。声明改用现有配置仓库、路由组、应用容器、请求作用域与日志管线，无新 Cargo 依赖。许可证保留在框架包和发行声明。应用配置合并在注册阶段，路由分派确定组和单条路由的层，处理器可调用 `head::merge`。异常渲染优先合并通用和状态专用配置。普通自动 canonical 忽略未列出的查询键，错误默认移除 canonical。
+
+Blade 的 `{!! head() !!}` 使用已对标签值与 JSON-LD 转义的结果。首轮 HTTP 暴露同步 Blade 工作者只继承 URL 导致路由和运行时层消失，已扩展现有只读渲染快照，保留请求和容器边界。基础渲染覆盖默认值、内外组、路由及当前处理器优先级，验证并发请求隔离、错误覆盖、脚本结束字符编码和无效 JSON-LD 在调试及普通路径上的行为。超出应用作用域时，`head::render` 返回 HTTP 错误。Inertia 传输的键控标签、SSR、套件 Registrar、资源路由与现有可失败的游标分页链接仍各自跟踪。
+
+macOS ARM64、Rust 1.95.0。应用路由、响应和渲染回归 6 项，Schema 单元 3 项，Sanctum 2 项，Head Rustdoc 15 项通过。实际 `./artisan test` 执行从三语文档提取的 6 项欢迎页和动态页面示例。实际 `route:list`、`route:cache` 与 `route:clear` 通过。独立二进制在缓存前后均通过 TCP GET 校验渲染标题、路由描述与指定查询键的 canonical，两个进程均以 SIGINT 退出 0。首轮 TCP 探针文件名遮蔽标准库 `http`，改名后完成两轮实测。三语站点与三个锚点、12 项浏览器验收、定向 Clippy（既有排除 3 类）和范围格式通过。临时启动配置、路由缓存、Blade 视图、教程探针及站点产物已复原或移除，日志位于 `target/tmp/lr02-head-render/`。
