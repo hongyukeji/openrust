@@ -439,7 +439,11 @@ impl FileProvider for OpenAiFileProvider {
     }
 
     fn attachment_scope(&self) -> AiResult<Option<String>> {
-        let scope = if self.xai { XAI_FILE_SCOPE } else { RESPONSES_FILE_SCOPE };
+        let scope = if self.xai {
+            XAI_FILE_SCOPE
+        } else {
+            RESPONSES_FILE_SCOPE
+        };
         self.connection.request_namespace(scope).map(Some)
     }
 
@@ -455,7 +459,9 @@ impl FileProvider for OpenAiFileProvider {
     fn put_file(&self, file: FileUpload) -> HttpFuture<'_, AiResult<FileInfo>> {
         Box::pin(async move {
             let (part, purpose) = file.into_part()?;
-            let purpose = purpose.as_deref().unwrap_or(self.connection.default_file_purpose());
+            let purpose = purpose
+                .as_deref()
+                .unwrap_or(self.connection.default_file_purpose());
             let response = self
                 .connection
                 .request(None)?
@@ -471,7 +477,11 @@ impl FileProvider for OpenAiFileProvider {
     fn delete_file<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<bool>> {
         Box::pin(async move {
             let path = file_path(id)?;
-            let response = self.connection.request(None)?.send(Method::DELETE, &path).await;
+            let response = self
+                .connection
+                .request(None)?
+                .send(Method::DELETE, &path)
+                .await;
             let response: Deleted = validate(response)?
                 .json()
                 .map_err(|_| AiError::InvalidResponse)?;
@@ -499,7 +509,11 @@ impl FileProvider for OpenAiFileProvider {
             let mut query = vec![("limit".into(), limit.to_string())];
             if let Some(after) = after {
                 validate_id(after)?;
-                let parameter = if self.xai { "pagination_token" } else { "after" };
+                let parameter = if self.xai {
+                    "pagination_token"
+                } else {
+                    "after"
+                };
                 query.push((parameter.into(), after.into()));
             }
             let response = self
@@ -519,11 +533,13 @@ impl FileProvider for OpenAiFileProvider {
                 } else {
                     None
                 };
-                return Ok(ProviderFilePage { data: page.data, next_cursor });
+                return Ok(ProviderFilePage {
+                    data: page.data,
+                    next_cursor,
+                });
             }
-            let page: OpenAiPage<FileInfo> = response
-                .json()
-                .map_err(|_| AiError::InvalidResponse)?;
+            let page: OpenAiPage<FileInfo> =
+                response.json().map_err(|_| AiError::InvalidResponse)?;
             let (data, next_cursor) = page.decode(after, limit, |file| &file.id)?;
             Ok(ProviderFilePage { data, next_cursor })
         })

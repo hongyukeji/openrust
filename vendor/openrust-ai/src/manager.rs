@@ -31,7 +31,8 @@ use crate::{
     error::ProviderAttemptError,
     gemini::GeminiTextProvider,
     media_queue::{
-        AudioQueueCallbacks, EmbeddingsQueueCallbacks, ImageQueueCallbacks, TranscriptionQueueCallbacks,
+        AudioQueueCallbacks, EmbeddingsQueueCallbacks, ImageQueueCallbacks,
+        TranscriptionQueueCallbacks,
     },
     ollama::OllamaProvider,
     on_demand::{OnDemandProviders, reserved_name},

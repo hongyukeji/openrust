@@ -54,10 +54,10 @@ fn application() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
                     assert!(!vectors.is_empty());
                     assert_eq!(vectors.first(), Some([0.1, 0.2].as_slice()));
                     assert!(
-                        (&vectors).into_iter().map(Vec::as_slice).eq([
-                            [0.1, 0.2].as_slice(),
-                            [0.3, 0.4].as_slice(),
-                        ])
+                        (&vectors)
+                            .into_iter()
+                            .map(Vec::as_slice)
+                            .eq([[0.1, 0.2].as_slice(), [0.3, 0.4].as_slice(),])
                     );
                     assert_eq!(vectors.model, "fixture");
                     assert_eq!(vectors.usage.prompt_tokens, None);

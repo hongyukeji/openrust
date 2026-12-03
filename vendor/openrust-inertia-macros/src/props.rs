@@ -79,7 +79,10 @@ fn entry(input: ParseStream) -> syn::Result<Entry> {
     })?;
 
     if input.peek(Token![:]) {
-        return Err(syn::Error::new(input.span(), format!("write `{name} => value`")));
+        return Err(syn::Error::new(
+            input.span(),
+            format!("write `{name} => value`"),
+        ));
     }
 
     if input.parse::<Option<Token![=>]>>()?.is_some() {

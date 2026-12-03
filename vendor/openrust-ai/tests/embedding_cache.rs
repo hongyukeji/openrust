@@ -117,7 +117,10 @@ async fn upstream(
 
 #[tokio::test]
 async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult {
-    use openrust::{http::client::{Factory, Response as ClientResponse}, support::facades::Event};
+    use openrust::{
+        http::client::{Factory, Response as ClientResponse},
+        support::facades::Event,
+    };
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
@@ -138,20 +141,30 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/probe", || async {
-                    let targets = || [
-                        ProviderTarget::new("primary"),
-                        ProviderTarget::new("backup").with_model("second-model"),
-                    ];
+                    let targets = || {
+                        [
+                            ProviderTarget::new("primary"),
+                            ProviderTarget::new("backup").with_model("second-model"),
+                        ]
+                    };
                     for expected_usage in [Some(3), None] {
-                        let result = Embeddings::r#for(["normal"]).unwrap()
+                        let result = Embeddings::r#for(["normal"])
+                            .unwrap()
                             .cache(Some(60), Some(false))
-                            .with_providers(targets()).generate().await.unwrap();
+                            .with_providers(targets())
+                            .generate()
+                            .await
+                            .unwrap();
                         assert_eq!(result.provider, "backup");
                         assert_eq!(result.model, "second-model");
                         assert_eq!(result.usage.prompt_tokens, expected_usage);
                     }
                     assert_eq!(
-                        Embeddings::r#for(["denied"]).unwrap().with_providers(targets()).generate().await,
+                        Embeddings::r#for(["denied"])
+                            .unwrap()
+                            .with_providers(targets())
+                            .generate()
+                            .await,
                         Err(AiError::ProviderAuthenticationFailed),
                     );
                     for individually in [false, true] {
@@ -160,11 +173,16 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                             (json!({"extra":{"b":2,"a":1},"user":"one"}), None),
                             (json!({"user":"two"}), Some(3)),
                         ] {
-                            let result = Embeddings::r#for(["normal"]).unwrap()
+                            let result = Embeddings::r#for(["normal"])
+                                .unwrap()
                                 .cache(Some(60), Some(individually))
-                                .with_provider_options("backup", options.as_object().unwrap().clone())
+                                .with_provider_options(
+                                    "backup",
+                                    options.as_object().unwrap().clone(),
+                                )
                                 .generate_with(Some("backup"), Some("second-model"))
-                                .await.unwrap();
+                                .await
+                                .unwrap();
                             assert_eq!(result.usage.prompt_tokens, usage);
                         }
                         for (name, value, usage) in [
@@ -172,23 +190,36 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                             ("x-fixture-scope", "one", None),
                             ("x-fixture-scope", "two", Some(3)),
                         ] {
-                            let result = Embeddings::r#for(["normal"]).unwrap()
+                            let result = Embeddings::r#for(["normal"])
+                                .unwrap()
                                 .cache(Some(60), Some(individually))
-                                .with_headers("backup", BTreeMap::from([(name.into(), value.into())])).unwrap()
+                                .with_headers(
+                                    "backup",
+                                    BTreeMap::from([(name.into(), value.into())]),
+                                )
+                                .unwrap()
                                 .generate_with(Some("backup"), Some("second-model"))
-                                .await.unwrap();
+                                .await
+                                .unwrap();
                             assert_eq!(result.usage.prompt_tokens, usage);
                         }
                     }
                     assert!(matches!(
-                        Embeddings::r#for(["normal"]).unwrap()
-                            .with_headers("backup", BTreeMap::from([("Authorization".into(), "invalid".into())])),
+                        Embeddings::r#for(["normal"]).unwrap().with_headers(
+                            "backup",
+                            BTreeMap::from([("Authorization".into(), "invalid".into())])
+                        ),
                         Err(AiError::InvalidConfiguration("embeddings.headers")),
                     ));
                     assert_eq!(
-                        Embeddings::r#for(["normal"]).unwrap()
-                            .with_provider_options("backup", serde_json::from_value(json!({"dimensions":8})).unwrap())
-                            .generate_with(Some("backup"), Some("second-model")).await,
+                        Embeddings::r#for(["normal"])
+                            .unwrap()
+                            .with_provider_options(
+                                "backup",
+                                serde_json::from_value(json!({"dimensions":8})).unwrap()
+                            )
+                            .generate_with(Some("backup"), Some("second-model"))
+                            .await,
                         Err(AiError::InvalidProviderOptions),
                     );
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
@@ -197,7 +228,10 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
             }))
     })?;
     app.boot().await?;
-    let events = app.app().scope(async { Event::fake(&[EmbeddingsFailedOver::NAME]) }).await?;
+    let events = app
+        .app()
+        .scope(async { Event::fake(&[EmbeddingsFailedOver::NAME]) })
+        .await?;
     let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let observed = calls.clone();
     app.app().make::<Factory>().await?.fake(move |request| {
@@ -237,13 +271,23 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
         assert_eq!(event.model.as_deref(), Some("first-model"));
         assert_eq!(event.error, AiError::ProviderRateLimited);
     }
-    assert_eq!(*calls.lock().unwrap(), [
-        "primary.fixture.invalid", "backup.fixture.invalid", "primary.fixture.invalid",
-        "primary.fixture.invalid", "backup.fixture.invalid", "backup.fixture.invalid",
-        "backup.fixture.invalid", "backup.fixture.invalid",
-        "backup.fixture.invalid", "backup.fixture.invalid",
-        "backup.fixture.invalid", "backup.fixture.invalid",
-    ]);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [
+            "primary.fixture.invalid",
+            "backup.fixture.invalid",
+            "primary.fixture.invalid",
+            "primary.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+            "backup.fixture.invalid",
+        ]
+    );
     Ok(())
 }
 

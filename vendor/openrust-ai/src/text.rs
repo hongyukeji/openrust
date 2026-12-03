@@ -457,7 +457,8 @@ pub trait TextProvider: Send + Sync {
     }
 
     fn relay_count_scope(&self, endpoint: TextEndpoint, _body: &Value) -> Option<&'static str> {
-        self.relay_count_is_text_only(endpoint).then_some("text-only")
+        self.relay_count_is_text_only(endpoint)
+            .then_some("text-only")
     }
 
     /// 是否必须在协议转换前拒绝多条消息或多个内容块。
@@ -714,7 +715,9 @@ impl OpenAiTextProvider {
         } else if self.connection.glm_tokenizer() {
             Some(ConversationTokenizer::Glm)
         } else {
-            self.connection.dashscope_tokenizer_url().map(|_| ConversationTokenizer::DashScope)
+            self.connection
+                .dashscope_tokenizer_url()
+                .map(|_| ConversationTokenizer::DashScope)
         }
     }
 
@@ -1016,10 +1019,7 @@ impl OpenAiTextProvider {
                 };
                 let connection_scope = match &scope {
                     Some(scope) => scope,
-                    None => scope.insert(
-                        self.connection
-                            .request_namespace(namespace)?,
-                    ),
+                    None => scope.insert(self.connection.request_namespace(namespace)?),
                 };
                 if &file.scope != connection_scope {
                     return Err(AiError::AttachmentsNotSupported);
@@ -1394,11 +1394,14 @@ impl TextProvider for OpenAiTextProvider {
             }));
         }
         let xai = matches!(self.protocol, OpenAiProtocol::Xai);
-        (xai || matches!(self.protocol, OpenAiProtocol::Responses) || self.connection.files_configured())
-            .then(|| Arc::new(OpenAiFileProvider {
+        (xai || matches!(self.protocol, OpenAiProtocol::Responses)
+            || self.connection.files_configured())
+        .then(|| {
+            Arc::new(OpenAiFileProvider {
                 connection: self.connection.clone(),
                 xai,
-            }) as Arc<dyn FileProvider>)
+            }) as Arc<dyn FileProvider>
+        })
     }
 
     fn store_provider(&self) -> Option<Arc<dyn StoreProvider>> {
@@ -1515,11 +1518,15 @@ impl TextProvider for OpenAiTextProvider {
 
     fn relay_count_scope(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
         self.relay_count_is_text_only(endpoint).then(|| {
-            if self.conversation_tokenizer(endpoint).is_some() && body["input"].as_array().is_some_and(|items| {
-                items.iter().any(|item| item["content"].as_array().is_some_and(|parts| {
-                    parts.iter().any(|part| part["type"] == "input_image")
-                }))
-            }) {
+            if self.conversation_tokenizer(endpoint).is_some()
+                && body["input"].as_array().is_some_and(|items| {
+                    items.iter().any(|item| {
+                        item["content"].as_array().is_some_and(|parts| {
+                            parts.iter().any(|part| part["type"] == "input_image")
+                        })
+                    })
+                })
+            {
                 "text-and-images"
             } else {
                 "text-only"
@@ -1528,8 +1535,7 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_count_requires_single_text_block(&self, endpoint: TextEndpoint) -> bool {
-        self.relay_count_is_text_only(endpoint)
-            && self.conversation_tokenizer(endpoint).is_none()
+        self.relay_count_is_text_only(endpoint) && self.conversation_tokenizer(endpoint).is_none()
     }
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
@@ -1580,7 +1586,10 @@ impl TextProvider for OpenAiTextProvider {
                 };
                 let mut request = self.connection.request(None)?;
                 if tokenizer == Some(ConversationTokenizer::DashScope) {
-                    let url = self.connection.dashscope_tokenizer_url().ok_or(AiError::InvalidPrompt)?;
+                    let url = self
+                        .connection
+                        .dashscope_tokenizer_url()
+                        .ok_or(AiError::InvalidPrompt)?;
                     request = request.base_url(url);
                 }
                 let response = request
@@ -2226,12 +2235,18 @@ fn tokenizer_payload(body: &Value, tokenizer: ConversationTokenizer) -> Option<V
     }
     let messages = tokenizer_messages(body, tokenizer == ConversationTokenizer::Kimi)?;
     if tokenizer == ConversationTokenizer::DashScope {
-        return messages.iter().all(|message| message["content"].is_string())
+        return messages
+            .iter()
+            .all(|message| message["content"].is_string())
             .then(|| json!({"model":body["model"],"input":{"messages":messages},"parameters":{}}));
     }
     let mut payload = json!({"model":body["model"],"messages":messages});
     if let Some(tools) = body.get("tools").filter(|tools| !tools.is_null()) {
-        let tools = tools.as_array()?.iter().map(tokenizer_function).collect::<Option<Vec<_>>>()?;
+        let tools = tools
+            .as_array()?
+            .iter()
+            .map(tokenizer_function)
+            .collect::<Option<Vec<_>>>()?;
         if tools.len() > 128 {
             return None;
         }
@@ -2243,7 +2258,10 @@ fn tokenizer_payload(body: &Value, tokenizer: ConversationTokenizer) -> Option<V
 fn tokenizer_function(tool: &Value) -> Option<Value> {
     if tool["type"] != "function"
         || tool.as_object()?.keys().any(|key| {
-            !matches!(key.as_str(), "type" | "name" | "parameters" | "description" | "strict")
+            !matches!(
+                key.as_str(),
+                "type" | "name" | "parameters" | "description" | "strict"
+            )
         })
         || !(tool["strict"].is_null() || tool["strict"] == false)
     {
@@ -2281,10 +2299,13 @@ fn tokenizer_messages(body: &Value, accepts_tool_history: bool) -> Option<Vec<Va
             }
             pending_calls.insert(id);
             if consecutive_calls {
-                messages.last_mut()?["tool_calls"].as_array_mut()?.push(call);
-            } else if let Some(assistant) = messages.last_mut().filter(|last| {
-                last["role"] == "assistant" && last["tool_calls"].is_null()
-            }) {
+                messages.last_mut()?["tool_calls"]
+                    .as_array_mut()?
+                    .push(call);
+            } else if let Some(assistant) = messages
+                .last_mut()
+                .filter(|last| last["role"] == "assistant" && last["tool_calls"].is_null())
+            {
                 assistant["tool_calls"] = json!([call]);
             } else {
                 messages.push(json!({"role":"assistant","content":null,"tool_calls":[call]}));
@@ -2294,14 +2315,20 @@ fn tokenizer_messages(body: &Value, accepts_tool_history: bool) -> Option<Vec<Va
         }
         consecutive_calls = false;
         if accepts_tool_history && message["type"] == "function_call_output" {
-            if message.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "call_id" | "output")) {
+            if message
+                .as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "type" | "call_id" | "output"))
+            {
                 return None;
             }
             let id = message["call_id"].as_str()?;
             if !pending_calls.remove(id) {
                 return None;
             }
-            messages.push(json!({"role":"tool","tool_call_id":id,"content":message["output"].as_str()?}));
+            messages.push(
+                json!({"role":"tool","tool_call_id":id,"content":message["output"].as_str()?}),
+            );
             continue;
         }
         if !pending_calls.is_empty() {
@@ -2310,7 +2337,10 @@ fn tokenizer_messages(body: &Value, accepts_tool_history: bool) -> Option<Vec<Va
         let role = message["role"].as_str()?;
         if !matches!(role, "system" | "user" | "assistant")
             || message.get("type").is_some_and(|kind| kind != "message")
-            || message.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "role" | "content"))
+            || message
+                .as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "type" | "role" | "content"))
         {
             return None;
         }
@@ -2326,14 +2356,21 @@ fn tokenizer_messages(body: &Value, accepts_tool_history: bool) -> Option<Vec<Va
 }
 
 fn tokenizer_history_call(item: &Value) -> Option<(&str, Value)> {
-    if item.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "call_id" | "name" | "arguments")) {
+    if item
+        .as_object()?
+        .keys()
+        .any(|key| !matches!(key.as_str(), "type" | "call_id" | "name" | "arguments"))
+    {
         return None;
     }
     let id = item["call_id"].as_str().filter(|id| !id.is_empty())?;
     let name = item["name"].as_str().filter(|name| !name.is_empty())?;
     let arguments = item["arguments"].as_str()?;
     serde_json::from_str::<serde_json::Map<String, Value>>(arguments).ok()?;
-    Some((id, json!({"id":id,"type":"function","function":{"name":name,"arguments":arguments}})))
+    Some((
+        id,
+        json!({"id":id,"type":"function","function":{"name":name,"arguments":arguments}}),
+    ))
 }
 
 fn tokenizer_content(role: &str, parts: &[Value]) -> Option<Value> {
@@ -2347,8 +2384,14 @@ fn tokenizer_content(role: &str, parts: &[Value]) -> Option<Value> {
                 content.push(json!({"type":"image_url","image_url":{"url":url}}));
                 has_images = true;
             }
-            kind @ ("input_text" | "output_text") if kind == "input_text" || role == "assistant" => {
-                if part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "text")) {
+            kind @ ("input_text" | "output_text")
+                if kind == "input_text" || role == "assistant" =>
+            {
+                if part
+                    .as_object()?
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "type" | "text"))
+                {
                     return None;
                 }
                 let value = part["text"].as_str()?;
@@ -2358,11 +2401,18 @@ fn tokenizer_content(role: &str, parts: &[Value]) -> Option<Value> {
             _ => return None,
         }
     }
-    Some(if has_images { Value::Array(content) } else { Value::String(text) })
+    Some(if has_images {
+        Value::Array(content)
+    } else {
+        Value::String(text)
+    })
 }
 
 fn tokenizer_image_url(part: &Value) -> Option<&str> {
-    if part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "image_url" | "detail" | "file_id"))
+    if part
+        .as_object()?
+        .keys()
+        .any(|key| !matches!(key.as_str(), "type" | "image_url" | "detail" | "file_id"))
         || !part["file_id"].is_null()
         || !(part["detail"].is_null() || part["detail"] == "auto")
     {
@@ -2658,10 +2708,26 @@ mod retry_tests {
     #[tokio::test]
     async fn mistral_capacity_codes_distinguish_overload_from_rate_limit() {
         for (protocol, code, expected) in [
-            (OpenAiProtocol::Mistral, "3505", AiError::ProviderOverloaded(429)),
-            (OpenAiProtocol::Mistral, "3801", AiError::ProviderOverloaded(429)),
-            (OpenAiProtocol::Mistral, "1300", AiError::ProviderRateLimited),
-            (OpenAiProtocol::ChatCompletions, "3505", AiError::ProviderRateLimited),
+            (
+                OpenAiProtocol::Mistral,
+                "3505",
+                AiError::ProviderOverloaded(429),
+            ),
+            (
+                OpenAiProtocol::Mistral,
+                "3801",
+                AiError::ProviderOverloaded(429),
+            ),
+            (
+                OpenAiProtocol::Mistral,
+                "1300",
+                AiError::ProviderRateLimited,
+            ),
+            (
+                OpenAiProtocol::ChatCompletions,
+                "3505",
+                AiError::ProviderRateLimited,
+            ),
         ] {
             let calls = AtomicUsize::new(0);
             let error =
@@ -2693,14 +2759,23 @@ mod retry_tests {
             (429, "10001", "0", "{}", None),
             (429, "18446744073709551616", "0", "{}", None),
             (429, "invalid", "2", "{}", Some(Duration::from_secs(2))),
-            (429, "0", "0", r#"{"error":{"code":"insufficient_quota"}}"#, None),
+            (
+                429,
+                "0",
+                "0",
+                r#"{"error":{"code":"insufficient_quota"}}"#,
+                None,
+            ),
             (503, "120", "2", "{}", Some(Duration::from_secs(2))),
         ] {
             let mut headers = HeaderMap::new();
             headers.insert("retry-after-ms", HeaderValue::from_static(millis));
             headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static(seconds));
             let response = Response::new(StatusCode::from_u16(status).unwrap(), headers, body);
-            assert_eq!(retry_after_delay(TextEndpoint::Responses, None, &response), expected);
+            assert_eq!(
+                retry_after_delay(TextEndpoint::Responses, None, &response),
+                expected
+            );
         }
     }
 

@@ -121,11 +121,13 @@ impl PendingReranking {
                 .await;
             match result {
                 Err(error) if targets.peek().is_some() && error.allows_provider_failover() => {
-                    crate::events::dispatch_reranking_failover(crate::events::RerankingFailedOver {
-                        provider: target.provider.clone(),
-                        model: attempted_model,
-                        error,
-                    })
+                    crate::events::dispatch_reranking_failover(
+                        crate::events::RerankingFailedOver {
+                            provider: target.provider.clone(),
+                            model: attempted_model,
+                            error,
+                        },
+                    )
                     .await;
                 }
                 result => return result,

@@ -49,9 +49,10 @@ impl FileProvider for WorkspaceFileProvider {
 
     fn attachment_scope(&self) -> AiResult<Option<String>> {
         match self.protocol {
-            WorkspaceFileProtocol::Anthropic => {
-                self.connection.request_namespace(ANTHROPIC_FILE_SCOPE).map(Some)
-            }
+            WorkspaceFileProtocol::Anthropic => self
+                .connection
+                .request_namespace(ANTHROPIC_FILE_SCOPE)
+                .map(Some),
             WorkspaceFileProtocol::OpenRouter => Ok(None),
         }
     }

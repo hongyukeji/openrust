@@ -8,7 +8,9 @@ use openrust::{
 };
 use serde_json::Value;
 
-use crate::{AiError, AiResult, Approval, RerankingOptions, Reranks, Tool, ToolRequest, localization};
+use crate::{
+    AiError, AiResult, Approval, RerankingOptions, Reranks, Tool, ToolRequest, localization,
+};
 
 type Search = dyn for<'a> Fn(&'a str) -> HttpFuture<'a, AiResult<Vec<Value>>> + Send + Sync;
 type Ranking = dyn Fn(&Value) -> String + Send + Sync;

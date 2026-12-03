@@ -210,7 +210,9 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         ("ark-b", "account_budget_exceeded"),
     ] {
         let mut request = request("POST", tasks.into(), key, &payload)?;
-        request.headers_mut().insert("accept-language", "ja".parse()?);
+        request
+            .headers_mut()
+            .insert("accept-language", "ja".parse()?);
         let denied = app.call(request).await?;
         assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
         assert!(denied.headers().contains_key(http::header::RETRY_AFTER));

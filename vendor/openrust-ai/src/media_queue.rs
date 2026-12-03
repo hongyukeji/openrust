@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ai, AiError, AudioResponse, EmbeddingsResponse, ImageResponse, PendingAudioGeneration,
-    PendingEmbeddingsGeneration, PendingImageGeneration, ProviderOptions, ProviderTarget, RecordedAudio, Transcription,
-    TranscriptionResponse, embedding_cache::CacheOverride,
+    PendingEmbeddingsGeneration, PendingImageGeneration, ProviderOptions, ProviderTarget,
+    RecordedAudio, Transcription, TranscriptionResponse, embedding_cache::CacheOverride,
 };
 
 const GENERATE_MEDIA: &str = "ai.media.generate";

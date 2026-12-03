@@ -9,9 +9,8 @@ use openrust::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ai, AiError, AiResult, FakeEmbeddingGateway, MediaQueueCatch, MediaQueueThen,
-    ProviderOptions, ProviderTarget, QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings,
-    Usage,
+    Ai, AiError, AiResult, FakeEmbeddingGateway, MediaQueueCatch, MediaQueueThen, ProviderOptions,
+    ProviderTarget, QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings, Usage,
     connection::{Connection, parse_headers},
     embedding_cache::{CacheOverride, EmbeddingCache},
     provider_options::apply_provider_options,
@@ -253,17 +252,19 @@ impl PendingEmbeddingsGeneration {
         } else {
             Vec::new()
         };
-        Ok(QueuedEmbeddingsResponse::embeddings(RecordedQueuedEmbeddings {
-            inputs: self.inputs,
-            dimensions: self.dimensions,
-            timeout: self.timeout,
-            provider: provider.map(str::to_owned),
-            model: model.map(str::to_owned),
-            cache: self.cache,
-            providers,
-            provider_options: self.provider_options,
-            headers: self.headers,
-        }))
+        Ok(QueuedEmbeddingsResponse::embeddings(
+            RecordedQueuedEmbeddings {
+                inputs: self.inputs,
+                dimensions: self.dimensions,
+                timeout: self.timeout,
+                provider: provider.map(str::to_owned),
+                model: model.map(str::to_owned),
+                cache: self.cache,
+                providers,
+                provider_options: self.provider_options,
+                headers: self.headers,
+            },
+        ))
     }
 
     pub(crate) fn from_queued(prompt: RecordedQueuedEmbeddings) -> AiResult<Self> {
@@ -364,9 +365,13 @@ impl PendingEmbeddingsGeneration {
             });
         }
         let name = manager.embedding_provider_name(provider)?;
-        let options = self.provider_options.get(&name)
+        let options = self
+            .provider_options
+            .get(&name)
             .filter(|options| !options.is_empty());
-        let headers = self.headers.get(&name)
+        let headers = self
+            .headers
+            .get(&name)
             .map(|headers| parse_headers(headers, "embeddings.headers"))
             .transpose()?
             .unwrap_or_default();
@@ -395,9 +400,13 @@ impl PendingEmbeddingsGeneration {
             provider.as_ref(),
             &headers,
         )? {
-            return cache.generate(provider.as_ref(), prompt, options, &headers).await;
+            return cache
+                .generate(provider.as_ref(), prompt, options, &headers)
+                .await;
         }
-        provider.embeddings_with_headers(prompt, options, &headers).await
+        provider
+            .embeddings_with_headers(prompt, options, &headers)
+            .await
     }
 }
 
@@ -599,7 +608,10 @@ impl EmbeddingProvider for OpenAiEmbeddingProvider {
         prompt: EmbeddingsPrompt<'a>,
         options: Option<&'a ProviderOptions>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
-        Box::pin(async move { self.embeddings_with_headers(prompt, options, &HeaderMap::new()).await })
+        Box::pin(async move {
+            self.embeddings_with_headers(prompt, options, &HeaderMap::new())
+                .await
+        })
     }
 
     fn embeddings_with_headers<'a>(

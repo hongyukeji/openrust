@@ -11,7 +11,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    AiError, AiResult, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse, ProviderOptions, Usage,
+    AiError, AiResult, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse, ProviderOptions,
+    Usage,
     embeddings::{valid_vector, valid_vectors},
 };
 
@@ -120,7 +121,9 @@ impl EmbeddingCache {
             value.sort_all_objects();
         }
         if self.individually {
-            return self.generate_individual(provider, prompt, options, headers, fingerprint.as_ref()).await;
+            return self
+                .generate_individual(provider, prompt, options, headers, fingerprint.as_ref())
+                .await;
         }
         let key = self.key(prompt, "batch", prompt.inputs, fingerprint.as_ref())?;
         let stored = self
@@ -138,7 +141,9 @@ impl EmbeddingCache {
                 model: entry.model,
             });
         }
-        let response = provider.embeddings_with_headers(prompt, options, headers).await?;
+        let response = provider
+            .embeddings_with_headers(prompt, options, headers)
+            .await?;
         if !valid_batch(&response.embeddings, prompt) {
             return Err(AiError::InvalidResponse);
         }
@@ -204,7 +209,9 @@ impl EmbeddingCache {
             inputs: &inputs,
             ..prompt
         };
-        let response = provider.embeddings_with_headers(miss_prompt, options, headers).await?;
+        let response = provider
+            .embeddings_with_headers(miss_prompt, options, headers)
+            .await?;
         if !valid_batch(&response.embeddings, miss_prompt) {
             return Err(AiError::InvalidResponse);
         }

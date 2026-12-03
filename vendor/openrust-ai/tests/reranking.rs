@@ -18,7 +18,10 @@ type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
 async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> TestResult {
-    use openrust::{http::client::{Factory, Response as ClientResponse}, support::facades::Event};
+    use openrust::{
+        http::client::{Factory, Response as ClientResponse},
+        support::facades::Event,
+    };
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
@@ -31,24 +34,35 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
                         "models":{"reranking":{"default":"first-model"}}
                     });
                 }
-                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})),
-                    ("ai".into(), ai)].into())
+                Ok([
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                    ("ai".into(), ai),
+                ]
+                .into())
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let pending = || {
-                        Reranking::of(["first", "second"]).unwrap().limit(1).with_providers([
-                            ProviderTarget::new("primary"),
-                            ProviderTarget::new("backup").with_model("second-model"),
-                        ])
+                        Reranking::of(["first", "second"])
+                            .unwrap()
+                            .limit(1)
+                            .with_providers([
+                                ProviderTarget::new("primary"),
+                                ProviderTarget::new("backup").with_model("second-model"),
+                            ])
                     };
                     let result = pending().rerank("normal").await.unwrap();
                     assert_eq!(result.provider, "backup");
                     assert_eq!(result.model, "second-model");
                     assert_eq!(result.first().unwrap().index, 1);
-                    assert_eq!(pending().rerank("denied").await, Err(AiError::ProviderAuthenticationFailed));
                     assert_eq!(
-                        pending().rerank_with("normal", Some("primary"), Some("explicit")).await,
+                        pending().rerank("denied").await,
+                        Err(AiError::ProviderAuthenticationFailed)
+                    );
+                    assert_eq!(
+                        pending()
+                            .rerank_with("normal", Some("primary"), Some("explicit"))
+                            .await,
                         Err(AiError::ProviderRateLimited),
                     );
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
@@ -57,24 +71,40 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
             }))
     })?;
     app.boot().await?;
-    let events = app.app().scope(async { Event::fake(&[RerankingFailedOver::NAME]) }).await?;
+    let events = app
+        .app()
+        .scope(async { Event::fake(&[RerankingFailedOver::NAME]) })
+        .await?;
     let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let observed = calls.clone();
     app.app().make::<Factory>().await?.fake(move |request| {
-        let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        let body: Value =
+            serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
         let host = request.url().host_str().unwrap();
-        observed.lock().unwrap().push((host.to_owned(), body["model"].as_str().unwrap().to_owned()));
+        observed
+            .lock()
+            .unwrap()
+            .push((host.to_owned(), body["model"].as_str().unwrap().to_owned()));
         let (status, response) = match host {
-            "primary.fixture.invalid" if body["query"] == "denied" => (StatusCode::UNAUTHORIZED, json!({})),
+            "primary.fixture.invalid" if body["query"] == "denied" => {
+                (StatusCode::UNAUTHORIZED, json!({}))
+            }
             "primary.fixture.invalid" => (StatusCode::TOO_MANY_REQUESTS, json!({})),
             "backup.fixture.invalid" => {
                 assert_eq!(body["documents"], json!(["first", "second"]));
                 assert_eq!(body["top_n"], 1);
-                (StatusCode::OK, json!({"results":[{"index":1,"relevance_score":0.9}]}))
+                (
+                    StatusCode::OK,
+                    json!({"results":[{"index":1,"relevance_score":0.9}]}),
+                )
             }
             _ => panic!("意外的重排序连接"),
         };
-        Some(Ok(ClientResponse::new(status, http::HeaderMap::new(), response.to_string())))
+        Some(Ok(ClientResponse::new(
+            status,
+            http::HeaderMap::new(),
+            response.to_string(),
+        )))
     });
     app.get("/probe").await?.assert_ok();
     events.assert_dispatched_times(RerankingFailedOver::NAME, 1);
@@ -85,10 +115,19 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
     assert_eq!(event.provider, "primary");
     assert_eq!(event.model.as_deref(), Some("first-model"));
     assert_eq!(event.error, AiError::ProviderRateLimited);
-    assert!(calls.lock().unwrap().iter().map(|(host, model)| (host.as_str(), model.as_str())).eq([
-        ("primary.fixture.invalid", "first-model"), ("backup.fixture.invalid", "second-model"),
-        ("primary.fixture.invalid", "first-model"), ("primary.fixture.invalid", "explicit"),
-    ]));
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(host, model)| (host.as_str(), model.as_str()))
+            .eq([
+                ("primary.fixture.invalid", "first-model"),
+                ("backup.fixture.invalid", "second-model"),
+                ("primary.fixture.invalid", "first-model"),
+                ("primary.fixture.invalid", "explicit"),
+            ])
+    );
     Ok(())
 }
 

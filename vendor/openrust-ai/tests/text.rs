@@ -11,9 +11,9 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, AgentPrompt, AgentResponse, Ai, AiError, AiManager, ComposedAgentPrompt, DocumentAttachment,
-    Message, MessageRole, PromptOptions, ProviderTarget, StreamEventData, TextGenerationOptions, TextPrompt,
-    agent, package_providers,
+    Agent, AgentPrompt, AgentResponse, Ai, AiError, AiManager, ComposedAgentPrompt,
+    DocumentAttachment, Message, MessageRole, PromptOptions, ProviderTarget, StreamEventData,
+    TextGenerationOptions, TextPrompt, agent, package_providers,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -290,8 +290,11 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                             .text,
                         "ok"
                     );
-                    Config::set("ai.providers.gemini.key_env", "GEMINI_FILE_ROTATED_KEY".into())
-                        .unwrap();
+                    Config::set(
+                        "ai.providers.gemini.key_env",
+                        "GEMINI_FILE_ROTATED_KEY".into(),
+                    )
+                    .unwrap();
                     Ai::manager().unwrap().forget_instance("gemini");
                     let options = file_options("gemini");
                     assert!(matches!(
@@ -305,14 +308,17 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                     let refreshed = openrust_ai::Files::get("report", Some("gemini"))
                         .await
                         .unwrap();
-                    let refreshed = openrust_ai::agent("").with_messages([
-                        Message::user_with_attachments(
+                    let refreshed =
+                        openrust_ai::agent("").with_messages([Message::user_with_attachments(
                             "Read the report",
                             [refreshed.attachment().unwrap()],
-                        ),
-                    ]);
+                        )]);
                     assert_eq!(
-                        refreshed.prompt_with("Continue", options).await.unwrap().text,
+                        refreshed
+                            .prompt_with("Continue", options)
+                            .await
+                            .unwrap()
+                            .text,
                         "ok"
                     );
                     "verified"
@@ -409,9 +415,12 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
                 });
                 ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
-                config.insert("database".into(), json!({"default":"sqlite","connections":{
-                    "sqlite":{"driver":"sqlite","database":":memory:"}
-                }}));
+                config.insert(
+                    "database".into(),
+                    json!({"default":"sqlite","connections":{
+                        "sqlite":{"driver":"sqlite","database":":memory:"}
+                    }}),
+                );
                 Ok(config)
             })
             .with_routing(Routing::default().web(|| {
@@ -437,21 +446,32 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
                         .attachment()
                         .unwrap();
                     assert!(matches!(
-                        agent("").with_attachments([unsupported]).prompt_with("Read", options).await,
+                        agent("")
+                            .with_attachments([unsupported])
+                            .prompt_with("Read", options)
+                            .await,
                         Err(AiError::AttachmentsNotSupported)
                     ));
                     let owner = ConversationParticipant::new("Reader", "owner");
                     let original = FileConversation(attachments);
-                    let first = Box::pin(original.for_participant(owner.clone())
-                        .prompt_with("Read the report", options)).await.unwrap();
+                    let first = Box::pin(
+                        original
+                            .for_participant(owner.clone())
+                            .prompt_with("Read the report", options),
+                    )
+                    .await
+                    .unwrap();
                     assert_eq!(first.response.text, "ok");
                     let continued = FileConversation(Vec::new());
                     let resume = || continued.r#continue(&first.conversation_id, owner.clone());
                     assert!(matches!(
-                        Box::pin(resume().prompt_with("Continue", file_options("other-anthropic"))).await,
+                        Box::pin(resume().prompt_with("Continue", file_options("other-anthropic")))
+                            .await,
                         Err(AiError::AttachmentsNotSupported)
                     ));
-                    let stream = Box::pin(resume().stream_with("Continue", options)).await.unwrap();
+                    let stream = Box::pin(resume().stream_with("Continue", options))
+                        .await
+                        .unwrap();
                     let mut stream = stream.response.into_stream();
                     let mut text = String::new();
                     let mut completed = false;
@@ -469,9 +489,13 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
                 Ok(())
             }))
     })?;
-    fs::write(app.root().join(".env.testing"),
-        "ANTHROPIC_URL=https://anthropic.fixture.invalid/v1\nANTHROPIC_API_KEY=fixture-key\nKIMI_MESSAGES_FIXTURE_KEY=kimi-fixture-key\n")?;
-    app.artisan(["migrate", "--force"]).await.assert_successful();
+    fs::write(
+        app.root().join(".env.testing"),
+        "ANTHROPIC_URL=https://anthropic.fixture.invalid/v1\nANTHROPIC_API_KEY=fixture-key\nKIMI_MESSAGES_FIXTURE_KEY=kimi-fixture-key\n",
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
     let factory = app.app().make::<Factory>().await?;
@@ -600,7 +624,14 @@ fn gemini_file_history_survives_process_restart() -> TestResult {
 fn anthropic_file_history_survives_process_restart() -> TestResult {
     verify_file_history_restart(
         "anthropic",
-        &["create", "resume", "resume-stream", "rotated", "changed-url", "changed-header"],
+        &[
+            "create",
+            "resume",
+            "resume-stream",
+            "rotated",
+            "changed-url",
+            "changed-header",
+        ],
     )
 }
 
@@ -608,7 +639,13 @@ fn anthropic_file_history_survives_process_restart() -> TestResult {
 fn xai_file_history_survives_process_restart() -> TestResult {
     verify_file_history_restart(
         "xai",
-        &["create", "resume", "resume-stream", "rotated", "changed-url"],
+        &[
+            "create",
+            "resume",
+            "resume-stream",
+            "rotated",
+            "changed-url",
+        ],
     )
 }
 
@@ -617,8 +654,11 @@ async fn openrouter_workspace_files_are_not_prompt_attachments() -> TestResult {
     let (url, server) = upstream(
         "GET",
         "/private/v1/files/or_file_report",
-        vec![(200, json!({"id":"or_file_report","filename":"report.pdf",
-            "mime_type":"application/pdf","downloadable":false}))],
+        vec![(
+            200,
+            json!({"id":"or_file_report","filename":"report.pdf",
+            "mime_type":"application/pdf","downloadable":false}),
+        )],
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -645,7 +685,10 @@ async fn openrouter_workspace_files_are_not_prompt_attachments() -> TestResult {
         app.root().join(".env.testing"),
         format!("OPENROUTER_URL={url}\nOPENROUTER_API_KEY=local-fixture-key\n"),
     )?;
-    assert_eq!(app.get("/workspace-file").await?.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        app.get("/workspace-file").await?.status(),
+        StatusCode::NO_CONTENT
+    );
     server.await?;
     Ok(())
 }
@@ -1070,9 +1113,7 @@ async fn check_uploaded_pdf_id(
                         .unwrap()
                         .with_mime_type("application/pdf")
                         .unwrap();
-                    let file = openrust_ai::Files::put(upload, None)
-                        .await
-                        .unwrap();
+                    let file = openrust_ai::Files::put(upload, None).await.unwrap();
                     let response = agent("")
                         .with_messages([Message::user_with_attachments(
                             "Read the report",
@@ -1197,14 +1238,18 @@ async fn check_responses_file_attachment(azure: bool) -> TestResult {
                             .text,
                         "ok"
                     );
-                    Config::set("ai.providers.file-test.key_env", "FILE_TEST_ROTATED_KEY".into())
-                        .unwrap();
+                    Config::set(
+                        "ai.providers.file-test.key_env",
+                        "FILE_TEST_ROTATED_KEY".into(),
+                    )
+                    .unwrap();
                     Ai::manager().unwrap().forget_instance("file-test");
                     assert!(matches!(
                         Box::pin(continued().prompt_with("Follow up", options("file-test"))).await,
                         Err(AiError::AttachmentsNotSupported)
                     ));
-                    let previous = openrust_ai::agent("").with_attachments([file.attachment().unwrap()]);
+                    let previous =
+                        openrust_ai::agent("").with_attachments([file.attachment().unwrap()]);
                     assert!(matches!(
                         previous.stream_with("Continue", options("file-test")).await,
                         Err(AiError::AttachmentsNotSupported)
@@ -1487,7 +1532,10 @@ async fn gemini_text_embeddings_send_provider_options_per_batch_entry() -> TestR
     let (url, requests) = upstream(
         "POST",
         "/private/v1/models/gemini-embedding-001:batchEmbedContents",
-        vec![(200, json!({"embeddings":[{"values":[1.0,2.0]},{"values":[3.0,4.0]}]}))],
+        vec![(
+            200,
+            json!({"embeddings":[{"values":[1.0,2.0]},{"values":[3.0,4.0]}]}),
+        )],
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -1587,11 +1635,15 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                         timeout: Duration::from_secs(10),
                     };
                     let options = serde_json::from_value(json!({"fixtureOption": true})).unwrap();
-                    let headers = std::collections::BTreeMap::from([
-                        ("x-fixture-scope".into(), "gemini-media".into()),
-                    ]);
+                    let headers = std::collections::BTreeMap::from([(
+                        "x-fixture-scope".into(),
+                        "gemini-media".into(),
+                    )]);
                     let result = Embeddings::generate_multimodal_with_headers(
-                        Some("gemini"), prompt, Some(&options), &headers,
+                        Some("gemini"),
+                        prompt,
+                        Some(&options),
+                        &headers,
                     )
                     .await
                     .unwrap();
@@ -1600,11 +1652,16 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                     assert_eq!(result.model, "gemini-embedding-2");
                     let invalid = serde_json::from_value(json!({
                         "embedContentConfig": {"outputDimensionality": 8}
-                    })).unwrap();
+                    }))
+                    .unwrap();
                     assert_eq!(
                         Embeddings::generate_multimodal_with_options(
-                            Some("gemini"), prompt, Some(&invalid),
-                        ).await.unwrap_err(),
+                            Some("gemini"),
+                            prompt,
+                            Some(&invalid),
+                        )
+                        .await
+                        .unwrap_err(),
                         AiError::InvalidProviderOptions,
                     );
                     assert_eq!(
@@ -2121,7 +2178,10 @@ async fn fake_and_manager_are_application_local() -> TestResult {
                         Err(AiError::DefaultNotConfigured) => ("no default".into(), String::new()),
                         Err(error) => panic!("{error}"),
                     };
-                    Response::json(StatusCode::OK, json!({"result": value, "reasoning": reasoning, "faked": faked}))
+                    Response::json(
+                        StatusCode::OK,
+                        json!({"result": value, "reasoning": reasoning, "faked": faked}),
+                    )
                 })?;
                 Route::get("/probe-stream", || async {
                     Support.stream("流式问题").await.unwrap().to_response()
@@ -2681,7 +2741,9 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
                     assert_eq!(good.structured["rows"][0]["name"], "sample");
                     assert_eq!(good.to_string(), r#"{"rows":[{"name":"sample"}]}"#);
                     let mut edited = good.clone();
-                    edited.structured.insert("note".into(), json!("引文 \"示例\"\n末行"));
+                    edited
+                        .structured
+                        .insert("note".into(), json!("引文 \"示例\"\n末行"));
                     assert_eq!(
                         serde_json::from_str::<Value>(&edited.to_string()).unwrap(),
                         json!({"rows":[{"name":"sample"}],"note":"引文 \"示例\"\n末行"})
@@ -2770,7 +2832,10 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
             (name == "completed").then_some(|_, response| {
                 Box::pin(async move {
                     assert_eq!(response.model, "named-model");
-                    assert_eq!(serde_json::from_str::<Value>(&response.text).unwrap(), json!({"notice":"open"}));
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&response.text).unwrap(),
+                        json!({"notice":"open"})
+                    );
                     COMPLETED.fetch_add(1, Ordering::Relaxed);
                     Ok(())
                 })
@@ -2783,7 +2848,10 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
                     let QueueError::Execution { source } = error else {
                         panic!("应返回生成失败");
                     };
-                    assert_eq!(source.downcast_ref::<AiError>(), Some(&AiError::InvalidStructuredResponse));
+                    assert_eq!(
+                        source.downcast_ref::<AiError>(),
+                        Some(&AiError::InvalidStructuredResponse)
+                    );
                     FAILED.fetch_add(1, Ordering::Relaxed);
                     Ok(())
                 })

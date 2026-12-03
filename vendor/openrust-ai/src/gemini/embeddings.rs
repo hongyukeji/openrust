@@ -54,7 +54,8 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
         options: Option<&'a ProviderOptions>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
-            self.embeddings_with_headers(prompt, options, &HeaderMap::new()).await
+            self.embeddings_with_headers(prompt, options, &HeaderMap::new())
+                .await
         })
     }
 
@@ -97,7 +98,8 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
         options: Option<&'a ProviderOptions>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
-            self.multimodal_embeddings_with_headers(prompt, options, &HeaderMap::new()).await
+            self.multimodal_embeddings_with_headers(prompt, options, &HeaderMap::new())
+                .await
         })
     }
 

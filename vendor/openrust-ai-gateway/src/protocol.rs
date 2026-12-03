@@ -709,7 +709,10 @@ async fn relay_request(
             Err(protocol.error(
                 StatusCode::BAD_REQUEST,
                 "invalid_json",
-                &crate::localization::error("request_json_object_required", "请求正文必须是 JSON 对象"),
+                &crate::localization::error(
+                    "request_json_object_required",
+                    "请求正文必须是 JSON 对象",
+                ),
             ))
         };
         let data = match data {
@@ -1358,7 +1361,9 @@ async fn relay_request(
             && target.provider.supports_chat_reasoning_replay();
         // Messages 转换会合并相邻文本块，裸文本计数必须在转换前校验。
         if endpoint == TextEndpoint::CountMessageTokens
-            && target.provider.relay_count_requires_single_text_block(upstream_endpoint)
+            && target
+                .provider
+                .relay_count_requires_single_text_block(upstream_endpoint)
         {
             let Some([message]) = payload
                 .get("messages")
@@ -1419,7 +1424,9 @@ async fn relay_request(
                 continue 'targets;
             }
         }
-        let count_scope = target.provider.relay_count_scope(upstream_endpoint, &payload);
+        let count_scope = target
+            .provider
+            .relay_count_scope(upstream_endpoint, &payload);
         let charges = gateway
             .charge_plan(key, &name, target, upstream_endpoint, &payload)
             .map(|plan| {

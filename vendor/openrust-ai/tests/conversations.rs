@@ -161,7 +161,9 @@ async fn http_consumer_can_replace_conversation_store()
 }
 
 async fn assert_mcp_approval() -> &'static str {
-    use openrust_ai::{ApprovalResponse, Decision, Decisions, McpServerTool, McpTool, Tool, ToolCall};
+    use openrust_ai::{
+        ApprovalResponse, Decision, Decisions, McpServerTool, McpTool, Tool, ToolCall,
+    };
     use rmcp::{
         RoleClient,
         model::{CallToolResult, ContentBlock},
@@ -188,7 +190,8 @@ async fn assert_mcp_approval() -> &'static str {
     let client = serve_directly::<RoleClient, _, _, _, _>((), transport, None);
     let definition: rmcp::model::Tool = serde_json::from_value(json!({
         "name":"lookup", "inputSchema":{"type":"object"}
-    })).unwrap();
+    }))
+    .unwrap();
     let remote = McpTool::new(client.peer().clone(), definition.clone())
         .unwrap()
         .require_approval(Some("审核远程查询".into()));
@@ -196,9 +199,15 @@ async fn assert_mcp_approval() -> &'static str {
         assert_eq!(request.name, "lookup");
         assert_eq!(request.arguments.unwrap()["key"], "demo");
         Ok(CallToolResult::success(vec![ContentBlock::text("查到了")]))
-    }).unwrap();
+    })
+    .unwrap();
     let fake = McpAgent::fake_with(|prompt| {
-        if let Some(result) = prompt.steps.iter().flat_map(|step| &step.tool_results).next() {
+        if let Some(result) = prompt
+            .steps
+            .iter()
+            .flat_map(|step| &step.tool_results)
+            .next()
+        {
             assert_eq!(result.id, "mcp-call");
             assert_eq!(result.text(), "查到了");
             return Ok("完成".into());
@@ -208,18 +217,29 @@ async fn assert_mcp_approval() -> &'static str {
             name: prompt.text.clone(),
             arguments: json!({"key":"demo"}).as_object().unwrap().clone(),
             result_id: None,
-        }.into())
-    }).unwrap();
+        }
+        .into())
+    })
+    .unwrap();
     let owner = ConversationParticipant::new("Customer", "McpApproval");
     let local = local.require_approval(Some("审核本地查询".into()));
     let mut server = BufReader::new(server);
     for (tool, name, reason) in [
-        (Arc::new(remote) as Arc<dyn Tool>, "mcp_tools_lookup", "审核远程查询"),
+        (
+            Arc::new(remote) as Arc<dyn Tool>,
+            "mcp_tools_lookup",
+            "审核远程查询",
+        ),
         (Arc::new(local) as Arc<dyn Tool>, "lookup", "审核本地查询"),
     ] {
         let agent = McpAgent(tool);
-        let request = Box::pin(agent.for_participant(owner.clone())
-            .prompt_with_approvals(name, PromptOptions::default())).await.unwrap();
+        let request = Box::pin(
+            agent
+                .for_participant(owner.clone())
+                .prompt_with_approvals(name, PromptOptions::default()),
+        )
+        .await
+        .unwrap();
         let ApprovalResponse::Pending(pending) = request.response else {
             panic!("工具应暂停等待审批");
         };
@@ -228,10 +248,14 @@ async fn assert_mcp_approval() -> &'static str {
         assert_eq!(pending.approvals[0].reason.as_deref(), Some(reason));
         if name == "mcp_tools_lookup" {
             let mut line = String::new();
-            assert!(tokio::time::timeout(
-                std::time::Duration::from_millis(20),
-                server.read_line(&mut line),
-            ).await.is_err());
+            assert!(
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(20),
+                    server.read_line(&mut line),
+                )
+                .await
+                .is_err()
+            );
             let peer = tokio::spawn(async move {
                 server.read_line(&mut line).await.unwrap();
                 let request: serde_json::Value = serde_json::from_str(&line).unwrap();
@@ -241,35 +265,56 @@ async fn assert_mcp_approval() -> &'static str {
                 let response = json!({"jsonrpc":"2.0","id":request["id"],"result":{
                     "content":[{"type":"text","text":"查到了"}]
                 }});
-                server.write_all(format!("{response}\n").as_bytes()).await.unwrap();
+                server
+                    .write_all(format!("{response}\n").as_bytes())
+                    .await
+                    .unwrap();
                 server
             });
             let resume = || agent.r#continue(&request.conversation_id, owner.clone());
             let decisions = Decisions::new([("mcp-call", Decision::approve())]).unwrap();
             let resumed = Box::pin(resume().resume_approval(&pending.id, decisions.clone()))
-                .await.unwrap();
-            assert!(matches!(resumed.response, ApprovalResponse::Completed(result) if result.text == "完成"));
+                .await
+                .unwrap();
+            assert!(
+                matches!(resumed.response, ApprovalResponse::Completed(result) if result.text == "完成")
+            );
             assert!(matches!(
                 Box::pin(resume().resume_approval(&pending.id, decisions)).await,
                 Err(AiError::ApprovalConsumed)
             ));
             server = peer.await.unwrap();
             let mut duplicate = String::new();
-            assert!(tokio::time::timeout(
-                std::time::Duration::from_millis(20),
-                server.read_line(&mut duplicate),
-            ).await.is_err());
+            assert!(
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(20),
+                    server.read_line(&mut duplicate),
+                )
+                .await
+                .is_err()
+            );
         }
     }
     let definition = serde_json::from_value(json!({
         "name":"lookup", "inputSchema":{"type":"object"}
-    })).unwrap();
+    }))
+    .unwrap();
     let local = McpServerTool::new(definition, |_| async {
         Ok(CallToolResult::success(vec![ContentBlock::text("查到了")]))
-    }).unwrap().with_approval(|_| panic!("已清除的动态审批不得执行")).without_approval();
-    let response = Box::pin(McpAgent(Arc::new(local)).for_participant(owner)
-        .prompt_with_approvals("lookup", PromptOptions::default())).await.unwrap();
-    assert!(matches!(response.response, ApprovalResponse::Completed(result) if result.text == "完成"));
+    })
+    .unwrap()
+    .with_approval(|_| panic!("已清除的动态审批不得执行"))
+    .without_approval();
+    let response = Box::pin(
+        McpAgent(Arc::new(local))
+            .for_participant(owner)
+            .prompt_with_approvals("lookup", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(response.response, ApprovalResponse::Completed(result) if result.text == "完成")
+    );
     fake.assert_prompted_times(3);
     client.cancel().await.unwrap();
     "verified"
@@ -306,11 +351,18 @@ async fn assert_similarity_search_approval() -> &'static str {
     .require_approval(Some("审核检索".into()));
     let agent = SearchAgent(Arc::new(search));
     let fake = SearchAgent::fake_with(|prompt| {
-        if let Some(result) = prompt.steps.iter().flat_map(|step| &step.tool_results).next() {
+        if let Some(result) = prompt
+            .steps
+            .iter()
+            .flat_map(|step| &step.tool_results)
+            .next()
+        {
             assert_eq!(result.id, "search-call");
             let (_, json) = result.text().split_once("\n\n").unwrap();
-            assert_eq!(serde_json::from_str::<serde_json::Value>(json).unwrap(),
-                serde_json::json!([{"title":"policy"}]));
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(json).unwrap(),
+                serde_json::json!([{"title":"policy"}])
+            );
             return Ok("检索完成".into());
         }
         Ok(ToolCall {
@@ -318,11 +370,18 @@ async fn assert_similarity_search_approval() -> &'static str {
             name: "SimilaritySearch".into(),
             arguments: json!({"query":"policy"}).as_object().unwrap().clone(),
             result_id: None,
-        }.into())
-    }).unwrap();
+        }
+        .into())
+    })
+    .unwrap();
     let owner = ConversationParticipant::new("Customer", "SearchApproval");
-    let first = Box::pin(agent.for_participant(owner.clone())
-        .prompt_with_approvals("检索", PromptOptions::default())).await.unwrap();
+    let first = Box::pin(
+        agent
+            .for_participant(owner.clone())
+            .prompt_with_approvals("检索", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
     let ApprovalResponse::Pending(pending) = first.response else {
         panic!("检索应暂停等待审批");
     };
@@ -335,7 +394,8 @@ async fn assert_similarity_search_approval() -> &'static str {
     let resume = || resumed_agent.r#continue(&first.conversation_id, owner.clone());
     let decision = Decisions::new([("search-call", Decision::approve())]).unwrap();
     let resumed = Box::pin(resume().resume_approval(&pending.id, decision.clone()))
-        .await.unwrap();
+        .await
+        .unwrap();
     let ApprovalResponse::Completed(response) = resumed.response else {
         panic!("审批后应完成检索");
     };
@@ -382,11 +442,17 @@ async fn assert_child_agent_approval() -> &'static str {
         observed.fetch_add(1, Ordering::Relaxed);
         assert_eq!(prompt.text, "检查");
         Ok("子任务完成".into())
-    }).unwrap();
+    })
+    .unwrap();
     let tool = AgentTool::new(Child).require_approval(Some("审核委托".into()));
     let agent = ParentAgent(Arc::new(tool));
     let fake = ParentAgent::fake_with(|prompt| {
-        if let Some(result) = prompt.steps.iter().flat_map(|step| &step.tool_results).next() {
+        if let Some(result) = prompt
+            .steps
+            .iter()
+            .flat_map(|step| &step.tool_results)
+            .next()
+        {
             assert_eq!(result.id, "child-call");
             assert_eq!(result.text(), "子任务完成");
             return Ok("委托完成".into());
@@ -396,11 +462,18 @@ async fn assert_child_agent_approval() -> &'static str {
             name: "Child".into(),
             arguments: json!({"task":"检查"}).as_object().unwrap().clone(),
             result_id: None,
-        }.into())
-    }).unwrap();
+        }
+        .into())
+    })
+    .unwrap();
     let owner = ConversationParticipant::new("Customer", "ChildApproval");
-    let first = Box::pin(agent.for_participant(owner.clone())
-        .prompt_with_approvals("委托", PromptOptions::default())).await.unwrap();
+    let first = Box::pin(
+        agent
+            .for_participant(owner.clone())
+            .prompt_with_approvals("委托", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
     assert!(first.response.has_pending_approvals());
     let ApprovalResponse::Pending(pending) = first.response else {
         panic!("委托应暂停等待审批");
@@ -414,7 +487,8 @@ async fn assert_child_agent_approval() -> &'static str {
     let resume = || resumed_agent.r#continue(&first.conversation_id, owner.clone());
     let decision = Decisions::new([("child-call", Decision::approve())]).unwrap();
     let resumed = Box::pin(resume().resume_approval(&pending.id, decision.clone()))
-        .await.unwrap();
+        .await
+        .unwrap();
     assert!(!resumed.response.has_pending_approvals());
     let ApprovalResponse::Completed(response) = resumed.response else {
         panic!("审批后应完成委托");

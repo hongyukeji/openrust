@@ -84,23 +84,30 @@ pub(super) fn prepare(
                 Some(Value::String(window)) if window == "soonest" => None,
                 Some(Value::String(window)) if window == "2h" => Some("2h"),
                 Some(Value::String(window)) if window == "8h" => Some("8h"),
-                _ => return Err((
-                    "response_completion_window_invalid",
-                    "completion_window 须为 soonest、2h 或 8h",
-                )),
+                _ => {
+                    return Err((
+                        "response_completion_window_invalid",
+                        "completion_window 须为 soonest、2h 或 8h",
+                    ));
+                }
             };
             if options
                 .get("continuation_id")
                 .is_some_and(|id| !id.is_null() && id.as_str().is_none_or(str::is_empty))
             {
-                return Err(("response_continuation_id_invalid", "continuation_id 须为非空字符串"));
+                return Err((
+                    "response_continuation_id_invalid",
+                    "continuation_id 须为非空字符串",
+                ));
             }
             window
         }
-        _ => return Err((
-            "response_background_options_invalid",
-            "background_options 须为对象且要求 background=true",
-        )),
+        _ => {
+            return Err((
+                "response_background_options_invalid",
+                "background_options 须为对象且要求 background=true",
+            ));
+        }
     };
     if completion_window.is_some() {
         if data.get("stream") == Some(&Value::Bool(true)) {
@@ -126,16 +133,21 @@ pub(super) fn prepare(
     let previous = match data.get("previous_response_id") {
         None | Some(Value::Null) => None,
         Some(Value::String(id)) if token(id).is_some() => Some(id.clone()),
-        _ => return Err((
-            "response_previous_id_invalid",
-            "previous_response_id 须使用当前网关签发的标识",
-        )),
+        _ => {
+            return Err((
+                "response_previous_id_invalid",
+                "previous_response_id 须使用当前网关签发的标识",
+            ));
+        }
     };
     if !store && !background && previous.is_none() {
         return Ok(None);
     }
     if !enabled {
-        return Err(("response_state_disabled", "此公开模型未启用 Responses 持久状态"));
+        return Err((
+            "response_state_disabled",
+            "此公开模型未启用 Responses 持久状态",
+        ));
     }
     Ok(Some(State {
         store,
@@ -360,9 +372,10 @@ fn stream_cursor(query: &str) -> Result<Option<Option<u64>>, (&'static str, &'st
                 });
             }
             "starting_after" if cursor.is_none() => {
-                cursor = Some(value.parse().map_err(|_| {
-                    ("response_cursor_nonnegative", "starting_after 须为非负整数")
-                })?);
+                cursor =
+                    Some(value.parse().map_err(|_| {
+                        ("response_cursor_nonnegative", "starting_after 须为非负整数")
+                    })?);
             }
             _ => return Err(("response_query_invalid", "响应查询参数无效或重复")),
         }
@@ -370,7 +383,10 @@ fn stream_cursor(query: &str) -> Result<Option<Option<u64>>, (&'static str, &'st
     match (streaming, cursor) {
         (Some(true), cursor) => Ok(Some(cursor)),
         (_, None) => Ok(None),
-        _ => Err(("response_cursor_requires_stream", "starting_after 需要流式续读")),
+        _ => Err((
+            "response_cursor_requires_stream",
+            "starting_after 需要流式续读",
+        )),
     }
 }
 
@@ -433,7 +449,10 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
         return PROTOCOL.error(
             StatusCode::BAD_REQUEST,
             "unsupported_state",
-            &crate::localization::error("response_cancel_requires_background", "只有后台响应可取消"),
+            &crate::localization::error(
+                "response_cancel_requires_background",
+                "只有后台响应可取消",
+            ),
         );
     }
     let background_store = if binding.attempt.is_some() {
@@ -466,7 +485,10 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
                 return PROTOCOL.error(
                     StatusCode::CONFLICT,
                     "response_pending",
-                    &crate::localization::error("response_pending", "请先查询后台响应终态或取消响应"),
+                    &crate::localization::error(
+                        "response_pending",
+                        "请先查询后台响应终态或取消响应",
+                    ),
                 );
             }
             Err(_) => return storage_error(),
@@ -574,10 +596,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
                     StatusCode::BAD_GATEWAY
                 },
                 "upstream_error",
-                &crate::localization::error(
-                    "response_upstream_failed",
-                    "上游未能处理持久响应请求",
-                ),
+                &crate::localization::error("response_upstream_failed", "上游未能处理持久响应请求"),
             );
         }
         _ => {}

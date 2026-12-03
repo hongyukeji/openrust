@@ -473,19 +473,28 @@ impl StoreProvider for OpenAiFileProvider {
                     json!({"anchor":"last_active_at","days":days}),
                 );
             }
-            validate(self.connection.request(None)?.post("vector_stores", &body).await)?
-                .json()
-                .map_err(|_| AiError::InvalidResponse)
+            validate(
+                self.connection
+                    .request(None)?
+                    .post("vector_stores", &body)
+                    .await,
+            )?
+            .json()
+            .map_err(|_| AiError::InvalidResponse)
         })
     }
 
     fn delete_store<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<bool>> {
         Box::pin(async move {
             let path = store_path(id)?;
-            let response: Deleted =
-                validate(self.connection.request(None)?.send(Method::DELETE, &path).await)?
-                    .json()
-                    .map_err(|_| AiError::InvalidResponse)?;
+            let response: Deleted = validate(
+                self.connection
+                    .request(None)?
+                    .send(Method::DELETE, &path)
+                    .await,
+            )?
+            .json()
+            .map_err(|_| AiError::InvalidResponse)?;
             verify_resource(id, &response.id)?;
             Ok(response.deleted)
         })
@@ -505,9 +514,10 @@ impl StoreProvider for OpenAiFileProvider {
             if !attributes.is_empty() {
                 body["attributes"] = json!(attributes);
             }
-            let record: OpenAiStoreFile = validate(self.connection.request(None)?.post(&path, &body).await)?
-                .json()
-                .map_err(|_| AiError::InvalidResponse)?;
+            let record: OpenAiStoreFile =
+                validate(self.connection.request(None)?.post(&path, &body).await)?
+                    .json()
+                    .map_err(|_| AiError::InvalidResponse)?;
             verify_resource(file, &record.id)?;
             Ok(record.into())
         })
@@ -521,10 +531,14 @@ impl StoreProvider for OpenAiFileProvider {
         Box::pin(async move {
             validate_id(document)?;
             let path = format!("{}/files/{document}", store_path(store)?);
-            let record: Deleted =
-                validate(self.connection.request(None)?.send(Method::DELETE, &path).await)?
-                    .json()
-                    .map_err(|_| AiError::InvalidResponse)?;
+            let record: Deleted = validate(
+                self.connection
+                    .request(None)?
+                    .send(Method::DELETE, &path)
+                    .await,
+            )?
+            .json()
+            .map_err(|_| AiError::InvalidResponse)?;
             verify_resource(document, &record.id)?;
             Ok(record.deleted)
         })

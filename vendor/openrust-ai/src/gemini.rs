@@ -385,7 +385,10 @@ impl TextProvider for GeminiTextProvider {
             if reason.as_deref() == Some("stop") {
                 let scope = self.approval_replay_scope().ok().flatten();
                 response.steps[0].provider_replay = crate::provider_replay::ProviderReplay::capture(
-                    scope.as_deref(), prompt.text.model, Some(&candidate["content"]), false,
+                    scope.as_deref(),
+                    prompt.text.model,
+                    Some(&candidate["content"]),
+                    false,
                 );
             }
             Ok(response)

@@ -44,8 +44,13 @@ async fn similarity_search_can_require_and_remove_approval() -> TestResult {
     }]}}]});
     let (url, requests) = fixture(
         "chat/completions",
-        vec![call.clone(), call, json!({"choices":[{"message":{"content":"完成"}}]})],
-    ).await;
+        vec![
+            call.clone(),
+            call,
+            json!({"choices":[{"message":{"content":"完成"}}]}),
+        ],
+    )
+    .await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
@@ -58,21 +63,28 @@ async fn similarity_search_can_require_and_remove_approval() -> TestResult {
                         SimilaritySearch::using(move |query| {
                             executions.fetch_add(1, Ordering::Relaxed);
                             Box::pin(async move { Ok(vec![json!({"title":query})]) })
-                        }).require_approval(Some("审核检索".into()))
+                        })
+                        .require_approval(Some("审核检索".into()))
                     };
                     let options = PromptOptions {
                         provider: Some("deepseek"),
                         model: Some("fixture"),
                         timeout: None,
                     };
-                    let error = agent("").with_tools(vec![Arc::new(search())])
-                        .prompt_with("检索", options).await.unwrap_err();
+                    let error = agent("")
+                        .with_tools(vec![Arc::new(search())])
+                        .prompt_with("检索", options)
+                        .await
+                        .unwrap_err();
                     assert!(matches!(error, AiError::ApprovalNotResumable { pending }
                         if pending.len() == 1 && pending[0].id == "call_search"
                             && pending[0].reason.as_deref() == Some("审核检索")));
                     assert_eq!(executions.load(Ordering::Relaxed), 0);
-                    let response = agent("").with_tools(vec![Arc::new(search().without_approval())])
-                        .prompt_with("检索", options).await.unwrap();
+                    let response = agent("")
+                        .with_tools(vec![Arc::new(search().without_approval())])
+                        .prompt_with("检索", options)
+                        .await
+                        .unwrap();
                     assert_eq!(response.text, "完成");
                     assert_eq!(executions.load(Ordering::Relaxed), 1);
                     "verified"
@@ -80,9 +92,10 @@ async fn similarity_search_can_require_and_remove_approval() -> TestResult {
                 Ok(())
             }))
     })?;
-    fs::write(app.root().join(".env.testing"), format!(
-        "DEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=fixture-key\n"
-    ))?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("DEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=fixture-key\n"),
+    )?;
     app.get("/search-approval").await?.assert_ok();
     let requests = requests.await?;
     assert_eq!(requests.len(), 3);
@@ -749,10 +762,12 @@ async fn http_fixture_with_status(
         version,
         auth_header,
         auth_value,
-        replies.into_iter().map(|(status, content_type, payload)| {
-            (path, status, content_type, payload)
-        }).collect(),
-    ).await
+        replies
+            .into_iter()
+            .map(|(status, content_type, payload)| (path, status, content_type, payload))
+            .collect(),
+    )
+    .await
 }
 
 async fn http_fixture_sequence(
@@ -1722,18 +1737,22 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
     let citation = json!({"type":"url_citation","url":"https://example.com/fixture",
         "title":"Fixture","start_index":0,"end_index":4});
     let mut terminal_text = incomplete[1].clone();
-    terminal_text["response"]["output"].as_array_mut().unwrap().push(
-        json!({"type":"message","id":"msg_terminal","content":[
+    terminal_text["response"]["output"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type":"message","id":"msg_terminal","content":[
             {"type":"output_text","text":"terminal text","annotations":[citation]}
-        ]}),
-    );
+        ]}));
     let second_citation = json!({"type":"url_citation","url":"https://example.com/fixture",
         "title":"Fixture","start_index":4,"end_index":7});
     let mut annotated = incomplete[1].clone();
-    annotated["response"]["output"].as_array_mut().unwrap().push(json!({
-        "type":"message","id":"msg_fixture","content":[{"type":"output_text","text":"partial",
-            "annotations":[citation,second_citation]}]
-    }));
+    annotated["response"]["output"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "type":"message","id":"msg_fixture","content":[{"type":"output_text","text":"partial",
+                "annotations":[citation,second_citation]}]
+        }));
     let annotated = [
         json!({"type":"response.output_text.delta","item_id":"msg_fixture","content_index":0,"delta":"partial"}),
         json!({"type":"response.output_text.annotation.added","item_id":"msg_fixture","content_index":0,"annotation":citation}),
@@ -2107,11 +2126,19 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
         ])
     };
     let mut first = output("encrypted-buffered", "buffered", "as_fixture", "pdf_search");
-    first.as_array_mut().unwrap().insert(2, json!({
-        "type":"custom_tool_call","id":"ctc_buffered_x","call_id":"xs_buffered",
-        "name":"x_keyword_search","input":"fixture input","status":"completed"
-    }));
-    let second = output("encrypted-streamed", "streamed", "xs_fixture", "x_keyword_search");
+    first.as_array_mut().unwrap().insert(
+        2,
+        json!({
+            "type":"custom_tool_call","id":"ctc_buffered_x","call_id":"xs_buffered",
+            "name":"x_keyword_search","input":"fixture input","status":"completed"
+        }),
+    );
+    let second = output(
+        "encrypted-streamed",
+        "streamed",
+        "xs_fixture",
+        "x_keyword_search",
+    );
     let plain = json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"done"}]}]}).to_string();
     let stream = [
         json!({"type":"response.output_text.delta","delta":"streamed"}),
@@ -2227,7 +2254,11 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
     let resumed = requests[2]["input"].as_array().unwrap();
     assert_eq!(&resumed[1..5], first.as_array().unwrap());
     assert_eq!(&resumed[6..9], second.as_array().unwrap());
-    assert!(resumed.iter().all(|item| item["type"] != "custom_tool_call_output"));
+    assert!(
+        resumed
+            .iter()
+            .all(|item| item["type"] != "custom_tool_call_output")
+    );
     assert_eq!(requests[3]["model"], "grok-other");
     assert_eq!(requests[4]["model"], "grok-fixture");
     for request in &requests[3..] {
@@ -3144,13 +3175,31 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                 .collect(),
         )])
         .chain([
-            ("application/json", json!({"status":"completed","steps":[thought,
-                {"type":"model_output","content":[{"type":"text","text":"plain answer"}]}]}).to_string()),
-            ("text/event-stream", frames.iter().map(|frame| format!("data: {frame}\n\n")).collect()),
-            ("application/json", json!({"status":"completed","steps":[
-                {"type":"model_output","content":[{"type":"text","text":"same model"}]}]}).to_string()),
-            ("application/json", json!({"status":"completed","steps":[
-                {"type":"model_output","content":[{"type":"text","text":"other model"}]}]}).to_string()),
+            (
+                "application/json",
+                json!({"status":"completed","steps":[thought,
+                {"type":"model_output","content":[{"type":"text","text":"plain answer"}]}]})
+                .to_string(),
+            ),
+            (
+                "text/event-stream",
+                frames
+                    .iter()
+                    .map(|frame| format!("data: {frame}\n\n"))
+                    .collect(),
+            ),
+            (
+                "application/json",
+                json!({"status":"completed","steps":[
+                {"type":"model_output","content":[{"type":"text","text":"same model"}]}]})
+                .to_string(),
+            ),
+            (
+                "application/json",
+                json!({"status":"completed","steps":[
+                {"type":"model_output","content":[{"type":"text","text":"other model"}]}]})
+                .to_string(),
+            ),
         ])
         .collect();
     let (url, calls) = http_fixture(
@@ -3236,20 +3285,36 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                     assert!(completed);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     let owner = ConversationParticipant::new("Customer", "account-plain");
-                    let first = PlainCatalog.for_participant(owner.clone())
-                        .prompt("Plain prompt").await.unwrap();
-                    let stream = PlainCatalog.r#continue(&first.conversation_id, owner.clone())
-                        .stream("Stream prompt").await.unwrap();
+                    let first = PlainCatalog
+                        .for_participant(owner.clone())
+                        .prompt("Plain prompt")
+                        .await
+                        .unwrap();
+                    let stream = PlainCatalog
+                        .r#continue(&first.conversation_id, owner.clone())
+                        .stream("Stream prompt")
+                        .await
+                        .unwrap();
                     let mut events = stream.response.into_stream();
                     while let Some(event) = events.next().await {
                         event.unwrap();
                     }
-                    PlainCatalog.r#continue(&first.conversation_id, owner.clone())
-                        .prompt("Same model").await.unwrap();
-                    PlainCatalog.r#continue(&first.conversation_id, owner)
-                        .prompt_with("Other model", PromptOptions {
-                            model: Some("different-model"), ..PromptOptions::default()
-                        }).await.unwrap();
+                    PlainCatalog
+                        .r#continue(&first.conversation_id, owner.clone())
+                        .prompt("Same model")
+                        .await
+                        .unwrap();
+                    PlainCatalog
+                        .r#continue(&first.conversation_id, owner)
+                        .prompt_with(
+                            "Other model",
+                            PromptOptions {
+                                model: Some("different-model"),
+                                ..PromptOptions::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
                     "verified"
                 })?;
                 Ok(())
@@ -3323,7 +3388,8 @@ async fn gemini_generate_content_replays_signed_text_parts() -> TestResult {
 
     let signed = json!([{"thought":true,"text":"private reasoning","thoughtSignature":"first-signature"},
         {"text":"first answer"}]);
-    let streamed = json!([{"text":"streamed "},{"text":"answer","thoughtSignature":"stream-signature"}]);
+    let streamed =
+        json!([{"text":"streamed "},{"text":"answer","thoughtSignature":"stream-signature"}]);
     let generate = "models/fixture:generateContent";
     let stream = "models/fixture:streamGenerateContent?alt=sse";
     let (url, requests) = http_fixture_sequence("v1beta", "x-goog-api-key", "fixture-key", vec![
@@ -3334,40 +3400,64 @@ async fn gemini_generate_content_replays_signed_text_parts() -> TestResult {
         ].into_iter().map(|frame| format!("data: {frame}\n\n")).collect()),
         (generate, 200, "application/json", json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"final"}]}}]}).to_string()),
     ]).await;
-    let mut app = TestApp::create(|builder| builder.with_migrations(MIGRATIONS)
-        .with_providers(openrust_ai::package_providers()).with_config(|base, env| {
-            let mut config = support::config(base, env)?;
-            let mut ai = openrust_ai::default_config(env)?;
-            ai["conversations"]["generate_title"] = false.into();
-            config.insert("ai".into(), ai);
-            config.insert("database".into(), json!({"default":"sqlite",
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_migrations(MIGRATIONS)
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({"default":"sqlite",
                 "connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
-                "migrations":{"table":"migrations"}}));
-            Ok(config)
-        }).with_routing(Routing::default().web(|| {
-            Route::get("/signed-gemini", || async {
-                let owner = ConversationParticipant::new("Customer", "fixture");
-                let first = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
-                assert_eq!(first.response.text, "first answer");
-                let second = Catalog.r#continue(&first.conversation_id, owner.clone())
-                    .stream("second").await.unwrap();
-                let mut events = second.response.into_stream();
-                let mut text = String::new();
-                while let Some(event) = events.next().await {
-                    if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
-                        text.push_str(&delta);
+                "migrations":{"table":"migrations"}}),
+                );
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/signed-gemini", || async {
+                    let owner = ConversationParticipant::new("Customer", "fixture");
+                    let first = Catalog
+                        .for_participant(owner.clone())
+                        .prompt("first")
+                        .await
+                        .unwrap();
+                    assert_eq!(first.response.text, "first answer");
+                    let second = Catalog
+                        .r#continue(&first.conversation_id, owner.clone())
+                        .stream("second")
+                        .await
+                        .unwrap();
+                    let mut events = second.response.into_stream();
+                    let mut text = String::new();
+                    while let Some(event) = events.next().await {
+                        if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
+                            text.push_str(&delta);
+                        }
                     }
-                }
-                assert_eq!(text, "streamed answer");
-                Catalog.r#continue(&first.conversation_id, owner).prompt("third").await.unwrap();
-                "verified"
-            })?;
-            Ok(())
-        })))?;
-    fs::write(app.root().join(".env.testing"), format!(
-        "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=fixture\nGEMINI_API_KEY=fixture-key\n"
-    ))?;
-    app.artisan(["migrate", "--force"]).await.assert_successful();
+                    assert_eq!(text, "streamed answer");
+                    Catalog
+                        .r#continue(&first.conversation_id, owner)
+                        .prompt("third")
+                        .await
+                        .unwrap();
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=fixture\nGEMINI_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     app.get("/signed-gemini").await?.assert_ok();
     let requests = requests.await?;
     assert_eq!(requests[1]["contents"][1]["parts"], signed);

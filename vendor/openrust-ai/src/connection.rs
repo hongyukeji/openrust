@@ -760,28 +760,28 @@ pub(crate) fn parse_headers(
 fn reserved_header(name: &HeaderName) -> bool {
     matches!(
         name.as_str(),
-            crate::request_context::INVOCATION_HEADER
-                | crate::request_context::MODEL_TURN_HEADER
-                | crate::request_context::PARENT_INVOCATION_HEADER
-                | crate::request_context::PARENT_MODEL_TURN_HEADER
-                | crate::request_context::PARENT_TOOL_INVOCATION_HEADER
-                | "authorization"
-                | "proxy-authorization"
-                | "api-key"
-                | "x-api-key"
-                | "x-goog-api-key"
-                | "xi-api-key"
-                | "anthropic-version"
-                | "accept"
-                | "accept-encoding"
-                | "host"
-                | "proxy-connection"
-                | "connection"
-                | "content-length"
-                | "content-type"
-                | "te"
-                | "trailer"
-                | "transfer-encoding"
-                | "upgrade"
+        crate::request_context::INVOCATION_HEADER
+            | crate::request_context::MODEL_TURN_HEADER
+            | crate::request_context::PARENT_INVOCATION_HEADER
+            | crate::request_context::PARENT_MODEL_TURN_HEADER
+            | crate::request_context::PARENT_TOOL_INVOCATION_HEADER
+            | "authorization"
+            | "proxy-authorization"
+            | "api-key"
+            | "x-api-key"
+            | "x-goog-api-key"
+            | "xi-api-key"
+            | "anthropic-version"
+            | "accept"
+            | "accept-encoding"
+            | "host"
+            | "proxy-connection"
+            | "connection"
+            | "content-length"
+            | "content-type"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
     )
 }

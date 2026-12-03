@@ -105,12 +105,18 @@ impl FakeEmbeddingGateway {
 
     #[track_caller]
     pub fn assert_queued(&self, predicate: impl Fn(&RecordedQueuedEmbeddings) -> bool) {
-        assert!(self.recorded_queued().iter().any(predicate), "未发现匹配的向量排队请求");
+        assert!(
+            self.recorded_queued().iter().any(predicate),
+            "未发现匹配的向量排队请求"
+        );
     }
 
     #[track_caller]
     pub fn assert_not_queued(&self, predicate: impl Fn(&RecordedQueuedEmbeddings) -> bool) {
-        assert!(!self.recorded_queued().iter().any(predicate), "发现了不应发生的向量排队请求");
+        assert!(
+            !self.recorded_queued().iter().any(predicate),
+            "发现了不应发生的向量排队请求"
+        );
     }
 
     #[track_caller]

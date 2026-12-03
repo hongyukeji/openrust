@@ -246,8 +246,7 @@ fn verify_embeddings_error(error: &QueueError) -> QueueFuture<'_, QueueResult<()
             source.downcast_ref::<openrust_ai::AiError>(),
             Some(&openrust_ai::AiError::InvalidResponse),
         );
-        std::fs::write(worker_marker("embeddings-failed"), b"ok")
-            .map_err(QueueError::execution)?;
+        std::fs::write(worker_marker("embeddings-failed"), b"ok").map_err(QueueError::execution)?;
         Ok(())
     })
 }
@@ -257,8 +256,7 @@ fn verify_cached_embeddings(response: &EmbeddingsResponse) -> QueueFuture<'_, Qu
         assert_eq!(response.model, "worker-embedding");
         assert_eq!(response.embeddings, [[1.0, 2.0], [3.0, 4.0]]);
         assert_eq!(response.usage, openrust_ai::Usage::default());
-        std::fs::write(worker_marker("embeddings-cached"), b"ok")
-            .map_err(QueueError::execution)?;
+        std::fs::write(worker_marker("embeddings-cached"), b"ok").map_err(QueueError::execution)?;
         Ok(())
     })
 }
@@ -335,13 +333,15 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         }]})).await?;
         assert_eq!(image["model"], "fixture-image");
         assert_eq!(image["prompt"], "queue fixture");
-        let limited = || receive_request_with_status(
-            &listener,
-            "POST",
-            "/v1/limited/embeddings",
-            "429 Too Many Requests",
-            json!({"error":{"message":"fixture rate limit"}}),
-        );
+        let limited = || {
+            receive_request_with_status(
+                &listener,
+                "POST",
+                "/v1/limited/embeddings",
+                "429 Too Many Requests",
+                json!({"error":{"message":"fixture rate limit"}}),
+            )
+        };
         let primary = limited().await?;
         assert_eq!(primary["model"], "limited-model");
         assert_eq!(primary["input"], json!(["left", "right"]));
@@ -412,9 +412,18 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     received?;
     assert!(exited??.success());
     assert_eq!(db.table("jobs").count("*").await?, 0);
-    assert_eq!(std::fs::read(database.with_extension("embeddings-completed"))?, b"ok");
-    assert_eq!(std::fs::read(database.with_extension("embeddings-cached"))?, b"ok");
-    assert_eq!(std::fs::read(database.with_extension("embeddings-failed"))?, b"ok");
+    assert_eq!(
+        std::fs::read(database.with_extension("embeddings-completed"))?,
+        b"ok"
+    );
+    assert_eq!(
+        std::fs::read(database.with_extension("embeddings-cached"))?,
+        b"ok"
+    );
+    assert_eq!(
+        std::fs::read(database.with_extension("embeddings-failed"))?,
+        b"ok"
+    );
     assert_eq!(db.table("failed_jobs").count("*").await?, 2);
     let failed = db
         .table("failed_jobs")
@@ -476,8 +485,8 @@ async fn receive_request_with_status(
     } else {
         serde_json::from_slice(&body)?
     };
-    let expected_scope = (path == "/v1/embeddings" && payload["input"][0] == "left")
-        .then_some("worker-scope");
+    let expected_scope =
+        (path == "/v1/embeddings" && payload["input"][0] == "left").then_some("worker-scope");
     assert_eq!(embedding_scope.as_deref(), expected_scope);
     let reply = reply.to_string();
     socket.get_mut().write_all(format!(

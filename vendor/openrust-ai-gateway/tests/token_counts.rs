@@ -746,7 +746,9 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             "Bearer caller-fixture",
             data,
         )?;
-        request.headers_mut().insert("accept-language", "ja".parse()?);
+        request
+            .headers_mut()
+            .insert("accept-language", "ja".parse()?);
         let result = app.call(request).await?;
         assert_eq!(result.status(), StatusCode::BAD_REQUEST);
         let error = result.json::<Value>()?;
@@ -1679,7 +1681,9 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
     let mut app = app::<false>()?;
     fs::write(
         app.root().join(".env.testing"),
-        format!("AI_GATEWAY_ENABLED=true\nKIMI_URL=http://{address}/v1\nMOONSHOT_API_KEY=kimi-fixture\nKIMI_COUNT_KEY=kimi-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nKIMI_URL=http://{address}/v1\nMOONSHOT_API_KEY=kimi-fixture\nKIMI_COUNT_KEY=kimi-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
     )?;
     for (path, responses) in [
         ("/v1/responses/input_tokens", true),
@@ -1708,7 +1712,12 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
                 assert_eq!(response.json::<Value>()?["input_tokens"], count);
             } else if text == "conflicting" {
-                assert!(!response.json::<Value>()?.to_string().contains("private upstream detail"));
+                assert!(
+                    !response
+                        .json::<Value>()?
+                        .to_string()
+                        .contains("private upstream detail")
+                );
             }
         }
         let history = json!([
@@ -1805,13 +1814,19 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         let request = http::Request::post("/v1/responses/input_tokens")
             .header("authorization", "Bearer kimi-caller")
             .header("content-type", "application/json")
-            .body(Body::from(json!({"model":"kimi-count","input":[
-                {"role":"user","content":[image]}
-            ]}).to_string()))?;
+            .body(Body::from(
+                json!({"model":"kimi-count","input":[
+                    {"role":"user","content":[image]}
+                ]})
+                .to_string(),
+            ))?;
         assert_eq!(app.call(request).await?.status(), StatusCode::BAD_REQUEST);
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
-    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    let rows = log
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(rows.len(), 18);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
@@ -1871,7 +1886,9 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
     let mut app = app::<false>()?;
     fs::write(
         app.root().join(".env.testing"),
-        format!("AI_GATEWAY_ENABLED=true\nZAI_URL=http://{address}/api/paas/v4\nZAI_API_KEY=glm-fixture\nGLM_COUNT_KEY=glm-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nZAI_URL=http://{address}/api/paas/v4\nZAI_API_KEY=glm-fixture\nGLM_COUNT_KEY=glm-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
     )?;
     let history = json!([
         {"role":"user","content":" 第一轮 "},
@@ -1882,12 +1899,23 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
         ("/v1/responses/input_tokens", true),
         ("/v1/messages/count_tokens", false),
     ] {
-        for (text, count) in [("history", Some(12)), ("zero", Some(0)), ("missing", None), ("negative", None)] {
+        for (text, count) in [
+            ("history", Some(12)),
+            ("zero", Some(0)),
+            ("missing", None),
+            ("negative", None),
+        ] {
             let body = match (responses, text) {
-                (true, "history") => json!({"model":"glm-count","input":history,"instructions":" 指令 "}),
-                (false, "history") => json!({"model":"glm-count","messages":history,"system":" 指令 "}),
+                (true, "history") => {
+                    json!({"model":"glm-count","input":history,"instructions":" 指令 "})
+                }
+                (false, "history") => {
+                    json!({"model":"glm-count","messages":history,"system":" 指令 "})
+                }
                 (true, _) => json!({"model":"glm-count","input":text}),
-                (false, _) => json!({"model":"glm-count","messages":[{"role":"user","content":text}]}),
+                (false, _) => {
+                    json!({"model":"glm-count","messages":[{"role":"user","content":text}]})
+                }
             };
             let request = http::Request::post(path)
                 .header("authorization", "Bearer glm-caller")
@@ -1921,7 +1949,8 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         assert_eq!(response.headers()["token-count-scope"], "text-and-images");
         assert_eq!(response.json::<Value>()?["input_tokens"], 23);
-        let schema = json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"]});
+        let schema =
+            json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"]});
         let mut body = if responses {
             json!({"model":"glm-count","input":"with tools","tools":[
                 {"type":"function","name":"lookup","description":"Find a record","parameters":schema}
@@ -1970,10 +1999,17 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
             .header("authorization", "Bearer glm-caller")
             .header("content-type", "application/json")
             .body(Body::from(body.to_string()))?;
-        assert_eq!(app.call(request).await?.status(), StatusCode::BAD_REQUEST, "{path}");
+        assert_eq!(
+            app.call(request).await?.status(),
+            StatusCode::BAD_REQUEST,
+            "{path}"
+        );
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
-    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    let rows = log
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(rows.len(), 12);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizer"
@@ -1986,7 +2022,10 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
 
 #[tokio::test]
 async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(), TestError> {
-    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
@@ -2007,16 +2046,22 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
                             "usage":{"input_tokens":3}
                         }),
                         _ => {
-                            assert_eq!(body, json!({
-                                "model":"qwen-plus","input":{"messages":[
-                                    {"role":"system","content":" 指令 "},
-                                    {"role":"user","content":" 原文 "}
-                                ]},"parameters":{}
-                            }));
+                            assert_eq!(
+                                body,
+                                json!({
+                                    "model":"qwen-plus","input":{"messages":[
+                                        {"role":"system","content":" 指令 "},
+                                        {"role":"user","content":" 原文 "}
+                                    ]},"parameters":{}
+                                })
+                            );
                             json!({"usage":{"input_tokens":0,"total_tokens":7}})
                         }
                     };
-                    ([(http::header::CONTENT_TYPE, "application/json")], reply.to_string())
+                    (
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        reply.to_string(),
+                    )
                 }
             }
         }),
@@ -2025,7 +2070,9 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
     let mut app = app::<false>()?;
     fs::write(
         app.root().join(".env.testing"),
-        format!("AI_GATEWAY_ENABLED=true\nQWEN_URL=http://{address}/compatible-mode/v1\nDASHSCOPE_TOKENIZER_URL=http://{address}/api/v1\nDASHSCOPE_API_KEY=qwen-count-fixture\nQWEN_COUNT_KEY=qwen-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nQWEN_URL=http://{address}/compatible-mode/v1\nDASHSCOPE_TOKENIZER_URL=http://{address}/api/v1\nDASHSCOPE_API_KEY=qwen-count-fixture\nQWEN_COUNT_KEY=qwen-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
     )?;
     for (path, responses) in [
         ("/v1/responses/input_tokens", true),
@@ -2033,10 +2080,16 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
     ] {
         for text in ["valid", "missing", "error"] {
             let body = match (responses, text) {
-                (true, "valid") => json!({"model":"qwen-count","input":" 原文 ","instructions":" 指令 "}),
-                (false, "valid") => json!({"model":"qwen-count","messages":[{"role":"user","content":" 原文 "}],"system":" 指令 "}),
+                (true, "valid") => {
+                    json!({"model":"qwen-count","input":" 原文 ","instructions":" 指令 "})
+                }
+                (false, "valid") => {
+                    json!({"model":"qwen-count","messages":[{"role":"user","content":" 原文 "}],"system":" 指令 "})
+                }
                 (true, _) => json!({"model":"qwen-count","input":text}),
-                (false, _) => json!({"model":"qwen-count","messages":[{"role":"user","content":text}]}),
+                (false, _) => {
+                    json!({"model":"qwen-count","messages":[{"role":"user","content":text}]})
+                }
             };
             let request = http::Request::post(path)
                 .header("authorization", "Bearer qwen-caller")
@@ -2045,7 +2098,12 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
             let response = app.call(request).await?;
             if text != "valid" {
                 assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}/{text}");
-                assert!(!response.json::<Value>()?.to_string().contains("private upstream detail"));
+                assert!(
+                    !response
+                        .json::<Value>()?
+                        .to_string()
+                        .contains("private upstream detail")
+                );
             } else {
                 assert_eq!(response.status(), StatusCode::OK, "{path}");
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
@@ -2055,7 +2113,10 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
     }
     assert_eq!(request_count.load(Ordering::SeqCst), 6);
     let log = fs::read_to_string(app.root().join("usage.log"))?;
-    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    let rows = log
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(rows.len(), 6);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizer"
@@ -2070,68 +2131,74 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
 async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), TestError> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
-    let router = axum::Router::new().route(
-        "/v1/responses/input_tokens",
-        axum::routing::post(
-            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
-                assert_eq!(headers["authorization"], "Bearer mistral-fixture");
-                let body: Value = serde_json::from_slice(&bytes).unwrap();
-                assert_eq!(body["model"], "mistral-private");
-                assert!(body.get("store").is_none());
-                assert!(body.get("max_output_tokens").is_none());
-                let prompt = body["input"].as_str().or(body["input"][0]["content"].as_str());
-                if matches!(prompt, Some("limited" | "limited-invalid")) {
-                    return (
-                        StatusCode::TOO_MANY_REQUESTS,
-                        [(http::header::CONTENT_TYPE, "application/json")],
-                        json!({"error":{"message":"fixture limit"}}).to_string(),
-                    );
-                }
-                if body["input"] == "forbidden" {
-                    return (
-                        StatusCode::FORBIDDEN,
-                        [(http::header::CONTENT_TYPE, "application/json")],
-                        json!({"error":{"message":"fixture denial"},
+    let router = axum::Router::new()
+        .route(
+            "/v1/responses/input_tokens",
+            axum::routing::post(
+                |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                    assert_eq!(headers["authorization"], "Bearer mistral-fixture");
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(body["model"], "mistral-private");
+                    assert!(body.get("store").is_none());
+                    assert!(body.get("max_output_tokens").is_none());
+                    let prompt = body["input"]
+                        .as_str()
+                        .or(body["input"][0]["content"].as_str());
+                    if matches!(prompt, Some("limited" | "limited-invalid")) {
+                        return (
+                            StatusCode::TOO_MANY_REQUESTS,
+                            [(http::header::CONTENT_TYPE, "application/json")],
+                            json!({"error":{"message":"fixture limit"}}).to_string(),
+                        );
+                    }
+                    if body["input"] == "forbidden" {
+                        return (
+                            StatusCode::FORBIDDEN,
+                            [(http::header::CONTENT_TYPE, "application/json")],
+                            json!({"error":{"message":"fixture denial"},
                             "usage":{"input_tokens":30,"output_tokens":2}})
-                        .to_string(),
-                    );
-                }
-                let result = if body["input"] == "direct" {
-                    json!({"object":"response.input_tokens","input_tokens":0})
-                } else if prompt == Some("invalid") {
-                    json!({"object":"response.input_tokens","input_tokens":-1})
-                } else {
-                    assert_eq!(body["input"][0]["role"], "user");
-                    assert_eq!(prompt, Some("converted"));
-                    json!({"object":"response.input_tokens","input_tokens":11})
-                };
-                (
-                    StatusCode::OK,
-                    [(http::header::CONTENT_TYPE, "application/json")],
-                    result.to_string(),
-                )
-            },
-        ),
-    ).route(
-        "/backup/v1/responses/input_tokens",
-        axum::routing::post(
-            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
-                assert_eq!(headers["authorization"], "Bearer openai-fixture");
-                let body: Value = serde_json::from_slice(&bytes).unwrap();
-                assert_eq!(body["model"], "openai-count-fixture");
-                let prompt = body["input"].as_str().or(body["input"][0]["content"].as_str());
-                let count = match prompt {
-                    Some("limited") => json!({"input_tokens":17}),
-                    Some("limited-invalid") => json!({"diagnostic":"fixture private detail"}),
-                    _ => panic!("备用连接收到了意外的计数请求"),
-                };
-                (
-                    [(http::header::CONTENT_TYPE, "application/json")],
-                    count.to_string(),
-                )
-            },
-        ),
-    );
+                            .to_string(),
+                        );
+                    }
+                    let result = if body["input"] == "direct" {
+                        json!({"object":"response.input_tokens","input_tokens":0})
+                    } else if prompt == Some("invalid") {
+                        json!({"object":"response.input_tokens","input_tokens":-1})
+                    } else {
+                        assert_eq!(body["input"][0]["role"], "user");
+                        assert_eq!(prompt, Some("converted"));
+                        json!({"object":"response.input_tokens","input_tokens":11})
+                    };
+                    (
+                        StatusCode::OK,
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        result.to_string(),
+                    )
+                },
+            ),
+        )
+        .route(
+            "/backup/v1/responses/input_tokens",
+            axum::routing::post(
+                |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                    assert_eq!(headers["authorization"], "Bearer openai-fixture");
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(body["model"], "openai-count-fixture");
+                    let prompt = body["input"]
+                        .as_str()
+                        .or(body["input"][0]["content"].as_str());
+                    let count = match prompt {
+                        Some("limited") => json!({"input_tokens":17}),
+                        Some("limited-invalid") => json!({"diagnostic":"fixture private detail"}),
+                        _ => panic!("备用连接收到了意外的计数请求"),
+                    };
+                    (
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        count.to_string(),
+                    )
+                },
+            ),
+        );
     let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
     let mut app = app::<true>()?;
     fs::write(
@@ -2238,7 +2305,10 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         assert_eq!(fallback["request_id"], request_id);
     }
     for index in [10, 12] {
-        assert_eq!(rows[index]["context"]["outcome"], "invalid_upstream_response");
+        assert_eq!(
+            rows[index]["context"]["outcome"],
+            "invalid_upstream_response"
+        );
     }
     assert!(
         rows.iter()
@@ -2526,31 +2596,39 @@ async fn minimax_estimates_conversation_history_through_both_protocols() -> Resu
     let address = listener.local_addr()?;
     let router = axum::Router::new().route(
         "/v1/responses/input_tokens",
-        axum::routing::post(|headers: http::HeaderMap, body: axum::body::Bytes| async move {
-            assert_eq!(headers["authorization"], "Bearer minimax-fixture");
-            let body: Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(body["model"], "MiniMax-M3.1-Flash");
-            let result = if body["input"] == "missing" || body["input"][0]["content"] == "missing" {
-                json!({"object":"response.input_tokens"})
-            } else {
-                assert_eq!(body["instructions"], "Count the conversation");
-                assert_eq!(body["input"][0]["role"], "user");
-                assert_eq!(body["input"][0]["content"], "Question");
-                assert_eq!(body["input"][1]["role"], "assistant");
-                assert_eq!(body["input"][1]["content"], "Answer");
-                assert_eq!(body["input"][2]["role"], "user");
-                assert_eq!(body["input"][2]["content"], "Follow-up");
-                assert_eq!(body["input"].as_array().unwrap().len(), 3);
-                json!({"object":"response.input_tokens","input_tokens":0})
-            };
-            ([(http::header::CONTENT_TYPE, "application/json")], result.to_string())
-        }),
+        axum::routing::post(
+            |headers: http::HeaderMap, body: axum::body::Bytes| async move {
+                assert_eq!(headers["authorization"], "Bearer minimax-fixture");
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["model"], "MiniMax-M3.1-Flash");
+                let result =
+                    if body["input"] == "missing" || body["input"][0]["content"] == "missing" {
+                        json!({"object":"response.input_tokens"})
+                    } else {
+                        assert_eq!(body["instructions"], "Count the conversation");
+                        assert_eq!(body["input"][0]["role"], "user");
+                        assert_eq!(body["input"][0]["content"], "Question");
+                        assert_eq!(body["input"][1]["role"], "assistant");
+                        assert_eq!(body["input"][1]["content"], "Answer");
+                        assert_eq!(body["input"][2]["role"], "user");
+                        assert_eq!(body["input"][2]["content"], "Follow-up");
+                        assert_eq!(body["input"].as_array().unwrap().len(), 3);
+                        json!({"object":"response.input_tokens","input_tokens":0})
+                    };
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    result.to_string(),
+                )
+            },
+        ),
     );
     let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
     let mut app = app::<false>()?;
     fs::write(
         app.root().join(".env.testing"),
-        format!("AI_GATEWAY_ENABLED=true\nMINIMAX_COUNT_URL=http://{address}/v1\nMINIMAX_API_KEY=minimax-fixture\nMINIMAX_COUNT_KEY=minimax-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nMINIMAX_COUNT_URL=http://{address}/v1\nMINIMAX_API_KEY=minimax-fixture\nMINIMAX_COUNT_KEY=minimax-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
     )?;
     let history = json!([
         {"role":"user","content":"Question"},
@@ -2579,17 +2657,30 @@ async fn minimax_estimates_conversation_history_through_both_protocols() -> Resu
         assert_eq!(response.json::<Value>()?, expected);
     }
     for (path, body) in [
-        ("/v1/responses/input_tokens", json!({"model":"minimax-count","input":"missing"})),
-        ("/v1/messages/count_tokens", json!({"model":"minimax-count","messages":[{"role":"user","content":"missing"}]})),
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"minimax-count","input":"missing"}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"minimax-count","messages":[{"role":"user","content":"missing"}]}),
+        ),
     ] {
         let request = http::Request::post(path)
             .header("authorization", "Bearer minimax-caller")
             .header("content-type", "application/json")
             .body(Body::from(body.to_string()))?;
-        assert_eq!(app.call(request).await?.status(), StatusCode::BAD_GATEWAY, "{path}");
+        assert_eq!(
+            app.call(request).await?.status(),
+            StatusCode::BAD_GATEWAY,
+            "{path}"
+        );
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
-    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    let rows = log
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(rows.len(), 4);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "responses/input_tokens"

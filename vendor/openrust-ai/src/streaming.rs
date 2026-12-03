@@ -896,7 +896,10 @@ impl TextEndpoint {
                     reason,
                     usage: value.get("usageMetadata").map(Usage::from_gemini),
                     citations: crate::gemini::citations(candidate),
-                    gemini_parts: candidate["content"]["parts"].as_array().cloned().unwrap_or_default(),
+                    gemini_parts: candidate["content"]["parts"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default(),
                     ..Default::default()
                 })
             }

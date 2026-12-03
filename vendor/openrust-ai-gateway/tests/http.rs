@@ -55,7 +55,9 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         })
         .to_string(),
     )?;
-    app.artisan(["migrate", "--force"]).await.assert_successful();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let initialize_calls = Arc::new(AtomicUsize::new(0));
     let observed = initialize_calls.clone();
     app.app().make::<Factory>().await?.fake(move |request: &Request| {
@@ -113,8 +115,12 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             };
             let result = app
                 .artisan([
-                    "ai:gateway:billing:pull-openai", "86400", project, "openai",
-                    "--actor=fixture", &revision,
+                    "ai:gateway:billing:pull-openai",
+                    "86400",
+                    project,
+                    "openai",
+                    "--actor=fixture",
+                    &revision,
                 ])
                 .await;
             assert_eq!(result.status, 1, "{locale} {project}");
@@ -132,7 +138,9 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         .connection(None)?;
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
     assert_eq!(
-        db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
         76
     );
 
@@ -154,14 +162,22 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     for (locale, expected) in [
         ("ja", "組織コスト用の認証情報の設定を読み取れませんでした。"),
         ("fr", credentials_french),
-        ("sv", "Unable to read the organization cost credential configuration."),
+        (
+            "sv",
+            "Unable to read the organization cost credential configuration.",
+        ),
     ] {
         app.app().set_locale(locale).await?;
         let rejected = app.artisan(initialize).await;
         assert_eq!(rejected.status, 1);
         assert_eq!(rejected.stderr.trim(), expected);
     }
-    assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 76);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        76
+    );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
     assert_eq!(initialize_calls.load(Ordering::Relaxed), 0);
     app.app().container().instance(environment)?;
@@ -177,7 +193,9 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         assert_eq!(rejected.stderr.trim(), expected);
     }
     assert_eq!(
-        db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
         77
     );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
@@ -190,7 +208,9 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         "0.25"
     );
     assert_eq!(
-        db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
         76
     );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 1);
@@ -214,7 +234,10 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     app.app().set_locale("ja").await?;
     let rejected = app.artisan(command).await;
     assert_eq!(rejected.status, 1);
-    assert_eq!(rejected.stderr.trim(), "請求書 ID、改訂番号、または対象期間が無効です。");
+    assert_eq!(
+        rejected.stderr.trim(),
+        "請求書 ID、改訂番号、または対象期間が無効です。"
+    );
     let entry = json!({
         "id":"item", "provider":"openai", "upstream_request_id":"request",
         "currency":"USD", "amount":"0.25",
@@ -224,13 +247,19 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     fs::write(&input, invalid.to_string())?;
     let rejected = app.artisan(command).await;
     assert_eq!(rejected.status, 1);
-    assert_eq!(rejected.stderr.trim(), "請求明細が無効または重複しています。");
+    assert_eq!(
+        rejected.stderr.trim(),
+        "請求明細が無効または重複しています。"
+    );
     invalid = original;
     invalid["complete"] = json!(true);
     fs::write(&input, invalid.to_string())?;
     let rejected = app.artisan(command).await;
     assert_eq!(rejected.status, 1);
-    assert_eq!(rejected.stderr.trim(), "同じ請求書の改訂番号に異なるデータが含まれています。");
+    assert_eq!(
+        rejected.stderr.trim(),
+        "同じ請求書の改訂番号に異なるデータが含まれています。"
+    );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
 
     if db.get_driver_name() == "sqlite" {
@@ -255,8 +284,14 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             (tables[0], "請求書を保存できませんでした。"),
             (tables[1], "請求明細を保存できませんでした。"),
             (tables[2], "請求書の集計項目を保存できませんでした。"),
-            (tables[3], "請求書ページのアップロードを保存できませんでした。"),
-            (tables[4], "請求書ページのアップロードを保存できませんでした。"),
+            (
+                tables[3],
+                "請求書ページのアップロードを保存できませんでした。",
+            ),
+            (
+                tables[4],
+                "請求書ページのアップロードを保存できませんでした。",
+            ),
         ] {
             if table == tables[3] || table == tables[4] {
                 report["page"] = json!({"number":1,"total":1});
@@ -270,7 +305,11 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             assert_eq!(rejected.status, 1, "{table}");
             assert_eq!(rejected.stderr.trim(), expected, "{table}");
             for (tracked, before) in tables.into_iter().zip(counts.iter()) {
-                assert_eq!(db.table(tracked).count("*").await?, *before, "{table}: {tracked}");
+                assert_eq!(
+                    db.table(tracked).count("*").await?,
+                    *before,
+                    "{table}: {tracked}"
+                );
             }
         }
         app.artisan(command).await.assert_successful();
@@ -289,13 +328,22 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             let imported: Value = serde_json::from_str(&imported.stdout)?;
             let id = imported["report_id"].as_str().unwrap();
             assert_eq!(
-                db.table(table).r#where("report_id", "=", id).delete().await?,
+                db.table(table)
+                    .r#where("report_id", "=", id)
+                    .delete()
+                    .await?,
                 1
             );
             let rejected = app.artisan(command).await;
             assert_eq!(rejected.status, 1, "{table}");
             assert_eq!(rejected.stderr.trim(), expected, "{table}");
-            assert_eq!(db.table(table).r#where("report_id", "=", id).count("*").await?, 0);
+            assert_eq!(
+                db.table(table)
+                    .r#where("report_id", "=", id)
+                    .count("*")
+                    .await?,
+                0
+            );
         }
     }
     Ok(())
@@ -329,7 +377,10 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(request.url().path(), "/v1/organization/costs");
         assert_eq!(request.headers()["authorization"], "Bearer cost-fixture");
         let parameters: BTreeMap<_, _> = request.url().query_pairs().collect();
-        if parameters.get("project_ids[]").is_some_and(|project| project == "proj_schedule") {
+        if parameters
+            .get("project_ids[]")
+            .is_some_and(|project| project == "proj_schedule")
+        {
             return None;
         }
         assert_eq!(parameters["start_time"], "86400");
@@ -338,7 +389,10 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(parameters["project_ids[]"], "proj_fixture");
         assert_eq!(parameters["group_by[]"], "project_id");
         let call = observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(parameters.get("page").map(|value| value.as_ref()), matches!(call, 1 | 2 | 4 | 6 | 8 | 10 | 12..=14).then_some("next"));
+        assert_eq!(
+            parameters.get("page").map(|value| value.as_ref()),
+            matches!(call, 1 | 2 | 4 | 6 | 8 | 10 | 12..=14).then_some("next")
+        );
         let (status, amount, currency, next) = match call {
             1 => (StatusCode::SERVICE_UNAVAILABLE, "0", "usd", false),
             0 | 3 | 5 => (StatusCode::OK, "1.25001e-1", "usd", true),
@@ -357,11 +411,19 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             _ => panic!("意外的组织成本请求"),
         };
         let cursor = if next { r#""next""# } else { "null" };
-        let project = if call == 13 { "proj_unrelated" } else { "proj_fixture" };
+        let project = if call == 13 {
+            "proj_unrelated"
+        } else {
+            "proj_fixture"
+        };
         let credit = if call == 14 {
             r#",{"project_id":"proj_fixture","amount":{"currency":"usd","value":-5e-2}}"#
-        } else { "" };
-        let body = format!(r#"{{"data":[{{"start_time":86400,"end_time":172800,"results":[{{"project_id":"{project}","amount":{{"currency":"{currency}","value":{amount}}}}}{credit}]}}],"has_more":{next},"next_page":{cursor}}}"#);
+        } else {
+            ""
+        };
+        let body = format!(
+            r#"{{"data":[{{"start_time":86400,"end_time":172800,"results":[{{"project_id":"{project}","amount":{{"currency":"{currency}","value":{amount}}}}}{credit}]}}],"has_more":{next},"next_page":{cursor}}}"#
+        );
         Some(Ok(Response::new(status, http::HeaderMap::new(), body)))
     };
     factory.fake(cost_pages.clone());
@@ -487,16 +549,32 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     for _ in 0..2 {
         let conflict = app.artisan(revision()).await;
         assert_ne!(conflict.status, 0);
-        assert_eq!(conflict.stderr.trim(), "The same bill revision contains different data.");
+        assert_eq!(
+            conflict.stderr.trim(),
+            "The same bill revision contains different data."
+        );
         assert_eq!(calls.load(Ordering::SeqCst), 16);
-        assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 1);
+        assert_eq!(
+            db.table("ai_gateway_cost_pull_checkpoints")
+                .count("*")
+                .await?,
+            1
+        );
     }
     let retry = app.artisan(revision().chain(["--restart"])).await;
     retry.assert_successful();
-    assert_eq!(serde_json::from_str::<Value>(&retry.stdout)?["duplicate"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(&retry.stdout)?["duplicate"],
+        true
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 17);
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 4);
-    assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        0
+    );
     let expected = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs()
@@ -551,7 +629,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
                     return StatusCode::TOO_MANY_REQUESTS.into_response();
                 }
                 if connection == 2 {
-                    return (StatusCode::INTERNAL_SERVER_ERROR, "private upstream diagnostic")
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "private upstream diagnostic",
+                    )
                         .into_response();
                 }
                 ws.on_upgrade(move |mut socket| async move {
@@ -613,7 +694,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let unpriced = Factory::new()?
         .pending_request()
         .with_token("first-caller")
-        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+        .with_header(
+            http::header::ACCEPT_LANGUAGE,
+            http::HeaderValue::from_static("ja"),
+        )
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice-unpriced"),
             WebSocketConfig::default(),
@@ -635,16 +719,23 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let mut client = Factory::new()?
         .pending_request()
         .with_token("first-caller")
-        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+        .with_header(
+            http::header::ACCEPT_LANGUAGE,
+            http::HeaderValue::from_static("ja"),
+        )
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
         )
         .await?;
     client
-        .send(WebSocketMessage::Text(r#"{"type":"unsupported.fixture"}"#.into()))
+        .send(WebSocketMessage::Text(
+            r#"{"type":"unsupported.fixture"}"#.into(),
+        ))
         .await?;
-    let rejected = timeout(Duration::from_secs(5), client.next()).await?.unwrap()?;
+    let rejected = timeout(Duration::from_secs(5), client.next())
+        .await?
+        .unwrap()?;
     let rejected: Value = serde_json::from_str(rejected.to_text()?)?;
     assert_eq!(rejected["error"]["code"], "invalid_realtime_event");
     assert_eq!(
@@ -669,7 +760,9 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         let event: Value = serde_json::from_str(message.to_text()?)?;
         assert_eq!(event["response"]["model"], "voice");
     }
-    let message = timeout(Duration::from_secs(5), client.next()).await?.unwrap()?;
+    let message = timeout(Duration::from_secs(5), client.next())
+        .await?
+        .unwrap()?;
     let error: Value = serde_json::from_str(message.to_text()?)?;
     assert_eq!(
         error,
@@ -687,7 +780,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let concurrent = Factory::new()?
         .pending_request()
         .with_token("first-caller")
-        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+        .with_header(
+            http::header::ACCEPT_LANGUAGE,
+            http::HeaderValue::from_static("ja"),
+        )
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
@@ -698,7 +794,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
             assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
             let error = response.json::<Value>()?;
             assert_eq!(error["error"]["code"], "budget_exceeded");
-            assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+            assert_eq!(
+                error["error"]["message"],
+                "グループの予算が不足しています。"
+            );
             assert!(response.headers().contains_key(http::header::RETRY_AFTER));
         }
         _ => panic!("并发实时会话应因预算不足而被拒绝"),
@@ -772,7 +871,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let rejected = Factory::new()?
         .pending_request()
         .with_token("first-caller")
-        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("fr"))
+        .with_header(
+            http::header::ACCEPT_LANGUAGE,
+            http::HeaderValue::from_static("fr"),
+        )
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
@@ -794,7 +896,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let failed = Factory::new()?
         .pending_request()
         .with_token("first-caller")
-        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("fr"))
+        .with_header(
+            http::header::ACCEPT_LANGUAGE,
+            http::HeaderValue::from_static("fr"),
+        )
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
@@ -835,7 +940,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let timed_out = Factory::new()?
         .pending_request()
         .with_token("first-caller")
-        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+        .with_header(
+            http::header::ACCEPT_LANGUAGE,
+            http::HeaderValue::from_static("ja"),
+        )
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
@@ -857,30 +965,41 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
     let after_timeout = app.artisan(["ai:gateway:budget:show", "voice"]).await;
     after_timeout.assert_successful();
-    assert_eq!(serde_json::from_str::<Value>(&after_timeout.stdout)?, budget);
+    assert_eq!(
+        serde_json::from_str::<Value>(&after_timeout.stdout)?,
+        budget
+    );
     if db.get_driver_name() == "sqlite" {
         let before = db.table("ai_gateway_usage").count("*").await?;
         db.unprepared(concat!(
             "CREATE TRIGGER reject_realtime_admission BEFORE INSERT ON ai_gateway_usage ",
             "BEGIN SELECT RAISE(ABORT, 'private storage diagnostic'); END"
-        )).await?;
+        ))
+        .await?;
         let unavailable = Factory::new()?
             .pending_request()
             .with_token("first-caller")
-            .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+            .with_header(
+                http::header::ACCEPT_LANGUAGE,
+                http::HeaderValue::from_static("ja"),
+            )
             .connect_websocket(
                 &format!("ws://{address}/v1/realtime?model=voice"),
                 WebSocketConfig::default(),
             )
             .await;
-        db.unprepared("DROP TRIGGER reject_realtime_admission").await?;
+        db.unprepared("DROP TRIGGER reject_realtime_admission")
+            .await?;
         match unavailable {
             Err(openrust::http::client::Error::RequestFailed(response)) => {
                 assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-                assert_eq!(response.json::<Value>()?["error"], json!({
-                    "type":"server_error","code":"usage_unavailable","param":null,
-                    "message":"Realtime セッションの使用量ストレージは現在利用できません。"
-                }));
+                assert_eq!(
+                    response.json::<Value>()?["error"],
+                    json!({
+                        "type":"server_error","code":"usage_unavailable","param":null,
+                        "message":"Realtime セッションの使用量ストレージは現在利用できません。"
+                    })
+                );
             }
             _ => panic!("用量登记失败应返回 503"),
         }
@@ -888,12 +1007,18 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
         let after_storage_failure = app.artisan(["ai:gateway:budget:show", "voice"]).await;
         after_storage_failure.assert_successful();
-        assert_eq!(serde_json::from_str::<Value>(&after_storage_failure.stdout)?, budget);
+        assert_eq!(
+            serde_json::from_str::<Value>(&after_storage_failure.stdout)?,
+            budget
+        );
 
         let mut client = Factory::new()?
             .pending_request()
             .with_token("first-caller")
-            .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("fr"))
+            .with_header(
+                http::header::ACCEPT_LANGUAGE,
+                http::HeaderValue::from_static("fr"),
+            )
             .connect_websocket(
                 &format!("ws://{address}/v1/realtime?model=voice"),
                 WebSocketConfig::default(),
@@ -903,13 +1028,20 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         db.unprepared(concat!(
             "CREATE TRIGGER reject_realtime_usage BEFORE UPDATE ON ai_gateway_usage ",
             "BEGIN SELECT RAISE(ABORT, 'private storage diagnostic'); END"
-        )).await?;
-        client.send(WebSocketMessage::Text(
-            json!({"type":"conversation.item.create","item":{
-                "type":"message","content":[{"type":"input_text","text":"fixture"}]
-            }}).to_string().into(),
-        )).await?;
-        let message = timeout(Duration::from_secs(5), client.next()).await?.unwrap()?;
+        ))
+        .await?;
+        client
+            .send(WebSocketMessage::Text(
+                json!({"type":"conversation.item.create","item":{
+                    "type":"message","content":[{"type":"input_text","text":"fixture"}]
+                }})
+                .to_string()
+                .into(),
+            ))
+            .await?;
+        let message = timeout(Duration::from_secs(5), client.next())
+            .await?
+            .unwrap()?;
         let error: Value = serde_json::from_str(message.to_text()?)?;
         assert_eq!(
             error,
@@ -1173,8 +1305,12 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             let mut values = config(base, env)?;
             let gateway = values.get_mut("ai_gateway").unwrap();
             gateway["models"]["public-responses"]["endpoints"] = json!([
-                "responses", "responses/compact", "responses/input_tokens",
-                "messages", "messages/count_tokens", "chat/completions",
+                "responses",
+                "responses/compact",
+                "responses/input_tokens",
+                "messages",
+                "messages/count_tokens",
+                "chat/completions",
             ]);
             gateway["models"]["public-gemini"] = json!({
                 "provider":"gemini", "model":"private-gemini", "endpoints":["countTokens"]
@@ -1194,19 +1330,46 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
     });
     let cases = [
         (json!({"background":"true"}), "response_background_boolean"),
-        (json!({"background":true,"background_options":{"unknown":true}}), "response_background_options_unknown"),
-        (json!({"background":true,"background_options":{"completion_window":"1h"}}), "response_completion_window_invalid"),
-        (json!({"background":true,"background_options":{"continuation_id":""}}), "response_continuation_id_invalid"),
-        (json!({"background":false,"background_options":{}}), "response_background_options_invalid"),
-        (json!({"background":true,"background_options":{"completion_window":"2h"},"stream":true}), "response_completion_window_stream"),
-        (json!({"background":true,"background_options":{"completion_window":"8h"},"service_tier":"priority"}), "response_completion_window_tier"),
+        (
+            json!({"background":true,"background_options":{"unknown":true}}),
+            "response_background_options_unknown",
+        ),
+        (
+            json!({"background":true,"background_options":{"completion_window":"1h"}}),
+            "response_completion_window_invalid",
+        ),
+        (
+            json!({"background":true,"background_options":{"continuation_id":""}}),
+            "response_continuation_id_invalid",
+        ),
+        (
+            json!({"background":false,"background_options":{}}),
+            "response_background_options_invalid",
+        ),
+        (
+            json!({"background":true,"background_options":{"completion_window":"2h"},"stream":true}),
+            "response_completion_window_stream",
+        ),
+        (
+            json!({"background":true,"background_options":{"completion_window":"8h"},"service_tier":"priority"}),
+            "response_completion_window_tier",
+        ),
         (json!({"store":"true"}), "response_store_boolean"),
-        (json!({"previous_response_id":"upstream-private-id"}), "response_previous_id_invalid"),
+        (
+            json!({"previous_response_id":"upstream-private-id"}),
+            "response_previous_id_invalid",
+        ),
         (json!({"store":true}), "response_state_disabled"),
     ];
     let compact = [
-        (json!({"conversation":"fixture"}), "response_stateless_required"),
-        (json!({"previous_response_id":"fixture"}), "response_stateless_required"),
+        (
+            json!({"conversation":"fixture"}),
+            "response_stateless_required",
+        ),
+        (
+            json!({"previous_response_id":"fixture"}),
+            "response_stateless_required",
+        ),
         (json!({"background":true}), "response_stateless_required"),
     ];
     let protocol_errors = [
@@ -1291,34 +1454,60 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         let catalog = if locale == "sv" { "en" } else { locale };
         let messages: Value =
             serde_json::from_slice(&fs::read(catalogs.join(catalog).join("errors.json"))?)?;
-        let requests = cases
-            .iter()
-            .map(|(fields, key)| ("/v1/responses", fields, "unsupported_state", *key))
-            .chain(compact.iter().map(|(fields, key)| {
-                ("/v1/responses/compact", fields, "unsupported_state", *key)
-            }))
-            .chain(protocol_errors.iter().map(|(path, fields, code, key)| {
-                (*path, fields, *code, *key)
-            }));
+        let requests =
+            cases
+                .iter()
+                .map(|(fields, key)| ("/v1/responses", fields, "unsupported_state", *key))
+                .chain(compact.iter().map(|(fields, key)| {
+                    ("/v1/responses/compact", fields, "unsupported_state", *key)
+                }))
+                .chain(
+                    protocol_errors
+                        .iter()
+                        .map(|(path, fields, code, key)| (*path, fields, *code, *key)),
+                );
         for (path, fields, code, key) in requests {
             let mut body = json!({"model":"public-responses","input":"fixture"});
-            body.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+            body.as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
             let request = http::Request::post(path)
                 .header("authorization", "Bearer caller-fixture")
                 .header("accept-language", locale)
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))?;
             let reply = app.call(request).await?;
-            assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{path} {locale} {key}");
+            assert_eq!(
+                reply.status(),
+                StatusCode::BAD_REQUEST,
+                "{path} {locale} {key}"
+            );
             let error = reply.json::<Value>()?;
-            let error_kind = if path.starts_with("/v1/messages") { "type" } else { "code" };
+            let error_kind = if path.starts_with("/v1/messages") {
+                "type"
+            } else {
+                "code"
+            };
             assert_eq!(error["error"][error_kind], code, "{path} {locale} {key}");
-            let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
+            let expected = messages[key]
+                .as_str()
+                .filter(|msg| !msg.is_empty())
+                .unwrap();
             assert_eq!(error["error"]["message"], expected, "{locale} {key}");
         }
         for (body, status, code, key) in [
-            ("[]", StatusCode::BAD_REQUEST, "invalid_json", "request_json_object_required"),
-            ("{}", StatusCode::BAD_REQUEST, "missing_model", "model_required"),
+            (
+                "[]",
+                StatusCode::BAD_REQUEST,
+                "invalid_json",
+                "request_json_object_required",
+            ),
+            (
+                "{}",
+                StatusCode::BAD_REQUEST,
+                "missing_model",
+                "model_required",
+            ),
             (
                 r#"{"model":"missing"}"#,
                 StatusCode::NOT_FOUND,
@@ -1341,11 +1530,19 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             assert_eq!(reply.status(), status, "{locale} {key}");
             let error = reply.json::<Value>()?;
             assert_eq!(error["error"]["code"], code, "{locale} {key}");
-            let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
+            let expected = messages[key]
+                .as_str()
+                .filter(|msg| !msg.is_empty())
+                .unwrap();
             assert_eq!(error["error"]["message"], expected, "{locale} {key}");
         }
         for (header, token, kind, code) in [
-            ("authorization", "Bearer limited-fixture", "code", "model_not_found"),
+            (
+                "authorization",
+                "Bearer limited-fixture",
+                "code",
+                "model_not_found",
+            ),
             ("x-api-key", "limited-fixture", "type", "not_found_error"),
         ] {
             let mut errors = Vec::new();
@@ -1474,7 +1671,9 @@ async fn responses_localizes_invalid_upstream_responses() -> TestResult {
                 .header("authorization", "Bearer caller-fixture")
                 .header("accept-language", locale)
                 .header("content-type", "application/json")
-                .body(Body::from(json!({"model":"public-responses","input":"empty"}).to_string()))?;
+                .body(Body::from(
+                    json!({"model":"public-responses","input":"empty"}).to_string(),
+                ))?;
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), StatusCode::BAD_GATEWAY, "{path} {locale}");
             let error = reply.json::<Value>()?;
@@ -1493,7 +1692,12 @@ async fn responses_localizes_invalid_upstream_responses() -> TestResult {
     valid.assert_ok();
     let body = valid.json::<Value>()?;
     assert_eq!(body["model"], "public-responses");
-    assert!(body["output"][0]["encrypted_content"].as_str().unwrap().starts_with("compact-replay-v1."));
+    assert!(
+        body["output"][0]["encrypted_content"]
+            .as_str()
+            .unwrap()
+            .starts_with("compact-replay-v1.")
+    );
     Ok(())
 }
 
@@ -1656,13 +1860,20 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         ))?;
     let read = http::Request::get(format!("/v1/responses/{id}")).body(Body::empty())?;
     for mut request in [create, read] {
-        request.headers_mut().insert("authorization", caller.unwrap().parse()?);
-        request.headers_mut().insert("accept-language", "ja".parse()?);
+        request
+            .headers_mut()
+            .insert("authorization", caller.unwrap().parse()?);
+        request
+            .headers_mut()
+            .insert("accept-language", "ja".parse()?);
         let reply = app.call(request).await?;
         assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE);
         let error = reply.json::<Value>()?;
         assert_eq!(error["error"]["code"], "upstream_busy");
-        assert_eq!(error["error"]["message"], "上流接続の同時リクエスト数が上限に達しました。");
+        assert_eq!(
+            error["error"]["message"],
+            "上流接続の同時リクエスト数が上限に達しました。"
+        );
     }
     lease.release().await?;
 
@@ -1748,7 +1959,10 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
     let error = rejected.json::<Value>()?;
     assert_eq!(error["error"]["code"], "unsupported_state");
-    assert_eq!(error["error"]["message"], "バックグラウンドレスポンスのみキャンセルできます。");
+    assert_eq!(
+        error["error"]["message"],
+        "バックグラウンドレスポンスのみキャンセルできます。"
+    );
 
     let continuation = |parent: &str, store| {
         json!({
@@ -1974,8 +2188,12 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         ] {
             let mut request = request;
             let path = request.uri().path().to_owned();
-            request.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
-            request.headers_mut().insert("accept-language", "ja".parse()?);
+            request
+                .headers_mut()
+                .insert("authorization", format!("Bearer {token}").parse()?);
+            request
+                .headers_mut()
+                .insert("accept-language", "ja".parse()?);
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), status, "{path}");
             let error = reply.json::<Value>()?;
@@ -2024,7 +2242,9 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         .header("authorization", "Bearer search-budget-caller")
         .header("accept-language", "ja")
         .header("content-type", "application/json")
-        .body(Body::from(r#"{"model":"public-responses","input":"fixture","max_output_tokens":5}"#))?;
+        .body(Body::from(
+            r#"{"model":"public-responses","input":"fixture","max_output_tokens":5}"#,
+        ))?;
     let denied = app.call(request).await?;
     assert_eq!(
         denied.status(),
@@ -2035,7 +2255,10 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
     let error = denied.json::<Value>()?;
     assert_eq!(error["error"]["code"], "budget_exceeded");
-    assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+    assert_eq!(
+        error["error"]["message"],
+        "グループの予算が不足しています。"
+    );
     assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
     for (endpoint, expected) in [
         ("web_search", StatusCode::OK),
@@ -2098,7 +2321,11 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         streamed.assert_ok();
         let content = streamed.streamed_content();
         let streamed = std::str::from_utf8(&content)?;
-        let terminal = if turn == "0" { "response.completed" } else { "response.incomplete" };
+        let terminal = if turn == "0" {
+            "response.completed"
+        } else {
+            "response.incomplete"
+        };
         assert!(streamed.contains(&format!("event: {terminal}")));
         if turn == "1" {
             assert!(streamed.contains("max_output_tokens"));
@@ -3751,11 +3978,18 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         assert_eq!(denied.status(), StatusCode::NOT_FOUND, "{path}");
         let error = denied.json::<Value>()?;
         assert_eq!(error["error"]["code"], "model_not_found", "{path}");
-        assert_eq!(error["error"]["message"], "モデルを利用できません。", "{path}");
+        assert_eq!(
+            error["error"]["message"], "モデルを利用できません。",
+            "{path}"
+        );
     }
     for (model, count, message) in [
         ("fixture-image", 0, "画像の最大枚数を確定できません。"),
-        ("unpriced-image", 1, "リクエストの最大費用を確定できません。"),
+        (
+            "unpriced-image",
+            1,
+            "リクエストの最大費用を確定できません。",
+        ),
     ] {
         let request = http::Request::post("/v1/images/generations/async")
             .header("authorization", "Bearer first-caller")
@@ -3826,7 +4060,9 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             .body(Body::empty())
     };
     for path in [poll.as_str(), url] {
-        let denied = app.call(localized_get(path, "Bearer other-caller")?).await?;
+        let denied = app
+            .call(localized_get(path, "Bearer other-caller")?)
+            .await?;
         assert_eq!(denied.status(), StatusCode::NOT_FOUND);
         let error = denied.json::<Value>()?;
         assert_eq!(error["error"]["code"], "image_task_not_found");
@@ -3861,9 +4097,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .connection(None)?;
     db.unprepared("ALTER TABLE ai_gateway_image_tasks RENAME TO image_tasks_fixture")
         .await?;
-    let unavailable = app
-        .call(localized_get(&poll, "Bearer first-caller")?)
-        .await;
+    let unavailable = app.call(localized_get(&poll, "Bearer first-caller")?).await;
     db.unprepared("ALTER TABLE image_tasks_fixture RENAME TO ai_gateway_image_tasks")
         .await?;
     let unavailable = unavailable?;
@@ -3874,7 +4108,9 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         error["error"]["message"],
         "画像タスクのストレージは一時的に利用できません。"
     );
-    let restored = app.call(localized_get(&poll, "Bearer first-caller")?).await?;
+    let restored = app
+        .call(localized_get(&poll, "Bearer first-caller")?)
+        .await?;
     restored.assert_ok();
     assert_eq!(restored.json::<Value>()?["status"], "completed");
     // 模拟工作进程在保存结果与写入终态之间退出。
@@ -4511,9 +4747,10 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             .body(Body::from(body))
     };
     let mut impossible_request = multipart_request("5")?;
-    impossible_request
-        .headers_mut()
-        .insert(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"));
+    impossible_request.headers_mut().insert(
+        http::header::ACCEPT_LANGUAGE,
+        http::HeaderValue::from_static("ja"),
+    );
     let impossible = app.call(impossible_request).await?;
     assert_eq!(impossible.status(), StatusCode::TOO_MANY_REQUESTS);
     let error = impossible.json::<Value>()?;
@@ -4614,7 +4851,11 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         );
     }
     for (count, code, message) in [
-        (2, "upstream_budget_exceeded", "上流アカウントのコスト予算が不足しています。"),
+        (
+            2,
+            "upstream_budget_exceeded",
+            "上流アカウントのコスト予算が不足しています。",
+        ),
         (3, "budget_exceeded", "グループの予算が不足しています。"),
     ] {
         let request = http::Request::post(path)
@@ -5127,7 +5368,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(rejected.status(), StatusCode::CONFLICT);
         let error = rejected.json::<Value>()?;
         assert_eq!(error["error"]["code"], "response_pending");
-        assert_eq!(error["error"]["message"], "先にバックグラウンドレスポンスの最終状態を確認するか、キャンセルしてください。");
+        assert_eq!(
+            error["error"]["message"],
+            "先にバックグラウンドレスポンスの最終状態を確認するか、キャンセルしてください。"
+        );
         for (name, flag) in [("team", None), ("openai", Some("--account"))] {
             let balance = app
                 .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
@@ -5223,12 +5467,30 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     }
     for (query, message) in [
         ("stream=maybe", "stream は真偽値で指定してください。"),
-        ("starting_after=1", "starting_after を使うにはストリームの再開が必要です。"),
-        ("stream=true&starting_after=-1", "starting_after は非負の整数で指定してください。"),
-        ("stream=true&stream=false", "レスポンスのクエリパラメーターが無効か、重複しています。"),
-        ("stream=true&starting_after=1&%73tarting_after=2", "レスポンスのクエリパラメーターが無効か、重複しています。"),
-        ("stream=true&starting_after=18446744073709551616", "starting_after は非負の整数で指定してください。"),
-        ("stream=false&starting_after=1", "starting_after を使うにはストリームの再開が必要です。"),
+        (
+            "starting_after=1",
+            "starting_after を使うにはストリームの再開が必要です。",
+        ),
+        (
+            "stream=true&starting_after=-1",
+            "starting_after は非負の整数で指定してください。",
+        ),
+        (
+            "stream=true&stream=false",
+            "レスポンスのクエリパラメーターが無効か、重複しています。",
+        ),
+        (
+            "stream=true&starting_after=1&%73tarting_after=2",
+            "レスポンスのクエリパラメーターが無効か、重複しています。",
+        ),
+        (
+            "stream=true&starting_after=18446744073709551616",
+            "starting_after は非負の整数で指定してください。",
+        ),
+        (
+            "stream=false&starting_after=1",
+            "starting_after を使うにはストリームの再開が必要です。",
+        ),
     ] {
         let invalid = format!("/v1/responses/{id}?{query}");
         let request = http::Request::get(invalid)
@@ -5250,7 +5512,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
         let error = rejected.json::<Value>()?;
         assert_eq!(error["error"]["code"], "unsupported_state");
-        assert_eq!(error["error"]["message"], "ストリーミングモードで作成したバックグラウンドレスポンスのみ再開できます。");
+        assert_eq!(
+            error["error"]["message"],
+            "ストリーミングモードで作成したバックグラウンドレスポンスのみ再開できます。"
+        );
     }
     let path = if streaming {
         format!("/v1/responses/{id}?stream=true&starting_after=1")
@@ -5494,7 +5759,9 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             unsettled.stderr.trim(),
             "未精算の試行には、確認済みのプロバイダー費用証憑が必要です。"
         );
-        usage().update([("finished_at".into(), finished_at)].into()).await?;
+        usage()
+            .update([("finished_at".into(), finished_at)].into())
+            .await?;
         let rejected = app.artisan(reconcile_unconfirmed).await;
         assert_eq!(rejected.status, 1);
         assert_eq!(
@@ -5573,27 +5840,61 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let oversized = format!("--reference={}", "x".repeat(129));
         let reconcile = "ai:gateway:budget:reconcile";
         for (id, reference, expected) in [
-            (attempt, oversized.as_str(), "照合の参照番号または監査用の操作者が無効です。"),
-            (unknown.as_str(), "--reference=locale-check", "対応するゲートウェイの予算予約が見つかりませんでした。"),
+            (
+                attempt,
+                oversized.as_str(),
+                "照合の参照番号または監査用の操作者が無効です。",
+            ),
+            (
+                unknown.as_str(),
+                "--reference=locale-check",
+                "対応するゲートウェイの予算予約が見つかりませんでした。",
+            ),
         ] {
-            let result = app.artisan([reconcile, id, "--direction=cost", reference, "--actor=fixture"]).await;
+            let result = app
+                .artisan([
+                    reconcile,
+                    id,
+                    "--direction=cost",
+                    reference,
+                    "--actor=fixture",
+                ])
+                .await;
             assert_eq!(result.status, 1);
             assert_eq!(result.stderr.trim(), expected);
         }
         let reconcile_cost = [
-            reconcile, attempt, "--direction=cost", "--reference=locale-check", "--actor=fixture",
+            reconcile,
+            attempt,
+            "--direction=cost",
+            "--reference=locale-check",
+            "--actor=fixture",
         ];
-        let adjustment = || db.table("ai_gateway_charge_adjustments")
-            .r#where("attempt_id", "=", attempt)
-            .r#where("reference", "=", "locale-check");
-        assert_eq!(adjustment().update([("kind".into(), "credit".into())].into()).await?, 1);
+        let adjustment = || {
+            db.table("ai_gateway_charge_adjustments")
+                .r#where("attempt_id", "=", attempt)
+                .r#where("reference", "=", "locale-check")
+        };
+        assert_eq!(
+            adjustment()
+                .update([("kind".into(), "credit".into())].into())
+                .await?,
+            1
+        );
         let negative = app.artisan(reconcile_cost).await;
         assert_eq!(negative.status, 1);
         assert_eq!(negative.stderr.trim(), "料金の純額が予算精算の範囲外です。");
-        assert_eq!(adjustment().update([("kind".into(), "debit".into())].into()).await?, 1);
+        assert_eq!(
+            adjustment()
+                .update([("kind".into(), "debit".into())].into())
+                .await?,
+            1
+        );
 
         if db.get_driver_name() == "sqlite" {
-            let before = app.artisan(["ai:gateway:budget:show", "openai", "--account"]).await;
+            let before = app
+                .artisan(["ai:gateway:budget:show", "openai", "--account"])
+                .await;
             before.assert_successful();
             db.unprepared(
                 concat!(
@@ -5604,16 +5905,25 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             let unsaved = app.artisan(reconcile_cost).await;
             db.unprepared("DROP TRIGGER omit_budget_settlement").await?;
             assert_eq!(unsaved.status, 1);
-            assert_eq!(unsaved.stderr.trim(), "予算照合の記録を保存できませんでした。");
-            let after = app.artisan(["ai:gateway:budget:show", "openai", "--account"]).await;
+            assert_eq!(
+                unsaved.stderr.trim(),
+                "予算照合の記録を保存できませんでした。"
+            );
+            let after = app
+                .artisan(["ai:gateway:budget:show", "openai", "--account"])
+                .await;
             after.assert_successful();
-            assert_eq!(serde_json::from_str::<Value>(&before.stdout)?, serde_json::from_str::<Value>(&after.stdout)?);
+            assert_eq!(
+                serde_json::from_str::<Value>(&before.stdout)?,
+                serde_json::from_str::<Value>(&after.stdout)?
+            );
         }
         assert!(
             db.table("ai_gateway_budgets")
                 .r#where("currency", "=", "USD")
                 .update([("currency".into(), "EUR".into())].into())
-                .await? > 0
+                .await?
+                > 0
         );
         let mismatch = app
             .artisan([
@@ -5625,27 +5935,37 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             ])
             .await;
         assert_eq!(mismatch.status, 1);
-        assert_eq!(mismatch.stderr.trim(), "ゲートウェイ予算と料金の通貨が一致しません。");
+        assert_eq!(
+            mismatch.stderr.trim(),
+            "ゲートウェイ予算と料金の通貨が一致しません。"
+        );
         assert!(
             db.table("ai_gateway_cost_evidence")
                 .r#where("attempt_id", "=", attempt)
                 .update([("state".into(), "unmatched".into())].into())
-                .await? > 0
+                .await?
+                > 0
         );
         assert_eq!(
             db.table("ai_gateway_charges")
                 .r#where("attempt_id", "=", attempt)
                 .r#where("direction", "=", "cost")
-                .update([
-                    ("currency".into(), openrust::database::Value::Null),
-                    ("amount".into(), "0.05".into()),
-                ].into())
+                .update(
+                    [
+                        ("currency".into(), openrust::database::Value::Null),
+                        ("amount".into(), "0.05".into()),
+                    ]
+                    .into()
+                )
                 .await?,
             1
         );
         let unconfirmed = app.artisan(reconcile_cost).await;
         assert_eq!(unconfirmed.status, 1);
-        assert_eq!(unconfirmed.stderr.trim(), "料金の通貨が確認されていません。");
+        assert_eq!(
+            unconfirmed.stderr.trim(),
+            "料金の通貨が確認されていません。"
+        );
         assert_eq!(
             db.table("ai_gateway_charges")
                 .r#where("attempt_id", "=", attempt)
@@ -5654,12 +5974,24 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 .await?,
             1
         );
-        let missing = app.artisan([
-            reconcile, attempt, "--direction=cost", "--reference=locale-check", "--actor=fixture",
-        ]).await;
+        let missing = app
+            .artisan([
+                reconcile,
+                attempt,
+                "--direction=cost",
+                "--reference=locale-check",
+                "--actor=fixture",
+            ])
+            .await;
         assert_eq!(missing.status, 1);
-        assert_eq!(missing.stderr.trim(), "対応するゲートウェイの料金記録が見つかりませんでした。");
-        assert_eq!(db.table("ai_gateway_budget_settlements").count("*").await?, settlements);
+        assert_eq!(
+            missing.stderr.trim(),
+            "対応するゲートウェイの料金記録が見つかりませんでした。"
+        );
+        assert_eq!(
+            db.table("ai_gateway_budget_settlements").count("*").await?,
+            settlements
+        );
         return Ok(());
     }
     assert_eq!(
@@ -5700,8 +6032,14 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     if !streaming && !recovery {
         let excess = ["include=reasoning.encrypted_content"; 9].join("&");
         for (query, message) in [
-            ("limit=1&limit=2", "入力項目のクエリパラメーターが重複しています。"),
-            ("after=msg_fixture", "after にはこのレスポンスの入力項目を指定してください。"),
+            (
+                "limit=1&limit=2",
+                "入力項目のクエリパラメーターが重複しています。",
+            ),
+            (
+                "after=msg_fixture",
+                "after にはこのレスポンスの入力項目を指定してください。",
+            ),
             (excess.as_str(), "include フィールドが多すぎます。"),
             ("limit=0", "入力項目のクエリパラメーターが無効です。"),
         ] {
@@ -5850,14 +6188,24 @@ async fn verify_paginated_invoice(
     let mut changed_page = report.clone();
     changed_page["totals"][0]["amount"] = "0.04".into();
     let mut duplicate_scope = report.clone();
-    duplicate_scope["totals"].as_array_mut().unwrap().push(
-        json!({"id":"other","provider":"openai","currency":"EUR","amount":"0.03"}),
-    );
+    duplicate_scope["totals"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"other","provider":"openai","currency":"EUR","amount":"0.03"}));
     for (payload, expected) in [
         (rejected, missing_pages),
-        (wrong_total, "ページ情報が既存の請求書の改訂版と一致しません。"),
-        (changed_page, "同じ請求書ページに異なるデータが含まれています。"),
-        (duplicate_scope, "請求書の集計項目が無効または重複しています。"),
+        (
+            wrong_total,
+            "ページ情報が既存の請求書の改訂版と一致しません。",
+        ),
+        (
+            changed_page,
+            "同じ請求書ページに異なるデータが含まれています。",
+        ),
+        (
+            duplicate_scope,
+            "請求書の集計項目が無効または重複しています。",
+        ),
     ] {
         fs::write(invoice, serde_json::to_vec(&payload)?)?;
         let result = app.artisan(import).await;
@@ -6038,11 +6386,31 @@ async fn verify_billing_period(
     app.artisan(command).await.assert_successful();
     app.app().set_locale("ja").await?;
     for (field, value, message) in [
-        ("amount", json!("0"), "ゲートウェイの料金調整パラメータが無効です。"),
-        ("amount", json!("0.3"), "同じ調整参照番号に異なるデータが含まれています。"),
-        ("attempt_id", json!("0".repeat(26)), "調整できる精算済み料金が見つかりませんでした。"),
-        ("currency", json!("EUR"), "調整の通貨が元の料金の通貨と一致しません。"),
-        ("report_id", json!("a".repeat(64)), "インポートが完了した関連請求書が見つかりませんでした。"),
+        (
+            "amount",
+            json!("0"),
+            "ゲートウェイの料金調整パラメータが無効です。",
+        ),
+        (
+            "amount",
+            json!("0.3"),
+            "同じ調整参照番号に異なるデータが含まれています。",
+        ),
+        (
+            "attempt_id",
+            json!("0".repeat(26)),
+            "調整できる精算済み料金が見つかりませんでした。",
+        ),
+        (
+            "currency",
+            json!("EUR"),
+            "調整の通貨が元の料金の通貨と一致しません。",
+        ),
+        (
+            "report_id",
+            json!("a".repeat(64)),
+            "インポートが完了した関連請求書が見つかりませんでした。",
+        ),
     ] {
         let mut rejected = adjustment.clone();
         if matches!(field, "currency" | "report_id") {
@@ -6866,10 +7234,12 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             assert_eq!(body["content"][0]["text"], "こんにちは");
         }
     }
-    let kimi_request = |stream| json!({
-        "model":"kimi-public","max_tokens":100,"stream":stream,
-        "messages":[{"role":"user","content":"Hi!"}]
-    });
+    let kimi_request = |stream| {
+        json!({
+            "model":"kimi-public","max_tokens":100,"stream":stream,
+            "messages":[{"role":"user","content":"Hi!"}]
+        })
+    };
     let denied = send(
         &mut app,
         "/v1/messages",
@@ -6879,13 +7249,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     .await?;
     assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
     for stream in [false, true] {
-        let reply = send(
-            &mut app,
-            "/v1/messages",
-            bearer,
-            Some(kimi_request(stream)),
-        )
-        .await?;
+        let reply = send(&mut app, "/v1/messages", bearer, Some(kimi_request(stream))).await?;
         reply.assert_ok();
         if stream {
             let frames = std::str::from_utf8(reply.streamed_content())?;

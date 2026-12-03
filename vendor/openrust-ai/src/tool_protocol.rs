@@ -375,9 +375,7 @@ pub(crate) fn responses_tool_results(
         .enumerate()
         .filter(|(_, item)| !completed_only || item["status"] == "completed")
         .filter_map(|(index, item)| {
-            if xai
-                && let Some(id) = xai_custom_tool_call_id(item)
-            {
+            if xai && let Some(id) = xai_custom_tool_call_id(item) {
                 let kind = if id.starts_with("as_") {
                     "attachment_search_call"
                 } else {
@@ -412,9 +410,8 @@ pub(crate) fn responses_tool_results(
 }
 
 pub(crate) fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
-    let xai_hosted_tool = |item: &Value| {
-        xai && (is_tool_result(item) || xai_custom_tool_call_id(item).is_some())
-    };
+    let xai_hosted_tool =
+        |item: &Value| xai && (is_tool_result(item) || xai_custom_tool_call_id(item).is_some());
     let encrypted = |item: &Value| {
         item["type"] == "reasoning"
             && item["encrypted_content"]

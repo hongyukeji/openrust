@@ -204,8 +204,14 @@ async fn connect(request: &mut Request) -> HttpResult {
             key: key.clone(),
             text_limit,
             // WebSocket 回调脱离请求作用域，使用握手期间解析的文案。
-            invalid_event: crate::localization::error("realtime_event_invalid", "该实时事件或资源不可用"),
-            text_limit_reached: crate::localization::error("realtime_text_limit", "实时会话文本事件已达上限"),
+            invalid_event: crate::localization::error(
+                "realtime_event_invalid",
+                "该实时事件或资源不可用",
+            ),
+            text_limit_reached: crate::localization::error(
+                "realtime_text_limit",
+                "实时会话文本事件已达上限",
+            ),
             upstream_event_rejected: crate::localization::error(
                 "realtime_upstream_event_rejected",
                 "上游拒绝实时事件",
@@ -507,10 +513,7 @@ fn upstream_error(error: AiError) -> HttpResult {
         error if error.provider_status() == Some(429) => HTTP.error(
             StatusCode::TOO_MANY_REQUESTS,
             "upstream_error",
-            &crate::localization::error(
-                "realtime_upstream_rate_limited",
-                "上游实时会话达到限额",
-            ),
+            &crate::localization::error("realtime_upstream_rate_limited", "上游实时会话达到限额"),
         ),
         _ => HTTP.error(
             StatusCode::BAD_GATEWAY,
