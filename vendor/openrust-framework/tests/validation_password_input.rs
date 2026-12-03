@@ -68,6 +68,23 @@ fn form(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+#[openrust::query]
+struct LinkQuery {
+    #[serde(alias = "key")]
+    token: Password,
+    message: String,
+}
+
+fn flash_query(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let query: LinkQuery = request.query_as().await?;
+        assert_eq!(query.token.as_str(), "fixture-query-token");
+        assert_eq!(query.message, "fixture-message");
+        request.flash().await?;
+        Ok(Response::empty(StatusCode::NO_CONTENT))
+    })
+}
+
 fn update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let input: AccountInput = if request.route("mode") == Some("parse") {
@@ -230,6 +247,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             Routing::default()
                 .web(|| {
                     Route::get("/form", form)?;
+                    Route::get("/flash-query", flash_query)?;
                     Route::post("/update/{mode}", update)?;
                     Route::post("/dynamic/{mode}", dynamic_update)?;
                     Route::post("/typed-recovery", recovery)?;
@@ -370,6 +388,23 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         );
         assert!(!old.to_string().contains("secret"));
     }
+
+    let (cookie, _) = get_form(&client, &base, None).await;
+    let response = client
+        .get(format!("{base}/flash-query"))
+        .header("cookie", cookie)
+        .query(&[
+            ("key", "fixture-query-token"),
+            ("key_confirmation", "fixture-query-token"),
+            ("message", "fixture-message"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let cookie = session_cookie(&response);
+    let (_, form) = get_form(&client, &base, Some(&cookie)).await;
+    assert_eq!(form["old"], json!({"message":"fixture-message"}));
 
     let dynamic = json!({
         "display": "Ada",

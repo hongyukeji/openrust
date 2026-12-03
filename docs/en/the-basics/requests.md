@@ -91,6 +91,8 @@ Required parameters return 400 when missing, blank or invalid. An `Option<T>` fi
 
 For `?q=x&store=invalid&page=unknown`, the 400 response includes the length error for `q` and the decoding error for `store`. The invalid page uses its fallback.
 
+Typed query inputs mask fields declared with the `Password` type or a password validation rule, together with their confirmation fields, in request diagnostics. These fields are also removed when the framework flashes input to the session.
+
 ### Typed JSON Bodies {#typed-json-bodies}
 
 Take `Json<T>` as the last handler argument to decode the JSON body. Return `Json(value)` to send a JSON response. Path parameters and injected services can precede the body argument.

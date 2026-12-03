@@ -91,6 +91,8 @@ async fn index(Query(search): Query<Search>) -> String {
 
 请求 `?q=x&store=invalid&page=unknown` 时，400 响应同时包含 `q` 的长度错误和 `store` 的解码错误。无效的 `page` 使用默认值。
 
+类型化查询的请求诊断会遮蔽使用 `Password` 类型或密码验证规则的字段及其确认字段。框架将旧输入暂存到会话时也会移除这些字段。
+
 ### 类型化 JSON 正文 {#typed-json-bodies}
 
 用 `Json<T>` 作为处理器的最后一个参数，解析 JSON 正文。返回 `Json(value)` 即可发送 JSON 响应。路由参数和注入的服务可以放在正文参数前面。

@@ -10,6 +10,7 @@ use percent_encoding::percent_decode_str;
 use crate::{
     container::ParameterValue,
     routing::binding::{BindingPlan, RouteModels},
+    validation::secret_paths::SecretStore,
 };
 
 use super::{Body, HeaderMap, HttpError, Method, RequestParts, Uri};
@@ -81,6 +82,7 @@ pub struct Request {
     payload_input: Option<Result<input::Payload, input::InputFailure>>,
     form_input: Option<serde_json::Value>,
     json_input: Option<Result<input::JsonDocument, input::InputFailure>>,
+    pub(crate) validation_secrets: OnceLock<SecretStore>,
     attributes: RequestAttributes,
     route_parameters: context::RouteParameters,
     pub(crate) route_models: RouteModels,
@@ -137,7 +139,12 @@ impl Request {
         context::resolving(self, resolve).await
     }
 
-    pub fn from_parts(parts: RequestParts, body: Body) -> Self {
+    pub fn from_parts(mut parts: RequestParts, body: Body) -> Self {
+        let validation_secrets = parts
+            .extensions
+            .remove::<SecretStore>()
+            .map(OnceLock::from)
+            .unwrap_or_default();
         Self {
             parts,
             proxy: Default::default(),
@@ -160,6 +167,7 @@ impl Request {
             payload_input: None,
             form_input: None,
             json_input: None,
+            validation_secrets,
             attributes: RequestAttributes::default(),
             route_parameters: Arc::default(),
             route_models: RouteModels::new(),
@@ -191,7 +199,10 @@ impl Request {
     pub fn take_body(&mut self) -> Body {
         std::mem::replace(self.body_mut(), Body::empty())
     }
-    pub fn into_parts(self) -> (RequestParts, Body) {
+    pub fn into_parts(mut self) -> (RequestParts, Body) {
+        if let Some(secrets) = self.validation_secrets.take() {
+            self.parts.extensions.insert(secrets);
+        }
         (
             self.parts,
             self.body

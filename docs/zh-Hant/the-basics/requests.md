@@ -91,6 +91,8 @@ async fn index(Query(search): Query<Search>) -> String {
 
 請求 `?q=x&store=invalid&page=unknown` 時，400 回應同時包含 `q` 的長度錯誤和 `store` 的解碼錯誤。無效的 `page` 使用預設值。
 
+型別化查詢的請求診斷會遮蔽使用 `Password` 型別或密碼驗證規則的欄位及其確認欄位。框架將舊輸入暫存到工作階段時也會移除這些欄位。
+
 ### 型別化 JSON 本文 {#typed-json-bodies}
 
 用 `Json<T>` 作為處理器的最後一個參數，解析 JSON 本文。回傳 `Json(value)` 即可送出 JSON 回應。路由參數和注入的服務可以放在本文參數前面。

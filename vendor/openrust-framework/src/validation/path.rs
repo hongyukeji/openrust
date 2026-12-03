@@ -54,7 +54,7 @@ pub(super) fn inspect(input: &Value) -> Result<()> {
     visit(input, 0, &mut 0, &mut 0)
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) enum Segment {
     Key(String),
     Any,

@@ -82,6 +82,9 @@ impl Request {
 
 impl<T: QueryInput + Send> Query<T> {
     async fn resolve(values: Value, request: Option<&Request>) -> Result<Self, HttpError> {
+        if let Some(request) = request {
+            super::secret_paths::remember_input_secrets::<T>(request, &values);
+        }
         let mut values = match values {
             Value::Object(values) => values,
             Value::Array(values) if values.is_empty() => Map::new(),
@@ -138,6 +141,9 @@ impl<T: QueryInput + Send> Query<T> {
                         (None, failures)
                     }
                 };
+            if let Some(request) = request {
+                super::secret_paths::remember_rule_secrets(request, &declared, &data)?;
+            }
             let rules = query_rules(declared.clone(), &data, lenient)?;
             match validate_query(data, rules, request, failures).await {
                 Ok(()) => {

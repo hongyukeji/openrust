@@ -617,3 +617,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `crates/http/src/http/json.rs`、`crates/http/src/validation/typed.rs` 和 `tests/http.rs`。`Json<T>`、请求实例和门面的 `json_as<T>()` 共用原正文解析和异常渲染。第一次解码失败后复用既有有界恢复过程，记录可定位的后续失败字段；恢复出的占位值无法进入处理器。工作量受原有 256 次及 32 MiB 重读估算上限约束。无法定位独立字段或无法恢复结构时保留已定位的错误。保持正常解码只有一次，正文大小、媒体类型、语法错误和响应格式继续沿用原路径。
 - macOS ARM64／Rust 1.95.0。父提交的真实 TCP 和 Axum 消费者均复现只返回第一项。修复后同一 422 覆盖变形、缺失及多个数组成员；默认 36 项、MySQL 8.4.13 环境 Inertia／Sanctum 组合 24 项、PostgreSQL 环境的 JSON 回归 2 项通过。实际 Artisan 运行三语请求文档示例，覆盖抽取器、请求实例及门面的正常响应和多个错误，3 项通过。实际二进制 GET／HEAD 探活、API JSON 404 和 SIGINT 退出 0。范围内格式、工作区全目标严格 Clippy、三语站点、三处正文锚点和 12 项浏览器检查通过。原始证据在 `target/tmp/lr02-json-decode-errors/`；本站构建产物已清理。
+
+## 类型化查询的密码字段遮蔽
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/request.rs` 的 `Request::query` 及 `http/request.rs` 的 `hide_passwords`。查询的密码类型及声明规则共用既有字段与确认字段识别、诊断遮蔽和会话旧输入移除。一次请求的借用参数、按值参数和内核共享惰性凭据状态。独立传输副本取得状态快照，后续请求各自持有状态。验证使用原值；遮蔽范围是诊断输入和会话旧输入，传输 URI 属于不同契约。
+- macOS ARM64／Rust 1.95.0。父提交的真实 TCP 请求复现诊断载荷暴露嵌套查询凭据。修复后核对借用和拥有请求、400 分支、嵌套别名、确认字段、密码规则、普通字段及不同请求隔离。HTTP 会话回访确认手动闪存只保留普通查询字段。默认 33 项、MySQL 8.4.13 环境 Inertia／Sanctum 组合 25 项、PostgreSQL 18.7 环境观察回归 9 项通过。三语教程用实际 Artisan 运行 3 项，首轮夹具的 `get` 调到容器接口，显式使用 HTTP 测试 trait 后复验通过。实际二进制 GET／HEAD 探活、JSON 404、SIGINT 退出 0；范围格式、工作区全目标严格 Clippy、三语站点正文和 12 项浏览器检查通过。证据见 `target/tmp/lr02-query-secrets/`。

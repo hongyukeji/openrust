@@ -43,6 +43,11 @@ impl FromRequest for Request {
             payload_input: request.payload_input.clone(),
             form_input: request.form_input.clone(),
             json_input: request.json_input.clone(),
+            validation_secrets: request
+                .validation_secrets
+                .get_or_init(Default::default)
+                .clone()
+                .into(),
             attributes: request.attributes.clone(),
             route_parameters: request.route_parameters.clone(),
             route_models: request.route_models.clone(),
@@ -78,6 +83,10 @@ impl Request {
     /// The bounded body cache remains available to the framework request.
     pub async fn to_http_request(&mut self) -> Result<NativeRequest<Bytes>, HttpError> {
         let body = self.body_bytes().await?;
-        Ok(NativeRequest::from_parts(self.parts.clone(), body))
+        let mut parts = self.parts.clone();
+        if let Some(secrets) = self.validation_secrets.get() {
+            parts.extensions.insert(secrets.snapshot());
+        }
+        Ok(NativeRequest::from_parts(parts, body))
     }
 }

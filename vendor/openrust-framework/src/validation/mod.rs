@@ -35,7 +35,7 @@ mod rule_set;
 mod rule_value;
 pub mod rules;
 mod scalar_rules;
-mod secret_paths;
+pub(crate) mod secret_paths;
 mod sometimes;
 mod text_transform;
 mod typed_condition;

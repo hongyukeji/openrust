@@ -1,5 +1,8 @@
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use crate::http::Request;
 
@@ -16,6 +19,21 @@ pub struct SecretPaths {
     prefix: Vec<String>,
     paths: BTreeSet<Vec<String>>,
     rules: Vec<RuleSecrets>,
+}
+
+/// 同一 HTTP 请求的借用参数和按值参数共享诊断遮蔽规则。
+#[derive(Clone, Default)]
+pub(crate) struct SecretStore(Arc<Mutex<SecretPaths>>);
+
+impl SecretStore {
+    pub(crate) fn snapshot(&self) -> Self {
+        let paths = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        Self(Arc::new(Mutex::new(paths)))
+    }
 }
 
 impl SecretPaths {
@@ -84,21 +102,22 @@ impl SecretPaths {
         }
     }
 
-    pub(super) fn remember(self, request: &mut Request) {
+    pub(super) fn remember(self, request: &Request) {
         if self.paths.is_empty() && self.rules.is_empty() {
             return;
         }
-        let extensions = request.extensions_mut();
-        if let Some(previous) = extensions.get_mut::<Self>() {
-            previous.paths.extend(self.paths);
-            previous.rules.extend(self.rules);
-        } else {
-            extensions.insert(self);
+        let store = request.validation_secrets.get_or_init(SecretStore::default);
+        let mut previous = store.0.lock().unwrap_or_else(PoisonError::into_inner);
+        previous.paths.extend(self.paths);
+        for rules in self.rules {
+            if !previous.rules.contains(&rules) {
+                previous.rules.push(rules);
+            }
         }
     }
 }
 
-pub(super) fn remember_input_secrets<T: Validate>(request: &mut Request, input: &Value) {
+pub(super) fn remember_input_secrets<T: Validate>(request: &Request, input: &Value) {
     if let Some(fields) = input.as_object() {
         let mut secrets = SecretPaths::default();
         T::inspect_input_secrets(fields, &mut secrets);
@@ -149,7 +168,8 @@ impl Request {
     }
 
     fn apply_validation_secrets(&self, input: &mut Value, replace: fn(&mut Value, &[String])) {
-        if let Some(secrets) = self.extensions().get::<SecretPaths>() {
+        if let Some(store) = self.validation_secrets.get() {
+            let secrets = store.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mut matched = SecretPaths::default();
             for rules in &secrets.rules {
                 let mut canonical = Vec::new();
@@ -164,14 +184,14 @@ impl Request {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct RuleSecrets {
     fields: Vec<Vec<Segment>>,
     aliases: BTreeMap<Vec<String>, Vec<String>>,
 }
 
 pub(super) fn remember_rule_secrets(
-    request: &mut Request,
+    request: &Request,
     rules: &RuleSet,
     data: &Data,
 ) -> ValidationResult<()> {

@@ -66,7 +66,48 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/stream", stream)?;
     router.get("/slow", slow)?;
     router.post("/diagnostic", diagnostic)?;
+    router.get("/query-diagnostic", query_diagnostic)?;
+    router.get("/query-diagnostic-owned", query_diagnostic_owned)?;
     Ok(router)
+}
+
+#[openrust::input]
+struct DiagnosticQueryMember {
+    #[serde(alias = "private_key")]
+    credential: openrust::hash::Password,
+}
+
+#[openrust::query]
+struct DiagnosticQuery {
+    count: u32,
+    members: Vec<DiagnosticQueryMember>,
+    #[validate(password(min = 1))]
+    recovery: String,
+    label: String,
+}
+
+fn query_diagnostic(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let query = request.query_as().await?;
+        query_response(request, query)
+    })
+}
+
+async fn query_diagnostic_owned(request: Request) -> Result<Response, HttpError> {
+    let query = request.query_as().await?;
+    query_response(&request, query)
+}
+
+fn query_response(request: &Request, query: DiagnosticQuery) -> Result<Response, HttpError> {
+    assert_eq!(query.members[0].credential.as_str(), "fixture-query-key");
+    assert_eq!(query.recovery, "fixture-query-recovery");
+    request
+        .attributes()
+        .insert("query_debug", ParameterValue::new(format!("{request:?}")));
+    Response::json(
+        StatusCode::OK,
+        serde_json::json!({"count":query.count,"label":query.label}),
+    )
 }
 
 #[openrust::input]
@@ -198,6 +239,87 @@ async fn request_debug_and_observed_payload_mask_validation_credentials() {
             assert!(!text.contains("fixture-dynamic-123"));
         }
     }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn typed_query_credentials_are_hidden_in_actual_request_diagnostics() {
+    let (kernel, dispatcher) = kernel().await;
+    let kernel = Arc::new(kernel);
+    let fake = dispatcher.fake(&[HANDLED]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+        .unwrap();
+
+    for (index, (path, count, status)) in [
+        ("/query-diagnostic", "3", StatusCode::OK),
+        ("/query-diagnostic-owned", "3", StatusCode::OK),
+        ("/query-diagnostic", "invalid", StatusCode::BAD_REQUEST),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let response = client
+            .get(format!("http://{address}{path}"))
+            .header("accept", "application/json")
+            .query(&[
+                ("count", count),
+                ("members[0][private_key]", "fixture-query-key"),
+                (
+                    "members[0][private_key_confirmation]",
+                    "fixture-query-confirm",
+                ),
+                ("recovery", "fixture-query-recovery"),
+                ("label", "fixture-query-label"),
+            ])
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        let dispatches = fake.dispatched(HANDLED);
+        let event = dispatches[index].downcast_ref::<RequestHandled>().unwrap();
+        let payload = event.payload.as_ref().unwrap();
+        assert_eq!(payload["members"][0]["private_key"], "[redacted]");
+        assert_eq!(
+            payload["members"][0]["private_key_confirmation"],
+            "[redacted]"
+        );
+        assert_eq!(payload["recovery"], "[redacted]");
+        assert_eq!(payload["label"], "fixture-query-label");
+        if status == StatusCode::OK {
+            let text = event.attributes["query_debug"]
+                .downcast::<String>()
+                .unwrap();
+            assert!(text.contains("fixture-query-label"));
+            for secret in [
+                "fixture-query-key",
+                "fixture-query-confirm",
+                "fixture-query-recovery",
+            ] {
+                assert!(!text.contains(secret));
+            }
+        }
+    }
+    let response = client
+        .get(format!("http://{address}/ok"))
+        .query(&[("recovery", "ordinary-value")])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let dispatches = fake.dispatched(HANDLED);
+    let event = dispatches[3].downcast_ref::<RequestHandled>().unwrap();
+    assert_eq!(
+        event.payload.as_ref().unwrap()["recovery"],
+        "ordinary-value"
+    );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }
