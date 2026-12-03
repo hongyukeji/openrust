@@ -1,6 +1,6 @@
 # 请求生命周期
 
-Tokio 入口将 `bootstrap::create_application` 交给 `openrust::foundation::run_application`。框架先选择运行入口，再创建应用。无参数时调用 `Application::start()` 运行 HTTP，首个参数为 `artisan` 时调用 [`Application::handle_command`](../digging-deeper/artisan.md)。
+Tokio 入口将 `app::create_application` 交给 `openrust::foundation::run_application`。框架先选择运行入口，再创建应用。无参数时调用 `Application::start()` 运行 HTTP，首个参数为 `artisan` 时调用 [`Application::handle_command`](../digging-deeper/artisan.md)。
 
 应用入口将选定的根目录命名为 `base_path`，传给 `Application::configure(base_path)`，对应 `configure(base_path: ...)`。随后 `create()` 校验根目录并建立服务容器，由选定的 Kernel 引导应用。引导时加载环境和配置，执行所有普通 Provider 的 `register`，再执行各 Provider 的 `boot`，然后注册共享路由。进程环境变量优先于环境文件。
 

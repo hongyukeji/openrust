@@ -1784,7 +1784,7 @@ async fn failed_provider_prevents_listening_and_is_not_retried() {
         Some(BootstrapError::ProviderBootFailed { .. })
     ));
     assert!(error.to_string().contains("FailingProvider"));
-    assert!(!error.to_string().contains("private probe"));
+    assert!(error.to_string().contains("private probe"));
     assert!(!kernel.get_application().is_booted());
     assert!(matches!(
         kernel.bootstrap().await,
@@ -1792,10 +1792,11 @@ async fn failed_provider_prevents_listening_and_is_not_retried() {
     ));
     let (parts, _) = http_request().into_parts();
     let mut request = Request::from_parts(parts, Body::empty());
-    assert_eq!(
-        kernel.handle(&mut request).await.status(),
-        StatusCode::SERVICE_UNAVAILABLE
-    );
+    let response = kernel.handle(&mut request).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let (_, body) = response.into_parts();
+    let body = axum::body::to_bytes(body, 4096).await.unwrap();
+    assert!(!String::from_utf8_lossy(&body).contains("private probe"));
 }
 
 fn http_request() -> axum::extract::Request {
@@ -2082,7 +2083,10 @@ async fn public_mount_serves_files_after_application_routes() {
         "website avatar"
     );
 
-    let app = Application::configure(root.0.clone()).create().unwrap();
+    let app = Application::configure(root.0.clone())
+        .with_config(web_config)
+        .create()
+        .unwrap();
     let mut unmounted = Kernel::new(app);
     unmounted.bootstrap().await.unwrap();
     let (parts, body) = axum::http::Request::get("/logo.png")

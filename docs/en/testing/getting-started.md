@@ -122,7 +122,16 @@ async fn health_check(app: Application) {
 }
 ```
 
-If a test takes an `Application` argument and omits the factory, the macro calls `app::testing::create`. In a project that only builds a binary, supply an explicit factory. The factory owns any database initialization and test data it needs.
+The application skeleton supplies `app::testing::create`, so application tests can take an `Application` without naming a factory. The default factory shares the application assembly and runs on a fresh in-memory SQLite database per application. Run migrations explicitly when the test needs tables. Use `app::testing::configure()` to customize the factory. If your project only builds a binary, use an explicit factory.
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn health_check(app: Application) {
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
 
 ### Configuring an application factory {#application-test-environment}
 

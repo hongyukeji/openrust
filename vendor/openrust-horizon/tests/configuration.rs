@@ -290,6 +290,7 @@ async fn environment_defaults_and_provider_routes_follow_configuration_without_r
             "resources/views",
             "routes",
             "main.rs",
+            "application.rs",
             "build.rs",
             "Cargo.lock",
             "Cargo.toml",
@@ -399,10 +400,10 @@ async fn explicit_routes_take_precedence_and_automatic_routes_can_be_disabled() 
         .assert_status(http::StatusCode::NOT_FOUND);
     let mut disabled = TestApp::create(|b| {
         b.with_config(|_, _| {
-            Ok(std::collections::BTreeMap::from([(
-                "horizon".into(),
-                json!({"routes":false}),
-            )]))
+            Ok(std::collections::BTreeMap::from([
+                ("app".into(), json!({"locale":"en"})),
+                ("horizon".into(), json!({"routes":false})),
+            ]))
         })
         .with_providers(vec![Box::new(HorizonServiceProvider)])
     })
@@ -435,10 +436,10 @@ impl openrust::contracts::http::Middleware for Stamp {
 async fn configured_named_middleware_runs_on_automatically_registered_routes() {
     let mut app = TestApp::create(|b| {
         b.with_config(|_, _| {
-            Ok(std::collections::BTreeMap::from([(
-                "horizon".into(),
-                json!({"middleware":["stamp"]}),
-            )]))
+            Ok(std::collections::BTreeMap::from([
+                ("app".into(), json!({"locale":"en"})),
+                ("horizon".into(), json!({"middleware":["stamp"]})),
+            ]))
         })
         .with_middleware(|m| {
             m.alias("stamp", std::sync::Arc::new(Stamp));

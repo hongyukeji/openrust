@@ -45,6 +45,11 @@ sqlx-sqlite = { path = "vendor/sqlx-sqlite" }
 crypto-glue = { path = "vendor/crypto-glue" }
 sqlx-mysql = { path = "vendor/sqlx-mysql" }
 
+[lib]
+name = "app"
+path = "application.rs"
+doc = false
+
 [[bin]]
 name = "main"
 path = "main.rs"

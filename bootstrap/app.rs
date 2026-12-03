@@ -1,13 +1,20 @@
-use std::error::Error;
+use std::{error::Error, path::PathBuf};
 
-use openrust::foundation::{Application, configuration::Routing};
+use openrust::foundation::{
+    Application,
+    configuration::{ApplicationBuilder, Routing},
+};
 
 use crate::{app::console::commands, config, database, routes};
 
-pub(crate) fn create_application() -> Result<Application, Box<dyn Error + Send + Sync>> {
+pub fn create_application() -> Result<Application, Box<dyn Error + Send + Sync>> {
     let base_path = Application::infer_base_path(
         (!cfg!(feature = "standalone")).then_some(env!("CARGO_MANIFEST_DIR")),
     )?;
+    configure(base_path).create().map_err(Into::into)
+}
+
+pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
     Application::configure(base_path)
         .with_config(config::load)
         .with_packages(super::packages::manifest())
@@ -31,6 +38,4 @@ pub(crate) fn create_application() -> Result<Application, Box<dyn Error + Send +
                 request.is_api_request() || request.expects_json()
             });
         })
-        .create()
-        .map_err(Into::into)
 }

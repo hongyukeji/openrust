@@ -122,7 +122,16 @@ async fn health_check(app: Application) {
 }
 ```
 
-若测试接收 `Application` 参数且省略工厂，宏会调用 `app::testing::create`。仅提供二进制目标的项目应显式指定工厂。工厂负责所需的数据库初始化和夹具数据。
+应用骨架已提供 `app::testing::create`，接收 `Application` 的测试可以省略工厂参数。默认工厂复用应用装配，为每个应用提供独立的 SQLite 内存数据库。迁移由测试按需运行。可调用 `app::testing::configure()` 定制工厂。仅提供二进制目标的项目仍可使用显式工厂。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn health_check(app: Application) {
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
 
 ### 配置测试应用工厂 {#application-test-environment}
 

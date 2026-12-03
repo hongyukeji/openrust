@@ -1,6 +1,6 @@
 # Request Lifecycle
 
-The Tokio entry point passes `bootstrap::create_application` to `openrust::foundation::run_application`. The framework selects the entry point before creating the application. With no arguments it calls `Application::start()` for HTTP. With `artisan` as the first argument it calls [`Application::handle_command`](../digging-deeper/artisan.md).
+The Tokio entry point passes `app::create_application` to `openrust::foundation::run_application`. The framework selects the entry point before creating the application. With no arguments it calls `Application::start()` for HTTP. With `artisan` as the first argument it calls [`Application::handle_command`](../digging-deeper/artisan.md).
 
 The application entry declares its root as `base_path` and passes it to `Application::configure(base_path)`, matching `configure(base_path: ...)`. It then calls `create()` to validate the root and create the service container. The selected kernel boots the application. Boot loads environment variables and configuration, runs every eager provider’s `register` before their `boot` hooks, and registers shared routes. Process environment variables take precedence over the environment file.
 

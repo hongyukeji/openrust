@@ -1,7 +1,7 @@
 //! Application assembly entry point.
 
-mod app;
+pub(crate) mod app;
 pub(crate) mod packages;
 mod providers;
 
-pub(crate) use app::create_application;
+pub use app::create_application;

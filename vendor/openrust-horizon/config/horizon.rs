@@ -26,7 +26,7 @@ pub fn load(environment: &Environment) -> Result<Value, ConfigError> {
         "trim":{"recent":60,"pending":60,"completed":60,"recent_failed":10080,"failed":10080,"monitored":10080},
         "silenced":[], "silenced_tags":[],
         "metrics":{"snapshot_lock":300,"trim_snapshots":{"job":24,"queue":24}},
-        "watch":["app","bootstrap","config","database","public/*.rs","resources/*.rs","resources/views","routes","main.rs","build.rs","Cargo.lock","Cargo.toml",".env"],
+        "watch":["app","bootstrap","config","database","public/*.rs","resources/*.rs","resources/views","routes","main.rs","application.rs","build.rs","Cargo.lock","Cargo.toml",".env"],
         "defaults":{"supervisor-1":{
             "connection":"redis", "queue":["default"], "balance":"auto",
             "autoScalingStrategy":"time", "minProcesses":1, "maxProcesses":1,
