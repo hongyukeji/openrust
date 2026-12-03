@@ -8,6 +8,7 @@ use openrust::{
     },
     prelude::*,
     testing::TestApp,
+    validation::{Field, RuleError, ValidationRule},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -50,6 +51,29 @@ struct CountFilter {
     extra: Option<u32>,
 }
 
+struct HeaderRegion;
+
+impl ValidationRule for HeaderRegion {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let request = field.request("header_region")?;
+        let region = request
+            .headers()
+            .get("x-region")
+            .and_then(|value| value.to_str().ok());
+        if region.is_some() && field.value.and_then(|value| value.as_str()) == region {
+            Ok(())
+        } else {
+            Err(field.reject("The query region does not match this request."))
+        }
+    }
+}
+
+#[openrust::query]
+struct RegionalQuery {
+    #[validate(HeaderRegion)]
+    region: String,
+}
+
 fn default_limit() -> u8 {
     20
 }
@@ -79,11 +103,30 @@ async fn facade() -> Result<Json<Filters>, HttpError> {
     Ok(Json(CurrentRequest::query_as().await?))
 }
 
+async fn region(Query(query): Query<RegionalQuery>) -> Json<Value> {
+    Json(json!({"region":query.region}))
+}
+
+fn region_explicit(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let query: RegionalQuery = request.query_as().await?;
+        Ok(Json(json!({"region":query.region})))
+    })
+}
+
+async fn region_facade() -> Result<Json<Value>, HttpError> {
+    let query: RegionalQuery = openrust::support::facades::Request::query_as().await?;
+    Ok(Json(json!({"region":query.region})))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/search", search)?;
     router.get("/search-explicit", explicit)?;
     router.get("/search-facade", facade)?;
     router.get("/search-count", count)?;
+    router.get("/regional", region)?;
+    router.get("/regional-explicit", region_explicit)?;
+    router.get("/regional-facade", region_facade)?;
     router.post("/search/{id}", body)?;
     Ok(())
 }
@@ -201,6 +244,34 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     let result = send(address, "GET", "/api/search-facade?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
 
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .no_proxy()
+        .build()
+        .unwrap();
+    for path in ["regional", "regional-explicit", "regional-facade"] {
+        let endpoint = format!("http://{address}/api/{path}?region=north");
+        for (header, status) in [("north", 200), ("south", 400)] {
+            let response = client
+                .get(&endpoint)
+                .header("accept", "application/json")
+                .header("x-region", header)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status, "{path}");
+            let body = response.json::<Value>().await.unwrap();
+            if status == 200 {
+                assert_eq!(body, json!({"region":"north"}), "{path}");
+            } else {
+                assert_eq!(
+                    body["errors"]["region"][0], "The query region does not match this request.",
+                    "{path}"
+                );
+            }
+        }
+    }
+
     let result = send(
         address,
         "POST",
@@ -250,4 +321,15 @@ async fn query_extracts_axum_request_parts_without_a_body() {
         .err()
         .unwrap();
     assert_eq!(rejection.status(), StatusCode::BAD_REQUEST);
+
+    let request = http::Request::get("/?region=north")
+        .header("x-region", "north")
+        .body(())
+        .unwrap();
+    let (mut parts, ()) = request.into_parts();
+    let rejection = Query::<RegionalQuery>::from_request_parts(&mut parts, &())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(rejection.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }

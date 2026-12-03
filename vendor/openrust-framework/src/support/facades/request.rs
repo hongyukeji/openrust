@@ -362,8 +362,8 @@ impl Request {
     }
     pub async fn query_as<T: crate::validation::QueryInput + Send>() -> Result<T, HttpError> {
         let root = Self::instance()?;
-        let query = root.borrow()?.query_as();
-        query.await
+        let request = root.borrow()?;
+        request.query_as().await
     }
     pub async fn parse<T: crate::validation::FromInput>() -> Result<T, HttpError> {
         let root = Self::instance()?;

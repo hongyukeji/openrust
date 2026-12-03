@@ -58,7 +58,7 @@ impl<S: Send + Sync, T: QueryInput + Send> axum::extract::FromRequestParts<S> fo
     ) -> Result<Self, Self::Rejection> {
         let values =
             parse_query(parts.uri.query().unwrap_or_default()).map_err(native_rejection)?;
-        Self::resolve(values).await.map_err(native_rejection)
+        Self::resolve(values, None).await.map_err(native_rejection)
     }
 }
 
@@ -66,10 +66,10 @@ impl Request {
     /// 将查询字符串解码成指定类型，保留原始查询读取接口。
     pub fn query_as<T: QueryInput + Send>(
         &self,
-    ) -> impl Future<Output = Result<T, HttpError>> + Send + use<T> {
+    ) -> impl Future<Output = Result<T, HttpError>> + Send + use<'_, T> {
         let values = self.query(None);
         async move {
-            Query::resolve(values?.unwrap_or_default())
+            Query::resolve(values?.unwrap_or_default(), Some(self))
                 .await
                 .map(|query| query.0)
         }
@@ -77,7 +77,7 @@ impl Request {
 }
 
 impl<T: QueryInput + Send> Query<T> {
-    pub(crate) async fn resolve(values: Value) -> Result<Self, HttpError> {
+    async fn resolve(values: Value, request: Option<&Request>) -> Result<Self, HttpError> {
         let mut values = match values {
             Value::Object(values) => values,
             Value::Array(values) if values.is_empty() => Map::new(),
@@ -130,7 +130,7 @@ impl<T: QueryInput + Send> Query<T> {
             };
             let data = project_query(&decoded, &values)?;
             let rules = query_rules(declared.clone(), &data, lenient)?;
-            match validate_query(data, rules).await {
+            match validate_query(data, rules, request).await {
                 Ok(()) => return Ok(Self(decoded)),
                 Err(ValidationError::Invalid(error)) => {
                     let mut removed = false;
@@ -194,14 +194,23 @@ fn query_rules(
     Ok(rules)
 }
 
-async fn validate_query(data: Data, rules: RuleSet) -> Result<(), ValidationError> {
+async fn validate_query(
+    data: Data,
+    rules: RuleSet,
+    request: Option<&Request>,
+) -> Result<(), ValidationError> {
     let mut validator = if current_container().is_some() {
         Validator::make(data, rules)?
     } else {
         Factory::default().make(data, rules, Default::default(), Default::default())?
     };
-    let validation: ValidationFuture<'_, _> = validator.validate();
-    validation.await?;
+    if let Some(request) = request {
+        let validation: ValidationFuture<'_, _> =
+            Box::pin(validator.validate_query_request(request));
+        validation.await?;
+    } else {
+        validator.validate().await?;
+    }
     Ok(())
 }
 

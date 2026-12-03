@@ -1,7 +1,8 @@
 use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 use crate::{
-    contracts::validation::Validator as Contract, localization::Localizer, support::MessageBag,
+    contracts::validation::Validator as Contract, http::Request, localization::Localizer,
+    support::MessageBag,
 };
 
 use super::{
@@ -86,6 +87,29 @@ pub struct Validator {
     fake_dns_lookups: Option<bool>,
     pub(super) dns_policy: Arc<std::sync::atomic::AtomicBool>,
     dns_resolver: Option<hickory_resolver::TokioResolver>,
+}
+
+enum ValidationRequest<'a> {
+    Standalone,
+    Shared(&'a Request),
+    Exclusive(&'a mut Request),
+}
+
+impl ValidationRequest<'_> {
+    fn as_ref(&self) -> Option<&Request> {
+        match self {
+            Self::Standalone => None,
+            Self::Shared(request) => Some(request),
+            Self::Exclusive(request) => Some(request),
+        }
+    }
+
+    fn as_mut(&mut self) -> Option<&mut Request> {
+        match self {
+            Self::Exclusive(request) => Some(request),
+            _ => None,
+        }
+    }
 }
 
 impl Validator {
@@ -525,11 +549,19 @@ impl Validator {
         &mut self,
         request: &mut crate::http::Request,
     ) -> ValidationResult<ValidatedInput> {
-        self.run(Some(request)).await?;
+        self.run(ValidationRequest::Exclusive(request)).await?;
         self.validated()
     }
 
-    async fn run(&mut self, request: Option<&mut crate::http::Request>) -> ValidationResult<()> {
+    pub(super) async fn validate_query_request(
+        &mut self,
+        request: &Request,
+    ) -> ValidationResult<ValidatedInput> {
+        self.run(ValidationRequest::Shared(request)).await?;
+        self.validated()
+    }
+
+    async fn run(&mut self, request: ValidationRequest<'_>) -> ValidationResult<()> {
         if self.running {
             return Err(ValidationError::Execution {
                 source: std::io::Error::other("不能在规则执行期间递归验证同一验证器").into(),
@@ -546,12 +578,9 @@ impl Validator {
         running.0.run_inner(request).await
     }
 
-    async fn run_inner(
-        &mut self,
-        mut request: Option<&mut crate::http::Request>,
-    ) -> ValidationResult<()> {
+    async fn run_inner(&mut self, mut request: ValidationRequest<'_>) -> ValidationResult<()> {
         self.ensure_compiled()?;
-        if let Some(request) = request.as_deref_mut() {
+        if let Some(request) = request.as_mut() {
             super::secret_paths::remember_rule_secrets(request, &self.rules, &self.data)?;
         }
         self.result = None;
@@ -770,7 +799,7 @@ impl Validator {
                                 let context = RuleContext {
                                     data: &self.data,
                                     original_data: None,
-                                    request: request.as_deref(),
+                                    request: request.as_ref(),
                                     localizer: self.localizer.as_deref(),
                                     attribute: &attribute,
                                     messages: &self.messages,
@@ -804,7 +833,7 @@ impl Validator {
                                 value,
                                 guard.as_deref(),
                                 nullable,
-                                request.as_deref_mut(),
+                                request.as_mut(),
                                 self.user_resolver.as_deref(),
                             )
                             .await?
@@ -815,7 +844,7 @@ impl Validator {
                                 (pattern, &attribute),
                                 attribute_for_query,
                                 RuleFlags { numeric, ..flags },
-                                request.as_deref_mut(),
+                                &mut request,
                             )
                             .await?
                         };
@@ -1295,7 +1324,7 @@ impl Validator {
         attribute: (&str, &str),
         attribute_for_query: &str,
         flags: RuleFlags,
-        request: Option<&mut crate::http::Request>,
+        request: &mut ValidationRequest<'_>,
     ) -> ValidationResult<Vec<RuleFailure>> {
         let nullable = flags.nullable;
         let (pattern, attribute) = attribute;
@@ -2084,7 +2113,7 @@ impl Validator {
                     .unwrap_or_else(|| unescape(attribute_for_query));
                 let filters = rule
                     .target
-                    .request_filters(request.as_deref(), "exists")
+                    .request_filters(request.as_ref(), "exists")
                     .await?;
                 let valid = self
                     .presence()?
@@ -2105,13 +2134,12 @@ impl Validator {
                     .column
                     .clone()
                     .unwrap_or_else(|| unescape(attribute_for_query));
-                let mut request = request;
                 let exclude = rule
-                    .resolve_exclusion(request.as_deref_mut(), self.user_resolver.as_deref())
+                    .resolve_exclusion(request.as_mut(), self.user_resolver.as_deref())
                     .await?;
                 let filters = rule
                     .target
-                    .request_filters(request.as_deref(), "unique")
+                    .request_filters(request.as_ref(), "unique")
                     .await?;
                 let valid = self
                     .presence()?
@@ -2445,14 +2473,14 @@ impl Validator {
 impl Contract for Validator {
     fn validate(&mut self) -> ValidationFuture<'_, ValidationResult<ValidatedInput>> {
         Box::pin(async move {
-            self.run(None).await?;
+            self.run(ValidationRequest::Standalone).await?;
             self.validated()
         })
     }
 
     fn fails(&mut self) -> ValidationFuture<'_, ValidationResult<bool>> {
         Box::pin(async move {
-            self.run(None).await?;
+            self.run(ValidationRequest::Standalone).await?;
             Ok(!self.errors.is_empty())
         })
     }

@@ -1274,6 +1274,8 @@ A rule can await database queries and propagate service errors with `?`. `field.
 
 Use `field.request(rule_name)` in a rule invoked by `Valid<T>`, `ValidRequest<'_, T>`, or `request.validate(rules)`. The shared request exposes headers and route metadata. Calling the same rule from standalone validation returns an execution error identifying the rule.
 
+The same access works for a native `Query<T>` handler and for `Request::query_as` on the current request. Await the query while the request is still borrowed. The Axum-only extractor still validates without an OpenRust request.
+
 ```rust
 use openrust::validation::{Field, RuleError, ValidationRule};
 
@@ -1294,6 +1296,12 @@ impl ValidationRule for RequestRegion {
 #[openrust::input]
 #[validate(anyone)]
 struct RegionalInput {
+    #[validate(RequestRegion)]
+    region: String,
+}
+
+#[openrust::query]
+struct RegionalQuery {
     #[validate(RequestRegion)]
     region: String,
 }

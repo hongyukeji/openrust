@@ -189,7 +189,7 @@ impl<T: RouteModel> RouteDependency for Bound<T> {
 
 impl<T: QueryInput + Send + 'static> RouteDependency for Query<T> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
-        Self::resolve(request.query(None)?.unwrap_or_default()).await
+        request.query_as().await.map(Self)
     }
 }
 
