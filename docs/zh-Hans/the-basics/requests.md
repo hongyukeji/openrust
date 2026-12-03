@@ -278,6 +278,25 @@ JSON 请求更新 JSON 输入。非 JSON 的 GET 或 HEAD 更新查询数据。�
 
 字段模式使用点路径和 `*` 通配符。例外仅对配置它的应用生效。
 
+### 首次读取时转换输入 {#lazy-input-normalization}
+
+应用首次读取查询、JSON 或表单数据时才执行输入规范化。规范化中间件本身不读取正文，原始传输字节仍可访问。无需输入的路由可以保持正文未读取，直接使用的 Axum 抽取器可以返回自己的解码错误。
+
+中间件通过 `Request::transform_input` 注册应用转换。转换立即更新已读取的输入，未读取的输入在解码时应用。各输入来源按注册顺序执行转换，重复读取复用解码后的值。
+
+```rust
+use openrust::http::Request;
+use serde_json::Value;
+
+fn normalize_email(request: &mut Request) {
+    request.transform_input(|input| {
+        if let Some(Value::String(email)) = input.get_mut("email") {
+            *email = email.to_lowercase();
+        }
+    });
+}
+```
+
 ## 文件 {#files}
 
 ### 读取上传文件 {#retrieving-uploaded-files}

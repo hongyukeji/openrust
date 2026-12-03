@@ -12,7 +12,7 @@ type SkipCallback = Arc<dyn Fn(&Request) -> bool + Send + Sync>;
 
 #[derive(Clone)]
 pub struct TrimStrings {
-    except: Vec<String>,
+    except: Arc<Vec<String>>,
     skip: Vec<SkipCallback>,
 }
 
@@ -22,7 +22,8 @@ impl Default for TrimStrings {
             except: ["current_password", "password", "password_confirmation"]
                 .into_iter()
                 .map(str::to_owned)
-                .collect(),
+                .collect::<Vec<_>>()
+                .into(),
             skip: Vec::new(),
         }
     }
@@ -30,7 +31,7 @@ impl Default for TrimStrings {
 
 impl TrimStrings {
     pub fn except(&mut self, patterns: impl IntoIterator<Item = impl Into<String>>) -> &mut Self {
-        self.except.extend(patterns.into_iter().map(Into::into));
+        Arc::make_mut(&mut self.except).extend(patterns.into_iter().map(Into::into));
         self
     }
 
@@ -51,20 +52,19 @@ impl Middleware for TrimStrings {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.skip.iter().any(|callback| callback(request)) {
-                transform_input(request, |path, value| {
-                    if let Value::String(text) = value
-                        && !self
-                            .except
-                            .iter()
-                            .any(|pattern| matches_pattern(path, pattern))
-                    {
-                        let trimmed = Str::trim(text);
-                        if trimmed.len() != text.len() {
-                            *text = trimmed.to_owned();
+                let except = self.except.clone();
+                request.try_transform_input(move |input| {
+                    transform_values(input, |path, value| {
+                        if let Value::String(text) = value
+                            && !except.iter().any(|pattern| matches_pattern(path, pattern))
+                        {
+                            let trimmed = Str::trim(text);
+                            if trimmed.len() != text.len() {
+                                *text = trimmed.to_owned();
+                            }
                         }
-                    }
-                })
-                .await?;
+                    })
+                })?;
             }
             Ok(next.run(request).await)
         })
@@ -94,27 +94,26 @@ impl Middleware for ConvertEmptyStringsToNull {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.skip.iter().any(|callback| callback(request)) {
-                transform_input(request, |_, value| {
-                    if value.as_str() == Some("") {
-                        *value = Value::Null;
-                    }
-                })
-                .await?;
+                request.try_transform_input(|input| {
+                    transform_values(input, |_, value| {
+                        if value.as_str() == Some("") {
+                            *value = Value::Null;
+                        }
+                    })
+                })?;
             }
             Ok(next.run(request).await)
         })
     }
 }
 
-async fn transform_input(
-    request: &mut Request,
+fn transform_values(
+    input: &mut Value,
     mut transform: impl FnMut(&str, &mut Value),
 ) -> Result<(), HttpError> {
     let mut remaining = 20 * 1024 * 1024;
     let mut path = String::new();
-    request
-        .transform_input(|value| clean(value, &mut path, &mut remaining, &mut transform))
-        .await
+    clean(input, &mut path, &mut remaining, &mut transform)
 }
 
 fn clean(

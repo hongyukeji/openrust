@@ -156,6 +156,38 @@ async fn axum_json(
     Json(json!({"id": id, "count": input.count}))
 }
 
+fn normalizes_on_read(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        request.transform_input(|fields| {
+            if let Some(Value::String(note)) = fields.get_mut("note") {
+                note.push('!');
+            } else {
+                fields.insert("note".to_owned(), json!("default"));
+            }
+        });
+        let first = request.input(Some("note")).await?;
+        let again = request.input(Some("note")).await?;
+        let query = request.query("note")?;
+        request.transform_input(|fields| {
+            if let Some(Value::String(note)) = fields.get_mut("note") {
+                note.push('?');
+            }
+        });
+        let last = request.input(Some("note")).await?;
+        let query_last = request.query("note")?;
+        let raw = if request.header("content-type")? == Some("application/x-www-form-urlencoded") {
+            request.raw_form_fields().await?["note"].clone()
+        } else {
+            let bytes = request.body_bytes().await?;
+            serde_json::from_slice::<Value>(&bytes).unwrap()["note"].clone()
+        };
+        Ok(Json(json!({
+            "first": first, "again": again, "last": last, "query": query,
+            "query_last": query_last, "raw": raw
+        })))
+    })
+}
+
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .post("/messages/{id}", store)?
@@ -164,6 +196,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/axum/{id}", axum_query)?;
     router.post("/axum/{id}/form", axum_form)?;
     router.post("/axum/{id}/json", axum_json)?;
+    router.post("/ignore-input", || "untouched")?;
+    router.post("/normalize-on-read", normalizes_on_read)?;
     router
         .post("/owned/{id}", own_input)?
         .name("owned.input")
@@ -223,6 +257,53 @@ async fn custom_extractors_run_in_order_on_real_http_requests() {
                 "id": 42, "message": message}),
         );
     }
+
+    let ignored = client
+        .post(format!("{origin}/api/ignore-input"))
+        .header("content-type", "application/json")
+        .body(r#"{"broken":"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ignored.status(), StatusCode::OK);
+    assert_eq!(ignored.text().await.unwrap(), "untouched");
+
+    for (content_type, body) in [
+        ("application/json", r#"{"note":"  Body  "}"#),
+        ("application/x-www-form-urlencoded", "note=++Body++"),
+    ] {
+        let response = client
+            .post(format!("{origin}/api/normalize-on-read?note=++Query++"))
+            .header("content-type", content_type)
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.json::<Value>().await.unwrap(),
+            json!({
+                "first": "Body!", "again": "Body!", "last": "Body!?", "query": "Query!",
+                "query_last": "Query!?", "raw": "  Body  "
+            })
+        );
+    }
+
+    let empty = client
+        .post(format!("{origin}/api/normalize-on-read"))
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(empty.status(), StatusCode::OK);
+    assert_eq!(
+        empty.json::<Value>().await.unwrap(),
+        json!({
+            "first": "default", "again": "default", "last": "default?", "query": "default",
+            "query_last": "default?", "raw": null
+        })
+    );
 
     let axum_route = format!("{origin}/api/axum/42");
     let response = client
@@ -304,14 +385,9 @@ async fn custom_extractors_run_in_order_on_real_http_requests() {
                 json!({"id": 42, "count": 8})
             );
         } else {
-            let expected = if suffix == "json" && status == StatusCode::BAD_REQUEST {
-                "application/json"
-            } else {
-                "text/plain; charset=utf-8"
-            };
             assert_eq!(
                 response.headers()["content-type"],
-                expected,
+                "text/plain; charset=utf-8",
                 "{suffix} {body}"
             );
         }

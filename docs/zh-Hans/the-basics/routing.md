@@ -411,7 +411,7 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 }
 ```
 
-其他 Axum 抽取器可通过 `AxumParts<T>` 读取请求元数据，或通过 `AxumBody<T>` 读取正文。正文抽取使用现有的有界缓存。Axum 抽取器的拒绝响应保留原状态、响应头和正文。抽取前的错误仍由应用异常渲染器处理，例如请求正文超限，或输入正规化已发现 JSON 语法错误。路由已匹配的路径和域名参数使用 `Params<T>`。在应用 Cargo 依赖中加入框架使用的 Axum 版本。
+其他 Axum 抽取器可通过 `AxumParts<T>` 读取请求元数据，或通过 `AxumBody<T>` 读取正文。正文抽取使用现有的有界缓存。Axum 抽取器的拒绝响应保留原状态、响应头和正文。抽取前的错误仍由应用异常渲染器处理，例如请求正文超限，或应用中间件显式读取输入时返回错误。路由已匹配的路径和域名参数使用 `Params<T>`。在应用 Cargo 依赖中加入框架使用的 Axum 版本。
 
 ```rust
 use axum::extract::Extension;

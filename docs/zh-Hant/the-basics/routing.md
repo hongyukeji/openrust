@@ -411,7 +411,7 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 }
 ```
 
-其他 Axum 擷取器可透過 `AxumParts<T>` 讀取請求中繼資料，或透過 `AxumBody<T>` 讀取本文。本文擷取使用現有的有界快取。Axum 擷取器的拒絕回應保留原本的狀態、標頭及本文。擷取前的錯誤仍由應用程式的例外呈現器處理，例如請求本文超限，或輸入正規化已發現 JSON 語法錯誤。路由已配對的路徑和網域參數使用 `Params<T>`。在應用程式 Cargo 相依項目中加入框架使用的 Axum 版本。
+其他 Axum 擷取器可透過 `AxumParts<T>` 讀取請求中繼資料，或透過 `AxumBody<T>` 讀取本文。本文擷取使用現有的有界快取。Axum 擷取器的拒絕回應保留原本的狀態、標頭及本文。擷取前的錯誤仍由應用程式的例外呈現器處理，例如請求本文超限，或應用程式的中介層明確讀取輸入時回傳錯誤。路由已配對的路徑和網域參數使用 `Params<T>`。在應用程式 Cargo 相依項目中加入框架使用的 Axum 版本。
 
 ```rust
 use axum::extract::Extension;

@@ -1,3 +1,5 @@
+use std::sync::{Arc, OnceLock};
+
 use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value};
@@ -14,6 +16,11 @@ mod mutation;
 
 pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
 pub(super) const DEFAULT_MULTIPART_TEXT_BYTES: usize = 1024 * 1024;
+
+type InputTransform = dyn Fn(&mut Value) -> Result<(), HttpError> + Send + Sync;
+
+#[derive(Clone, Default)]
+struct InputTransforms(Vec<Arc<InputTransform>>);
 
 #[derive(Clone, Copy)]
 pub(super) enum InputFailure {
@@ -113,17 +120,11 @@ impl Request {
             media,
             "application/x-www-form-urlencoded" | "multipart/form-data"
         ) {
-            let payload = self.payload().await?;
-            if payload
-                .fields
-                .as_object()
-                .is_some_and(|fields| !fields.is_empty())
-                || payload
-                    .fields
-                    .as_array()
-                    .is_some_and(|fields| !fields.is_empty())
+            let fields = self.form_values().await?;
+            if fields.as_object().is_some_and(|fields| !fields.is_empty())
+                || fields.as_array().is_some_and(|fields| !fields.is_empty())
             {
-                return Ok(payload.fields.clone());
+                return Ok(fields.clone());
             }
         }
         let bytes = self.body_bytes().await?;
@@ -657,7 +658,14 @@ impl Request {
     async fn json_document(&mut self) -> Result<&JsonDocument, HttpError> {
         if self.json_input.is_none() {
             let bytes = self.body_bytes().await?;
-            self.json_input = Some(parse_json(&bytes));
+            self.json_input = Some(parse_json(&bytes).and_then(|mut document| {
+                if let JsonDocument::Value(value @ (Value::Object(_) | Value::Array(_)), _) =
+                    &mut document
+                {
+                    self.apply_input_transforms(value)?;
+                }
+                Ok(document)
+            }));
         }
         let value = self.json_input.as_ref().expect("JSON input initialized");
         value.as_ref().map_err(|error| HttpError::from(*error))
@@ -908,44 +916,94 @@ impl Request {
         match source {
             InputSource::Json => self.json_values().await,
             InputSource::Query => self.query_values(),
-            InputSource::Form => {
-                if self.form_input.is_none() {
-                    return Ok(&self.payload().await?.fields);
-                }
-                Ok(self.form_input.as_ref().expect("form input installed"))
-            }
+            InputSource::Form => self.form_values().await,
         }
     }
 
-    pub(crate) async fn transform_input(
+    async fn form_values(&mut self) -> Result<&Value, HttpError> {
+        if self.form_input.is_none() {
+            if self.extensions().get::<InputTransforms>().is_none() {
+                return Ok(&self.payload().await?.fields);
+            }
+            let mut form = self.payload().await?.fields.clone();
+            self.apply_parameter_transforms(&mut form)?;
+            self.form_input = Some(form);
+        }
+        Ok(self.form_input.as_ref().expect("已装配表单输入"))
+    }
+
+    /// 按注册顺序转换输入对象。已读取的字段立即更新，未读取的正文保持原状直到实际访问。
+    pub fn transform_input(
         &mut self,
-        mut transform: impl FnMut(&mut Value) -> Result<(), HttpError>,
+        transform: impl Fn(&mut Map<String, Value>) + Send + Sync + 'static,
+    ) {
+        self.try_transform_input(move |value| {
+            if let Value::Object(fields) = value {
+                transform(fields);
+            }
+            Ok(())
+        })
+        .expect("输入转换不返回错误");
+    }
+
+    pub(crate) fn try_transform_input(
+        &mut self,
+        transform: impl Fn(&mut Value) -> Result<(), HttpError> + Send + Sync + 'static,
     ) -> Result<(), HttpError> {
-        let source = self.input_source()?;
-        let mut query = self.query_values()?.clone();
-        transform(&mut query)?;
-        if self.streaming_body_limit.is_none() && !matches!(source, InputSource::Query) {
-            match source {
-                InputSource::Json => {
-                    if let JsonDocument::Value(
-                        value @ (Value::Object(_) | Value::Array(_)),
-                        updated,
-                    ) = self.json_document().await?
-                    {
-                        let mut value = value.clone();
-                        transform(&mut value)?;
-                        self.json_input = Some(Ok(JsonDocument::Value(value, updated.clone())));
-                    }
-                }
-                InputSource::Form => {
-                    let mut body = self.source_values(source).await?.clone();
-                    transform(&mut body)?;
-                    self.form_input = Some(body);
-                }
-                InputSource::Query => unreachable!("body input source"),
+        let apply = |value: &Value| {
+            let mut value = value.clone();
+            transform(&mut value)?;
+            Ok::<_, HttpError>(value)
+        };
+        let apply_parameters = |value: &Value| {
+            let mut value = value.clone();
+            transform_parameter_bag(&mut value, &transform)?;
+            Ok::<_, HttpError>(value)
+        };
+        let query = self
+            .query_input
+            .as_ref()
+            .or_else(|| self.query_cache.get().and_then(|value| value.as_ref().ok()))
+            .map(apply_parameters)
+            .transpose()?;
+        let form = self.form_input.as_ref().map(apply_parameters).transpose()?;
+        let json = match &self.json_input {
+            Some(Ok(JsonDocument::Value(
+                value @ (Value::Object(_) | Value::Array(_)),
+                updated,
+            ))) => Some(Ok(JsonDocument::Value(apply(value)?, updated.clone()))),
+            _ => None,
+        };
+        if let Some(query) = query {
+            if self.query_input.is_some() {
+                self.query_input = Some(query);
+            } else {
+                self.query_cache = OnceLock::from(Ok(query));
             }
         }
-        self.query_input = Some(query);
+        if form.is_some() {
+            self.form_input = form;
+        }
+        if json.is_some() {
+            self.json_input = json;
+        }
+        self.extensions_mut()
+            .get_or_insert_default::<InputTransforms>()
+            .0
+            .push(Arc::new(transform));
+        Ok(())
+    }
+
+    pub(super) fn apply_parameter_transforms(&self, value: &mut Value) -> Result<(), HttpError> {
+        transform_parameter_bag(value, |value| self.apply_input_transforms(value))
+    }
+
+    fn apply_input_transforms(&self, value: &mut Value) -> Result<(), HttpError> {
+        if let Some(transforms) = self.extensions().get::<InputTransforms>() {
+            for transform in &transforms.0 {
+                transform(value)?;
+            }
+        }
         Ok(())
     }
 
@@ -991,6 +1049,22 @@ impl Request {
             _ => Ok(Payload::fields(empty())),
         }
     }
+}
+
+fn transform_parameter_bag(
+    value: &mut Value,
+    transform: impl FnOnce(&mut Value) -> Result<(), HttpError>,
+) -> Result<(), HttpError> {
+    if !value.as_array().is_some_and(Vec::is_empty) {
+        return transform(value);
+    }
+    // 空查询或表单沿用既有空数组表示，允许应用转换为它补充具名字段。
+    let mut fields = Value::Object(Map::new());
+    transform(&mut fields)?;
+    if !fields.as_object().is_some_and(Map::is_empty) {
+        *value = fields;
+    }
+    Ok(())
 }
 
 fn is_json_media(media: &str) -> bool {

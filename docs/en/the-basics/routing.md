@@ -411,7 +411,7 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 }
 ```
 
-Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T>` for the body. Body extractors use the existing bounded body cache. The Axum extractor's rejection retains its status, headers, and body. The application’s exception renderer still handles errors raised before extraction, such as the request-body size limit or invalid JSON detected by input normalization. For matched path and domain parameters, use `Params<T>`. Add the framework's Axum version to your application's Cargo dependencies.
+Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T>` for the body. Body extractors use the existing bounded body cache. The Axum extractor's rejection retains its status, headers, and body. The application’s exception renderer still handles errors raised before extraction, such as the request-body size limit or an error from middleware that explicitly reads the input. For matched path and domain parameters, use `Params<T>`. Add the framework's Axum version to your application's Cargo dependencies.
 
 ```rust
 use axum::extract::Extension;

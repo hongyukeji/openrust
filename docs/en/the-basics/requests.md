@@ -278,6 +278,25 @@ Configure field patterns or skip either middleware for selected requests in `boo
 
 Field patterns use dotted paths and `*` wildcards. Each application's exceptions apply to its own requests.
 
+### Transform input on first read {#lazy-input-normalization}
+
+Input normalization runs when the application first reads the query, JSON, or form data. It does not read the body on its own. The request retains the original transport bytes. A route that ignores input can leave the body unread, and a direct Axum input extractor can report its own decode error.
+
+Register an application transform in middleware with `Request::transform_input`. It updates already-read inputs and applies to unread inputs when they are decoded. Transforms run in registration order for each input source. Repeated reads reuse the decoded values.
+
+```rust
+use openrust::http::Request;
+use serde_json::Value;
+
+fn normalize_email(request: &mut Request) {
+    request.transform_input(|input| {
+        if let Some(Value::String(email)) = input.get_mut("email") {
+            *email = email.to_lowercase();
+        }
+    });
+}
+```
+
 ## Files {#files}
 
 ### Retrieving Uploaded Files {#retrieving-uploaded-files}

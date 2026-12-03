@@ -66,7 +66,7 @@ pub struct Request {
     // 共享借用只能读取请求元数据，正文仍然只通过独占借用访问。
     body: Mutex<Body>,
     pub(crate) received_at: Instant,
-    query_cache: OnceLock<serde_json::Value>,
+    query_cache: OnceLock<Result<serde_json::Value, input::InputFailure>>,
     query_input: Option<serde_json::Value>,
     acceptable_content_types: OnceLock<Vec<String>>,
     languages: OnceLock<Vec<String>>,
@@ -258,12 +258,20 @@ impl Request {
     }
 
     fn query_values(&self) -> Result<&serde_json::Value, super::HttpError> {
-        if let Some(values) = self.query_input.as_ref().or_else(|| self.query_cache.get()) {
+        if let Some(values) = self.query_input.as_ref() {
             return Ok(values);
         }
-        let parsed =
-            query::parse_with_limit(self.uri().query().unwrap_or_default(), self.field_limit)?;
-        Ok(self.query_cache.get_or_init(|| parsed))
+        self.query_cache
+            .get_or_init(|| {
+                let mut parsed = query::parse_with_limit(
+                    self.uri().query().unwrap_or_default(),
+                    self.field_limit,
+                )?;
+                self.apply_parameter_transforms(&mut parsed)?;
+                Ok(parsed)
+            })
+            .as_ref()
+            .map_err(|error| (*error).into())
     }
 
     pub fn ajax(&self) -> bool {
