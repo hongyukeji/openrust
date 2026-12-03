@@ -75,8 +75,6 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ## Laravel 对齐后续边界
 
-- [ ] **Artisan 21 项历史占位命令去留评估。** 由 Agent 核对固定上游、别名、实际消费者和替代行为，逐项提出保留、实现或移除建议，交开发者决策。已有替代入口的 13 项来自 Laravel PHP，决策前暂留命令及别名。按确认的范围验收命令列表、帮助、退出码和扩展组合。[专项计划与逐项建议](plans/artisan-planned-commands.md)
-
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 - [ ] **Tinker 正式应用适配入口及 Windows x64 标准 Release**。Artisan 核心 43 节、Controllers 30 节保留已有证据。Tinker 从 `41925919f` 后的最新源码接续，普通表达式单次求值、命令允许清单、应用闭包命令和 SQLite 模型事务已有 Windows 实测。余项见[接续计划](plans/tinker-native-repl.md#正式交付与验收)与[当前交接](current.md)。
 
