@@ -69,6 +69,28 @@ pub async fn check_cookie_round_trip(app: &Application) {
 }
 ```
 
+### 预设会话和模拟用户 {#test-request-session-and-user}
+
+`with_session` 接收对象作为 Web 会话的初始数据，支持点路径。多次调用会合并数据，跟随重定向时只在首个请求应用预设。
+
+`acting_as` 为测试请求指定类型化用户。处理器和认证中间件都可读取该身份，测试客户端跟随重定向时会带上该身份。会话不会写入持久登录记录。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+use serde_json::json;
+
+use crate::app::models::Member;
+
+pub async fn check_cart(app: &Application, member: &Member) {
+    MakesHttpRequests::get(app, "/identity/web")
+        .acting_as(member)
+        .with_session(json!({"cart.quantity": 2}))
+        .await
+        .assert_ok()
+        .assert_json_path("cart.quantity", &json!(2));
+}
+```
+
 ## 检查响应
 
 `TestResponse` 提供状态、响应头和正文。用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 断言。正文捕获限制为 1 MiB，超时为五秒。验证连接元数据等传输行为时，启动监听器并使用 HTTP 客户端。

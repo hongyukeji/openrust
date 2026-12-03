@@ -5,6 +5,7 @@ use crate::{
     http::{HttpError, HttpFuture, Method, Next, Request, Response},
     session::{SessionError, SessionManager, session_manager::RequestSession},
     support::facades::{Auth, Url, current_container},
+    testing::TestSessionSeed,
 };
 
 /// Loads the request session and persists it on the response path.
@@ -57,6 +58,11 @@ async fn handle_session(
     }: RequestSession,
 ) -> Result<Response, HttpError> {
     session.start().await?;
+    if let Some(TestSessionSeed(values)) = request.extensions_mut().remove::<TestSessionSeed>() {
+        for (key, value) in values {
+            session.put(&key, value)?;
+        }
+    }
     manager.collect_garbage(&mut session).await?;
     request.attach_session(session);
     let mut response = next.run(request).await;

@@ -69,6 +69,28 @@ pub async fn check_cookie_round_trip(app: &Application) {
 }
 ```
 
+### Seeding sessions and acting as a user {#test-request-session-and-user}
+
+`with_session` seeds the Web session with an object. Use dot-notation keys for nested values. Multiple calls merge the seeds, and only the first request in a redirect chain applies them.
+
+`acting_as` supplies a typed user for the test request. The identity is available to typed handlers and their authentication middleware. It accompanies redirects followed by the test client. It does not write a login record to the session.
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+use serde_json::json;
+
+use crate::app::models::Member;
+
+pub async fn check_cart(app: &Application, member: &Member) {
+    MakesHttpRequests::get(app, "/identity/web")
+        .acting_as(member)
+        .with_session(json!({"cart.quantity": 2}))
+        .await
+        .assert_ok()
+        .assert_json_path("cart.quantity", &json!(2));
+}
+```
+
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.

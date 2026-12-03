@@ -3,7 +3,7 @@ use crate::{
         Auth, AuthError, AuthResult,
         guard::{AuthenticateVia, RequestGuard},
     },
-    contracts::http::Middleware,
+    contracts::{auth::Factory as _, http::Middleware},
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
 };
 
@@ -55,12 +55,18 @@ impl Middleware for Authenticate {
 }
 
 pub(super) async fn authenticate(request: &mut Request, names: &[String]) -> AuthResult<bool> {
+    let manager = Auth::manager()?;
     if names.is_empty() {
-        return Auth::guard(request, None)?.check().await;
+        if manager.test_user_for_guard(request, None)?.is_some() {
+            return Ok(true);
+        }
+        return manager.guard(request, None)?.check().await;
     }
     for name in names {
-        if Auth::guard(request, Some(name))?.check().await? {
-            Auth::should_use(request, name)?;
+        if manager.test_user_for_guard(request, Some(name))?.is_some()
+            || manager.guard(request, Some(name))?.check().await?
+        {
+            manager.should_use(request, name)?;
             return Ok(true);
         }
     }

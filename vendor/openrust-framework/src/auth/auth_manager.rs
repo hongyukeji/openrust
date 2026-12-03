@@ -468,11 +468,35 @@ impl AuthManager {
         self.resolve_user(request, None).await
     }
 
+    pub(super) fn test_user_for_guard(
+        &self,
+        request: &Request,
+        guard: Option<&str>,
+    ) -> AuthResult<Option<Arc<dyn Authenticatable>>> {
+        use super::{configuration::SessionConfigured, native_request_guard::TestActors};
+
+        let Some(actors) = request.extensions().get::<TestActors>() else {
+            return Ok(None);
+        };
+        let owner = self
+            .container
+            .upgrade()
+            .ok_or(AuthError::Configuration("application scope"))?;
+        if !owner.bound::<SessionConfigured>() || self.guard_name(request, guard)? != "web" {
+            return Ok(None);
+        }
+        let configured = owner.make::<SessionConfigured>()?;
+        Ok(actors.0.get(&configured.user_type).cloned())
+    }
+
     pub(crate) async fn resolve_user(
         &self,
         request: &mut Request,
         guard: Option<&str>,
     ) -> AuthResult<Option<Arc<dyn Authenticatable>>> {
+        if let Some(actor) = self.test_user_for_guard(request, guard)? {
+            return Ok(Some(actor));
+        }
         if !AuthContext::get(request).is_some_and(|context| context.selected.is_some()) {
             let resolver = self
                 .extensions

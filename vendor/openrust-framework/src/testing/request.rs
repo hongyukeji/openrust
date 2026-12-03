@@ -10,8 +10,11 @@ use std::{
 use axum::{body::Bytes, extract::ConnectInfo};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri, header};
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::{
+    auth::{Authenticatable, insert_test_actor},
+    contracts::auth::Authenticatable as LegacyUser,
     foundation::{Application, http::Kernel},
     http::Body,
     support::utc_now_for,
@@ -66,6 +69,9 @@ impl MakesHttpRequests for Application {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct TestSessionSeed(pub(crate) Map<String, Value>);
+
 /// 可配置的测试请求，等待时启动应用并捕获响应。
 #[must_use = "测试请求需等待执行"]
 pub struct TestRequest {
@@ -77,6 +83,8 @@ pub struct TestRequest {
     ip: IpAddr,
     referer: Option<HeaderValue>,
     cookies: RequestCookies,
+    session: Option<Map<String, Value>>,
+    extensions: http::Extensions,
     follow_redirects: bool,
 }
 
@@ -101,6 +109,8 @@ impl TestRequest {
             ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             referer: None,
             cookies: RequestCookies::default(),
+            session: None,
+            extensions: http::Extensions::new(),
             follow_redirects: false,
         }
     }
@@ -154,6 +164,23 @@ impl TestRequest {
             .body(encoded)
     }
 
+    /// 在首个 Web 请求的 Session 载入后写入测试数据，键支持点路径。
+    #[track_caller]
+    pub fn with_session(mut self, values: impl Serialize) -> Self {
+        let Value::Object(values) = serde_json::to_value(values).expect("测试会话数据无法序列化")
+        else {
+            panic!("测试会话数据必须是对象");
+        };
+        self.session.get_or_insert_with(Map::new).extend(values);
+        self
+    }
+
+    /// 在当前测试请求中使用指定身份，不建立用户的持久登录会话。
+    pub fn acting_as<U: Authenticatable + LegacyUser>(mut self, user: &U) -> Self {
+        insert_test_actor(&mut self.extensions, user);
+        self
+    }
+
     /// 以明文值设置测试 Cookie，优先于回传的同名 Cookie。
     #[track_caller]
     pub fn cookie(mut self, name: &str, value: impl AsRef<str>) -> Self {
@@ -204,7 +231,7 @@ impl TestRequest {
     }
 
     async fn dispatch(
-        &self,
+        &mut self,
         kernel: &mut Kernel,
     ) -> Result<TestResponse, Box<dyn Error + Send + Sync>> {
         let mut request = ::http::Request::builder()
@@ -215,6 +242,10 @@ impl TestRequest {
         request
             .extensions_mut()
             .insert(ConnectInfo(SocketAddr::new(self.ip, 0)));
+        request.extensions_mut().extend(self.extensions.clone());
+        if let Some(values) = self.session.take() {
+            request.extensions_mut().insert(TestSessionSeed(values));
+        }
         self.cookies.apply(
             &mut request,
             utc_now_for(Some(&self.application.container_handle())).into(),

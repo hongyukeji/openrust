@@ -36,6 +36,7 @@ pub use facade_spy::{FacadeSpy, ReceivedCalls};
 pub use redirect_assertions::RedirectRoute;
 #[doc(hidden)]
 pub use redirect_assertions::{ByHandler, ByName};
+pub(crate) use request::TestSessionSeed;
 pub use request::{MakesHttpRequests, TestRequest};
 pub use response::{ContentValues, HeaderExpectation, ResponseTextExpectation, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};

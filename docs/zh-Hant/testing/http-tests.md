@@ -69,6 +69,28 @@ pub async fn check_cookie_round_trip(app: &Application) {
 }
 ```
 
+### 預設工作階段和模擬使用者 {#test-request-session-and-user}
+
+`with_session` 接收物件作為 Web 工作階段的初始資料，支援點路徑。多次呼叫會合併資料，跟隨重新導向時只在第一個請求套用預設。
+
+`acting_as` 為測試請求指定型別化使用者。處理器和認證中介層都可讀取該身分，測試用戶端跟隨重新導向時會帶上該身分。工作階段不會寫入持久登入紀錄。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+use serde_json::json;
+
+use crate::app::models::Member;
+
+pub async fn check_cart(app: &Application, member: &Member) {
+    MakesHttpRequests::get(app, "/identity/web")
+        .acting_as(member)
+        .with_session(json!({"cart.quantity": 2}))
+        .await
+        .assert_ok()
+        .assert_json_path("cart.quantity", &json!(2));
+}
+```
+
 ## 檢查回應
 
 `TestResponse` 提供狀態、回應標頭與內容。使用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 斷言。內容擷取限制為 1 MiB，逾時為五秒。驗證連線中繼資料等傳輸行為時，啟動監聽器並使用 HTTP 用戶端。

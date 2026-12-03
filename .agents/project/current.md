@@ -84,6 +84,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 类型化请求守卫通过三语实际 HTTP 与并发验收。同类型不同账号的路由身份无法更新已有会话的凭据。[类型化请求守卫](audits/00-02/lr-02-authentication.md#路由的类型化请求守卫)
 - LR-02 应用级 HTTP 测试请求已支持方法、请求头、来源、IP 与三种正文，三语实际消费者通过。[测试请求构建](audits/00-02/lr-02-http-testing.md#应用级测试请求的构建与分发)
 - LR-02 测试 Cookie 回传及同源重定向已通过三语消费者和实际 HTTP，保留过期、删除、跨源与重放语义。[Cookie 与重定向](audits/00-02/lr-02-http-testing.md#测试-cookie-回传与同源重定向)
+- LR-02 测试会话预设和模拟身份已通过实际三种会话驱动、三语消费者和 HTTP 复验。[会话与用户](audits/00-02/lr-02-http-testing.md#测试会话预设与模拟用户)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

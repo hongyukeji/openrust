@@ -1,4 +1,4 @@
-use std::{marker::PhantomData, sync::Arc};
+use std::{any::TypeId, collections::HashMap, marker::PhantomData, sync::Arc};
 
 use crate::{
     contracts::{auth::Authenticatable as LegacyUser, container::Container as _, http::Middleware},
@@ -39,6 +39,21 @@ impl<G> std::fmt::Debug for AuthenticateVia<G> {
 #[derive(Clone)]
 struct RequestUser<U>(Arc<U>);
 
+#[derive(Clone, Default)]
+pub(super) struct TestActors(pub(super) HashMap<TypeId, Arc<dyn LegacyUser>>);
+
+pub(crate) fn insert_test_actor<U: Authenticatable + LegacyUser>(
+    extensions: &mut http::Extensions,
+    user: &U,
+) {
+    let user = Arc::new(user.clone());
+    extensions.insert(RequestUser(user.clone()));
+    extensions
+        .get_or_insert_default::<TestActors>()
+        .0
+        .insert(TypeId::of::<U>(), user);
+}
+
 impl Request {
     pub(super) fn request_guard_user<U: LegacyUser + Clone>(&self) -> Option<&U> {
         self.extensions()
@@ -47,7 +62,11 @@ impl Request {
     }
 
     pub(super) fn clear_request_guard_user<U: LegacyUser + Clone>(&mut self) {
-        self.extensions_mut().remove::<RequestUser<U>>();
+        let extensions = self.extensions_mut();
+        extensions.remove::<RequestUser<U>>();
+        if let Some(actors) = extensions.get_mut::<TestActors>() {
+            actors.0.remove(&TypeId::of::<U>());
+        }
     }
 }
 
