@@ -209,23 +209,12 @@ impl View {
         V: TryInto<HeaderValue>,
     {
         let options = self.options.get_or_insert_default();
-        match (name.try_into(), value.try_into()) {
-            (Ok(name), Ok(value)) => {
+        match crate::http::parse_response_header(name, value) {
+            Ok((name, value)) => {
                 options.headers.insert(name, value);
             }
-            (Err(_), _) => {
-                options
-                    .header_error
-                    .get_or_insert_with(|| HttpError::Internal {
-                        source: io::Error::other("视图响应头名称无效").into(),
-                    });
-            }
-            (Ok(name), Err(_)) => {
-                options
-                    .header_error
-                    .get_or_insert_with(|| HttpError::Internal {
-                        source: io::Error::other(format!("视图响应头 {name} 的值无效")).into(),
-                    });
+            Err(error) => {
+                options.header_error.get_or_insert(error);
             }
         }
         self

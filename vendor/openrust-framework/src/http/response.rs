@@ -1,4 +1,8 @@
-use std::{error::Error, sync::Arc};
+use std::{
+    error::Error,
+    io,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use axum::body::Bytes;
 use http::{
@@ -24,6 +28,9 @@ struct ResponseException(Arc<dyn Error + Send + Sync>);
 #[derive(Clone, Default)]
 pub(crate) struct ResponseFlash(pub(crate) Vec<(String, Value)>);
 
+#[derive(Clone)]
+struct ResponseBuildError(Arc<Mutex<Option<HttpError>>>);
+
 /// 保留统一响应类型中原始正文的类别，供生命周期消费者检查。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResponseKind {
@@ -42,6 +49,42 @@ pub struct Response {
 /// Converts a handler's successful return value into an HTTP response.
 pub trait ResponseOutput {
     fn into_response(self) -> Result<Response, HttpError>;
+
+    /// 将该值转换为指定状态的响应。
+    fn with_status(self, status: impl IntoStatusCode) -> Response
+    where
+        Self: Sized,
+    {
+        match self.into_response() {
+            Ok(response) => response.with_status(status),
+            Err(error) => Response::failed_build(error),
+        }
+    }
+
+    /// 构造响应并设置响应头。
+    fn with_header<K, V>(self, name: K, value: V) -> Response
+    where
+        Self: Sized,
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        match self.into_response() {
+            Ok(response) => response.with_header(name, value),
+            Err(error) => Response::failed_build(error),
+        }
+    }
+
+    /// 构造响应并批量设置响应头。
+    fn with_headers<H, Kind>(self, headers: H) -> Response
+    where
+        Self: Sized,
+        H: ResponseHeaders<Kind>,
+    {
+        match self.into_response() {
+            Ok(response) => response.with_headers(headers),
+            Err(error) => Response::failed_build(error),
+        }
+    }
 }
 
 impl<T: Into<Response>> ResponseOutput for T {
@@ -321,9 +364,46 @@ impl Response {
         self
     }
 
-    pub fn with_headers(mut self, headers: HeaderMap) -> Self {
-        self.parts.headers.extend(headers);
-        self
+    /// 设置响应头并替换同名值。非法名称或值进入应用异常处理。
+    pub fn with_header<K, V>(self, name: K, value: V) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        if self.parts.extensions.get::<ResponseBuildError>().is_some() {
+            return self;
+        }
+        match parse_response_header(name, value) {
+            Ok((name, value)) => self.header(name, value),
+            Err(error) => Self::failed_build(error),
+        }
+    }
+
+    /// 批量设置响应头。HeaderMap 中同名的多个值一起替换，键值对按顺序设置。
+    pub fn with_headers<H, Kind>(self, headers: H) -> Self
+    where
+        H: ResponseHeaders<Kind>,
+    {
+        headers.apply(self)
+    }
+
+    fn failed_build(error: HttpError) -> Self {
+        let mut response = Self::empty(error.status());
+        response
+            .parts
+            .extensions
+            .insert(ResponseBuildError(Arc::new(Mutex::new(Some(error)))));
+        response
+    }
+
+    pub(crate) fn take_build_error(&mut self) -> Option<HttpError> {
+        self.parts
+            .extensions
+            .remove::<ResponseBuildError>()?
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     pub fn without_header(mut self, name: HeaderName) -> Self {
@@ -484,6 +564,50 @@ impl Response {
     pub fn headers(&self) -> &HeaderMap {
         &self.parts.headers
     }
+}
+
+/// 向响应应用一个已有的响应头表或有序键值对。
+pub trait ResponseHeaders<Kind> {
+    #[doc(hidden)]
+    fn apply(self, response: Response) -> Response;
+}
+
+impl ResponseHeaders<()> for HeaderMap {
+    fn apply(self, mut response: Response) -> Response {
+        response.parts.headers.extend(self);
+        response
+    }
+}
+
+impl<I, K, V> ResponseHeaders<(K, V)> for I
+where
+    I: IntoIterator<Item = (K, V)>,
+    K: TryInto<HeaderName>,
+    V: TryInto<HeaderValue>,
+{
+    fn apply(self, mut response: Response) -> Response {
+        for (name, value) in self {
+            response = response.with_header(name, value);
+        }
+        response
+    }
+}
+
+pub(crate) fn parse_response_header<K, V>(
+    name: K,
+    value: V,
+) -> Result<(HeaderName, HeaderValue), HttpError>
+where
+    K: TryInto<HeaderName>,
+    V: TryInto<HeaderValue>,
+{
+    let name = name.try_into().map_err(|_| HttpError::Internal {
+        source: io::Error::other("响应头名称无效").into(),
+    })?;
+    let value = value.try_into().map_err(|_| HttpError::Internal {
+        source: io::Error::other(format!("响应头 {name} 的值无效")).into(),
+    })?;
+    Ok((name, value))
 }
 
 fn cookie_identity(header: &HeaderValue) -> Option<(&str, &str, &str)> {

@@ -96,6 +96,27 @@ Route::get("/reports/{id}", || Report)?;
 
 用 `without_header` 移除一個具型別的回應標頭，用 `without_headers` 批次移除。兩者都回傳回應，可繼續鏈式呼叫。
 
+#### 為處理器結果設定回應標頭及狀態碼 {#response-output-headers}
+
+匯入 `ResponseOutput` 後，可直接為字串、`Json<T>` 或 `Created<T>` 等處理器結果設定回應標頭和狀態碼。可傳入一個標頭或鍵值對序列，名稱和值應能轉換為 HTTP 回應標頭。同名值由後寫入的值取代。傳入既有 `HeaderMap` 時保留其中的重複值。
+
+```rust
+use openrust::http::{Created, Response, ResponseOutput};
+use serde_json::json;
+
+async fn create_report() -> Response {
+    Created(json!({"id": 42}))
+        .with_header("location", "/reports/42")
+        .with_headers([("cache-control", "no-store"), ("x-frame-options", "DENY")])
+}
+
+async fn prepare_report() -> Response {
+    "Report queued".with_status(202)
+}
+```
+
+無效的回應標頭名稱和值，以及處理器結果的轉換錯誤，均交由應用程式例外處理器。
+
 #### 視圖的狀態碼與回應標頭 {#view-response-status-and-headers}
 
 可在 `View` 上設定 HTTP 狀態碼及回應標頭，然後直接從處理器傳回。方法保留 `View` 型別，仍可繫結資料並渲染片段。同名回應標頭會取代既有值，包括預設的 HTML 內容類型。無效標頭由應用程式例外處理器渲染失敗回應。

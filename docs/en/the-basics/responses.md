@@ -96,6 +96,27 @@ Use `with_exception(error)` to attach diagnostics that application code can insp
 
 Use `without_header` with one typed header name or `without_headers` with a collection of names. Both methods return the response for chaining.
 
+#### Headers and Status on Handler Results {#response-output-headers}
+
+Import `ResponseOutput` to set headers or a status directly on a handler value such as a string, `Json<T>` or `Created<T>`. Both single headers and an iterable of pairs accept header names and values convertible to HTTP headers. A new value replaces an earlier value of the same name. You can also pass an existing `HeaderMap` and retain repeated values in that map.
+
+```rust
+use openrust::http::{Created, Response, ResponseOutput};
+use serde_json::json;
+
+async fn create_report() -> Response {
+    Created(json!({"id": 42}))
+        .with_header("location", "/reports/42")
+        .with_headers([("cache-control", "no-store"), ("x-frame-options", "DENY")])
+}
+
+async fn prepare_report() -> Response {
+    "Report queued".with_status(202)
+}
+```
+
+Invalid header names and values, and errors converting the handler value, go through the application exception renderer.
+
 #### Status and Headers on Views {#view-response-status-and-headers}
 
 Set the HTTP status and headers directly on a `View` and return it from the handler. The methods keep the `View` type, so it can still receive data and render fragments. A header replaces the current value with the same name, including the default HTML content type. An invalid header fails through the application's exception renderer.

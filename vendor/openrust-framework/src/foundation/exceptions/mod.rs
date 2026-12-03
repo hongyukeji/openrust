@@ -25,7 +25,11 @@ pub(crate) async fn handle_http_error(
         return error.bare_response();
     }
     let error = std::sync::Arc::new(error);
-    let response =
+    let mut response =
         view_exception::scope(error.clone(), handler.handle_http(request, error.clone())).await;
+    if let Some(build_error) = response.take_build_error() {
+        // 异常响应本身构造失败时直接返回错误状态，避免再次执行同一个渲染器。
+        response = build_error.bare_response();
+    }
     crate::testing::exception_handler_fake::capture_handled_error(response, error)
 }

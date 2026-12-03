@@ -66,8 +66,9 @@ pub use request::{
 };
 pub(crate) use request::{parse_query, parse_uri_query};
 pub use response::Response;
-pub use response::ResponseOutput;
+pub(crate) use response::parse_response_header;
 pub(crate) use response::{ResponseFlash, ResponseKind};
+pub use response::{ResponseHeaders, ResponseOutput};
 pub(crate) use response_factory::ResponseServiceProvider;
 pub use response_factory::{ResponseFactory, ResponseMacro};
 pub use status::IntoStatusCode;

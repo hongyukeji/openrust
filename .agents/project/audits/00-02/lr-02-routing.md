@@ -410,3 +410,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 17 项、inertia＋sanctum 16 项�
 真实 Artisan 列出三语正式教程的路由，实际二进制 GET／HEAD 分别验证 202、RSS 媒体类型、多个响应头和 HEAD 空正文。非法响应头经 API 异常策略返回 JSON 500，探活和 SIGINT 退出 0。内核消费者另外验证重复响应头替换、非法值和 `assert_view_is`。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 32 项、inertia＋sanctum 24 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-view-response/`。
+
+## 响应头构造与应用异常
+
+对照固定 Laravel Rust `7837d40d8` 的响应教程、`http/into_response.rs` 与 `http/response_headers.rs`。公开 `Response::with_header` 及接收有序键值对的 `with_headers`，既有 `HeaderMap` 保留同名多值。现有 `ResponseOutput` 增加直接构造的三个方法，保持其原有 fallible 转换与应用异常职责；统一同步 `IntoResponse` 所有类型、Cookie 签名与单参数 `Response::new` 仍属其他公开契约。View 和 Response 共用头部解析，保留 View 的具体类型。
+
+无法转换的名称、值或响应载荷通过所在应用的异常处理，只执行一次。异常渲染自己的响应构造失败时回落到相应错误状态。内核消费者覆盖响应头替换、重复 Cookie、业务 201 与 Location、自定义响应渲染及失败回落。实际二进制编译三语教程路由，HTTP 获得 JSON 201＋Location／缓存头、字符串 202 和应用 JSON 500。Artisan 路由列表、探活及 SIGINT 退出 0 通过。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 40 项、inertia＋sanctum 32 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-response-headers/`。

@@ -96,6 +96,27 @@ Route::get("/reports/{id}", || Report)?;
 
 用 `without_header` 删除一个类型化响应头，用 `without_headers` 批量删除。两者都返回响应，可以继续链式调用。
 
+#### 为处理器结果设置响应头和状态码 {#response-output-headers}
+
+导入 `ResponseOutput` 后，可直接为字符串、`Json<T>` 或 `Created<T>` 等处理器结果设置响应头和状态码。可传入一个响应头或键值对序列，名称和值应能转换为 HTTP 响应头。同名值由后写入的值替换。传入已有 `HeaderMap` 时保留其中的重复值。
+
+```rust
+use openrust::http::{Created, Response, ResponseOutput};
+use serde_json::json;
+
+async fn create_report() -> Response {
+    Created(json!({"id": 42}))
+        .with_header("location", "/reports/42")
+        .with_headers([("cache-control", "no-store"), ("x-frame-options", "DENY")])
+}
+
+async fn prepare_report() -> Response {
+    "Report queued".with_status(202)
+}
+```
+
+非法的响应头名称和值，以及处理器结果的转换错误，均交给应用异常处理器。
+
 #### 视图的状态码与响应头 {#view-response-status-and-headers}
 
 可在 `View` 上设置 HTTP 状态码和响应头，然后直接从处理器返回。方法保留 `View` 类型，仍可绑定数据和渲染片段。同名响应头会替换已有值，包括默认的 HTML 内容类型。非法响应头由应用异常处理器渲染失败响应。
