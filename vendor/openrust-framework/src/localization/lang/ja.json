@@ -11,6 +11,7 @@
   "Verify your email address": "メールアドレスの確認",
   "Please click the button below to verify your email address.": "メールアドレスを確認するには、以下のボタンをクリックしてください。",
   "Verify Email Address": "メールアドレスの確認",
+  "This link expires in :minutes minutes.": "このリンクは :minutes 分後に無効になります。",
   "If you did not create an account, no further action is required.": "アカウント作成にお心当たりがない場合は、このメールを無視してください。",
   "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "\":actionText\"ボタンがクリックできない場合は、以下のURLに直接アクセスしてください。"
 }

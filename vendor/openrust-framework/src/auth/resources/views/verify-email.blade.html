@@ -1,0 +1,17 @@
+<x-mail::message>
+# {{ __('Verify your email address') }}
+
+{{ __('Please click the button below to verify your email address.') }}
+
+<x-mail::button :url="$url">
+{{ __('Verify Email Address') }}
+</x-mail::button>
+
+{{ __('This link expires in :minutes minutes.', ['minutes' => $minutes]) }}
+
+{{ __('If you did not create an account, no further action is required.') }}
+
+<x-slot:subcopy>
+[{{ __('Verify Email Address') }}](<{{ $url }}>)
+</x-slot:subcopy>
+</x-mail::message>

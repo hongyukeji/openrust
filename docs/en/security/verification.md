@@ -66,6 +66,18 @@ pub async fn verify_email(
 
 Implement `UserProvider::mark_email_as_verified` on your typed session provider. Match the user ID, exact current email and unverified state in the write. The handler reloads the persisted user and returns it. Opening a valid link again leaves the verification state unchanged. This typed path uses the provider directly. The legacy workflow below dispatches `Verified`.
 
+### Customizing the verification email view {#typed-verification-email-view}
+
+The typed `VerificationEmail` renders `auth::verify-email` using the mail components. Create `resources/views/vendor/auth/verify-email.blade.html` to customize both the HTML and plain-text versions. The view receives `$url` and `$minutes`.
+
+```blade
+<x-mail::message>
+Custom verification, {{ $minutes }} minutes.
+
+<x-mail::button :url="$url">Confirm email</x-mail::button>
+</x-mail::message>
+```
+
 ## Verification routing
 
 Expose `contracts::auth::MustVerifyEmail` through the authenticatable user to use the existing notification listener. Dispatching `Registered` sends a verification notification to an unverified user who exposes that capability.

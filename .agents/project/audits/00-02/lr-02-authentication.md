@@ -140,3 +140,11 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 隔离实际应用中，两种错误配置的默认 HTTP 启动都退出 1，端口保持可绑定。禁用 HTTP 后均正常退出 0。`./artisan list`、独立二进制的 `artisan route:list --json` 及缺页配置下的实际 SQLite `migrate --force` 通过；`artisan serve --no-reload` 拒绝错误配置并退出 1。正确配置下实际 GET／HEAD `/up` 及验证路由 200，SIGINT 退出 0。
 
 默认组合 10 项、Sanctum 组合 12 项通过，原 PostgreSQL SPA 专项保持忽略。补入维护回归使用的英语夹具后，真实 TCP 的预渲染交接和启动失败保留维护响应均通过。当前源目标 Clippy（沿用基线例外）、格式、三语文档锚点与 12 项浏览器检查通过。隔离应用、迁移数据库和构建站点已回收。证据保留于 `target/tmp/lr02-auth-verification-pages/`。
+
+## 类型化邮箱验证邮件的独立视图
+
+对照固定版 `docs/verification.md#customizing-the-verification-email` 和 `resources/views/auth/verify-email.html`。类型化 `VerificationEmail` 经既有 Markdown 邮件组件渲染框架内置的 `auth::verify-email`，先查应用的 `resources/views/vendor/auth/verify-email.blade.html`。邮件视图可覆盖 HTML 和纯文本，接收 `url` 和与签名共用的 `minutes`。采用现有 Blade 邮件语法和命名空间规则；旧验证通知继续使用既有通用模板和回调。18 个词典的新增有效期文案均校验 `:minutes` 占位符。
+
+定向默认及 Sanctum 组合各 4 项通过。原生邮件覆盖默认视图、繁体中文正文、同进程两应用覆盖隔离、HTML 签名链接转义和纯文本 URL。实际 Artisan 路由清单以及三语处理器实际二进制通过：英语和简体中文检查默认到期文案，繁体中文环境装入教程中的 Blade 覆盖。实际收到的链接继续核对访客 401、篡改、交叉账户与更换地址 403、有效和重访 204，且只验证一个账户、投递一封邮件。GET／HEAD `/up` 200，SIGINT 退出 0。
+
+目标 Clippy（沿用基线例外）、格式、三语文档构建、锚点及 12 项浏览器检查通过。隔离源码内的模板覆盖及应用补丁已还原，临时数据库和站点产物已移除。证据保留于 `target/tmp/lr02-native-verification-view/`。

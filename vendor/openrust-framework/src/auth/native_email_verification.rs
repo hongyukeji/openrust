@@ -13,15 +13,22 @@ use crate::{
         Address, Mail, MailError, MailResult, Mailable,
         mailables::{Content, Envelope},
     },
-    notifications::messages::MailMessage,
-    support::facades::RequestHandle,
+    support::facades::{Lang, RequestHandle},
 };
 
 use super::{
     __private::DerivedMustVerifyEmail,
     Auth as Facade, AuthIdentifier, Authenticatable,
-    notifications::{email_hash, route_id, verification_message, verification_url},
+    notifications::{email_hash, route_id, verification_url},
 };
+
+const VERIFICATION_MINUTES: u64 = 60;
+const VERIFICATION_VIEW: &str = "auth::verify-email";
+
+pub(crate) const VIEWS: &[(&str, &str)] = &[(
+    "verify-email",
+    include_str!("resources/views/verify-email.blade.html"),
+)];
 
 /// 需要验证邮箱的用户。使用派生将类型登记到认证管线。
 pub trait MustVerifyEmail: Authenticatable + DerivedMustVerifyEmail {
@@ -130,7 +137,7 @@ impl<U: MustVerifyEmail + LegacyUser> EmailVerification<U> {
             verification_url(
                 route_id(&user.get_auth_identifier()),
                 user.email_for_verification(),
-                60,
+                VERIFICATION_MINUTES,
                 true,
             )
         })??)
@@ -168,20 +175,28 @@ pub struct VerificationEmail {
     pub url: String,
 }
 
-impl VerificationEmail {
-    fn message(&self) -> MailResult<MailMessage> {
-        verification_message(&self.url).map_err(|source| MailError::Composition {
-            source: Box::new(source),
-        })
-    }
-}
-
 impl Mailable for VerificationEmail {
     fn envelope(&self) -> MailResult<Envelope> {
-        self.message()?.envelope()
+        let subject = Lang::get("Verify your email address", &Default::default(), None).map_err(
+            |source| MailError::Composition {
+                source: Box::new(source),
+            },
+        )?;
+        Ok(Envelope {
+            subject,
+            ..Default::default()
+        })
     }
 
     fn content(&self) -> MailResult<Content> {
-        self.message()?.content()
+        Ok(Content {
+            markdown: Some(VERIFICATION_VIEW.into()),
+            with: [
+                ("url".to_owned(), self.url.clone().into()),
+                ("minutes".to_owned(), VERIFICATION_MINUTES.into()),
+            ]
+            .into(),
+            ..Default::default()
+        })
     }
 }

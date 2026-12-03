@@ -80,6 +80,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 邮箱验证派生及类型化路由保护已通过实际 HTTP、Artisan 和编译负例。[邮箱验证派生验收](audits/00-02/lr-02-authentication.md#邮箱验证派生与路由保护)
 - LR-02 类型化邮箱验证签名、邮件与自定义提供器写入已通过三库和三语实际 HTTP、Artisan 验收。[类型化签名链接](audits/00-02/lr-02-authentication.md#类型化签名链接和邮件验证)
 - LR-02 类型化邮箱验证页面组合已通过 HTTP 启动校验、禁用 HTTP 与独立 Artisan 实际迁移验收。[页面启动检查](audits/00-02/lr-02-authentication.md#http-启动的邮箱验证页面检查)
+- LR-02 类型化验证邮件的默认视图和应用覆盖已验收，HTML 与纯文本均接收签名地址及有效期。[独立邮件视图](audits/00-02/lr-02-authentication.md#类型化邮箱验证邮件的独立视图)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

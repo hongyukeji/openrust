@@ -12,7 +12,7 @@ use crate::{
         auth::MustVerifyEmail, config::Repository, container::Container as _,
         foundation::Application as _,
     },
-    notifications::messages::{MailDelivery, MailMessage},
+    notifications::messages::MailDelivery,
     routing::{RouteParameter, SignatureMode},
     support::facades::{Url, current_container},
 };
@@ -124,7 +124,7 @@ impl VerifyEmail {
                 if let Some(mail) = mail {
                     return mail(user, &url);
                 }
-                Ok(MailDelivery::Message(Box::new(verification_message(&url)?)))
+                verification_message(&url)
             },
         )
         .await
@@ -173,7 +173,7 @@ pub(crate) fn verification_url(
     .map_err(AuthError::backend)
 }
 
-pub(crate) fn verification_message(url: &str) -> AuthResult<MailMessage> {
+fn verification_message(url: &str) -> AuthResult<MailDelivery> {
     LinkMail {
         subject: "Verify your email address",
         introduction: "Please click the button below to verify your email address.",
@@ -182,7 +182,7 @@ pub(crate) fn verification_message(url: &str) -> AuthResult<MailMessage> {
         url,
         expires_minutes: None,
     }
-    .message()
+    .render()
 }
 
 pub(crate) fn email_hash(email: &str) -> String {

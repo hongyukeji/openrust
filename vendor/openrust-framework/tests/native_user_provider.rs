@@ -366,6 +366,17 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     assert_eq!(mail.len(), 1);
     assert_eq!(mail[0].message.envelope().to, vec![Address::from(&before)]);
     assert!(mail[0].message.get_text_body().unwrap().contains(&url));
+    assert!(
+        mail[0]
+            .message
+            .get_text_body()
+            .unwrap()
+            .contains("This link expires in 60 minutes.")
+    );
+    let html = mail[0].message.get_html_body().unwrap();
+    assert!(html.contains("This link expires in 60 minutes."));
+    assert!(html.contains(&url.replace('&', "&amp;")));
+
     let visit = |url: &str, cookies: &str| {
         http::Request::get(url)
             .header("accept", "application/json")

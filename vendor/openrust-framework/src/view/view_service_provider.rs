@@ -126,5 +126,6 @@ fn configured_factory(
     Ok(Factory::new(FileViewFinder::new(paths), compiled)
         .with_embedded_namespace("errors", super::error_pages::VIEWS)
         .with_embedded_namespace("pagination", crate::pagination::VIEWS)
-        .with_embedded_namespace("notifications", crate::notifications::messages::VIEWS))
+        .with_embedded_namespace("notifications", crate::notifications::messages::VIEWS)
+        .with_embedded_namespace("auth", crate::auth::native_email_verification::VIEWS))
 }

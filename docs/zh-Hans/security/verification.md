@@ -66,6 +66,18 @@ pub async fn verify_email(
 
 在类型化会话提供器中实现 `UserProvider::mark_email_as_verified`。写入时同时匹配用户标识、当前邮箱的精确值和未验证状态。处理器重新读取并返回持久化后的用户。重复打开有效链接会保留现有状态。类型化流程直接调用提供器，下方旧流程由请求对象派发 `Verified`。
 
+### 自定义验证邮件视图 {#typed-verification-email-view}
+
+类型化 `VerificationEmail` 通过邮件组件渲染 `auth::verify-email`。创建 `resources/views/vendor/auth/verify-email.blade.html` 可同时自定义 HTML 和纯文本邮件。视图接收 `$url` 和 `$minutes`。
+
+```blade
+<x-mail::message>
+Custom verification, {{ $minutes }} minutes.
+
+<x-mail::button :url="$url">Confirm email</x-mail::button>
+</x-mail::message>
+```
+
 ## 验证路由
 
 使用现有通知监听器时，认证用户通过 `Authenticatable` 暴露 `contracts::auth::MustVerifyEmail`。派发 `Registered` 时，框架会给具备该能力且尚未验证的用户发送通知。

@@ -8,7 +8,7 @@ mod verify_email;
 
 pub use reset_password::ResetPassword;
 pub use verify_email::VerifyEmail;
-pub(crate) use verify_email::{email_hash, verification_message, verification_url};
+pub(crate) use verify_email::{email_hash, verification_url};
 
 use std::collections::BTreeMap;
 
@@ -44,10 +44,6 @@ struct LinkMail<'a> {
 
 impl LinkMail<'_> {
     fn render(&self) -> AuthResult<MailDelivery> {
-        Ok(MailDelivery::Message(Box::new(self.message()?)))
-    }
-
-    fn message(&self) -> AuthResult<MailMessage> {
         let translate = |message: &str, replacements: &BTreeMap<String, String>| {
             Lang::get(message, replacements, None).map_err(AuthError::backend)
         };
@@ -63,7 +59,7 @@ impl LinkMail<'_> {
             )?);
         }
         mail = mail.line(translate(self.closing, &empty)?);
-        Ok(mail)
+        Ok(MailDelivery::Message(Box::new(mail)))
     }
 }
 

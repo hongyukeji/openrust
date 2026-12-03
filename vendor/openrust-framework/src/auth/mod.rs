@@ -20,7 +20,7 @@ pub mod listeners;
 pub mod middleware;
 mod model_class;
 mod native_authenticatable;
-mod native_email_verification;
+pub(crate) mod native_email_verification;
 mod native_provider;
 pub mod notifications;
 pub(crate) mod pages;
