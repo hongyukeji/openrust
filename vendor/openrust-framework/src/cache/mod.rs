@@ -70,7 +70,6 @@ pub use facade::Cache;
 pub use failover_store::FailoverStore;
 pub use file_lock::FileLock;
 pub use file_store::FileStore;
-pub(crate) use file_store::change_durable as change_durable_file;
 pub use flexible::FlexibleOptions;
 pub use helper::cache;
 pub use lock::Lock;
@@ -120,6 +119,7 @@ pub enum CacheError {
     Unavailable(crate::contracts::container::BindingResolutionError),
     TagsUnsupported,
     StaleTagPruningUnsupported,
+    AtomicUpdateUnsupported,
     LocksUnsupported,
     FlushUnsupported,
     LockFlushUnsupported,
@@ -221,6 +221,7 @@ impl std::fmt::Display for CacheError {
             Self::LockStoreNotSeparate => {
                 f.write_str("Clearing locks requires a separate lock store.")
             }
+            Self::AtomicUpdateUnsupported => f.write_str("缓存仓储不支持所需的原子更新。"),
             Self::LocksUnsupported => f.write_str("The cache store does not support locks."),
             Self::FlushUnsupported => {
                 f.write_str("The cache store does not support clearing the entire store.")

@@ -37,6 +37,15 @@ pub trait Store: Send + Sync {
         value: &'a Value,
         seconds: Option<NonZeroU64>,
     ) -> CacheFuture<'a, CacheResult<bool>>;
+    /// 原子比较和替换。预期值为 None 时只创建缺失的记录。
+    fn compare_and_set<'a>(
+        &'a self,
+        _key: &'a str,
+        _expected: Option<&'a Value>,
+        _value: &'a Value,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async { Err(CacheError::AtomicUpdateUnsupported) })
+    }
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>>;
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>>;
     fn touch<'a>(&'a self, key: &'a str, seconds: NonZeroU64)

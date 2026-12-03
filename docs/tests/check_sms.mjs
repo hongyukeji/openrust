@@ -23,7 +23,7 @@ try {
                 for (const api of [
                     "SmsManager", "forget_drivers", "get_default_driver", "SmsSender",
                     "SmsChannel::using", "to_sms", "api_key", "Sms::queued_status",
-                    "Sms::confirm_queued_acceptance", "queue:retry", "storage/framework/sms-deliveries",
+                    "Sms::confirm_queued_acceptance", "queue:retry", "SMS_DELIVERY_STORE", "CACHE_STORE", "QUEUE_CONNECTION",
                 ]) {
                     assert(body.includes(api), `${language}: missing ${api}`);
                 }
@@ -31,6 +31,7 @@ try {
                 assert(!body.includes("to_sms_message"));
                 assert(body.includes("SMS_VONAGE_API_KEY"));
                 assert(!body.includes("config/vonage.rs"));
+                assert(!body.includes("storage/framework/sms-deliveries"));
                 assert.deepEqual(errors, []);
                 console.log(`${mount} ${language}: SMS lifecycle, channel and queued delivery documentation PASS`);
             }

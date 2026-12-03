@@ -76,3 +76,21 @@ Rust 适配用每个配置名的独立初始化锁保证并发首次解析只创
 使用隔离 HTTP 协议端点、独立 Artisan Worker 进程和独占测试依赖。PostgreSQL 18.7、MySQL 8.4.13 与 SQLite 3.54.1 的 database、Redis 双队列均验证发送前强杀、供应商已受理但尚未落盘时强杀、结果落盘但队列未确认时强杀、并发消费、人工重放及状态缺失。提升含旧任务的 Redis 副本时旧 Worker 仍在线，清理普通文件缓存和清空隔离 Redis 后再导入原任务，重复供应商请求均为零。SQLite 另验完全无 Redis。另使用无效数据库路径和 null 失败任务驱动验证 Redis 队列可以直接派发和消费短信。新安装迁移确认没有短信专用表。日志位于 `target/tmp/sms-durable-delivery/cache-final-*.log`。
 
 短信管理器和供应商协议 7 项通过，三语站点构建和两种路径共 6 项浏览器检查通过。工作区 Rust 1.95 严格 Clippy 报告认证、容器、应用构造及验证器中的既有 lint，保留原范围。实际 HTTP 调用使用夹具。真实供应商、运营商及手机收信未验。共享文件系统的跨主机故障切换和 Windows 实机列为发布环境验收。
+
+## 2026-12-03 接入应用缓存仓储
+
+本轮替换上一节的独立文件记录。短信继续使用应用队列，投递状态通过框架 Cache 保存。默认用 `CACHE_STORE`，可通过 `SMS_DELIVERY_STORE` 选择共享具名仓储。缓存契约提供原子比较并更新，内置 database、Redis、file 实现该能力。file 使用正常的缓存路径。缺少原子更新能力时拒绝派发。缺少投递记录、状态不明或领取后中断时停止发送，原投递 ID 保持不变。
+
+macOS、Rust 1.95.0，基线 `4f8e79c8a`。使用独立 Artisan Worker、隔离数据库、Redis 实例和本地供应商 HTTP 夹具。
+
+| 依赖和缓存仓储 | 实际队列 |
+| --- | --- |
+| SQLite 与 file 缓存 | database，未启动 Redis |
+| MySQL 8.4.13 与 Redis 8.10.3 缓存 | database、Redis |
+| PostgreSQL 18.7 与 database 缓存，由短信配置覆盖应用的 array 默认仓储 | database、Redis |
+
+- 三组验收通过。Workers 在供应商请求及回执边界强杀后替换，验证并发消费、人工重试、状态缺失和核对回执均未重复请求供应商。array 仓储在任务入队前拒绝派发。新库迁移确认无 `sms_deliveries` 表，运行未创建短信专用文件目录。
+- PostgreSQL 组另验证 Redis **队列**切换到较旧副本、清空 Redis 队列后恢复原任务。在数据库缓存保留当前状态的条件下，两种恢复均未重复发送。缓存仓储自身回退到较旧状态时，须停发并对账后再恢复。
+- 三语文档构建及根路径和 `/docs/` 共六个浏览器检查通过。真实供应商、运营商投递、跨主机共享文件和缓存仓储本身的故障切换留待对应部署验收。
+
+隔离工作树的 `target/tmp/sms-cache-evidence/` 保存 `sqlite-final.log`、`mysql-final.log`、`pg-final.log`、`cargo.stderr` 和 `docs.log`。

@@ -110,13 +110,8 @@ def queued_ticket(backend, wire):
     return job, job["data"]["sms_delivery"]["ticket"]["id"]
 
 
-def delivery_file(env, delivery_id):
-    digest = hashlib.sha256(delivery_id.encode()).hexdigest()
-    return Path(env["APP_STORAGE_PATH"]) / "framework" / "sms-deliveries" / digest[:2] / f"{digest}.record"
-
-
-def delivery_state(env, delivery_id):
-    return json.loads(delivery_file(env, delivery_id).read_text())["value"]["Json"]
+def delivery_state(binary, env, delivery_id):
+    return json.loads(run([binary, "artisan", "sms:test-state", f"sms:delivery:{delivery_id}"], env))
 
 
 def replay_on_database(db, job, queue):
@@ -142,6 +137,14 @@ def check_backend(binary, backend, env, requests):
     }
     if backend == "database":
         run([binary, "artisan", "migrate", "--force"], env)
+        tables = {
+            "sqlite": "sqlite_master",
+            "pgsql": "information_schema.tables",
+            "mysql": "information_schema.tables",
+        }[env["DB_CONNECTION"]]
+        column = "name" if env["DB_CONNECTION"] == "sqlite" else "table_name"
+        assert database_rows(database_container(),
+                             f"SELECT COUNT(*) FROM {tables} WHERE {column} = 'sms_deliveries'") == "0"
     artisan = [binary, "artisan"]
 
     run(artisan + ["sms:demo", NUMBER, "direct-default", "--now"], env | {"SMS_DRIVER": "backup"})
@@ -746,8 +749,8 @@ def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
         wire, _ = queued_payloads(backend, queue)
         job, delivery_id = queued_ticket(backend, wire)
         job_id = job["uuid"]
-        assert not delivery_file(env, job_id).exists()
-        assert delivery_state(env, delivery_id)["status"] == "ready"
+        assert delivery_state(binary, env, job_id) is None
+        assert delivery_state(binary, env, delivery_id)["status"] == "ready"
         worker = artisan + ["queue:work", backend, "--once", "--timeout=0", "--tries=3"]
         crashing = options.copy()
         if checkpoint == "before-request":
@@ -764,7 +767,7 @@ def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
                     while not marker.exists():
                         assert process.poll() is None and time.monotonic() < deadline
                         time.sleep(0.02)
-                saved = delivery_state(env, delivery_id)
+                saved = delivery_state(binary, env, delivery_id)
                 assert saved["status"] == expected_status, saved
                 assert not any(private in json.dumps(saved) for private in ("shared-worker-secret", content, "13800138000"))
                 if checkpoint == "after-receipt":
@@ -796,8 +799,8 @@ def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
             run(worker, options)
             assert receipts.empty(), "Retrying an unresolved job submitted the SMS again"
             assert database_rows(db, f"SELECT COUNT(*) FROM failed_jobs WHERE queue = '{queue}'").strip() == "1"
-        assert delivery_state(env, delivery_id)["status"] == expected_status
-        assert not delivery_file(env, job_id).exists()
+        assert delivery_state(binary, env, delivery_id)["status"] == expected_status
+        assert delivery_state(binary, env, job_id) is None
         if backend == "database":
             assert database_rows(db, f"SELECT COUNT(*) FROM jobs WHERE queue = '{queue}'").strip() == "0"
         else:
@@ -818,16 +821,29 @@ def check_missing_delivery(binary, backend, env, receipts):
     run(artisan + ["sms:demo", NUMBER, "missing-durable-delivery"], options)
     wire, _ = queued_payloads(backend, queue)
     job, delivery_id = queued_ticket(backend, wire)
-    delivery_file(env, delivery_id).unlink()
+    store = options.get("SMS_DELIVERY_STORE") or options["CACHE_STORE"]
+    run(artisan + ["cache:forget", f"sms:delivery:{delivery_id}", store], options)
     worker = artisan + ["queue:work", backend, "--once", "--tries=3"]
     run(worker, options)
     run(artisan + ["queue:retry", job["uuid"]], options)
     run(worker, options)
     assert receipts.empty()
-    assert not delivery_file(env, delivery_id).exists()
+    assert delivery_state(binary, env, delivery_id) is None
     failure = database_rows(db, f"SELECT payload FROM failed_jobs WHERE uuid = '{job['uuid']}'")
     assert json.loads(failure)["data"]["sms_delivery"]["ticket"]["id"] == delivery_id
     print(f"{backend}: missing durable cache record blocked original job and manual replay", flush=True)
+
+
+def check_unsupported_cache(binary, env, receipts):
+    queue = "sms-unsupported-cache"
+    options = env | {"QUEUE_CONNECTION": "database", "DB_QUEUE": queue, "SMS_DELIVERY_STORE": "array",
+                     "SMS_DRIVER": "primary", "SMS_ALPHA_TOKEN": ALPHA_TOKEN}
+    result = subprocess.run([binary, "artisan", "sms:demo", NUMBER, "unsupported-cache"],
+                            cwd=ROOT, env=options, capture_output=True, text=True, timeout=45)
+    assert result.returncode != 0 and "不支持所需的原子更新" in result.stderr, result.stderr
+    assert database_rows(database_container(), f"SELECT COUNT(*) FROM jobs WHERE queue = '{queue}'") == "0"
+    assert receipts.empty()
+    print("array: admission failed before enqueue or provider request", flush=True)
 
 
 def check_redis_promotion(binary, env, receipts, provider, endpoint):
@@ -871,7 +887,7 @@ def check_redis_promotion(binary, env, receipts, provider, endpoint):
             old = subprocess.Popen(worker, env=options, cwd=ROOT, stdout=output, stderr=output)
             try:
                 assert receipts.get(timeout=10)[1]["c"] == content
-                assert delivery_state(env, delivery_id)["status"] == "submitting"
+                assert delivery_state(binary, env, delivery_id)["status"] == "submitting"
                 run(["docker", "exec", fixture, "redis-cli", "REPLICAOF", "NO", "ONE"])
                 assert redis_payload(fixture, queue) == wire
                 key = run(["docker", "exec", fixture, "redis-cli", "--raw",
@@ -884,9 +900,7 @@ def check_redis_promotion(binary, env, receipts, provider, endpoint):
                 assert old.poll() is None and receipts.empty()
                 provider.release_crash_response.set()
                 assert old.wait(timeout=12) == 0
-                assert delivery_state(env, delivery_id)["status"] == "accepted"
-                run(artisan + ["cache:clear", "file"], promoted)
-                assert delivery_state(env, delivery_id)["status"] == "accepted"
+                assert delivery_state(binary, env, delivery_id)["status"] == "accepted"
                 run(artisan + ["queue:retry", job["uuid"]], promoted)
                 run(worker, promoted)
                 assert receipts.empty()
@@ -927,7 +941,7 @@ def main():
                 "APP_BASE_PATH": root,
                 "APP_STORAGE_PATH": str(Path(root) / "storage"),
                 "APP_ENV": "local",
-                "CACHE_STORE": os.environ.get("CACHE_STORE", "array"),
+                "CACHE_STORE": os.environ.get("CACHE_STORE", "file"),
                 "DB_CONNECTION": driver,
                 "DB_URL": database_url or "",
                 "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
@@ -945,13 +959,16 @@ def main():
                 if os.environ.get("TEST_SMS_DATABASE_ONLY") == "1":
                     env["REDIS_PORT"] = "1"
                     check_backend(binary, "database", env, requests)
+                    check_unsupported_cache(binary, env, requests)
                     check_hardened_worker(binary, "database", env, aliyun_receipts, aliyun_endpoint)
                     check_crash_recovery(binary, "database", env, aliyun_receipts, aliyun, aliyun_endpoint)
                     check_missing_delivery(binary, "database", env, requests)
                     check_vonage(binary, "database", env, aliyun_receipts, aliyun_endpoint)
+                    assert not (Path(env["APP_STORAGE_PATH"]) / "framework" / "sms-deliveries").exists()
                     return
                 check_backend(binary, "database", env, requests)
                 check_backend(binary, "redis", env, requests)
+                check_unsupported_cache(binary, env, requests)
                 for backend in ("database", "redis"):
                     check_aliyun(binary, backend, env, aliyun_receipts, aliyun_endpoint)
                     check_local_providers(binary, backend, env, aliyun_receipts, aliyun_endpoint)
@@ -963,7 +980,9 @@ def main():
                 for backend in ("database", "redis"):
                     check_vonage(binary, backend, env, aliyun_receipts, aliyun_endpoint)
                     check_missing_delivery(binary, backend, env, requests)
-                check_redis_promotion(binary, env, aliyun_receipts, aliyun, aliyun_endpoint)
+                if (env.get("SMS_DELIVERY_STORE") or env["CACHE_STORE"]) != "redis":
+                    check_redis_promotion(binary, env, aliyun_receipts, aliyun, aliyun_endpoint)
+                assert not (Path(env["APP_STORAGE_PATH"]) / "framework" / "sms-deliveries").exists()
                 if driver == "sqlite":
                     header = Path(env["DB_DATABASE"]).read_bytes()[:100]
                     version = int.from_bytes(header[96:100], "big")

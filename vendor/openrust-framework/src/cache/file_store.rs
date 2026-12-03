@@ -36,15 +36,11 @@ impl FileStore {
 
 pub(super) struct FileBackend {
     path: PathBuf,
-    durable: bool,
 }
 
 impl FileBackend {
     fn new(path: PathBuf) -> Self {
-        Self {
-            path,
-            durable: false,
-        }
+        Self { path }
     }
 
     fn lock_root(&self) -> io::Result<(Dir, std::fs::File)> {
@@ -62,6 +58,15 @@ impl FileBackend {
     pub(super) fn change<T>(
         &self,
         key: &str,
+        edit: impl FnOnce(Option<Record>) -> CacheResult<(Change, T)>,
+    ) -> CacheResult<T> {
+        self.change_with_sync(key, false, edit)
+    }
+
+    pub(super) fn change_with_sync<T>(
+        &self,
+        key: &str,
+        sync: bool,
         edit: impl FnOnce(Option<Record>) -> CacheResult<(Change, T)>,
     ) -> CacheResult<T> {
         let (root, _gate) = self.lock_root()?;
@@ -100,7 +105,7 @@ impl FileBackend {
                 let written = (|| {
                     serde_json::to_writer(&mut file, &record).map_err(backend)?;
                     file.flush()?;
-                    if self.durable {
+                    if sync {
                         file.into_std().sync_all()?;
                         return publish_durable(&self.path, &root, &temporary, &name)
                             .map_err(backend);
@@ -154,33 +159,6 @@ impl FileBackend {
         }
         Ok(())
     }
-}
-
-/// 复用文件缓存的跨进程原子更新，保存在普通缓存清理范围之外。
-pub(crate) async fn change_durable<T: Send + 'static>(
-    directory: PathBuf,
-    key: String,
-    update: impl FnOnce(Option<super::Value>) -> CacheResult<(Option<super::Value>, T)> + Send + 'static,
-) -> CacheResult<T> {
-    let digest = key_digest(&key);
-    let backend = FileBackend {
-        path: directory.join(&digest[..2]),
-        durable: true,
-    };
-    tokio::task::spawn_blocking(move || {
-        backend.change(&key, |record| {
-            let (value, result) = update(record.map(|record| record.value))?;
-            let change = value.map_or(Change::Keep, |value| {
-                Change::Write(Record {
-                    value,
-                    expires: super::engine::FOREVER,
-                })
-            });
-            Ok((change, result))
-        })
-    })
-    .await
-    .map_err(super::backend)?
 }
 
 #[cfg(unix)]
