@@ -104,13 +104,15 @@ pub(super) async fn listen_for(
 }
 
 async fn handle(
-    State(kernel): State<Arc<Kernel>>,
+    State((kernel, shutdown)): State<(Arc<Kernel>, RunnerContext)>,
     mut request: TransportRequest,
 ) -> TransportResponse {
     request
         .extensions_mut()
         .insert(crate::http::RequestSecurity(false));
-    kernel.handle_transport(request).await
+    crate::http::request_context::SERVER_SHUTDOWN
+        .scope(shutdown, kernel.handle_transport(request))
+        .await
 }
 
 impl Kernel {
@@ -121,7 +123,7 @@ impl Kernel {
     ) -> RuntimeResult<()> {
         let termination_tasks = self.termination_tasks.clone();
         let service = handle
-            .with_state(self)
+            .with_state((self, shutdown.clone()))
             .into_make_service_with_connect_info::<std::net::SocketAddr>();
         let result = axum::serve(listener, service)
             .with_graceful_shutdown(shutdown.cancelled_owned())

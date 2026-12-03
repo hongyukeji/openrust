@@ -100,6 +100,7 @@ struct RequestContext {
 
 tokio::task_local! {
     static CURRENT: RequestContext;
+    pub(crate) static SERVER_SHUTDOWN: tokio_util::sync::CancellationToken;
     static RESOLVING_REQUEST: Arc<tokio::sync::Mutex<Request>>;
 }
 

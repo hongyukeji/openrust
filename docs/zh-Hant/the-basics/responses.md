@@ -834,6 +834,32 @@ async fn list_reports() -> JsonStream {
 
 回應標頭送出後，JSON 或下載資料來源失敗會以傳輸錯誤結束本文。應用程式中的 SSE 資料來源失敗時，會交由目前應用程式的例外處理器回報，連線關閉且不傳送結束事件。
 
+#### 傳回 EventStream {#typed-event-stream}
+
+已有事件來源時使用 `EventStream::new`，非同步生產者使用 `EventStream::channel`。用 `Event::new` 設定瀏覽器監聽的事件名稱，用 `id` 設定重新連線時透過 `Last-Event-ID` 回傳的識別碼。正常結束時預設傳送資料為 `</stream>` 的 `update` 事件。可用 `end_with` 取代結束事件，或用 `without_end_event` 省略。沒有事件時預設每 15 秒傳送保活註解。
+
+```rust
+use openrust::{
+    http::{Json, sse::{Event, EventStream}},
+    stream,
+};
+
+async fn updates() -> EventStream {
+    EventStream::new(stream::iter([
+        Event::new("report", Json(["ready"])).id("17"),
+    ]))
+}
+
+async fn live_progress() -> EventStream {
+    EventStream::channel(async |sender| {
+        sender.send("Starting").await?;
+        sender.send(Event::new("done", "Ready")).await?;
+        Ok(())
+    })
+    .without_end_event()
+}
+```
+
 ### 串流下載 {#streamed-downloads}
 
 `Response::stream_download` 分段傳送下載內容。提供檔名時，框架依指定的處置方式產生 `Content-Disposition`，並視需要附加 UTF-8 檔名。檔名為 `None` 時，由呼叫端提供的回應標頭決定處置方式。

@@ -834,6 +834,32 @@ async fn list_reports() -> JsonStream {
 
 Once the headers have been sent, a JSON or download source failure ends the body with a transport error. An SSE source failure in the application is reported through its exception handler. The SSE connection closes without a final event.
 
+#### Returning an EventStream {#typed-event-stream}
+
+Use `EventStream::new` for an event source and `EventStream::channel` for an async producer. Browsers receive a custom event name through `Event::new`. Add an ID with `id` so clients can send it back in `Last-Event-ID`. A normal stream ends with an `update` event carrying `</stream>`. Use `end_with` for a different final event or `without_end_event` to omit it. Quiet streams send a keep-alive comment every 15 seconds by default.
+
+```rust
+use openrust::{
+    http::{Json, sse::{Event, EventStream}},
+    stream,
+};
+
+async fn updates() -> EventStream {
+    EventStream::new(stream::iter([
+        Event::new("report", Json(["ready"])).id("17"),
+    ]))
+}
+
+async fn live_progress() -> EventStream {
+    EventStream::channel(async |sender| {
+        sender.send("Starting").await?;
+        sender.send(Event::new("done", "Ready")).await?;
+        Ok(())
+    })
+    .without_end_event()
+}
+```
+
 ### Streamed Downloads {#streamed-downloads}
 
 `Response::stream_download` sends byte chunks as a download. With a filename, it builds `Content-Disposition` using the requested disposition and adds a UTF-8 filename when needed. With `None`, the supplied headers determine the disposition.

@@ -154,7 +154,7 @@ impl Runner for PrerenderRunner {
                 .expect("HTTP runner starts once");
             let termination = self.state.kernel.clone();
             let service = handle
-                .with_state(self.state.clone())
+                .with_state((self.state.clone(), context.clone()))
                 .into_make_service_with_connect_info::<std::net::SocketAddr>();
             println!("Server running on http://{}", listener.local_addr()?);
             let result = axum::serve(listener, service)
@@ -186,7 +186,7 @@ async fn wait_for_up(marker: &Path) {
 }
 
 async fn handle(
-    State(mut state): State<EarlyHttp>,
+    State((mut state, shutdown)): State<(EarlyHttp, RunnerContext)>,
     incoming: TransportRequest,
 ) -> TransportResponse {
     let kernel = state
@@ -196,7 +196,9 @@ async fn handle(
         .and_then(|state| state.as_ref().ok())
         .cloned();
     if let Some(kernel) = kernel {
-        return kernel.handle_transport(incoming).await;
+        return crate::http::request_context::SERVER_SHUTDOWN
+            .scope(shutdown, kernel.handle_transport(incoming))
+            .await;
     }
     let request = Request::from(incoming);
     if let Ok(Some(data)) = maintenance::read_file(&state.marker).await
@@ -212,7 +214,9 @@ async fn handle(
         .and_then(|state| state.as_ref().ok())
         .cloned();
     if let Some(kernel) = kernel {
-        return kernel.handle_transport(request.into()).await;
+        return crate::http::request_context::SERVER_SHUTDOWN
+            .scope(shutdown, kernel.handle_transport(request.into()))
+            .await;
     }
     TransportResponse::builder()
         .status(StatusCode::INTERNAL_SERVER_ERROR)

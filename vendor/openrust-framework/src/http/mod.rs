@@ -32,6 +32,7 @@ pub(crate) use request_macros::{RequestMacros, RequestServiceProvider};
 pub mod resources;
 mod response;
 mod response_factory;
+pub mod sse;
 mod status;
 mod streamed;
 mod streamed_response;
