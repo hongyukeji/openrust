@@ -671,6 +671,23 @@ impl Request {
         value.as_ref().map_err(|error| HttpError::from(*error))
     }
 
+    pub(crate) async fn prepare_json_input(
+        &mut self,
+        project: impl FnOnce(&[u8]) -> Option<Value>,
+    ) -> Result<(), HttpError> {
+        match self.json_document().await {
+            Ok(_) => Ok(()),
+            Err(HttpError::InvalidRequest) => {
+                let bytes = self.body_bytes().await?;
+                let mut input = project(&bytes).ok_or(HttpError::InvalidRequest)?;
+                self.apply_input_transforms(&mut input)?;
+                self.json_input = Some(Ok(JsonDocument::Value(input, Some(Vec::new()))));
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) async fn json_body_value(&mut self) -> Result<&Value, HttpError> {
         match self.json_document().await? {
             JsonDocument::Value(value, _) => Ok(value),

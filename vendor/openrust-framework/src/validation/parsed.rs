@@ -24,6 +24,9 @@ impl Request {
         let multipart;
         let mut scalar;
         let json = self.has_json_content_type();
+        if json {
+            super::json_decimal::prepare::<T>(self).await?;
+        }
         let (input, uploads) = if self.media_type()? == "multipart/form-data" {
             multipart = Data::from_request(self).await?;
             (multipart.as_value(), Some(multipart.uploaded_files()))

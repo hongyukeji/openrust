@@ -563,7 +563,9 @@ struct ProductPrice {
 
 #### Exact decimal values {#exact-decimal-values}
 
-Use `numeric::Decimal` for amounts that require exact base-10 arithmetic. Typed requests retain the submitted digits and trailing zeros from form text, JSON strings, and JSON number tokens within the request parser’s finite range. Send a JSON string for values outside that range. The value serializes as a string. Use `round(digits)` for half-even rounding.
+Use `numeric::Decimal` for exact base-10 arithmetic. `Valid<T>` and `Request::parse` retain the submitted digits and trailing zeros from form text, JSON strings, and JSON number tokens for fields declared as `Decimal`, including values such as `1e400`. Use a JSON string with general-purpose JSON extractors for numbers beyond the finite float range. Decimal values serialize as strings. Use `round(digits)` for half-even rounding.
+
+For a declared Decimal beyond the finite float range, the parsed input view exposes the original number text as a string. The original JSON bytes remain available.
 
 ```rust
 use openrust::numeric::Decimal;
@@ -573,6 +575,17 @@ use openrust::numeric::Decimal;
 struct ProductPrice {
     #[validate(required, decimal(2), min_value(0), multiple_of(0.05))]
     price: Decimal,
+}
+```
+
+Validation rules still apply after decoding. This input accepts nonnegative amounts without requiring two fractional digits.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ScientificAmount {
+    #[validate(required, min_value(0))]
+    amount: Decimal,
 }
 ```
 

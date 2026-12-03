@@ -43,8 +43,10 @@ struct Invoice {
 
 fn inspect_invoice(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move {
-        let raw = request.input("entries.0.charge").await?.unwrap();
-        assert!(raw.is_number());
+        if request.header("x-mutation")? != Some("wide") {
+            let raw = request.input("entries.0.charge").await?.unwrap();
+            assert!(raw.is_number());
+        }
         match request.header("x-mutation")? {
             Some("unrelated") => {
                 request.merge(json!({"entries.0.note":"new"})).await?;
@@ -66,6 +68,28 @@ fn inspect_invoice(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, 
             "approximate":invoice.entries[0].approximate,
             "totals":invoice.totals,
         })))
+    })
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct WidePrice {
+    #[serde(alias = "charge")]
+    #[validate(required, min_value(0))]
+    amount: Decimal,
+    approximate: f64,
+}
+
+async fn validate_wide(Valid(input): Valid<WidePrice>) -> Json<Value> {
+    Json(json!({"amount": input.amount, "approximate": input.approximate}))
+}
+
+fn parse_wide(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let input: WidePrice = request.parse().await?;
+        Ok(Json(
+            json!({"amount": input.amount, "approximate": input.approximate}),
+        ))
     })
 }
 
@@ -150,6 +174,8 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/price", calculate)?;
             router.post("/invoice", inspect_invoice)?;
+            router.post("/wide", validate_wide)?;
+            router.post("/wide/parse", parse_wide)?;
             Ok(())
         }))
         .create()
@@ -242,6 +268,68 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             assert_eq!(body["totals"], json!({"USD.v1":"0.300","debt":"-4.100"}));
         }
     }
+    for endpoint in ["wide", "wide/parse"] {
+        for amount in ["1e400", "1.250e-400", "1.25e1000"] {
+            let response = client
+                .post(format!("{url}/{endpoint}"))
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(format!(r#"{{"charge":{amount},"approximate":1.25}}"#))
+                .send()
+                .await
+                .unwrap();
+            let status = response.status();
+            let body: Value = response.json().await.unwrap();
+            assert_eq!(status, 200, "{endpoint} {amount}: {body}");
+            assert_eq!(
+                body["amount"],
+                amount.parse::<Decimal>().unwrap().to_string()
+            );
+            assert_eq!(body["approximate"], 1.25);
+        }
+        for (body, expected) in [
+            (r#"{"charge":1e1001,"approximate":1.25}"#, 422),
+            (r#"{"charge":1e400,"approximate":1e400}"#, 400),
+            (r#"{"charge":01e400,"approximate":1.25}"#, 400),
+            (r#"{"charge":1e400,"approximate":1.25} extra"#, 400),
+        ] {
+            let response = client
+                .post(format!("{url}/{endpoint}"))
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(body)
+                .send()
+                .await
+                .unwrap();
+            let status = response.status();
+            let errors: Value = response.json().await.unwrap();
+            assert_eq!(status, expected, "{endpoint} {body}: {errors}");
+            if expected == 422 {
+                assert!(errors["errors"]["charge"].is_array(), "{errors}");
+            }
+        }
+    }
+    let response = client
+        .post(format!("{url}/invoice"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json")
+        .header("x-mutation", "wide")
+        .body(r#"{"entries":[{"charge":1e400,"approximate":1.25}],"totals":{"USD.v1":2.50e410,"debt":4.100}}"#)
+        .send().await.unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["amount"],
+        "1e400".parse::<Decimal>().unwrap().to_string()
+    );
+    assert_eq!(body["approximate"], 1.25);
+    assert_eq!(
+        body["totals"]["USD.v1"],
+        "2.50e410".parse::<Decimal>().unwrap().to_string()
+    );
+    assert_eq!(body["totals"]["debt"], "4.100");
+
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

@@ -131,8 +131,11 @@ impl Request {
             return Err(HttpError::AuthorizationDenied(String::new()));
         }
         let declared = T::declared_rules()?;
-        let mut data = Data::from_request(self).await?;
         let json = self.has_json_content_type();
+        if json {
+            super::json_decimal::prepare::<T>(self).await?;
+        }
+        let mut data = Data::from_request(self).await?;
         if json {
             data.preserve_json_decimals::<T>(self);
         }

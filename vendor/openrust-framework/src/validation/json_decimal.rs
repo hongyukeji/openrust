@@ -1,8 +1,9 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
+use serde::de::IgnoredAny;
 use serde_json::{Number, Value};
 
-use crate::http::Request;
+use crate::http::{HttpError, Request};
 
 use super::Validate;
 
@@ -12,6 +13,41 @@ struct DecimalField<'body> {
 }
 
 type DecimalFields<'body> = BTreeMap<Vec<String>, DecimalField<'body>>;
+
+pub(super) async fn prepare<T: Validate>(request: &mut Request) -> Result<(), HttpError> {
+    request.prepare_json_input(project_wide_numbers::<T>).await
+}
+
+fn project_wide_numbers<T: Validate>(raw: &[u8]) -> Option<Value> {
+    // 先校验完整 JSON 语法，不把不合法的数字文本变成有效的字符串字段。
+    serde_json::from_slice::<IgnoredAny>(raw).ok()?;
+    let mut replacements = Vec::new();
+    NumberSource { raw, index: 0 }.value(&mut Vec::new(), &mut |path, range| {
+        let text = std::str::from_utf8(&raw[range.clone()]).ok()?;
+        if serde_json::from_str::<Number>(text).is_err() {
+            if !T::accepts_decimal(path) {
+                return None;
+            }
+            replacements.push(range);
+        }
+        Some(())
+    })?;
+    if replacements.is_empty() {
+        return None;
+    }
+
+    let mut projected = Vec::with_capacity(raw.len());
+    let mut previous = 0;
+    for range in replacements {
+        projected.extend_from_slice(&raw[previous..range.start]);
+        projected.push(b'"');
+        previous = range.end;
+        projected.extend_from_slice(&raw[range]);
+        projected.push(b'"');
+    }
+    projected.extend_from_slice(&raw[previous..]);
+    serde_json::from_slice(&projected).ok()
+}
 
 /// 只投影声明为 Decimal 的字段，普通请求输入保留既有 JSON 表示。
 pub(super) fn preserve<T: Validate>(request: &Request, input: &mut Arc<Value>) {
@@ -24,7 +60,12 @@ pub(super) fn preserve<T: Validate>(request: &Request, input: &mut Arc<Value>) {
     if !raw.is_empty() {
         // 原始正文已由标准 JSON 解析器验证。此处只查找选中字段的数字字面量。
         let mut source = NumberSource { raw, index: 0 };
-        let _ = source.value(&mut Vec::new(), &mut fields);
+        let _ = source.value(&mut Vec::new(), &mut |path, range| {
+            if let Some(field) = fields.get_mut(path) {
+                field.submitted = std::str::from_utf8(&raw[range]).ok();
+            }
+            Some(())
+        });
     }
     let input = Arc::make_mut(input);
     for (path, field) in fields {
@@ -90,10 +131,17 @@ impl<'body> NumberSource<'body> {
         self.raw.get(self.index).copied()
     }
 
-    fn value(&mut self, path: &mut Vec<String>, fields: &mut DecimalFields<'body>) -> Option<()> {
+    fn value(
+        &mut self,
+        path: &mut Vec<String>,
+        record: &mut impl FnMut(&[String], Range<usize>) -> Option<()>,
+    ) -> Option<()> {
+        if path.len() >= 128 {
+            return None;
+        }
         match self.next_value()? {
-            b'{' => self.group(path, fields, true),
-            b'[' => self.group(path, fields, false),
+            b'{' => self.group(path, record, true),
+            b'[' => self.group(path, record, false),
             b'"' => self.quoted().map(|_| ()),
             token => {
                 let start = self.index;
@@ -102,10 +150,8 @@ impl<'body> NumberSource<'body> {
                 {
                     self.index += 1;
                 }
-                if matches!(token, b'-' | b'0'..=b'9')
-                    && let Some(field) = fields.get_mut(path.as_slice())
-                {
-                    field.submitted = std::str::from_utf8(&self.raw[start..self.index]).ok();
+                if matches!(token, b'-' | b'0'..=b'9') {
+                    record(path, start..self.index)?;
                 }
                 (self.index > start).then_some(())
             }
@@ -115,7 +161,7 @@ impl<'body> NumberSource<'body> {
     fn group(
         &mut self,
         path: &mut Vec<String>,
-        fields: &mut DecimalFields<'body>,
+        record: &mut impl FnMut(&[String], Range<usize>) -> Option<()>,
         object: bool,
     ) -> Option<()> {
         self.index += 1;
@@ -139,7 +185,7 @@ impl<'body> NumberSource<'body> {
                 key
             };
             path.push(name);
-            self.value(path, fields)?;
+            self.value(path, record)?;
             path.pop();
             let delimiter = self.next_value()?;
             self.index += 1;

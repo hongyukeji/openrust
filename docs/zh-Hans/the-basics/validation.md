@@ -563,7 +563,9 @@ struct ProductPrice {
 
 #### 精确十进制值 {#exact-decimal-values}
 
-需要精确十进制运算的金额可使用 `numeric::Decimal`。类型化请求从表单文本、JSON 字符串和请求解析器有限数值范围内的 JSON 数字中保留原始数字和尾零。超出该范围的值请使用 JSON 字符串。值序列化为字符串。`round(digits)` 使用四舍六入五成双。
+需要精确十进制运算的金额可使用 `numeric::Decimal`。`Valid<T>` 和 `Request::parse` 会从表单文本、JSON 字符串和 JSON 数字中保留 `Decimal` 字段提交的数字与尾零，包括 `1e400` 这样的值。使用通用 JSON 抽取器时，超出有限浮点范围的数值用 JSON 字符串传入。Decimal 值序列化为字符串。`round(digits)` 使用四舍六入五成双。
+
+已声明的 Decimal 字段超出有限浮点范围时，解析后的输入视图以字符串保留提交的数字原文，原始 JSON 字节仍可读取。
 
 ```rust
 use openrust::numeric::Decimal;
@@ -573,6 +575,17 @@ use openrust::numeric::Decimal;
 struct ProductPrice {
     #[validate(required, decimal(2), min_value(0), multiple_of(0.05))]
     price: Decimal,
+}
+```
+
+解码后仍会执行声明规则。以下输入接受非负数值，不要求恰好两位小数。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ScientificAmount {
+    #[validate(required, min_value(0))]
+    amount: Decimal,
 }
 ```
 

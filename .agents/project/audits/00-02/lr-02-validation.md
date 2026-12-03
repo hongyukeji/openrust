@@ -653,3 +653,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `typed.rs`。原生 Serde 枚举无法识别成员名称时使用标准选择错误，复用已有 `validation.enum` 词条，保持固定上游 `selected` 对应的显示语义。缺失字段使用 `validation.required`。通过应用验证器时使用现有字段标签和翻译，独立解码入口使用当前语言或规则的默认译文。定制类型提示优先，普通类型错误和独立上传项规则维持原路径。错误不转写 Serde 原始内容或枚举的候选列表。
 - 旧快照在实际 HTTP 及 Axum `Json<T>` 中复现两个错误文案偏差。最终 macOS ARM64、Rust 1.95.0 默认 23 项、`inertia,sanctum` 13 项通过。真实 JSON、表单、嵌套字段、未知输入、上传、认证和条件规则回归通过。三语教程经实际 Artisan 运行 3 项，覆盖正确枚举绑定、未知枚举名称和缺失字段。
 - 格式、全工作区严格 Clippy、三语站点、三个锚点及 12 项浏览器检查通过。最终默认组首次触及磁盘停线，守卫持锁清理 20,947,161,088 字节，恢复后的完整成功记录计入验收。临时教程和文档产物已回收。记录在 `target/tmp/lr02-enum-decode-errors/`。
+## 超出浮点范围的类型化 JSON Decimal
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `numeric::Decimal`、类型化数字读取及范围规则。基线实际 TCP 中，`1e400` 在输入类型识别前返回 400。新实现仅在常规 JSON 解码失败时，用 Serde 校验整个 JSON 语法，再复用现有数字字面量路径遍历。声明为 Decimal 的越界数以原文投影，保留别名、嵌套数组与字面点号键。其他类型由原 JSON 解析器判定。未全局启用 arbitrary_precision，正常数字及 Decimal 字符串序列化机制保持。
+- 已实际 HTTP 验收 `Valid<T>` 和借用 Request 的 `parse`，包含 `1e400`、`1.250e-400`、`1.25e1000`、小数尾零和嵌套别名。超出 Decimal 指数界限为字段 422，非 Decimal 字段飞出范围和无效 JSON 仍返回 400。通用 Json 抽取器、按值 Request 的预读和数据库写入分别由相应契约继续核对。 [固定 Decimal 源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/numeric.rs)
+- macOS ARM64、Rust 1.95.0 默认 24 项、`inertia,sanctum` 16 项、实际 Artisan 三语示例 3 项通过。格式、全工作区严格 Clippy、三语站点、3 个锚点、12 项浏览器检查通过。Clippy 首次触线，守卫持锁回收 19,841,110,016 字节，恢复后完整通过。已回收临时教程和站点产物，证据保留在 `target/tmp/lr02-wide-decimal-input/`。
