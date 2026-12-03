@@ -485,3 +485,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 固定请求验证在部分解码失败时仍可调用类型化规则以发现密码路径，继续用声明规则与真正的解码错误作最终裁决。本框架在原有 JSON、表单及上传解码器上，仅在解码失败分支尝试重建临时值，累计读取按次数和大小约束。重建结果只用于收集动态密码、别名及确认路径。钩子返回的错误或新规则不改变失败请求的验证判定，原输入和正式类型结果不使用占位值。任意 Serde 自定义解码和无法重建的枚举或容器形状仍须另项核对，必须普遍脱敏的字段以 `hash::Password` 或静态密码规则声明。 [固定请求验证分支](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/request.rs#L96)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。父快照用真实 TCP 复现回跳后旧输入仍含测试密码别名。修复后同一 Cookie 核对缺失或错误类型字段、JSON 与表单输入、别名和确认字段脱敏，保留非敏感和原始错误输入。JSON 422 只含真实解码错误，完整输入仍按动态规则验证，钩子失败仍按错误阶段返回 422 或 503。50 项默认测试通过，含浏览器表单管线、上传、声明及既有教程消费者。实际二进制 Artisan 路由清单和 `artisan test` 8 项通过。Inertia＋Sanctum 组合 8 项通过。范围格式、定向 Clippy（沿用三个既有 lint 排除）、三语站点与 12 项浏览器检查通过。证据在 `target/tmp/lr02-validation-recovery/`。
+
+## 大小写转换后的类型化确认字段
+
+固定教程在 `#[transform(...)]` 与 `#[validate(confirmed)]` 同时使用时，将确认值按字段类型解码并套用同一转换。OpenRust 继续复用类型化数据投影和已提交参数名，不修改请求输入。确认值在规则内部解析，支持字符串、可选字符串新类型与集合，集合比较不依赖迭代顺序。输入别名仍通过规范字段名寻找确认值。未带声明转换的规则保持既有严格比较。动态规则、嵌套无序集合及不具备 Serde 投影的自定义类型仍按剩余公开契约跟踪。 [固定转换确认实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/decoded.rs#L347) [固定教程消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/validation_transforms.rs#L176)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。父快照对仅大小写不同的确认值返回 422。修复后 JSON 及 URL 编码表单、字段别名、Unicode、新类型无序集合去重和真正不同的确认值均通过。默认消费者 35 项通过，含实际 SQLite 排序规则下的 HTTP 验证、类型化 Query／声明规则和旧输入边界。实际二进制 Artisan 读取路由列表和执行三语文档示例 3 项，Inertia＋Sanctum 组合 7 项通过。追加 TCP 验证确认成功与失败，分别在默认和可选组合复验；三语站点锚点与 12 项浏览器检查通过。定向框架 Clippy（既有三个 lint 排除）和宏包全目标严格 Clippy 通过。具体默认和可选组合日志保留于 `target/tmp/lr02-transformed-confirmation/`。

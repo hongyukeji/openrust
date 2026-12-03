@@ -109,6 +109,7 @@ pub mod __private {
         each_rule, nested_rule,
     };
     pub use super::super::secret_paths::SecretPaths;
+    pub use super::super::text_transform::{ConfirmationCollection, ConfirmationRule};
     use std::marker::PhantomData;
 
     pub use super::super::typed_values::ChoiceField;

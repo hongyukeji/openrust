@@ -176,16 +176,7 @@ fn take_transforms(fields: &mut Fields) -> syn::Result<Vec<TokenStream>> {
             return Err(Error::new_spanned(duplicate, "字段只能声明一次 transform"));
         }
         let mode = attribute.parse_args::<syn::Ident>()?;
-        let direction = match mode.to_string().as_str() {
-            "lowercase" => quote!(Lowercase),
-            "uppercase" => quote!(Uppercase),
-            _ => {
-                return Err(Error::new_spanned(
-                    mode,
-                    "transform 支持 lowercase 或 uppercase",
-                ));
-            }
-        };
+        let direction = transform_direction(&mode)?;
         if serde_attributes(&field.attrs)?.iter().any(|attribute| {
             attribute.path().is_ident("skip") || attribute.path().is_ident("skip_deserializing")
         }) {
@@ -208,8 +199,22 @@ fn take_transforms(fields: &mut Fields) -> syn::Result<Vec<TokenStream>> {
         field
             .attrs
             .retain(|attr| !attr.path().is_ident("transform"));
+        field
+            .attrs
+            .push(parse_quote!(#[__openrust_transform(#mode)]));
     }
     Ok(transforms)
+}
+
+fn transform_direction(mode: &syn::Ident) -> syn::Result<TokenStream> {
+    match mode.to_string().as_str() {
+        "lowercase" => Ok(quote!(Lowercase)),
+        "uppercase" => Ok(quote!(Uppercase)),
+        _ => Err(Error::new_spanned(
+            mode,
+            "transform 支持 lowercase 或 uppercase",
+        )),
+    }
 }
 
 fn expand_transformed_input(
@@ -345,6 +350,12 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let ty = &field.ty;
         let serde = serde_attributes(&field.attrs)?;
         let aliases = field_aliases(&serde, &name)?;
+        let transform = field
+            .attrs
+            .iter()
+            .find(|attribute| attribute.path().is_ident("__openrust_transform"))
+            .map(|attribute| transform_direction(&attribute.parse_args()?))
+            .transpose()?;
         let can_inspect = !serde.iter().any(|attr| {
             [
                 "flatten",
@@ -423,6 +434,19 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     each.push(declaration.rule);
                     password_item_depths.extend(declaration.password_depths);
                     item_presentations.extend(declaration.presentations);
+                } else if meta.path.is_ident("confirmed")
+                    && let Some(transform) = &transform
+                {
+                    declared.push(quote! {{
+                        use ::openrust::validation::__private::{
+                            ConfirmationCollection as _, ConfirmationRule as _, FieldInput,
+                        };
+                        let field = &FieldInput::<#ty>::NEW;
+                        field.transformed_confirmation(
+                            ::openrust::validation::TextTransform::#transform,
+                            field.is_confirmation_set(),
+                        )
+                    }});
                 } else {
                     password |=
                         meta.path.is_ident("password") || meta.path.is_ident("current_password");

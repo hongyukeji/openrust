@@ -4,6 +4,12 @@ use std::{
 };
 
 use indexmap::{IndexMap, IndexSet};
+use serde::{Serialize, de::DeserializeOwned};
+
+use super::{
+    Rule, Value, collection_members::CollectionInput, form_value::FormValue,
+    nested_input::FieldInput, rule::Kind,
+};
 
 /// 绑定输入时使用的 Unicode 大小写转换。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +25,86 @@ pub enum TextTransform {
 )]
 pub trait TransformText {
     fn transform_text(&mut self, transform: TextTransform);
+}
+
+pub trait ConfirmationRule {
+    fn transformed_confirmation(&self, transform: TextTransform, is_set: bool) -> Rule;
+}
+
+impl<T: TransformText + DeserializeOwned + Serialize> ConfirmationRule for FieldInput<T> {
+    fn transformed_confirmation(&self, transform: TextTransform, is_set: bool) -> Rule {
+        TransformedConfirmation::rule::<T>(transform, is_set)
+    }
+}
+
+impl<T> ConfirmationRule for &FieldInput<T> {
+    fn transformed_confirmation(&self, _: TextTransform, _: bool) -> Rule {
+        Rule::confirmed()
+    }
+}
+
+pub trait ConfirmationCollection {
+    fn is_confirmation_set(&self) -> bool;
+}
+
+impl<T: CollectionInput> ConfirmationCollection for FieldInput<T> {
+    fn is_confirmation_set(&self) -> bool {
+        T::REMOVES_DUPLICATES
+    }
+}
+
+impl<T> ConfirmationCollection for &FieldInput<T> {
+    fn is_confirmation_set(&self) -> bool {
+        false
+    }
+}
+
+type NormalizeConfirmation = fn(&Value, TextTransform, bool) -> Option<Value>;
+
+#[derive(Clone)]
+pub(super) struct TransformedConfirmation {
+    transform: TextTransform,
+    set: bool,
+    normalize: NormalizeConfirmation,
+}
+
+impl TransformedConfirmation {
+    fn rule<T: TransformText + DeserializeOwned + Serialize>(
+        transform: TextTransform,
+        set: bool,
+    ) -> Rule {
+        fn normalize<T: TransformText + DeserializeOwned + Serialize>(
+            input: &Value,
+            transform: TextTransform,
+            form_encoded: bool,
+        ) -> Option<Value> {
+            let mut input = if form_encoded {
+                T::deserialize(FormValue::new(input.clone())).ok()?
+            } else {
+                T::deserialize(input).ok()?
+            };
+            input.transform_text(transform);
+            serde_json::to_value(input).ok()
+        }
+        Rule::new(Kind::TransformedConfirmation(Self {
+            transform,
+            set,
+            normalize: normalize::<T>,
+        }))
+    }
+
+    pub(super) fn matches(&self, value: &Value, confirmation: &Value, form_encoded: bool) -> bool {
+        let Some(other) = (self.normalize)(confirmation, self.transform, form_encoded) else {
+            return false;
+        };
+        if self.set
+            && let (Some(left), Some(right)) = (value.as_array(), other.as_array())
+        {
+            left.len() == right.len() && left.iter().all(|item| right.contains(item))
+        } else {
+            value == &other
+        }
+    }
 }
 
 impl TransformText for String {

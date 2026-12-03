@@ -246,7 +246,7 @@ On a field of a concrete `#[openrust::input]` struct, declare `#[transform(lower
 #[validate(anyone)]
 struct RegisterUser {
     #[transform(lowercase)]
-    #[validate(required, email)]
+    #[validate(required, email, confirmed)]
     email: String,
 
     #[transform(uppercase)]
@@ -256,6 +256,8 @@ struct RegisterUser {
 ```
 
 Typed request decoding applies the transformation before validation, request rules and the handler read the value. It also applies when decoding defaults, using `Request::parse` or reading a `Json<T>` body. A failed Web submission still flashes the original input.
+
+For `confirmed`, submit the companion field under the input name followed by `_confirmation`. The validator decodes it as the field's type and applies the same transformation before comparing the values.
 
 ### Saving input to a model {#saving-the-input-to-a-model}
 

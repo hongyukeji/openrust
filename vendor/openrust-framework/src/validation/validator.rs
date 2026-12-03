@@ -1867,6 +1867,21 @@ impl Validator {
                     .and_then(|(_, value)| value);
                 (!strict_same(value, other.unwrap_or(&Value::Null))).then_some("confirmed")
             }
+            (Kind::TransformedConfirmation(confirmation), Some(value)) => {
+                let other =
+                    dependent_path(pattern, attribute, &format!("{attribute}_confirmation"))?;
+                let other = self
+                    .data
+                    .attributes(&other)?
+                    .into_iter()
+                    .next()
+                    .and_then(|(_, value)| value)
+                    .unwrap_or(&Value::Null);
+                let form_encoded = request
+                    .as_ref()
+                    .is_none_or(|request| !request.has_json_content_type());
+                (!confirmation.matches(value, other, form_encoded)).then_some("confirmed")
+            }
             (Kind::Array, Some(value)) if !value.is_array() && !value.is_object() => Some("array"),
             (Kind::Dimensions(rule), Some(_)) => (!rule.passes(file)?).then_some("dimensions"),
             (Kind::Base64, Some(value)) if !value.as_str().is_some_and(canonical_base64) => {

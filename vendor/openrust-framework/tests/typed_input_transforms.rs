@@ -61,10 +61,81 @@ async fn raw(Json(records): Json<Vec<Registration>>) -> Json<Vec<Registration>> 
     Json(records)
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct ConfirmedEmail {
+    #[serde(alias = "login")]
+    #[transform(lowercase)]
+    #[validate(required, email, confirmed)]
+    email: String,
+    #[serde(default)]
+    #[transform(uppercase)]
+    #[validate(confirmed)]
+    codes: Option<std::collections::HashSet<Code>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, serde::Deserialize, openrust::Newtype)]
+#[serde(transparent)]
+struct Code(String);
+
+async fn confirm(Valid(input): Valid<ConfirmedEmail>) -> Json<Value> {
+    let mut codes = input
+        .codes
+        .unwrap_or_default()
+        .into_iter()
+        .map(|code| code.0)
+        .collect::<Vec<_>>();
+    codes.sort();
+    Json(json!({"email": input.email, "codes": codes}))
+}
+
+#[tokio::test]
+async fn confirmation_of_a_transformed_field_uses_the_same_normalization() {
+    let mut app = TestApp::create(build).unwrap();
+    for (email, confirm, value, status) in [
+        ("email", "email_confirmation", "taylor@Example.TEST", 200),
+        ("login", "email_confirmation", "taylor@Example.TEST", 200),
+        ("email", "email_confirmation", "someone@Example.TEST", 422),
+    ] {
+        let mut body = serde_json::Map::new();
+        body.insert(email.into(), "Taylor@EXAMPLE.test".into());
+        body.insert(confirm.into(), value.into());
+        body.insert("codes".into(), json!(["br", "BR", "ö"]));
+        body.insert("codes_confirmation".into(), json!(["Ö", "br"]));
+        let request = http::Request::post("/api/confirm")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .body(openrust::http::Body::from(Value::Object(body).to_string()))
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(status);
+        if status == 200 {
+            response
+                .assert_json_path("email", &json!("taylor@example.test"))
+                .assert_json_path("codes", &json!(["BR", "Ö"]));
+        } else {
+            assert!(response.json::<Value>().unwrap()["errors"]["email"].is_array());
+        }
+    }
+    let request = http::Request::post("/api/confirm")
+        .header("accept", "application/json")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(openrust::http::Body::from(
+            "email=Taylor%40EXAMPLE.test&email_confirmation=taylor%40Example.TEST&codes%5B%5D=br&codes_confirmation%5B%5D=BR",
+        ))
+        .unwrap();
+    app.call(request)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("codes", &json!(["BR"]));
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/register", register)?;
     router.post("/preview", parse)?;
     router.post("/batch", raw)?;
+    router.post("/confirm", confirm)?;
     Ok(())
 }
 
@@ -178,6 +249,25 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
     .await;
     assert_eq!(batch[0]["email"], "used@example.test");
     assert_eq!(batch[1]["email"], "other@example.test");
+
+    let confirmed = post(
+        address,
+        "/api/confirm",
+        media,
+        r#"{"email":"Taylor@EXAMPLE.test","email_confirmation":"taylor@Example.test"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(confirmed["email"], "taylor@example.test");
+    let rejected = post(
+        address,
+        "/api/confirm",
+        media,
+        r#"{"email":"Taylor@EXAMPLE.test","email_confirmation":"other@Example.test"}"#,
+        422,
+    )
+    .await;
+    assert!(rejected["errors"]["email"].is_array());
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

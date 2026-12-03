@@ -131,7 +131,7 @@ fn plain_async_handler(signature: &syn::Signature) -> bool {
 }
 
 /// 为结构体声明独立于 HTTP 的验证规则。
-#[proc_macro_derive(Validate, attributes(validate, serde))]
+#[proc_macro_derive(Validate, attributes(validate, serde, __openrust_transform))]
 pub fn derive_validate(input: TokenStream) -> TokenStream {
     validation::expand(parse_macro_input!(input as syn::DeriveInput))
         .unwrap_or_else(Error::into_compile_error)
