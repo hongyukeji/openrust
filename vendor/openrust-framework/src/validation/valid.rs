@@ -183,7 +183,7 @@ impl Request {
                 Ok(input)
             }
             Err(failure) => {
-                let partial = decode_recovery::recover::<T>(&data, json, &failure);
+                let partial = decode_recovery::recover::<T>(&data, json, failure.path().to_vec());
                 let failures = InputProbe::collect::<T>(
                     data.as_value(),
                     json,
@@ -201,19 +201,7 @@ impl Request {
                     {
                         let _ = super::secret_paths::remember_rule_secrets(self, &rules, &data);
                     }
-                    let failed = partial
-                        .replaced
-                        .iter()
-                        .map(Vec::as_slice)
-                        .chain(failures.iter().map(DecodeFailure::path))
-                        .map(|path| data.canonical_segments(path))
-                        .collect::<Option<Vec<_>>>();
-                    if let Some(failed) = failed
-                        && let Some(projection) = partial.value.recovered_validation_data()
-                    {
-                        // 即使恢复了 DTO，未解码字段也须继续使用真实提交值。
-                        let _ = data.overlay_projection_except(projection, &failed);
-                    }
+                    partial.overlay_projection(&mut data, &failures);
                 }
                 let errors = decode_errors(self, data, declared, &form, failures).await?;
                 let error = ValidationException::new(errors).for_form(form);
@@ -240,12 +228,7 @@ async fn decode_errors(
         Err(HttpError::Validation(error)) => error.errors().clone(),
         Err(error) => return Err(error),
     };
-    for failure in failures
-        .into_iter()
-        .filter(|failure| !validator.skips_decode_failure(failure))
-    {
-        failure.append_to(&mut errors);
-    }
+    validator.merge_decode_errors(&mut errors, failures);
     Ok(errors)
 }
 

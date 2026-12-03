@@ -45,6 +45,7 @@ struct CountFilter {
     #[serde(alias = "rows")]
     #[validate(label = "row count", invalid = "Enter a whole :attribute.")]
     count: u32,
+    #[validate(min_value(10))]
     limit: u8,
     #[serde(alias = "offset")]
     #[validate(max_value(10))]
@@ -72,6 +73,7 @@ impl ValidationRule for HeaderRegion {
 struct RegionalQuery {
     #[validate(HeaderRegion)]
     region: String,
+    page: u32,
 }
 
 fn default_limit() -> u8 {
@@ -104,19 +106,19 @@ async fn facade() -> Result<Json<Filters>, HttpError> {
 }
 
 async fn region(Query(query): Query<RegionalQuery>) -> Json<Value> {
-    Json(json!({"region":query.region}))
+    Json(json!({"region":query.region,"page":query.page}))
 }
 
 fn region_explicit(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move {
         let query: RegionalQuery = request.query_as().await?;
-        Ok(Json(json!({"region":query.region})))
+        Ok(Json(json!({"region":query.region,"page":query.page})))
     })
 }
 
 async fn region_facade() -> Result<Json<Value>, HttpError> {
     let query: RegionalQuery = openrust::support::facades::Request::query_as().await?;
-    Ok(Json(json!({"region":query.region})))
+    Ok(Json(json!({"region":query.region,"page":query.page})))
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
@@ -220,6 +222,17 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     let result = send(
         address,
         "GET",
+        "/api/search-count?rows=abc&limit=2&offset=99",
+        "",
+        400,
+    )
+    .await;
+    assert_eq!(result["errors"]["rows"][0], "Enter a whole row count.");
+    assert!(result["errors"]["limit"].is_array(), "{result}");
+    assert!(result["errors"]["offset"].is_null(), "{result}");
+    let result = send(
+        address,
+        "GET",
         "/api/search?q=Rust&pageNumber=no&active=unset&keyword=%20&limit=200&maybePage=no",
         "",
         200,
@@ -250,7 +263,7 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
         .build()
         .unwrap();
     for path in ["regional", "regional-explicit", "regional-facade"] {
-        let endpoint = format!("http://{address}/api/{path}?region=north");
+        let endpoint = format!("http://{address}/api/{path}?region=north&page=1");
         for (header, status) in [("north", 200), ("south", 400)] {
             let response = client
                 .get(&endpoint)
@@ -262,7 +275,7 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
             assert_eq!(response.status().as_u16(), status, "{path}");
             let body = response.json::<Value>().await.unwrap();
             if status == 200 {
-                assert_eq!(body, json!({"region":"north"}), "{path}");
+                assert_eq!(body, json!({"region":"north","page":1}), "{path}");
             } else {
                 assert_eq!(
                     body["errors"]["region"][0], "The query region does not match this request.",
@@ -270,6 +283,20 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
                 );
             }
         }
+        let malformed = client
+            .get(format!("http://{address}/api/{path}?region=north&page=bad"))
+            .header("accept", "application/json")
+            .header("x-region", "south")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(malformed.status(), StatusCode::BAD_REQUEST, "{path}");
+        let body = malformed.json::<Value>().await.unwrap();
+        assert!(body["errors"]["page"].is_array(), "{path}: {body}");
+        assert_eq!(
+            body["errors"]["region"][0],
+            "The query region does not match this request."
+        );
     }
 
     let result = send(
@@ -322,7 +349,7 @@ async fn query_extracts_axum_request_parts_without_a_body() {
         .unwrap();
     assert_eq!(rejection.status(), StatusCode::BAD_REQUEST);
 
-    let request = http::Request::get("/?region=north")
+    let request = http::Request::get("/?region=north&page=1")
         .header("x-region", "north")
         .body(())
         .unwrap();

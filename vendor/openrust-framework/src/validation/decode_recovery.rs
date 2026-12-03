@@ -14,20 +14,37 @@ const MAX_READ_BYTES: usize = 32 * 1024 * 1024;
 
 pub(super) struct Recovered<T> {
     pub(super) value: T,
-    pub(super) replaced: HashSet<Vec<String>>,
+    replaced: HashSet<Vec<String>>,
+}
+
+impl<T: Validate> Recovered<T> {
+    pub(super) fn overlay_projection(&self, data: &mut Data, failures: &[DecodeFailure]) {
+        let failed = self
+            .replaced
+            .iter()
+            .map(Vec::as_slice)
+            .chain(failures.iter().map(DecodeFailure::path))
+            .map(|path| data.canonical_segments(path))
+            .collect::<Option<Vec<_>>>();
+        if let Some(failed) = failed
+            && let Some(projection) = self.value.recovered_validation_data()
+        {
+            // 未解码字段仍使用原始提交值，不将恢复用的占位值交给声明规则。
+            let _ = data.overlay_projection_except(projection, &failed);
+        }
+    }
 }
 
 pub(super) fn recover<T: DeserializeOwned + Validate>(
     data: &Data,
     json: bool,
-    first: &DecodeFailure,
+    mut path: Vec<String>,
 ) -> Option<Recovered<T>> {
-    if first.path().is_empty() {
+    if path.is_empty() {
         return None;
     }
     let mut reads = (MAX_READ_BYTES / input_cost(data.as_value())).min(MAX_READS);
     let mut input = data.as_value().clone();
-    let mut path = first.path().to_vec();
     let mut replaced = HashSet::new();
     while replaced.insert(path.clone()) {
         let mut next_path = None;

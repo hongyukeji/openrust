@@ -74,18 +74,22 @@ use openrust::prelude::*;
 
 #[openrust::query]
 struct Search {
+    #[validate(min_length(2))]
     q: String,
+    store: u32,
 
     #[default = 1]
     page: u32,
 }
 
 async fn index(Query(search): Query<Search>) -> String {
-    format!("{}: page {}", search.q, search.page)
+    format!("{}: store {}, page {}", search.q, search.store, search.page)
 }
 ```
 
 必填参数缺失、为空白或无效时返回 400。`Option<T>`、`#[default]`、`#[default = 表达式]` 或 `#[serde(default)]` 提供回退。空白或无效值使用回退，其他有效值继续保留。已有请求实例时，使用 `request.query_as::<T>().await?`。
+
+请求 `?q=x&store=invalid&page=unknown` 时，400 响应同时包含 `q` 的长度错误和 `store` 的解码错误。无效的 `page` 使用默认值。
 
 ### 类型化 JSON 正文 {#typed-json-bodies}
 

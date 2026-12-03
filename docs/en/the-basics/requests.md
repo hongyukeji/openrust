@@ -74,18 +74,22 @@ use openrust::prelude::*;
 
 #[openrust::query]
 struct Search {
+    #[validate(min_length(2))]
     q: String,
+    store: u32,
 
     #[default = 1]
     page: u32,
 }
 
 async fn index(Query(search): Query<Search>) -> String {
-    format!("{}: page {}", search.q, search.page)
+    format!("{}: store {}, page {}", search.q, search.store, search.page)
 }
 ```
 
 Required parameters return 400 when missing, blank or invalid. An `Option<T>` field, `#[default]`, `#[default = expression]` or `#[serde(default)]` provides a fallback. A blank or invalid value drops back to its fallback while other valid values remain. Use `request.query_as::<T>().await?` when you already have a request instance.
+
+For `?q=x&store=invalid&page=unknown`, the 400 response includes the length error for `q` and the decoding error for `store`. The invalid page uses its fallback.
 
 ### Typed JSON Bodies {#typed-json-bodies}
 

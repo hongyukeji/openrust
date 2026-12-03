@@ -178,10 +178,20 @@ impl Validator {
             .map_or(Ok(()), |error| Err(error.error()))
     }
 
-    pub(super) fn skips_decode_failure(
+    pub(super) fn merge_decode_errors(
         &self,
-        failure: &super::decoded_input::DecodeFailure,
-    ) -> bool {
+        errors: &mut MessageBag,
+        failures: Vec<super::decoded_input::DecodeFailure>,
+    ) {
+        for failure in failures
+            .into_iter()
+            .filter(|failure| !self.skips_decode_failure(failure))
+        {
+            failure.append_to(errors);
+        }
+    }
+
+    fn skips_decode_failure(&self, failure: &super::decoded_input::DecodeFailure) -> bool {
         failure
             .field_path()
             .and_then(|path| self.data.canonical_key(&path))

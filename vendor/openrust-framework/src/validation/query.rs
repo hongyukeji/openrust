@@ -16,7 +16,11 @@ use crate::{
 
 use super::{
     Data, Factory, FromInput, RuleSet, ValidationError, ValidationException, ValidationFuture,
-    decode_probe::InputProbe, decoded_input::decode_detailed, form_value::FormValue, path,
+    decode_probe::InputProbe,
+    decode_recovery,
+    decoded_input::{DecodeFailure, decode_detailed},
+    form_value::FormValue,
+    path,
 };
 
 /// 约定从 URL 查询参数读取的类型。
@@ -102,36 +106,45 @@ impl<T: QueryInput + Send> Query<T> {
         // 解析器一次最多给出一个形状错误。每次重试必须实际删除一个无效参数。
         let mut retries = 32;
         loop {
-            let decoded: T = match decode_detailed(FormValue::new(Value::Object(values.clone()))) {
-                Ok(decoded) => decoded,
-                Err(failure) => {
-                    if retries > 0
-                        && let Some(root) = failure.root()
-                        && lenient_input_names.contains(&root)
-                        && values.shift_remove(root).is_some()
-                    {
-                        retries -= 1;
-                        continue;
+            let mut data = Data::new(Value::Object(values.clone()))?;
+            let (decoded, failures) =
+                match decode_detailed::<T, _>(FormValue::new(data.as_value().clone())) {
+                    Ok(decoded) => {
+                        data.normalize_aliases::<T>();
+                        data.overlay_projection(decoded.validation_data()?)?;
+                        (Some(decoded), Vec::new())
                     }
-                    let mut errors = MessageBag::default();
-                    let failures =
-                        InputProbe::collect::<T>(&Value::Object(values), false, failure, None);
-                    for failure in failures {
-                        if retries == 0
-                            || !failure
-                                .root()
-                                .is_some_and(|root| lenient_input_names.contains(&root))
-                        {
-                            failure.append_to(&mut errors);
+                    Err(failure) => {
+                        let first = failure.path().to_vec();
+                        let failures =
+                            InputProbe::collect::<T>(data.as_value(), false, failure, None);
+                        if retries > 0 {
+                            let mut removed = false;
+                            for root in failures.iter().filter_map(DecodeFailure::root) {
+                                if lenient_input_names.contains(&root) {
+                                    removed |= values.shift_remove(root).is_some();
+                                }
+                            }
+                            if removed {
+                                retries -= 1;
+                                continue;
+                            }
                         }
+                        let partial = decode_recovery::recover::<T>(&data, false, first);
+                        data.normalize_aliases::<T>();
+                        if let Some(partial) = partial {
+                            partial.overlay_projection(&mut data, &failures);
+                        }
+                        (None, failures)
                     }
-                    return Err(bad_query(ValidationException::new(errors)));
-                }
-            };
-            let data = project_query(&decoded, &values)?;
+                };
             let rules = query_rules(declared.clone(), &data, lenient)?;
-            match validate_query(data, rules, request).await {
-                Ok(()) => return Ok(Self(decoded)),
+            match validate_query(data, rules, request, failures).await {
+                Ok(()) => {
+                    return decoded
+                        .map(Self)
+                        .ok_or_else(|| bad_query(ValidationException::new(MessageBag::default())));
+                }
                 Err(ValidationError::Invalid(error)) => {
                     let mut removed = false;
                     if retries > 0 {
@@ -165,16 +178,6 @@ fn failed_field<'a>(path: &str, lenient: &'a [&str]) -> Option<&'a str> {
         .max_by_key(|field| field.len())
 }
 
-fn project_query<T: QueryInput>(
-    decoded: &T,
-    values: &Map<String, Value>,
-) -> super::ValidationResult<Data> {
-    let mut data = Data::new(Value::Object(values.clone()))?;
-    data.normalize_aliases::<T>();
-    data.overlay_projection(decoded.validation_data()?)?;
-    Ok(data)
-}
-
 fn query_rules(
     mut rules: RuleSet,
     data: &Data,
@@ -198,20 +201,33 @@ async fn validate_query(
     data: Data,
     rules: RuleSet,
     request: Option<&Request>,
+    failures: Vec<DecodeFailure>,
 ) -> Result<(), ValidationError> {
     let mut validator = if current_container().is_some() {
         Validator::make(data, rules)?
     } else {
         Factory::default().make(data, rules, Default::default(), Default::default())?
     };
-    if let Some(request) = request {
+    validator.remember_decode_failures(&failures);
+    let result = if let Some(request) = request {
         let validation: ValidationFuture<'_, _> =
             Box::pin(validator.validate_query_request(request));
-        validation.await?;
+        validation.await
     } else {
-        validator.validate().await?;
+        validator.validate().await
+    };
+    if failures.is_empty() {
+        return result.map(|_| ());
     }
-    Ok(())
+    let mut errors = match result {
+        Ok(_) => MessageBag::default(),
+        Err(ValidationError::Invalid(error)) => error.errors().clone(),
+        Err(error) => return Err(error),
+    };
+    validator.merge_decode_errors(&mut errors, failures);
+    Err(ValidationError::Invalid(Box::new(
+        ValidationException::new(errors),
+    )))
 }
 
 fn bad_query(mut error: ValidationException) -> HttpError {
