@@ -294,6 +294,46 @@ Route::get("/contacts/{id}", || "contact")?;
 Route::post("/contacts/create", || "created")?;
 ```
 
+### 自訂請求抽取器 {#custom-request-extractors}
+
+從請求標頭或請求擴充讀取值時實作 `FromRequestParts`。參數按簽章順序擷取，後面的抽取器可以讀取前面插入的擴充。讀取本文的參數實作 `FromRequest`，一個處理器最多接收一個，放在參數末尾。使用 `Request::body_bytes` 讀取本文會套用設定的大小限制。擷取錯誤由應用程式的例外轉譯器處理。 要讓自訂抽取器參與 Precognition，將 `FromRequest::VALIDATES` 設為 `true`。預驗證成功時回傳 204，並略過處理器動作。
+
+```rust
+use openrust::{
+    http::{FromRequest, FromRequestParts, HttpError, Request, RequestParts},
+    routing::{Router, RoutingError},
+};
+
+struct Project(String);
+
+impl FromRequestParts for Project {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        parts.headers.get("x-project")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| Self(value.to_owned()))
+            .ok_or(HttpError::InvalidRequest)
+    }
+}
+
+struct Message(String);
+
+impl FromRequest for Message {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        let body = request.body_bytes().await?;
+        String::from_utf8(body.to_vec()).map(Self).map_err(|_| HttpError::InvalidRequest)
+    }
+}
+
+async fn store(Project(project): Project, Message(message): Message) -> String {
+    format!("{project}: {message}")
+}
+
+fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
+    router.post("/messages", store)?;
+    Ok(())
+}
+```
+
 ### 診斷路由處理器 {#debug-handler}
 
 為非同步函式加上 `#[debug_handler]`，可在函式定義處依實際路由註冊的約束檢查簽名。讀取本文的擷取器應放在 `Params<T>` 等參數之後。如果函式持有不滿足 `Send` 的值跨過 `.await`，編譯器會指出該值和對應的等待位置。

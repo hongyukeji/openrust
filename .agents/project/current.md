@@ -14,12 +14,12 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 
 | 工作项 | 接手点与证据 |
 | --- | --- |
-| 路由与处理器 | 路由累加、链式分组、类型化参数、处理器 URL 与签名、逐段优先级、手动模型绑定已有消费者证据。继续核对裸组和旧入口、重复定义、跨方法选择、编码斜杠、正文及自定义抽取器、模型属性宏和隐式关联绑定。旧 RouteMatched、完整 resolver 与注册期绑定议题按固定 Rust 重新裁决。 [路由账本](audits/00-02/lr-02-routing.md) |
+| 路由与处理器 | 路由累加、链式分组、类型化参数、处理器 URL 与签名、逐段优先级、手动模型绑定已有消费者证据。继续核对裸组和旧入口、重复定义、跨方法选择、编码斜杠、第三方抽取入口、类型化会话、模型属性宏和隐式关联绑定。旧 RouteMatched、完整 resolver 与注册期绑定议题按固定 Rust 重新裁决。 [路由账本](audits/00-02/lr-02-routing.md) |
 | 认证与授权 | 类型化守卫、凭据更新、自定义提供器、邮箱验证和验证邮件已覆盖实际请求。继续核对借用型输入及原生模型装配。原生模型提供器与持久化钩子和 LR-03 合验，类型化 MailFake 载荷归 LR-04。 [认证账本](audits/00-02/lr-02-authentication.md) |
 | 验证 | 类型化请求、`Rules`、multipart、精确 Decimal、密码规则、三库数据规则和模型填充已有实测。剩余重点是完整输入视图、子类型别名、定制解码与动态钩子顺序、策略注册、程序化条件和剩余规则、超范围 Decimal 及写入。模型生成列与高级写入随 LR-03 核对。 [验证账本](audits/00-02/lr-02-validation.md) |
 | HTTP 测试与异常响应 | 测试请求、响应断言、根测试工厂、私有 SQLite 自动迁移与回滚、测试事务播种已有证据。继续核对服务器数据库自动刷新、编译期 Seeder、`seed_once`、播种调用图去重，以及 Head 游标与 Inertia。Head 套件 Registrar 和资源路由已提交 `740da3e21`，九个三语 Artisan 示例通过。 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md) |
 
-**Inertia。** 固定协议源码通过本地 openrust-inertia 和 openrust-inertia-macros 保留 Rust 1.95。应用使用原 openrust::inertia 入口。已验收根 Blade、Inertia JSON、局部重载、Vite 版本、会话闪存及 `TestResponse::assert_inertia`。Head 键控标签、首屏和局部重载已验收。协议 Head 断言、自动测试重载和 SSR 网关及回退已验收。表单验证错误包与版本重载的会话回传已验收。异常页面与请求句柄已验收。根 Blade、直接页面和常用属性修饰已实测。三种原生分页器的滚动协议已验收。实时属性已通过 Reverb 实际事件和局部重载验收。导航标志、跨站跳转和过期回跳已验收。广播推送属性已通过真实 Worker 与官方 Inertia 客户端验收。Inertia Rust 页面契约、Vite 版本与页面断言消费者已验收。LR-02 跨方法选择、重叠域名和显式 HEAD 已验收。默认后备方法已验收。编码斜杠、处理器 URL 往返与路由缓存已验。接续类型化正文和自定义抽取器。客户端权限组合和发布验收见专项。 [验收记录](audits/00-02/lr-02-http-testing.md#inertia-页面协议与响应断言)
+**Inertia。** 固定协议源码通过本地 openrust-inertia 和 openrust-inertia-macros 保留 Rust 1.95。应用使用原 openrust::inertia 入口。已验收根 Blade、Inertia JSON、局部重载、Vite 版本、会话闪存及 `TestResponse::assert_inertia`。Head 键控标签、首屏和局部重载已验收。协议 Head 断言、自动测试重载和 SSR 网关及回退已验收。表单验证错误包与版本重载的会话回传已验收。异常页面与请求句柄已验收。根 Blade、直接页面和常用属性修饰已实测。三种原生分页器的滚动协议已验收。实时属性已通过 Reverb 实际事件和局部重载验收。导航标志、跨站跳转和过期回跳已验收。广播推送属性已通过真实 Worker 与官方 Inertia 客户端验收。Inertia Rust 页面契约、Vite 版本与页面断言消费者已验收。LR-02 跨方法选择、重叠域名和显式 HEAD 已验收。默认后备方法已验收。编码斜杠、处理器 URL 往返与路由缓存已验。原生自定义请求部件和正文抽取器已验。接续固定版的请求 ID、会话和第三方抽取入口。客户端权限组合和发布验收见专项。 [验收记录](audits/00-02/lr-02-http-testing.md#inertia-页面协议与响应断言)
 
 **回归边界。** LR-01／LR-02 的部分基线曾复现全仓格式、严格 Clippy、语言与启动夹具，以及 Worker 错误文本断言失败。定向检查按账本的真实范围复用，最终固定快照重新运行适用门禁。 [容器与 Worker 基线](audits/00-02/lr-01-macos-container.md) · [HTTP 测试账本](audits/00-02/lr-02-http-testing.md)
 

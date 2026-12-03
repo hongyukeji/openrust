@@ -294,6 +294,46 @@ Route::get("/contacts/{id}", || "contact")?;
 Route::post("/contacts/create", || "created")?;
 ```
 
+### Custom request extractors {#custom-request-extractors}
+
+Implement `FromRequestParts` for values read from headers or request extensions. Arguments are extracted in signature order, so a later extractor can read an extension inserted by an earlier one. Implement `FromRequest` for an argument that reads the body. A handler accepts at most one body extractor, placed last. Use `Request::body_bytes` to apply the configured body-size limit. Extraction errors use the application's exception renderer. To validate custom input during Precognition, set `FromRequest::VALIDATES` on the extractor. A successful preflight returns 204 without calling the action.
+
+```rust
+use openrust::{
+    http::{FromRequest, FromRequestParts, HttpError, Request, RequestParts},
+    routing::{Router, RoutingError},
+};
+
+struct Project(String);
+
+impl FromRequestParts for Project {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        parts.headers.get("x-project")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| Self(value.to_owned()))
+            .ok_or(HttpError::InvalidRequest)
+    }
+}
+
+struct Message(String);
+
+impl FromRequest for Message {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        let body = request.body_bytes().await?;
+        String::from_utf8(body.to_vec()).map(Self).map_err(|_| HttpError::InvalidRequest)
+    }
+}
+
+async fn store(Project(project): Project, Message(message): Message) -> String {
+    format!("{project}: {message}")
+}
+
+fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
+    router.post("/messages", store)?;
+    Ok(())
+}
+```
+
 ### Diagnosing a route handler {#debug-handler}
 
 Add `#[debug_handler]` to an async function to check its signature at the definition. It uses the same handler contract as route registration. Put an extractor that reads the body after arguments such as `Params<T>`. If the function holds a non-`Send` value across `.await`, the compiler highlights that value and where it crosses the await.

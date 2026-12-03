@@ -12,11 +12,13 @@ use serde_json::{Map, Value};
 use crate::{
     auth::{Authenticated, EmailVerification, MustVerifyEmail, guard::Auth},
     config::{ConfigSection, Section},
-    container::{__ServiceDependency, Container, Inject},
+    container::{__ServiceDependency, Inject},
     contracts::auth::Authenticatable,
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
-    http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
+    http::{
+        FromRequest, FromRequestParts, HttpError, HttpFuture, RedirectResponse, Request, Response,
+    },
     support::facades::current_container,
     support::{Collection, Fluent, Stringable},
     validation::{Query, QueryInput, ValidRequest, ValidatesRequest},
@@ -133,129 +135,83 @@ where
 
 struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
 
-struct RouteDependencies {
-    container: Option<Arc<Container>>,
-    parameters: Option<MatchedParameters>,
-    models: Option<RouteModelLookup>,
-    query: Option<Value>,
+trait RouteDependency: Send + Sized + 'static {
+    fn resolve(request: &mut Request) -> impl Future<Output = Result<Self, HttpError>> + Send;
 }
 
-impl RouteDependencies {
-    fn capture(
-        request: &Request,
-        parameters: bool,
-        query: bool,
-        models: bool,
-    ) -> Result<Self, HttpError> {
-        let parameters = parameters
-            .then(|| request.extensions().get::<MatchedParameters>().cloned())
-            .flatten();
-        let query = query.then(|| request.query(None)).transpose()?.flatten();
-        Ok(Self {
-            container: None,
-            parameters,
-            query,
-            models: if models {
-                Some(RouteModelLookup::from_parts(request.parts())?.clone())
-            } else {
-                None
-            },
-        })
+impl<T: FromRequestParts> RouteDependency for T {
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        Self::from_request_parts(request.parts_mut()).await
     }
 }
 
-trait RouteDependency: Send + Sized + 'static {
-    const NEEDS_CONTAINER: bool = false;
-    const NEEDS_PARAMETERS: bool = false;
-    const NEEDS_QUERY: bool = false;
-    const NEEDS_MODELS: bool = false;
-
-    fn resolve(
-        dependencies: &RouteDependencies,
-    ) -> impl Future<Output = Result<Self, HttpError>> + Send;
-}
-
-async fn resolve_service<T: __ServiceDependency>(
-    dependencies: &RouteDependencies,
-) -> Result<T, HttpError> {
-    let container = dependencies
-        .container
-        .as_deref()
-        .ok_or(BindingResolutionError::FacadeNotSet)?;
-    Ok(T::resolve(container).await?)
+async fn resolve_service<T: __ServiceDependency>(request: &mut Request) -> Result<T, HttpError> {
+    request
+        .with_container(async {
+            let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
+            Ok(T::resolve(&container).await?)
+        })
+        .await
 }
 
 impl<T: ?Sized + Send + Sync + 'static> RouteDependency for Inject<T> {
-    const NEEDS_CONTAINER: bool = true;
-
-    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
-        resolve_service(dependencies).await
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        resolve_service(request).await
     }
 }
 
 impl<T: ConfigSection> RouteDependency for Section<T> {
-    const NEEDS_CONTAINER: bool = true;
-
-    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
-        resolve_service(dependencies).await
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        resolve_service(request).await
     }
 }
 
 impl<T: DeserializeOwned + Send + 'static> RouteDependency for Params<T> {
-    const NEEDS_PARAMETERS: bool = true;
-
-    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
-        Self::extract_matched(dependencies.parameters.as_ref())
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        Self::extract_matched(request.extensions().get::<MatchedParameters>())
     }
 }
 
 impl<T: RouteModel> RouteDependency for Bound<T> {
-    const NEEDS_MODELS: bool = true;
-
-    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
-        let models = dependencies
-            .models
-            .as_ref()
-            .ok_or_else(|| super::params::parameter_error("处理器未获得路由模型上下文"))?;
-        models.find(T::PARAMETER).await.map(Self)
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        let lookup = RouteModelLookup::from_parts(request.parts())?.clone();
+        lookup.find(T::PARAMETER).await.map(Self)
     }
 }
 
 impl<T: QueryInput + Send + 'static> RouteDependency for Query<T> {
-    const NEEDS_QUERY: bool = true;
-
-    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
-        Self::resolve(dependencies.query.clone().unwrap_or_default()).await
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        Self::resolve(request.query(None)?.unwrap_or_default()).await
     }
 }
 
 impl<U: Authenticatable + Clone> RouteDependency for Authenticated<U> {
-    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
-        Self::resolve().await
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        request.with_container(Self::resolve()).await
     }
 }
 
 impl<U: MustVerifyEmail + Authenticatable> RouteDependency for EmailVerification<U> {
-    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
-        Self::current()
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        request.with_container(async { Self::current() }).await
     }
 }
 
 impl<U: Authenticatable + Clone> RouteDependency for Auth<U> {
-    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
-        Self::current()
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        request.with_container(async { Self::current() }).await
     }
 }
 
 #[cfg(feature = "inertia")]
 impl RouteDependency for crate::inertia::Inertia {
-    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
+    async fn resolve(_: &mut Request) -> Result<Self, HttpError> {
         Self::current()
     }
 }
 
 macro_rules! injected_handlers {
-    ($(($($service:ident),+)),+ $(,)?) => {$(
+    ($(($($service:ident : $arg:ident),+)),+ $(,)?) => {$(
         impl<Action, Fut, T, $($service),+> IntoRouteHandler<(InjectedResponse, ($($service,)+), Fut, T)> for Action
         where
             Action: Fn($($service),+) -> Fut + Send + Sync + 'static,
@@ -284,16 +240,10 @@ macro_rules! injected_handlers {
                 request: &'a mut Request,
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async {
-                    let mut dependencies = RouteDependencies::capture(
-                        request, $($service::NEEDS_PARAMETERS)||+, $($service::NEEDS_QUERY)||+, $($service::NEEDS_MODELS)||+,
-                    )?;
+                    $(let $arg = $service::resolve(request).await?;)+
                     let output = request.with_container(async {
-                        if $($service::NEEDS_CONTAINER)||+ {
-                            dependencies.container = current_container();
-                        }
-                        let result = (self.0)($($service::resolve(&dependencies).await?),+).await;
-                        Ok::<_, HttpError>(result)
-                    }).await?;
+                        (self.0)($($arg),+).await
+                    }).await;
                     output.respond(request).await
                 })
             }
@@ -302,45 +252,39 @@ macro_rules! injected_handlers {
 }
 
 injected_handlers!(
-    (A),
-    (A, B),
-    (A, B, C),
-    (A, B, C, D),
-    (A, B, C, D, E),
-    (A, B, C, D, E, F),
-    (A, B, C, D, E, F, G),
-    (A, B, C, D, E, F, G, H),
-    (A, B, C, D, E, F, G, H, I),
-    (A, B, C, D, E, F, G, H, I, J),
-    (A, B, C, D, E, F, G, H, I, J, K),
-    (A, B, C, D, E, F, G, H, I, J, K, L),
-    (A, B, C, D, E, F, G, H, I, J, K, L, M),
-    (A, B, C, D, E, F, G, H, I, J, K, L, M, N),
-    (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O),
-    (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P),
+    (A: a),
+    (A: a, B: b),
+    (A: a, B: b, C: c),
+    (A: a, B: b, C: c, D: d),
+    (A: a, B: b, C: c, D: d, E: e),
+    (A: a, B: b, C: c, D: d, E: e, F: f),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n, O: o),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n, O: o, P: p),
 );
 
 struct BodyOutputHandler<F, Arguments>(F, PhantomData<fn() -> Arguments>);
 struct ValidRequestOutputHandler<F, Arguments>(F, PhantomData<fn() -> Arguments>);
 
-trait BodyArgument: Send + Sized + 'static {
-    const VALIDATES: bool = false;
-
-    fn resolve(request: &mut Request) -> impl Future<Output = Result<Self, HttpError>> + Send;
-}
-
-impl<T: DeserializeOwned + Send + 'static> BodyArgument for crate::http::Json<T> {
-    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+impl<T: DeserializeOwned + Send + 'static> FromRequest for crate::http::Json<T> {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         Self::from_body(request).await
     }
 }
 
-impl<T: DeserializeOwned + crate::validation::ValidatesRequest + Send + 'static> BodyArgument
+impl<T: DeserializeOwned + crate::validation::ValidatesRequest + Send + 'static> FromRequest
     for crate::validation::Valid<T>
 {
     const VALIDATES: bool = true;
 
-    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         request.validate_input().await.map(Self)
     }
 }
@@ -353,7 +297,7 @@ macro_rules! body_handlers {
             Action: Fn($($part,)* Body) -> Fut + Send + Sync + 'static,
             Fut: Future<Output = T> + Send,
             T: Output,
-            Body: BodyArgument,
+            Body: FromRequest,
             $($part: RouteDependency,)*
         {
             fn routing_identity(&self) -> Option<HandlerId> {
@@ -371,7 +315,7 @@ macro_rules! body_handlers {
             Action: Fn($($part,)* Body) -> Fut + Send + Sync,
             Fut: Future<Output = T> + Send,
             T: Output,
-            Body: BodyArgument,
+            Body: FromRequest,
             $($part: RouteDependency,)*
         {
             fn handle<'a>(
@@ -380,7 +324,7 @@ macro_rules! body_handlers {
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async {
                     body_handlers!(@resolve request; $($part : $arg),*);
-                    let body = Body::resolve(request).await?;
+                    let body = Body::from_request(request).await?;
                     let output = request.with_container(async {
                         (self.0)($($arg,)* body).await
                     }).await;
@@ -392,11 +336,14 @@ macro_rules! body_handlers {
                 &'a self,
                 request: &'a mut Request,
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
-                if Body::VALIDATES {
-                    self.handle(request)
-                } else {
-                    Box::pin(async { Ok(crate::foundation::Precognition::success()) })
-                }
+                Box::pin(async {
+                    if Body::VALIDATES {
+                        body_handlers!(@resolve request; $($part : $arg),*);
+                        $(let _ = $arg;)*
+                        Body::from_request(request).await?;
+                    }
+                    Ok(crate::foundation::Precognition::success())
+                })
             }
         }
 
@@ -449,15 +396,7 @@ macro_rules! body_handlers {
     )+};
     (@resolve $request:ident;) => {};
     (@resolve $request:ident; $($part:ident : $arg:ident),+) => {
-        let mut dependencies = RouteDependencies::capture(
-            $request, $($part::NEEDS_PARAMETERS)||+, $($part::NEEDS_QUERY)||+, $($part::NEEDS_MODELS)||+,
-        )?;
-        let ($($arg,)+) = $request.with_container(async {
-            if $($part::NEEDS_CONTAINER)||+ {
-                dependencies.container = current_container();
-            }
-            Ok::<_, HttpError>(($($part::resolve(&dependencies).await?,)+))
-        }).await?;
+        $(let $arg = $part::resolve($request).await?;)+
     };
 }
 

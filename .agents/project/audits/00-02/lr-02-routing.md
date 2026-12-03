@@ -157,3 +157,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。默认路由 6 项及 Inertia＋Sanct
 基线错误把 `/documents/sales%2F2025` 交给 `/documents/sales/2025` 的固定路由。修复后进入单段参数，`%252F` 只解码一次，通配、约束及分组后备保留原路径边界。由处理器生成的 URL 回访得到同一参数。未变更静态文件路径规则。本地传输前置解码遇到无效 UTF-8 仍返回 400，固定 Axum 已捕获参数分支为 404。涉及编码斜杠与复杂 PCRE 跨参数约束的组合继续单列，不能从本批的普通参数和单约束用例推定通过。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。默认路由、URL 和通配回归 13 项通过，串行矩阵覆盖 10,000 路由。实际根二进制在冷启动和缓存启动时验证原始边界、双编码、真实 NUL 参数、字面路由拒绝、单项约束、通配、后备和链接回访，均 SIGINT 退出 0。Artisan 路由清单、缓存生成和清除以及三语示例 3 项通过。Inertia＋Sanctum、正文边界回归、范围格式、定向 Clippy（既有三类排除）、三个文档锚点和 12 项文档浏览器检查通过。证据在 `target/tmp/lr02-encoded-path/`。
+
+## 自定义请求部件和正文抽取器
+
+对照固定 Rust 的 [处理器文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/handlers.md#handler-arguments) 与 `crates/http/src/routing/handler.rs`。公开 `openrust::http::{FromRequestParts, FromRequest}` 接入既有 Router、Facade 与 `#[debug_handler]`。部件按签名顺序访问同一请求元数据，先写入的扩展可供后续部件和正文抽取器使用。正文只允许一个抽取器，放在末尾。继续使用当前 Request、大小限制、应用错误渲染与请求作用域；没有将请求重建为第二份 Axum 请求。已有 `Params`、`Inject`、`Valid`、`Json` 与借用的 `ValidRequest` 继续使用同一处理器管线。Precognition 自定义抽取通过 `VALIDATES` 显式开启，只解析／验证并返回状态，跳过动作。
+
+固定版允许任意 Axum 抽取器作为参数，Axum 自己生成拒绝响应。本簇的原生 Trait 返回应用 `HttpError`，不等同于直接支持 `axum::extract` Trait。直接注册第三方参数、应用会话参数及请求 ID 仍按独立条目核对。两个正文参数与正文在前由真实编译拒绝。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。MySQL 8.4 夹具下默认组合 21 项通过，既有 Precognition Chromium 专项未启动，本批无前端行为改动。新 TCP 测试含依赖顺序、同一请求扩展、并发隔离、混合 Params／Json、错误 400、超限 413、预验证成功 204 和失败 400。实际根二进制与 Artisan 路由清单验证公开注册，Artisan 使用三语原文运行 3 项测试，SIGINT 退出 0。Inertia＋Sanctum 可选组合 12 项通过，既有外部夹具项跳过 1 项。范围格式、定向 Clippy（既有三类仓库基线排除）、三语锚点和 12 项文档浏览器检查通过。证据在 `target/tmp/lr02-route-extractors/`。
