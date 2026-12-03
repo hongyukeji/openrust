@@ -80,7 +80,7 @@ pub(crate) fn routes() -> Result<(), openrust::routing::RoutingError> {
                 .name("device.code")
                 .middleware_name("throttle");
         }
-        router.group(RouteGroup::new().middleware_name("web"), |router| {
+        router.group_with(RouteGroup::new().middleware_name("web"), |router| {
             router
                 .post(
                     "/token/refresh",

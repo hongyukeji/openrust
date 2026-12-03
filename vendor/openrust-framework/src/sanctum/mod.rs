@@ -182,7 +182,7 @@ pub(crate) fn register_routes(
         .as_ref()
         .and_then(serde_json::Value::as_str)
         .unwrap_or("sanctum");
-    router.group(
+    router.group_with(
         crate::routing::RouteGroup::new()
             .prefix(prefix)
             .middleware_name("web"),

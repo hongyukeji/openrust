@@ -302,7 +302,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .get("/account", article)?
         .set_action("AccountController@show")?;
-    router.group(
+    router.group_with(
         RouteGroup::new().domain("{tenant}.example.test"),
         |router| {
             router

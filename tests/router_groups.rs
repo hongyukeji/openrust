@@ -34,7 +34,10 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
         .domain("example.test")
         .middleware(Arc::new(GroupHeader("outer")))
         .group(|router| {
-            router.get("/status", || "catalog")?;
+            router.group(|router| {
+                router.get("/status", || "catalog")?;
+                Ok(())
+            })?;
             router
                 .domain("internal.example.test")
                 .middleware(Arc::new(GroupHeader("inner")))
@@ -49,7 +52,7 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
             router.get("/middle", || "standalone")?;
             Ok(())
         })?;
-    router.group(RouteGroup::new().prefix("/legacy"), |router| {
+    router.group_with(RouteGroup::new().prefix("/legacy"), |router| {
         router.get("/status", || "legacy")?;
         Ok(())
     })?;
@@ -134,7 +137,7 @@ fn failing_group_leaves_later_routes_outside_its_prefix() {
     assert!(matches!(
         router
             .prefix("/discard")
-            .group(|_| Err(RoutingError::MissingMethods)),
+            .group(|router| router.group(|_| Err(RoutingError::MissingMethods))),
         Err(RoutingError::MissingMethods)
     ));
     router.get("/outside", || "outside").unwrap();

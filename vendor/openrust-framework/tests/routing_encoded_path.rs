@@ -46,7 +46,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .get("/numeric/{id}/report", || "numbers only")?
         .where_number("id")?;
-    router.group(RouteGroup::new().prefix("/absent"), |router| {
+    router.group_with(RouteGroup::new().prefix("/absent"), |router| {
         router.fallback(|Params(Missing { path }): Params<Missing>| async move { path })?;
         Ok(())
     })?;

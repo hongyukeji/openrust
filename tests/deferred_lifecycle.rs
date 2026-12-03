@@ -50,7 +50,7 @@ impl Drop for Root {
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     Ok(BTreeMap::from([(
         "app".into(),
-        serde_json::json!({"host":"127.0.0.1","port":0,"name":"deferred"}),
+        serde_json::json!({"host":"127.0.0.1","port":0,"name":"deferred","locale":"en"}),
     )]))
 }
 struct Service(u32);
@@ -678,7 +678,7 @@ async fn boot_owner_facade_cache_cannot_leak_readiness_to_another_future_in_the_
 
 fn invalid_middleware_routes(_: &Application) -> Result<openrust::routing::Router, RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.group(
+    router.group_with(
         openrust::routing::RouteGroup::new().middleware_name("undefined"),
         |router| router.get("/", read).map(|_| ()),
     )?;

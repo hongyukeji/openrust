@@ -8,8 +8,8 @@ fn route_metadata_reflects_nested_group_names_and_replaced_routes() {
     let mut router = Router::new();
     router.get("/outside", || view("welcome")).unwrap();
     router
-        .group(RouteGroup::new().prefix("admin").name("admin."), |router| {
-            router.group(
+        .group_with(RouteGroup::new().prefix("admin").name("admin."), |router| {
+            router.group_with(
                 RouteGroup::new()
                     .prefix("users")
                     .name("users.")

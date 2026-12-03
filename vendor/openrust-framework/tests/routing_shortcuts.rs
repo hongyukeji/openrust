@@ -61,7 +61,7 @@ impl Middleware for Stamp {
 
 fn router_routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.group(
+    router.group_with(
         RouteGroup::new()
             .prefix("scope")
             .domain("{tenant}.example.test")

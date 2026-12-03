@@ -38,7 +38,7 @@ fn register() -> Result<(), RoutingError> {
             .name("admin.")
             .r#where("id", "[0-9]+")?,
         |router| {
-            router.group(RouteGroup::new().name("reports."), |router| {
+            router.group_with(RouteGroup::new().name("reports."), |router| {
                 router
                     .get("/reports/{id?}", report)?
                     .name("show")

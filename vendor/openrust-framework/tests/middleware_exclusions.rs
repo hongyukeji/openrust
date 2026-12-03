@@ -35,7 +35,7 @@ fn register() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new().middleware_name("outer"), |router| {
         router.get("/included", route)?;
         router.get("/excluded", route)?.without_middleware("stamp");
-        router.group(RouteGroup::new().without_middleware("outer"), |router| {
+        router.group_with(RouteGroup::new().without_middleware("outer"), |router| {
             router.get("/group-excluded", route)?;
             Ok(())
         })
@@ -45,6 +45,7 @@ fn register() -> Result<(), RoutingError> {
 #[tokio::test]
 async fn exclusions_resolve_nested_aliases_without_removing_global_middleware() {
     let app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
         .with_middleware(|middleware| {
             let stamp = Arc::new(Stamp);
             middleware
@@ -65,6 +66,7 @@ async fn exclusions_resolve_nested_aliases_without_removing_global_middleware() 
             .unwrap()
             .into_parts();
         let response = kernel.handle(&mut Request::from_parts(parts, body)).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(response.headers().get_all("x-stamp").iter().count(), count);
     }
 }

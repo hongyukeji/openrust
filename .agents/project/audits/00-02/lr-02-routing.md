@@ -187,3 +187,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。默认组合 27 项通过，其中条
 使用显式标记选择抽取管线，因为 `Json<T>`、`Params<T>` 等已有原生语义又实现 Axum Trait，两个自动注册入口会造成类型推导歧义。固定 Rust 直接接收第三方类型，且依赖 Axum 路由状态的 Path 不能直接复用本地参数，应用使用原生 `Params<T>`。正文适配器按有界缓存提供原始请求，流式原生请求仍使用框架原入口。这些是具体的兼容差异，不能将适配器通过记为全部直接入口完成。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。默认和异常回归 7 项通过，含第三方自定义部件／正文、同一 RequestId 扩展、原生参数混合、422、400、413 和普通异常回调。实际根应用的隔离清单将既有 Axum 版本用作正常依赖，实际二进制通过 POST、不同请求 ID、无效及超限正文、探活和 SIGINT 退出。首次缺正常依赖的失败复现后已补入三语步骤。Artisan 路由清单与三语原文 3 项、Inertia＋Sanctum 组合 6 项、范围格式、定向 Clippy（既有三类基线排除）、文档锚点及 12 项浏览器检查通过。32 GB 停线清理后只重跑未完成门禁。证据在 `target/tmp/lr02-axum-extractors/`。
+
+## 仅继承外层属性的路由组
+
+`router.group(|router| ...)` 在当前作用域执行注册，因此继承父组已有的域名、前缀和中间件，无需分配或压入空配置。本地闭包继续返回 `Result<(), RoutingError>` 传递注册错误。原先直接传入配置值的调用迁移为 `router.group_with(settings, register)`。链式配置和静态 `Route::group(settings, register)` 保持现有签名。默认路由文件、广播认证、Sanctum 和 Passport 都在原配置组中注册。历史测量用的独立原型按历史版本保存。 [固定 Router::group](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L365)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。框架默认回归 21 项通过，含 10,000 路由匹配矩阵、命名元数据、路由缓存和中间件排除。根应用 37 项、URL 策略 1 项、可选 Inertia＋Sanctum 10 项以及 MySQL 8.4 下的 Passport 授权码套件 53 项通过。Sanctum 专项 1 项和 Passport 外部浏览器专项 3 项保持跳过。旧 HTTP 夹具补充默认语言，并分别核对字面优先级、下层参数路由按方法替换、编码斜杠、API 默认异常格式和通用 HTML 状态页。实际根二进制在冷启动和缓存启动核对继承前缀内的 GET／HEAD、外部路径 404、探活以及 SIGINT 退出 0。Artisan 路由清单、缓存写入／清除、三语原文 3 项、根应用、框架和 Passport 的目标 Clippy（既有基线排除）、范围格式、三语锚点和 12 项浏览器检查通过。磁盘停线期间保留其他构建，恢复可用空间后复验未完成范围。证据在 `target/tmp/lr02-bare-group/`。

@@ -432,6 +432,23 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 範例中的 `verify_callback` 由應用程式提供，負責驗證供應商的回呼簽章。
 
+### 僅繼承外層屬性的群組 {#groups-inheriting-attributes}
+
+只需繼承外層群組的屬性時，使用 `router.group(|router| { ... })`。若要新增前綴、網域或中介軟體，可使用鏈式設定。已有 `RouteGroup` 設定值時，用 `router.group_with(settings, register)` 傳入。註冊錯誤會傳給呼叫端。門面的明確設定入口仍為 `Route::group(settings, register)`。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.prefix("/reports").group(|router| {
+        router.group(|router| {
+            router.get("/summary", || "summary")?;
+            Ok(())
+        })
+    })
+}
+```
+
 ## 讀取目前路由
 
 路由中介層與處理器可用 `request.current_route()` 讀取比對的 URI 樣板、網域、處理器及有序參數。全域中介層在比對前執行，此時沒有目前路由。未比對到路由時也沒有目前路由。

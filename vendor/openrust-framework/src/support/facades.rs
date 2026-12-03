@@ -633,7 +633,7 @@ impl Route {
                     .router
                     .try_borrow_mut()
                     .map_err(|_| RoutingError::RegistrationBorrowed)?
-                    .group(group, register)
+                    .group_with(group, register)
             })
             .map_err(|_| RoutingError::NoRegistrationScope)?
     }

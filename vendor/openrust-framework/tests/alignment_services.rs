@@ -351,7 +351,7 @@ async fn url_policies_are_owned_by_each_generator_and_affect_named_and_signed_ur
                     Arc::new(OkHandler),
                 )?
                 .name("items.show");
-            router.group(
+            router.group_with(
                 openrust::routing::RouteGroup::new().domain("{tenant}.example.test"),
                 |router| {
                     router

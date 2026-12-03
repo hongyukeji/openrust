@@ -581,7 +581,16 @@ impl Router {
         RouterGroup::new(self).without_scoped_bindings()
     }
 
+    /// 登记一组仅继承外层属性的路由。
     pub fn group(
+        &mut self,
+        register: impl FnOnce(&mut Self) -> Result<(), RoutingError>,
+    ) -> Result<(), RoutingError> {
+        register(self)
+    }
+
+    /// 登记带显式组配置的路由。
+    pub fn group_with(
         &mut self,
         group: RouteGroup,
         register: impl FnOnce(&mut Self) -> Result<(), RoutingError>,

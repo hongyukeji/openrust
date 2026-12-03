@@ -432,6 +432,23 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 示例中的 `verify_callback` 由应用提供，负责验证供应商的回调签名。
 
+### 仅继承外层属性的分组 {#groups-inheriting-attributes}
+
+只需继承外层分组的属性时，使用 `router.group(|router| { ... })`。要添加前缀、域名或中间件，可使用链式配置。已有 `RouteGroup` 配置值时，用 `router.group_with(settings, register)` 传入。注册错误会传给调用方。门面的显式配置入口仍是 `Route::group(settings, register)`。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.prefix("/reports").group(|router| {
+        router.group(|router| {
+            router.get("/summary", || "summary")?;
+            Ok(())
+        })
+    })
+}
+```
+
 ## 读取当前路由
 
 路由中间件与处理器可用 `request.current_route()` 读取匹配的 URI 模板、域名、处理器及有序参数。全局中间件在匹配前运行，此时没有当前路由。未匹配到路由时也没有当前路由。

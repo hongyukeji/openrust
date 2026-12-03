@@ -108,7 +108,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, ConfigErr
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"key":"k".repeat(32),"name":"OAuth test","env":"testing","host":"127.0.0.1","port":0}),
+            json!({"key":"k".repeat(32),"name":"OAuth test","env":"testing","host":"127.0.0.1","port":0,"locale":"en"}),
         ),
         (
             "database".into(),

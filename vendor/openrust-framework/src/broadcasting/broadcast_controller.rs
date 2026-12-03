@@ -43,7 +43,7 @@ impl BroadcastController {
         } else {
             None
         };
-        router.group(RouteGroup::new().middleware_name("web"), |router| {
+        router.group_with(RouteGroup::new().middleware_name("web"), |router| {
             router
                 .add_route(
                     &[Method::GET, Method::POST],

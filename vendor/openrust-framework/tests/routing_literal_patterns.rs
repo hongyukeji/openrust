@@ -65,11 +65,11 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/duplicate", || "old")?;
     router.get("/duplicate", || "replacement")?;
     router.get("/num/{id}", || "number")?.where_number("id")?;
-    router.group(RouteGroup::new().domain("Static.Example.test"), |r| {
+    router.group_with(RouteGroup::new().domain("Static.Example.test"), |r| {
         r.get("/host", || "static-host")?;
         Ok(())
     })?;
-    router.group(RouteGroup::new().domain("{tenant}.example.test"), |r| {
+    router.group_with(RouteGroup::new().domain("{tenant}.example.test"), |r| {
         r.get("/tenant", report)?.defaults("seed", "host-default");
         Ok(())
     })?;

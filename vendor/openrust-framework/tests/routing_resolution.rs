@@ -18,18 +18,18 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         .name("report.head");
     router.get("/report", || "from GET")?.name("report.get");
 
-    router.group(
+    router.group_with(
         RouteGroup::new().domain("{company}.example.test"),
         |router| {
             router.get("/domain/{page}", || "domain parameter")?;
             Ok(())
         },
     )?;
-    router.group(RouteGroup::new().domain("acme.example.test"), |router| {
+    router.group_with(RouteGroup::new().domain("acme.example.test"), |router| {
         router.get("/domain/news", || "literal host")?;
         Ok(())
     })?;
-    router.group(
+    router.group_with(
         RouteGroup::new().domain("{company}.example.test"),
         |router| {
             router.get("/domain/news", || "parameter host")?;

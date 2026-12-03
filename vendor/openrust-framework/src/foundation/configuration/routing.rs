@@ -146,12 +146,12 @@ impl Routing {
         for (file, register) in self.files {
             match file {
                 RouteFile::Web => {
-                    router.group(RouteGroup::new().middleware_name("web"), |router| {
+                    router.group_with(RouteGroup::new().middleware_name("web"), |router| {
                         register(router, app)
                     })?;
                 }
                 RouteFile::Api => {
-                    router.group(
+                    router.group_with(
                         RouteGroup::new().prefix(api_prefix).middleware_name("api"),
                         |router| register(router, app),
                     )?;

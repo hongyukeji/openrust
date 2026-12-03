@@ -172,11 +172,11 @@ fn edge_routes(reverse: bool) -> Result<Router, RoutingError> {
     router.get("/café/{id}", || "unicode")?;
     router.get("/duplicate", || "old")?;
     router.get("/duplicate", || "new")?;
-    router.group(RouteGroup::new().domain("one.test"), |r| {
+    router.group_with(RouteGroup::new().domain("one.test"), |r| {
         r.get("/hosts/{id}", || "host-one")?;
         Ok(())
     })?;
-    router.group(RouteGroup::new().domain("two.test"), |r| {
+    router.group_with(RouteGroup::new().domain("two.test"), |r| {
         r.get("/hosts/fixed", || "host-two")?;
         Ok(())
     })?;

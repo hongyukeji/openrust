@@ -68,7 +68,7 @@ impl<'a> RouterGroup<'a> {
         self,
         register: impl FnOnce(&mut Router) -> Result<(), RoutingError>,
     ) -> Result<(), RoutingError> {
-        self.router.group(self.settings, register)
+        self.router.group_with(self.settings, register)
     }
 }
 

@@ -66,9 +66,14 @@ fn explicit(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async { Ok(Response::empty(StatusCode::NO_CONTENT)) })
 }
 
+fn test_application() -> openrust::foundation::configuration::ApplicationBuilder {
+    Application::configure(std::env::current_dir().unwrap())
+        .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
+}
+
 #[tokio::test]
 async fn exceptions_negotiate_json_without_changing_status_or_allow() {
-    let app = Application::configure(std::env::current_dir().unwrap())
+    let app = test_application()
         .with_routing(Routing::new(|_| {
             let mut router = Router::new();
             router.get("/api/page", explicit)?;
@@ -115,16 +120,22 @@ async fn exceptions_negotiate_json_without_changing_status_or_allow() {
             .unwrap();
         if json {
             assert_eq!(response.headers()["content-type"], "application/json");
+            let expected = if matches!(path, "/api/missing" | "/ap%69/missing") {
+                serde_json::json!({"success":false,"code":"not_found","message":"Not Found"})
+            } else {
+                serde_json::json!({"message":"Not Found"})
+            };
             assert_eq!(
                 serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-                serde_json::json!({"message":"Not Found"})
+                expected
             );
         } else {
             assert_eq!(
                 response.headers()["content-type"],
                 "text/html; charset=utf-8"
             );
-            assert!(String::from_utf8_lossy(&body).contains("404 Not Found"));
+            let body = String::from_utf8_lossy(&body);
+            assert!(body.contains("<h1>404</h1>") && body.contains("Not Found"));
         }
     }
 
@@ -149,7 +160,7 @@ async fn exception_callbacks_match_sources_and_finalize_custom_and_default_respo
 
     let events = Arc::new(Mutex::new(Vec::new()));
     let observed = events.clone();
-    let app = Application::configure(std::env::current_dir().unwrap())
+    let app = test_application()
         .with_routing(Routing::new(|_| {
             let mut router = Router::new();
             router.get("/api/custom", fail)?;
@@ -201,7 +212,7 @@ async fn exception_callbacks_match_sources_and_finalize_custom_and_default_respo
             Method::GET,
             "/api/fallback",
             StatusCode::INTERNAL_SERVER_ERROR,
-            r#"{"message":"Server Error"}"#,
+            r#"{"success":false,"code":"internal_error","message":"Server Error"}"#,
         ),
     ] {
         let (mut request, _) = request(method, path);
@@ -241,7 +252,7 @@ fn request(method: Method, uri: &str) -> (Request, Trace) {
 
 #[tokio::test]
 async fn declared_route_sources_get_their_framework_groups() {
-    let application = Application::configure(std::env::current_dir().unwrap())
+    let application = test_application()
         .with_middleware(|middleware| {
             middleware.group("web", [MiddlewareEntry::Instance(record("web"))]);
             middleware.group("api", [MiddlewareEntry::Instance(record("api"))]);
@@ -279,7 +290,7 @@ async fn declared_route_sources_get_their_framework_groups() {
 #[tokio::test]
 async fn api_prefix_can_be_overridden_without_changing_the_middleware_group() {
     for (prefix, path) in [("/v1/api/", "/v1/api/page"), ("", "/page")] {
-        let application = Application::configure(std::env::current_dir().unwrap())
+        let application = test_application()
             .with_middleware(|middleware| {
                 middleware.group("api", [MiddlewareEntry::Instance(record("api"))]);
             })
@@ -324,7 +335,7 @@ async fn broadcasting_loads_channel_rules_and_denies_without_a_driver() {
         Err(BroadcastException::NoRegistrationScope)
     ));
 
-    let application = Application::configure(std::env::current_dir().unwrap())
+    let application = test_application()
         .with_broadcasting(register)
         .with_routing(Routing::default())
         .with_middleware(|middleware| {
@@ -346,7 +357,7 @@ async fn broadcasting_loads_channel_rules_and_denies_without_a_driver() {
 }
 
 async fn kernel() -> Kernel {
-    let application = Application::configure(std::env::current_dir().unwrap())
+    let application = test_application()
         .with_middleware(|middleware| {
             middleware
                 .append(record("appended"))
@@ -354,12 +365,12 @@ async fn kernel() -> Kernel {
         })
         .with_routing(Routing::new(|_| {
             let mut router = Router::new();
-            router.group(
+            router.group_with(
                 RouteGroup::new()
                     .prefix("/api/")
                     .middleware(record("outer")),
                 |router| {
-                    router.group(
+                    router.group_with(
                         RouteGroup::new().prefix("v1").middleware(record("inner")),
                         |router| {
                             router
@@ -470,12 +481,6 @@ async fn reports_missing_routes_and_available_methods_through_global_middleware(
     for (method, path, expected, allow) in [
         (Method::POST, "/missing", StatusCode::NOT_FOUND, None),
         (
-            Method::GET,
-            "/api/v1/users/alice%2Fbob",
-            StatusCode::NOT_FOUND,
-            None,
-        ),
-        (
             Method::DELETE,
             "/api/v1/users/alice",
             StatusCode::METHOD_NOT_ALLOWED,
@@ -508,6 +513,17 @@ async fn reports_missing_routes_and_available_methods_through_global_middleware(
             ]
         );
     }
+    let (mut encoded, _) = request(Method::GET, "/api/v1/users/alice%2Fbob");
+    let mut response = kernel.handle(&mut encoded).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(encoded.route("name"), Some("alice/bob"));
+    assert_eq!(
+        axum::body::to_bytes(response.take_body(), 1024)
+            .await
+            .unwrap(),
+        "alice/bob"
+    );
+
     let (mut malformed, trace) = request(Method::GET, "/api/v1/users/%FF");
     let response = kernel.handle(&mut malformed).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -557,9 +573,16 @@ async fn registration_order_and_per_method_replacement_are_preserved() {
         router.dispatch(&mut get).await.unwrap().status(),
         StatusCode::NO_CONTENT
     );
-    assert_eq!(get.route("name"), Some("special"));
+    assert_eq!(get.route("name"), None);
 
-    let (mut head, trace) = request(Method::HEAD, "/items/special");
+    let (mut parameter, _) = request(Method::GET, "/items/other");
+    assert_eq!(
+        router.dispatch(&mut parameter).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(parameter.route("name"), Some("other"));
+
+    let (mut head, trace) = request(Method::HEAD, "/items/other");
     assert_eq!(
         router.dispatch(&mut head).await.unwrap().status(),
         StatusCode::NO_CONTENT
@@ -654,7 +677,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                     )))
                 })
             });
-            router.group(
+            router.group_with(
                 RouteGroup::new().domain("{tenant}.example.test"),
                 |router| {
                     router
@@ -698,7 +721,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
             router
                 .get("/paired/{id}/{tab?}", show_route)?
                 .r#where("tab", r"\k<id>")?;
-            router.group(
+            router.group_with(
                 RouteGroup::new()
                     .prefix("relative/{id}")
                     .r#where("tab", r"\g{-2}")?,
@@ -707,7 +730,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                     Ok(())
                 },
             )?;
-            router.group(
+            router.group_with(
                 RouteGroup::new()
                     .domain("{id}.{tab}.example.net")
                     .r#where("tab", r"\k<id>")?,
@@ -717,7 +740,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                 },
             )?;
             router.pattern("id", "^[0-9]+$")?;
-            router.group(
+            router.group_with(
                 RouteGroup::new()
                     .prefix("profiles")
                     .middleware_name("outer"),
@@ -765,9 +788,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
 }
 
 async fn network_kernel() -> Kernel {
-    let app = network_application(Application::configure(std::env::current_dir().unwrap()))
-        .create()
-        .unwrap();
+    let app = network_application(test_application()).create().unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     kernel
@@ -1018,8 +1039,7 @@ async fn middleware_configuration_errors_fail_before_serving() {
         })
     };
 
-    let configure =
-        || Application::configure(std::env::current_dir().unwrap()).with_routing(routing());
+    let configure = || test_application().with_routing(routing());
     let missing = configure()
         .with_middleware(|middleware| {
             middleware.group("outer", [MiddlewareEntry::named("missing")]);
@@ -1113,7 +1133,7 @@ async fn explicit_http_abort_preserves_status_message_and_headers_over_tcp() {
 
     let reports = Arc::new(Mutex::new(0));
     let observed = reports.clone();
-    let app = Application::configure(std::env::current_dir().unwrap())
+    let app = test_application()
         .with_routing(Routing::new(|_| {
             let mut router = Router::new();
             router.get("/rejected", reject)?;
@@ -1174,7 +1194,10 @@ async fn explicit_http_abort_preserves_status_message_and_headers_over_tcp() {
                 serde_json::json!({"message": if status == 503 { "Maintenance" } else { "Access <paused>" }})
             );
         } else {
-            assert!(body.contains("Access &lt;paused&gt;"), "{raw}");
+            assert!(
+                body.contains("<h1>403</h1>") && body.contains("Forbidden"),
+                "{raw}"
+            );
             assert!(!body.contains("Access <paused>"), "{raw}");
         }
     }

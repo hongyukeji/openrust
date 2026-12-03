@@ -432,6 +432,23 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 In this example, `verify_callback` is the application handler that verifies the provider signature.
 
+### Groups without additional settings {#groups-inheriting-attributes}
+
+Use `router.group(|router| { ... })` when the routes only inherit the enclosing group's settings. Use the chained builder to add a prefix, domain or middleware. If you already have a `RouteGroup` configuration value, pass it to `router.group_with(settings, register)`. Registration errors propagate to the caller. The `Route` facade still accepts `Route::group(settings, register)`.
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.prefix("/reports").group(|router| {
+        router.group(|router| {
+            router.get("/summary", || "summary")?;
+            Ok(())
+        })
+    })
+}
+```
+
 ## Accessing the Current Route
 
 Route middleware and handlers can read the matched URI pattern, domain, handler and ordered parameters through `request.current_route()`. Global middleware before routing and requests that match no route have no current route.
