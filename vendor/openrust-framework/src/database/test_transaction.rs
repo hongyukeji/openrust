@@ -196,13 +196,13 @@ pub(crate) fn is_private_sqlite(connection: &Connection) -> bool {
     connection.is_sqlite() && connection.get_database_name() == ":memory:"
 }
 
-pub(crate) async fn run_private_sqlite<T>(
+pub(crate) async fn run_sqlite<T>(
     connection: Connection,
     test: impl Future<Output = T>,
 ) -> DatabaseResult<T> {
-    if !is_private_sqlite(&connection) || active(&connection) {
+    if !connection.is_sqlite() || active(&connection) {
         return Err(DatabaseError::UnsupportedOperation(
-            "测试刷新需要未被占用的 SQLite 内存连接",
+            "测试刷新需要未被占用的 SQLite 连接",
         ));
     }
     run_validated(vec![connection], test).await

@@ -21,6 +21,30 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 The automatic migration uses the default in-memory SQLite connection in the testing environment. A migration that selects another connection fails before running on it. For managed MySQL, use the fixture and transaction API described below.
 
+### Use a file-backed SQLite database {#automatic-file-sqlite-refresh}
+
+Set the default SQLite connection to a file when the application test needs file-backed storage. During boot, `refresh_database()` creates a writable test file and runs the registered migrations there. The configured source file supplies the storage mode. Application tests release their test files after rollback.
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::{Db, Schema}}, testing::MakesHttpRequests};
+
+fn file_sqlite_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_DATABASE", "database/database.sqlite")
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = file_sqlite_application)]
+async fn starts_with_a_writable_test_file(app: Application) -> ProviderResult {
+    let connection = Db::connection(None)?;
+    assert!(std::path::Path::new(connection.get_database_name()).is_file());
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ### Seed data in the test transaction {#seeding-test-transaction}
 
 Use `app.seed(function).await?` to add rows from inside a test. Register `seed(function)` on the application test builder to run a fixture before the test body. Multiple fixtures run in declaration order. The functions return `ProviderResult` and use the current application’s database connection. The test rolls back the fixture rows as well as its own changes.

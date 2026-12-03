@@ -101,7 +101,11 @@ fn load(root: &Path, environment: &Environment) -> Result<BTreeMap<String, Value
             json!({
                 "default":"db",
                 "connections":{
-                    "db":{"driver":"sqlite","database":environment.get_utf8("FIXTURE_DATABASE")?.unwrap_or(":memory:")},
+                    "db":{
+                        "driver":"sqlite",
+                        "database":environment.get_utf8("FIXTURE_DATABASE")?.unwrap_or(":memory:"),
+                        "url": environment.get_utf8("FIXTURE_URL")?
+                    },
                     "secondary":{"driver":"sqlite","database":root.join("existing.sqlite")}
                 },
             }),
@@ -210,10 +214,6 @@ async fn refuses_production_and_never_migrates_an_existing_database() {
             "仅用于测试环境",
         ),
         (
-            configure(root.path()).with_env("FIXTURE_DATABASE", "existing.sqlite"),
-            "需要独立的 SQLite 内存数据库",
-        ),
-        (
             configure(root.path()).with_migrations(SECONDARY),
             "只允许默认的 SQLite 内存数据库",
         ),
@@ -225,6 +225,42 @@ async fn refuses_production_and_never_migrates_an_existing_database() {
             std::fs::read(&existing).unwrap(),
             b"existing database contents"
         );
+    }
+}
+
+#[tokio::test]
+async fn automatic_file_sqlite_uses_an_independent_writable_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source.sqlite");
+    std::fs::write(&source, b"original source bytes").unwrap();
+    let url = url::Url::from_file_path(&source).unwrap();
+    let readonly = url.as_str().replacen("file:", "sqlite:", 1) + "?mode=ro";
+    for (key, value) in [
+        ("FIXTURE_DATABASE", "source.sqlite"),
+        ("FIXTURE_URL", &readonly),
+    ] {
+        let app = configure(root.path())
+            .with_env(key, value)
+            .refresh_database()
+            .seed_once(compiled_default)
+            .create()
+            .unwrap();
+        let path = __with_application(app, "owned_sqlite_file", async |app| {
+            let path = std::path::PathBuf::from(connection(&app).get_database_name());
+            assert!(path.is_file());
+            assert_ne!(path, source);
+            MakesHttpRequests::get(&app, "/records")
+                .await
+                .assert_json_exact(1);
+            app.seed(test_only_extra).await.unwrap();
+            MakesHttpRequests::get(&app, "/records")
+                .await
+                .assert_json_exact(2);
+            path
+        })
+        .await;
+        assert!(!path.exists());
+        assert_eq!(std::fs::read(&source).unwrap(), b"original source bytes");
     }
 }
 

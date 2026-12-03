@@ -21,6 +21,30 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 自動遷移僅在測試環境使用預設的記憶體 SQLite 連線。遷移若指定其他連線，會在執行前失敗。受管理的 MySQL 可使用下文的測試環境與交易介面。
 
+### 使用檔案型 SQLite 測試資料庫 {#automatic-file-sqlite-refresh}
+
+應用程式測試需要檔案儲存時，將預設 SQLite 連線設為檔案。`refresh_database()` 在引導時建立可寫入的獨立測試檔案，並在其中執行已註冊的遷移。設定中的來源檔案用於選擇儲存模式。應用程式測試在交易回復後回收測試檔案。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::{Db, Schema}}, testing::MakesHttpRequests};
+
+fn file_sqlite_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_DATABASE", "database/database.sqlite")
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = file_sqlite_application)]
+async fn starts_with_a_writable_test_file(app: Application) -> ProviderResult {
+    let connection = Db::connection(None)?;
+    assert!(std::path::Path::new(connection.get_database_name()).is_file());
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ### 在測試交易中填入種子資料 {#seeding-test-transaction}
 
 在測試中呼叫 `app.seed(函式).await?` 寫入資料。在應用程式測試建構器註冊 `seed(函式)`，可在測試主體前執行測試夾具。多個夾具依宣告順序執行。種子函式傳回 `ProviderResult`，使用目前應用程式的資料庫連線。測試結束時一併回復夾具資料和測試寫入。

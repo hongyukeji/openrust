@@ -86,14 +86,14 @@ pub async fn __with_application<T>(
             .unwrap_or_else(|error| panic!("测试数据库事务失败：{error}"))
     });
     let result = AssertUnwindSafe(work).catch_unwind().await;
-    let cleanup = RefreshDatabase::close_mysql(&application).await;
+    let cleanup = RefreshDatabase::release(&application).await;
     if result.is_err()
         && let Err(error) = &cleanup
     {
-        eprintln!("回收 MySQL 测试库失败：{error}");
+        eprintln!("回收测试库失败：{error}");
     }
     let value = result.unwrap_or_else(|panic| resume_unwind(panic));
-    cleanup.unwrap_or_else(|error| panic!("回收 MySQL 测试库失败：{error}"));
+    cleanup.unwrap_or_else(|error| panic!("回收测试库失败：{error}"));
     value
 }
 

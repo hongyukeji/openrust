@@ -206,7 +206,7 @@ impl TestApp {
         let migration = self.settle_database_migrations().await;
         let truncation = self.finish_truncation().await;
         let queries = self.query_counts.finish().map_err(Into::into);
-        let automatic = RefreshDatabase::close_mysql(self.app()).await;
+        let automatic = RefreshDatabase::release(self.app()).await;
         let mysql = std::mem::take(&mut self.mysql);
         drop(self);
         let cleanup = finish_database_work(automatic, close_mysql(mysql).await.map_err(Into::into));

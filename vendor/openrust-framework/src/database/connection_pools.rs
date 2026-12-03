@@ -135,6 +135,21 @@ impl ConnectionPools {
             .is_some_and(|generation| generation.reader.is_some())
     }
 
+    pub(super) fn sqlite_test_pools(&self) -> Vec<sqlx::SqlitePool> {
+        let current = self
+            .current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        current
+            .iter()
+            .flat_map(|generation| std::iter::once(&generation.writer).chain(&generation.reader))
+            .filter_map(|pool| match pool {
+                Pool::Sqlite(pool) => Some(pool.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(super) fn retire_if_current(&self, failed: &Arc<PoolGeneration>) {
         let mut current = self
             .current

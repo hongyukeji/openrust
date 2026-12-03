@@ -521,17 +521,7 @@ fn sqlite(
         SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?
     };
     let path = options.get_filename();
-    let memory = if url.is_empty() {
-        declared == ":memory:"
-    } else {
-        url.split('?')
-            .next()
-            .is_some_and(|url| url.ends_with(":memory:"))
-            || url.split_once('?').is_some_and(|(_, query)| {
-                url::form_urlencoded::parse(query.as_bytes())
-                    .any(|(key, value)| key == "mode" && value == "memory")
-            })
-    };
+    let memory = sqlite_in_memory(url, declared);
     let database = if memory {
         let shared = url.split_once('?').is_some_and(|(_, query)| {
             url::form_urlencoded::parse(query.as_bytes())
@@ -600,6 +590,20 @@ fn sqlite(
             .max_lifetime(None);
     }
     Ok((database, Pool::Sqlite(pool.connect_lazy_with(options))))
+}
+
+fn sqlite_in_memory(url: &str, declared: &str) -> bool {
+    if url.is_empty() {
+        declared == ":memory:"
+    } else {
+        url.split('?')
+            .next()
+            .is_some_and(|url| url.ends_with(":memory:"))
+            || url.split_once('?').is_some_and(|(_, query)| {
+                url::form_urlencoded::parse(query.as_bytes())
+                    .any(|(key, value)| key == "mode" && value == "memory")
+            })
+    }
 }
 
 fn mysql(
@@ -724,19 +728,39 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
     Ok(options)
 }
 
-pub(crate) fn mysql_test_configuration(
+pub(crate) enum TestDatabaseConfiguration {
+    Sqlite(Map<String, Value>),
+    Mysql(Map<String, Value>, Box<MySqlConnectOptions>),
+}
+
+pub(crate) fn test_database_configuration(
     value: Value,
     root: &Path,
-) -> DatabaseResult<Option<(Map<String, Value>, MySqlConnectOptions)>> {
+) -> DatabaseResult<Option<TestDatabaseConfiguration>> {
     let mut source = configuration_url_parser::parse(value)?;
-    if source.get("driver").and_then(Value::as_str) != Some("mysql") {
+    let driver = source.get("driver").and_then(Value::as_str);
+    if !matches!(driver, Some("mysql" | "sqlite")) {
         return Ok(None);
     }
+    let sqlite = driver == Some("sqlite");
     // 测试从主配置选择单一服务器，读写端点覆盖不进入测试库。
     for key in ["read", "write", "direct"] {
         source.remove(key);
     }
     let config = Options(source);
+    if sqlite {
+        let url = config.string("sqlite_url", "")?;
+        let database = config.string("database", "database/database.sqlite")?;
+        if !url.is_empty() {
+            SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?;
+        }
+        if sqlite_in_memory(url, database) {
+            return Ok(None);
+        }
+        let Options(mut source) = config;
+        source.remove("sqlite_url");
+        return Ok(Some(TestDatabaseConfiguration::Sqlite(source)));
+    }
     let host = mysql_hosts(&config)?[0];
     let options = mysql_connect_options(&config, root)?.host(host);
     if options.get_database().is_none() {
@@ -745,7 +769,10 @@ pub(crate) fn mysql_test_configuration(
     let host = host.to_owned();
     let Options(mut source) = config;
     source.insert("host".into(), host.into());
-    Ok(Some((source, options)))
+    Ok(Some(TestDatabaseConfiguration::Mysql(
+        source,
+        Box::new(options),
+    )))
 }
 
 fn mysql_ssl_ca(config: &Options, root: &Path) -> DatabaseResult<Option<std::path::PathBuf>> {

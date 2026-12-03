@@ -21,6 +21,30 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 自动迁移仅在测试环境使用默认的内存 SQLite 连接。迁移若指定其他连接，会在执行前失败。托管 MySQL 可使用下文的夹具和事务接口。
 
+### 使用文件型 SQLite 测试库 {#automatic-file-sqlite-refresh}
+
+应用测试需要文件存储时，将默认 SQLite 连接设为文件。`refresh_database()` 在引导时创建可写的独立测试文件，并在其中执行已注册的迁移。配置中的源文件用于选择存储模式。应用测试在事务回滚后回收测试文件。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::{Db, Schema}}, testing::MakesHttpRequests};
+
+fn file_sqlite_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_DATABASE", "database/database.sqlite")
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = file_sqlite_application)]
+async fn starts_with_a_writable_test_file(app: Application) -> ProviderResult {
+    let connection = Db::connection(None)?;
+    assert!(std::path::Path::new(connection.get_database_name()).is_file());
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ### 在测试事务中播种 {#seeding-test-transaction}
 
 在测试中调用 `app.seed(函数).await?` 写入数据。在应用测试构建器注册 `seed(函数)`，可在测试主体前运行夹具。多个夹具按声明顺序运行。播种函数返回 `ProviderResult`，使用当前应用的数据库连接。测试结束时一并回滚夹具数据和测试写入。

@@ -368,3 +368,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - 在 macOS ARM64、Rust 1.95.0、MySQL 8.4.13 实测不同库名、原目录不变、真实迁移、按需播种、内核 HTTP 与 Artisan `migrate:status`。外部连接在失败、panic 和正常退出后检查确认独立 schema 均已删除。原有 SQLite 默认测试工厂继续回归。
 - 三语章节中的应用测试例通过实际 `main artisan test --offline --locked --test lr02_auto_mysql_tutorial` 从源码生成并运行。默认数据库及 Seeder 回归共 33 项、真实 MySQL 的 `inertia,sanctum` 组合 18 项、根骨架默认 SQLite 3 项、定向 Clippy（沿用三项基线排除）、范围格式、三语站点、三个锚点和 12 个浏览器场景通过。原始证据位于 `target/tmp/lr02-auto-mysql/`。
 - 当前每个应用分配并回收新库。固定基线的持久副本、按播种器与编译分组的槽位、指纹变化后的复用／重建，以及自动 PostgreSQL 和持久 SQLite 继续跟踪。硬退出后的持久回收尚未验收。显式托管库已有的收据恢复入口保持。
+
+## 文件型 SQLite 的独立应用测试库
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `crates/database/src/db/migrations/refresh.rs`、文件型 SQLite 的 slot 选择及 `docs/testing.md`。应用测试配置指向文件时，为应用创建独立可写的 SQLite 文件，在其上迁移与播种。普通路径和只读 SQLite URL 使用同一所有权边界。默认内存连接复用原入口。
+- 默认测试库是迁移、事务及种子唯一允许自动修改的连接。测试退出时等待 SQLite 连接池关闭再移除临时文件，连接未释放时保留对应目录并报告失败。现有托管／自动 MySQL 库和常规非测试 SQLite 继续走原驱动。源文件保持原字节。
+- macOS ARM64、Rust 1.95.0。通过框架的公开应用测试和数据库入口复验文件存在、基线一行、测试内临时播种两行、回收后文件消失及源文件字节保留。实际应用二进制在隔离启动快照使用文件配置，环回 `/up` 和业务查询返回 200，SIGINT 退出 0 后独立文件已回收。首轮真实请求的临时目录断言引用了错误目录，改用构建守卫传入的 TMPDIR 后通过。
+- 默认数据库及应用测试回归 34 项、`inertia,sanctum` 组合 19 项、根骨架默认内存 SQLite 3 项，以及真实 `main artisan test` 的三语章节示例 3 项均通过。MySQL 专项使用 8.4.13。格式与范围差异检查、定向 Clippy（沿用三项基线排除）、三语站点、三个锚点和 12 个浏览器场景通过。证据在 `target/tmp/lr02-file-sqlite/`。
+- 当前文件副本按应用建立和回收，固定上游跨应用槽位重用、指纹刷新和 PostgreSQL 自动配置继续核对。现有手动 `TestApp::sqlite` 夹具无需改变用法，和构建器刷新混用的生命周期另行核对。

@@ -2,6 +2,7 @@ use std::{
     collections::BTreeMap,
     error::Error,
     future::Future,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
 
@@ -12,7 +13,7 @@ use crate::{
     contracts::{container::Container as _, foundation::Application as _},
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
-        connectors::mysql_test_configuration,
+        connectors::{TestDatabaseConfiguration, test_database_configuration},
         migrations::{Migrator, RunOptions},
         seeder::{
             __CompiledSeeder, SeedGraph, run_compiled_seeder, run_seed_graph, running_seed_graph,
@@ -26,7 +27,15 @@ use crate::{
 pub(crate) struct RefreshDatabase {
     seeder: Option<&'static __CompiledSeeder>,
     baseline: OnceLock<SeedGraph>,
-    owned_mysql: tokio::sync::Mutex<Option<MySqlTestDatabase>>,
+    owned: Mutex<Option<OwnedDatabase>>,
+}
+
+enum OwnedDatabase {
+    Mysql(Box<MySqlTestDatabase>),
+    Sqlite {
+        directory: tempfile::TempDir,
+        path: PathBuf,
+    },
 }
 
 pub(crate) type TestSeeder = Box<dyn FnOnce() -> DatabaseFuture<'static, ProviderResult> + Send>;
@@ -42,11 +51,11 @@ impl RefreshDatabase {
         Self {
             seeder,
             baseline: OnceLock::new(),
-            owned_mysql: tokio::sync::Mutex::new(None),
+            owned: Mutex::new(None),
         }
     }
 
-    pub(crate) async fn provision_mysql(application: &Application) -> ProviderResult {
+    pub(crate) async fn provision(application: &Application) -> ProviderResult {
         let container = application.container();
         if !container.bound::<Self>()
             || container.bound::<MySqlTestOwners>()
@@ -55,37 +64,83 @@ impl RefreshDatabase {
             return Ok(());
         }
         let config = application.config()?;
-        let Some(Value::String(name)) = config.get("database.default") else {
+        let name = DatabaseManager::configured_default(config.as_ref())?;
+        let source = match config.get("database.connections") {
+            Some(Value::Object(connections)) => connections.get(&name).cloned(),
+            None if name == "sqlite" => Some(json!({"driver": "sqlite"})),
+            _ => None,
+        };
+        let Some(source) = source else {
             return Ok(());
         };
-        let Some(source) = config
-            .get("database.connections")
-            .and_then(|connections| connections.get(&name).cloned())
-        else {
-            return Ok(());
-        };
-        let Some((mut source, options)) =
-            mysql_test_configuration(source, application.base_path())?
+        let Some(configuration) = test_database_configuration(source, application.base_path())?
         else {
             return Ok(());
         };
         let refresh = container.make::<Self>()?;
-        let database = MySqlTestDatabase::create_from_options(options).await?;
-        source.insert("database".into(), database.name().into());
-        let owners = BTreeMap::from([(name.clone(), database.owner.clone())]);
-        *refresh.owned_mysql.lock().await = Some(database);
+        let (source, owned, owners) = match configuration {
+            TestDatabaseConfiguration::Mysql(mut source, options) => {
+                let database = MySqlTestDatabase::create_from_options(*options).await?;
+                source.insert("database".into(), database.name().into());
+                let owners =
+                    MySqlTestOwners(BTreeMap::from([(name.clone(), database.owner.clone())]));
+                (
+                    source,
+                    OwnedDatabase::Mysql(Box::new(database)),
+                    Some(owners),
+                )
+            }
+            TestDatabaseConfiguration::Sqlite(mut source) => {
+                let directory = tempfile::Builder::new().prefix("test-sqlite-").tempdir()?;
+                let path = directory.path().canonicalize()?.join("database.sqlite");
+                std::fs::File::options()
+                    .write(true)
+                    .create_new(true)
+                    .open(&path)?;
+                let filename = path.to_str().ok_or(DatabaseError::InvalidConfiguration(
+                    "database path encoding",
+                ))?;
+                source.insert("database".into(), filename.into());
+                (source, OwnedDatabase::Sqlite { directory, path }, None)
+            }
+        };
+        *refresh.owned.lock().expect("独立测试库锁中毒") = Some(owned);
         config.set("database.connections", json!({(name): source}))?;
-        container.instance(Arc::new(MySqlTestOwners(owners)))?;
+        if let Some(owners) = owners {
+            container.instance(Arc::new(owners))?;
+        }
         Ok(())
     }
 
-    pub(crate) async fn close_mysql(application: &Application) -> ProviderResult {
+    pub(crate) fn owns_sqlite(&self, connection: &Connection) -> bool {
+        matches!(self.owned.lock().expect("独立测试库锁中毒").as_ref(),
+            Some(OwnedDatabase::Sqlite { path, .. }) if Path::new(connection.get_database_name()) == path)
+    }
+
+    pub(crate) async fn release(application: &Application) -> ProviderResult {
         let container = application.container();
         if container.bound::<Self>() {
             let refresh = container.make::<Self>()?;
-            let database = refresh.owned_mysql.lock().await.take();
-            if let Some(database) = database {
-                database.close().await?;
+            let owned = refresh.owned.lock().expect("独立测试库锁中毒").take();
+            match owned {
+                Some(OwnedDatabase::Mysql(database)) => database.close().await?,
+                Some(OwnedDatabase::Sqlite { directory, path }) => {
+                    if container.bound::<DatabaseManager>()
+                        && let Err(error) = container
+                            .make::<DatabaseManager>()?
+                            .close_test_sqlite(&path)
+                            .await
+                    {
+                        let directory = directory.keep();
+                        return Err(std::io::Error::other(format!(
+                            "无法关闭测试库 {}：{error}",
+                            directory.display()
+                        ))
+                        .into());
+                    }
+                    directory.close()?;
+                }
+                None => {}
             }
         }
         Ok(())
@@ -133,8 +188,8 @@ impl RefreshDatabase {
         }
         let connection = Self::connection(application)?;
         let work = Self::in_transaction(application, test);
-        if test_transaction::is_private_sqlite(&connection) {
-            test_transaction::run_private_sqlite(connection, work).await?
+        if connection.is_sqlite() {
+            test_transaction::run_sqlite(connection, work).await?
         } else {
             test_transaction::run(vec![connection], work).await?
         }
@@ -183,7 +238,7 @@ impl RefreshDatabase {
         let connection = manager.connection(None)?;
         if !manager.can_refresh_test_database(&connection)? {
             return Err(DatabaseError::UnsupportedOperation(
-                "自动刷新需要独立的 SQLite 内存数据库或托管 MySQL 数据库",
+                "自动刷新需要独立的 SQLite 内存数据库或独立托管的测试库",
             ));
         }
         Ok(connection)

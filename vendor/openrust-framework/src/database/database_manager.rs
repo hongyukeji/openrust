@@ -2,7 +2,7 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     future::Future,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock, Weak,
         atomic::{AtomicBool, Ordering},
@@ -168,7 +168,11 @@ impl DatabaseManager {
         }) {
             return Ok(name);
         }
-        match self.config.get("database.default") {
+        Self::configured_default(self.config.as_ref())
+    }
+
+    pub(crate) fn configured_default(config: &dyn Repository) -> DatabaseResult<String> {
+        match config.get("database.default") {
             None => Ok("sqlite".to_owned()),
             Some(Value::String(name)) if !name.is_empty() => Ok(name),
             _ => Err(DatabaseError::InvalidConfiguration("database.default")),
@@ -206,12 +210,42 @@ impl DatabaseManager {
         &self,
         connection: &Connection,
     ) -> DatabaseResult<bool> {
-        Ok(connection.get_name() == self.get_default_connection()?
-            && (super::test_transaction::is_private_sqlite(connection)
-                || self
-                    .mysql_test_owners
-                    .as_ref()
-                    .is_some_and(|owners| owners.owns(connection))))
+        if connection.get_name() != self.get_default_connection()? {
+            return Ok(false);
+        }
+        if super::test_transaction::is_private_sqlite(connection)
+            || self
+                .mysql_test_owners
+                .as_ref()
+                .is_some_and(|owners| owners.owns(connection))
+        {
+            return Ok(true);
+        }
+        let Some(container) = self.container.upgrade() else {
+            return Ok(false);
+        };
+        if !connection.is_sqlite() || !container.bound::<crate::testing::RefreshDatabase>() {
+            return Ok(false);
+        }
+        Ok(container
+            .make::<crate::testing::RefreshDatabase>()?
+            .owns_sqlite(connection))
+    }
+
+    pub(crate) async fn close_test_sqlite(&self, path: &Path) -> DatabaseResult<()> {
+        let pools: Vec<_> = self
+            .connections()
+            .values()
+            .filter(|connection| Path::new(connection.get_database_name()) == path)
+            .flat_map(|connection| connection.pools.sqlite_test_pools())
+            .collect();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            futures_util::future::join_all(pools.iter().map(sqlx::SqlitePool::close)),
+        )
+        .await
+        .map_err(|_| DatabaseError::UnsupportedOperation("SQLite 测试连接仍在使用"))?;
+        Ok(())
     }
 
     pub(super) fn migration_connection(&self, name: Option<&str>) -> DatabaseResult<Connection> {
@@ -223,7 +257,7 @@ impl DatabaseManager {
             && !self.can_refresh_test_database(&connection)?
         {
             return Err(DatabaseError::UnsupportedOperation(
-                "测试迁移只允许默认的 SQLite 内存数据库或托管 MySQL 数据库",
+                "测试迁移只允许默认的 SQLite 内存数据库或独立托管的测试库",
             ));
         }
         if connection.query_role.is_none() && connection.has_direct_connection() {
