@@ -191,3 +191,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。默认框架和 Sanctum 各 13 项、
 macOS ARM64、Rust 1.95.0，默认和 Sanctum 各 11 项通过。实际 HTTP 内核覆盖原始正文与表单分支、IP、请求头和来源覆写、加密及明文 Cookie、307／308 后保留方法与文件、并发会话预设及认证身份。调试负例确认签名、令牌、来源、Cookie、正文和会话值均不输出。MySQL 8.4.13 与 PostgreSQL 18.7 各 3 项会话／身份回归通过，验收容器已回收。
 
 真正的 `./artisan test` 执行三语教程提取的 3 项，`./artisan route:list --json` 成功。根二进制 TCP 验证 GET `/`、GET `/api`、GET／HEAD `/up` 与 SIGINT 退出 0。定向 Clippy 沿用三个基线 lint 排除，范围格式、三个文档锚点和 12 项浏览器检查通过。文档探针与隔离站点产物已移除。证据位于 `target/tmp/lr02-test-request-clone/`。
+
+## HTML Head 断言
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [TestResponse::assert_head](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing/response.rs) 和 `head::AssertableHead`。本批完成普通 HTML 响应入口及 `title`、`meta`、`link`、`schema`、`has` 和 `missing`。解析复用现有 html5ever 依赖，正确区分标签、实体、注释和脚本原文。解析范围止于页面头部，忽略模板内容。断言拒绝非 HTML 和传输中断的正文，标题要求恰好一项。保留固定上游的 `data-inertia` 标签键识别，Inertia 协议响应继续待联合验收。
+
+默认框架 20 项、Sanctum 组合 2 项通过。实际 Blade 通过 HTTP 内核渲染，覆盖带实体的标题和链接、OG 属性、JSON-LD、隐式头部、同名正文标签、脚本和注释。负例验证重复标题、JSON 和流传输中断。首轮流测试缺少既有 `assert_body_failed()` 确认，按测试捕获契约修复夹具后通过。动态 Head 构建器、默认／错误／路由层、Blade 运行时入口以及 Inertia 分支仍有交付项，本批只关闭普通 HTML 响应断言。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。实际 `./artisan test` 通过三语欢迎页示例共 3 项，`./artisan route:list --json` 返回 6 条路由。根二进制 TCP 验证欢迎页标题与 viewport、API、GET／HEAD 探活和 SIGINT 退出 0。范围格式、定向 Clippy（既有三个 lint 排除）、三语站点三个锚点及 12 项浏览器检查通过。独有的文档探针与构建站点已移除，证据保留于 `target/tmp/lr02-test-head-html/`。

@@ -2,14 +2,34 @@
 
 ## 支持状态 {#support-status}
 
-**当前源码未提供。** 尚未提供独立 Head 包或 Head 服务 API。页面 head 标记可在 Blade 布局与组件中编写。
-
-本章保留框架导航路径供对照；存在导航入口不代表已经安装相应包，也不承诺对应 PHP API 兼容。
+在 [Blade 布局和组件](../the-basics/blade.md)中编写页面元数据。应用 HTTP 测试可以检查渲染后的 HTML 头部。
 
 ## 可用入口 {#available-entry-points}
 
-原生接口及用法见 [Blade Templates](../the-basics/blade.md)。集成其他库或服务时，应用需实现适配层，并按该服务的契约验证生命周期、错误与凭据处理。
+`TestResponse::assert_head()` 返回 `head::AssertableHead`。可链式调用 `title`、`meta`、`link`、`schema`、`has` 和 `missing` 检查实际响应。标题断言要求恰好有一个标题。`schema` 检查 JSON-LD 对象的 `@type`。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+fn application() -> Application {
+    app::testing::configure()
+        .with_env("APP_NAME", "Example Application")
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = application)]
+async fn welcome_includes_page_metadata(app: Application) {
+    MakesHttpRequests::get(&app, "/")
+        .await
+        .assert_ok()
+        .assert_head()
+        .title("Example Application")
+        .meta("viewport", "width=device-width, initial-scale=1")
+        .missing("robots");
+}
+```
 
 ## 范围 {#scope}
 
-OpenRust 不提供此集成的安装命令。不要因存在此导航入口就将框架Composer 或 Artisan 命令照搬到 OpenRust。
+断言要求完整的 HTML 响应，只检查头部元素。页面元数据构建器、默认及路由级元数据、Inertia 响应断言分别跟踪。

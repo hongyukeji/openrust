@@ -336,6 +336,10 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_handler(handler_target, "a b");
 ```
 
+### HTML 標頭區段斷言 {#html-head-assertions}
+
+使用 `assert_head()` 檢查轉譯後的 HTML 標題、中繼資料、連結和 JSON-LD。可執行範例見 [Head 斷言](../packages/head.md#available-entry-points)。
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

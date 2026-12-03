@@ -2,14 +2,34 @@
 
 ## Support status {#support-status}
 
-**Not included in this source line.** No standalone Head package or Head service API is shipped. Page-head markup can be authored in Blade layouts and components.
-
-This chapter describes the currently supported integration boundary; the navigation entry does not install an additional package.
+Author page metadata in [Blade layouts and components](../the-basics/blade.md). Application HTTP tests can inspect the rendered HTML head.
 
 ## Available entry points {#available-entry-points}
 
-See [Blade Templates](../the-basics/blade.md) for the native interfaces and usage. When integrating a separate library or service, implement the application adapter and validate its lifecycle, errors and credentials against that service's contract.
+`TestResponse::assert_head()` returns `head::AssertableHead`. Chain `title`, `meta`, `link`, `schema`, `has` and `missing` to check the actual response. The title assertion requires exactly one title. `schema` checks a JSON-LD object’s `@type`.
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+fn application() -> Application {
+    app::testing::configure()
+        .with_env("APP_NAME", "Example Application")
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = application)]
+async fn welcome_includes_page_metadata(app: Application) {
+    MakesHttpRequests::get(&app, "/")
+        .await
+        .assert_ok()
+        .assert_head()
+        .title("Example Application")
+        .meta("viewport", "width=device-width, initial-scale=1")
+        .missing("robots");
+}
+```
 
 ## Scope {#scope}
 
-OpenRust does not provide an installation command for this integration. Use the native interfaces and commands documented for this integration.
+Assertions require a complete HTML response and inspect only head elements. The page-metadata builder, default and route-level metadata, and assertions for Inertia responses are tracked separately.

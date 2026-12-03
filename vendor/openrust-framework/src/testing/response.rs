@@ -401,6 +401,24 @@ impl TestResponse {
         &self.body
     }
 
+    /// 检查 HTML 响应的页面头部。
+    #[track_caller]
+    pub fn assert_head(&self) -> crate::head::AssertableHead {
+        assert!(
+            self.header("content-type")
+                .and_then(|value| value.split(';').next())
+                .is_some_and(|media| media.trim().eq_ignore_ascii_case("text/html")),
+            "页面头部断言需要 HTML 响应{}",
+            self.response_diagnostic()
+        );
+        assert!(
+            self.body_failure.is_none(),
+            "页面头部断言需要完整的响应正文{}",
+            self.response_diagnostic()
+        );
+        crate::head::AssertableHead::from_markup(&self.text())
+    }
+
     /// 为响应附加已捕获的异常，保留异常对象及顺序。
     #[must_use]
     pub fn with_exceptions(

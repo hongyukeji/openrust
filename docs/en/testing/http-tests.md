@@ -336,6 +336,10 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_handler(handler_target, "a b");
 ```
 
+### HTML head assertions {#html-head-assertions}
+
+Use `assert_head()` to check titles, metadata, links and JSON-LD in a rendered HTML response. See [Head assertions](../packages/head.md#available-entry-points) for a runnable example.
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

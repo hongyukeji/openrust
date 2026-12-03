@@ -336,6 +336,10 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_handler(handler_target, "a b");
 ```
 
+### HTML 头部断言 {#html-head-assertions}
+
+使用 `assert_head()` 检查渲染后的 HTML 标题、元数据、链接和 JSON-LD。可运行示例见 [Head 断言](../packages/head.md#available-entry-points)。
+
 ## 配置正文捕获
 
 每个 `TestApp` 默认使用 1 MiB 正文上限与五秒捕获超时。大响应或慢响应可通过 `with_response_capture` 覆盖，后续请求立即生效，且只影响当前测试应用。超限或超时会丢弃正文流，应用仍可处理后续请求。
