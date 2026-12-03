@@ -1,5 +1,7 @@
 #![cfg(feature = "inertia")]
 
+use std::time::{Duration, UNIX_EPOCH};
+
 use openrust::{
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
@@ -37,6 +39,28 @@ async fn dashboard() -> Page {
     )
 }
 
+async fn delivery() -> Result<Page, HttpError> {
+    inertia::share("tenant", "Example")?;
+    Ok(inertia::render(
+        "Pages/Delivery",
+        props! {
+            records => inertia::merge(json!({"data":[{"id":1,"title":"Arrival"}],"recent":[2]}))
+                .append_at("data")
+                .prepend_at("recent")
+                .match_on("data.id"),
+            memo => inertia::once(|| async { "fresh" })
+                .once_as("delivery")
+                .until(Duration::from_secs(180))
+                .fresh_if(true),
+            totals => inertia::defer(|| async { 47 }).group("summary"),
+            tasks => inertia::defer(|| async { 2 }).group("sidebar"),
+        },
+    )
+    .flash("ready", true)
+    .clear_history()
+    .encrypt_history(true))
+}
+
 fn fixture() -> TestApp {
     let app = TestApp::create(|builder| {
         builder
@@ -47,7 +71,8 @@ fn fixture() -> TestApp {
             .with_routing(Routing::default().web(|router: &mut Router| {
                 let middleware = inertia::middleware(Pages);
                 router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
-                router.get("/dashboard", dashboard)?.middleware(middleware);
+                router.get("/dashboard", dashboard)?.middleware(middleware.clone());
+                router.get("/delivery", delivery)?.middleware(middleware);
                 Ok(())
             }))
     }).unwrap();
@@ -59,6 +84,51 @@ fn fixture() -> TestApp {
     )
     .unwrap();
     app
+}
+
+#[tokio::test]
+async fn page_assertions_and_group_reloads_dispatch_through_the_application() {
+    let fixture = fixture();
+    let response = MakesHttpRequests::get(fixture.app(), "/delivery")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "current")
+        .header("x-inertia-except-once-props", "delivery")
+        .await;
+    let page = response.assert_ok().assert_inertia();
+    page.component("Pages/Delivery")
+        .version("current")
+        .equals("tenant", "Example")
+        .equals("memo", "fresh")
+        .has_any(&["records", "totals"])
+        .scope("records", |records| {
+            records
+                .has_count_in("data", 1..=2)
+                .contains("recent", 2)
+                .each("data", |row| row.satisfies("id", |id: u64| id > 0).etc())
+                .etc()
+        })
+        .first("records.data", |row| row.equals("title", "Arrival").etc())
+        .deferred("summary", &["totals"])
+        .deferred("sidebar", &["tasks"])
+        .flash("ready", true)
+        .has_flash("ready")
+        .missing_flash("other");
+    let data = page.page();
+    assert!(data.clear_history && data.encrypt_history);
+    let expiry = data.metadata.once_props["delivery"].expires_at.unwrap();
+    assert!(UNIX_EPOCH + Duration::from_millis(expiry) > std::time::SystemTime::now());
+    assert_eq!(data.metadata.merge_props, ["records.data"]);
+    assert_eq!(data.metadata.prepend_props, ["records.recent"]);
+    assert_eq!(data.metadata.match_props_on, ["records.data.id"]);
+
+    let deferred = page.load_deferred_groups(&["sidebar"]).await;
+    deferred
+        .equals("tasks", 2)
+        .missing("totals")
+        .missing("records");
+    let partial = page.reload_only(&["records"]).await;
+    partial.has("records").missing("memo");
+    assert_eq!(partial.page().metadata.match_props_on, ["records.data.id"]);
 }
 
 #[tokio::test]

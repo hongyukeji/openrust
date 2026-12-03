@@ -219,6 +219,35 @@ pub fn expired(response: Response, request: &mut Request) -> Response {
 }
 ```
 
+The asset version and the root view use the same Vite build manifest. The standard `public/build/.vite/manifest.json` path is checked first, with the plugin’s `public/build/manifest.json` as a fallback. In production, successfully loaded manifests are reused until restart. With `APP_DEBUG=true`, rebuilding the manifest reloads its entries and version, so a client holding the previous version receives a full-page reload.
+
+## Testing a page {#inertia-page-testing}
+
+Pass a page from `response.assert_inertia()` to the assertions below. `scope`, `first`, and `each` work inside nested data. An assertion scope checks for extra keys unless it ends with `etc()`. `load_deferred_groups` reuses the original test request context and requests just the specified group.
+
+```rust
+pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
+    page.component("Pages/Delivery")
+        .has_any(&["records", "totals"])
+        .scope("records", |records| {
+            records
+                .has_count_in("data", 1..=2)
+                .contains("recent", 2)
+                .each("data", |row| row.satisfies("id", |id: u64| id > 0).etc())
+                .etc()
+        })
+        .first("records.data", |row| row.equals("title", "Arrival").etc())
+        .deferred("summary", &["totals"])
+        .deferred("sidebar", &["tasks"])
+        .flash("ready", true)
+        .has_flash("ready")
+        .missing_flash("other");
+
+    let deferred = page.load_deferred_groups(&["sidebar"]).await;
+    deferred.equals("tasks", 2).missing("totals").missing("records");
+}
+```
+
 ## Server-side rendering {#server-side-rendering}
 
 Set `INERTIA_SSR=true` to enable server-side rendering. When the Vite hot file exists, the adapter uses the development server’s `/__inertia_ssr` endpoint. For deployment, build the server bundle at `bootstrap/ssr/app.js` and run it with `node bootstrap/ssr/app.js` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.

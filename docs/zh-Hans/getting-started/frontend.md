@@ -219,6 +219,35 @@ pub fn expired(response: Response, request: &mut Request) -> Response {
 }
 ```
 
+资源版本与根视图使用同一份 Vite 构建清单。优先读取标准路径 `public/build/.vite/manifest.json`，其次读取插件路径 `public/build/manifest.json`。生产模式复用已加载的清单直到重启。设置 `APP_DEBUG=true` 后，重新构建清单会刷新资源与版本，持有旧版本的客户端收到整页重载响应。
+
+## 测试页面 {#inertia-page-testing}
+
+用 `response.assert_inertia()` 获取页面并执行下列断言。`scope`、`first` 和 `each` 可进入嵌套数据。作用域内默认检查额外键，结尾使用 `etc()` 可允许其余键。`load_deferred_groups` 复用原测试请求上下文，只请求指定分组。
+
+```rust
+pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
+    page.component("Pages/Delivery")
+        .has_any(&["records", "totals"])
+        .scope("records", |records| {
+            records
+                .has_count_in("data", 1..=2)
+                .contains("recent", 2)
+                .each("data", |row| row.satisfies("id", |id: u64| id > 0).etc())
+                .etc()
+        })
+        .first("records.data", |row| row.equals("title", "Arrival").etc())
+        .deferred("summary", &["totals"])
+        .deferred("sidebar", &["tasks"])
+        .flash("ready", true)
+        .has_flash("ready")
+        .missing_flash("other");
+
+    let deferred = page.load_deferred_groups(&["sidebar"]).await;
+    deferred.equals("tasks", 2).missing("totals").missing("records");
+}
+```
+
 ## 服务端渲染 {#server-side-rendering}
 
 设置 `INERTIA_SSR=true` 启用服务端渲染。存在 Vite 热文件时，适配器请求开发服务器的 `/__inertia_ssr`。部署时将服务端产物构建到 `bootstrap/ssr/app.js`，在应用旁运行 `node bootstrap/ssr/app.js`。默认生产渲染端监听 `127.0.0.1:13714`。缺少产物、渲染端不可达或渲染失败时，自动回退到浏览器渲染页面。

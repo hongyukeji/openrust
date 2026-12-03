@@ -354,7 +354,7 @@ async fn actual_http_artisan_and_blade_helpers_share_public_vite_but_keep_lifecy
         b.with_config(|_, _| {
             Ok([(
                 "app".into(),
-                json!({"env":"testing","url":"https://app.test"}),
+                json!({"env":"testing","locale":"en","url":"https://app.test"}),
             )]
             .into())
         })
@@ -514,7 +514,7 @@ async fn concurrent_real_http_requests_do_not_share_nonces_attributes_or_preload
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
-                json!({"env":"testing","url":"https://app.test"}),
+                json!({"env":"testing","locale":"en","url":"https://app.test"}),
             )]
             .into())
         })
@@ -662,6 +662,7 @@ async fn browser_acceptance_writes_the_page_from_the_actual_http_kernel() {
                 "app".into(),
                 json!({
                     "env":"testing",
+                    "locale":"en",
                     "url":std::env::var("VITE_ORIGIN").unwrap(),
                     "public_path":std::env::var("VITE_PUBLIC").unwrap(),
                 }),

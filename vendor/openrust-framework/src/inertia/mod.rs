@@ -110,7 +110,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             let version = self
                 .0
                 .version()
-                .or_else(|| Vite::manifest_hash(None).ok().flatten())
+                .or_else(|| Vite::get_facade_root().ok()?.inertia_version().ok())
                 .unwrap_or_default();
             let config = Config::new().version(version);
             let head_prop = crate::head::inertia_prop_name()?;

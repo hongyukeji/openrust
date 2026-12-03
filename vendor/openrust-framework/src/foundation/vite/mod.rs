@@ -28,11 +28,19 @@ use std::{
     fmt, fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError, RwLock, Weak},
+    time::SystemTime,
 };
 
 pub type ViteResult<T> = Result<T, ViteError>;
 pub type Attributes = IndexMap<String, Value>;
 pub type Manifest = IndexMap<String, Value>;
+
+struct LoadedManifest {
+    entries: Arc<Manifest>,
+    #[cfg(feature = "inertia")]
+    version: String,
+    modified: Option<SystemTime>,
+}
 
 #[derive(Debug)]
 pub enum ViteError {
@@ -123,6 +131,15 @@ fn io_error(path: &Path, source: std::io::Error) -> ViteError {
     }
 }
 
+fn manifest_digest(bytes: &[u8]) -> String {
+    use md5::{Digest, Md5};
+
+    Md5::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// 属性回调接收真实入口、URL、资源块及整份清单；开发模式后两者为空。
 pub struct TagContext<'a> {
     pub source: Option<&'a str>,
@@ -194,7 +211,7 @@ impl Execution {
 pub struct Vite {
     owner: Weak<Container>,
     defaults: Arc<Execution>,
-    manifests: RwLock<HashMap<PathBuf, Arc<Manifest>>>,
+    manifests: RwLock<HashMap<PathBuf, Arc<LoadedManifest>>>,
     font_manifests: RwLock<HashMap<PathBuf, Arc<Value>>>,
     macros: RwLock<HashMap<String, ViteMacro>>,
 }
@@ -384,34 +401,78 @@ impl Vite {
     pub fn dev_server_url(&self) -> ViteResult<Option<String>> {
         self.dev_url(&self.settings()?)
     }
-    fn manifest_path(&self, settings: &Settings, build: &str) -> ViteResult<PathBuf> {
-        self.public_path(&format!("{build}/{}", settings.manifest_filename))
+    fn manifest_paths(
+        &self,
+        settings: &Settings,
+        build: &str,
+    ) -> ViteResult<(Option<PathBuf>, PathBuf)> {
+        let configured = self.public_path(&format!("{build}/{}", settings.manifest_filename))?;
+        let standard = (settings.manifest_filename == "manifest.json")
+            .then(|| configured.with_file_name(".vite").join("manifest.json"));
+        Ok((standard, configured))
     }
+
     fn manifest(&self, settings: &Settings, build: &str) -> ViteResult<Arc<Manifest>> {
-        let path = self.manifest_path(settings, build)?;
-        if let Some(cached) = self
-            .manifests
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&path)
+        Ok(self.load_manifest(settings, build)?.entries.clone())
+    }
+
+    fn load_manifest(&self, settings: &Settings, build: &str) -> ViteResult<Arc<LoadedManifest>> {
+        let app = self.owner()?.make::<Application>()?;
+        let watch = app
+            .config()?
+            .get("app.debug")
+            .and_then(|value| value.as_bool())
+            == Some(true);
+        let (standard, configured) = self.manifest_paths(settings, build)?;
+        let mut candidates = standard.iter().chain(std::iter::once(&configured));
+        if !watch {
+            let cache = self
+                .manifests
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some(cached) = candidates.clone().find_map(|path| cache.get(path)) {
+                return Ok(cached.clone());
+            }
+        }
+        let path = candidates
+            .find(|path| path.is_file())
+            .cloned()
+            .ok_or(ViteError::ManifestNotFound(configured))?;
+        let modified = fs::metadata(&path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        if modified.is_some()
+            && let Some(cached) = self
+                .manifests
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&path)
+            && modified == cached.modified
         {
             return Ok(cached.clone());
         }
-        if !path.is_file() {
-            return Err(ViteError::ManifestNotFound(path));
-        }
         let bytes = fs::read(&path).map_err(|e| io_error(&path, e))?;
-        let manifest = Arc::new(serde_json::from_slice(&bytes).map_err(|source| {
-            ViteError::InvalidManifest {
+        let entries =
+            serde_json::from_slice(&bytes).map_err(|source| ViteError::InvalidManifest {
                 path: path.clone(),
                 source,
-            }
-        })?);
+            })?;
+        let manifest = Arc::new(LoadedManifest {
+            entries: Arc::new(entries),
+            #[cfg(feature = "inertia")]
+            version: manifest_digest(&bytes),
+            modified,
+        });
         let mut cache = self
             .manifests
             .write()
             .unwrap_or_else(PoisonError::into_inner);
-        Ok(cache.entry(path).or_insert(manifest).clone())
+        if watch {
+            cache.insert(path, manifest.clone());
+            Ok(manifest)
+        } else {
+            Ok(cache.entry(path).or_insert(manifest).clone())
+        }
     }
     fn chunk<'a>(&self, manifest: &'a Manifest, name: &str) -> ViteResult<&'a Value> {
         manifest
@@ -460,18 +521,31 @@ impl Vite {
         fs::read(&path).map_err(|e| io_error(&path, e))
     }
     pub fn manifest_hash(&self, build: Option<&str>) -> ViteResult<Option<String>> {
-        use md5::{Digest, Md5};
         let settings = self.settings()?;
         if self.hot_path(&settings)?.is_file() {
             return Ok(None);
         }
-        let path = self.manifest_path(&settings, build.unwrap_or(&settings.build_directory))?;
-        if !path.is_file() {
+        let (standard, configured) =
+            self.manifest_paths(&settings, build.unwrap_or(&settings.build_directory))?;
+        let Some(path) = standard
+            .iter()
+            .chain(std::iter::once(&configured))
+            .find(|path| path.is_file())
+        else {
             return Ok(None);
+        };
+        let bytes = fs::read(path).map_err(|e| io_error(path, e))?;
+        Ok(Some(manifest_digest(&bytes)))
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(crate) fn inertia_version(&self) -> ViteResult<String> {
+        let settings = self.settings()?;
+        match self.load_manifest(&settings, &settings.build_directory) {
+            Ok(manifest) => Ok(manifest.version.clone()),
+            Err(ViteError::ManifestNotFound(_)) => Ok(String::new()),
+            Err(error) => Err(error),
         }
-        let digest = Md5::digest(fs::read(&path).map_err(|e| io_error(&path, e))?);
-        let text = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        Ok(Some(text))
     }
     pub fn preloaded_assets(&self) -> ViteResult<IndexMap<String, Vec<String>>> {
         Ok(self
