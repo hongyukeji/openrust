@@ -62,6 +62,21 @@ impl SessionHandler for ArraySessionHandler {
         })
     }
 
+    fn destroy_other_sessions<'a>(
+        &'a mut self,
+        _user_id: &'a crate::database::Value,
+        except: &'a str,
+        matches: &'a (dyn Fn(&[u8]) -> bool + Send + Sync),
+    ) -> SessionFuture<'a, SessionResult<()>> {
+        Box::pin(async move {
+            self.records
+                .lock()
+                .map_err(|_| SessionError::Storage)?
+                .retain(|id, (_, payload)| id == except || !matches(payload));
+            Ok(())
+        })
+    }
+
     fn gc(&mut self, lifetime: Duration) -> SessionFuture<'_, SessionResult<Option<u64>>> {
         Box::pin(async move {
             let mut records = self.records.lock().map_err(|_| SessionError::Storage)?;

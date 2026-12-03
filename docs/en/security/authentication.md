@@ -107,6 +107,8 @@ Use `auth.check_password(&password).await?` to check the current password. It re
 
 Use `update_password` from an authenticated Web handler. Validate the current password and the new password before calling it. The guard updates the stored hash and rotates this device's session ID and CSRF token. It also refreshes any existing remember cookie. Other devices presenting the old session or remember cookie lose authentication. This requires the session credential fingerprint enabled by `with_auth`.
 
+The database and array session stores remove matching old sessions after saving the current device's session. A record containing a login for another guard stays in storage. The old credentials still fail the fingerprint check when a store cannot remove its old sessions directly.
+
 ```rust
 use crate::app::models::User;
 use openrust::{auth::guard::Auth, hash::Password, http::HttpError, prelude::*};

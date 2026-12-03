@@ -46,6 +46,26 @@ impl SessionHandler for EncryptedStore {
         self.handler.destroy(id)
     }
 
+    fn destroy_other_sessions<'a>(
+        &'a mut self,
+        user_id: &'a crate::database::Value,
+        except: &'a str,
+        matches: &'a (dyn Fn(&[u8]) -> bool + Send + Sync),
+    ) -> SessionFuture<'a, SessionResult<()>> {
+        Box::pin(async move {
+            let encrypter = self.encrypter.as_ref();
+            let decrypt_and_match = |payload: &[u8]| {
+                std::str::from_utf8(payload)
+                    .ok()
+                    .and_then(|text| encrypter.decrypt(text, true).ok())
+                    .is_some_and(|decoded| matches(&decoded))
+            };
+            self.handler
+                .destroy_other_sessions(user_id, except, &decrypt_and_match)
+                .await
+        })
+    }
+
     fn gc(&mut self, lifetime: Duration) -> SessionFuture<'_, SessionResult<Option<u64>>> {
         self.handler.gc(lifetime)
     }

@@ -11,6 +11,12 @@ use super::{SessionError, SessionFuture, SessionResult, Value};
 
 type Attributes = BTreeMap<String, Value>;
 pub(crate) type CacheAttributes = Arc<Mutex<Attributes>>;
+type SessionMatcher = Box<dyn Fn(&[u8]) -> bool + Send + Sync>;
+
+struct StaleSessions {
+    user_id: crate::database::Value,
+    matches: SessionMatcher,
+}
 
 // Session's attributes API lends references. Cache values are shared separately
 // with the request's repository and saved in the same session payload.
@@ -41,6 +47,7 @@ pub struct Store {
     attributes: Attributes,
     cache: CacheAttributes,
     started: bool,
+    stale_sessions: Vec<StaleSessions>,
 }
 
 impl Store {
@@ -52,6 +59,7 @@ impl Store {
             attributes: Attributes::new(),
             cache: Arc::default(),
             started: false,
+            stale_sessions: Vec::new(),
         };
         store.set_name(&name.into())?;
         Ok(store)
@@ -72,6 +80,17 @@ impl Store {
 
     pub(crate) fn cache_attributes(&self) -> &CacheAttributes {
         &self.cache
+    }
+
+    pub(crate) fn destroy_other_sessions_after_save(
+        &mut self,
+        user_id: crate::database::Value,
+        matches: impl Fn(&[u8]) -> bool + Send + Sync + 'static,
+    ) {
+        self.stale_sessions.push(StaleSessions {
+            user_id,
+            matches: Box::new(matches),
+        });
     }
 
     pub async fn gc(&mut self, lifetime: std::time::Duration) -> SessionResult<Option<u64>> {
@@ -242,6 +261,21 @@ impl Session for Store {
                 return Err(SessionError::PayloadTooLarge);
             }
             self.handler.write(&self.id, &payload).await?;
+            for stale in std::mem::take(&mut self.stale_sessions) {
+                if let Err(error) = self
+                    .handler
+                    .destroy_other_sessions(&stale.user_id, &self.id, stale.matches.as_ref())
+                    .await
+                {
+                    // 指纹已经失效，存储清理失败时仍保留当前设备已保存的新会话。
+                    let _ = crate::log::Log::log_exception(
+                        crate::log::Level::Warning,
+                        "清理旧认证会话失败",
+                        &error,
+                        &Default::default(),
+                    );
+                }
+            }
             attributes.remove(CACHE_PAYLOAD_KEY);
             self.attributes = attributes;
             self.started = false;

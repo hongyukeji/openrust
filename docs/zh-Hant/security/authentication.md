@@ -107,6 +107,8 @@ pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result
 
 在已驗證的 Web 處理器中呼叫 `update_password`。呼叫前驗證目前密碼和新密碼。守衛更新資料庫雜湊，並輪替目前裝置的工作階段 ID 和 CSRF 權杖，並更新已有的記住登入 Cookie。其他裝置再次送出舊工作階段或舊 Cookie 時失去驗證。此入口依賴 `with_auth` 啟用的工作階段憑證指紋。
 
+資料庫和陣列工作階段儲存會在目前裝置儲存新工作階段後刪除相符的舊工作階段。含有其他守衛登入狀態的紀錄會保留。儲存驅動程式無法主動刪除舊紀錄時，舊憑證仍無法通過指紋驗證。
+
 ```rust
 use crate::app::models::User;
 use openrust::{auth::guard::Auth, hash::Password, http::HttpError, prelude::*};

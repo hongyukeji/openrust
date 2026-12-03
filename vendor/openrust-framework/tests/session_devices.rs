@@ -1,6 +1,10 @@
 use openrust::{
     auth::SessionGuard,
-    contracts::{auth::StatefulGuard as _, config::Repository, session::Session as _},
+    contracts::{
+        auth::StatefulGuard as _,
+        config::Repository,
+        session::{Session as _, SessionHandler as _},
+    },
     database::{DatabaseManager, Value, eloquent::Model},
     foundation::Application,
     http::{Body, Request},
@@ -13,6 +17,26 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, time::Duration};
 #[path = "../../../app/models/user.rs"]
 mod user;
+
+#[tokio::test]
+async fn array_storage_physically_removes_only_other_matching_sessions() {
+    let mut storage = ArraySessionHandler::new(Duration::from_secs(120));
+    storage.write("current", b"matched").await.unwrap();
+    storage.write("obsolete", b"matched").await.unwrap();
+    storage.write("different-user", b"unrelated").await.unwrap();
+    storage
+        .destroy_other_sessions(&Value::Integer(7), "current", &|payload| {
+            payload == b"matched"
+        })
+        .await
+        .unwrap();
+    assert!(storage.read("obsolete").await.unwrap().is_none());
+    assert_eq!(storage.read("current").await.unwrap().unwrap(), b"matched");
+    assert_eq!(
+        storage.read("different-user").await.unwrap().unwrap(),
+        b"unrelated"
+    );
+}
 
 fn settings(encrypt: bool) -> BTreeMap<String, Json> {
     let driver = std::env::var("SESSION_DEVICE_DATABASE").unwrap_or_else(|_| "sqlite".into());

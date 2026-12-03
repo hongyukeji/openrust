@@ -144,7 +144,25 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 #[tokio::test]
 async fn password_changes_keep_the_current_device_and_revoke_the_other_device() {
-    let mut app = TestApp::create(configure).unwrap();
+    let sessions = std::env::var("TEST_TYPED_AUTH_SESSIONS").ok();
+    let database_sessions = sessions.is_some();
+    let mut app = TestApp::create(|builder| {
+        let builder = configure(builder);
+        match sessions.as_deref() {
+            None => builder,
+            Some(driver) => {
+                assert!(matches!(driver, "plain" | "encrypted"));
+                let encrypted = driver == "encrypted";
+                builder.registered(move |app| {
+                    let config = app.config()?;
+                    config.set("session.driver", json!("database"))?;
+                    config.set("session.encrypt", json!(encrypted))?;
+                    Ok(())
+                })
+            }
+        }
+    })
+    .unwrap();
     app.boot().await.unwrap();
     let container = app.app().container();
     let connection = container
@@ -156,6 +174,12 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128))",
         &[],
     ).await.unwrap();
+    if database_sessions {
+        connection.statement(
+            "CREATE TABLE sessions (id VARCHAR(40) PRIMARY KEY, user_id INTEGER, ip_address VARCHAR(45), user_agent TEXT, payload TEXT NOT NULL, last_activity BIGINT NOT NULL)",
+            &[],
+        ).await.unwrap();
+    }
     let hasher = container.make::<dyn Hasher>().unwrap();
     let old_hash = hasher
         .make(b"fixture-original", &HashOptions::default())
@@ -205,6 +229,22 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         )
     };
     let first_cookies = browser(&first);
+    let mixed_guard = if database_sessions {
+        let mixed = app.call(login_request("fixture-original")).await.unwrap();
+        let mixed = app
+            .call(post("/legacy/login", &browser(&mixed), json!({})))
+            .await
+            .unwrap();
+        mixed.assert_status(204);
+        let count = connection
+            .scalar("SELECT COUNT(*) FROM sessions WHERE user_id = 7", &[])
+            .await
+            .unwrap();
+        assert_eq!(count, Value::Integer(3));
+        Some(session_cookie(&mixed).to_owned())
+    } else {
+        None
+    };
     let change = |current: &str| {
         post(
             "/password",
@@ -239,6 +279,22 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
             .body(Body::empty())
             .unwrap()
     };
+    if let Some(mixed_guard) = mixed_guard {
+        let count = connection
+            .scalar("SELECT COUNT(*) FROM sessions WHERE user_id = 7", &[])
+            .await
+            .unwrap();
+        assert_eq!(count, Value::Integer(2), "旧会话应在再次请求前清除");
+        app.call(
+            axum::http::Request::get("/legacy/account")
+                .header("cookie", mixed_guard)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_ok();
+    }
     app.call(account(&browser(&updated)))
         .await
         .unwrap()

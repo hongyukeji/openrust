@@ -107,6 +107,8 @@ pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result
 
 在已认证的 Web 处理器中调用 `update_password`。调用前验证当前密码和新密码。守卫更新数据库哈希，并轮换当前设备的会话 ID 和 CSRF 令牌，并刷新已有的记住登录 Cookie。其他设备再次提交旧会话或旧 Cookie 时失去认证。该入口依赖 `with_auth` 启用的会话凭据指纹。
 
+数据库和数组会话存储会在当前设备保存新会话后删除匹配的旧会话。包含其他守卫登录状态的记录会保留。存储驱动无法主动删除旧记录时，旧凭据仍无法通过指纹验证。
+
 ```rust
 use crate::app::models::User;
 use openrust::{auth::guard::Auth, hash::Password, http::HttpError, prelude::*};

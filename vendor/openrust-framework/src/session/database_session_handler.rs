@@ -8,7 +8,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crate::{
     contracts::session::SessionHandler,
     database::{
-        Connection, Value,
+        Connection, Row, Value,
         query::{Builder, Record},
     },
 };
@@ -163,6 +163,27 @@ impl DatabaseSessionHandler {
     }
 }
 
+fn encoded_payload(row: &Row) -> SessionResult<&[u8]> {
+    match row.get("payload") {
+        Some(Value::Text(value)) => Ok(value.as_bytes()),
+        Some(Value::Bytes(value)) => Ok(value.as_slice()),
+        _ => Err(SessionError::Encoding),
+    }
+}
+
+fn decode_payload(payload: &[u8]) -> SessionResult<Vec<u8>> {
+    if payload.len() > MAX_ENCODED_BYTES {
+        return Err(SessionError::PayloadTooLarge);
+    }
+    let decoded = STANDARD
+        .decode(payload)
+        .map_err(|_| SessionError::Encoding)?;
+    if decoded.len() > MAX_PAYLOAD_BYTES {
+        return Err(SessionError::PayloadTooLarge);
+    }
+    Ok(decoded)
+}
+
 impl SessionHandler for DatabaseSessionHandler {
     fn read<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<Option<Vec<u8>>>> {
         Box::pin(async move {
@@ -184,21 +205,7 @@ impl SessionHandler for DatabaseSessionHandler {
             if activity < cutoff(self.lifetime)? {
                 return Ok(None);
             }
-            let payload = match row.get("payload") {
-                Some(Value::Text(value)) => value.as_bytes(),
-                Some(Value::Bytes(value)) => value.as_slice(),
-                _ => return Err(SessionError::Encoding),
-            };
-            if payload.len() > MAX_ENCODED_BYTES {
-                return Err(SessionError::PayloadTooLarge);
-            }
-            let bytes = STANDARD
-                .decode(payload)
-                .map_err(|_| SessionError::Encoding)?;
-            if bytes.len() > MAX_PAYLOAD_BYTES {
-                return Err(SessionError::PayloadTooLarge);
-            }
-            Ok(Some(bytes))
+            Ok(Some(decode_payload(encoded_payload(&row)?)?))
         })
     }
 
@@ -228,6 +235,63 @@ impl SessionHandler for DatabaseSessionHandler {
             self.query()
                 .r#where("id", "=", id)
                 .delete()
+                .await
+                .map(|_| ())
+                .map_err(|_| SessionError::Storage)
+        })
+    }
+
+    fn destroy_other_sessions<'a>(
+        &'a mut self,
+        user_id: &'a Value,
+        except: &'a str,
+        matches: &'a (dyn Fn(&[u8]) -> bool + Send + Sync),
+    ) -> SessionFuture<'a, SessionResult<()>> {
+        Box::pin(async move {
+            let handler = &*self;
+            // 原值必须按字节比较，避免数据库的文本排序规则将不同正文视为相同。
+            let unchanged = match handler.connection.get_driver_name() {
+                "mysql" | "mariadb" => "CAST(payload AS BINARY) = CAST(? AS BINARY)",
+                "pgsql" => "convert_to(payload, 'UTF8') = convert_to(?, 'UTF8')",
+                "sqlsrv" => "CAST(payload AS VARBINARY(MAX)) = CAST(? AS VARBINARY(MAX))",
+                _ => "CAST(payload AS BLOB) = CAST(? AS BLOB)",
+            };
+            handler
+                .query()
+                .select(["id", "payload"])
+                .r#where("user_id", "=", user_id.clone())
+                .r#where("id", "!=", except)
+                .chunk_by_id(
+                    32,
+                    |rows, _| async move {
+                        for row in rows {
+                            let Ok(encoded) = encoded_payload(&row) else {
+                                continue;
+                            };
+                            let Ok(payload) = decode_payload(encoded) else {
+                                continue;
+                            };
+                            if !matches(&payload) {
+                                continue;
+                            }
+                            let (Some(Value::Text(id)), Ok(encoded)) =
+                                (row.get("id"), std::str::from_utf8(encoded))
+                            else {
+                                continue;
+                            };
+                            handler
+                                .query()
+                                .r#where("id", "=", id.as_str())
+                                .r#where("user_id", "=", user_id.clone())
+                                .where_raw(unchanged, vec![Value::from(encoded)])
+                                .delete()
+                                .await?;
+                        }
+                        Ok(true)
+                    },
+                    Some("id"),
+                    None,
+                )
                 .await
                 .map(|_| ())
                 .map_err(|_| SessionError::Storage)

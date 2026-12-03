@@ -866,6 +866,9 @@ impl<'a> SessionGuard<'a> {
         if !self.fingerprint_on_login {
             return Err(AuthError::Configuration("密码更新需要会话凭据指纹"));
         }
+        let previous_fingerprint = self
+            .fingerprint_signer()?
+            .sign_for_guard(user.as_ref(), &self.name)?;
         let remembered = state.via_remember;
         let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
             && (self.request.cookie(Some(&self.recaller))?.is_some()
@@ -893,6 +896,7 @@ impl<'a> SessionGuard<'a> {
             return Err(AuthError::InvalidIdentity);
         }
         self.refresh_session(refreshed.as_ref()).await?;
+        self.schedule_old_session_cleanup(&id, previous_fingerprint)?;
         if refresh_cookie
             && let Some(token) = refreshed
                 .get_remember_token()
@@ -911,6 +915,33 @@ impl<'a> SessionGuard<'a> {
             &[],
         )
         .await
+    }
+
+    fn schedule_old_session_cleanup(
+        &mut self,
+        identity: &AuthIdentifier,
+        previous_fingerprint: Vec<u8>,
+    ) -> AuthResult<()> {
+        let login_key = self.session_key.clone();
+        let fingerprint_key = SessionFingerprint::session_key(&self.name);
+        let identity_value = serde_json::to_value(identity)?;
+        let previous_fingerprint = serde_json::to_value(previous_fingerprint)?;
+        self.session()?.destroy_other_sessions_after_save(
+            crate::database::Value::from(identity.clone()),
+            move |payload| {
+                let Ok(data) =
+                    serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(payload)
+                else {
+                    return false;
+                };
+                data.get(&login_key) == Some(&identity_value)
+                    && data.get(&fingerprint_key) == Some(&previous_fingerprint)
+                    && !data
+                        .keys()
+                        .any(|key| key != &login_key && key.starts_with("login_"))
+            },
+        );
+        Ok(())
     }
 
     /// Verifies the current user's password and records a confirmation.
