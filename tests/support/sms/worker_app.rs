@@ -8,6 +8,7 @@ mod migrations;
 use std::{error::Error, process::ExitCode, sync::Arc};
 
 use openrust::{
+    cache::{Cache, Value as CacheValue},
     console::{
         Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
@@ -29,7 +30,7 @@ use openrust::{
     queue::DispatchOptions,
     support::{
         ProviderResult, ServiceProvider,
-        facades::{Http, Notification as Notify, Sms},
+        facades::{Config, Http, Notification as Notify, Sms},
     },
 };
 use serde_json::{Value, json};
@@ -328,7 +329,50 @@ fn register_commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
                 .long("now")
                 .action(clap::ArgAction::SetTrue),
         );
-    artisan.add_command(Box::new(SendSms(CommandDefinition::new(syntax))))
+    artisan.add_command(Box::new(SendSms(CommandDefinition::new(syntax))))?;
+    let syntax = clap::Command::new("sms:test-state").arg(clap::Arg::new("key").required(true));
+    artisan.add_command(Box::new(ReadSmsCache(CommandDefinition::new(syntax))))
+}
+
+struct ReadSmsCache(CommandDefinition);
+
+impl Command for ReadSmsCache {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        _: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let key = input
+                .matches()
+                .get_one::<String>("key")
+                .expect("required cache key");
+            let name = Config::get("sms.delivery_store")
+                .map_err(|error| ConsoleError::new(error.to_string()))?;
+            let store = Cache::store(name.as_ref().and_then(Value::as_str))
+                .map_err(|error| ConsoleError::new(error.to_string()))?
+                .get_store();
+            let value = match store
+                .get(key)
+                .await
+                .map_err(|error| ConsoleError::new(error.to_string()))?
+            {
+                Some(CacheValue::Json(value)) => value,
+                Some(CacheValue::Bytes(_)) => {
+                    return Err(ConsoleError::new("Expected a JSON cache value"));
+                }
+                None => Value::Null,
+            };
+            output.stdout.push_str(&value.to_string());
+            output.stdout.push('\n');
+            Ok(0)
+        })
+    }
 }
 
 impl Command for SendSms {

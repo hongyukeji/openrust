@@ -242,13 +242,13 @@ For messages containing verification codes or other sensitive data, override `No
 
 ### Queued SMS delivery state
 
-Choose a driver using the application's existing queue configuration. The database queue can run without Redis. The SMS module uses the queue to dispatch jobs and a dedicated persistent file cache for delivery state. It creates no database tables. All dispatchers and workers must share the same directory at `storage/framework/sms-deliveries` (under `APP_STORAGE_PATH` if set). Multi-host deployments require a shared filesystem with cross-host file locking, atomic rename and durable writes. Ordinary cache clearing leaves this directory intact.
+Choose the queue connection with `QUEUE_CONNECTION`. The SMS module stores delivery state through the framework cache. It uses `CACHE_STORE` by default. Set `SMS_DELIVERY_STORE` to select a different named store from `config/cache.rs`, independently of the queue. For example, a Redis queue can use the database cache. The database cache uses the standard cache table. Every dispatcher and worker must use the same shared store. The built-in `database`, `redis`, and `file` stores support atomic updates. Across hosts, `file` requires a shared filesystem with working file locks, atomic rename, and durable writes. Custom stores must support atomic compare-and-set and preserve committed state. Admission fails for stores without that capability.
 
 Every dispatch receives a delivery ID. A worker atomically claims the delivery and persists `submitting` before contacting the provider. It records acceptance before firing `NotificationSent`. A confirmed retryable rejection is eligible for a retry under the queue policy with the original delivery ID. A lost response, an uncertain result, a crash after claiming, or a missing delivery record prevents resubmission through automatic retry, `queue:retry`, and replay.
 
 Use `Sms::queued_status(id)` to inspect the state. Call `Sms::confirm_queued_acceptance(id, &submission)` once a verified callback or provider lookup uniquely identifies the delivery. Keep investigating when a record is missing, the match is ambiguous, or the callback is pending.
 
-Redis jobs may be left behind during server migration. Stop the dispatchers and workers, migrate the SMS cache directory, and reconcile delivery records before replaying saved jobs. Pause sending and reconcile before restoring an older cache backup.
+When changing the delivery store, drain pending jobs first or transfer and verify current cache records before resuming. Pending jobs from versions that used separate file records stop if their cache record is missing. Clearing or evicting delivery records also blocks affected jobs. Use a dedicated named store if the application cache is routinely cleared. A stale backup or a lagging cache replica can restore a previously sendable state. Pause dispatchers and workers before switching to such a cache, and reconcile against provider evidence before replaying.
 
 ## Registering providers {#custom-sms-providers}
 

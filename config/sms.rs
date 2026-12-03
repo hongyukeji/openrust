@@ -16,6 +16,9 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
         */
         "default": get(env, "SMS_DRIVER", "log")?,
 
+        // 队列短信的共享投递缓存仓储。未设置时使用 CACHE_STORE。
+        "delivery_store": get(env, "SMS_DELIVERY_STORE", Value::Null)?,
+
         /*
         |--------------------------------------------------------------------------
         | 供应商和发送市场

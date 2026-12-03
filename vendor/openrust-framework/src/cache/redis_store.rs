@@ -193,6 +193,34 @@ impl Store for RedisStore {
         Box::pin(self.write(key, value, seconds, true))
     }
 
+    fn compare_and_set<'a>(
+        &'a self,
+        key: &'a str,
+        expected: Option<&'a Value>,
+        value: &'a Value,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            let Some(expected) = expected else {
+                return self.write(key, value, None, true).await;
+            };
+            const SCRIPT: &str = "
+                if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+                redis.call('SET', KEYS[1], ARGV[2])
+                return 1";
+            self.data
+                .query(
+                    ::redis::cmd("EVAL")
+                        .arg(SCRIPT)
+                        .arg(1)
+                        .arg(self.data.key(&self.key(key)))
+                        .arg(encode(expected)?)
+                        .arg(encode(value)?),
+                )
+                .await
+                .map_err(backend)
+        })
+    }
+
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>> {
         Box::pin(self.read(key, "GETDEL"))
     }

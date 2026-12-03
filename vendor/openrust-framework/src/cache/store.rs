@@ -143,6 +143,41 @@ impl Store for StoreCore {
         }))
     }
 
+    fn compare_and_set<'a>(
+        &'a self,
+        key: &'a str,
+        expected: Option<&'a Value>,
+        value: &'a Value,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        let key = self.key(key);
+        let expected = expected.cloned();
+        let value = value.clone();
+        let update = move |entry: Option<Record>| {
+            if entry.as_ref().map(|entry| &entry.value) != expected.as_ref() {
+                return Ok((Change::Keep, false));
+            }
+            Ok((
+                Change::Write(Record {
+                    value: value.clone(),
+                    expires: FOREVER,
+                }),
+                true,
+            ))
+        };
+        Box::pin(async move {
+            match &self.data {
+                Engine::File(store) => {
+                    let store = std::sync::Arc::clone(store);
+                    tokio::task::spawn_blocking(move || store.change_with_sync(&key, true, update))
+                        .await
+                        .map_err(super::backend)?
+                }
+                Engine::Database(_) => self.data.change(key, update).await,
+                Engine::Array(_) | Engine::Session(_) => Err(CacheError::AtomicUpdateUnsupported),
+            }
+        })
+    }
+
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>> {
         Box::pin(self.data.change(self.key(key), |entry| {
             Ok((Change::Remove, entry.map(|entry| entry.value)))
@@ -296,6 +331,15 @@ macro_rules! impl_store {
                 seconds: Option<std::num::NonZeroU64>,
             ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<bool>> {
                 $crate::contracts::cache::Store::add(&self.0, key, value, seconds)
+            }
+
+            fn compare_and_set<'a>(
+                &'a self,
+                key: &'a str,
+                expected: Option<&'a $crate::cache::Value>,
+                value: &'a $crate::cache::Value,
+            ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<bool>> {
+                $crate::contracts::cache::Store::compare_and_set(&self.0, key, expected, value)
             }
 
             fn pull<'a>(
