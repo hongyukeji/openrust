@@ -30,7 +30,7 @@
 
 从默认表移除起初由旧参考引入的 `build`、`jwt:secret`、`make:agent`、`make:filter`、`make:package`、`make:tool`、`package:install`、`package:uninstall` 八个占位。构建使用 Cargo。AI 扩展自己的 `make:agent` 与 `make:tool` 仍由该扩展注册。Pail、Tinker 仅在对应 feature 启用时注册实际命令。默认列表与帮助均不提供这两个入口。
 
-以 `cff76f948` 的隔离源码叠加本批改动，在 macOS ARM64、Rust 1.95.0 运行 `cargo run --offline --locked --bin main -- artisan list --format=json`，确认默认列表保留上表 21 个占位及 5 个别名，八个旧占位和未启用的 Pail、Tinker 均未列出。默认应用的进程回归 `cargo test --offline --locked --test feature artisan_lists_supported_commands_and_retained_placeholders` 通过，含已移除命令、可选命令及保留占位的帮助。移除 Pail 和 Tinker 的默认占位前，实际 `pail,tinker` 组合的列表与帮助已确认两者由扩展注册为可执行命令。删除默认占位后，最终 `pail,tinker,ai` 组合的重跑因 32 GB 磁盘停线中断，本轮无该组合的最终通过证据。
+以 `cff76f948` 的隔离源码叠加本批改动，在 macOS ARM64、Rust 1.95.0 运行 `cargo run --offline --locked --bin main -- artisan list --format=json`，确认默认列表保留上表 21 个占位及 5 个别名，八个旧占位和未启用的 Pail、Tinker 均未列出。默认应用的进程回归 `cargo test --offline --locked --test feature artisan_lists_supported_commands_and_retained_placeholders` 通过，含已移除命令、可选命令及保留占位的帮助。首次组合构建因 32 GB 磁盘停线中断。空间恢复后，用独占构建目录运行同一测试并加 `--features pail,tinker,ai`，回归通过。最终二进制实际输出的列表和命令帮助确认 Pail、Tinker、`make:agent`、`make:tool` 均可用，六个无扩展实现的旧名称仍缺席，兼容占位与别名数量保持 21 和 5。默认与组合的原始列表分别为 `final-default-list.json` 和 `final-extensions-list.json`，组合重跑记录为 `final-feature-retry.log`。
 
 三语内容、站点构建、两个挂载路径的 12 个浏览器组合和全部导航页通过，改动范围格式与 Git 差异检查通过。全仓格式仍报告 35 个与基线一致的文件，严格 Clippy 报告未修改文件的 7 条诊断。日志位于 `target/tmp/artisan-planned-catalog/`。
 
