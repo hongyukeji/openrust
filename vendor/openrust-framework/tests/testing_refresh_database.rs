@@ -761,43 +761,142 @@ async fn managed_mysql_app_refreshes_and_keeps_only_the_committed_seed_baseline(
     fixture.close().await.unwrap();
 }
 
+fn mysql_source(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
+    let url = std::env::var("TEST_MYSQL_URL").unwrap();
+    Ok([
+        (
+            "app".into(),
+            json!({"env":env.get_utf8("APP_ENV")?, "locale":"en"}),
+        ),
+        (
+            "database".into(),
+            json!({"default":"mysql", "connections":{"mysql":{
+                "url":url,
+                "read":{"host":"unreachable.invalid"},
+                "write":{"host":"unreachable.invalid"},
+            }}}),
+        ),
+    ]
+    .into())
+}
+
+async fn schema_exists(db: &mut sqlx::MySqlConnection, schema: &str) -> bool {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?",
+    )
+    .bind(schema)
+    .fetch_one(db)
+    .await
+    .unwrap()
+        > 0
+}
+
 #[tokio::test]
-async fn automatic_refresh_refuses_a_mysql_connection_without_fixture_ownership() {
+async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
     let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     use sqlx::Connection as _;
     let mut db = sqlx::MySqlConnection::connect(&url).await.unwrap();
-    let catalog = || {
+    let original: String = sqlx::query_scalar("SELECT DATABASE()")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let original_catalog = || {
         sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'test_records'",
         )
     };
-    let existing = catalog().fetch_one(&mut db).await.unwrap();
-    let mut fixture = openrust::testing::TestApp::create(|builder| {
-        builder
-            .with_config(|_, _| {
-                let url = std::env::var("TEST_MYSQL_URL").unwrap();
-                Ok([
-                    ("app".into(), json!({"env":"testing", "locale":"en"})),
-                    (
-                        "database".into(),
-                        json!({"default":"mysql", "connections":{"mysql":{"url":url}}}),
-                    ),
-                ]
-                .into())
-            })
-            .with_migrations(MIGRATIONS)
-            .refresh_database()
-            .seed_once(compiled_default)
+    let existing = original_catalog().fetch_one(&mut db).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let app = configure(root.path())
+        .with_config(mysql_source)
+        .refresh_database()
+        .seed_once(compiled_default)
+        .create()
+        .unwrap();
+
+    let owned = __with_application(app, "auto_mysql", async |app| {
+        let owned = connection(&app).get_database_name().to_owned();
+        assert_ne!(owned, original);
+        assert!(schema_exists(&mut db, &owned).await);
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_json_exact(1);
+        app.seed(test_only_extra).await.unwrap();
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_json_exact(2);
+        assert_eq!(
+            app.handle_command(&["migrate:status".into()])
+                .await
+                .unwrap(),
+            0
+        );
+        owned
     })
-    .unwrap();
-    let error = fixture
-        .database()
+    .await;
+    assert!(!schema_exists(&mut db, &owned).await);
+    assert_eq!(
+        original_catalog().fetch_one(&mut db).await.unwrap(),
+        existing
+    );
+    let mut production = configure(root.path())
+        .with_config(mysql_source)
+        .with_env("APP_ENV", "production")
+        .refresh_database()
+        .create()
+        .unwrap();
+    let error = production.boot().await.unwrap_err();
+    assert!(error.to_string().contains("仅用于测试环境"));
+    let config = production.config().unwrap();
+    assert!(config.get("database.connections.mysql.url") == Some(Value::String(url)));
+}
+
+#[tokio::test]
+async fn automatic_mysql_cleanup_runs_on_boot_failure_and_test_panic() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    use sqlx::Connection as _;
+    let mut db = sqlx::MySqlConnection::connect(&url).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    for (boot_failure, boot_panic, diagnostic) in [
+        (false, false, "测试故意失败"),
+        (true, false, "探针播种失败"),
+        (false, true, "引导故意失败"),
+    ] {
+        let recorded = Arc::new(std::sync::OnceLock::new());
+        let output = Arc::clone(&recorded);
+        let builder = configure(root.path())
+            .with_config(mysql_source)
+            .refresh_database()
+            .registered(move |app| {
+                output
+                    .set(connection(app).get_database_name().to_owned())
+                    .unwrap();
+                assert!(!boot_panic, "引导故意失败");
+                Ok(())
+            });
+        let builder = if boot_failure {
+            builder.seed_once(compiled_failure)
+        } else {
+            builder.seed_once(compiled_child)
+        };
+        let app = builder.create().unwrap();
+        let panic = tokio::spawn(__with_application(
+            app,
+            "auto_mysql_error",
+            async move |_| {
+                assert!(!(boot_failure || boot_panic), "启动失败时不应运行测试");
+                panic!("测试故意失败");
+            },
+        ))
         .await
-        .err()
-        .expect("拒绝非托管 MySQL 数据库");
-    assert!(error.to_string().contains("需要独立的 SQLite 内存数据库"));
-    assert_eq!(catalog().fetch_one(&mut db).await.unwrap(), existing);
+        .unwrap_err();
+        assert!(panic.to_string().contains(diagnostic));
+        assert!(!schema_exists(&mut db, recorded.get().unwrap()).await);
+    }
 }

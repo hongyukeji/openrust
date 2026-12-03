@@ -136,6 +136,29 @@ async fn run_migrations(
 
 调用 `close().await` 等待清理。它先关闭应用连接池，再核验管理租约、归属标记及其他活动连接。核验失败时，错误会提供保留的库名以便检查。夹具被丢弃时，会在仍运行的 Tokio runtime 上尝试清理。
 
+### 在应用测试中使用 MySQL {#application-tests-mysql}
+
+将测试应用的默认连接设为 MySQL，并提供带数据库名的 URL。`refresh_database()` 在应用引导时于所选服务器创建独立测试库。该连接需要创建和管理测试库的权限。原数据库作为配置来源，每个测试应用使用新库。通过 `#[openrust::test]` 运行的应用测试在回滚后回收测试库，启动出错和 panic 展开时也会执行回收。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
+
+fn mysql_test_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_CONNECTION", "mysql")
+        .with_env("DB_URL", std::env::var("TEST_MYSQL_URL").unwrap())
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = mysql_test_application)]
+async fn starts_from_a_separate_mysql_schema(app: Application) -> ProviderResult {
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ### 在引导时准备托管 MySQL 库 {#managed-mysql-on-boot}
 
 在 `TestApp::mysql` 创建的夹具上，用 `ApplicationBuilder::refresh_database()` 在应用引导时准备默认库。`seed_once` 提交基线，`database_transaction` 为测试开启回滚事务，并读取基线的播种调用图。执行迁移前会核对数据库归属。

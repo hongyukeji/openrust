@@ -136,6 +136,29 @@ async fn run_migrations(
 
 呼叫 `close().await` 等待清理。它先關閉應用程式連線池，再核對管理租約、歸屬標記及其他使用中的連線。核對失敗時，錯誤會提供保留的資料庫名稱以便檢查。夾具被捨棄時，會在仍運作的 Tokio runtime 上嘗試清理。
 
+### 在應用程式測試中使用 MySQL {#application-tests-mysql}
+
+將測試應用程式的預設連線設為 MySQL，並提供包含資料庫名稱的 URL。`refresh_database()` 在應用程式引導時於所選伺服器建立獨立測試資料庫。該連線需要建立和管理測試資料庫的權限。原資料庫作為設定來源，每個測試應用程式使用新資料庫。透過 `#[openrust::test]` 執行的應用程式測試在回復後回收測試資料庫，啟動出錯與 panic 展開時也會執行回收。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
+
+fn mysql_test_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_CONNECTION", "mysql")
+        .with_env("DB_URL", std::env::var("TEST_MYSQL_URL").unwrap())
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = mysql_test_application)]
+async fn starts_from_a_separate_mysql_schema(app: Application) -> ProviderResult {
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ### 在引導時準備受管 MySQL 資料庫 {#managed-mysql-on-boot}
 
 在 `TestApp::mysql` 建立的夾具上，用 `ApplicationBuilder::refresh_database()` 在應用程式引導時準備預設資料庫。`seed_once` 提交基準資料，`database_transaction` 為測試開啟回復交易，並讀取基準資料的播種呼叫圖。執行遷移前會核對資料庫歸屬。

@@ -609,6 +609,66 @@ fn mysql(
     timeout: Duration,
     mysql_test_owner: Option<&Arc<MySqlTestOwner>>,
 ) -> DatabaseResult<(String, Pool)> {
+    let options = mysql_connect_options(config, root)?;
+    let database = config.string("database", "")?;
+    let strict = config.boolean("strict", true)?;
+    let mode = if strict {
+        "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION"
+    } else {
+        "NO_ENGINE_SUBSTITUTION"
+    };
+    let mut hosts = mysql_hosts(config)?;
+    fastrand::shuffle(&mut hosts);
+    let pools = hosts
+        .into_iter()
+        .map(|host| {
+            let verify_owner = mysql_test_owner.cloned();
+            let active_owner = mysql_test_owner.cloned();
+            let pool = MySqlPoolOptions::new()
+                .max_connections(max)
+                .acquire_timeout(timeout)
+                .after_connect(move |connection, _| {
+                    let owner = verify_owner.clone();
+                    Box::pin(async move {
+                        if let Some(owner) = owner {
+                            owner.verify_pool(connection).await?;
+                        }
+                        sqlx::query("SET SESSION sql_mode = ?")
+                            .bind(mode)
+                            .execute(connection)
+                            .await?;
+                        Ok(())
+                    })
+                })
+                .before_acquire(move |_, _| {
+                    let active = active_owner.as_ref().is_none_or(|owner| owner.active());
+                    Box::pin(async move { Ok(active) })
+                })
+                .connect_lazy_with(options.clone().host(host));
+            if let Some(owner) = mysql_test_owner {
+                owner.attach(&pool);
+            }
+            pool
+        })
+        .collect();
+    Ok((database.to_owned(), Pool::Mysql(pools)))
+}
+
+fn mysql_hosts(config: &Options) -> DatabaseResult<Vec<&str>> {
+    Ok(match config.0.get("host") {
+        Some(Value::Array(hosts)) if !hosts.is_empty() => hosts
+            .iter()
+            .map(|host| {
+                host.as_str()
+                    .filter(|host| !host.is_empty())
+                    .ok_or_else(|| invalid("host"))
+            })
+            .collect::<DatabaseResult<Vec<_>>>()?,
+        _ => vec![config.string("host", "127.0.0.1")?],
+    })
+}
+
+fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlConnectOptions> {
     let port = u16::try_from(config.integer("port", 3306)?)
         .ok()
         .filter(|port| *port > 0)
@@ -655,63 +715,37 @@ fn mysql(
     if !socket.is_empty() {
         options = options.socket(root.join(socket));
     }
-    let strict = config.boolean("strict", true)?;
-    let mode = if strict {
-        "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION"
-    } else {
-        "NO_ENGINE_SUBSTITUTION"
-    };
-    let mut hosts = match config.0.get("host") {
-        Some(Value::Array(hosts)) if !hosts.is_empty() => hosts
-            .iter()
-            .map(|host| {
-                host.as_str()
-                    .filter(|host| !host.is_empty())
-                    .ok_or_else(|| invalid("host"))
-            })
-            .collect::<DatabaseResult<Vec<_>>>()?,
-        _ => vec![config.string("host", "127.0.0.1")?],
-    };
     if matches!(ssl_mode, MySqlSslMode::VerifyCa)
         && rustls::crypto::CryptoProvider::get_default().is_none()
     {
         // SQLx's CA-only verifier uses the process provider. Choose the same backend as SQLx.
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
-    fastrand::shuffle(&mut hosts);
-    let pools = hosts
-        .into_iter()
-        .map(|host| {
-            let verify_owner = mysql_test_owner.cloned();
-            let active_owner = mysql_test_owner.cloned();
-            let pool = MySqlPoolOptions::new()
-                .max_connections(max)
-                .acquire_timeout(timeout)
-                .after_connect(move |connection, _| {
-                    let owner = verify_owner.clone();
-                    Box::pin(async move {
-                        if let Some(owner) = owner {
-                            owner.verify_pool(connection).await?;
-                        }
-                        sqlx::query("SET SESSION sql_mode = ?")
-                            .bind(mode)
-                            .execute(connection)
-                            .await?;
-                        Ok(())
-                    })
-                })
-                .before_acquire(move |_, _| {
-                    let active = active_owner.as_ref().is_none_or(|owner| owner.active());
-                    Box::pin(async move { Ok(active) })
-                })
-                .connect_lazy_with(options.clone().host(host));
-            if let Some(owner) = mysql_test_owner {
-                owner.attach(&pool);
-            }
-            pool
-        })
-        .collect();
-    Ok((database.to_owned(), Pool::Mysql(pools)))
+    Ok(options)
+}
+
+pub(crate) fn mysql_test_configuration(
+    value: Value,
+    root: &Path,
+) -> DatabaseResult<Option<(Map<String, Value>, MySqlConnectOptions)>> {
+    let mut source = configuration_url_parser::parse(value)?;
+    if source.get("driver").and_then(Value::as_str) != Some("mysql") {
+        return Ok(None);
+    }
+    // 测试从主配置选择单一服务器，读写端点覆盖不进入测试库。
+    for key in ["read", "write", "direct"] {
+        source.remove(key);
+    }
+    let config = Options(source);
+    let host = mysql_hosts(&config)?[0];
+    let options = mysql_connect_options(&config, root)?.host(host);
+    if options.get_database().is_none() {
+        return Err(invalid("database"));
+    }
+    let host = host.to_owned();
+    let Options(mut source) = config;
+    source.insert("host".into(), host.into());
+    Ok(Some((source, options)))
 }
 
 fn mysql_ssl_ca(config: &Options, root: &Path) -> DatabaseResult<Option<std::path::PathBuf>> {

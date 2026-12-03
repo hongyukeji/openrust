@@ -1,18 +1,23 @@
 use std::{
+    collections::BTreeMap,
     error::Error,
     future::Future,
     sync::{Arc, Mutex, OnceLock},
 };
+
+use serde_json::{Value, json};
 
 use crate::{
     Application,
     contracts::{container::Container as _, foundation::Application as _},
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
+        connectors::mysql_test_configuration,
         migrations::{Migrator, RunOptions},
         seeder::{
             __CompiledSeeder, SeedGraph, run_compiled_seeder, run_seed_graph, running_seed_graph,
         },
+        test_mysql::{MySqlTestDatabase, MySqlTestOwners},
         test_transaction,
     },
     support::ProviderResult,
@@ -21,6 +26,7 @@ use crate::{
 pub(crate) struct RefreshDatabase {
     seeder: Option<&'static __CompiledSeeder>,
     baseline: OnceLock<SeedGraph>,
+    owned_mysql: tokio::sync::Mutex<Option<MySqlTestDatabase>>,
 }
 
 pub(crate) type TestSeeder = Box<dyn FnOnce() -> DatabaseFuture<'static, ProviderResult> + Send>;
@@ -36,7 +42,53 @@ impl RefreshDatabase {
         Self {
             seeder,
             baseline: OnceLock::new(),
+            owned_mysql: tokio::sync::Mutex::new(None),
         }
+    }
+
+    pub(crate) async fn provision_mysql(application: &Application) -> ProviderResult {
+        let container = application.container();
+        if !container.bound::<Self>()
+            || container.bound::<MySqlTestOwners>()
+            || !application.running_unit_tests()?
+        {
+            return Ok(());
+        }
+        let config = application.config()?;
+        let Some(Value::String(name)) = config.get("database.default") else {
+            return Ok(());
+        };
+        let Some(source) = config
+            .get("database.connections")
+            .and_then(|connections| connections.get(&name).cloned())
+        else {
+            return Ok(());
+        };
+        let Some((mut source, options)) =
+            mysql_test_configuration(source, application.base_path())?
+        else {
+            return Ok(());
+        };
+        let refresh = container.make::<Self>()?;
+        let database = MySqlTestDatabase::create_from_options(options).await?;
+        source.insert("database".into(), database.name().into());
+        let owners = BTreeMap::from([(name.clone(), database.owner.clone())]);
+        *refresh.owned_mysql.lock().await = Some(database);
+        config.set("database.connections", json!({(name): source}))?;
+        container.instance(Arc::new(MySqlTestOwners(owners)))?;
+        Ok(())
+    }
+
+    pub(crate) async fn close_mysql(application: &Application) -> ProviderResult {
+        let container = application.container();
+        if container.bound::<Self>() {
+            let refresh = container.make::<Self>()?;
+            let database = refresh.owned_mysql.lock().await.take();
+            if let Some(database) = database {
+                database.close().await?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) async fn prepare(application: &Application) -> DatabaseResult<()> {

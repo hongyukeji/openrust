@@ -21,6 +21,7 @@ impl ServiceProvider for DatabaseServiceProvider {
             let root = application.base_path().to_path_buf();
             let owner = Arc::downgrade(&application.container_handle());
             let container = application.container();
+            crate::testing::RefreshDatabase::provision_mysql(application).await?;
             container.singleton_named("db", move |container| {
                 let config = container.get::<dyn crate::contracts::config::Repository>("config")?;
                 let key = crate::container::ServiceKey::typed::<MySqlTestOwners>();

@@ -1,8 +1,12 @@
 //! Application fixtures for Cargo integration tests.
 
-use std::sync::Arc;
+use std::{
+    panic::{AssertUnwindSafe, resume_unwind},
+    sync::Arc,
+};
 
 use crate::contracts::{container::Container as _, foundation::Application as _};
+use futures_util::FutureExt as _;
 
 mod app;
 mod assertable_json;
@@ -70,15 +74,27 @@ pub async fn __with_application<T>(
         .container()
         .instance(Arc::new(TestFakerSeed::from_name(test_name)))
         .unwrap_or_else(|error| panic!("设置测试数据随机种子失败：{error}"));
-    application
-        .boot()
-        .await
-        .unwrap_or_else(|error| panic!("测试应用启动失败：{error}"));
-    let test = run(application.share());
-    application
-        .scope(RefreshDatabase::run(&application, test))
-        .await
-        .unwrap_or_else(|error| panic!("测试数据库事务失败：{error}"))
+    let work = Box::pin(async {
+        application
+            .boot()
+            .await
+            .unwrap_or_else(|error| panic!("测试应用启动失败：{error}"));
+        let test = run(application.share());
+        application
+            .scope(RefreshDatabase::run(&application, test))
+            .await
+            .unwrap_or_else(|error| panic!("测试数据库事务失败：{error}"))
+    });
+    let result = AssertUnwindSafe(work).catch_unwind().await;
+    let cleanup = RefreshDatabase::close_mysql(&application).await;
+    if result.is_err()
+        && let Err(error) = &cleanup
+    {
+        eprintln!("回收 MySQL 测试库失败：{error}");
+    }
+    let value = result.unwrap_or_else(|panic| resume_unwind(panic));
+    cleanup.unwrap_or_else(|error| panic!("回收 MySQL 测试库失败：{error}"));
+    value
 }
 
 pub(crate) struct TestFakerSeed(pub(crate) u64);

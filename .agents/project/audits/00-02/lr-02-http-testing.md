@@ -360,3 +360,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - macOS ARM64、Rust 1.95.0，MySQL 8.4.13。真实环回 HTTP 在事务前、事务中由隔离请求、事务完成后均读取 1 条基线。事务内同一请求作用域先读取两条，再通过 `app.seed` 增至三条。事务内运行实际 Artisan 调度的 `migrate:status` 成功。关闭夹具后独立库和临时 MySQL 容器按原路径回收。
 - 默认组合 32 项实际通过，含 17 项 SQLite／MySQL 自动刷新和 Seeder 回归、15 项既有数据库测试；`inertia,sanctum` 组合在真实 MySQL 下 17 项通过。三语章节直接提取后经实际 `main artisan test --offline --locked --test lr02_managed_mysql_tutorial` 运行 3 项通过。范围格式、定向 Clippy（沿用三项基线排除）、三语站点、三个锚点和 12 个浏览器场景通过。原始记录位于 `target/tmp/lr02-managed-mysql-refresh/`。
 - 本批需要现有托管 MySQL 夹具。直接基于配置分配或重用测试库，以及按固定版支持 PostgreSQL、持久 SQLite、按种子划分槽位和指纹刷新，继续跟踪。
+
+## 由应用测试配置分配独立 MySQL 库
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `crates/database/src/db/migrations/refresh.rs`、`ApplicationBuilder::refresh_database` 与 `docs/testing.md`。在测试环境并启用应用自动刷新时，由已解析的默认 MySQL 基础连接配置分配独立库。连接驱动与显式托管夹具共用凭据解析、TLS 选项、受验证的所有权和回收。测试使用单一服务器，不使用原配置的读写副本覆盖。
+- 自动库关闭遵循已持有的连接和所有权标记。标准应用测试成功、启动失败、启动或测试 panic 展开时都等待回收，保留测试原错误。显式 `TestApp::close()` 也等回收结果。原 MySQL 测试来源没有迁移或播种写入。同一出入口在 production 环境拒绝创建测试库。
+- 在 macOS ARM64、Rust 1.95.0、MySQL 8.4.13 实测不同库名、原目录不变、真实迁移、按需播种、内核 HTTP 与 Artisan `migrate:status`。外部连接在失败、panic 和正常退出后检查确认独立 schema 均已删除。原有 SQLite 默认测试工厂继续回归。
+- 三语章节中的应用测试例通过实际 `main artisan test --offline --locked --test lr02_auto_mysql_tutorial` 从源码生成并运行。默认数据库及 Seeder 回归共 33 项、真实 MySQL 的 `inertia,sanctum` 组合 18 项、根骨架默认 SQLite 3 项、定向 Clippy（沿用三项基线排除）、范围格式、三语站点、三个锚点和 12 个浏览器场景通过。原始证据位于 `target/tmp/lr02-auto-mysql/`。
+- 当前每个应用分配并回收新库。固定基线的持久副本、按播种器与编译分组的槽位、指纹变化后的复用／重建，以及自动 PostgreSQL 和持久 SQLite 继续跟踪。硬退出后的持久回收尚未验收。显式托管库已有的收据恢复入口保持。

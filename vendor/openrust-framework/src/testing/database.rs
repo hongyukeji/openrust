@@ -166,17 +166,14 @@ impl TestApp {
         let mut configs = BTreeMap::new();
         let mut owners = BTreeMap::new();
         for &(name, url) in connections {
-            let database = match MySqlTestDatabase::create(url, journal).await {
+            let (database, url) = match MySqlTestDatabase::create(url, journal).await {
                 Ok(database) => database,
                 Err(error) => {
                     close_mysql(databases).await?;
                     return Err(error.into());
                 }
             };
-            configs.insert(
-                name.to_owned(),
-                json!({"url": database.url, "acquire_timeout": 2}),
-            );
+            configs.insert(name.to_owned(), json!({"url": url, "acquire_timeout": 2}));
             owners.insert(name.to_owned(), database.owner.clone());
             databases.push(database);
         }
@@ -209,9 +206,10 @@ impl TestApp {
         let migration = self.settle_database_migrations().await;
         let truncation = self.finish_truncation().await;
         let queries = self.query_counts.finish().map_err(Into::into);
+        let automatic = RefreshDatabase::close_mysql(self.app()).await;
         let mysql = std::mem::take(&mut self.mysql);
         drop(self);
-        let cleanup = close_mysql(mysql).await.map_err(Into::into);
+        let cleanup = finish_database_work(automatic, close_mysql(mysql).await.map_err(Into::into));
         let resets = finish_database_work(migration, truncation);
         let checks = finish_database_work(resets, queries);
         finish_database_work(checks, cleanup)

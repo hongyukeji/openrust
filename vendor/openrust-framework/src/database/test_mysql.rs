@@ -11,7 +11,9 @@ use std::{
     time::Duration,
 };
 
-use sqlx::{Connection as _, MySqlConnection, MySqlPool};
+use sqlx::{
+    ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool, mysql::MySqlConnectOptions,
+};
 
 use receipt::Receipt;
 
@@ -113,17 +115,38 @@ impl MySqlTestOwner {
 
 pub(crate) struct MySqlTestDatabase {
     pub(crate) owner: Arc<MySqlTestOwner>,
-    pub(crate) url: String,
     admin: Option<MySqlConnection>,
     receipt: Option<PathBuf>,
 }
 
 impl MySqlTestDatabase {
-    pub(crate) async fn create(admin_url: &str, journal: Option<&Path>) -> io::Result<Self> {
+    pub(crate) async fn create(
+        admin_url: &str,
+        journal: Option<&Path>,
+    ) -> io::Result<(Self, String)> {
         let mut url = url::Url::parse(admin_url)
             .ok()
             .filter(|url| url.scheme() == "mysql")
             .ok_or_else(|| io::Error::other("expected a MySQL test server URL"))?;
+        let database = Self::allocate(connect(admin_url).await?, journal).await?;
+        url.set_path(&format!("/{}", database.name()));
+        Ok((database, url.into()))
+    }
+
+    pub(crate) async fn create_from_options(options: MySqlConnectOptions) -> io::Result<Self> {
+        let admin = tokio::time::timeout(SESSION_TIMEOUT, options.connect())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or_else(|| io::Error::other("无法连接 MySQL 测试库管理端"))?;
+        Self::allocate(admin, None).await
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.owner.name
+    }
+
+    async fn allocate(mut admin: MySqlConnection, journal: Option<&Path>) -> io::Result<Self> {
         let random = || {
             crate::support::Str::uuid()
                 .map(|id| id.simple().to_string())
@@ -131,7 +154,6 @@ impl MySqlTestDatabase {
         };
         let name = format!("test_db_{}", random()?);
         let token = random()?;
-        let mut admin = connect(admin_url).await?;
         let (server, session) = identity(&mut admin, &name).await?;
         lease(&mut admin, &name).await?;
         // The record must exist before CREATE. A record alone never authorizes DROP.
@@ -150,7 +172,6 @@ impl MySqlTestDatabase {
         .execute(&mut admin)
         .await
         .map_err(|_| failure(&name, "could not install the ownership marker"))?;
-        url.set_path(&format!("/{name}"));
         Ok(Self {
             owner: Arc::new(MySqlTestOwner {
                 name,
@@ -160,7 +181,6 @@ impl MySqlTestDatabase {
                 active: AtomicBool::new(true),
                 pools: Mutex::default(),
             }),
-            url: url.into(),
             admin: Some(admin),
             receipt,
         })

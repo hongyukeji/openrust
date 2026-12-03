@@ -136,6 +136,29 @@ async fn run_migrations(
 
 Call `close().await` to wait for cleanup. It closes application pools and deletes the schema only after verifying the management lease, ownership marker, and absence of other connected sessions. If a check fails, the error reports the schema name for inspection. A dropped fixture attempts cleanup while its Tokio runtime is running.
 
+### Use MySQL in application tests {#application-tests-mysql}
+
+Set the test application’s default connection to MySQL and provide a URL with a named database. During boot, `refresh_database()` prepares a separate schema on the configured server. The connection must have permission to create and administer the test schema. The original database remains available as a connection source. Each application gets a fresh schema. Application tests created with `#[openrust::test]` release it after rolling back the test, including on startup errors and unwinding panics.
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
+
+fn mysql_test_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_CONNECTION", "mysql")
+        .with_env("DB_URL", std::env::var("TEST_MYSQL_URL").unwrap())
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = mysql_test_application)]
+async fn starts_from_a_separate_mysql_schema(app: Application) -> ProviderResult {
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ### Prepare an owned MySQL schema during boot {#managed-mysql-on-boot}
 
 On a fixture created by `TestApp::mysql`, call `ApplicationBuilder::refresh_database()` to prepare its default schema during application boot. `seed_once` commits the baseline and `database_transaction` starts a rollback transaction for the test. The configured test transaction shares the baseline’s seeder history. The builder validates schema ownership before migrating.
