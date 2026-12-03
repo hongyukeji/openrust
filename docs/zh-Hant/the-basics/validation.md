@@ -1326,7 +1326,7 @@ struct StoreArticle {
 
 透過 `Valid<T>`、`ValidRequest<'_, T>` 或 `request.validate(rules)` 執行規則時，可以用 `field.request(rule_name)` 讀取請求標頭和路由中繼資料。獨立驗證呼叫同一規則時回傳包含規則名稱的執行錯誤。
 
-原生 `Query<T>` 處理器及目前請求的 `Request::query_as` 也可讀取同一請求。請在請求借用釋放前等待查詢驗證完成。單獨使用 Axum 擷取器時，驗證沒有 OpenRust 請求上下文。
+原生 `Query<T>` 處理器及目前請求的 `Request::query_as` 也可讀取同一請求。請在請求借用釋放前等待查詢驗證完成。單獨使用 Axum 擷取器時，規則也可從不含本文的請求檢視讀取請求標頭、URI 和請求擴充資料。
 
 ```rust
 use openrust::validation::{Field, RuleError, ValidationRule};

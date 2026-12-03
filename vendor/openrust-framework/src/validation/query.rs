@@ -6,8 +6,8 @@ use std::{
 use serde_json::{Map, Value};
 
 use crate::{
-    contracts::validation::{Factory as _, Validator as _},
-    http::{HttpError, Request, StatusCode, native_rejection, parse_query},
+    contracts::validation::Factory as _,
+    http::{Body, HttpError, Request, StatusCode, native_rejection},
     support::{
         MessageBag,
         facades::{Validator, current_container},
@@ -60,9 +60,40 @@ impl<S: Send + Sync, T: QueryInput + Send> axum::extract::FromRequestParts<S> fo
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        let values =
-            parse_query(parts.uri.query().unwrap_or_default()).map_err(native_rejection)?;
-        Self::resolve(values, None).await.map_err(native_rejection)
+        let guard = RequestPartsGuard::new(parts);
+        guard
+            .request
+            .as_ref()
+            .expect("查询抽取器尚未归还请求部件")
+            .query_as()
+            .await
+            .map(Self)
+            .map_err(native_rejection)
+    }
+}
+
+struct RequestPartsGuard<'a> {
+    parts: &'a mut ::http::request::Parts,
+    request: Option<Request>,
+}
+
+impl<'a> RequestPartsGuard<'a> {
+    fn new(parts: &'a mut ::http::request::Parts) -> Self {
+        let placeholder = ::http::Request::new(()).into_parts().0;
+        let owned = std::mem::replace(parts, placeholder);
+        Self {
+            parts,
+            request: Some(Request::from_parts(owned, Body::empty())),
+        }
+    }
+}
+
+impl Drop for RequestPartsGuard<'_> {
+    fn drop(&mut self) {
+        // 抽取失败或等待中的规则被取消时，也要归还原始请求部件。
+        if let Some(request) = self.request.take() {
+            *self.parts = request.into_parts().0;
+        }
     }
 }
 
@@ -73,7 +104,7 @@ impl Request {
     ) -> impl Future<Output = Result<T, HttpError>> + Send + use<'_, T> {
         let values = self.query(None);
         async move {
-            Query::resolve(values?.unwrap_or_default(), Some(self))
+            Query::resolve(values?.unwrap_or_default(), self)
                 .await
                 .map(|query| query.0)
         }
@@ -81,10 +112,8 @@ impl Request {
 }
 
 impl<T: QueryInput + Send> Query<T> {
-    async fn resolve(values: Value, request: Option<&Request>) -> Result<Self, HttpError> {
-        if let Some(request) = request {
-            super::secret_paths::remember_input_secrets::<T>(request, &values);
-        }
+    async fn resolve(values: Value, request: &Request) -> Result<Self, HttpError> {
+        super::secret_paths::remember_input_secrets::<T>(request, &values);
         let mut values = match values {
             Value::Object(values) => values,
             Value::Array(values) if values.is_empty() => Map::new(),
@@ -141,9 +170,7 @@ impl<T: QueryInput + Send> Query<T> {
                         (None, failures)
                     }
                 };
-            if let Some(request) = request {
-                super::secret_paths::remember_rule_secrets(request, &declared, &data)?;
-            }
+            super::secret_paths::remember_rule_secrets(request, &declared, &data)?;
             let rules = query_rules(declared.clone(), &data, lenient)?;
             match validate_query(data, rules, request, failures).await {
                 Ok(()) => {
@@ -206,7 +233,7 @@ fn query_rules(
 async fn validate_query(
     data: Data,
     rules: RuleSet,
-    request: Option<&Request>,
+    request: &Request,
     failures: Vec<DecodeFailure>,
 ) -> Result<(), ValidationError> {
     let mut validator = if current_container().is_some() {
@@ -216,13 +243,8 @@ async fn validate_query(
     };
     validator.enable_query_mode();
     validator.remember_decode_failures(&failures);
-    let result = if let Some(request) = request {
-        let validation: ValidationFuture<'_, _> =
-            Box::pin(validator.validate_query_request(request));
-        validation.await
-    } else {
-        validator.validate().await
-    };
+    let validation: ValidationFuture<'_, _> = Box::pin(validator.validate_query_request(request));
+    let result = validation.await;
     if failures.is_empty() {
         return result.map(|_| ());
     }

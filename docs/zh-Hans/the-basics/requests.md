@@ -93,6 +93,8 @@ async fn index(Query(search): Query<Search>) -> String {
 
 类型化查询的请求诊断会遮蔽使用 `Password` 类型或密码验证规则的字段及其确认字段。框架将旧输入暂存到会话时也会移除这些字段。
 
+在独立的 Axum 路由器里，`Query<T>` 会把当前请求部件交给验证规则。处理器可以在它之后继续抽取正文。
+
 ### 类型化 JSON 正文 {#typed-json-bodies}
 
 用 `Json<T>` 作为处理器的最后一个参数，解析 JSON 正文。返回 `Json(value)` 即可发送 JSON 响应。路由参数和注入的服务可以放在正文参数前面。

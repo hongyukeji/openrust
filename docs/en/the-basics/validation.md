@@ -1326,7 +1326,7 @@ A rule can await database queries and propagate service errors with `?`. `field.
 
 Use `field.request(rule_name)` in a rule invoked by `Valid<T>`, `ValidRequest<'_, T>`, or `request.validate(rules)`. The shared request exposes headers and route metadata. Calling the same rule from standalone validation returns an execution error identifying the rule.
 
-The same access works for a native `Query<T>` handler and for `Request::query_as` on the current request. Await the query while the request is still borrowed. The Axum-only extractor still validates without an OpenRust request.
+The same access works for a native `Query<T>` handler and for `Request::query_as` on the current request. Await the query while the request is still borrowed. The standalone Axum extractor supplies a bodyless request view for rules that read headers, the URI, or request extensions.
 
 ```rust
 use openrust::validation::{Field, RuleError, ValidationRule};

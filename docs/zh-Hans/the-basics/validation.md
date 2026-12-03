@@ -1326,7 +1326,7 @@ struct StoreArticle {
 
 通过 `Valid<T>`、`ValidRequest<'_, T>` 或 `request.validate(rules)` 执行规则时，可以用 `field.request(rule_name)` 读取请求头和路由元数据。独立验证调用同一规则时返回带规则名称的执行错误。
 
-原生 `Query<T>` 处理器及当前请求的 `Request::query_as` 也可以读取同一请求。请在请求借用释放前等待查询验证完成。单独使用 Axum 抽取器时，验证没有 OpenRust 请求上下文。
+原生 `Query<T>` 处理器及当前请求的 `Request::query_as` 也可以读取同一请求。请在请求借用释放前等待查询验证完成。单独使用 Axum 抽取器时，规则也可以从无正文的请求视图读取请求头、URI 和请求扩展。
 
 ```rust
 use openrust::validation::{Field, RuleError, ValidationRule};

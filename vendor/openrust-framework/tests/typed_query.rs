@@ -77,6 +77,20 @@ struct RegionalQuery {
     page: u32,
 }
 
+struct PendingRule;
+
+impl ValidationRule for PendingRule {
+    async fn validate(&self, _: &Field<'_>) -> Result<(), RuleError> {
+        std::future::pending().await
+    }
+}
+
+#[openrust::query]
+struct PendingQuery {
+    #[validate(PendingRule)]
+    marker: String,
+}
+
 #[openrust::query]
 struct ControlQuery {
     #[default = 1]
@@ -376,12 +390,62 @@ async fn query_extracts_axum_request_parts_without_a_body() {
 
     let request = http::Request::get("/?region=north&page=1")
         .header("x-region", "north")
+        .extension(Arc::new("native-extension"))
         .body(())
         .unwrap();
     let (mut parts, ()) = request.into_parts();
+    let Query(regional) = Query::<RegionalQuery>::from_request_parts(&mut parts, &())
+        .await
+        .unwrap();
+    assert_eq!(regional.region, "north");
+    assert_eq!(regional.page, 1);
+    assert_eq!(parts.headers["x-region"], "north");
+    assert_eq!(
+        parts.extensions.get::<Arc<&str>>().map(|value| **value),
+        Some("native-extension")
+    );
+
+    parts.headers.insert("x-region", "south".parse().unwrap());
     let rejection = Query::<RegionalQuery>::from_request_parts(&mut parts, &())
         .await
         .err()
         .unwrap();
-    assert_eq!(rejection.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(rejection.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(parts.headers["x-region"], "south");
+
+    use futures_util::FutureExt as _;
+    let request = http::Request::get("/?marker=ready")
+        .header("x-region", "north")
+        .body(())
+        .unwrap();
+    let (mut parts, ()) = request.into_parts();
+    let result = Query::<PendingQuery>::from_request_parts(&mut parts, &())
+        .now_or_never()
+        .map(|result| result.unwrap().0.marker);
+    assert!(result.is_none());
+    assert_eq!(parts.uri.query(), Some("marker=ready"));
+    assert_eq!(parts.headers["x-region"], "north");
+
+    let app = axum::Router::new().route(
+        "/",
+        axum::routing::post(
+            |Query(query): Query<RegionalQuery>, body: String| async move {
+                format!("{}:{}:{body}", query.region, query.page)
+            },
+        ),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let response = reqwest::Client::new()
+        .post(format!("http://{address}/?region=north&page=2"))
+        .header("x-region", "north")
+        .body("untouched")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.text().await.unwrap(), "north:2:untouched");
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }

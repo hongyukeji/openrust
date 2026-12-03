@@ -622,3 +622,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/request.rs` 的 `Request::query` 及 `http/request.rs` 的 `hide_passwords`。查询的密码类型及声明规则共用既有字段与确认字段识别、诊断遮蔽和会话旧输入移除。一次请求的借用参数、按值参数和内核共享惰性凭据状态。独立传输副本取得状态快照，后续请求各自持有状态。验证使用原值；遮蔽范围是诊断输入和会话旧输入，传输 URI 属于不同契约。
 - macOS ARM64／Rust 1.95.0。父提交的真实 TCP 请求复现诊断载荷暴露嵌套查询凭据。修复后核对借用和拥有请求、400 分支、嵌套别名、确认字段、密码规则、普通字段及不同请求隔离。HTTP 会话回访确认手动闪存只保留普通查询字段。默认 33 项、MySQL 8.4.13 环境 Inertia／Sanctum 组合 25 项、PostgreSQL 18.7 环境观察回归 9 项通过。三语教程用实际 Artisan 运行 3 项，首轮夹具的 `get` 调到容器接口，显式使用 HTTP 测试 trait 后复验通过。实际二进制 GET／HEAD 探活、JSON 404、SIGINT 退出 0；范围格式、工作区全目标严格 Clippy、三语站点正文和 12 项浏览器检查通过。证据见 `target/tmp/lr02-query-secrets/`。
+
+## 独立 Axum 查询规则的请求上下文
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/query.rs` 的 `FromRequestParts`。独立 Axum 抽取器用当前 HTTP 部件构造无正文请求，复用同一个 `query_as` 验证入口。规则能读取请求头、URI、扩展。用守卫在正常返回、拒绝和取消时归还部件，后置抽取器继续取得原正文。服务及会话由承载的应用负责装配。
+- macOS ARM64／Rust 1.95.0。父提交的独立 Axum 请求规则失败为 500。修复使匹配请求头的请求返回 200，规则拒绝返回 400。真实 TCP 验证在同一处理器继续读取正文，直接抽取还核对扩展、请求头及取消后的原 URI。默认 29 项、MySQL 8.4.13 环境 Inertia／Sanctum 组合 21 项及 PostgreSQL 18.7 环境查询回归 2 项通过。实际 Artisan 执行三语查询和规则请求示例 6 项。实际制品 GET／HEAD 探活、JSON 404、SIGINT、格式、工作区严格 Clippy、六处章节锚点及 12 项浏览器检查通过。
+- 首次专项夹具发现生成方法遇到字段开头下划线时违反命名检查，单列核对宏。本单元先用普通字段复现请求上下文问题。首轮组合留下已废弃的 trait 导入，并触发磁盘停止。移除导入，守卫清理后从冷缓存复验。证据见 `target/tmp/lr02-axum-query-context/`。
