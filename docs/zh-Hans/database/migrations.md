@@ -31,42 +31,23 @@ OpenRust 在构建时自动发现 `database/migrations/` 中的 Rust 迁移。�
 
 ## 迁移结构
 
-在 `up` 中执行迁移，在 `down` 中撤销。通过传入的 `MigrationContext` 执行 Schema 和 SQL 操作，预演时迁移器才能收集语句。实现 `get_connection` 可指定迁移连接，实现 `should_run` 可按条件跳过迁移。
-
-`get_connection` 接收所属应用的配置仓储，返回 `DatabaseResult<Option<String>>`。返回连接名拥有独立所有权，可按运行配置查询，无需 PHP 全局状态，也不会在应用间串用。返回 `Ok(None)` 时使用命令选择的连接。Passport 发布迁移用此契约读取 `passport.connection`。
+定义异步函数 `migrate` 并用 `openrust::migration!` 注册。通过传入的上下文执行 Schema 和 SQL，可参加迁移事务并支持预演。未注册撤销函数的迁移在 Artisan 尝试回滚时返回错误。需要指定连接或按条件执行时，可实现 `Migration` trait。
 
 ```rust
-use openrust::database::{
-    DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext},
-};
+use openrust::database::{DatabaseResult, migrations::MigrationContext};
 
-pub struct Definition;
-
-impl Migration for Definition {
-    fn up<'a>(
-        &'a self,
-        connection: &'a mut MigrationContext,
-    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move {
-            connection.get_schema_builder().create("flights", |table| {
-                table.id();
-                table.string("name", 120);
-                table.timestamps();
-            }).await
-        })
-    }
-
-    fn down<'a>(
-        &'a self,
-        connection: &'a mut MigrationContext,
-    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move {
-            connection.get_schema_builder().drop_if_exists("flights").await
-        })
-    }
+pub async fn migrate(context: &mut MigrationContext) -> DatabaseResult<()> {
+    context.schema().create("posts", |table| {
+        table.id();
+        table.string("title", None);
+        table.timestamps();
+    }).await
 }
+
+openrust::migration!(migrate);
 ```
+
+框架维护默认数据库缓存和队列的表结构。在对应迁移文件使用 `openrust::cache::tables!()` 或 `openrust::queue::tables!()`。`make:cache-table` 生成相同的缓存声明。
 
 ## 运行迁移
 
@@ -100,15 +81,9 @@ fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult
 
 ### 迁移事务 {#migration-transactions}
 
-PostgreSQL 和 SQL Server 默认将一条迁移的 `up` 或 `down` 放在一个事务中。使用传入的 `MigrationContext` 执行 Schema 变更和 SQL，迁移监听器可使用事件上下文提供的事务。迁移或同步生命周期监听器在事务提交前失败时，本次变更会回滚，账本保留原状态。
+PostgreSQL、SQLite 和 SQL Server 在迁移与账本使用同一连接时，将结构变更和账本记录放入同一个事务。MySQL 和 MariaDB 的 DDL 可能隐式提交。迁移与账本分属两个连接时，结构先提交，账本随后写入。
 
-需要自动提交的操作，例如 [PostgreSQL 在线索引](#postgresql-online-indexes)，可在该迁移的 `impl Migration` 中覆盖 `within_transaction()`。退出事务后，后续语句失败时已完成的变更可能保留。`--pretend` 显示 SQL，不启动迁移事务。
-
-```rust
-fn within_transaction(&self) -> bool {
-    false
-}
-```
+SQLite 重建表需要专用 Schema 会话，可用 `within_transaction_on` 仅对 SQLite 退出迁移事务。其他需要自动提交的操作可覆盖 `within_transaction`，或使用 `MigrationDefinition::without_transaction`。后续失败仍可能留下已提交的变更。`--pretend` 显示 SQL，无需启动迁移事务。
 
 ### 检查待执行迁移 {#checking-pending-migrations}
 

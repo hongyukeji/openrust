@@ -1,13 +1,7 @@
-use openrust::database::{DatabaseFuture, DatabaseResult, migrations::{Migration, MigrationContext}};
+use openrust::database::{DatabaseResult, migrations::MigrationContext};
 
-pub struct Definition;
-
-impl Migration for Definition {
-    fn up<'a>(&'a self, {{connection}}: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move { {{up}} })
-    }
-
-    fn down<'a>(&'a self, {{connection}}: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move { {{down}} })
-    }
+pub async fn migrate({{connection}}: &mut MigrationContext) -> DatabaseResult<()> {
+    {{up}}
 }
+{{rollback}}
+{{registration}}

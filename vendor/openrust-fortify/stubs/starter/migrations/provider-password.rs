@@ -69,6 +69,11 @@ impl Definition {
     }
 }
 impl Migration for Definition {
+    fn within_transaction_on(&self, driver: &str) -> bool {
+        // SQLite 重建表时需由 Schema 管理连接的外键设置及专用事务。
+        driver != "sqlite"
+    }
+
     fn get_connection(
         &self,
         _: &dyn openrust::contracts::config::Repository,

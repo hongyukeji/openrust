@@ -1411,17 +1411,7 @@ fn artisan_generates_cache_tables_and_rejects_duplicate_migrations() {
             .ends_with("_create_cache_table.rs")
     );
     let source = fs::read_to_string(&path).unwrap();
-    assert!(source.contains("create(\"cache\""));
-    assert!(source.contains("table.medium_text(\"value\");"));
-    assert!(source.contains("create(\"cache_locks\""));
-    assert_eq!(
-        source
-            .matches("table.big_integer(\"expiration\").index();")
-            .count(),
-        2
-    );
-    assert!(source.contains("drop_if_exists(\"cache\")"));
-    assert!(source.contains("drop_if_exists(\"cache_locks\")"));
+    assert_eq!(source.trim(), "openrust::cache::tables!();");
 
     #[cfg(unix)]
     assert_generated_migration_compiles(&path, &root.0.join("compiled"));
@@ -1449,6 +1439,85 @@ async fn artisan_migrations_use_a_real_postgres_ledger() {
         return;
     };
     verify(Some(&url)).await;
+}
+
+async fn assert_schema_and_ledger_commit_together(url: Option<&str>, triggers: &[&str]) {
+    let root = Root::new();
+    let db = root.connection(url);
+    let schema = || db.get_schema_builder();
+    let name = "0001_01_01_000001_create_cache_table";
+    let path = format!("--path=database/migrations/{name}.rs");
+
+    success(root.run("local", url, &["migrate:install"]));
+    db.unprepared("create table migration_test_gate (marker integer)")
+        .await
+        .unwrap();
+    for trigger in triggers {
+        db.unprepared(trigger).await.unwrap();
+    }
+    let block = "insert into migration_test_gate values (1)";
+    let allow = "delete from migration_test_gate";
+    db.unprepared(block).await.unwrap();
+    for command in ["migrate", "migrate:rollback"] {
+        if command == "migrate:rollback" {
+            db.unprepared(allow).await.unwrap();
+            success(root.run("local", url, &["migrate", &path]));
+            db.unprepared(block).await.unwrap();
+        }
+        let expected = command == "migrate:rollback";
+        let failed = root.run("local", url, &[command, &path, "--force"]);
+        assert!(!failed.status.success(), "{failed:?}");
+        assert!(
+            String::from_utf8_lossy(&failed.stderr).contains("database execute failed"),
+            "{failed:?}"
+        );
+        assert_eq!(schema().has_table("cache").await.unwrap(), expected);
+        assert_eq!(schema().has_table("cache_locks").await.unwrap(), expected);
+        assert_eq!(
+            db.table("migrations")
+                .r#where("migration", "=", name)
+                .exists()
+                .await
+                .unwrap(),
+            expected
+        );
+    }
+
+    db.unprepared(allow).await.unwrap();
+    success(root.run("local", url, &["migrate:rollback", &path, "--force"]));
+    assert!(!schema().has_table("cache").await.unwrap());
+}
+
+#[tokio::test]
+async fn sqlite_migration_and_ledger_commit_together() {
+    assert_schema_and_ledger_commit_together(
+        None,
+        &[
+            "create trigger reject_migration_insert before insert on migrations \
+             when exists (select 1 from migration_test_gate) begin select raise(abort, 'reject ledger mutation'); end;",
+            "create trigger reject_migration_delete before delete on migrations \
+             when exists (select 1 from migration_test_gate) begin select raise(abort, 'reject ledger mutation'); end;",
+        ],
+    ).await;
+}
+
+#[tokio::test]
+async fn postgres_migration_and_ledger_commit_together() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    assert_schema_and_ledger_commit_together(
+        Some(&url),
+        &[
+            "create function reject_migration_change() returns trigger language plpgsql as \
+             $$begin if exists (select 1 from migration_test_gate) then raise exception 'reject ledger mutation'; \
+             end if; if tg_op = 'DELETE' then return old; end if; return new; end;$$;",
+            "create trigger reject_migration before insert or delete on migrations \
+             for each row execute procedure reject_migration_change();",
+        ],
+    )
+    .await;
 }
 
 // 直接编译实际生成物，避免旧方法名与旧字符串断言互相掩盖。

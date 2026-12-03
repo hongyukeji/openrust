@@ -13,7 +13,29 @@ pub(crate) use migrator::WipeOptions;
 pub(super) use schema_state::SchemaCredentials;
 
 pub use database_migration_repository::DatabaseMigrationRepository;
-pub use migration::{Migration, MigrationContext, MigrationEntry, MigrationRegistry};
+pub use migration::{
+    Migration, MigrationContext, MigrationDefinition, MigrationEntry, MigrationRegistry,
+};
+
+/// 注册一个 `async fn migrate`，可显式提供撤销函数。
+#[macro_export]
+macro_rules! migration {
+    ($migrate:path) => {
+        pub static MIGRATION: $crate::database::migrations::MigrationDefinition =
+            $crate::database::migrations::MigrationDefinition::new(|context| {
+                Box::pin($migrate(context))
+            });
+        pub use self::MIGRATION as Definition;
+    };
+    ($migrate:path, $rollback:path) => {
+        pub static MIGRATION: $crate::database::migrations::MigrationDefinition =
+            $crate::database::migrations::MigrationDefinition::new(|context| {
+                Box::pin($migrate(context))
+            })
+            .with_rollback(|context| Box::pin($rollback(context)));
+        pub use self::MIGRATION as Definition;
+    };
+}
 
 /// 为保留文件名的包迁移生成编译条目与可发布源码。
 #[doc(hidden)]

@@ -1,5 +1,18 @@
 //! Queue drivers, workers, and dispatch data.
 
+mod tables;
+
+/// 注册默认队列驱动的数据库表。
+#[macro_export]
+macro_rules! queue_tables {
+    () => {
+        pub use $crate::queue::QueueTables as Definition;
+    };
+}
+
+pub use crate::queue_tables as tables;
+pub use tables::QueueTables;
+
 mod beanstalkd_queue;
 mod chain_edit;
 mod chain_routing;

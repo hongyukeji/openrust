@@ -44,15 +44,14 @@ impl MigrationCreator {
         let name = migration_name(name)?;
         let inferred_create = name
             .strip_prefix("create_")
-            .and_then(|name| name.strip_suffix("_table"));
-        let inferred_update = name
-            .strip_prefix("add_")
-            .and_then(|name| name.rsplit_once("_to_"))
-            .or_else(|| {
-                name.strip_prefix("remove_")
-                    .and_then(|name| name.rsplit_once("_from_"))
-            })
-            .map(|(_, table)| table.strip_suffix("_table").unwrap_or(table));
+            .map(strip_table_suffix)
+            .filter(|table| !table.is_empty());
+        let inferred_update = ["_to_", "_from_", "_in_"]
+            .into_iter()
+            .filter_map(|separator| name.rfind(separator).map(|index| (index, separator)))
+            .max_by_key(|(index, _)| *index)
+            .map(|(index, separator)| strip_table_suffix(&name[index + separator.len()..]))
+            .filter(|table| !table.is_empty());
         let create = create || (table.is_none() && inferred_create.is_some());
         let table = table.or(inferred_create).or(inferred_update);
         if create && table.is_none() {
@@ -62,16 +61,17 @@ impl MigrationCreator {
             ));
         }
         let path = migration_path(directory, &name)?;
+        let reversible = create || body.is_some();
         let (up, down) = body.map(|(up, down)| (up.to_owned(), down.to_owned())).unwrap_or_else(|| match table {
             Some(table) if create => (
                 format!(
-                    "connection.get_schema_builder().create({table:?}, |table| {{\n                table.id();\n                table.timestamps();\n            }}).await"
+                    "connection.schema().create({table:?}, |table| {{\n                table.id();\n                table.timestamps();\n            }}).await"
                 ),
-                format!("connection.get_schema_builder().drop_if_exists({table:?}).await"),
+                format!("connection.schema().drop_if_exists({table:?}).await"),
             ),
             Some(table) => (
-                format!("connection.get_schema_builder().table({table:?}, |_table| {{}}).await"),
-                format!("connection.get_schema_builder().table({table:?}, |_table| {{}}).await"),
+                format!("connection.schema().table({table:?}, |_table| {{}}).await"),
+                format!("connection.schema().table({table:?}, |_table| {{}}).await"),
             ),
             None => ("Ok(())".into(), "Ok(())".into()),
         });
@@ -85,12 +85,23 @@ impl MigrationCreator {
             None => std::borrow::Cow::Borrowed(stub.file().1),
         };
         static PLACEHOLDER: LazyLock<regex::Regex> = LazyLock::new(|| {
-            regex::Regex::new(r"\{\{(connection|up|down)\}\}").expect("valid placeholder pattern")
+            regex::Regex::new(r"\{\{(connection|up|down|registration|rollback)\}\}")
+                .expect("valid placeholder pattern")
         });
         let connection = if table.is_some() {
             "connection"
         } else {
             "_connection"
+        };
+        let (registration, rollback) = if reversible {
+            (
+                "openrust::migration!(migrate, rollback);",
+                format!(
+                    "\nasync fn rollback({connection}: &mut MigrationContext) -> DatabaseResult<()> {{\n    {down}\n}}\n"
+                ),
+            )
+        } else {
+            ("openrust::migration!(migrate);", String::new())
         };
         let code =
             PLACEHOLDER.replace_all(&template, |capture: &regex::Captures<'_>| {
@@ -98,6 +109,8 @@ impl MigrationCreator {
                     "connection" => connection,
                     "up" => &up,
                     "down" => &down,
+                    "registration" => registration,
+                    "rollback" => &rollback,
                     _ => unreachable!("known placeholder"),
                 }
             });
@@ -113,6 +126,10 @@ impl MigrationCreator {
         let name = migration_name(name)?;
         write_migration(migration_path(directory, &name)?, template)
     }
+}
+
+fn strip_table_suffix(name: &str) -> &str {
+    name.strip_suffix("_table").unwrap_or(name)
 }
 
 fn migration_name(name: &str) -> io::Result<String> {

@@ -1,5 +1,18 @@
 //! Cache repositories, stores, and atomic locks.
 
+mod tables;
+
+/// 注册默认缓存驱动的数据库表。
+#[macro_export]
+macro_rules! cache_tables {
+    () => {
+        pub use $crate::cache::CacheTables as Definition;
+    };
+}
+
+pub use crate::cache_tables as tables;
+pub use tables::CacheTables;
+
 mod array_lock;
 mod array_store;
 mod batch;

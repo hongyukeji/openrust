@@ -1,11 +1,17 @@
 use std::sync::Arc;
 
 use crate::database::{
-    Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Row, Value,
-    query::Record,
+    Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Row, Transaction,
+    Value,
+    query::{Builder, Record},
 };
 
 use super::{MigrationRecord, MigrationRepositoryInterface};
+
+pub(super) enum LedgerChange<'a> {
+    Record { name: &'a str, batch: u64 },
+    Remove(&'a MigrationRecord),
+}
 
 /// Stores migration history in the configured migration table on the writer.
 pub struct DatabaseMigrationRepository {
@@ -25,6 +31,38 @@ impl DatabaseMigrationRepository {
 
     fn connection(&self) -> DatabaseResult<Connection> {
         self.manager.migration_connection(self.source.as_deref())
+    }
+
+    pub(super) fn belongs_to(&self, connection: &Connection) -> DatabaseResult<bool> {
+        Ok(Arc::ptr_eq(&self.connection()?.pools, &connection.pools))
+    }
+
+    pub(super) async fn apply(
+        &self,
+        change: LedgerChange<'_>,
+        transaction: Option<&mut Transaction>,
+    ) -> DatabaseResult<()> {
+        let query: Builder<'_> = match transaction {
+            Some(transaction) => transaction.table(&self.table),
+            None => self.connection()?.table(&self.table),
+        };
+        match change {
+            LedgerChange::Record { name, batch } => {
+                query
+                    .insert(&[Record::from([
+                        ("migration".into(), name.into()),
+                        ("batch".into(), Value::Unsigned(batch)),
+                    ])])
+                    .await?;
+            }
+            LedgerChange::Remove(migration) => {
+                query
+                    .r#where("id", "=", Value::Unsigned(migration.id))
+                    .delete()
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) async fn records(&self) -> DatabaseResult<Vec<MigrationRecord>> {
@@ -201,30 +239,14 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
     }
 
     fn log<'a>(&'a mut self, file: &'a str, batch: u64) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move {
-            self.connection()?
-                .table(&self.table)
-                .insert(&[Record::from([
-                    ("migration".into(), file.into()),
-                    ("batch".into(), Value::Unsigned(batch)),
-                ])])
-                .await?;
-            Ok(())
-        })
+        Box::pin(self.apply(LedgerChange::Record { name: file, batch }, None))
     }
 
     fn delete<'a>(
         &'a mut self,
         migration: &'a MigrationRecord,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move {
-            self.connection()?
-                .table(&self.table)
-                .r#where("id", "=", Value::Unsigned(migration.id))
-                .delete()
-                .await?;
-            Ok(())
-        })
+        Box::pin(self.apply(LedgerChange::Remove(migration), None))
     }
 }
 

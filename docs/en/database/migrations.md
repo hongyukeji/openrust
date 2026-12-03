@@ -31,42 +31,23 @@ The default file is `database/schema/<connection>-schema.sql`. Use `--database` 
 
 ## Migration Structure
 
-Implement `up` to apply a migration and `down` to reverse it. Use the supplied `MigrationContext` for schema changes and SQL so the migrator can collect the statements in pretend mode. Implement `get_connection` to select a different connection for the migration, or `should_run` to conditionally skip it.
-
-`get_connection` receives the owning configuration repository and returns `DatabaseResult<Option<String>>`. The returned name is owned, allowing runtime configuration lookup without PHP globals or cross-application state. Return `Ok(None)` to use the command-selected connection. Passport's publishable migrations use this contract for `passport.connection`.
+Write an async `migrate` function and register it with `openrust::migration!`. Use the supplied context so schema changes and SQL participate in the migration transaction and can be previewed. A migration with no registered rollback reports an error when Artisan tries to undo it. Use the `Migration` trait for a custom connection or a conditional migration.
 
 ```rust
-use openrust::database::{
-    DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext},
-};
+use openrust::database::{DatabaseResult, migrations::MigrationContext};
 
-pub struct Definition;
-
-impl Migration for Definition {
-    fn up<'a>(
-        &'a self,
-        connection: &'a mut MigrationContext,
-    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move {
-            connection.get_schema_builder().create("flights", |table| {
-                table.id();
-                table.string("name", 120);
-                table.timestamps();
-            }).await
-        })
-    }
-
-    fn down<'a>(
-        &'a self,
-        connection: &'a mut MigrationContext,
-    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move {
-            connection.get_schema_builder().drop_if_exists("flights").await
-        })
-    }
+pub async fn migrate(context: &mut MigrationContext) -> DatabaseResult<()> {
+    context.schema().create("posts", |table| {
+        table.id();
+        table.string("title", None);
+        table.timestamps();
+    }).await
 }
+
+openrust::migration!(migrate);
 ```
+
+The framework owns the default database cache and queue schemas. Use `openrust::cache::tables!()` or `openrust::queue::tables!()` in the corresponding migration file. `make:cache-table` generates the same cache declaration.
 
 ## Running Migrations
 
@@ -100,15 +81,9 @@ fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult
 
 ### Migration Transactions {#migration-transactions}
 
-On PostgreSQL and SQL Server, each migration runs its `up` or `down` method in a transaction by default. Use the supplied `MigrationContext` to run Schema changes and SQL on that transaction. Migration listeners can use the transaction supplied by their event context. If the migration or a synchronous lifecycle listener fails before commit, its changes roll back and the ledger keeps its prior state.
+PostgreSQL, SQLite and SQL Server run a migration and its ledger change in one transaction when both use the same connection. MySQL and MariaDB can implicitly commit DDL. If the ledger and migration use separate connections, the schema commits before the ledger is written.
 
-Override `within_transaction()` in the migration’s `impl Migration` block for operations that require autocommit, such as [PostgreSQL online indexes](#postgresql-online-indexes). An opted-out migration can leave completed changes in place after a later failure. `--pretend` displays SQL without starting the migration transaction.
-
-```rust
-fn within_transaction(&self) -> bool {
-    false
-}
-```
+SQLite alterations that rebuild a table need a dedicated schema session. Opt out for SQLite with `within_transaction_on` if a migration needs that session. For other operations requiring autocommit, override `within_transaction` or use `MigrationDefinition::without_transaction`. A later failure can leave committed changes in place. `--pretend` displays SQL without running the migration transaction.
 
 ### Checking for Pending Migrations {#checking-pending-migrations}
 

@@ -17,7 +17,7 @@ use crate::database::{
 use super::{
     DatabaseMigrationRepository, MigrationContext, MigrationEntry, MigrationRegistry,
     MigrationRepositoryInterface, MigrationResult, database_creation::MissingDatabase,
-    schema_state,
+    database_migration_repository::LedgerChange, schema_state,
 };
 
 type ConfirmDatabaseCreation<'a> = &'a (dyn Fn(&Connection) -> DatabaseResult<bool> + Send + Sync);
@@ -409,18 +409,19 @@ impl Migrator {
                 });
                 continue;
             }
-            self.run_migration(entry, &name, method, &mut context, options.pretend)
-                .await?;
-            if !options.pretend {
-                repository
-                    .log(&name, batch)
-                    .await
-                    .map_err(|error| migration_error(&name, error))?;
-                if options.step {
-                    batch = batch
-                        .checked_add(1)
-                        .ok_or(DatabaseError::InvalidMigration("batch overflow"))?;
-                }
+            self.run_migration(
+                entry,
+                &name,
+                method,
+                &mut context,
+                (!options.pretend)
+                    .then_some((&repository, LedgerChange::Record { name: &name, batch })),
+            )
+            .await?;
+            if !options.pretend && options.step {
+                batch = batch
+                    .checked_add(1)
+                    .ok_or(DatabaseError::InvalidMigration("batch overflow"))?;
             }
             outcomes.push(MigrationOutcome {
                 name,
@@ -443,23 +444,46 @@ impl Migrator {
         name: &str,
         method: MigrationMethod,
         context: &mut MigrationContext,
-        pretend: bool,
+        mut ledger: Option<(&DatabaseMigrationRepository, LedgerChange<'_>)>,
     ) -> DatabaseResult<()> {
         let migration = entry.migration;
+        let pretend = ledger.is_none();
+        let shared_connection = match &ledger {
+            Some((repository, _)) => repository.belongs_to(context.connection())?,
+            None => false,
+        };
+        let transactional = !pretend && migration.within_transaction_on(context.get_driver_name());
         context
-            .begin_transaction(!pretend && migration.within_transaction())
+            .begin_transaction(transactional)
             .await
             .map_err(|error| migration_error(name, error))?;
-        let result = self
+        let mut result = self
             .run_migration_body(entry, name, method, context, pretend)
             .await;
+        if result.is_ok()
+            && shared_connection
+            && let Some(transaction) = context.transaction()
+            && let Some((repository, change)) = ledger.take()
+        {
+            result = repository
+                .apply(change, Some(transaction))
+                .await
+                .map_err(|error| migration_error(name, error));
+        }
         let completed = result.is_ok();
         let result = context.finish(result).await;
         if completed {
-            result.map_err(|error| migration_error(name, error))
+            result.map_err(|error| migration_error(name, error))?;
         } else {
-            result
+            result?;
         }
+        if let Some((repository, change)) = ledger {
+            repository
+                .apply(change, None)
+                .await
+                .map_err(|error| migration_error(name, error))?;
+        }
+        Ok(())
     }
 
     async fn run_migration_body(
@@ -724,14 +748,14 @@ impl Migrator {
                 continue;
             };
             let mut context = self.migration_context(entry, database, options.pretend)?;
-            self.run_migration(entry, name, method, &mut context, options.pretend)
-                .await?;
-            if !options.pretend {
-                repository
-                    .delete(&record)
-                    .await
-                    .map_err(|error| migration_error(name, error))?;
-            }
+            self.run_migration(
+                entry,
+                name,
+                method,
+                &mut context,
+                (!options.pretend).then_some((&repository, LedgerChange::Remove(&record))),
+            )
+            .await?;
             outcomes.push(MigrationOutcome {
                 name: name.clone(),
                 result: MigrationResult::Success,
