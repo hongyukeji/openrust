@@ -215,23 +215,16 @@ impl DatabaseRule {
     }
 
     pub(super) fn parse_conditions(&mut self, values: &[&str]) -> ValidationResult<()> {
-        let pairs = values.chunks_exact(2);
-        if !pairs.remainder().is_empty() {
+        let (pairs, remainder) = values.as_chunks::<2>();
+        if !remainder.is_empty() {
             return Err(ValidationError::InvalidRule);
         }
         // String rules use the last value supplied for a repeated condition column.
-        for (index, pair) in pairs.enumerate() {
-            let [column, value] = pair else {
-                unreachable!()
-            };
+        for (index, [column, value]) in pairs.iter().enumerate() {
             if column.is_empty() {
                 return Err(ValidationError::InvalidRule);
             }
-            if values[(index + 1) * 2..]
-                .iter()
-                .step_by(2)
-                .any(|later| later == column)
-            {
+            if pairs[index + 1..].iter().any(|[later, _]| later == column) {
                 continue;
             }
             match *value {

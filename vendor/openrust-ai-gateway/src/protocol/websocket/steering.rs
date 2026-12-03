@@ -171,9 +171,9 @@ impl Steering {
         self.record_required_calls(calls, model, max_output_tokens, true)
     }
 
-    fn record_required_calls<'a>(
+    fn record_required_calls(
         &self,
-        items: Vec<(RequiredInput, &'a str)>,
+        items: Vec<(RequiredInput, &str)>,
         model: &str,
         max_output_tokens: Option<u64>,
         from_parent: bool,

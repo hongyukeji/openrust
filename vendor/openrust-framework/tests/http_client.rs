@@ -2112,7 +2112,7 @@ async fn multipart_replays_buffered_and_file_parts_on_redirect_and_retry() {
             "/retry"
         ]
     );
-    for attempt in uploads.chunks_exact(2) {
+    for attempt in uploads.as_chunks::<2>().0.iter() {
         let first = &attempt[0];
         let second = &attempt[1];
         assert_eq!(first.0, Method::POST);

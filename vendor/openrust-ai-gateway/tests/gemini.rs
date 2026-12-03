@@ -74,7 +74,7 @@ fn image_batch_app(
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["keys"]["embed"] = json!({"key_env":"EMBED_BATCH_KEY","group":"embed"});
-            if env.get("EMBED_BATCH_BUDGET").as_deref() == Some("true") {
+            if env.get("EMBED_BATCH_BUDGET") == Some("true") {
                 gateway["accounts"]["gemini"]["budget"] =
                     json!({"currency":"USD","daily_limit":"0.04","max_output_tokens":1});
             }

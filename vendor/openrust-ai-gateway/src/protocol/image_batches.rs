@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 use super::{
@@ -30,7 +32,7 @@ pub(super) fn models(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         let data: Vec<_> = gateway
             .models
@@ -85,7 +87,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         let mut headers = request.headers().get_all("idempotency-key").iter();
         let idempotency_scope = match headers.next() {
@@ -254,7 +256,7 @@ pub(super) async fn replay(
             )
             .await
         }
-        Err(error) => error,
+        Err(error) => *error,
     })
 }
 
@@ -342,7 +344,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
             return storage_error();
@@ -436,7 +438,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             };
             let job = match gemini_batches::read(store, &batch, target).await {
                 Ok(job) => job,
-                Err(error) => return error,
+                Err(error) => return *error,
             };
             let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
             if status_filter.is_none_or(|filter| public_status(&batch, &job) == filter)
@@ -444,7 +446,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             {
                 match batch_view(store, &batch, &job, name).await {
                     Ok(view) => data.push(view),
-                    Err(error) => return error,
+                    Err(error) => return *error,
                 }
             }
         }
@@ -546,7 +548,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(id) = request
         .route("id")
@@ -591,7 +593,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     };
     let mut job = match result {
         Ok(job) => job,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     if matches!(action, Action::DeleteOutputs) && batch.output_deleted_at.is_none() {
         batch.output_deleted_at = match store.mark_gemini_batch_output_deleted(&batch).await {
@@ -658,7 +660,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         };
         job = match gemini_batches::read(store, &batch, target).await {
             Ok(job) => job,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         if !accepted && is_active(&job) {
             return PROTOCOL.error(
@@ -977,7 +979,7 @@ pub(super) async fn respond(
 ) -> HttpResult {
     match batch_view(store, batch, job, task_name).await {
         Ok(view) => Response::json(StatusCode::OK, view),
-        Err(error) => error,
+        Err(error) => *error,
     }
 }
 
@@ -986,7 +988,7 @@ async fn batch_view(
     batch: &Batch,
     job: &Value,
     task_name: &str,
-) -> Result<Value, HttpResult> {
+) -> ProtocolResult<Value> {
     let billing = store
         .gemini_batch_billing(batch)
         .await

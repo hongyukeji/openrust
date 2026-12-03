@@ -369,7 +369,7 @@ fn parse_step(response: &Value, model: &str, has_tools: bool) -> AiResult<StepRe
             })
         })
         .collect::<AiResult<Vec<_>>>()?;
-    let text = output_text(&response)?;
+    let text = output_text(response)?;
     let finish_reason = match response["status"].as_str() {
         Some("requires_action") if !tool_calls.is_empty() && has_tools => FinishReason::ToolCalls,
         Some("completed") if tool_calls.is_empty() && !text.is_empty() => FinishReason::Stop,

@@ -41,7 +41,7 @@ pub(super) async fn handshake(request: &mut Request) -> HttpResult {
     let protocol = Protocol::OpenAi;
     let token = protocol.token(request);
     if let Err(response) = authorize(&gateway, token, protocol).await {
-        return response;
+        return *response;
     }
     let mut headers = HeaderMap::new();
     for name in [

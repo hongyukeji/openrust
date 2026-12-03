@@ -268,7 +268,7 @@ async fn deployment_profiles_publish_and_apply_only_enabled_storage()
                         _ => json!({"driver":"sqlite","database":root.join("matrix.sqlite")}),
                     };
                     let gateway: serde_json::Value =
-                        serde_json::from_str(&env.get("GATEWAY_MATRIX_JSON").unwrap()).unwrap();
+                        serde_json::from_str(env.get("GATEWAY_MATRIX_JSON").unwrap()).unwrap();
                     Ok([
                         ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                         ("ai_gateway".into(), gateway),

@@ -23,6 +23,10 @@ pub struct RecordedReranking {
     pub model: Option<String>,
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "保留测试替身公开枚举的响应构造方式"
+)]
 pub enum FakeRerankingResult {
     Rankings(Vec<RankedDocument>),
     Response(RerankingResponse),

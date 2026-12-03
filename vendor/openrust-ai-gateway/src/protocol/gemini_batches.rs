@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 mod download;
@@ -65,7 +67,7 @@ pub(super) async fn create(
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(model_config) = gateway
         .models
@@ -93,7 +95,7 @@ pub(super) async fn create(
     }
     let source_keys = match upload::resolve_source(store, &key, &mut data["batch"]).await {
         Ok(keys) => keys,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let count = match validate_inline(&data["batch"], &model, endpoint) {
         Ok(count) => count,
@@ -422,7 +424,7 @@ pub(super) async fn submit(
                     super::image_batches::respond(store, &batch, &job, task_name).await
                 }
             },
-            Err(error) => error,
+            Err(error) => *error,
         };
     }
     account_state_unavailable(PROTOCOL)
@@ -517,7 +519,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
@@ -554,12 +556,12 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     match action {
         Action::Get => match read(store, &batch, target).await {
             Ok(job) => Response::json(StatusCode::OK, job),
-            Err(error) => error,
+            Err(error) => *error,
         },
         Action::Cancel => {
             let job = match fetch(&batch, target).await {
                 Ok(job) => job,
-                Err(error) => return error,
+                Err(error) => return *error,
             };
             if job["done"] == true
                 || matches!(
@@ -585,7 +587,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
             // 完成任务先收集结果证据，再执行可能移除该证据的上游操作。
             let job = match fetch(&batch, target).await {
                 Ok(job) => job,
-                Err(error) => return error,
+                Err(error) => return *error,
             };
             let successful = has_successful_outcome(&job);
             if let Some(file) = download::upstream_file(&job) {
@@ -598,11 +600,12 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
                             }
                         }
                     }
-                    Err(Ok(error)) if error.status() == StatusCode::NOT_FOUND => {}
-                    Err(error) => return error,
+                    Err(error) if matches!(error.as_ref(), Ok(response) if response.status() == StatusCode::NOT_FOUND) =>
+                        {}
+                    Err(error) => return *error,
                 }
             } else if let Err(error) = present(store, &batch, job).await {
-                return error;
+                return *error;
             }
             if successful {
                 match store.gemini_batch_has_settlement(&batch).await {
@@ -644,7 +647,7 @@ async fn list(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
@@ -683,7 +686,7 @@ async fn list(request: &mut Request) -> HttpResult {
         if let Some(target) = target_for(&gateway, &key, &batch) {
             match read(store, &batch, target).await {
                 Ok(job) => operations.push(job),
-                Err(error) => return error,
+                Err(error) => return *error,
             }
         }
     }
@@ -698,7 +701,7 @@ pub(super) async fn read(
     store: &UsageStore,
     batch: &Batch,
     target: &Target,
-) -> Result<Value, HttpResult> {
+) -> ProtocolResult<Value> {
     let job = fetch(batch, target).await?;
     if let Some(vertex) = target.provider.vertex_batch_provider()
         && vertex_cancelled_counts(batch, &job)
@@ -718,7 +721,7 @@ pub(super) async fn read_image_results(
     store: &UsageStore,
     batch: &Batch,
     target: &Target,
-) -> Result<Value, HttpResult> {
+) -> ProtocolResult<Value> {
     let job = fetch(batch, target).await?;
     if let Some(vertex) = target.provider.vertex_batch_provider()
         && (vertex_may_have_results(&job)
@@ -739,7 +742,7 @@ pub(super) async fn read_image_results(
         let chunk = chunk.map_err(|_| malformed())?;
         size = size.saturating_add(chunk.len());
         if size > 128 * 1024 * 1024 {
-            return Err(super::request_too_large(Protocol::OpenAi));
+            return Err(Box::new(super::request_too_large(Protocol::OpenAi)));
         }
         rows.push(normalize_image_row(&chunk, false)?);
     }
@@ -754,7 +757,7 @@ async fn present_vertex_results(
     vertex: &openrust_ai::VertexBatchProvider,
     files: &[String],
     mut job: Value,
-) -> Result<Value, HttpResult> {
+) -> ProtocolResult<Value> {
     let mut rows = Vec::new();
     let mut size = 0_usize;
     for file in files {
@@ -764,7 +767,7 @@ async fn present_vertex_results(
             let chunk = chunk.map_err(|_| malformed())?;
             size = size.saturating_add(chunk.len());
             if size > 128 * 1024 * 1024 {
-                return Err(super::request_too_large(Protocol::OpenAi));
+                return Err(Box::new(super::request_too_large(Protocol::OpenAi)));
             }
             for part in chunk.split_inclusive(|byte| *byte == b'\n') {
                 line.extend_from_slice(part);
@@ -773,7 +776,7 @@ async fn present_vertex_results(
                     line.clear();
                 }
                 if rows.len() > batch.item_count as usize {
-                    return Err(malformed());
+                    return Err(Box::new(malformed()));
                 }
             }
         }
@@ -785,7 +788,7 @@ async fn present_vertex_results(
     if rows.len() > batch.item_count as usize
         || (!cancelled && rows.len() != batch.item_count as usize)
     {
-        return Err(malformed());
+        return Err(Box::new(malformed()));
     }
     let mut keys = std::collections::BTreeSet::new();
     for row in &rows {
@@ -799,20 +802,20 @@ async fn present_vertex_results(
                     .as_ref()
                     .is_none_or(|expected| expected.contains(key))
         }) {
-            return Err(malformed());
+            return Err(Box::new(malformed()));
         }
     }
     job["response"] = json!({"inlinedResponses":rows});
     present(store, batch, job).await
 }
 
-fn normalize_image_row(line: &[u8], vertex: bool) -> Result<Value, HttpResult> {
+fn normalize_image_row(line: &[u8], vertex: bool) -> ProtocolResult<Value> {
     let mut row: Value = serde_json::from_slice(line).map_err(|_| malformed())?;
     let metadata = if vertex {
         // Cloud Storage 在结果行顶层返回 instanceConfig.keyField 指定的值。
         let key = row["key"].as_str().ok_or_else(malformed)?;
         if !row["metadata"]["key"].is_null() && row["metadata"]["key"].as_str() != Some(key) {
-            return Err(malformed());
+            return Err(Box::new(malformed()));
         }
         json!({"key":key})
     } else if row["metadata"]["key"].is_string() {
@@ -821,7 +824,7 @@ fn normalize_image_row(line: &[u8], vertex: bool) -> Result<Value, HttpResult> {
         json!({"key":row["key"].take()})
     };
     if !metadata["key"].is_string() {
-        return Err(malformed());
+        return Err(Box::new(malformed()));
     }
     let status = &row["status"];
     let status_ok = status.is_null() || status.as_str() == Some("");
@@ -835,19 +838,19 @@ fn normalize_image_row(line: &[u8], vertex: bool) -> Result<Value, HttpResult> {
                 .as_object()
                 .is_some_and(|response| response.is_empty());
         if !response_empty || row["candidates"].is_array() {
-            return Err(malformed());
+            return Err(Box::new(malformed()));
         }
         return Ok(json!({"metadata":metadata,"error":{"message":"上游批任务处理失败"}}));
     }
     if !status_ok || !row["error"].is_null() {
-        return Err(malformed());
+        return Err(Box::new(malformed()));
     }
     if row["response"].is_object() {
         Ok(json!({"metadata":metadata,"response":row["response"].take()}))
     } else if row["candidates"].is_array() {
         Ok(json!({"metadata":metadata,"response":row}))
     } else {
-        Err(malformed())
+        Err(Box::new(malformed()))
     }
 }
 
@@ -855,14 +858,14 @@ pub(super) async fn delete_image_results(
     store: &UsageStore,
     batch: &Batch,
     target: &Target,
-) -> Result<Value, HttpResult> {
+) -> ProtocolResult<Value> {
     let job = fetch(batch, target).await?;
     if super::image_batches::is_active(&job) {
-        return Err(Protocol::OpenAi.error(
+        return Err(Box::new(Protocol::OpenAi.error(
             StatusCode::CONFLICT,
             "batch_not_terminal",
             "图片批次结束后才可清理结果",
-        ));
+        )));
     }
     if let Some(vertex) = target.provider.vertex_batch_provider() {
         let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
@@ -882,11 +885,11 @@ pub(super) async fn delete_image_results(
                 .await
                 .map_err(|_| storage_error())?
             {
-                return Err(Protocol::OpenAi.error(
+                return Err(Box::new(Protocol::OpenAi.error(
                     StatusCode::CONFLICT,
                     "batch_usage_pending",
                     "图片批次用量尚未确认",
-                ));
+                )));
             }
         }
         for file in files {
@@ -908,7 +911,8 @@ pub(super) async fn delete_image_results(
                     row.map_err(|_| malformed())?;
                 }
             }
-            Err(Ok(error)) if error.status() == StatusCode::NOT_FOUND => {}
+            Err(error) if matches!(error.as_ref(), Ok(response) if response.status() == StatusCode::NOT_FOUND) =>
+                {}
             Err(error) => return Err(error),
         }
     }
@@ -919,11 +923,11 @@ pub(super) async fn delete_image_results(
             .await
             .map_err(|_| storage_error())?
     {
-        return Err(Protocol::OpenAi.error(
+        return Err(Box::new(Protocol::OpenAi.error(
             StatusCode::CONFLICT,
             "batch_usage_pending",
             "图片批次用量尚未确认",
-        ));
+        )));
     }
     if let Some(file) = &file {
         let provider = target
@@ -935,13 +939,13 @@ pub(super) async fn delete_image_results(
             .await
             .map_err(driver_error)?;
         if !response.status().is_success() && response.status() != StatusCode::NOT_FOUND {
-            return Err(upstream_status(response.status()));
+            return Err(Box::new(upstream_status(response.status())));
         }
     }
     Ok(job)
 }
 
-async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
+async fn fetch(batch: &Batch, target: &Target) -> ProtocolResult<Value> {
     let name = batch
         .upstream_name
         .as_deref()
@@ -951,7 +955,7 @@ async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
             .get(name)
             .await
             .map(|job| vertex_job(&job))
-            .map_err(driver_error);
+            .map_err(|error| Box::new(driver_error(error)));
     }
     let provider = target
         .provider
@@ -962,11 +966,11 @@ async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
         .await
         .map_err(driver_error)?;
     if !response.status().is_success() {
-        return Err(upstream_status(response.status()));
+        return Err(Box::new(upstream_status(response.status())));
     }
     let job = response.json::<Value>().map_err(|_| malformed())?;
     if upstream_name(&job) != Some(name) {
-        return Err(malformed());
+        return Err(Box::new(malformed()));
     }
     Ok(job)
 }
@@ -1013,14 +1017,14 @@ fn vertex_cancelled_counts(batch: &Batch, job: &Value) -> Option<(usize, usize)>
     (success + failed <= batch.item_count as usize).then_some((success, failed))
 }
 
-async fn present(store: &UsageStore, batch: &Batch, mut job: Value) -> Result<Value, HttpResult> {
+async fn present(store: &UsageStore, batch: &Batch, mut job: Value) -> ProtocolResult<Value> {
     if let Some(settlement) = batch_settlement(batch, &job)
         && store
             .settle_gemini_batch(batch, settlement, false)
             .await
             .is_err()
     {
-        return Err(storage_error());
+        return Err(Box::new(storage_error()));
     }
     let local = format!("batches/{}", batch.id);
     job["name"] = json!(local);

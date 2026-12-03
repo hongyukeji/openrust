@@ -274,14 +274,14 @@ impl Request {
         if desktop {
             let rule_value = |value: &str| {
                 if value.is_empty() {
-                    text("unlimited").into()
+                    text("unlimited")
                 } else {
                     value.to_owned()
                 }
             };
             let target = task
                 .target
-                .map_or_else(|| text("unlimited").into(), |count| count.to_string());
+                .map_or_else(|| text("unlimited"), |count| count.to_string());
             let mode = if continuing {
                 text("resume")
             } else {

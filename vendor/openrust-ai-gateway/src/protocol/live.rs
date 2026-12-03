@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 use std::time::Duration;
@@ -82,14 +84,14 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, HTTP.token(request), HTTP).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some(store) = gateway.store_for(StorageFeature::Live) else {
         return unavailable();
     };
     let mut input = match parse_offer(request).await {
         Ok(offer) => offer,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     if input.sdp.lines().next() != Some("v=0") || input.sdp.contains('\0') {
         return invalid("Live SDP 参数无效");
@@ -238,7 +240,7 @@ async fn upgrade(request: &mut Request, entry: Entry) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, HTTP.token(request), HTTP).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let query_id = match entry {
         Entry::Codex if request.route("call_id").is_none() => request
@@ -624,7 +626,7 @@ struct Offer {
     session: Value,
 }
 
-async fn parse_offer(request: &mut Request) -> Result<Offer, HttpResult> {
+async fn parse_offer(request: &mut Request) -> ProtocolResult<Offer> {
     let media = request
         .header("content-type")
         .map_err(Err)?
@@ -636,15 +638,15 @@ async fn parse_offer(request: &mut Request) -> Result<Offer, HttpResult> {
         .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"));
     let body = match request.body_bytes().await {
         Ok(body) if body.len() <= MAX_BYTES => body,
-        Ok(_) | Err(HttpError::PayloadTooLarge) => return Err(request_too_large(HTTP)),
-        Err(_) => return Err(invalid("无法读取 Live 请求")),
+        Ok(_) | Err(HttpError::PayloadTooLarge) => return Err(Box::new(request_too_large(HTTP))),
+        Err(_) => return Err(Box::new(invalid("无法读取 Live 请求"))),
     };
     if is_json {
         return serde_json::from_slice(&body)
-            .map_err(|_| invalid("Live 需要包含 sdp 和 session 的 JSON 对象"));
+            .map_err(|_| Box::new(invalid("Live 需要包含 sdp 和 session 的 JSON 对象")));
     }
     let Some(boundary) = boundary.filter(|boundary| (1..=70).contains(&boundary.len())) else {
-        return Err(invalid("Live 需要 JSON 或 multipart 请求"));
+        return Err(Box::new(invalid("Live 需要 JSON 或 multipart 请求")));
     };
     let mut form = multer::Multipart::new(
         futures_util::stream::once(async { Ok::<_, HttpError>(body) }),
@@ -662,7 +664,7 @@ async fn parse_offer(request: &mut Request) -> Result<Offer, HttpResult> {
                 let bytes = field.bytes().await.map_err(|_| malformed())?;
                 session = Some(serde_json::from_slice(&bytes).map_err(|_| malformed())?);
             }
-            _ => return Err(malformed()),
+            _ => return Err(Box::new(malformed())),
         }
     }
     Ok(Offer {

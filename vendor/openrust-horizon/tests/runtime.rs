@@ -2709,7 +2709,9 @@ async fn redis_public_failure_follows_confirmation_and_worker_failed_callback() 
     let observed = probe.observed.lock().unwrap();
     assert_eq!(observed.len(), 6);
     for (pair, id) in observed
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .zip([manual_id, worker_id, recovered_id])
     {
         assert_eq!((pair[0].0, pair[1].0), (JobDeleted::NAME, JobFailed::NAME));

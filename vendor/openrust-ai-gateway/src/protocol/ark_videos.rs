@@ -45,7 +45,7 @@ async fn create(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some(store) = gateway.store_for(StorageFeature::ArkVideos) else {
         return not_found();
@@ -194,7 +194,7 @@ async fn resource(request: &mut Request, delete: bool) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let (Some(store), Some(id)) = (
         gateway.store_for(StorageFeature::ArkVideos),

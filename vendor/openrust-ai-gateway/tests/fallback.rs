@@ -157,7 +157,7 @@ async fn xai_credential_rejection_obeys_account_policy() -> TestResult {
                     "provider":"xai","model":"grok-fixture","endpoints":["responses"]
                 });
                 gateway["keys"]["caller"]["models"] = json!(["public", "xai-only"]);
-                if env.get("XAI_FALLBACK_FIXTURE").as_deref() == Some("true") {
+                if env.get("XAI_FALLBACK_FIXTURE") == Some("true") {
                     gateway["accounts"]["xai"] =
                         json!({"fallback_on_unauthorized":true,"cooldown_seconds":30});
                 }
@@ -579,7 +579,12 @@ async fn sdk_gateway_fallback_billing(
     );
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
     assert_eq!(db.table("ai_gateway_charges").count("*").await?, 8);
-    for (pair, backup_outcome) in rows.chunks_exact(2).zip(["upstream_error", "completed"]) {
+    for (pair, backup_outcome) in rows
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(["upstream_error", "completed"])
+    {
         let request_id = pair[0]["context"]["request_id"].as_str().unwrap();
         assert_eq!(pair[1]["context"]["request_id"], request_id);
         assert_eq!(pair[0]["context"]["status"], expected_status);

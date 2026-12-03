@@ -6195,7 +6195,7 @@ async fn sqlite_reports_foreign_keys_in_catalog_order_with_the_attached_schema()
     assert_eq!(composite.on_delete, "cascade");
     assert_eq!(composite.on_update, "restrict");
     for (key, column) in keys[1..].iter().zip(children.iter().rev()) {
-        assert_eq!(&key.columns, &[column.to_owned()]);
+        assert_eq!(key.columns.as_slice(), std::slice::from_ref(column));
         assert_eq!(key.foreign_table, "app_single");
         assert_eq!(key.foreign_columns, [Some("id".into())]);
     }

@@ -100,10 +100,12 @@ impl DurationLimiter {
         match result.split_first() {
             Some((&0, buckets)) if buckets.len() == quotas.len() * 2 => Ok(Admission::Allowed(
                 buckets
-                    .chunks_exact(2)
-                    .map(|pair| Bucket {
-                        count: pair[0],
-                        remaining_seconds: pair[1],
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&[count, remaining_seconds]| Bucket {
+                        count,
+                        remaining_seconds,
                     })
                     .collect(),
             )),

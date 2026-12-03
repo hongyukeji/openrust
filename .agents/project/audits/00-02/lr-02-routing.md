@@ -235,3 +235,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。实际旧二进制以三个坏路径�
 固定 Rust 以路由分段匹配，再从 RawPathParams 解码参数。OpenRust 的显式 PCRE 约束属于既有扩展。旧版在完整解码路径上验证正则时会误把另一参数内部的编码斜杠当作分隔符。现在保留完整匹配，必要时用现有路径结构和独立参数的 PCRE 表达式核验原始捕获范围。全路径锚点、环视、反向引用等上下文表达式沿用既有整条路径机制，其编码分隔符组合继续登记。未引入请求路径二次解码。 [固定 Rust 路由解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L780)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合路由错误返回 404。修正后默认框架 8 项、根应用 16 项、Inertia／Sanctum 6 项通过。编译三语共用教程原文进入实际二进制，验证单次解码、两种编码、数字约束失败及未编码斜杠的 404，冷启动及路由缓存启动结果一致。Artisan 路由清单、缓存与清除、探活、SIGINT 退出 0、定向严格 Clippy、根格式检查及三语站点和 12 项浏览器检查均通过。证据见 `target/tmp/lr02-pcre-encoded/`。
+
+## Rust 1.100 全工作区严格检查
+
+在 macOS ARM64、Rust 1.100.0、Clippy 0.1.100 上，基于 `f9b199849` 的隔离源码核对 33 个工作区成员。四处框架诊断已修正，并处理全仓检查展开后发现的 AI、网关、钱包、签名和测试夹具诊断。网关只在内部协议辅助函数提前返回失败时装箱 HTTP 结果，路由层恢复原结果。两个公开测试替身枚举和两个 Tungstenite 握手夹具保留限定在各自声明上的带说明 lint 预期，以维持构造方式和依赖接口。
+
+`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过。隔离源码中 33 个成员的格式检查通过。证据见 `target/tmp/clippy-1-100/workspace-strict-confirmed.log` 和 `fmt-snapshot.log`。构建曾触及磁盘停线，项目守卫持锁清理编译产物后恢复。
+
+定向回归覆盖实际 Artisan 控制器生成、图像转换和 HTTP 响应、数据库验证规则、Redis 8 单实例限流、AI SDK 与网关 HTTP／Gemini／回退／Live，以及内容审核、Reverb、Webhook 签名和钱包匹配。图像夹具补齐语言配置。AI 工具调试测试按既有验收记录使用 8 MiB 测试线程栈，36 项通过。现有跨进程专用忽略项与独立 Redis 集群未复跑。证据见同目录 `regressions-final.log`。

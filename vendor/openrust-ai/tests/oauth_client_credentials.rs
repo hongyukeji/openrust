@@ -332,7 +332,7 @@ fn oauth_app(
             .with_config(|root, env| {
                 let url = env.get_utf8("UPSTREAM_URL")?;
                 let token_url = env.get_utf8("TOKEN_URL")?;
-                let mode = env.get("OAUTH_REFRESH").as_deref() == Some("true");
+                let mode = env.get("OAUTH_REFRESH") == Some("true");
                 let configured_directory = env.get_utf8("OAUTH_STATE_DIRECTORY")?;
                 let connection = |client_id, client_secret_env, initial_token_env| {
                     let mut settings = json!({

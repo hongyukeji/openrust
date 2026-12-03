@@ -140,11 +140,11 @@ impl UsageStore {
 
 fn video_task(row: &openrust::database::Row) -> DatabaseResult<VideoTask> {
     Ok(VideoTask {
-        id: text(&row, "id")?,
-        owner: text(&row, "owner")?,
-        model: text(&row, "model")?,
-        scope: text(&row, "scope")?,
-        operation: text(&row, "operation")?,
-        upstream_id: text(&row, "upstream_id")?,
+        id: text(row, "id")?,
+        owner: text(row, "owner")?,
+        model: text(row, "model")?,
+        scope: text(row, "scope")?,
+        operation: text(row, "operation")?,
+        upstream_id: text(row, "upstream_id")?,
     })
 }

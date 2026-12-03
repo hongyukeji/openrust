@@ -282,11 +282,12 @@ fn check_sample_tables(movie: &[u8], format: Format) -> Result<()> {
                 b"stts" | b"ctts" => {
                     let count = read_u32(table, 4)? as usize;
                     let entries = table.get(8..).ok_or(Error::UnsupportedFormat)?;
-                    if entries.len() / 8 != count || entries.len() % 8 != 0 {
+                    let (entries, remainder) = entries.as_chunks::<8>();
+                    if entries.len() != count || !remainder.is_empty() {
                         return Err(Error::UnsupportedFormat);
                     }
                     let mut total = 0u64;
-                    for entry in entries.chunks_exact(8) {
+                    for entry in entries {
                         total += u64::from(read_u32(entry, 0)?);
                         if total > animation::MAX_FRAMES as u64 {
                             return Err(Error::AnimationTooLarge);

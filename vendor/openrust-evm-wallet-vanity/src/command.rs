@@ -53,7 +53,7 @@ async fn read_password(
     style: &mut CommandIo<'_>,
     label: &str,
 ) -> Result<Zeroizing<String>, ConsoleError> {
-    let mut question = Question::new(&text(label), None)?;
+    let mut question = Question::new(text(label), None)?;
     question
         .set_hidden(true)?
         .set_hidden_fallback(false)

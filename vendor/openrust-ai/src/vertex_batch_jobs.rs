@@ -366,12 +366,9 @@ fn gcs_path(value: &str) -> bool {
 }
 
 fn gcs_parts(value: &str) -> Option<(&str, &str)> {
-    let Some((bucket, object)) = value
+    let (bucket, object) = value
         .strip_prefix("gs://")
-        .and_then(|path| path.split_once('/'))
-    else {
-        return None;
-    };
+        .and_then(|path| path.split_once('/'))?;
     (!bucket.is_empty()
         && !object.is_empty()
         && bucket.bytes().all(|byte| {

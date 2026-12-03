@@ -1822,11 +1822,11 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         )))
     });
 
-    let caller = Some("Bearer first-caller");
+    let caller = "Bearer first-caller";
     let first = send(
         &mut app,
         "/v1/responses",
-        caller,
+        Some(caller),
         Some(json!({
             "model":"public-responses","input":"start","store":true
         })),
@@ -1862,7 +1862,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     for mut request in [create, read] {
         request
             .headers_mut()
-            .insert("authorization", caller.unwrap().parse()?);
+            .insert("authorization", caller.parse()?);
         request
             .headers_mut()
             .insert("accept-language", "ja".parse()?);
@@ -1877,7 +1877,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     }
     lease.release().await?;
 
-    let resource = send(&mut app, &format!("/v1/responses/{id}"), caller, None).await?;
+    let resource = send(&mut app, &format!("/v1/responses/{id}"), Some(caller), None).await?;
     resource.assert_ok();
     assert_eq!(resource.json::<Value>()?["id"], id);
 
@@ -1904,7 +1904,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         ),
     ] {
         let request = http::Request::get(format!("/v1/responses/{id}"))
-            .header("authorization", caller.unwrap())
+            .header("authorization", caller)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let reply = app.call(request).await?;
@@ -1938,7 +1938,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         http::Request::delete(format!("/v1/responses/{id}?stream=true")),
     ] {
         let request = request
-            .header("authorization", caller.unwrap())
+            .header("authorization", caller)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let rejected = app.call(request).await?;
@@ -1952,7 +1952,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     }
 
     let cancel = http::Request::post(format!("/v1/responses/{id}/cancel"))
-        .header("authorization", caller.unwrap())
+        .header("authorization", caller)
         .header("accept-language", "ja")
         .body(Body::empty())?;
     let rejected = app.call(cancel).await?;
@@ -1980,7 +1980,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     let raw = send(
         &mut app,
         "/v1/responses",
-        caller,
+        Some(caller),
         Some(continuation(ROOT, true)),
     )
     .await?;
@@ -1989,7 +1989,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     let next = send(
         &mut app,
         "/v1/responses",
-        caller,
+        Some(caller),
         Some(continuation(id, false)),
     )
     .await?;
@@ -2001,7 +2001,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     let unavailable = send(
         &mut app,
         "/v1/responses",
-        caller,
+        Some(caller),
         Some(continuation(next["id"].as_str().unwrap(), true)),
     )
     .await?;
@@ -2320,7 +2320,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             .await?;
         streamed.assert_ok();
         let content = streamed.streamed_content();
-        let streamed = std::str::from_utf8(&content)?;
+        let streamed = std::str::from_utf8(content)?;
         let terminal = if turn == "0" {
             "response.completed"
         } else {
@@ -4655,11 +4655,11 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         .await
         .assert_successful();
     let path = "/v1/images/edits/async";
-    let token = Some("Bearer first-caller");
+    let token = "Bearer first-caller";
     let impossible = send(
         &mut app,
         path,
-        token,
+        Some(token),
         Some(json!({"model":"fixture-image","prompt":"exceeds daily budget","image":format!("data:image/png;base64,{PNG}"),"n":5})),
     )
     .await?;
@@ -4685,7 +4685,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         ),
     ] {
         let request = http::Request::post(path)
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .header("content-type", content_type)
             .body(Body::from(body))?;
@@ -4699,18 +4699,18 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     let json = send(
         &mut app,
         path,
-        token,
+        Some(token),
         Some(json!({
             "model":"fixture-image","prompt":"json fixture","image":image,"mask":image,"response_format":"url"
         })),
     )
     .await?;
     assert_eq!(json.status(), StatusCode::ACCEPTED);
-    let denied = send(&mut app, path, token, Some(json!({
+    let denied = send(&mut app, path, Some(token), Some(json!({
         "model":"fixture-image","prompt":"unapproved","image":image,"mask":image,"response_format":"url"
     }))).await?;
     assert_eq!(denied.status(), StatusCode::ACCEPTED);
-    let oversized = send(&mut app, path, token, Some(json!({
+    let oversized = send(&mut app, path, Some(token), Some(json!({
         "model":"fixture-image","prompt":"oversized response","image":image,"mask":image,"response_format":"url"
     }))).await?;
     assert_eq!(oversized.status(), StatusCode::ACCEPTED);
@@ -4737,7 +4737,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             "--{boundary}\r\nContent-Disposition: form-data; name=\"n\"\r\n\r\n{count}\r\n--{boundary}--\r\n"
         ).as_bytes());
         http::Request::post(path)
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header(
                 "content-type",
                 format!("multipart/form-data; boundary={boundary}"),
@@ -4801,7 +4801,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                 catalog["image_task_failed"].as_str().unwrap().to_owned()
             };
             let request = http::Request::get(location)
-                .header("authorization", token.unwrap())
+                .header("authorization", token)
                 .header("accept-language", locale)
                 .body(axum::body::Body::empty())?;
             let kernel = Arc::clone(&kernel);
@@ -4819,7 +4819,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         }
         futures_util::future::try_join_all(reads).await?;
         assert_eq!(
-            send(&mut app, &format!("{location}/files/0"), token, None)
+            send(&mut app, &format!("{location}/files/0"), Some(token), None)
                 .await?
                 .status(),
             StatusCode::NOT_FOUND
@@ -4827,7 +4827,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     }
     for submitted in [json, multipart] {
         let location = submitted.headers()["location"].to_str()?;
-        let result = send(&mut app, location, token, None)
+        let result = send(&mut app, location, Some(token), None)
             .await?
             .json::<Value>()?;
         assert_eq!(result["status"], "completed", "{result}");
@@ -4839,7 +4839,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            send(&mut app, file, token, None).await?.body(),
+            send(&mut app, file, Some(token), None).await?.body(),
             png.as_slice()
         );
     }
@@ -4852,7 +4852,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         (3, "budget_exceeded", "グループの予算が不足しています。"),
     ] {
         let request = http::Request::post(path)
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .header("content-type", "application/json")
             .body(Body::from(
@@ -5262,7 +5262,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
-    let token = Some("Bearer first-caller");
+    let token = "Bearer first-caller";
     let read_stream = |bytes: &[u8]| -> Vec<Value> {
         std::str::from_utf8(bytes)
             .unwrap()
@@ -5282,7 +5282,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .unwrap()
             .extend(invalid.as_object().unwrap().clone());
         assert_eq!(
-            send(&mut app, "/v1/responses", token, Some(body))
+            send(&mut app, "/v1/responses", Some(token), Some(body))
                 .await?
                 .status(),
             StatusCode::BAD_REQUEST
@@ -5292,7 +5292,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let response = send(
             &mut app,
             "/v1/responses",
-            token,
+            Some(token),
             Some(
                 json!({"model":"public-responses","input":"fixture","background":true,
                 "background_options":{"completion_window":"8h"}}),
@@ -5315,7 +5315,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let response = send(
             &mut app,
             "/v1/responses",
-            token,
+            Some(token),
             Some(json!({"model":"public-responses","input":"fixture","background":true,
                 "service_tier":"auto",
                 "background_options":{"completion_window":window,"continuation_id":"fixture-workflow"}})),
@@ -5338,7 +5338,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .rename("ai_gateway_usage", "gateway_usage_fixture")
             .await?;
         let failed_delete = http::Request::delete(format!("/v1/responses/{id}"))
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let unavailable = app.call(failed_delete).await;
@@ -5355,7 +5355,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         );
 
         let pending_delete = http::Request::delete(format!("/v1/responses/{id}"))
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let rejected = app.call(pending_delete).await?;
@@ -5377,7 +5377,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             );
         }
         let cancel = format!("/v1/responses/{id}/cancel");
-        let partial = send(&mut app, &cancel, token, Some(json!({}))).await?;
+        let partial = send(&mut app, &cancel, Some(token), Some(json!({}))).await?;
         partial.assert_ok();
         assert_eq!(partial.json::<Value>()?["status"], "cancelled");
         let pending = app.artisan(["ai:gateway:usage:list"]).await;
@@ -5394,7 +5394,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "0.15"
         );
         for _ in 0..2 {
-            let response = send(&mut app, &cancel, token, Some(json!({}))).await?;
+            let response = send(&mut app, &cancel, Some(token), Some(json!({}))).await?;
             response.assert_ok();
             assert_eq!(response.json::<Value>()?["status"], "cancelled");
         }
@@ -5441,7 +5441,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     }
     if expiry {
         let path = format!("/v1/responses/{id}");
-        let missing = send(&mut app, &path, token, None).await?;
+        let missing = send(&mut app, &path, Some(token), None).await?;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
         assert_eq!(
             missing.json::<Value>()?["error"]["code"],
@@ -5488,7 +5488,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     ] {
         let invalid = format!("/v1/responses/{id}?{query}");
         let request = http::Request::get(invalid)
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let response = app.call(request).await?;
@@ -5499,7 +5499,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     }
     if !streaming {
         let request = http::Request::get(format!("/v1/responses/{id}?stream=true"))
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let rejected = app.call(request).await?;
@@ -5552,7 +5552,9 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let cancel = format!("/v1/responses/{id}/cancel");
         for (endpoint, payload) in [(path.as_str(), None), (cancel.as_str(), Some(json!({})))] {
             assert_eq!(
-                send(&mut app, endpoint, token, payload).await?.status(),
+                send(&mut app, endpoint, Some(token), payload)
+                    .await?
+                    .status(),
                 StatusCode::BAD_GATEWAY
             );
             assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
@@ -5660,11 +5662,11 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             )
             .await?;
             assert_eq!(denied.status(), StatusCode::NOT_FOUND);
-            let response = send(&mut app, &cancel, token, Some(json!({}))).await?;
+            let response = send(&mut app, &cancel, Some(token), Some(json!({}))).await?;
             response.assert_ok();
             response.json::<Value>()?
         } else {
-            let response = send(&mut app, &path, token, None).await?;
+            let response = send(&mut app, &path, Some(token), None).await?;
             response.assert_ok();
             response.json::<Value>()?
         };
@@ -5682,7 +5684,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     let row = db.table("ai_gateway_usage").first().await?.unwrap();
     if expiry {
         let request = http::Request::get(&path)
-            .header("authorization", token.unwrap())
+            .header("authorization", token)
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let gone = app.call(request).await?;
@@ -6054,7 +6056,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             ("limit=0", "入力項目のクエリパラメーターが無効です。"),
         ] {
             let request = http::Request::get(format!("{path}/input_items?{query}"))
-                .header("authorization", token.unwrap())
+                .header("authorization", token)
                 .header("accept-language", "ja")
                 .body(Body::empty())?;
             let response = app.call(request).await?;
@@ -6063,7 +6065,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(error["error"]["code"], "invalid_request");
             assert_eq!(error["error"]["message"], message);
         }
-        let items = send(&mut app, &format!("{path}/input_items"), token, None).await?;
+        let items = send(&mut app, &format!("{path}/input_items"), Some(token), None).await?;
         items.assert_ok();
         let items = items.json::<Value>()?;
         let signed = items["data"][0]["id"].as_str().unwrap();
@@ -6103,16 +6105,16 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let tampered = format!("{signed}a");
         for (caller, body) in [
             (
-                token,
+                Some(token),
                 request(json!({"type":"item_reference","id":"msg_fixture"})),
             ),
-            (token, request(json!({"id":"msg_fixture"}))),
+            (Some(token), request(json!({"id":"msg_fixture"}))),
             (
-                token,
+                Some(token),
                 request(json!({"type":"item_reference","id":tampered})),
             ),
             (
-                token,
+                Some(token),
                 json!({"model":"public-responses","input":[signed_item.clone()]}),
             ),
             (Some("Bearer other-caller"), request(signed_item.clone())),
@@ -6124,14 +6126,20 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 StatusCode::BAD_REQUEST
             );
         }
-        let response = send(&mut app, "/v1/responses", token, Some(request(signed_item))).await?;
+        let response = send(
+            &mut app,
+            "/v1/responses",
+            Some(token),
+            Some(request(signed_item)),
+        )
+        .await?;
         response.assert_ok();
         assert_eq!(response.json::<Value>()?["previous_response_id"], id);
 
         let response = send(
             &mut app,
             "/v1/responses",
-            token,
+            Some(token),
             Some(json!({"model":"public-responses","input":"fixture","background":true,
                 "service_tier":"auto",
                 "background_options":{"completion_window":window,"continuation_id":"fixture-workflow"}})),
@@ -6555,10 +6563,10 @@ fn background_app_with_schedule(
                     "disks":{"local":{"driver":"local","root":env.get("IMAGE_TASK_STORAGE")}}}));
             }
             let gateway = values.get_mut("ai_gateway").unwrap();
-            if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
+            if env.get("IMAGE_TASK_FIXTURE") == Some("true") {
                 gateway["image_tasks_disk"] = "local".into();
                 gateway["image_task_result_origins"] = json!(["https://assets.fixture.invalid"]);
-                if env.get("IMAGE_TASK_HTTPS_FIXTURE").as_deref() == Some("true") {
+                if env.get("IMAGE_TASK_HTTPS_FIXTURE") == Some("true") {
                     gateway["image_task_result_origins"] = json!(["https://httpbin.org"]);
                 }
                 gateway["models"]["fixture-image"] = json!({"provider":"openai","model":"private-image",
@@ -6567,7 +6575,7 @@ fn background_app_with_schedule(
             }
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["models"]["public-responses"]["responses_state"] = true.into();
-            if env.get("RESPONSES_WEBSOCKET_FIXTURE").as_deref() == Some("true") {
+            if env.get("RESPONSES_WEBSOCKET_FIXTURE") == Some("true") {
                 gateway["models"]["public-responses"]["responses_websocket"] = true.into();
                 gateway["models"]["public-responses"]["server_tools"] = json!(["mcp"]);
                 gateway["models"]["public-responses"]["mcp_servers"] =
@@ -6584,12 +6592,12 @@ fn background_app_with_schedule(
                 "completion_windows":{"2h":{"input":"5000","output":"10000"},
                     "8h":{"input":"2000","output":"4000"}}});
             let background_prefix = env.get("BACKGROUND_TEST_PREFIX");
-            if matches!(background_prefix.as_deref(), Some("bgr_" | "bge_" | "bgc_")) {
+            if matches!(background_prefix, Some("bgr_" | "bge_" | "bgc_")) {
                 tariff["completion_windows"].as_object_mut().unwrap().remove("8h");
                 gateway["accounts"]["openai"]["budget"] =
                     json!({"currency":"USD","daily_limit":"1","max_output_tokens":5});
             }
-            if matches!(background_prefix.as_deref(), Some("bge_" | "bgc_")) {
+            if matches!(background_prefix, Some("bge_" | "bgc_")) {
                 gateway["groups"]["team"] = json!({"models":["public-responses"],
                     "budget":{"currency":"USD","daily_limit":"1","max_output_tokens":5}});
                 gateway["keys"]["general"]["group"] = "team".into();
@@ -6597,7 +6605,7 @@ fn background_app_with_schedule(
             gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"fixture",
                 "upstream":{"openai":{"private-responses":tariff}},
                 "downstream":{"public-responses":tariff}});
-            if background_prefix.as_deref() == Some("xrt_") {
+            if background_prefix == Some("xrt_") {
                 gateway["billing"]["upstream"]["voice"]["private-voice"] =
                     json!({"currency":"USD","input":"0","output":"0"});
                 gateway["billing"]["downstream"]["voice"] =
@@ -6607,25 +6615,25 @@ fn background_app_with_schedule(
                     "budget":{"currency":"USD","daily_limit":"37","max_output_tokens":5}});
                 gateway["keys"]["general"]["group"] = "voice".into();
             }
-            if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
+            if matches!(background_prefix, Some("igs_" | "ige_")) {
                 gateway["billing"]["upstream"]["openai"]["private-image"] =
                     json!({"currency":"USD","input":"0","output":"0","image":"0.02"});
                 gateway["billing"]["downstream"]["fixture-image"] =
                     json!({"currency":"USD","input":"0","output":"0","image":"0.04"});
             }
-            if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
-                let daily_limit = if background_prefix.as_deref() == Some("igs_") { "1" } else { "0.16" };
+            if matches!(background_prefix, Some("igs_" | "ige_")) {
+                let daily_limit = if background_prefix == Some("igs_") { "1" } else { "0.16" };
                 let budget = json!({"currency":"USD","daily_limit":daily_limit,"max_output_tokens":5});
                 gateway["groups"]["images"] = json!({"models":["fixture-image"],"budget":budget});
                 gateway["keys"]["general"]["group"] = "images".into();
                 gateway["accounts"]["openai"]["budget"] = budget;
-                if background_prefix.as_deref() == Some("igs_") {
+                if background_prefix == Some("igs_") {
                     gateway["models"]["unpriced-image"] = json!({"provider":"openai",
                         "model":"unpriced-image","endpoints":["images/generations"]});
                     gateway["groups"]["images"]["models"].as_array_mut().unwrap().push("unpriced-image".into());
                     gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("unpriced-image".into());
                 }
-                if background_prefix.as_deref() == Some("ige_") {
+                if background_prefix == Some("ige_") {
                     gateway["accounts"]["openai"]["budget"]["daily_limit"] = "0.10".into();
                 }
             }

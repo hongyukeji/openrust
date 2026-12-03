@@ -211,7 +211,7 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["gemini"]["gemini_interactions"] =
-                    (env.get("GEMINI_FILE_TEST_INTERACTIONS").as_deref() == Some("true")).into();
+                    (env.get("GEMINI_FILE_TEST_INTERACTIONS") == Some("true")).into();
                 ai["providers"]["other-gemini"] = ai["providers"]["gemini"].clone();
                 ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);

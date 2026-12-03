@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 use openrust::http::client;
@@ -49,14 +51,14 @@ async fn create(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
         return unavailable();
     };
     let mut data = match body(request).await {
         Ok(data) => data,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(model) = data
         .get("model")
@@ -142,7 +144,7 @@ async fn create(request: &mut Request) -> HttpResult {
     .await
     {
         Ok(response) => response,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     if !upstream.successful() {
         if upstream.status().is_client_error()
@@ -175,7 +177,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(id) = request.route("id").filter(|id| valid_id(id)) else {
         return not_found();
@@ -185,7 +187,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     };
     let cache = match load(store, &key, id).await {
         Ok(cache) => cache,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(target) =
         cache_targets(&gateway, &key, &cache.model).find(|target| cache_matches(&cache, target))
@@ -204,7 +206,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
             }
             let data = match body(request).await {
                 Ok(data) => data,
-                Err(error) => return error,
+                Err(error) => return *error,
             };
             let Some((field, value)) = data.iter().next().filter(|_| data.len() == 1) else {
                 return invalid("Gemini 缓存只更新过期时间");
@@ -243,7 +245,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     };
     let upstream = match upstream {
         Ok(response) => response,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     if matches!(action, Action::Delete) && (upstream.successful() || upstream.not_found()) {
         if store.delete_gemini_cache(&cache).await.is_err() {
@@ -264,7 +266,7 @@ async fn list(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
         return unavailable();
@@ -308,7 +310,7 @@ async fn list(request: &mut Request) -> HttpResult {
         let name = &cache.upstream_name;
         let upstream = match send(&gateway, target, GeminiCacheRequest::Get { name }, None).await {
             Ok(response) => response,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         if upstream.not_found() {
             continue;
@@ -334,7 +336,7 @@ pub(super) async fn resolve(
     model: &str,
     endpoint: TextEndpoint,
     data: &mut Map<String, Value>,
-) -> Result<Option<Cache>, HttpResult> {
+) -> ProtocolResult<Option<Cache>> {
     let camel = data
         .remove("cachedContent")
         .filter(|value| !value.is_null());
@@ -347,7 +349,7 @@ pub(super) async fn resolve(
     if !(GENERATION.contains(&endpoint) || endpoint == TextEndpoint::GeminiCountTokens)
         || (camel.is_some() && snake.is_some())
     {
-        return Err(invalid("此 Gemini 端点不支持缓存引用"));
+        return Err(Box::new(invalid("此 Gemini 端点不支持缓存引用")));
     }
     let value = camel.or(snake).expect("已经核对缓存参数");
     let Some(id) = value
@@ -355,16 +357,16 @@ pub(super) async fn resolve(
         .and_then(|value| value.strip_prefix("cachedContents/"))
         .filter(|id| valid_id(id))
     else {
-        return Err(invalid("请使用网关返回的 Gemini 缓存名"));
+        return Err(Box::new(invalid("请使用网关返回的 Gemini 缓存名")));
     };
     let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
-        return Err(unavailable());
+        return Err(Box::new(unavailable()));
     };
     let cache = load(store, key, id).await?;
     if cache.model != model
         || !cache_targets(gateway, key, model).any(|target| cache_matches(&cache, target))
     {
-        return Err(not_found());
+        return Err(Box::new(not_found()));
     }
     Ok(Some(cache))
 }
@@ -419,17 +421,17 @@ async fn send(
     target: &Target,
     operation: GeminiCacheRequest<'_>,
     usage: Option<(&Key, &Cache, &'static str)>,
-) -> Result<client::Response, HttpResult> {
+) -> ProtocolResult<client::Response> {
     let cache_store = gateway.account_cache_store.as_deref();
     let lease = if let Some(account) = &target.account {
         if let Some(cooldown) = &account.cooldown
             && !matches!(cooldown.remaining(cache_store).await, Ok(None))
         {
-            return Err(account_state_unavailable(PROTOCOL));
+            return Err(Box::new(account_state_unavailable(PROTOCOL)));
         }
         match account.acquire(cache_store).await {
             Ok(Admission::Allowed(lease)) => lease,
-            _ => return Err(account_state_unavailable(PROTOCOL)),
+            _ => return Err(Box::new(account_state_unavailable(PROTOCOL))),
         }
     } else {
         None
@@ -445,7 +447,7 @@ async fn send(
             .await
             .map_err(|_| unavailable())?;
         if !call.begin_dispatch().await {
-            return Err(unavailable());
+            return Err(Box::new(unavailable()));
         }
         Some(call)
     } else {
@@ -473,35 +475,41 @@ async fn send(
         let settled = call.settle().await;
         call.release().await;
         if !settled {
-            return Err(unavailable());
+            return Err(Box::new(unavailable()));
         }
     }
-    upstream.map_err(|error| match error {
-        AiError::InvalidPrompt | AiError::InvalidProviderOptions => invalid("Gemini 缓存参数无效"),
-        AiError::Timeout => PROTOCOL.error(
-            StatusCode::GATEWAY_TIMEOUT,
-            "upstream_timeout",
-            "上游 Gemini 缓存请求超时",
-        ),
-        _ => malformed(),
+    upstream.map_err(|error| {
+        Box::new(match error {
+            AiError::InvalidPrompt | AiError::InvalidProviderOptions => {
+                invalid("Gemini 缓存参数无效")
+            }
+            AiError::Timeout => PROTOCOL.error(
+                StatusCode::GATEWAY_TIMEOUT,
+                "upstream_timeout",
+                "上游 Gemini 缓存请求超时",
+            ),
+            _ => malformed(),
+        })
     })
 }
 
-async fn load(store: &UsageStore, key: &Key, id: &str) -> Result<Cache, HttpResult> {
+async fn load(store: &UsageStore, key: &Key, id: &str) -> ProtocolResult<Cache> {
     match store.gemini_cache(&owner(key), id).await {
         Ok(Some(cache)) => Ok(cache),
-        Ok(None) => Err(not_found()),
-        Err(_) => Err(unavailable()),
+        Ok(None) => Err(Box::new(not_found())),
+        Err(_) => Err(Box::new(unavailable())),
     }
 }
 
-async fn body(request: &mut Request) -> Result<Map<String, Value>, HttpResult> {
+async fn body(request: &mut Request) -> ProtocolResult<Map<String, Value>> {
     let bytes = match request.body_bytes().await {
         Ok(bytes) => bytes,
-        Err(HttpError::PayloadTooLarge) => return Err(super::request_too_large(PROTOCOL)),
-        Err(_) => return Err(invalid("无法读取 Gemini 缓存请求")),
+        Err(HttpError::PayloadTooLarge) => {
+            return Err(Box::new(super::request_too_large(PROTOCOL)));
+        }
+        Err(_) => return Err(Box::new(invalid("无法读取 Gemini 缓存请求"))),
     };
-    serde_json::from_slice(&bytes).map_err(|_| invalid("Gemini 缓存请求须为 JSON 对象"))
+    serde_json::from_slice(&bytes).map_err(|_| Box::new(invalid("Gemini 缓存请求须为 JSON 对象")))
 }
 
 fn decode(response: &client::Response, expected: Option<&str>) -> Option<GeminiCachedContent> {

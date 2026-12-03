@@ -60,7 +60,7 @@ async fn submit(
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some(store) = gateway.store_for(StorageFeature::XaiVideos) else {
         return not_found();
@@ -208,7 +208,7 @@ async fn status(request: &mut Request, download: bool) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let (Some(store), Some(id)) = (
         gateway.store_for(StorageFeature::XaiVideos),

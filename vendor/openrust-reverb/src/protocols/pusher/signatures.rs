@@ -128,7 +128,10 @@ fn decode_signature(signature: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut result = [0; 32];
-    for (byte, digits) in result.iter_mut().zip(signature.as_bytes().chunks_exact(2)) {
+    for (byte, digits) in result
+        .iter_mut()
+        .zip(signature.as_bytes().as_chunks::<2>().0.iter())
+    {
         let high = HEX.iter().position(|digit| *digit == digits[0])?;
         let low = HEX.iter().position(|digit| *digit == digits[1])?;
         *byte = ((high << 4) | low).try_into().ok()?;

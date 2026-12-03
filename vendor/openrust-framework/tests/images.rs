@@ -378,12 +378,15 @@ async fn transforms_a_real_http_upload_and_reads_it_from_storage_and_url() {
     let directory = Directory::new();
     let application = Application::configure(directory.0.clone())
         .with_config(|base, _| {
-            Ok(std::collections::BTreeMap::from([("filesystems".into(), json!({
-                "default": "public",
-                "disks": {"public": {
-                    "driver": "local", "root": base.join("public"), "url": "/storage", "visibility": "public", "throw": true
-                }}
-            }))]))
+            Ok(std::collections::BTreeMap::from([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                ("filesystems".into(), json!({
+                    "default": "public",
+                    "disks": {"public": {
+                        "driver": "local", "root": base.join("public"), "url": "/storage", "visibility": "public", "throw": true
+                    }}
+                })),
+            ]))
         })
         .with_routing(Routing::default().web(|| {
             Route::static_disk("public")?;
@@ -1495,10 +1498,19 @@ fn image_response(
 async fn image_facade_and_responsable_return_real_image_response() {
     use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
     let mut app = TestApp::create(|builder| {
-        builder.with_config(|base, _|Ok(std::collections::BTreeMap::from([("filesystems".into(),serde_json::json!({"default":"test","disks":{"test":{"driver":"local","root":base.join("images"),"throw":true}}}))]))).with_routing(Routing::default().web(|| {
-            Route::get("/image", image_response)?;
-            Ok(())
-        }))
+        builder
+            .with_config(|base, _| {
+                Ok(std::collections::BTreeMap::from([
+                    ("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})),
+                    ("filesystems".into(), serde_json::json!({
+                        "default":"test","disks":{"test":{"driver":"local","root":base.join("images"),"throw":true}}
+                    })),
+                ]))
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/image", image_response)?;
+                Ok(())
+            }))
     })
     .unwrap();
     let response = app.get("/image").await.unwrap();
@@ -1852,10 +1864,13 @@ async fn image_driver_registration_in_provider_boot_uses_default_config_and_appl
         TestApp::create(|builder| {
             builder
                 .with_config(|_, _| {
-                    Ok(std::collections::BTreeMap::from([(
-                        "images".into(),
-                        serde_json::json!({"default":"thumbnail"}),
-                    )]))
+                    Ok(std::collections::BTreeMap::from([
+                        (
+                            "app".into(),
+                            serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                        ),
+                        ("images".into(), serde_json::json!({"default":"thumbnail"})),
+                    ]))
                 })
                 .with_providers(vec![Box::new(ThumbnailImages(width, calls))])
                 .with_routing(Routing::default().web(|| {

@@ -40,7 +40,7 @@ async fn connect(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, HTTP.token(request), HTTP).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let query = match request.query(None) {
         Ok(Some(Value::Object(query))) if query.keys().all(|key| key == "model") => query,

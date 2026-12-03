@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use std::{convert::Infallible, sync::Arc};
 
 use eventsource_stream::Eventsource as _;
@@ -394,7 +396,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let query_string = request.uri().query().unwrap_or_default();
     let resume = match resource {
@@ -659,7 +661,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
             )
             .await
         {
-            return error;
+            return *error;
         }
         data["id"] = id.into();
         if let Some(previous) = data.get_mut("previous_response_id") {
@@ -854,7 +856,7 @@ pub(super) async fn respond_background(
     if let Err(error) =
         finish_background(store, &attempt, &id, &original, target.provider.as_ref()).await
     {
-        return error;
+        return *error;
     }
     rename_model(&mut data, &context.model);
     Response::json(status, data).map(|response| response.with_headers(headers))
@@ -971,9 +973,9 @@ async fn finish_background(
     id: &str,
     data: &Value,
     provider: &dyn TextProvider,
-) -> Result<bool, HttpResult> {
+) -> ProtocolResult<bool> {
     if data["object"] != "response" {
-        return Err(malformed());
+        return Err(Box::new(malformed()));
     }
     let outcome = match data["status"].as_str() {
         Some("queued" | "in_progress") => return Ok(false),
@@ -981,7 +983,7 @@ async fn finish_background(
         Some("failed") => "background_failed",
         Some("cancelled") => "background_cancelled",
         Some("incomplete") => "background_incomplete",
-        _ => return Err(malformed()),
+        _ => return Err(Box::new(malformed())),
     };
     let mut context = LogContext::new();
     context.insert("upstream_endpoint".into(), json!("responses"));
@@ -1019,7 +1021,7 @@ async fn finish_background(
         .finish_background(attempt, &background_resource(id), settlement)
         .await
         .map(|()| true)
-        .map_err(|_| storage_error())
+        .map_err(|_| Box::new(storage_error()))
 }
 
 fn storage_error() -> HttpResult {

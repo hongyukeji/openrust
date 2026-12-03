@@ -1481,7 +1481,7 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
     app.get("/child-stream").await?.assert_ok();
     let requests = requests.await?;
     assert_eq!(requests.len(), 10);
-    for requests in requests[..9].chunks_exact(3) {
+    for requests in requests[..9].as_chunks::<3>().0.iter() {
         use openrust_ai::{
             INVOCATION_HEADER, MODEL_TURN_HEADER, PARENT_INVOCATION_HEADER,
             PARENT_MODEL_TURN_HEADER, PARENT_TOOL_INVOCATION_HEADER,
@@ -1993,7 +1993,7 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
         (json!({"code":503}), AiError::ProviderOverloaded(503)),
     ];
     let visible = json!({"type":"response.output_text.delta","delta":"visible"});
-    let mut replies = vec![sse(&[rate_limit.clone()]), sse(&[rate_limit])];
+    let mut replies = vec![sse(std::slice::from_ref(&rate_limit)), sse(&[rate_limit])];
     for (error, _) in &failures {
         let mut error = error.clone();
         error["message"] = "private xAI detail".into();
@@ -4361,7 +4361,7 @@ async fn gemini_generate_content_reports_search_sources_and_usage() -> TestResul
                             _ => {}
                         }
                     }
-                    assert_eq!(results, [result.clone()]);
+                    assert_eq!(results.as_slice(), std::slice::from_ref(result));
                     assert_eq!(citations, response.citations);
                     assert_eq!(usage, Some(response.usage));
                     "verified"
@@ -4735,7 +4735,7 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
     assert_eq!(backup.len(), 6);
     assert!(backup.iter().all(|attempt| attempt["model"] == "backup"));
     let mut ids = std::collections::HashSet::new();
-    for (primary, backup) in attempts.iter().zip(backup.chunks_exact(2)) {
+    for (primary, backup) in attempts.iter().zip(backup.as_chunks::<2>().0.iter()) {
         let context = &primary["fixture_usage_context"];
         let invocation = context[openrust_ai::INVOCATION_HEADER].as_str().unwrap();
         assert_eq!(invocation.len(), 26);

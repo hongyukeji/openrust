@@ -111,7 +111,7 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     let token = PROTOCOL.token(request).map(str::to_owned);
     let key = match authorize(&gateway, token.as_deref(), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Ok((queue, connection)) = worker_connection(&gateway) else {
         return unavailable();
@@ -747,7 +747,7 @@ pub(super) fn file(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         let (Some(store), Some(disk)) = (
             gateway.store_for(StorageFeature::ImageTasks),
@@ -797,7 +797,7 @@ pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         let Some(store) = gateway.store_for(StorageFeature::ImageTasks) else {
             return not_found();

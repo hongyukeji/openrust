@@ -69,14 +69,12 @@ impl ProviderReplay {
             .filter(|blocks| anthropic_replayable(blocks))
         {
             ReplayContent::AnthropicBlocks(blocks.clone())
-        } else if let Some(parts) = source
-            .get("parts")
-            .and_then(Value::as_array)
-            .filter(|parts| gemini_replayable(parts))
-        {
-            ReplayContent::GeminiContent(serde_json::json!({"role":"model","parts":parts}))
         } else {
-            return None;
+            let parts = source
+                .get("parts")
+                .and_then(Value::as_array)
+                .filter(|parts| gemini_replayable(parts))?;
+            ReplayContent::GeminiContent(serde_json::json!({"role":"model","parts":parts}))
         };
         let replay = Self {
             scope: scope.into(),

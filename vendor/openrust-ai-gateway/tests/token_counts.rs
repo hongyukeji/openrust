@@ -234,7 +234,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     "fixture":connection
                 }}));
             }
-            if env.get("MEDIA_ALIAS_FIXTURE").as_deref() == Some("true") {
+            if env.get("MEDIA_ALIAS_FIXTURE") == Some("true") {
                 let gateway = values.get_mut("ai_gateway").unwrap();
                 gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
                 gateway["image_tasks_disk"] = json!("local");
@@ -2294,7 +2294,7 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         assert_eq!(row["context"]["provider"], "mistral");
         assert_eq!(row["context"]["outcome"], "invalid_upstream_response");
     }
-    for pair in rows[5..].chunks_exact(2) {
+    for pair in rows[5..].as_chunks::<2>().0.iter() {
         let primary = &pair[0]["context"];
         let fallback = &pair[1]["context"];
         assert_eq!(primary["provider"], "mistral");
@@ -2776,8 +2776,7 @@ async fn ollama_native_connection_cannot_publish_count_routes() -> Result<(), Te
     let error = app
         .boot()
         .await
-        .err()
-        .expect("原生 Ollama 连接不提供计数端点");
+        .expect_err("原生 Ollama 连接不提供计数端点");
     let detail = format!("{error:?}");
     assert!(detail.contains("公开模型 ollama-count 的端点"), "{detail}");
     assert!(

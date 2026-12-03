@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 use axum::body::Bytes;
@@ -18,7 +20,7 @@ pub(in crate::protocol) fn upload_route(request: &mut Request) -> HttpFuture<'_,
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
-            Err(error) => return error,
+            Err(error) => return *error,
         };
         let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
             return storage_error();
@@ -129,17 +131,17 @@ async fn lookup(
     key: &Key,
     id: &str,
     include_deleted: bool,
-) -> Result<BatchFile, HttpResult> {
+) -> ProtocolResult<BatchFile> {
     if !valid_id(id) {
-        return Err(not_found());
+        return Err(Box::new(not_found()));
     }
     match store
         .gemini_batch_file(&owner(key), id, include_deleted)
         .await
     {
         Ok(Some(file)) => Ok(file),
-        Ok(None) => Err(not_found()),
-        Err(_) => Err(storage_error()),
+        Ok(None) => Err(Box::new(not_found())),
+        Err(_) => Err(Box::new(storage_error())),
     }
 }
 
@@ -154,7 +156,7 @@ async fn upload(
     };
     let file = match lookup(store, key, &id, false).await {
         Ok(file) => file,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(offset) = super::super::single_header(request, "x-goog-upload-offset")
         .and_then(|offset| offset.parse::<usize>().ok())
@@ -232,7 +234,7 @@ async fn upload(
             }
             match lookup(store, key, &file.id, false).await {
                 Ok(winner) => replay(&winner, offset, data.len(), &hash, finalize),
-                Err(error) => error,
+                Err(error) => *error,
             }
         }
         // 更新结果未知时保留新对象，数据库可能已经接收该分片。
@@ -269,7 +271,7 @@ async fn query(request: &mut Request, store: &UsageStore, key: &Key) -> HttpResu
     };
     match lookup(store, key, &id, false).await {
         Ok(file) => upload_progress(&file),
-        Err(error) => error,
+        Err(error) => *error,
     }
 }
 
@@ -311,7 +313,7 @@ async fn manage(request: &mut Request, delete: bool) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
@@ -321,7 +323,7 @@ async fn manage(request: &mut Request, delete: bool) -> HttpResult {
     };
     let file = match lookup(store, &key, id, delete).await {
         Ok(file) => file,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     if let Some(response) = admit(&key, PROTOCOL).await? {
         return Ok(response);
@@ -383,15 +385,11 @@ fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-pub(super) async fn contents(
-    store: &UsageStore,
-    key: &Key,
-    name: &str,
-) -> Result<Bytes, HttpResult> {
+pub(super) async fn contents(store: &UsageStore, key: &Key, name: &str) -> ProtocolResult<Bytes> {
     let id = name.strip_prefix("files/").ok_or_else(not_found)?;
     let file = lookup(store, key, id, false).await?;
     if !file.is_ready() {
-        return Err(not_found());
+        return Err(Box::new(not_found()));
     }
     let disk = Storage::disk(Some(DISK)).map_err(|_| storage_error())?;
     if let Some((path, hash)) = file.object {
@@ -412,14 +410,14 @@ async fn read_verified(
     path: &str,
     size: usize,
     hash: &str,
-) -> Result<Vec<u8>, HttpResult> {
+) -> ProtocolResult<Vec<u8>> {
     let data = disk
         .get(path)
         .await
         .map_err(|_| storage_error())?
         .ok_or_else(storage_error)?;
     if data.len() != size || digest(&data) != hash {
-        return Err(storage_error());
+        return Err(Box::new(storage_error()));
     }
     Ok(data)
 }
@@ -428,12 +426,12 @@ pub(super) async fn resolve_source(
     store: &UsageStore,
     key: &Key,
     payload: &mut Value,
-) -> Result<Option<Vec<Option<String>>>, HttpResult> {
+) -> ProtocolResult<Option<Vec<Option<String>>>> {
     let Value::Object(batch) = payload else {
         return Ok(None);
     };
     let input = match (batch.get("inputConfig"), batch.get("input_config")) {
-        (Some(_), Some(_)) => return Err(invalid("批任务请只设置一种输入字段拼写")),
+        (Some(_), Some(_)) => return Err(Box::new(invalid("批任务请只设置一种输入字段拼写"))),
         (Some(_), None) => "inputConfig",
         (None, Some(_)) => "input_config",
         _ => return Ok(None),
@@ -463,11 +461,11 @@ pub(super) async fn resolve_source(
                 Some(key)
             }
             None => None,
-            _ => return Err(invalid("批文件条目 Key 无效或重复")),
+            _ => return Err(Box::new(invalid("批文件条目 Key 无效或重复"))),
         };
         let request = if let Some(request) = row.remove("request") {
             if !row.is_empty() {
-                return Err(invalid("批文件条目含有不支持的字段"));
+                return Err(Box::new(invalid("批文件条目含有不支持的字段")));
             }
             request
         } else {

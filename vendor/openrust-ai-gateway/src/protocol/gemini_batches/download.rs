@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 use std::{collections::HashSet, io::Error};
@@ -47,7 +49,7 @@ pub(super) async fn serve(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(id) = request
         .route("id")
@@ -78,14 +80,14 @@ pub(super) async fn serve(request: &mut Request) -> HttpResult {
     }
     let job = match fetch(&batch, target).await {
         Ok(job) => job,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     let Some(file) = upstream_file(&job) else {
         return not_found();
     };
     let stream = match result_stream(store, &batch, target, file, false).await {
         Ok(stream) => stream,
-        Err(error) => return error,
+        Err(error) => return *error,
     };
     Ok(Response::stream(StatusCode::OK, stream)
         .header(
@@ -104,7 +106,7 @@ pub(super) async fn result_stream(
     target: &Target,
     file: &str,
     require_image_keys: bool,
-) -> Result<impl Stream<Item = Result<Bytes, Error>> + use<>, HttpResult> {
+) -> ProtocolResult<impl Stream<Item = Result<Bytes, Error>> + use<>> {
     let provider = target
         .provider
         .gemini_batch_gateway()
@@ -114,7 +116,7 @@ pub(super) async fn result_stream(
         .await
         .map_err(driver_error)?;
     if !response.ok() {
-        return Err(upstream_status(response.status()));
+        return Err(Box::new(upstream_status(response.status())));
     }
     let mut body = response.into_stream().map_err(|_| malformed())?;
     let batch = batch.clone();

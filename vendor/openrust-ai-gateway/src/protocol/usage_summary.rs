@@ -21,7 +21,7 @@ pub(super) fn show(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let gateway = Gateway::get_facade_root()?;
         let key = match authorize(&gateway, protocol.token(request), protocol).await {
             Ok(key) => key,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         let Some(store) = &gateway.usage_store else {
             return protocol.error(

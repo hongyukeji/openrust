@@ -199,7 +199,7 @@ fn template<'a>(
                 !part.is_empty()
                     && part
                         .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || [b'-', b'_'].contains(&byte))
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
             }) =>
             {
                 return Ok(Template::Custom(kind, api));

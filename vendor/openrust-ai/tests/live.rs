@@ -19,6 +19,10 @@ const OFFER: &str = "v=0\r\ns=offer\r\n";
 const ANSWER: &str = "v=0\r\ns=answer\r\n";
 const ID: &str = "live_fixture";
 
+#[expect(
+    clippy::result_large_err,
+    reason = "握手回调的错误类型由 Tungstenite 接口定义"
+)]
 #[tokio::test]
 async fn native_responses_websocket_uses_the_named_connection()
 -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -317,10 +321,6 @@ async fn request(upstream: &TcpListener) -> (TcpStream, String, http::HeaderMap,
     )
 }
 
-#[expect(
-    clippy::result_large_err,
-    reason = "握手回调的错误类型由 Tungstenite 接口定义"
-)]
 async fn reject_upgrade(socket: &mut TcpStream, status: &str, code: &str) {
     let body = json!({"error":{"code":code,"message":"private fixture detail"}}).to_string();
     socket.write_all(format!(
@@ -329,6 +329,10 @@ async fn reject_upgrade(socket: &mut TcpStream, status: &str, code: &str) {
     ).as_bytes()).await.unwrap();
 }
 
+#[expect(
+    clippy::result_large_err,
+    reason = "握手回调的错误类型由 Tungstenite 接口定义"
+)]
 async fn confirm_sideband(upstream: &TcpListener, mode: LiveProtocol) {
     let (socket, _) = upstream.accept().await.unwrap();
     let mut ws = tokio_tungstenite::accept_hdr_async(

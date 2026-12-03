@@ -2042,11 +2042,11 @@ fn retry_after_delay(
         return None;
     }
     let status = response.status().as_u16();
-    if status != 429
-        && !crate::error::provider_overloaded(status)
-        && !protocol.is_some_and(|protocol| protocol.capacity_exceeded(status))
-        && !(endpoint == TextEndpoint::Messages && status == 529)
-    {
+    let retryable = status == 429
+        || crate::error::provider_overloaded(status)
+        || protocol.is_some_and(|protocol| protocol.capacity_exceeded(status))
+        || endpoint == TextEndpoint::Messages && status == 529;
+    if !retryable {
         return None;
     }
     if status == 429 && insufficient_credits(response, endpoint == TextEndpoint::Messages) {
@@ -2090,26 +2090,26 @@ fn validate_text_response(
     {
         return Err(AiError::ProviderInsufficientCredits(status));
     }
-    if endpoint == TextEndpoint::Messages && (response.client_error() || response.server_error()) {
-        if !matches!(status, 401 | 402 | 429)
-            && !crate::error::provider_overloaded(status)
-            && let Ok(body) = response.json::<Value>()
-            && let Some(message) = body["error"]["message"].as_str()
+    if endpoint == TextEndpoint::Messages
+        && (response.client_error() || response.server_error())
+        && !matches!(status, 401 | 402 | 429)
+        && !crate::error::provider_overloaded(status)
+        && let Ok(body) = response.json::<Value>()
+        && let Some(message) = body["error"]["message"].as_str()
+    {
+        let message = message.to_ascii_lowercase();
+        if [
+            "credit balance",
+            "insufficient",
+            "quota exceeded",
+            "exceeded your current quota",
+            "billing",
+            "usage limit",
+        ]
+        .into_iter()
+        .any(|pattern| message.contains(pattern))
         {
-            let message = message.to_ascii_lowercase();
-            if [
-                "credit balance",
-                "insufficient",
-                "quota exceeded",
-                "exceeded your current quota",
-                "billing",
-                "usage limit",
-            ]
-            .into_iter()
-            .any(|pattern| message.contains(pattern))
-            {
-                return Err(AiError::ProviderInsufficientCredits(status));
-            }
+            return Err(AiError::ProviderInsufficientCredits(status));
         }
     }
     validate(Ok(response))
@@ -2227,9 +2227,9 @@ fn ark_token_count(data: &Value) -> Option<usize> {
 fn tokenizer_payload(body: &Value, tokenizer: ConversationTokenizer) -> Option<Value> {
     let accepts_tools = tokenizer == ConversationTokenizer::Glm;
     if body.as_object()?.iter().any(|(key, value)| {
-        !value.is_null()
-            && !(matches!(key.as_str(), "model" | "input" | "instructions")
-                || (accepts_tools && key == "tools"))
+        !(value.is_null()
+            || matches!(key.as_str(), "model" | "input" | "instructions")
+            || accepts_tools && key == "tools")
     }) {
         return None;
     }
@@ -2695,8 +2695,7 @@ mod retry_tests {
                     ))
                 })
                 .await
-                .err()
-                .expect("夹具始终返回容量错误");
+                .expect_err("夹具始终返回容量错误");
             assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
             assert_eq!(
                 protocol.classify_capacity(error).allows_provider_failover(),
@@ -2742,8 +2741,7 @@ mod retry_tests {
                     ))
                 })
                 .await
-                .err()
-                .expect("夹具始终返回 HTTP 429");
+                .expect_err("夹具始终返回 HTTP 429");
             assert_eq!(calls.load(Ordering::Relaxed), 2);
             assert_eq!(error, expected);
             assert!(error.allows_provider_failover());
@@ -2825,8 +2823,7 @@ mod retry_tests {
                 ))
             })
             .await
-            .err()
-            .expect("fixture returns an error");
+            .expect_err("fixture returns an error");
             let expected = if expected_calls == 1 {
                 AiError::ProviderInsufficientCredits(429)
             } else {

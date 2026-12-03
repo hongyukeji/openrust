@@ -180,7 +180,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .filter(|token| !token.trim().is_empty())
                     .ok_or_else(|| ConsoleError::new(localized_error("billing_openai_admin_key_required", "请配置 OPENAI_ADMIN_API_KEY")))?;
                 let result = store.pull_openai_cost_report(openai_costs::Pull {
-                    token: &token, project, provider, day, revision,
+                    token, project, provider, day, revision,
                     complete: input.option("complete") == Some(Value::Bool(true)),
                     restart: input.option("restart") == Some(Value::Bool(true)),
                 }, actor.into())

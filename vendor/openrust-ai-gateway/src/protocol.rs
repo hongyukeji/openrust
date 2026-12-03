@@ -25,6 +25,8 @@ use crate::{
 };
 
 type HttpResult = Result<Response, HttpError>;
+// 提前返回的 HTTP 结果放在堆上，减小协议辅助函数的返回值。
+type ProtocolResult<T> = Result<T, Box<HttpResult>>;
 
 fn trusted_media_url(origins: &HashSet<String>, source: &str) -> Option<url::Url> {
     let url = url::Url::parse(source).ok()?;
@@ -261,7 +263,7 @@ fn codex_models(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let protocol = Protocol::OpenAi;
         let key = match authorize(&gateway, protocol.token(request), protocol).await {
             Ok(key) => key,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         codex_catalog::respond(request, &gateway, &key)
     })
@@ -307,7 +309,7 @@ async fn catalog(
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize_for_route(&gateway, token, protocol, dedicated).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let key = key.as_ref();
     let gemini_endpoints = GEMINI_MODEL_OPERATIONS
@@ -565,18 +567,18 @@ async fn authorize(
     gateway: &Gateway,
     token: Option<&str>,
     protocol: Protocol,
-) -> Result<std::sync::Arc<Key>, HttpResult> {
+) -> ProtocolResult<std::sync::Arc<Key>> {
     let Some(token) = token else {
-        return Err(protocol.unauthorized());
+        return Err(Box::new(protocol.unauthorized()));
     };
     match gateway.authorize(token).await {
         Ok(Some(key)) => Ok(key),
-        Ok(None) => Err(protocol.unauthorized()),
-        Err(_) => Err(protocol.error(
+        Ok(None) => Err(Box::new(protocol.unauthorized())),
+        Err(_) => Err(Box::new(protocol.error(
             StatusCode::SERVICE_UNAVAILABLE,
             "authorization_unavailable",
             "网关凭证存储暂不可用",
-        )),
+        ))),
     }
 }
 
@@ -585,7 +587,7 @@ async fn authorize_for_route(
     token: Option<&str>,
     protocol: Protocol,
     dedicated: bool,
-) -> Result<std::sync::Arc<Key>, HttpResult> {
+) -> ProtocolResult<std::sync::Arc<Key>> {
     let key = authorize(gateway, token, protocol).await?;
     if dedicated {
         return Ok(std::sync::Arc::new(key.for_antigravity()));
@@ -655,7 +657,7 @@ async fn relay_request(
     .await
     {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let authorized_key = key;
     let key = authorized_key.as_ref();
@@ -855,7 +857,7 @@ async fn relay_request(
         {
             match xai_custom_voices::load(&gateway, key, id).await {
                 Ok(voice) => Some(voice),
-                Err(response) => return response,
+                Err(response) => return *response,
             }
         } else {
             None
@@ -1129,7 +1131,7 @@ async fn relay_request(
     let gemini_cache = if matches!(protocol, Protocol::Gemini) {
         match gemini_caches::resolve(&gateway, key, &name, endpoint, &mut data).await {
             Ok(cache) => cache,
-            Err(error) => return error,
+            Err(error) => return *error,
         }
     } else {
         None
@@ -1898,9 +1900,9 @@ async fn request_upstream(
     transport: RelayTransport<'_>,
     protocol: Protocol,
     call: &mut Call,
-) -> Result<client::Response, UpstreamFailure> {
+) -> Result<client::Response, Box<UpstreamFailure>> {
     if !call.begin_dispatch().await {
-        return Err(usage_storage_failure(protocol, call));
+        return Err(Box::new(usage_storage_failure(protocol, call)));
     }
     let is_websocket = matches!(&transport, RelayTransport::WebSocket(..));
     let dispatched = match transport {
@@ -1952,7 +1954,7 @@ async fn request_upstream(
                 status
             };
             call.status(recorded_status);
-            return Err(UpstreamFailure {
+            return Err(Box::new(UpstreamFailure {
                 retryable: matches!(
                     error,
                     AiError::Timeout | AiError::Transport | AiError::MissingCredential
@@ -1964,14 +1966,14 @@ async fn request_upstream(
                         HeaderValue::from_static("false"),
                     )
                 }),
-            });
+            }));
         }
     };
     let status = upstream.status();
     call.status(status);
     call.observe_headers(upstream.headers());
     if !call.persist_observation().await {
-        return Err(usage_storage_failure(protocol, call));
+        return Err(Box::new(usage_storage_failure(protocol, call)));
     }
     if status.is_success() {
         return Ok(upstream);
@@ -2021,11 +2023,11 @@ async fn request_upstream(
     } else {
         None
     };
-    Err(UpstreamFailure {
+    Err(Box::new(UpstreamFailure {
         retryable,
         pause_until,
         response,
-    })
+    }))
 }
 
 async fn bounded_json_object(

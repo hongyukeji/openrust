@@ -23,6 +23,10 @@ pub struct RecordedClassification {
     pub model: Option<String>,
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "保留测试替身公开枚举的响应构造方式"
+)]
 pub enum FakeClassificationResult {
     Answers(BTreeMap<String, Answer>),
     Response(ClassificationResponse),

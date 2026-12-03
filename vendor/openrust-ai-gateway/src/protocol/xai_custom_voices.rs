@@ -1,3 +1,5 @@
+use crate::protocol::ProtocolResult;
+
 use crate::storage::StorageFeature;
 
 use std::{path::Path, sync::atomic::Ordering};
@@ -80,7 +82,7 @@ async fn create(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some(store) = gateway.store_for(StorageFeature::CustomVoices) else {
         return unavailable();
@@ -108,7 +110,7 @@ async fn create(request: &mut Request) -> HttpResult {
     };
     let lease = match acquire(&gateway, target).await {
         Ok(lease) => lease,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let mut voice = Voice {
         id: Str::random(8).to_ascii_lowercase(),
@@ -130,7 +132,7 @@ async fn create(request: &mut Request) -> HttpResult {
     .await
     {
         Ok(upstream) => upstream,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     if let Some(lease) = lease {
         let _ = lease.release().await;
@@ -161,14 +163,14 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some(id) = request.route("id").filter(|id| valid_id(id)) else {
         return not_found();
     };
     let voice = match load(&gateway, &key, id).await {
         Ok(voice) => voice,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some((_, target, _)) = targets(&gateway, &key).find(|(_, _, scope)| *scope == voice.scope)
     else {
@@ -184,7 +186,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         Action::Update => {
             metadata = match update_metadata(request).await {
                 Ok(metadata) => metadata,
-                Err(response) => return response,
+                Err(response) => return *response,
             };
             Operation::Update {
                 id,
@@ -196,11 +198,11 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     };
     let lease = match acquire(&gateway, target).await {
         Ok(lease) => lease,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let upstream = match send(target, operation).await {
         Ok(upstream) => upstream,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     if matches!(action, Action::Delete) && (upstream.successful() || upstream.not_found()) {
         if upstream.successful()
@@ -242,7 +244,7 @@ async fn list(request: &mut Request) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let Some(store) = gateway.store_for(StorageFeature::CustomVoices) else {
         return unavailable();
@@ -301,7 +303,7 @@ async fn list(request: &mut Request) -> HttpResult {
         };
         let lease = match acquire(&gateway, target).await {
             Ok(lease) => lease,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         let upstream = match send(
             target,
@@ -312,7 +314,7 @@ async fn list(request: &mut Request) -> HttpResult {
         .await
         {
             Ok(upstream) => upstream,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         if let Some(lease) = lease {
             let _ = lease.release().await;
@@ -338,14 +340,14 @@ async fn list(request: &mut Request) -> HttpResult {
     )
 }
 
-pub(super) async fn load(gateway: &Gateway, key: &Key, id: &str) -> Result<Voice, HttpResult> {
+pub(super) async fn load(gateway: &Gateway, key: &Key, id: &str) -> ProtocolResult<Voice> {
     let store = gateway
         .store_for(StorageFeature::CustomVoices)
         .ok_or_else(unavailable)?;
     match store.xai_voice(&owner(key), id).await {
         Ok(Some(voice)) => Ok(voice),
-        Ok(None) => Err(not_found()),
-        Err(_) => Err(unavailable()),
+        Ok(None) => Err(Box::new(not_found())),
+        Err(_) => Err(Box::new(unavailable())),
     }
 }
 
@@ -383,10 +385,7 @@ fn owner(key: &Key) -> String {
     key.usage_owner().invocation_scope("xai-custom-voices")
 }
 
-async fn acquire(
-    gateway: &Gateway,
-    target: &Target,
-) -> Result<Option<ConcurrencyLease>, HttpResult> {
+async fn acquire(gateway: &Gateway, target: &Target) -> ProtocolResult<Option<ConcurrencyLease>> {
     let Some(account) = &target.account else {
         return Ok(None);
     };
@@ -394,28 +393,30 @@ async fn acquire(
     if let Some(cooldown) = &account.cooldown
         && !matches!(cooldown.remaining(store).await, Ok(None))
     {
-        return Err(account_state_unavailable(PROTOCOL));
+        return Err(Box::new(account_state_unavailable(PROTOCOL)));
     }
     match account.acquire(store).await {
         Ok(Admission::Allowed(lease)) => Ok(lease),
-        _ => Err(account_state_unavailable(PROTOCOL)),
+        _ => Err(Box::new(account_state_unavailable(PROTOCOL))),
     }
 }
 
-async fn send(target: &Target, operation: Operation<'_>) -> Result<client::Response, HttpResult> {
+async fn send(target: &Target, operation: Operation<'_>) -> ProtocolResult<client::Response> {
     target
         .provider
         .xai_custom_voice_gateway()
         .ok_or_else(not_found)?
         .send_voice(operation)
         .await
-        .map_err(|error| match error {
-            AiError::Timeout => PROTOCOL.error(
-                StatusCode::GATEWAY_TIMEOUT,
-                "upstream_timeout",
-                "上游音色请求超时",
-            ),
-            _ => malformed(),
+        .map_err(|error| {
+            Box::new(match error {
+                AiError::Timeout => PROTOCOL.error(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "upstream_timeout",
+                    "上游音色请求超时",
+                ),
+                _ => malformed(),
+            })
         })
 }
 
@@ -458,11 +459,11 @@ async fn reference_audio(
     Ok((Value::Object(metadata), audio))
 }
 
-async fn update_metadata(request: &mut Request) -> Result<Value, HttpResult> {
+async fn update_metadata(request: &mut Request) -> ProtocolResult<Value> {
     let body = match request.body_bytes().await {
         Ok(body) => body,
-        Err(HttpError::PayloadTooLarge) => return Err(request_too_large(PROTOCOL)),
-        Err(_) => return Err(invalid("无法读取音色元数据")),
+        Err(HttpError::PayloadTooLarge) => return Err(Box::new(request_too_large(PROTOCOL))),
+        Err(_) => return Err(Box::new(invalid("无法读取音色元数据"))),
     };
     let data: Map<String, Value> =
         serde_json::from_slice(&body).map_err(|_| invalid("需要 JSON 对象"))?;
@@ -473,7 +474,7 @@ async fn update_metadata(request: &mut Request) -> Result<Value, HttpResult> {
                     .as_str()
                     .is_some_and(|s| !s.trim().is_empty() && s.len() <= 1024))
     }) {
-        return Err(invalid("音色元数据须为已支持的非空字符串或 null"));
+        return Err(Box::new(invalid("音色元数据须为已支持的非空字符串或 null")));
     }
     Ok(Value::Object(data))
 }
