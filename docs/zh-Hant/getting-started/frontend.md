@@ -122,6 +122,38 @@ pub fn orders() -> Result<Page, HttpError> {
 }
 ```
 
+### 直接推送屬性值 {#broadcast-prop-values}
+
+實作 `ShouldBroadcast::broadcast_props` 可隨事件傳送屬性的新值。用戶端直接套用符合的即時屬性，無須額外發出 HTTP 請求。傳回空映射時，事件酬載維持原樣，用戶端照常局部重新載入。頻道內的所有訂閱者收到同一份酬載。使用 Inertia 3.11 或更新版本，並設定用戶端的 `live` 傳輸，例如 Reverb 對應的 `live: echo()`。
+
+```rust
+use openrust::{
+    broadcasting::{BroadcastChannel, BroadcastPayload, BroadcastResult},
+    contracts::{broadcasting::ShouldBroadcast, events::Event},
+};
+use serde_json::json;
+
+pub struct OrderStatus {
+    pub status: Option<&'static str>,
+}
+
+impl Event for OrderStatus {
+    fn name(&self) -> &str {
+        "OrderStatus"
+    }
+}
+
+impl ShouldBroadcast for OrderStatus {
+    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
+        vec!["orders".into()]
+    }
+
+    fn broadcast_props(&self) -> BroadcastResult<BroadcastPayload> {
+        Ok(self.status.into_iter().map(|status| ("order".into(), json!(status))).collect())
+    }
+}
+```
+
 ## 驗證錯誤 {#validation-errors}
 
 表單請求沿用既有 Web 驗證流程。驗證失敗重新導向後，錯誤會進入 Inertia 頁面屬性 `errors`。`X-Inertia-Error-Bag` 可為預設錯誤包指定範圍，具名表單錯誤包會保留原名。預設每個欄位會回傳第一則訊息。在 `Middleware::configure` 中呼叫 `config.all_errors(true)` 即可回傳所有訊息。

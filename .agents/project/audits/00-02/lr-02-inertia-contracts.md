@@ -13,5 +13,6 @@
 | `AssertablePage`、`assert_inertia`、`assert_head`、局部及延迟重载 | 首屏、JSON、配置的 Head 属性、组件文件存在性以及同应用会话自动重载已验。 |
 | `IntoProp/IntoProps`、`PageObject`、`Prop/Props`、`props!` | 已接固定协议类型，基础 props、共享属性和可选属性通过应用、命令和实际 HTTP。更多序列化形式及 modifier 消费者需补验。 |
 | `always/deep_merge/defer/lazy/live/merge/null/once/optional/scroll/scroll_with/try_lazy`、`ProvidesScrollMetadata/ScrollMetadata` | `defer/optional` 已验，lazy Head 已验。常驻、一次性缓存、合并、深度合并、显式空值和局部属性选择已验。滚动分页、三个原生分页器与游标异常已验。实时属性已通过频道元数据、真实广播与局部重载验收。 |
-| `ChannelType/LiveChannel/LiveListener`、`on/on_channel` | 原生事件、公共／私有／成员频道元数据、运行时别名、无频道拒绝和限频参数已验。真实 Reverb 公共频道的事件帧与页面元数据匹配并完成局部重载。固定名称使用显式 BroadcastName，原因是原生 Event 未提供固定上游派生宏的静态事件名。私有及成员频道的授权订阅与正式浏览器客户端组合沿用 LR-04／LR-05 验收。 |
+| `ChannelType/LiveChannel/LiveListener`、`on/on_channel` | 原生事件、公共／私有／成员频道元数据、运行时别名、无频道拒绝和限频参数已验。真实 Reverb 公共频道的事件帧与页面元数据匹配并完成局部重载。固定名称使用显式 BroadcastName，原因是原生 Event 未提供固定上游派生宏的静态事件名。官方 Inertia 3.11.0 与 Echo 的公共频道浏览器组合已验。私有与成员频道的原生鉴权 HTTP 已回归，官方客户端认证组合随 LR-04／LR-05。 |
+| `ShouldBroadcast::broadcast_props` | 已接实时推送，原事件载荷、点路径、空值回退、直接派发、SQLite 队列／Artisan、错误和关闭功能均已验。官方浏览器客户端无需请求便应用新值，`EventContext::to_others` 排除发起连接。 |
 | `Router::inertia`、Web 后备错误页、应用模板 | 后备错误页见异常专项。直接页面 GET／HEAD、路径动作和路由缓存已验。应用骨架仍由开发者选用。 |

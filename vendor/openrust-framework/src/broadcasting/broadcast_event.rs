@@ -42,27 +42,34 @@ impl UniqueBroadcast {
 }
 
 impl BroadcastEvent {
-    pub(crate) fn from_event(event: &dyn ShouldBroadcast, socket: Option<&str>) -> Option<Self> {
+    pub(crate) fn from_event(
+        event: &dyn ShouldBroadcast,
+        socket: Option<&str>,
+    ) -> BroadcastResult<Option<Self>> {
         if !event.broadcast_when() {
-            return None;
+            return Ok(None);
         }
         let channels = event.broadcast_on();
         if channels.is_empty() {
-            return None;
+            return Ok(None);
         }
-        Some(Self {
-            event: event
-                .broadcast_as()
-                .unwrap_or_else(|| event.name())
-                .to_owned(),
+        let name = event
+            .broadcast_as()
+            .unwrap_or_else(|| event.name())
+            .to_owned();
+        let payload = event
+            .broadcast_with()
+            .unwrap_or_else(|| event.broadcast_data());
+        #[cfg(feature = "inertia")]
+        let payload = with_inertia_props(payload, event.broadcast_props()?)?;
+        Ok(Some(Self {
+            event: name,
             channels,
-            payload: event
-                .broadcast_with()
-                .unwrap_or_else(|| event.broadcast_data()),
+            payload,
             connections: event.broadcast_connections(),
             socket: event.broadcast_socket().or(socket).map(str::to_owned),
             unique: None,
-        })
+        }))
     }
 
     pub async fn handle(&self, factory: &dyn Factory) -> BroadcastResult<()> {
@@ -81,6 +88,24 @@ impl BroadcastEvent {
         }
         Ok(())
     }
+}
+
+#[cfg(feature = "inertia")]
+fn with_inertia_props(
+    payload: BroadcastPayload,
+    props: BroadcastPayload,
+) -> BroadcastResult<BroadcastPayload> {
+    use serde_json::Value;
+
+    if props.is_empty() {
+        return Ok(payload);
+    }
+    let value = ::inertia::broadcast_props(Value::Object(payload), props)
+        .map_err(|error| BroadcastException::Backend(Box::new(error)))?;
+    let Value::Object(payload) = value else {
+        unreachable!("协议包只为 JSON 对象添加实时属性");
+    };
+    Ok(payload)
 }
 
 pub(super) struct DeliverBroadcast(pub(super) Arc<dyn Factory>);

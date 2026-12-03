@@ -122,6 +122,38 @@ pub fn orders() -> Result<Page, HttpError> {
 }
 ```
 
+### Push new prop values {#broadcast-prop-values}
+
+Implement `ShouldBroadcast::broadcast_props` to send updated property values with an event. The client applies values for matching live props without an extra HTTP request. An empty map leaves the event payload unchanged and the client uses its normal partial reload. Every subscriber on a channel receives the same payload. Use Inertia 3.11 or later and configure its `live` transport, such as `live: echo()` with Reverb.
+
+```rust
+use openrust::{
+    broadcasting::{BroadcastChannel, BroadcastPayload, BroadcastResult},
+    contracts::{broadcasting::ShouldBroadcast, events::Event},
+};
+use serde_json::json;
+
+pub struct OrderStatus {
+    pub status: Option<&'static str>,
+}
+
+impl Event for OrderStatus {
+    fn name(&self) -> &str {
+        "OrderStatus"
+    }
+}
+
+impl ShouldBroadcast for OrderStatus {
+    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
+        vec!["orders".into()]
+    }
+
+    fn broadcast_props(&self) -> BroadcastResult<BroadcastPayload> {
+        Ok(self.status.into_iter().map(|status| ("order".into(), json!(status))).collect())
+    }
+}
+```
+
 ## Validation errors {#validation-errors}
 
 Use the normal Web validation pipeline for form requests. Redirected validation errors become the Inertia page’s `errors` prop. Incoming `X-Inertia-Error-Bag` can scope the default bag, and named form bags retain their names. The default sends the first message per field. Use `config.all_errors(true)` in `Middleware::configure` to receive every message.

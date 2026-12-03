@@ -293,3 +293,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。原生内核通过公共、私有、�
 公开自由函数 `inertia::flash` 对照固定上游返回序列化错误。原实现返回 200 并丢弃错误值，修复后经原生异常处理返回 500；保留请求句柄和 Page 方法链原有签名。跨站导航的普通请求返回 302，Inertia 请求返回 409 和 `X-Inertia-Location`。PUT 302 按协议转为 303，清除历史、保留片段及闪存通过同一个 Web 会话传到下一页并老化。页面级历史配置覆盖当前请求配置。CSRF 在 Inertia 中间件前执行，JSON 保持 419，三语教程的 `respond_async` 使用原生异步响应阶段和 Web 会话在 Inertia 访问中返回 303 及一次性提示。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。导航、异常及验证内核共 9 项通过。实际二进制通过 302／409、携带真实令牌和 Cookie 的 PUT 303、会话老化、闪存序列化失败、JSON 419 与过期回跳，SIGINT 退出 0。Artisan 三语消费者 3 项；关闭功能时 Head 2 项及异常套件通过，异常套件中的 Redis 专项因无夹具未执行。范围格式、定向 Clippy（沿用基线三类排除）、三语三个锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-inertia-navigation/`。前端 Web Crypto 和浏览器历史仍属于实际客户端组合验收。
+
+## Inertia 广播推送属性
+
+对照固定广播 trait 和实时教程的推送一节，`ShouldBroadcast::broadcast_props` 在启用 Inertia 时提供可失败的原生 JSON 对象。沿用协议包组装 `__inertia.props`，保留业务载荷与点路径。空对象保持旧载荷，生成失败由既有广播异常传播。直接和队列派发共用同一生成点；关闭功能保持原始路径。测试夹具补上翻译服务要求的 `app.locale`，两项既有实际 HTTP 回归随之通过。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。原生广播及 Inertia 专项 5 项通过，含实际 HTTP 私有／成员鉴权与 SQLite Artisan Worker。真实二进制与独立 Reverb 以回环端口运行。Chrome 使用 Inertia React 3.11.0、Echo React／Echo 2.6.3 和 Pusher JS 8.6.0。两客户端实际收到 WebSocket 事件，空新值触发局部重载并发送当前 Socket ID，推送值直接更新 UI 且没有额外 HTTP 请求，发起连接未收到该更新。故障入口返回 500，页面值保留。两服务 SIGINT 退出 0。三语 Artisan 3 项、默认广播套件、定向 Clippy（既有三类基线排除）、范围格式、三语三个锚点与 12 项文档浏览器检查通过。首次默认回归触及磁盘停线后由守卫清理，重试通过；日志和固定客户端锁文件位于 `target/tmp/lr02-inertia-broadcast/`。未在本批重新运行服务器数据库或私有／成员频道浏览器组合。

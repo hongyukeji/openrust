@@ -515,6 +515,7 @@ impl Dispatcher {
         let source = event;
         let event = (registration.event)(source).ok_or(EventError::InvalidPayload)?;
         let Some(mut delivery) = BroadcastEvent::from_event(event, context.socket.as_deref())
+            .map_err(EventError::Broadcast)?
         else {
             return Ok(());
         };

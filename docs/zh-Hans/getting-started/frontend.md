@@ -122,6 +122,38 @@ pub fn orders() -> Result<Page, HttpError> {
 }
 ```
 
+### 直接推送属性值 {#broadcast-prop-values}
+
+实现 `ShouldBroadcast::broadcast_props` 可随事件发送属性的新值。客户端直接应用匹配的实时属性，无需额外发起 HTTP 请求。返回空映射时，事件载荷保持原样，客户端照常局部重载。频道里的所有订阅者收到同一份载荷。使用 Inertia 3.11 或更新版本，并配置客户端的 `live` 传输，例如 Reverb 对应的 `live: echo()`。
+
+```rust
+use openrust::{
+    broadcasting::{BroadcastChannel, BroadcastPayload, BroadcastResult},
+    contracts::{broadcasting::ShouldBroadcast, events::Event},
+};
+use serde_json::json;
+
+pub struct OrderStatus {
+    pub status: Option<&'static str>,
+}
+
+impl Event for OrderStatus {
+    fn name(&self) -> &str {
+        "OrderStatus"
+    }
+}
+
+impl ShouldBroadcast for OrderStatus {
+    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
+        vec!["orders".into()]
+    }
+
+    fn broadcast_props(&self) -> BroadcastResult<BroadcastPayload> {
+        Ok(self.status.into_iter().map(|status| ("order".into(), json!(status))).collect())
+    }
+}
+```
+
 ## 验证错误 {#validation-errors}
 
 表单请求使用现有 Web 验证流程。验证失败重定向后，错误进入 Inertia 页面属性 `errors`。`X-Inertia-Error-Bag` 可为默认错误包指定作用域，具名表单错误包保留原名称。默认每个字段返回第一条消息。在 `Middleware::configure` 中调用 `config.all_errors(true)` 可返回全部消息。

@@ -98,6 +98,11 @@ pub trait ShouldBroadcast: Event {
     fn broadcast_data(&self) -> BroadcastPayload {
         BroadcastPayload::new()
     }
+    /// 推送给频道中全部订阅者的 Inertia 属性。空对象保留原始载荷。
+    #[cfg(feature = "inertia")]
+    fn broadcast_props(&self) -> BroadcastResult<BroadcastPayload> {
+        Ok(BroadcastPayload::new())
+    }
     fn broadcast_when(&self) -> bool {
         true
     }

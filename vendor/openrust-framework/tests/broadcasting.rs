@@ -172,6 +172,12 @@ impl ServiceProvider for Register {
             dispatcher.register_broadcast_now::<Notice<1>>();
             dispatcher.mark_after_commit::<Notice<1>>();
             dispatcher.register_broadcast::<Notice<2>>();
+            #[cfg(feature = "inertia")]
+            {
+                dispatcher.register_broadcast_now::<LiveNotice<1>>();
+                dispatcher.register_broadcast::<LiveNotice<2>>();
+                dispatcher.register_broadcast::<LiveNotice<3>>();
+            }
             dispatcher.register_unique_broadcast::<UniqueNotice<1>>();
             dispatcher.register_unique_broadcast::<UniqueNotice<2>>();
             dispatcher.register_unique_broadcast::<UniqueNotice<3>>();
@@ -218,6 +224,46 @@ impl<const MODE: u8> ShouldBroadcast for Notice<MODE> {
 }
 impl ShouldBroadcastNow for Notice<1> {}
 impl ShouldDispatchAfterCommit for Notice<1> {}
+
+#[cfg(feature = "inertia")]
+struct LiveNotice<const MODE: u8>;
+
+#[cfg(feature = "inertia")]
+impl<const MODE: u8> Event for LiveNotice<MODE> {
+    fn name(&self) -> &str {
+        "live.notice"
+    }
+}
+
+#[cfg(feature = "inertia")]
+impl<const MODE: u8> ShouldBroadcast for LiveNotice<MODE> {
+    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
+        vec!["news".into()]
+    }
+
+    fn broadcast_data(&self) -> BroadcastPayload {
+        BroadcastPayload::from_iter([("revision".into(), json!(4))])
+    }
+
+    fn broadcast_props(&self) -> BroadcastResult<BroadcastPayload> {
+        if MODE == 3 {
+            return Err(BroadcastException::Backend(
+                std::io::Error::other("模拟实时属性错误").into(),
+            ));
+        }
+        Ok(BroadcastPayload::from_iter([(
+            "account.status".into(),
+            json!("ready"),
+        )]))
+    }
+
+    fn broadcast_queue(&self) -> Option<&str> {
+        Some("broadcasts")
+    }
+}
+
+#[cfg(feature = "inertia")]
+impl ShouldBroadcastNow for LiveNotice<1> {}
 
 struct UniqueNotice<const KIND: u8>(String);
 
@@ -464,7 +510,7 @@ fn application_at(recorder: Arc<Recorder>, root: &Path) -> Application {
             let sqlite_file = root.join("broadcast-probe.sqlite");
             let database = if sqlite_file.is_file() { sqlite_file.to_string_lossy() } else { ":memory:".into() };
             Ok([
-                ("app".into(), json!({"key": "x".repeat(32)})),
+                ("app".into(), json!({"key": "x".repeat(32), "locale": "en"})),
                 ("auth".into(), json!({"guards":{"header":{"driver":"header"},"empty":{"driver":"empty"}}})),
                 ("database".into(), json!({"default":"broadcast","connections":{"broadcast":{"driver":"sqlite","database":database}}})),
                 ("session".into(), json!({"driver":"array","lottery":[0,100]})),
@@ -755,6 +801,63 @@ async fn artisan_work(recorder: Arc<Recorder>, root: &Path, selected: &str, trie
             .unwrap(),
         0
     );
+}
+
+#[cfg(feature = "inertia")]
+#[tokio::test]
+async fn inertia_broadcast_props_reach_direct_and_queued_deliveries() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("broadcast-probe.sqlite")).unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let dispatcher = app.make::<Dispatcher>().await.unwrap();
+    let mut context = EventContext::new();
+
+    dispatcher
+        .dispatch(Arc::new(LiveNotice::<1>), &mut context)
+        .await
+        .unwrap();
+    dispatcher
+        .dispatch(Arc::new(LiveNotice::<2>), &mut context)
+        .await
+        .unwrap();
+    let failed = dispatcher
+        .dispatch(Arc::new(LiveNotice::<3>), &mut context)
+        .await;
+    assert!(matches!(
+        failed,
+        Err(openrust::events::EventError::Broadcast(
+            BroadcastException::Backend(_)
+        ))
+    ));
+    assert_eq!(queue.size(Some("broadcasts")).await.unwrap(), 1);
+    artisan_work(recorder.clone(), root.path(), "broadcasts", 1).await;
+    assert_eq!(queue.size(Some("broadcasts")).await.unwrap(), 0);
+
+    let deliveries = recorder.delivered.lock().unwrap();
+    assert_eq!(deliveries.len(), 2);
+    for (channels, event, payload, _) in deliveries.iter() {
+        assert_eq!(channels, &["news"]);
+        assert_eq!(event, "live.notice");
+        assert_eq!(
+            json!(payload),
+            json!({"revision":4,"__inertia":{"props":{"account.status":"ready"}}})
+        );
+    }
 }
 
 #[tokio::test]
