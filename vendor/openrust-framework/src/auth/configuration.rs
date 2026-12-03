@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use serde_json::{Map, Value};
 
@@ -29,6 +29,7 @@ impl<M: Model + Authenticatable> SessionUsers for EloquentUserProvider<M> {
 pub struct AuthConfig {
     session: Option<SessionRegistration>,
     duplicate_session: bool,
+    page_crates: BTreeSet<String>,
 }
 
 struct SessionRegistration {
@@ -37,6 +38,15 @@ struct SessionRegistration {
 }
 
 pub(super) struct SessionConfigured;
+
+#[derive(Default)]
+pub(crate) struct AuthPageCrates(BTreeSet<String>);
+
+impl AuthPageCrates {
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.0.contains(name)
+    }
+}
 
 impl AuthConfig {
     /// 使用已编译的模型配置 `web` 会话守卫和 `users` 提供器。
@@ -49,11 +59,25 @@ impl AuthConfig {
         self
     }
 
+    /// 在路由装配时核对指定 crate 中标记的认证页面。重复选择同一 crate 只生效一次。
+    pub fn discover(&mut self, crate_name: &str) -> &mut Self {
+        self.page_crates.insert(crate_name.to_owned());
+        self
+    }
+
     pub(crate) fn install(self, app: &Application, config: &dyn Repository) -> ProviderResult {
+        let container = app.container();
+        if !self.page_crates.is_empty() {
+            let mut crates = self.page_crates;
+            if container.bound::<AuthPageCrates>() {
+                crates.extend(container.make::<AuthPageCrates>()?.0.iter().cloned());
+            }
+            container.instance(Arc::new(AuthPageCrates(crates)))?;
+        }
+
         let Some(registration) = self.session else {
             return Ok(());
         };
-        let container = app.container();
         if self.duplicate_session || container.has(ServiceKey::typed::<SessionConfigured>()) {
             return Err(AuthError::Configuration("类型化会话守卫只能声明一次").into());
         }

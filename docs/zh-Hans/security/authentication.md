@@ -60,6 +60,14 @@ fn web(router: &mut Router) -> Result<(), RoutingError> {
 
 为登录页附加 `guest`，已登录用户会跳转到标记的首页。中间件显式配置的跳转地址仍然优先。
 
+如果已链接的扩展提供认证页面，可在 `with_auth` 中指定它的 Rust crate 名，要求装配其标记的处理器。每个选中的处理器都需要登记 GET 路由。闭包可单独声明发现，无需在其中设置会话守卫。重复指定同一 crate 只生效一次。
+
+```rust
+let builder = builder.with_auth(|auth, _config| {
+    auth.discover("account_pages");
+});
+```
+
 给[重置表单](./passwords.md)使用 `#[auth::page(reset_password)]`，给[邮箱验证页面](./verification.md)使用 `verification_notice` 或 `verify_email`。
 
 ## 用类型化守卫登录 {#typed-guard-sign-in}

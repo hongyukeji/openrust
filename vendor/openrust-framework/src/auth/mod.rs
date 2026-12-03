@@ -5,7 +5,7 @@ mod auth_manager;
 mod auth_service_provider;
 mod authenticated;
 mod basic;
-mod configuration;
+pub(crate) mod configuration;
 pub(crate) mod console;
 mod credential_scope;
 mod database_user_provider;

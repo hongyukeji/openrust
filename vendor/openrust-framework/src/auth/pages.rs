@@ -36,7 +36,11 @@ pub(crate) struct AuthPages {
 }
 
 impl AuthPages {
-    pub(crate) fn discover(routes: &RouteTable, crates: &[&str]) -> Result<Self, RoutingError> {
+    pub(crate) fn discover(
+        routes: &RouteTable,
+        service_crates: &[&str],
+        auth_crates: &super::configuration::AuthPageCrates,
+    ) -> Result<Self, RoutingError> {
         let mut pages = Self::default();
         let mut marks: Vec<_> = inventory::iter::<__Page>.into_iter().collect();
         marks.sort_unstable_by_key(|mark| (mark.crate_name, mark.location));
@@ -44,7 +48,10 @@ impl AuthPages {
             let handler = (mark.handler)();
             let mut routes = routes.for_handler(handler);
             let active = routes.next();
-            if active.is_none() && !crates.contains(&mark.crate_name) {
+            if active.is_none()
+                && !service_crates.contains(&mark.crate_name)
+                && !auth_crates.contains(mark.crate_name)
+            {
                 continue;
             }
             let mut get = active

@@ -60,6 +60,14 @@ fn web(router: &mut Router) -> Result<(), RoutingError> {
 
 Attach `guest` to the login page to send authenticated users to the marked home page. Explicit middleware redirect targets still take precedence.
 
+If a linked package supplies authentication pages, you can require its marked handlers to be mounted by selecting its Rust crate name in `with_auth`. Each selected handler needs a GET route. This also works when the closure declares no session guard, and selecting the same crate twice has no additional effect.
+
+```rust
+let builder = builder.with_auth(|auth, _config| {
+    auth.discover("account_pages");
+});
+```
+
 Use `#[auth::page(reset_password)]` for the [reset form](./passwords.md) and `verification_notice` or `verify_email` for the [email verification pages](./verification.md).
 
 ## Signing in with a typed guard {#typed-guard-sign-in}

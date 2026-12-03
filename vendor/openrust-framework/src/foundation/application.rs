@@ -23,6 +23,7 @@ use super::{
     http,
 };
 use crate::{
+    auth::{configuration::AuthPageCrates, pages::AuthPages},
     config::{ConfigError, Repository, Value, cache::ConfigurationCache},
     console::{Application as Artisan, ConsoleError, Output, task_command::TaskCommand},
     container::{Container, EnvironmentQuery, EnvironmentResult, ServiceKey},
@@ -1405,9 +1406,15 @@ impl Application {
             .container
             .alias("url", ServiceKey::typed::<crate::routing::UrlGenerator>())?;
         let route_table = routes.route_table();
-        let pages = crate::auth::pages::AuthPages::discover(
+        let auth_crates = if self.shared.container.bound::<AuthPageCrates>() {
+            self.shared.container.make::<AuthPageCrates>()?
+        } else {
+            Arc::default()
+        };
+        let pages = AuthPages::discover(
             &route_table,
             self.shared.service_crates.get().map_or(&[], Vec::as_slice),
+            &auth_crates,
         )
         .map_err(routing_failed)?;
         self.shared.container.instance(Arc::new(pages))?;

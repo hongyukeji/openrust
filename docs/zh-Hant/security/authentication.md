@@ -60,6 +60,14 @@ fn web(router: &mut Router) -> Result<(), RoutingError> {
 
 為登入頁附加 `guest`，已登入的使用者會重新導向標記的首頁。中介層明確設定的重新導向網址仍優先。
 
+如果已連結的套件提供驗證頁面，可在 `with_auth` 中指定它的 Rust crate 名稱，要求裝配其標記的處理器。每個選取的處理器都需要登記 GET 路由。閉包可單獨宣告探索，無須在其中設定工作階段守衛。重複指定同一 crate 只生效一次。
+
+```rust
+let builder = builder.with_auth(|auth, _config| {
+    auth.discover("account_pages");
+});
+```
+
 為[重設表單](./passwords.md)使用 `#[auth::page(reset_password)]`，為[電子郵件驗證頁面](./verification.md)使用 `verification_notice` 或 `verify_email`。
 
 ## 用型別化守衛登入 {#typed-guard-sign-in}
