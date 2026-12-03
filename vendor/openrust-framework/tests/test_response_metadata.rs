@@ -634,6 +634,9 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         .assert_view_present("user.nil")
         .assert_view_present("created")
         .assert_view_present("composed")
+        .assert_view_equals("user", json!({"name":"Ada", "nil":null}))
+        .assert_view_equals("user.nil", Option::<u64>::None)
+        .assert_view_equals("record.name", "Ada")
         .assert_view_where("user.name", |name: String| name == "Ada")
         .assert_view_where("user.nil", |value: Option<String>| value.is_none());
     fails(&response, |response| {
@@ -641,6 +644,15 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     });
     fails(&response, |response| {
         response.assert_view_present("user.other");
+    });
+    fails(&response, |response| {
+        response.assert_view_equals("shared", "shared");
+    });
+    fails(&response, |response| {
+        response.assert_view_equals("user.other", Option::<u64>::None);
+    });
+    fails(&response, |response| {
+        response.assert_view_equals("user.name", 0);
     });
     fails(&response, |response| {
         response.assert_view_where("user.name", |_: u64| true);

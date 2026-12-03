@@ -113,3 +113,11 @@
 定向回归覆盖有效 PNG、伪造媒体内容 422、重复文件键、Unicode 文件名、相对路径字节、307 后字段和附件保留、缺文件、目录、无效字段或文件名及正文冲突。直接提取运行三语上传示例。实际 Artisan 路由清单和根二进制验证有效上传、422 失败、多个实际文件字节和普通字段、GET／HEAD `/up`、SIGINT 退出 0。
 
 默认和 Sanctum 组合各 14 项、直接提取的三语教程消费者 3 项、三个文档锚点和 12 项浏览器检查均通过。目标 Clippy 沿用本批之前的三个基线 lint 例外。隔离源码中的探针已还原，站点构建产物已移除。证据位于 `target/tmp/lr02-test-request-attachments/`。
+
+## 严格序列化的 JSON 和视图断言
+
+固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `TestResponse` 通过 `assert_json`、`assert_exact_json`、`assert_similar_json` 和 `assert_view_has` 接收可序列化数据。应用通过 `assert_json_contains`、`assert_json_exact`、`assert_json_similar` 和 `assert_view_equals` 使用这些严格行为。既有双参数 JSON 子集及视图可选值方法需要兼容，Rust 无法按参数数量重载；现有完整和相似断言也包含与原生 JSON 不同的 PHP 数组兼容规则和标量根值处理，视图旧入口保留模型身份比较和共享值。新断言复用已缓存的原生 JSON 和视图自身数据。
+
+默认和 Sanctum 组合各 16 项通过，覆盖可序列化结构体、空值与缺失键、严格类型、数组位置、重复数组项、非法 JSON 及序列化失败、视图自身数据与共享数据。三语源码示例逐份提取，在实际内核 HTTP 响应上执行。真实 Artisan 列出 5 条探针（GET 自动包含 HEAD），根二进制通过对象、数组、null、false、Blade 渲染及 GET／HEAD `/up`，SIGINT 后退出 0。实际验收中修正探针的 GET 方法判断与 Python 脚本文件名，复验通过。
+
+目标 Clippy 沿用既有三个基线例外，范围格式、站点三个锚点和 12 个浏览器检查通过。隔离路由、模板、测试及文档产物已复原或移除。日志位于 `target/tmp/lr02-test-response-serialized/`。`assert_head` 和 `assert_inertia` 待与其真实渲染消费者联合验收。

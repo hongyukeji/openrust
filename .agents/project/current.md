@@ -86,6 +86,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 测试 Cookie 回传及同源重定向已通过三语消费者和实际 HTTP，保留过期、删除、跨源与重放语义。[Cookie 与重定向](audits/00-02/lr-02-http-testing.md#测试-cookie-回传与同源重定向)
 - LR-02 测试会话预设和模拟身份已通过实际三种会话驱动、三语消费者和 HTTP 复验。[会话与用户](audits/00-02/lr-02-http-testing.md#测试会话预设与模拟用户)
 - LR-02 应用级测试请求已接通 multipart 附件、混合表单和 307 重放。三语示例和二进制 HTTP 均已验收。[测试附件](audits/00-02/lr-02-http-testing.md#测试请求的-multipart-附件)
+- LR-02 已验收严格序列化 JSON 子集、完整／相似匹配及视图自身绑定比较，保留旧断言契约。[序列化断言](audits/00-02/lr-02-http-testing.md#严格序列化的-json-和视图断言)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

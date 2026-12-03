@@ -271,6 +271,24 @@ response.assert_json_matches(|json| {
 });
 ```
 
+### Comparing serialized values {#serialized-assertions}
+
+Pass a Rust value implementing `Serialize` to `assert_json_contains`, `assert_json_exact`, or `assert_json_similar`. A subset allows extra object keys and trailing list items. Exact matching preserves list order. Similar matching ignores list order recursively and preserves duplicate counts. All three preserve JSON types and accept scalar roots.
+
+Use `assert_view_equals` to compare the rendered view’s own bindings by dot path. The key must exist even when the expected value is `null`. These names let the existing PHP-style assertion signatures keep their comparison and view-model identity rules.
+
+```rust
+use openrust::testing::TestResponse;
+use serde_json::json;
+
+fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
+    users.assert_json_contains(json!({"data": [{"id": 1}]}));
+    numbers.assert_json_exact([1, 2]).assert_json_similar([2, 1]);
+    card.assert_view_equals("user.name", "Ada")
+        .assert_view_equals("user.nil", Option::<String>::None);
+}
+```
+
 ### Session authentication and status codes {#native-auth-assertions}
 
 Use `assert_authenticated`, `assert_guest`, and `assert_authenticated_as` on responses from routes with a session. The assertions read the session guard selected for the request or the configured default guard. `assert_authenticated_as` compares the user's identifier with its original JSON type. `assert_status` accepts an integer or a `StatusCode`.

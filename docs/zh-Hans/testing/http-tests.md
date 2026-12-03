@@ -271,6 +271,24 @@ response.assert_json_matches(|json| {
 });
 ```
 
+### 比较序列化值 {#serialized-assertions}
+
+向 `assert_json_contains`、`assert_json_exact` 或 `assert_json_similar` 传入实现 `Serialize` 的 Rust 值。子集允许额外对象键和末尾数组项，完整匹配保留数组顺序，相似匹配递归忽略数组顺序并保留重复项数量。三种断言都保留 JSON 类型，支持标量根值。
+
+使用 `assert_view_equals` 可按点路径比较当前渲染视图自身的绑定。即使预期值是 `null`，键也必须存在。这些入口保留了已有 PHP 风格断言的签名、比较规则和视图模型身份判断。
+
+```rust
+use openrust::testing::TestResponse;
+use serde_json::json;
+
+fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
+    users.assert_json_contains(json!({"data": [{"id": 1}]}));
+    numbers.assert_json_exact([1, 2]).assert_json_similar([2, 1]);
+    card.assert_view_equals("user.name", "Ada")
+        .assert_view_equals("user.nil", Option::<String>::None);
+}
+```
+
 ### 会话认证与状态码 {#native-auth-assertions}
 
 对启用会话的路由响应使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。断言读取该请求选定的会话守卫，缺省时读取应用配置的默认守卫。`assert_authenticated_as` 保留标识符的 JSON 类型进行比较。`assert_status` 接受整数或 `StatusCode`。

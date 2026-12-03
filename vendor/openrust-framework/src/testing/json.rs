@@ -28,13 +28,7 @@ impl TestResponse {
         &'json self,
         assertions: impl for<'a> FnOnce(&'a AssertableJson<'json>) -> &'a AssertableJson<'json>,
     ) -> &'json Self {
-        let value = self.decoded_json_value().unwrap_or_else(|error| {
-            panic!(
-                "响应不是有效 JSON\nHTTP {}\n{error}{}",
-                self.status(),
-                self.response_diagnostic()
-            )
-        });
+        let value = self.assertion_json_document();
         let root = AssertableJson::new(self, value, String::new());
         assertions(&root);
         root.assert_interacted();

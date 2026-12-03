@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::TestResponse;
@@ -24,6 +25,68 @@ pub(super) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Valu
 }
 
 impl TestResponse {
+    /// 严格比较 JSON 子集。额外字段和末尾项目允许存在，数组按位置检查。
+    #[track_caller]
+    pub fn assert_json_contains(&self, expected: impl Serialize) -> &Self {
+        let actual = self.assertion_json_document();
+        let expected = self.serialize_expectation(expected);
+        assert!(
+            contains_json(actual, &expected),
+            "响应 JSON 缺少预期子集 {expected}，实际为 {actual}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 严格比较完整 JSON，保留数组顺序及数组与对象的区别。
+    #[track_caller]
+    pub fn assert_json_exact(&self, expected: impl Serialize) -> &Self {
+        let actual = self.assertion_json_document();
+        let expected = self.serialize_expectation(expected);
+        assert_eq!(
+            actual,
+            &expected,
+            "响应 JSON 不完全相同{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 严格比较完整 JSON，递归忽略数组顺序。
+    #[track_caller]
+    pub fn assert_json_similar(&self, expected: impl Serialize) -> &Self {
+        let actual = sort_json(self.assertion_json_document());
+        let expected = sort_json(&self.serialize_expectation(expected));
+        assert_eq!(
+            actual,
+            expected,
+            "响应 JSON 不相似{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub(super) fn assertion_json_document(&self) -> &Value {
+        self.decoded_json_value().unwrap_or_else(|error| {
+            panic!(
+                "响应不是有效 JSON\nHTTP {}\n{error}{}",
+                self.status(),
+                self.response_diagnostic()
+            )
+        })
+    }
+
+    #[track_caller]
+    pub(super) fn serialize_expectation(&self, expected: impl Serialize) -> Value {
+        serde_json::to_value(expected).unwrap_or_else(|error| {
+            panic!(
+                "无法序列化断言的预期值，{error}{}",
+                self.response_diagnostic()
+            )
+        })
+    }
+
     #[track_caller]
     pub(super) fn json_value(&self) -> &Value {
         self.decode_response_json().unwrap_or_else(|error| {
@@ -339,6 +402,45 @@ impl TestResponse {
             self.response_diagnostic()
         );
         self
+    }
+}
+
+fn contains_json(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Object(actual), Value::Object(expected)) => expected.iter().all(|(key, value)| {
+            actual
+                .get(key)
+                .is_some_and(|actual| contains_json(actual, value))
+        }),
+        (Value::Array(actual), Value::Array(expected)) => {
+            actual.len() >= expected.len()
+                && actual
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, e)| contains_json(a, e))
+        }
+        _ => actual == expected,
+    }
+}
+
+fn sort_json(value: &Value) -> Value {
+    match value {
+        Value::Array(values) => {
+            let mut normalized: Vec<_> = values.iter().map(sort_json).collect();
+            normalized.sort_by_cached_key(Value::to_string);
+            Value::Array(normalized)
+        }
+        Value::Object(fields) => {
+            let mut fields: Vec<_> = fields.iter().collect();
+            fields.sort_unstable_by_key(|(name, _)| *name);
+            Value::Object(
+                fields
+                    .into_iter()
+                    .map(|(name, value)| (name.clone(), sort_json(value)))
+                    .collect(),
+            )
+        }
+        _ => value.clone(),
     }
 }
 

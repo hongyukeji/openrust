@@ -6,6 +6,7 @@ use openrust::{
     support::facades::Route,
     testing::{TestApp, TestResponse, json::AssertableJson},
 };
+use serde::Serialize;
 use serde_json::json;
 
 fn app() -> TestApp {
@@ -123,4 +124,57 @@ fn fails(
     let failure = catch_unwind(AssertUnwindSafe(|| invoke(response))).unwrap_err();
     let message = failure.downcast_ref::<String>().unwrap();
     assert!(message.contains(diagnostic), "{message}");
+}
+
+#[tokio::test]
+async fn serialized_assertions_keep_json_document_types_and_array_positions() {
+    #[derive(Serialize)]
+    struct User<'a> {
+        id: u64,
+        name: &'a str,
+    }
+
+    let mut app = app();
+    let users = app.get("/api/users").await.unwrap();
+    users.assert_json_contains(json!({"data": [User { id: 1, name: "Ada" }]}));
+    users.assert_json_contains(json!({"meta": {"cursor": null}}));
+    for expected in [
+        json!({"data":[{"id":"1"}]}),
+        json!({"data":[{"id":2}]}),
+        json!({"data":{"0":{"id":1}}}),
+        json!({"meta":{"missing":null}}),
+    ] {
+        fails(&users, "缺少预期子集", |r| {
+            r.assert_json_contains(expected)
+        });
+    }
+    let array = app.get("/api/array").await.unwrap();
+    array
+        .assert_json_contains([1])
+        .assert_json_exact([1, 2])
+        .assert_json_similar([2, 1]);
+    fails(&array, "不完全相同", |r| r.assert_json_exact([2, 1]));
+    fails(&array, "不相似", |r| r.assert_json_similar([1, 1]));
+    users.assert_json_similar(json!({
+        "meta": {"cursor":null, "total":2},
+        "data":[{"name":"Grace", "id":2},{"name":"Ada", "id":1}]
+    }));
+    fails(&users, "不相似", |r| {
+        r.assert_json_similar(json!({"data":[{"id":1},{"id":2}]}))
+    });
+    for (path, value) in [("/api/scalar", json!(null)), ("/api/false", json!(false))] {
+        let response = app.get(path).await.unwrap();
+        response
+            .assert_json_contains(&value)
+            .assert_json_exact(&value)
+            .assert_json_similar(&value);
+        assert!(response.decode_response_json().is_err());
+    }
+    let invalid = app.get("/api/bad").await.unwrap();
+    fails(&invalid, "不是有效 JSON", |r| {
+        r.assert_json_exact(false)
+    });
+    fails(&users, "无法序列化", |r| {
+        r.assert_json_contains(std::collections::BTreeMap::from([((1, 2), "value")]))
+    });
 }

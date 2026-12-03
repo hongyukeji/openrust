@@ -10,6 +10,7 @@ use crate::{
     routing::{RouteParameter, SignatureMode, SignatureQueryFilter, UrlResult},
     view::ViewValue,
 };
+use serde::Serialize;
 use serde_json::Value;
 use std::{
     borrow::Cow,
@@ -571,6 +572,22 @@ impl TestResponse {
         assert!(
             self.view_data(key).is_some(),
             "视图缺少字段 {key}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 严格比较视图自身绑定的 JSON 值。显式 null 与缺少键是不同的。
+    #[track_caller]
+    pub fn assert_view_equals(&self, key: &str, expected: impl Serialize) -> &Self {
+        let actual = self
+            .view_data(key)
+            .unwrap_or_else(|| panic!("视图缺少字段 {key}{}", self.response_diagnostic()));
+        let expected = self.serialize_expectation(expected);
+        assert_eq!(
+            actual,
+            &expected,
+            "视图字段 {key} 不匹配{}",
             self.response_diagnostic()
         );
         self

@@ -271,6 +271,24 @@ response.assert_json_matches(|json| {
 });
 ```
 
+### 比較序列化值 {#serialized-assertions}
+
+向 `assert_json_contains`、`assert_json_exact` 或 `assert_json_similar` 傳入實作 `Serialize` 的 Rust 值。子集允許額外物件鍵和末尾陣列項目，完整比對保留陣列順序，相似比對遞迴忽略陣列順序並保留重複項目數量。三種斷言都保留 JSON 型別，支援純量根值。
+
+使用 `assert_view_equals` 可按點路徑比較目前渲染檢視自身的繫結。即使預期值是 `null`，鍵也必須存在。這些入口保留了既有 PHP 風格斷言的簽章、比較規則和檢視模型身分判斷。
+
+```rust
+use openrust::testing::TestResponse;
+use serde_json::json;
+
+fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
+    users.assert_json_contains(json!({"data": [{"id": 1}]}));
+    numbers.assert_json_exact([1, 2]).assert_json_similar([2, 1]);
+    card.assert_view_equals("user.name", "Ada")
+        .assert_view_equals("user.nil", Option::<String>::None);
+}
+```
+
 ### 工作階段驗證與狀態碼 {#native-auth-assertions}
 
 對啟用工作階段的路由回應使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。斷言讀取該請求選定的工作階段守衛，缺省時讀取應用程式設定的預設守衛。`assert_authenticated_as` 保留識別碼的 JSON 型別進行比較。`assert_status` 接受整數或 `StatusCode`。
