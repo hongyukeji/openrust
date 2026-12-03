@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use ::http::{header::HOST, uri::Authority};
 use serde_json::Value;
 
@@ -82,8 +84,15 @@ impl Request {
             .any(|pattern| matches_pattern(&url, pattern)))
     }
 
-    /// Returns the URL with the supplied top-level query values merged in.
-    pub fn full_url_with_query(&self, additional: &Value) -> Result<String, HttpError> {
+    /// 添加查询参数，使用新值替换同名参数及其方括号子项。
+    pub fn full_url_with_query<Q, Kind>(&self, additional: Q) -> Q::Output
+    where
+        Q: FullUrlQueryAddition<Kind>,
+    {
+        additional.add_to(self)
+    }
+
+    fn full_url_with_json_query(&self, additional: &Value) -> Result<String, HttpError> {
         if !Arr::accessible(additional) {
             return Err(HttpError::InvalidRequest);
         }
@@ -100,8 +109,15 @@ impl Request {
         Ok(format!("{url}{}{query}", self.query_separator()))
     }
 
-    /// Returns the URL with the supplied query keys or dotted paths removed.
-    pub fn full_url_without_query(&self, keys: &[&str]) -> Result<String, HttpError> {
+    /// 移除指定查询参数及其方括号子项。
+    pub fn full_url_without_query<Q, Kind>(&self, keys: Q) -> Q::Output
+    where
+        Q: FullUrlQueryRemoval<Kind>,
+    {
+        keys.remove_from(self)
+    }
+
+    fn full_url_without_json_query(&self, keys: &[&str]) -> Result<String, HttpError> {
         let mut current = self.query(None)?.unwrap_or_default();
         for key in keys {
             Arr::forget(&mut current, key).map_err(|_| HttpError::InvalidRequest)?;
@@ -116,6 +132,29 @@ impl Request {
                 query::encode(&current)?
             )
         })
+    }
+
+    fn native_query_pairs(&self) -> Vec<(String, String)> {
+        self.uri()
+            .query()
+            .and_then(|query| serde_urlencoded::from_str(query).ok())
+            .unwrap_or_default()
+    }
+
+    fn full_url_with_pairs(&self, pairs: &[(String, String)]) -> String {
+        let root = format!(
+            "{}{}{}",
+            self.origin(),
+            self.get_base_url(),
+            self.uri().path()
+        );
+        if pairs.is_empty() {
+            return root;
+        }
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(pairs)
+            .finish();
+        format!("{root}?{query}")
     }
 
     fn query_separator(&self) -> &'static str {
@@ -135,6 +174,99 @@ impl Request {
             .ok_or(HttpError::InvalidRequest)?;
         parse_authority(authority)
     }
+}
+
+/// 请求 URL 接受有序键值对，也兼容已有的 JSON 参数对象。
+pub trait FullUrlQueryAddition<Kind> {
+    type Output;
+
+    #[doc(hidden)]
+    fn add_to(self, request: &Request) -> Self::Output;
+}
+
+impl FullUrlQueryAddition<()> for &Value {
+    type Output = Result<String, HttpError>;
+
+    fn add_to(self, request: &Request) -> Self::Output {
+        request.full_url_with_json_query(self)
+    }
+}
+
+impl<I, K, V> FullUrlQueryAddition<(K, V)> for I
+where
+    I: IntoIterator<Item = (K, V)>,
+    K: Into<String>,
+    V: Display,
+{
+    type Output = String;
+
+    fn add_to(self, request: &Request) -> Self::Output {
+        let added: Vec<(String, String)> = self
+            .into_iter()
+            .map(|(key, value)| (key.into(), value.to_string()))
+            .collect();
+        let mut pairs = request.native_query_pairs();
+        pairs.retain(|(key, _)| {
+            !added
+                .iter()
+                .any(|(name, _)| query_parameter_matches(key, name))
+        });
+        pairs.extend(added);
+        request.full_url_with_pairs(&pairs)
+    }
+}
+
+/// 请求 URL 接受迭代的原始查询键，也兼容旧的点路径切片。
+pub trait FullUrlQueryRemoval<Kind> {
+    type Output;
+
+    #[doc(hidden)]
+    fn remove_from(self, request: &Request) -> Self::Output;
+}
+
+impl FullUrlQueryRemoval<()> for &[&str] {
+    type Output = Result<String, HttpError>;
+
+    fn remove_from(self, request: &Request) -> Self::Output {
+        request.full_url_without_json_query(self)
+    }
+}
+
+impl<const N: usize> FullUrlQueryRemoval<()> for &[&str; N] {
+    type Output = Result<String, HttpError>;
+
+    fn remove_from(self, request: &Request) -> Self::Output {
+        request.full_url_without_json_query(self)
+    }
+}
+
+impl FullUrlQueryRemoval<()> for &Vec<&str> {
+    type Output = Result<String, HttpError>;
+
+    fn remove_from(self, request: &Request) -> Self::Output {
+        request.full_url_without_json_query(self)
+    }
+}
+
+impl<'a, I> FullUrlQueryRemoval<(&'a str,)> for I
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    type Output = String;
+
+    fn remove_from(self, request: &Request) -> Self::Output {
+        let keys: Vec<_> = self.into_iter().collect();
+        let mut pairs = request.native_query_pairs();
+        pairs.retain(|(key, _)| !keys.iter().any(|name| query_parameter_matches(key, name)));
+        request.full_url_with_pairs(&pairs)
+    }
+}
+
+fn query_parameter_matches(key: &str, name: &str) -> bool {
+    key == name
+        || key
+            .strip_prefix(name)
+            .is_some_and(|suffix| suffix.starts_with('['))
 }
 
 fn host_name(authority: &Authority) -> String {

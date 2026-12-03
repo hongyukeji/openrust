@@ -38,7 +38,26 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `path()` 移除路徑兩端的斜線，`decoded_path()` 再進行百分號解碼。用 `segments()` 或從 1 開始的 `segment(index)` 讀取路徑區段。`is(pattern)` 比對解碼後的路徑，`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。 `resembles(pattern)` 比對原始路徑，忽略路徑和模式兩端的斜線。
 
-`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的連線資訊和可信代理設定。HTTP 主機包含非預設連接埠。`root()?` 也包含可信代理基底路徑。`url()?` 回傳去掉查詢字串的目前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用正規化查詢字串。用 `full_url_with_query(&serde_json::json!({"page": 2}))?` 或 `full_url_without_query(&["page"])?` 依請求查詢資料產生位址。這些方法回傳新的 URL 字串。簽名驗證使用原始請求目標。 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`is_secure()` 檢查生效連線是否使用 HTTPS。
+`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的連線資訊和可信代理設定。HTTP 主機包含非預設連接埠。`root()?` 也包含可信代理基底路徑。`url()?` 回傳去掉查詢字串的目前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用正規化查詢字串。簽名驗證使用原始請求目標。 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`is_secure()` 檢查生效連線是否使用 HTTPS。
+
+### 建構查詢 URL {#building-query-urls}
+
+傳入有序鍵值對可新增或取代查詢參數，傳入原始參數名稱清單可移除參數。兩種呼叫均傳回 `String`。
+
+```rust
+use openrust::http::{Json, Request};
+use serde_json::{Value, json};
+
+async fn query_links(request: Request) -> Json<Value> {
+    let sorted = request.full_url_with_query([("sort", "name"), ("dir", "asc")]);
+    let second_page = request.full_url_with_query([("page", 2)]);
+    let first_page = request.full_url_without_query(["page", "filters"]);
+
+    Json(json!({"sorted": sorted, "second_page": second_page, "first_page": first_page}))
+}
+```
+
+比對範圍是名稱相同的參數及其方括號子項。其餘參數保留原有順序和重複項。例如移除 `filters` 會移除 `filters[role]`，並保留 `filters.role`。這些呼叫保留生效的來源位址、可信代理基底路徑和結尾斜線。既有 JSON 物件和借用切片寫法繼續使用正規化的查詢參數，移除時支援點路徑。
 
 ## 取得輸入
 

@@ -60,8 +60,8 @@ pub use redirect::Redirect;
 pub use redirect_response::RedirectResponse;
 pub(crate) use request::context as request_context;
 pub use request::{
-    Request, RequestAttributes, RequestField, RequestValue, ResolvedRoute, RouteResolver,
-    UserResolver,
+    FullUrlQueryAddition, FullUrlQueryRemoval, Request, RequestAttributes, RequestField,
+    RequestValue, ResolvedRoute, RouteResolver, UserResolver,
 };
 pub(crate) use request::{parse_query, parse_uri_query};
 pub use response::Response;

@@ -38,7 +38,26 @@ These methods always read standard `Accept-Language`, independently of `app.loca
 
 `path()` strips surrounding slashes. `decoded_path()` also percent-decodes the path. Use `segments()` or the one-based `segment(index)` to read its components. `is(pattern)` checks the decoded path, `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method. `resembles(pattern)` matches the raw path, ignoring surrounding slashes on the path and pattern.
 
-`host()?`, `http_host()?` and `scheme_and_http_host()?` use the effective connection and trusted proxy settings. The HTTP host includes a non-default port. `root()?` also includes the trusted proxy base path. `url()?` returns the current URL without a query string. `full_url()?` and `full_url_is(patterns)?` use a normalized query string. Use `full_url_with_query(&serde_json::json!({"page": 2}))?` or `full_url_without_query(&["page"])?` to build a URL from the request query data. These helpers return a new URL string. Signature verification uses the original request target. `origin()` returns the effective scheme and authority with any explicit port. `is_secure()` checks the effective HTTPS connection.
+`host()?`, `http_host()?` and `scheme_and_http_host()?` use the effective connection and trusted proxy settings. The HTTP host includes a non-default port. `root()?` also includes the trusted proxy base path. `url()?` returns the current URL without a query string. `full_url()?` and `full_url_is(patterns)?` use a normalized query string. Signature verification uses the original request target. `origin()` returns the effective scheme and authority with any explicit port. `is_secure()` checks the effective HTTPS connection.
+
+### Building Query URLs {#building-query-urls}
+
+Pass an ordered list of key–value pairs to add or replace query parameters. Pass a list of raw parameter names to remove them. Both helpers return a `String`.
+
+```rust
+use openrust::http::{Json, Request};
+use serde_json::{Value, json};
+
+async fn query_links(request: Request) -> Json<Value> {
+    let sorted = request.full_url_with_query([("sort", "name"), ("dir", "asc")]);
+    let second_page = request.full_url_with_query([("page", 2)]);
+    let first_page = request.full_url_without_query(["page", "filters"]);
+
+    Json(json!({"sorted": sorted, "second_page": second_page, "first_page": first_page}))
+}
+```
+
+Only an exact parameter name or its bracketed descendants match. Unchanged parameters retain their order and repetitions. For example, removing `filters` removes `filters[role]` but leaves `filters.role`. These helpers preserve the effective origin, the trusted proxy base path, and trailing slashes. The existing JSON-object and borrowed-slice forms continue to use the normalized query and accept dotted paths for removal.
 
 ## Retrieving Input
 

@@ -31,6 +31,7 @@ mod signature;
 mod validation;
 pub(crate) use query::{parse as parse_query, parse_uri as parse_uri_query};
 mod url;
+pub use url::{FullUrlQueryAddition, FullUrlQueryRemoval};
 mod variables;
 pub use context::RequestAttributes;
 pub use input_value::{RequestField, RequestValue};

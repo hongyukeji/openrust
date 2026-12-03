@@ -378,3 +378,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 61 项、inertia＋sanctum 48 项�
 实际消费者验证默认方法集合、全局中间件已看到生效方法、重复挂载复用结果、显式兼容策略、HTTP 原始方法、分块传输和允许的头部覆写。现有 CSRF 回归验证非法目标保持 POST 时仍执行令牌校验。实际 main 使用从三语教程提取的表单字段，完成有效 PATCH、不支持的 OPTIONS 头、无声明长度的正文和 PUT 请求头及非文本覆写头回退的五次 HTTP 验收。实际 Artisan 路由列表与 SIGINT 退出 0 通过。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 73 项、inertia＋sanctum 48 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 3 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-spoof-methods/`。
+
+## 原生请求查询 URL
+
+对照固定 Laravel Rust `7837d40d8` 之 `Request::full_url_with_query`、`full_url_without_query` 及 `tests/requests.rs`。原生有序键值对与名称迭代器返回 `String`。替换或清除名称相同的参数及方括号子项，保留其余参数的顺序与重复项，删除全部参数时去掉问号。生成结果复用可信来源解析并保留生效端口、代理基础路径和末尾斜杠。借用 JSON 对象及旧名称切片通过参数类型保留现有 `Result`、规范化查询和点路径语义，旧请求门面仍走该分支。普通 `url()/full_url()` 与签名验证继续走各自原有公开契约。
+
+验收覆盖公开路由的直接调用和旧门面、可信代理基础路径与端口、原始路径末尾斜杠、重复参数和方括号。三语教程同一示例提取为实际应用路由，用实际二进制验证保序、替换、清除、完整删除、探活与 SIGINT 退出 0。独立 Artisan `route:list --path=query-links --json` 找到教程路由。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 80 项、inertia＋sanctum 55 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。因上一批 Clippy 增量缓存多次触发磁盘停线，仅此批 Clippy 关闭增量，保留测试与构建的默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-request-url-query/`。

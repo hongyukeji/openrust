@@ -38,7 +38,26 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `path()` 移除路径两端的斜杠，`decoded_path()` 再进行百分号解码。用 `segments()` 或从 1 开始的 `segment(index)` 读取路径段。`is(pattern)` 匹配解码后的路径，`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。 `resembles(pattern)` 匹配原始路径，忽略路径和模式两端的斜杠。
 
-`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的连接信息和可信代理设置。HTTP 主机包含非默认端口。`root()?` 还包含可信代理基础路径。`url()?` 返回去掉查询串的当前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用规范化查询串。用 `full_url_with_query(&serde_json::json!({"page": 2}))?` 或 `full_url_without_query(&["page"])?` 根据请求查询数据生成地址。这些方法返回新的 URL 字符串。签名验证使用原始请求目标。 `origin()` 返回生效的协议和主机，并保留显式端口。`is_secure()` 检查生效连接是否使用 HTTPS。
+`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的连接信息和可信代理设置。HTTP 主机包含非默认端口。`root()?` 还包含可信代理基础路径。`url()?` 返回去掉查询串的当前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用规范化查询串。签名验证使用原始请求目标。 `origin()` 返回生效的协议和主机，并保留显式端口。`is_secure()` 检查生效连接是否使用 HTTPS。
+
+### 构建查询 URL {#building-query-urls}
+
+传入有序键值对可添加或替换查询参数，传入原始参数名称列表可移除参数。两种调用均返回 `String`。
+
+```rust
+use openrust::http::{Json, Request};
+use serde_json::{Value, json};
+
+async fn query_links(request: Request) -> Json<Value> {
+    let sorted = request.full_url_with_query([("sort", "name"), ("dir", "asc")]);
+    let second_page = request.full_url_with_query([("page", 2)]);
+    let first_page = request.full_url_without_query(["page", "filters"]);
+
+    Json(json!({"sorted": sorted, "second_page": second_page, "first_page": first_page}))
+}
+```
+
+匹配范围是名称相同的参数及其方括号子项。其余参数保留原有顺序和重复项。例如移除 `filters` 会移除 `filters[role]`，并保留 `filters.role`。这些调用保留生效的来源地址、可信代理基础路径和末尾斜杠。已有 JSON 对象和借用切片写法继续使用规范化的查询参数，移除时支持点路径。
 
 ## 获取输入
 
