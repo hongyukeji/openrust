@@ -845,6 +845,7 @@ impl Router {
         requested: &Method,
         host: &str,
         path: &RequestPath<'_>,
+        decoded: bool,
     ) -> RouteResolution<'_> {
         let mut domains = HashMap::<Option<&str>, HostMatches<'_>>::new();
         let mut segments = None;
@@ -856,7 +857,10 @@ impl Router {
         for (verb, indices) in methods {
             let mut select = |index: usize| {
                 let route = &self.routes[index];
-                if (route.is_fallback && verb != requested) || !route.matches(host, path) {
+                if (route.is_fallback && verb != requested)
+                    || (!decoded && route.has_path_constraints())
+                    || !route.matches(host, path)
+                {
                     return false;
                 }
                 if !self.has_domains
@@ -938,7 +942,11 @@ impl Router {
             .remove::<super::middleware::MatchedRouteDomain>();
         request.session_block = None;
         request.apply_method_override().await?;
-        let path = RequestPath::new(request.uri().path())?;
+        let raw = request.uri().path();
+        let (path, path_error) = match RequestPath::new(raw) {
+            Ok(path) => (path, None),
+            Err(error) => (RequestPath::for_method_lookup(raw), Some(error)),
+        };
         let authority = (self.has_domains && request.uri().host().is_none())
             .then(|| request.headers().get(::http::header::HOST))
             .flatten()
@@ -949,8 +957,13 @@ impl Router {
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
-        let mismatch = match self.resolve(request.method(), host, &path) {
-            RouteResolution::Matched(route) => {
+        let resolution = self.resolve(request.method(), host, &path, path_error.is_none());
+        let mismatch = match (resolution, path_error) {
+            (RouteResolution::MethodNotAllowed { allowed, api_route }, _) => {
+                Some((allowed, api_route))
+            }
+            (_, Some(error)) => return Err(error),
+            (RouteResolution::Matched(route), None) => {
                 if route.public_files_first
                     && request.uri().query().is_none_or(|query| {
                         !query.split('&').any(|part| part.starts_with("signature="))
@@ -969,8 +982,7 @@ impl Router {
                 let parameters = route.parameters(host, &path);
                 return self.run_route(request, route, parameters).await;
             }
-            RouteResolution::MethodNotAllowed { allowed, api_route } => Some((allowed, api_route)),
-            RouteResolution::Missing => None,
+            (RouteResolution::Missing, None) => None,
         };
         let mismatch = mismatch
             .as_ref()
@@ -1010,7 +1022,8 @@ impl Router {
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
-        let RouteResolution::Matched(route) = self.resolve(request.method(), host, &path) else {
+        let RouteResolution::Matched(route) = self.resolve(request.method(), host, &path, true)
+        else {
             return None;
         };
         route.streaming_body_limit

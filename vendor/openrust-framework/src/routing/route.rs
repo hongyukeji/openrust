@@ -514,6 +514,10 @@ impl Route {
             && self.pattern.matches_path(path)
     }
 
+    pub(super) fn has_path_constraints(&self) -> bool {
+        self.pattern.has_custom_constraints()
+    }
+
     pub(super) fn parameters(&self, host: &str, path: &RequestPath<'_>) -> Vec<(String, String)> {
         let Some(pattern) = &self.host_pattern else {
             return self.pattern.path_parameters(path, &self.defaults);

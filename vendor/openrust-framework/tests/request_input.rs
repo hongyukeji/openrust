@@ -724,6 +724,10 @@ async fn start_with(
         .with_routing(Routing::default().routes(|| {
             Route::get("/negotiation", negotiate)?;
             Route::get("/path-encoding/{value}", path_encoding)?;
+            Route::get_with("/path-number/{value}", path_encoding, |route| {
+                route.where_number("value")?;
+                Ok(())
+            })?;
             Route::r#match(
                 &[Method::GET, Method::POST],
                 "/normalize-input",
@@ -954,6 +958,20 @@ async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
     assert!(!headers.contains("\r\nallow:"));
     assert!(body.is_empty());
 
+    for (method, status) in [("POST", 405), ("OPTIONS", 200)] {
+        let (headers, _) = send(address, method, "/path-encoding/%FF", "", b"", status).await;
+        let methods = headers
+            .lines()
+            .find_map(|header| header.strip_prefix("allow: "))
+            .unwrap();
+        assert_eq!(
+            methods.split(',').map(str::trim).collect::<Vec<_>>(),
+            ["GET", "HEAD"]
+        );
+    }
+    send(address, "POST", "/missing/%FF", "", b"", 404).await;
+    send(address, "POST", "/path-number/%FF", "", b"", 404).await;
+
     let (legacy_address, legacy_server) = start_with(
         "strict-transport-validation",
         std::env::temp_dir(),
@@ -969,6 +987,7 @@ async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
         serde_json::from_str::<Value>(&body).unwrap()["message"],
         "Malformed URL."
     );
+    send(legacy_address, "POST", "/path-encoding/%FF", "", b"", 400).await;
     legacy_server.abort();
 
     async fn read_response(socket: &mut tokio::net::TcpStream) -> String {

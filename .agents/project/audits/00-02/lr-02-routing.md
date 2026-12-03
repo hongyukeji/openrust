@@ -251,3 +251,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 - 实际 TCP 通过同一请求的自定义部件、类型化路径、JSON、表单、正文和流式超限。覆盖解析失败、middleware 在处理器之后仍能检查请求、文件上传，以及 Web 会话写入、实际会话 Cookie 回传和控制器返回错误后的会话写回。直接第三方 Axum 抽取签名与依赖其私有路由参数的入口仍按独立项核对。
 - macOS ARM64 / Rust 1.95.0 默认回归 20 项，可选 Inertia／Sanctum 及会话回归 38 项。最终提取器 3 项额外定向复验通过。实际 Artisan 提取、编译和运行三语文档 3 例，真实二进制 GET／HEAD /up、JSON 404 和 SIGINT 退出 0。根格式、Rust 1.100.0 全工作区严格 Clippy、三语站点、3 个目标锚点和 12 项浏览器检查通过。
 - 初轮夹具用了不存在的响应头变更方法，且错误选取了第一个 Set-Cookie。改用公开 header 方法和具名应用会话 Cookie 后复验。实际 Artisan 初轮临时测试依赖根应用未引入的 http crate，改用框架的 MakesHttpRequests。单独运行二进制探针时曾漏传禁用附属 Runner 的变量，已用本批 HTTP 验收配置复验。中间失败均未计为通过。日志位于 `target/tmp/lr02-owned-request/`，临时教程及站点构建产物已回收，保留编译缓存。Linux 与 Windows 实机复验归发布阶段。
+
+## 无效路径参数的跨方法分派
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/routing/dispatch.rs` 的方法选择及 `table.rs` 的 `RawPathParams` 拒绝。路径解码失败时只使用原 URI 做无显式约束的模板和方法选择。已登记的方法返回 404，其他方法得到 405 和 `Allow`，自动 OPTIONS 返回 200 和相同方法集合。无法为 PCRE 提供合法解码值的路径按未匹配处理。全局 `ValidatePathEncoding` 先行拒绝时返回 400。
+- macOS ARM64／Rust 1.95.0。父提交在真实 TCP 上将跨方法的匹配模板返回 404。修复后框架回归 51 项，根应用 HTTP 16 项，Inertia／Sanctum 组合 32 项通过。用隔离副本临时路由构建实际二进制，实测普通和缓存启动的 GET／HEAD 404、POST 405、OPTIONS 200、未登记路径 404、非法数字参数及 `%25FF` 单次解码。两轮探活通过且 SIGINT 退出 0。Artisan `route:list --json`、`route:cache` 及 `route:clear` 通过，临时路由和缓存已恢复。严格工作区 Clippy、格式、三语正文和 12 项浏览器检查通过。首次构建缺少路径约束访问器，补齐后磁盘守卫触线，清理 26,085,916,672 字节后完整复验。证据见 `target/tmp/lr02-invalid-path-methods/`。

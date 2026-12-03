@@ -11,8 +11,7 @@ pub(super) struct RequestPath<'a> {
 
 impl<'a> RequestPath<'a> {
     pub(super) fn new(raw: &'a str) -> Result<Self, HttpError> {
-        let raw = raw.trim_end_matches('/');
-        let raw = if raw.is_empty() { "/" } else { raw };
+        let raw = trim_trailing_slashes(raw);
         let decoded = percent_decode_str(raw)
             .decode_utf8()
             .map_err(|_| HttpError::NotFound)?;
@@ -36,6 +35,14 @@ impl<'a> RequestPath<'a> {
         Ok(Self { decoded, masked })
     }
 
+    /// 无法解码时，仅借用原始路径供结构及方法选择使用。
+    pub(super) fn for_method_lookup(raw: &'a str) -> Self {
+        Self {
+            decoded: Cow::Borrowed(trim_trailing_slashes(raw)),
+            masked: None,
+        }
+    }
+
     pub(super) fn decoded(&self) -> &str {
         &self.decoded
     }
@@ -47,4 +54,9 @@ impl<'a> RequestPath<'a> {
     pub(super) fn matching(&self) -> &str {
         self.masked().unwrap_or_else(|| self.decoded())
     }
+}
+
+fn trim_trailing_slashes(raw: &str) -> &str {
+    let trimmed = raw.trim_end_matches('/');
+    if trimmed.is_empty() { "/" } else { trimmed }
 }
