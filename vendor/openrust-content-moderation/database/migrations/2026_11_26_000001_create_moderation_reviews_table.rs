@@ -32,6 +32,8 @@ impl Migration for CreateModerationReviewsTable {
                         &["scope_key", "intent_key"],
                         Some("moderation_review_intent"),
                     );
+                    table.big_integer("video_duration_ms").nullable();
+                    table.integer("video_audio_track_count").nullable();
                 })
                 .await
         })

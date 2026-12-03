@@ -3,10 +3,10 @@ use openrust::database::{
     migrations::{Migration, MigrationContext},
 };
 
-pub struct ExtendWebhookDeliveriesForReplay;
-pub(crate) static MIGRATION: ExtendWebhookDeliveriesForReplay = ExtendWebhookDeliveriesForReplay;
+pub struct CreateWebhookDeliveryReplays;
+pub(crate) static MIGRATION: CreateWebhookDeliveryReplays = CreateWebhookDeliveryReplays;
 
-impl Migration for ExtendWebhookDeliveriesForReplay {
+impl Migration for CreateWebhookDeliveryReplays {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,

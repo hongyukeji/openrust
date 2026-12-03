@@ -23,6 +23,10 @@ impl Migration for CreateWebhookIdempotencyKeys {
                         &["scope_key", "kind", "id"],
                         Some("webhook_idempotency_scope"),
                     );
+                    table.index(
+                        &["scope_key", "kind", "record_id"],
+                        Some("webhook_idempotency_record"),
+                    );
                 })
                 .await
         })

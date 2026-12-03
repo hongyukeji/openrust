@@ -393,7 +393,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, test_in_flight=
                 HTTP["stop"](server)
         artisan("migrate:rollback", "--force",
                 "--path=vendor/openrust-content-moderation/database/migrations/"
-                "2026_11_26_000009_add_moderation_cancellation.rs", successful=False)
+                "2026_11_26_000002_create_moderation_checks_table.rs", successful=False)
         assert sql("SELECT COUNT(*) FROM moderation_checks WHERE provider_cancellation IS NOT NULL") == "8"
         artisan("migrate:rollback", "--force",
                 "--path=vendor/openrust-content-moderation/database/migrations/"

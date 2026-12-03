@@ -4,16 +4,12 @@ mod backoff_strategy;
 mod body;
 mod call_webhook_job;
 mod concurrency;
-#[path = "../database/migrations/2026_11_25_000001_extend_webhook_attempts_for_concurrency.rs"]
-mod concurrency_migration;
 #[path = "../config/webhook_server.rs"]
 mod configuration;
 mod console;
 mod delivery;
-#[path = "../database/migrations/2026_11_25_000000_mark_webhook_deliveries_retention_hold.rs"]
-mod delivery_hold_migration;
-#[path = "../database/migrations/2026_11_25_000000_mark_webhook_deliveries_idempotency_expiry.rs"]
-mod delivery_idempotency_expiry_migration;
+#[path = "../database/migrations/2026_11_25_000001_create_webhook_delivery_attempts_table.rs"]
+mod delivery_attempt_migration;
 #[path = "../database/migrations/2026_11_25_000000_create_webhook_deliveries_table.rs"]
 mod delivery_migration;
 mod delivery_store;
@@ -29,42 +25,28 @@ mod extensions;
 mod history_retention;
 mod idempotency;
 mod idempotency_expiry;
-#[path = "../database/migrations/2026_11_25_000000_index_webhook_idempotency_record.rs"]
-mod idempotency_index_migration;
 #[path = "../database/migrations/2026_11_25_000000_create_webhook_idempotency_keys_table.rs"]
 mod idempotency_migration;
 mod limits;
-#[path = "../database/migrations/2026_11_25_000000_mark_webhook_messages_retention_hold.rs"]
-mod message_hold_migration;
-#[path = "../database/migrations/2026_11_25_000000_mark_webhook_messages_idempotency_expiry.rs"]
-mod message_idempotency_expiry_migration;
 #[path = "../database/migrations/2026_11_25_000000_create_webhook_messages_table.rs"]
 mod message_migration;
 mod message_retention;
-#[path = "../database/migrations/2026_11_25_000000_extend_webhook_messages_for_retention.rs"]
-mod message_retention_migration;
 mod proxy_map;
 mod publication;
 #[path = "../database/migrations/2026_11_25_000000_create_webhook_rate_buckets_table.rs"]
 mod rate_migration;
 mod recovery;
-#[path = "../database/migrations/2026_11_25_000000_extend_webhook_deliveries_for_recovery.rs"]
-mod recovery_migration;
 mod replay;
 pub use proxy_map::ProxyMap;
-#[path = "../database/migrations/2026_11_25_000000_extend_webhook_deliveries_for_replay.rs"]
+#[path = "../database/migrations/2026_11_25_000002_create_webhook_delivery_replays_table.rs"]
 mod replay_migration;
 mod replay_retention;
 mod retention;
 mod retention_hold;
-#[path = "../database/migrations/2026_11_25_000000_extend_webhook_deliveries_for_retention.rs"]
-mod retention_migration;
 mod signer;
 mod snapshot;
 #[path = "../database/migrations/2026_11_25_000000_create_webhook_subscriptions_table.rs"]
 mod subscription_migration;
-#[path = "../database/migrations/2026_11_25_000001_add_transport_to_webhook_delivery_attempts.rs"]
-mod transport_migration;
 mod webhook_call;
 mod worker;
 
@@ -139,22 +121,13 @@ impl ServiceProvider for WebhookServerServiceProvider {
 }
 openrust::compiled_migration_assets!("webhook-server";
     "2026_11_25_000000_create_webhook_deliveries_table.rs" => delivery_migration,
+    "2026_11_25_000001_create_webhook_delivery_attempts_table.rs" => delivery_attempt_migration,
     "2026_11_25_000000_create_webhook_endpoints_table.rs" => endpoint_migration,
     "2026_11_25_000000_create_webhook_messages_table.rs" => message_migration,
     "2026_11_25_000000_create_webhook_rate_buckets_table.rs" => rate_migration,
     "2026_11_25_000000_create_webhook_subscriptions_table.rs" => subscription_migration,
-    "2026_11_25_000000_extend_webhook_deliveries_for_recovery.rs" => recovery_migration,
-    "2026_11_25_000000_extend_webhook_deliveries_for_replay.rs" => replay_migration,
-    "2026_11_25_000000_extend_webhook_deliveries_for_retention.rs" => retention_migration,
-    "2026_11_25_000000_extend_webhook_messages_for_retention.rs" => message_retention_migration,
-    "2026_11_25_000000_mark_webhook_deliveries_retention_hold.rs" => delivery_hold_migration,
-    "2026_11_25_000000_mark_webhook_messages_retention_hold.rs" => message_hold_migration,
+    "2026_11_25_000002_create_webhook_delivery_replays_table.rs" => replay_migration,
     "2026_11_25_000000_create_webhook_idempotency_keys_table.rs" => idempotency_migration,
-    "2026_11_25_000000_index_webhook_idempotency_record.rs" => idempotency_index_migration,
-    "2026_11_25_000000_mark_webhook_deliveries_idempotency_expiry.rs" => delivery_idempotency_expiry_migration,
-    "2026_11_25_000000_mark_webhook_messages_idempotency_expiry.rs" => message_idempotency_expiry_migration,
-    "2026_11_25_000001_add_transport_to_webhook_delivery_attempts.rs" => transport_migration,
-    "2026_11_25_000001_extend_webhook_attempts_for_concurrency.rs" => concurrency_migration,
 );
 
 impl WebhookServerServiceProvider {

@@ -21,6 +21,7 @@ impl Migration for CreateWebhookEventReceiptsTable {
                         .references("id")
                         .on("webhook_calls")
                         .cascade_on_delete();
+                    table.big_integer("expires_at").nullable();
                 })
                 .await
         })

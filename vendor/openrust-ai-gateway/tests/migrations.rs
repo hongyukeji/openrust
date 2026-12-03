@@ -6,8 +6,8 @@ use openrust::{
 };
 use serde_json::json;
 
-#[path = "../database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs"]
-mod resource_migration;
+#[path = "../database/migrations/2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs"]
+mod batch_migration;
 #[path = "../../openrust-ai/database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod sdk_migration;
 
@@ -17,13 +17,13 @@ static APPLICATION_MIGRATIONS: &[MigrationEntry] = &[
         &sdk_migration::Definition,
     ),
     MigrationEntry::new(
-        "database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs",
-        &resource_migration::Definition,
+        "database/migrations/2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs",
+        &batch_migration::Definition,
     ),
 ];
 
 #[tokio::test]
-async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Error + Send + Sync>>
+async fn initial_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Error + Send + Sync>>
 {
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
@@ -73,9 +73,9 @@ async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Er
     }
     let published =
         fs::read_dir(app.root().join("database/migrations"))?.collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(published.len(), 6);
+    assert_eq!(published.len(), 22);
     assert!(published.iter().any(|file| {
-        file.file_name() == "2026_11_26_000004_create_ai_gateway_resource_tables.rs"
+        file.file_name() == "2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs"
     }));
     for file in published {
         assert!(fs::read_to_string(file.path())?.contains("pub struct Definition;"));

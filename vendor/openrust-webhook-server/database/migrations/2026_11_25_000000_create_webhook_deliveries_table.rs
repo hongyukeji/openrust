@@ -12,8 +12,8 @@ impl Migration for CreateWebhookDeliveries {
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            let mut schema = context.get_schema_builder();
-            schema
+            context
+                .get_schema_builder()
                 .create("webhook_deliveries", |table| {
                     table.string("id", 64).primary();
                     table.string("scope_key", 64);
@@ -31,23 +31,23 @@ impl Migration for CreateWebhookDeliveries {
                         &["scope_key", "state", "available_at"],
                         Some("webhook_delivery_ready"),
                     );
-                })
-                .await?;
-            schema
-                .create("webhook_delivery_attempts", |table| {
-                    table.string("id", 36).primary();
-                    table.string("delivery_id", 64);
-                    table.integer("number");
-                    table.string("outcome", 16);
-                    table.integer("http_status").nullable();
-                    table.big_integer("started_at");
-                    table.big_integer("finished_at").nullable();
-                    table.unique(&["delivery_id", "number"], None);
-                    table
-                        .foreign(&["delivery_id"], None)
-                        .references("id")
-                        .on("webhook_deliveries")
-                        .cascade_on_delete();
+                    table.big_integer("next_wake_at").nullable();
+                    table.big_integer("payload_pruned_at").nullable();
+                    table.index(
+                        &["scope_key", "deadline", "id"],
+                        Some("webhook_delivery_retention"),
+                    );
+                    table.big_integer("idempotency_expired_at").nullable();
+                    table.index(
+                        &[
+                            "scope_key",
+                            "idempotency_expired_at",
+                            "payload_pruned_at",
+                            "id",
+                        ],
+                        Some("webhook_deliveries_key_expiry"),
+                    );
+                    table.big_integer("retention_hold_at").nullable();
                 })
                 .await
         })
@@ -65,9 +65,10 @@ impl Migration for CreateWebhookDeliveries {
                     "Webhook 投递及尝试记录仍在保留期内",
                 ));
             }
-            let mut schema = context.get_schema_builder();
-            schema.drop_if_exists("webhook_delivery_attempts").await?;
-            schema.drop_if_exists("webhook_deliveries").await
+            context
+                .get_schema_builder()
+                .drop_if_exists("webhook_deliveries")
+                .await
         })
     }
 }

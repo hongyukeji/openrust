@@ -1,8 +1,6 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
-#[path = "../database/migrations/2026_11_25_000012_add_webhook_attachment_cleanup_lease.rs"]
-mod attachment_cleanup_migration;
-#[path = "../database/migrations/2026_11_25_000011_add_webhook_attachment_storage.rs"]
+#[path = "../database/migrations/2026_11_25_000011_create_webhook_attachment_staging_table.rs"]
 mod attachment_migration;
 #[path = "../database/migrations/2026_11_25_000006_create_webhook_processing_attempts_table.rs"]
 mod attempt_migration;
@@ -13,8 +11,6 @@ mod contracts;
 #[path = "../database/migrations/2026_11_25_000013_create_webhook_dispatch_intents_table.rs"]
 mod dispatch_intents_migration;
 mod error;
-#[path = "../database/migrations/2026_11_25_000008_add_expiry_to_webhook_event_receipts_table.rs"]
-mod event_expiry_migration;
 mod factories;
 pub mod hints;
 #[path = "../database/migrations/2026_11_25_000009_create_webhook_hints_table.rs"]
@@ -23,8 +19,6 @@ pub mod http;
 #[path = "../database/migrations/2026_11_25_000004_create_webhook_event_receipts_table.rs"]
 mod identity_migration;
 pub mod jobs;
-#[path = "../database/migrations/2026_11_25_000014_add_processing_recovery_to_webhook_dispatch_intents.rs"]
-mod processing_recovery_migration;
 pub mod replay;
 #[path = "../database/migrations/2026_11_25_000015_create_webhook_replays_table.rs"]
 mod replay_migration;
@@ -149,13 +143,10 @@ openrust::compiled_migration_assets!("webhook-client";
     "2026_11_25_000001_create_webhook_calls_table.rs" => migration,
     "2026_11_25_000004_create_webhook_event_receipts_table.rs" => identity_migration,
     "2026_11_25_000006_create_webhook_processing_attempts_table.rs" => attempt_migration,
-    "2026_11_25_000008_add_expiry_to_webhook_event_receipts_table.rs" => event_expiry_migration,
     "2026_11_25_000009_create_webhook_hints_table.rs" => hints_migration,
     "2026_11_25_000010_create_webhook_verification_audits_table.rs" => verification_migration,
-    "2026_11_25_000011_add_webhook_attachment_storage.rs" => attachment_migration,
-    "2026_11_25_000012_add_webhook_attachment_cleanup_lease.rs" => attachment_cleanup_migration,
+    "2026_11_25_000011_create_webhook_attachment_staging_table.rs" => attachment_migration,
     "2026_11_25_000013_create_webhook_dispatch_intents_table.rs" => dispatch_intents_migration,
-    "2026_11_25_000014_add_processing_recovery_to_webhook_dispatch_intents.rs" => processing_recovery_migration,
     "2026_11_25_000015_create_webhook_replays_table.rs" => replay_migration,
 );
 

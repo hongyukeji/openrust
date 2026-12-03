@@ -24,6 +24,19 @@ impl Migration for CreateWebhookMessages {
                     table.string("body_digest", 64);
                     table.text("delivery_ids");
                     table.big_integer("created_at");
+                    table.big_integer("body_pruned_at").nullable();
+                    table.index(&["scope_key", "id"], Some("webhook_message_retention"));
+                    table.big_integer("idempotency_expired_at").nullable();
+                    table.index(
+                        &[
+                            "scope_key",
+                            "idempotency_expired_at",
+                            "body_pruned_at",
+                            "id",
+                        ],
+                        Some("webhook_messages_key_expiry"),
+                    );
+                    table.big_integer("retention_hold_at").nullable();
                 })
                 .await
         })

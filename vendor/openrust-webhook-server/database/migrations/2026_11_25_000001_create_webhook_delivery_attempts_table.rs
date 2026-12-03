@@ -3,10 +3,10 @@ use openrust::database::{
     migrations::{Migration, MigrationContext},
 };
 
-pub struct AddWebhookDeliveryConcurrency;
-pub(crate) static MIGRATION: AddWebhookDeliveryConcurrency = AddWebhookDeliveryConcurrency;
+pub struct CreateWebhookDeliveryAttempts;
+pub(crate) static MIGRATION: CreateWebhookDeliveryAttempts = CreateWebhookDeliveryAttempts;
 
-impl Migration for AddWebhookDeliveryConcurrency {
+impl Migration for CreateWebhookDeliveryAttempts {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,
@@ -14,7 +14,22 @@ impl Migration for AddWebhookDeliveryConcurrency {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .table("webhook_delivery_attempts", |table| {
+                .create("webhook_delivery_attempts", |table| {
+                    table.string("id", 36).primary();
+                    table.string("delivery_id", 64);
+                    table.integer("number");
+                    table.string("outcome", 16);
+                    table.integer("http_status").nullable();
+                    table.big_integer("started_at");
+                    table.big_integer("finished_at").nullable();
+                    table.unique(&["delivery_id", "number"], None);
+                    table
+                        .foreign(&["delivery_id"], None)
+                        .references("id")
+                        .on("webhook_deliveries")
+                        .cascade_on_delete();
+                    table.big_integer("transfer_time_micros").nullable();
+                    table.integer("transport_failure").nullable();
                     table.string("send_scope_key", 64).nullable();
                     table.string("send_endpoint_id", 64).nullable();
                     table.big_integer("send_lease_until").nullable();
@@ -41,24 +56,16 @@ impl Migration for AddWebhookDeliveryConcurrency {
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            if let Some(query) = context.query_table("webhook_delivery_attempts")
-                && query
-                    .where_null("finished_at")
-                    .where_not_null("send_lease_until")
-                    .exists()
-                    .await?
+            if let Some(query) = context.query_table("webhook_deliveries")
+                && query.exists().await?
             {
                 return Err(DatabaseError::InvalidMigration(
-                    "Webhook 投递仍有尚未结算的在途尝试",
+                    "Webhook 投递及尝试记录仍在保留期内",
                 ));
             }
             context
                 .get_schema_builder()
-                .table("webhook_delivery_attempts", |table| {
-                    table.drop_index("webhook_attempt_scope_slot");
-                    table.drop_index("webhook_attempt_endpoint_slot");
-                    table.drop_column(&["send_scope_key", "send_endpoint_id", "send_lease_until"]);
-                })
+                .drop_if_exists("webhook_delivery_attempts")
                 .await
         })
     }

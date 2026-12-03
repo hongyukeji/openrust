@@ -476,15 +476,15 @@ def exercise(binary, driver, url, root, storage_env, storage, *, test_segments=F
             messages = log.read()
             assert PRIVATE_MATCH not in messages and VIDEO["SECRET"] not in messages
         migration = (
-            "2026_11_26_000016_add_moderation_video_segment_plan.rs" if test_segments
-            else "2026_11_26_000014_add_moderation_video_duration.rs"
+            "2026_11_26_000008_create_moderation_review_groups_table.rs" if test_segments
+            else "2026_11_26_000001_create_moderation_reviews_table.rs"
         )
         artisan("migrate:rollback", "--force",
                 "--path=vendor/openrust-content-moderation/database/migrations/" + migration,
                 successful=False)
         artisan("migrate:rollback", "--force",
                 "--path=vendor/openrust-content-moderation/database/migrations/"
-                "2026_11_26_000019_add_moderation_video_audio_track_count.rs", successful=False)
+                "2026_11_26_000001_create_moderation_reviews_table.rs", successful=False)
     finally:
         supplier.shutdown()
         supplier.server_close()

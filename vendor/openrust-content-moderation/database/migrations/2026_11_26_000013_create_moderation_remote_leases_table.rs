@@ -12,24 +12,6 @@ impl Migration for CreateModerationRemoteLeasesTable {
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            let now = clock(context.get_driver_name());
-            if let Some(query) = context.query_table("moderation_checks")
-                && query
-                    .join("moderation_reviews", "moderation_checks.review_id", "=", "moderation_reviews.id")
-                    .where_raw(&format!("deadline_at > {now}"), Vec::new())
-                    .where_raw(
-                        "(submission in ('Submitting', 'Unknown') or (submission = 'Submitted' and (\
-                            state in ('Pending', 'Running') or \
-                            (state = 'Cancelled' and provider_cancellation is not null and provider_cancellation <> 'acknowledged') or \
-                            (state = 'Failed' and coalesce(query_failure, '') not in ('provider_failed', 'incomplete_coverage'))\
-                        )))",
-                        Vec::new(),
-                    )
-                    .exists()
-                    .await?
-            {
-                return Err(DatabaseError::InvalidMigration("升级前须处理尚可能运行的旧内容审核任务"));
-            }
             context
                 .get_schema_builder()
                 .create("moderation_remote_leases", |table| {

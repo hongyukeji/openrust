@@ -78,7 +78,7 @@ def exercise(binary, driver, database_url, root):
     artisan(env, "migrate", "--force")
     artisan(env, "vendor:publish", "--tag=moderation-migrations")
     migrations = sorted((root / "database/migrations").glob("*moderation*"))
-    assert len(migrations) == 19
+    assert len(migrations) == 9
     expected = migrations[0].read_text() + "\n// 自定义迁移保留\n"
     migrations[0].write_text(expected)
     artisan(env, "vendor:publish", "--tag=moderation-migrations")
@@ -138,7 +138,7 @@ def exercise(binary, driver, database_url, root):
     assert sql("SELECT COUNT(*) FROM moderation_checks WHERE kind = 'video' AND submission = 'Ready'") == "3"
     artisan(env, "migrate:reset", "--force",
             "--path=vendor/openrust-content-moderation/database/migrations/"
-            "2026_11_26_000006_add_moderation_callback_reference.rs", successful=False)
+            "2026_11_26_000002_create_moderation_checks_table.rs", successful=False)
     assert sql("SELECT COUNT(*) FROM moderation_reviews") == sql("SELECT COUNT(*) FROM moderation_checks") == "3"
 
 

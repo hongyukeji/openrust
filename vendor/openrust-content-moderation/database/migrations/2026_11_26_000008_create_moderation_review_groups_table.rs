@@ -23,6 +23,7 @@ impl Migration for CreateModerationReviewGroupsTable {
                         &["scope_key", "intent_key"],
                         Some("moderation_group_intent"),
                     );
+                    table.text("segment_plan").nullable();
                 })
                 .await
         })

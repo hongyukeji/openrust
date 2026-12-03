@@ -1198,7 +1198,7 @@ def check_attachment_storage(binary, env, root, port, driver, sql):
             assert sql("SELECT COUNT(*) FROM webhook_attachment_staging") == "0"
 
     def expect_guarded_rollback():
-        result = subprocess.run([str(binary), "artisan", "migrate:rollback", "--path=vendor/openrust-webhook-client/database/migrations/2026_11_25_000012_add_webhook_attachment_cleanup_lease.rs", "--force"],
+        result = subprocess.run([str(binary), "artisan", "migrate:rollback", "--path=vendor/openrust-webhook-client/database/migrations/2026_11_25_000011_create_webhook_attachment_staging_table.rs", "--force"],
                                 env=current, capture_output=True, text=True, timeout=20)
         assert result.returncode != 0, result.stdout + result.stderr
 
@@ -1318,7 +1318,7 @@ def check_attachment_storage(binary, env, root, port, driver, sql):
             assert sql("SELECT COUNT(*) FROM webhook_attachment_staging") == "0"
 
             expect_guarded_rollback()
-            preview = command(binary, current, "migrate:rollback", "--path=vendor/openrust-webhook-client/database/migrations/2026_11_25_000012_add_webhook_attachment_cleanup_lease.rs", "--pretend", "--force")
+            preview = command(binary, current, "migrate:rollback", "--path=vendor/openrust-webhook-client/database/migrations/2026_11_25_000011_create_webhook_attachment_staging_table.rs", "--pretend", "--force")
             assert "webhook_attachment_staging" in preview
             record = json.loads(command(binary, current, "webhooks:record", receipt, scope))
             assert bytes(record["body"]) == body
@@ -1540,8 +1540,8 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
             http_helpers["stop"](server)
     receipt = sql(f"SELECT id FROM webhook_calls WHERE scope='{scope}' AND name='processing-recovery'")
     assert re.fullmatch(r"[0-9a-f-]{36}", receipt)
-    verify_rollback_guard("2026_11_25_000014_add_processing_recovery_to_webhook_dispatch_intents.rs",
-                          "仍有启用处理恢复")
+    verify_rollback_guard("2026_11_25_000013_create_webhook_dispatch_intents_table.rs",
+                          "仍有待派发接收记录")
     assert "已派发 1 条" in command(binary, current, *sweep)
     assert "可派发 0 条" in command(binary, current, *sweep, "--pretend")
     assert int(sql(f"SELECT enqueued_at FROM webhook_dispatch_intents WHERE call_id='{receipt}'")) > 0

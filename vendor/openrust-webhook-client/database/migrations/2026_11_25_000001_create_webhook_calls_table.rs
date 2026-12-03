@@ -36,6 +36,8 @@ impl Migration for CreateWebhookCallsTable {
                     table.big_integer("processing_deferrals").default(0_i64);
                     table.big_integer("processing_stopped_at").nullable();
                     table.text("processing_deferred_route").nullable();
+                    table.text("attachment_reference").nullable();
+                    table.integer("replay_generation").default(0);
                 })
                 .await
         })

@@ -568,7 +568,7 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert replacement["delivery_ids"][0] != fanout["delivery_ids"][0]
         finish(replacement["delivery_ids"][0])
         migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                     "2026_11_25_000000_mark_webhook_deliveries_idempotency_expiry.rs")
+                     "2026_11_25_000000_create_webhook_deliveries_table.rs")
         command("migrate:rollback", migration, "--step=1000", "--force", success=False)
         print(f"{driver}: 幂等期限、业务保留、并发及旧 Worker 隔离通过")
         return
@@ -691,7 +691,7 @@ def exercise(binary, env, log, receiver, driver, sql):
                     process.wait(timeout=5)
         assert hold(loser, "--release")
         hold_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                          "2026_11_25_000000_mark_webhook_deliveries_retention_hold.rs")
+                          "2026_11_25_000000_create_webhook_deliveries_table.rs")
         command("migrate:rollback", hold_migration, "--step=1000", "--force", success=False)
         assert hold(winner, "--release") and not hold(winner, "--release")
         assert prune("--days=0", "--limit=1", "--pretend") == {
@@ -702,14 +702,8 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert prune("--days=0", "--limit=501", success=False) is None
 
         migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                     "2026_11_25_000000_extend_webhook_deliveries_for_retention.rs")
-        expiry_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                            "2026_11_25_000000_mark_webhook_deliveries_idempotency_expiry.rs")
+                     "2026_11_25_000000_create_webhook_deliveries_table.rs")
         command("migrate:rollback", migration, "--step=1000", "--force", success=False)
-        command("migrate:rollback", expiry_migration, "--step=1000", "--force")
-        assert "extend_webhook_deliveries_for_retention" in command("migrate:rollback", migration, "--step=1000", "--force")
-        assert "extend_webhook_deliveries_for_retention" in command("migrate", migration, "--force")
-        command("migrate", expiry_migration, "--force")
 
         saved = command(*replay_args(winner))
         child = json.loads(re.search(r"\{[^\n]+\}", saved)[0])["delivery_id"]
@@ -761,14 +755,8 @@ def exercise(binary, env, log, receiver, driver, sql):
         message_id = published["message_id"]
         fanout = published["delivery_ids"][0]
         message_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                             "2026_11_25_000000_extend_webhook_messages_for_retention.rs")
-        expiry_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                            "2026_11_25_000000_mark_webhook_messages_idempotency_expiry.rs")
+                             "2026_11_25_000000_create_webhook_messages_table.rs")
         command("migrate:rollback", message_migration, "--step=1000", "--force", success=False)
-        command("migrate:rollback", expiry_migration, "--step=1000", "--force")
-        assert "extend_webhook_messages_for_retention" in command("migrate:rollback", message_migration, "--step=1000", "--force")
-        assert "extend_webhook_messages_for_retention" in command("migrate", message_migration, "--force")
-        command("migrate", expiry_migration, "--force")
         for receipt in (empty, published):
             routes["write_database"](driver, sql,
                 f"UPDATE webhook_messages SET created_at=1 WHERE id='{receipt['message_id']}'")
@@ -784,7 +772,7 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert first["candidates"] + second["candidates"] == 1
         assert hold(empty["message_id"], "--message")
         message_hold_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                                  "2026_11_25_000000_mark_webhook_messages_retention_hold.rs")
+                                  "2026_11_25_000000_create_webhook_messages_table.rs")
         command("migrate:rollback", message_hold_migration, "--step=1000", "--force", success=False)
         assert prune("--days=0", "--messages")["pruned"] == 0
         held = json.loads(command("webhook-server:inspect", empty["message_id"],
@@ -1135,7 +1123,7 @@ def exercise(binary, env, log, receiver, driver, sql):
             captured("slot-other-scope")
             assert charged() == "2"
             migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                         "2026_11_25_000001_extend_webhook_attempts_for_concurrency.rs")
+                         "2026_11_25_000001_create_webhook_delivery_attempts_table.rs")
             command("migrate:rollback", migration, "--step=1000", "--force", success=False)
 
             receiver.release["slot-hold-one"].set()
@@ -1166,8 +1154,8 @@ def exercise(binary, env, log, receiver, driver, sql):
             assert '"succeeded"' in send(waiting, current=peer)
             captured("slot-same-scope")
             assert sql("SELECT COUNT(*) FROM webhook_delivery_attempts WHERE send_lease_until IS NOT NULL AND finished_at IS NULL") == "0"
-            assert "extend_webhook_attempts_for_concurrency" in command("migrate:rollback", migration, "--step=1000", "--force")
-            assert "extend_webhook_attempts_for_concurrency" in command("migrate", migration, "--force")
+            assert "create_webhook_delivery_attempts_table" in command("migrate:rollback", migration, "--step=1000", "--force")
+            assert "create_webhook_delivery_attempts_table" in command("migrate", migration, "--force")
 
             keys = ("slot-hold-race-one", "slot-hold-race-two")
             nodes = (env, peer)
@@ -1560,7 +1548,7 @@ def exercise(binary, env, log, receiver, driver, sql):
         captured("replay-failed-cleared")
 
         migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                     "2026_11_25_000000_extend_webhook_deliveries_for_replay.rs")
+                     "2026_11_25_000002_create_webhook_delivery_replays_table.rs")
         command("migrate:rollback", migration, "--force", success=False)
         assert sql("SELECT COUNT(*) FROM webhook_delivery_replays") == "6"
         print(f"{driver}: 人工重放授权、并发代次、凭据轮换、重试预算与原历史保护通过", flush=True)
@@ -1757,20 +1745,12 @@ def exercise(binary, env, log, receiver, driver, sql):
                 process.wait(timeout=10)
 
         migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                     "2026_11_25_000000_extend_webhook_deliveries_for_recovery.rs")
-        assert "extend_webhook_deliveries_for_recovery" in command("migrate:rollback", migration, "--force")
+                     "2026_11_25_000000_create_webhook_deliveries_table.rs")
+        command("migrate:rollback", migration, "--force", success=False)
         assert attempts(crash) == "1\tunknown\t0\n2\tsucceeded\t204"
-        assert "extend_webhook_deliveries_for_recovery" in command("migrate", migration, "--force")
         assert recover()["candidates"] == 0
         print(f"{driver}/{worker[1]}: 并发 Scheduler、丢失任务、到期退避、崩溃补派、范围隔离及迁移通过", flush=True)
         return
-
-    transport_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
-                           "2026_11_25_000001_add_transport_to_webhook_delivery_attempts.rs")
-    assert "add_transport_to_webhook_delivery_attempts" in command(
-        "migrate:rollback", transport_migration, "--step=1000", "--force"
-    )
-    assert "add_transport_to_webhook_delivery_attempts" in command("migrate", transport_migration, "--force")
 
     rolled_back = submit("rolled-back", "rollback")
     assert read(rolled_back) == ""
@@ -1784,6 +1764,10 @@ def exercise(binary, env, log, receiver, driver, sql):
     concurrent_id = submitted[0]
     submit("concurrent", body=b"different", expected=409)
     assert sql("SELECT COUNT(*) FROM webhook_deliveries") == "1"
+    attempts_migration = ("--path=vendor/openrust-webhook-server/database/migrations/"
+                          "2026_11_25_000001_create_webhook_delivery_attempts_table.rs")
+    command("migrate:rollback", attempts_migration, "--step=1000", "--force", success=False)
+    assert attempts(concurrent_id) == ""
     assert '"unavailable"' in send(concurrent_id, scope="wrong-scope")
     captured("concurrent", 0)
     send(concurrent_id, "--queue", "--database=fixture-foreign", success=False)
@@ -1919,7 +1903,7 @@ def exercise(binary, env, log, receiver, driver, sql):
     assert inspect_transport(disconnected, 1, "different-scope") is None
     command("webhook-server:inspect", disconnected, "--scope", SCOPE, "--transport=0", success=False)
     command("webhook-server:inspect", disconnected, "--scope", SCOPE, "--transport=1", "--attempts", success=False)
-    command("migrate:rollback", transport_migration, "--step=1000", "--force", success=False)
+    command("migrate:rollback", attempts_migration, "--step=1000", "--force", success=False)
 
     for scope, auth, status in ((SCOPE, True, 200), (SCOPE, False, 403), ("other-scope", True, 403)):
         connection = http.client.HTTPConnection("127.0.0.1", int(env["APP_PORT"]), timeout=20)

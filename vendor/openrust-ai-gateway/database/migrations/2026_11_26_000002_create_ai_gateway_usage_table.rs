@@ -24,8 +24,8 @@ impl Migration for Definition {
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            let mut schema = context.get_schema_builder();
-            schema
+            context
+                .get_schema_builder()
                 .create("ai_gateway_usage", |table| {
                     table.string("id", 26).primary();
                     table.string("request_id", 26).index();
@@ -84,15 +84,6 @@ impl Migration for Definition {
                         Some("ai_gateway_background_poll_index"),
                     );
                 })
-                .await?;
-            schema
-                .create("ai_gateway_output_quota", |table| {
-                    table.string("id", 64).primary();
-                    table.string("group_name", 128);
-                    table.big_integer("window_start").index();
-                    table.big_integer("charged_tokens");
-                    table.boolean("overrun");
-                })
                 .await
         })
     }
@@ -102,9 +93,10 @@ impl Migration for Definition {
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            let mut schema = context.get_schema_builder();
-            schema.drop_if_exists("ai_gateway_output_quota").await?;
-            schema.drop_if_exists("ai_gateway_usage").await
+            context
+                .get_schema_builder()
+                .drop_if_exists("ai_gateway_usage")
+                .await
         })
     }
 }

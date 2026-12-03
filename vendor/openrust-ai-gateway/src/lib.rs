@@ -33,16 +33,48 @@ mod reconciliation;
 mod session_affinity;
 mod usage;
 
-#[path = "../database/migrations/2026_11_26_000003_create_ai_gateway_billing_tables.rs"]
-mod billing_migration;
+#[path = "../database/migrations/2026_11_26_000021_create_ai_gateway_ark_video_tasks_table.rs"]
+mod ai_gateway_ark_video_tasks_migration;
+#[path = "../database/migrations/2026_11_26_000012_create_ai_gateway_budget_settlements_table.rs"]
+mod ai_gateway_budget_settlements_migration;
+#[path = "../database/migrations/2026_11_26_000007_create_ai_gateway_budgets_table.rs"]
+mod ai_gateway_budgets_migration;
+#[path = "../database/migrations/2026_11_26_000011_create_ai_gateway_charge_adjustments_table.rs"]
+mod ai_gateway_charge_adjustments_migration;
+#[path = "../database/migrations/2026_11_26_000004_create_ai_gateway_charges_table.rs"]
+mod ai_gateway_charges_migration;
+#[path = "../database/migrations/2026_11_26_000006_create_ai_gateway_cost_evidence_table.rs"]
+mod ai_gateway_cost_evidence_migration;
+#[path = "../database/migrations/2026_11_26_000010_create_ai_gateway_cost_pages_table.rs"]
+mod ai_gateway_cost_pages_migration;
+#[path = "../database/migrations/2026_11_26_000013_create_ai_gateway_cost_pull_checkpoints_table.rs"]
+mod ai_gateway_cost_pull_checkpoints_migration;
+#[path = "../database/migrations/2026_11_26_000005_create_ai_gateway_cost_reports_table.rs"]
+mod ai_gateway_cost_reports_migration;
+#[path = "../database/migrations/2026_11_26_000008_create_ai_gateway_cost_totals_table.rs"]
+mod ai_gateway_cost_totals_migration;
+#[path = "../database/migrations/2026_11_26_000009_create_ai_gateway_cost_uploads_table.rs"]
+mod ai_gateway_cost_uploads_migration;
+#[path = "../database/migrations/2026_11_26_000015_create_ai_gateway_gemini_batch_files_table.rs"]
+mod ai_gateway_gemini_batch_files_migration;
+#[path = "../database/migrations/2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs"]
+mod ai_gateway_gemini_batches_migration;
+#[path = "../database/migrations/2026_11_26_000016_create_ai_gateway_gemini_caches_table.rs"]
+mod ai_gateway_gemini_caches_migration;
+#[path = "../database/migrations/2026_11_26_000019_create_ai_gateway_image_tasks_table.rs"]
+mod ai_gateway_image_tasks_migration;
+#[path = "../database/migrations/2026_11_26_000018_create_ai_gateway_live_calls_table.rs"]
+mod ai_gateway_live_calls_migration;
+#[path = "../database/migrations/2026_11_26_000003_create_ai_gateway_output_quota_table.rs"]
+mod ai_gateway_output_quota_migration;
+#[path = "../database/migrations/2026_11_26_000002_create_ai_gateway_usage_table.rs"]
+mod ai_gateway_usage_migration;
+#[path = "../database/migrations/2026_11_26_000017_create_ai_gateway_xai_custom_voices_table.rs"]
+mod ai_gateway_xai_custom_voices_migration;
+#[path = "../database/migrations/2026_11_26_000020_create_ai_gateway_xai_video_tasks_table.rs"]
+mod ai_gateway_xai_video_tasks_migration;
 #[path = "../database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs"]
 mod key_migration;
-#[path = "../database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs"]
-mod resource_migration;
-#[path = "../database/migrations/2026_11_26_000002_create_ai_gateway_usage_tables.rs"]
-mod usage_migration;
-#[path = "../database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs"]
-mod vertex_batch_keys_migration;
 
 pub use configuration::load as default_config;
 use gateway::Gateway;
@@ -55,53 +87,50 @@ static KEY_MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
     &key_migration::Definition,
 )];
 
-static USAGE_MIGRATIONS: &[MigrationEntry] = &[
-    MigrationEntry::new(
-        "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000002_create_ai_gateway_usage_tables.rs",
-        &usage_migration::Definition,
-    ),
-    MigrationEntry::new(
-        "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000003_create_ai_gateway_billing_tables.rs",
-        &billing_migration::Definition,
-    ),
-    MigrationEntry::new(
-        "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs",
-        &resource_migration::Definition,
-    ),
-    MigrationEntry::new(
-        "vendor/openrust-ai-gateway/database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs",
-        &vertex_batch_keys_migration::Definition,
-    ),
-];
+// 用同一清单生成编译注册和可发布源码，保留具名用量连接。
+macro_rules! usage_migrations {
+    ($($file:literal => $module:ident),+ $(,)?) => {
+        static USAGE_MIGRATIONS: &[MigrationEntry] = &[
+            $(MigrationEntry::new(
+                concat!("vendor/openrust-ai-gateway/database/migrations/", $file),
+                &$module::Definition,
+            ),)+
+        ];
+        static PUBLISHED_MIGRATIONS: &[(&str, &[u8])] = &[
+            (
+                "database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs",
+                include_bytes!("../database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs"),
+            ),
+            $((
+                concat!("database/migrations/", $file),
+                include_bytes!(concat!("../database/migrations/", $file)),
+            ),)+
+        ];
+    };
+}
 
-static PUBLISHED_MIGRATIONS: &[(&str, &[u8])] = &[
-    (
-        "database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs",
-        include_bytes!("../database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs"),
-    ),
-    (
-        "database/migrations/2026_11_26_000002_create_ai_gateway_usage_tables.rs",
-        include_bytes!(
-            "../database/migrations/2026_11_26_000002_create_ai_gateway_usage_tables.rs"
-        ),
-    ),
-    (
-        "database/migrations/2026_11_26_000003_create_ai_gateway_billing_tables.rs",
-        include_bytes!(
-            "../database/migrations/2026_11_26_000003_create_ai_gateway_billing_tables.rs"
-        ),
-    ),
-    (
-        "database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs",
-        include_bytes!(
-            "../database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs"
-        ),
-    ),
-    (
-        "database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs",
-        include_bytes!("../database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs"),
-    ),
-];
+usage_migrations!(
+    "2026_11_26_000002_create_ai_gateway_usage_table.rs" => ai_gateway_usage_migration,
+    "2026_11_26_000003_create_ai_gateway_output_quota_table.rs" => ai_gateway_output_quota_migration,
+    "2026_11_26_000004_create_ai_gateway_charges_table.rs" => ai_gateway_charges_migration,
+    "2026_11_26_000005_create_ai_gateway_cost_reports_table.rs" => ai_gateway_cost_reports_migration,
+    "2026_11_26_000006_create_ai_gateway_cost_evidence_table.rs" => ai_gateway_cost_evidence_migration,
+    "2026_11_26_000007_create_ai_gateway_budgets_table.rs" => ai_gateway_budgets_migration,
+    "2026_11_26_000008_create_ai_gateway_cost_totals_table.rs" => ai_gateway_cost_totals_migration,
+    "2026_11_26_000009_create_ai_gateway_cost_uploads_table.rs" => ai_gateway_cost_uploads_migration,
+    "2026_11_26_000010_create_ai_gateway_cost_pages_table.rs" => ai_gateway_cost_pages_migration,
+    "2026_11_26_000011_create_ai_gateway_charge_adjustments_table.rs" => ai_gateway_charge_adjustments_migration,
+    "2026_11_26_000012_create_ai_gateway_budget_settlements_table.rs" => ai_gateway_budget_settlements_migration,
+    "2026_11_26_000013_create_ai_gateway_cost_pull_checkpoints_table.rs" => ai_gateway_cost_pull_checkpoints_migration,
+    "2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs" => ai_gateway_gemini_batches_migration,
+    "2026_11_26_000015_create_ai_gateway_gemini_batch_files_table.rs" => ai_gateway_gemini_batch_files_migration,
+    "2026_11_26_000016_create_ai_gateway_gemini_caches_table.rs" => ai_gateway_gemini_caches_migration,
+    "2026_11_26_000017_create_ai_gateway_xai_custom_voices_table.rs" => ai_gateway_xai_custom_voices_migration,
+    "2026_11_26_000018_create_ai_gateway_live_calls_table.rs" => ai_gateway_live_calls_migration,
+    "2026_11_26_000019_create_ai_gateway_image_tasks_table.rs" => ai_gateway_image_tasks_migration,
+    "2026_11_26_000020_create_ai_gateway_xai_video_tasks_table.rs" => ai_gateway_xai_video_tasks_migration,
+    "2026_11_26_000021_create_ai_gateway_ark_video_tasks_table.rs" => ai_gateway_ark_video_tasks_migration,
+);
 
 #[derive(Default, Deserialize)]
 struct DatabaseSettings {

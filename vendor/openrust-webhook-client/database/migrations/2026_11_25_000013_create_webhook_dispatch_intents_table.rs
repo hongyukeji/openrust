@@ -29,6 +29,9 @@ impl Migration for CreateWebhookDispatchIntentsTable {
                         .references("id")
                         .on("webhook_calls")
                         .cascade_on_delete();
+                    table.integer("processing_retry_after").nullable();
+                    table.integer("processing_requeues_left").default(0);
+                    table.big_integer("enqueued_at").nullable();
                 })
                 .await
         })

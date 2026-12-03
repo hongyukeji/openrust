@@ -26,8 +26,19 @@ impl Migration for Definition {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .table("ai_gateway_gemini_batches", |table| {
-                    table.long_text("result_keys").nullable();
+                .create("ai_gateway_live_calls", |table| {
+                    table.string("id", 26).primary();
+                    table.string("owner", 64);
+                    table.string("scope", 64);
+                    table.string("model", 255);
+                    table.string("upstream_id", 128).nullable();
+                    table.string("controller", 26).nullable();
+                    table.big_integer("controller_until").default(0);
+                    table.big_integer("expires_at").index();
+                    table.string("usage_id", 26).nullable();
+                    table.big_integer("started_at").nullable();
+                    table.boolean("observing").default(false);
+                    table.big_integer("handoff_until").default(0);
                 })
                 .await
         })
@@ -40,9 +51,7 @@ impl Migration for Definition {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .table("ai_gateway_gemini_batches", |table| {
-                    table.drop_column(&["result_keys"]);
-                })
+                .drop_if_exists("ai_gateway_live_calls")
                 .await
         })
     }

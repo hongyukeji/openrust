@@ -12,13 +12,8 @@ impl Migration for CreateWebhookReplaysTable {
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            let mut schema = context.get_schema_builder();
-            schema
-                .table("webhook_calls", |table| {
-                    table.integer("replay_generation").default(0);
-                })
-                .await?;
-            schema
+            context
+                .get_schema_builder()
                 .create("webhook_replays", |table| {
                     table.string("call_id", 36);
                     table.integer("generation");
@@ -49,12 +44,9 @@ impl Migration for CreateWebhookReplaysTable {
                     "Webhook 重放审计仍在保留期内",
                 ));
             }
-            let mut schema = context.get_schema_builder();
-            schema.drop_if_exists("webhook_replays").await?;
-            schema
-                .table("webhook_calls", |table| {
-                    table.drop_column(&["replay_generation"]);
-                })
+            context
+                .get_schema_builder()
+                .drop_if_exists("webhook_replays")
                 .await
         })
     }
