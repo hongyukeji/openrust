@@ -40,6 +40,7 @@ use crate::{
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
         middleware::{ValidatePathEncoding, ValidatePostSize},
+        request_id::{self, RequestId},
     },
     view::Factory,
 };
@@ -329,6 +330,9 @@ impl http::Kernel for Kernel {
 
     fn handle<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
         use super::observability::{self, Operation, Outcome};
+        let id = RequestId::of(request.headers());
+        request.extensions_mut().insert(id.clone());
+        let response_id = id.clone();
         let observation = observability::begin(
             self.application.container(),
             Operation::Http {
@@ -338,6 +342,7 @@ impl http::Kernel for Kernel {
         );
         let lifecycle =
             crate::support::facades::scope(self.application.container_handle(), async move {
+                let _ = crate::log::context::Context::add("request_id", id.as_str().into());
                 if !self.ready {
                     return Response::empty(StatusCode::SERVICE_UNAVAILABLE);
                 }
@@ -528,7 +533,19 @@ impl http::Kernel for Kernel {
                 }
                 response
             });
-        Box::pin(observation.run(lifecycle, |response| Outcome::Http(response.status())))
+        Box::pin(async move {
+            let mut response = observation
+                .run(lifecycle, |response| Outcome::Http(response.status()))
+                .await;
+            if let Ok(value) = ::http::HeaderValue::try_from(response_id.as_str()) {
+                response
+                    .parts_mut()
+                    .headers
+                    .entry(request_id::HEADER_NAME)
+                    .or_insert(value);
+            }
+            response
+        })
     }
 
     fn terminate<'a>(
@@ -546,6 +563,9 @@ impl http::Kernel for Kernel {
                 return;
             }
             crate::support::facades::scope(self.application.container_handle(), async move {
+                if let Some(id) = request.extensions.get::<RequestId>() {
+                    let _ = crate::log::context::Context::add("request_id", id.as_str().into());
+                }
                 if let Some(termination) = termination {
                     for middleware in termination.take() {
                         if let Some(terminable) = middleware.terminable() {

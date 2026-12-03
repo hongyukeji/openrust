@@ -276,6 +276,13 @@ impl Request {
         &self.parts.headers
     }
 
+    /// 返回 HTTP 内核为当前请求分配的日志关联标识。
+    pub fn id(&self) -> Option<&str> {
+        self.extensions()
+            .get::<super::RequestId>()
+            .map(super::RequestId::as_str)
+    }
+
     /// Returns the first text value for a header.
     pub fn header(&self, name: &str) -> Result<Option<&str>, super::HttpError> {
         let name = ::http::HeaderName::from_bytes(name.as_bytes())

@@ -206,6 +206,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+## 请求标识 {#request-ids}
+
+HTTP 响应带有 `X-Request-Id`，应用日志以 `request_id` 记录同一标识。内核接受 1 至 128 个 ASCII 字母、数字或 `-_.:` 组成的传入标识，其余情况生成 32 位十六进制标识。应用显式设置响应头时保留该值。通过类型化处理器参数或 `request.id()` 读取内核使用的标识。
+
+```rust
+use openrust::http::RequestId;
+
+pub async fn show(id: RequestId) -> String {
+    id.to_string()
+}
+```
+
 ## 上下文信息
 
 [Context Facade](../digging-deeper/context.md) 捕获的公开字段以独立 JSON 元数据写在单条日志字段之后。自定义写入端可以实现 `log_with_context` 接收两组字段。隐藏字段保存在上下文仓库中。

@@ -165,3 +165,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。默认路由、URL 和通配回归 13
 固定版允许任意 Axum 抽取器作为参数，Axum 自己生成拒绝响应。本簇的原生 Trait 返回应用 `HttpError`，不等同于直接支持 `axum::extract` Trait。直接注册第三方参数、应用会话参数及请求 ID 仍按独立条目核对。两个正文参数与正文在前由真实编译拒绝。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。MySQL 8.4 夹具下默认组合 21 项通过，既有 Precognition Chromium 专项未启动，本批无前端行为改动。新 TCP 测试含依赖顺序、同一请求扩展、并发隔离、混合 Params／Json、错误 400、超限 413、预验证成功 204 和失败 400。实际根二进制与 Artisan 路由清单验证公开注册，Artisan 使用三语原文运行 3 项测试，SIGINT 退出 0。Inertia＋Sanctum 可选组合 12 项通过，既有外部夹具项跳过 1 项。范围格式、定向 Clippy（既有三类仓库基线排除）、三语锚点和 12 项文档浏览器检查通过。证据在 `target/tmp/lr02-route-extractors/`。
+
+## 请求 ID 和日志关联
+
+对照固定 Rust 的 [RequestId](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request_id.rs) 与 `src/foundation/kernel.rs`。HTTP 内核为请求创建一个标识。合格的 1 至 128 字节 ASCII 传入值保留，其余使用现有系统随机源生成 32 位十六进制值。相同标识由 `openrust::http::RequestId` 类型化参数和 `Request::id` 读取，并添加到最终响应；应用自己设置的响应头保持原值。日志使用现有请求作用域的 Context 记录 `request_id`，包括已有响应终止作用域。固定 Rust 使用 tracing span。本地原生日志从 Context 读取结构化字段。原始请求头不重写，分布式 TraceContext 保持独立。本批未改变独立子任务或自定义流生产者的日志作用域。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。请求、异常、探活和日志默认组合 23 项通过，最终请求 ID 测试补验响应终止日志。Inertia＋Sanctum 组合 6 项通过。实际根二进制验证 GET/HEAD 探活、404、合法 ID、并发无效 ID 替代、显式响应头和真实文件里的处理器／终止记录，SIGINT 退出 0。真实 Artisan 路由清单、三语原文测试 3 项、目标 Clippy（既有三类基线排除）、范围格式、三语锚点及 12 项浏览器检查通过。证据在 `target/tmp/lr02-request-id/`。

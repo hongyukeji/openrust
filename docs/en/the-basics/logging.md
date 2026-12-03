@@ -206,6 +206,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+## Request IDs {#request-ids}
+
+HTTP responses carry an `X-Request-Id` that also appears as `request_id` in the application log. The kernel accepts an incoming ID of 1–128 ASCII letters, digits, or `-_.:`. Otherwise it generates a 32-digit hexadecimal ID. If the application sets the response header itself, its value is preserved. Read the kernel ID using a typed handler argument or `request.id()`.
+
+```rust
+use openrust::http::RequestId;
+
+pub async fn show(id: RequestId) -> String {
+    id.to_string()
+}
+```
+
 ## Contextual Information
 
 The public fields captured by the [Context facade](../digging-deeper/context.md) appear after a log record's own fields as separate JSON metadata. Custom sinks can implement `log_with_context` to receive both maps. Hidden fields stay in the context repository.

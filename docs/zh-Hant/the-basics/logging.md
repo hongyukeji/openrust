@@ -206,6 +206,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+## 請求識別碼 {#request-ids}
+
+HTTP 回應帶有 `X-Request-Id`，應用程式日誌以 `request_id` 記錄相同識別碼。核心接受 1 至 128 個 ASCII 字母、數字或 `-_.:` 組成的傳入識別碼，其餘情況產生 32 位十六進位識別碼。應用程式明確設定回應標頭時保留該值。透過型別化處理器參數或 `request.id()` 讀取核心使用的識別碼。
+
+```rust
+use openrust::http::RequestId;
+
+pub async fn show(id: RequestId) -> String {
+    id.to_string()
+}
+```
+
 ## 上下文資訊
 
 [Context Facade](../digging-deeper/context.md) 擷取的公開欄位以獨立 JSON 中繼資料寫在單筆日誌欄位之後。自訂寫入端可實作 `log_with_context` 接收兩組欄位。隱藏欄位保存在上下文儲存庫中。
