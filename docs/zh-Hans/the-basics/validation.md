@@ -1359,6 +1359,37 @@ struct RegionalQuery {
 }
 ```
 
+### 规则中的数组、对象和上传文件 {#custom-rule-input-view}
+
+用 `field.input.array(path)` 按数组顺序读取元素，用 `field.input.object(path)` 读取对象的键和值。这两个视图借用已有的上传文件。读取根对象可用 `field.input.fields()`。输入值的 `as_array()` 和 `as_object()` 提供 JSON 视图。
+
+```rust
+use openrust::http::UploadedFile;
+use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
+
+struct StartsWithManifest;
+
+impl ValidationRule for StartsWithManifest {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let first = field.input.array("attachments").and_then(|mut files| files.next());
+        if first.and_then(InputValue::as_file)
+            .is_some_and(|file| file.get_client_original_name() == "manifest.txt")
+        {
+            Ok(())
+        } else {
+            Err(field.reject("Upload manifest.txt as the first attachment."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Upload {
+    #[validate(StartsWithManifest)]
+    attachments: Vec<UploadedFile>,
+}
+```
+
 ## 链式规则构建器 {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` 编译到已有规则管线，共用执行顺序、错误消息、通配依赖和验证投影。导入 `RuleBuilder` 后可链式配置字符串和数组，同时保留已有 `Rule::min`、`Rule::max` 构造器；Rust 不允许静态构造器与固有实例方法同名。类型化构建器也可直接通过 `.into()` 传入。

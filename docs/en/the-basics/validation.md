@@ -1359,6 +1359,37 @@ struct RegionalQuery {
 }
 ```
 
+### Arrays, objects, and uploads in a rule {#custom-rule-input-view}
+
+Use `field.input.array(path)` to iterate in array order and `field.input.object(path)` to read object keys and values. These views borrow the existing uploaded files. Use `field.input.fields()` for the root object. The `as_array()` and `as_object()` methods on an input value expose its JSON view.
+
+```rust
+use openrust::http::UploadedFile;
+use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
+
+struct StartsWithManifest;
+
+impl ValidationRule for StartsWithManifest {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let first = field.input.array("attachments").and_then(|mut files| files.next());
+        if first.and_then(InputValue::as_file)
+            .is_some_and(|file| file.get_client_original_name() == "manifest.txt")
+        {
+            Ok(())
+        } else {
+            Err(field.reject("Upload manifest.txt as the first attachment."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Upload {
+    #[validate(StartsWithManifest)]
+    attachments: Vec<UploadedFile>,
+}
+```
+
 ## Fluent Rule Builders {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` compile into the existing rule pipeline; validation order, error messages, wildcard dependencies and validated projection remain shared. Import `RuleBuilder` to chain string and array rules while preserving the existing `Rule::min` and `Rule::max` constructors: Rust cannot declare a static constructor and an inherent instance method with the same name. Typed builders also work directly through `.into()`.

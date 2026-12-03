@@ -46,6 +46,44 @@ impl<'a> InputValue<'a> {
         self.as_json().is_some_and(Value::is_null)
     }
 
+    pub fn is_bool(self) -> bool {
+        self.as_json().is_some_and(Value::is_boolean)
+    }
+
+    pub fn is_number(self) -> bool {
+        self.as_json().is_some_and(Value::is_number)
+    }
+
+    pub fn is_string(self) -> bool {
+        self.as_json().is_some_and(Value::is_string)
+    }
+
+    pub fn is_file(self) -> bool {
+        matches!(self, Self::File(_))
+    }
+
+    pub fn is_array(self) -> bool {
+        self.as_json().is_some_and(Value::is_array)
+    }
+
+    pub fn is_object(self) -> bool {
+        self.as_json().is_some_and(Value::is_object)
+    }
+
+    pub fn as_number(self) -> Option<&'a serde_json::Number> {
+        self.as_json()?.as_number()
+    }
+
+    /// 返回数组的 JSON 视图。读取其中的上传文件时使用 RuleInput::array。
+    pub fn as_array(self) -> Option<&'a [Value]> {
+        self.as_json()?.as_array().map(Vec::as_slice)
+    }
+
+    /// 返回对象的 JSON 视图。读取其中的上传文件时使用 RuleInput::object。
+    pub fn as_object(self) -> Option<&'a serde_json::Map<String, Value>> {
+        self.as_json()?.as_object()
+    }
+
     pub fn as_file(self) -> Option<&'a UploadedFile> {
         match self {
             Self::File(file) => Some(file),
@@ -61,6 +99,51 @@ pub struct RuleInput<'a>(&'a Data);
 impl<'a> RuleInput<'a> {
     /// 按点路径读取字段，缺失字段返回 None。
     pub fn get(self, name: &str) -> Option<InputValue<'a>> {
+        let (canonical, value) = self.field(name)?;
+        match self.0.file(&canonical) {
+            Some(file) => Some(InputValue::File(file)),
+            None => value.map(InputValue::Json),
+        }
+    }
+
+    /// 按提交位置读取数组成员。上传项保留原文件对象。
+    pub fn array(self, name: &str) -> Option<impl ExactSizeIterator<Item = InputValue<'a>>> {
+        let (parent, value) = self.field(name)?;
+        Some(
+            value?
+                .as_array()?
+                .iter()
+                .enumerate()
+                .map(move |(index, value)| self.item(&parent, &index.to_string(), value)),
+        )
+    }
+
+    /// 读取对象的键和直接子项，保留上传项。
+    pub fn object(
+        self,
+        name: &str,
+    ) -> Option<impl ExactSizeIterator<Item = (&'a str, InputValue<'a>)>> {
+        let (parent, value) = self.field(name)?;
+        Some(
+            value?
+                .as_object()?
+                .iter()
+                .map(move |(key, value)| (key.as_str(), self.item(&parent, key, value))),
+        )
+    }
+
+    /// 读取输入根对象的字段。
+    pub fn fields(self) -> Option<impl ExactSizeIterator<Item = (&'a str, InputValue<'a>)>> {
+        Some(
+            self.0
+                .as_value()
+                .as_object()?
+                .iter()
+                .map(move |(key, value)| (key.as_str(), self.item("", key, value))),
+        )
+    }
+
+    fn field(self, name: &str) -> Option<(String, Option<&'a Value>)> {
         let segments = path::parse(name).ok()?;
         if segments
             .iter()
@@ -70,11 +153,14 @@ impl<'a> RuleInput<'a> {
         }
         let fields =
             path::expand(self.0.as_value(), &segments, &mut path::Budget::default()).ok()?;
-        let (canonical, value) = fields.into_iter().next()?;
-        match self.0.file(&canonical) {
-            Some(file) => Some(InputValue::File(file)),
-            None => value.map(InputValue::Json),
-        }
+        fields.into_iter().next()
+    }
+
+    fn item(self, parent: &str, key: &str, value: &'a Value) -> InputValue<'a> {
+        path::join(parent, key)
+            .ok()
+            .and_then(|path| self.0.file(&path))
+            .map_or(InputValue::Json(value), InputValue::File)
     }
 }
 

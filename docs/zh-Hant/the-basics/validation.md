@@ -1359,6 +1359,37 @@ struct RegionalQuery {
 }
 ```
 
+### 規則中的陣列、物件和上傳檔案 {#custom-rule-input-view}
+
+用 `field.input.array(path)` 依陣列順序讀取元素，用 `field.input.object(path)` 讀取物件的鍵和值。這兩個檢視借用既有的上傳檔案。讀取根物件可用 `field.input.fields()`。輸入值的 `as_array()` 和 `as_object()` 提供 JSON 檢視。
+
+```rust
+use openrust::http::UploadedFile;
+use openrust::validation::{Field, InputValue, RuleError, ValidationRule};
+
+struct StartsWithManifest;
+
+impl ValidationRule for StartsWithManifest {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let first = field.input.array("attachments").and_then(|mut files| files.next());
+        if first.and_then(InputValue::as_file)
+            .is_some_and(|file| file.get_client_original_name() == "manifest.txt")
+        {
+            Ok(())
+        } else {
+            Err(field.reject("Upload manifest.txt as the first attachment."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Upload {
+    #[validate(StartsWithManifest)]
+    attachments: Vec<UploadedFile>,
+}
+```
+
 ## 鏈式規則建構器 {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` 編譯到既有規則管線，共用執行順序、錯誤訊息、萬用字元依賴和驗證投影。匯入 `RuleBuilder` 後可鏈式設定字串和陣列，同時保留既有 `Rule::min`、`Rule::max` 建構器；Rust 不允許靜態建構器與固有實例方法同名。型別化建構器也可直接透過 `.into()` 傳入。

@@ -9,7 +9,8 @@ use openrust::{
     support::facades::Db,
     testing::TestApp,
     validation::{
-        Field, Message, Rule, RuleError, RuleSet, Rules, Valid, Validate, ValidationRule,
+        Field, InputValue, Message, Rule, RuleError, RuleSet, Rules, Valid, Validate,
+        ValidationRule,
     },
 };
 use serde_json::{Value, json};
@@ -245,6 +246,74 @@ async fn upload(Valid(input): Valid<Attachment>) -> Json<Value> {
     Json(json!({"name":input.file.get_client_original_name()}))
 }
 
+struct AttachmentLayout;
+
+impl ValidationRule for AttachmentLayout {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let names = field.input.array("files").map(|items| {
+            items
+                .filter_map(InputValue::as_file)
+                .map(UploadedFile::get_client_original_name)
+                .collect::<Vec<_>>()
+        });
+        let receipt = field.input.object("receipts").and_then(|mut fields| {
+            fields.find(|(name, value)| *name == "proof.pdf" && value.is_file())
+        });
+        let from_path = field
+            .input
+            .get(r"receipts.proof\.pdf")
+            .and_then(InputValue::as_file);
+        let valid_receipt = receipt
+            .and_then(|(_, value)| value.as_file())
+            .zip(from_path)
+            .is_some_and(|(file, from_path)| std::ptr::eq(file, from_path));
+        let flags = field.input.get("metadata").and_then(InputValue::as_object);
+        let pages = field
+            .input
+            .get("metadata.pages")
+            .and_then(InputValue::as_number);
+        let has_root = field
+            .input
+            .fields()
+            .is_some_and(|mut root| root.any(|(key, value)| key == "files" && value.is_array()));
+        let array_count = field.value.and_then(InputValue::as_array).map(<[_]>::len);
+        if names.as_deref() == Some(&["first.txt", "second.txt"])
+            && valid_receipt
+            && flags
+                .and_then(|flags| flags.get("enabled"))
+                .and_then(Value::as_bool)
+                == Some(true)
+            && pages.and_then(serde_json::Number::as_u64) == Some(2)
+            && has_root
+            && array_count == Some(2)
+        {
+            return Ok(());
+        }
+        Err(field.reject("The attachment layout is invalid."))
+    }
+}
+
+#[openrust::input]
+struct AttachmentMetadata {
+    enabled: bool,
+    pages: u32,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Attachments {
+    #[validate(AttachmentLayout)]
+    files: Vec<UploadedFile>,
+    receipts: std::collections::BTreeMap<String, UploadedFile>,
+    metadata: AttachmentMetadata,
+}
+
+async fn upload_group(Valid(input): Valid<Attachments>) -> Json<Value> {
+    Json(
+        json!({"files":input.files.len(),"receipts":input.receipts.len(),"pages":input.metadata.pages}),
+    )
+}
+
 #[openrust::input]
 #[validate(anyone)]
 struct Subscriber {
@@ -322,6 +391,7 @@ fn configure(
         router.post("/syntax", syntax)?;
         router.post("/shipment", shipment)?;
         router.post("/upload", upload)?;
+        router.post("/upload-group", upload_group)?;
         router.post("/subscriber", subscriber)?;
         router.post("/typed-region", typed_region)?;
         router.post("/raw-region", raw_region)?;
@@ -524,6 +594,29 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             "{}",
             response.text().await.unwrap()
         );
+    }
+    for (second, status) in [("second.txt", 200), ("wrong.txt", 422)] {
+        use reqwest::multipart::{Form, Part};
+        let form = Form::new()
+            .part("files[0]", Part::text("first body").file_name("first.txt"))
+            .part("files[1]", Part::text("second body").file_name(second))
+            .part(
+                "receipts[proof.pdf]",
+                Part::text("proof body").file_name("proof.pdf"),
+            )
+            .text("metadata[enabled]", "on")
+            .text("metadata[pages]", "2");
+        let response = post("upload-group").multipart(form).send().await.unwrap();
+        assert_eq!(response.status().as_u16(), status);
+        let body = response.json::<Value>().await.unwrap();
+        if status == 200 {
+            assert_eq!(body, json!({"files":2,"receipts":1,"pages":2}));
+        } else {
+            assert_eq!(
+                body["errors"]["files"][0],
+                "The attachment layout is invalid."
+            );
+        }
     }
     let rules = Rules::new().field("slug", [Rule::nullable(), Rule::custom(Slug)]);
     assert!(
