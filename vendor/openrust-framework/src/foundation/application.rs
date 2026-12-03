@@ -1,4 +1,5 @@
 use std::{
+    any::{TypeId, type_name},
     collections::HashSet,
     error::Error,
     ffi::OsString,
@@ -1309,6 +1310,17 @@ impl Application {
                 })?;
         }
         deferred.boot_registered().await?;
+        if !self.shared.console_only {
+            use crate::database::DatabaseServiceProvider;
+
+            Box::pin(crate::testing::RefreshDatabase::prepare(self))
+                .await
+                .map_err(|source| BootstrapError::ProviderBootFailed {
+                    provider: TypeId::of::<DatabaseServiceProvider>(),
+                    name: type_name::<DatabaseServiceProvider>(),
+                    source: Box::new(source),
+                })?;
+        }
         crate::localization::default_source::boot(&self.shared.container)
             .await
             .map_err(|source| BootstrapError::LocalizationFailed { source })?;

@@ -161,7 +161,7 @@ impl RefreshDatabase {
         Ok(())
     }
 
-    pub(crate) async fn prepare(application: &Application) -> DatabaseResult<()> {
+    pub(crate) fn validate(application: &Application) -> DatabaseResult<bool> {
         let container = application.container();
         if !container.bound::<Self>() {
             if container.bound::<TestSeeders>() {
@@ -169,7 +169,7 @@ impl RefreshDatabase {
                     "测试播种需要启用 refresh_database",
                 ));
             }
-            return Ok(());
+            return Ok(false);
         }
         if !application
             .running_unit_tests()
@@ -179,6 +179,14 @@ impl RefreshDatabase {
                 "数据库刷新仅用于测试环境",
             ));
         }
+        Ok(true)
+    }
+
+    pub(crate) async fn prepare(application: &Application) -> DatabaseResult<()> {
+        if !Self::validate(application)? {
+            return Ok(());
+        }
+        let container = application.container();
         let connection = Self::connection(application)?;
         let migrator = container
             .make::<Migrator>()

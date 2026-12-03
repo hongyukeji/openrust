@@ -8,6 +8,8 @@
 
 預設應用程式測試工廠透過建構器呼叫 `refresh_database()`。應用程式引導時，已註冊的遷移在該應用程式的獨立 SQLite 記憶體資料庫中執行。使用 `#[openrust::test]` 宣告的應用程式測試在交易內執行，測試結束時回復寫入。
 
+自動重新整理在應用程式的 Provider 啟動後、組裝路由及執行 `booted` 回呼前執行。套件在 Provider 的 `boot` 中登記的遷移也會執行。框架在這些遷移完成後執行 `seed_once`。
+
 ```rust
 use openrust::{Application, support::facades::{Db, Schema}};
 

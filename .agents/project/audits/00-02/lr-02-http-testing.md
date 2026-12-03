@@ -384,3 +384,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - macOS ARM64、Rust 1.95.0、PostgreSQL 18.7 和 MySQL 8.4.13。真实 PostgreSQL 应用测试验证独立建库、迁移、基线播种与回滚、真实 HTTP 和 Artisan。改到原库的连接被拒绝，同一名字下改变所有权标记也被拒绝，恢复标记可重连。正常结束与基线播种失败后，由独立管理连接核对测试库均已删除。原库表目录保持。
 - 默认三库回归 37 项，含用独占夹具显式运行的 PostgreSQL 时间绑定专项 1 项。`inertia,sanctum` 组合 21 项、根骨架默认 SQLite 3 项、实际 `main artisan test --offline --locked --test lr02_auto_postgres_tutorial` 的三语示例、定向 Clippy（沿用三项基线排除）、范围格式、三语站点、三个锚点和 12 个浏览器场景通过。验收日志位于 `target/tmp/lr02-auto-postgres/`。
 - 自动配置覆盖 SQLite 内存／文件、MySQL、PostgreSQL。仍需复用固定上游按构建和种子分组的持久槽位、指纹改变后的重建、被强制终止后的恢复。该范围涉及迁移嵌入和构建指纹，已保留在测试数据库与迁移账本。
+
+## Provider 启动后刷新测试数据库
+
+固定 Laravel Rust 通过 Registrar 将迁移交给统一注册表，再刷新测试库。本地既有包可以在 Provider 的 `boot` 中调用 `load_migrations_from`。保留早期独立测试库分配及环境校验，在已启动的普通与延迟 Provider 完成后统一执行迁移和 `seed_once`，然后装配路由和运行 `booted` 回调。保留生产环境拒绝、配置库所有权、数据库连接验证、独立数据库的回收及测试事务。 [固定测试刷新](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/migrations/refresh.rs) [固定数据库 Provider](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/db/provider.rs)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。旧版真实应用测试复现包表缺失使基线播种失败。新测试在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 上核对实际连接驱动、两条迁移、HTTP 数据和测试事务，SQLite 另以真实 TCP 访问刚启动的应用。默认回归 41 项、Inertia／Sanctum 加三库组合 23 项，最终驱动断言、实际 Artisan 骨架测试、目标严格 Clippy、根格式和三语站点浏览器均复验。移入应用启动后显式装箱异步准备，解决默认异步布局查询深度限制。32 GB 停线清理后复验剩余门禁。证据见 `target/tmp/lr02-late-package-migrations/`。

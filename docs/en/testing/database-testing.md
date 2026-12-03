@@ -8,6 +8,8 @@ Use `TestApp::sqlite` to give each test application its own SQLite file. During 
 
 The application test factory adds `refresh_database()` to its builder. It runs the registered migrations during boot on the application’s private in-memory SQLite database. Tests declared with `#[openrust::test]` run inside a transaction that rolls back their writes at the end.
 
+Automatic refresh runs after the application providers have booted and before routes are assembled and `booted` callbacks run. This includes migrations that a package registers during its provider’s `boot`. The framework runs `seed_once` after those migrations finish.
+
 ```rust
 use openrust::{Application, support::facades::{Db, Schema}};
 

@@ -8,6 +8,8 @@
 
 默认应用测试工厂通过构建器调用 `refresh_database()`。应用引导时，已注册的迁移在该应用的私有 SQLite 内存数据库上执行。使用 `#[openrust::test]` 声明的应用测试在事务内运行，测试结束时回滚写入。
 
+自动刷新在应用的 Provider 启动后、装配路由和执行 `booted` 回调前运行。包在 Provider 的 `boot` 中登记的迁移也会执行。框架在这些迁移完成后运行 `seed_once`。
+
 ```rust
 use openrust::{Application, support::facades::{Db, Schema}};
 

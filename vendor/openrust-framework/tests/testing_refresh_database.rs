@@ -1130,3 +1130,159 @@ async fn automatic_postgres_cleanup_runs_when_baseline_seeding_fails() {
     assert!(failure.to_string().contains("探针播种失败"));
     assert!(!postgres_database_exists(&mut db, name.get().unwrap()).await);
 }
+
+struct PackageRecords;
+
+impl Migration for PackageRecords {
+    fn up<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async {
+            context
+                .statement(
+                    "CREATE TABLE package_test_records (id INTEGER PRIMARY KEY)",
+                    &[],
+                )
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn down<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async {
+            context
+                .statement("DROP TABLE package_test_records", &[])
+                .await?;
+            Ok(())
+        })
+    }
+}
+
+struct BootMigrationProvider;
+
+impl openrust::support::ServiceProvider for BootMigrationProvider {
+    fn boot<'a>(
+        &'a mut self,
+        app: &'a Application,
+    ) -> openrust::http::HttpFuture<'a, openrust::support::ProviderResult> {
+        static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
+            "packages/records/migrations/2026_01_01_000001_create_package_records.rs",
+            &PackageRecords,
+        )];
+        self.load_migrations_from(app, ENTRIES)
+    }
+}
+
+#[openrust::database::seeder]
+async fn seed_boot_registered_package() -> DatabaseResult<()> {
+    Db::connection(None)?
+        .statement("INSERT INTO package_test_records (id) VALUES (1)", &[])
+        .await?;
+    Ok(())
+}
+
+fn package_application(root: &Path, url: Option<&str>) -> Application {
+    let mut builder = configure(root);
+    if let Some(url) = url {
+        builder = builder.with_env("FIXTURE_URL", url);
+    }
+    builder
+        .refresh_database()
+        .with_providers(vec![Box::new(BootMigrationProvider)])
+        .seed_once(seed_boot_registered_package)
+        .with_routing(Routing::default().routes(|router: &mut Router| {
+            router.get("/package/records", || async {
+                Ok::<_, openrust::http::HttpError>(Json(
+                    Db::connection(None)?
+                        .table("package_test_records")
+                        .count("*")
+                        .await?,
+                ))
+            })?;
+            Ok(())
+        }))
+        .create()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn refresh_waits_for_provider_boot_migrations_before_baseline_seeding() {
+    let root = tempfile::tempdir().unwrap();
+    let mysql = std::env::var("TEST_MYSQL_URL").ok();
+    let postgres = std::env::var("TEST_POSTGRES_URL").ok();
+    for url in [
+        Some(None),
+        mysql.as_deref().map(Some),
+        postgres.as_deref().map(Some),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let expected_driver = match url {
+            Some(url) if url.starts_with("postgres") => "pgsql",
+            Some(_) => "mysql",
+            None => "sqlite",
+        };
+        let app = package_application(root.path(), url);
+        __with_application(app, "boot_registered_migrations", async |app| {
+            let connection = connection(&app);
+            assert_eq!(connection.get_driver_name(), expected_driver);
+            assert_eq!(connection.table("migrations").count("*").await.unwrap(), 2);
+            MakesHttpRequests::get(&app, "/package/records")
+                .await
+                .assert_ok()
+                .assert_json_exact(1);
+            connection
+                .statement("INSERT INTO package_test_records (id) VALUES (2)", &[])
+                .await
+                .unwrap();
+            MakesHttpRequests::get(&app, "/package/records")
+                .await
+                .assert_ok()
+                .assert_json_exact(2);
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn http_listener_reads_the_seeded_package_table_after_boot() {
+    use axum::{extract::State, handler::Handler as _};
+
+    async fn transport(
+        State(kernel): State<Arc<Kernel>>,
+        request: axum::extract::Request,
+    ) -> axum::response::Response {
+        kernel.handle_transport(request).await
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let mut kernel = Kernel::new(package_application(root.path(), None));
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let response = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap()
+        .get(format!("http://{address}/package/records"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.json::<u64>().await.unwrap(), 1);
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
