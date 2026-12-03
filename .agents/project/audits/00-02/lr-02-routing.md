@@ -199,3 +199,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。框架默认回归 21 项通过，含
 在应用、包及公开资源路由装配结束后，检查普通路由的域名、明确登记的方法与归一化模板。内联绑定字段归同一注册路径。明确的 HEAD 与 GET 自动补充的 HEAD 可以共存，后备路由继续按相同域名和前缀替换。报告首个重复及两处定义位置，发生在路由缓存读取前。无应用装配的独立 Router 保持原有调度能力，可选参数展开的交集和参数形状冲突另行核对。 [固定 Laravel Rust 路由编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L540)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。基线实测同一路径重复 GET 时启动成功。修复后实际运行应用、Artisan 路由清单和缓存命令均以状态 1 拒绝重复，并保留原缓存文件的字节。不同方法、域名、显式 HEAD 和后备替换已验。既有方法测试改用合法的不相交方法集，并复验不同登记顺序与路由缓存。默认框架消费者 10 项通过，Artisan 三语示例 3 项通过，实际 HTTP 缓存启动和 SIGINT 退出 0。Inertia＋Sanctum 组合 13 项通过，既有外部夹具跳过 1 项。MySQL 8.4 的 Passport 授权码真实消费者另验 1 项。范围格式、定向 Clippy（既有基线排除）、三语锚点及 12 项站点浏览器检查通过。证据在 `target/tmp/lr02-route-conflicts/`。
+
+## 尾部可选参数展开与方法选择
+
+按照固定基线，将占满完整尾部段的可选参数展开成每个实际路径，在应用装配中检查同域、同方法的重叠。不同 HTTP 方法可登记在同一个展开路径；路径优先级和 `Allow` 按实际匹配路径确定。判定时使用保留分段边界的匹配路径，编码斜杠仍作一个参数内容。显式健康路由维持既定优先级，独立 Router 同方法重叠仍优先使用原来更具体的必选模板。中间可选段与自定义 PCRE 属于本框架的兼容扩展，仍按原模板解析。 [固定可选段解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/pattern.rs) [固定路由编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。旧版复现可选路由遗漏重叠诊断，以及不同方法本应命中却返回 405。默认框架消费者 17 项通过，覆盖根路径、双尾段、域名、独立 Router、健康检查、编码斜杠、路由清单与 10,000 条路由的冷热匹配。实际二进制用已缓存路由处理 GET、隐式 HEAD 与 POST；重叠时启动、Artisan 路由列表及重建缓存以状态 1 拒绝，列出两处定义并保留已有缓存，正常运行 SIGINT 退出 0。Artisan 直接执行三语文档代码 3 项通过，三语文档锚点及 12 项浏览器检查通过。Inertia＋Sanctum 组合的消费回归通过，外部 MySQL 专项未提供夹具，PostgreSQL 专项显式跳过。定向 Clippy 使用与上一批相同的三个既有 lint 排除。证据在 `target/tmp/lr02-optional-route-conflicts/`。

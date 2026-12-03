@@ -10,7 +10,7 @@ use super::{
     binding::{self, Binding, BindingPlan, Resolver},
     middleware::MiddlewareStack,
     request_path::RequestPath,
-    route_pattern::{RoutePattern, constraint},
+    route_pattern::{RoutePattern, constraint, expand_trailing_optional_paths},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,6 +29,56 @@ impl From<&str> for SegmentSpecificity {
                 required: !placeholder.ends_with("?}"),
             },
             None => Self::Literal,
+        }
+    }
+}
+
+fn path_specificity(uri: &str) -> Box<[SegmentSpecificity]> {
+    if uri.contains('{') {
+        uri.trim_matches('/')
+            .split('/')
+            .map(SegmentSpecificity::from)
+            .collect()
+    } else {
+        Box::default()
+    }
+}
+
+fn segment_count(path: &str) -> usize {
+    let path = path.strip_prefix('/').unwrap_or(path);
+    if path.is_empty() {
+        0
+    } else {
+        path.split('/').count()
+    }
+}
+
+struct ExpandedPath {
+    uri: String,
+    segments: usize,
+    specificity: Box<[SegmentSpecificity]>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct RouteShape<'a> {
+    pub(super) uri: &'a str,
+    specificity: &'a [SegmentSpecificity],
+}
+
+impl RouteShape<'_> {
+    pub(super) fn is_more_specific_than(self, other: Self) -> bool {
+        if self.specificity.is_empty() || other.specificity.is_empty() {
+            return self.specificity.is_empty() && !other.specificity.is_empty();
+        }
+        match self
+            .specificity
+            .iter()
+            .zip(other.specificity)
+            .map(|(left, right)| left.cmp(right))
+            .find(|&ordering| ordering != Ordering::Equal)
+        {
+            Some(ordering) => ordering == Ordering::Greater,
+            None => self.specificity.len() < other.specificity.len(),
         }
     }
 }
@@ -68,6 +118,7 @@ pub struct Route {
     defaults: HashMap<String, String>,
     pattern: RoutePattern,
     specificity: Box<[SegmentSpecificity]>,
+    expanded_paths: Box<[ExpandedPath]>,
     models: HashMap<String, Resolver>,
     scope_bindings: Option<bool>,
     with_trashed_bindings: bool,
@@ -86,14 +137,16 @@ impl Route {
         constraints: HashMap<String, String>,
     ) -> Result<Self, RoutingError> {
         let pattern = RoutePattern::compile(&uri, &constraints)?;
-        let specificity = if uri.contains('{') {
-            uri.trim_matches('/')
-                .split('/')
-                .map(SegmentSpecificity::from)
-                .collect()
-        } else {
-            Box::default()
-        };
+        let specificity = path_specificity(&uri);
+        let expanded_paths =
+            expand_trailing_optional_paths(pattern.uri_without_binding_fields().unwrap_or(&uri))
+                .into_iter()
+                .map(|uri| ExpandedPath {
+                    segments: segment_count(&uri),
+                    specificity: path_specificity(&uri),
+                    uri,
+                })
+                .collect();
         let host_pattern = domain
             .as_deref()
             .map(|host| RoutePattern::compile_host(host, &constraints))
@@ -121,6 +174,7 @@ impl Route {
             defaults: HashMap::new(),
             pattern,
             specificity,
+            expanded_paths,
             models: HashMap::new(),
             scope_bindings: None,
             with_trashed_bindings: false,
@@ -135,18 +189,51 @@ impl Route {
     }
 
     pub(super) fn is_more_specific_than(&self, other: &Self) -> bool {
-        if self.is_literal() || other.is_literal() {
-            return self.is_literal() && !other.is_literal();
+        self.shape().is_more_specific_than(other.shape())
+    }
+
+    fn expanded_paths(&self) -> &[ExpandedPath] {
+        // 自定义 PCRE 可以跨越路径段，保留按原模板排序的规则。
+        if self.pattern.has_custom_constraints() {
+            &[]
+        } else {
+            &self.expanded_paths
         }
-        match self
-            .specificity
+    }
+
+    pub(super) fn registration_paths(&self) -> impl Iterator<Item = &str> {
+        self.expanded_paths()
             .iter()
-            .zip(&other.specificity)
-            .map(|(left, right)| left.cmp(right))
-            .find(|&ordering| ordering != Ordering::Equal)
-        {
-            Some(ordering) => ordering == Ordering::Greater,
-            None => self.specificity.len() < other.specificity.len(),
+            .map(|path| path.uri.as_str())
+            .chain(std::iter::once(self.registration_uri()))
+    }
+
+    pub(super) fn shape_at(
+        &self,
+        path: &RequestPath<'_>,
+        segments: &mut Option<usize>,
+    ) -> RouteShape<'_> {
+        let expanded = self.expanded_paths();
+        if expanded.is_empty() {
+            return self.shape();
+        }
+        let count = *segments.get_or_insert_with(|| segment_count(path.matching()));
+        expanded
+            .iter()
+            .find(|path| path.segments == count)
+            .map_or_else(
+                || self.shape(),
+                |path| RouteShape {
+                    uri: &path.uri,
+                    specificity: &path.specificity,
+                },
+            )
+    }
+
+    fn shape(&self) -> RouteShape<'_> {
+        RouteShape {
+            uri: self.registration_uri(),
+            specificity: &self.specificity,
         }
     }
 

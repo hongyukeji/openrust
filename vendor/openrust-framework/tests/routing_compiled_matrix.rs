@@ -170,8 +170,8 @@ fn edge_routes(reverse: bool) -> Result<Router, RoutingError> {
     router.get("/file.{ext?}", || "optional")?;
     router.get("/xy/{id}", || "ascii")?;
     router.get("/café/{id}", || "unicode")?;
-    router.get("/duplicate", || "old")?;
-    router.get("/duplicate", || "new")?;
+    router.get("/by-method", || "get")?;
+    router.post("/by-method", || "post")?;
     router.group_with(RouteGroup::new().domain("one.test"), |r| {
         r.get("/hosts/{id}", || "host-one")?;
         Ok(())
@@ -222,7 +222,7 @@ async fn prefix_buckets_preserve_path_priority_and_boundaries_over_http_and_arti
                 ("/file", "localhost", "optional"),
                 ("/%E6%96%87/a", "localhost", "fallback"),
                 ("/caf%C3%A9/42", "localhost", "unicode"),
-                ("/duplicate", "localhost", "new"),
+                ("/by-method", "localhost", "get"),
                 ("/missing/path", "localhost", "fallback"),
                 ("/hosts/fixed", "ONE.TEST", "host-one"),
                 ("/hosts/fixed", "TWO.TEST", "host-two"),
@@ -236,6 +236,13 @@ async fn prefix_buckets_preserve_path_priority_and_boundaries_over_http_and_arti
                 assert_eq!(response.status(), 200, "{reverse} {cached} {path} {host}");
                 assert_eq!(response.text().await.unwrap(), body);
             }
+            let response = client
+                .post(format!("{base}/by-method"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200);
+            assert_eq!(response.text().await.unwrap(), "post");
             let response = client
                 .head(format!("{base}/a/b/fixed"))
                 .send()

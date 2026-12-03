@@ -62,8 +62,8 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/earlier/fixed", || "literal-later")?;
     router.get("/later/fixed", || "literal-first")?;
     router.get("/later/{value}", || "dynamic-later")?;
-    router.get("/duplicate", || "old")?;
-    router.get("/duplicate", || "replacement")?;
+    router.get("/by-method", || "get")?;
+    router.post("/by-method", || "post")?;
     router.get("/num/{id}", || "number")?.where_number("id")?;
     router.group_with(RouteGroup::new().domain("Static.Example.test"), |r| {
         r.get("/host", || "static-host")?;
@@ -144,7 +144,7 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
             ("/defaults", 200, "preset:"),
             ("/earlier/fixed", 200, "literal-later"),
             ("/later/fixed", 200, "literal-first"),
-            ("/duplicate", 200, "replacement"),
+            ("/by-method", 200, "get"),
             ("/num/123", 200, "number"),
             ("/num/nope", 404, ""),
         ] {
@@ -154,6 +154,13 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
                 assert_eq!(response.text().await.unwrap(), body, "{path}");
             }
         }
+        let response = client
+            .post(format!("{base}/by-method"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.text().await.unwrap(), "post");
         for (path, host, body) in [
             ("/host", "STATIC.example.TEST", "static-host"),
             ("/tenant", "acme.example.test", "host-default:acme"),

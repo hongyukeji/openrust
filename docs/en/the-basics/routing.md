@@ -314,6 +314,20 @@ fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### Trailing optional parameters and shared paths {#optional-route-conflicts}
+
+A trailing optional parameter that occupies a whole segment is checked both with and without that segment. For example, GET `/reports/{year?}` already serves GET `/reports` and GET `/reports/{year}`. You can register POST for the latter path. Requests for that path see both methods and GET's implicit HEAD. Routes with custom PCRE constraints continue to use the native pattern matcher.
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/reports/{year?}", || "report")?;
+    router.post("/reports/{year}", || "saved")?;
+    Ok(())
+}
+```
+
 ### Custom request extractors {#custom-request-extractors}
 
 Implement `FromRequestParts` for values read from headers or request extensions. Arguments are extracted in signature order, so a later extractor can read an extension inserted by an earlier one. Implement `FromRequest` for an argument that reads the body. A handler accepts at most one body extractor, placed last. Use `Request::body_bytes` to apply the configured body-size limit. Extraction errors use the application's exception renderer. To validate custom input during Precognition, set `FromRequest::VALIDATES` on the extractor. A successful preflight returns 204 without calling the action.

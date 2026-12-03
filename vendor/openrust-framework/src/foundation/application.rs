@@ -1386,6 +1386,7 @@ impl Application {
         let config = self.configuration_repository()?;
         crate::filesystem::register_signed_routes(&mut routes, config.as_ref())
             .map_err(routing_failed)?;
+        routes.validate_unique_routes().map_err(routing_failed)?;
         if let Some(uri) = health {
             if routes.has_health_route_conflict(&uri) {
                 return Err(routing_failed(
@@ -1400,7 +1401,6 @@ impl Application {
                 .set(uri)
                 .expect("健康路径只配置一次");
         }
-        routes.validate_unique_routes().map_err(routing_failed)?;
         let loaded = routes.load_cache(&route_cache_path);
         self.shared
             .route_cache

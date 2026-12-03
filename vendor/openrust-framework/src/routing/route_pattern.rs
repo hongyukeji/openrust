@@ -47,6 +47,43 @@ impl Token<'_> {
     }
 }
 
+/// 展开占据完整尾段的可选参数，供应用装配检查不同声明是否占用同一路径。
+pub(super) fn expand_trailing_optional_paths(uri: &str) -> Vec<String> {
+    if !uri.ends_with("?}") {
+        return Vec::new();
+    }
+
+    let segments: Vec<_> = uri.trim_start_matches('/').split('/').collect();
+    let Some(first) = segments.iter().position(|segment| segment.contains('?')) else {
+        return Vec::new();
+    };
+    let optional_names: Option<Vec<_>> = segments[first..]
+        .iter()
+        .map(|segment| {
+            segment
+                .strip_prefix('{')
+                .and_then(|segment| segment.strip_suffix("?}"))
+                .filter(|name| valid_name(name))
+        })
+        .collect();
+    let Some(optional_names) = optional_names else {
+        return Vec::new();
+    };
+
+    let mut path = format!("/{}", segments[..first].join("/"));
+    let mut expanded = Vec::with_capacity(optional_names.len() + 1);
+    expanded.push(path.clone());
+    for name in optional_names {
+        if path != "/" {
+            path.push('/');
+        }
+        write!(path, "{{{name}}}").expect("写入 String 不会失败");
+        expanded.push(path.clone());
+    }
+    expanded.reverse();
+    expanded
+}
+
 pub(super) struct RoutePattern {
     matcher: Matcher,
     parameters: Arc<[(String, Option<String>)]>,
@@ -333,6 +370,10 @@ impl RoutePattern {
 
     pub(super) fn uri_without_binding_fields(&self) -> Option<&str> {
         self.uri_without_binding_fields.as_deref()
+    }
+
+    pub(super) fn has_custom_constraints(&self) -> bool {
+        matches!(self.matcher, Matcher::Pcre { .. })
     }
 
     pub(super) fn binding_fields(&self) -> &[(String, Option<String>)] {

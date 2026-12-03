@@ -314,6 +314,20 @@ fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### 尾部可选参数与共享路径 {#optional-route-conflicts}
+
+占满尾部路径段的可选参数会同时检查省略与提供该段的路径。例如 GET `/reports/{year?}` 已覆盖 GET `/reports` 和 GET `/reports/{year}`。可以为后者单独注册 POST，该路径会同时支持 GET、POST 和 GET 隐式支持的 HEAD。使用自定义 PCRE 约束的路由继续采用原生模式匹配。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/reports/{year?}", || "report")?;
+    router.post("/reports/{year}", || "saved")?;
+    Ok(())
+}
+```
+
 ### 自定义请求抽取器 {#custom-request-extractors}
 
 从请求头或请求扩展读取值时实现 `FromRequestParts`。参数按签名顺序提取，后面的抽取器可以读取前面插入的扩展。读取正文的参数实现 `FromRequest`，一个处理器最多接收一个，放在参数末尾。使用 `Request::body_bytes` 读取正文会应用配置的大小限制。抽取错误由应用的异常渲染器处理。 要让自定义抽取器参与 Precognition，把 `FromRequest::VALIDATES` 设为 `true`。预验证成功时返回 204，并跳过处理器动作。

@@ -20,6 +20,7 @@ use super::{
     events::RouteMatched,
     middleware::MiddlewareRegistry,
     request_path::RequestPath,
+    route::RouteShape,
     route_pattern::constraint,
     static_mount::StaticMount,
 };
@@ -39,13 +40,20 @@ enum RouteResolution<'a> {
 
 #[derive(Default)]
 struct HostMatches<'a> {
-    path: Option<(usize, &'a Route)>,
+    path: Option<(usize, RouteShape<'a>)>,
     routes: Vec<(&'a Method, usize, &'a Route)>,
     fallback: Option<(usize, &'a Route)>,
 }
 
 impl<'a> HostMatches<'a> {
-    fn consider(&mut self, method: &'a Method, index: usize, route: &'a Route) {
+    fn consider(
+        &mut self,
+        method: &'a Method,
+        index: usize,
+        route: &'a Route,
+        path: &RequestPath<'_>,
+        segments: &mut Option<usize>,
+    ) {
         if route.is_fallback {
             if self.fallback.is_none_or(|(previous, candidate)| {
                 route.is_more_specific_than(candidate)
@@ -56,23 +64,33 @@ impl<'a> HostMatches<'a> {
             return;
         }
 
+        let shape = route.shape_at(path, segments);
         let replaces_path = self.path.is_none_or(|(previous, candidate)| {
-            route.is_more_specific_than(candidate)
-                || (!candidate.is_more_specific_than(route) && index < previous)
+            shape.is_more_specific_than(candidate)
+                || (!candidate.is_more_specific_than(shape) && index < previous)
         });
         if replaces_path {
-            if self.path.is_some_and(|(_, candidate)| {
-                candidate.registration_uri() != route.registration_uri()
-            }) {
+            if self
+                .path
+                .is_some_and(|(_, candidate)| candidate.uri != shape.uri)
+            {
                 self.routes.clear();
             }
-            self.path = Some((index, route));
+            self.path = Some((index, shape));
         }
         if self
             .path
-            .is_some_and(|(_, candidate)| candidate.registration_uri() == route.registration_uri())
+            .is_some_and(|(_, candidate)| candidate.uri == shape.uri)
         {
-            self.routes.push((method, index, route));
+            if let Some(previous) = self.routes.iter_mut().find(|entry| entry.0 == method) {
+                if route.is_more_specific_than(previous.2)
+                    || (!previous.2.is_more_specific_than(route) && index < previous.1)
+                {
+                    *previous = (method, index, route);
+                }
+            } else {
+                self.routes.push((method, index, route));
+            }
         }
     }
 }
@@ -259,19 +277,21 @@ impl Router {
         for route in self.routes.iter().filter(|route| !route.is_fallback) {
             methods.clear();
             let domain = route.domain.as_deref();
-            let uri = route.registration_uri();
             for method in route.methods.iter().map(String::as_str) {
                 if (method == "HEAD" && route.implicit_head) || !methods.insert(method) {
                     continue;
                 }
-                if let Some(first) = registered.insert((domain, uri, method), route.definition) {
-                    return Err(RoutingError::DuplicateRoute {
-                        method: method.into(),
-                        uri: uri.into(),
-                        domain: domain.map(str::to_owned),
-                        first,
-                        second: route.definition,
-                    });
+                for uri in route.registration_paths() {
+                    if let Some(first) = registered.insert((domain, uri, method), route.definition)
+                    {
+                        return Err(RoutingError::DuplicateRoute {
+                            method: method.into(),
+                            uri: uri.into(),
+                            domain: domain.map(str::to_owned),
+                            first,
+                            second: route.definition,
+                        });
+                    }
                 }
             }
         }
@@ -759,11 +779,22 @@ impl Router {
         let routes = self.by_method.get(method)?;
         let mut fallback = None;
         let mut selected: Option<&Route> = None;
+        let mut segments = None;
         // 同一个域名组先比较路径。多个域名均命中时保留先匹配的域名组。
-        let takes_precedence = |route: &Route, previous: Option<&Route>| {
+        let mut takes_precedence = |route: &Route, previous: Option<&Route>| {
             previous.is_none_or(|previous| {
                 if route.domain == previous.domain {
-                    route.is_more_specific_than(previous)
+                    if route.is_fallback {
+                        route.is_more_specific_than(previous)
+                    } else {
+                        let shape = route.shape_at(path, &mut segments);
+                        let previous_shape = previous.shape_at(path, &mut segments);
+                        if shape.uri == previous_shape.uri {
+                            route.is_more_specific_than(previous)
+                        } else {
+                            shape.is_more_specific_than(previous_shape)
+                        }
+                    }
                 } else {
                     previous.domain.is_none()
                 }
@@ -801,6 +832,7 @@ impl Router {
         path: &RequestPath<'_>,
     ) -> RouteResolution<'_> {
         let mut domains = HashMap::<Option<&str>, HostMatches<'_>>::new();
+        let mut segments = None;
         let methods = self
             .by_method
             .get_key_value(requested)
@@ -822,7 +854,7 @@ impl Router {
                 domains
                     .entry(route.domain.as_deref())
                     .or_default()
-                    .consider(verb, index, route);
+                    .consider(verb, index, route, path, &mut segments);
                 false
             };
             let found = match &self.route_cache {
