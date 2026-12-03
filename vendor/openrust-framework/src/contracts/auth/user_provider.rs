@@ -68,4 +68,14 @@ pub trait UserProvider: Send + Sync {
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
         Box::pin(async { Err(AuthError::Configuration("用户提供器未实现密码更新")) })
     }
+
+    /// 按当前邮箱条件写入验证状态，并返回持久化后的用户。
+    fn verify_email<'a>(
+        &'a self,
+        _user: &'a dyn Authenticatable,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async {
+            Err(AuthError::Configuration("用户提供器未实现邮箱验证写入"))
+        })
+    }
 }

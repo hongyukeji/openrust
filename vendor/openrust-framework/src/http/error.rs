@@ -12,6 +12,7 @@ pub enum HttpError {
     PayloadTooLarge,
     Unauthenticated,
     InvalidSignature,
+    InvalidVerificationLink(crate::auth::InvalidVerificationLink),
     AuthorizationDenied(String),
     #[cfg(feature = "sanctum")]
     MissingAbility(crate::sanctum::MissingAbilityException),
@@ -92,7 +93,9 @@ impl HttpError {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Self::InvalidSignature | Self::AuthorizationDenied(_) => StatusCode::FORBIDDEN,
+            Self::InvalidSignature
+            | Self::InvalidVerificationLink(_)
+            | Self::AuthorizationDenied(_) => StatusCode::FORBIDDEN,
             #[cfg(feature = "sanctum")]
             Self::MissingAbility(_) | Self::MissingScope(_) => StatusCode::FORBIDDEN,
             Self::AuthorizationDeniedWithStatus { status, .. } => *status,
@@ -143,6 +146,7 @@ impl Error for HttpError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Internal { source } => Some(source.as_ref()),
+            Self::InvalidVerificationLink(source) => Some(source),
             Self::Validation(source) => Some(source.as_ref()),
             Self::Response(source) => Some(source.as_ref()),
             #[cfg(feature = "sanctum")]

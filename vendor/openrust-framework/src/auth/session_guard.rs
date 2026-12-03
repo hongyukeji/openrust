@@ -849,6 +849,48 @@ impl<'a> SessionGuard<'a> {
         .await
     }
 
+    pub(super) async fn verify_email<U>(&mut self) -> Result<U, HttpError>
+    where
+        U: Authenticatable + super::MustVerifyEmail,
+    {
+        use super::native_email_verification::{InvalidVerificationLink, matches_link};
+
+        self.resolve().await?;
+        let state = self.state().ok_or(HttpError::Unauthenticated)?;
+        let user = state.user.clone().ok_or(HttpError::Unauthenticated)?;
+        let typed = super::authenticated::typed_user::<U>(user.as_ref())?;
+        if !self.request.has_valid_signature(true)? {
+            return Err(HttpError::InvalidSignature);
+        }
+        let id = user.get_auth_identifier();
+        let email = typed.email_for_verification();
+        if !matches_link(self.request, &id, email) {
+            return Err(InvalidVerificationLink.into());
+        }
+        if typed.has_verified_email() {
+            return Ok(typed.clone());
+        }
+
+        let remembered = state.via_remember;
+        let refreshed = self
+            .provider
+            .verify_email(user.as_ref())
+            .await?
+            .ok_or(HttpError::Unauthenticated)?;
+        let verified = super::authenticated::typed_user::<U>(refreshed.as_ref())?;
+        if !super::providers::same_identity(&id, &refreshed.get_auth_identifier())
+            || verified.email_for_verification() != email
+        {
+            return Err(InvalidVerificationLink.into());
+        }
+        if !verified.has_verified_email() {
+            return Err(AuthError::Configuration("用户提供器未保存邮箱验证状态").into());
+        }
+        let verified = verified.clone();
+        AuthContext::set(self.request, &self.name, Some(refreshed), remembered);
+        Ok(verified)
+    }
+
     pub(super) async fn update_password<U: Authenticatable>(
         &mut self,
         password: &Password,

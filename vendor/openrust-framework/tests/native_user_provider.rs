@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use openrust::{
     auth::{
-        AuthError, AuthResult, Authenticatable, Provider, RememberToken, UserProvider, guard::Auth,
+        AuthError, AuthResult, Authenticatable, EmailVerification, InvalidVerificationLink,
+        MustVerifyEmail, Provider, RememberToken, UserProvider, guard::Auth, page,
     },
     container::{Inject, singleton},
     contracts::container::BindingResolutionError,
@@ -10,20 +11,33 @@ use openrust::{
     database::{Connection, DatabaseManager, Value},
     foundation::configuration::Routing,
     hash::{HashOptions, Password, PasswordHash},
-    http::{Body, HttpError, Json},
+    http::{Body, HttpError, Json, Response, StatusCode},
+    mail::{Address, MailManager},
     routing::Router,
+    support::{Date, DateTimezone},
     testing::{TestApp, TestResponse},
     validation::Valid,
 };
 use serde_json::json;
 
-#[derive(Clone, Authenticatable)]
+#[derive(Clone, Authenticatable, MustVerifyEmail)]
 struct Member {
     id: String,
     #[auth(username)]
     handle: String,
+    email: String,
+    email_verified_at: bool,
     password: Option<PasswordHash>,
     remember_token: Option<RememberToken>,
+}
+
+impl From<&Member> for Address {
+    fn from(user: &Member) -> Self {
+        Self {
+            address: user.email.clone(),
+            name: Some(user.handle.clone()),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -76,6 +90,11 @@ impl Members {
         Ok(Some(Member {
             id: text("id")?,
             handle: text("handle")?,
+            email: text("email")?,
+            email_verified_at: matches!(row.get("verification_count"),
+                Some(Value::Integer(n)) if *n > 0)
+                || matches!(row.get("verification_count"),
+                Some(Value::Unsigned(n)) if *n > 0),
             password,
             remember_token,
         }))
@@ -112,6 +131,17 @@ impl UserProvider for Members {
         Ok(())
     }
 
+    async fn mark_email_as_verified(&self, user: &Member) -> AuthResult<()> {
+        self.connection
+            .table("native_members")
+            .where_exact_text("id", &user.id)
+            .where_exact_text("email", &user.email)
+            .r#where("verification_count", "=", 0_i64)
+            .update([("verification_count".into(), Value::Integer(1))].into())
+            .await?;
+        Ok(())
+    }
+
     async fn update_remember_token(&self, user: &Member, token: &str) -> AuthResult<()> {
         self.connection
             .table("native_members")
@@ -140,6 +170,27 @@ async fn login(auth: Auth<Member>, Valid(form): Valid<SignIn>) -> Result<Json<St
 async fn identity(auth: Auth<Member>) -> Result<Json<serde_json::Value>, HttpError> {
     let user = auth.user().await?.ok_or(HttpError::Unauthenticated)?;
     Ok(Json(json!({"id":user.auth_id(),"handle":user.handle})))
+}
+
+async fn send_verification(
+    auth: Auth<Member>,
+    verification: EmailVerification<Member>,
+) -> Result<Json<String>, HttpError> {
+    let user = auth.user().await?.ok_or(HttpError::Unauthenticated)?;
+    let url = verification.url(&user)?;
+    verification.send_link(&user).await?;
+    Ok(Json(url))
+}
+
+#[page(verify_email)]
+async fn verify_email(
+    verification: EmailVerification<Member>,
+    auth: Auth<Member>,
+) -> Result<Json<String>, HttpError> {
+    let user = verification.verify().await?;
+    assert!(user.has_verified_email());
+    assert!(auth.user().await?.unwrap().has_verified_email());
+    Ok(Json(user.auth_id()))
 }
 
 #[openrust::input]
@@ -193,11 +244,24 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                         json!({"driver":"bcrypt","bcrypt":{"rounds":4}}),
                     ),
                     (
+                        "queue".into(),
+                        json!({"default":"sync","connections":{"sync":{"driver":"sync"}}}),
+                    ),
+                    (
+                        "mail".into(),
+                        json!({"default":"array","mailers":{"array":{"transport":"array"}},"from":{"address":"mail@example.test","name":"Mail"}}),
+                    ),
+                    (
                         "session".into(),
                         json!({"driver":"array","cookie":"native_provider","lottery":[0,100]}),
                     ),
                 ]
                 .into())
+            })
+            .with_exceptions(|exceptions| {
+                exceptions.render(|_: &InvalidVerificationLink, _| {
+                    Some(Response::new(StatusCode::FORBIDDEN, Body::from("email-link-mismatch")))
+                });
             })
             .discover_services(env!("CARGO_CRATE_NAME"))
             .with_services(|services| {
@@ -210,11 +274,15 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                 router.post("/login", login)?;
                 router.get("/account", identity)?.middleware_name("auth");
                 router.post("/password", update)?;
+                router.post("/email/verification", send_verification)?;
+                router.get("/email/verify/{id}/{hash}", verify_email)?;
                 Ok(())
             }))
     })
     .unwrap();
     app.boot().await.unwrap();
+    let scheduled = Date::from_utc("2026-01-31T18:12:00Z".parse().unwrap(), DateTimezone::UTC);
+    app.travel_to(scheduled.clone());
     let container = app.app().container();
     let count = container.make::<ConstructionCount>().unwrap();
     let connection = container
@@ -227,7 +295,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .unwrap();
     assert_eq!(count.0.load(Ordering::SeqCst), 0);
     connection.statement(
-        "CREATE TABLE native_members (id VARCHAR(64) PRIMARY KEY, handle VARCHAR(64), enabled BOOLEAN NOT NULL, password TEXT, remember_token VARCHAR(128))",
+        "CREATE TABLE native_members (id VARCHAR(64) PRIMARY KEY, handle VARCHAR(64), enabled BOOLEAN NOT NULL, email VARCHAR(255) NOT NULL, verification_count BIGINT NOT NULL DEFAULT 0, password TEXT, remember_token VARCHAR(128))",
         &[],
     ).await.unwrap();
     let old = hasher
@@ -238,7 +306,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .await
         .unwrap();
     connection.statement(
-        "INSERT INTO native_members (id, handle, enabled, password) VALUES ('0007', 'member', ?, ?)",
+        "INSERT INTO native_members (id, handle, email, enabled, password) VALUES ('0007', 'member', 'member@example.test', ?, ?)",
         &[Value::Bool(true), Value::from(old)],
     ).await.unwrap();
 
@@ -281,10 +349,91 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
     let before = provider.find_for_login("member").await.unwrap().unwrap();
-    assert!(matches!(
-        provider.mark_email_as_verified(&before).await,
-        Err(AuthError::Configuration(_))
+    let mailer = app
+        .app()
+        .container()
+        .make::<MailManager>()
+        .unwrap()
+        .mailer(None)
+        .unwrap();
+    let email = app
+        .call(post("/email/verification", session, json!({})))
+        .await
+        .unwrap();
+    email.assert_ok();
+    let url: String = serde_json::from_slice(email.body()).unwrap();
+    let mail = mailer.sent().unwrap();
+    assert_eq!(mail.len(), 1);
+    assert_eq!(mail[0].message.envelope().to, vec![Address::from(&before)]);
+    assert!(mail[0].message.get_text_body().unwrap().contains(&url));
+    let visit = |url: &str, cookies: &str| {
+        http::Request::get(url)
+            .header("accept", "application/json")
+            .header("cookie", cookies)
+            .body(Body::empty())
+            .unwrap()
+    };
+    app.call(visit(&url, "")).await.unwrap().assert_status(401);
+    app.call(visit(&format!("{url}&changed=true"), session))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.travel_to(Date::from_utc(
+        "2026-01-31T19:12:01Z".parse().unwrap(),
+        DateTimezone::UTC,
     ));
+    app.call(visit(&url, session))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.travel_to(scheduled);
+    connection
+        .statement(
+            "UPDATE native_members SET email = 'MEMBER@example.test'",
+            &[],
+        )
+        .await
+        .unwrap();
+    app.call(visit(&url, session))
+        .await
+        .unwrap()
+        .assert_status(403)
+        .assert_see("email-link-mismatch", false);
+    provider.mark_email_as_verified(&before).await.unwrap();
+    assert!(
+        !provider
+            .find(&before.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .has_verified_email()
+    );
+    connection
+        .statement(
+            "UPDATE native_members SET email = 'member@example.test'",
+            &[],
+        )
+        .await
+        .unwrap();
+    app.call(visit(&url, session))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!("0007"));
+    app.call(visit(&url, session)).await.unwrap().assert_ok();
+    app.call(post("/email/verification", session, json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    assert_eq!(mailer.sent().unwrap().len(), 1);
+    assert!(
+        provider
+            .find(&before.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .has_verified_email()
+    );
     app.call(account(session))
         .await
         .unwrap()

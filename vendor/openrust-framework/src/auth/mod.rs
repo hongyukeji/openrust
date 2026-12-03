@@ -52,7 +52,9 @@ pub use model_class::ModelClass as __ModelClass;
 pub use native_authenticatable::Authenticatable;
 #[doc(hidden)]
 pub use native_email_verification::__VerifiedUser;
-pub use native_email_verification::{MustVerifyEmail, verify_of};
+pub use native_email_verification::{
+    EmailVerification, InvalidVerificationLink, MustVerifyEmail, VerificationEmail, verify_of,
+};
 pub use native_provider::{Provider, UserProvider};
 pub use openrust_routing_macros::auth_page as page;
 pub use openrust_routing_macros::{Authenticatable, MustVerifyEmail};

@@ -47,6 +47,7 @@ pub trait UserProvider: Send + Sync + 'static {
         token: &str,
     ) -> impl Future<Output = AuthResult<()>> + Send;
 
+    /// 仅在存储中的邮箱仍与给定用户一致时写入。已验证记录应保持原状态。
     fn mark_email_as_verified(
         &self,
         _user: &Self::User,
@@ -254,6 +255,19 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
             let provider = self.provider().await?;
             provider
                 .update_password(typed_user::<P::User>(user)?, &PasswordHash::from(hash))
+                .await?;
+            Self::find(provider.as_ref(), &user.get_auth_identifier()).await
+        })
+    }
+
+    fn verify_email<'a>(
+        &'a self,
+        user: &'a dyn LegacyUser,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn LegacyUser>>>> {
+        Box::pin(async move {
+            let provider = self.provider().await?;
+            provider
+                .mark_email_as_verified(typed_user::<P::User>(user)?)
                 .await?;
             Self::find(provider.as_ref(), &user.get_auth_identifier()).await
         })

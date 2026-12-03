@@ -1,6 +1,27 @@
-use std::any::{Any, TypeId};
+use std::{
+    any::{Any, TypeId},
+    marker::PhantomData,
+    sync::Arc,
+};
 
-use super::{__private::DerivedMustVerifyEmail, Authenticatable};
+use subtle::ConstantTimeEq as _;
+
+use crate::{
+    contracts::auth::Authenticatable as LegacyUser,
+    http::HttpError,
+    mail::{
+        Address, Mail, MailError, MailResult, Mailable,
+        mailables::{Content, Envelope},
+    },
+    notifications::messages::MailMessage,
+    support::facades::RequestHandle,
+};
+
+use super::{
+    __private::DerivedMustVerifyEmail,
+    Auth as Facade, AuthIdentifier, Authenticatable,
+    notifications::{email_hash, route_id, verification_message, verification_url},
+};
 
 /// 需要验证邮箱的用户。使用派生将类型登记到认证管线。
 pub trait MustVerifyEmail: Authenticatable + DerivedMustVerifyEmail {
@@ -34,4 +55,129 @@ pub(super) fn verified(user: &dyn crate::contracts::auth::Authenticatable) -> bo
 /// 取得写回该类型内存验证状态的操作。数据持久化由用户提供器负责。
 pub fn verify_of<U: 'static>() -> Option<fn(&mut dyn Any)> {
     registration(TypeId::of::<U>()).map(|entry| entry.verify)
+}
+
+/// 当前登录身份与签名链接中的标识或邮箱不匹配。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidVerificationLink;
+
+impl InvalidVerificationLink {
+    pub(crate) const MESSAGE: &'static str = "此邮箱验证链接不适用于当前用户。";
+}
+
+impl std::fmt::Display for InvalidVerificationLink {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(Self::MESSAGE)
+    }
+}
+
+impl std::error::Error for InvalidVerificationLink {}
+
+impl From<InvalidVerificationLink> for HttpError {
+    fn from(error: InvalidVerificationLink) -> Self {
+        Self::InvalidVerificationLink(error)
+    }
+}
+
+/// Web 路由的处理器参数，用于发送和核验当前应用中的类型化邮箱验证链接。
+pub struct EmailVerification<U: MustVerifyEmail> {
+    request: Arc<RequestHandle>,
+    user: PhantomData<fn() -> U>,
+}
+
+impl<U: MustVerifyEmail> std::fmt::Debug for EmailVerification<U> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EmailVerification")
+            .finish_non_exhaustive()
+    }
+}
+
+impl<U: MustVerifyEmail + LegacyUser> EmailVerification<U> {
+    pub(crate) fn current() -> Result<Self, HttpError> {
+        Ok(Self {
+            request: RequestHandle::for_current_request()?,
+            user: PhantomData,
+        })
+    }
+
+    /// 向尚未验证的用户发送验证邮件，使用应用的默认邮件队列。
+    pub async fn send_link(&self, user: &U) -> Result<(), HttpError>
+    where
+        for<'a> &'a U: Into<Address>,
+    {
+        if !user.has_verified_email() {
+            Mail::to(user)?
+                .queue(
+                    &VerificationEmail {
+                        url: self.url(user)?,
+                    },
+                    Default::default(),
+                    None,
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// 生成指向 verify_email 标记处理器、有效期为 60 分钟的绝对签名链接。
+    pub fn url(&self, user: &U) -> Result<String, HttpError> {
+        Ok(self.request.with(|_| {
+            verification_url(
+                route_id(&user.get_auth_identifier()),
+                user.email_for_verification(),
+                60,
+                true,
+            )
+        })??)
+    }
+
+    /// 校验当前请求，调用会话用户提供器并返回刷新后的用户。
+    pub async fn verify(&self) -> Result<U, HttpError> {
+        self.request
+            .with_async(|request| {
+                Box::pin(async move {
+                    Facade::session_guard(request, None)?
+                        .verify_email::<U>()
+                        .await
+                })
+            })
+            .await
+    }
+}
+
+pub(super) fn matches_link(
+    request: &crate::http::Request,
+    id: &AuthIdentifier,
+    email: &str,
+) -> bool {
+    let matches = |name, expected: &str| {
+        let actual = request.route(name).unwrap_or_default();
+        bool::from(actual.as_bytes().ct_eq(expected.as_bytes()))
+    };
+    matches("id", &route_id(id)) & matches("hash", &email_hash(email))
+}
+
+/// 邮箱验证邮件，可使用独立的邮件投递接口发送。
+#[derive(Debug, Clone)]
+pub struct VerificationEmail {
+    pub url: String,
+}
+
+impl VerificationEmail {
+    fn message(&self) -> MailResult<MailMessage> {
+        verification_message(&self.url).map_err(|source| MailError::Composition {
+            source: Box::new(source),
+        })
+    }
+}
+
+impl Mailable for VerificationEmail {
+    fn envelope(&self) -> MailResult<Envelope> {
+        self.message()?.envelope()
+    }
+
+    fn content(&self) -> MailResult<Content> {
+        self.message()?.content()
+    }
 }

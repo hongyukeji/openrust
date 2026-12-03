@@ -124,3 +124,11 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 对照固定版 `macros/http/src/authenticatable.rs`、`crates/http/src/auth/verification.rs`、`auth/middleware.rs` 及邮箱验证文档。原生 `MustVerifyEmail` 派生登记具体用户类型。支持邮箱和状态字段的惯例名及显式标记。验证状态可用布尔值、可选时间戳、当地日期时间和带时区日期时间。内存状态回调使用当前应用时钟和时区。新 `RequireVerifiedEmail` 与原有 `verified` 都识别派生出的状态。新入口为未标记提示页的未验证请求返回 403；原有具名提示页和旧身份能力继续兼容。此批覆盖派生和路由保护；原生 `EmailVerification<U>` 的签名验证、通知与提供器条件写入仍在后续批次。
 
 默认组合 9 项和 Sanctum 组合 8 项通过，既有 PostgreSQL SPA 专项保持忽略。四个编译负例验证缺字段、状态类型错误、泛型派生和封闭 Trait。三语示例由实际 Artisan 路由清单确认装配，并通过真实 HTTP 验证 401、302 到标记页、JSON 403 和已验证 200。GET／HEAD `/up` 200，SIGINT 退出 0。范围格式、宏严格 Clippy、框架目标 Clippy（沿用既有基线例外）、三语构建、锚点与 12 项浏览器检查均通过。隔离应用已还原。日志保留于 `target/tmp/lr02-derived-email-verification/`。
+
+## 类型化签名链接和邮件验证
+
+固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/auth/verification.rs` 定义 `EmailVerification<U>`、`InvalidVerificationLink` 和 `VerificationEmail`。本批接通处理器参数的 `url`、`send_link` 和 `verify`。URL 使用既有绝对签名和标记处理器，类型化有效期固定 60 分钟。邮件使用现有本地化邮件组件，通过应用的默认队列投递，保留应用给出的收件人名称。旧通知 URL、队列和回调保持原样。
+
+验证先使用当前类型化会话身份，再查签名及有效期，并比对用户标识和确切邮箱。可用异常渲染器单独处理身份不匹配的 403。提供器按当前邮箱和原状态条件写入，框架重新读取并核对身份、邮箱和新状态，然后刷新请求内身份。已验证用户的有效链接重访保持幂等。类型化入口不派发旧工作流的 `Verified`。当前可使用类型化自定义提供器。原生模型提供器的自动写入、邮件独立视图和服务器启动前的验证页面组合检查继续登记。
+
+默认组合 5 项、Sanctum 组合 11 项通过，既有 PostgreSQL SPA 专项保持忽略。MySQL 8.4.13 和 PostgreSQL 18.7 分别通过自定义提供器消费者。覆盖篡改和过期、访客、精确邮箱比较、已验证后跳过发送、条件写入和请求内用户刷新，并复验旧链接。真实 Artisan 路由清单与三语文档处理器各在 SQLite 实际二进制通过；从数组邮件传输提取链接，交叉账户、改址和篡改请求返回 403，访客返回 401，重复回访仅验证一个账户并捕获一封邮件。GET／HEAD `/up` 200，SIGINT 退出 0。首轮验收夹具的可见性、重复页面标记和响应构造已修正后重新验证。范围格式、目标 Clippy（沿用既有基线例外）、三语文档构建、锚点及 12 项浏览器检查通过。隔离应用已还原，临时数据库、容器与站点产物已清理。证据保留于 `target/tmp/lr02-native-email-verification/`。

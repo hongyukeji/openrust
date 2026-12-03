@@ -12,7 +12,7 @@ use crate::{
         auth::MustVerifyEmail, config::Repository, container::Container as _,
         foundation::Application as _,
     },
-    notifications::messages::MailDelivery,
+    notifications::messages::{MailDelivery, MailMessage},
     routing::{RouteParameter, SignatureMode},
     support::facades::{Url, current_container},
 };
@@ -83,41 +83,18 @@ impl VerifyEmail {
     }
 
     fn default_url(user: &dyn MustVerifyEmail) -> AuthResult<String> {
-        use crate::auth::pages::{__PageKind, AuthPages};
-
         let container = current_container().ok_or(AuthError::Configuration("application scope"))?;
         let config = container.get::<dyn Repository>("config")?;
         let minutes = config
             .get("auth.verification.expire")
             .and_then(|value| value.as_u64())
             .unwrap_or(60);
-        let expiry = minutes
-            .checked_mul(60)
-            .and_then(|seconds| {
-                SystemTime::from(crate::support::utc_now_for(Some(&container)))
-                    .checked_add(Duration::from_secs(seconds))
-            })
-            .ok_or(AuthError::Configuration("auth.verification.expire"))?;
-        let id = route_id(&user.get_email_verification_identifier()?);
-        let hash = email_hash(user.get_email_for_verification());
-        if let Some(handler) = AuthPages::marked(__PageKind::VerifyEmail) {
-            return crate::url::temporary_signed_route_to(
-                handler,
-                expiry,
-                [("id", id), ("hash", hash)],
-            )
-            .map_err(AuthError::backend);
-        }
-        Url::temporary_signed_route(
-            "verification.verify",
-            expiry,
-            &[
-                RouteParameter::named("id", id),
-                RouteParameter::named("hash", hash),
-            ],
-            SignatureMode::Absolute,
+        verification_url(
+            route_id(&user.get_email_verification_identifier()?),
+            user.get_email_for_verification(),
+            minutes,
+            false,
         )
-        .map_err(AuthError::backend)
     }
 
     pub async fn send(user: &dyn MustVerifyEmail) -> AuthResult<()> {
@@ -147,19 +124,65 @@ impl VerifyEmail {
                 if let Some(mail) = mail {
                     return mail(user, &url);
                 }
-                LinkMail {
-                    subject: "Verify your email address",
-                    introduction: "Please click the button below to verify your email address.",
-                    action: "Verify Email Address",
-                    closing: "If you did not create an account, no further action is required.",
-                    url: &url,
-                    expires_minutes: None,
-                }
-                .render()
+                Ok(MailDelivery::Message(Box::new(verification_message(&url)?)))
             },
         )
         .await
     }
+}
+
+pub(crate) fn verification_url(
+    id: String,
+    email: &str,
+    minutes: u64,
+    require_mark: bool,
+) -> AuthResult<String> {
+    use crate::auth::pages::{__PageKind, AuthPages};
+
+    let container = current_container().ok_or(AuthError::Configuration("application scope"))?;
+    let expiry = minutes
+        .checked_mul(60)
+        .and_then(|seconds| {
+            SystemTime::from(crate::support::utc_now_for(Some(&container)))
+                .checked_add(Duration::from_secs(seconds))
+        })
+        .ok_or(AuthError::Configuration("auth.verification.expire"))?;
+    let hash = email_hash(email);
+    if let Some(handler) = AuthPages::marked(__PageKind::VerifyEmail) {
+        return crate::url::temporary_signed_route_to(
+            handler,
+            expiry,
+            [("id", id), ("hash", hash)],
+        )
+        .map_err(AuthError::backend);
+    }
+    if require_mark {
+        return Err(AuthError::Configuration(
+            "邮箱验证需要标记 verify_email 的处理器",
+        ));
+    }
+    Url::temporary_signed_route(
+        "verification.verify",
+        expiry,
+        &[
+            RouteParameter::named("id", id),
+            RouteParameter::named("hash", hash),
+        ],
+        SignatureMode::Absolute,
+    )
+    .map_err(AuthError::backend)
+}
+
+pub(crate) fn verification_message(url: &str) -> AuthResult<MailMessage> {
+    LinkMail {
+        subject: "Verify your email address",
+        introduction: "Please click the button below to verify your email address.",
+        action: "Verify Email Address",
+        closing: "If you did not create an account, no further action is required.",
+        url,
+        expires_minutes: None,
+    }
+    .message()
 }
 
 pub(crate) fn email_hash(email: &str) -> String {

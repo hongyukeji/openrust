@@ -33,6 +33,9 @@ pub(super) fn default_response(
         #[cfg(feature = "sanctum")]
         Some(HttpError::MissingScope(_)) => crate::sanctum::MissingScopeException::MESSAGE,
         Some(HttpError::InvalidSignature) => "Invalid signature.",
+        Some(HttpError::InvalidVerificationLink(_)) => {
+            crate::auth::InvalidVerificationLink::MESSAGE
+        }
         Some(HttpError::Unauthenticated) => "Unauthenticated.",
         Some(HttpError::OriginMismatch) => "Origin mismatch.",
         Some(HttpError::Throttled { .. }) => "Too Many Attempts.",

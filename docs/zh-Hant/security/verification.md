@@ -23,6 +23,47 @@ pub struct Member {
 
 為路由附加 `RequireVerifiedEmail` 以檢查衍生的狀態。已登入但尚未通過驗證的使用者在存取 HTML 時會前往標記的提示頁。預期 JSON 或應用程式未標記提示頁時回傳 403。訪客採用正常的未驗證回應。
 
+## 型別化驗證連結 {#typed-verification-links}
+
+在 `web` 路由群組的處理器中接收 `EmailVerification<Member>`。將傳送處理器註冊為有速率限制的 POST 路由，將標記的處理器註冊為含有 `{id}` 和 `{hash}` 的 GET 路由。實作 `From<&Member> for Address` 指定收件者。
+
+```rust
+use openrust::{
+    auth::{EmailVerification, guard::Auth, page},
+    http::{HttpError, Response},
+    mail::Address,
+};
+
+use crate::app::models::Member;
+
+impl From<&Member> for Address {
+    fn from(member: &Member) -> Self {
+        member.email.as_str().into()
+    }
+}
+
+pub async fn send_verification(
+    auth: Auth<Member>,
+    verification: EmailVerification<Member>,
+) -> Result<Response, HttpError> {
+    let member = auth.user().await?.ok_or(HttpError::Unauthenticated)?;
+    verification.send_link(&member).await?;
+    Ok(Response::no_content())
+}
+
+#[page(verify_email)]
+pub async fn verify_email(
+    verification: EmailVerification<Member>,
+) -> Result<Response, HttpError> {
+    verification.verify().await?;
+    Ok(Response::no_content())
+}
+```
+
+`url(&member)` 產生有效期限為 60 分鐘的絕對簽章連結。`send_link(&member)` 透過預設佇列傳送 `VerificationEmail`，已驗證的使用者不會收到郵件。驗證處理器自行檢查簽章。未簽署、被更改或已過期的連結回傳 403。身分或原電子郵件地址不相符時回傳 `InvalidVerificationLink`，狀態碼為 403。訪客遵循應用程式的未認證回應。
+
+在型別化工作階段提供者中實作 `UserProvider::mark_email_as_verified`。寫入時同時比對使用者識別碼、目前電子郵件地址的精確值和未驗證狀態。處理器重新讀取並回傳持久化後的使用者。重複開啟有效連結會保留現有狀態。型別化流程直接呼叫提供者，下方舊流程由請求物件分派 `Verified`。
+
 ## 驗證路由
 
 使用現有通知監聽器時，認證使用者透過 `Authenticatable` 提供 `contracts::auth::MustVerifyEmail`。派送 `Registered` 時，框架會對具備該能力且尚未驗證的使用者傳送通知。

@@ -23,6 +23,47 @@ pub struct Member {
 
 Attach `RequireVerifiedEmail` to a route to check the derived state. A signed-in user who still needs verification goes to the marked prompt for an HTML request. Requests expecting JSON and applications without a marked prompt receive 403. Guests receive the normal unauthenticated response.
 
+## Typed verification links {#typed-verification-links}
+
+Add `EmailVerification<Member>` to handlers in the `web` group. Register the send handler as a throttled POST and the marked handler as a GET with `{id}` and `{hash}`. Implement `From<&Member> for Address` to specify the recipient.
+
+```rust
+use openrust::{
+    auth::{EmailVerification, guard::Auth, page},
+    http::{HttpError, Response},
+    mail::Address,
+};
+
+use crate::app::models::Member;
+
+impl From<&Member> for Address {
+    fn from(member: &Member) -> Self {
+        member.email.as_str().into()
+    }
+}
+
+pub async fn send_verification(
+    auth: Auth<Member>,
+    verification: EmailVerification<Member>,
+) -> Result<Response, HttpError> {
+    let member = auth.user().await?.ok_or(HttpError::Unauthenticated)?;
+    verification.send_link(&member).await?;
+    Ok(Response::no_content())
+}
+
+#[page(verify_email)]
+pub async fn verify_email(
+    verification: EmailVerification<Member>,
+) -> Result<Response, HttpError> {
+    verification.verify().await?;
+    Ok(Response::no_content())
+}
+```
+
+`url(&member)` generates an absolute signed link valid for 60 minutes. `send_link(&member)` queues a `VerificationEmail` through the default queue and skips users who have already verified their address. The verification handler checks the signature itself. An unsigned, altered or expired link returns 403. A link for a different identity or an old address raises `InvalidVerificationLink` with 403. Guests receive the normal unauthenticated response.
+
+Implement `UserProvider::mark_email_as_verified` on your typed session provider. Match the user ID, exact current email and unverified state in the write. The handler reloads the persisted user and returns it. Opening a valid link again leaves the verification state unchanged. This typed path uses the provider directly. The legacy workflow below dispatches `Verified`.
+
 ## Verification routing
 
 Expose `contracts::auth::MustVerifyEmail` through the authenticatable user to use the existing notification listener. Dispatching `Registered` sends a verification notification to an unverified user who exposes that capability.

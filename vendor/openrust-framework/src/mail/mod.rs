@@ -24,6 +24,7 @@ pub use mail_fake::{MailFake, RecordedMail};
 pub use mail_manager::MailManager;
 pub use mail_service_provider::MailServiceProvider;
 pub use mailable::Mailable;
+pub use mailables::Address;
 pub use mailer::Mailer;
 pub use markdown::Markdown;
 pub use message::{Message, SentMessage};
