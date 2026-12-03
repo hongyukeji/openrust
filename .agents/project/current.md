@@ -93,6 +93,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 根应用和测试共用装配。默认测试工厂通过内存 SQLite 迁移、应用隔离、三语实际 Artisan，以及源码与独立制品启动验收。[骨架测试工厂](audits/00-02/lr-02-http-testing.md#应用骨架的默认测试工厂)
 - LR-02 测试 Faker 的按名复现和显式种子已通过实际 SQLite 写入、HTTP 和三语 Artisan。另复验 MySQL 工厂关系。[测试种子](audits/00-02/lr-02-http-testing.md#按测试名称初始化-faker)
 - LR-02 根骨架已支持自动迁移私有 SQLite 内存库及测试事务回滚。实际 HTTP 写入、迁移账本保留、外库保护和三语 Artisan 示例已验收。[数据库刷新](audits/00-02/lr-02-http-testing.md#自动迁移-sqlite-测试数据库)
+- LR-02 测试应用的构建器播种与按需播种已通过实际 HTTP、回滚、外库保护及三语 Artisan 示例。固定上游的编译期播种与每副本一次的基线还在跟踪。[测试播种](audits/00-02/lr-02-http-testing.md#测试事务内播种)
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)

@@ -21,6 +21,44 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 The automatic migration uses the default in-memory SQLite connection in the testing environment. A migration that selects another connection fails before running on it. For managed MySQL, use the fixture and transaction API described below.
 
+### Seed data in the test transaction {#seeding-test-transaction}
+
+Use `app.seed(function).await?` to add rows from inside a test. Register `seed(function)` on the application test builder to run a fixture before the test body. Multiple fixtures run in declaration order. The functions return `ProviderResult` and use the current application’s database connection. The test rolls back the fixture rows as well as its own changes.
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Db}, testing::MakesHttpRequests};
+
+async fn add_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+fn application_with_author() -> Application {
+    app::testing::configure().seed(add_author).create().unwrap()
+}
+
+#[openrust::test(app = application_with_author)]
+async fn starts_with_an_author(app: Application) -> ProviderResult {
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+
+#[openrust::test]
+async fn seeds_an_author_on_demand(app: Application) -> ProviderResult {
+    app.seed(add_author).await?;
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    Ok(())
+}
+```
+
+The builder requires `refresh_database()`. Seeding runs in the application test transaction, after startup and migrations. Calling `Application::seed` outside that transaction returns an error. If a builder fixture fails, the test body does not run and its transaction rolls back.
+
 ## Migrations and seeders
 
 Register application migrations and seeders in the builder callback as you would in the application. Then run `test.artisan(["migrate", "--seed"]).await.assert_successful()`. To rebuild the schema and seed again in the same fixture, use `migrate:fresh --seed`. Each new fixture starts with an empty database file. Each database file provides a separate test boundary.

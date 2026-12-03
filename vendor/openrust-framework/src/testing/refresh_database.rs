@@ -1,21 +1,31 @@
-use std::future::Future;
+use std::{error::Error, future::Future, sync::Mutex};
 
 use crate::{
     Application,
     contracts::{container::Container as _, foundation::Application as _},
     database::{
-        DatabaseError, DatabaseManager, DatabaseResult,
+        Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
         migrations::{Migrator, RunOptions},
         test_transaction,
     },
+    support::ProviderResult,
 };
 
 pub(crate) struct RefreshDatabase;
+
+pub(crate) type TestSeeder = Box<dyn FnOnce() -> DatabaseFuture<'static, ProviderResult> + Send>;
+
+pub(crate) struct TestSeeders(pub(crate) Mutex<Vec<TestSeeder>>);
 
 impl RefreshDatabase {
     pub(crate) async fn prepare(application: &Application) -> DatabaseResult<()> {
         let container = application.container();
         if !container.bound::<Self>() {
+            if container.bound::<TestSeeders>() {
+                return Err(DatabaseError::UnsupportedOperation(
+                    "测试播种需要启用 refresh_database",
+                ));
+            }
             return Ok(());
         }
         if !application
@@ -26,10 +36,7 @@ impl RefreshDatabase {
                 "数据库刷新仅用于测试环境",
             ));
         }
-        let connection = container
-            .make::<DatabaseManager>()
-            .map_err(DatabaseError::Unavailable)?
-            .connection(None)?;
+        let connection = Self::connection(application)?;
         if !test_transaction::is_private_sqlite(&connection) {
             return Err(DatabaseError::UnsupportedOperation(
                 "自动刷新需要独立的 SQLite 内存数据库",
@@ -45,15 +52,60 @@ impl RefreshDatabase {
     pub(crate) async fn run<T>(
         application: &Application,
         test: impl Future<Output = T>,
-    ) -> DatabaseResult<T> {
+    ) -> Result<T, Box<dyn Error + Send + Sync>> {
         let container = application.container();
         if !container.bound::<Self>() {
             return Ok(test.await);
         }
-        let connection = container
+        let connection = Self::connection(application)?;
+        let seeders = if container.bound::<TestSeeders>() {
+            std::mem::take(
+                &mut *container
+                    .make::<TestSeeders>()?
+                    .0
+                    .lock()
+                    .expect("测试播种锁中毒"),
+            )
+        } else {
+            Vec::new()
+        };
+        test_transaction::run_private_sqlite(connection, async {
+            for seeder in seeders {
+                application.seed(seeder).await?;
+            }
+            Ok(test.await)
+        })
+        .await?
+    }
+
+    fn connection(application: &Application) -> DatabaseResult<Connection> {
+        application
+            .container()
             .make::<DatabaseManager>()
             .map_err(DatabaseError::Unavailable)?
-            .connection(None)?;
-        test_transaction::run_private_sqlite(connection, test).await
+            .connection(None)
+    }
+}
+
+impl Application {
+    /// 在当前应用测试事务中运行一个播种函数。
+    ///
+    /// 调用方需要通过启用了 `refresh_database` 的应用测试入口运行。
+    pub async fn seed<S, F>(&self, seeder: S) -> ProviderResult
+    where
+        S: FnOnce() -> F,
+        F: Future<Output = ProviderResult>,
+    {
+        if !self.container().bound::<RefreshDatabase>() {
+            return Err(
+                DatabaseError::UnsupportedOperation("测试播种需要启用 refresh_database").into(),
+            );
+        }
+        let connection = RefreshDatabase::connection(self)?;
+        if !test_transaction::active(&connection) {
+            return Err(DatabaseError::UnsupportedOperation("测试播种需要有效的测试事务").into());
+        }
+        self.scope(test_transaction::limit_seeder(connection, seeder))
+            .await
     }
 }

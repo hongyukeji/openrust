@@ -171,3 +171,13 @@ Sanctum 组合 11 项通过，其中 MySQL 条件用例沿用同一批独立真�
 默认框架 10 项、根应用 3 项和 Sanctum 10 项通过。用实际 TCP 核对引导完成时已有表，在应用测试回调中以 HTTP 写入再读回，回调返回错误后实测写入回滚且迁移账本保留。生产配置、已有数据库文件、迁移指定外库及拼接事务语句均被拒绝，文件字节一致。实际 Artisan `migrate:status` 列出 4 项启动迁移。根隔离用例首轮遇到仅供 MySQL 使用的 DDL 保护，区分后通过。独立 MySQL 8.4.13 的原刷新回归 3 项通过，容器已移除。目标 Clippy 沿用三个基线排除，三语站点、三个锚点、12 项浏览器检查及范围格式通过。
 
 实际 `./artisan test` 直接运行三语教程提取的示例共 3 项，独立 `./artisan route:list --json` 返回 6 条路由。临时教程源码和站点产物已移除，证据位于 `target/tmp/lr02-db-refresh/`。
+
+## 测试事务内播种
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Seeding the database](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/testing.md#seeding-the-database)、`ApplicationBuilder::seed` 和 `seeders::seed_test`。测试可调用 `Application::seed` 执行异步夹具。构建器的 `seed` 按声明顺序在应用启动和迁移后、测试主体前执行。播种与测试共享现有应用作用域和回滚事务，失败时保留源错误并跳过测试主体。只有启用了 `refresh_database` 且已进入 SQLite 内存库测试事务时才执行夹具。框架 SQL 执行器在播种期间拒绝其他连接，即使夹具捕获了预先解析的连接。
+
+固定上游在引导完成阶段调用构建器夹具。本仓现有刷新边界由测试属性宏在引导完成后打开，故夹具和测试主体同处该边界。普通 `boot` 只准备迁移，独立进程也不共享该内存事务。现有 `TestApp` 的命名播种和 Artisan 入口继续可用。固定 Rust 的 `#[seeder]`、`seed_once`、播种调用图去重及服务器数据库副本池继续在 LR-02／LR-03 跟踪。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。默认框架和 Sanctum 各 13 项、根骨架 3 项通过。已验实际内核请求读取播种前置数据和测试内新增数据、多个夹具次序、同一作用域服务、错误回滚以及拒绝外库后文件未创建。真实 TCP 对照应用启动可见迁移但没有任何种子或未提交写入。实际 `./artisan test` 直接运行三语教程提取的 6 个示例，`./artisan route:list --json` 返回 6 条路由。目标 Clippy 沿用三个基线排除。三语站点、三个锚点、12 项浏览器检查及范围格式通过。工作区格式检查发现已有 `openrust-ai` 与 `openrust-ai-gateway` 文件差异，本批不包含这些文件。证据位于 `target/tmp/lr02-test-seeders/`，隔离教程探针和站点产物已移除。
+
+实际 `./artisan migrate --seed --force` 使用独立 SQLite 文件执行四项迁移并写入一条默认用户，外部只读查询核对成功。MySQL 8.4.13 命名播种及 PostgreSQL 18.7 迁移回滚各通过一项，临时容器已回收。服务端数据库运行的是现有路径的回归，新的自动刷新和测试播种仍限定 SQLite 内存库。工作区严格 Clippy 在未改动的 `auth/auth_manager.rs`、`container/discovery.rs`、`foundation/application.rs` 分别报告布尔简化、类型复杂度和参数数量的基线问题。

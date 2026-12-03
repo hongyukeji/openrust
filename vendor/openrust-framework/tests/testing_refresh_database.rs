@@ -1,4 +1,11 @@
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use openrust::{
     Application,
@@ -14,7 +21,7 @@ use openrust::{
     },
     http::Json,
     routing::Router,
-    support::facades::Db,
+    support::facades::{App, Db, Facade as _},
     testing::{__with_application, MakesHttpRequests},
 };
 use serde_json::json;
@@ -209,4 +216,120 @@ async fn refuses_production_and_never_migrates_an_existing_database() {
             b"existing database contents"
         );
     }
+}
+
+async fn insert_record(id: i64) -> openrust::support::ProviderResult {
+    Db::connection(None)?
+        .statement("INSERT INTO test_records (id) VALUES (?)", &[id.into()])
+        .await?;
+    Ok(())
+}
+
+#[derive(Default)]
+struct Seeded(AtomicBool);
+
+#[tokio::test]
+async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = configure(root.path())
+        .with_scoped_singletons::<Seeded, _>(|_| Ok(Arc::default()))
+        .seed(|| insert_record(7))
+        .refresh_database()
+        .seed(|| async {
+            assert_eq!(
+                Db::connection(None)?
+                    .table("test_records")
+                    .count("*")
+                    .await?,
+                1
+            );
+            App::get_facade_root()?
+                .container()
+                .make::<Seeded>()?
+                .0
+                .store(true, Ordering::Relaxed);
+            insert_record(9).await
+        })
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let conn = connection(&app);
+    let secondary = app
+        .container()
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(Some("secondary"))
+        .unwrap();
+    assert!(!root.path().join("existing.sqlite").exists());
+    assert!(app.seed(|| insert_record(10)).await.is_err());
+    __with_application(app, "seed", async |app| {
+        assert!(
+            app.container()
+                .make::<Seeded>()
+                .unwrap()
+                .0
+                .load(Ordering::Relaxed)
+        );
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_ok()
+            .assert_json_exact(2);
+        app.seed(|| insert_record(10)).await.unwrap();
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_ok()
+            .assert_json_exact(3);
+        let error = app
+            .seed(|| async {
+                secondary
+                    .statement("CREATE TABLE unexpected (id INTEGER)", &[])
+                    .await?;
+                Ok(())
+            })
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("只能访问当前测试事务"));
+    })
+    .await;
+    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
+    assert!(!root.path().join("existing.sqlite").exists());
+}
+
+#[tokio::test]
+async fn refuses_unconfigured_seeding_before_calling_the_function() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = configure(root.path())
+        .seed(|| async { panic!("不应调用测试播种函数") })
+        .create()
+        .unwrap();
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("测试播种需要启用 refresh_database")
+    );
+}
+
+#[tokio::test]
+async fn failed_seed_rolls_back_before_the_test_body_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = configure(root.path())
+        .refresh_database()
+        .seed(|| insert_record(7))
+        .seed(|| async {
+            insert_record(9).await?;
+            Err(std::io::Error::other("测试播种失败").into())
+        })
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let conn = connection(&app);
+    let error = tokio::spawn(__with_application(app, "failed_seed", async |_| {
+        panic!("播种失败后不应运行测试逻辑")
+    }))
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("测试播种失败"));
+    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
+    assert_eq!(conn.table("migrations").count("*").await.unwrap(), 1);
 }

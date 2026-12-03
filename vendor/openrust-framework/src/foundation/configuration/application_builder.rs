@@ -40,6 +40,7 @@ pub struct ApplicationBuilder {
     packages: crate::foundation::PackageManifest,
     migrations: Option<&'static [MigrationEntry]>,
     seeders: Option<&'static [SeederEntry]>,
+    test_seeders: Vec<crate::testing::TestSeeder>,
     routing: Option<Routing>,
     routing_configurator: Option<RoutingConfigurator>,
     channels: Option<ChannelRoutes>,
@@ -65,6 +66,7 @@ impl ApplicationBuilder {
             packages: Default::default(),
             migrations: None,
             seeders: None,
+            test_seeders: Vec::new(),
             routing: None,
             routing_configurator: None,
             channels: None,
@@ -96,6 +98,16 @@ impl ApplicationBuilder {
         self.with_services(|services| {
             services.instance(crate::testing::RefreshDatabase);
         })
+    }
+
+    /// 在每次应用测试的事务内运行播种函数，需要启用 `refresh_database`。
+    pub fn seed<S, F>(mut self, seeder: S) -> Self
+    where
+        S: FnOnce() -> F + Send + 'static,
+        F: std::future::Future<Output = crate::support::ProviderResult> + Send + 'static,
+    {
+        self.test_seeders.push(Box::new(move || Box::pin(seeder())));
+        self
     }
 
     /// 覆盖此应用读取的一个环境值。
@@ -447,6 +459,11 @@ impl ApplicationBuilder {
         }
         if let Some(entries) = self.seeders {
             container.instance(Arc::new(SeederRegistry(entries)))?;
+        }
+        if !self.test_seeders.is_empty() {
+            container.instance(Arc::new(crate::testing::TestSeeders(
+                self.test_seeders.into(),
+            )))?;
         }
         *application
             .shared

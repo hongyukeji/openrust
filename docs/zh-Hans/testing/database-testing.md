@@ -21,6 +21,44 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 自动迁移仅在测试环境使用默认的内存 SQLite 连接。迁移若指定其他连接，会在执行前失败。托管 MySQL 可使用下文的夹具和事务接口。
 
+### 在测试事务中播种 {#seeding-test-transaction}
+
+在测试中调用 `app.seed(函数).await?` 写入数据。在应用测试构建器注册 `seed(函数)`，可在测试主体前运行夹具。多个夹具按声明顺序运行。播种函数返回 `ProviderResult`，使用当前应用的数据库连接。测试结束时一并回滚夹具数据和测试写入。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Db}, testing::MakesHttpRequests};
+
+async fn add_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+fn application_with_author() -> Application {
+    app::testing::configure().seed(add_author).create().unwrap()
+}
+
+#[openrust::test(app = application_with_author)]
+async fn starts_with_an_author(app: Application) -> ProviderResult {
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+
+#[openrust::test]
+async fn seeds_an_author_on_demand(app: Application) -> ProviderResult {
+    app.seed(add_author).await?;
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    Ok(())
+}
+```
+
+构建器要求启用 `refresh_database()`。播种在应用启动和迁移完成后进入测试事务执行。在事务外调用 `Application::seed` 会返回错误。若构建器夹具失败，测试主体不会运行，事务会回滚。
+
 ## 迁移与填充
 
 在 Builder 回调中按应用的装配方式注册迁移和 Seeder，再运行 `test.artisan(["migrate", "--seed"]).await.assert_successful()`。在同一夹具内重新建表和填充时使用 `migrate:fresh --seed`。新夹具从空数据库文件开始，通过各自的数据库文件实现隔离。

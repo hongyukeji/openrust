@@ -57,6 +57,29 @@ pub(super) fn same_session(owner: &Connection, connection: &Connection) -> bool 
 
 tokio::task_local! {
     static SESSIONS: Vec<Session>;
+    static SEED_CONNECTION: Connection;
+}
+
+pub(crate) async fn limit_seeder<S, F>(connection: Connection, seeder: S) -> F::Output
+where
+    S: FnOnce() -> F,
+    F: Future,
+{
+    SEED_CONNECTION
+        .scope(connection, async { seeder().await })
+        .await
+}
+
+pub(super) fn validate_seed_connection(connection: &Connection) -> DatabaseResult<()> {
+    if SEED_CONNECTION
+        .try_with(|owner| !same_session(owner, connection))
+        .unwrap_or(false)
+    {
+        return Err(DatabaseError::UnsupportedOperation(
+            "测试播种只能访问当前测试事务的连接",
+        ));
+    }
+    Ok(())
 }
 
 fn session(connection: &Connection) -> Option<Session> {
@@ -77,6 +100,7 @@ pub(crate) fn active(connection: &Connection) -> bool {
 }
 
 pub(super) fn checkout(connection: &Connection) -> DatabaseResult<Option<QueryPhysical>> {
+    validate_seed_connection(connection)?;
     let Some(session) = session(connection) else {
         return Ok(None);
     };

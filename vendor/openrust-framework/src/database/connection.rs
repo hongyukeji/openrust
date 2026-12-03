@@ -1024,6 +1024,7 @@ impl Connection {
     }
 
     pub(super) fn ensure_real_operation(&self) -> DatabaseResult<()> {
+        test_transaction::validate_seed_connection(self)?;
         if self.pretending() {
             return Err(DatabaseError::UnsupportedOperation(
                 "this database operation requires a live session",

@@ -21,6 +21,44 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 自動遷移僅在測試環境使用預設的記憶體 SQLite 連線。遷移若指定其他連線，會在執行前失敗。受管理的 MySQL 可使用下文的測試環境與交易介面。
 
+### 在測試交易中填入種子資料 {#seeding-test-transaction}
+
+在測試中呼叫 `app.seed(函式).await?` 寫入資料。在應用程式測試建構器註冊 `seed(函式)`，可在測試主體前執行測試夾具。多個夾具依宣告順序執行。種子函式傳回 `ProviderResult`，使用目前應用程式的資料庫連線。測試結束時一併回復夾具資料和測試寫入。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Db}, testing::MakesHttpRequests};
+
+async fn add_author() -> ProviderResult {
+    Db::connection(None)?
+        .statement(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            &["Author".into(), "author@example.test".into(), "fixture".into()],
+        )
+        .await?;
+    Ok(())
+}
+
+fn application_with_author() -> Application {
+    app::testing::configure().seed(add_author).create().unwrap()
+}
+
+#[openrust::test(app = application_with_author)]
+async fn starts_with_an_author(app: Application) -> ProviderResult {
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+
+#[openrust::test]
+async fn seeds_an_author_on_demand(app: Application) -> ProviderResult {
+    app.seed(add_author).await?;
+    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    Ok(())
+}
+```
+
+建構器要求啟用 `refresh_database()`。填入種子資料會在應用程式啟動和遷移完成後，於測試交易內執行。在交易外呼叫 `Application::seed` 會傳回錯誤。若建構器的夾具失敗，測試主體不會執行，交易會回復。
+
 ## 遷移與填充
 
 在 Builder 回呼中依應用程式的組裝方式註冊遷移和 Seeder，再執行 `test.artisan(["migrate", "--seed"]).await.assert_successful()`。在同一夾具內重新建表和填充時使用 `migrate:fresh --seed`。新夾具從空資料庫檔案開始，透過各自的資料庫檔案實現隔離。
