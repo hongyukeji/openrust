@@ -28,6 +28,7 @@ enum Operation {
     ViteMacro(String),
     Request(RequestOperation),
     Head,
+    VendorAsset,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -76,6 +77,7 @@ impl Helper {
             ("config", Operation::Config, 1, 2),
             ("head", Operation::Head, 0, 0),
             ("route", Operation::Route, 1, 3),
+            ("vendor_asset", Operation::VendorAsset, 2, 2),
             ("URL::route", Operation::Route, 1, 3),
             ("Config::get", Operation::Config, 1, 2),
             ("Config::has", Operation::HasConfig, 1, 1),
@@ -239,6 +241,19 @@ impl Helper {
                     .map_err(|source| super::ViewError::RenderFailed(Box::new(source)))
             }
             Operation::Repository => Ok(crate::foundation::Application::REPOSITORY.into()),
+            Operation::VendorAsset => {
+                let namespace = arguments[0]
+                    .as_ref()
+                    .as_str()
+                    .ok_or_else(|| render_error("包资源命名空间必须是字符串。"))?;
+                let path = arguments[1]
+                    .as_ref()
+                    .as_str()
+                    .ok_or_else(|| render_error("包资源路径必须是字符串。"))?;
+                crate::url::vendor_asset_url(namespace, path)
+                    .map(ViewValue::String)
+                    .map_err(|source| super::ViewError::RenderFailed(Box::new(source)))
+            }
             Operation::FrameworkVersion => Ok(crate::foundation::Application::VERSION.into()),
             Operation::ViteAsset
             | Operation::ViteContent

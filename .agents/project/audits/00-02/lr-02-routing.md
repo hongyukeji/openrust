@@ -261,3 +261,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`docs/urls.md`、`crates/http/src/routing/url.rs`、`crates/core/src/http/url.rs` 和 `tests/context.rs`。新增 `url::to` 和 `url::encode_segment`。前者由当前请求 origin 或无请求时的应用配置连接路径，保留原始查询文本和完整引用。后者复用已有处理器 URL 的编码，保留点号段和编码分隔符。应用创建和启动是既定的两个阶段，作用域示例在启动后解析 URL 服务。
 - macOS ARM64／Rust 1.95.0。父提交实际消费者因缺两个入口而无法编译。修复后默认 14 项和 Inertia／Sanctum 组合 11 项通过，覆盖作用域外拒绝、当前请求与命令 origin、斜杠、查询、大写百分号编码及原有签名回访。旧 URL 夹具曾重复登记 GET 并被既定冲突规则拒绝，改为在同一路由两次设置动作以保留旧动作缺失的断言。实际制品以不同 Host 与 APP_URL 验证 HTTP 和 Artisan 的 origin，SIGINT 退出 0。三语示例经实际 Artisan 3 项通过。格式、工作区全目标严格 Clippy、三处文档锚点和 12 项浏览器检查通过。首次文档夹具没有启动应用，补充启动后复验。磁盘守卫清理 24,546,164,736 字节后复用原候选。证据见 `target/tmp/lr02-native-path-urls/`。
+### 编译嵌入的包资源与版本 URL
+
+- 固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `embed!`、`Embedded::get`、`Routing::assets`、`url::vendor_asset` 和 Blade 同名辅助函数均有实际消费者。路由配置沿用现有链式所有权接口。复用既有路由未匹配流程和公开文件服务，顺序为显式路由、公开目录、嵌入资源。重复命名空间整组替换；资源字节和散列在应用间隔离。隐藏文件及目录不嵌入，开发读目录使用已有受限文件访问。包模板嵌入和 Registrar 另按对应批次核对。 [固定 Rust 资源服务](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/assets.rs)
+- 基线消费者因缺少编译宏及注册和 URL 公共入口编译失败。最终 macOS ARM64、Rust 1.95.0 默认组合 42 项、`inertia,sanctum` 组合 6 项通过。实际 TCP 覆盖显式路由及公开覆盖、MIME、GET/HEAD、ETag 和 304、缓存版本、新旧命名空间、调试热读与回退。实际 `main` 的 Blade 页面与 CSS 返回 200，HEAD 无正文，条件 GET 返回 304，SIGINT 退出 0。真实 Artisan 使用 `APP_URL` 输出实际版本地址，提取三语教程示例运行 3 项通过。
+- 工作区格式和全工作区严格 Clippy 通过。三语站点构建、6 个新增文档锚点、12 项浏览器检查通过。日志保存在 `target/tmp/lr02-package-assets/`；隔离应用探针源码已还原，文档构建产物已回收，保留可复用 Cargo 缓存。该批未改存储驱动；Linux 和 Windows 按发布矩阵复验。

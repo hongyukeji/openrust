@@ -84,6 +84,22 @@ let about = url::to("/about/?lang=en");
 let segment = url::encode_segment("sales/2025");
 ```
 
+### 包资源 URL {#package-asset-urls}
+
+在请求或已启动的应用作用域中，用 `url::vendor_asset` 生成已注册命名空间的资源 URL。HTTP 使用请求来源，Artisan 使用 `APP_URL`。已注册文件用 `?id=` 携带内容散列。文件或命名空间不存在时，生成的 URL 不带版本。
+
+```rust
+let stylesheet = openrust::url::vendor_asset("theme", "css/site.css");
+```
+
+Blade 中调用同一个辅助函数。
+
+```blade
+{{ vendor_asset('theme', 'css/site.css') }}
+```
+
+注册方式和服务顺序见[编译嵌入的包资源](../digging-deeper/packages.md#compiled-package-assets)。
+
 ## 请求级 URL 默认值 {#default-values}
 
 生成链接前调用 `Url::defaults`，通常放在路由中间件中。多次调用会合并当前请求的默认值，后续请求有独立的默认值。显式具名和位置参数可覆盖默认值。使用自定义绑定字段时，指定 `"article:slug"` 一类的键。默认值也适用于动作 URL、签名链接和路由重定向。在 Artisan 中，可以用 `Url::generator()?.with_defaults(...)` 给单个生成器设置默认值，再导入 `openrust::contracts::routing::UrlGenerator` 调用生成器方法。

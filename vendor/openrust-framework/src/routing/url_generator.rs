@@ -25,6 +25,7 @@ pub(crate) struct UrlRoutes {
     pub(super) named: HashMap<String, RouteUrlGenerator>,
     pub(super) actions: HashMap<String, RouteUrlGenerator>,
     pub(super) handlers: HashMap<HandlerId, HandlerDestination>,
+    pub(super) package_assets: Option<Arc<super::assets::PackageAssets>>,
 }
 
 pub(super) enum HandlerDestination {
@@ -536,6 +537,14 @@ impl UrlGenerator {
             .unwrap_or_else(|| "http://localhost".to_owned());
         origin.truncate(origin.trim_end_matches('/').len());
         origin
+    }
+
+    pub(crate) fn package_asset_hash(
+        &self,
+        namespace: &str,
+        path: &str,
+    ) -> Option<std::borrow::Cow<'_, str>> {
+        self.routes.package_assets.as_ref()?.hash(namespace, path)
     }
 
     fn root(&self, secure: Option<bool>) -> UrlResult<::url::Url> {

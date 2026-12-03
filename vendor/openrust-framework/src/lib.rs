@@ -12,6 +12,7 @@ pub use container::resolve;
 pub mod contracts;
 pub mod cookie;
 pub mod database;
+pub mod embed;
 pub mod encryption;
 pub mod errors;
 pub mod events;
@@ -39,7 +40,7 @@ pub mod model {
 }
 pub mod notifications;
 pub mod numeric;
-pub use openrust_routing_macros::{Enum, Newtype, input, query, test};
+pub use openrust_routing_macros::{Enum, Newtype, embed, input, query, test};
 pub mod pagination;
 pub mod pipeline;
 pub mod prelude;

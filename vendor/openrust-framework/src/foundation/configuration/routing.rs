@@ -4,7 +4,8 @@ use crate::{
     broadcasting::{BroadcastController, BroadcastResult},
     config::{ConfigError, Value},
     console::ConsoleError,
-    contracts::config::Repository,
+    contracts::{config::Repository, foundation::Application as _},
+    embed::{Embedded, plain_path},
     foundation::Application,
     routing::{RouteGroup, Router, RoutingError},
     support::facades::Route,
@@ -56,6 +57,7 @@ pub struct Routing {
     api_prefix: Option<String>,
     health: Option<String>,
     channels: Option<ChannelRoutes>,
+    assets: Vec<(String, Embedded)>,
     pub(in crate::foundation) command_routes: Option<CommandRoutes>,
 }
 
@@ -80,6 +82,17 @@ impl Routing {
     /// 追加无默认路由组和前缀的路由，可在路由文件内指定中间件。
     pub fn routes<A>(self, register: impl RouteFileRegistration<A>) -> Self {
         self.add(RouteFile::Ungrouped, register)
+    }
+
+    /// 将包资源挂在 `/vendor/<namespace>`，同名公共文件优先。
+    #[track_caller]
+    pub fn assets(mut self, namespace: &str, files: Embedded) -> Self {
+        assert!(
+            plain_path(namespace) && !namespace.contains('/'),
+            "包资源命名空间必须是一个普通的路径段：{namespace}"
+        );
+        self.assets.push((namespace.to_owned(), files));
+        self
     }
 
     fn add<A>(mut self, file: RouteFile, register: impl RouteFileRegistration<A>) -> Self {
@@ -143,6 +156,10 @@ impl Routing {
             Some(register) => register(app)?,
             None => Router::new(),
         };
+        if !self.assets.is_empty() {
+            let debug = app.config()?.get("app.debug") == Some(Value::Bool(true));
+            router.register_package_assets(self.assets, &app.public_path(), debug)?;
+        }
         for (file, register) in self.files {
             match file {
                 RouteFile::Web => {

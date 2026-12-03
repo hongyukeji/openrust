@@ -66,6 +66,24 @@ pub fn encode_segment(segment: &str) -> String {
     encoded
 }
 
+/// 生成包资源 URL。已注册的文件用内容散列标记版本。
+#[track_caller]
+#[must_use]
+pub fn vendor_asset(namespace: &str, path: &str) -> String {
+    vendor_asset_url(namespace, path).expect("url::vendor_asset() 只能在应用作用域中调用")
+}
+
+pub(crate) fn vendor_asset_url(namespace: &str, path: &str) -> UrlResult<String> {
+    let urls = Url::generator()?;
+    let path = path.trim_start_matches('/');
+    let mut url = format!("{}/vendor/{namespace}/{path}", urls.context_origin());
+    if let Some(hash) = urls.package_asset_hash(namespace, path) {
+        url.push_str("?id=");
+        url.push_str(&hash);
+    }
+    Ok(url)
+}
+
 pub(crate) fn route_from(
     urls: &crate::routing::UrlGenerator,
     handler: HandlerId,

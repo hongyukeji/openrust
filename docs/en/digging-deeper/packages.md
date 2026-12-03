@@ -45,6 +45,20 @@ In the provider's `boot` hook, register resources with the application.
 
 Register package HTTP routes from an eager provider so they are available during route assembly. Ship the view and translation files with the application and pass their deployed directories to the provider. For a runnable host and provider, see the [independent crate fixture](https://github.com/hongyukeji/openrust/tree/master/vendor/openrust-framework/tests/fixtures/package).
 
+### Compiled package assets {#compiled-package-assets}
+
+Register a directory of static files when assembling the application's routing. The macro resolves its directory from the crate's Cargo manifest.
+
+```rust
+use openrust::foundation::configuration::Routing;
+
+let routing = Routing::default().assets("theme", openrust::embed!("resources/assets"));
+```
+
+The files are available at `/vendor/theme/<path>` for GET and HEAD. An explicit application route has priority. For unmatched paths, `public/vendor/theme/<path>` can override a package file. Registering the namespace again replaces its directory.
+
+The embedded response includes an ETag. A matching version in the [asset URL](../the-basics/urls.md#package-asset-urls) enables immutable caching. With `APP_DEBUG=true`, edits in the original directory take effect while it exists. A build without the source directory available at runtime serves its embedded bytes.
+
 ## Publishing assets
 
 Use `publishes` for embedded files with application-relative destinations. Use `publishes_paths` for file or directory mappings with application-relative or explicitly configured absolute destinations, such as `app.lang_path("vendor/package")`. Run `./artisan vendor:publish` and start typing to filter providers, tags, or all assets. Move with ↑ and ↓, confirm with Enter, or cancel with Esc. Choose directly with `--provider`, `--tag`, or `--all`. Directory publishing preserves relative file paths. Existing files are preserved by default. Use `--force` to overwrite them or `--existing` to update only files already present.

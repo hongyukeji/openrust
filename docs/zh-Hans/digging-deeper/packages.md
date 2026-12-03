@@ -45,6 +45,20 @@ HTTP 和 Artisan 启动时直接使用已链接的清单。要检查当前构建
 
 通过启动时加载的 Provider 注册包 HTTP 路由，确保路由装配时能够读取。部署时随应用分发视图和翻译文件，并将发布后的目录传给 Provider。可运行的宿主与 Provider 见[独立 crate 示例](https://github.com/hongyukeji/openrust/tree/master/vendor/openrust-framework/tests/fixtures/package)。
 
+### 编译嵌入的包资源 {#compiled-package-assets}
+
+在装配应用路由时注册静态资源目录。宏从该 crate 的 Cargo 清单所在目录解析相对路径。
+
+```rust
+use openrust::foundation::configuration::Routing;
+
+let routing = Routing::default().assets("theme", openrust::embed!("resources/assets"));
+```
+
+文件通过 GET 和 HEAD 在 `/vendor/theme/<path>` 提供。显式应用路由优先；未匹配路由时，`public/vendor/theme/<path>` 下的同名文件可以覆盖包文件。再次注册同一命名空间会替换其目录。
+
+嵌入资源响应包含 ETag。[资源 URL](../the-basics/urls.md#package-asset-urls) 的版本匹配后启用 immutable 缓存。启用 `APP_DEBUG=true` 时，只要原目录存在，修改即可生效。运行时找不到原目录的产物使用编译嵌入的文件。
+
 ## 发布资源
 
 嵌入文件使用 `publishes`，目标路径相对于应用根目录。本地文件或目录使用 `publishes_paths`，目标支持应用内相对路径及明确配置的绝对路径，例如 `app.lang_path("vendor/package")`。运行 `./artisan vendor:publish` 后，键入文字即可筛选 Provider、标签或全部资源。用 ↑ 和 ↓ 移动，回车确认，Esc 取消。也可用 `--provider`、`--tag` 或 `--all` 直接选择。发布目录时保留文件的相对路径。默认保留已有文件，`--force` 覆盖已有文件，`--existing` 只更新已存在的文件。

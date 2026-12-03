@@ -84,6 +84,22 @@ let about = url::to("/about/?lang=en");
 let segment = url::encode_segment("sales/2025");
 ```
 
+### Package asset URLs {#package-asset-urls}
+
+Use `url::vendor_asset` with a registered namespace in a request or a booted application scope. It uses the request origin, or `APP_URL` in Artisan. Registered files receive a content hash in `?id=`. A missing file or namespace produces the URL without a version.
+
+```rust
+let stylesheet = openrust::url::vendor_asset("theme", "css/site.css");
+```
+
+In Blade, call the same helper.
+
+```blade
+{{ vendor_asset('theme', 'css/site.css') }}
+```
+
+See [compiled package assets](../digging-deeper/packages.md#compiled-package-assets) for registration and serving order.
+
 ## Request-wide URL defaults {#default-values}
 
 Call `Url::defaults` before generating links, typically in route middleware. Successive calls merge the defaults for that request. A later request starts with its own defaults. Explicit named and positional parameters can override defaults. Use a key such as `"article:slug"` when the route uses a custom binding field. Defaults also apply to action URLs, signed links and route redirects. To set defaults for a single generator in Artisan, use `Url::generator()?.with_defaults(...)` and import `openrust::contracts::routing::UrlGenerator` to call its methods.

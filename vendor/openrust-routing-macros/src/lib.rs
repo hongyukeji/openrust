@@ -9,6 +9,7 @@ use syn::{
 };
 
 mod authenticatable;
+mod embed;
 mod input_scalar;
 mod middleware;
 mod model_fill;
@@ -37,6 +38,14 @@ pub fn __migration_build(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn schema(input: TokenStream) -> TokenStream {
     schema::expand(parse_macro_input!(input as LitStr))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 编译嵌入相对于当前包目录的一组资源文件。
+#[proc_macro]
+pub fn embed(input: TokenStream) -> TokenStream {
+    embed::expand(parse_macro_input!(input as LitStr))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

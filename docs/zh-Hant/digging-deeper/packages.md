@@ -45,6 +45,20 @@ HTTP 和 Artisan 啟動時直接使用已連結的清單。要檢查目前建置
 
 透過啟動時載入的 Provider 註冊套件 HTTP 路由，確保路由組裝時能夠讀取。部署時隨應用程式散佈檢視和翻譯檔，並將發佈後的目錄傳給 Provider。可執行的宿主與 Provider 請見[獨立 crate 範例](https://github.com/hongyukeji/openrust/tree/master/vendor/openrust-framework/tests/fixtures/package)。
 
+### 編譯嵌入的套件資源 {#compiled-package-assets}
+
+組裝應用程式路由時註冊靜態資源目錄。巨集會從該 crate 的 Cargo 資訊清單所在目錄解析相對路徑。
+
+```rust
+use openrust::foundation::configuration::Routing;
+
+let routing = Routing::default().assets("theme", openrust::embed!("resources/assets"));
+```
+
+檔案透過 GET 和 HEAD 在 `/vendor/theme/<path>` 提供。明確註冊的應用程式路由優先；未配對路由時，`public/vendor/theme/<path>` 下的同名檔案可以覆蓋套件檔案。再次註冊相同命名空間會取代其目錄。
+
+嵌入資源回應包含 ETag。[資源 URL](../the-basics/urls.md#package-asset-urls) 的版本相符後啟用 immutable 快取。啟用 `APP_DEBUG=true` 時，只要原目錄存在，修改即可生效。執行時找不到原目錄的產物會使用編譯嵌入的檔案。
+
 ## 發佈資源
 
 嵌入檔案使用 `publishes`，目標路徑相對於應用程式根目錄。本機檔案或目錄使用 `publishes_paths`，目標支援應用程式內相對路徑及明確設定的絕對路徑，例如 `app.lang_path("vendor/package")`。執行 `./artisan vendor:publish` 後，輸入文字即可篩選 Provider、標籤或全部資源。用 ↑ 和 ↓ 移動，Enter 確認，Esc 取消。也可用 `--provider`、`--tag` 或 `--all` 直接選取。發佈目錄時保留檔案的相對路徑。預設保留既有檔案，`--force` 覆寫既有檔案，`--existing` 只更新已存在的檔案。

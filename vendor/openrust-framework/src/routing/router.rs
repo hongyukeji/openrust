@@ -147,6 +147,7 @@ pub struct Router {
     pub(super) resource_verb_overrides: HashMap<String, String>,
     bindings: HashMap<String, Resolver>,
     static_mounts: Vec<StaticMount>,
+    package_assets: Option<Arc<super::assets::PackageAssets>>,
     has_domains: bool,
     has_streaming_routes: Option<bool>,
     route_cache: Option<super::route_cache::RouteCache>,
@@ -215,7 +216,10 @@ impl Router {
 
     pub(crate) fn url_routes(&self) -> super::url_generator::UrlRoutes {
         let active: HashSet<_> = self.by_method.values().flatten().copied().collect();
-        let mut urls = super::url_generator::UrlRoutes::default();
+        let mut urls = super::url_generator::UrlRoutes {
+            package_assets: self.package_assets.clone(),
+            ..Default::default()
+        };
         use super::url_generator::HandlerDestination;
         for (index, route) in self.routes.iter().enumerate() {
             if !active.contains(&index) {
@@ -254,6 +258,18 @@ impl Router {
             }
         }
         urls
+    }
+
+    pub(crate) fn register_package_assets(
+        &mut self,
+        entries: Vec<(String, crate::embed::Embedded)>,
+        public: &std::path::Path,
+        debug: bool,
+    ) -> Result<(), RoutingError> {
+        self.package_assets = Some(Arc::new(super::assets::PackageAssets::new(
+            entries, public, debug,
+        )?));
+        Ok(())
     }
 
     pub(crate) fn route_table(&self) -> super::RouteTable {
@@ -1250,6 +1266,11 @@ impl Router {
                     request.uri().path().ends_with('/'),
                 )
                 .await
+            {
+                return Ok(response);
+            }
+            if let Some(assets) = &self.package_assets
+                && let Some(response) = assets.respond(request).await
             {
                 return Ok(response);
             }
