@@ -80,6 +80,7 @@ struct Search {
     store: u32,
 
     #[default = 1]
+    #[serde(alias = "p")]
     page: u32,
 }
 
@@ -99,6 +100,8 @@ async fn index(Query(search): Query<Search>) -> String {
 Rust 欄位名稱以底線開頭時，也可用 `#[default = 運算式]` 設定查詢預設值，並透過 Serde 指定查詢參數名稱。
 
 使用 `#[serde(deny_unknown_fields)]` 後，`?q=rust&store=2&extra=` 會回傳 400，並指出未知參數 `extra`。已宣告參數的空值仍使用對應的預設值。
+
+有預設值的查詢參數同時使用主名稱和別名送出時，該欄位使用預設值。例如 `page=2&p=3` 會使用第 1 頁。
 
 ### 型別化 JSON 本文 {#typed-json-bodies}
 

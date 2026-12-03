@@ -80,6 +80,7 @@ struct Search {
     store: u32,
 
     #[default = 1]
+    #[serde(alias = "p")]
     page: u32,
 }
 
@@ -99,6 +100,8 @@ In a standalone Axum router, `Query<T>` passes the current HTTP parts to validat
 A query field with a leading underscore in its Rust name can use `#[default = expression]` and a separate Serde query name.
 
 With `#[serde(deny_unknown_fields)]`, `?q=rust&store=2&extra=` returns 400 for `extra`. Empty values still use the declared fallbacks for known parameters.
+
+If a parameter with a fallback is sent under both its primary name and its alias, the field uses its fallback. For example, `page=2&p=3` uses page 1.
 
 ### Typed JSON Bodies {#typed-json-bodies}
 

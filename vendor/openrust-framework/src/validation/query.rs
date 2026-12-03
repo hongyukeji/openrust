@@ -162,7 +162,7 @@ impl<T: QueryInput + Send> Query<T> {
                             let mut removed = false;
                             for root in failures.iter().filter_map(DecodeFailure::root) {
                                 if lenient_input_names.contains(&root) {
-                                    removed |= values.shift_remove(root).is_some();
+                                    removed |= drop_lenient_parameter::<T>(&mut values, root);
                                 }
                             }
                             if removed {
@@ -191,7 +191,7 @@ impl<T: QueryInput + Send> Query<T> {
                     if retries > 0 {
                         for key in error.errors().keys() {
                             if let Some(root) = failed_field(key, &lenient_input_names) {
-                                removed |= values.shift_remove(root).is_some();
+                                removed |= drop_lenient_parameter::<T>(&mut values, root);
                             }
                         }
                     }
@@ -217,6 +217,19 @@ fn failed_field<'a>(path: &str, lenient: &'a [&str]) -> Option<&'a str> {
                     .is_some_and(|suffix| suffix.starts_with('.'))
         })
         .max_by_key(|field| field.len())
+}
+
+fn drop_lenient_parameter<T: QueryInput>(values: &mut Map<String, Value>, name: &str) -> bool {
+    let (primary, aliases) = T::input_aliases()
+        .iter()
+        .copied()
+        .find(|(primary, aliases)| *primary == name || aliases.contains(&name))
+        .unwrap_or((name, &[]));
+    let mut removed = values.shift_remove(primary).is_some();
+    for alias in aliases {
+        removed |= values.shift_remove(*alias).is_some();
+    }
+    removed
 }
 
 fn query_rules(

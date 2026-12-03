@@ -230,7 +230,14 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     });
     let result = send(address, "GET", "/api/search?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
-    for query in ["page=bad&q=rust", "p=bad&q=rust", "p=&q=rust"] {
+    for query in [
+        "page=bad&q=rust",
+        "p=bad&q=rust",
+        "p=&q=rust",
+        "page=2&p=3&q=rust",
+        "p=3&page=2&q=rust",
+        "page=bad&p=3&q=rust",
+    ] {
         let result = send(address, "GET", &format!("/api/strict?{query}"), "", 200).await;
         assert_eq!(result, json!({"page":1,"q":"rust"}));
     }

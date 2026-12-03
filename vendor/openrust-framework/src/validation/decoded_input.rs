@@ -177,11 +177,10 @@ fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFail
             Segment::Unknown => {}
         }
     }
-    // Serde 的结构体缺字段错误通常绑定在父对象路径。
-    let missing = message
-        .strip_prefix("missing field `")
-        .and_then(|field| field.strip_suffix('`'));
-    if let Some(field) = missing {
+    // 缺字段和重复字段的错误由 Serde 结构体访问器报告，路径位于父对象。
+    let named_field = |prefix| message.strip_prefix(prefix)?.strip_suffix('`');
+    let missing = named_field("missing field `");
+    if let Some(field) = missing.or_else(|| named_field("duplicate field `")) {
         path.push(field.to_owned());
     }
     DecodeFailure {

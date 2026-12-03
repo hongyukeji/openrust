@@ -638,3 +638,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`tests/validation.rs` 的 `query_with_serde_default_and_deny_unknown_fields_rejects_unknown_params` 与类型化查询的默认值判定。查询宏使用 Serde 的已声明输入名和别名，严格结构先保留未知空参数，由 Serde 给出对应字段错误。已知空参数继续回退到声明的默认值或缺失状态。
 - macOS ARM64／Rust 1.95.0。父提交在真实 TCP 上接受了未知的 `extra=` 并返回 200。修复后未知的非空、空串和空白参数均返回带 `extra` 键的 400。已知名字、别名及空值回退通过。默认 27 项和 MySQL 8.4.13 环境 Inertia／Sanctum 组合 16 项通过。三语查询示例经实际 Artisan 3 项通过。实际制品 GET／HEAD 探活、JSON 404、SIGINT 退出 0，格式、工作区全目标严格 Clippy、三语构建和 12 项浏览器检查通过。证据见 `target/tmp/lr02-strict-query-fields/`。
+
+## 查询参数主名称和别名的成组回退
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/mod.rs` 的 `strip_failed_lenient` 及 `typed.rs` 的重复字段恢复。Serde 的重复字段错误归到声明字段。类型化查询回退时移除该字段的主名称和全部声明别名，继续在其他参数上验证。仍通过同一个有界重试和 Serde 默认值入口。
+- macOS ARM64／Rust 1.95.0。父提交用真实 TCP 复现同时传主名称和别名时返回 `body` 400。修复后两种提交顺序及无效主名称与有效别名组合均使用默认值，其他参数保持独立。默认 26 项和 MySQL 8.4.13 环境 Inertia／Sanctum 组合 15 项通过。三语查询示例经实际 Artisan 3 项通过。实际制品 GET／HEAD 探活、API 404、SIGINT 退出 0，格式、工作区全目标严格 Clippy、三语站点及 12 项浏览器检查通过。证据见 `target/tmp/lr02-query-alias-fallback/`。

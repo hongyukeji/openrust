@@ -80,6 +80,7 @@ struct Search {
     store: u32,
 
     #[default = 1]
+    #[serde(alias = "p")]
     page: u32,
 }
 
@@ -99,6 +100,8 @@ async fn index(Query(search): Query<Search>) -> String {
 Rust 字段名以下划线开头时，也可用 `#[default = 表达式]` 设置查询默认值，并通过 Serde 指定查询参数名。
 
 使用 `#[serde(deny_unknown_fields)]` 后，`?q=rust&store=2&extra=` 会返回 400，并指出未知参数 `extra`。已声明参数的空值仍使用对应的默认值。
+
+有默认值的查询参数同时使用主名称和别名提交时，该字段使用默认值。例如 `page=2&p=3` 会使用第 1 页。
 
 ### 类型化 JSON 正文 {#typed-json-bodies}
 
