@@ -80,6 +80,27 @@ Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authentica
 
 JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.
 
+### Different input and output names {#serde-input-output-names}
+
+Validation uses the deserialization names when Serde declares separate directions. This input accepts `displayName` and the literal key `group.code`. Returning the value as JSON serializes them as `display-name` and `group-code`. The declarations can be on separate attributes.
+
+```rust
+#[openrust::input]
+#[derive(serde::Serialize)]
+#[serde(rename_all(serialize = "kebab-case"))]
+#[serde(rename_all(deserialize = "camelCase"))]
+#[validate(anyone)]
+struct Contact {
+    #[validate(required, min_length(3))]
+    display_name: String,
+
+    #[serde(rename(serialize = "group-code"))]
+    #[serde(rename(deserialize = "group.code"))]
+    #[validate(required, min_length(2))]
+    group_code: String,
+}
+```
+
 ### Authorizing with a policy {#authorizing-with-a-policy}
 
 Use a policy method to authorize the form before validating input. On a route such as `PUT /posts/{post}`, `route("post")` resolves the model type declared by the policy parameter when it implements `RouteModel`. If the route already uses `.model::<Post>("post")`, the policy uses that binding. The policy and handler share the resolved model, and a missing record returns 404. Policy methods can be synchronous or asynchronous and accept `&User` for signed-in users or `Option<&User>` to decide for guests. Return a boolean, an `Access` decision, or either inside a `Result`. A policy with no route arguments can use `authorize(PostPolicy::create)`.

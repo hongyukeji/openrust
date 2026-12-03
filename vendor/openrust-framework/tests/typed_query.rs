@@ -20,7 +20,8 @@ use tokio::{
 
 #[openrust::query]
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(serialize = "camelCase"))]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct Filters {
     #[validate(min_length(2))]
     q: String,

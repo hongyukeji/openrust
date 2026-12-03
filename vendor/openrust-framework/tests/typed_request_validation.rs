@@ -92,12 +92,14 @@ async fn via_facade() -> Result<Json<Value>, HttpError> {
 }
 
 #[openrust::input]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(serialize = "kebab-case"))]
+#[serde(rename_all(deserialize = "camelCase"))]
 #[validate(anyone)]
 struct ContactDraft {
     #[validate(required, min_length(3))]
     display_title: String,
-    #[serde(default, rename(deserialize = "group.code"))]
+    #[serde(rename(serialize = "group-code-output"))]
+    #[serde(default, rename(deserialize = "group.code"), alias = "group_code")]
     #[validate(required, min_length(2))]
     group_code: String,
     #[serde(default)]
@@ -754,6 +756,33 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
         200,
     )
     .await;
+
+    let reply = post(
+        address,
+        "/api/validate-draft",
+        "application/x-www-form-urlencoded",
+        "displayTitle=Draft&group_code=OK",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"title":"Draft","code":"OK","notify":false})
+    );
+
+    let reply = post(
+        address,
+        "/api/validate-draft",
+        media,
+        r#"{"display-title":"Draft","group-code-output":"OK"}"#,
+        "",
+        422,
+    )
+    .await;
+    let errors = json_body(&reply);
+    assert!(errors["errors"]["displayTitle"].is_array(), "{reply}");
+    assert!(errors["errors"]["group.code"].is_array(), "{reply}");
 
     let reply = post(
         address,

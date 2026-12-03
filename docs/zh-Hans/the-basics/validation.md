@@ -80,6 +80,27 @@ JSON 输入遵循 Serde 的类型。对于 URL 编码表单，`count=2` 可以�
 
 类型化请求和查询用 `#[serde(alias = "...")]` 接受别名，仍按声明字段执行同一套规则。规则引用使用声明的输入名，错误键使用客户端实际提交的名称。
 
+### 分别指定输入和输出名称 {#serde-input-output-names}
+
+Serde 分别声明输入和输出名称时，验证使用反序列化名称。本例接收 `displayName` 和字面键 `group.code`，返回 JSON 时序列化为 `display-name` 和 `group-code`。两个方向可以写在不同属性中。
+
+```rust
+#[openrust::input]
+#[derive(serde::Serialize)]
+#[serde(rename_all(serialize = "kebab-case"))]
+#[serde(rename_all(deserialize = "camelCase"))]
+#[validate(anyone)]
+struct Contact {
+    #[validate(required, min_length(3))]
+    display_name: String,
+
+    #[serde(rename(serialize = "group-code"))]
+    #[serde(rename(deserialize = "group.code"))]
+    #[validate(required, min_length(2))]
+    group_code: String,
+}
+```
+
 ### 通过策略授权 {#authorizing-with-a-policy}
 
 表单可以在验证输入前调用策略方法。在 `PUT /posts/{post}` 等路由上，`route("post")` 按策略参数的 `RouteModel` 类型查找记录。路由已通过 `.model::<Post>("post")` 绑定模型时，策略使用该绑定。策略和处理器共享解析出的模型，找不到记录时返回 404。策略方法可以是同步或异步函数，接收 `&User` 时要求登录，接收 `Option<&User>` 时可自行判断访客权限。可返回布尔值或 `Access`，也可通过 `Result` 返回两种结果。策略无需路由参数时可写 `authorize(PostPolicy::create)`。

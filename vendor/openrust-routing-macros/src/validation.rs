@@ -1994,7 +1994,7 @@ fn input_name(attributes: &[Attribute], key: &str) -> syn::Result<Option<LitStr>
                 .into_iter()
                 .find(|branch| branch.path().is_ident("deserialize"))
             else {
-                return Ok(None);
+                continue;
             };
             return name_literal(decode).map(Some);
         }
