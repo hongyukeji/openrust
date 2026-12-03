@@ -524,3 +524,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - `f32` 按目标类型的有限精度比较。日期、民用日期时间、时钟时间、时间戳以及带时区时间用项目现有类型解析，时区不同但表示同一时刻时等价。支持可选字段、Box、Sometimes 的类型传递，继续保持缺失及 null 规则。类型化集合与定制结构的跨表示比较另行对账。
 - 真实 TCP 的 JSON 和表单覆盖嵌套可选字段及 Serde 别名，按值比较等价偏移时间，拒绝未经匹配的输入，保留加引号的原始字段与字符串拼写语义，解码错误不会以替代值触发条件。既有字段引用、日期规则及三语示例随本批复验。
 - macOS ARM64 / Rust 1.95.0，默认 7 项及 Inertia／Sanctum 可选组合 14 项通过。实际 Artisan 编译运行三语教程 3 例，验证等价时刻和浮点数的成功与 422。真实主二进制 GET／HEAD /up、JSON 404 及 SIGINT 退出 0。根格式、Rust 1.100.0 全工作区严格 Clippy、三语站点、目标锚点与 12 项浏览器检查通过。已清理临时教程和文档构建产物，保留可复用编译缓存和 `target/tmp/lr02-decoded-conditions/` 内的证据。Linux／Windows 仍归发布复验。
+
+## 类型化集合的条件比较
+
+- 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `Decoded::matches_condition` 与 `conditional_presence_rules_compare_array_and_object_expectations_canonically`。沿用字段导航和标量比较。有序数组／列表逐项比较，HashSet、BTreeSet 与 IndexSet 核对成员并忽略顺序及重复，键值映射核对完整键集合与递归的类型化值。保留程序化原始聚合、带引号路径和既有字符串入口。
+- 实际 TCP 的 JSON／表单覆盖顺序敏感的浮点列表、乱序且重复的集合、带数值文本的集合预期值、布尔列表、嵌套时间戳映射及别名对象。逆序列表、不同成员和不同映射键不会触发该条件。测试同时确认原始字段路径不会自动得到集合语义。自定义 Serde 对象更复杂的类型恢复和数值超范围问题仍单列。
+- macOS ARM64 / Rust 1.95.0，初轮默认定向 7 项通过，包含布尔列表的最终 Inertia／Sanctum 组合 14 项通过。实际 Artisan 编译运行三语集合教程 3 项，原生 HTTP GET／HEAD /up、JSON 404 及 SIGINT 退出 0。Rust 1.100.0 全工作区严格 Clippy、根格式、三语站点、三个目标锚点及 12 项浏览器检查通过。已回收临时教程和文档构建产物，保留编译缓存及 `target/tmp/lr02-aggregate-conditions/` 的验收日志。Linux／Windows 目标留在发布验收。

@@ -799,6 +799,22 @@ struct SensorReading {
 
 加引號的欄位路徑使用序列化後的欄位名稱和原始值比較規則。
 
+### 型別化集合的條件比較 {#aggregate-conditional-rules}
+
+列表按順序比較元素。集合按成員比較，忽略順序和重複值。映射比較鍵以及各鍵對應的解碼值。下例中，`[2, 3]` 和 `[3, 2, 3]` 都要求填寫 `reason`。
+
+```rust
+use std::collections::BTreeSet;
+
+#[openrust::input]
+#[validate(anyone)]
+struct ShipmentGroups {
+    groups: BTreeSet<u32>,
+    #[validate(required_if(groups, [3, 2]))]
+    reason: Option<String>,
+}
+```
+
 ### 程式化條件規則 {#programmatic-conditional-rules}
 
 以 `_value` 結尾的條件建構方法接收欄位路徑和一個型別化比較值。巢狀欄位從所屬物件查找依賴。字串區分大小寫。陣列和物件按完整值比較。

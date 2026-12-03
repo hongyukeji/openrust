@@ -2770,7 +2770,7 @@ fn implicit_condition(name: &str) -> bool {
         || matches!(name, "accepted_if" | "declined_if")
 }
 
-fn accepted(value: Option<&Value>) -> bool {
+pub(super) fn accepted(value: Option<&Value>) -> bool {
     value.is_some_and(|value| {
         matches!(value, Value::Bool(true))
             || value.as_i64() == Some(1)
@@ -2778,7 +2778,7 @@ fn accepted(value: Option<&Value>) -> bool {
     })
 }
 
-fn declined(value: Option<&Value>) -> bool {
+pub(super) fn declined(value: Option<&Value>) -> bool {
     value.is_some_and(|value| {
         matches!(value, Value::Bool(false))
             || value.as_i64() == Some(0)
@@ -2786,7 +2786,7 @@ fn declined(value: Option<&Value>) -> bool {
     })
 }
 
-fn declared_condition_matches(actual: &Value, expected: &Value) -> bool {
+pub(super) fn declared_condition_matches(actual: &Value, expected: &Value) -> bool {
     match expected {
         Value::Bool(true) => accepted(Some(actual)),
         Value::Bool(false) => declined(Some(actual)),

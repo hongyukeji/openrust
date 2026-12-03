@@ -799,6 +799,22 @@ struct SensorReading {
 
 A quoted field path uses the serialized field name and raw comparison rules.
 
+### Conditions on typed collections {#aggregate-conditional-rules}
+
+An ordered list compares items in order. A set compares its members regardless of order or repeated values. A map compares its keys and each decoded value. In this example, both `[2, 3]` and `[3, 2, 3]` require `reason`.
+
+```rust
+use std::collections::BTreeSet;
+
+#[openrust::input]
+#[validate(anyone)]
+struct ShipmentGroups {
+    groups: BTreeSet<u32>,
+    #[validate(required_if(groups, [3, 2]))]
+    reason: Option<String>,
+}
+```
+
 ### Programmatic conditions {#programmatic-conditional-rules}
 
 The conditional constructors ending in `_value` take a field path and one typed comparison value. A nested field refers to its own object. String comparisons preserve case. Arrays and objects are compared as complete values.

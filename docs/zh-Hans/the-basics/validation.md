@@ -799,6 +799,22 @@ struct SensorReading {
 
 加引号的字段路径使用序列化后的字段名和原始值比较规则。
 
+### 类型化集合的条件比较 {#aggregate-conditional-rules}
+
+列表按顺序比较元素。集合按成员比较，忽略顺序和重复值。映射比较键及各键对应的解码值。下例中，`[2, 3]` 和 `[3, 2, 3]` 都要求填写 `reason`。
+
+```rust
+use std::collections::BTreeSet;
+
+#[openrust::input]
+#[validate(anyone)]
+struct ShipmentGroups {
+    groups: BTreeSet<u32>,
+    #[validate(required_if(groups, [3, 2]))]
+    reason: Option<String>,
+}
+```
+
 ### 程序化条件规则 {#programmatic-conditional-rules}
 
 以 `_value` 结尾的条件构造器接收字段路径和一个类型化比较值。嵌套字段从所属对象查找依赖。字符串区分大小写。数组和对象按完整值比较。

@@ -252,6 +252,41 @@ async fn decoded(Valid(_): Valid<DecodedConditions>) -> &'static str {
     "decoded"
 }
 
+#[openrust::input]
+struct GaugeFilter {
+    #[serde(alias = "c")]
+    code: u32,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct AggregateConditions {
+    readings: Vec<f32>,
+    #[validate(required_if(readings, [0.3, 0.2]))]
+    reading_note: Option<String>,
+    flags: Option<Vec<bool>>,
+    #[validate(required_if(flags, [1, 0]))]
+    flags_note: Option<String>,
+    tags: std::collections::HashSet<String>,
+    #[validate(prohibited_if(tags, ["a", "b"]))]
+    blocked: Option<String>,
+    groups: std::collections::BTreeSet<u32>,
+    #[validate(required_if(groups, ["03", "02", "03"]))]
+    group_note: Option<String>,
+    #[validate(required_if("groups", ["03", "02", "03"]))]
+    raw_group_note: Option<String>,
+    windows: std::collections::BTreeMap<String, Vec<openrust::time::Timestamp>>,
+    #[validate(required_if(windows, json!({"opening":["2025-01-01T07:00:00-05:00"]})))]
+    schedule_note: Option<String>,
+    filter: GaugeFilter,
+    #[validate(required_if(filter, json!({"code": 7})))]
+    filter_note: Option<String>,
+}
+
+async fn aggregates(Valid(_): Valid<AggregateConditions>) -> &'static str {
+    "aggregate conditions passed"
+}
+
 async fn programmatic(mut request: Request) -> Result<&'static str, HttpError> {
     use openrust::validation::{Rule, Rules};
 
@@ -298,13 +333,14 @@ async fn programmatic(mut request: Request) -> Result<&'static str, HttpError> {
 }
 
 #[tokio::test]
-async fn programmatic_and_decoded_conditions_run_on_real_http() {
+async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
     use openrust::validation::RuleValue;
 
     let app = TestApp::create(|builder| {
         builder.with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/programmatic-conditions", programmatic)?;
             router.post("/decoded-conditions", decoded)?;
+            router.post("/aggregate-conditions", aggregates)?;
             Ok(())
         }))
     })
@@ -480,6 +516,86 @@ async fn programmatic_and_decoded_conditions_run_on_real_http() {
     assert!(errors.contains_key("observed"), "{errors:?}");
     assert!(!errors.contains_key("temperature_note"), "{errors:?}");
     assert!(!errors.contains_key("timestamp_note"), "{errors:?}");
+    let aggregate_url = url.replace("/programmatic-conditions", "/aggregate-conditions");
+    let post_aggregate = || {
+        client
+            .post(&aggregate_url)
+            .header("accept", "application/json")
+    };
+    let response = post_aggregate()
+        .json(&json!({
+            "readings":[0.3000000005, 0.2],"flags":[true,false],"tags":["b","a","a"], "blocked":"unavailable",
+            "groups":[2,3],"windows":{"opening":["2025-01-01T12:00:00Z"]},"filter":{"c":7},
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        [
+            "blocked",
+            "filter_note",
+            "flags_note",
+            "group_note",
+            "reading_note",
+            "schedule_note"
+        ]
+        .into_iter()
+        .collect(),
+    );
+    let response = post_aggregate()
+        .json(&json!({
+            "readings":[0.2,0.3000000005],"flags":[false,true],"tags":["a","c"],"blocked":"allowed",
+            "groups":[3],"windows":{"closing":["2025-01-01T12:00:00Z"]},"filter":{"c":8},
+        }))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    assert_eq!(status, 200, "{}", response.text().await.unwrap());
+    let response = post_aggregate()
+        .form(&[
+            ("readings[0]", "0.3000000005"),
+            ("readings[1]", "0.2"),
+            ("flags[0]", "yes"),
+            ("flags[1]", "no"),
+            ("tags[0]", "b"),
+            ("tags[1]", "a"),
+            ("tags[2]", "a"),
+            ("groups[0]", "2"),
+            ("groups[1]", "3"),
+            ("windows[opening][0]", "2025-01-01T12:00:00Z"),
+            ("filter[c]", "7"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        [
+            "filter_note",
+            "flags_note",
+            "group_note",
+            "reading_note",
+            "schedule_note"
+        ]
+        .into_iter()
+        .collect(),
+    );
     assert!(RuleValue::try_from(i128::from(i64::MAX)).is_ok());
     assert!(RuleValue::try_from(i128::MIN).is_err());
     assert!(RuleValue::try_from(u128::MAX).is_err());
