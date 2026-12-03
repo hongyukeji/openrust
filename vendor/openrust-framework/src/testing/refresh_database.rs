@@ -7,6 +7,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use sqlx::postgres::PgConnectOptions;
 
 use crate::{
     Application,
@@ -26,18 +27,26 @@ use crate::{
     support::ProviderResult,
 };
 
-use super::sqlite_test_slot::SqliteSlot;
+use super::{
+    postgres_test_slot::PostgresTestSlot, sqlite_test_slot::SqliteSlot, test_slot_baseline,
+    test_slot_lease::TestSlotLease,
+};
 
 pub(crate) struct RefreshDatabase {
     seeder: Option<&'static __CompiledSeeder>,
     baseline: OnceLock<SeedGraph>,
-    sqlite_slot_ready: OnceLock<()>,
+    test_slot_ready: OnceLock<()>,
     owned: Mutex<Option<OwnedDatabase>>,
 }
 
 enum OwnedDatabase {
     Mysql(Box<MySqlTestDatabase>),
-    Postgres(Box<PostgresTestDatabase>),
+    Postgres {
+        database: Box<PostgresTestDatabase>,
+        options: Box<PgConnectOptions>,
+        namespace: String,
+    },
+    PostgresSlot(PostgresTestSlot),
     Sqlite {
         directory: tempfile::TempDir,
         path: PathBuf,
@@ -59,7 +68,7 @@ impl RefreshDatabase {
         Self {
             seeder,
             baseline: OnceLock::new(),
-            sqlite_slot_ready: OnceLock::new(),
+            test_slot_ready: OnceLock::new(),
             owned: Mutex::new(None),
         }
     }
@@ -92,7 +101,7 @@ impl RefreshDatabase {
                 let database = MySqlTestDatabase::create_from_options(*options).await?;
                 source.insert("database".into(), database.name().into());
                 let owner = ServerTestOwner::Mysql(database.owner.clone());
-                let owners = ServerTestOwners(BTreeMap::from([(name.clone(), owner)]));
+                let owners = ServerTestOwners::new(BTreeMap::from([(name.clone(), owner)]));
                 (
                     source,
                     OwnedDatabase::Mysql(Box::new(database)),
@@ -100,19 +109,33 @@ impl RefreshDatabase {
                 )
             }
             TestDatabaseConfiguration::Postgres(mut source, options) => {
-                let database = PostgresTestDatabase::create(*options).await?;
+                let namespace = TestSlotLease::namespace(
+                    application.base_path(),
+                    &name,
+                    &source,
+                    refresh.seeder,
+                )?;
+                let database = PostgresTestDatabase::create(options.as_ref().clone()).await?;
                 source.insert("database".into(), database.name().into());
                 let owner = ServerTestOwner::Postgres(database.owner.clone());
-                let owners = ServerTestOwners(BTreeMap::from([(name.clone(), owner)]));
+                let owners = ServerTestOwners::new(BTreeMap::from([(name.clone(), owner)]));
                 (
                     source,
-                    OwnedDatabase::Postgres(Box::new(database)),
+                    OwnedDatabase::Postgres {
+                        database: Box::new(database),
+                        options,
+                        namespace,
+                    },
                     Some(owners),
                 )
             }
             TestDatabaseConfiguration::Sqlite(mut source) => {
-                let namespace =
-                    SqliteSlot::namespace(application.base_path(), &name, &source, refresh.seeder)?;
+                let namespace = TestSlotLease::namespace(
+                    application.base_path(),
+                    &name,
+                    &source,
+                    refresh.seeder,
+                )?;
                 let directory = tempfile::Builder::new().prefix("test-sqlite-").tempdir()?;
                 let path = directory.path().canonicalize()?.join("database.sqlite");
                 std::fs::File::options()
@@ -159,7 +182,8 @@ impl RefreshDatabase {
             let owned = refresh.owned.lock().expect("独立测试库锁中毒").take();
             match owned {
                 Some(OwnedDatabase::Mysql(database)) => database.close().await?,
-                Some(OwnedDatabase::Postgres(database)) => database.close().await?,
+                Some(OwnedDatabase::Postgres { database, .. }) => database.close().await?,
+                Some(OwnedDatabase::PostgresSlot(slot)) => slot.close().await?,
                 Some(OwnedDatabase::Sqlite {
                     directory, path, ..
                 }) => {
@@ -183,7 +207,7 @@ impl RefreshDatabase {
                         .make::<DatabaseManager>()?
                         .close_test_sqlite(slot.path())
                         .await?;
-                    if refresh.sqlite_slot_ready.get().is_none() {
+                    if refresh.test_slot_ready.get().is_none() {
                         slot.discard()?;
                     }
                     slot.release();
@@ -232,14 +256,17 @@ impl RefreshDatabase {
             let manager = container
                 .make::<DatabaseManager>()
                 .map_err(DatabaseError::Unavailable)?;
-            let build = refresh.select_sqlite_slot(&manager, &migrator)?;
+            let build = match refresh.select_sqlite_slot(&manager, &migrator)? {
+                Some(build) => Some(build),
+                None => refresh.select_postgres_slot(&manager, &migrator).await?,
+            };
             let connection = Self::connection(application)?;
             if let Some(build) = &build {
                 if let Some(seeds) =
-                    SqliteSlot::previous_baseline(&connection, &build.fingerprint).await?
+                    test_slot_baseline::previous_baseline(&connection, &build.fingerprint).await?
                 {
                     let _ = refresh.baseline.set(seeds);
-                    let _ = refresh.sqlite_slot_ready.set(());
+                    let _ = refresh.test_slot_ready.set(());
                     return Ok(());
                 }
                 migrator.rebuild_test_slot(build).await?;
@@ -251,8 +278,8 @@ impl RefreshDatabase {
                 None => SeedGraph::new(),
             };
             if let Some(build) = build {
-                SqliteSlot::record(&connection, build.fingerprint, &seeds).await?;
-                let _ = refresh.sqlite_slot_ready.set(());
+                test_slot_baseline::record(&connection, build.fingerprint, &seeds).await?;
+                let _ = refresh.test_slot_ready.set(());
             }
             let _ = refresh.baseline.set(seeds);
             Ok(())
@@ -288,6 +315,57 @@ impl RefreshDatabase {
         Ok(Some(build))
     }
 
+    async fn select_postgres_slot(
+        &self,
+        manager: &DatabaseManager,
+        migrator: &Migrator,
+    ) -> DatabaseResult<Option<TestMigrationBuild>> {
+        let (original, options, namespace) = {
+            let owned = self.owned.lock().expect("独立测试库锁中毒");
+            let Some(OwnedDatabase::Postgres {
+                database,
+                options,
+                namespace,
+            }) = owned.as_ref()
+            else {
+                return Ok(None);
+            };
+            (
+                database.name().to_owned(),
+                options.clone(),
+                namespace.clone(),
+            )
+        };
+        let connection = manager.get_default_connection()?;
+        let Some(build) = migrator.test_build(&connection)? else {
+            return Ok(None);
+        };
+        if manager.test_slot_resolved(&connection) {
+            return Ok(None);
+        }
+        let mut slot = PostgresTestSlot::acquire(&namespace, &options)
+            .await
+            .map_err(DatabaseError::SchemaIo)?;
+        let previous = {
+            let mut owned = self.owned.lock().expect("独立测试库锁中毒");
+            if !matches!(owned.as_ref(), Some(OwnedDatabase::Postgres { database, .. }) if database.name() == original)
+                || !manager.use_test_postgres_slot(
+                    &original,
+                    slot.database.name(),
+                    slot.database.owner.clone(),
+                )?
+            {
+                return Ok(None);
+            }
+            slot.activate();
+            owned.replace(OwnedDatabase::PostgresSlot(slot))
+        };
+        if let Some(OwnedDatabase::Postgres { database, .. }) = previous {
+            database.close().await.map_err(DatabaseError::SchemaIo)?;
+        }
+        Ok(Some(build))
+    }
+
     pub(crate) async fn run<T>(
         application: &Application,
         test: impl Future<Output = T>,
@@ -298,8 +376,8 @@ impl RefreshDatabase {
         let connection = Self::connection(application)?;
         let refresh = application.container().make::<Self>()?;
         let work = async {
-            if refresh.sqlite_slot_ready.get().is_some() {
-                SqliteSlot::claim(&connection).await?;
+            if refresh.test_slot_ready.get().is_some() {
+                test_slot_baseline::claim(&connection).await?;
             }
             Self::in_transaction(application, test).await
         };

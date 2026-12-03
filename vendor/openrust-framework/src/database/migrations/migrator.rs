@@ -224,11 +224,12 @@ impl Migrator {
 
     pub(crate) async fn rebuild_test_slot(&self, build: &TestMigrationBuild) -> DatabaseResult<()> {
         let _guard = self.execution.lock().await;
+        let connection = self.resolve_connection(None)?;
         Self::wipe_schema(
-            &self.resolve_connection(None)?,
+            &connection,
             WipeOptions {
                 drop_views: true,
-                ..WipeOptions::default()
+                drop_types: connection.is_postgres(),
             },
         )
         .await?;

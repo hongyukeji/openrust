@@ -245,7 +245,9 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 
 ## PostgreSQL 應用程式測試 {#application-tests-postgres}
 
-將 PostgreSQL 設為測試應用程式的預設連線，並提供包含資料庫名稱的 URL。連線需要建立和管理測試資料庫的權限。每個測試應用程式在所選伺服器使用獨立資料庫。框架在連線建立與最終刪除測試資料庫前核對所有權。
+將 PostgreSQL 設為測試應用程式的預設連線，並提供含有資料庫名稱的 URL。使用專用測試伺服器，以及有權限建立和管理測試資料庫的角色。每個測試應用程式在該伺服器上使用獨立資料庫。
+
+遷移具有編譯標識且 Provider 尚未解析連線時，`refresh_database()` 可重複使用 PostgreSQL 測試槽位。槽位使用期間，框架持有檔案鎖，並透過專用管理連線持有 PostgreSQL 諮詢鎖。重複使用前會核對已配置資料庫的 OID 和所有權標記，並跳過仍有作用中連線的資料庫。測試寫入在結束後回復，缺失或過期的基線在下次測試前重建。Provider 提前解析連線時，測試繼續使用原本的獨立庫，結束後回收。可重複使用的槽位在兩次執行之間保留在測試伺服器。
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};

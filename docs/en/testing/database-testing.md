@@ -245,7 +245,9 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 
 ## PostgreSQL application tests {#application-tests-postgres}
 
-Configure PostgreSQL as the test application’s default connection, with a URL that names the source database. The connection needs permissions to create and manage a test database. Each test application gets a separate database on this server. The framework verifies ownership when connecting and before dropping the database after the test.
+Configure PostgreSQL as the test application’s default connection, with a URL that names the source database. Use a dedicated test server and a role with permission to create and manage test databases. Each test application gets an independent database on this server.
+
+When the migrations carry compiled build identifiers and no provider has resolved the connection, `refresh_database()` can reuse a PostgreSQL test slot. While a test uses a slot, the framework holds a file lock and an advisory lock on a dedicated management connection. It verifies the allocated database’s OID and ownership marker before reuse, and skips databases with active connections. Test writes roll back, and missing or outdated baselines rebuild before the next test. A provider that resolves the connection early keeps the original isolated database, which is removed when the test ends. Reusable slots stay on the test server between runs.
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};

@@ -196,7 +196,7 @@ impl TestApp {
         fixture
             .app()
             .container()
-            .instance(Arc::new(ServerTestOwners(owners)))?;
+            .instance(Arc::new(ServerTestOwners::new(owners)))?;
         fixture.mysql = databases;
         Ok(fixture)
     }

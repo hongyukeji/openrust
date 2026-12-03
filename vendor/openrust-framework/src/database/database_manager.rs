@@ -28,6 +28,7 @@ use super::{
     events::QueryRole,
     schema::{MorphKeyType, SchemaDefaults},
     test_owners::ServerTestOwners,
+    test_postgres::PostgresTestOwner,
     test_query_counts::TestQueryCounts,
 };
 
@@ -40,7 +41,7 @@ pub struct DatabaseManager {
     config: Arc<dyn Repository>,
     root: PathBuf,
     connections: Mutex<HashMap<String, Connection>>,
-    test_sqlite_slot_selected: AtomicBool,
+    test_slot_selected: AtomicBool,
     container: Weak<Container>,
     schema_defaults: Arc<RwLock<SchemaDefaults>>,
     destructive_commands_prohibited: AtomicBool,
@@ -54,7 +55,7 @@ impl DatabaseManager {
             config,
             root: root.into(),
             connections: Mutex::default(),
-            test_sqlite_slot_selected: AtomicBool::new(false),
+            test_slot_selected: AtomicBool::new(false),
             container: Weak::new(),
             schema_defaults: Arc::default(),
             destructive_commands_prohibited: AtomicBool::new(false),
@@ -255,16 +256,55 @@ impl DatabaseManager {
         original: &Path,
         replacement: &Path,
     ) -> DatabaseResult<bool> {
-        let name = self.get_default_connection()?;
-        let connections = self.connections();
-        if self.test_sqlite_slot_selected.load(Ordering::Relaxed)
+        let original = original
+            .to_str()
+            .ok_or(DatabaseError::InvalidConfiguration(
+                "database path encoding",
+            ))?;
+        let replacement = replacement
+            .to_str()
+            .ok_or(DatabaseError::InvalidConfiguration(
+                "database path encoding",
+            ))?;
+        self.use_test_slot(original, replacement, None)
+    }
+
+    pub(crate) fn use_test_postgres_slot(
+        &self,
+        original: &str,
+        replacement: &str,
+        owner: Arc<PostgresTestOwner>,
+    ) -> DatabaseResult<bool> {
+        self.use_test_slot(original, replacement, Some(owner))
+    }
+
+    pub(crate) fn test_slot_resolved(&self, name: &str) -> bool {
+        self.test_slot_has_connection(name, &self.connections())
+    }
+
+    fn test_slot_has_connection(
+        &self,
+        name: &str,
+        connections: &HashMap<String, Connection>,
+    ) -> bool {
+        self.test_slot_selected.load(Ordering::Relaxed)
             || connections.keys().any(|key| {
-                key == &name
+                key == name
                     || key
-                        .strip_prefix(name.as_str())
+                        .strip_prefix(name)
                         .is_some_and(|tail| tail.starts_with("::"))
             })
-        {
+    }
+
+    fn use_test_slot(
+        &self,
+        original: &str,
+        replacement: &str,
+        postgres: Option<Arc<PostgresTestOwner>>,
+    ) -> DatabaseResult<bool> {
+        let name = self.get_default_connection()?;
+        let connections = self.connections();
+        if self.test_slot_has_connection(&name, &connections) {
             return Ok(false);
         }
         let Some(Value::Object(mut sources)) = self.config.get("database.connections") else {
@@ -273,25 +313,27 @@ impl DatabaseManager {
         let Some(Value::Object(source)) = sources.get_mut(&name) else {
             return Ok(false);
         };
-        if source
-            .get("database")
-            .and_then(Value::as_str)
-            .map(Path::new)
-            != Some(original)
-        {
+        if source.get("database").and_then(Value::as_str) != Some(original) {
             return Ok(false);
         }
-        let replacement = replacement
-            .to_str()
-            .ok_or(DatabaseError::InvalidConfiguration(
-                "database path encoding",
-            ))?;
+        let postgres = postgres
+            .map(|owner| {
+                self.server_test_owners
+                    .as_ref()
+                    .map(|owners| (owners, owner))
+                    .ok_or(DatabaseError::InvalidConfiguration(
+                        "PostgreSQL 测试库所有权缺失",
+                    ))
+            })
+            .transpose()?;
         source.insert("database".into(), replacement.into());
         self.config
             .set("database.connections", Value::Object(sources))
             .map_err(|_| DatabaseError::InvalidConfiguration("database.connections"))?;
-        self.test_sqlite_slot_selected
-            .store(true, Ordering::Relaxed);
+        if let Some((owners, owner)) = postgres {
+            owners.replace_postgres(&name, owner);
+        }
+        self.test_slot_selected.store(true, Ordering::Relaxed);
         Ok(true)
     }
 
@@ -320,7 +362,7 @@ impl DatabaseManager {
             if let Some(connection) = connections.get(name).cloned() {
                 return Ok(connection);
             }
-            self.test_sqlite_slot_selected.load(Ordering::Relaxed)
+            self.test_slot_selected.load(Ordering::Relaxed)
         };
         let (base, role) = if let Some(base) = name.strip_suffix("::read") {
             (base, Some(QueryRole::Read))
@@ -344,47 +386,55 @@ impl DatabaseManager {
             .as_ref()
             .map(|owners| {
                 owners
-                    .0
                     .get(base)
-                    .cloned()
                     .ok_or_else(|| DatabaseError::UnknownConnection(name.into()))
             })
             .transpose()?;
-        let mut connection = ConnectionFactory.make_for_role(
-            connection_name,
-            &self.root,
-            role,
-            server_test_owner,
-            move || {
-                match config.get("database.connections") {
-                    Some(Value::Object(connections)) => connections.get(&base_name).cloned(),
-                    None if base_name == "sqlite" => Some(serde_json::json!({"driver":"sqlite"})),
-                    None => None,
-                    _ => return Err(DatabaseError::InvalidConfiguration("database.connections")),
-                }
-                .ok_or_else(|| DatabaseError::UnknownConnection(resolved_name.clone()))
-            },
-        )?;
-        connection.model_container.clone_from(&self.container);
-        connection
-            .test_query_counts
-            .clone_from(&self.test_query_counts);
-        connection.schema_defaults.clone_from(&self.schema_defaults);
-        connection.model_timezone = match self.config.get("app.timezone") {
-            None => jiff::tz::TimeZone::UTC,
-            Some(Value::String(zone)) => crate::support::Date::timezone(&zone)
-                .map_err(|_| DatabaseError::InvalidConfiguration("app.timezone"))?,
-            _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
-        };
+        let connection = ConnectionFactory
+            .make_for_role(
+                connection_name,
+                &self.root,
+                role,
+                server_test_owner,
+                move || {
+                    match config.get("database.connections") {
+                        Some(Value::Object(connections)) => connections.get(&base_name).cloned(),
+                        None if base_name == "sqlite" => {
+                            Some(serde_json::json!({"driver":"sqlite"}))
+                        }
+                        None => None,
+                        _ => {
+                            return Err(DatabaseError::InvalidConfiguration(
+                                "database.connections",
+                            ));
+                        }
+                    }
+                    .ok_or_else(|| DatabaseError::UnknownConnection(resolved_name.clone()))
+                },
+            )
+            .and_then(|mut connection| {
+                connection.model_container.clone_from(&self.container);
+                connection
+                    .test_query_counts
+                    .clone_from(&self.test_query_counts);
+                connection.schema_defaults.clone_from(&self.schema_defaults);
+                connection.model_timezone = match self.config.get("app.timezone") {
+                    None => jiff::tz::TimeZone::UTC,
+                    Some(Value::String(zone)) => crate::support::Date::timezone(&zone)
+                        .map_err(|_| DatabaseError::InvalidConfiguration("app.timezone"))?,
+                    _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
+                };
+                Ok(connection)
+            });
         let mut connections = self.connections();
-        if slot_selected != self.test_sqlite_slot_selected.load(Ordering::Relaxed) {
+        if slot_selected != self.test_slot_selected.load(Ordering::Relaxed) {
             // 连接构建期间测试库已换成槽位，重新读取配置。
             drop(connections);
             return self.connection_named(name);
         }
         Ok(connections
             .entry(name.to_owned())
-            .or_insert(connection)
+            .or_insert(connection?)
             .clone())
     }
 

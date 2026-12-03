@@ -397,3 +397,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版真实应用测试复现包表�
 - 实测同槽复用、并发独立、状态缺失及快照或构建变化后重建、已打开连接回退、异常丢弃和强杀真实子进程后的事务恢复。源 SQLite 文件哨兵保持完整。
 - Rust 1.95.0/macOS ARM64 通过默认 53 项回归、可选 HTTP 功能及实际 MySQL 8.4.13 和 PostgreSQL 18.7 回归 28 项。三语教程提取编译执行及应用编译登记消费者共 4 项，骨架 Artisan／HTTP 另 3 项。独立二进制实测 GET 和 HEAD /up、JSON 404、Artisan route:list、SIGINT 退出 0。格式、目标严格 Clippy、三语站点、三页锚点及 12 项浏览器检查通过。
 - 中间失败为调用链 Send 类型推导、临时教程夹具依赖未声明，以及磁盘停线。分别通过既有 HttpFuture 边界、现有应用依赖和守卫清理后复验；失败批未计为通过。原始记录见 `target/tmp/lr02-test-slots/` 的 regression-final、optional-final、artisan、http-artifact、clippy-final 与 docs 日志。服务器持久槽位和 Linux、Windows 目标复验仍待对应批次。
+
+### PostgreSQL 持久测试槽位
+
+- 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `crates/database/src/db/migrations/refresh.rs` 与旧版 `testing/database/{lease,marker}.rs`。沿用编译迁移指纹、Schema 快照、`seed_once` 和测试事务，并与 SQLite 共用文件租约和基线状态。PostgreSQL 保留随机独立名称，通过私有记录、数据库 OID／注释及独占管理连接的咨询锁确认复用；外部活跃连接会使当前槽位跳过。所有权不匹配时拒绝，不修改该库。
+- Provider 阶段保留先分配独立库的策略。只在具备迁移构建标记、默认连接及其角色尚未解析时，才在刷新前切换到槽位。提前解析时仍使用并回收原独立库。已有 Provider 消费者因此不会在中途换库；可复用槽位在专用测试服务器上保留。复用依赖原私有记录；克隆、迁移测试服务器时应按测试环境生命周期管理这些库。
+- 专项覆盖实际应用请求、同槽回滚、已缺失的基线与迁移构建变化后重建（包括 PostgreSQL 类型）、并发分配、外部活跃连接、所有权标记变化及真实子进程强制退出后的复用。定向验收最初只比较了启动错误最外层文本，现从错误链核对所有权错误并复验源库的数据。
+- macOS ARM64 / Rust 1.95.0。PostgreSQL 18.7 定向 5 项、SQLite 槽位 5 项通过。最终可选 Inertia／Sanctum 组合在真实 MySQL 8.4.13、PostgreSQL 18.7 上共 48 项回归通过。三语教程由主二进制 Artisan 提取编译并执行，连同编译应用迁移登记、同槽复用和实际 migrate:status 共 4 项通过。最低版构建的二进制实测 TCP GET 和 HEAD /up、JSON 404 及 SIGINT 正常退出。根格式、Rust 1.100.0 全工作区严格 Clippy、三语站点、三目标锚点及 12 项浏览器检查通过。
+- 中间发现的 Clippy 冗余结构更新已修复。一次磁盘停线由守卫持锁清理，释放 34,943,553,536 字节并恢复检查。临时教程源码、文档构建输出和本批测试容器已清理，保留可复用编译缓存及 `target/tmp/lr02-postgres-test-slots/` 下的 focus-final、optional、clippy、main、artisan、http-artifact、docs 和守卫日志。MySQL 持久槽位、Linux 与 Windows 实机复验仍按对应批次推进。

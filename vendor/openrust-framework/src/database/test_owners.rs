@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, RwLock},
+};
 
 use super::{Connection, test_mysql::MySqlTestOwner, test_postgres::PostgresTestOwner};
 
@@ -40,12 +43,30 @@ impl ServerTestOwner {
     }
 }
 
-pub(crate) struct ServerTestOwners(pub BTreeMap<String, ServerTestOwner>);
+pub(crate) struct ServerTestOwners(RwLock<BTreeMap<String, ServerTestOwner>>);
 
 impl ServerTestOwners {
-    pub(crate) fn owns(&self, connection: &Connection) -> bool {
+    pub(crate) fn new(owners: BTreeMap<String, ServerTestOwner>) -> Self {
+        Self(RwLock::new(owners))
+    }
+
+    pub(super) fn get(&self, name: &str) -> Option<ServerTestOwner> {
         self.0
-            .get(connection.get_name())
+            .read()
+            .expect("测试库所有权锁中毒")
+            .get(name)
+            .cloned()
+    }
+
+    pub(super) fn replace_postgres(&self, name: &str, owner: Arc<PostgresTestOwner>) {
+        self.0
+            .write()
+            .expect("测试库所有权锁中毒")
+            .insert(name.to_owned(), ServerTestOwner::Postgres(owner));
+    }
+
+    pub(crate) fn owns(&self, connection: &Connection) -> bool {
+        self.get(connection.get_name())
             .is_some_and(|owner| owner.owns(connection))
     }
 }
