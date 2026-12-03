@@ -1,5 +1,7 @@
 # Webhook 滚动升级验收
 
+本文保留当时的验收证据。按照 [v1.0.0 前版本兼容规范](../../conventions.md#版本兼容)，当前测试已移除开发版本间的混合部署脚本。同版本多副本验收见[拓扑记录](topology.md)。
+
 选用 `f4461a881` 和 `2a6a06277` 两个实际编译的 Rust 制品。旧版已有独立投递 ID 和键映射，新版新增幂等到期相关列及索引。两制品各自生成配置和路由缓存，共用数据库、队列、凭据及范围。新增清理命令不在混合版本期间启用。旧版工作树 `6d1a81924` 无可复用的 Webhook 滚动升级夹具。 [固定 Laravel 迁移](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/migrations.md#isolating-migration-execution) · [固定 Laravel Worker 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#queue-workers-and-deployment)
 
 验收脚本 `tests/webhooks_rolling_acceptance.py` 接收当前 `webhooks_app` 路径，通过 `TEST_WEBHOOK_PREVIOUS_BINARY` 指定旧制品。SQLite 设置 `TEST_SMS_SQLITE=1`。PostgreSQL 和 MySQL 使用各自的隔离数据库包装器，可设置 `TEST_WEBHOOK_TOPOLOGY_REDIS=1` 选择共享 Redis。以文件摘要断言两个制品各自独立。

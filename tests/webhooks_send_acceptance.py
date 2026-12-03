@@ -1831,15 +1831,6 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert recorded_transport["transport_failure"] is None
     captured("retry", 2)
 
-    if legacy_binary := env.get("FIXTURE_SEND_TRANSPORT_LEGACY_BINARY"):
-        prior = submit("transport-legacy-worker")
-        enqueue(prior)
-        routes["command"](Path(legacy_binary).resolve(), env, *worker)
-        assert attempts(prior) == "1\tsucceeded\t204"
-        assert inspect_transport(prior, 1) == {"transfer_time_micros": None, "transport_failure": None}
-        captured("transport-legacy-worker")
-        print(f"{driver}: 前版 Worker 读取新版本作业并完成投递，传输诊断保留为空", flush=True)
-
     receiver.retry_at = int(time.time()) + 30
     retry_date = submit("retry-date")
     assert '"pending"' in send(retry_date)
