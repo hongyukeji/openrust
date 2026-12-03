@@ -105,7 +105,7 @@ fn seeded(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 #[tokio::test]
-async fn prefetch_filters_previous_url_and_route_using_exact_case_insensitive_headers() {
+async fn prefetch_filters_previous_url_and_route_including_prerender() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
@@ -134,6 +134,8 @@ async fn prefetch_filters_previous_url_and_route_using_exact_case_insensitive_he
     for (header, value, prefetch) in [
         ("x-moz", "prefetch", true),
         ("purpose", "PREFETCH", true),
+        ("sec-purpose", "Prefetch;prerender", true),
+        ("purpose", "prefetch;prerender", false),
         ("sec-purpose", "not-prefetch", false),
         ("x-purpose", "prefetch", false),
     ] {

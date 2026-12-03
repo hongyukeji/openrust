@@ -36,6 +36,15 @@ impl Request {
         Ok(format!("{scheme}://{}", self.http_host()?))
     }
 
+    /// 返回有效协议与主机，保留请求中明确指定的端口。
+    pub fn origin(&self) -> String {
+        let scheme = if self.is_secure() { "https" } else { "http" };
+        if let Ok(authority) = self.effective_authority() {
+            return format!("{scheme}://{authority}");
+        }
+        format!("{scheme}://localhost")
+    }
+
     /// Returns the origin and trusted proxy base path.
     pub fn root(&self) -> Result<String, HttpError> {
         Ok(format!(

@@ -186,9 +186,7 @@ impl Request {
     }
     pub fn parts_mut(&mut self) -> &mut RequestParts {
         self.query_cache.take();
-        self.acceptable_content_types.take();
-        self.languages.take();
-        self.cookie_cache.take();
+        self.invalidate_header_caches();
         self.payload_input.take();
         &mut self.parts
     }
@@ -287,11 +285,12 @@ impl Request {
     }
 
     pub fn prefetch(&self) -> bool {
-        ["x-moz", "purpose", "sec-purpose"].into_iter().any(|name| {
-            self.headers()
-                .get(name)
-                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"prefetch"))
-        })
+        let header = |name: &str| self.headers().get(name)?.to_str().ok();
+        let sec_purpose = header("sec-purpose").and_then(|value| value.split(';').next());
+        [sec_purpose, header("purpose"), header("x-moz")]
+            .into_iter()
+            .flatten()
+            .any(|value| value.trim().eq_ignore_ascii_case("prefetch"))
     }
 
     pub fn user_agent(&self) -> Option<&str> {
@@ -350,6 +349,18 @@ impl Request {
             .map(super::RequestId::as_str)
     }
 
+    /// 修改请求头，同时让媒体协商、语言和原始 Cookie 缓存重新读取。
+    pub fn headers_mut(&mut self) -> &mut HeaderMap {
+        self.invalidate_header_caches();
+        &mut self.parts.headers
+    }
+
+    fn invalidate_header_caches(&mut self) {
+        self.acceptable_content_types.take();
+        self.languages.take();
+        self.cookie_cache.take();
+    }
+
     /// Returns the first text value for a header.
     pub fn header(&self, name: &str) -> Result<Option<&str>, super::HttpError> {
         let name = ::http::HeaderName::from_bytes(name.as_bytes())
@@ -366,15 +377,12 @@ impl Request {
         self.headers().contains_key(name)
     }
 
-    /// Extracts the token after the last ASCII case-insensitive Bearer marker.
+    /// 读取由 Bearer 授权方案声明的非空令牌。
     pub fn bearer_token(&self) -> Result<Option<&str>, super::HttpError> {
         Ok(self.header("authorization")?.and_then(|header| {
-            let position = header
-                .as_bytes()
-                .windows(7)
-                .rposition(|window| window.eq_ignore_ascii_case(b"Bearer "))?;
-            let token = &header[position + 7..];
-            Some(token.split_once(',').map_or(token, |(token, _)| token))
+            let (scheme, token) = header.split_once(' ')?;
+            let token = token.trim_start();
+            (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
         }))
     }
 
@@ -470,7 +478,8 @@ impl Request {
         self.session.take()
     }
 
-    pub(crate) fn is_secure(&self) -> bool {
+    /// 检查经过可信代理策略计算的连接是否使用 HTTPS。
+    pub fn is_secure(&self) -> bool {
         self.secure()
     }
 
@@ -574,6 +583,14 @@ impl Request {
     /// Matches the decoded request path against a pattern where `*` spans any characters.
     pub fn is(&self, pattern: &str) -> bool {
         matches_pattern(&self.decoded_path(), pattern)
+    }
+
+    /// 按原始路径匹配通配符，路径和模式两端的斜杠不影响结果。
+    pub fn resembles(&self, pattern: &str) -> bool {
+        matches_pattern(
+            self.uri().path().trim_matches('/'),
+            pattern.trim_matches('/'),
+        )
     }
 
     /// 检查请求是否匹配 API 路由，或命中应用配置的非空 API 前缀。

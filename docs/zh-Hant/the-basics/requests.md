@@ -2,7 +2,24 @@
 
 ## 請求標頭 {#request-headers}
 
-用 `request.header("X-Trace")?` 讀取首個文字值，請求標頭缺少時回傳 `None`。核心會將無效名稱或非 UTF-8 值產生的錯誤轉為 HTTP 400。用 `has_header` 檢查是否存在，`headers()` 讀取完整的請求標頭對應，`bearer_token()?` 從 Authorization 中擷取 Bearer 權杖。
+用 `request.header("X-Trace")?` 讀取首個文字值，請求標頭缺少時回傳 `None`。核心會將無效名稱或非 UTF-8 值產生的錯誤轉為 HTTP 400。用 `has_header` 檢查是否存在，`headers()` 讀取完整的請求標頭對應，`bearer_token()?` 從 Authorization 中擷取 Bearer 權杖。 只有不區分大小寫的 Bearer 方案加非空權杖才傳回 `Some`。
+
+用 `headers_mut()` 修改後續處理使用的請求標頭。它會重新讀取快取的媒體偏好、語言和原始 Cookie。應用程式繼續使用已解析的代理狀態和已解密的 Cookie。
+
+```rust
+use axum::http::HeaderValue;
+use openrust::http::{HttpError, Json, Request};
+use serde_json::{Value, json};
+
+async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
+    request.headers_mut().insert("x-source", HeaderValue::from_static("guide"));
+    Ok(Json(json!({
+        "source": request.header("x-source")?,
+        "origin": request.origin(),
+        "prefetch": request.prefetch(),
+    })))
+}
+```
 
 ### 瀏覽器語言偏好 {#language-preferences}
 
@@ -19,9 +36,9 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 ## 請求路徑、主機和 URL {#request-path-host-and-method}
 
-`path()` 移除路徑兩端的斜線，`decoded_path()` 再進行百分號解碼。用 `segments()` 或從 1 開始的 `segment(index)` 讀取路徑區段。`is(pattern)` 比對解碼後的路徑，`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。
+`path()` 移除路徑兩端的斜線，`decoded_path()` 再進行百分號解碼。用 `segments()` 或從 1 開始的 `segment(index)` 讀取路徑區段。`is(pattern)` 比對解碼後的路徑，`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。 `resembles(pattern)` 比對原始路徑，忽略路徑和模式兩端的斜線。
 
-`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的連線資訊和可信代理設定。HTTP 主機包含非預設連接埠。`root()?` 也包含可信代理基底路徑。`url()?` 回傳去掉查詢字串的目前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用正規化查詢字串。用 `full_url_with_query(&serde_json::json!({"page": 2}))?` 或 `full_url_without_query(&["page"])?` 依請求查詢資料產生位址。這些方法回傳新的 URL 字串。簽名驗證使用原始請求目標。
+`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的連線資訊和可信代理設定。HTTP 主機包含非預設連接埠。`root()?` 也包含可信代理基底路徑。`url()?` 回傳去掉查詢字串的目前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用正規化查詢字串。用 `full_url_with_query(&serde_json::json!({"page": 2}))?` 或 `full_url_without_query(&["page"])?` 依請求查詢資料產生位址。這些方法回傳新的 URL 字串。簽名驗證使用原始請求目標。 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`is_secure()` 檢查生效連線是否使用 HTTPS。
 
 ## 取得輸入
 
@@ -375,4 +392,4 @@ use openrust::http::TrustedProxyHeaders;
 啟用 `subdomains` 可同時信任 `app.url` 的主機及其子網域。用 `trust_hosts_with` 可在每次請求時非同步取得模式。環境名稱恰好為 `local` 或 `testing` 時會略過 Host 驗證。
 ## 請求中繼資料
 
-`ajax()` 檢查 `X-Requested-With: XMLHttpRequest`，`pjax()` 檢查 `X-PJAX`。`prefetch()` 對 `X-Moz`、`Purpose`、`Sec-Purpose` 與 `prefetch` 進行忽略大小寫的完整比較。預取請求不覆蓋 Session 上一頁位址和路由。`user_agent()` 傳回可選標頭值。`fingerprint()` 要求已匹配路由，按方法、網域、URI 和用戶端 IP 產生摘要。透過 `user(guard).await` 使用指定 Guard 解析目前使用者。
+`ajax()` 檢查 `X-Requested-With: XMLHttpRequest`，`pjax()` 檢查 `X-PJAX`。`prefetch()` 識別 `X-Moz`、`Purpose` 和 `Sec-Purpose` 中不區分大小寫的 `prefetch`，也識別 `Sec-Purpose: prefetch;prerender`。預取請求不覆蓋 Session 上一頁位址和路由。`user_agent()` 傳回可選標頭值。`fingerprint()` 要求已匹配路由，按方法、網域、URI 和用戶端 IP 產生摘要。透過 `user(guard).await` 使用指定 Guard 解析目前使用者。

@@ -129,6 +129,8 @@ async fn input() -> Result<Value, HttpError> {
 async fn metadata() -> Result<Value, HttpError> {
     assert_eq!(R::get_host()?, "example.test");
     assert_eq!(R::get_http_host()?, "example.test:8080");
+    assert_eq!(R::origin()?, "http://example.test:8080");
+    assert!(R::resembles("/api/metadata/")?);
     assert_eq!(R::get_port()?, 8080);
     assert_eq!(R::get_scheme()?, "http");
     assert_eq!(R::get_protocol_version()?, "HTTP/1.1");

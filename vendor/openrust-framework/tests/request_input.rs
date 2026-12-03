@@ -853,6 +853,7 @@ async fn start_with(
             )?;
             Route::r#match(&[Method::PATCH], "/native-input", native_input)?;
             Route::post("/native-input", native_input_round_trip)?;
+            Route::post("/request-metadata/{piece}", request_metadata)?;
             Route::get("/native/sync", || NativeResponse::new(Body::from("sync")))?;
             Route::get("/native/async", || async {
                 Ok::<_, HttpError>(NativeResponse::new(Body::from("async")))
@@ -2076,6 +2077,108 @@ async fn real_http_native_conversion_restores_transformed_input_and_uploads() {
         assert_eq!(value["file"], file);
     }
     server.abort();
+}
+
+fn request_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        use http::HeaderValue;
+
+        request.load_input().await?;
+        let before = json!({
+            "accept": request.get_acceptable_content_types(),
+            "languages": request.get_languages(),
+            "cookie": request.cookie(Some("theme"))?,
+        });
+        let recognized = request.bearer_token()? == Some("fixture");
+        let headers = request.headers_mut();
+        headers.insert("accept", HeaderValue::from_static("text/plain"));
+        headers.insert("accept-language", HeaderValue::from_static("fr"));
+        headers.insert("cookie", HeaderValue::from_static("theme=light"));
+        headers.insert(
+            "x-forwarded-host",
+            HeaderValue::from_static("replacement.invalid"),
+        );
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "before": before,
+                "accept": request.get_acceptable_content_types(),
+                "languages": request.get_languages(),
+                "cookie": request.cookie(Some("theme"))?,
+                "input": request.input(Some("name")).await?,
+                "query": request.query(Some("query"))?,
+                "origin": request.origin(),
+                "root": request.root()?,
+                "secure": request.is_secure(),
+                "encoded": request.resembles("/request-metadata/a%2Fb/"),
+                "decoded": request.resembles("request-metadata/a/b"),
+                "prefetch": request.prefetch(),
+                "bearer": recognized,
+                "has_token": request.bearer_token()?.is_some(),
+            }),
+        )
+    })
+}
+
+#[tokio::test]
+async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
+    use openrust::http::TrustedProxyHeaders;
+
+    for trusted in [false, true] {
+        let (address, server) = start_with("request-metadata", std::env::temp_dir(), |builder| {
+            builder.with_middleware(move |middleware| {
+                if trusted {
+                    middleware
+                        .trust_proxies(&["127.0.0.1"], TrustedProxyHeaders::DEFAULT)
+                        .unwrap();
+                }
+            })
+        })
+        .await;
+        for (authorization, bearer) in [
+            ("bEaReR   fixture", true),
+            ("Basic Bearer fixture", false),
+            ("Bearer", false),
+        ] {
+            let (_, response) = send_with_headers(
+                address,
+                "POST",
+                "/request-metadata/a%2Fb?query=kept",
+                "application/json",
+                br#"{"name":"Ada"}"#,
+                200,
+                &format!(
+                    "X-Forwarded-Proto: https\r\nX-Forwarded-Host: edge.example.test:443\r\nX-Forwarded-Prefix: /edge\r\nAccept-Language: en\r\nCookie: theme=dark\r\nSec-Purpose: Prefetch;prerender\r\nAuthorization: {authorization}\r\n"
+                ),
+            ).await;
+            let value: Value = serde_json::from_str(&response).unwrap();
+            let origin = if trusted {
+                "https://edge.example.test:443".to_owned()
+            } else {
+                format!("http://{address}")
+            };
+            let root = if trusted {
+                "https://edge.example.test/edge".to_owned()
+            } else {
+                origin.clone()
+            };
+            assert_eq!(
+                value,
+                json!({
+                    "before":{"accept":["application/json"], "languages":["en"], "cookie":"dark"},
+                    "accept":["text/plain"], "languages":["fr"], "cookie":"light",
+                    "input":"Ada", "query":"kept", "origin":origin, "root":root,
+                    "secure":trusted, "encoded":true, "decoded":false,
+                    "prefetch":true, "bearer":bearer, "has_token":bearer,
+                })
+            );
+        }
+        server.abort();
+    }
+
+    let request = Request::from_http(http::Request::new(Body::empty()));
+    assert_eq!(request.origin(), "http://localhost");
+    assert!(request.resembles("/"));
 }
 
 #[tokio::test]

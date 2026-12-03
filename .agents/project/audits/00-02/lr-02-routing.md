@@ -292,3 +292,11 @@ macOS ARM64、Rust 1.95 隔离验收：默认 48 项，可选 inertia＋sanctum 
 根应用异常与探活通过当前请求协商。普通请求仅传 `application/json;q=0` 时选择 HTML；重复字段中有更高权重的 JSON 时选择 JSON。API 路径仍依应用既定异常配置返回 JSON。非 PJAX XMLHttpRequest 的无头、空头和通配符保留 JSON 回退，显式禁止的类型不进入回退。基线相同断言复现零权重请求仍得到 JSON。复验期间修正已有门面反例缺失的 query 夹具，确保故意提交的非法正文到达 `get_payload`。实际缺失请求头由 TCP 裸请求覆盖，因为 reqwest 默认补充通配符。
 
 macOS ARM64 与 Rust 1.95 隔离实测。默认 66 项、inertia＋sanctum 组合 49 项、三语原例的实际 Artisan 3 项通过。根二进制验证探活、网页和 API 错误共 10 个 GET／HEAD 响应的状态、媒体类型及正文规则，SIGINT 退出 0。全工作区格式、严格 Clippy、三语站点构建、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，自动清理后重跑，通过数只记退出 0 的运行。证据见 `target/tmp/lr02-native-accept/`。
+
+## 原生请求头、可信来源与预取
+
+对照 Laravel Rust `7837d40d8` 的 `docs/requests.md` 和 `crates/http/src/http/request.rs`。公开 `headers_mut` 使后续媒体、语言和原始 Cookie 消费者重读最新请求头，保留已读取的正文／查询及 Cookie 中间件的解密结果。公开 `origin`、`is_secure` 和 `resembles`。来源沿用已审核的代理应用结果，保留显式端口而不加代理基础路径。手工请求缺主机时使用 localhost。模式按编码后的原始路径匹配并忽略两端斜杠。Request 门面复用原生实例的来源及路径判断。
+
+`bearer_token` 仅接受位于 Authorization 开头的不区分大小写的 Bearer 方案及随后非空的令牌。保留已有 Rust 错误返回签名，头值编码异常仍可通过 HTTP 错误渲染。预取识别新增 `Sec-Purpose: prefetch;prerender`，其余预取标头仍按各自完整值比较。基线真实应用反例中预渲染未识别预取，修复后 WEB Session 保留原跳转地址及路由。裸 TCP 同时覆盖受信与不受信代理、默认 443 的显式保留、原始编码斜杠、请求头缓存刷新、有效与无效 Bearer 形式，以及正文和查询的继续读取。
+
+macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项，三语文档消费者实际 Artisan 3 项通过。MySQL 8.4.13 的真实 Passport 资源守卫用例通过，含有效令牌、签名和声明拒绝、认证提供器及实际用户查找。全工作区格式、严格 Clippy、三语站点、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。通过数仅计最终退出 0 的运行。证据见 `target/tmp/lr02-request-metadata/`。

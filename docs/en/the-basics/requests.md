@@ -2,7 +2,24 @@
 
 ## Request Headers {#request-headers}
 
-Use `request.header("X-Trace")?` to read the first text value or `None` if the header is absent. Invalid names or non-UTF-8 values return HTTP 400 when the error is rendered by the kernel. Use `has_header` for presence, `headers()` for the complete header map and `bearer_token()?` to extract a bearer token from Authorization.
+Use `request.header("X-Trace")?` to read the first text value or `None` if the header is absent. Invalid names or non-UTF-8 values return HTTP 400 when the error is rendered by the kernel. Use `has_header` for presence, `headers()` for the complete header map and `bearer_token()?` to extract a bearer token from Authorization. Only a case-insensitive Bearer scheme followed by a nonempty token yields `Some`.
+
+Use `headers_mut()` to change the headers for downstream consumers. It refreshes cached media preferences, languages and raw cookies. The application keeps its resolved proxy state and decrypted cookies.
+
+```rust
+use axum::http::HeaderValue;
+use openrust::http::{HttpError, Json, Request};
+use serde_json::{Value, json};
+
+async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
+    request.headers_mut().insert("x-source", HeaderValue::from_static("guide"));
+    Ok(Json(json!({
+        "source": request.header("x-source")?,
+        "origin": request.origin(),
+        "prefetch": request.prefetch(),
+    })))
+}
+```
 
 ### Browser Language Preferences {#language-preferences}
 
@@ -15,13 +32,13 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `get_preferred_language` checks each preference against ordered candidates, starting with the full tag, then language/script/region combinations and the base language. A wildcard or no match selects the first candidate. With `None` or an empty candidate list, it returns the first request range, or `None` when absent. Candidates use the same BCP 47 validation as other locale APIs; an invalid candidate returns a translation error, even if an earlier candidate matches. The returned value is an owned `Option<String>` inside a `Result`. This is a preference helper, not a 406 rejection mechanism: ignored `q=0` ranges do not form a persistent exclusion list, and the ordered fallback still applies.
 
-These methods always read standard `Accept-Language`, independently of `app.locale_header`, and do not change the application locale or infer Chinese script from region. Use `App::current_locale()?` for the actual language used by business code, translation and pages. The global `SetLocale` middleware separately chooses a language from the configured sources; changing its header does not change these Request methods. Applications may override or disable its candidates with `middleware.set_locale(...)`; see [Application language negotiation](../digging-deeper/localization.md#locale-header). Parsed standard ranges are cached per request; changing headers through `parts_mut()` invalidates that cache. Custom negotiation headers share the parser without using this standard-header cache.
+These methods always read standard `Accept-Language`, independently of `app.locale_header`, and do not change the application locale or infer Chinese script from region. Use `App::current_locale()?` for the actual language used by business code, translation and pages. The global `SetLocale` middleware separately chooses a language from the configured sources; changing its header does not change these Request methods. Applications may override or disable its candidates with `middleware.set_locale(...)`; see [Application language negotiation](../digging-deeper/localization.md#locale-header). Parsed standard ranges are cached per request; changing headers through `headers_mut()` or `parts_mut()` invalidates that cache. Custom negotiation headers share the parser without using this standard-header cache.
 
 ## Request Path, Host and URL {#request-path-host-and-method}
 
-`path()` strips surrounding slashes. `decoded_path()` also percent-decodes the path. Use `segments()` or the one-based `segment(index)` to read its components. `is(pattern)` checks the decoded path, `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method.
+`path()` strips surrounding slashes. `decoded_path()` also percent-decodes the path. Use `segments()` or the one-based `segment(index)` to read its components. `is(pattern)` checks the decoded path, `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method. `resembles(pattern)` matches the raw path, ignoring surrounding slashes on the path and pattern.
 
-`host()?`, `http_host()?` and `scheme_and_http_host()?` use the effective connection and trusted proxy settings. The HTTP host includes a non-default port. `root()?` also includes the trusted proxy base path. `url()?` returns the current URL without a query string. `full_url()?` and `full_url_is(patterns)?` use a normalized query string. Use `full_url_with_query(&serde_json::json!({"page": 2}))?` or `full_url_without_query(&["page"])?` to build a URL from the request query data. These helpers return a new URL string. Signature verification uses the original request target.
+`host()?`, `http_host()?` and `scheme_and_http_host()?` use the effective connection and trusted proxy settings. The HTTP host includes a non-default port. `root()?` also includes the trusted proxy base path. `url()?` returns the current URL without a query string. `full_url()?` and `full_url_is(patterns)?` use a normalized query string. Use `full_url_with_query(&serde_json::json!({"page": 2}))?` or `full_url_without_query(&["page"])?` to build a URL from the request query data. These helpers return a new URL string. Signature verification uses the original request target. `origin()` returns the effective scheme and authority with any explicit port. `is_secure()` checks the effective HTTPS connection.
 
 ## Retrieving Input
 
@@ -375,4 +392,4 @@ Enable `trust_hosts` to restrict the original and effective hosts. Patterns are 
 With `subdomains` enabled, the hostname in `app.url` and its subdomains are also trusted. Use `trust_hosts_with` to resolve patterns asynchronously for each request. Host checks are skipped in the exact `local` and `testing` environments.
 ## Request Metadata
 
-`ajax()` checks `X-Requested-With: XMLHttpRequest`; `pjax()` checks `X-PJAX`. `prefetch()` compares `X-Moz`, `Purpose`, and `Sec-Purpose` with `prefetch`, ignoring case but requiring an exact value. Prefetch requests do not replace the session's previous URL or route. `user_agent()` returns an optional header value. `fingerprint()` requires a matched route and hashes its methods, domain, URI and client IP. Use `user(guard).await` to resolve the current user through the selected guard.
+`ajax()` checks `X-Requested-With: XMLHttpRequest`; `pjax()` checks `X-PJAX`. `prefetch()` recognizes case-insensitive `prefetch` on `X-Moz`, `Purpose`, and `Sec-Purpose`. It also recognizes `Sec-Purpose: prefetch;prerender`. Prefetch requests do not replace the session's previous URL or route. `user_agent()` returns an optional header value. `fingerprint()` requires a matched route and hashes its methods, domain, URI and client IP. Use `user(guard).await` to resolve the current user through the selected guard.

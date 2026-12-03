@@ -185,6 +185,16 @@ impl Request {
     pub fn has_session() -> Result<bool, HttpError> {
         Ok(Self::instance()?.with(|request| request.has_session())?)
     }
+    pub fn origin() -> Result<String, HttpError> {
+        Self::instance()?
+            .with(HttpRequest::origin)
+            .map_err(Into::into)
+    }
+    pub fn resembles(pattern: &str) -> Result<bool, HttpError> {
+        Self::instance()?
+            .with(|request| request.resembles(pattern))
+            .map_err(Into::into)
+    }
     pub fn get_base_url() -> Result<String, HttpError> {
         Ok(Self::instance()?.with(|request| request.get_base_url().to_owned())?)
     }

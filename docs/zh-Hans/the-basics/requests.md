@@ -2,7 +2,24 @@
 
 ## 请求头 {#request-headers}
 
-用 `request.header("X-Trace")?` 读取首个文本值，请求头缺失时返回 `None`。内核会将无效名称或非 UTF-8 值产生的错误渲染为 HTTP 400。用 `has_header` 检查是否存在，`headers()` 读取完整的请求头映射，`bearer_token()?` 从 Authorization 中提取 Bearer 令牌。
+用 `request.header("X-Trace")?` 读取首个文本值，请求头缺失时返回 `None`。内核会将无效名称或非 UTF-8 值产生的错误渲染为 HTTP 400。用 `has_header` 检查是否存在，`headers()` 读取完整的请求头映射，`bearer_token()?` 从 Authorization 中提取 Bearer 令牌。 只有不区分大小写的 Bearer 方案加非空令牌才返回 `Some`。
+
+用 `headers_mut()` 修改后续处理所用的请求头。它会刷新媒体偏好、语言和原始 Cookie 的缓存。应用继续使用已解析的代理状态和已解密的 Cookie。
+
+```rust
+use axum::http::HeaderValue;
+use openrust::http::{HttpError, Json, Request};
+use serde_json::{Value, json};
+
+async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
+    request.headers_mut().insert("x-source", HeaderValue::from_static("guide"));
+    Ok(Json(json!({
+        "source": request.header("x-source")?,
+        "origin": request.origin(),
+        "prefetch": request.prefetch(),
+    })))
+}
+```
 
 ### 浏览器语言偏好 {#language-preferences}
 
@@ -15,13 +32,13 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `get_preferred_language` 按请求偏好依次匹配有序候选：先完整标签，再语言／文字体系／地区组合及基础语言。通配符或没有匹配时选择首个候选。传入 `None` 或空候选时，返回请求的首选范围，没有则为 `None`。候选使用其他语言接口相同的 BCP 47 校验；任意候选无效都会返回翻译错误，即使前面的候选已匹配。返回值是 `Result` 包装的独立 `Option<String>`。 这是偏好选择助手，不会自动返回 406；忽略的 `q=0` 条目不形成永久排除清单，无匹配时仍使用有序候选的首项。
 
-这两个方法始终读取标准 `Accept-Language`，不受 `app.locale_header` 影响，不改变应用语言，也不依中文地区推断文字体系。业务、翻译和页面需要当前实际语言时使用 `App::current_locale()?`。全局 `SetLocale` 另按配置来源选择语言，更换其请求头不会改变 Request 标准方法；可通过 `middleware.set_locale(...)` 覆盖候选或关闭识别，见[应用语言协商](../digging-deeper/localization.md#locale-header)。标准解析结果按请求缓存，通过 `parts_mut()` 修改请求头时失效；自定义协商头复用解析器，但不使用该标准头缓存。
+这两个方法始终读取标准 `Accept-Language`，不受 `app.locale_header` 影响，不改变应用语言，也不依中文地区推断文字体系。业务、翻译和页面需要当前实际语言时使用 `App::current_locale()?`。全局 `SetLocale` 另按配置来源选择语言，更换其请求头不会改变 Request 标准方法；可通过 `middleware.set_locale(...)` 覆盖候选或关闭识别，见[应用语言协商](../digging-deeper/localization.md#locale-header)。标准解析结果按请求缓存，通过 `headers_mut()` 或 `parts_mut()` 修改请求头时失效；自定义协商头复用解析器，但不使用该标准头缓存。
 
 ## 请求路径、主机和 URL {#request-path-host-and-method}
 
-`path()` 移除路径两端的斜杠，`decoded_path()` 再进行百分号解码。用 `segments()` 或从 1 开始的 `segment(index)` 读取路径段。`is(pattern)` 匹配解码后的路径，`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。
+`path()` 移除路径两端的斜杠，`decoded_path()` 再进行百分号解码。用 `segments()` 或从 1 开始的 `segment(index)` 读取路径段。`is(pattern)` 匹配解码后的路径，`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。 `resembles(pattern)` 匹配原始路径，忽略路径和模式两端的斜杠。
 
-`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的连接信息和可信代理设置。HTTP 主机包含非默认端口。`root()?` 还包含可信代理基础路径。`url()?` 返回去掉查询串的当前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用规范化查询串。用 `full_url_with_query(&serde_json::json!({"page": 2}))?` 或 `full_url_without_query(&["page"])?` 根据请求查询数据生成地址。这些方法返回新的 URL 字符串。签名验证使用原始请求目标。
+`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的连接信息和可信代理设置。HTTP 主机包含非默认端口。`root()?` 还包含可信代理基础路径。`url()?` 返回去掉查询串的当前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用规范化查询串。用 `full_url_with_query(&serde_json::json!({"page": 2}))?` 或 `full_url_without_query(&["page"])?` 根据请求查询数据生成地址。这些方法返回新的 URL 字符串。签名验证使用原始请求目标。 `origin()` 返回生效的协议和主机，并保留显式端口。`is_secure()` 检查生效连接是否使用 HTTPS。
 
 ## 获取输入
 
@@ -375,4 +392,4 @@ use openrust::http::TrustedProxyHeaders;
 启用 `subdomains` 可同时信任 `app.url` 的主机及其子域。用 `trust_hosts_with` 可在每次请求时异步获取模式。环境名恰好为 `local` 或 `testing` 时跳过 Host 校验。
 ## 请求元数据
 
-`ajax()` 检查 `X-Requested-With: XMLHttpRequest`，`pjax()` 检查 `X-PJAX`。`prefetch()` 对 `X-Moz`、`Purpose`、`Sec-Purpose` 与 `prefetch` 进行忽略大小写的完整比较。预取请求不会覆盖 Session 上一页地址和路由。`user_agent()` 返回可选请求头值。`fingerprint()` 要求已匹配路由，按方法、域名、URI 和客户端 IP 生成摘要。通过 `user(guard).await` 使用指定 Guard 解析当前用户。
+`ajax()` 检查 `X-Requested-With: XMLHttpRequest`，`pjax()` 检查 `X-PJAX`。`prefetch()` 识别 `X-Moz`、`Purpose` 和 `Sec-Purpose` 中不区分大小写的 `prefetch`，也识别 `Sec-Purpose: prefetch;prerender`。预取请求不会覆盖 Session 上一页地址和路由。`user_agent()` 返回可选请求头值。`fingerprint()` 要求已匹配路由，按方法、域名、URI 和客户端 IP 生成摘要。通过 `user(guard).await` 使用指定 Guard 解析当前用户。
