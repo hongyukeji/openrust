@@ -39,6 +39,7 @@ pub enum HttpError {
     },
     Response(Box<HttpResponseException>),
     DumpAndDie(String),
+    TimedOut(super::middleware::TimedOut),
     Internal {
         source: Box<dyn Error + Send + Sync>,
     },
@@ -107,6 +108,7 @@ impl HttpError {
             Self::MethodNotAllowed { .. } => StatusCode::METHOD_NOT_ALLOWED,
             Self::Aborted { status, .. } => *status,
             Self::Response(error) => error.status(),
+            Self::TimedOut(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::DumpAndDie(_) | Self::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -146,6 +148,7 @@ impl Error for HttpError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Internal { source } => Some(source.as_ref()),
+            Self::TimedOut(source) => Some(source),
             Self::InvalidVerificationLink(source) => Some(source),
             Self::Validation(source) => Some(source.as_ref()),
             Self::Response(source) => Some(source.as_ref()),

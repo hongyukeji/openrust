@@ -332,3 +332,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 47 项、inertia＋sanctum 44 项�
 旧版本实际 TCP 接受 1001 项 URL 编码表单（HTTP 200）。修复后，默认 1000 个普通字段通过，1001 个返回 413。multipart 中加入 20 个文件仍允许 1000 个普通字段。也实测 0 上限、同时提高两个配置到 1200／1250、查询和 JSON 独立、已解析请求的同名字段和合法变更。实际 main 二进制探活通过，发入 2、3、2 个普通字段和 1 个文件，得到 200、413、200，SIGINT 退出 0。真实 Artisan 输出默认 1000、非法配置退出 1，三语教程的直接配置消费者均显示 50。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 59 项、inertia＋sanctum 56 项和三语 Artisan 示例 3 条通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-form-field-count/`。
+
+## 处理器超时及异常报告
+
+对照固定 Laravel Rust `7837d40d8` 的 `docs/middleware.md#timeouts`、`crates/http/src/http/middleware/limits.rs`、路由装配与固定消费者。公开 `Timeout::after`、`Timeout::none` 和 `TimedOut::after`。处理器默认 30 秒，路由、路由组、全局分别可调整。超时丢弃请求处理器 future，HTTP 返回 503，同一异常管线报告可按类型读取的 `TimedOut`。现有全局配置保持 Arc 装配，路由及组接受直接中间件值或既有实例。固定上游的 Jiff 1 算术入口对应当前 Jiff 0.2 的 `ZonedArithmetic`，异常公开时长沿用标准库 `Duration`。会话及错误管线沿原接口执行。正文、上传限额和临时文件另行核对。
+
+TCP 消费者验证组级和路由覆盖、关闭超时、取消后 Future Drop、报告三次且读取到精确配置时长、慢前置中间件及迟到的响应字节。用三语教程提取相同 Rust 代码构建应用，实际 Artisan `route:list` 返回配置过 `Timeout` 的路由，实际二进制请求教程路由 200，短时限及默认时限分别在 0.035 秒、30.007 秒返回 503，后续探活 200 及 SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 74 项、inertia＋sanctum 63 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-http-timeout/`。

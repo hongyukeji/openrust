@@ -1,6 +1,9 @@
 use std::{cmp::Ordering, collections::HashMap, panic::Location, sync::Arc};
 
-use crate::contracts::routing::{Handler, UrlRoutable};
+use crate::{
+    contracts::routing::{Handler, UrlRoutable},
+    http::middleware::Timeout,
+};
 
 use super::{
     MiddlewareEntry, RoutingError,
@@ -111,6 +114,7 @@ pub struct Route {
     pub(super) excluded_middleware: Vec<String>,
     pub(super) excluded_middleware_types: Vec<std::any::TypeId>,
     pub(super) resolved_middleware: Option<MiddlewareStack>,
+    pub(super) resolved_timeout: Option<Timeout>,
     constraints: HashMap<String, String>,
     defaults: HashMap<String, String>,
     pattern: RoutePattern,
@@ -167,6 +171,7 @@ impl Route {
             handler,
             middleware,
             resolved_middleware: None,
+            resolved_timeout: None,
             constraints,
             defaults: HashMap::new(),
             pattern,

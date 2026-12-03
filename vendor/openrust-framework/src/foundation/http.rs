@@ -39,7 +39,7 @@ use crate::{
     },
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
-        middleware::ValidatePostSize,
+        middleware::{Timeout, ValidatePostSize},
         request_id::{self, RequestId},
     },
     view::Factory,
@@ -51,6 +51,7 @@ pub struct Kernel {
     middleware: Middleware,
     views: Option<Arc<Factory>>,
     browser_logs: Option<Arc<crate::log::browser::Control>>,
+    timeout: Timeout,
     ready: bool,
     termination_tasks: TaskTracker,
     routes: Option<Arc<crate::routing::Router>>,
@@ -76,6 +77,7 @@ impl Kernel {
             views: None,
             browser_logs: None,
             application,
+            timeout: Timeout::closest(&middleware.global).unwrap_or(Timeout::DEFAULT),
             middleware,
             ready: false,
             termination_tasks: TaskTracker::new(),
@@ -414,6 +416,7 @@ impl http::Kernel for Kernel {
                     config.as_ref().and_then(|config| config.get("app")),
                     config.as_ref().and_then(|config| config.get("server")),
                 );
+                request.extensions_mut().insert(self.timeout);
                 if let Some(router) = &self.routes {
                     router.prepare_streaming_body(request);
                 }

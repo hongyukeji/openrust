@@ -408,9 +408,9 @@ impl Handler {
             return false;
         }
         let default = exception.downcast_ref::<HttpResponseException>().is_none()
-            && exception
-                .downcast_ref::<HttpError>()
-                .is_none_or(|error| matches!(error, HttpError::Internal { .. }));
+            && exception.downcast_ref::<HttpError>().is_none_or(|error| {
+                matches!(error, HttpError::Internal { .. } | HttpError::TimedOut(_))
+            });
         self.configuration()
             .as_ref()
             .map_or(default, |configuration| {

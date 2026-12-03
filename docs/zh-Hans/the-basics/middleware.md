@@ -102,3 +102,21 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
+
+## 处理器超时 {#handler-timeouts}
+
+处理器默认有 30 秒返回响应。超过时限时，框架丢弃处理器 future、报告 `TimedOut` 异常并返回 HTTP 503。计时从处理器开始，已返回的流式响应可以继续发送。
+
+使用 `Timeout::after` 配置时限。路由配置优先，其次是路由组和全局中间件。需要无限等待的路由可以使用 `Timeout::none()`。
+
+```rust
+use openrust::{http::middleware::Timeout, support::facades::Route};
+use std::time::Duration;
+
+Route::get_with("/reports/export", export_report, |route| {
+    route.middleware(Timeout::after(Duration::from_secs(120)));
+    Ok(())
+})?;
+```
+
+异常报告回调可使用 `TimedOut::after()` 取得配置的标准库时长。全局超时通过应用中间件配置追加 `Arc::new(Timeout::after(duration))`。

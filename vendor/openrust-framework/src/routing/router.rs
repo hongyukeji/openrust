@@ -11,7 +11,10 @@ use serde::Serialize;
 use crate::{
     contracts::routing::{Handler, Registrar, UrlRoutable},
     contracts::{container::Container as _, events::Dispatcher as _},
-    http::{HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
+    http::{
+        HttpError, HttpFuture, Method, Next, Request, Response, StatusCode,
+        middleware::{TimedOut, Timeout},
+    },
 };
 
 use super::{
@@ -95,18 +98,26 @@ impl<'a> HostMatches<'a> {
     }
 }
 
-struct RouteDispatcher<'a>(&'a dyn Handler);
+struct RouteDispatcher<'a>(&'a dyn Handler, Timeout);
 
 impl Handler for RouteDispatcher<'_> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        if request.is_precognitive() {
+        let result = if request.is_precognitive() {
             self.0.handle_precognitive(request)
         } else {
             self.0.handle(request)
-        }
+        };
+        let Some(after) = self.1.duration() else {
+            return result;
+        };
+        Box::pin(async move {
+            tokio::time::timeout(after, result)
+                .await
+                .map_err(|_| HttpError::TimedOut(TimedOut::new(after)))?
+        })
     }
 }
 
@@ -765,6 +776,7 @@ impl Router {
                 || item.middleware_type_id() == std::any::TypeId::of::<crate::cookie::middleware::EncryptCookies>()
             }).map_or(0, |index| index + 1);
             stack.insert(position, Arc::new(locale.clone()));
+            route.resolved_timeout = Timeout::closest(&stack);
             route.resolved_middleware = Some(stack);
         }
         Ok(())
@@ -1156,8 +1168,8 @@ impl Router {
         }
         request.binding_plan = plan;
         let resolved;
-        let middleware = if let Some(stack) = &route.resolved_middleware {
-            stack
+        let (middleware, route_timeout) = if let Some(stack) = &route.resolved_middleware {
+            (stack, route.resolved_timeout)
         } else {
             resolved = MiddlewareRegistry::default()
                 .resolve_stack(
@@ -1169,7 +1181,8 @@ impl Router {
                 .map_err(|source| HttpError::Internal {
                     source: Box::new(source),
                 })?;
-            &resolved
+            let timeout = Timeout::closest(&resolved);
+            (&resolved, timeout)
         };
         if middleware.iter().any(|item| {
             item.middleware_type_id()
@@ -1215,7 +1228,10 @@ impl Router {
                 .filter(|middleware| middleware.terminable().is_some())
                 .cloned(),
         );
-        let dispatcher = RouteDispatcher(route.handler.as_ref());
+        let timeout = route_timeout
+            .or_else(|| request.extension::<Timeout>().copied())
+            .unwrap_or(Timeout::DEFAULT);
+        let dispatcher = RouteDispatcher(route.handler.as_ref(), timeout);
         Ok(Next::new(middleware, &dispatcher).run(request).await)
     }
 
