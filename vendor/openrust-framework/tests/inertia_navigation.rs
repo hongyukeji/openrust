@@ -65,7 +65,22 @@ fn fixture() -> TestApp {
                     .get("/bad-flash", || {
                         inertia::flash("bad", BadData).map(|_| "unexpected")
                     })?
+                    .middleware(middleware.clone());
+                router
+                    .get("/response-flash", || {
+                        Response::empty(openrust::http::StatusCode::FOUND)
+                            .header(
+                                http::header::LOCATION,
+                                http::HeaderValue::from_static("/response-notice#top"),
+                            )
+                            .with("response.notice", "saved")
+                    })?
                     .middleware(middleware);
+                router.get("/response-notice", || {
+                    use openrust::support::facades::Session;
+                    Session::get("response.notice")
+                        .map(|value| openrust::http::Json(json!({ "notice": value })))
+                })?;
                 router.get("/no-middleware", outgoing)?;
                 Ok(())
             }))
@@ -130,4 +145,27 @@ async fn invalid_free_flash_reports_serialization_failure() {
     MakesHttpRequests::get(fixture.app(), "/bad-flash")
         .await
         .assert_status(500);
+}
+
+#[tokio::test]
+async fn session_response_flash_survives_inertia_fragment_response_replacement() {
+    let fixture = fixture();
+    let app = fixture.app();
+    let redirect = MakesHttpRequests::get(app, "/response-flash")
+        .header("x-inertia", "true")
+        .await;
+    redirect
+        .assert_status(409)
+        .assert_header("x-inertia-redirect", "/response-notice#top");
+    let response = MakesHttpRequests::get(app, "/response-notice")
+        .with_cookies_from(&redirect)
+        .await;
+    response
+        .assert_ok()
+        .assert_json_exact(json!({"notice":"saved"}));
+    MakesHttpRequests::get(app, "/response-notice")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok()
+        .assert_json_exact(json!({"notice":null}));
 }

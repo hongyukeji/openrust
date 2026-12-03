@@ -133,6 +133,28 @@ fn remember(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 Both `Response` and `RedirectResponse` support `with_cookie(&cookie, request)` and `with_cookies([&first, &second], request)`. A cookie replaces an earlier one with the same name, path and domain. Chain `without_cookie("theme", None, None, request)` or `without_cookies(["theme", "contrast"], None, None, request)` to expire cookies. Pass the original path and domain when they differ from the configured defaults.
 
+## Flashing Data With a Response {#flashing-with-a-response}
+
+A response can flash a value for the next request in the same session. Use `with(key, value)` on a route in the `web` group. The middleware saves the values when the response leaves. Read them on the following request through the session. If you attach the same key twice, the last value is saved.
+
+```rust
+use openrust::{
+    http::{HttpError, Json, Response},
+    support::facades::Session,
+};
+use serde_json::{Value, json};
+
+async fn save_draft() -> Response {
+    Response::from("Saved").with("status", "Draft saved")
+}
+
+async fn draft_notice() -> Result<Json<Value>, HttpError> {
+    Ok(Json(json!({ "status": Session::get("status")? })))
+}
+```
+
+Routes without session middleware return the response and skip the flash write. A value that cannot be serialized is logged and skipped. Inertia preserves response flash data if it replaces a redirect with a protocol response.
+
 ## JSON business responses {#business-responses}
 
 `ApiResult` provides a business JSON envelope with `success`, `code` and `message`, plus optional `data`, `meta` and `errors`. It is a business response extension; HTTP status codes still describe the request outcome.

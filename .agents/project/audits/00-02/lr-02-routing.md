@@ -394,3 +394,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 80 项、inertia＋sanctum 55 项�
 真实二进制编译三语正式教程，从实际 HTTP 验收 POST → JSON 201、DELETE → 无正文 204、GET 和 HEAD → 202，验证探活与 SIGINT 退出 0。实际 Artisan 枚举三条教程路由。内核测试另覆盖状态修改、JSON 状态元组及失败回退 500。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 18 项、inertia＋sanctum 10 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-response-success/`。
+
+## 响应闪存与下一次会话请求
+
+对照固定 Laravel Rust `7837d40d8` 的 `http/response.rs`、`http/flash.rs`、会话中间件及 Inertia 协议适配。公开 `Response::with(key, value)`，序列化结果在响应扩展暂存，出站会话中间件统一写入同一个会话 Store。不具备可保存会话的响应丢弃暂存值并记录警告；无法序列化的键记录错误并跳过；Precognition 不保存。既有 Redirect 自身的旧输入及错误袋入口保持。Inertia 更换含片段的重定向响应时接续携带暂存数据。
+
+内核消费者覆盖同一个键后写生效、结构数据、无效序列化、匿名客户隔离、同一个 Cookie 请求只读到一次，以及无会话的 API。Inertia 真协议回归覆盖 409 `X-Inertia-Redirect` 后下一次请求读到值和再下一次清除。三语教程的实际二进制通过数组会话和实际数据库会话 SQLite 3.54.1／MySQL 8.4.13／PostgreSQL 18.7 的 Cookie 回传。用实际 Artisan 列出两条教程路由，并为三库实际执行初始化迁移。四组进程均通过探活和 SIGINT 退出 0。只回收本轮临时 SQLite 文件及两批标签容器。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 17 项、inertia＋sanctum 16 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-response-flash/`。

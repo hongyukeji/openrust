@@ -21,6 +21,9 @@ use super::{
 #[derive(Clone)]
 struct ResponseException(Arc<dyn Error + Send + Sync>);
 
+#[derive(Clone, Default)]
+pub(crate) struct ResponseFlash(pub(crate) Vec<(String, Value)>);
+
 /// 保留统一响应类型中原始正文的类别，供生命周期消费者检查。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResponseKind {
@@ -135,6 +138,27 @@ impl From<Response> for http::Response<Body> {
 }
 
 impl Response {
+    /// 请求当前会话将数据保留到下一次请求。
+    pub fn with(mut self, key: impl Into<String>, value: impl Serialize) -> Self {
+        match serde_json::to_value(value) {
+            Ok(value) => self
+                .parts
+                .extensions
+                .get_or_insert_default::<ResponseFlash>()
+                .0
+                .push((key.into(), value)),
+            Err(error) => {
+                let _ = crate::log::Log::log_exception(
+                    crate::log::Level::Error,
+                    "无法序列化响应闪存",
+                    &error,
+                    &Default::default(),
+                );
+            }
+        }
+        self
+    }
+
     /// Attaches an exception for application code that inspects this response.
     pub fn with_exception(mut self, error: impl Error + Send + Sync + 'static) -> Self {
         self.parts

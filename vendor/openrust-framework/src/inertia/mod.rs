@@ -162,7 +162,9 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             let adapter = &self.0;
             let failure_head_prop = head_prop.clone();
             let mut root_failure = None;
-            let response = {
+            let flash = OnceLock::new();
+            let stored_flash = &flash;
+            let mut response = {
                 let mut protocol = std::pin::pin!(CURRENT
                 .scope(
                     OnceLock::new(),
@@ -188,7 +190,11 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                             CURRENT.with(|active| {
                                 let _ = active.set(inertia);
                             });
-                            Ok::<_, Infallible>(next.run(&mut kernel_request).await.into())
+                            let mut response = next.run(&mut kernel_request).await;
+                            if let Some(flash) = response.parts_mut().extensions.remove::<crate::http::ResponseFlash>() {
+                                let _ = stored_flash.set(flash);
+                            }
+                            Ok::<_, Infallible>(response.into())
                         },
                         async move |error| {
                             let mut request = failed_request.lock().await;
@@ -268,6 +274,9 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             }
             if let Some(error) = root_failure {
                 return Err(error);
+            }
+            if let Some(flash) = flash.into_inner() {
+                response.extensions_mut().insert(flash);
             }
             Ok(response.into())
         })

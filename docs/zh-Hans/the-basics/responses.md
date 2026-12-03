@@ -133,6 +133,28 @@ fn remember(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 普通响应和重定向响应都支持 `with_cookie(&cookie, request)` 和 `with_cookies([&first, &second], request)`。名称、路径和域相同时，新 Cookie 会覆盖先前的 Cookie。用 `without_cookie("theme", None, None, request)` 或 `without_cookies(["theme", "contrast"], None, None, request)` 发送过期 Cookie。原 Cookie 的路径或域与应用默认值不同时，请显式传入原值。
 
+## 通过响应闪存数据 {#flashing-with-a-response}
+
+响应可为同一会话的下一次请求暂存数据。在 `web` 组的路由中使用 `with(key, value)`。会话中间件发出响应时保存数据，下一次请求可从会话读取。同一个键重复写入时保留最后一个值。
+
+```rust
+use openrust::{
+    http::{HttpError, Json, Response},
+    support::facades::Session,
+};
+use serde_json::{Value, json};
+
+async fn save_draft() -> Response {
+    Response::from("Saved").with("status", "Draft saved")
+}
+
+async fn draft_notice() -> Result<Json<Value>, HttpError> {
+    Ok(Json(json!({ "status": Session::get("status")? })))
+}
+```
+
+未接入会话中间件的路由正常返回响应，并跳过闪存写入。无法序列化的值会记入日志并跳过。Inertia 将重定向替换为协议响应时继续携带响应闪存数据。
+
 ## JSON 业务响应 {#business-responses}
 
 `ApiResult` 提供统一业务 JSON 格式，包含 `success`、`code`、`message`，按需附带 `data`、`meta` 和 `errors`。它是业务响应扩展；HTTP 状态码仍表示请求结果。

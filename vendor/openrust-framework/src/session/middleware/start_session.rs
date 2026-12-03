@@ -2,7 +2,7 @@ use crate::{
     contracts::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
-    http::{HttpError, HttpFuture, Method, Next, Request, Response},
+    http::{HttpError, HttpFuture, Method, Next, Request, Response, ResponseFlash},
     session::{SessionError, SessionManager, session_manager::RequestSession},
     support::facades::{Auth, Url, current_container},
     testing::TestSessionSeed,
@@ -74,6 +74,13 @@ async fn handle_session(
         let _ = database_user.set(user);
     }
     let mut session = request.take_session().ok_or(SessionError::Configuration)?;
+    if let Some(ResponseFlash(values)) = response.parts_mut().extensions.remove::<ResponseFlash>()
+        && !request.is_precognitive()
+    {
+        for (key, value) in values {
+            session.flash(&key, value)?;
+        }
+    }
     if request.matched_route
         && request.method() == Method::GET
         && !request.ajax()

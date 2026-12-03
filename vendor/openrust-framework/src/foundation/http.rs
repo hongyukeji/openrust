@@ -139,6 +139,18 @@ impl Kernel {
             response = self.render_exception(request, error).await;
             self.prepare_response(request, &mut response, head);
         }
+        if response
+            .parts_mut()
+            .extensions
+            .remove::<crate::http::ResponseFlash>()
+            .is_some()
+        {
+            let _ = crate::log::Log::log(
+                crate::log::Level::Warning,
+                "响应闪存需要启用会话中间件",
+                &Default::default(),
+            );
+        }
         if let Some(control) = &self.browser_logs {
             crate::log::browser::append(
                 &self.application.container_handle(),
