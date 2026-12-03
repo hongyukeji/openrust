@@ -295,6 +295,16 @@ struct Calibration {
     levels: Vec<u32>,
     observed: openrust::time::Timestamp,
     label: Option<String>,
+    #[serde(default = "default_revision")]
+    revision: u32,
+}
+
+fn default_revision() -> u32 {
+    4
+}
+
+fn default_stage() -> String {
+    "open".to_owned()
 }
 
 fn decode_levels<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<u32>, D::Error> {
@@ -309,6 +319,7 @@ fn calibration_condition() -> Value {
         "rms.value": 0.3,
         "levels": ["10", "11"],
         "observed": "2025-01-01T07:00:00-05:00",
+        "revision": 4,
         "metadata": "ignored by the typed comparison"
     }])
 }
@@ -317,10 +328,16 @@ fn calibration_condition() -> Value {
 #[validate(anyone)]
 struct TypedObjectConditions {
     profiles: Vec<Calibration>,
+    #[serde(default = "default_stage")]
+    stage: String,
     #[validate(required_if(profiles, calibration_condition()))]
     note: Option<String>,
     #[validate(required_if("profiles", calibration_condition()))]
     raw_note: Option<String>,
+    #[validate(required_unless(stage, "open"))]
+    closed_reason: Option<String>,
+    #[validate(required_if(stage, "open"))]
+    submitted_stage_reason: Option<String>,
 }
 
 async fn objects(Valid(_): Valid<TypedObjectConditions>) -> &'static str {
@@ -655,6 +672,11 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
     let errors: Value = response.json().await.unwrap();
     assert!(errors["errors"]["note"].is_array(), "{errors}");
     assert!(errors["errors"]["raw_note"].is_null(), "{errors}");
+    assert!(errors["errors"]["closed_reason"].is_null(), "{errors}");
+    assert!(
+        errors["errors"]["submitted_stage_reason"].is_null(),
+        "{errors}"
+    );
 
     let response = post_object()
         .form(&[
@@ -677,5 +699,14 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
     input["profiles"][0]["levels"] = json!("b,a");
     let response = post_object().json(&input).send().await.unwrap();
     assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    input["stage"] = json!("open");
+    let response = post_object().json(&input).send().await.unwrap();
+    assert_eq!(response.status(), 422);
+    let errors: Value = response.json().await.unwrap();
+    assert!(
+        errors["errors"]["submitted_stage_reason"].is_array(),
+        "{errors}"
+    );
+    assert!(errors["errors"]["closed_reason"].is_null(), "{errors}");
     server.abort();
 }

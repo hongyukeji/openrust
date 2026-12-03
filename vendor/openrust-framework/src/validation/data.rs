@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use serde_json::Value;
 
@@ -37,6 +37,7 @@ impl ProjectedUploads {
 struct ProjectionMetadata {
     counts: BTreeMap<String, usize>,
     texts: BTreeMap<String, Value>,
+    defaults: BTreeMap<String, Value>,
 }
 
 impl std::fmt::Debug for ProjectionMetadata {
@@ -44,6 +45,7 @@ impl std::fmt::Debug for ProjectionMetadata {
         f.debug_struct("ProjectionMetadata")
             .field("counts", &self.counts.len())
             .field("texts", &self.texts.len())
+            .field("defaults", &self.defaults.len())
             .finish()
     }
 }
@@ -160,6 +162,14 @@ impl Data {
                             path.push(key);
                             merge(submitted, value, path, metadata, failed);
                             path.pop();
+                        } else if failed.is_empty()
+                            && !value.is_null()
+                            && let Ok(field) = path
+                                .iter()
+                                .try_fold(String::new(), |prefix, part| path::join(&prefix, part))
+                                .and_then(|prefix| path::join(&prefix, &key))
+                        {
+                            metadata.defaults.insert(field, value);
                         }
                     }
                 }
@@ -219,6 +229,51 @@ impl Data {
     /// 原提交文本仅在类型化投影改变其拼写时记录，供格式敏感的规则使用。
     pub(super) fn submitted_text(&self, attribute: &str) -> Option<&Value> {
         self.projection.texts.get(attribute)
+    }
+
+    pub(super) fn condition_value<'a>(
+        &'a self,
+        attribute: &str,
+        submitted: Option<&'a Value>,
+    ) -> ValidationResult<Option<Cow<'a, Value>>> {
+        let defaults = &self.projection.defaults;
+        if defaults.is_empty() {
+            return Ok(submitted.map(Cow::Borrowed));
+        }
+        let Some(submitted) = submitted else {
+            let mut parent = Some(attribute.to_owned());
+            while let Some(field) = parent {
+                if let Some(default) = defaults.get(&field) {
+                    let suffix = attribute.strip_prefix(&field).unwrap_or_default();
+                    let value = if let Some(suffix) = suffix.strip_prefix('.') {
+                        path::expand(default, &path::parse(suffix)?, &mut path::Budget::default())?
+                            .into_iter()
+                            .next()
+                            .and_then(|(_, value)| value)
+                    } else {
+                        Some(default)
+                    };
+                    return Ok(value.map(Cow::Borrowed));
+                }
+                parent = path::parent(&field)?;
+            }
+            return Ok(None);
+        };
+        let prefix = format!("{attribute}.");
+        let mut decoded = Cow::Borrowed(submitted);
+        for (field, value) in defaults.range(prefix.clone()..) {
+            let Some(relative) = field.strip_prefix(&prefix) else {
+                break;
+            };
+            let relative = path::parse(relative)?;
+            if path::expand(&decoded, &relative, &mut path::Budget::default())?
+                .into_iter()
+                .all(|(_, existing)| existing.is_none())
+            {
+                path::set(decoded.to_mut(), &relative, value.clone())?;
+            }
+        }
+        Ok(Some(decoded))
     }
 
     pub(super) fn normalize_aliases<T: Validate>(&mut self) {
@@ -300,6 +355,9 @@ impl Data {
         };
         self.projection.counts.retain(|field, _| unaffected(field));
         self.projection.texts.retain(|field, _| unaffected(field));
+        self.projection
+            .defaults
+            .retain(|field, _| unaffected(field));
     }
 
     /// 排除字段时同步移除上传文件及其形状，避免再次合并恢复已排除的数据。
@@ -369,6 +427,12 @@ impl Data {
             texts: self
                 .projection
                 .texts
+                .iter()
+                .filter_map(|(path, value)| Some((relative(path)?, value.clone())))
+                .collect(),
+            defaults: self
+                .projection
+                .defaults
                 .iter()
                 .filter_map(|(path, value)| Some((relative(path)?, value.clone())))
                 .collect(),

@@ -76,6 +76,14 @@ struct RegionalQuery {
     page: u32,
 }
 
+#[openrust::query]
+struct ControlQuery {
+    #[default = 1]
+    page: u32,
+    #[validate(prohibited_if(page, 1))]
+    export: String,
+}
+
 fn default_limit() -> u8 {
     20
 }
@@ -121,6 +129,10 @@ async fn region_facade() -> Result<Json<Value>, HttpError> {
     Ok(Json(json!({"region":query.region,"page":query.page})))
 }
 
+async fn controls(Query(query): Query<ControlQuery>) -> Json<Value> {
+    Json(json!({"page":query.page,"export":query.export}))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/search", search)?;
     router.get("/search-explicit", explicit)?;
@@ -129,6 +141,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/regional", region)?;
     router.get("/regional-explicit", region_explicit)?;
     router.get("/regional-facade", region_facade)?;
+    router.get("/controls", controls)?;
     router.post("/search/{id}", body)?;
     Ok(())
 }
@@ -256,6 +269,17 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     assert_eq!(result["maybePage"], 4);
     let result = send(address, "GET", "/api/search-facade?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
+
+    for uri in [
+        "/api/controls?export=csv",
+        "/api/controls?export=csv&page=no",
+    ] {
+        let response = send(address, "GET", uri, "", 400).await;
+        assert!(response["errors"]["export"].is_array(), "{response}");
+        assert!(response["errors"]["page"].is_null(), "{response}");
+    }
+    let response = send(address, "GET", "/api/controls?export=csv&page=2", "", 200).await;
+    assert_eq!(response, json!({"page":2,"export":"csv"}));
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))

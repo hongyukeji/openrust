@@ -852,6 +852,8 @@ struct ShipmentGroups {
 
 A typed structure compares its declared fields by their serialized names and decoded types. Keys in the comparison object that the structure does not declare are ignored. An omitted comparison key represents null. In this example a submitted reading of `0.3000000005` with no offset requires `notes`. A quoted field path still compares the complete object.
 
+A Serde default participates in the typed comparison even when the value was omitted. Here an omitted `revision` decodes as `1`. The request body still treats an omitted field as absent for presence checks.
+
 ```rust
 use serde_json::json;
 
@@ -860,13 +862,19 @@ struct Reading {
     #[serde(alias = "sample")]
     value: f32,
     offset: Option<i32>,
+    #[serde(default = "standard_revision")]
+    revision: u32,
+}
+
+fn standard_revision() -> u32 {
+    1
 }
 
 #[openrust::input]
 #[validate(anyone)]
 struct Calibrate {
     readings: Vec<Reading>,
-    #[validate(required_if(readings, json!([{"value":0.3,"source":"lab"}])))]
+    #[validate(required_if(readings, json!([{"value":0.3,"revision":1,"source":"lab"}])))]
     notes: Option<String>,
 }
 ```

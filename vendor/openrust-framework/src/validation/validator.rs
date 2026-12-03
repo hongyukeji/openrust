@@ -79,6 +79,7 @@ pub struct Validator {
     values: BTreeMap<String, BTreeMap<String, String>>,
     errors: MessageBag,
     decode_failures: std::collections::BTreeSet<String>,
+    query_mode: bool,
     stopped_collections: Vec<String>,
     result: Option<ValidatedInput>,
     pub exclude_unvalidated_array_keys: bool,
@@ -161,6 +162,7 @@ impl Validator {
             values: BTreeMap::new(),
             errors: MessageBag::default(),
             decode_failures: Default::default(),
+            query_mode: false,
             stopped_collections: Vec::new(),
             result: None,
             exclude_unvalidated_array_keys: true,
@@ -214,6 +216,10 @@ impl Validator {
             .iter()
             .filter_map(|failure| self.data.canonical_key(&failure.field_path()?))
             .collect();
+    }
+
+    pub(super) fn enable_query_mode(&mut self) {
+        self.query_mode = true;
     }
 
     fn compile_rules(&mut self, rules: RuleSet) {
@@ -1072,6 +1078,19 @@ impl Validator {
         } else {
             lookup(first)?
         };
+        let comparable = if matches!(
+            parameters,
+            ConditionParameters::Declared {
+                matcher: Some(_),
+                ..
+            }
+        ) && !self.decode_failures.contains(first)
+        {
+            self.data.condition_value(first, other)?
+        } else {
+            other.map(Cow::Borrowed)
+        };
+        let compared = comparable.as_deref();
         let trigger = if equality {
             let matched = match parameters {
                 ConditionParameters::Legacy(parameters) => {
@@ -1080,9 +1099,11 @@ impl Validator {
                 ConditionParameters::Declared {
                     expected, matcher, ..
                 } => {
-                    (name != "required_if" || other.is_some())
+                    (name != "required_if"
+                        || other.is_some()
+                        || self.query_mode && compared.is_some())
                         && expected.as_ref().is_some_and(|expected| {
-                            let actual = other.unwrap_or(&Value::Null);
+                            let actual = compared.unwrap_or(&Value::Null);
                             match matcher {
                                 Some(compare)
                                     if !actual.is_null()
@@ -1181,7 +1202,7 @@ impl Validator {
             if matches!(name, "missing_unless" | "present_unless") {
                 expected_values.first().cloned().unwrap_or_default()
             } else {
-                self.display_value(first, other)
+                self.display_value(first, compared)
             },
         );
         failure.replacements.insert(

@@ -208,6 +208,7 @@ async fn validate_query(
     } else {
         Factory::default().make(data, rules, Default::default(), Default::default())?
     };
+    validator.enable_query_mode();
     validator.remember_decode_failures(&failures);
     let result = if let Some(request) = request {
         let validation: ValidationFuture<'_, _> =

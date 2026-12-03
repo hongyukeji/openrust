@@ -852,6 +852,8 @@ struct ShipmentGroups {
 
 类型化结构体按序列化名称和已解码类型比较声明字段，忽略比较对象中结构体未声明的键。比较对象省略的键按 null 处理。本例提交读数 `0.3000000005` 且没有偏移量时，必须填写 `notes`。加引号的字段路径仍比较完整对象。
 
+Serde 默认值即使没有提交，也参与类型化比较。本例省略 `revision` 时解码为 `1`。请求正文的字段存在检查仍按实际提交判断。
+
 ```rust
 use serde_json::json;
 
@@ -860,13 +862,19 @@ struct Reading {
     #[serde(alias = "sample")]
     value: f32,
     offset: Option<i32>,
+    #[serde(default = "standard_revision")]
+    revision: u32,
+}
+
+fn standard_revision() -> u32 {
+    1
 }
 
 #[openrust::input]
 #[validate(anyone)]
 struct Calibrate {
     readings: Vec<Reading>,
-    #[validate(required_if(readings, json!([{"value":0.3,"source":"lab"}])))]
+    #[validate(required_if(readings, json!([{"value":0.3,"revision":1,"source":"lab"}])))]
     notes: Option<String>,
 }
 ```
