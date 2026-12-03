@@ -129,6 +129,7 @@ impl UsageStore {
         operation: &str,
         settlement: Settlement,
     ) -> DatabaseResult<bool> {
+        let billing_enabled = self.supports(crate::storage::StorageFeature::Billing);
         let attempt = attempt.to_owned();
         let resource = resource.to_owned();
         let operation = operation.to_owned();
@@ -166,7 +167,8 @@ impl UsageStore {
                         }
                         let model = crate::managed_keys::text(&row, "upstream_model")?;
                         if let Some(plan) =
-                            ChargePlan::recover(transaction, &attempt, model).await?
+                            ChargePlan::recover(transaction, &attempt, model, billing_enabled)
+                                .await?
                         {
                             plan.settle(transaction, &attempt, &settlement).await?;
                             if let Some(Value::Text(id)) = row.get("budget_id") {

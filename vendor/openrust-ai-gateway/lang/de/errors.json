@@ -146,6 +146,7 @@
   "option_positive_integer": "Die Option --:name muss eine positive Ganzzahl sein.",
   "gateway_disabled": "Aktivieren Sie das KI-Gateway.",
   "usage_recording_disabled": "Die Nutzungserfassung des Gateways ist deaktiviert.",
+  "storage_feature_disabled": "Diese Speicherfunktion des Gateways ist in dieser Bereitstellung deaktiviert.",
   "managed_keys_disabled": "Die datenbankgestützte Schlüsselverwaltung ist deaktiviert.",
   "gemini_count_duplicate_config": "Geben Sie nur ein Feld für die Generierungskonfiguration an.",
   "gemini_count_mixed_config": "Kombinieren Sie die Generierungskonfiguration nicht mit Feldern auf der äußeren Ebene.",

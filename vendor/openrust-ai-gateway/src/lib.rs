@@ -6,7 +6,7 @@ use std::sync::Arc;
 use openrust::{
     config::Environment,
     contracts::{container::Container as _, foundation::Application as _},
-    database::{DatabaseManager, migrations::MigrationEntry},
+    database::DatabaseManager,
     foundation::Application,
     http::HttpFuture,
     log::LogManager,
@@ -33,104 +33,14 @@ mod reconciliation;
 mod session_affinity;
 mod usage;
 
-#[path = "../database/migrations/2026_11_26_000021_create_ai_gateway_ark_video_tasks_table.rs"]
-mod ai_gateway_ark_video_tasks_migration;
-#[path = "../database/migrations/2026_11_26_000012_create_ai_gateway_budget_settlements_table.rs"]
-mod ai_gateway_budget_settlements_migration;
-#[path = "../database/migrations/2026_11_26_000007_create_ai_gateway_budgets_table.rs"]
-mod ai_gateway_budgets_migration;
-#[path = "../database/migrations/2026_11_26_000011_create_ai_gateway_charge_adjustments_table.rs"]
-mod ai_gateway_charge_adjustments_migration;
-#[path = "../database/migrations/2026_11_26_000004_create_ai_gateway_charges_table.rs"]
-mod ai_gateway_charges_migration;
-#[path = "../database/migrations/2026_11_26_000006_create_ai_gateway_cost_evidence_table.rs"]
-mod ai_gateway_cost_evidence_migration;
-#[path = "../database/migrations/2026_11_26_000010_create_ai_gateway_cost_pages_table.rs"]
-mod ai_gateway_cost_pages_migration;
-#[path = "../database/migrations/2026_11_26_000013_create_ai_gateway_cost_pull_checkpoints_table.rs"]
-mod ai_gateway_cost_pull_checkpoints_migration;
-#[path = "../database/migrations/2026_11_26_000005_create_ai_gateway_cost_reports_table.rs"]
-mod ai_gateway_cost_reports_migration;
-#[path = "../database/migrations/2026_11_26_000008_create_ai_gateway_cost_totals_table.rs"]
-mod ai_gateway_cost_totals_migration;
-#[path = "../database/migrations/2026_11_26_000009_create_ai_gateway_cost_uploads_table.rs"]
-mod ai_gateway_cost_uploads_migration;
-#[path = "../database/migrations/2026_11_26_000015_create_ai_gateway_gemini_batch_files_table.rs"]
-mod ai_gateway_gemini_batch_files_migration;
-#[path = "../database/migrations/2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs"]
-mod ai_gateway_gemini_batches_migration;
-#[path = "../database/migrations/2026_11_26_000016_create_ai_gateway_gemini_caches_table.rs"]
-mod ai_gateway_gemini_caches_migration;
-#[path = "../database/migrations/2026_11_26_000019_create_ai_gateway_image_tasks_table.rs"]
-mod ai_gateway_image_tasks_migration;
-#[path = "../database/migrations/2026_11_26_000018_create_ai_gateway_live_calls_table.rs"]
-mod ai_gateway_live_calls_migration;
-#[path = "../database/migrations/2026_11_26_000003_create_ai_gateway_output_quota_table.rs"]
-mod ai_gateway_output_quota_migration;
-#[path = "../database/migrations/2026_11_26_000002_create_ai_gateway_usage_table.rs"]
-mod ai_gateway_usage_migration;
-#[path = "../database/migrations/2026_11_26_000017_create_ai_gateway_xai_custom_voices_table.rs"]
-mod ai_gateway_xai_custom_voices_migration;
-#[path = "../database/migrations/2026_11_26_000020_create_ai_gateway_xai_video_tasks_table.rs"]
-mod ai_gateway_xai_video_tasks_migration;
-#[path = "../database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs"]
-mod key_migration;
+mod migrations;
+mod storage;
 
 pub use configuration::load as default_config;
 use gateway::Gateway;
 use managed_keys::KeyStore;
 use serde::Deserialize;
 use usage::UsageStore;
-
-static KEY_MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs",
-    &key_migration::Definition,
-)];
-
-// 用同一清单生成编译注册和可发布源码，保留具名用量连接。
-macro_rules! usage_migrations {
-    ($($file:literal => $module:ident),+ $(,)?) => {
-        static USAGE_MIGRATIONS: &[MigrationEntry] = &[
-            $(MigrationEntry::new(
-                concat!("vendor/openrust-ai-gateway/database/migrations/", $file),
-                &$module::Definition,
-            ),)+
-        ];
-        static PUBLISHED_MIGRATIONS: &[(&str, &[u8])] = &[
-            (
-                "database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs",
-                include_bytes!("../database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs"),
-            ),
-            $((
-                concat!("database/migrations/", $file),
-                include_bytes!(concat!("../database/migrations/", $file)),
-            ),)+
-        ];
-    };
-}
-
-usage_migrations!(
-    "2026_11_26_000002_create_ai_gateway_usage_table.rs" => ai_gateway_usage_migration,
-    "2026_11_26_000003_create_ai_gateway_output_quota_table.rs" => ai_gateway_output_quota_migration,
-    "2026_11_26_000004_create_ai_gateway_charges_table.rs" => ai_gateway_charges_migration,
-    "2026_11_26_000005_create_ai_gateway_cost_reports_table.rs" => ai_gateway_cost_reports_migration,
-    "2026_11_26_000006_create_ai_gateway_cost_evidence_table.rs" => ai_gateway_cost_evidence_migration,
-    "2026_11_26_000007_create_ai_gateway_budgets_table.rs" => ai_gateway_budgets_migration,
-    "2026_11_26_000008_create_ai_gateway_cost_totals_table.rs" => ai_gateway_cost_totals_migration,
-    "2026_11_26_000009_create_ai_gateway_cost_uploads_table.rs" => ai_gateway_cost_uploads_migration,
-    "2026_11_26_000010_create_ai_gateway_cost_pages_table.rs" => ai_gateway_cost_pages_migration,
-    "2026_11_26_000011_create_ai_gateway_charge_adjustments_table.rs" => ai_gateway_charge_adjustments_migration,
-    "2026_11_26_000012_create_ai_gateway_budget_settlements_table.rs" => ai_gateway_budget_settlements_migration,
-    "2026_11_26_000013_create_ai_gateway_cost_pull_checkpoints_table.rs" => ai_gateway_cost_pull_checkpoints_migration,
-    "2026_11_26_000014_create_ai_gateway_gemini_batches_table.rs" => ai_gateway_gemini_batches_migration,
-    "2026_11_26_000015_create_ai_gateway_gemini_batch_files_table.rs" => ai_gateway_gemini_batch_files_migration,
-    "2026_11_26_000016_create_ai_gateway_gemini_caches_table.rs" => ai_gateway_gemini_caches_migration,
-    "2026_11_26_000017_create_ai_gateway_xai_custom_voices_table.rs" => ai_gateway_xai_custom_voices_migration,
-    "2026_11_26_000018_create_ai_gateway_live_calls_table.rs" => ai_gateway_live_calls_migration,
-    "2026_11_26_000019_create_ai_gateway_image_tasks_table.rs" => ai_gateway_image_tasks_migration,
-    "2026_11_26_000020_create_ai_gateway_xai_video_tasks_table.rs" => ai_gateway_xai_video_tasks_migration,
-    "2026_11_26_000021_create_ai_gateway_ark_video_tasks_table.rs" => ai_gateway_ark_video_tasks_migration,
-);
 
 #[derive(Default, Deserialize)]
 struct DatabaseSettings {
@@ -146,7 +56,7 @@ impl ServiceProvider for AiGatewayServiceProvider {
         let Ok(gateway) = app.container().make::<Gateway>() else {
             return Vec::new();
         };
-        if gateway.usage_store.is_none()
+        if gateway.store_for(storage::StorageFeature::Live).is_none()
             || !gateway
                 .models
                 .values()
@@ -174,8 +84,6 @@ impl ServiceProvider for AiGatewayServiceProvider {
                 include_bytes!("../config/ai_gateway.rs").as_slice(),
             )];
             self.publishes(app, config, "ai-gateway-config")?;
-            // 应用按文件名覆盖包迁移，发布时保留原始文件名。
-            self.publishes(app, PUBLISHED_MIGRATIONS, "ai-gateway-migrations")?;
             self.load_bundled_translations_from(
                 app,
                 localization::RESOURCES,
@@ -191,20 +99,18 @@ impl ServiceProvider for AiGatewayServiceProvider {
                 .map(serde_json::from_value::<DatabaseSettings>)
                 .transpose()?
                 .unwrap_or_default();
-            if managed.enabled {
-                self.load_migrations_with_application_overrides(app, KEY_MIGRATIONS)
-                    .await?;
-            }
             let usage = repository
                 .get("ai_gateway.usage")
                 .filter(|value| !value.is_null())
                 .map(serde_json::from_value::<DatabaseSettings>)
                 .transpose()?
                 .unwrap_or_default();
-            if usage.enabled {
-                self.load_migrations_with_application_overrides(app, USAGE_MIGRATIONS)
-                    .await?;
-            }
+            let features = storage::StorageFeatures::new(
+                config.as_ref().unwrap_or(&serde_json::Value::Null),
+                managed.enabled,
+                usage.enabled,
+            );
+            migrations::register(self, app, &features).await?;
             if config
                 .as_ref()
                 .and_then(|config| config.get("enabled"))
@@ -232,7 +138,7 @@ impl ServiceProvider for AiGatewayServiceProvider {
                         .make::<DatabaseManager>()
                         .await?
                         .connection(usage.connection.as_deref())?;
-                    Some(UsageStore::new(connection))
+                    Some(UsageStore::new(connection, features))
                 } else {
                     None
                 };

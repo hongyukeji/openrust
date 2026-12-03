@@ -78,7 +78,7 @@ fn image_batch_app(
                 gateway["accounts"]["gemini"]["budget"] =
                     json!({"currency":"USD","daily_limit":"0.04","max_output_tokens":1});
             }
-            gateway["billing"] = json!({"enabled":true,"version":"embed-fixture",
+            gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"embed-fixture",
                 "upstream":{"gemini":{"gemini-embedding-001":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}},
                 "downstream":{"embed-batch":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}});
             let table_prefix = env.get("IMAGE_BATCH_TEST_TABLE_PREFIX");

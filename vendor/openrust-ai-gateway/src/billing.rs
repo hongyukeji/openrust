@@ -207,6 +207,8 @@ pub(crate) struct PriceBook {
     #[serde(default)]
     enabled: bool,
     #[serde(default)]
+    reconciliation: bool,
+    #[serde(default)]
     version: String,
     #[serde(default)]
     upstream: BTreeMap<String, BTreeMap<String, Tariff>>,
@@ -217,6 +219,9 @@ pub(crate) struct PriceBook {
 impl PriceBook {
     pub(crate) fn enabled(self, can_record: bool) -> io::Result<Option<Self>> {
         if !self.enabled {
+            if self.reconciliation {
+                return Err(invalid("启用供应商对账需要先启用 AI 网关计费"));
+            }
             return Ok(None);
         }
         if !can_record
@@ -477,7 +482,12 @@ impl ChargePlan {
         transaction: &mut Transaction,
         attempt: &str,
         upstream_model: String,
+        billing_enabled: bool,
     ) -> DatabaseResult<Option<Self>> {
+        // 关闭计费后，已出站任务仍需按当时保存的价格结算。
+        if !billing_enabled && !transaction.get_schema_builder().has_table(TABLE).await? {
+            return Ok(None);
+        }
         let rows = transaction
             .table(TABLE)
             .r#where("attempt_id", "=", attempt)

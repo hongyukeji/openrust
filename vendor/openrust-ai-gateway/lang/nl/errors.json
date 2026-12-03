@@ -146,6 +146,7 @@
   "option_positive_integer": "De optie --:name moet een positief geheel getal zijn.",
   "gateway_disabled": "Schakel de AI-gateway in.",
   "usage_recording_disabled": "Registratie van gatewaygebruik is uitgeschakeld.",
+  "storage_feature_disabled": "Deze opslagfunctie van de gateway is uitgeschakeld in deze implementatie.",
   "managed_keys_disabled": "Beheer van gatewaysleutels via de database is uitgeschakeld.",
   "gemini_count_duplicate_config": "Geef slechts één veld met generatieconfiguratie op.",
   "gemini_count_mixed_config": "Verstuur de generatieconfiguratie zonder velden op het buitenste niveau.",

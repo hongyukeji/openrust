@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use super::{
     Gateway, HttpError, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
     admit, authorize, gemini_batches, json,
@@ -127,7 +129,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         {
             return not_found();
         }
-        let Some(store) = &gateway.usage_store else {
+        let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
             return storage_error();
         };
         let (payload, count) = match input.payload() {
@@ -210,7 +212,7 @@ pub(super) async fn replay(
     key: &super::Key,
     idempotency: &BatchIdempotency,
 ) -> Option<HttpResult> {
-    let store = gateway.usage_store.as_ref()?;
+    let store = gateway.store_for(StorageFeature::GeminiBatches)?;
     let batch = match store
         .gemini_batch_replay(&gemini_batches::image_owner(key), idempotency)
         .await
@@ -342,7 +344,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(key) => key,
             Err(error) => return error,
         };
-        let Some(store) = &gateway.usage_store else {
+        let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
             return storage_error();
         };
         let limit = match request.query(Some("limit")) {
@@ -552,7 +554,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     else {
         return not_found();
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
     };
     let mut batch = match store

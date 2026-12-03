@@ -1443,3 +1443,49 @@ B08 在合并迁移后的 Windows x64 构建复验 Gemini 向量批次，SQLite�
 B10 在合并迁移后的 Windows x64 构建复验 OpenAI 组织成本报表。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过单日重试、更正版本、分页断点恢复、错误项目拒绝和上一 UTC 日调度。证据见 target/tmp/ai-f03-1d24ab7ba/b10-isolated-summary.log 和 ai-all-regression-bounded.log。正式报表仍需组织成本读取权限与可核对的项目账期。
 
 F04 在合并迁移后的 Windows x64 开发应用中通过 Artisan 发布 SDK 与网关的五份迁移。重新构建应用时由 build.rs 生成真实迁移清单。启用网关管理与用量后，SQLite 账本为每份发布文件登记一次，创建 24 张 AI 表并保留图片任务预算预占字段。第二次执行没有待迁移，回滚移除 AI 表和迁移记录，重新应用重建相同结构。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-squashed-publish.log、f04-squashed-rebuild.log 和 f04-squashed-ledger.log。
+
+## 网关存储按功能加载 {#gateway-storage-profiles}
+
+以本地拆分提交 `fdb7e41f4` 和远端 `d46652177b7316b3c724606c97d5608aef167c` 为两条迁移起点。前者的 21 个初始迁移标识各建一张表，后者通过 5 个标识建立相同的 21 张表。历史账本和数据以现有连接为准。网关继续通过包 Provider 注册编译期迁移、保留应用同名覆盖和具名连接。 [Laravel Rust 固定包迁移](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/migrations.md#package-migrations)
+
+| 表名后缀（前缀 `ai_gateway_`） | 配置分组、实际消费者与保留理由 |
+| --- | --- |
+| `keys` | 托管 Key；HTTP 鉴权、签发、轮换、撤销；主键、摘要唯一和分组索引用于稳定身份与写库查询，独立连接。 |
+| `usage` | 用量；HTTP、Worker、后台 Responses 和实时调用写入同一次尝试；请求、Key、作用域、SDK 调用和恢复时间索引保留。预算、资源领取与最终结算按现有事务更新此表。 |
+| `output_quota` | 分组输出配额；以配额窗口主键预占、结算，随用量事务写入。普通 Token 统计不启用。 |
+| `charges` | 费率计算；请求尝试与费用方向唯一，保存费率快照、请款金额和上游成本。恢复沿用已保存的快照。 |
+| `charge_adjustments` | 计费审计；账期、用量账单视图独立读取，核对入口追加借贷，凭据身份去重，保留调整历史。 |
+| `budgets` | 分组或上游货币预算；预算窗口独立主键，承载并发预占、回收和余额查询。 |
+| `budget_settlements` | 预算修正记录；尝试、方向、序次唯一。核对、终态 Worker 和回收协调用同一事务的预算增减。 |
+| `cost_reports` | 供应商对账；报告范围与版本索引，导入、拉取、读报告都从报告头追踪。 |
+| `cost_evidence` | 单尝试回查证据；报告与明细唯一，尝试 ID 和证据范围索引，报表导入事务保持报告与证据一致。 |
+| `cost_totals` | 汇总成本；报告与汇总行唯一，保留聚合粒度和未分摊金额。 |
+| `cost_uploads` | 分页来账的排他暂存头；由上传标识协调多进程到齐和覆盖。 |
+| `cost_pages` | 分页内容；同报告、页号唯一，允许乱序和重跑，不合并到正式证据。 |
+| `cost_pull_checkpoints` | OpenAI 组织成本拉取及定时任务；分页游标按拉取范围固化，失败后按原范围续跑。 |
+| `gemini_batches` | Gemini/Vertex 异步批次；公开 ID、上游身份、主体分页及幂等作用域索引，终态与用量及费用共同结算。 |
+| `gemini_batch_files` | 上载续传、完成确认、批次文件解析及定时清理；主键隔离文件，过期和 ID 用于有界清理。 |
+| `gemini_caches` | Gemini 缓存 CRUD、生成引用及生命周期计量；上游身份唯一、按所有人分页，资源寿命独立于批次。 |
+| `xai_custom_voices` | xAI 音色的管理、TTS 和实时引用；作用域与上游音色 ID 唯一，所有人和游标用于分页。 |
+| `live_calls` | Live 建立、Sideband Observer、控制租约及清理；独立会话 ID 与过期索引，保留多副本移交。 |
+| `image_tasks` | 图片异步 HTTP、执行、恢复、私有结果及清理；状态和领取截止时间支持崩溃恢复，结果检查点与用量结算同事务。 |
+| `xai_video_tasks` | xAI 生成、编辑、延长及恢复；保留 `operation` 与作用域内上游 ID 唯一约束。 |
+| `ark_video_tasks` | 方舟任务 CRUD 及恢复；作用域内上游 ID 唯一，上游终态、计价与 xAI 不同。避免共表引入供应商鉴别、ID 跨协议冲突和恢复改写。 |
+
+计费、对账和异步资源按其记录粒度独立，保留所有现行列、主键、索引及唯一约束。新库停用功能时无需建对应表；已有表和账本历史保留。新迁移按时间前缀正向注册，现行可逆迁移逆序撤销，旧合并迁移账本保留原身份。
+
+### 功能与迁移边界
+
+纯转发不创建网关表。仅托管 Key、仅持久化用量分别创建 1 张表。用量加分组输出配额为 2 张，用量加计费为 3 张，另启用货币预算为 5 张。对账在计费基础上增加 6 张表。仅用量和 Gemini/Vertex 异步批任务共 3 张。其余每项异步资源各增加 1 张，完整组合为 21 张。费用调整记录随计费保留，使账期和费用列表始终能读取该连接上的历史调整。对账关闭时，费用列表仍读取供应商随请求回报的成本，且跳过独立账单证据表。
+
+源码迁移目录现有 22 个文件。21 个建表标识用于新库，另有 `2026_12_03_000001_complete_gateway_vertex_batch_result_keys` 用于旧资源账本。旧 5 文件已有远端源码与此前 Windows 应用发布和执行的验收证据，按已使用历史处理。旧合并标识覆盖对应逐表迁移，避免重复建表。旧 Vertex 已记账时无需执行新修复，漏记时按实际列状态补齐并新增一条账本记录。历史批次拒绝可能移除既有数据的回滚。新库以反向顺序撤销所登记的迁移，资源先撤销，随后撤销计费、配额、用量和托管 Key。托管 Key 沿用独立的 `managed_keys.connection`，其他网关表使用 `usage.connection`。
+
+`vendor:publish --tag=ai-gateway-migrations` 只发布已启用的逐表迁移。同名、已编译的应用覆盖继承包的功能条件。旧合并文件即便仍在应用编译清单，亦保留原账本身份，守住新功能开关。配置缓存作为启动配置源，功能条件与运行期读写一致。关闭开关保留已建表和记录，HTTP、Artisan 和 Worker 先检查当前功能再访问可选表。下线资源前应继续启用相应配置使在途任务收尾，已经入账的定价快照可在关闭新计费后继续结算。
+
+### 本轮验收证据
+
+macOS、Rust 1.95.0 上使用项目内隔离源码及构建目录。MySQL 8.4.13 和 PostgreSQL 18.7 使用项目的一次性数据库容器，SQLite 3.54.1 使用独立库文件。迁移矩阵逐个核对纯转发、托管 Key、用量、配额、计费、预算、仅异步批任务和完整组合的发布文件、实际表和账本条数，重跑及逆序回滚。另核对 SDK、托管 Key、网关用量的分离连接，以及配置缓存优先于当前源码配置。运行矩阵实测 HTTP 透传、托管 Key 签发与鉴权、用量、计费和完整 21 表组合，并核对关闭功能的 HTTP 与 Artisan 入口。
+
+历史验收夹具从固定远端提交提取 5 份原迁移，先用旧 Artisan 入口建库，再带已发布旧文件启动新 Provider。分开复验 Vertex 原迁移已执行、未执行和已建列但漏记账三种状态，比较原账本、样本 Key 和方舟任务数据，检查重复迁移与历史回滚预检。PostgreSQL 的历史夹具按独立 schema 隔离，SQLite 与 MySQL 按独立文件或表前缀隔离。
+
+功能回归覆盖供应商计费、分页对账和定时拉取、Gemini 批任务与跨进程读取、Vertex 图片批次、xAI 与方舟视频任务归属与恢复、图片 Worker、后台 Responses 恢复与取消、Live 与 Realtime 计量。SQLite 网关 HTTP 共 29 项通过，公共 HTTPS 图片项按测试定义跳过，两个辅助进程入口由父测试调用。MySQL 和 PostgreSQL 均额外实测图片 Worker 在保存结果检查点后退出、通过 Artisan 恢复、保持单次上游调用与私有结果下载。框架迁移回归 SQLite 3 项、MySQL 4 项、PostgreSQL 1 项通过。文档构建、Chrome 12 组语言与路径组合及三个网关章节通过。供应商协议、金额和重试行为用受控夹具验证。此次未访问实际供应商账单、公共 HTTPS 图片样本或用户部署数据库，未执行 Windows 和 Linux 的应用端发布验收。证据位于 `target/tmp/gateway-storage/` 的 `matrix-*.log`、`runtime-*.log`、`http-sqlite-final.log`、`worker-*.log`、`framework-*.log` 与三语站点日志。

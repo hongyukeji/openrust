@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use axum::body::Bytes;
 use http::{HeaderName, HeaderValue, header};
 use openrust::filesystem::{Storage, Visibility, WriteOptions};
@@ -18,7 +20,7 @@ pub(in crate::protocol) fn upload_route(request: &mut Request) -> HttpFuture<'_,
             Ok(key) => key,
             Err(error) => return error,
         };
-        let Some(store) = &gateway.usage_store else {
+        let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
             return storage_error();
         };
         if let Some(response) = admit(&key, PROTOCOL).await? {
@@ -311,7 +313,7 @@ async fn manage(request: &mut Request, delete: bool) -> HttpResult {
         Ok(key) => key,
         Err(error) => return error,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
     };
     let Some(id) = request.route("id") else {

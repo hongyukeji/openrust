@@ -107,7 +107,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             gateway["accounts"]["ark"]["budget"] =
                 json!({"currency":"CNY","daily_limit":"1.6","max_output_tokens":5});
             gateway["billing"] = json!({
-                "enabled":true,"version":"ark-fixture",
+                "enabled":true,"reconciliation":true,"version":"ark-fixture",
                 "upstream":{"ark":{"private-ark":{"currency":"CNY","input":"0","output":"2","video_max_cost":"0.8"}}},
                 "downstream":{"public-ark":{"currency":"USD","input":"0","output":"4","video_max_cost":"1.5"}}
             });

@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use super::{
     Facade as _, Gateway, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
     authorize, image_upload, relay_request, resources,
@@ -91,7 +93,10 @@ pub(super) fn submit_edit(request: &mut Request) -> HttpFuture<'_, HttpResult> {
 
 async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
-    let (Some(store), Some(disk)) = (&gateway.usage_store, disk(&gateway)) else {
+    let (Some(store), Some(disk)) = (
+        gateway.store_for(StorageFeature::ImageTasks),
+        disk(&gateway),
+    ) else {
         return not_found();
     };
     let token = PROTOCOL.token(request).map(str::to_owned);
@@ -325,8 +330,7 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
 
 pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
     let store = gateway
-        .usage_store
-        .as_ref()
+        .store_for(StorageFeature::ImageTasks)
         .ok_or(DatabaseError::InvalidScalar)?;
     let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
     let crypt = Crypt::get_facade_root().map_err(|_| DatabaseError::InvalidScalar)?;
@@ -382,8 +386,7 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
 
 pub(crate) async fn recover(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
     let store = gateway
-        .usage_store
-        .as_ref()
+        .store_for(StorageFeature::ImageTasks)
         .ok_or(DatabaseError::InvalidScalar)?;
     let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
     let at = crate::managed_keys::now();
@@ -447,8 +450,7 @@ async fn verify_checkpoint(
 
 pub(crate) async fn prune(gateway: &Gateway, limit: u64) -> DatabaseResult<(u64, u64)> {
     let store = gateway
-        .usage_store
-        .as_ref()
+        .store_for(StorageFeature::ImageTasks)
         .ok_or(DatabaseError::InvalidScalar)?;
     let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
     let at = crate::managed_keys::now();
@@ -639,7 +641,10 @@ pub(super) fn file(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(key) => key,
             Err(error) => return error,
         };
-        let (Some(store), Some(disk)) = (&gateway.usage_store, disk(&gateway)) else {
+        let (Some(store), Some(disk)) = (
+            gateway.store_for(StorageFeature::ImageTasks),
+            disk(&gateway),
+        ) else {
             return not_found();
         };
         let Some(id) = request.route("id").filter(|id| valid_id(id)) else {
@@ -686,7 +691,7 @@ pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(key) => key,
             Err(error) => return error,
         };
-        let Some(store) = &gateway.usage_store else {
+        let Some(store) = gateway.store_for(StorageFeature::ImageTasks) else {
             return not_found();
         };
         let Some(id) = request.route("id").filter(|id| valid_id(id)) else {

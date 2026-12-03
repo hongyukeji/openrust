@@ -551,6 +551,29 @@ In DeepSeek Harness, open **Settings → Models → Add model provider** and cho
 
 Choose an alias from **Fetch available models**, or enter a published alias with **Add model**. Create the provider, then select its model in the composer.
 
+### Gateway Database Tables {#gateway-storage}
+
+The gateway registers migrations for the configured features. The counts below include only gateway tables.
+
+| Deployment or feature | Tables added |
+| --- | --- |
+| Forwarding with environment keys | 0 |
+| Managed keys | 1 key table on `managed_keys.connection` |
+| Usage recording | 1 usage table on `usage.connection` |
+| Group output quota | 1 quota table |
+| `billing.enabled` | 2 tables for charges and adjustments |
+| Configured group or upstream monetary budget | 2 tables for budget windows and settlements |
+| `billing.reconciliation = true` | 6 tables for supplier reports, evidence, totals, paginated imports, and pull checkpoints |
+| Async Gemini/Vertex batch endpoints | 2 tables for batches and their files |
+| Gemini cached contents, xAI TTS or realtime, Live, async image tasks, xAI video, or Ark video | 1 per enabled feature |
+| All features enabled | 21 gateway tables |
+
+Enable usage recording for billing, budgets, output quotas and persistent resources. Reconciliation also requires billing. You can run schema migrations with the configured feature flags while the gateway routes are disabled. Turning on a feature registers its pending migrations. Rebuild the configuration cache after changing settings, then run `./artisan migrate`. To customize migration sources, run `./artisan vendor:publish --tag=ai-gateway-migrations` for the enabled features and rebuild. The application copy keeps the package filename and follows the same feature selection. Disabling a feature preserves its existing tables and rows. Keep resource and budget configuration enabled while draining outstanding work.
+
+Enable `billing.reconciliation` before scheduling OpenAI cost pulls or running supplier imports, reports, adjustments, or budget reconciliation. These commands stop before accessing their storage when the feature is disabled. Historical snapshots remain available to settlement for outstanding tasks even if new request pricing is turned off.
+
+When upgrading from the five-file gateway baseline, keep the migration ledger and the existing named connections. Run `./artisan migrate` with the required features enabled. The new per-table entries recognize the recorded grouped migrations without re-creating their tables or rewriting history. If the old resource migration ran without its Vertex result-key migration, enabling Gemini/Vertex batches completes the result-key column through an additive, rerunnable upgrade. Leave existing data and migration history in place.
+
 ### Persist gateway usage {#gateway-usage}
 
 Set `usage.enabled` to `true` in `config/ai_gateway.rs` and run the migration. Set `usage.connection` to a named database connection when gateways share a usage database.
@@ -584,7 +607,7 @@ Set `billing.enabled` and `usage.enabled` to true. Publish and run the gateway m
 }
 ```
 
-Each rate is a decimal string in the specified currency per million tokens. Set `cache_read`, `cache_write` or `reasoning` only when those tokens have distinct rates. Each charge uses its captured tariff. Missing usage evidence or prices can leave an amount pending. Use `./artisan ai:gateway:usage:list --billing` to inspect cost and receivable records, their price versions and their exact decimal amounts. Each page reads usage, charges and invoice evidence in one database statement.
+Each rate is a decimal string in the specified currency per million tokens. Set `cache_read`, `cache_write` or `reasoning` only when those tokens have distinct rates. Each charge uses its captured tariff. Missing usage evidence or prices can leave an amount pending. Use `./artisan ai:gateway:usage:list --billing` to inspect cost and receivable records, their price versions and their exact decimal amounts. Each page reads usage and charges in one database statement. Invoice evidence is included when reconciliation is enabled.
 
 For `/v1/embeddings` and Gemini's `embedContent` and `batchEmbedContents`, cost and receivable use the input token rate. The tariff still takes an `output` field, which can be `"0"` for an embedding model. A reported zero yields a zero charge. If upstream omits input usage, the amount stays pending.
 

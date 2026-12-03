@@ -23,6 +23,7 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         },
         "billing": {
             "enabled": false,
+            "reconciliation": false,
             "version": "",
             "upstream": {},
             "downstream": {},

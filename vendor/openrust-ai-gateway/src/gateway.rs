@@ -529,6 +529,12 @@ impl Facade for Gateway {
 }
 
 impl Gateway {
+    pub(crate) fn store_for(&self, feature: crate::storage::StorageFeature) -> Option<&UsageStore> {
+        self.usage_store
+            .as_ref()
+            .filter(|store| store.supports(feature))
+    }
+
     pub(crate) fn configure(
         config: Option<Value>,
         env: &Environment,

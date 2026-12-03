@@ -551,6 +551,29 @@ Google 客户端使用 `x-goog-api-key` 访问 `/antigravity/v1beta/models` 及�
 
 通过 **拉取可用模型** 选择模型，或使用 **添加模型** 手填网关发布的别名。保存后，在对话输入区选择该连接的模型。
 
+### 网关数据库表 {#gateway-storage}
+
+网关按当前启用的功能登记迁移。以下数量只统计网关表。
+
+| 部署方式或功能 | 增加的表 |
+| --- | --- |
+| 使用环境 Key 纯转发 | 0 张 |
+| 托管 Key | 1 张 Key 表，使用 `managed_keys.connection` |
+| 持久化用量 | 1 张用量表，使用 `usage.connection` |
+| 分组输出配额 | 1 张配额表 |
+| `billing.enabled` | 2 张表，保存费用和调整记录 |
+| 配置分组或上游货币预算 | 2 张表，保存预算窗口和结算记录 |
+| `billing.reconciliation = true` | 6 张表，保存供应商报告、证据、汇总、分页导入和拉取断点 |
+| Gemini/Vertex 异步批任务端点 | 2 张表，保存批次和批文件 |
+| Gemini 上下文缓存、xAI 语音合成或实时、Live、异步图片、xAI 视频、方舟视频 | 每项 1 张 |
+| 全部启用 | 21 张 |
+
+计费、预算、输出配额和持久化资源都需要启用用量统计。供应商对账还需要启用计费。可以先关闭网关路由，按已配置的功能开关执行迁移。启用功能后，更新配置缓存并执行 `./artisan migrate`。需要定制迁移源码时，执行 `./artisan vendor:publish --tag=ai-gateway-migrations` 发布当前功能的迁移，再重新构建。应用的同名文件遵循同一组功能选择。关闭功能会保留已建表及数据。处理在途任务前，保持对应资源和预算配置可用。
+
+通过 `billing.reconciliation` 启用供应商对账后，可调度拉取 OpenAI 成本，也可执行导入、读报告、调整和预算核对。功能关闭时，对应命令会在访问表前返回错误。即使关闭新请求计费，在途任务仍可按已保存的价格快照结算。
+
+从 5 文件的网关版本升级时，沿用应用原有迁移账本和具名连接，启用所需功能后执行 `./artisan migrate`。新的逐表迁移会识别已记账的合并迁移，保留其表、数据和账本。如果旧资源迁移已执行而 Vertex 结果键迁移尚未执行，启用 Gemini/Vertex 批任务会补齐结果键列。该升级可安全重跑。
+
 ### 持久化网关用量 {#gateway-usage}
 
 在 `config/ai_gateway.rs` 设置 `usage.enabled = true` 后执行迁移。多实例共享用量数据库时，可通过 `usage.connection` 指定连接。
@@ -584,7 +607,7 @@ Artisan 尝试列表的 `usage_state` 区分 `not_dispatched`（未出站）、`
 }
 ```
 
-费率用十进制字符串表示，单位为指定币种每百万 Token。分别定价时配置 `cache_read`、`cache_write` 或 `reasoning`。每笔费用使用请求时保存的费率。缺少价格或用量证据时，金额可保留待核对。运行 `./artisan ai:gateway:usage:list --billing` 可查看成本、应收、价格版本及精确小数金额。每页在同一条数据库查询中读取用量、费用和账单证据。
+费率用十进制字符串表示，单位为指定币种每百万 Token。分别定价时配置 `cache_read`、`cache_write` 或 `reasoning`。每笔费用使用请求时保存的费率。缺少价格或用量证据时，金额可保留待核对。运行 `./artisan ai:gateway:usage:list --billing` 可查看成本、应收、价格版本及精确小数金额。每页在同一条数据库查询中读取用量和费用。启用对账后，该查询也会读取账单证据。
 
 `/v1/embeddings` 和 Gemini 的 `embedContent`、`batchEmbedContents` 只按输入 Token 计算成本和应收。向量模型的费率可将 `output` 设为 `"0"`。上游明确回报零 Token 时金额为零，缺少输入用量时金额保留待核对。
 

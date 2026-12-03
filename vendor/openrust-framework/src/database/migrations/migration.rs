@@ -207,11 +207,30 @@ impl MigrationContext {
 pub struct MigrationEntry {
     pub path: &'static str,
     pub migration: &'static dyn Migration,
+    pub(super) covered_by: Option<&'static str>,
+    pub(super) requires_history: Option<&'static str>,
 }
 
 impl MigrationEntry {
     pub const fn new(path: &'static str, migration: &'static dyn Migration) -> Self {
-        Self { path, migration }
+        Self {
+            path,
+            migration,
+            covered_by: None,
+            requires_history: None,
+        }
+    }
+
+    /// 已记账的合并迁移覆盖当前表结构，沿用其批次而无需重复执行。
+    pub const fn covered_by(mut self, name: &'static str) -> Self {
+        self.covered_by = Some(name);
+        self
+    }
+
+    /// 只在指定的历史迁移已记账时执行此迁移。
+    pub const fn requires_history(mut self, name: &'static str) -> Self {
+        self.requires_history = Some(name);
+        self
     }
 }
 

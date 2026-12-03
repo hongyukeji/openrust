@@ -2049,7 +2049,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 "endpoints":["alpha/search"],"server_tools":["web_search"]});
             gateway["keys"]["general"]["models"] = json!(["public-responses","public-alpha","public-alpha-bridge"]);
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-            gateway["billing"] = json!({"enabled":true,"version":"search-fixture",
+            gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"search-fixture",
                 "upstream":{
                     "xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1","input_token_limit":20000}},
                     "openai":{"alpha-fixture":{"currency":"USD","input":"1","output":"1"}},
@@ -3819,7 +3819,7 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
     let env_file = files.path().join("gateway.env");
     fs::write(
         &env_file,
-        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=igt_\n",
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=igt_\nIMAGE_TASK_FIXTURE=true\n",
     )?;
     let mut app = background_app(&env_file, &database)?;
     app.artisan(["migrate", "--force"])
@@ -4095,10 +4095,12 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
-    db.unprepared("ALTER TABLE ai_gateway_image_tasks RENAME TO image_tasks_fixture")
+    db.get_schema_builder()
+        .rename("ai_gateway_image_tasks", "image_tasks_fixture")
         .await?;
     let unavailable = app.call(localized_get(&poll, "Bearer first-caller")?).await;
-    db.unprepared("ALTER TABLE image_tasks_fixture RENAME TO ai_gateway_image_tasks")
+    db.get_schema_builder()
+        .rename("image_tasks_fixture", "ai_gateway_image_tasks")
         .await?;
     let unavailable = unavailable?;
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -5342,14 +5344,16 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .make::<openrust::database::DatabaseManager>()
             .await?
             .connection(None)?;
-        db.unprepared("ALTER TABLE ai_gateway_usage RENAME TO gateway_usage_fixture")
+        db.get_schema_builder()
+            .rename("ai_gateway_usage", "gateway_usage_fixture")
             .await?;
         let failed_delete = http::Request::delete(format!("/v1/responses/{id}"))
             .header("authorization", token.unwrap())
             .header("accept-language", "ja")
             .body(Body::empty())?;
         let unavailable = app.call(failed_delete).await;
-        db.unprepared("ALTER TABLE gateway_usage_fixture RENAME TO ai_gateway_usage")
+        db.get_schema_builder()
+            .rename("gateway_usage_fixture", "ai_gateway_usage")
             .await?;
         let unavailable = unavailable?;
         assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -6530,7 +6534,7 @@ fn background_app_with_schedule(
                     "budget":{"currency":"USD","daily_limit":"1","max_output_tokens":5}});
                 gateway["keys"]["general"]["group"] = "team".into();
             }
-            gateway["billing"] = json!({"enabled":true,"version":"fixture",
+            gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"fixture",
                 "upstream":{"openai":{"private-responses":tariff}},
                 "downstream":{"public-responses":tariff}});
             if background_prefix.as_deref() == Some("xrt_") {
@@ -7994,5 +7998,143 @@ async fn bridged_streams_translate_tool_arguments_and_terminal_events() -> TestR
             .any(|event| event["type"] == "message_stop" || event["type"] == "content_block_stop")
     );
     upstream.await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn storage_profiles_gate_runtime_before_querying_disabled_tables() -> TestResult {
+    use openrust::{
+        database::DatabaseManager,
+        http::client::{Factory, Response},
+    };
+
+    for profile in ["relay", "keys", "usage", "billing", "full"] {
+        let mut app = TestApp::create(|builder| {
+            let mut providers = openrust_ai::package_providers();
+            providers.extend(openrust_ai_gateway::package_providers());
+            builder
+                .with_providers(providers)
+                .with_env("GATEWAY_TEST_PROFILE", profile)
+                .with_env("CALLER_GENERAL", "storage-profile-caller")
+                .with_env("CALLER_LIMITED", "storage-profile-other")
+                .with_env("DEEPSEEK_API_KEY", "storage-fixture-upstream")
+                .with_config(|base, env| {
+                    let profile = env.get("GATEWAY_TEST_PROFILE").unwrap();
+                    let mut values = config(base, env)?;
+                    if profile == "full" {
+                        let mut ai = openrust_ai::default_config(env)?;
+                        ai["providers"]["openai"]["live"] = "openai".into();
+                        ai["providers"]["ark"]["ark_video_tasks"] = true.into();
+                        values.insert("ai".into(), ai);
+                    }
+                    let gateway = values.get_mut("ai_gateway").unwrap();
+                    gateway["enabled"] = true.into();
+                    gateway["models"].as_object_mut().unwrap().remove("public-responses");
+                    gateway["keys"]["general"]["models"] = json!(["public-chat"]);
+                    gateway["groups"] = json!({"team":{"models":["public-chat"]}});
+                    let billing = matches!(profile, "billing" | "full");
+                    gateway["managed_keys"]["enabled"] = (profile == "keys" || billing).into();
+                    gateway["usage"]["enabled"] = (profile == "usage" || billing).into();
+                    if billing {
+                        gateway["billing"] = json!({
+                            "enabled":true,"reconciliation":profile == "full","version":"storage-fixture",
+                            "upstream":{"deepseek":{"private-chat":{"currency":"USD","input":"1","output":"2"}}},
+                            "downstream":{"public-chat":{"currency":"USD","input":"2","output":"4"}}
+                        });
+                    }
+                    if profile == "full" {
+                        gateway["models"]["gemini"] = json!({"provider":"gemini","model":"private-gemini",
+                            "endpoints":["generateContent","batchGenerateContent"],"gemini_cached_contents":true});
+                        gateway["models"]["voice"] = json!({"provider":"xai","model":"private-voice","endpoints":["tts"]});
+                        gateway["models"]["live"] = json!({"provider":"openai","model":"private-live","endpoints":["live"]});
+                        gateway["models"]["video-xai"] = json!({"provider":"xai","model":"private-xai","xai_video_tasks":true});
+                        gateway["models"]["video-ark"] = json!({"provider":"ark","model":"private-ark","ark_video_tasks":true});
+                        gateway["groups"]["premium"] = json!({"models":["public-chat"],
+                            "quota":{"output_tokens_per_day":10000,"max_output_tokens":500},
+                            "budget":{"currency":"USD","daily_limit":"10","max_output_tokens":500}});
+                        gateway["image_tasks_disk"] = "local".into();
+                    }
+                    let prefix = format!("rt_{profile}_");
+                    let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
+                        (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true}),
+                        (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
+                        _ => json!({"driver":"sqlite","database":base.join("storage-profile.sqlite")}),
+                    };
+                    values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
+                    Ok(values)
+                })
+        })?;
+        fs::File::create(app.root().join("storage-profile.sqlite"))?;
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let db = app
+            .app()
+            .make::<DatabaseManager>()
+            .await?
+            .connection(None)?;
+        let factory = app.app().make::<Factory>().await?;
+        factory.fake(|request| {
+            assert!(request.url().path().ends_with("/chat/completions"));
+            Some(Ok(Response::new(StatusCode::OK, http::HeaderMap::new(), r#"{"choices":[{"message":{"content":"hello"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#)))
+        });
+        let billing_enabled = matches!(profile, "billing" | "full");
+        let managed = profile == "keys" || billing_enabled;
+        let records = profile == "usage" || billing_enabled;
+        let key = app
+            .artisan(["ai:gateway:key:create", "fixture", "team"])
+            .await;
+        let token = if managed {
+            key.assert_successful();
+            let issued: Value = serde_json::from_str(key.stdout.trim())?;
+            format!("Bearer {}", issued["token"].as_str().unwrap())
+        } else {
+            key.assert_exit_code(1);
+            "Bearer storage-profile-caller".into()
+        };
+        let response = send(
+            &mut app,
+            "/v1/chat/completions",
+            Some(&token),
+            Some(json!({"model":"public-chat","messages":[{"role":"user","content":"hello"}]})),
+        )
+        .await?;
+        assert_eq!(response.status(), StatusCode::OK, "{profile}");
+        let response = send(&mut app, "/v1/usage", Some(&token), None).await?;
+        assert_eq!(response.status().is_success(), records, "{profile}");
+        if records {
+            assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+        }
+        let billing = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+        billing.assert_exit_code(i32::from(!billing_enabled));
+        let pruner = app
+            .artisan(["ai:gateway:batch-files:prune", "--pretend"])
+            .await;
+        pruner.assert_exit_code(i32::from(profile != "full"));
+        assert_eq!(
+            db.get_schema_builder()
+                .has_table("ai_gateway_gemini_batch_files")
+                .await?,
+            profile == "full"
+        );
+        let response = app
+            .call(
+                http::Request::get("/v1beta/batches")
+                    .header("x-goog-api-key", token.strip_prefix("Bearer ").unwrap())
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(
+            response.status().is_success(),
+            profile == "full",
+            "{profile}"
+        );
+        if profile == "full" {
+            assert_eq!(db.table("migrations").count("*").await?, 21);
+        }
+        app.artisan(["migrate:rollback", "--force"])
+            .await
+            .assert_successful();
+    }
     Ok(())
 }

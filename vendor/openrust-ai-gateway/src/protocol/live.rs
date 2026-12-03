@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use std::time::Duration;
 
 use axum::extract::{
@@ -82,7 +84,7 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
         Ok(key) => key,
         Err(response) => return response,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::Live) else {
         return unavailable();
     };
     let mut input = match parse_offer(request).await {
@@ -263,8 +265,12 @@ async fn upgrade(request: &mut Request, entry: Entry) -> HttpResult {
     }) else {
         return not_found();
     };
-    let Some(store) = &gateway.usage_store else {
-        return unavailable();
+    let Some(store) = gateway.store_for(StorageFeature::Live) else {
+        return if gateway.usage_store.is_some() {
+            not_found()
+        } else {
+            unavailable()
+        };
     };
     let call = match store.live_call(&owner(&key), id).await {
         Ok(Some(call)) => call,

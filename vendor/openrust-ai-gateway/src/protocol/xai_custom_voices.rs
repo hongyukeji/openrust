@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use std::{path::Path, sync::atomic::Ordering};
 
 use http::{HeaderValue, header};
@@ -80,7 +82,7 @@ async fn create(request: &mut Request) -> HttpResult {
         Ok(key) => key,
         Err(response) => return response,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::CustomVoices) else {
         return unavailable();
     };
     let name = match request.query(Some("model")) {
@@ -208,7 +210,9 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         {
             return malformed();
         }
-        let store = gateway.usage_store.as_ref().expect("已读取音色存储");
+        let store = gateway
+            .store_for(StorageFeature::CustomVoices)
+            .expect("已读取音色存储");
         if store.delete_xai_voice(&voice).await.is_err() {
             return unavailable();
         }
@@ -240,7 +244,7 @@ async fn list(request: &mut Request) -> HttpResult {
         Ok(key) => key,
         Err(response) => return response,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::CustomVoices) else {
         return unavailable();
     };
     let limit = match request.query(Some("limit")) {
@@ -335,7 +339,9 @@ async fn list(request: &mut Request) -> HttpResult {
 }
 
 pub(super) async fn load(gateway: &Gateway, key: &Key, id: &str) -> Result<Voice, HttpResult> {
-    let store = gateway.usage_store.as_ref().ok_or_else(unavailable)?;
+    let store = gateway
+        .store_for(StorageFeature::CustomVoices)
+        .ok_or_else(unavailable)?;
     match store.xai_voice(&owner(key), id).await {
         Ok(Some(voice)) => Ok(voice),
         Ok(None) => Err(not_found()),

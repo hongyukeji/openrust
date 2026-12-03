@@ -551,6 +551,29 @@ Google 用戶端以 `x-goog-api-key` 存取 `/antigravity/v1beta/models` 及單�
 
 使用 **取得可用模型** 選取模型，或透過 **新增模型** 手動輸入閘道發布的別名。儲存後，在對話輸入區選取該連線的模型。
 
+### 閘道資料表 {#gateway-storage}
+
+閘道依目前啟用的功能登記遷移。以下數量僅計算閘道資料表。
+
+| 部署方式或功能 | 增加的資料表 |
+| --- | --- |
+| 使用環境 Key 純轉發 | 0 張 |
+| 託管 Key | 1 張 Key 表，使用 `managed_keys.connection` |
+| 持久化用量 | 1 張用量表，使用 `usage.connection` |
+| 分組輸出配額 | 1 張配額表 |
+| `billing.enabled` | 2 張表，儲存費用和調整記錄 |
+| 設定分組或上游貨幣預算 | 2 張表，儲存預算窗口和結算記錄 |
+| `billing.reconciliation = true` | 6 張表，儲存供應商報告、證據、彙總、分頁匯入和拉取斷點 |
+| Gemini/Vertex 非同步批次端點 | 2 張表，儲存批次和批次檔案 |
+| Gemini 上下文快取、xAI 語音合成或即時、Live、非同步圖片、xAI 影片、方舟影片 | 每項 1 張 |
+| 全部啟用 | 21 張 |
+
+計費、預算、輸出配額和持久化資源都需要啟用用量統計。供應商對帳還需要啟用計費。可以先關閉閘道路由，依已設定的功能開關執行遷移。啟用功能後，更新設定快取並執行 `./artisan migrate`。需要自訂遷移原始碼時，執行 `./artisan vendor:publish --tag=ai-gateway-migrations` 發佈目前功能的遷移，再重新建置。應用程式的同名檔案遵循相同的功能選擇。關閉功能會保留已建立的資料表及資料。處理在途工作前，保持對應資源和預算設定可用。
+
+透過 `billing.reconciliation` 啟用供應商對帳後，可排程拉取 OpenAI 成本，也可執行匯入、讀報告、調整和預算核對。功能關閉時，相關命令會在存取資料表前回傳錯誤。即使關閉新請求計費，在途工作仍可依已儲存的價格快照結算。
+
+從 5 檔案的閘道版本升級時，沿用應用程式原有的遷移帳本和具名連線，啟用所需功能後執行 `./artisan migrate`。新的逐表遷移會識別已記帳的合併遷移，保留其資料表、資料和帳本。如果舊資源遷移已執行而 Vertex 結果鍵遷移尚未執行，啟用 Gemini/Vertex 批次工作會補齊結果鍵欄位。此升級可安全重跑。
+
 ### 持久化閘道用量 {#gateway-usage}
 
 在 `config/ai_gateway.rs` 設定 `usage.enabled = true` 後執行遷移。多個執行個體共用用量資料庫時，可透過 `usage.connection` 指定連線。
@@ -584,7 +607,7 @@ Artisan 嘗試清單的 `usage_state` 區分 `not_dispatched`（未送出）、`
 }
 ```
 
-費率以十進位字串表示，單位為指定幣別每百萬 Token。分項定價時設定 `cache_read`、`cache_write` 或 `reasoning`。每筆費用使用請求時儲存的費率。缺少價格或用量證據時，金額可保留待核對。執行 `./artisan ai:gateway:usage:list --billing` 可查看成本、應收、價格版本與精確小數金額。每頁在同一條資料庫查詢中讀取用量、費用和帳單證據。
+費率以十進位字串表示，單位為指定幣別每百萬 Token。分項定價時設定 `cache_read`、`cache_write` 或 `reasoning`。每筆費用使用請求時儲存的費率。缺少價格或用量證據時，金額可保留待核對。執行 `./artisan ai:gateway:usage:list --billing` 可查看成本、應收、價格版本與精確小數金額。每頁在同一條資料庫查詢中讀取用量和費用。啟用對帳後，該查詢也會讀取帳單證據。
 
 `/v1/embeddings` 和 Gemini 的 `embedContent`、`batchEmbedContents` 只依輸入 Token 計算成本和應收。向量模型的費率可將 `output` 設為 `"0"`。上游明確回報零 Token 時金額為零，缺少輸入用量時金額保留待核對。
 

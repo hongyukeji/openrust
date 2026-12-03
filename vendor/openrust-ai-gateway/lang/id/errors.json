@@ -146,6 +146,7 @@
   "option_positive_integer": "Opsi --:name harus berupa bilangan bulat positif.",
   "gateway_disabled": "Aktifkan gateway AI.",
   "usage_recording_disabled": "Pencatatan penggunaan gateway dinonaktifkan.",
+  "storage_feature_disabled": "Fitur penyimpanan gateway ini dinonaktifkan pada penerapan ini.",
   "managed_keys_disabled": "Pengelolaan kunci gateway melalui basis data dinonaktifkan.",
   "gemini_count_duplicate_config": "Tentukan hanya satu kolom konfigurasi pembuatan.",
   "gemini_count_mixed_config": "Kirim konfigurasi pembuatan tanpa kolom permintaan luar.",

@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use openrust::http::client;
 use openrust_ai::{GeminiCacheExpiration, GeminiCacheRequest, GeminiCachedContent};
 use serde_json::Map;
@@ -49,7 +51,7 @@ async fn create(request: &mut Request) -> HttpResult {
         Ok(key) => key,
         Err(error) => return error,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
         return unavailable();
     };
     let mut data = match body(request).await {
@@ -178,7 +180,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let Some(id) = request.route("id").filter(|id| valid_id(id)) else {
         return not_found();
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
         return unavailable();
     };
     let cache = match load(store, &key, id).await {
@@ -264,7 +266,7 @@ async fn list(request: &mut Request) -> HttpResult {
         Ok(key) => key,
         Err(error) => return error,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
         return unavailable();
     };
     let limit = match request.query(Some("pageSize")) {
@@ -355,7 +357,7 @@ pub(super) async fn resolve(
     else {
         return Err(invalid("请使用网关返回的 Gemini 缓存名"));
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiCaches) else {
         return Err(unavailable());
     };
     let cache = load(store, key, id).await?;

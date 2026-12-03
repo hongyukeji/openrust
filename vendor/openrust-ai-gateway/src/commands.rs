@@ -19,6 +19,7 @@ use crate::{
     gateway::Gateway,
     localization::{NAMESPACE, error as localized_error, error_with},
     managed_keys::{KeyRecord, PREFIX, now},
+    storage::StorageFeature,
     usage::UsageStore,
 };
 
@@ -46,7 +47,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::GeminiBatches)?;
                 let limit = bounded_limit(input, 100, 500)?;
                 let report = store.prune_gemini_batch_files(
                     limit as u64,
@@ -64,7 +65,11 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = if input.matches().get_flag("billing") {
+                    feature_store(&gateway, StorageFeature::Billing)?
+                } else {
+                    usage_store(&gateway)?
+                };
                 let request = argument(input, "request-id").map(identifier).transpose()?;
                 let key = argument(input, "key-id").map(identifier).transpose()?;
                 let before = argument(input, "before").map(identifier).transpose()?;
@@ -111,7 +116,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Reconciliation)?;
                 let path = required(input, "file")?;
                 let actor = argument(input, "actor")
                     .filter(|actor| !actor.is_empty())
@@ -165,7 +170,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 }
                 let revision = positive(input, "revision")?.unwrap_or(1);
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Reconciliation)?;
                 let environment = app.make::<openrust::config::Environment>().await
                     .map_err(|_| ConsoleError::new(localized_error(
                         "billing_openai_credentials_unreadable",
@@ -191,7 +196,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Reconciliation)?;
                 let path = required(input, "file")?;
                 let actor = argument(input, "actor")
                     .filter(|actor| !actor.is_empty())
@@ -226,7 +231,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Reconciliation)?;
                 let id = argument(input, "id")
                     .filter(|id| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
                     .ok_or_else(|| {
@@ -281,7 +286,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         ))
                     })?;
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Billing)?;
                 let totals = store.billing_period(start, end).await.map_err(|_| {
                     ConsoleError::new(localized_error(
                         "billing_period_total_failed",
@@ -310,7 +315,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         "此分组或连接未配置货币预算",
                     ))
                 })?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Budgets)?;
                 let balance = store.budget_balance(scope, budget).await.map_err(|_| {
                     ConsoleError::new(localized_error(
                         "budget_balance_failed",
@@ -328,7 +333,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Budgets)?;
+                feature_store(&gateway, StorageFeature::Reconciliation)?;
                 let id = required(input, "attempt-id")?.to_ascii_uppercase();
                 identifier(&id).map_err(|_| ConsoleError::new(localized_error("budget_attempt_id_invalid", "用量尝试 ID 无效")))?;
                 let direction = match argument(input, "direction") {
@@ -353,7 +359,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 let scope = budget_scope(input)?;
-                let store = usage_store(&gateway)?;
+                let store = feature_store(&gateway, StorageFeature::Budgets)?;
                 let age = positive(input, "after")?.unwrap_or(300);
                 let limit = bounded_limit(input, 50, 100)?;
                 let released = store
@@ -393,8 +399,10 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let gateway = command_gateway()?;
                 let limit = bounded_limit(input, 50, 100)?;
                 let report = if input.option("ark") == Some(Value::Bool(true)) {
+                    feature_store(&gateway, StorageFeature::ArkVideos)?;
                     crate::protocol::ark_videos::recover(&gateway, limit as u64).await
                 } else {
+                    feature_store(&gateway, StorageFeature::XaiVideos)?;
                     crate::protocol::xai_videos::recover(&gateway, limit as u64).await
                 }
                 .map_err(|_| {
@@ -411,6 +419,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
+                feature_store(&gateway, StorageFeature::ImageTasks)?;
                 let limit = bounded_limit(input, 10, 100)?;
                 let processed = crate::protocol::image_tasks::run(&gateway, limit as u64)
                     .await
@@ -431,6 +440,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
+                feature_store(&gateway, StorageFeature::ImageTasks)?;
                 let limit = bounded_limit(input, 50, 100)?;
                 let (removed, failed) = crate::protocol::image_tasks::prune(&gateway, limit as u64)
                     .await
@@ -451,6 +461,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
+                feature_store(&gateway, StorageFeature::ImageTasks)?;
                 let limit = bounded_limit(input, 50, 100)?;
                 let recovered = crate::protocol::image_tasks::recover(&gateway, limit as u64)
                     .await
@@ -666,6 +677,15 @@ fn identifier(id: &str) -> Result<&str, ConsoleError> {
 fn command_gateway() -> Result<Arc<Gateway>, ConsoleError> {
     Gateway::get_facade_root()
         .map_err(|_| ConsoleError::new(localized_error("gateway_disabled", "请启用 AI 网关")))
+}
+
+fn feature_store(gateway: &Gateway, feature: StorageFeature) -> Result<&UsageStore, ConsoleError> {
+    gateway.store_for(feature).ok_or_else(|| {
+        ConsoleError::new(localized_error(
+            "storage_feature_disabled",
+            "当前部署未启用此网关存储功能",
+        ))
+    })
 }
 
 fn usage_store(gateway: &Gateway) -> Result<&UsageStore, ConsoleError> {

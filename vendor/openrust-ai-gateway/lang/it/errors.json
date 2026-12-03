@@ -146,6 +146,7 @@
   "option_positive_integer": "L’opzione --:name deve essere un numero intero positivo.",
   "gateway_disabled": "Attiva il gateway di IA.",
   "usage_recording_disabled": "La registrazione dell’utilizzo del gateway è disattivata.",
+  "storage_feature_disabled": "Questa funzionalità di archiviazione del gateway è disattivata in questa distribuzione.",
   "managed_keys_disabled": "La gestione delle chiavi del gateway tramite il database è disattivata.",
   "gemini_count_duplicate_config": "Specifica un solo campo di configurazione della generazione.",
   "gemini_count_mixed_config": "Invia la configurazione della generazione senza campi esterni.",

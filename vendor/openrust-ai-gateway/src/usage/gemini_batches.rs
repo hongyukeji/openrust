@@ -106,6 +106,19 @@ impl UsageStore {
         let settled_at = integer(&row, "finished_at")?;
         let hold_amount = integer(&row, "reserved_receivable_atoms")?
             .map(|atoms| String::from(Amount::from_atoms(atoms)));
+        if !self.supports(crate::storage::StorageFeature::Billing)
+            && !self
+                .connection
+                .get_schema_builder()
+                .has_table(billing::TABLE)
+                .await?
+        {
+            return Ok(BatchBilling {
+                settled_at,
+                hold_amount,
+                ..BatchBilling::default()
+            });
+        }
         let charge = self
             .connection
             .table(billing::TABLE)
@@ -400,6 +413,7 @@ impl UsageStore {
         mut settlement: Settlement,
         deleted: bool,
     ) -> DatabaseResult<()> {
+        let billing_enabled = self.supports(crate::storage::StorageFeature::Billing);
         let batch = batch.clone();
         settlement.upstream_endpoint = batch.endpoint.path().to_owned();
         settlement.input_only = batch.endpoint.is_embedding();
@@ -427,9 +441,13 @@ impl UsageStore {
                             .await?
                             .ok_or(DatabaseError::InvalidScalar)?;
                         if changed == 1
-                            && let Some(plan) =
-                                ChargePlan::recover(transaction, &batch.id, batch.upstream_model)
-                                    .await?
+                            && let Some(plan) = ChargePlan::recover(
+                                transaction,
+                                &batch.id,
+                                batch.upstream_model,
+                                billing_enabled,
+                            )
+                            .await?
                         {
                             plan.settle(transaction, &batch.id, &settlement).await?;
                             if let Some(Value::Text(id)) = row.get("budget_id") {

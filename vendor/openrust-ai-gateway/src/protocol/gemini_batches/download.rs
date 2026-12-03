@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use std::{collections::HashSet, io::Error};
 
 use axum::body::Bytes;
@@ -60,7 +62,7 @@ pub(super) async fn serve(request: &mut Request) -> HttpResult {
     if !matches!(request.query(Some("alt")), Ok(Some(Value::String(alt))) if alt == "media") {
         return invalid("批任务结果下载需要 alt=media");
     }
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
     };
     let batch = match store.gemini_batch(&owner(&key), &normalized).await {

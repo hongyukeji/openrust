@@ -145,6 +145,7 @@
   "argument_required": "The :name argument is required.",
   "option_positive_integer": "The --:name option must be a positive integer.",
   "gateway_disabled": "Enable the AI gateway.",
+  "storage_feature_disabled": "This gateway storage feature is disabled.",
   "usage_recording_disabled": "Gateway usage recording is disabled.",
   "managed_keys_disabled": "Database-backed gateway key management is disabled.",
   "gemini_count_duplicate_config": "Specify only one generation configuration field.",

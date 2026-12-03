@@ -145,6 +145,7 @@
   "argument_required": "缺少参数 :name",
   "option_positive_integer": "选项 --:name 必须为正整数",
   "gateway_disabled": "请启用 AI 网关",
+  "storage_feature_disabled": "当前部署未启用此网关存储功能。",
   "usage_recording_disabled": "未启用网关用量记录",
   "managed_keys_disabled": "未启用数据库托管 Key",
   "gemini_count_duplicate_config": "Gemini 计数只能提供一种生成配置字段。",

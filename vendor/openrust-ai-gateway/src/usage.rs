@@ -161,6 +161,7 @@ pub(crate) struct KeyUsageSummary {
 #[derive(Clone)]
 pub(crate) struct UsageStore {
     connection: Connection,
+    features: crate::storage::StorageFeatures,
 }
 
 #[derive(Clone)]
@@ -425,8 +426,15 @@ impl UsageStore {
         billing::period::totals(&self.connection, start, end).await
     }
 
-    pub(crate) fn new(connection: Connection) -> Self {
-        Self { connection }
+    pub(crate) fn new(connection: Connection, features: crate::storage::StorageFeatures) -> Self {
+        Self {
+            connection,
+            features,
+        }
+    }
+
+    pub(crate) fn supports(&self, feature: crate::storage::StorageFeature) -> bool {
+        self.features.contains(feature)
     }
 
     pub(crate) async fn budget_balance(
@@ -897,14 +905,19 @@ impl UsageStore {
             )
             .select(["usage_page.*"])
             .add_select(billing::COLUMNS);
-        let rows = billing::adjustments::with_adjustments(reconciliation::with_evidence(
-            query,
-            &self.connection,
-        )?)
-        .order_by_desc("usage_page.id")
-        .order_by("ai_gateway_charges.direction", "asc")
-        .get()
-        .await?;
+        let reconcile = self.supports(crate::storage::StorageFeature::Reconciliation);
+        let query = if reconcile {
+            reconciliation::with_evidence(query, &self.connection)?
+        } else {
+            query
+                .add_select(["ai_gateway_charges.reported_cost_usd"])
+                .select_raw("null as evidence_revision", vec![])
+        };
+        let rows = billing::adjustments::with_adjustments(query)
+            .order_by_desc("usage_page.id")
+            .order_by("ai_gateway_charges.direction", "asc")
+            .get()
+            .await?;
         let mut actual = reconciliation::actual_costs(&rows)?;
         let mut usage = Vec::<UsageRecord>::new();
         let mut charges = Vec::<ChargeRecord>::new();

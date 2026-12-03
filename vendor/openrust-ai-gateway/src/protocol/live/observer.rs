@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use std::{sync::Arc, time::Duration};
 
 use futures_util::StreamExt;
@@ -28,7 +30,7 @@ impl Runner for LiveObserver {
 
     fn run(&self, context: RunnerContext) -> HttpFuture<'_, RuntimeResult<()>> {
         Box::pin(async move {
-            let Some(store) = &self.0.usage_store else {
+            let Some(store) = self.0.store_for(StorageFeature::Live) else {
                 return Ok(());
             };
             let mut observers = JoinSet::new();

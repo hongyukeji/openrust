@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 use openrust::{
     database::{DatabaseError, DatabaseResult},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -46,7 +48,7 @@ async fn create(request: &mut Request) -> HttpResult {
         Ok(key) => key,
         Err(response) => return response,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::ArkVideos) else {
         return not_found();
     };
     let bytes = match request.body_bytes().await {
@@ -196,7 +198,7 @@ async fn resource(request: &mut Request, delete: bool) -> HttpResult {
         Err(response) => return response,
     };
     let (Some(store), Some(id)) = (
-        &gateway.usage_store,
+        gateway.store_for(StorageFeature::ArkVideos),
         request.route("id").filter(|id| Str::is_ulid(id)),
     ) else {
         return not_found();
@@ -259,8 +261,7 @@ async fn resource(request: &mut Request, delete: bool) -> HttpResult {
 
 pub(crate) async fn recover(gateway: &Gateway, limit: u64) -> DatabaseResult<Value> {
     let store = gateway
-        .usage_store
-        .as_ref()
+        .store_for(StorageFeature::ArkVideos)
         .ok_or(DatabaseError::InvalidQuery("未启用网关用量记录"))?;
     let mut claimed = 0;
     let mut terminal = 0;

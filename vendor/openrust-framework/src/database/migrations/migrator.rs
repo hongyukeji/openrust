@@ -33,9 +33,27 @@ pub struct Migrator {
     execution: tokio::sync::Mutex<()>,
 }
 
+#[derive(Clone, Copy)]
 struct PackageMigration {
     entry: &'static MigrationEntry,
     application_override: bool,
+    enabled: bool,
+}
+
+struct ResolvedMigration {
+    entry: &'static MigrationEntry,
+    package: Option<PackageMigration>,
+}
+
+impl ResolvedMigration {
+    fn rules(&self) -> &MigrationEntry {
+        self.package.map_or(self.entry, |package| package.entry)
+    }
+
+    fn enabled(&self, recorded: impl FnOnce(&str) -> bool) -> bool {
+        self.package.is_none_or(|package| package.enabled)
+            && self.rules().requires_history.is_none_or(recorded)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -109,6 +127,7 @@ impl Migrator {
         &self,
         migrations: &'static [MigrationEntry],
         application_override: bool,
+        enabled: bool,
     ) {
         self.packages
             .write()
@@ -116,6 +135,7 @@ impl Migrator {
             .extend(migrations.iter().map(|entry| PackageMigration {
                 entry,
                 application_override,
+                enabled,
             }));
     }
 
@@ -156,7 +176,7 @@ impl Migrator {
         DatabaseMigrationRepository::new(self.manager.clone(), database, &self.table)
     }
 
-    fn files(&self, paths: &[PathBuf]) -> DatabaseResult<BTreeMap<String, &MigrationEntry>> {
+    fn files(&self, paths: &[PathBuf]) -> DatabaseResult<BTreeMap<String, ResolvedMigration>> {
         let mut files = BTreeMap::new();
         let packages = self
             .packages
@@ -167,26 +187,27 @@ impl Migrator {
         for package in packages.iter() {
             if package.application_override
                 && let Some(filename) = Path::new(package.entry.path).file_name()
-                && let Some((_, alias)) =
+                && let Some((_, rule)) =
                     entries[..application_count].iter_mut().find(|(entry, _)| {
                         let path = Path::new(entry.path);
                         path.parent() == Some(Path::new("database/migrations"))
                             && path.file_name() == Some(filename)
                     })
             {
-                if alias.replace(package.entry.path).is_some() {
+                if rule.replace(*package).is_some() {
                     return Err(DatabaseError::InvalidMigration("duplicate file name"));
                 }
             } else {
-                entries.push((package.entry, None));
+                entries.push((package.entry, Some(*package)));
             }
         }
-        for (entry, alias) in entries {
+        for (entry, package) in entries {
             let path = self.root.join(entry.path);
             if !paths.is_empty()
                 && !paths.iter().any(|wanted| {
                     path.starts_with(wanted)
-                        || alias.is_some_and(|alias| self.root.join(alias).starts_with(wanted))
+                        || package
+                            .is_some_and(|rule| self.root.join(rule.entry.path).starts_with(wanted))
                 })
             {
                 continue;
@@ -196,7 +217,10 @@ impl Migrator {
                 .and_then(std::ffi::OsStr::to_str)
                 .filter(|name| !name.is_empty())
                 .ok_or(DatabaseError::InvalidMigration("file name"))?;
-            if files.insert(name.to_owned(), entry).is_some() {
+            if files
+                .insert(name.to_owned(), ResolvedMigration { entry, package })
+                .is_some()
+            {
                 return Err(DatabaseError::InvalidMigration("duplicate file name"));
             }
         }
@@ -267,9 +291,24 @@ impl Migrator {
         Ok(Some(
             self.files(paths)?
                 .into_iter()
-                .map(|(name, entry)| {
-                    let batch = batches.get(&name).copied();
-                    (entry, MigrationStatus { name, batch })
+                .filter_map(|(name, migration)| {
+                    let direct = batches.get(&name).copied();
+                    let enabled = migration.enabled(|name| batches.contains_key(name));
+                    let implied = enabled
+                        .then(|| {
+                            migration
+                                .rules()
+                                .covered_by
+                                .and_then(|name| batches.get(name).copied())
+                        })
+                        .flatten();
+                    (enabled || direct.is_some()).then_some((
+                        migration.entry,
+                        MigrationStatus {
+                            name,
+                            batch: direct.or(implied),
+                        },
+                    ))
                 })
                 .collect(),
         ))
@@ -369,7 +408,15 @@ impl Migrator {
                 .expect("migration exclusions lock poisoned");
             files
                 .into_iter()
-                .filter(|(name, _)| !ran.contains(name) && !excluded.contains(name))
+                .filter(|(name, migration)| {
+                    !ran.contains(name)
+                        && !excluded.contains(name)
+                        && migration.enabled(|name| ran.contains(name))
+                        && migration
+                            .rules()
+                            .covered_by
+                            .is_none_or(|name| !ran.contains(name))
+                })
                 .collect()
         };
         let method = MigrationMethod::Up;
@@ -388,7 +435,8 @@ impl Migrator {
                 options: event_options,
             })
             .await?;
-        for (name, entry) in pending {
+        for (name, migration) in pending {
+            let entry = migration.entry;
             let mut context = self.migration_context(entry, database, options.pretend)?;
             if !options.pretend
                 && !entry
@@ -730,8 +778,9 @@ impl Migrator {
         }
         let files = self.files(paths)?;
         for record in &records {
-            if let Some(entry) = files.get(&record.migration)
-                && !entry.migration.can_rollback()
+            if let Some(migration) = files.get(&record.migration)
+                && (!migration.entry.migration.can_rollback()
+                    || !migration.rules().migration.can_rollback())
             {
                 return Err(migration_error(
                     &record.migration,
@@ -749,7 +798,7 @@ impl Migrator {
         let mut outcomes = Vec::with_capacity(records.len());
         for record in records {
             let name = &record.migration;
-            let Some(entry) = files.get(name) else {
+            let Some(migration) = files.get(name) else {
                 outcomes.push(MigrationOutcome {
                     name: name.clone(),
                     result: MigrationResult::Skipped,
@@ -757,6 +806,7 @@ impl Migrator {
                 });
                 continue;
             };
+            let entry = migration.entry;
             let mut context = self.migration_context(entry, database, options.pretend)?;
             self.run_migration(
                 entry,

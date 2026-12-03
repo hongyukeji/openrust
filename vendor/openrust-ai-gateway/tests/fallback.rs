@@ -472,7 +472,7 @@ async fn sdk_gateway_fallback_billing(
             let mut values = config(path, env)?;
             let gateway = values.get_mut("ai_gateway").unwrap();
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-            gateway["billing"] = json!({"enabled":true,"version":"fixture",
+            gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"fixture",
                 "upstream":{
                     "deepseek":{"primary":{"currency":"USD","input":"1","output":"2"}},
                     "openai":{"backup":{"currency":"USD","input":"1","output":"2"}}

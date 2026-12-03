@@ -265,7 +265,7 @@ pub trait ServiceProvider: Any + Send + Sync {
         Box::pin(async move {
             app.make::<Migrator>()
                 .await?
-                .add_package_migrations(migrations, false);
+                .add_package_migrations(migrations, false, true);
             Ok(())
         })
     }
@@ -279,7 +279,22 @@ pub trait ServiceProvider: Any + Send + Sync {
         Box::pin(async move {
             app.make::<Migrator>()
                 .await?
-                .add_package_migrations(migrations, true);
+                .add_package_migrations(migrations, true, true);
+            Ok(())
+        })
+    }
+
+    /// 控制包迁移及其同名应用覆盖的新执行，已记账的迁移仍可用于历史查询。
+    fn load_conditional_package_migrations<'a>(
+        &'a self,
+        app: &'a Application,
+        migrations: &'static [MigrationEntry],
+        enabled: bool,
+    ) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.make::<Migrator>()
+                .await?
+                .add_package_migrations(migrations, true, enabled);
             Ok(())
         })
     }

@@ -228,7 +228,7 @@ async fn exercise_vertex_image_batch(
             gateway["accounts"]["vertex"]["budget"] =
                 json!({"currency":"USD","daily_limit":"0.08","max_output_tokens":32});
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-            gateway["billing"] = json!({"enabled":true,"version":"fixture",
+            gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"fixture",
                 "upstream":{"vertex":{"gemini-3.1-flash-image":{"currency":"USD",
                     "input":"1","output":"2","batch_image":"0.02","batch_image_max_outputs":2}}},
                 "downstream":{"image":{"currency":"USD","input":"1","output":"2","batch_image":"0.04","batch_image_max_outputs":2}}});

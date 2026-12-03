@@ -122,7 +122,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 });
                 gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
                 let rates = json!({"currency":"USD","input":"1000","output":"2000"});
-                gateway["billing"] = json!({"enabled":true,"version":"cache-count-fixture",
+                gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"cache-count-fixture",
                     "upstream":{"gemini":{"gemini-private":rates}},
                     "downstream":{"gemini-public":rates,"gemini-other":rates}
                 });
@@ -253,7 +253,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["bedrock"]["group"] = "count".into();
                 gateway["accounts"]["bedrock"]["budget"] = budget;
                 gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-                gateway["billing"] = json!({"enabled":true,"version":"fixture"});
+                gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"fixture"});
                 values.insert("database".into(),json!({"default":"fixture","connections":{
                     "fixture":{"driver":"sqlite","database":base.join("count.sqlite")}
                 }}));

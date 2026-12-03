@@ -1,3 +1,5 @@
+use crate::storage::StorageFeature;
+
 mod download;
 pub(super) mod upload;
 
@@ -75,7 +77,7 @@ pub(super) async fn create(
     if !model_config.supports_for(endpoint, &key) {
         return not_found();
     }
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
     };
     let body = match request.body_bytes().await {
@@ -136,7 +138,9 @@ pub(super) async fn submit(
     presentation: Presentation<'_>,
 ) -> HttpResult {
     let model_config = &gateway.models[model];
-    let store = gateway.usage_store.as_ref().expect("已核对批任务持久化");
+    let store = gateway
+        .store_for(StorageFeature::GeminiBatches)
+        .expect("已核对批任务持久化");
     let cache_store = gateway.account_cache_store.as_deref();
     for (target, _) in model_config.targets_for(endpoint, key) {
         let vertex = match presentation {
@@ -515,7 +519,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         Ok(key) => key,
         Err(error) => return error,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
     };
     let Some(path) = request.route("id") else {
@@ -642,7 +646,7 @@ async fn list(request: &mut Request) -> HttpResult {
         Ok(key) => key,
         Err(error) => return error,
     };
-    let Some(store) = &gateway.usage_store else {
+    let Some(store) = gateway.store_for(StorageFeature::GeminiBatches) else {
         return storage_error();
     };
     let limit = match request.query(Some("pageSize")) {
