@@ -15,12 +15,15 @@ use crate::{
 
 use super::{
     AuthError, AuthManager, AuthResult, EloquentUserProvider, UserProvider,
-    native_provider::NativeProvider,
+    native_email_verification::verifies_email, native_provider::NativeProvider,
 };
 
 /// 声明会话守卫使用的用户提供器。
 pub trait SessionUsers {
     type User: Authenticatable;
+
+    #[doc(hidden)]
+    const LEGACY_PAGES: bool = false;
 
     #[doc(hidden)]
     fn register(
@@ -32,6 +35,7 @@ pub trait SessionUsers {
 
 impl<M: Model + Authenticatable> SessionUsers for EloquentUserProvider<M> {
     type User = M;
+    const LEGACY_PAGES: bool = true;
 
     fn register(
         _: &Application,
@@ -68,7 +72,7 @@ impl<P: UserProvider> SessionUsers for P {
 /// 应用的类型化认证配置。
 #[derive(Default)]
 pub struct AuthConfig {
-    session: Option<SessionRegistration>,
+    session: Option<(SessionRegistration, SessionConfigured)>,
     duplicate_session: bool,
     page_crates: BTreeSet<String>,
 }
@@ -76,7 +80,11 @@ pub struct AuthConfig {
 type SessionRegistration =
     fn(&Application, &AuthManager, &mut Map<String, Value>) -> ProviderResult;
 
-pub(super) struct SessionConfigured;
+pub(super) struct SessionConfigured {
+    pub(super) user: &'static str,
+    pub(super) verifies_email: bool,
+    pub(super) legacy_pages: bool,
+}
 
 #[derive(Default)]
 pub(crate) struct AuthPageCrates(BTreeSet<String>);
@@ -91,7 +99,14 @@ impl AuthConfig {
     /// 为 `web` 会话守卫配置用户模型或应用内注册的类型化提供器。
     pub fn session<P: SessionUsers>(&mut self) -> &mut Self {
         self.duplicate_session |= self.session.is_some();
-        self.session = Some(P::register);
+        self.session = Some((
+            P::register,
+            SessionConfigured {
+                user: std::any::type_name::<P::User>(),
+                verifies_email: verifies_email::<P::User>(),
+                legacy_pages: P::LEGACY_PAGES,
+            },
+        ));
         self
     }
 
@@ -111,7 +126,7 @@ impl AuthConfig {
             container.instance(Arc::new(AuthPageCrates(crates)))?;
         }
 
-        let Some(registration) = self.session else {
+        let Some((registration, session)) = self.session else {
             return Ok(());
         };
         if self.duplicate_session || container.has(ServiceKey::typed::<SessionConfigured>()) {
@@ -137,7 +152,7 @@ impl AuthConfig {
         let manager = container.make::<AuthManager>()?;
         registration(app, &manager, users)?;
         config.set("auth", settings)?;
-        container.instance(Arc::new(SessionConfigured))?;
+        container.instance(Arc::new(session))?;
         Ok(())
     }
 }

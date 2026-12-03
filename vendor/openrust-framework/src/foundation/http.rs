@@ -191,6 +191,13 @@ impl Kernel {
         Ok(())
     }
 
+    fn check_auth_pages(&self) -> Result<(), BootstrapError> {
+        let container = self.application.container();
+        container
+            .make::<crate::auth::pages::AuthPages>()?
+            .check_verification(container)
+    }
+
     fn bootstrap_http(
         &mut self,
         configuration_ready: Option<tokio::sync::oneshot::Sender<()>>,
@@ -310,7 +317,10 @@ impl Kernel {
 
 impl http::Kernel for Kernel {
     fn bootstrap(&mut self) -> HttpFuture<'_, Result<(), BootstrapError>> {
-        self.bootstrap_http(None)
+        Box::pin(async move {
+            self.bootstrap_http(None).await?;
+            self.check_auth_pages()
+        })
     }
 
     fn get_application(&self) -> &Application {

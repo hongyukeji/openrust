@@ -89,7 +89,11 @@ async fn verify_startup(
                 .unwrap()
                 .parse()
                 .unwrap();
-            Ok([("app".to_owned(), json!({"host":"127.0.0.1","port":port}))].into())
+            Ok([(
+                "app".to_owned(),
+                json!({"host":"127.0.0.1","port":port,"locale":"en"}),
+            )]
+            .into())
         })
         .with_providers(vec![Box::new(BootstrapGate {
             release: release.clone(),

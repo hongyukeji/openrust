@@ -1,6 +1,7 @@
 use crate::{
     container::Container,
     contracts::container::Container as _,
+    foundation::BootstrapError,
     http::{HttpError, Method, Request, Response},
     routing::{HandlerId, Redirector, RouteTable, RoutingError, UrlGenerator},
     support::facades::current_container,
@@ -98,6 +99,42 @@ impl AuthPages {
             }
         }
         Ok(pages)
+    }
+
+    pub(crate) fn check_verification(&self, container: &Container) -> Result<(), BootstrapError> {
+        use super::configuration::SessionConfigured;
+
+        if !container.bound::<SessionConfigured>() {
+            // 兼容应用自行配置的守卫和旧版邮箱验证路由。
+            return Ok(());
+        }
+        let session = container.make::<SessionConfigured>()?;
+        let mut problems = Vec::new();
+        if session.verifies_email {
+            if self.verify_email.is_none() {
+                problems.push(format!(
+                    "会话用户 `{}` 派生了 MustVerifyEmail，请为含 {{id}} 和 {{hash}} 的 GET 路由标记 #[auth::page(verify_email)]",
+                    session.user,
+                ));
+            }
+        } else if !session.legacy_pages {
+            for (kind, page) in [
+                ("verification_notice", self.verification_notice),
+                ("verify_email", self.verify_email),
+            ] {
+                if page.is_some() {
+                    problems.push(format!(
+                        "已声明 #[auth::page({kind})]，请为会话用户 `{}` 派生 MustVerifyEmail",
+                        session.user,
+                    ));
+                }
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(BootstrapError::AuthenticationFailed { problems })
+        }
     }
 
     pub(super) fn marked(kind: __PageKind) -> Option<HandlerId> {

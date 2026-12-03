@@ -29,7 +29,7 @@ impl Kernel {
         if super::prerender::has_template(&marker).await {
             return super::prerender::serve(self, marker).await;
         }
-        self.bootstrap().await?;
+        self.bootstrap_http(None).await?;
         self.serve_ready().await
     }
 
@@ -69,6 +69,7 @@ impl Runner for HttpRunner {
         context: RunnerContext,
     ) -> crate::http::HttpFuture<'_, RuntimeResult<Option<RunningService>>> {
         Box::pin(async move {
+            self.0.check_auth_pages()?;
             let listener = listen_for(&self.0.application).await?;
             let kernel = self.0.clone();
             let run: RunningService = Box::pin(async move {

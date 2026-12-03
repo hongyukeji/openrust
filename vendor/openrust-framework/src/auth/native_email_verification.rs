@@ -52,6 +52,10 @@ pub(super) fn verified(user: &dyn crate::contracts::auth::Authenticatable) -> bo
     registration(user.type_id()).is_none_or(|entry| (entry.verified)(user))
 }
 
+pub(super) fn verifies_email<U: 'static>() -> bool {
+    registration(TypeId::of::<U>()).is_some()
+}
+
 /// 取得写回该类型内存验证状态的操作。数据持久化由用户提供器负责。
 pub fn verify_of<U: 'static>() -> Option<fn(&mut dyn Any)> {
     registration(TypeId::of::<U>()).map(|entry| entry.verify)

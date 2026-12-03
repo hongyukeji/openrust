@@ -27,6 +27,8 @@ Attach `RequireVerifiedEmail` to a route to check the derived state. A signed-in
 
 Add `EmailVerification<Member>` to handlers in the `web` group. Register the send handler as a throttled POST and the marked handler as a GET with `{id}` and `{hash}`. Implement `From<&Member> for Address` to specify the recipient.
 
+A typed session user that derives `MustVerifyEmail` needs a registered `verify_email` page before HTTP starts. Mark either verification page only when the typed provider has a verifying user. Independent Artisan commands remain available while you finish wiring the pages.
+
 ```rust
 use openrust::{
     auth::{EmailVerification, guard::Auth, page},

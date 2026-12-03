@@ -27,6 +27,8 @@ pub struct Member {
 
 在 `web` 路由组的处理器中接收 `EmailVerification<Member>`。把发送处理器注册为带限流的 POST 路由，把标记的处理器注册为含有 `{id}` 和 `{hash}` 的 GET 路由。实现 `From<&Member> for Address` 指定收件人。
 
+类型化会话用户派生 `MustVerifyEmail` 后，HTTP 启动前必须登记 `verify_email` 页面。仅为支持邮箱验证的类型化会话用户标记验证页面。配置页面期间，独立 Artisan 命令仍可运行。
+
 ```rust
 use openrust::{
     auth::{EmailVerification, guard::Auth, page},

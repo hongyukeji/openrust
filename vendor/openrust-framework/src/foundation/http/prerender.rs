@@ -103,7 +103,10 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
     let signal = runner::wait_for_shutdown();
     tokio::pin!(signal);
     let finish_boot = async {
-        match boot.await {
+        match boot.await.and_then(|kernel| {
+            kernel.check_auth_pages()?;
+            Ok(kernel)
+        }) {
             Ok(kernel) => {
                 let services = runner::configured(&kernel.application, None, &filter).await?;
                 runners.start(services).await?;

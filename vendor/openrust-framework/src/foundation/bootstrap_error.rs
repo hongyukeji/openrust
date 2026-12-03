@@ -25,6 +25,9 @@ pub enum BootstrapError {
     RoutingFailed {
         source: RoutingError,
     },
+    AuthenticationFailed {
+        problems: Vec<String>,
+    },
     GrpcRegistrationFailed {
         source: Box<dyn Error + Send + Sync>,
     },
@@ -66,6 +69,9 @@ impl fmt::Display for BootstrapError {
             Self::ConfigurationFailed { source } => write!(f, "configuration failed: {source}"),
             Self::LocalizationFailed { source } => write!(f, "无法加载应用词条：{source}"),
             Self::RoutingFailed { source } => write!(f, "route registration failed: {source}"),
+            Self::AuthenticationFailed { problems } => {
+                write!(f, "认证页面配置有误：{}", problems.join("；"))
+            }
             Self::GrpcRegistrationFailed { .. } => f.write_str("gRPC service registration failed"),
             Self::CommandRegistrationFailed { source } => {
                 write!(f, "command registration failed: {source}")

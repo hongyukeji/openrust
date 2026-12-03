@@ -132,3 +132,11 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 验证先使用当前类型化会话身份，再查签名及有效期，并比对用户标识和确切邮箱。可用异常渲染器单独处理身份不匹配的 403。提供器按当前邮箱和原状态条件写入，框架重新读取并核对身份、邮箱和新状态，然后刷新请求内身份。已验证用户的有效链接重访保持幂等。类型化入口不派发旧工作流的 `Verified`。当前可使用类型化自定义提供器。原生模型提供器的自动写入、邮件独立视图和服务器启动前的验证页面组合检查继续登记。
 
 默认组合 5 项、Sanctum 组合 11 项通过，既有 PostgreSQL SPA 专项保持忽略。MySQL 8.4.13 和 PostgreSQL 18.7 分别通过自定义提供器消费者。覆盖篡改和过期、访客、精确邮箱比较、已验证后跳过发送、条件写入和请求内用户刷新，并复验旧链接。真实 Artisan 路由清单与三语文档处理器各在 SQLite 实际二进制通过；从数组邮件传输提取链接，交叉账户、改址和篡改请求返回 403，访客返回 401，重复回访仅验证一个账户并捕获一封邮件。GET／HEAD `/up` 200，SIGINT 退出 0。首轮验收夹具的可见性、重复页面标记和响应构造已修正后重新验证。范围格式、目标 Clippy（沿用既有基线例外）、三语文档构建、锚点及 12 项浏览器检查通过。隔离应用已还原，临时数据库、容器与站点产物已清理。证据保留于 `target/tmp/lr02-native-email-verification/`。
+
+## HTTP 启动的邮箱验证页面检查
+
+对照固定版 `crates/http/src/auth/pages.rs::check_verification`、`src/foundation/console.rs::serve_with_output` 与 `src/testing/request.rs`。类型化会话用户派生 `MustVerifyEmail` 后，HTTP 需要含 `{id}` 和 `{hash}` 的 `verify_email` 处理器。显式类型化提供器的用户未派生时，报告两个验证页面各自的配置问题。现有默认守卫、旧模型能力与既有页面检查仍按原约定工作。HTTP 内核、默认 HTTP Runner 和测试请求读取同一检查。没有启用 HTTP 的 Runner 组合与独立 Artisan 仍可运行。维护模板可按既有约定早期响应 503，配置不合法时不会交接常规请求。
+
+隔离实际应用中，两种错误配置的默认 HTTP 启动都退出 1，端口保持可绑定。禁用 HTTP 后均正常退出 0。`./artisan list`、独立二进制的 `artisan route:list --json` 及缺页配置下的实际 SQLite `migrate --force` 通过；`artisan serve --no-reload` 拒绝错误配置并退出 1。正确配置下实际 GET／HEAD `/up` 及验证路由 200，SIGINT 退出 0。
+
+默认组合 10 项、Sanctum 组合 12 项通过，原 PostgreSQL SPA 专项保持忽略。补入维护回归使用的英语夹具后，真实 TCP 的预渲染交接和启动失败保留维护响应均通过。当前源目标 Clippy（沿用基线例外）、格式、三语文档锚点与 12 项浏览器检查通过。隔离应用、迁移数据库和构建站点已回收。证据保留于 `target/tmp/lr02-auth-verification-pages/`。
