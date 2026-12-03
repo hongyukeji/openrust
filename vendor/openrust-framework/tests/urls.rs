@@ -292,9 +292,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         .defaults("slug", "default");
     router
         .get("/action-articles/{article}", article)?
-        .set_action("OldController@show")?;
-    router
-        .get("/action-articles/{article}", article)?
+        .set_action("OldController@show")?
         .set_action(SHOW_ARTICLE)?;
     router
         .get("/action-alias/{article}", article)?

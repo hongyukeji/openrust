@@ -527,6 +527,17 @@ impl UrlGenerator {
         )
     }
 
+    pub(crate) fn context_origin(&self) -> String {
+        let mut origin = self
+            .uri
+            .as_ref()
+            .and_then(|uri| Some(format!("{}://{}", uri.scheme()?, uri.authority()?)))
+            .or_else(|| self.string_config("app.url"))
+            .unwrap_or_else(|| "http://localhost".to_owned());
+        origin.truncate(origin.trim_end_matches('/').len());
+        origin
+    }
+
     fn root(&self, secure: Option<bool>) -> UrlResult<::url::Url> {
         let mut root = if let Some(root) = &self.force_root {
             valid_http_url(root)?

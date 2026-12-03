@@ -256,3 +256,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/routing/dispatch.rs` 的方法选择及 `table.rs` 的 `RawPathParams` 拒绝。路径解码失败时只使用原 URI 做无显式约束的模板和方法选择。已登记的方法返回 404，其他方法得到 405 和 `Allow`，自动 OPTIONS 返回 200 和相同方法集合。无法为 PCRE 提供合法解码值的路径按未匹配处理。全局 `ValidatePathEncoding` 先行拒绝时返回 400。
 - macOS ARM64／Rust 1.95.0。父提交在真实 TCP 上将跨方法的匹配模板返回 404。修复后框架回归 51 项，根应用 HTTP 16 项，Inertia／Sanctum 组合 32 项通过。用隔离副本临时路由构建实际二进制，实测普通和缓存启动的 GET／HEAD 404、POST 405、OPTIONS 200、未登记路径 404、非法数字参数及 `%25FF` 单次解码。两轮探活通过且 SIGINT 退出 0。Artisan `route:list --json`、`route:cache` 及 `route:clear` 通过，临时路由和缓存已恢复。严格工作区 Clippy、格式、三语正文和 12 项浏览器检查通过。首次构建缺少路径约束访问器，补齐后磁盘守卫触线，清理 26,085,916,672 字节后完整复验。证据见 `target/tmp/lr02-invalid-path-methods/`。
+
+## 原生路径 URL 与单段编码
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`docs/urls.md`、`crates/http/src/routing/url.rs`、`crates/core/src/http/url.rs` 和 `tests/context.rs`。新增 `url::to` 和 `url::encode_segment`。前者由当前请求 origin 或无请求时的应用配置连接路径，保留原始查询文本和完整引用。后者复用已有处理器 URL 的编码，保留点号段和编码分隔符。应用创建和启动是既定的两个阶段，作用域示例在启动后解析 URL 服务。
+- macOS ARM64／Rust 1.95.0。父提交实际消费者因缺两个入口而无法编译。修复后默认 14 项和 Inertia／Sanctum 组合 11 项通过，覆盖作用域外拒绝、当前请求与命令 origin、斜杠、查询、大写百分号编码及原有签名回访。旧 URL 夹具曾重复登记 GET 并被既定冲突规则拒绝，改为在同一路由两次设置动作以保留旧动作缺失的断言。实际制品以不同 Host 与 APP_URL 验证 HTTP 和 Artisan 的 origin，SIGINT 退出 0。三语示例经实际 Artisan 3 项通过。格式、工作区全目标严格 Clippy、三处文档锚点和 12 项浏览器检查通过。首次文档夹具没有启动应用，补充启动后复验。磁盘守卫清理 24,546,164,736 字节后复用原候选。证据见 `target/tmp/lr02-native-path-urls/`。

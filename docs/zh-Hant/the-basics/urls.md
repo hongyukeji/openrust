@@ -69,9 +69,20 @@ fn unsubscribe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 
 ## 請求 URL 與資源 URL
 
-HTTP 請求內產生連結時，依序使用明確設定的 `APP_URL`、目前請求的通訊協定與主機、從監聽設定推導出的 `app.url`。Artisan 直接使用 `app.url`。監聽位址的回退規則請參閱[設定](../getting-started/configuration.md)。`Url::asset` 支援 `ASSET_URL`。一般 URL 可使用 `Url::to`、`Url::current` 和 `Url::query`。
+`Url` Facade 在 HTTP 請求內產生連結時，依序使用明確設定的 `APP_URL`、目前請求的通訊協定與主機、從監聽設定推導出的 `app.url`。Artisan 直接使用 `app.url`。監聽位址的回退規則請參閱[設定](../getting-started/configuration.md)。`Url::asset` 支援 `ASSET_URL`。一般 URL 可使用 `Url::to`、`Url::current` 和 `Url::query`。
 
 `Url::current()` 傳回移除查詢字串的目前 URL。`Url::full()` 傳回移除尾斜線、查詢字串正規化後的完整 URL。`Url::previous(request, fallback)` 依序使用同源 Referer、上一個工作階段 URL 和備用位址。`Url::previous_path(request, fallback)` 只傳回路徑，並移除應用程式的基礎路徑和尾端斜線。在 Web 路由中，`request.session()?.previous_route()` 傳回上次記錄的路由名稱。`previous_uri()` 在有上一個 URL 時傳回解析後的 `openrust::support::Uri`。
+
+### 由路徑產生 URL {#joining-a-url-path}
+
+`url::to` 使用目前請求的通訊協定、主機和連接埠。在 Artisan 或其他沒有請求的已啟動應用範圍中使用 `app.url`。它移除路徑首尾斜線並保留查詢字串。絕對 URL、通訊協定相對 URL 和片段參照直接回傳。用 `url::encode_segment` 編碼單一路徑區段。
+
+```rust
+use openrust::url;
+
+let about = url::to("/about/?lang=en");
+let segment = url::encode_segment("sales/2025");
+```
 
 ## 請求層級的 URL 預設值 {#default-values}
 

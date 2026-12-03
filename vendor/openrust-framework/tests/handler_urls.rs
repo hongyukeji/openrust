@@ -144,12 +144,22 @@ async fn links() -> Result<Value, HttpError> {
         "extra": matches!(route!(archive, 2026, 10, 9), Err(UrlError::InvalidParameter)),
         "bad_domain": matches!(route!(report, "x.y", 7), Err(UrlError::InvalidParameter)),
         "no_tenant": matches!(route!(report, id = 7), Err(UrlError::MissingParameter)),
+        "paths": [
+            url::to("/"),
+            url::to("/about/"),
+            url::to("/docs/?q=a%2Fb"),
+            url::to("https://assets.example.test/main"),
+            url::to("//assets.example.test/main"),
+            url::to("mailto:help@example.test"),
+            url::to("#top")
+        ]
     }))
 }
 
 fn register_console(artisan: &mut Console) -> Result<(), ConsoleError> {
     artisan.command("url:handler-probe", |output| {
         output.comment(&route!(archive, 2026).unwrap());
+        output.comment(&url::to("/about/?locale=en"));
     })?;
     Ok(())
 }
@@ -221,6 +231,18 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
 
     let actual = send(address, "example.test:8300", "/links").await;
     let actual: Value = serde_json::from_str(&actual).unwrap();
+    assert_eq!(
+        actual["paths"],
+        json!([
+            "http://example.test:8300",
+            "http://example.test:8300/about",
+            "http://example.test:8300/docs?q=a%2Fb",
+            "https://assets.example.test/main",
+            "//assets.example.test/main",
+            "mailto:help@example.test",
+            "#top"
+        ])
+    );
     for (key, expected) in [
         ("plain", "http://example.test:8300/archive"),
         ("tuple", "http://example.test:8300/archive/2026/10"),
@@ -322,4 +344,23 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     let output = app.artisan(["url:handler-probe"]).await;
     output.assert_successful();
     assert!(output.stdout.contains("http://localhost:9200/archive/2026"));
+    assert!(
+        output
+            .stdout
+            .contains("http://localhost:9200/about?locale=en")
+    );
+}
+
+#[test]
+fn native_segments_encode_delimiters_and_dot_segments() {
+    assert_eq!(url::encode_segment("a/b 猫?"), "a%2Fb%20%E7%8C%AB%3F");
+    assert_eq!(url::encode_segment("~._-"), "~._-");
+    assert_eq!(url::encode_segment("."), "%2E");
+    assert_eq!(url::encode_segment(".."), "%2E%2E");
+}
+
+#[test]
+#[should_panic(expected = "url::to() 只能在应用作用域中调用")]
+fn native_url_helpers_require_an_application_scope() {
+    let _ = url::to("/");
 }

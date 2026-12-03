@@ -23,6 +23,7 @@ mod route_group;
 mod route_pattern;
 mod route_table;
 mod route_url_generator;
+pub(crate) use route_url_generator::append_segment as append_url_segment;
 mod router;
 mod static_mount;
 mod url_generator;

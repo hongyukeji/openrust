@@ -1,4 +1,4 @@
-//! 以已登记的 Rust 处理器生成路由链接。
+//! 按应用作用域生成路径和处理器链接。
 
 use std::time::{Duration, SystemTime};
 
@@ -19,6 +19,51 @@ where
 /// 使用处理器类型标识生成 URL。
 pub fn route_to(handler: HandlerId, parameters: impl RouteParams) -> UrlResult<String> {
     route_from(&Url::generator()?, handler, parameters)
+}
+
+/// 在当前请求的 origin 下生成绝对 URL。应用作用域中的独立任务使用应用配置。
+#[track_caller]
+#[must_use]
+pub fn to(path: &str) -> String {
+    let urls = Url::generator().expect("url::to() 只能在应用作用域中调用");
+    if is_url(path) {
+        return path.to_owned();
+    }
+
+    let (path, query) = path
+        .split_once('?')
+        .map_or((path, None), |(path, query)| (path, Some(query)));
+    let path = path.trim_matches('/');
+    let mut url = urls.context_origin();
+    if !path.is_empty() {
+        url.push('/');
+        url.push_str(path);
+    }
+    if let Some(query) = query {
+        url.push('?');
+        url.push_str(query);
+    }
+    url
+}
+
+fn is_url(path: &str) -> bool {
+    ["#", "//", "http://", "https://", "mailto:", "tel:", "sms:"]
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+        || path.split_once("://").is_some_and(|(scheme, _)| {
+            !scheme.is_empty()
+                && scheme
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+        })
+}
+
+/// 百分号编码单个路径段，包含需要保留的点号段。
+#[must_use]
+pub fn encode_segment(segment: &str) -> String {
+    let mut encoded = String::with_capacity(segment.len());
+    crate::routing::append_url_segment(&mut encoded, segment);
+    encoded
 }
 
 pub(crate) fn route_from(

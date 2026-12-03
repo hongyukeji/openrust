@@ -34,7 +34,7 @@ enum Parameters {
     Handler,
 }
 
-pub(super) fn append_segment(output: &mut String, segment: &str) {
+pub(crate) fn append_segment(output: &mut String, segment: &str) {
     match segment {
         "." => output.push_str("%2E"),
         ".." => output.push_str("%2E%2E"),

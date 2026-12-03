@@ -69,9 +69,20 @@ Use `has_valid_signature_while_ignoring(&["page", "order"], true)` or `has_valid
 
 ## Request and asset URLs
 
-HTTP link generation uses an explicit `APP_URL` first, then the current request scheme and authority, then the listener-derived `app.url`. Artisan uses `app.url` directly. See [configuration](../getting-started/configuration.md) for the listener fallback. `Url::asset` honors `ASSET_URL`. Use `Url::to`, `Url::current` or `Url::query` for ordinary URLs.
+The `Url` facade uses an explicit `APP_URL` first, then the current request scheme and authority, then the listener-derived `app.url`. Artisan uses `app.url` directly. See [configuration](../getting-started/configuration.md) for the listener fallback. `Url::asset` honors `ASSET_URL`. Use `Url::to`, `Url::current` or `Url::query` for ordinary URLs.
 
 `Url::current()` returns the current URL without the query. `Url::full()` removes trailing path slashes and includes a normalized query string (sorted keys and canonical escaping), matching `request.full_url()`. A root URL with a query keeps `/?`; without a query it has no trailing slash. `Url::previous(request, fallback)` resolves a same-origin Referer, the previous session URL or the fallback. `Url::previous_path(request, fallback)` returns only the path, with the application's base path and trailing slash removed. On a web route, `request.session()?.previous_route()` returns the last recorded route name. `previous_uri()` on the same session returns a parsed `openrust::support::Uri` when a previous URL exists.
+
+### Joining a URL path {#joining-a-url-path}
+
+`url::to` uses the current request's scheme and authority. In Artisan or another booted application scope without a request, it uses `app.url`. It trims the slashes around the path and preserves the query string. Absolute URLs, scheme-relative URLs and fragments pass through. Use `url::encode_segment` to encode a single path segment.
+
+```rust
+use openrust::url;
+
+let about = url::to("/about/?lang=en");
+let segment = url::encode_segment("sales/2025");
+```
 
 ## Request-wide URL defaults {#default-values}
 

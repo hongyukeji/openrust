@@ -69,9 +69,20 @@ fn unsubscribe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 
 ## 请求 URL 与资源 URL
 
-HTTP 请求内生成链接时，依次使用显式 `APP_URL`、当前请求的协议和主机、从监听配置推导的 `app.url`。Artisan 直接使用 `app.url`。监听地址的回退规则见[配置](../getting-started/configuration.md)。`Url::asset` 支持 `ASSET_URL`。普通 URL 可使用 `Url::to`、`Url::current` 和 `Url::query`。
+`Url` Facade 在 HTTP 请求内生成链接时，依次使用显式 `APP_URL`、当前请求的协议和主机、从监听配置推导的 `app.url`。Artisan 直接使用 `app.url`。监听地址的回退规则见[配置](../getting-started/configuration.md)。`Url::asset` 支持 `ASSET_URL`。普通 URL 可使用 `Url::to`、`Url::current` 和 `Url::query`。
 
 `Url::current()` 返回去掉查询串的当前 URL。`Url::full()` 返回去掉尾斜杠、查询串规范化后的完整 URL。`Url::previous(request, fallback)` 依次使用同源 Referer、上一会话 URL 和回退地址。`Url::previous_path(request, fallback)` 只返回路径，并移除应用基路径和末尾的斜杠。在 Web 路由中，`request.session()?.previous_route()` 返回上一次记录的路由名。`previous_uri()` 在存在上一 URL 时返回解析后的 `openrust::support::Uri`。
+
+### 由路径生成 URL {#joining-a-url-path}
+
+`url::to` 使用当前请求的协议、主机和端口。在 Artisan 或其他没有请求的已启动应用作用域中使用 `app.url`。它移除路径首尾斜杠并保留查询串。绝对 URL、协议相对 URL 和片段引用直接返回。用 `url::encode_segment` 编码单个路径段。
+
+```rust
+use openrust::url;
+
+let about = url::to("/about/?lang=en");
+let segment = url::encode_segment("sales/2025");
+```
 
 ## 请求级 URL 默认值 {#default-values}
 
