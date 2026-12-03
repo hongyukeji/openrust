@@ -61,7 +61,6 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("make:exception", "Generate an exception type"),
     ("make:factory", "Generate a model factory"),
     ("make:mail", "Generate a mail class"),
-    ("make:middleware", "Generate HTTP middleware"),
     ("make:migration", "Generate a database migration"),
     ("make:model", "Generate a database model"),
     ("make:notification", "Generate a notification"),
@@ -106,7 +105,6 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("route:list", "Show registered routes"),
     ("schedule:clear-cache", "Remove cached scheduler locks"),
     ("schedule:test", "Run a selected scheduled task"),
-    ("session:garbage-collect", "Remove expired sessions"),
     ("storage:link", "Create the configured storage links"),
     ("storage:unlink", "Remove the configured storage links"),
     (

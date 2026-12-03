@@ -366,19 +366,7 @@ impl SessionManager {
                     Box::new(handler)
                 }
                 "array" => Box::new(self.array.clone()),
-                "file" | "native" => {
-                    let directory = match &self.settings.files {
-                        Some(path) if path.as_os_str().is_empty() => {
-                            return Err(SessionError::Configuration);
-                        }
-                        Some(path) => self.base.join(path),
-                        None => self.paths.as_ref().map_or_else(
-                            || self.base.join("storage/framework/sessions"),
-                            |paths| paths.storage_path("framework/sessions"),
-                        ),
-                    };
-                    Box::new(FileSessionHandler::new(directory, self.lifetime)?)
-                }
+                "file" | "native" => Box::new(self.file_handler()?),
                 "null" => Box::new(NullSessionHandler),
                 "cookie" => Box::new(CookieSessionHandler::for_request(
                     request,
@@ -406,12 +394,44 @@ impl SessionManager {
         }))
     }
 
+    fn file_handler(&self) -> SessionResult<FileSessionHandler> {
+        let directory = match &self.settings.files {
+            Some(path) if path.as_os_str().is_empty() => return Err(SessionError::Configuration),
+            Some(path) => self.base.join(path),
+            None => self.paths.as_ref().map_or_else(
+                || self.base.join("storage/framework/sessions"),
+                |paths| paths.storage_path("framework/sessions"),
+            ),
+        };
+        FileSessionHandler::new(directory, self.lifetime)
+    }
+
     pub(crate) async fn collect_garbage(&self, store: &mut Store) -> SessionResult<()> {
         let [hits, total] = self.settings.lottery;
         if hits > 0 && fastrand::u32(0..total) < hits {
             store.gc(self.lifetime).await?;
         }
         Ok(())
+    }
+
+    pub(crate) async fn collect_expired_sessions(&self) -> SessionResult<Option<u64>> {
+        let Some(driver) = self.settings.driver.as_deref() else {
+            return Ok(None);
+        };
+        if self
+            .factories
+            .read()
+            .map_err(|_| SessionError::Storage)?
+            .contains_key(driver)
+        {
+            return Err(SessionError::Configuration);
+        }
+        match driver {
+            "database" => self.database_handler()?.gc(self.lifetime).await,
+            "file" | "native" => self.file_handler()?.gc(self.lifetime).await,
+            "redis" | "apc" | "memcached" | "dynamodb" | "array" | "cookie" | "null" => Ok(None),
+            _ => Err(SessionError::Configuration),
+        }
     }
 
     pub(crate) fn xsrf_cookie(

@@ -14,6 +14,14 @@ Use `SESSION_DRIVER=cookie` to store the session in two encrypted cookies. The c
 
 The default `web` group starts the session before the handler when a session driver is configured. For custom groups, place `EncryptCookies` before `StartSession`. The Cookie driver also needs `AddQueuedCookiesToResponse` between them.
 
+## Clearing expired sessions {#clearing-expired-sessions}
+
+```sh
+./artisan session:garbage-collect
+```
+
+The command immediately clears expired sessions from the configured database table or file directory and reports the number removed. It uses the configured lifetime and leaves active sessions in place. Cache drivers such as Redis expire records through their backend, so the command reports that no manual cleanup is needed. Custom session drivers require their own maintenance entry point.
+
 ## Interacting with the Session
 
 A route stack with `EncryptCookies` followed by `StartSession` exposes the loaded store through `request.session()` and `request.session_mut()`. The middleware saves the store and attaches the session cookie after the route returns. Import the `Session` trait to use the store methods.

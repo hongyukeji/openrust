@@ -251,7 +251,13 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
         );
         assert_eq!(artisan(&["help", name]).status.success(), enabled, "{name}");
     }
-    for name in ["about", "db:show", "db:table"] {
+    for name in [
+        "about",
+        "db:show",
+        "db:table",
+        "make:middleware",
+        "session:garbage-collect",
+    ] {
         assert_eq!(command(name).unwrap()["implemented"], true, "{name}");
         assert!(artisan(&["help", name]).status.success(), "{name}");
     }

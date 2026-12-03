@@ -1,5 +1,21 @@
 # 00-03 Artisan 基线与发布目录
 
+## 会话清理与中间件生成
+
+两条命令从占位进入正式注册。固定 Laravel PHP 的[会话清理命令](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Session/Console/SessionGarbageCollectCommand.php)委托已配置的会话处理器执行过期清理，[中间件生成器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Console/MiddlewareMakeCommand.php)使用可覆盖的模板。生成结果遵循本项目的 Rust Middleware 接口，应用可按[Laravel Rust 中间件的注册方式](https://laravel.com/rust/docs/middleware)自行挂载。旧 OpenRust 未查到可复用的同名入口。
+
+- `session:garbage-collect` 使用当前会话配置的有效期、连接、表或文件目录。Redis 等后端继续自行处理过期。自定义会话驱动的工厂需要 HTTP 请求，独立命令会对这类配置返回错误，避免误用同名内置存储。
+- `make:middleware` 使用可通过 `stub:publish` 发布并自定义的模板，支持嵌套名称并登记 Rust 文件模块。默认保留现有源文件，`--force` 可替换目标文件，遇到同名自定义模块声明时报错。应用自行选择全局、路由组或单路由挂载。
+
+2026-12-03 在 macOS arm64、Rust 1.95.0 上用隔离应用实测。Artisan 帮助、JSON 列表及退出码通过，应用 Artisan feature 测试 15 项通过，默认目录剩余 16 个占位。
+
+| 验收项 | 结果 |
+| --- | --- |
+| 会话清理 | SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证已配置会话表仅删除过期记录，保留未过期记录及其他表，重跑删除数为零，缺表返回退出码 1。文件驱动和 `native` 别名保留未过期会话及无关文件。Redis、Cookie、array、null 返回明确的无需手动清理结果，未知驱动返回退出码 1。 |
+| 生成及挂载 | 实测嵌套生成、模块声明、重复生成保护、`--force` 覆盖、补齐缺失声明、拒绝路径穿越及同名内联模块、发布和覆盖模板。将生成类型挂到隔离应用并编译。在同一 API 路由实测下游响应为 HTTP 200 且带中间件写入的响应头，拒绝分支直接返回 HTTP 403。 |
+| 文档 | 英文、简体中文、繁体中文均已补充用法。内容检查、VitePress 构建、两种部署路径的桌面和移动浏览器检查、文档导航和新增锚点均通过。 |
+| 静态检查 | 全仓格式检查、品牌检查和本批差异检查通过。严格 Clippy 仍在未改动的认证、容器发现、应用和验证模块报告 7 项错误。 |
+
 ## 应用摘要与数据库检查
 
 `about`、`db:show`、`db:table` 从兼容占位进入实际命令注册。固定 Laravel Rust 使用 [Schema 检查接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/schema/inspect.rs)提供数据库元数据，固定 PHP 提供 [应用摘要](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/AboutCommand.php)、[数据库概要](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/ShowCommand.php)和[单表检查](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/TableCommand.php)。旧版未查到可直接复用的同名命令。

@@ -4,6 +4,16 @@
 
 全域中介軟體包覆路由比對流程，也能讀取 404 和 405 回應。符合路由後，先執行外層路由群組的中介軟體，再執行內層路由群組和單一路由的中介軟體。每一層都可以呼叫 `next.run(request).await` 繼續執行並讀取傳回的回應，也可以直接傳回回應，略過其餘中介軟體和路由處理器。
 
+## 產生中介軟體 {#generating-middleware}
+
+```sh
+./artisan make:middleware Admin/EnsureTenant
+```
+
+指令會建立 `app/http/middleware/admin/ensure_tenant.rs` 並宣告對應的 Rust 模組。產生的中介軟體預設將請求交給下一層。啟用時，可將執行個體掛載至路由或路由群組，也可在 `with_middleware` 中呼叫 `middleware.append(std::sync::Arc::new(crate::app::http::middleware::admin::ensure_tenant::EnsureTenant))`。
+
+預設保留現有原始檔。傳入 `--force` 才會覆寫。需要自訂樣板時，執行 `./artisan stub:publish` 後編輯 `stubs/middleware.rs.stub`。
+
 ## 預設語言中介軟體 {#locale-middleware}
 
 框架自動裝配 `openrust::http::middleware::SetLocale`，在安全 Web 路由的 Cookie 解密和佇列之後、一般 Web Session 之前執行；無狀態 API 不讀取偏好 Cookie。儲存、關閉、執行順序與回呼見[自動與固定語言](../digging-deeper/localization.md#locale-preference)和[自訂語言選擇](../digging-deeper/localization.md#custom-locale-selection)。[URL 選擇](../digging-deeper/localization.md#locale-query)與[`app.locale_header`](../digging-deeper/localization.md#locale-header)可獨立設定或關閉。預設候選在啟動時從[應用程式翻譯資源](../digging-deeper/localization.md#available-locales)發現，明確候選清單優先。

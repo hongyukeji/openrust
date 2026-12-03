@@ -14,6 +14,14 @@
 
 配置会话驱动后，默认 `web` 组会在处理器运行前启动会话。自定义组需要把 `EncryptCookies` 放在 `StartSession` 前面。 Cookie 驱动还需要在两者之间放置 `AddQueuedCookiesToResponse`。
 
+## 清理过期会话 {#clearing-expired-sessions}
+
+```sh
+./artisan session:garbage-collect
+```
+
+命令立即清理当前配置的数据库表或文件目录中的过期会话，并报告删除数量。有效期按当前配置计算，未过期会话保留。Redis 等缓存驱动由存储后端处理到期，命令会提示无需手动清理。自定义会话驱动需要提供自己的维护入口。
+
 ## 使用会话
 
 在路由中间件栈中按顺序配置 `EncryptCookies` 和 `StartSession`，再用 `request.session()` 或 `request.session_mut()` 访问已加载的会话。路由返回后，中间件保存会话并附加会话 Cookie。导入 `Session` trait 即可调用会话方法。

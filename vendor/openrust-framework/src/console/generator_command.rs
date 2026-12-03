@@ -132,6 +132,7 @@ pub(crate) enum Stub {
     Provider,
     Resource,
     Request,
+    Middleware,
     Rule,
     ImplicitRule,
     JsonApiResource,
@@ -188,6 +189,7 @@ impl Stub {
         Self::Provider,
         Self::Resource,
         Self::Request,
+        Self::Middleware,
         Self::Rule,
         Self::ImplicitRule,
         Self::JsonApiResource,
@@ -367,6 +369,10 @@ impl Stub {
             Self::ImplicitRule => (
                 "rule.implicit.rs.stub",
                 include_str!("../foundation/console/stubs/rule.implicit.rs.stub"),
+            ),
+            Self::Middleware => (
+                "middleware.rs.stub",
+                include_str!("../foundation/console/stubs/middleware.rs.stub"),
             ),
             Self::Request => (
                 "request.rs.stub",

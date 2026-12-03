@@ -25,6 +25,7 @@ mod lang_publish_command;
 mod mail_make_command;
 mod maintenance_command;
 mod message_make_command;
+mod middleware_make_command;
 mod model_fields_command;
 mod model_make_command;
 mod notification_make_command;
@@ -37,6 +38,7 @@ mod request_make_command;
 mod resource_make_command;
 mod rule_make_command;
 pub(super) mod serve_command;
+mod session_gc_command;
 #[doc(hidden)]
 pub mod source_edit;
 mod storage_link_command;
@@ -417,6 +419,8 @@ impl Kernel {
                     provider_make_command::register(&mut self.artisan)?;
                     resource_make_command::register(&mut self.artisan)?;
                     request_make_command::register(&mut self.artisan)?;
+                    middleware_make_command::register(&mut self.artisan)?;
+                    session_gc_command::register(&mut self.artisan)?;
                     rule_make_command::register(&mut self.artisan)?;
                     key_generate_command::register(&mut self.artisan)?;
                     lang_publish_command::register(&mut self.artisan)?;

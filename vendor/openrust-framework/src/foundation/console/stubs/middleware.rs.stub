@@ -1,0 +1,16 @@
+use openrust::{
+    contracts::http::Middleware,
+    http::{HttpError, HttpFuture, Next, Request, Response},
+};
+
+pub struct {{class}};
+
+impl Middleware for {{class}} {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move { Ok(next.run(request).await) })
+    }
+}

@@ -4,6 +4,16 @@ In `bootstrap/app.rs`, configure global middleware inside the `with_middleware` 
 
 Global middleware wraps route matching, so it can also inspect 404 and 405 responses. On a matching route, the outer group runs before the inner group, followed by middleware attached to the route. Each layer can call `next.run(request).await` to pass control downstream and inspect the returned response. A layer can return its own response immediately to skip the remaining layers and the handler.
 
+## Generating middleware {#generating-middleware}
+
+```sh
+./artisan make:middleware Admin/EnsureTenant
+```
+
+The command creates `app/http/middleware/admin/ensure_tenant.rs` and declares its Rust modules. The generated middleware forwards requests to the next layer. To activate it, attach an instance to a route or group, or call `middleware.append(std::sync::Arc::new(crate::app::http::middleware::admin::ensure_tenant::EnsureTenant))` inside `with_middleware`.
+
+An existing source file is kept unless you pass `--force`. To customize the template, run `./artisan stub:publish` and edit `stubs/middleware.rs.stub`.
+
 ## Default Locale Middleware {#locale-middleware}
 
 The framework automatically installs `openrust::http::middleware::SetLocale`. It runs after Cookie decryption and queuing on protected Web routes, before ordinary Web Session; stateless APIs use no preference Cookie. See [Automatic and fixed language](../digging-deeper/localization.md#locale-preference) and [Custom locale selection](../digging-deeper/localization.md#custom-locale-selection) for persistence, disabling, execution order and callbacks. [URL selection](../digging-deeper/localization.md#locale-query) and [`app.locale_header`](../digging-deeper/localization.md#locale-header) can be configured or disabled independently. At startup, its default candidates come from [application translation resources](../digging-deeper/localization.md#available-locales); explicit candidate lists take precedence.

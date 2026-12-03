@@ -14,6 +14,14 @@
 
 設定工作階段驅動程式後，預設 `web` 群組會在處理器執行前啟動工作階段。自訂群組需要將 `EncryptCookies` 放在 `StartSession` 前面。 Cookie 驅動程式還需要在兩者之間放置 `AddQueuedCookiesToResponse`。
 
+## 清理過期工作階段 {#clearing-expired-sessions}
+
+```sh
+./artisan session:garbage-collect
+```
+
+指令會立即清理目前設定的資料表或檔案目錄中的過期工作階段，並回報刪除數量。有效期限依目前設定計算，尚未到期的工作階段會保留。Redis 等快取驅動程式由儲存後端處理到期，指令會提示無須手動清理。自訂工作階段驅動程式須提供自己的維護入口。
+
 ## 使用工作階段
 
 在路由中介軟體堆疊中依序設定 `EncryptCookies` 和 `StartSession`，再用 `request.session()` 或 `request.session_mut()` 存取已載入的工作階段。路由回傳後，中介軟體儲存工作階段並附加工作階段 Cookie。匯入 `Session` trait 即可呼叫工作階段方法。
