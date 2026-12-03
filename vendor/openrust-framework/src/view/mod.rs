@@ -4,9 +4,9 @@ use std::{
     borrow::Cow, collections::HashMap, future::Future, io, path::PathBuf, pin::Pin, sync::Arc,
 };
 
-use ::http::{HeaderValue, header::CONTENT_TYPE};
+use ::http::{HeaderMap, HeaderName, HeaderValue, header::CONTENT_TYPE};
 
-use crate::http::{Body, HttpError, HttpFuture, Request, Response, StatusCode};
+use crate::http::{Body, HttpError, HttpFuture, IntoStatusCode, Request, Response, StatusCode};
 
 mod blade_facade;
 pub mod compilers;
@@ -141,6 +141,9 @@ struct ViewOptions {
     fragments: Option<FragmentSelection>,
     iterations: HashMap<String, ViewIteration>,
     gate_arguments: HashMap<String, Arc<crate::auth::access::Argument>>,
+    status: Option<StatusCode>,
+    headers: HeaderMap,
+    header_error: Option<HttpError>,
 }
 
 #[derive(Clone)]
@@ -189,6 +192,54 @@ impl View {
 
     pub fn with(mut self, key: impl Into<String>, value: impl Into<ViewValue>) -> Self {
         self.data.insert(key.into(), value.into());
+        self
+    }
+
+    /// 为视图生成的 HTTP 响应设置状态码。
+    #[track_caller]
+    pub fn with_status(mut self, status: impl IntoStatusCode) -> Self {
+        self.options.get_or_insert_default().status = Some(status.into_status_code());
+        self
+    }
+
+    /// 设置一个响应头，同名响应头会被替换。非法响应头会使视图响应失败。
+    pub fn with_header<K, V>(mut self, name: K, value: V) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        let options = self.options.get_or_insert_default();
+        match (name.try_into(), value.try_into()) {
+            (Ok(name), Ok(value)) => {
+                options.headers.insert(name, value);
+            }
+            (Err(_), _) => {
+                options
+                    .header_error
+                    .get_or_insert_with(|| HttpError::Internal {
+                        source: io::Error::other("视图响应头名称无效").into(),
+                    });
+            }
+            (Ok(name), Err(_)) => {
+                options
+                    .header_error
+                    .get_or_insert_with(|| HttpError::Internal {
+                        source: io::Error::other(format!("视图响应头 {name} 的值无效")).into(),
+                    });
+            }
+        }
+        self
+    }
+
+    /// 批量设置视图的响应头。
+    pub fn with_headers<K, V>(mut self, headers: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        for (name, value) in headers {
+            self = self.with_header(name, value);
+        }
         self
     }
 
@@ -291,10 +342,19 @@ impl View {
     }
 
     pub(crate) fn render(
-        self,
+        mut self,
         request: &mut Request,
     ) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async move {
+            let (status, headers, header_error) = if let Some(options) = self.options.as_mut() {
+                (
+                    options.status.unwrap_or(StatusCode::OK),
+                    std::mem::take(&mut options.headers),
+                    options.header_error.take(),
+                )
+            } else {
+                (StatusCode::OK, HeaderMap::new(), None)
+            };
             let factory = self
                 .binding
                 .as_ref()
@@ -309,14 +369,17 @@ impl View {
                 factory.render_in_request(self, capture_local_json)
             })
             .await??;
+            if let Some(error) = header_error {
+                return Err(error);
+            }
 
-            let mut response = Response::new(StatusCode::OK, Body::from(html));
+            let mut response = Response::new(status, Body::from(html));
             response.parts_mut().extensions.insert(Arc::new(original));
             response.parts_mut().headers.insert(
                 CONTENT_TYPE,
                 HeaderValue::from_static("text/html; charset=utf-8"),
             );
-            Ok(response)
+            Ok(response.with_headers(headers))
         })
     }
 }

@@ -402,3 +402,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 18 项、inertia＋sanctum 10 项�
 内核消费者覆盖同一个键后写生效、结构数据、无效序列化、匿名客户隔离、同一个 Cookie 请求只读到一次，以及无会话的 API。Inertia 真协议回归覆盖 409 `X-Inertia-Redirect` 后下一次请求读到值和再下一次清除。三语教程的实际二进制通过数组会话和实际数据库会话 SQLite 3.54.1／MySQL 8.4.13／PostgreSQL 18.7 的 Cookie 回传。用实际 Artisan 列出两条教程路由，并为三库实际执行初始化迁移。四组进程均通过探活和 SIGINT 退出 0。只回收本轮临时 SQLite 文件及两批标签容器。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 17 项、inertia＋sanctum 16 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-response-flash/`。
+
+## 视图的状态码和响应头
+
+对照固定 Laravel Rust `7837d40d8` 的响应教程、`view/mod.rs` 和 `http/response_headers.rs`。在 `View` 本体提供保持具体类型的 `with_status`、`with_header` 和 `with_headers`。同名响应头替换前值，包含默认 Content-Type。沿用现有异步渲染、Blade 请求作用域和视图数据断言。无效名称和值进入当前应用异常边界，返回 500，避免让自定义状态掩盖失败。原生 Inertia `Page` 继续使用此前验收的实现。响应转换、普通响应字符串头部和其余 Cookie 签名不是本批交付项。
+
+真实 Artisan 列出三语正式教程的路由，实际二进制 GET／HEAD 分别验证 202、RSS 媒体类型、多个响应头和 HEAD 空正文。非法响应头经 API 异常策略返回 JSON 500，探活和 SIGINT 退出 0。内核消费者另外验证重复响应头替换、非法值和 `assert_view_is`。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 32 项、inertia＋sanctum 24 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-view-response/`。

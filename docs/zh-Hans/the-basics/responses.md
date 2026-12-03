@@ -96,6 +96,22 @@ Route::get("/reports/{id}", || Report)?;
 
 用 `without_header` 删除一个类型化响应头，用 `without_headers` 批量删除。两者都返回响应，可以继续链式调用。
 
+#### 视图的状态码与响应头 {#view-response-status-and-headers}
+
+可在 `View` 上设置 HTTP 状态码和响应头，然后直接从处理器返回。方法保留 `View` 类型，仍可绑定数据和渲染片段。同名响应头会替换已有值，包括默认的 HTML 内容类型。非法响应头由应用异常处理器渲染失败响应。
+
+```rust
+use openrust::view::{View, view};
+
+async fn report_feed() -> View {
+    view("report-feed")
+        .with("title", "Quarterly sales")
+        .with_status(202)
+        .with_header("content-type", "application/rss+xml")
+        .with_headers([("cache-control", "no-store"), ("x-frame-options", "DENY")])
+}
+```
+
 #### 缓存控制中间件 {#cache-control-middleware}
 
 在需要缓存策略的路由上使用 `cache.headers`。选项名使用 `snake_case`，用分号分隔。中间件处理成功的 GET 和 HEAD 响应。指定 `etag` 时沿用已有的验证器，或用与框架`xxh128` 相同的 XXH3-128 摘要计算响应体。流式响应可用 `etag=value` 显式提供验证器，无需缓冲整个流。

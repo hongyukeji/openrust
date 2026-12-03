@@ -96,6 +96,22 @@ Route::get("/reports/{id}", || Report)?;
 
 用 `without_header` 移除一個具型別的回應標頭，用 `without_headers` 批次移除。兩者都回傳回應，可繼續鏈式呼叫。
 
+#### 視圖的狀態碼與回應標頭 {#view-response-status-and-headers}
+
+可在 `View` 上設定 HTTP 狀態碼及回應標頭，然後直接從處理器傳回。方法保留 `View` 型別，仍可繫結資料並渲染片段。同名回應標頭會取代既有值，包括預設的 HTML 內容類型。無效標頭由應用程式例外處理器渲染失敗回應。
+
+```rust
+use openrust::view::{View, view};
+
+async fn report_feed() -> View {
+    view("report-feed")
+        .with("title", "Quarterly sales")
+        .with_status(202)
+        .with_header("content-type", "application/rss+xml")
+        .with_headers([("cache-control", "no-store"), ("x-frame-options", "DENY")])
+}
+```
+
 #### 快取控制中介層 {#cache-control-middleware}
 
 在需要快取策略的路由上使用 `cache.headers`。選項名稱使用 `snake_case`，以分號分隔。中介層處理成功的 GET 和 HEAD 回應。指定 `etag` 時沿用既有驗證器，或以與框架`xxh128` 相同的 XXH3-128 摘要計算回應本文。串流回應可用 `etag=value` 明確提供驗證器，無須緩衝整個串流。

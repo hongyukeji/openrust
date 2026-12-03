@@ -96,6 +96,22 @@ Use `with_exception(error)` to attach diagnostics that application code can insp
 
 Use `without_header` with one typed header name or `without_headers` with a collection of names. Both methods return the response for chaining.
 
+#### Status and Headers on Views {#view-response-status-and-headers}
+
+Set the HTTP status and headers directly on a `View` and return it from the handler. The methods keep the `View` type, so it can still receive data and render fragments. A header replaces the current value with the same name, including the default HTML content type. An invalid header fails through the application's exception renderer.
+
+```rust
+use openrust::view::{View, view};
+
+async fn report_feed() -> View {
+    view("report-feed")
+        .with("title", "Quarterly sales")
+        .with_status(202)
+        .with_header("content-type", "application/rss+xml")
+        .with_headers([("cache-control", "no-store"), ("x-frame-options", "DENY")])
+}
+```
+
 #### Cache Control Middleware {#cache-control-middleware}
 
 Apply `cache.headers` to the routes that need a cache policy. Separate directives with semicolons and write option names in `snake_case`. The middleware applies to successful GET and HEAD responses. With `etag`, it reuses an existing validator or hashes the available response body with XXH3-128, the same digest the framework uses for `xxh128`. Use `etag=value` to provide a validator for a stream without buffering it.
