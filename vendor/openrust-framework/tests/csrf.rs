@@ -101,7 +101,7 @@ fn app(root: PathBuf, origin_only: bool, same_site: bool) -> Application {
         [
             (
                 "app".into(),
-                json!({"key":"a".repeat(32),"env":environment}),
+                json!({"key":"a".repeat(32),"env":environment,"locale":"en"}),
             ),
             (
                 "session".into(),

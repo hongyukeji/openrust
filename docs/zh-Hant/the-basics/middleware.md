@@ -103,6 +103,25 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## 請求本文位元組上限 {#request-body-limits}
+
+`LimitBody` 限制一般本文的位元組數，以及 multipart 文字欄位的合計位元組數。`LimitUploads` 限制整個 multipart 本文，包含檔案及分隔邊界。路由設定優先，其次是路由群組和全域中介層。宣告長度超限時，在執行路由中介層前傳回 HTTP 413。沒有宣告長度的本文會在讀取時檢查。
+
+```rust
+use openrust::{
+    http::{Method, middleware::{LimitBody, LimitUploads}},
+    support::facades::Route,
+};
+
+Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
+    route.middleware(LimitBody::megabytes(10));
+    route.middleware(LimitUploads::megabytes(16));
+    Ok(())
+})?;
+```
+
+兩個型別都可用 `bytes(..)` 精確設定長度，或用 `none()` 取消該上限。全域設定在中介層設定中透過 `Arc::new(...)` 附加。未設定對應中介層時，沿用應用程式的本文大小設定。
+
 ## 處理器逾時 {#handler-timeouts}
 
 處理器預設有 30 秒傳回回應。超過時限時，框架捨棄處理器 future、報告 `TimedOut` 例外並傳回 HTTP 503。計時從處理器開始，已傳回的串流回應可以繼續傳送。

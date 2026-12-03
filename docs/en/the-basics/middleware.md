@@ -103,6 +103,25 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## Request body limits {#request-body-limits}
+
+Use `LimitBody` for ordinary bodies and the combined bytes of multipart text fields. Use `LimitUploads` for the whole multipart body, including files and boundaries. Limits set on a route take precedence over its group and global middleware. A declared length over the effective limit produces HTTP 413 before route middleware runs. Bodies without a declared length are checked while being read.
+
+```rust
+use openrust::{
+    http::{Method, middleware::{LimitBody, LimitUploads}},
+    support::facades::Route,
+};
+
+Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
+    route.middleware(LimitBody::megabytes(10));
+    route.middleware(LimitUploads::megabytes(16));
+    Ok(())
+})?;
+```
+
+Both types accept `bytes(..)` for an exact limit or `none()` to remove that limit. Add a global setting with `Arc::new(...)` in the middleware configuration. The existing application size setting supplies the fallback when no byte-limit middleware applies.
+
 ## Handler timeouts {#handler-timeouts}
 
 Handlers have 30 seconds to return a response by default. When this deadline expires, the framework drops the handler future, reports a `TimedOut` error, and sends HTTP 503. The clock starts at the handler, and a response stream can continue after the handler returns.

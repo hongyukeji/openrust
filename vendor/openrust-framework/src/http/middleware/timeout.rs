@@ -1,4 +1,4 @@
-use std::{any::Any, fmt, sync::Arc, time::Duration};
+use std::{fmt, sync::Arc, time::Duration};
 
 use jiff::{Timestamp, ZonedArithmetic, tz::TimeZone};
 
@@ -38,10 +38,7 @@ impl Timeout {
     }
 
     pub(crate) fn closest(stack: &[Arc<dyn Middleware>]) -> Option<Self> {
-        stack.iter().rev().find_map(|middleware| {
-            let middleware: &dyn Any = middleware.as_ref();
-            middleware.downcast_ref::<Self>().copied()
-        })
+        super::closest_limit(stack)
     }
 }
 

@@ -235,6 +235,8 @@ PHP 进程全局设置不复制成多请求共享的可变静态状态。对应�
 
 `get_http_method_parameter_override()` 和 `get_allowed_http_method_override()` 可读取当前应用的有效覆写策略。策略在每次请求路由匹配前应用，不会串到其他应用。没有 CGI 脚本入口的原生服务器中，`get_script_name()` 返回空字符串，基础路径来自可信代理前缀。`server(key)` 返回显式传输元数据，`REMOTE_ADDR` 保留原始连接地址；客户端地址用 `ip()`。
 
+在 multipart 表单中，把隐藏的 `_method` 字段放在第一个文件字段前。路由匹配前只探测有限的正文前缀，正常解析时重放已读字节。方法覆写请求头仍优先。表单正文超过路由匹配前的读取上限时，可以通过请求头或查询参数覆写方法。
+
 ## 客户端 IP 地址 {#request-ip-address}
 
 用 `request.ip()` 读取第一个解析出的客户端地址，用 `request.ips()` 读取地址链。直连时使用传输层提供的对端地址。配置可信代理后，地址链会过滤可信节点，从最近的非可信地址开始。若所有节点均可信，则返回链中的第一个可信地址。见[可信代理配置](#configuring-trusted-proxies)。

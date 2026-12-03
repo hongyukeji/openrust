@@ -7,7 +7,9 @@ use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value};
 
-use crate::http::{Body, HttpError, Method, Request, UploadedFile, UploadedFileValue};
+use crate::http::{
+    Body, HttpError, Method, Request, UploadedFile, UploadedFileValue, middleware::BodyLimits,
+};
 use crate::support::{
     Arr, ArrayKey, BackedEnum, Collection, EnumBacking as _, Fluent, InputDate, Stringable,
     calendar, data_get, facades::Config, frozen_utc_now, input_scalars,
@@ -15,6 +17,7 @@ use crate::support::{
 
 use super::{query, variables::VariableBag};
 
+mod multipart_preview;
 mod mutation;
 
 pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
@@ -109,6 +112,7 @@ struct FormCounts {
     parts: usize,
     fields: usize,
     largest_text_part: usize,
+    text_bytes: usize,
 }
 
 #[derive(Clone)]
@@ -269,15 +273,26 @@ impl Request {
             if !policy.parameter {
                 return Ok(());
             }
-            let media = self
+            let content_type = self
                 .headers()
                 .get(::http::header::CONTENT_TYPE)
                 .and_then(|header| header.to_str().ok())
-                .and_then(|header| header.split(';').next())
-                .unwrap_or_default()
-                .trim();
-            let field = if media.eq_ignore_ascii_case("application/x-www-form-urlencoded")
-                || media.eq_ignore_ascii_case("multipart/form-data")
+                .unwrap_or_default();
+            let media = content_type.split(';').next().unwrap_or_default().trim();
+            let field = if media.eq_ignore_ascii_case("multipart/form-data")
+                && matches!(self.raw_input, RawBody::Unread)
+            {
+                let content_type = content_type.to_owned();
+                self.raw_input = RawBody::Failed(InputFailure::Invalid);
+                let (field, body) =
+                    multipart_preview::peek_field(self.take_raw_body(), &content_type, "_method")
+                        .await;
+                *self.body_mut() = body;
+                self.raw_input = RawBody::Unread;
+                field.map(Value::String)
+            } else if (media.eq_ignore_ascii_case("application/x-www-form-urlencoded")
+                || media.eq_ignore_ascii_case("multipart/form-data"))
+                && !self.declared_body_exceeds(self.buffer_limit())
             {
                 self.payload().await?.fields.get("_method").cloned()
             } else {
@@ -849,7 +864,7 @@ impl Request {
                 return Err(HttpError::PayloadTooLarge);
             }
             self.raw_input = RawBody::Failed(InputFailure::Invalid);
-            return Ok((self.take_body(), RawBody::Unread));
+            return Ok((self.take_raw_body(), RawBody::Unread));
         }
         let bytes = self.load_body_input(true).await?;
         Ok((Body::from(bytes), self.raw_input.clone()))
@@ -882,22 +897,22 @@ impl Request {
 
     /// Returns a bounded copy-on-write view of the original body bytes.
     pub async fn body_bytes(&mut self) -> Result<Bytes, HttpError> {
-        let limit = self.body_limit;
+        let limit = self.buffer_limit();
         if let Some(bytes) = self.prepare_body_read(limit)? {
             return Ok(bytes);
         }
-        let result = collect(self.take_body(), limit).await;
+        let result = collect(self.take_raw_body(), limit).await;
         self.finish_body_read(result)
     }
 
     /// 有界读取原始正文并复用缓存；较小限制同样适用于已读取的正文。
     /// 不提高框架的全局上限；流读取失败后原始正文不可重试。
     pub async fn body_bytes_with_limit(&mut self, limit: usize) -> Result<Bytes, HttpError> {
-        let limit = limit.min(self.body_limit);
+        let limit = limit.min(self.buffer_limit());
         if let Some(bytes) = self.prepare_body_read(limit)? {
             return Ok(bytes);
         }
-        let result = collect(self.take_body(), limit).await;
+        let result = collect(self.take_raw_body(), limit).await;
         self.finish_body_read(result)
     }
 
@@ -940,7 +955,86 @@ impl Request {
     }
 
     pub(crate) fn declared_body_exceeds_limit(&self) -> bool {
-        self.declared_body_exceeds(self.streaming_body_limit.unwrap_or(self.body_limit))
+        self.declared_body_exceeds(
+            self.streaming_limit()
+                .unwrap_or_else(|| self.buffer_limit()),
+        )
+    }
+
+    pub(crate) fn configure_global_body_limits(&mut self, global: BodyLimits) {
+        self.global_body_limits = global;
+        self.clear_route_body_limits();
+    }
+
+    pub(crate) fn clear_route_body_limits(&mut self) {
+        self.route_body_limits = BodyLimits::default();
+    }
+
+    pub(crate) fn apply_route_body_limits(
+        &mut self,
+        route: BodyLimits,
+        streaming: Option<usize>,
+    ) -> Result<(), HttpError> {
+        self.route_body_limits = route;
+        self.streaming_body_limit = streaming;
+        let bytes = self
+            .streaming_limit()
+            .unwrap_or_else(|| self.buffer_limit());
+        let text_limit = self.resolved_body_limits().body().flatten();
+        let text_exceeds = self
+            .payload_input
+            .as_ref()
+            .and_then(|input| input.as_ref().ok())
+            .zip(text_limit)
+            .is_some_and(|(input, limit)| input.counts.text_bytes > limit);
+        if self.declared_body_exceeds(bytes)
+            || matches!(&self.raw_input, RawBody::Ready(body) if body.len() > bytes)
+            || text_exceeds
+        {
+            return Err(crate::http::abort(
+                crate::http::StatusCode::PAYLOAD_TOO_LARGE,
+                "The POST data is too large.",
+                Default::default(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn resolved_body_limits(&self) -> BodyLimits {
+        self.route_body_limits.or(self.global_body_limits)
+    }
+
+    pub(crate) fn has_explicit_body_limit(&self) -> bool {
+        self.explicit_body_limit().is_some()
+    }
+
+    pub(super) fn explicit_body_limit(&self) -> Option<Option<usize>> {
+        let limits = self.resolved_body_limits();
+        let multipart = self
+            .headers()
+            .get(::http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .is_some_and(|media| media.trim().eq_ignore_ascii_case("multipart/form-data"));
+        if multipart {
+            limits.upload()
+        } else {
+            limits.body()
+        }
+    }
+
+    fn buffer_limit(&self) -> usize {
+        self.explicit_body_limit()
+            .unwrap_or(Some(self.body_limit))
+            .unwrap_or(usize::MAX)
+    }
+
+    pub(super) fn streaming_limit(&self) -> Option<usize> {
+        self.streaming_body_limit.map(|explicit| {
+            self.explicit_body_limit()
+                .flatten()
+                .map_or(explicit, |limit| explicit.min(limit))
+        })
     }
 
     pub(crate) fn configure_input_limits(&mut self, config: Option<Value>, server: Option<Value>) {
@@ -988,7 +1082,7 @@ impl Request {
         &mut self,
     ) -> Result<impl futures_util::Stream<Item = Result<Bytes, HttpError>> + Send + use<>, HttpError>
     {
-        let limit = self.streaming_body_limit.ok_or(HttpError::InvalidRequest)?;
+        let limit = self.streaming_limit().ok_or(HttpError::InvalidRequest)?;
         if self.declared_body_exceeds(limit) {
             return Err(HttpError::PayloadTooLarge);
         }
@@ -996,7 +1090,7 @@ impl Request {
             return Err(HttpError::InvalidRequest);
         }
         self.raw_input = RawBody::Failed(InputFailure::Invalid);
-        let mut body = self.take_body().into_data_stream();
+        let mut body = self.take_raw_body().into_data_stream();
         Ok(async_stream::try_stream! {
             let mut remaining = limit;
             while let Some(chunk) = futures_util::StreamExt::next(&mut body).await {
@@ -1164,7 +1258,13 @@ impl Request {
                 let boundary =
                     multer::parse_boundary(self.header("content-type")?.unwrap_or_default())
                         .map_err(multipart_error)?;
-                parse_multipart(bytes, &boundary, self.form_limits).await
+                parse_multipart(
+                    bytes,
+                    &boundary,
+                    self.form_limits,
+                    self.resolved_body_limits().body().flatten(),
+                )
+                .await
             }
             _ => Ok(Payload::fields(empty(), 0)),
         }
@@ -1225,6 +1325,7 @@ async fn parse_multipart(
     bytes: Bytes,
     boundary: &str,
     limits: FormLimits,
+    text_limit: Option<usize>,
 ) -> Result<Payload, InputFailure> {
     let stream = stream::once(async move { Ok::<_, std::io::Error>(bytes) });
     let mut multipart = multer::Multipart::new(stream, boundary);
@@ -1264,6 +1365,10 @@ async fn parse_multipart(
                 return Err(InputFailure::Limit);
             }
             counts.largest_text_part = counts.largest_text_part.max(bytes.len());
+            counts.text_bytes += bytes.len();
+            if text_limit.is_some_and(|limit| counts.text_bytes > limit) {
+                return Err(InputFailure::Limit);
+            }
             let value = String::from_utf8(bytes.to_vec()).map_err(|_| InputFailure::Invalid)?;
             fields.insert(&name, value)?;
         }

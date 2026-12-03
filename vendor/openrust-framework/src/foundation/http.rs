@@ -39,7 +39,7 @@ use crate::{
     },
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
-        middleware::{Timeout, ValidatePostSize},
+        middleware::{BodyLimits, Timeout},
         request_id::{self, RequestId},
     },
     view::Factory,
@@ -52,6 +52,7 @@ pub struct Kernel {
     views: Option<Arc<Factory>>,
     browser_logs: Option<Arc<crate::log::browser::Control>>,
     timeout: Timeout,
+    body_limits: BodyLimits,
     ready: bool,
     termination_tasks: TaskTracker,
     routes: Option<Arc<crate::routing::Router>>,
@@ -78,6 +79,7 @@ impl Kernel {
             browser_logs: None,
             application,
             timeout: Timeout::closest(&middleware.global).unwrap_or(Timeout::DEFAULT),
+            body_limits: BodyLimits::closest(&middleware.global),
             middleware,
             ready: false,
             termination_tasks: TaskTracker::new(),
@@ -291,15 +293,12 @@ impl Kernel {
                         ),
                     ),
                 );
-                self.middleware
-                    .global
-                    .insert(maintenance_index + 1, Arc::new(ValidatePostSize));
                 self.middleware.global.insert(
-                    maintenance_index + 2,
+                    maintenance_index + 1,
                     Arc::new(std::mem::take(&mut self.middleware.trim_strings)),
                 );
                 self.middleware.global.insert(
-                    maintenance_index + 3,
+                    maintenance_index + 2,
                     Arc::new(std::mem::take(&mut self.middleware.empty_strings_to_null)),
                 );
                 if self
@@ -416,6 +415,7 @@ impl http::Kernel for Kernel {
                     config.as_ref().and_then(|config| config.get("app")),
                     config.as_ref().and_then(|config| config.get("server")),
                 );
+                request.configure_global_body_limits(self.body_limits);
                 request.extensions_mut().insert(self.timeout);
                 if let Some(router) = &self.routes {
                     router.prepare_streaming_body(request);

@@ -1,0 +1,277 @@
+use std::{
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::{Router as TransportRouter, extract::State};
+use openrust::{
+    contracts::http::{Kernel as _, Middleware},
+    foundation::{Application, configuration::Routing, http::Kernel},
+    http::{
+        HttpError, HttpFuture, Next, Request, Response, StatusCode,
+        middleware::{LimitBody, LimitUploads},
+    },
+    routing::{Router, RoutingError},
+};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+struct ReadInMiddleware(Arc<AtomicUsize>);
+
+impl Middleware for ReadInMiddleware {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            request.body_bytes().await?;
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+fn body_size(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let bytes = request.body_bytes().await?;
+        Response::json(StatusCode::OK, bytes.len())
+    })
+}
+
+fn raw_body_size(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let limit = request.take_body();
+        let bytes = axum::body::to_bytes(limit, usize::MAX)
+            .await
+            .map_err(|error| {
+                if std::iter::successors(Some(&error as &dyn std::error::Error), |source| {
+                    source.source()
+                })
+                .take(8)
+                .any(|source| source.is::<http_body_util::LengthLimitError>())
+                {
+                    HttpError::PayloadTooLarge
+                } else {
+                    HttpError::InvalidRequest
+                }
+            })?;
+        Response::json(StatusCode::OK, bytes.len())
+    })
+}
+
+async fn method(request: Request) -> String {
+    request.method().as_str().to_owned()
+}
+
+async fn files(mut request: Request) -> Result<openrust::http::Json<bool>, HttpError> {
+    Ok(openrust::http::Json(request.has_file("file").await?))
+}
+
+async fn json_size(axum::Json(value): axum::Json<Value>) -> String {
+    value["text"].as_str().unwrap().len().to_string()
+}
+
+async fn transport(
+    State(kernel): State<Arc<Kernel>>,
+    incoming: axum::extract::Request,
+) -> axum::response::Response {
+    let (parts, body) = kernel
+        .handle(&mut Request::from_http(incoming))
+        .await
+        .into_parts();
+    axum::response::Response::from_parts(parts, body)
+}
+
+async fn send(
+    address: SocketAddr,
+    uri: &str,
+    media: &str,
+    headers: &str,
+    body: &[u8],
+    status: u16,
+) -> String {
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = format!(
+        "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nConnection: close\r\nContent-Type: {media}\r\n{headers}\r\n"
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    if !body.is_empty() {
+        stream.write_all(body).await.unwrap();
+    }
+    let mut response = String::new();
+    tokio::time::timeout(Duration::from_secs(5), stream.read_to_string(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    let (head, body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(
+        head.starts_with(&format!("HTTP/1.1 {status} ")),
+        "{head} {body}"
+    );
+    body.to_owned()
+}
+
+async fn declared(
+    address: SocketAddr,
+    uri: &str,
+    media: &str,
+    bytes: &[u8],
+    status: u16,
+) -> String {
+    send(
+        address,
+        uri,
+        media,
+        &format!("Content-Length: {}\r\n", bytes.len()),
+        bytes,
+        status,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading() {
+    let observed = Arc::new(AtomicUsize::new(0));
+    let reader = observed.clone();
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+        .with_middleware(move |middleware| {
+            middleware.append(Arc::new(LimitBody::bytes(5)));
+            middleware.append(Arc::new(LimitUploads::bytes(600)));
+            middleware.group(
+                "measure",
+                [LimitBody::bytes(3).into(), ReadInMiddleware(reader).into()],
+            );
+        })
+        .with_routing(
+            Routing::default().api(|router: &mut Router| -> Result<(), RoutingError> {
+                router.post("/small", || "done")?.middleware("measure");
+                router
+                    .post("/raised", body_size)?
+                    .middleware("measure")
+                    .middleware(LimitBody::bytes(20));
+                router.post("/read", body_size)?;
+                router.post("/raw", raw_body_size)?;
+                router
+                    .r#match(
+                        &[openrust::http::Method::POST, openrust::http::Method::PATCH],
+                        "/method",
+                        method,
+                    )?
+                    .middleware(LimitBody::bytes(80));
+                router
+                    .post("/unlimited", body_size)?
+                    .middleware(LimitBody::none());
+                router.post("/file", files)?.middleware(LimitBody::bytes(4));
+                router
+                    .post("/small-file", files)?
+                    .middleware(LimitUploads::bytes(150));
+                router
+                    .post("/axum", json_size)?
+                    .middleware(LimitBody::megabytes(3));
+                Ok(())
+            }),
+        )
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = TransportRouter::new()
+        .fallback(transport)
+        .with_state(Arc::new(kernel));
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            service.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+
+    let plain = "text/plain";
+    send(
+        address,
+        "/api/small",
+        plain,
+        "Content-Length: 4\r\nExpect: 100-continue\r\n",
+        b"",
+        413,
+    )
+    .await;
+    assert_eq!(observed.load(Ordering::Relaxed), 0);
+    let form = b"value=test";
+    assert_eq!(
+        declared(
+            address,
+            "/api/raised",
+            "application/x-www-form-urlencoded",
+            form,
+            200
+        )
+        .await,
+        "10"
+    );
+    assert_eq!(observed.load(Ordering::Relaxed), 1);
+    send(
+        address,
+        "/api/read",
+        plain,
+        "Transfer-Encoding: chunked\r\n",
+        b"3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n",
+        413,
+    )
+    .await;
+    assert_eq!(
+        declared(address, "/api/unlimited", plain, b"0123456789", 200).await,
+        "10"
+    );
+
+    for (second, status) in [("aa", 200), ("aaa", 413)] {
+        let multipart = format!(
+            "--field\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\naa\r\n--field\r\nContent-Disposition: form-data; name=\"b\"\r\n\r\n{second}\r\n--field\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample\"\r\n\r\nfile bytes are independent\r\n--field--\r\n"
+        );
+        let media = "multipart/form-data; boundary=field";
+        let body = declared(address, "/api/file", media, multipart.as_bytes(), status).await;
+        if status == 200 {
+            assert_eq!(body, "true");
+            declared(address, "/api/small-file", media, multipart.as_bytes(), 413).await;
+        }
+    }
+
+    send(
+        address,
+        "/api/raw",
+        plain,
+        "Transfer-Encoding: chunked\r\n",
+        b"3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n",
+        413,
+    )
+    .await;
+    let method = "--method\r\nContent-Disposition: form-data; name=\"_method\"\r\n\r\nPATCH\r\n";
+    let file = "--method\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file.txt\"\r\n\r\ncontents\r\n";
+    let media = "multipart/form-data; boundary=method";
+    for (parts, expected) in [([method, file], "PATCH"), ([file, method], "POST")] {
+        let body = format!("{}{}--method--\r\n", parts[0], parts[1]);
+        assert_eq!(
+            declared(address, "/api/method", media, body.as_bytes(), 200).await,
+            expected
+        );
+    }
+
+    let text_len = 2 * 1024 * 1024;
+    let large = serde_json::to_vec(&json!({"text": "a".repeat(text_len)})).unwrap();
+    assert_eq!(
+        declared(address, "/api/axum", "application/json", &large, 200).await,
+        text_len.to_string()
+    );
+
+    server.abort();
+}

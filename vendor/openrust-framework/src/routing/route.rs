@@ -2,7 +2,7 @@ use std::{cmp::Ordering, collections::HashMap, panic::Location, sync::Arc};
 
 use crate::{
     contracts::routing::{Handler, UrlRoutable},
-    http::middleware::Timeout,
+    http::middleware::{BodyLimits, Timeout},
 };
 
 use super::{
@@ -115,6 +115,7 @@ pub struct Route {
     pub(super) excluded_middleware_types: Vec<std::any::TypeId>,
     pub(super) resolved_middleware: Option<MiddlewareStack>,
     pub(super) resolved_timeout: Option<Timeout>,
+    pub(super) resolved_body_limits: BodyLimits,
     constraints: HashMap<String, String>,
     defaults: HashMap<String, String>,
     pattern: RoutePattern,
@@ -172,6 +173,7 @@ impl Route {
             middleware,
             resolved_middleware: None,
             resolved_timeout: None,
+            resolved_body_limits: BodyLimits::default(),
             constraints,
             defaults: HashMap::new(),
             pattern,

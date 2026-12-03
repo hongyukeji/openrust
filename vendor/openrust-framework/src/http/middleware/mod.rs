@@ -1,5 +1,6 @@
 //! Middleware for HTTP protocol behavior.
 
+mod body_limits;
 mod handle_cors;
 mod set_cache_headers;
 mod set_locale;
@@ -8,6 +9,8 @@ mod timeout;
 mod validate_path_encoding;
 mod validate_post_size;
 
+pub(crate) use body_limits::BodyLimits;
+pub use body_limits::{LimitBody, LimitUploads};
 pub use handle_cors::HandleCors;
 pub(crate) use handle_cors::SkipCallback as CorsSkipCallback;
 pub use set_cache_headers::SetCacheHeaders;
@@ -22,3 +25,12 @@ pub use prefers_json_responses::PrefersJsonResponses;
 
 mod protect_sensitive_data;
 pub use protect_sensitive_data::ProtectSensitiveData;
+
+pub(super) fn closest_limit<T: std::any::Any + Copy>(
+    stack: &[std::sync::Arc<dyn crate::contracts::http::Middleware>],
+) -> Option<T> {
+    stack.iter().rev().find_map(|middleware| {
+        let middleware: &dyn std::any::Any = middleware.as_ref();
+        middleware.downcast_ref::<T>().copied()
+    })
+}

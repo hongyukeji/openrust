@@ -13,7 +13,7 @@ use crate::{
     contracts::{container::Container as _, events::Dispatcher as _},
     http::{
         HttpError, HttpFuture, Method, Next, Request, Response, StatusCode,
-        middleware::{TimedOut, Timeout},
+        middleware::{BodyLimits, TimedOut, Timeout},
     },
 };
 
@@ -777,6 +777,7 @@ impl Router {
             }).map_or(0, |index| index + 1);
             stack.insert(position, Arc::new(locale.clone()));
             route.resolved_timeout = Timeout::closest(&stack);
+            route.resolved_body_limits = BodyLimits::closest(&stack);
             route.resolved_middleware = Some(stack);
         }
         Ok(())
@@ -959,6 +960,7 @@ impl Router {
 
     pub async fn dispatch(&self, request: &mut Request) -> Result<Response, HttpError> {
         self.prepare_streaming_body(request);
+        request.clear_route_body_limits();
         request.set_route_parameters(None);
         request.route_terminators.clear();
         request.extensions_mut().remove::<super::RouteMetadata>();
@@ -1168,22 +1170,23 @@ impl Router {
         }
         request.binding_plan = plan;
         let resolved;
-        let (middleware, route_timeout) = if let Some(stack) = &route.resolved_middleware {
-            (stack, route.resolved_timeout)
-        } else {
-            resolved = MiddlewareRegistry::default()
-                .resolve_stack(
-                    route.middleware_entries(),
-                    &route.excluded_middleware,
-                    &route.excluded_middleware_types,
-                    &HashMap::new(),
-                )
-                .map_err(|source| HttpError::Internal {
-                    source: Box::new(source),
-                })?;
-            let timeout = Timeout::closest(&resolved);
-            (&resolved, timeout)
-        };
+        let (middleware, route_timeout, body_limits) =
+            if let Some(stack) = &route.resolved_middleware {
+                (stack, route.resolved_timeout, route.resolved_body_limits)
+            } else {
+                resolved = MiddlewareRegistry::default()
+                    .resolve_stack(
+                        route.middleware_entries(),
+                        &route.excluded_middleware,
+                        &route.excluded_middleware_types,
+                        &HashMap::new(),
+                    )
+                    .map_err(|source| HttpError::Internal {
+                        source: Box::new(source),
+                    })?;
+                let timeout = Timeout::closest(&resolved);
+                (&resolved, timeout, BodyLimits::closest(&resolved))
+            };
         if middleware.iter().any(|item| {
             item.middleware_type_id()
                 == std::any::TypeId::of::<crate::http::middleware::ProtectSensitiveData>()
@@ -1196,6 +1199,7 @@ impl Router {
                 .map(|item| item.middleware_type_name().to_owned())
                 .collect();
         }
+        request.apply_route_body_limits(body_limits, route.streaming_body_limit)?;
         if let Some(container) = crate::support::facades::current_container() {
             let events = container.make::<crate::events::Dispatcher>()?;
             if events.observes(RouteMatched::NAME) {

@@ -17,6 +17,8 @@ struct TransportInput {
     form_input: Option<Value>,
     json_input: Option<Result<JsonDocument, InputFailure>>,
     body_limit: usize,
+    global_body_limits: crate::http::middleware::BodyLimits,
+    route_body_limits: crate::http::middleware::BodyLimits,
     form_limits: FormLimits,
     streaming_body_limit: Option<usize>,
     real_method: Option<Method>,
@@ -55,6 +57,8 @@ impl FromRequest for Request {
             session: request.session.lend()?,
             raw_input,
             body_limit: request.body_limit,
+            global_body_limits: request.global_body_limits,
+            route_body_limits: request.route_body_limits,
             form_limits: request.form_limits,
             streaming_body_limit: request.streaming_body_limit,
             payload_input: request.payload_input.clone(),
@@ -94,6 +98,8 @@ impl Request {
             request.form_input = input.form_input;
             request.json_input = input.json_input;
             request.body_limit = input.body_limit;
+            request.global_body_limits = input.global_body_limits;
+            request.route_body_limits = input.route_body_limits;
             request.form_limits = input.form_limits;
             request.streaming_body_limit = input.streaming_body_limit;
             request.real_method = input.real_method;
@@ -121,12 +127,15 @@ impl Request {
             form_input: self.form_input.take(),
             json_input: self.json_input.take(),
             body_limit: self.body_limit,
+            global_body_limits: self.global_body_limits,
+            route_body_limits: self.route_body_limits,
             form_limits: self.form_limits,
             streaming_body_limit: self.streaming_body_limit,
             real_method: self.real_method.take(),
         };
         self.extensions_mut().insert(input);
-        let (parts, body) = self.into_parts();
+        let body = self.take_body();
+        let (parts, _) = self.into_parts();
         NativeRequest::from_parts(parts, body)
     }
 

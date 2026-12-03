@@ -235,6 +235,8 @@ PHP 程序全域設定不複製成並行請求共用的可變靜態狀態，對�
 
 `get_http_method_parameter_override()` 與 `get_allowed_http_method_override()` 讀取目前應用的有效策略，在路由比對前套用，不會跨應用洩漏。沒有 CGI 入口的原生服務中，`get_script_name()` 為空字串，基礎路徑來自可信代理前綴。`server(key)` 回傳明確的傳輸中繼資料，`REMOTE_ADDR` 保留原始連線地址，客戶端地址使用 `ip()`。
 
+在 multipart 表單中，把隱藏的 `_method` 欄位放在第一個檔案欄位前。路由比對前只探測有限的本文前綴，正常解析時重播已讀位元組。方法覆寫標頭仍優先。表單本文超過路由比對前的讀取上限時，可以透過標頭或查詢參數覆寫方法。
+
 ## 用戶端 IP 位址 {#request-ip-address}
 
 用 `request.ip()` 讀取第一個解析出的用戶端位址，用 `request.ips()` 讀取位址鏈。直接連線時使用傳輸層提供的對端位址。設定受信任代理後，位址鏈會略過受信任節點，從最近的未受信任位址開始。若所有節點都受信任，則回傳鏈中的第一個受信任位址。見[受信任代理設定](#configuring-trusted-proxies)。

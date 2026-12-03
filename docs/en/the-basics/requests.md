@@ -235,6 +235,8 @@ Process-wide PHP settings are represented by explicit Rust configuration rather 
 
 `get_http_method_parameter_override()` and `get_allowed_http_method_override()` expose the effective per-application policy, applied before routing. On a native server without CGI, `get_script_name()` is empty and the base path comes from the trusted proxy prefix. `server(key)` exposes explicit transport metadata: `REMOTE_ADDR` is the original connection address; use `ip()` for the client address.
 
+For a multipart form, put the hidden `_method` field before the first file input. The router examines a bounded prefix before matching the route, then replays those bytes for normal parsing. A method-override header still takes precedence. Use the header or a query parameter when the form body exceeds the pre-routing read budget.
+
 ## Client IP addresses {#request-ip-address}
 
 Use `request.ip()` for the first resolved client address and `request.ips()` for the address chain. A direct connection uses the transport peer, when available. With trusted proxies, the chain omits trusted hops and starts with the nearest untrusted address. If every hop is trusted, it contains the first trusted address instead. See [trusted proxy configuration](#configuring-trusted-proxies).

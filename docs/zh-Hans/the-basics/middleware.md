@@ -103,6 +103,25 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## 请求正文字节上限 {#request-body-limits}
+
+`LimitBody` 限制普通正文的字节数，以及 multipart 文本字段的总字节数。`LimitUploads` 限制整个 multipart 正文，包括文件和分隔边界。路由配置优先，其次是路由组和全局中间件。声明长度超限时，在执行路由中间件前返回 HTTP 413。没有声明长度的正文在读取时检查。
+
+```rust
+use openrust::{
+    http::{Method, middleware::{LimitBody, LimitUploads}},
+    support::facades::Route,
+};
+
+Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
+    route.middleware(LimitBody::megabytes(10));
+    route.middleware(LimitUploads::megabytes(16));
+    Ok(())
+})?;
+```
+
+两个类型都可用 `bytes(..)` 精确设置字节数，或用 `none()` 取消该上限。全局设置在中间件配置中通过 `Arc::new(...)` 追加。未配置对应中间件时，沿用应用的正文大小设置。
+
 ## 处理器超时 {#handler-timeouts}
 
 处理器默认有 30 秒返回响应。超过时限时，框架丢弃处理器 future、报告 `TimedOut` 异常并返回 HTTP 503。计时从处理器开始，已返回的流式响应可以继续发送。

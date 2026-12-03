@@ -75,7 +75,9 @@ pub struct Request {
     pub(crate) cookie_encryption: Option<crate::cookie::CookieEncryption>,
     session: session_lease::SessionLease,
     raw_input: input::RawBody,
-    pub(crate) body_limit: usize,
+    body_limit: usize,
+    global_body_limits: super::middleware::BodyLimits,
+    route_body_limits: super::middleware::BodyLimits,
     form_limits: input::FormLimits,
     pub(crate) streaming_body_limit: Option<usize>,
     payload_input: Option<Result<input::Payload, input::InputFailure>>,
@@ -160,6 +162,8 @@ impl Request {
             session: session_lease::SessionLease::default(),
             raw_input: input::RawBody::Unread,
             body_limit: input::DEFAULT_BODY_BYTES,
+            global_body_limits: Default::default(),
+            route_body_limits: Default::default(),
             form_limits: input::FormLimits::default(),
             streaming_body_limit: None,
             payload_input: None,
@@ -193,6 +197,17 @@ impl Request {
         &mut self.parts.extensions
     }
     pub fn take_body(&mut self) -> Body {
+        let body = self.take_raw_body();
+        match self
+            .streaming_limit()
+            .or_else(|| self.explicit_body_limit().flatten())
+        {
+            Some(max) => Body::new(http_body_util::Limited::new(body, max)),
+            None => body,
+        }
+    }
+
+    fn take_raw_body(&mut self) -> Body {
         std::mem::replace(self.body_mut(), Body::empty())
     }
     pub fn into_parts(mut self) -> (RequestParts, Body) {

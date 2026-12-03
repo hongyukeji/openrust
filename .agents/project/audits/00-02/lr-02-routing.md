@@ -340,3 +340,15 @@ macOS ARM64／Rust 1.95 隔离验收。默认 59 项、inertia＋sanctum 56 项�
 TCP 消费者验证组级和路由覆盖、关闭超时、取消后 Future Drop、报告三次且读取到精确配置时长、慢前置中间件及迟到的响应字节。用三语教程提取相同 Rust 代码构建应用，实际 Artisan `route:list` 返回配置过 `Timeout` 的路由，实际二进制请求教程路由 200，短时限及默认时限分别在 0.035 秒、30.007 秒返回 503，后续探活 200 及 SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 74 项、inertia＋sanctum 63 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-http-timeout/`。
+
+## 显式正文和上传字节上限
+
+对照固定 Laravel Rust `7837d40d8` 的 `docs/middleware.md#body-size`、`limits.rs`、路由装配、`spoofing.rs` 和固定请求测试。公开 `LimitBody`、`LimitUploads` 的 `bytes`、`megabytes` 和 `none`。路由、组和全局按就近次序取值，普通正文和 multipart 整体分别限额。正文配置也独立限制 multipart 的文本字段合计。请求匹配后、组与路由中间件运行前检查声明长度。原生提取器、显式流式入口和手动移交正文在读取时检查实际字节，已缓存正文重新检查。普通正文已按明确配置读取时，直接 Axum 提取器采用此约束。现有 APP 配置仍提供未显式配置时的 8 MiB 回退，原生 2 MiB／16 MiB 默认值及扩展兼容另行验收。
+
+multipart 的方法覆写使用最多 64 KiB 的前缀探测，首个文件前的 `_method` 生效，已读块按原顺序交还解析。既有请求头优先和面向应用的目标方法配置保留。URL 编码表单声明长度超过匹配前读取阈值时可将覆写放在请求头或查询参数，路由仍能使用其更高的显式上限读取正文。
+
+真实 TCP 验证声明过限时跳过组的读取中间件、同组路由放宽限额、分块超限、取消上限、普通 multipart 文本合计、整个上传的独立限额、两种字段顺序及保留上传数据、原生 Axum 超过其默认 2 MiB 的直接提取。实际二进制编译三语教程示例并由 Artisan 展示两种限制，正常请求和配置限额内的 9 MiB 请求均成功。普通正文超 10 MiB 及 multipart 超 16 MiB 均在客户端发送载荷前返回 413，后续探活成功，SIGINT 退出 0。
+
+诊断确认原有 CSRF 夹具遗漏 app.locale 导致请求 500。补上夹具语言配置后，现有 CSRF HTTP 回归通过。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 79 项、inertia＋sanctum 58 项、全工作区格式和严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-body-byte-limits/`。
