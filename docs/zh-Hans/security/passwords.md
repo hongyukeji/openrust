@@ -2,7 +2,7 @@
 
 ## 请求密码重置链接
 
-由应用注册接收重置请求及渲染表单的路由。将表单路由命名为 `password.reset` 并声明 `{token}` 参数。密码代理通过配置的用户提供者查找邮箱。用户通过 `Authenticatable` 暴露 `CanResetPassword` 能力。
+注册接收重置请求和渲染表单的路由。给表单处理器加上 `#[auth::page(reset_password)]`，并在路由中声明 `{token}`。链接的查询字符串包含邮箱地址。应用也可以沿用命名路由 `password.reset`。密码代理通过配置的提供器查找用户，用户通过 `Authenticatable` 提供 `CanResetPassword` 能力。
 
 ```rust
 use openrust::{

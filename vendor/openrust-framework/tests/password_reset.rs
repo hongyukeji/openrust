@@ -3,6 +3,8 @@ use std::time::Duration;
 use openrust::{
     auth::{
         AuthFuture, AuthIdentifier, AuthResult,
+        notifications::ResetPassword,
+        page,
         passwords::{CacheTokenRepository, DatabaseTokenRepository, TokenRepository},
     },
     cache::CacheManager,
@@ -13,8 +15,11 @@ use openrust::{
         foundation::Application as _,
     },
     database::{DatabaseManager, Value},
-    foundation::Application,
+    foundation::{Application, configuration::Routing},
     hashing::HashManager,
+    http::{HttpError, Json},
+    routing::{Params, Router},
+    testing::TestApp,
 };
 use serde_json::json;
 
@@ -52,6 +57,91 @@ impl CanResetPassword for ResetUser {
     ) -> AuthFuture<'a, AuthResult<()>> {
         Box::pin(async { Ok(()) })
     }
+}
+
+#[page(reset_password)]
+async fn reset_form(Params(token): Params<String>) -> String {
+    format!("reset {token}")
+}
+
+async fn send_reset_fixture() -> Result<Json<String>, HttpError> {
+    let user = ResetUser("person+alias@example.test".into());
+    let reset = ResetPassword::new("fixture+token");
+    reset.send_to(&user).await?;
+    Ok(Json(reset.url(&user.0)?))
+}
+
+async fn reset_mail_opens_the_link(marked: bool, expected_path: &str, expected_page: &str) {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en","url":"http://example.test","name":"Example"})),
+                    ("mail".into(), json!({"default":"array","mailers":{"array":{"transport":"array"}},"from":{"address":"sender@example.test"}})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().routes(move |router: &mut Router| {
+                router.get("/mail-reset", send_reset_fixture)?;
+                router
+                    .get("/legacy-reset/{token}", || "legacy")?
+                    .name("password.reset");
+                if marked {
+                    router.get("/recover/{token}", reset_form)?;
+                }
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let response = app.get("/mail-reset").await.unwrap();
+    response.assert_ok();
+    let link: String = response.json().unwrap();
+    let url = url::Url::parse(&link).unwrap();
+    assert_eq!(url.path(), expected_path);
+    assert_eq!(
+        url.query_pairs().into_owned().collect::<Vec<_>>(),
+        vec![("email".into(), "person+alias@example.test".into())]
+    );
+    let mail = app
+        .app()
+        .container()
+        .make::<openrust::mail::MailManager>()
+        .unwrap();
+    let mailer = mail.mailer(None).unwrap();
+    let messages = mailer.sent().unwrap();
+    assert_eq!(messages.len(), 1);
+    assert!(messages[0].message.get_text_body().unwrap().contains(&link));
+    app.get(&link)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see(expected_page, false);
+}
+
+#[tokio::test]
+async fn password_reset_mail_prefers_the_marked_handler_and_opens_the_link() {
+    reset_mail_opens_the_link(true, "/recover/fixture%2Btoken", "reset fixture+token").await;
+}
+
+#[tokio::test]
+async fn password_reset_mail_uses_the_named_route_without_a_marked_handler() {
+    reset_mail_opens_the_link(false, "/legacy-reset/fixture+token", "legacy").await;
+}
+
+#[tokio::test]
+async fn marked_reset_page_requires_a_token_route_parameter() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|router: &mut Router| {
+            router.get("/recover", reset_form)?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        format!("{error:?}").contains("缺少参数 {token}"),
+        "{error:?}"
+    );
 }
 
 async fn database_reset_tokens(configured: serde_json::Value) {

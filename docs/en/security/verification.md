@@ -4,7 +4,7 @@
 
 Expose `MustVerifyEmail` through the authenticatable user. Dispatching `Registered` sends a verification notification to an unverified user who exposes that capability.
 
-Register `verification.notice` for the prompt and `verification.verify` with `{id}` and `{hash}` parameters. Apply `auth` and `signed` to the verification route. In the handler, load a mutable model for the authenticated account and call `fulfill`.
+Mark the prompt handler with `#[auth::page(verification_notice)]` and the signed-link handler with `#[auth::page(verify_email)]`. Register a GET route for each, with `{id}` and `{hash}` on the signed route, and apply both `auth` and `signed` to that route. The named routes `verification.notice` and `verification.verify` are available for applications without marks. In the link handler, load a mutable model for the authenticated account and call `fulfill`.
 
 ```rust
 use openrust::{
@@ -58,4 +58,4 @@ fn customize_verification_mail() -> AuthResult<()> {
 
 Register `verification.send` for the resend endpoint. Apply `auth` and `throttle:6,1`, then call `send_email_verification_notification` for an unverified user.
 
-Apply `verified` to require verification. An unverified user receives a redirect to `verification.notice` for HTML requests and a 403 for JSON requests. To use another prompt route, pass `verified:your.route`.
+Apply `verified` to require verification. An unverified user receives the marked prompt for an HTML request and a 403 for a JSON request. The middleware remembers the address of a GET request when a session is available. You can override the prompt with `verified:your.route`.

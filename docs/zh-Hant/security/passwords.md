@@ -2,7 +2,7 @@
 
 ## 請求密碼重設連結
 
-由應用程式註冊接收重設請求和呈現表單的路由。將表單路由命名為 `password.reset` 並宣告 `{token}` 參數。密碼代理透過設定的使用者提供者查找信箱。使用者透過 `Authenticatable` 提供 `CanResetPassword` 能力。
+註冊接收重設請求和呈現表單的路由。為表單處理器加上 `#[auth::page(reset_password)]`，並在路由中宣告 `{token}`。連結的查詢字串包含電子郵件地址。應用程式也可以沿用具名路由 `password.reset`。密碼代理透過設定的提供器查找使用者，使用者透過 `Authenticatable` 提供 `CanResetPassword` 能力。
 
 ```rust
 use openrust::{

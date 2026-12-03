@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use crate::{
-    auth::{AuthError, AuthResult},
+    auth::{
+        AuthError, AuthResult,
+        pages::{__PageKind, AuthPages},
+    },
     contracts::auth::CanResetPassword,
     notifications::messages::MailDelivery,
     routing::RouteParameter,
@@ -21,6 +24,10 @@ impl<'a> ResetPassword<'a> {
     }
 
     pub fn url(&self, email: &str) -> AuthResult<String> {
+        if let Some(handler) = AuthPages::marked(__PageKind::ResetPassword) {
+            return crate::url::route_to(handler, [("token", self.token), ("email", email)])
+                .map_err(AuthError::backend);
+        }
         Url::route(
             "password.reset",
             &[

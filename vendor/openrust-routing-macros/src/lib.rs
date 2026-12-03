@@ -23,10 +23,16 @@ pub fn auth_page(args: TokenStream, input: TokenStream) -> TokenStream {
     let kind = match page.to_string().as_str() {
         "login" => quote!(Login),
         "home" => quote!(Home),
+        "reset_password" => quote!(ResetPassword),
+        "verification_notice" => quote!(VerificationNotice),
+        "verify_email" => quote!(VerifyEmail),
         _ => {
-            return Error::new_spanned(page, "认证页面类型须为 login 或 home")
-                .into_compile_error()
-                .into();
+            return Error::new_spanned(
+                page,
+                "认证页面类型须为 login、home、reset_password、verification_notice 或 verify_email",
+            )
+            .into_compile_error()
+            .into();
         }
     };
     if !plain_async_handler(&function.sig) {

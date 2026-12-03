@@ -45,6 +45,8 @@ fn web(router: &mut Router) -> Result<(), RoutingError> {
 
 為登入頁附加 `guest`，已登入的使用者會重新導向標記的首頁。中介層明確設定的重新導向網址仍優先。
 
+為[重設表單](./passwords.md)使用 `#[auth::page(reset_password)]`，為[電子郵件驗證頁面](./verification.md)使用 `verification_notice` 或 `verify_email`。
+
 ## 手動驗證使用者
 
 用應用程式選定的查詢欄位與密碼建立 `Credentials`。`attempt` 驗證憑證，依設定升級密碼雜湊，成功後輪換 Session ID 和 CSRF 權杖。登入處理器可使用 `attempt_throttled`，限流鍵由正規化帳號與可信用戶端位址產生。限流器原子記帳，達到上限回傳帶有 `Retry-After` 的 429，驗證通過後清除計數。

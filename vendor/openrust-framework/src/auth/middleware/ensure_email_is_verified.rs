@@ -1,5 +1,8 @@
 use crate::{
-    auth::{Auth, AuthError},
+    auth::{
+        Auth, AuthError,
+        pages::{__PageKind, AuthPages, remember_and_redirect},
+    },
     contracts::http::Middleware,
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
     support::facades::Url,
@@ -33,10 +36,21 @@ impl Middleware for EnsureEmailIsVerified {
             }) {
                 return Ok(next.run(request).await);
             }
+            let page = if self.route.is_none() {
+                AuthPages::marked(__PageKind::VerificationNotice)
+            } else {
+                None
+            };
+            if page.is_some() && user.is_none() {
+                return Err(HttpError::Unauthenticated);
+            }
             if request.expects_json() {
                 return Err(HttpError::AuthorizationDenied(
                     "Your email address is not verified.".into(),
                 ));
+            }
+            if let Some(handler) = page {
+                return remember_and_redirect(Url::for_request(request)?, handler, request);
             }
             let url = Url::route(
                 self.route.as_deref().unwrap_or("verification.notice"),

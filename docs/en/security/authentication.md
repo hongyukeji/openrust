@@ -45,6 +45,8 @@ fn web(router: &mut Router) -> Result<(), RoutingError> {
 
 Attach `guest` to the login page to send authenticated users to the marked home page. Explicit middleware redirect targets still take precedence.
 
+Use `#[auth::page(reset_password)]` for the [reset form](./passwords.md) and `verification_notice` or `verify_email` for the [email verification pages](./verification.md).
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

@@ -227,7 +227,9 @@ fn links<const K: u8>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
         )
     })
 }
-fn fulfill<const K: u8>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+pub(crate) fn fulfill<const K: u8>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut user = principal::<K>(request).await?;
         openrust::foundation::auth::EmailVerificationRequest::fulfill(request, &mut user).await?;
@@ -242,6 +244,8 @@ fn other<const K: u8>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
     })
 }
 pub(crate) trait Flow {
+    const MARKED: bool = false;
+
     fn providers<const K: u8>() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
         Vec::new()
     }
@@ -272,10 +276,32 @@ async fn transport(
     kernel.handle_transport(request).await
 }
 async fn exchange(address: SocketAddr, path: &str, token: &str) -> (u16, String) {
-    tokio::time::timeout(std::time::Duration::from_secs(10),async {
-  let mut stream=TcpStream::connect(address).await.unwrap();stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nAccept: application/json\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
-  let mut wire=String::new();stream.read_to_string(&mut wire).await.unwrap();let(headers,body)=wire.split_once("\r\n\r\n").unwrap();assert!(!headers.to_ascii_lowercase().contains("set-cookie:"));(headers.split_whitespace().nth(1).unwrap().parse().unwrap(),body.into())
- }).await.unwrap()
+    let (status, headers, body) =
+        exchange_with_accept(address, path, token, "application/json").await;
+    assert!(!headers.to_ascii_lowercase().contains("set-cookie:"));
+    (status, body)
+}
+
+async fn exchange_with_accept(
+    address: SocketAddr,
+    path: &str,
+    token: &str,
+    accept: &str,
+) -> (u16, String, String) {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "GET {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nAccept: {accept}\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut wire = String::new();
+        stream.read_to_string(&mut wire).await.unwrap();
+        let (headers, body) = wire.split_once("\r\n\r\n").unwrap();
+        let status = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
+        (status, headers.to_owned(), body.to_owned())
+    })
+    .await
+    .unwrap()
 }
 pub(crate) async fn verify<const K: u8, F: Flow>() {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -303,7 +329,7 @@ pub(crate) async fn verify<const K: u8, F: Flow>() {
     let _root = Root(root.clone());
     let values:std::collections::BTreeMap<String,serde_json::Value>=[
 
-  ("app".into(),json!({"url":origin,"key":"0123456789abcdef0123456789abcdef"})),
+  ("app".into(),json!({"url":origin,"key":"0123456789abcdef0123456789abcdef","locale":"en"})),
   ("database".into(),json!({"default":"verify","connections":{"verify":configured}})),
   ("auth".into(),json!({"defaults":{"guard":"api"},"guards":{"web":{"driver":"session","provider":"people"},"api":{"driver":"token","provider":"people","storage_key":"api_token","hash":false}},"providers":{"people":{"driver":"eloquent","model":"Principal"}}})),
   ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -416,6 +442,13 @@ pub(crate) async fn verify<const K: u8, F: Flow>() {
         }
     }
     let _server = Stop(task);
+    if F::MARKED {
+        let (status, headers, _) =
+            exchange_with_accept(address, "/members", "fixture-0", "text/html").await;
+        assert_eq!(status, 302, "{headers}");
+        assert!(headers.contains(&format!("location: http://{address}/account/confirm-email")));
+        assert_eq!(exchange(address, "/members", "fixture-0").await.0, 403);
+    }
     let (status, body) = exchange(address, "/verification-link", "fixture-0").await;
     assert_eq!(status, 200, "{body}");
     let links: serde_json::Value = serde_json::from_str(&body).unwrap();
@@ -428,6 +461,9 @@ pub(crate) async fn verify<const K: u8, F: Flow>() {
     assert!(!link.contains("user0"));
     assert_eq!(mailer.sent().unwrap().len(), 1);
     let link = link.strip_prefix(&format!("http://{address}")).unwrap();
+    if F::MARKED {
+        assert!(link.starts_with("/account/verify/"));
+    }
     let (status, body) = exchange(address, link, "fixture-1").await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(exchange(address, other, "fixture-0").await.0, 403);

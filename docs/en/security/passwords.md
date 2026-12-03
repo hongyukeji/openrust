@@ -2,7 +2,7 @@
 
 ## Requesting the password reset link
 
-Register the application routes that accept reset requests and render the reset form. Name the reset form route `password.reset` and give it a `{token}` parameter. The broker looks up the email through its configured user provider. The user exposes `CanResetPassword` through `Authenticatable`.
+Register the routes that accept reset requests and render the reset form. Mark the form handler with `#[auth::page(reset_password)]` and give its route a `{token}` parameter. The link includes the email address in the query string. An application without a marked handler can use the named `password.reset` route. The broker looks up the user through its configured provider. The user exposes `CanResetPassword` through `Authenticatable`.
 
 ```rust
 use openrust::{

@@ -4,7 +4,7 @@
 
 认证用户通过 `Authenticatable` 暴露 `MustVerifyEmail`。派发 `Registered` 时，框架会给具备该能力且尚未验证的用户发送通知。
 
-注册 `verification.notice` 提示页，以及带 `{id}` 和 `{hash}` 参数的 `verification.verify`。验证路由使用 `auth` 和 `signed`。处理器为当前登录账号加载可变模型，再调用 `fulfill`。
+用 `#[auth::page(verification_notice)]` 标记提示页处理器，用 `#[auth::page(verify_email)]` 标记签名链接处理器。为两者登记 GET 路由，并为签名路由声明 `{id}` 和 `{hash}`，附加 `auth` 和 `signed`。应用也可以沿用命名路由 `verification.notice` 和 `verification.verify`。在链接处理器中加载当前登录账号的可变模型，再调用 `fulfill`。
 
 ```rust
 use openrust::{
@@ -58,4 +58,4 @@ fn customize_verification_mail() -> AuthResult<()> {
 
 将重发入口命名为 `verification.send`，使用 `auth` 和 `throttle:6,1`，对尚未验证的用户调用 `send_email_verification_notification`。
 
-使用 `verified` 保护路由。未验证用户请求 HTML 时重定向到 `verification.notice`，请求 JSON 时返回 403。可用 `verified:your.route` 指定提示页。
+使用 `verified` 保护路由。未验证用户访问 HTML 时跳转到标记的提示页，JSON 请求返回 403。有会话时，中间件会保存 GET 请求的地址。可用 `verified:your.route` 指定其他提示页。

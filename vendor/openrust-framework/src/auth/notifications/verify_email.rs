@@ -83,6 +83,8 @@ impl VerifyEmail {
     }
 
     fn default_url(user: &dyn MustVerifyEmail) -> AuthResult<String> {
+        use crate::auth::pages::{__PageKind, AuthPages};
+
         let container = current_container().ok_or(AuthError::Configuration("application scope"))?;
         let config = container.get::<dyn Repository>("config")?;
         let minutes = config
@@ -96,12 +98,22 @@ impl VerifyEmail {
                     .checked_add(Duration::from_secs(seconds))
             })
             .ok_or(AuthError::Configuration("auth.verification.expire"))?;
+        let id = route_id(&user.get_email_verification_identifier()?);
+        let hash = email_hash(user.get_email_for_verification());
+        if let Some(handler) = AuthPages::marked(__PageKind::VerifyEmail) {
+            return crate::url::temporary_signed_route_to(
+                handler,
+                expiry,
+                [("id", id), ("hash", hash)],
+            )
+            .map_err(AuthError::backend);
+        }
         Url::temporary_signed_route(
             "verification.verify",
             expiry,
             &[
-                RouteParameter::named("id", route_id(&user.get_email_verification_identifier()?)),
-                RouteParameter::named("hash", email_hash(user.get_email_for_verification())),
+                RouteParameter::named("id", id),
+                RouteParameter::named("hash", hash),
             ],
             SignatureMode::Absolute,
         )

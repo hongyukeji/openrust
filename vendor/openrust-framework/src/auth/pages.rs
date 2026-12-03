@@ -3,6 +3,7 @@ use crate::{
     contracts::container::Container as _,
     http::{HttpError, Method, Request, Response},
     routing::{HandlerId, Redirector, RouteTable, RoutingError, UrlGenerator},
+    support::facades::current_container,
 };
 
 #[doc(hidden)]
@@ -10,6 +11,9 @@ use crate::{
 pub enum __PageKind {
     Login,
     Home,
+    ResetPassword,
+    VerificationNotice,
+    VerifyEmail,
 }
 
 #[doc(hidden)]
@@ -26,6 +30,9 @@ inventory::collect!(__Page);
 pub(crate) struct AuthPages {
     login: Option<HandlerId>,
     home: Option<HandlerId>,
+    reset_password: Option<HandlerId>,
+    verification_notice: Option<HandlerId>,
+    verify_email: Option<HandlerId>,
 }
 
 impl AuthPages {
@@ -40,19 +47,39 @@ impl AuthPages {
             if active.is_none() && !crates.contains(&mark.crate_name) {
                 continue;
             }
-            let get = active
+            let mut get = active
                 .into_iter()
                 .chain(routes)
-                .any(|route| route.method.split('|').any(|method| method == "GET"));
-            if !get {
+                .filter(|route| route.method.split('|').any(|method| method == "GET"))
+                .peekable();
+            if get.peek().is_none() {
                 return Err(page_error(format!(
                     "{:?} 认证页面 {} 需要登记 GET 路由",
                     mark.kind, mark.location
                 )));
             }
+            let required: &[&str] = match mark.kind {
+                __PageKind::ResetPassword => &["token"],
+                __PageKind::VerifyEmail => &["id", "hash"],
+                _ => &[],
+            };
+            for route in get {
+                if let Some(parameter) = required
+                    .iter()
+                    .find(|name| !route.uri.contains(&format!("{{{name}}}")))
+                {
+                    return Err(page_error(format!(
+                        "{:?} 认证页面 {} 的路由 {} 缺少参数 {{{parameter}}}",
+                        mark.kind, mark.location, route.uri
+                    )));
+                }
+            }
             let slot = match mark.kind {
                 __PageKind::Login => &mut pages.login,
                 __PageKind::Home => &mut pages.home,
+                __PageKind::ResetPassword => &mut pages.reset_password,
+                __PageKind::VerificationNotice => &mut pages.verification_notice,
+                __PageKind::VerifyEmail => &mut pages.verify_email,
             };
             if let Some(existing) = slot.replace(handler)
                 && existing != handler
@@ -66,6 +93,17 @@ impl AuthPages {
         Ok(pages)
     }
 
+    pub(super) fn marked(kind: __PageKind) -> Option<HandlerId> {
+        let pages = current_container()?.make::<Self>().ok()?;
+        match kind {
+            __PageKind::Login => pages.login,
+            __PageKind::Home => pages.home,
+            __PageKind::ResetPassword => pages.reset_password,
+            __PageKind::VerificationNotice => pages.verification_notice,
+            __PageKind::VerifyEmail => pages.verify_email,
+        }
+    }
+
     pub(crate) fn redirect_guest(
         &self,
         owner: &Container,
@@ -75,14 +113,7 @@ impl AuthPages {
             return Ok(None);
         };
         let urls = owner.make::<UrlGenerator>()?.for_request(request);
-        let target = urls.route_handler(handler, &[])?;
-        let redirect = Redirector::new(urls);
-        let response = redirect.to(&target, Default::default())?;
-        if request.method() == Method::GET && request.has_session() {
-            let intended = request.full_url()?;
-            redirect.set_intended_url(request, &intended)?;
-        }
-        Ok(Some(response.into()))
+        remember_and_redirect(urls, handler, request).map(Some)
     }
 
     pub(crate) fn redirect_home(
@@ -101,6 +132,21 @@ impl AuthPages {
                 .into(),
         ))
     }
+}
+
+pub(super) fn remember_and_redirect(
+    urls: UrlGenerator,
+    handler: HandlerId,
+    request: &mut Request,
+) -> Result<Response, HttpError> {
+    let target = urls.route_handler(handler, &[])?;
+    let redirect = Redirector::new(urls);
+    let response = redirect.to(&target, Default::default())?;
+    if request.method() == Method::GET && request.has_session() {
+        let intended = request.full_url()?;
+        redirect.set_intended_url(request, &intended)?;
+    }
+    Ok(response.into())
 }
 
 fn page_error(message: String) -> RoutingError {
