@@ -43,4 +43,4 @@ git show 24b74d4c597f11bfeecfe14f04d91bbdf2815431:.agents/project/plans/framewor
 git show 24b74d4c597f11bfeecfe14f04d91bbdf2815431:.agents/project/plans/framework-parity-data-2026-11-22.json
 ```
 
-原[正式版分批计划](../plan.md)和[PHP 文档交付对照](laravel-docs-delivery-map.md)作为历史交付索引，保留编号、已有专项契约和既有验收链接。独立专项仍按已确认目标维护，框架集成按本方案核对。
+原[正式版分批计划](archive/laravel-php-delivery.md)和[PHP 文档交付对照](laravel-docs-delivery-map.md)作为历史交付索引，保留编号、已有专项契约和既有验收链接。独立专项仍按已确认目标维护，框架集成按本方案核对。

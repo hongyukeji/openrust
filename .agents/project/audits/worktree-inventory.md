@@ -17,7 +17,7 @@
 
 本次在任务中断批次 `d4923a5d` 后重新读取主工作区未跟踪清单。共 149 个文件，按内容及归属核对。现行交付计划和三语文档对照可从干净提交树独立检查。本批提交这两份文档，余下 147 个路径保留在原工作区。
 
-- [正式版交付计划](../plan.md)
+- [正式版交付计划](../plans/archive/laravel-php-delivery.md)
 - [Laravel 13.x 文档对照](../plans/laravel-docs-delivery-map.md)
 
 ## 验收

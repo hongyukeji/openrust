@@ -226,19 +226,19 @@ macOS ARM64 上 Rust 1.94.0 的格式检查、31 项锁定工作区测试和严�
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [广播与 WebSocket](../plan.md#unit-08-01) | 声明框架公开路径和 trait，预留可选 Reverb 包及应用接线文件 | Rust 1.94.0 格式检查、全目标编译、31 项工作区回归和严格 Clippy 通过。广播协议、频道授权及两个运行模式待实现后验收 |
+| [广播与 WebSocket](../plans/archive/laravel-php-delivery.md#unit-08-01) | 声明框架公开路径和 trait，预留可选 Reverb 包及应用接线文件 | Rust 1.94.0 格式检查、全目标编译、31 项工作区回归和严格 Clippy 通过。广播协议、频道授权及两个运行模式待实现后验收 |
 
 ## 2026-11-10 加密与哈希骨架
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [加密与哈希](../plan.md#unit-03-04) | 声明 Encrypter、HashManager、驱动与公开 trait。预留 `key:generate` 实现文件，记录应用密钥、Cookie、Session 与认证接线 | Rust 1.94.0 格式检查、全目标编译、31 项工作区回归和严格 Clippy 通过。实际加解密、命令写入、Cookie 保护与密码校验待实现后验收 |
+| [加密与哈希](../plans/archive/laravel-php-delivery.md#unit-03-04) | 声明 Encrypter、HashManager、驱动与公开 trait。预留 `key:generate` 实现文件，记录应用密钥、Cookie、Session 与认证接线 | Rust 1.94.0 格式检查、全目标编译、31 项工作区回归和严格 Clippy 通过。实际加解密、命令写入、Cookie 保护与密码校验待实现后验收 |
 
 ## 2026-11-10 密码重置与邮箱验证骨架
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [密码重置与邮箱验证](../plan.md#unit-06-07) | 声明代理、令牌仓储和用户能力契约，预留默认迁移、通知、签名验证、认证事件及清理命令 | Rust 1.94.0 格式检查通过。工作区默认编译受静态文件路由缺少 Tokio `io-util` 影响。命令行显式启用该特性后，全目标编译、32 项现有回归和严格 Clippy 通过。令牌和签名行为待实现验收 |
+| [密码重置与邮箱验证](../plans/archive/laravel-php-delivery.md#unit-06-07) | 声明代理、令牌仓储和用户能力契约，预留默认迁移、通知、签名验证、认证事件及清理命令 | Rust 1.94.0 格式检查通过。工作区默认编译受静态文件路由缺少 Tokio `io-util` 影响。命令行显式启用该特性后，全目标编译、32 项现有回归和严格 Clippy 通过。令牌和签名行为待实现验收 |
 
 ## 2026-11-10 显式挂载静态目录
 
@@ -308,13 +308,13 @@ Rust 1.94.0 格式检查、34 项锁定工作区测试、严格 Clippy 和 stand
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [限流与请求节流](../plan.md#unit-04-07) | 声明 RateLimiter、Limit、命名回调、普通和 Redis 节流类型，记录 429 与认证流程接线 | Rust 1.94.0 默认配置全目标编译、格式检查、34 项工作区回归及严格 Clippy 通过。实际计数、429、Redis 并发和认证流程待实现验收 |
+| [限流与请求节流](../plans/archive/laravel-php-delivery.md#unit-04-07) | 声明 RateLimiter、Limit、命名回调、普通和 Redis 节流类型，记录 429 与认证流程接线 | Rust 1.94.0 默认配置全目标编译、格式检查、34 项工作区回归及严格 Clippy 通过。实际计数、429、Redis 并发和认证流程待实现验收 |
 
 ## 2026-11-10 日志与异常处理骨架
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [日志与异常处理](../plan.md#unit-01-03) | 声明 LogManager、Logger、上下文、Handler 和公开 trait，记录默认渠道及 HTTP／Console 接线 | Rust 1.94.0 全目标编译、格式检查、34 项工作区回归和严格 Clippy 通过。实际渠道、上下文隔离、报告及完整响应渲染待实现验收 |
+| [日志与异常处理](../plans/archive/laravel-php-delivery.md#unit-01-03) | 声明 LogManager、Logger、上下文、Handler 和公开 trait，记录默认渠道及 HTTP／Console 接线 | Rust 1.94.0 全目标编译、格式检查、34 项工作区回归和严格 Clippy 通过。实际渠道、上下文隔离、报告及完整响应渲染待实现验收 |
 
 ## 2026-11-10 API、广播频道和 gRPC 路由入口
 
@@ -348,7 +348,7 @@ macOS ARM64 上 Rust 1.94.0 格式检查、36 项锁定离线工作区测试及�
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [视图与模板渲染](../plan.md#unit-03-07) | 声明视图、工厂、查找和引擎契约，预留编译器、组件及缓存命令，记录欢迎页和异常视图接线 | Rust 1.94.0 全目标编译、格式检查、36 项工作区回归及严格 Clippy 通过。模板编译、布局、组件、缓存和定制错误页待实现验收 |
+| [视图与模板渲染](../plans/archive/laravel-php-delivery.md#unit-03-07) | 声明视图、工厂、查找和引擎契约，预留编译器、组件及缓存命令，记录欢迎页和异常视图接线 | Rust 1.94.0 全目标编译、格式检查、36 项工作区回归及严格 Clippy 通过。模板编译、布局、组件、缓存和定制错误页待实现验收 |
 
 ## 2026-11-10 中间件配置回到启动闭包
 
@@ -370,7 +370,7 @@ macOS ARM64 上 Rust 1.94.0 的 37 项锁定离线工作区测试及严格 Clipp
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [URL 生成、重定向与签名](../plan.md#unit-06-01) | 声明 URL 生成 trait、参数与签名类型，预留 Redirector，沿用验签中间件占位并记录邮箱验证接线 | Rust 1.94.0 格式检查、全目标编译、37 项工作区回归及严格 Clippy 通过。命名 URL、签名、重定向与邮箱链接行为待实现验收 |
+| [URL 生成、重定向与签名](../plans/archive/laravel-php-delivery.md#unit-06-01) | 声明 URL 生成 trait、参数与签名类型，预留 Redirector，沿用验签中间件占位并记录邮箱验证接线 | Rust 1.94.0 格式检查、全目标编译、37 项工作区回归及严格 Clippy 通过。命名 URL、签名、重定向与邮箱链接行为待实现验收 |
 
 ## 2026-11-10 异常报告和响应回调接线
 
@@ -382,7 +382,7 @@ Rust 1.94.0 格式检查、39 项锁定工作区测试和严格 Clippy 通过。
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [分页与 API Resources](../plan.md#unit-05-06) | 声明三类分页器、资源与导航契约，预留应用资源目录，记录 Query、Eloquent 和 JSON 接线 | Rust 1.94.0 全目标编译、格式检查、40 项工作区回归及严格 Clippy 通过。数据库分页、游标与资源响应待实现验收 |
+| [分页与 API Resources](../plans/archive/laravel-php-delivery.md#unit-05-06) | 声明三类分页器、资源与导航契约，预留应用资源目录，记录 Query、Eloquent 和 JSON 接线 | Rust 1.94.0 全目标编译、格式检查、40 项工作区回归及严格 Clippy 通过。数据库分页、游标与资源响应待实现验收 |
 
 ## 2026-11-10 按需安装 API、广播频道和 gRPC 路由
 
@@ -394,7 +394,7 @@ macOS ARM64 上 Rust 1.94.0 的 40 项锁定离线工作区测试和严格 Clipp
 
 | 骨架 | 实现 | 验收 |
 | --- | --- | --- |
-| [集合与惰性集合](../plan.md#unit-02-08) | 声明 Collection、LazyCollection、Enumerable 和键类型，记录 Eloquent、分页器和 API Resources 接线 | Rust 1.94.0 格式检查、全目标编译、40 项工作区回归及严格 Clippy 通过。集合运算与惰性求值待实现验收 |
+| [集合与惰性集合](../plans/archive/laravel-php-delivery.md#unit-02-08) | 声明 Collection、LazyCollection、Enumerable 和键类型，记录 Eloquent、分页器和 API Resources 接线 | Rust 1.94.0 格式检查、全目标编译、40 项工作区回归及严格 Clippy 通过。集合运算与惰性求值待实现验收 |
 
 ## 2026-11-10 根应用配置目录定稿
 

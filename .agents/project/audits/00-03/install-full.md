@@ -2,7 +2,7 @@
 
 > 历史记录：用户随后确认统一入口为 `artisan init`，此处命令及阻断状态仅描述当时的实现，不代表当前入口；现状和后续验收见 [init 验收记录](init.md)。不保留 `install:full` 命令或别名。
 
-2026-11-19 用户授权开发，计划见 [完整安装入口](../../plan.md#install-full)。本批不暂存、不提交、不推送，保留 Eloquent、翻译驱动等并行改动。
+2026-11-19 用户授权开发，计划见 [完整安装入口](../../plans/archive/laravel-php-delivery.md#install-full)。本批不暂存、不提交、不推送，保留 Eloquent、翻译驱动等并行改动。
 
 ## 本批实现
 

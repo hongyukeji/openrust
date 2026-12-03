@@ -57,7 +57,7 @@
 | [Jetstream 概念](https://jetstream.laravel.com/concept-overview.html)、[资料管理](https://jetstream.laravel.com/features/profile-management.html) 与 [API](https://jetstream.laravel.com/features/api.html) | 借鉴资料、密码和个人令牌管理的功能边界与 Action 定制方式，不默认引入团队等更大范围。 |
 | `openrust-v0.x` | 已只读查看旧版 `framework/src/auth/fortify/api_http.rs` 等入口。开工前继续按[旧版复用规范](../../conventions.md#旧版实现复用)核对动作、认证挑战、撤销与凭据管理测试；不整套搬回旧 Guard、JWT 状态或响应实现。 |
 
-前一轮仅作源码及公开资料检查，没有重跑认证验收。功能状态、历史证据继续使用[主计划相关 API 单元](../../plan.md#相关-api-扩展)、[扩展对账](../../audits/core-closure-ledger.md#扩展与发布)及现有 Fortify／Sanctum 记录，不另立一套底层完成百分比。
+前一轮仅作源码及公开资料检查，没有重跑认证验收。功能状态、历史证据继续使用[主计划相关 API 单元](laravel-php-delivery.md#相关-api-扩展)、[扩展对账](../../audits/core-closure-ledger.md#扩展与发布)及现有 Fortify／Sanctum 记录，不另立一套底层完成百分比。
 
 ## 开发前的复用能力与装配缺口（历史）
 
@@ -112,7 +112,7 @@ Sanctum 个人令牌不是 JWT，不默认创建刷新令牌体系；已有 JWT 
 
 沿用 `./artisan init` 提供已确认的套件预设，复用单项安装器。已有 `./artisan init --extensions=api,fortify` 是装配基础，不等于完整套件；具体命令选项／非交互参数由实施时定稿并验收，交付前不写成已可执行的新命令。
 
-预设需要明确选择模式，发布应用 Action／Provider／资源／必要接口，开启一致的邮箱验证功能，配置视图或无界面模式，统一重建及提示迁移，并报告邮件驱动是否可实际投递。重入、覆盖、迁移和失败行为引用[现有 init 契约](../../plan.md#artisan-init)，保留已有配置、路由、密钥及迁移历史；不额外创建用户或重置开发数据库。
+预设需要明确选择模式，发布应用 Action／Provider／资源／必要接口，开启一致的邮箱验证功能，配置视图或无界面模式，统一重建及提示迁移，并报告邮件驱动是否可实际投递。重入、覆盖、迁移和失败行为引用[现有 init 契约](laravel-php-delivery.md#artisan-init)，保留已有配置、路由、密钥及迁移历史；不额外创建用户或重置开发数据库。
 
 关闭视图后，重置通知仍需正确的 `password.reset` 命名路由或自定义 URL 生成；签名验证链接须保持原始签名参数、有效期和认证用户校验。Token 客户端点击邮件时通常没有浏览器会话，必须独立验收相应前端／客户端落地流程，不能直接把令牌放入 URL、绕过认证或宣称所有客户端自动兼容。前端地址及跳转配置名称在实施时核定，默认自带最小落地页面；重定向范围受既有URL与安全契约约束。
 

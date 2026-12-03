@@ -1,6 +1,6 @@
 # Artisan init（基础流程已验收，完整扩展范围仍在开发）
 
-2026-11-19，按最新用户授权以 `artisan init` 替代旧入口，不保留旧命令或别名。单项安装命令继续保留。计划见 [初始化](../../plan.md#artisan-init)；旧只读命令的证据仅保留为 [历史记录](install-full.md)。本批未暂存、未提交、未推送。
+2026-11-19，按最新用户授权以 `artisan init` 替代旧入口，不保留旧命令或别名。单项安装命令继续保留。计划见 [初始化](../../plans/archive/laravel-php-delivery.md#artisan-init)；旧只读命令的证据仅保留为 [历史记录](install-full.md)。本批未暂存、未提交、未推送。
 
 ## 实现范围
 

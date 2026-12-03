@@ -6,6 +6,6 @@
 
 原验收使用 Node.js v24.20.0、已有 Playwright 与 Chrome，在独立文档快照执行：静态检查每语 106 导航章节／107 Markdown、6 个内部内容负例与数据库批次用语正例、三语构建、根路径和 `/docs/` 的桌面／移动端 12 组浏览器检查、636 个导航页面及 156 次支持状态页检查均通过。构建有 chunk 超过 500 kB 的非致命提示。未验证 Rust 或后端行为；当时的并行队列改动不属于本批验收。
 
-逐页原文、差异、文件清单、源码哈希和临时清理数据已移除，历史可用 `git show 379375dfb` 追溯。有效的发布环境限制及待验事项继续由[部署审计](08-04/README.md)和[交付计划](../plan.md)维护；认证及供应商测试范围保留在[Socialite](api-s01/local-login.md)、[OIDC RP](api-o01/README.md)和[SSO](api-o02/README.md)等原主题记录中，不复制为新的计划或验收结论。
+逐页原文、差异、文件清单、源码哈希和临时清理数据已移除，历史可用 `git show 379375dfb` 追溯。有效的发布环境限制及待验事项继续由[部署审计](08-04/README.md)和[交付计划](../plans/archive/laravel-php-delivery.md)维护；认证及供应商测试范围保留在[Socialite](api-s01/local-login.md)、[OIDC RP](api-o01/README.md)和[SSO](api-o02/README.md)等原主题记录中，不复制为新的计划或验收结论。
 
 本次精简仅涉及内部材料及指引：检查相对链接、确认无旧目录引用，文档静态检查与 `git diff --check` 通过；未重新构建站点或执行浏览器、Rust、数据库测试。

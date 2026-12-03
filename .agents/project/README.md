@@ -21,7 +21,7 @@
 [项目进度](progress.md)记录最近交付与验收停点，[当前交接](current.md)说明接手条件，[待办](todo.md)维护未完成任务及验收标准。历史验收按对应的源码组合追溯。
 
 - [项目规范](conventions.md)提供完整的开发、文档与验收规则。
-- [Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)列出当前功能簇、依赖顺序和验收条件。原分批计划保留[旧版复用参考](plan.md#旧版复用参考)和历史编号。
+- [Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)列出当前功能簇、依赖顺序和验收条件。[项目计划](plan.md)保留仍有效的专项和旧版复用路径，[旧分批交付归档](plans/archive/laravel-php-delivery.md)保留历史编号和验收入口。
 - [已完成计划归档](plans/archive/README.md)保留原方案、验收入口和后续发布边界。
 - [当前交接](current.md)记录验收结果、开发停点和恢复条件。
 - [项目上下文](context.md)保存 AI 代理跨对话接续所需的背景、已确认决定和待确认事项。
