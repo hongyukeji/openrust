@@ -44,6 +44,28 @@ pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;
 pub use view_data::ViewDataKey;
 
+#[doc(hidden)]
+pub fn __run<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("无法建立测试运行时")
+        .block_on(future)
+}
+
+#[doc(hidden)]
+pub async fn __with_application<T>(
+    mut application: crate::Application,
+    run: impl AsyncFnOnce(crate::Application) -> T,
+) -> T {
+    application.use_testing_environment();
+    application
+        .boot()
+        .await
+        .unwrap_or_else(|error| panic!("测试应用启动失败：{error}"));
+    application.scope(run(application.share())).await
+}
+
 mod without_exception_handling;
 
 pub(crate) mod parallel;

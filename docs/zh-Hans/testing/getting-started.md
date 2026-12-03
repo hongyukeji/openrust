@@ -94,6 +94,36 @@ async fn boots_a_test_application() -> Result<(), Box<dyn std::error::Error + Se
 
 在首次 `boot`、HTTP 请求或 Artisan 命令前，把 `.env.testing` 写入 `test.root()`。配置加载器可以从环境参数中读取当前夹具的值，收到的 `APP_ENV` 为 `testing`。夹具忽略从进程继承的 `APP_CONFIG_CACHE`、`APP_PACKAGES_CACHE`、`APP_ROUTES_CACHE` 和 `APP_EVENTS_CACHE` 路径。需要为夹具指定自定义路由缓存时，在它的 `.env.testing` 中设置 `APP_ROUTES_CACHE`。
 
+## 测试属性宏 {#test-attribute}
+
+用 `#[openrust::test]` 声明同步或异步测试。无参数的测试可独立运行。通过 `app = 工厂路径` 启动测试应用，并在该应用的容器作用域中运行测试。即使测试不接收参数，显式指定工厂也会建立应用作用域。工厂为每个测试返回独立的 `Application`。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn checks_rust_values() {
+    assert_eq!("42".parse::<u32>().unwrap(), 42);
+}
+
+fn test_application() -> Application {
+    Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([("app".into(), serde_json::json!({"locale": "en"}))].into())
+        })
+        .with_routing(openrust::foundation::configuration::Routing::default().health("/up"))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = test_application)]
+async fn health_check(app: Application) {
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
+
+若测试接收 `Application` 参数且省略工厂，宏会调用 `app::testing::create`。仅提供二进制目标的项目应显式指定工厂。工厂负责所需的数据库初始化和夹具数据。
+
 ## 创建测试 {#creating-tests}
 
 Artisan 把功能测试写入 `tests/feature/`，把单元测试写入 `tests/unit/`。生成的功能测试引导临时应用并检查健康路由，单元测试使用 Rust 标准测试入口。

@@ -14,7 +14,19 @@ mod model_fill;
 mod section;
 mod service;
 mod status;
+mod testing;
 mod validation;
+
+/// 声明独立单元测试或在应用作用域中运行的测试。
+#[proc_macro_attribute]
+pub fn test(args: TokenStream, input: TokenStream) -> TokenStream {
+    testing::expand(
+        parse_macro_input!(args as testing::Arguments),
+        parse_macro_input!(input as syn::ItemFn),
+    )
+    .unwrap_or_else(Error::into_compile_error)
+    .into()
+}
 
 /// 根据具名字段生成用户身份和凭据访问。
 #[proc_macro_derive(Authenticatable, attributes(auth))]

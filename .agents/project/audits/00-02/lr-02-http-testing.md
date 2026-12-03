@@ -121,3 +121,13 @@
 默认和 Sanctum 组合各 16 项通过，覆盖可序列化结构体、空值与缺失键、严格类型、数组位置、重复数组项、非法 JSON 及序列化失败、视图自身数据与共享数据。三语源码示例逐份提取，在实际内核 HTTP 响应上执行。真实 Artisan 列出 5 条探针（GET 自动包含 HEAD），根二进制通过对象、数组、null、false、Blade 渲染及 GET／HEAD `/up`，SIGINT 后退出 0。实际验收中修正探针的 GET 方法判断与 Python 脚本文件名，复验通过。
 
 目标 Clippy 沿用既有三个基线例外，范围格式、站点三个锚点和 12 个浏览器检查通过。隔离路由、模板、测试及文档产物已复原或移除。日志位于 `target/tmp/lr02-test-response-serialized/`。`assert_head` 和 `assert_inertia` 待与其真实渲染消费者联合验收。
+
+## 测试属性宏及应用作用域
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Testing](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/testing.md#unit-and-application-tests)、`macros/core/src/testing.rs` 和 `tests/testing_attribute.rs`。新增 `#[openrust::test]`，可运行同步或异步单元测试，也可接收拥有的 `Application` 及显式 `app = 工厂路径`。应用测试先执行真实引导，然后在同一应用容器作用域中执行测试。有显式工厂时允许省略测试参数。无需测试应用的同步函数直接使用标准测试属性，异步函数使用独立当前线程 Tokio 运行时。
+
+默认工厂路径 `app::testing::create` 已由独立消费者实测；根应用仍是二进制骨架，暂用显式工厂。随后的骨架测试配置需联合验收 `for_testing`、环境覆盖、按需数据库初始化、稳定 Faker 种子及生成器，沿用原 `TestApp` 的公开契约。
+
+默认组合 23 项通过，另有路由缓存的原部署子进程入口保留忽略。Sanctum 组合 11 项通过。真 TCP 验证测试启动回调、两次访问和容器共享，同一进程的其他测试各有独立应用。测试体启动失败保护、普通异常及标准 `Result` 返回均实测。真实 Artisan `route:list --json` 与 `./artisan test` 通过，后者运行三语正文原样提取的 6 项单元及内核 HTTP 示例。宏 crate 的 all-targets 严格 Clippy、框架目标 Clippy（沿用三个基线例外）、范围格式、三语锚点和 12 项浏览器检查通过。首次编译定位到测试夹具捕获闭包不符合现有配置函数指针，改为无捕获加载器后复验。
+
+四个真实编译负例均按预期拒绝，包括不支持的属性选项、多参数、泛型及工厂返回类型不一致。临时消费者、负例源码和三语站点构建产物已移除。证据位于 `target/tmp/lr02-test-attribute/`。

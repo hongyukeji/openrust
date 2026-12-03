@@ -94,6 +94,36 @@ async fn boots_a_test_application() -> Result<(), Box<dyn std::error::Error + Se
 
 Write `.env.testing` under `test.root()` before the first `boot`, HTTP request or Artisan command. A configuration loader can read the fixture’s values from its environment argument. The fixture gives the loader `APP_ENV=testing` and ignores inherited `APP_CONFIG_CACHE`, `APP_PACKAGES_CACHE`, `APP_ROUTES_CACHE` and `APP_EVENTS_CACHE` paths. To use a custom route cache in a fixture, set `APP_ROUTES_CACHE` in its `.env.testing`.
 
+## Test attribute {#test-attribute}
+
+Use `#[openrust::test]` for synchronous or asynchronous tests. A test with no arguments runs without an application. Use `app = path::to::factory` to boot an application and run the test inside its service container. A named factory also sets the scope when the test takes no argument. The factory returns a fresh `Application` for each test.
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn checks_rust_values() {
+    assert_eq!("42".parse::<u32>().unwrap(), 42);
+}
+
+fn test_application() -> Application {
+    Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([("app".into(), serde_json::json!({"locale": "en"}))].into())
+        })
+        .with_routing(openrust::foundation::configuration::Routing::default().health("/up"))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = test_application)]
+async fn health_check(app: Application) {
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
+
+If a test takes an `Application` argument and omits the factory, the macro calls `app::testing::create`. In a project that only builds a binary, supply an explicit factory. The factory owns any database initialization and test data it needs.
+
 ## Creating tests {#creating-tests}
 
 Artisan generates feature tests in `tests/feature/` and unit tests in `tests/unit/`. A generated feature test boots a temporary application and checks its health route. A generated unit test uses Rust’s standard test harness.

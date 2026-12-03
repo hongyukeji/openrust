@@ -94,6 +94,36 @@ async fn boots_a_test_application() -> Result<(), Box<dyn std::error::Error + Se
 
 在首次 `boot`、HTTP 請求或 Artisan 命令前，把 `.env.testing` 寫入 `test.root()`。設定載入器可以從環境參數讀取目前夾具內的值，收到的 `APP_ENV` 為 `testing`。夾具忽略從程序繼承的 `APP_CONFIG_CACHE`、`APP_PACKAGES_CACHE`、`APP_ROUTES_CACHE` 和 `APP_EVENTS_CACHE` 路徑。要為夾具指定自訂路由快取時，在它的 `.env.testing` 中設定 `APP_ROUTES_CACHE`。
 
+## 測試屬性巨集 {#test-attribute}
+
+用 `#[openrust::test]` 宣告同步或非同步測試。無參數的測試可獨立執行。透過 `app = 工廠路徑` 啟動測試應用程式，並在該應用程式的容器作用域中執行測試。即使測試不接收參數，明確指定工廠也會建立應用程式作用域。工廠為每個測試傳回獨立的 `Application`。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn checks_rust_values() {
+    assert_eq!("42".parse::<u32>().unwrap(), 42);
+}
+
+fn test_application() -> Application {
+    Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([("app".into(), serde_json::json!({"locale": "en"}))].into())
+        })
+        .with_routing(openrust::foundation::configuration::Routing::default().health("/up"))
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = test_application)]
+async fn health_check(app: Application) {
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+}
+```
+
+若測試接收 `Application` 參數且省略工廠，巨集會呼叫 `app::testing::create`。僅有二進位目標的專案應明確指定工廠。工廠負責所需的資料庫初始化及測試資料。
+
 ## 建立測試 {#creating-tests}
 
 Artisan 將功能測試寫入 `tests/feature/`，將單元測試寫入 `tests/unit/`。產生的功能測試會啟動暫存應用程式並檢查健康路由，單元測試使用 Rust 標準測試入口。
