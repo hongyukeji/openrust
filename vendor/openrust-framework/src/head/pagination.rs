@@ -1,4 +1,4 @@
-use crate::pagination::{LengthAwarePaginator, Paginator};
+use crate::pagination::{CursorPaginator, LengthAwarePaginator, Paginator};
 
 /// 为页面头部的分页链接提供查询键和前后页链接。
 pub trait Paginated {
@@ -32,5 +32,19 @@ impl<T> Paginated for LengthAwarePaginator<T> {
 
     fn next_page_url(&self) -> Option<String> {
         Paginator::next_page_url(self)
+    }
+}
+
+impl<T> Paginated for CursorPaginator<T> {
+    fn page_param(&self) -> &str {
+        self.get_cursor_name()
+    }
+
+    fn previous_page_url(&self) -> Option<String> {
+        CursorPaginator::previous_page_url(self).ok().flatten()
+    }
+
+    fn next_page_url(&self) -> Option<String> {
+        CursorPaginator::next_page_url(self).ok().flatten()
     }
 }

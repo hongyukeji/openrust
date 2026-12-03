@@ -313,3 +313,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。默认和启用 Inertia 的 Vite 套�
 固定 Rust `Request: Debug` 公开契约显示方法、路径、请求头和输入；遮蔽三种凭据头以及验证识别的密码和确认字段。本框架格式化只读取现有正文缓存和查询值，查询字符串不写入路径展示。类型化验证在授权前登记字段检查器，授权代码即使自行读取正文，格式化仍会遮蔽由输入类型声明的密码与别名。同一遮蔽作用于 `RequestHandled::payload` 的诊断副本。公开请求及事件原始 URI、显式输入读取和会话旧输入的现有语义保持。未运行动态规则的拒绝请求只能依据已知字段遮蔽。 [固定 Request Debug](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs#L73)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。旧快照实际公开消费者编译报 `Request` 未实现 `Debug`。最终 TCP 覆盖 403、422、200，在同一进程实查密码别名、确认字段、动态密码、Cookie／Authorization／Proxy-Authorization、查询值、常规字段及验证后类型自身保留值。未读流断言和旧输入回归通过。41 项默认消费者、Telescope 实际请求和上传快照 2 项、Inertia＋Sanctum 13 项通过。实际二进制 Artisan 路由清单和 8 项消费者通过。范围格式、定向 Clippy（三个既有 lint 排除）、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-request-diagnostics/`。
+
+## 游标分页页面的 Head 链接
+
+固定版 `Head::paginated` 通过 `Paginated` 接受带总数、简单和游标分页器，并以当前请求的分页查询键生成规范地址。本框架为现有 `CursorPaginator` 实现同一契约，复用游标查询名和链接生成器。分页器原有可失败的编码 API 保持；Head 采用固定的可选链接语义，超过编码上限仅省略对应链接，可用的另一方向链接和规范地址仍渲染。 [固定 Paginated 契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/http/mod.rs) [固定游标实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs#L175)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分页器未实现 `Paginated` 而编译失败。修复后真实 HTTP 内核和 Blade 渲染验证首屏、下一页、上一页、非默认游标名、去除无关查询字段，以及超长游标保留另一链接。实际二进制通过 TCP 返回 200，核对规范地址和前后链接并以 SIGINT 退出 0。实际 Artisan 的路由列表和三语示例 3 项通过。初次文档夹具未进入 HTTP 作用域，补齐真实路由后通过。默认 6 项和 Inertia＋Sanctum 组合 11 项通过。定向 Clippy（既有三个基线排除）、三语锚点和 12 项浏览器检查见 `target/tmp/lr02-head-cursor/`。隔离启动探针和临时视图已复原清理。

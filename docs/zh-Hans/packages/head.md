@@ -80,6 +80,18 @@ async fn article_has_metadata(app: Application) {
 
 默认值、外层组、内层组、路由和处理器按顺序叠加。错误页配置可覆盖这些层。普通页面的自动规范地址默认去掉查询参数，可以用 `canonical_with_query` 指定保留的参数。
 
+## 分页链接 {#head-pagination}
+
+`Head::paginated` 接受带总数、简单或游标分页器。规范地址保留分页器的查询参数，包括自定义游标名称，可用的前后页链接也会写入头部。游标超过编码上限时会省略对应链接，其他元数据仍会渲染。
+
+```rust
+use openrust::{head::{self, Head}, pagination::CursorPaginator};
+
+fn attach_pagination<T>(page: &CursorPaginator<T>) {
+    head::merge(Head::new().paginated(page));
+}
+```
+
 ## 套件与资源默认值 {#head-registrar-resources}
 
 在服务提供器注册阶段使用 `Registrar::head()` 设置套件默认值。应用的 `with_head` 回调随后运行，可以覆盖套件配置。`ResourceController::with_head` 及资源门面的 `with_head` 会应用到每个已注册动作，单条路由可继续覆盖。

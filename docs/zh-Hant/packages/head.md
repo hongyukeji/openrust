@@ -80,6 +80,18 @@ async fn article_has_metadata(app: Application) {
 
 預設值、外層群組、內層群組、路由和處理器依序疊加。錯誤頁設定可覆寫這些層。一般頁面的自動標準網址預設去掉查詢參數，可用 `canonical_with_query` 指定保留的參數。
 
+## 分頁連結 {#head-pagination}
+
+`Head::paginated` 接受附總數、簡易或游標分頁器。標準網址保留分頁器的查詢參數，包括自訂游標名稱，可用的前後頁連結也會寫入標頭。游標超過編碼上限時會略過對應連結，其他中繼資料仍會轉譯。
+
+```rust
+use openrust::{head::{self, Head}, pagination::CursorPaginator};
+
+fn attach_pagination<T>(page: &CursorPaginator<T>) {
+    head::merge(Head::new().paginated(page));
+}
+```
+
 ## 套件與資源預設值 {#head-registrar-resources}
 
 在服務提供者註冊階段使用 `Registrar::head()` 設定套件預設值。應用程式的 `with_head` 回呼隨後執行，可以覆寫套件設定。`ResourceController::with_head` 及資源門面的 `with_head` 會套用至每個已註冊動作，個別路由可繼續覆寫。

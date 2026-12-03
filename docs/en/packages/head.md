@@ -80,6 +80,18 @@ async fn article_has_metadata(app: Application) {
 
 Defaults, outer groups, inner groups, the route and the handler apply in that order. Error metadata can override each layer. Automatic canonical URLs on normal pages omit query parameters unless you list them with `canonical_with_query`.
 
+## Pagination links {#head-pagination}
+
+Pass a length-aware, simple, or cursor paginator to `Head::paginated`. The canonical URL retains the paginator's query parameter, including a custom cursor name. The head includes the available previous and next links. If a cursor exceeds the encoding limit, its link is omitted and the other metadata remains available.
+
+```rust
+use openrust::{head::{self, Head}, pagination::CursorPaginator};
+
+fn attach_pagination<T>(page: &CursorPaginator<T>) {
+    head::merge(Head::new().paginated(page));
+}
+```
+
 ## Package and resource defaults {#head-registrar-resources}
 
 During a provider’s registration, use `Registrar::head()` to set package defaults. Application `with_head` callbacks run later and may override them. `ResourceController::with_head` and the resource Facade’s `with_head` apply to each registered action. Individual route settings can override them.

@@ -98,6 +98,7 @@ fn fixture(debug: bool) -> TestApp {
             })
             .with_routing(routing.routes(|router: &mut Router| {
                 router.get("/default", || view("page"))?;
+                router.get("/cursor-head", cursor_head)?;
                 router.get("/invalid", || {
                     head::merge(Head::new().schema(Thing::new("").set("name", "invalid")));
                     view("page")
@@ -251,4 +252,78 @@ async fn invalid_schema_is_skipped_in_production_and_fails_in_debug() {
     MakesHttpRequests::get(debug.app(), "/invalid")
         .await
         .assert_status(500);
+}
+
+fn cursor_token(id: &str, next: bool) -> String {
+    openrust::pagination::Cursor::new(
+        [("id", openrust::database::Value::Text(id.to_owned()))],
+        next,
+    )
+    .unwrap()
+    .encode()
+    .unwrap()
+}
+
+fn cursor_head(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        use openrust::pagination::{Cursor, CursorPaginator, PaginatorOptions};
+
+        let current = request.query(Some("position"))?.and_then(|value| {
+            value
+                .as_str()
+                .and_then(|raw| Cursor::from_encoded(raw).ok())
+        });
+        let mut items = ["4", "5", "6"].map(str::to_owned);
+        if request.query(Some("oversized"))?.is_some() {
+            items[1] = "a".repeat(8192);
+        }
+        let page = CursorPaginator::new(
+            items.into(),
+            2,
+            current.as_ref(),
+            PaginatorOptions {
+                cursor_name: Some("position"),
+                path: Some("/cursor-head"),
+                ..Default::default()
+            },
+            |id| [("id", openrust::database::Value::Text(id.clone()))],
+        )
+        .unwrap();
+        head::merge(Head::new().paginated(&page));
+        Response::view(StatusCode::OK, view("page"), HeaderMap::new(), request).await
+    })
+}
+
+#[tokio::test]
+async fn cursor_pages_generate_canonical_and_only_encodable_links() {
+    let app = fixture(false);
+    let current = cursor_token("3", true);
+    let request = format!("/cursor-head?position={current}&noise=omit");
+    let canonical = format!("https://example.test/cursor-head?position={current}");
+    let previous = format!("/cursor-head?position={}", cursor_token("4", false));
+    let next = format!("/cursor-head?position={}", cursor_token("5", true));
+    let _ = MakesHttpRequests::get(app.app(), &request)
+        .await
+        .assert_ok()
+        .assert_head()
+        .link("canonical", &canonical)
+        .link("prev", &previous)
+        .link("next", &next);
+
+    let _ = MakesHttpRequests::get(app.app(), "/cursor-head")
+        .await
+        .assert_ok()
+        .assert_head()
+        .link("canonical", "https://example.test/cursor-head")
+        .missing("prev")
+        .link("next", &next);
+
+    let request = format!("/cursor-head?position={current}&oversized=1");
+    let _ = MakesHttpRequests::get(app.app(), &request)
+        .await
+        .assert_ok()
+        .assert_head()
+        .link("canonical", &canonical)
+        .link("prev", &previous)
+        .missing("next");
 }

@@ -339,6 +339,7 @@ impl Head {
     /// Sets pagination metadata from a paginator: a canonical URL preserving the paginator's query
     /// parameter (such as `page` or `cursor`) along with `<link rel="prev">` and
     /// `<link rel="next">` links when present.
+    /// Cursor links that exceed the encoding limit are omitted individually.
     ///
     /// ```no_run
     /// use openrust::head::{self, Head};
