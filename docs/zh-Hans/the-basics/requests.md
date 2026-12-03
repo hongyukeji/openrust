@@ -217,11 +217,27 @@ let ips = Request::ips()?; // Vec<std::net::IpAddr>
 
 ## 内容协商 {#content-negotiation}
 
-用 `request.get_acceptable_content_types()` 读取按质量权重排序的 `Accept` 条目。用 `request.accepts(&["text/html", "application/json"])` 检查是否接受任一类型，或用 `request.prefers(&["html", "json"])` 选择最佳候选。缺少该请求头或候选均不匹配时，`prefers` 返回 `None`。`request.format("html")` 返回首个识别出的响应格式，找不到时返回传入的默认值。
+用 `request.acceptable_types()` 读取所有 `Accept` 请求头中允许的媒体类型，按质量权重排序，排除 `q=0` 的项。同权重保留客户端声明顺序。
 
-`accepts_any_content_type()`、`accepts_json()`、`accepts_html()` 和 `accepts_markdown()` 检查是否接受对应类型。`wants_json()` 和 `wants_markdown()` 检查排序第一的条目。`expects_json()` 也识别 `Accept` 为空或通配的非 PJAX XMLHttpRequest。`is_json()` 读取请求正文的 `Content-Type`。
+用 `accepts` 检查是否接受指定媒体类型或扩展名，用 `prefers` 从候选中选择。缺少该请求头或候选都不匹配时，`prefers` 返回 `None`。
 
-重复发送 `Accept` 请求头时，按固定框架实现使用首个字段。需要发送多种类型时，请在一个字段中用逗号分隔。
+```rust
+use axum::http::{HeaderValue, header};
+use openrust::http::{Body, Request, Response, StatusCode};
+
+async fn guide(request: Request) -> Response {
+    let (mime, body) = match request.prefers(&["text/html", "text/markdown"]) {
+        Some("text/markdown") => ("text/markdown", "# Installation"),
+        _ => ("text/html", "<h1>Installation</h1>"),
+    };
+    Response::new(StatusCode::OK, Body::from(body))
+        .header(header::CONTENT_TYPE, HeaderValue::from_static(mime))
+}
+```
+
+`wants_json()` 和 `wants_markdown()` 检查首个允许的媒体类型。`expects_json()` 也识别`Accept` 请求头缺失、为空或以通配符为首选的非 PJAX XMLHttpRequest。`is_json()` 检查请求正文的 `Content-Type`。
+
+兼容入口 `get_acceptable_content_types()` 和 `format(...)` 继续使用第一个 `Accept` 请求头。兼容列表保留媒体参数和 `q=0` 的项。按客户端权重选择响应时使用 `acceptable_types()` 和 `prefers`。
 
 ### 原生 HTTP 请求 {#native-http-requests}
 

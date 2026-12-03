@@ -284,3 +284,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 按值 Request 预加载仍阻止非法 JSON 与超限正文。只有完整、合法且含超出浮点范围数字的 JSON 可把数字类型判定延后到 `Request::parse`；继续拒绝非 Decimal 超范围字段。基线使用相同 TCP 正例复现 `wide/owned 1e400` 返回 400，修复后按值处理器收到精确 Decimal，范围超出规则返回 422，非法 JSON 和普通浮点溢出仍返回 400。通用 serde JSON 解码与数据库写入不计入本批。
 
 macOS ARM64、Rust 1.95 隔离验收：默认 48 项，可选 inertia＋sanctum 45 项，均无失败。HTTP 实测包含 JSON、URL 编码表单和真实 multipart 的往返、扩展、原始字节和缓存转换只执行一次；覆盖未读正文、大小限制与按值/借用处理器。TestApp 请求消费者回归 23 项通过、1 项由父测试安排的子进程入口标记忽略。实际 `main artisan test` 编译并执行三语文档原例 3 项通过。全工作区 fmt 与严格 all-targets Clippy、站点构建、12 项浏览器检查及三语锚点通过。可选组合和严格 Clippy 的首次运行分别触发磁盘守卫，释放 19,237,965,824 与 18,659,733,504 字节后重跑通过，中断运行未计入结果。Artisan 首次运行的三项消费者通过后因验收脚本被编辑导致外层退出失败，冻结脚本后重跑并以退出 0 的记录为准。证据见 `target/tmp/lr02-native-request-roundtrip/`。
+
+## 原生 Accept 内容协商
+
+对照 Laravel Rust `7837d40d8` 的 `docs/requests.md#content-negotiation` 与 `crates/http/src/http/request.rs` 中 `acceptable_types`、`accepts`、`prefers`、`wants_json`。由所有 Accept 字段按质量值排序，稳定保留同权重顺序，排除零权重并支持常用文件扩展名、通配符和结构化媒体后缀。复用已有符合引号边界的标头分割，避免把引号中的逗号或分号当成媒体类型或参数分隔符。固定版使用普通分割，本批用带引号的复合参数真实请求验证了语言适配。框架 Request 和门面公开 `acceptable_types`；原 PHP 风格的 `get_acceptable_content_types`、`format` 与 `matches_type` 保留独立兼容行为。
+
+根应用异常与探活通过当前请求协商。普通请求仅传 `application/json;q=0` 时选择 HTML；重复字段中有更高权重的 JSON 时选择 JSON。API 路径仍依应用既定异常配置返回 JSON。非 PJAX XMLHttpRequest 的无头、空头和通配符保留 JSON 回退，显式禁止的类型不进入回退。基线相同断言复现零权重请求仍得到 JSON。复验期间修正已有门面反例缺失的 query 夹具，确保故意提交的非法正文到达 `get_payload`。实际缺失请求头由 TCP 裸请求覆盖，因为 reqwest 默认补充通配符。
+
+macOS ARM64 与 Rust 1.95 隔离实测。默认 66 项、inertia＋sanctum 组合 49 项、三语原例的实际 Artisan 3 项通过。根二进制验证探活、网页和 API 错误共 10 个 GET／HEAD 响应的状态、媒体类型及正文规则，SIGINT 退出 0。全工作区格式、严格 Clippy、三语站点构建、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，自动清理后重跑，通过数只记退出 0 的运行。证据见 `target/tmp/lr02-native-accept/`。

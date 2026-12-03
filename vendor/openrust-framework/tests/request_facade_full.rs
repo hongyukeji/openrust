@@ -146,6 +146,8 @@ async fn metadata() -> Result<Value, HttpError> {
     assert!(R::is_no_cache()?);
     assert_eq!(R::get_charsets()?, ["utf-8", "iso-8859-1"]);
     assert_eq!(R::get_encodings()?, ["br", "gzip"]);
+    assert_eq!(R::acceptable_types()?, ["application/json"]);
+    assert!(R::accepts(&["json"])?);
     assert!(R::accepts_json()? && R::wants_json()? && R::expects_json()?);
     assert!(!R::accepts_html()?);
     R::set_format("custom", vec!["application/x-custom".into()])?;
@@ -631,7 +633,7 @@ async fn invalid_json_in_get_payload_is_an_http_400_not_a_panic() {
     let (status, _) = call(
         &k,
         Method::POST,
-        "/api/input",
+        "/api/input?q=url",
         &[
             ("content-type", "application/json"),
             ("accept", "application/json"),

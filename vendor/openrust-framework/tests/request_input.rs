@@ -1331,6 +1331,7 @@ fn negotiate(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             StatusCode::OK,
             json!({
                 "types": request.get_acceptable_content_types(),
+                "acceptable": request.acceptable_types(),
                 "preferred": request.prefers(&["html", "json", "text/markdown"]),
                 "format": request.format("fallback"),
                 "accepts": [request.accepts_html(), request.accepts_json(), request.accepts_markdown()],
@@ -1366,11 +1367,11 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
             "application/json;q=.5,text/html;q=.5,application/json;q=.5",
             json!([
                 ["text/html", "application/json"],
-                "html",
+                "json",
                 "html",
                 [true, true, false],
-                [false, false],
-                false
+                [true, false],
+                true
             ]),
         ),
         (
@@ -1388,11 +1389,11 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
             "application/json;q=0",
             json!([
                 ["application/json"],
+                null,
                 "json",
-                "json",
-                [false, true, false],
-                [true, false],
-                true
+                [false, false, false],
+                [false, false],
+                false
             ]),
         ),
         (
@@ -1404,6 +1405,17 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
                 [false, true, false],
                 [false, false],
                 false
+            ]),
+        ),
+        (
+            "",
+            json!([
+                [],
+                null,
+                "fallback",
+                [false, false, false],
+                [false, false],
+                true
             ]),
         ),
         (
@@ -1461,8 +1473,8 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
 
     let response: Value = client
         .get(&url)
-        .header("accept", "text/html")
-        .header("accept", "application/json")
+        .header("accept", "text/html;q=.5")
+        .header("accept", "APPLICATION/JSON;q=.9; charset=UTF-8")
         .send()
         .await
         .unwrap()
@@ -1470,7 +1482,30 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
         .await
         .unwrap();
     assert_eq!(response["types"], json!(["text/html"]));
-    assert_eq!(response["wants"], json!([false, false]));
+    assert_eq!(
+        response["acceptable"],
+        json!(["application/json", "text/html"])
+    );
+    assert_eq!(response["preferred"], "json");
+    assert_eq!(response["wants"], json!([true, false]));
+    assert_eq!(response["accepts"], json!([true, true, false]));
+
+    let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+    socket
+        .write_all(
+            format!("GET /negotiation HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let mut raw = String::new();
+    socket.read_to_string(&mut raw).await.unwrap();
+    let (headers, body) = raw.split_once("\r\n\r\n").unwrap();
+    assert!(headers.starts_with("HTTP/1.1 200 "));
+    let response: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(response["acceptable"], json!([]));
+    assert!(response["preferred"].is_null());
+    assert_eq!(response["accepts"], json!([true, true, true]));
     assert!(Request::matches_type(
         "application/json",
         "application/problem+json"

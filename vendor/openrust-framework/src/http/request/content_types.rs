@@ -11,44 +11,63 @@ impl Request {
             .get_or_init(|| parse_accept(self.headers()))
     }
 
-    /// Tests whether any supplied media type is acceptable.
+    /// 读取所有 Accept 请求头中允许的媒体类型，按质量降序排列。
+    pub fn acceptable_types(&self) -> Vec<String> {
+        let mut types: Vec<_> = self
+            .headers()
+            .get_all(ACCEPT)
+            .iter()
+            .filter_map(|header| header.to_str().ok())
+            .flat_map(|header| split_header(header, ','))
+            .filter_map(|item| {
+                let mut parts = split_header(item, ';');
+                let kind = parts.next()?.trim();
+                let quality = parts
+                    .filter_map(|parameter| parameter.trim().split_once('='))
+                    .filter(|(name, _)| name.eq_ignore_ascii_case("q"))
+                    .find_map(|(_, value)| value.trim().parse::<f32>().ok())
+                    .unwrap_or(1.0);
+                (!kind.is_empty() && quality > 0.0).then(|| (kind.to_ascii_lowercase(), quality))
+            })
+            .collect();
+        types.sort_by(|left, right| right.1.total_cmp(&left.1));
+        types.into_iter().map(|(kind, _)| kind).collect()
+    }
+
+    /// 检查是否接受任一媒体类型或常用扩展名。
     pub fn accepts(&self, content_types: &[&str]) -> bool {
-        let acceptable = self.get_acceptable_content_types();
-        acceptable.is_empty()
-            || acceptable.iter().any(|range| {
-                let range = strip_params(range).to_ascii_lowercase();
-                matches!(range.as_str(), "*" | "*/*")
-                    || content_types.iter().any(|content_type| {
-                        let content_type = content_type.to_ascii_lowercase();
-                        matches_type(&range, &content_type) || type_wildcard(&range, &content_type)
-                    })
+        !self.headers().contains_key(ACCEPT)
+            || self.acceptable_types().iter().any(|range| {
+                wildcard(range)
+                    || content_types
+                        .iter()
+                        .any(|kind| media_range_matches(range, &full_type(kind)))
             })
     }
 
-    /// Returns the preferred supplied media type or format name.
+    /// 按客户端的质量值与请求头顺序选择服务器提供的类型。
     pub fn prefers<'a>(&self, content_types: &[&'a str]) -> Option<&'a str> {
-        for range in self.get_acceptable_content_types() {
-            let range = strip_params(range).to_ascii_lowercase();
-            if matches!(range.as_str(), "*" | "*/*") {
+        self.acceptable_types().iter().find_map(|range| {
+            if wildcard(range) {
                 return content_types.first().copied();
             }
-            if let Some(content_type) = content_types.iter().copied().find(|content_type| {
-                let mime = mime_for_format(content_type)
-                    .unwrap_or(content_type)
-                    .to_ascii_lowercase();
-                matches_type(&mime, &range) || type_wildcard(&range, &mime)
-            }) {
-                return Some(content_type);
-            }
-        }
-        None
+            content_types.iter().copied().find(|kind| {
+                let kind = full_type(kind);
+                media_range_matches(range, &kind) || media_range_matches(&kind, range)
+            })
+        })
     }
 
-    /// Tests whether the first Accept entry allows every media type.
+    /// 检查请求是否未限制媒体类型，或把通配符设为首选。
     pub fn accepts_any_content_type(&self) -> bool {
-        self.get_acceptable_content_types()
-            .first()
-            .is_none_or(|entry| matches!(entry.as_str(), "*" | "*/*"))
+        self.headers()
+            .get_all(ACCEPT)
+            .iter()
+            .all(|value| value.as_bytes().iter().all(u8::is_ascii_whitespace))
+            || self
+                .acceptable_types()
+                .first()
+                .is_some_and(|range| wildcard(range))
     }
 
     pub fn accepts_json(&self) -> bool {
@@ -65,16 +84,16 @@ impl Request {
 
     /// Tests whether the preferred Accept entry indicates JSON.
     pub fn wants_json(&self) -> bool {
-        self.get_acceptable_content_types()
+        self.acceptable_types()
             .first()
-            .is_some_and(|entry| contains_json(&entry.to_ascii_lowercase()))
+            .is_some_and(|entry| contains_json(entry))
     }
 
     /// Tests whether the preferred Accept entry indicates Markdown.
     pub fn wants_markdown(&self) -> bool {
-        self.get_acceptable_content_types()
+        self.acceptable_types()
             .first()
-            .is_some_and(|entry| entry.to_ascii_lowercase().starts_with("text/markdown"))
+            .is_some_and(|entry| entry == "text/markdown")
     }
 
     /// Determines whether to use JSON for a negotiated response.
@@ -116,10 +135,32 @@ fn contains_json(value: &str) -> bool {
     value.contains("/json") || value.contains("+json")
 }
 
-fn type_wildcard(range: &str, content_type: &str) -> bool {
-    range
-        .strip_suffix("/*")
-        .is_some_and(|group| group == content_type.split('/').next().unwrap_or_default())
+fn wildcard(range: &str) -> bool {
+    matches!(range, "*" | "*/*")
+}
+
+fn full_type(kind: &str) -> String {
+    if kind.contains('/') {
+        kind.to_ascii_lowercase()
+    } else {
+        mime_guess::from_ext(kind)
+            .first_raw()
+            .unwrap_or(kind)
+            .to_owned()
+    }
+}
+
+fn media_range_matches(range: &str, kind: &str) -> bool {
+    if range == kind {
+        return true;
+    }
+    let (range_type, range_subtype) = range.split_once('/').unwrap_or((range, ""));
+    let (kind_type, kind_subtype) = kind.split_once('/').unwrap_or((kind, ""));
+    range_type == kind_type
+        && (range_subtype == "*"
+            || kind_subtype
+                .strip_suffix(range_subtype)
+                .is_some_and(|prefix| prefix.ends_with('+')))
 }
 
 pub(super) fn parse_accept(headers: &HeaderMap) -> Vec<String> {
@@ -314,13 +355,6 @@ pub(super) const FORMATS: &[(&str, &[&str])] = &[
     ("pdf", &["application/pdf"]),
     ("csv", &["text/csv"]),
 ];
-
-fn mime_for_format(format: &str) -> Option<&'static str> {
-    FORMATS
-        .iter()
-        .find(|(name, _)| *name == format)
-        .map(|(_, types)| types[0])
-}
 
 pub(super) fn format_for_mime(mime: &str) -> Option<&'static str> {
     let canonical = strip_params(mime);

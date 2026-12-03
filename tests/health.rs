@@ -30,6 +30,7 @@ async fn health_negotiates_content_and_preserves_application_isolation() {
         for (accept, is_json) in [
             ("text/html", false),
             ("application/json", true),
+            ("application/json;q=0", false),
             ("application/problem+json", true),
             ("application/json;q=0.1, text/html;q=0.9", false),
         ] {

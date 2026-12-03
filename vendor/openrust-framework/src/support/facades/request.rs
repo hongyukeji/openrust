@@ -194,6 +194,12 @@ impl Request {
     pub fn get_real_method() -> Result<crate::http::Method, HttpError> {
         Ok(Self::instance()?.with(|request| request.get_real_method().clone())?)
     }
+    pub fn acceptable_types() -> Result<Vec<String>, HttpError> {
+        Self::instance()?
+            .with(|request| request.acceptable_types())
+            .map_err(Into::into)
+    }
+
     pub fn get_acceptable_content_types() -> Result<Vec<String>, HttpError> {
         Ok(Self::instance()?.with(|request| request.get_acceptable_content_types().to_vec())?)
     }

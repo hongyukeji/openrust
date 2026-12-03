@@ -217,11 +217,27 @@ let ips = Request::ips()?; // Vec<std::net::IpAddr>
 
 ## Content Negotiation {#content-negotiation}
 
-Use `request.get_acceptable_content_types()` to read the `Accept` entries in quality order. Use `request.accepts(&["text/html", "application/json"])` to check a set of acceptable types, or `request.prefers(&["html", "json"])` to select the best candidate. `prefers` returns `None` when the header is absent or there is no match. `request.format("html")` uses the first recognized response format and falls back to the supplied value.
+Use `request.acceptable_types()` to read the allowed media types from all `Accept` fields in quality order. Entries with `q=0` are excluded. Equal weights preserve the client's order.
 
-`accepts_any_content_type()`, `accepts_json()`, `accepts_html()` and `accepts_markdown()` check acceptance. `wants_json()` and `wants_markdown()` inspect the top-ranked entry. `expects_json()` also recognizes a non-PJAX XMLHttpRequest with an empty or wildcard `Accept` header. `is_json()` checks the request body's `Content-Type`.
+Use `accepts` to check a list of types or extension names and `prefers` to select among them. `prefers` returns `None` when the header is absent or no value matches.
 
-With repeated `Accept` header fields, the first field is used, as in the pinned the framework request implementation. Send several types as a comma-separated list in one field.
+```rust
+use axum::http::{HeaderValue, header};
+use openrust::http::{Body, Request, Response, StatusCode};
+
+async fn guide(request: Request) -> Response {
+    let (mime, body) = match request.prefers(&["text/html", "text/markdown"]) {
+        Some("text/markdown") => ("text/markdown", "# Installation"),
+        _ => ("text/html", "<h1>Installation</h1>"),
+    };
+    Response::new(StatusCode::OK, Body::from(body))
+        .header(header::CONTENT_TYPE, HeaderValue::from_static(mime))
+}
+```
+
+`wants_json()` and `wants_markdown()` inspect the first allowed type. `expects_json()` also recognizes a non-PJAX XMLHttpRequest with no `Accept` header, a blank value or a preferred wildcard. `is_json()` inspects the request body's `Content-Type`.
+
+The compatibility helpers `get_acceptable_content_types()` and `format(...)` keep their first-field behavior. The compatibility list retains media parameters and entries with `q=0`. Use `acceptable_types()` and `prefers` to select a response using client quality weights.
 
 ### Native HTTP Requests {#native-http-requests}
 
