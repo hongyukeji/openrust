@@ -61,6 +61,18 @@ Set `read` and `write` inside a named connection in `config/database.rs`. Each r
 Selects normally use the reader. Writes and transactions use the writer. With `sticky: true`, subsequent selects in the same HTTP request or Artisan execution use the writer after a modifying statement. With a standalone `DatabaseManager`, routing state is shared by clones of the logical connection until you clear it with `forget_record_modification_state`. Use `select_from_write_connection` to run a single select on the writer.
 
 
+## Inspecting the Database {#inspecting-the-database}
+
+Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.
+
+```sh
+./artisan db:show
+./artisan db:table users --database=pgsql
+./artisan db:table public.users --database=pgsql --json
+```
+
+The commands read schema metadata without scanning table rows. Table names follow the Schema API, including configured prefixes and optional schema qualification. Pass `--json` for machine-readable output. An unknown connection, missing table or query error exits with status 1.
+
 ## Running SQL Queries
 
 Inside an application lifecycle, use `Db::select`, `Db::select_one`, `Db::scalar`, `Db::insert`, `Db::update`, `Db::delete` and `Db::statement`. Use `?` placeholders and pass values separately. `select_one` returns an optional row, and `scalar` returns SQL null when no row matches. A scalar query must return one column. `update` and `delete` return the affected row count. `unprepared` executes raw SQL and should only receive application-controlled text.

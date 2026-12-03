@@ -1,5 +1,6 @@
 //! Artisan lifecycle for a bootstrapped application.
 
+mod about_command;
 mod channel_list_command;
 pub(crate) mod command_types;
 pub(super) mod config_cache_command;
@@ -391,6 +392,7 @@ impl Kernel {
                     self.artisan.register_planned_commands()?;
                     self.artisan.register_task_commands()?;
                     environment_command::register(&mut self.artisan)?;
+                    about_command::register(&mut self.artisan)?;
                     config_cache_command::register(&mut self.artisan)?;
                     configuration_command::register(&mut self.artisan)?;
                     environment_encryption_command::register(&mut self.artisan)?;
@@ -441,6 +443,7 @@ impl Kernel {
                     storage_unlink_command::register(&mut self.artisan)?;
                     crate::database::console::factories::register(&mut self.artisan)?;
                     crate::database::console::migrations::register(&mut self.artisan)?;
+                    crate::database::console::inspect::register(&mut self.artisan)?;
                     crate::database::console::prune_command::register(&mut self.artisan)?;
                     crate::database::console::seeds::register(&mut self.artisan)?;
                 }

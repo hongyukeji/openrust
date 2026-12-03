@@ -1,6 +1,7 @@
 //! Database Artisan commands.
 
 pub(crate) mod factories;
+pub(crate) mod inspect;
 pub(crate) mod migrations;
 pub(crate) mod prune_command;
 pub(crate) mod seeds;

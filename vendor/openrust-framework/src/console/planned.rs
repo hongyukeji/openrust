@@ -21,7 +21,6 @@ impl Application {
 
 // Laravel PHP 兼容命令及 Symfony Console 的补全入口。
 const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
-    ("about", "Show application and environment information"),
     ("cache:clear", "Clear application cache entries"),
     ("cache:forget", "Delete one cache entry by key"),
     (
@@ -41,8 +40,6 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("db", "Open an interactive database client"),
     ("db:monitor", "Check database connection usage"),
     ("db:seed", "Populate the database with seed data"),
-    ("db:show", "Summarize a database and its tables"),
-    ("db:table", "Inspect the columns and indexes of a table"),
     ("db:wipe", "Drop database tables, views, and types"),
     ("docs", "Open the documentation for a topic"),
     ("event:cache", "Cache event and listener registrations"),

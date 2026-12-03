@@ -61,6 +61,18 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 查詢預設走讀庫。寫入和交易走寫庫。開啟 `sticky: true` 後，同一次 HTTP 請求或 Artisan 執行中，修改資料後的查詢走寫庫。直接使用 `DatabaseManager` 時，連線複本共用路由狀態，可用 `forget_record_modification_state` 清除。用 `select_from_write_connection` 將單次查詢送往寫庫。
 
 
+## 查看資料庫結構 {#inspecting-the-database}
+
+用 `db:show` 列出資料表與檢視表，用 `db:table` 查看資料表的欄位、索引和外部索引鍵。兩者預設使用應用程式的資料庫連線，可傳入 `--database` 選擇已設定的具名連線。
+
+```sh
+./artisan db:show
+./artisan db:table users --database=pgsql
+./artisan db:table public.users --database=pgsql --json
+```
+
+命令讀取結構中繼資料，無需掃描資料列。資料表名稱遵循 Schema API 的前綴和選用 schema 限定規則。指令碼可傳入 `--json`。連線未知、資料表缺少或查詢失敗時，傳回結束代碼 1。
+
 ## 執行 SQL
 
 在應用程式生命週期內使用 `Db::select`、`Db::select_one`、`Db::scalar`、`Db::insert`、`Db::update`、`Db::delete` 和 `Db::statement`。SQL 使用 `?` 預留位置，參數另行傳入。`select_one` 傳回可選資料列，`scalar` 在無相符資料列時傳回 SQL null，有結果時須只有一個欄位。`update` 和 `delete` 傳回受影響的列數。`unprepared` 執行原始 SQL，應傳入由應用程式控制的文字。

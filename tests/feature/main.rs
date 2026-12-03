@@ -251,10 +251,14 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
         );
         assert_eq!(artisan(&["help", name]).status.success(), enabled, "{name}");
     }
-    assert_eq!(command("about").unwrap()["implemented"], false);
+    for name in ["about", "db:show", "db:table"] {
+        assert_eq!(command(name).unwrap()["implemented"], true, "{name}");
+        assert!(artisan(&["help", name]).status.success(), "{name}");
+    }
+    assert_eq!(command("completion").unwrap()["implemented"], false);
 
     assert!(!artisan(&["help", "build"]).status.success());
-    let help = artisan(&["help", "about"]);
+    let help = artisan(&["help", "completion"]);
     assert!(help.status.success());
     assert!(
         String::from_utf8(help.stdout)

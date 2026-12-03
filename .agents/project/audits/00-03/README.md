@@ -1,8 +1,30 @@
 # 00-03 Artisan 基线与发布目录
 
+## 应用摘要与数据库检查
+
+`about`、`db:show`、`db:table` 从兼容占位进入实际命令注册。固定 Laravel Rust 使用 [Schema 检查接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/schema/inspect.rs)提供数据库元数据，固定 PHP 提供 [应用摘要](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/AboutCommand.php)、[数据库概要](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/ShowCommand.php)和[单表检查](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/TableCommand.php)。旧版未查到可直接复用的同名命令。
+
+- `about` 从配置仓储读取固定字段，区分应用和框架版本，反映已加载的配置快照。命令本身不探测数据库或其他服务。
+- `db:show` 复用连接和 Schema Builder，列出应用可见的表与视图。直接使用元数据，无需逐表查询数据行。
+- `db:table` 延续 Schema API 的前缀和限定表名规则，读取列、索引和外键。缺表和连接错误走现有 Console 错误出口。
+- 三条命令均支持 `--json`。数据库命令支持 `--database`。其余 18 个占位与现有别名保留待决。
+
+2026-12-03 在 macOS arm64、Rust 1.95.0 上，以干净基线加本批改动构建并验收。
+
+| 验收项 | 结果 |
+| --- | --- |
+| Artisan 命令目录 | 应用 feature 测试通过，实测 `list --format=json` 和三条命令的帮助。另通过 `./artisan` 验证 `about --json` 和两条数据库命令的帮助。三条命令均显示已实现，目录仍有 18 个占位。 |
+| `about` | 文本及 JSON 均成功。在数据库不可达的设置下仍可读取配置。分别验证配置缓存前后、应用版本与框架版本，并检查输出未包含测试凭据。 |
+| SQLite | 应用内置 SQLite 3.54.1。用独立文件验证表、视图、列、索引、外键，支持前缀与 `main` 限定名。错误返回 1，原文件字节不变，缺失的数据库文件未被创建。 |
+| MySQL 和 PostgreSQL | 独立容器 MySQL 8.4.13、PostgreSQL 18.7 均通过。验证默认和指定连接、表与视图、列与索引和外键、逻辑表名与限定名、文本及 JSON 输出、缺表和连接名不存在时的退出码 1，以及原有数据保持原样。 |
+| 文档 | 英文、简体中文、繁体中文已同步。VitePress 构建通过，浏览器在 `/` 和 `/docs/` 下检查三语桌面、移动版及导航页面通过。 |
+| 静态检查 | 本批 Rust 文件格式、品牌检查和差异检查通过。全仓格式检查仍报告 35 个其他文件。严格 Clippy 在未改动的认证、容器发现、应用和验证模块报告 7 项错误。 |
+
+本轮覆盖以上三种数据库及 macOS Artisan 入口。Linux、原生 Windows 和其他数据库驱动留待相应验收。
+
 ## 历史占位命令裁决
 
-按[固定 Laravel Rust 框架与骨架](../../plans/laravel-rebuild-baseline.md#laravel-rust-主基线)核对命令定义、应用注册和相应文档。下表中的兼容名在该 Rust 基线没有同名命令，继续保留可查看帮助的占位项，避免改动既有 PHP 兼容入口。核对源码为 [Laravel PHP v13.40.0](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc)。`completion` 由 Laravel 的 Symfony Console 基类注册，见 [Symfony Console 默认命令](https://github.com/symfony/console/blob/7.4/Application.php)。
+本节记录初次清理后的 21 项兼容占位及其来源。按[固定 Laravel Rust 框架与骨架](../../plans/laravel-rebuild-baseline.md#laravel-rust-主基线)核对，固定 Rust 基线未提供同名命令。核对源码为 [Laravel PHP v13.40.0](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc)。`completion` 由 Laravel 的 Symfony Console 基类注册，见 [Symfony Console 默认命令](https://github.com/symfony/console/blob/7.4/Application.php)。
 
 | 命令 | 保留依据与 Rust 侧对应 |
 | --- | --- |
