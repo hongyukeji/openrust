@@ -17,6 +17,24 @@ Route::get("/numbers", || [1, 2, 3])?;
 
 陣列、向量、`serde_json::Value`、JSON 對應、支援層集合，以及以 JSON 為基礎的 `Fluent` 屬性集合會轉為 HTTP 200 JSON。有序集合保留鍵，稀疏的數字鍵會輸出為 JSON 物件。需要明確指定狀態碼時使用 `Response::json`。
 
+### HTML 回應與片段 {#html-responses-and-fragments}
+
+用 `Html::raw` 將可信標記以 `text/html` 傳送。用 `View::with_html` 向範本插入可信標記。Blade 的 <code v-pre>{{ $value }}</code> 會逸出一般檢視資料，包括透過 `with` 傳入的 `Html`。
+
+```rust
+use openrust::view::{Html, View, view};
+
+async fn show_heading() -> Html {
+    Html::raw("<h1>Reports</h1>")
+}
+
+async fn show_report() -> View {
+    view("report")
+        .with("title", "Income & expenses")
+        .with_html("content", Html::raw("<strong>Ready</strong>"))
+}
+```
+
 ### 建立成功、空回應和狀態碼 {#created-and-no-content}
 
 傳回 `Created(value)` 可將實作 `Serialize` 的值序列化為 JSON，並傳送 HTTP 201。傳回 `NoContent` 可傳送沒有本文的 HTTP 204。其他處理器可傳回 `(StatusCode, value)` 來指定狀態碼，其中的值依既有規則轉換為回應。

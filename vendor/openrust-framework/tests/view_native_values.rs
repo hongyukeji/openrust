@@ -239,7 +239,7 @@ fn http_config(
     Ok(std::collections::BTreeMap::from([
         (
             "app".into(),
-            serde_json::json!({"env":"production","host":"127.0.0.1","port":0,"debug":false}),
+            serde_json::json!({"env":"production","host":"127.0.0.1","port":0,"debug":false,"locale":"en"}),
         ),
         (
             "view".into(),
@@ -314,8 +314,9 @@ async fn actual_http_preserves_native_numbers_json_errors_recovery_and_applicati
                 .send()
                 .await
                 .unwrap();
-            assert_eq!(response.status().as_u16(), status);
+            let actual = response.status().as_u16();
             let body = response.text().await.unwrap();
+            assert_eq!(actual, status, "fixture {label}/{path}: {body}");
             if status == 200 {
                 assert_eq!(body, expected);
             }

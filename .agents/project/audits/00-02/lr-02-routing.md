@@ -458,3 +458,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 60 项、inertia＋sanctum 53 项�
 内核验证根数组、具名数组、空结果、UTF-8 字节、响应头、源失败和序列化失败时的部分数据及单次报告。三语教程编入真二进制并由实际 Artisan 显示。真实 GET／HEAD 验证成功数据、响应头、无正文和源失败时客户端发现 JSON 截断、应用仅记录一次错误，探活及 SIGINT 退出 0。复验文件下载、SSE 和现有门面路径。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 56 项、inertia＋sanctum 54 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 4 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-native-json-stream/`。
+
+## HTML 响应与可信片段
+
+对照固定 Laravel Rust `7837d40d8` 的响应、视图文档及 `http/html.rs`。公开 `http::Html` 和 `view::Html`、原样响应及 `View::with_html`。Blade 仅在值带有私有可信标记时绕过文本转义；普通 `View::with`、序列化回读及原有视图字符串值维持转义。标记沿用已有视图值容器，框架不改变公开枚举的穷举匹配。上游 `View::render(&self) -> Html` 的公开方法和现有消费式渲染生命周期另行核对。
+
+内核消费者核对 HTML 类型、视图名称、数据绑定、可信片段、普通值转义以及标记在 JSON 回读后的边界。回归发现原有双应用视图夹具缺少默认语言，路由在渲染前报 `app.locale must be a string`。补齐测试配置后复验两应用的 INF、NAN、JSON 失败及恢复，未修改语言中间件。同步编译三语教程，真实 Artisan 检查路由；HTTP 核对直接 HTML、可信正文，验证普通文本转义与 HEAD 无正文。探活及 SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。Blade 行内示例使用现有的 `v-pre`，避免文档站将双花括号当作 Vue 插值重新求值。默认组合以常规增量编译三次触及 32 GB 停线。仅本批受影响的验收命令关闭增量，避免重复触线。未改仓库配置、停线或测试组合。构建守卫 4 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-native-html/`。

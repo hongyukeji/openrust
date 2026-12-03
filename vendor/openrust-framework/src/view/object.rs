@@ -51,7 +51,16 @@ pub trait ViewObject: std::any::Any + Send + Sync + 'static {
     }
 }
 
-/// 只在创建时的应用／请求作用域中可用，不保存到模板缓存或 JSON。
+// 显式信任的标记是数据，没有服务句柄或模板方法。
+pub(super) struct TrustedMarkup(pub(super) crate::http::Html);
+
+impl ViewObject for TrustedMarkup {
+    fn call(&self, _: &str, _: &[ViewValue]) -> ViewResult<ViewValue> {
+        Err(render_error("HTML 标记无法调用模板方法。"))
+    }
+}
+
+/// 可调用对象受应用／请求作用域约束；纯数据按自身类型投影。
 #[derive(Clone)]
 pub struct ObjectValue {
     value: Arc<dyn ViewObject>,
@@ -63,6 +72,11 @@ impl ObjectValue {
             value,
             context: context_snapshot().downgrade(),
         }
+    }
+
+    pub(super) fn trusted_markup(&self) -> Option<&str> {
+        let markup = (&*self.value as &dyn std::any::Any).downcast_ref::<TrustedMarkup>()?;
+        Some(markup.0.as_str())
     }
 
     pub(super) fn from_model(model: &impl Model) -> DatabaseResult<Self> {
@@ -111,6 +125,9 @@ impl ObjectValue {
         }
     }
     pub(super) fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(markup) = self.trusted_markup() {
+            return serializer.serialize_str(markup);
+        }
         self.check().map_err(serde::ser::Error::custom)?;
         let _guard = ProjectionGuard::enter(Arc::as_ptr(&self.value).cast::<()>().addr())
             .map_err(serde::ser::Error::custom)?;

@@ -279,6 +279,11 @@ impl From<bool> for ViewValue {
         Self::Bool(v)
     }
 }
+impl From<crate::http::Html> for ViewValue {
+    fn from(value: crate::http::Html) -> Self {
+        Self::String(value.into_string())
+    }
+}
 impl From<String> for ViewValue {
     fn from(v: String) -> Self {
         Self::String(v)

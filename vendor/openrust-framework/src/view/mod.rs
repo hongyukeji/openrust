@@ -28,6 +28,7 @@ mod view_exception;
 mod view_finder;
 mod view_service_provider;
 
+pub use crate::http::Html;
 pub use component::{Component, ComponentOutput};
 pub use factory::Factory;
 pub use file_view_finder::FileViewFinder;
@@ -193,6 +194,14 @@ impl View {
     pub fn with(mut self, key: impl Into<String>, value: impl Into<ViewValue>) -> Self {
         self.data.insert(key.into(), value.into());
         self
+    }
+
+    /// 将可信标记绑定为可直接输出的视图数据。
+    pub fn with_html(self, key: impl Into<String>, markup: Html) -> Self {
+        self.with(
+            key,
+            ViewValue::from_object(Arc::new(object::TrustedMarkup(markup))),
+        )
     }
 
     /// 为视图生成的 HTTP 响应设置状态码。

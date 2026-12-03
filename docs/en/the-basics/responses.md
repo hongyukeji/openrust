@@ -17,6 +17,24 @@ Route::get("/numbers", || [1, 2, 3])?;
 
 Arrays, vectors, `serde_json::Value`, JSON maps, support collections and JSON-backed `Fluent` bags become HTTP 200 JSON. Ordered collections preserve their keys, so sparse numeric keys produce a JSON object. Use `Response::json` when you need to choose the status explicitly.
 
+### HTML responses and fragments {#html-responses-and-fragments}
+
+Return `Html::raw` to send trusted markup as `text/html`. Use `View::with_html` to insert trusted markup into a template. Ordinary view data, including `Html` passed to `with`, is escaped by Blade’s <code v-pre>{{ $value }}</code> syntax.
+
+```rust
+use openrust::view::{Html, View, view};
+
+async fn show_heading() -> Html {
+    Html::raw("<h1>Reports</h1>")
+}
+
+async fn show_report() -> View {
+    view("report")
+        .with("title", "Income & expenses")
+        .with_html("content", Html::raw("<strong>Ready</strong>"))
+}
+```
+
 ### Created, No Content, and Status Codes {#created-and-no-content}
 
 Return `Created(value)` for JSON with HTTP 201. The value implements `Serialize`. Return `NoContent` for HTTP 204 with an empty body. To set the status on another handler result, return `(StatusCode, value)`. The value uses its usual response conversion.
