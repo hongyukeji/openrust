@@ -99,6 +99,10 @@ pub enum DatabaseError {
     UnsupportedOperation(&'static str),
     InvalidConfiguration(&'static str),
     UnknownSeeder(String),
+    CompiledSeederNotFound {
+        requested: Option<String>,
+        available: Vec<&'static str>,
+    },
     UnknownFakerFormatter(String),
     UnknownFakerExtension(String),
     FakerIo(std::io::Error),
@@ -241,6 +245,17 @@ impl std::fmt::Display for DatabaseError {
             }
             Self::AttributeHashing(_) => formatter.write_str("could not hash model attribute"),
             Self::UnknownSeeder(name) => write!(formatter, "seeder {name:?} is not registered"),
+            Self::CompiledSeederNotFound {
+                requested,
+                available,
+            } => {
+                if let Some(name) = requested {
+                    write!(formatter, "未登记播种器 {name:?}。")?;
+                } else {
+                    formatter.write_str("未登记默认播种器。")?;
+                }
+                write!(formatter, "可用播种器：{}", available.join("、"))
+            }
             Self::InvalidSeeder(part) => write!(formatter, "invalid seeder {part}"),
             Self::SeederFailed { seeder, source } => write!(formatter, "{seeder}: {source}"),
             Self::CompiledSeederFailed { seeder, source } => {

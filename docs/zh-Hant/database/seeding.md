@@ -100,6 +100,8 @@ async fn initial_data() -> ProviderResult {
 
 先遷移播種所需的資料表。Artisan 在選定連線的交易內執行編譯期播種函式。在所選連線上使用支援交易的預備陳述式。同一次命令呼叫的子播種函式只執行一次，失敗會回復。加入 `without_events` 可以靜默該函式及巢狀呼叫的模型事件。
 
+Artisan 在每個編譯期函式結束時顯示名稱與耗時，交易提交後顯示完成。用 `migrate --seeder=initial_data` 在遷移後執行具名播種器。名稱無效時，Artisan 會列出已註冊的名稱，並在執行遷移或刪除資料表前拒絕命令。
+
 ## 執行 Seeder
 
 未註冊預設編譯期播種函式時，`db:seed` 執行 `DatabaseSeeder` 類別。用 `--class` 或位置參數指定類別。以 `Admin/CatalogSeeder` 產生的 Seeder 可用 `--class='Admin\CatalogSeeder'` 執行。用 `--database` 選擇連線。Seeder 內透過 `Db` 門面存取時預設使用所選連線，其他工作各自保留自己的連線選擇。

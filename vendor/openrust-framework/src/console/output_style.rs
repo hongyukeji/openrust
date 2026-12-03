@@ -623,7 +623,7 @@ impl Output {
         }
     }
     /// 实际控制台的进度写入stderr；缓冲调用仍沿用单一输出，不建立第二份捕获结果。
-    pub(super) fn emit_progress(&mut self, message: &str) -> Result<(), ConsoleError> {
+    pub(crate) fn emit_progress(&mut self, message: &str) -> Result<(), ConsoleError> {
         self.emit_progress_message(
             message,
             false,

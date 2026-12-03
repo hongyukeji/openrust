@@ -244,6 +244,11 @@ impl Command for MigrationCommand {
                     .map(|path| migration_path(migrator.root(), path, matches.get_flag("realpath")))
                     .collect::<Result<Vec<_>, _>>()?
             };
+            let followup_seeder = if matches!(self.kind, Kind::Fresh | Kind::Refresh) {
+                selected_seeder(app, matches)?
+            } else {
+                None
+            };
             match self.kind {
                 Kind::Install => {
                     let created = migrator.install(database).await.map_err(console_error)?;
@@ -295,6 +300,11 @@ impl Command for MigrationCommand {
                     let can_confirm = matches.get_flag("force")
                         || (!matches.get_flag("no-interaction") && io::stdin().is_terminal());
                     let result = async {
+                        let selected = if pretend {
+                            None
+                        } else {
+                            selected_seeder(app, matches)?
+                        };
                         let (rows, loaded) = migrator
                             .run_with_schema(
                                 database,
@@ -316,8 +326,8 @@ impl Command for MigrationCommand {
                             output.info("Loading stored database schemas.");
                         }
                         report(output, rows, pretend, "Nothing to migrate.");
-                        if matches.get_flag("seed") && !pretend {
-                            seed(app, database, matches, output).await?;
+                        if let Some(selected) = selected {
+                            seeder::run(app, database, selected, output).await?;
                         }
                         Ok::<(), ConsoleError>(())
                     }
@@ -389,18 +399,17 @@ impl Command for MigrationCommand {
                 Kind::Make | Kind::Dump => unreachable!("handled before database commands"),
             }
             if matches!(self.kind, Kind::Fresh | Kind::Refresh) {
-                let seeding = matches.get_flag("seed") || matches.contains_id("seeder");
                 app.container()
                     .get::<DatabaseManager>("db")
                     .map_err(console_error)?
                     .dispatch_migration_event(DatabaseRefreshed {
                         database: database.map(str::to_owned),
-                        seeding,
+                        seeding: followup_seeder.is_some(),
                     })
                     .await
                     .map_err(console_error)?;
-                if seeding {
-                    seed(app, database, matches, output).await?;
+                if let Some(selected) = followup_seeder {
+                    seeder::run(app, database, selected, output).await?;
                 }
             }
             Ok(0)
@@ -451,19 +460,17 @@ fn confirm_database_creation(
         ))
 }
 
-async fn seed(
+fn selected_seeder(
     app: &Application,
-    database: Option<&str>,
     matches: &clap::ArgMatches,
-    output: &mut Output,
-) -> Result<(), ConsoleError> {
-    let name = matches
-        .get_one::<String>("seeder")
-        .map(String::as_str)
-        .filter(|name| !name.is_empty());
-    seeder::run(app, database, name, output)
-        .await
-        .map_err(console_error)
+) -> Result<Option<seeder::SelectedSeeder>, ConsoleError> {
+    let name = matches.get_one::<String>("seeder").map(String::as_str);
+    if matches.get_flag("seed") || name.is_some() {
+        return seeder::select(app, name.filter(|name| !name.is_empty()))
+            .map(Some)
+            .map_err(console_error);
+    }
+    Ok(None)
 }
 
 fn report(output: &mut Output, rows: Vec<MigrationOutcome>, pretend: bool, empty: &str) {

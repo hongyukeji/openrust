@@ -100,6 +100,8 @@ async fn initial_data() -> ProviderResult {
 
 Run the migrations for the required tables before seeding. Artisan runs compiled seeder functions in a transaction on the selected connection. Use prepared transactional statements on that connection. Each nested seeder function runs once per invocation. A failure rolls back the run. Add `without_events` to the attribute to mute model events for that function and its nested calls.
 
+Artisan displays each compiled function and its elapsed time as it finishes. The command prints its completion message after the transaction commits. Use `migrate --seeder=initial_data` to run a named seeder after migration. If the seeder name is unknown, Artisan lists the registered names and rejects the command before applying migrations or dropping tables.
+
 ## Running Seeders
 
 Without a default compiled seeder, `db:seed` runs the `DatabaseSeeder` class. Specify a class with `--class` or the positional class argument. For a seeder generated as `Admin/CatalogSeeder`, use `--class='Admin\CatalogSeeder'`. Use `--database` to select a connection. Within the seeder, `Db` resolves that connection by default without changing other tasks' connection selection.

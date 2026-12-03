@@ -48,9 +48,9 @@ impl Command for SeedCommand {
                 .or_else(|| matches.get_one::<String>("class"))
                 .map(String::as_str);
             let database = matches.get_one::<String>("database").map(String::as_str);
-            seeder::run(application, database, name, output)
-                .await
+            let selected = seeder::select(application, name)
                 .map_err(|error| ConsoleError::new(error.to_string()))?;
+            seeder::run(application, database, selected, output).await?;
             Ok(0)
         })
     }

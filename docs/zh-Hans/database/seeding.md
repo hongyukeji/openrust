@@ -100,6 +100,8 @@ async fn initial_data() -> ProviderResult {
 
 先迁移播种所需的表。Artisan 在选中连接的事务内执行编译期播种函数。在所选连接上使用支持事务的预处理语句。同一次命令调用的子播种函数只执行一次，失败会回滚。属性参数添加 `without_events` 可以静默该函数及其嵌套调用的模型事件。
 
+Artisan 在每个编译期函数结束时显示名称和耗时，事务提交后显示完成。用 `migrate --seeder=initial_data` 在迁移后运行具名播种器。名称无效时，Artisan 会列出已注册的名称，并在执行迁移或删除表前拒绝命令。
+
 ## 运行 Seeder
 
 未注册默认编译期播种函数时，`db:seed` 运行 `DatabaseSeeder` 类。用 `--class` 或位置参数指定类。用 `Admin/CatalogSeeder` 生成的 Seeder 可通过 `--class='Admin\CatalogSeeder'` 执行。用 `--database` 选择连接。Seeder 内通过 `Db` 门面访问时默认使用所选连接，其他任务各自保留自己的连接选择。

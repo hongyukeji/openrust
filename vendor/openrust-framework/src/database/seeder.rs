@@ -4,10 +4,13 @@ use std::{
     fmt::Write as _,
     future::Future,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
+use tokio::sync::mpsc;
+
 use crate::{
-    console::Output,
+    console::{ConsoleError, Output},
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     support::ProviderResult,
@@ -91,6 +94,13 @@ impl CompiledSeeders {
 
 tokio::task_local! {
     static COMPILED_SEED_RUN: RefCell<SeedGraph>;
+    static SEED_PROGRESS: mpsc::UnboundedSender<SeederProgress>;
+}
+
+struct SeederProgress {
+    name: &'static str,
+    elapsed: Duration,
+    successful: bool,
 }
 
 pub(crate) fn running_seed_graph() -> bool {
@@ -142,11 +152,21 @@ pub async fn __run_compiled<E>(
     {
         return Ok(());
     }
-    if without_events {
+    let started = SEED_PROGRESS.try_with(|_| Instant::now()).ok();
+    let result = if without_events {
         super::eloquent::concerns::without_events(work).await
     } else {
         work.await
+    };
+    if let Some(started) = started {
+        let progress = SeederProgress {
+            name,
+            elapsed: started.elapsed(),
+            successful: result.is_ok(),
+        };
+        let _ = SEED_PROGRESS.try_with(|sender| sender.send(progress));
     }
+    result
 }
 
 /// A compiled database seeder.
@@ -334,32 +354,90 @@ impl SeederContext<'_> {
     }
 }
 
-/// Runs the requested seeder and its children on the selected application connection.
+pub(crate) enum SelectedSeeder {
+    Compiled(&'static __CompiledSeeder),
+    Legacy {
+        registry: Arc<SeederRegistry>,
+        entry: &'static SeederEntry,
+    },
+}
+
+/// Resolve a seeder without connecting so migration commands can validate it before any writes.
+pub(crate) fn select(
+    application: &Application,
+    name: Option<&str>,
+) -> DatabaseResult<SelectedSeeder> {
+    let container = application.container();
+    let compiled = container
+        .bound::<CompiledSeeders>()
+        .then(|| container.make::<CompiledSeeders>())
+        .transpose()?;
+    if let Some(entry) = compiled.as_ref().and_then(|compiled| compiled.find(name)) {
+        return Ok(SelectedSeeder::Compiled(entry));
+    }
+    let registry =
+        container.get::<SeederRegistry>(crate::container::ServiceKey::typed::<SeederRegistry>())?;
+    match registry.find(name.unwrap_or(DEFAULT)) {
+        Ok(entry) => Ok(SelectedSeeder::Legacy { registry, entry }),
+        Err(DatabaseError::UnknownSeeder(_)) if compiled.is_some() => {
+            let available: BTreeSet<_> = compiled
+                .iter()
+                .flat_map(|registry| registry.named.keys().copied())
+                .chain(registry.0.iter().map(|entry| normalize(entry.name)))
+                .collect();
+            Err(DatabaseError::CompiledSeederNotFound {
+                requested: name.map(str::to_owned),
+                available: available.into_iter().collect(),
+            })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Runs the selected seeder and its children on the application connection.
 pub(crate) async fn run(
     application: &Application,
     database: Option<&str>,
-    name: Option<&str>,
+    seeder: SelectedSeeder,
     output: &mut Output,
-) -> DatabaseResult<()> {
-    let manager = application.container().get::<DatabaseManager>("db")?;
+) -> Result<(), ConsoleError> {
+    let manager = application
+        .container()
+        .get::<DatabaseManager>("db")
+        .map_err(ConsoleError::from_source)?;
     let selected = match database.filter(|name| !name.is_empty()) {
         Some(database) => database.to_owned(),
         None => manager.get_default_connection()?,
     };
     let connection = manager.connection(Some(&selected))?;
     output.info("Seeding database.");
-    let container = application.container();
-    if container.bound::<CompiledSeeders>()
-        && let Some(seeder) = container.make::<CompiledSeeders>()?.find(name)
-    {
-        manager
-            .using_connection(&selected, run_compiled_seeder(connection, seeder))
-            .await?;
-        return Ok(());
-    }
-    let registry =
-        container.get::<SeederRegistry>(crate::container::ServiceKey::typed::<SeederRegistry>())?;
-    let name = name.unwrap_or(DEFAULT);
+    let (registry, name) = match seeder {
+        SelectedSeeder::Compiled(entry) => {
+            let (sender, mut receiver) = mpsc::unbounded_channel();
+            let seeding = SEED_PROGRESS.scope(
+                sender,
+                manager.using_connection(&selected, run_compiled_seeder(connection, entry)),
+            );
+            let showing = async {
+                while let Some(progress) = receiver.recv().await {
+                    let name = progress.name.rsplit("::").next().unwrap_or(progress.name);
+                    let status = if progress.successful {
+                        "完成"
+                    } else {
+                        "失败"
+                    };
+                    output
+                        .emit_progress(&format!("{name} {status} ({:.1?})\n", progress.elapsed))?;
+                }
+                Ok::<(), ConsoleError>(())
+            };
+            let (execution, presentation) = tokio::join!(seeding, showing);
+            execution.map_err(|error| ConsoleError::new(error.to_string()))?;
+            presentation?;
+            return output.emit_progress("数据库播种完成。\n");
+        }
+        SelectedSeeder::Legacy { registry, entry } => (registry, entry.name),
+    };
     let mut called = BTreeSet::new();
     let parameters = Record::new();
     let mut context = SeederContext {
@@ -382,4 +460,5 @@ pub(crate) async fn run(
             )),
         )
         .await
+        .map_err(|error| ConsoleError::new(error.to_string()))
 }

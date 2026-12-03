@@ -441,15 +441,21 @@ async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
-    app.artisan(["db:seed", "--force"])
-        .await
-        .assert_successful();
+    let seeded = app.artisan(["db:seed", "--force"]).await;
+    seeded.assert_successful();
+    let child = seeded.stdout.find("compiled_child 完成").unwrap();
+    let parent = seeded.stdout.find("compiled_default 完成").unwrap();
+    let committed = seeded.stdout.find("数据库播种完成。").unwrap();
+    assert!(child < parent && parent < committed);
+    assert_eq!(seeded.stdout.matches("compiled_child 完成").count(), 1);
     app.get("/records").await.unwrap().assert_json_exact(1);
     let failure = app
         .artisan(["db:seed", "compiled_failure", "--force"])
         .await;
     failure.assert_exit_code(1);
+    assert!(failure.stdout.contains("compiled_failure 失败"));
     assert!(failure.stderr.contains("探针播种失败"));
+    assert!(!failure.stdout.contains("数据库播种完成。"));
     app.get("/records").await.unwrap().assert_json_exact(1);
     app.artisan(["db:seed", "compiled_silent", "--force"])
         .await
@@ -460,6 +466,20 @@ async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
         .assert_successful();
     assert_eq!(creating.load(Ordering::Relaxed), 1);
     app.get("/records").await.unwrap().assert_json_exact(3);
+
+    let missing = app
+        .artisan(["migrate:fresh", "--seeder=missing_records", "--force"])
+        .await;
+    missing.assert_exit_code(1);
+    assert!(missing.stderr.contains("missing_records"));
+    assert!(missing.stderr.contains("可用播种器：compiled_child"));
+    app.get("/records").await.unwrap().assert_json_exact(3);
+
+    app.artisan(["migrate", "--seeder=compiled_observed", "--force"])
+        .await
+        .assert_successful();
+    assert_eq!(creating.load(Ordering::Relaxed), 2);
+    app.get("/records").await.unwrap().assert_json_exact(4);
 }
 
 #[openrust::database::seeder]
