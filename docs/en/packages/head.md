@@ -152,4 +152,4 @@ pub fn configure_head(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 ## Scope {#scope}
 
-SSR startup and fallback are tracked separately.
+The first SSR response keeps the framework Head tags and any renderer tags with different keys. See [server-side rendering](../getting-started/frontend.md#server-side-rendering).

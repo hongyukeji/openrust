@@ -37,6 +37,10 @@ pub fn register() -> Result<(), RoutingError> {
 
 Put `{!! $inertia_head !!}` in the document head and `{!! $inertia !!}` in the body of `resources/views/app.blade.html`. The adapter renders that root view on the first visit and sends page JSON to Inertia clients on subsequent requests. The default asset version comes from the Vite manifest hash. Tests can inspect either response with `response.assert_inertia().component("Pages/Index").equals("name", "Ada")`.
 
+## Server-side rendering {#server-side-rendering}
+
+Set `INERTIA_SSR=true` to enable server-side rendering. When the Vite hot file exists, the adapter uses the development server’s `/__inertia_ssr` endpoint. For deployment, build the server bundle at `bootstrap/ssr/app.js` and run it with `node bootstrap/ssr/app.js` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.
+
 ## Scope {#scope}
 
-Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash. SSR defaults and exception pages still require separate verification.
+Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash. Inertia exception pages are tracked separately.

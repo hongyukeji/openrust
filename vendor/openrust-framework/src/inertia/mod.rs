@@ -9,7 +9,9 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
-use ::inertia::{Inertia as ProtocolInertia, Response as ProtocolResponse, axum::InertiaLayer};
+use ::inertia::{
+    Inertia as ProtocolInertia, Response as ProtocolResponse, axum::InertiaLayer, ssr::HttpGateway,
+};
 
 pub use ::inertia::{
     Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, always, defer, lazy, merge,
@@ -21,7 +23,7 @@ use crate::{
     http::{Body, HttpError, HttpFuture, Next, Request, Response, StatusCode},
     support::{
         HtmlString,
-        facades::{Facade as _, View as ViewFacade, Vite},
+        facades::{App, Config as ConfigFacade, Facade as _, View as ViewFacade, Vite},
     },
     view::{View, view},
 };
@@ -96,7 +98,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                 .version()
                 .or_else(|| Vite::manifest_hash(None).ok().flatten())
                 .unwrap_or_default();
-            let config = self.0.configure(Config::new().version(version));
+            let config = Config::new().version(version);
             let failure = Arc::new(Mutex::new(None));
             let root_failure = failure.clone();
             let head_prop = crate::head::inertia_prop_name()?;
@@ -112,6 +114,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                     }
                 }
             });
+            let config = self.0.configure(configure_ssr(config)?);
             let shared = self.0.share(request).await?;
             let session = request.session().ok().map(session::Bridge::capture);
             let layer = InertiaLayer::new(config)
@@ -181,6 +184,17 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             Ok(response.into())
         })
     }
+}
+
+fn configure_ssr(config: Config) -> Result<Config, HttpError> {
+    if !ConfigFacade::boolean_with_default("inertia.ssr", false)? {
+        return Ok(config);
+    }
+    let gateway = HttpGateway::new()
+        .hot_file(Vite::hot_file()?)
+        .bundle(App::base_path("bootstrap/ssr/app.js")?)
+        .watch(ConfigFacade::boolean_with_default("app.debug", false)?);
+    Ok(config.ssr(gateway))
 }
 
 fn share_head(inertia: &ProtocolInertia, name: String) {

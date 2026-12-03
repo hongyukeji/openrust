@@ -152,4 +152,4 @@ pub fn configure_head(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 ## 范围 {#scope}
 
-SSR 启动和回退另行验收。
+SSR 首屏保留框架 Head 标签，以及渲染端提供的不同键标签。参见[服务端渲染](../getting-started/frontend.md#server-side-rendering)。

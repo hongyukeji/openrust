@@ -15,6 +15,8 @@ mod filesystems;
 mod grpc;
 mod hashing;
 mod images;
+#[cfg(feature = "inertia")]
+mod inertia;
 mod logging;
 mod mail;
 mod queue;
@@ -51,6 +53,8 @@ pub(crate) fn load(
         ("grpc".to_owned(), grpc::load(env)?),
         ("hashing".to_owned(), hashing::load(env)?),
         ("images".to_owned(), images::load(env)?),
+        #[cfg(feature = "inertia")]
+        ("inertia".to_owned(), inertia::load(env)?),
         (
             "logging".to_owned(),
             logging::load(base_path, env, app.name)?,

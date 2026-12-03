@@ -243,3 +243,9 @@ macOS ARM64、Rust 1.95.0、`--locked`。启用组合 4 项真实内核回归，
 补齐固定 Testing 与 Inertia 教程的 `assert_inertia`、`reload`、`reload_only`、`reload_except`、`load_deferred_props` 及协议 JSON `assert_head`。协议断言解析首屏的页面数据脚本，忽略根视图里的其他 JSON。自动重载复用同一个测试应用、客户端请求头、IP 和响应 Cookie，以同源 GET 重发，替换旧协议头并清除旧正文。浏览器会话在连续重载中保留。应用拥有 `resources/js/pages` 时，组件断言也检查相应文件。测试占用的会话和应用状态随测试客户端释放。协议 JSON 的 Head 断言读取应用配置的属性名；局部响应缺少该属性时按断言失败处理。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 专项 5 项，Inertia 与 Sanctum 组合 13 项，默认功能回归 13 项均通过。首次借用式测试处理器改为既有 `HttpFuture<Result<Response, HttpError>>` 后通过。实际 Artisan 运行三语文档拼装的 3 项消费者，检验配置、HTML、协议 JSON 和自动局部重载。二进制 TCP 回归覆盖启动、探活、首屏、协议标签、版本冲突和 SIGINT 退出 0。范围格式、定向 Clippy（沿用基线的三类排除）、三语站点、三个锚点和 12 项浏览器检查通过。日志位于 `target/tmp/lr02-inertia-testing/`。
+
+## Inertia 服务端渲染与回退
+
+对照固定框架的 `config::inertia::Inertia`、HTTP Inertia 的 `config` 装配和 Inertia 教程的 SSR 段。应用配置只在启用 inertia feature 时加载 `INERTIA_SSR`，默认关闭。沿用固定协议包的 HTTP 网关，使用应用 Vite 热文件、默认生产服务和 `bootstrap/ssr/app.js`，缓存策略沿用应用调试配置。应用 `Middleware::configure` 在默认配置组装之后执行，第一个响应的 Head 和标记去重沿用同一解析结果。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 组合和 Sanctum 组合各 6 项实际内核回归，通过 Node 渲染端的生产协议和 Vite 热文件路径，覆盖页面级关闭、应用级关闭、渲染失败、产物缺失和渲染端不可达。实际二进制的三语 Artisan 3 项和普通 Inertia TCP 回归通过。实际 `config:show inertia` 读取启用及关闭，错误配置退出非零。以真实 Node HTTP 夹具执行 `node bootstrap/ssr/app.js`，核对渲染后的首屏、Head 去重及 SIGINT；未安装或验收实际 Vue／React／Svelte 项目的完整前端构建。关闭 feature 的根二进制锁定构建、范围格式、定向 Clippy（沿用基线三类排除）、三语三个锚点及 12 项浏览器检查通过。临时模板、热文件、产物和进程已清理。证据位于 `target/tmp/lr02-inertia-ssr/`。

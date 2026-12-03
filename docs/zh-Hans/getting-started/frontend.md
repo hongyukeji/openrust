@@ -37,6 +37,10 @@ pub fn register() -> Result<(), RoutingError> {
 
 创建 `resources/views/app.blade.html`，在 `<head>` 中插入 `{!! $inertia_head !!}`，在正文插入 `{!! $inertia !!}`。首次访问时适配器渲染根视图，后续 Inertia 请求返回页面 JSON。默认资源版本使用 Vite 清单哈希。测试中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 检查两种响应。
 
+## 服务端渲染 {#server-side-rendering}
+
+设置 `INERTIA_SSR=true` 启用服务端渲染。存在 Vite 热文件时，适配器请求开发服务器的 `/__inertia_ssr`。部署时将服务端产物构建到 `bootstrap/ssr/app.js`，在应用旁运行 `node bootstrap/ssr/app.js`。默认生产渲染端监听 `127.0.0.1:13714`。缺少产物、渲染端不可达或渲染失败时，自动回退到浏览器渲染页面。
+
 ## 范围 {#scope}
 
-前端客户端由应用自行安装和配置，应用骨架未提供前端模板或安装命令。框架已接入根视图、共享和可选属性、局部重载、版本协商、重定向和会话闪存。SSR 默认配置和异常页面仍待单独验收。
+前端客户端由应用自行安装和配置，应用骨架未提供前端模板或安装命令。框架已接入根视图、共享和可选属性、局部重载、版本协商、重定向和会话闪存。Inertia 异常页面另行跟踪。
