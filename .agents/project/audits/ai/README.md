@@ -458,7 +458,7 @@ Anthropic Messages 复用同连接、同鉴权、同记录模型的有签名工�
 
 SQLite 分别通过普通和流式 Artisan 记录两种协议的签名，PostgreSQL 18.7 实测普通调用，MySQL 8.4.13 实测原生流。独立 HTTP 进程逐一核对完整签名、Gemini 原始无 ID 的函数响应、切换模型和凭证后的回退、公开历史和调试隐藏签名，以及跨参与者无出站请求。原生媒体排除用例、SDK 15 项、严格 Clippy 与三语站点通过。
 
-- [固定 Laravel Anthropic 消息映射](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Anthropic/Concerns/MapsMessages.php) · [现有 OpenRust Gemini 原生工具流](../../../vendor/openrust-ai/src/native_tool_stream.rs)
+- [固定 Laravel Anthropic 消息映射](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Anthropic/Concerns/MapsMessages.php) · [现有 OpenRust Gemini 原生工具流](../../../../vendor/openrust-ai/src/native_tool_stream.rs)
 
 历史私有块按中间件处理后的实际请求模型识别，公开步骤仍报告供应商返回的模型版本。旧审批快照保留读取兼容，缺少请求模型时采用原有流程；流式与普通请求均使用有效请求模型。
 

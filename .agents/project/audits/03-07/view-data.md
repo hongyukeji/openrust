@@ -1,6 +1,6 @@
 # V02 原生 ViewData 边界验收
 
-2026-11-20 接续 2026-11-19 的暂停实现，本批 V02 闭合。只覆盖原生视图值与 JSON 边界，不代表 V03–V18 或整个框架完成。固定基线与三语正文分别见[Laravel 基线](../../plans/laravel-rebuild-baseline.md)、[Views](../../../../docs/zh_CN/the-basics/views.md#native-view-values)及[Blade](../../../../docs/zh_CN/the-basics/blade.md#rendering-json)。
+2026-11-20 接续 2026-11-19 的暂停实现，本批 V02 闭合。只覆盖原生视图值与 JSON 边界，不代表 V03–V18 或整个框架完成。固定基线与三语正文分别见[Laravel 基线](../../plans/laravel-rebuild-baseline.md)、[Views](../../../../docs/zh-Hans/the-basics/views.md#native-view-values)及[Blade](../../../../docs/zh-Hans/the-basics/blade.md#rendering-json)。
 
 ## 原文、旧版与实现
 

@@ -29,7 +29,7 @@
 
 隔离基线 `a1620b87d`。Rust 1.94.0 的 231 项框架容器／事件及 26 项根应用定向回归通过。额外真实进程测试启动 16 个子进程，覆盖容器 Artisan 命令、未知命令和启动参数退出码。框架库及事件测试、根应用延迟生命周期测试通过严格 Clippy，实际 `main artisan inspire` 通过。以并行提交后的 `e5103489c` 基线复验 17 项延迟生命周期回归、16 个 Artisan 子进程和实际 `main artisan inspire`。
 
-三语 Provider 示例分别编译和运行，检验事件派发、服务读取及共享实例。VitePress 构建通过，根路径及 `/docs/` 下通过 12 项浏览器回归和 6 项事件章节锚点检查。 [英文](../../../../docs/en/architecture-concepts/providers.md#loading-providers-on-events) · [简体中文](../../../../docs/zh_CN/architecture-concepts/providers.md#loading-providers-on-events) · [繁體中文](../../../../docs/zh_TW/architecture-concepts/providers.md#loading-providers-on-events)
+三语 Provider 示例分别编译和运行，检验事件派发、服务读取及共享实例。VitePress 构建通过，根路径及 `/docs/` 下通过 12 项浏览器回归和 6 项事件章节锚点检查。 [英文](../../../../docs/en/architecture-concepts/providers.md#loading-providers-on-events) · [简体中文](../../../../docs/zh-Hans/architecture-concepts/providers.md#loading-providers-on-events) · [繁體中文](../../../../docs/zh-Hant/architecture-concepts/providers.md#loading-providers-on-events)
 
 ## 三语容器文档同步已交付行为
 

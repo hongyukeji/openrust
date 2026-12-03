@@ -6,6 +6,6 @@
 
 隔离基线 `b318216ca`，Rust 1.94.0。27 项日志、Context、容器属性、异常报告与渲染定向回归通过。真实 HTTP 验证直接记录、报告去重、来源独立上下文、有限深度及隐藏字段不进入日志。Artisan 子进程写出结构化异常记录。验证无处理器时的直接记录和缓冲后写入。框架库及日志测试严格 Clippy、Rust 格式和实际 `main artisan inspire` 通过。
 
-三语示例编译执行并解析实际 JSONL 文件。VitePress 构建、12 项通用浏览器检查和 6 项 JSON 小节锚点检查通过。 [英文](../../../../docs/en/the-basics/logging.md#json-exception-logs) · [简体中文](../../../../docs/zh_CN/the-basics/logging.md#json-exception-logs) · [繁體中文](../../../../docs/zh_TW/the-basics/logging.md#json-exception-logs)
+三语示例编译执行并解析实际 JSONL 文件。VitePress 构建、12 项通用浏览器检查和 6 项 JSON 小节锚点检查通过。 [英文](../../../../docs/en/the-basics/logging.md#json-exception-logs) · [简体中文](../../../../docs/zh-Hans/the-basics/logging.md#json-exception-logs) · [繁體中文](../../../../docs/zh-Hant/the-basics/logging.md#json-exception-logs)
 
 Windows 原生接线已通过[后续实机验收](windows-syslog.md)，01-04 整单元闭合。

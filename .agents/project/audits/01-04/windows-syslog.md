@@ -8,4 +8,4 @@ Windows 回归发现，追加专用句柄无法在 Windows 上加独占文件锁
 
 Windows Clippy 的首次严格运行在既有 `queue/worker_signals.rs` 的 `clippy::never_loop` 停止。该文件未改，验收命令仅放宽此项后通过其余警告的严格检查。macOS arm64 的 18 项日志、Context 和管理器属性回归、所有本批源码格式、定向严格 Clippy 及实际 Artisan 通过。三语 Unix 示例分别运行，Windows PowerShell 路径经真实事件测试覆盖。VitePress 构建及 24 项浏览器通用、Unix 与 Windows 章节检查通过。
 
-01-04 的轮转、保留上限、临时渠道、栈顺序和工厂错误见[轮转和工厂验收](README.md)。[格式化器、processor 与 tap](customization.md)、[配置处理器与缓冲](handler-channels.md)、[Unix syslog](syslog.md)及[JSON 异常上下文](json-exceptions.md)已各自验收。Windows x64 兼容层复验归发布平台矩阵。 [英文](../../../../docs/en/the-basics/logging.md#syslog-channel) · [简体中文](../../../../docs/zh_CN/the-basics/logging.md#syslog-channel) · [繁體中文](../../../../docs/zh_TW/the-basics/logging.md#syslog-channel)
+01-04 的轮转、保留上限、临时渠道、栈顺序和工厂错误见[轮转和工厂验收](README.md)。[格式化器、processor 与 tap](customization.md)、[配置处理器与缓冲](handler-channels.md)、[Unix syslog](syslog.md)及[JSON 异常上下文](json-exceptions.md)已各自验收。Windows x64 兼容层复验归发布平台矩阵。 [英文](../../../../docs/en/the-basics/logging.md#syslog-channel) · [简体中文](../../../../docs/zh-Hans/the-basics/logging.md#syslog-channel) · [繁體中文](../../../../docs/zh-Hant/the-basics/logging.md#syslog-channel)

@@ -8,6 +8,6 @@
 
 隔离基线 `c570cf91d`，Rust 1.94.0。13 项日志、Context 和管理器属性定向测试通过。真实 TCP HTTP 验证两个应用的并发落盘、独立目录、插值和处理器，Artisan 子进程通过 tap 格式化月文件。测试还覆盖栈内不同格式、处理器顺序、tap 覆盖、过滤时跳过处理器、显式默认格式和无效格式的紧急回退。格式检查、框架库和日志测试的严格 Clippy、实际 `main artisan inspire` 通过。
 
-三语新增示例分别编译与执行，核对实际文件内容。VitePress 构建、12 项通用浏览器检查及 6 项定制章节锚点检查通过。 [英文](../../../../docs/en/the-basics/logging.md#customizing-channel-records) · [简体中文](../../../../docs/zh_CN/the-basics/logging.md#customizing-channel-records) · [繁體中文](../../../../docs/zh_TW/the-basics/logging.md#customizing-channel-records)
+三语新增示例分别编译与执行，核对实际文件内容。VitePress 构建、12 项通用浏览器检查及 6 项定制章节锚点检查通过。 [英文](../../../../docs/en/the-basics/logging.md#customizing-channel-records) · [简体中文](../../../../docs/zh-Hans/the-basics/logging.md#customizing-channel-records) · [繁體中文](../../../../docs/zh-Hant/the-basics/logging.md#customizing-channel-records)
 
 配置型通用 handler、`action_level` 和 `stop_buffering` 已由[后续批次](handler-channels.md)验收。01-04 整单元仍跟踪固定基线的 syslog 格式化及 JSON 异常上下文。

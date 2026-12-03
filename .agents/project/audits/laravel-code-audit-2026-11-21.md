@@ -84,7 +84,7 @@ P2：应优先修正的行为差异或常用契约缺口；P3：命名、辅助�
 - **本轮没有运行 Cargo 构建、全量测试、Clippy、三库/三缓存或真实供应商矩阵，也没有逐行证明全部代码等价。** 未在下表出现不等于全部通过。历史 `66/66` 只适用于已命名单元，不能扩写成所有公开 API 或发布验收完成。
 - 审计开始时工作区干净；收尾出现其他协作者的 `.agents/project/todo.md`、Telescope Watcher、测试及三语正文改动，本轮保留，不将这些在途改动当作已验收版本。报告仅新增本文件，临时源码和证据在项目 `target/tmp/laravel-code-audit-20261121/`，未修改实现、暂存、提交或推送。
 
-临时材料：[源码扫描清单](../../../target/tmp/laravel-code-audit-20261121/source-inventory.json)、[API 候选](../../../target/tmp/laravel-code-audit-20261121/api-candidates.json)、[来源与参考输入摘要](../../../target/tmp/laravel-code-audit-20261121/provenance.json)、[PHP 探针](../../../target/tmp/laravel-code-audit-20261121/probe.php)、[实际输出](../../../target/tmp/laravel-code-audit-20261121/probe-output.jsonl)。这些是可重建的临时证据，长期结论以本报告的固定提交与下表代码/上游位置为准。
+原临时材料位于 `target/tmp/laravel-code-audit-20261121/`，当前检查时未找到：源码扫描清单（`source-inventory.json`）、API 候选（`api-candidates.json`）、来源与参考输入摘要（`provenance.json`）、PHP 探针（`probe.php`）、实际输出（`probe-output.jsonl`）。这些是可重建的临时证据，长期结论以本报告的固定提交与下表代码/上游位置为准。
 
 ## 已确认行为差异
 

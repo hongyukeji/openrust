@@ -6,6 +6,6 @@
 
 隔离基线 `e3df2a317`。Rust 1.94.0 通过 15 项日志、Context 和管理器属性回归。测试包括参数覆盖、配置级别与传播、工厂失败的紧急回退和重新解析、首次触发、循环触发和原始记录上下文。两个应用的真实 TCP HTTP 并发写入各自的缓冲文件。真实 Artisan 子进程将触发前记录和触发记录写到标准错误。格式检查、框架库与日志测试严格 Clippy、实际 `main artisan inspire` 通过。
 
-三语示例分别构建运行并检查两条实际落盘记录。VitePress 构建及 18 项浏览器检查通过，包含根路径与 `/docs/` 下三语处理器章节的锚点。 [英文](../../../../docs/en/the-basics/logging.md#handler-channels) · [简体中文](../../../../docs/zh_CN/the-basics/logging.md#handler-channels) · [繁體中文](../../../../docs/zh_TW/the-basics/logging.md#handler-channels)
+三语示例分别构建运行并检查两条实际落盘记录。VitePress 构建及 18 项浏览器检查通过，包含根路径与 `/docs/` 下三语处理器章节的锚点。 [英文](../../../../docs/en/the-basics/logging.md#handler-channels) · [简体中文](../../../../docs/zh-Hans/the-basics/logging.md#handler-channels) · [繁體中文](../../../../docs/zh-Hant/the-basics/logging.md#handler-channels)
 
 Unix syslog 格式化已由[后续批次](syslog.md)验收。01-04 继续跟踪 JSON 异常上下文与 Windows 对应行为。

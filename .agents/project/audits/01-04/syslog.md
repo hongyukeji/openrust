@@ -6,6 +6,6 @@ Rust 使用每渠道独立的本地 Unix 数据报发送端，保留应用标识
 
 隔离基线 `48af9dfe0`，macOS arm64、Rust 1.94.0。16 项定向回归通过。独立 Unix 接收端逐条核对 facility 字段、级别、标识、格式化器和低级别过滤。实际 HTTP 的两个应用分别使用独立套接字，实际 Artisan 子进程验证命令消息。无接收端、无效 facility 触发紧急回退，接收端恢复后同一渠道重新发送。系统应用根目录规范化可能增加 Unix 套接字路径长度，实测采用短路径。严格 Clippy、Rust 格式及实际 `main artisan inspire` 通过。
 
-三语示例编译运行并完成真实数据报接收。VitePress 构建、12 项通用浏览器检查和 6 项 Syslog 锚点检查通过。 [英文](../../../../docs/en/the-basics/logging.md#syslog-channel) · [简体中文](../../../../docs/zh_CN/the-basics/logging.md#syslog-channel) · [繁體中文](../../../../docs/zh_TW/the-basics/logging.md#syslog-channel)
+三语示例编译运行并完成真实数据报接收。VitePress 构建、12 项通用浏览器检查和 6 项 Syslog 锚点检查通过。 [英文](../../../../docs/en/the-basics/logging.md#syslog-channel) · [简体中文](../../../../docs/zh-Hans/the-basics/logging.md#syslog-channel) · [繁體中文](../../../../docs/zh-Hant/the-basics/logging.md#syslog-channel)
 
 JSON 异常上下文已由[后续批次](json-exceptions.md)验收。01-04 仍跟踪 Windows syslog 对应行为。

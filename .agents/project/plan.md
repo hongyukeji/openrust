@@ -2,18 +2,18 @@
 
 原分批计划保留已有交付单元、专项契约与验收锚点。2026-12-02 起开发与接续按 [Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)和[待办](todo.md)执行。
 
-现有三语交付索引使用 [Laravel 13.x 快照](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/documentation.md)。下表以依赖排序，三语导航保持上游目录顺序。表里的 OpenRust 路径链接到英文正文，简体和繁体使用相同的相对路径。链接指向既有正文入口，功能状态以实际验收记录为准。
+原三语交付索引使用 [Laravel 13.x 快照](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/documentation.md)。下表保留历史依赖顺序。现行三语导航按[固定 Rust 索引](plans/laravel-rebuild-baseline.md#文档导航核对)维护。表里的 OpenRust 路径链接到英文正文，简体和繁体使用相同的相对路径。链接指向既有正文入口，功能状态以实际验收记录为准。
 
 ## Rust 命名统一
 
-2026-11-23 用户确认按 Rust 原生命名统一标识符，替代旧的上游大小写保留要求；固定行为基线、数据和外部协议契约不变。[专项计划](plans/archive/rust-naming-unification.md)列出 N-01 至 N-06 的范围、依赖与验收条件，用户已追加授权实施并分批本地提交；N-01 已完成盘点，其余按[专项验收](audits/rust-naming/README.md)推进，不计作功能簇已完成。
+2026-11-23 用户确认按 Rust 原生命名统一标识符，替代旧的上游大小写保留要求；固定行为基线、数据和外部协议契约不变。[专项计划](plans/archive/rust-naming-unification.md)列出 N-01 至 N-06 的范围、依赖与验收条件，用户已追加授权实施并分批本地提交；N-01 至 N-06 已有[专项验收与本地提交](audits/rust-naming/README.md)。各功能簇另按实际契约验收。
 
 ## 每批怎样闭合
 
 1. 先核对该单元的固定上游章节、源码与测试，再检查 `openrust-v0.x` 的对应实现。记录 Rust 适配、公开契约及需要拆分的差异。
 2. 完成代码与必要的回归。用表中入口验收成功和失败行为，并按[项目规范](conventions.md#验收清单)运行 Rust 检查。
 3. 同一批更新表中对应的英文、简体和繁体正文。实际运行文档里的示例和命令，检查三语导航、链接和站点构建。
-4. 在[项目进度](progress.md)按单元编号记录源码基线、文件范围、实际命令、环境和结果。整单元闭合状态见[核心功能闭合对账](audits/core-closure-ledger.md)，本轮资源阈值与授权见[当前交接](current.md)。
+4. 在对应单元账本记录源码基线、文件范围、实际命令、环境和结果，[项目进度](progress.md)保留近期结果及入口。整单元闭合状态见[核心功能闭合对账](audits/core-closure-ledger.md)，本轮资源阈值与授权见[当前交接](current.md)。
 
 同一页面可分多批补齐。每批只关闭已验收的段落。该页所有关联单元均验收，且 PHP 专属或未纳入范围的内容已有明确映射或范围说明后，才关闭整页。表中锚点是该批的主要对照入口。验收前核对同一页面其余章节，遇到额外契约就分出单元或记录范围决定。
 

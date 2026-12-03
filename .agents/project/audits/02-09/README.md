@@ -280,6 +280,6 @@ macOS arm64、Rust 1.94.0。在 `/private/tmp/openrust-02-09.vzJ6p7/app-under-te
 
 固定 Laravel 的 [Lazy Collections](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/collections.md#lazy-collections) 及[节流和心跳测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Support/SupportLazyCollectionTest.php#L218) 已核对。旧版无可复用的惰性集合节流和心跳实现。运行时 API 沿用 Rust 的类型化回调、显式错误、`Instant` 和 `Duration`。PHP 宏使用扩展 trait，动态高阶调用使用类型化代理。同步分块以实体分组持有结果，异步数据库读取用 `DatabaseCursor` 表达。162 个显式公开方法名匹配，具体签名适配及所覆盖行为见前面各小节。
 
-三语[英文](../../../../docs/en/digging-deeper/collections.md#lazy-pacing)、[简体中文](../../../../docs/zh_CN/digging-deeper/collections.md#lazy-pacing)及[繁體中文](../../../../docs/zh_TW/digging-deeper/collections.md#lazy-pacing)正文、实际示例、`./artisan inspire`、严格 Clippy、站点构建和 18 项浏览器检查通过。全仓格式检查仍只报告既有 Sanctum 排版差异。跨驱动及跨平台统一复核留到发布前。
+三语[英文](../../../../docs/en/digging-deeper/collections.md#lazy-pacing)、[简体中文](../../../../docs/zh-Hans/digging-deeper/collections.md#lazy-pacing)及[繁體中文](../../../../docs/zh-Hant/digging-deeper/collections.md#lazy-pacing)正文、实际示例、`./artisan inspire`、严格 Clippy、站点构建和 18 项浏览器检查通过。全仓格式检查仍只报告既有 Sanctum 排版差异。跨驱动及跨平台统一复核留到发布前。
 
 02-09 核心闭合。独立 PHP 和 MySQL 容器已回收。清理本批 3.4 GiB Cargo 产物及站点缓存后，卷可用 61.01 GB（56.82 GiB），周额度剩余 71%。证据保存在 `/private/tmp/openrust-02-09-close.dnNywUVm`。
