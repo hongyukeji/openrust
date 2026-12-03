@@ -328,6 +328,20 @@ fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### Parameter names on a shared path {#route-parameter-shapes}
+
+Use the same parameter name across handlers that share a path within a domain. For example, registering both `/profiles/{id}` and `/profiles/{slug}` without route constraints fails at startup, even when their HTTP methods differ. The same check applies to paths produced by trailing optional segments. Explicit parameter constraints can still distinguish routes by their matched values.
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/profiles/{id}", || "profile")?;
+    router.post("/profiles/{id}", || "saved")?;
+    Ok(())
+}
+```
+
 ### Custom request extractors {#custom-request-extractors}
 
 Implement `FromRequestParts` for values read from headers or request extensions. Arguments are extracted in signature order, so a later extractor can read an extension inserted by an earlier one. Implement `FromRequest` for an argument that reads the body. A handler accepts at most one body extractor, placed last. Use `Request::body_bytes` to apply the configured body-size limit. Extraction errors use the application's exception renderer. To validate custom input during Precognition, set `FromRequest::VALIDATES` on the extractor. A successful preflight returns 204 without calling the action.

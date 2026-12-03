@@ -328,6 +328,20 @@ fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### 共享路径的参数名 {#route-parameter-shapes}
+
+同一域名内，共享同一路径的处理器应使用一致的参数名。例如，同时注册未设置路由约束的 `/profiles/{id}` 和 `/profiles/{slug}` 会导致启动失败，即使 HTTP 方法不同。尾部可选段展开后的路径也接受此项检查。显式参数约束仍可按匹配值区分路由。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/profiles/{id}", || "profile")?;
+    router.post("/profiles/{id}", || "saved")?;
+    Ok(())
+}
+```
+
 ### 自定义请求抽取器 {#custom-request-extractors}
 
 从请求头或请求扩展读取值时实现 `FromRequestParts`。参数按签名顺序提取，后面的抽取器可以读取前面插入的扩展。读取正文的参数实现 `FromRequest`，一个处理器最多接收一个，放在参数末尾。使用 `Request::body_bytes` 读取正文会应用配置的大小限制。抽取错误由应用的异常渲染器处理。 要让自定义抽取器参与 Precognition，把 `FromRequest::VALIDATES` 设为 `true`。预验证成功时返回 204，并跳过处理器动作。

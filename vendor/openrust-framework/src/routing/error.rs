@@ -31,6 +31,13 @@ pub enum RoutingError {
         first: &'static std::panic::Location<'static>,
         second: &'static std::panic::Location<'static>,
     },
+    ConflictingRouteShape {
+        first_uri: String,
+        second_uri: String,
+        domain: Option<String>,
+        first: &'static std::panic::Location<'static>,
+        second: &'static std::panic::Location<'static>,
+    },
     ConflictingHealthRoute {
         uri: String,
     },
@@ -97,6 +104,19 @@ impl fmt::Display for RoutingError {
                 second,
             } => {
                 write!(f, "重复注册路由 {method} {uri:?}")?;
+                if let Some(domain) = domain {
+                    write!(f, "（域名 {domain:?}）")?;
+                }
+                write!(f, "，注册位置为 {first} 和 {second}")
+            }
+            Self::ConflictingRouteShape {
+                first_uri,
+                second_uri,
+                domain,
+                first,
+                second,
+            } => {
+                write!(f, "路由 {first_uri:?} 和 {second_uri:?} 匹配同一路径形状")?;
                 if let Some(domain) = domain {
                     write!(f, "（域名 {domain:?}）")?;
                 }

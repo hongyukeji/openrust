@@ -84,6 +84,32 @@ pub(super) fn expand_trailing_optional_paths(uri: &str) -> Vec<String> {
     expanded
 }
 
+/// 已解析模板的匹配形状，仅移除名称，保留静态文字和通配符。
+pub(super) fn unnamed_path_shape(mut uri: &str) -> Option<String> {
+    // 完整尾部可选段以展开后的模板参加检查。中间可选段继续按原生规则处理。
+    if !uri.contains('{') || uri.contains('?') {
+        return None;
+    }
+
+    let mut shape = String::with_capacity(uri.len());
+    while let Some((literal, tail)) = uri.split_once('{') {
+        let (parameter, rest) = tail.split_once('}').expect("路由模板已经过解析");
+        // 参数后缀也是原生扩展，例如 /files/{name}.json。
+        if !rest.is_empty() && !rest.starts_with('/') {
+            return None;
+        }
+        shape.push_str(literal);
+        shape.push('{');
+        if parameter.starts_with('*') {
+            shape.push('*');
+        }
+        shape.push('}');
+        uri = rest;
+    }
+    shape.push_str(uri);
+    Some(shape)
+}
+
 pub(super) struct RoutePattern {
     matcher: Matcher,
     parameters: Arc<[(String, Option<String>)]>,

@@ -10,7 +10,7 @@ use super::{
     binding::{self, Binding, BindingPlan, Resolver},
     middleware::MiddlewareStack,
     request_path::RequestPath,
-    route_pattern::{RoutePattern, constraint, expand_trailing_optional_paths},
+    route_pattern::{RoutePattern, constraint, expand_trailing_optional_paths, unnamed_path_shape},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -206,6 +206,15 @@ impl Route {
             .iter()
             .map(|path| path.uri.as_str())
             .chain(std::iter::once(self.registration_uri()))
+    }
+
+    pub(super) fn registration_shape(&self, uri: &str) -> Option<String> {
+        // 同形的显式约束可以限定不同参数值，继续由原匹配器处理。
+        if self.pattern.has_custom_constraints() {
+            None
+        } else {
+            unnamed_path_shape(uri)
+        }
     }
 
     pub(super) fn shape_at(

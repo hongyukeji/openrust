@@ -270,18 +270,33 @@ impl Router {
         self.routes_with_info().map(|(_, info)| info).collect()
     }
 
-    /// 在应用装配阶段拒绝同一域名、路径和方法的重复普通路由。
+    /// 在应用装配阶段拒绝重复方法和参数名称不同的同形普通路由。
     pub(crate) fn validate_unique_routes(&self) -> Result<(), RoutingError> {
         let mut registered = HashMap::with_capacity(self.routes.len());
+        let mut shapes = HashMap::new();
         let mut methods = HashSet::new();
         for route in self.routes.iter().filter(|route| !route.is_fallback) {
-            methods.clear();
             let domain = route.domain.as_deref();
-            for method in route.methods.iter().map(String::as_str) {
-                if (method == "HEAD" && route.implicit_head) || !methods.insert(method) {
-                    continue;
+            for uri in route.registration_paths() {
+                if let Some(shape) = route.registration_shape(uri) {
+                    let (first_uri, first) = *shapes
+                        .entry((domain, shape))
+                        .or_insert((uri, route.definition));
+                    if first_uri != uri {
+                        return Err(RoutingError::ConflictingRouteShape {
+                            first_uri: first_uri.into(),
+                            second_uri: uri.into(),
+                            domain: domain.map(str::to_owned),
+                            first,
+                            second: route.definition,
+                        });
+                    }
                 }
-                for uri in route.registration_paths() {
+                methods.clear();
+                for method in route.methods.iter().map(String::as_str) {
+                    if (method == "HEAD" && route.implicit_head) || !methods.insert(method) {
+                        continue;
+                    }
                     if let Some(first) = registered.insert((domain, uri, method), route.definition)
                     {
                         return Err(RoutingError::DuplicateRoute {

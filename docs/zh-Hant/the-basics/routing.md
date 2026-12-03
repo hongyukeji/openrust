@@ -328,6 +328,20 @@ fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+### 共用路徑的參數名稱 {#route-parameter-shapes}
+
+同一網域內，共用同一路徑的處理器應使用一致的參數名稱。例如，同時註冊未設定路由條件的 `/profiles/{id}` 和 `/profiles/{slug}` 會導致啟動失敗，即使 HTTP 方法不同。尾部可選區段展開後的路徑也會接受這項檢查。明確的參數條件仍可依比對值區分路由。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/profiles/{id}", || "profile")?;
+    router.post("/profiles/{id}", || "saved")?;
+    Ok(())
+}
+```
+
 ### 自訂請求抽取器 {#custom-request-extractors}
 
 從請求標頭或請求擴充讀取值時實作 `FromRequestParts`。參數按簽章順序擷取，後面的抽取器可以讀取前面插入的擴充。讀取本文的參數實作 `FromRequest`，一個處理器最多接收一個，放在參數末尾。使用 `Request::body_bytes` 讀取本文會套用設定的大小限制。擷取錯誤由應用程式的例外轉譯器處理。 要讓自訂抽取器參與 Precognition，將 `FromRequest::VALIDATES` 設為 `true`。預驗證成功時回傳 204，並略過處理器動作。

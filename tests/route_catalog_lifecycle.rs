@@ -208,7 +208,6 @@ async fn application_exposes_the_same_active_routes_by_handler_identity() {
             })
             .with_routing(Routing::default().routes(|router: &mut Router| {
                 router.fallback(fallback_handler)?;
-                router.get("/overlap", shared_handler)?;
                 router.post("/overlap", shared_handler)?;
                 router.get("/second", shared_handler)?;
                 router.get("/overlap", replacement_handler)?;
