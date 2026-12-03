@@ -11,6 +11,7 @@ mod database_user_provider;
 mod eloquent_user_provider;
 pub mod email_verification;
 pub mod events;
+pub mod guard;
 pub mod listeners;
 pub mod middleware;
 mod model_class;

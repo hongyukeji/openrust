@@ -10,7 +10,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 use crate::{
-    auth::Authenticated,
+    auth::{Authenticated, guard::Auth},
     config::{ConfigSection, Section},
     container::{__ServiceDependency, Container, Inject},
     contracts::auth::Authenticatable,
@@ -232,6 +232,12 @@ impl<T: QueryInput + Send + 'static> RouteDependency for Query<T> {
 impl<U: Authenticatable + Clone> RouteDependency for Authenticated<U> {
     async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
         Self::resolve().await
+    }
+}
+
+impl<U: Authenticatable + Clone> RouteDependency for Auth<U> {
+    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
+        Self::current()
     }
 }
 

@@ -44,15 +44,17 @@ impl Request {
     ) -> AuthResult<Option<U>> {
         self.user(guard)
             .await?
-            .map(|user| {
-                let erased: &dyn Any = user.as_ref();
-                erased.downcast_ref::<U>().cloned().ok_or_else(|| {
-                    AuthError::backend(std::io::Error::other(format!(
-                        "认证守卫返回的用户类型与声明的 `{}` 不匹配",
-                        std::any::type_name::<U>()
-                    )))
-                })
-            })
+            .map(|user| typed_user(user.as_ref()).cloned())
             .transpose()
     }
+}
+
+pub(super) fn typed_user<U: Authenticatable>(user: &dyn Authenticatable) -> AuthResult<&U> {
+    let erased: &dyn Any = user;
+    erased.downcast_ref::<U>().ok_or_else(|| {
+        AuthError::backend(std::io::Error::other(format!(
+            "认证守卫返回的用户类型与声明的 `{}` 不匹配",
+            std::any::type_name::<U>()
+        )))
+    })
 }

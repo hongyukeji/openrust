@@ -561,6 +561,41 @@ impl<'a> SessionGuard<'a> {
         Ok(None)
     }
 
+    pub(super) async fn validate_user<U: Authenticatable + Clone>(
+        &mut self,
+        credentials: &Credentials,
+    ) -> AuthResult<Option<U>> {
+        use super::authenticated::typed_user;
+
+        self.session()?;
+        let Some(mut user) = self.validated(credentials, None).await? else {
+            return Ok(None);
+        };
+        let candidate = typed_user::<U>(user.as_ref())?;
+        if !self.rehash {
+            return Ok(Some(candidate.clone()));
+        }
+        self.provider
+            .rehash_password_if_required(user.as_mut(), credentials, false)
+            .await?;
+        let refreshed = self
+            .provider
+            .retrieve_by_id(&user.get_auth_identifier())
+            .await?;
+        let Some(refreshed) = refreshed else {
+            return Ok(None);
+        };
+        if refreshed.get_auth_password() != user.get_auth_password()
+            && !self
+                .provider
+                .validate_credentials(refreshed.as_ref(), credentials)
+                .await?
+        {
+            return Ok(None);
+        }
+        Ok(Some(typed_user::<U>(refreshed.as_ref())?.clone()))
+    }
+
     /// Atomically charges a login attempt before checking credentials.
     pub async fn attempt_throttled(
         &mut self,
@@ -586,7 +621,7 @@ impl<'a> SessionGuard<'a> {
             .await?;
             return Err(AuthError::Throttled(retry));
         }
-        let Some(user) = self.login_candidate(credentials, remember).await? else {
+        let Some(user) = self.login_candidate(credentials, remember, None).await? else {
             return Ok(false);
         };
         limiter.clear(&key).await?;
@@ -594,10 +629,11 @@ impl<'a> SessionGuard<'a> {
         Ok(true)
     }
 
-    async fn login_candidate(
+    pub(super) async fn login_candidate(
         &mut self,
         credentials: &Credentials,
         remember: bool,
+        check_user: Option<fn(&dyn Authenticatable) -> AuthResult<()>>,
     ) -> AuthResult<Option<Box<dyn Authenticatable>>> {
         self.session()?;
         if remember && !self.request.cookie_is_protected(&self.recaller) {
@@ -606,6 +642,9 @@ impl<'a> SessionGuard<'a> {
         let Some(mut user) = self.validated(credentials, Some(remember)).await? else {
             return Ok(None);
         };
+        if let Some(check) = check_user {
+            check(user.as_ref())?;
+        }
         let signer = if self.fingerprint_on_login {
             Some(self.fingerprint_signer()?)
         } else {
@@ -628,6 +667,9 @@ impl<'a> SessionGuard<'a> {
                 else {
                     return Ok(None);
                 };
+                if let Some(check) = check_user {
+                    check(fresh.as_ref())?;
+                }
                 if signer.is_some()
                     && fresh.get_auth_password() != user.get_auth_password()
                     && !self
@@ -948,7 +990,7 @@ impl StatefulGuard for SessionGuard<'_> {
         remember: bool,
     ) -> AuthFuture<'a, AuthResult<bool>> {
         Box::pin(async move {
-            let Some(user) = self.login_candidate(credentials, remember).await? else {
+            let Some(user) = self.login_candidate(credentials, remember, None).await? else {
                 return Ok(false);
             };
             self.persist(user, remember).await?;

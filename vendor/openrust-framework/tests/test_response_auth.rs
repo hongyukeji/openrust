@@ -1,16 +1,18 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use openrust::{
-    auth::{AuthIdentifier, AuthManager, DatabaseUser},
+    auth::{AuthIdentifier, AuthManager, DatabaseUser, guard::Auth as TypedAuth},
     contracts::{
         auth::{Authenticatable, StatefulGuard as _},
         container::Container as _,
         foundation::Application as _,
+        hashing::Hasher,
     },
-    database::DatabaseManager,
+    database::{DatabaseManager, Value},
     foundation::configuration::Routing,
+    hash::{HashOptions, Password},
     http::{Body, HttpError, HttpFuture, IntoStatusCode, Json, Request, Response, StatusCode},
-    prelude::Authenticated,
+    prelude::{Authenticated, Valid},
     routing::{Params, debug_handler},
     support::facades::{Auth, Route},
     testing::{TestApp, TestResponse},
@@ -33,6 +35,67 @@ async fn preview(
     Json(Preview { message }): Json<Preview>,
 ) -> String {
     format!("{}: {message}", user.get_auth_identifier())
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct LoginForm {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: Password,
+    #[serde(default)]
+    remember: bool,
+}
+
+#[debug_handler]
+async fn typed_login(
+    auth: TypedAuth<DatabaseUser>,
+    Valid(form): Valid<LoginForm>,
+) -> Result<Json<AuthIdentifier>, HttpError> {
+    let user = auth
+        .attempt(&form.email, &form.password)
+        .remember(form.remember)
+        .await?;
+    Ok(Json(user.get_auth_identifier()))
+}
+
+async fn validate_credentials(
+    auth: TypedAuth<DatabaseUser>,
+    Valid(form): Valid<LoginForm>,
+) -> Result<Json<serde_json::Value>, HttpError> {
+    let user = auth.validate(&form.email, &form.password).await?;
+    Ok(Json(json!({
+        "user": user.as_ref().map(Authenticatable::get_auth_identifier),
+        "logged_in": auth.check().await?,
+    })))
+}
+
+async fn login_validated_user(
+    auth: TypedAuth<DatabaseUser>,
+    Valid(form): Valid<LoginForm>,
+) -> Result<Response, HttpError> {
+    let user = auth
+        .validate(&form.email, &form.password)
+        .await?
+        .ok_or(HttpError::Unauthenticated)?;
+    auth.login(&user).remember(form.remember).await?;
+    Ok(Response::no_content())
+}
+
+async fn typed_identity(
+    auth: TypedAuth<DatabaseUser>,
+) -> Result<Json<serde_json::Value>, HttpError> {
+    Ok(Json(json!({
+        "id": auth.id().await?,
+        "check": auth.check().await?,
+        "user": auth.user().await?.as_ref().map(Authenticatable::get_auth_identifier)
+    })))
+}
+
+async fn typed_logout(auth: TypedAuth<DatabaseUser>) -> Result<Response, HttpError> {
+    auth.logout().await?;
+    Ok(Response::no_content())
 }
 
 fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -117,6 +180,11 @@ fn app(marked_pages: bool) -> TestApp {
                         Route::post("/logout", logout)?;
                         Route::get("/profile/{section}", profile)?;
                         Route::post("/profile/preview", preview)?;
+                        Route::post("/typed/login", typed_login)?;
+                        Route::post("/typed/validate", validate_credentials)?;
+                        Route::post("/typed/login-validated", login_validated_user)?;
+                        Route::post("/typed/logout", typed_logout)?;
+                        Route::get("/typed/user", typed_identity)?;
                         if marked_pages {
                             Route::get("/sign-in", login_page)?.middleware_name("guest")?;
                             Route::get("/dashboard", home_page)?.middleware_name("auth")?;
@@ -152,7 +220,7 @@ async fn setup(
         .unwrap();
     connection
         .statement(
-            "CREATE TABLE users (id VARCHAR(32) PRIMARY KEY, password VARCHAR(128) NOT NULL, remember_token VARCHAR(128))",
+            "CREATE TABLE users (id VARCHAR(32) PRIMARY KEY, email VARCHAR(191), password VARCHAR(128) NOT NULL, remember_token VARCHAR(128))",
             &[],
         )
         .await
@@ -184,6 +252,15 @@ async fn post(
     uri: &str,
     cookie: Option<&str>,
 ) -> Result<TestResponse, Box<dyn std::error::Error + Send + Sync>> {
+    post_web(app, http::Request::post(uri), Body::empty(), cookie).await
+}
+
+async fn post_web(
+    app: &mut TestApp,
+    posts: http::request::Builder,
+    body: Body,
+    cookie: Option<&str>,
+) -> Result<TestResponse, Box<dyn std::error::Error + Send + Sync>> {
     let mut request = http::Request::get("/account");
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
@@ -195,10 +272,10 @@ async fn post(
         .unwrap();
     let cookie = session_cookie(&session);
     app.call(
-        http::Request::post(uri)
+        posts
             .header("cookie", cookie)
             .header("x-csrf-token", token)
-            .body(Body::empty())?,
+            .body(body)?,
     )
     .await
 }
@@ -506,4 +583,139 @@ async fn browsers_reach_the_marked_login_over_tcp() {
     assert!(!response.headers().contains_key("location"));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
+    let (mut app, user, _) = setup(false).await;
+    let container = app.app().container();
+    let hasher = container.make::<dyn Hasher>().unwrap();
+    let password_hash = hasher
+        .make(b"fixture-password", &HashOptions::default())
+        .await
+        .unwrap();
+    container
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap()
+        .statement(
+            "UPDATE users SET email = ?, password = ? WHERE id = ?",
+            &[
+                Value::from("member@example.test"),
+                Value::from(password_hash),
+                Value::from("001"),
+            ],
+        )
+        .await
+        .unwrap();
+
+    let credentials =
+        json!({"email":"member@example.test","password":"fixture-password","remember":true});
+    let send_json = |path| {
+        http::Request::post(path)
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+    };
+
+    let validate = post_web(
+        &mut app,
+        send_json("/typed/validate"),
+        Body::from(credentials.to_string()),
+        None,
+    )
+    .await
+    .unwrap();
+    validate
+        .assert_ok()
+        .assert_json_path("user", &json!("001"))
+        .assert_json_path("logged_in", &json!(false))
+        .assert_guest();
+
+    let rejected = post_web(
+        &mut app,
+        send_json("/typed/login"),
+        Body::from(json!({"email":"member@example.test","password":"wrong-pass"}).to_string()),
+        None,
+    )
+    .await
+    .unwrap();
+    rejected
+        .assert_status(422)
+        .assert_json_path(
+            "errors.email.0",
+            &json!("These credentials do not match our records."),
+        )
+        .assert_guest();
+
+    let browser_rejected = post_web(
+        &mut app,
+        http::Request::post("/typed/login")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("referer", "http://example.test/account"),
+        Body::from("email=member%40example.test&password=wrong-pass"),
+        None,
+    )
+    .await
+    .unwrap();
+    browser_rejected.assert_status(302).assert_guest();
+    assert!(browser_rejected.session("_old_input.password").is_none());
+
+    let login = post_web(
+        &mut app,
+        send_json("/typed/login"),
+        Body::from(credentials.to_string()),
+        Some(session_cookie(&validate)),
+    )
+    .await
+    .unwrap();
+    login
+        .assert_ok()
+        .assert_authenticated_as(user.as_ref())
+        .assert_cookie_present("remember_dashboard");
+    assert_eq!(login.json::<String>().unwrap(), "001");
+    assert_ne!(
+        validate.cookie("auth_session").unwrap(),
+        login.cookie("auth_session").unwrap()
+    );
+
+    app.call(
+        http::Request::get("/typed/user")
+            .header("cookie", session_cookie(&login))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_ok()
+    .assert_json_path("id", &json!("001"))
+    .assert_json_path("check", &json!(true))
+    .assert_json_path("user", &json!("001"));
+    app.get("/typed/user")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("check", &json!(false))
+        .assert_guest();
+
+    post(&mut app, "/typed/logout", Some(session_cookie(&login)))
+        .await
+        .unwrap()
+        .assert_status(204)
+        .assert_guest();
+
+    let login = post_web(
+        &mut app,
+        send_json("/typed/login-validated"),
+        Body::from(
+            json!({"email":"member@example.test","password":"fixture-password"}).to_string(),
+        ),
+        None,
+    )
+    .await
+    .unwrap();
+    login
+        .assert_status(204)
+        .assert_authenticated_as(user.as_ref())
+        .assert_cookie_missing("remember_dashboard");
 }

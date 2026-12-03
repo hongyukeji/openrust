@@ -34,6 +34,7 @@ openrust::model_fields! {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct User(ModelState);
 
 impl Model for User {

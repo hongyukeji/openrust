@@ -12,6 +12,7 @@ use openrust::{
     auth::{
         AuthFuture, AuthIdentifier, AuthManager, AuthResult, Authenticated, DatabaseUser,
         access::{Argument, GateRegistry, Policy, PolicyTarget, Response as Decision},
+        guard::Auth as TypedAuth,
         middleware::Authorize,
     },
     contracts::{
@@ -172,6 +173,13 @@ async fn typed_identity(Authenticated(user): Authenticated<Identity>) -> JsonRes
     JsonResponse(json!({"user": user.0}))
 }
 
+async fn typed_guard_identity(auth: TypedAuth<Identity>) -> Result<JsonResponse<Json>, HttpError> {
+    Ok(JsonResponse(json!({
+        "id": auth.id().await?,
+        "active": auth.check().await?,
+    })))
+}
+
 async fn incompatible_identity(_: Authenticated<DatabaseUser>) -> JsonResponse<Json> {
     JsonResponse(json!({"unexpected": true}))
 }
@@ -190,6 +198,7 @@ fn api() -> Result<(), RoutingError> {
     })?;
     Route::get("/user", explicit)?;
     Route::get("/typed-user", typed_identity)?;
+    Route::get("/typed-guard-user", typed_guard_identity)?;
     Route::get("/typed-wrong", incompatible_identity)?;
     Route::get("/typed-request-user", typed_request_identity)?;
     for ability in ["before", "after", "denied", "unknown", "status"] {
@@ -378,6 +387,14 @@ async fn verify(config: Json) {
         json!({"user": "owner"})
     );
     request(address, "/typed-user", "", 401).await;
+    assert_eq!(
+        request(address, "/typed-guard-user", "owner", 200).await,
+        json!({"id": "owner", "active": true})
+    );
+    assert_eq!(
+        request(address, "/typed-guard-user", "", 200).await,
+        json!({"id": null, "active": false})
+    );
     request(address, "/typed-wrong", "owner", 500).await;
     assert_eq!(
         request(address, "/typed-request-user", "editor", 200).await,

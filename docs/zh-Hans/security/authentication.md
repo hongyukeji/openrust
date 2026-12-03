@@ -47,6 +47,37 @@ fn web(router: &mut Router) -> Result<(), RoutingError> {
 
 给[重置表单](./passwords.md)使用 `#[auth::page(reset_password)]`，给[邮箱验证页面](./verification.md)使用 `verification_notice` 或 `verify_email`。
 
+## 用类型化守卫登录 {#typed-guard-sign-in}
+
+在异步处理器中从 `auth::guard` 导入 `Auth<User>`，使用当前请求选定的守卫。它可以与 `Valid<Login>` 等拥有型表单提取器组合。
+
+```rust
+use openrust::{auth::guard::Auth, hash::Password, prelude::*};
+use crate::app::models::User;
+
+#[openrust::input]
+#[validate(anyone)]
+pub(crate) struct Login {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: Password,
+    #[serde(default)]
+    remember: bool,
+}
+
+pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result<Redirect, HttpError> {
+    auth.attempt(&form.email, &form.password)
+        .remember(form.remember)
+        .await?;
+    Ok(Redirect::to("/dashboard"))
+}
+```
+
+凭据不匹配时，`attempt` 为登录字段返回验证错误。`validate` 可查找并验证用户，应用确认可以登录后再调用 `login(&user).await`。使用 `user`、`id`、`check` 读取身份，使用 `logout` 结束会话。需要显式传入请求实例时，仍可使用 `auth::Auth` 门面。
+
+登录字段默认为 `email`。可在模型的 `Authenticatable` 实现中覆盖 `username_field`。
+
 ## 手动认证用户
 
 用应用选定的查询列和密码创建 `Credentials`。`attempt` 验证凭据，按配置升级密码哈希，成功后轮换 Session ID 和 CSRF 令牌。登录处理器可使用 `attempt_throttled`，限流键由规范化账号和可信客户端地址生成。限流器原子记账，达到上限返回带 `Retry-After` 的 429，验证通过后清除计数。

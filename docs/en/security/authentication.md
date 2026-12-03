@@ -47,6 +47,37 @@ Attach `guest` to the login page to send authenticated users to the marked home 
 
 Use `#[auth::page(reset_password)]` for the [reset form](./passwords.md) and `verification_notice` or `verify_email` for the [email verification pages](./verification.md).
 
+## Signing in with a typed guard {#typed-guard-sign-in}
+
+In an async handler, take `Auth<User>` from `auth::guard`. This handle uses the guard selected for the request. Use it with an owned input extractor such as `Valid<Login>`.
+
+```rust
+use openrust::{auth::guard::Auth, hash::Password, prelude::*};
+use crate::app::models::User;
+
+#[openrust::input]
+#[validate(anyone)]
+pub(crate) struct Login {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: Password,
+    #[serde(default)]
+    remember: bool,
+}
+
+pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result<Redirect, HttpError> {
+    auth.attempt(&form.email, &form.password)
+        .remember(form.remember)
+        .await?;
+    Ok(Redirect::to("/dashboard"))
+}
+```
+
+An unsuccessful attempt returns a validation error for the login field. `validate` returns the matching user without signing them in. Pass that user to `login(&user).await` when the application is ready to start the session. Read the current identity with `user`, `id`, or `check`, and end the session with `logout`. The `auth::Auth` facade remains available for explicit request-based calls.
+
+Override `Authenticatable::username_field` on the model to use a login field other than `email`.
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

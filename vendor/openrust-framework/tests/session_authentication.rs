@@ -2,7 +2,10 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
-    auth::{AuthError, AuthIdentifier, AuthManager, AuthResult, Credentials},
+    auth::{
+        AuthError, AuthIdentifier, AuthManager, AuthResult, Credentials, DatabaseUser,
+        guard::Auth as TypedAuth,
+    },
     contracts::{
         auth::{Authenticatable, Guard as _, StatefulGuard as _},
         config::Repository,
@@ -19,10 +22,11 @@ use openrust::{
     },
     encryption::{Cipher, Encrypter},
     foundation::{Application, configuration::Routing, http::Kernel},
-    hashing::HashOptions,
-    http::{HttpError, HttpFuture, Method, Request, Response, StatusCode},
+    hashing::{HashOptions, Password},
+    http::{HttpError, HttpFuture, Json as JsonResponse, Method, Request, Response, StatusCode},
     routing::RoutingError,
     support::facades::{Auth, Route},
+    validation::Valid,
 };
 use serde_json::{Value as Json, json};
 use tokio::{
@@ -31,6 +35,7 @@ use tokio::{
     time::timeout,
 };
 
+#[derive(Clone)]
 struct User(ModelState);
 
 impl Model for User {
@@ -53,6 +58,10 @@ impl Model for User {
 }
 
 impl Authenticatable for User {
+    fn username_field() -> &'static str {
+        "identity"
+    }
+
     fn get_auth_identifier_name(&self) -> &str {
         "identity"
     }
@@ -92,6 +101,9 @@ fn web() -> Result<(), RoutingError> {
     Route::get("/quiet", quiet_session)?;
     Route::get("/selected", selected_session)?;
     Route::post("/login", login)?;
+    Route::post("/identity-login", login_by_identity)?;
+    Route::post("/identity-validate", validate_identity)?;
+    Route::post("/incorrect-model-login", login_with_incorrect_model)?;
     Route::post("/logout", logout)?;
     Route::post("/logout-current", logout_current)?;
     Route::group(openrust::routing::RouteGroup::new(), |router| {
@@ -106,6 +118,42 @@ fn web() -> Result<(), RoutingError> {
         router.get("/guest", session)?.middleware_name("guest");
         Ok(())
     })
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct IdentityLogin {
+    #[validate(required)]
+    identity: String,
+    #[validate(required)]
+    password: Password,
+}
+
+async fn login_by_identity(
+    auth: TypedAuth<User>,
+    Valid(form): Valid<IdentityLogin>,
+) -> Result<JsonResponse<Json>, HttpError> {
+    let user = auth.attempt(&form.identity, &form.password).await?;
+    Ok(JsonResponse(json!({"user":user.get_auth_identifier()})))
+}
+
+async fn login_with_incorrect_model(
+    auth: TypedAuth<DatabaseUser>,
+    Valid(form): Valid<IdentityLogin>,
+) -> Result<Response, HttpError> {
+    auth.attempt(&form.identity, &form.password).await?;
+    Ok(Response::no_content())
+}
+
+async fn validate_identity(
+    auth: TypedAuth<User>,
+    Valid(form): Valid<IdentityLogin>,
+) -> Result<JsonResponse<Json>, HttpError> {
+    let user = auth.validate(&form.identity, &form.password).await?;
+    Ok(JsonResponse(json!({
+        "user":user.as_ref().map(Authenticatable::get_auth_identifier),
+        "logged_in":auth.check().await?,
+    })))
 }
 
 fn api() -> Result<(), RoutingError> {
@@ -388,6 +436,23 @@ async fn verify(database: Json, database_sessions: bool) {
     }
     let old_session = initial.cookie("auth_session");
     let guest_header = format!("Cookie: {old_session}\r\n");
+    send(
+        address,
+        "POST",
+        "/incorrect-model-login",
+        &guest_header,
+        r#"{"identity":"a@example.test","password":"good"}"#,
+        500,
+    )
+    .await;
+    let unchanged = connection
+        .table("auth_test_users")
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(unchanged.get("password"), Some(&Value::from(hash.clone())));
+    assert!(get(address, "/session", &old_session, 200).await.body["user"].is_null());
     let rejected = r#"{"email":"other@example.test","password":"wrong"}"#;
     let (one, two) = tokio::join!(
         send(address, "POST", "/login", "", rejected, 401),
@@ -571,17 +636,65 @@ async fn verify(database: Json, database_sessions: bool) {
     .await;
     let old_remember = second_login.cookie("remember_web");
     let new_hash = hasher
-        .make(b"changed", &HashOptions::default())
+        .make(
+            b"changed",
+            &HashOptions::from_iter([("rounds".into(), json!(4))]),
+        )
         .await
         .unwrap();
     connection
         .statement(
             "UPDATE auth_test_users SET password = ?",
-            &[new_hash.into()],
+            &[new_hash.clone().into()],
         )
         .await
         .unwrap();
     assert!(get(address, "/session", &old_remember, 200).await.body["user"].is_null());
+
+    let validation = send(
+        address,
+        "POST",
+        "/identity-validate",
+        "",
+        r#"{"identity":"001","password":"changed"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(validation.body, json!({"user":"001","logged_in":false}));
+    let rehashed = connection
+        .table("auth_test_users")
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_ne!(rehashed.get("password"), Some(&Value::from(new_hash)));
+
+    let rejected = send(
+        address,
+        "POST",
+        "/identity-login",
+        "",
+        r#"{"identity":"001","password":"wrong"}"#,
+        422,
+    )
+    .await;
+    assert!(rejected.body["errors"]["identity"].is_array());
+    let login = send(
+        address,
+        "POST",
+        "/identity-login",
+        "",
+        r#"{"identity":"001","password":"changed"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(login.body["user"], "001");
+    assert_eq!(
+        get(address, "/session", &login.cookie("auth_session"), 200)
+            .await
+            .body["user"],
+        "001"
+    );
 
     server.abort();
     if database_sessions {

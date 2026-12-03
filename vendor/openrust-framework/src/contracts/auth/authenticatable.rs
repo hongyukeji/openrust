@@ -7,6 +7,14 @@ use crate::{
 
 /// Identity and credential fields exposed by an authenticatable user.
 pub trait Authenticatable: Any + Send + Sync {
+    /// 类型化登录表单提交的身份字段，默认使用邮箱。
+    fn username_field() -> &'static str
+    where
+        Self: Sized,
+    {
+        "email"
+    }
+
     fn get_auth_identifier_name(&self) -> &str;
     fn get_auth_identifier(&self) -> AuthIdentifier;
     fn get_auth_password_name(&self) -> &str;

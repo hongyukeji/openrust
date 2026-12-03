@@ -1,0 +1,199 @@
+//! 当前请求的类型化认证操作。
+
+use std::{future::IntoFuture, marker::PhantomData, sync::Arc};
+
+use crate::{
+    contracts::auth::{Authenticatable, Guard as _, StatefulGuard as _},
+    database::Value,
+    hashing::Password,
+    http::HttpError,
+    support::facades::{Lang, RequestHandle},
+    validation::InvalidInput,
+};
+
+use super::{
+    Auth as Facade, AuthError, AuthFuture, AuthIdentifier, Credentials, authenticated::typed_user,
+};
+
+/// 异步路由处理器的认证参数，复用当前请求的守卫和会话。
+pub struct Auth<U> {
+    request: Arc<RequestHandle>,
+    user: PhantomData<fn() -> U>,
+}
+
+impl<U: Authenticatable + Clone> Auth<U> {
+    pub(crate) fn current() -> Result<Self, HttpError> {
+        Ok(Self {
+            request: RequestHandle::for_current_request()?,
+            user: PhantomData,
+        })
+    }
+
+    pub async fn user(&self) -> Result<Option<U>, HttpError> {
+        self.read(|user| user.cloned()).await
+    }
+
+    pub async fn id(&self) -> Result<Option<AuthIdentifier>, HttpError> {
+        self.read(|user| user.map(Authenticatable::get_auth_identifier))
+            .await
+    }
+
+    pub async fn check(&self) -> Result<bool, HttpError> {
+        self.read(|user| user.is_some()).await
+    }
+
+    async fn read<T: 'static>(&self, read: fn(Option<&U>) -> T) -> Result<T, HttpError> {
+        self.request
+            .with_async(move |request| {
+                Box::pin(async move {
+                    let user = request.user(None).await?;
+                    Ok(read(user.as_deref().map(typed_user).transpose()?))
+                })
+            })
+            .await
+    }
+
+    /// 验证凭据并返回用户，保留当前登录状态。
+    pub async fn validate(&self, login: &str, password: &Password) -> Result<Option<U>, HttpError> {
+        let credentials = credentials::<U>(login, password);
+        self.request
+            .with_async(move |request| {
+                Box::pin(async move {
+                    Ok(Facade::session_guard(request, None)?
+                        .validate_user::<U>(&credentials)
+                        .await?)
+                })
+            })
+            .await
+    }
+
+    pub fn attempt<'a>(&'a self, login: &str, password: &Password) -> PendingAttempt<'a, U> {
+        PendingAttempt {
+            auth: self,
+            credentials: credentials::<U>(login, password),
+            remember: false,
+        }
+    }
+
+    pub fn login<'a>(&'a self, user: &'a U) -> PendingLogin<'a, U> {
+        PendingLogin {
+            auth: self,
+            user,
+            remember: false,
+        }
+    }
+
+    pub async fn logout(&self) -> Result<(), HttpError> {
+        self.request
+            .with_async(|request| {
+                Box::pin(async {
+                    Facade::session_guard(request, None)?
+                        .logout_and_invalidate()
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+    }
+}
+
+/// 带可选记住登录策略的凭据登录。
+#[must_use = "需要等待凭据验证和登录完成"]
+pub struct PendingAttempt<'a, U> {
+    auth: &'a Auth<U>,
+    credentials: Credentials,
+    remember: bool,
+}
+
+impl<U> PendingAttempt<'_, U> {
+    pub fn remember(mut self, remember: bool) -> Self {
+        self.remember = remember;
+        self
+    }
+}
+
+impl<'a, U: Authenticatable + Clone> IntoFuture for PendingAttempt<'a, U> {
+    type Output = Result<U, HttpError>;
+    type IntoFuture = AuthFuture<'a, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        let Self {
+            auth,
+            credentials,
+            remember,
+        } = self;
+        Box::pin(async move {
+            auth.request
+                .with_async(move |request| {
+                    Box::pin(async move {
+                        let mut guard = Facade::session_guard(request, None)?;
+                        let Some(user) = guard
+                            .login_candidate(
+                                &credentials,
+                                remember,
+                                Some(|user| typed_user::<U>(user).map(|_| ())),
+                            )
+                            .await?
+                        else {
+                            let message = Lang::get("auth.failed", &Default::default(), None)
+                                .ok()
+                                .filter(|message| message != "auth.failed")
+                                .unwrap_or_else(|| "登录凭据与记录不符。".into());
+                            return Err(InvalidInput::new()
+                                .with(U::username_field(), message)
+                                .into());
+                        };
+                        guard.login(user, remember).await?;
+                        let current = guard.user().await?.ok_or(AuthError::InvalidIdentity)?;
+                        Ok(typed_user::<U>(current)?.clone())
+                    })
+                })
+                .await
+        })
+    }
+}
+
+/// 使用调用方已取得的用户登录，可选择写入记住登录 Cookie。
+#[must_use = "需要等待登录完成"]
+pub struct PendingLogin<'a, U> {
+    auth: &'a Auth<U>,
+    user: &'a U,
+    remember: bool,
+}
+
+impl<U> PendingLogin<'_, U> {
+    pub fn remember(mut self, remember: bool) -> Self {
+        self.remember = remember;
+        self
+    }
+}
+
+impl<'a, U: Authenticatable + Clone> IntoFuture for PendingLogin<'a, U> {
+    type Output = Result<(), HttpError>;
+    type IntoFuture = AuthFuture<'a, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        let user = self.user.clone();
+        let remember = self.remember;
+        Box::pin(async move {
+            self.auth
+                .request
+                .with_async(move |request| {
+                    Box::pin(async move {
+                        Facade::session_guard(request, None)?
+                            .login(Box::new(user), remember)
+                            .await?;
+                        Ok(())
+                    })
+                })
+                .await
+        })
+    }
+}
+
+fn credentials<U: Authenticatable>(login: &str, password: &Password) -> Credentials {
+    Credentials::new(
+        [(U::username_field(), Value::from(login))],
+        password.as_str(),
+    )
+}
