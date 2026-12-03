@@ -8,6 +8,8 @@
 ./artisan make:migration create_flights_table
 ```
 
+`make:migration` 內建範本產生的遷移只支援向前執行。確需支援回滾時，編寫撤銷函式，再用 `openrust::migration!(migrate, rollback)` 註冊。需要撤銷正式資料庫變更時，編寫新的前向遷移。
+
 OpenRust 在建置時自動探索 `database/migrations/` 中的 Rust 遷移。手寫檔案和 `make:migration` 產生的檔案都使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，並提供實作 `Migration` 的 `Definition`。重新建置後，`bootstrap/app.rs` 的 `with_migrations` 會接入自動產生的清單。檔名決定遷移帳本名稱，`--path` 從已編譯的遷移中選擇。產生到自訂目錄的遷移需另行接入應用程式。
 
 ### 壓縮遷移 {#squashing-migrations}
@@ -61,7 +63,7 @@ openrust::migration!(migrate);
 
 用 `--database` 選擇帳本連線，用 `--step` 為每項遷移單獨分配批次。在空資料庫上，`--pretend` 會準備帳本並輸出 SQL，遷移本身不執行，帳本也不增加記錄。需要重建資料表的 SQLite 變更仰賴實際目錄中繼資料，在預演中會傳回錯誤。
 
-正式環境中改變結構的命令會要求確認。部署流程已確認變更時可傳入 `--force`。MySQL 和 SQLite 的單項遷移可能包含多條 DDL，其中一條失敗時，先前成功的陳述式可能已生效。重試前先檢查失敗的遷移。
+正式環境中改變結構的命令會要求確認。部署流程已確認變更時可傳入 `--force`。MySQL 和 MariaDB 的 DDL 可能隱含提交，任一陳述式失敗時，先前成功的陳述式可能已生效。PostgreSQL 和 SQLite 在遷移和帳本使用同一連線時，預設[使用交易](#migration-transactions)。
 
 ### 禁止破壞性命令 {#prohibiting-destructive-commands}
 
@@ -146,6 +148,8 @@ CACHE_STORE=redis ./artisan migrate --isolated=12
 其他程序持鎖時，指令會提示遷移已在執行，並以狀態碼 0 結束。可用 `--isolated=12` 將競爭時的狀態碼設為 12，參數接受整數。鎖或快取出錯時指令會停止。執行結束後釋放鎖，程序異常結束時鎖在一小時後到期。
 
 ## 回復遷移
+
+選取的遷移中只要有一項僅支援向前執行，Artisan 會在開始回滾前拒絕整組操作。可視需要用 `--path` 選取支援回滾的遷移。
 
 `migrate:rollback` 預設在寫入連線中只選取帳本裡最近記錄的一批，再按遷移逆序回滾。用 `--step` 指定筆數，或用 `--batch` 指定批次。
 

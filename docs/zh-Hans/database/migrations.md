@@ -8,6 +8,8 @@
 ./artisan make:migration create_flights_table
 ```
 
+`make:migration` 内置模板生成的迁移只支持向前执行。确需支持回滚时，编写撤销函数，再用 `openrust::migration!(migrate, rollback)` 注册。需要撤销生产库变更时，编写新的前向迁移。
+
 OpenRust 在构建时自动发现 `database/migrations/` 中的 Rust 迁移。手写文件和 `make:migration` 生成的文件都使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，并提供实现 `Migration` 的 `Definition`。重新构建后，`bootstrap/app.rs` 的 `with_migrations` 会接入自动生成的清单。文件名决定迁移账本名称，`--path` 从已编译的迁移中选择。生成到自定义目录的迁移需另行接入应用。
 
 ### 压缩迁移 {#squashing-migrations}
@@ -61,7 +63,7 @@ openrust::migration!(migrate);
 
 用 `--database` 选择账本连接，用 `--step` 为每个迁移单独分配批次。在空库上，`--pretend` 会准备账本并输出 SQL，迁移本身不执行，账本也不增加记录。需要重建表的 SQLite 变更依赖实际目录元数据，在预演中会返回错误。
 
-生产环境中改变结构的命令会要求确认。部署流程已确认变更时可传 `--force`。MySQL 和 SQLite 的单项迁移可能包含多条 DDL，其中一条失败时，先前成功的语句可能已生效。重试前先检查失败的迁移。
+生产环境中改变结构的命令会要求确认。部署流程已确认变更时可传 `--force`。MySQL 和 MariaDB 的 DDL 可能隐式提交，任一语句失败时，之前成功的语句可能已生效。PostgreSQL 和 SQLite 在迁移和账本使用同一连接时，默认[使用事务](#migration-transactions)。
 
 ### 禁止破坏性命令 {#prohibiting-destructive-commands}
 
@@ -146,6 +148,8 @@ CACHE_STORE=redis ./artisan migrate --isolated=12
 其他进程持锁时，命令会提示迁移已在执行，并以状态码 0 退出。可用 `--isolated=12` 将竞争时的状态码设为 12，参数接受整数。锁或缓存出错时命令会停止。执行结束后释放锁，进程异常退出时锁在一小时后过期。
 
 ## 回滚迁移
+
+选中的迁移中只要有一项仅支持向前执行，Artisan 会在开始回滚前拒绝整组操作。可按需用 `--path` 选择支持回滚的迁移。
 
 `migrate:rollback` 默认在写库中只选取账本里最近记录的一批，再按迁移逆序回滚。用 `--step` 指定条数，或用 `--batch` 指定批次。
 

@@ -707,14 +707,99 @@ fn artisan_generates_a_migration_without_overwriting_it() {
     assert_eq!(files.len(), 1);
     let path = files.into_iter().next().unwrap().unwrap().path();
     let original = fs::read_to_string(&path).unwrap();
-    assert!(
-        original.contains("create(\"inventory\"")
-            && original.contains("drop_if_exists(\"inventory\"")
-    );
+    assert!(original.contains("create(\"inventory\""));
+    assert!(original.contains("openrust::migration!(migrate);"));
+    assert!(!original.contains("drop_if_exists"));
     #[cfg(unix)]
     assert_generated_migration_compiles(&path, &root.0.join("compiled"));
     assert_eq!(root.run("local", None, &args).status.code(), Some(1));
     assert_eq!(fs::read_to_string(path).unwrap(), original);
+}
+
+mod forward_only_inventory {
+    use openrust::database::{DatabaseResult, migrations::MigrationContext};
+
+    async fn migrate(context: &mut MigrationContext) -> DatabaseResult<()> {
+        context
+            .schema()
+            .create("inventory", |table| {
+                table.id();
+            })
+            .await
+    }
+
+    openrust::migration!(migrate);
+}
+
+mod reversible_cache {
+    openrust::cache::tables!();
+}
+
+#[tokio::test]
+async fn forward_only_migration_blocks_entire_rollback_selection() {
+    use openrust::{database::migrations::MigrationEntry, testing::TestApp};
+    const INVENTORY: &str = "database/migrations/2026_01_01_000001_create_inventory_table.rs";
+    const CACHE: &str = "database/migrations/2026_01_01_000002_create_cache_table.rs";
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(INVENTORY, &forward_only_inventory::Definition),
+        MigrationEntry::new(CACHE, &reversible_cache::Definition),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_migrations(MIGRATIONS)
+            .with_config(|root, env| {
+                let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
+                    (Some(url), _) => json!({"driver":"pgsql","url":url}),
+                    (_, Some(url)) => json!({"driver":"mysql","url":url}),
+                    _ => json!({"driver":"sqlite","database":root.join("forward.sqlite")}),
+                };
+                Ok(BTreeMap::from([
+                    ("app".into(), json!({"env":"testing","locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({"default":"fixture","connections":{"fixture":connection}}),
+                    ),
+                ]))
+            })
+    })
+    .unwrap();
+    fs::File::create(app.root().join("forward.sqlite")).unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let schema = || db.get_schema_builder();
+    db.table("inventory")
+        .insert(&[BTreeMap::from([("id".into(), 1i64.into())])])
+        .await
+        .unwrap();
+
+    for command in ["migrate:rollback", "migrate:reset", "migrate:refresh"] {
+        let result = app.artisan([command, "--force"]).await;
+        result.assert_exit_code(1);
+        assert!(
+            result.stderr.contains("create_inventory_table"),
+            "{result:?}"
+        );
+        assert!(result.stderr.contains("仅支持向前执行"), "{result:?}");
+        assert_eq!(db.table("inventory").count("*").await.unwrap(), 1);
+        assert!(schema().has_table("cache").await.unwrap());
+        assert!(schema().has_table("cache_locks").await.unwrap());
+        assert_eq!(db.table("migrations").count("*").await.unwrap(), 2);
+    }
+
+    app.artisan(["migrate:rollback", "--force", "--path", CACHE])
+        .await
+        .assert_successful();
+    assert!(!schema().has_table("cache").await.unwrap());
+    assert_eq!(db.table("inventory").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("migrations").count("*").await.unwrap(), 1);
 }
 
 #[tokio::test]

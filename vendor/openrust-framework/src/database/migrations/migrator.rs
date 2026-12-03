@@ -729,6 +729,16 @@ impl Migrator {
             return Ok(Vec::new());
         }
         let files = self.files(paths)?;
+        for record in &records {
+            if let Some(entry) = files.get(&record.migration)
+                && !entry.migration.can_rollback()
+            {
+                return Err(migration_error(
+                    &record.migration,
+                    DatabaseError::InvalidMigration("该迁移仅支持向前执行"),
+                ));
+            }
+        }
         let event_options = MigrationOptions::Down(options);
         self.manager
             .dispatch_migration_event(MigrationsStarted {

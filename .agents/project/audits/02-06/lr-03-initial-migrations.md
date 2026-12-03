@@ -25,3 +25,10 @@
 - `./artisan init:full` 使用干净源码、独立 MySQL 8.4.13 与 Redis 8。首次安装、单机注册登录、双副本共享会话、Worker 强杀恢复、迁移互斥与调度去重通过。幂等重跑保持应用密钥、定制路由、清单及迁移文件。首次构建触及磁盘停线，经守卫持锁清理产物后复跑通过。
 - 全工作区格式及 Git 差异检查通过。全工作区严格 Clippy 报告 7 条本批未改动的诊断，位于 `auth_manager.rs`、`container/discovery.rs`、`foundation/application.rs` 和 `validation/validator.rs`。详见本批 `clippy.log`。
 - Fortify 在隔离的 SQLite 上通过 Socialite 登录回归，实际检查密码列重建后可空、具名迁移账本和身份表。使用初始应用模型编译夹具，避免 `init:full` 验收生成的模型与测试自带实现重复。
+
+## 前向迁移默认行为
+
+- 沿用 `4f8e79c8a` 的异步入口、编译期注册和账本事务。按固定 Laravel Rust v0.1.3，将内置 `make:migration` 建表模板也改为只生成前向迁移。已有显式回滚继续可用，新迁移可自行注册撤销操作。
+- 回滚、重置和刷新先核对本次选中的迁移。若选中前向迁移，开始撤销前报告具体文件名，保留同批表、数据和账本。用 `--path` 单独选中可逆迁移仍可执行。
+- macOS arm64、Rust 1.95.0 上编译了实际生成的模板。SQLite 的 16 项迁移测试通过，MySQL 8.4.13 和 PostgreSQL 18.7 复验混合批次的回滚、重置、刷新、数据和账本保留，以及按路径回滚。PostgreSQL 再次通过账本写入和删除故障注入。
+- 日志位于 `target/tmp/migration-refactor/forward-*.log`。

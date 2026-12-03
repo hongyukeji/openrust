@@ -20,6 +20,11 @@ pub trait Migration: Send + Sync {
         self.within_transaction()
     }
 
+    /// 报告该迁移是否提供回滚操作，供迁移器在执行整个批次前检查。
+    fn can_rollback(&self) -> bool {
+        true
+    }
+
     fn should_run<'a>(
         &'a self,
         _connection: &'a mut MigrationContext,
@@ -70,6 +75,10 @@ impl MigrationDefinition {
 impl Migration for MigrationDefinition {
     fn within_transaction(&self) -> bool {
         self.transactional
+    }
+
+    fn can_rollback(&self) -> bool {
+        self.rollback.is_some()
     }
 
     fn up<'a>(

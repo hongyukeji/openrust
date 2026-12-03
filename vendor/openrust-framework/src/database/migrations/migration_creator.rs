@@ -61,7 +61,7 @@ impl MigrationCreator {
             ));
         }
         let path = migration_path(directory, &name)?;
-        let reversible = create || body.is_some();
+        let reversible = body.is_some();
         let (up, down) = body.map(|(up, down)| (up.to_owned(), down.to_owned())).unwrap_or_else(|| match table {
             Some(table) if create => (
                 format!(

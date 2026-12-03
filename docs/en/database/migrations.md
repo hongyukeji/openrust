@@ -8,6 +8,8 @@ Use `make:migration` to create a timestamped Rust source file in `database/migra
 ./artisan make:migration create_flights_table
 ```
 
+The built-in `make:migration` templates generate forward-only migrations. For a migration that explicitly supports reversal, define a rollback function and register it with `openrust::migration!(migrate, rollback)`. To undo a change in a deployed database, use a new forward migration.
+
 During a build, OpenRust discovers Rust migrations in `database/migrations/`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. This applies to both handwritten migrations and files created by `make:migration`. Rebuild the application to include them. The generated list is passed to `with_migrations` in `bootstrap/app.rs`. The filename still determines the ledger name, and `--path` selects from the compiled migrations. For generation into a custom directory, register those entries with the application separately.
 
 ### Squashing Migrations {#squashing-migrations}
@@ -61,7 +63,7 @@ Create the SQLite database file before the first connection, or configure a MySQ
 
 Use `--database` to select the ledger connection and `--step` to give each migration a separate batch. On an empty database, `--pretend` prepares the ledger and prints SQL without applying migrations or recording them. SQLite alterations that require rebuilding a table need live catalog metadata and report an error in pretend mode.
 
-Production commands that change schema prompt for confirmation. Use `--force` for a deployment that has already approved those changes. MySQL and SQLite migrations can contain multiple DDL statements. If one fails, earlier successful statements may still be present. Inspect the failing migration before retrying.
+Production commands that change schema prompt for confirmation. Use `--force` for a deployment that has already approved those changes. MySQL and MariaDB can implicitly commit DDL. A failure can leave earlier statements applied. On PostgreSQL and SQLite, migrations using the same connection as the ledger run [inside a transaction](#migration-transactions) by default.
 
 ### Prohibiting Destructive Commands {#prohibiting-destructive-commands}
 
@@ -146,6 +148,8 @@ CACHE_STORE=redis ./artisan migrate --isolated=12
 If another process holds the lock, the command reports that it is already running and exits with status 0. Pass `--isolated=12` to use status 12 on contention. The option takes an integer exit status. Lock or cache errors stop the command. The lock is released after execution and expires after one hour if the process terminates abruptly.
 
 ## Rolling Back Migrations
+
+If the selected migrations include one that only supports forward execution, Artisan rejects the selection before running any rollback. Use `--path` to select reversible migrations when appropriate.
 
 By default, `migrate:rollback` selects only the latest recorded batch on the write connection and rolls it back in reverse migration order. Use `--step` to select a number of migrations, or `--batch` to select a specific batch.
 
