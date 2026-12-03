@@ -11,7 +11,7 @@ publish = false
 
 [workspace]
 members = ["vendor/openrust-*"]
-exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-mysql", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/imgalifier-avif"]
+exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-mysql", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/imgalifier-avif", "vendor/inertia-laravel-rust", "vendor/inertia-laravel-rust-macros"]
 default-members = ["."]
 resolver = "3"
 
@@ -56,6 +56,7 @@ path = "main.rs"
 doc = false
 
 [features]
+inertia = ["openrust/inertia"]
 standalone = []
 sanctum = ["openrust/sanctum", "openrust-fortify?/sanctum"]
 reverb = ["dep:openrust-reverb"]

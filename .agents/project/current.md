@@ -19,7 +19,7 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 | 验证 | 类型化请求、`Rules`、multipart、精确 Decimal、密码规则、三库数据规则和模型填充已有实测。剩余重点是完整输入视图、子类型别名、定制解码与动态钩子顺序、策略注册、程序化条件和剩余规则、超范围 Decimal 及写入。模型生成列与高级写入随 LR-03 核对。 [验证账本](audits/00-02/lr-02-validation.md) |
 | HTTP 测试与异常响应 | 测试请求、响应断言、根测试工厂、私有 SQLite 自动迁移与回滚、测试事务播种已有证据。继续核对服务器数据库自动刷新、编译期 Seeder、`seed_once`、播种调用图去重，以及 Head 游标与 Inertia。Head 套件 Registrar 和资源路由已提交 `740da3e21`，九个三语 Artisan 示例通过。 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md) |
 
-**当前兼容性问题。** 固定版 Inertia 适配器的发布清单要求 Rust 1.99，项目最低工具链仍为 1.95。Framework 对话已报告普通构建复现版本拒绝，单独源码探针可以用 1.95 编译。继续在保留最低版本的前提下验证正式依赖接入、应用消费者和 feature 组合。兼容性探针只提供编译线索，正式接入仍待验收。
+**Inertia。** 固定协议源码以本地依赖保留 Rust 1.95。已验收根 Blade、Inertia JSON、局部重载、Vite 版本、会话闪存及 `TestResponse::assert_inertia`。继续核对 Head 键控标签、SSR、异常页面、验证错误包及剩余公开入口。 [验收记录](audits/00-02/lr-02-http-testing.md#inertia-页面协议与响应断言)
 
 **回归边界。** LR-01／LR-02 的部分基线曾复现全仓格式、严格 Clippy、语言与启动夹具，以及 Worker 错误文本断言失败。定向检查按账本的真实范围复用，最终固定快照重新运行适用门禁。 [容器与 Worker 基线](audits/00-02/lr-01-macos-container.md) · [HTTP 测试账本](audits/00-02/lr-02-http-testing.md)
 

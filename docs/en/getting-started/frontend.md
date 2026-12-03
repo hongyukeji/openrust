@@ -2,16 +2,39 @@
 
 ## Support status {#support-status}
 
-**Partial native support.** Server-rendered Blade views, public files and JSON responses are available. This source line does not ship a Vue/React application scaffold, an Inertia adapter or a frontend package manager workflow.
-
-This chapter states the supported integration boundary; the navigation entry does not install an additional package.
+Blade, public files, and JSON responses are available by default. Enable the optional `inertia` feature to return Inertia pages from Web routes.
 
 ## Available entry points {#available-entry-points}
 
-See [Views](../the-basics/views.md) for the native interfaces and usage. When integrating a separate library or service, implement the application adapter and validate its lifecycle, errors and credentials against that service's contract.
+See [Views](../the-basics/views.md) for Blade and [Asset Bundling / Vite](../the-basics/vite.md) for asset manifests and development-server integration.
 
-See [Asset Bundling / Vite](../the-basics/vite.md) for manifest resolution, resource tags and development-server integration.
+## Inertia pages {#inertia-pages}
+
+Enable `inertia` in your project’s Cargo features. Define the following handler and call `register` from your Web route registration. The route uses the Web group for browser sessions.
+
+```rust
+use openrust::{
+    inertia::{self, Middleware, Page, props},
+    routing::RoutingError,
+    support::facades::Route,
+};
+
+struct Pages;
+
+impl Middleware for Pages {}
+
+async fn index() -> Page {
+    inertia::render("Pages/Index", props! { name => "Ada" })
+}
+
+pub fn register() -> Result<(), RoutingError> {
+    Route::get("/pages", index)?.middleware(inertia::middleware(Pages))?;
+    Ok(())
+}
+```
+
+Create `resources/views/app.blade.html` and insert `{!! $inertia !!}` in the document body. The adapter renders that root view on the first visit and sends page JSON to Inertia clients on subsequent requests. The default asset version comes from the Vite manifest hash. Tests can inspect either response with `response.assert_inertia().component("Pages/Index").equals("name", "Ada")`.
 
 ## Scope {#scope}
 
-OpenRust does not provide an installation command for this integration. Use the native interfaces and commands documented for this integration.
+Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash. Framework Head integration, SSR defaults, and exception pages still require separate verification.

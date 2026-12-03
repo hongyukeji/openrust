@@ -419,6 +419,18 @@ impl TestResponse {
         crate::head::AssertableHead::from_markup(&self.text())
     }
 
+    /// 读取初次 HTML 响应或后续 Inertia JSON 响应的页面数据。
+    #[cfg(feature = "inertia")]
+    #[track_caller]
+    pub fn assert_inertia(&self) -> crate::inertia::AssertablePage {
+        assert!(
+            self.body_failure.is_none(),
+            "Inertia 断言需要完整的响应正文{}",
+            self.response_diagnostic()
+        );
+        crate::inertia::AssertablePage::from_body(&self.text())
+    }
+
     /// 为响应附加已捕获的异常，保留异常对象及顺序。
     #[must_use]
     pub fn with_exceptions(

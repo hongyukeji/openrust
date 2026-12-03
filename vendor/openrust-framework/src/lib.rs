@@ -24,6 +24,8 @@ pub mod head;
 pub use hashing as hash;
 pub mod http;
 pub mod image;
+#[cfg(feature = "inertia")]
+pub mod inertia;
 pub mod json_schema;
 pub mod localization;
 pub mod log;

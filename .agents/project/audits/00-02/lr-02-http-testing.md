@@ -215,3 +215,13 @@ macOS ARM64、Rust 1.95.0。应用路由、响应和渲染回归 6 项，Schema 
 实际 HTTP 内核验证了套件错误标题与内容层、应用同键覆盖，以及集合、成员和独立路由的优先级。两套现存 TCP 回归暴露旧夹具未配置语言、密钥、会话和同源请求。基线复现了中间件测试的 500，隔离诊断定位缺少 `app.locale`。补齐环境后，最后一条旧断言仍按 PHP 注册顺序预期动态路由。固定 Rust 优先使用同一方法及域名组中的字面路由，故仅更正现行行为断言与三语教程。历史 PHP 证据原样保留，本批未修改匹配机制。
 
 macOS ARM64、Rust 1.95.0。默认组合 12 项、Sanctum 3 项通过，覆盖 2 项控制器和资源中间件 TCP、7 项资源登记与 TCP 以及 3 项动态 Head。实际 Artisan 路由目录及三语教程提取的 9 项通过。范围格式、定向 Clippy（沿用三个基线排除）、三语站点、六个锚点与 12 项浏览器检查通过。临时配置、模板、教程探针和站点产物已清理，证据位于 `target/tmp/lr02-head-registration/`。
+
+## Inertia 页面协议与响应断言
+
+按固定 7837d40d8508957fd0e48a25d0087c851095fcc9 的 [HTTP Inertia 装配](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/inertia/mod.rs) 及其锁定的协议包核对。旧版分支未找到可复用的 Inertia 实现。复用 inertia-laravel-rust 0.1.1 与宏 0.1.0 的原始 Rust 源码及 MIT 许可。发布包校验分别为 c1323e064cc9a54ce7052cb13f8656cc6d895d67cc471b111bffd50807ae908c 与 8439b71c57856c8b250f35070b4a6a2fea830ab8acf49cde0edbdc4572525f9e。原始清单在 1.95.0 下拒绝构建。兼容性探针用忽略版本标记确认源码可编译，正式构建通过项目内的原版源码及本地清单，声明已实测的 1.95，关闭发布并把宏指向固定本地包；正式命令未绕过版本检查。锁文件沿用本仓已有的 jiff 1.0.1，上游参考锁定 1.0.0。功能通过可选 inertia feature 启用。
+
+`inertia::middleware` 接入真实 Web 链，首屏使用 Blade 根视图，后续协议请求仍经原路由及中间件。协议层借用单次请求的状态与既有会话，透传应用响应并只合回协议会话键。`Middleware::share` 需要 `&mut Request`，因为应用请求的流式 Body 为 `Send`、无法经共享引用跨 await。跳转使用内核校验的 scheme 和 host。Vite 提供默认资源版本。HTTP 响应断言可检查首屏 HTML 与协议 JSON。Head 属性与带键标记、SSR 默认装配、异常页面与错误包、自动重载测试辅助、广播及剩余公开入口继续逐项核对。
+
+macOS ARM64、Rust 1.95.0、锁定依赖，Inertia 实际内核测试 2 项通过，覆盖首屏、局部可选属性、旧版本 409、缺少中间件 500、变更请求 303 与会话 Cookie 往返后仅一次可见的闪存。真正的 `main artisan test --offline --locked --features inertia` 运行三语文档提取的 3 个消费者，`main artisan route:list --json` 列出 Web 页面路由。真实 TCP 验证 `GET /up`、页面首屏和 JSON、Vite 清单版本、伪造转发协议头时的 409 跳转及 SIGINT 退出 0。首次 Artisan 探针借用了显式 Router 后调用 Facade，已改用无参登记闭包并补齐探针中的 Application trait 导入。首次 TCP 使用未解码的 HTML 搜索组件名，改为提取页面 JSON 后通过。三语站点、三个锚点及 12 项浏览器检查通过。探针代码、临时 Blade、Vite 清单及站点构建产物已清理。证据位于 `target/tmp/lr02-inertia-http/` 和 `target/tmp/lr02-inertia-upstream/`。
+
+默认关闭功能时的普通 Head 断言 2 项，`inertia,sanctum` 组合的协议 HTTP 2 项均通过。范围格式、组合定向 Clippy 通过，沿用三类已有基线 lint 排除。组合运行首次触及 32 GB 守卫，停止后持锁清理编译输出 43,249,557,504 字节。清理后在同一源码快照重新构建并通过两个组合，保留首轮停线日志。未重复运行历史数据库或发布平台验收。

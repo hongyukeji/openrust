@@ -2,16 +2,39 @@
 
 ## 支援狀態 {#support-status}
 
-**部分原生支援。** 已有伺服器端 Blade 視圖、公共檔案與 JSON 回應。目前原始碼沒有 Vue／React 應用程式骨架、Inertia 配接器或前端套件管理工作流程。
-
-本章保留框架導航路徑供對照；存在導航入口不代表已經安裝相應套件，也不承諾對應 PHP API 相容。
+預設支援 Blade、公開檔案和 JSON 回應。啟用選用的 `inertia` feature 後，Web 路由可以回傳 Inertia 頁面。
 
 ## 可用入口 {#available-entry-points}
 
-原生介面及用法見 [Views](../the-basics/views.md)。整合其他函式庫或服務時，應用程式需實作配接層，並按該服務的契約驗證生命週期、錯誤與憑證處理。
+Blade 用法見[視圖](../the-basics/views.md)，資源清單與開發伺服器整合見[資源建置 / Vite](../the-basics/vite.md)。
 
-入口清單解析、資源標籤與開發伺服器接線見[資源建置／Vite](../the-basics/vite.md)。
+## Inertia 頁面 {#inertia-pages}
+
+啟用專案的 `inertia` feature，定義以下處理器，並在 Web 路由註冊時呼叫 `register`。路由透過 Web 群組取得瀏覽器工作階段。
+
+```rust
+use openrust::{
+    inertia::{self, Middleware, Page, props},
+    routing::RoutingError,
+    support::facades::Route,
+};
+
+struct Pages;
+
+impl Middleware for Pages {}
+
+async fn index() -> Page {
+    inertia::render("Pages/Index", props! { name => "Ada" })
+}
+
+pub fn register() -> Result<(), RoutingError> {
+    Route::get("/pages", index)?.middleware(inertia::middleware(Pages))?;
+    Ok(())
+}
+```
+
+建立 `resources/views/app.blade.html`，在頁面正文插入 `{!! $inertia !!}`。首次造訪時配接器會渲染根視圖，後續 Inertia 請求會回傳頁面 JSON。預設資源版本使用 Vite 清單雜湊。測試中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 檢查兩種回應。
 
 ## 範圍 {#scope}
 
-OpenRust 不提供此整合的安裝命令。不要因存在此導航入口就將框架Composer 或 Artisan 命令照搬至 OpenRust。
+前端用戶端由應用程式自行安裝與設定，應用骨架尚未提供前端範本或安裝指令。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。框架 Head 整合、SSR 預設設定及例外頁面仍待單獨驗收。

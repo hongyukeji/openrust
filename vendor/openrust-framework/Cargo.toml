@@ -13,9 +13,11 @@ publish = false
 name = "openrust"
 
 [features]
+inertia = ["dep:inertia"]
 sanctum = []
 
 [dependencies]
+inertia = { package = "inertia-laravel-rust", path = "../inertia-laravel-rust", version = "=0.1.1", default-features = false, features = ["axum", "ssr"], optional = true }
 mago-database = "=1.23.0"
 mago-syntax = "=1.23.0"
 mago-syntax-core = "=1.23.0"
