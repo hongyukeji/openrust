@@ -7,7 +7,6 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use sqlx::postgres::PgConnectOptions;
 
 use crate::{
     Application,
@@ -19,16 +18,16 @@ use crate::{
         seeder::{
             __CompiledSeeder, SeedGraph, run_compiled_seeder, run_seed_graph, running_seed_graph,
         },
-        test_mysql::MySqlTestDatabase,
-        test_owners::{ServerTestOwner, ServerTestOwners},
-        test_postgres::PostgresTestDatabase,
+        test_owners::ServerTestOwners,
         test_transaction,
     },
     support::ProviderResult,
 };
 
 use super::{
-    postgres_test_slot::PostgresTestSlot, sqlite_test_slot::SqliteSlot, test_slot_baseline,
+    server_test_slot::{ServerTestDatabase, ServerTestSlot, ServerTestSource},
+    sqlite_test_slot::SqliteSlot,
+    test_slot_baseline,
     test_slot_lease::TestSlotLease,
 };
 
@@ -40,13 +39,12 @@ pub(crate) struct RefreshDatabase {
 }
 
 enum OwnedDatabase {
-    Mysql(Box<MySqlTestDatabase>),
-    Postgres {
-        database: Box<PostgresTestDatabase>,
-        options: Box<PgConnectOptions>,
+    Server {
+        database: ServerTestDatabase,
+        options: ServerTestSource,
         namespace: String,
     },
-    PostgresSlot(PostgresTestSlot),
+    ServerSlot(ServerTestSlot),
     Sqlite {
         directory: tempfile::TempDir,
         path: PathBuf,
@@ -96,66 +94,50 @@ impl RefreshDatabase {
             return Ok(());
         };
         let refresh = container.make::<Self>()?;
-        let (source, owned, owners) = match configuration {
-            TestDatabaseConfiguration::Mysql(mut source, options) => {
-                let database = MySqlTestDatabase::create_from_options(*options).await?;
-                source.insert("database".into(), database.name().into());
-                let owner = ServerTestOwner::Mysql(database.owner.clone());
-                let owners = ServerTestOwners::new(BTreeMap::from([(name.clone(), owner)]));
-                (
-                    source,
-                    OwnedDatabase::Mysql(Box::new(database)),
-                    Some(owners),
-                )
+        let (mut source, server) = match configuration {
+            TestDatabaseConfiguration::Mysql(source, options) => {
+                (source, Some(ServerTestSource::Mysql(options)))
             }
-            TestDatabaseConfiguration::Postgres(mut source, options) => {
-                let namespace = TestSlotLease::namespace(
-                    application.base_path(),
-                    &name,
-                    &source,
-                    refresh.seeder,
-                )?;
-                let database = PostgresTestDatabase::create(options.as_ref().clone()).await?;
-                source.insert("database".into(), database.name().into());
-                let owner = ServerTestOwner::Postgres(database.owner.clone());
-                let owners = ServerTestOwners::new(BTreeMap::from([(name.clone(), owner)]));
-                (
-                    source,
-                    OwnedDatabase::Postgres {
-                        database: Box::new(database),
-                        options,
-                        namespace,
-                    },
-                    Some(owners),
-                )
+            TestDatabaseConfiguration::Postgres(source, options) => {
+                (source, Some(ServerTestSource::Postgres(options)))
             }
-            TestDatabaseConfiguration::Sqlite(mut source) => {
-                let namespace = TestSlotLease::namespace(
-                    application.base_path(),
-                    &name,
-                    &source,
-                    refresh.seeder,
-                )?;
-                let directory = tempfile::Builder::new().prefix("test-sqlite-").tempdir()?;
-                let path = directory.path().canonicalize()?.join("database.sqlite");
-                std::fs::File::options()
-                    .write(true)
-                    .create_new(true)
-                    .open(&path)?;
-                let filename = path.to_str().ok_or(DatabaseError::InvalidConfiguration(
-                    "database path encoding",
-                ))?;
-                source.insert("database".into(), filename.into());
-                (
-                    source,
-                    OwnedDatabase::Sqlite {
-                        directory,
-                        path,
-                        namespace,
-                    },
-                    None,
-                )
-            }
+            TestDatabaseConfiguration::Sqlite(source) => (source, None),
+        };
+        let namespace =
+            TestSlotLease::namespace(application.base_path(), &name, &source, refresh.seeder)?;
+        let (source, owned, owners) = if let Some(options) = server {
+            let database = options.create().await?;
+            source.insert("database".into(), database.name().into());
+            let owners = ServerTestOwners::new(BTreeMap::from([(name.clone(), database.owner())]));
+            (
+                source,
+                OwnedDatabase::Server {
+                    database,
+                    options,
+                    namespace,
+                },
+                Some(owners),
+            )
+        } else {
+            let directory = tempfile::Builder::new().prefix("test-sqlite-").tempdir()?;
+            let path = directory.path().canonicalize()?.join("database.sqlite");
+            std::fs::File::options()
+                .write(true)
+                .create_new(true)
+                .open(&path)?;
+            let filename = path.to_str().ok_or(DatabaseError::InvalidConfiguration(
+                "database path encoding",
+            ))?;
+            source.insert("database".into(), filename.into());
+            (
+                source,
+                OwnedDatabase::Sqlite {
+                    directory,
+                    path,
+                    namespace,
+                },
+                None,
+            )
         };
         *refresh.owned.lock().expect("独立测试库锁中毒") = Some(owned);
         config.set("database.connections", json!({(name): source}))?;
@@ -181,9 +163,8 @@ impl RefreshDatabase {
             let refresh = container.make::<Self>()?;
             let owned = refresh.owned.lock().expect("独立测试库锁中毒").take();
             match owned {
-                Some(OwnedDatabase::Mysql(database)) => database.close().await?,
-                Some(OwnedDatabase::Postgres { database, .. }) => database.close().await?,
-                Some(OwnedDatabase::PostgresSlot(slot)) => slot.close().await?,
+                Some(OwnedDatabase::Server { database, .. }) => database.close().await?,
+                Some(OwnedDatabase::ServerSlot(slot)) => slot.close().await?,
                 Some(OwnedDatabase::Sqlite {
                     directory, path, ..
                 }) => {
@@ -258,7 +239,7 @@ impl RefreshDatabase {
                 .map_err(DatabaseError::Unavailable)?;
             let build = match refresh.select_sqlite_slot(&manager, &migrator)? {
                 Some(build) => Some(build),
-                None => refresh.select_postgres_slot(&manager, &migrator).await?,
+                None => refresh.select_server_slot(&manager, &migrator).await?,
             };
             let connection = Self::connection(application)?;
             if let Some(build) = &build {
@@ -315,14 +296,14 @@ impl RefreshDatabase {
         Ok(Some(build))
     }
 
-    async fn select_postgres_slot(
+    async fn select_server_slot(
         &self,
         manager: &DatabaseManager,
         migrator: &Migrator,
     ) -> DatabaseResult<Option<TestMigrationBuild>> {
         let (original, options, namespace) = {
             let owned = self.owned.lock().expect("独立测试库锁中毒");
-            let Some(OwnedDatabase::Postgres {
+            let Some(OwnedDatabase::Server {
                 database,
                 options,
                 namespace,
@@ -343,24 +324,24 @@ impl RefreshDatabase {
         if manager.test_slot_resolved(&connection) {
             return Ok(None);
         }
-        let mut slot = PostgresTestSlot::acquire(&namespace, &options)
+        let mut slot = ServerTestSlot::acquire(&namespace, &options)
             .await
             .map_err(DatabaseError::SchemaIo)?;
         let previous = {
             let mut owned = self.owned.lock().expect("独立测试库锁中毒");
-            if !matches!(owned.as_ref(), Some(OwnedDatabase::Postgres { database, .. }) if database.name() == original)
-                || !manager.use_test_postgres_slot(
+            if !matches!(owned.as_ref(), Some(OwnedDatabase::Server { database, .. }) if database.name() == original)
+                || !manager.use_test_server_slot(
                     &original,
                     slot.database.name(),
-                    slot.database.owner.clone(),
+                    slot.database.owner(),
                 )?
             {
                 return Ok(None);
             }
             slot.activate();
-            owned.replace(OwnedDatabase::PostgresSlot(slot))
+            owned.replace(OwnedDatabase::ServerSlot(slot))
         };
-        if let Some(OwnedDatabase::Postgres { database, .. }) = previous {
+        if let Some(OwnedDatabase::Server { database, .. }) = previous {
             database.close().await.map_err(DatabaseError::SchemaIo)?;
         }
         Ok(Some(build))

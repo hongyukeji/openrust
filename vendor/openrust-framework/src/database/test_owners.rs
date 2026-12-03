@@ -58,15 +58,31 @@ impl ServerTestOwners {
             .cloned()
     }
 
-    pub(super) fn replace_postgres(&self, name: &str, owner: Arc<PostgresTestOwner>) {
+    pub(super) fn replace(&self, name: &str, owner: ServerTestOwner) {
         self.0
             .write()
             .expect("测试库所有权锁中毒")
-            .insert(name.to_owned(), ServerTestOwner::Postgres(owner));
+            .insert(name.to_owned(), owner);
     }
 
     pub(crate) fn owns(&self, connection: &Connection) -> bool {
         self.get(connection.get_name())
             .is_some_and(|owner| owner.owns(connection))
+    }
+}
+
+pub(crate) enum TestDatabaseReopen<D> {
+    Missing,
+    Busy,
+    Ready(D),
+}
+
+impl<D> TestDatabaseReopen<D> {
+    pub(crate) fn map<T>(self, f: impl FnOnce(D) -> T) -> TestDatabaseReopen<T> {
+        match self {
+            Self::Missing => TestDatabaseReopen::Missing,
+            Self::Busy => TestDatabaseReopen::Busy,
+            Self::Ready(database) => TestDatabaseReopen::Ready(f(database)),
+        }
     }
 }

@@ -87,7 +87,7 @@ impl Receipt {
     }
 }
 
-fn valid_hex(value: &str) -> bool {
+pub(super) fn valid_hex(value: &str) -> bool {
     value.len() == 32
         && value
             .bytes()

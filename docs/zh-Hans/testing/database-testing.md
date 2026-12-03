@@ -164,7 +164,9 @@ async fn run_migrations(
 
 ### 在应用测试中使用 MySQL {#application-tests-mysql}
 
-将测试应用的默认连接设为 MySQL，并提供带数据库名的 URL。`refresh_database()` 在应用引导时于所选服务器创建独立测试库。该连接需要创建和管理测试库的权限。原数据库作为配置来源，每个测试应用使用新库。通过 `#[openrust::test]` 运行的应用测试在回滚后回收测试库，启动出错和 panic 展开时也会执行回收。
+将测试应用的默认连接设为 MySQL，并提供带数据库名的 URL。应用启动时，`refresh_database()` 在所配服务器上准备独立 Schema。请使用专用测试服务器和有权限创建测试 Schema、存储过程及查看 `performance_schema` 活动的角色。
+
+迁移具有编译标识且默认连接尚未解析时，应用可在文件锁和服务器租约下复用测试槽位。复用前校验服务器身份和 Schema 所有权存储过程，有活跃连接时跳过该槽位。测试事务回滚普通写入，并拒绝可能隐式提交的 DDL。如果事务保护之外的数据库操作使基线记录失效，下次测试会重建槽位。若 Provider 提前解析了连接，仍使用原独立 Schema，测试结束后回收。可复用槽位在两次运行之间保留在测试服务器。
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};

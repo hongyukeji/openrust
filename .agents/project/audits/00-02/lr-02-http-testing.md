@@ -405,3 +405,10 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版真实应用测试复现包表�
 - 专项覆盖实际应用请求、同槽回滚、已缺失的基线与迁移构建变化后重建（包括 PostgreSQL 类型）、并发分配、外部活跃连接、所有权标记变化及真实子进程强制退出后的复用。定向验收最初只比较了启动错误最外层文本，现从错误链核对所有权错误并复验源库的数据。
 - macOS ARM64 / Rust 1.95.0。PostgreSQL 18.7 定向 5 项、SQLite 槽位 5 项通过。最终可选 Inertia／Sanctum 组合在真实 MySQL 8.4.13、PostgreSQL 18.7 上共 48 项回归通过。三语教程由主二进制 Artisan 提取编译并执行，连同编译应用迁移登记、同槽复用和实际 migrate:status 共 4 项通过。最低版构建的二进制实测 TCP GET 和 HEAD /up、JSON 404 及 SIGINT 正常退出。根格式、Rust 1.100.0 全工作区严格 Clippy、三语站点、三目标锚点及 12 项浏览器检查通过。
 - 中间发现的 Clippy 冗余结构更新已修复。一次磁盘停线由守卫持锁清理，释放 34,943,553,536 字节并恢复检查。临时教程源码、文档构建输出和本批测试容器已清理，保留可复用编译缓存及 `target/tmp/lr02-postgres-test-slots/` 下的 focus-final、optional、clippy、main、artisan、http-artifact、docs 和守卫日志。MySQL 持久槽位、Linux 与 Windows 实机复验仍按对应批次推进。
+
+### MySQL 持久测试槽位
+
+- 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `crates/database/src/db/migrations/refresh.rs`，复用旧版 `testing/database/lease.rs` 保留到当前实现的服务器租约、活动连接检查和所有权存储过程。MySQL 和 PostgreSQL 共用槽位分配、私有收据、迁移指纹与播种历史。MySQL 保留随机测试 Schema 名称，复用前核对 server UUID、独占管理连接的数据库锁以及存储过程标记。显式托管夹具的恢复收据仍用于确认后回收；持久槽位使用另一种内部记录，测试结束后保留。
+- 专项覆盖并发两个应用、跳过活跃的外部连接、提前解析时沿用独立库并回收、所有权变更时拒绝修改，以及真实子进程强杀后的事务回滚和同槽复用。实际 MySQL 应用事务拒绝可隐式提交的 DDL，并回滚之前的写入。另用独立驱动会话使基线标记随 DDL 隐式提交而丢失，验证下次测试清理残留表、重跑迁移和播种。迁移构建变化仍会触发同槽重建，所有权存储过程保持可核验。
+- macOS ARM64 / Rust 1.95.0，MySQL 8.4.13、PostgreSQL 18.7 和文件型 SQLite 的槽位专项各 5 项通过。最终 Inertia／Sanctum 组合 53 项通过，包括保持原有显式托管库回收、异常事务和已有 PostgreSQL 行为。实际主二进制 Artisan 编译运行三语教程，连同根应用编译登记、同槽复用及 migrate:status 共 4 项通过；实际 TCP GET 和 HEAD /up、JSON 404 和 SIGINT 退出 0。根格式、Rust 1.100.0 全工作区严格 Clippy、三语文档、目标锚点和 12 项浏览器验收通过。首轮尝试在测试事务内执行 DDL 被原有保护拒绝，未计为通过；最终测试分别验证拒绝及外部失效后的恢复。
+- 证据保留于 `target/tmp/lr02-mysql-test-slots/` 的 focus、optional、clippy、artisan、http-artifact 和 docs 日志。专用测试容器、临时教程和文档构建产物已回收，保留可复用 Cargo 缓存。按固定源码复验的 Linux 与 Windows 目标留在发布验收。

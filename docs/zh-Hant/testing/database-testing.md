@@ -164,7 +164,9 @@ async fn run_migrations(
 
 ### 在應用程式測試中使用 MySQL {#application-tests-mysql}
 
-將測試應用程式的預設連線設為 MySQL，並提供包含資料庫名稱的 URL。`refresh_database()` 在應用程式引導時於所選伺服器建立獨立測試資料庫。該連線需要建立和管理測試資料庫的權限。原資料庫作為設定來源，每個測試應用程式使用新資料庫。透過 `#[openrust::test]` 執行的應用程式測試在回復後回收測試資料庫，啟動出錯與 panic 展開時也會執行回收。
+將測試應用程式的預設連線設為 MySQL，並提供含有資料庫名稱的 URL。應用程式啟動時，`refresh_database()` 在所設定的伺服器上準備獨立 Schema。請使用專用測試伺服器和有權限建立測試 Schema、預存程序及查看 `performance_schema` 活動的角色。
+
+遷移具有編譯標識且預設連線尚未解析時，應用程式可在檔案鎖和伺服器租約下重複使用測試槽位。重複使用前會核對伺服器身分和 Schema 所有權預存程序；若有作用中連線，則跳過該槽位。測試交易會回復一般寫入，並拒絕可能隱含提交的 DDL。如果交易保護之外的資料庫操作使基準記錄失效，下次測試會重建槽位。若 Provider 提前解析了連線，仍使用原本的獨立 Schema，測試結束後回收。可重複使用的槽位在兩次執行之間保留在測試伺服器。
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};

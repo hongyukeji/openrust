@@ -27,8 +27,7 @@ use super::{
     connectors::ConnectionFactory,
     events::QueryRole,
     schema::{MorphKeyType, SchemaDefaults},
-    test_owners::ServerTestOwners,
-    test_postgres::PostgresTestOwner,
+    test_owners::{ServerTestOwner, ServerTestOwners},
     test_query_counts::TestQueryCounts,
 };
 
@@ -269,11 +268,11 @@ impl DatabaseManager {
         self.use_test_slot(original, replacement, None)
     }
 
-    pub(crate) fn use_test_postgres_slot(
+    pub(crate) fn use_test_server_slot(
         &self,
         original: &str,
         replacement: &str,
-        owner: Arc<PostgresTestOwner>,
+        owner: ServerTestOwner,
     ) -> DatabaseResult<bool> {
         self.use_test_slot(original, replacement, Some(owner))
     }
@@ -300,7 +299,7 @@ impl DatabaseManager {
         &self,
         original: &str,
         replacement: &str,
-        postgres: Option<Arc<PostgresTestOwner>>,
+        server: Option<ServerTestOwner>,
     ) -> DatabaseResult<bool> {
         let name = self.get_default_connection()?;
         let connections = self.connections();
@@ -316,13 +315,13 @@ impl DatabaseManager {
         if source.get("database").and_then(Value::as_str) != Some(original) {
             return Ok(false);
         }
-        let postgres = postgres
+        let server = server
             .map(|owner| {
                 self.server_test_owners
                     .as_ref()
                     .map(|owners| (owners, owner))
                     .ok_or(DatabaseError::InvalidConfiguration(
-                        "PostgreSQL 测试库所有权缺失",
+                        "服务器测试库所有权缺失",
                     ))
             })
             .transpose()?;
@@ -330,8 +329,8 @@ impl DatabaseManager {
         self.config
             .set("database.connections", Value::Object(sources))
             .map_err(|_| DatabaseError::InvalidConfiguration("database.connections"))?;
-        if let Some((owners, owner)) = postgres {
-            owners.replace_postgres(&name, owner);
+        if let Some((owners, owner)) = server {
+            owners.replace(&name, owner);
         }
         self.test_slot_selected.store(true, Ordering::Relaxed);
         Ok(true)

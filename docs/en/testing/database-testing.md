@@ -164,7 +164,9 @@ Call `close().await` to wait for cleanup. It closes application pools and delete
 
 ### Use MySQL in application tests {#application-tests-mysql}
 
-Set the test application’s default connection to MySQL and provide a URL with a named database. During boot, `refresh_database()` prepares a separate schema on the configured server. The connection must have permission to create and administer the test schema. The original database remains available as a connection source. Each application gets a fresh schema. Application tests created with `#[openrust::test]` release it after rolling back the test, including on startup errors and unwinding panics.
+Set the test application’s default connection to MySQL and provide a URL with a named database. During boot, `refresh_database()` prepares a separate schema on the configured server. Use a dedicated test server and a role with permissions to create test schemas and routines and inspect `performance_schema` activity.
+
+With compiled migration identifiers and an unresolved default connection, the application can reuse a test slot under an exclusive file lock and a server lease. It verifies the server identity and the schema’s ownership routine before reuse and skips slots with active connections. The test transaction rolls back ordinary writes and rejects DDL that can commit implicitly. If a database operation outside that guard invalidates the baseline marker, the next test rebuilds the slot. If a provider resolves the connection early, the application uses its original isolated schema and removes it at the end. Reusable slots stay on the test server between runs.
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};

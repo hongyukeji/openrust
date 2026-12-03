@@ -11,6 +11,8 @@ use sqlx::{
     ConnectOptions as _, Connection as _, PgConnection, PgPool, postgres::PgConnectOptions,
 };
 
+use super::test_owners::TestDatabaseReopen;
+
 const MANAGEMENT_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -141,19 +143,19 @@ impl PostgresTestDatabase {
     pub(crate) async fn reopen(
         options: PgConnectOptions,
         proof: PostgresTestIdentity,
-    ) -> io::Result<PostgresTestReopen> {
+    ) -> io::Result<TestDatabaseReopen<Self>> {
         let mut admin = connect_admin(options, &proof.name).await?;
         let Some((oid, marker)) = identity(&mut admin, &proof.name).await? else {
-            return Ok(PostgresTestReopen::Missing);
+            return Ok(TestDatabaseReopen::Missing);
         };
         if oid != proof.oid || marker.as_deref() != Some(&proof.marker) {
             return Err(failure(&proof.name, "所有权标记已改变"));
         }
         let mut database = Self::owned(admin, proof, true);
         if !database.try_lease().await? {
-            return Ok(PostgresTestReopen::Busy);
+            return Ok(TestDatabaseReopen::Busy);
         }
-        Ok(PostgresTestReopen::Ready(Box::new(database)))
+        Ok(TestDatabaseReopen::Ready(database))
     }
 
     async fn try_lease(&mut self) -> io::Result<bool> {
@@ -225,12 +227,6 @@ impl Drop for PostgresTestDatabase {
             });
         }
     }
-}
-
-pub(crate) enum PostgresTestReopen {
-    Missing,
-    Busy,
-    Ready(Box<PostgresTestDatabase>),
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]

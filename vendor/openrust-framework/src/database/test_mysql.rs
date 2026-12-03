@@ -14,7 +14,9 @@ use sqlx::{
     ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool, mysql::MySqlConnectOptions,
 };
 
-use receipt::Receipt;
+use receipt::{Receipt, valid_hex};
+
+use super::test_owners::TestDatabaseReopen;
 
 const MARKER: &str = "fixture_owner";
 const SESSION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -106,6 +108,7 @@ pub(crate) struct MySqlTestDatabase {
     pub(crate) owner: Arc<MySqlTestOwner>,
     admin: Option<MySqlConnection>,
     receipt: Option<PathBuf>,
+    retained: bool,
 }
 
 impl MySqlTestDatabase {
@@ -123,12 +126,57 @@ impl MySqlTestDatabase {
     }
 
     pub(crate) async fn create_from_options(options: MySqlConnectOptions) -> io::Result<Self> {
-        let admin = tokio::time::timeout(SESSION_TIMEOUT, options.connect())
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .ok_or_else(|| io::Error::other("无法连接 MySQL 测试库管理端"))?;
-        Self::allocate(admin, None).await
+        Self::allocate(connect_options(options).await?, None).await
+    }
+
+    pub(crate) fn slot_identity(&self) -> MySqlTestIdentity {
+        MySqlTestIdentity {
+            name: self.owner.name.clone(),
+            token: self.owner.token.clone(),
+            server: self.owner.server.clone(),
+        }
+    }
+
+    pub(crate) async fn reopen(
+        options: MySqlConnectOptions,
+        proof: MySqlTestIdentity,
+    ) -> io::Result<TestDatabaseReopen<Self>> {
+        let mut admin = connect_options(options).await?;
+        let name = &proof.name;
+        let (server, session) = identity(&mut admin, name).await?;
+        if server != proof.server {
+            return Err(failure(name, "测试槽位记录属于另一台服务器"));
+        }
+        if !try_lease(&mut admin, name).await? {
+            return Ok(TestDatabaseReopen::Busy);
+        }
+        if !select_recorded_schema(&mut admin, name).await? {
+            return Ok(TestDatabaseReopen::Missing);
+        }
+        let owner = Arc::new(MySqlTestOwner {
+            name: proof.name,
+            token: proof.token,
+            server,
+            session,
+            active: AtomicBool::new(true),
+            pools: Mutex::default(),
+        });
+        if !owner.owns(&mut admin).await.unwrap_or(false) {
+            return Err(failure(&owner.name, "测试槽位所有权标记已改变"));
+        }
+        if !is_idle(&mut admin, &owner.name).await? {
+            return Ok(TestDatabaseReopen::Busy);
+        }
+        Ok(TestDatabaseReopen::Ready(Self {
+            owner,
+            admin: Some(admin),
+            receipt: None,
+            retained: true,
+        }))
+    }
+
+    pub(crate) fn retain(&mut self) {
+        self.retained = true;
     }
 
     pub(crate) fn name(&self) -> &str {
@@ -172,6 +220,7 @@ impl MySqlTestDatabase {
             }),
             admin: Some(admin),
             receipt,
+            retained: false,
         })
     }
 
@@ -188,29 +237,16 @@ impl MySqlTestDatabase {
             ));
         }
         lease(&mut admin, name).await?;
-        // Information schema hides databases from unprivileged users. Inspect the
-        // server's result directly so an access error cannot erase the receipt.
-        let select = sqlx::raw_sql(sqlx::AssertSqlSafe(format!("USE `{name}`")))
-            .execute(&mut admin)
-            .await;
-        match select {
-            Ok(_) => {
-                let owner = MySqlTestOwner {
-                    name: name.into(),
-                    token: receipt.token,
-                    server,
-                    session,
-                    active: AtomicBool::new(false),
-                    pools: Mutex::default(),
-                };
-                cleanup(admin, &owner, Vec::new()).await?;
-            }
-            Err(error)
-                if error
-                    .as_database_error()
-                    .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-                    .is_some_and(|error| error.number() == 1049) => {}
-            Err(_) => return Err(failure(name, "could not verify the recorded schema")),
+        if select_recorded_schema(&mut admin, name).await? {
+            let owner = MySqlTestOwner {
+                name: name.into(),
+                token: receipt.token,
+                server,
+                session,
+                active: AtomicBool::new(false),
+                pools: Mutex::default(),
+            };
+            cleanup(admin, &owner, Vec::new()).await?;
         }
         Receipt::remove(path)
     }
@@ -218,9 +254,17 @@ impl MySqlTestDatabase {
     pub(crate) async fn close(mut self) -> io::Result<()> {
         let pools = self.owner.deactivate();
         if let Some(admin) = self.admin.take() {
-            cleanup(admin, &self.owner, pools).await?;
-            if let Some(receipt) = self.receipt.take() {
-                Receipt::remove(&receipt)?;
+            if self.retained {
+                close_pools(self.name(), pools).await?;
+                admin
+                    .close()
+                    .await
+                    .map_err(|_| failure(self.name(), "无法结束测试槽位租约"))?;
+            } else {
+                cleanup(admin, &self.owner, pools).await?;
+                if let Some(receipt) = self.receipt.take() {
+                    Receipt::remove(&receipt)?;
+                }
             }
         }
         Ok(())
@@ -230,7 +274,8 @@ impl MySqlTestDatabase {
 impl Drop for MySqlTestDatabase {
     fn drop(&mut self) {
         let pools = self.owner.deactivate();
-        if let Some(admin) = self.admin.take()
+        if !self.retained
+            && let Some(admin) = self.admin.take()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
             let owner = self.owner.clone();
@@ -244,6 +289,49 @@ impl Drop for MySqlTestDatabase {
                 }
             });
         }
+    }
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MySqlTestIdentity {
+    name: String,
+    token: String,
+    server: String,
+}
+
+impl MySqlTestIdentity {
+    pub(crate) fn is_valid(&self) -> bool {
+        self.name.strip_prefix("test_db_").is_some_and(valid_hex)
+            && valid_hex(&self.token)
+            && uuid::Uuid::parse_str(&self.server).is_ok()
+    }
+}
+
+async fn connect_options(options: MySqlConnectOptions) -> io::Result<MySqlConnection> {
+    tokio::time::timeout(SESSION_TIMEOUT, options.connect())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(|| io::Error::other("无法连接 MySQL 测试库管理端"))
+}
+
+async fn select_recorded_schema(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> {
+    // 权限不足也可能使信息架构隐藏数据库，因此直接核对 USE 的服务器结果。
+    match sqlx::raw_sql(sqlx::AssertSqlSafe(format!("USE `{name}`")))
+        .execute(admin)
+        .await
+    {
+        Ok(_) => Ok(true),
+        Err(error)
+            if error
+                .as_database_error()
+                .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+                .is_some_and(|error| error.number() == 1049) =>
+        {
+            Ok(false)
+        }
+        Err(_) => Err(failure(name, "could not verify the recorded schema")),
     }
 }
 
@@ -266,15 +354,30 @@ async fn identity(admin: &mut MySqlConnection, name: &str) -> io::Result<(String
 }
 
 async fn lease(admin: &mut MySqlConnection, name: &str) -> io::Result<()> {
+    if try_lease(admin, name).await? {
+        return Ok(());
+    }
+    Err(failure(name, "the lease is already held"))
+}
+
+async fn try_lease(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> {
     let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
         .bind(name)
         .fetch_one(admin)
         .await
         .map_err(|_| failure(name, "could not acquire the lease"))?;
-    if held == Some(1) {
-        return Ok(());
-    }
-    Err(failure(name, "the lease is already held"))
+    held.map(|value| value == 1)
+        .ok_or_else(|| failure(name, "could not acquire the lease"))
+}
+
+async fn close_pools(name: &str, pools: Vec<MySqlPool>) -> io::Result<()> {
+    tokio::time::timeout(
+        CLOSE_TIMEOUT,
+        futures_util::future::join_all(pools.iter().map(MySqlPool::close)),
+    )
+    .await
+    .map_err(|_| failure(name, "application pools are still busy"))?;
+    Ok(())
 }
 
 async fn cleanup(
@@ -283,12 +386,7 @@ async fn cleanup(
     pools: Vec<MySqlPool>,
 ) -> io::Result<()> {
     let name = &owner.name;
-    tokio::time::timeout(
-        CLOSE_TIMEOUT,
-        futures_util::future::join_all(pools.iter().map(MySqlPool::close)),
-    )
-    .await
-    .map_err(|_| failure(name, "application pools are still busy"))?;
+    close_pools(name, pools).await?;
     let verify = async {
         loop {
             let (server, connection_id, holder): (String, u64, Option<u64>) =
@@ -306,27 +404,7 @@ async fn cleanup(
             if !owner.owns(&mut admin).await.unwrap_or(false) {
                 return Err(failure(name, "the ownership marker changed"));
             }
-            let lost: Option<String> = sqlx::query_scalar(
-                "SELECT VARIABLE_VALUE FROM performance_schema.global_status
-                 WHERE VARIABLE_NAME = 'Performance_schema_thread_instances_lost'",
-            )
-            .fetch_optional(&mut admin)
-            .await
-            .map_err(|_| failure(name, "could not verify server activity"))?;
-            let (observer, users): (i64, i64) = sqlx::query_as(
-                "SELECT CAST(COUNT(CASE WHEN PROCESSLIST_ID = CONNECTION_ID() THEN 1 END) AS SIGNED),
-                 CAST(COUNT(CASE WHEN BINARY PROCESSLIST_DB = BINARY ?
-                 AND PROCESSLIST_ID <> CONNECTION_ID() THEN 1 END) AS SIGNED)
-                 FROM performance_schema.threads WHERE TYPE = 'FOREGROUND'",
-            )
-            .bind(name)
-            .fetch_one(&mut admin)
-            .await
-            .map_err(|_| failure(name, "could not verify database activity"))?;
-            if lost.as_deref() != Some("0") || observer != 1 {
-                return Err(failure(name, "server activity information is incomplete"));
-            }
-            if users == 0 {
+            if is_idle(&mut admin, name).await? {
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
@@ -343,6 +421,30 @@ async fn cleanup(
         .and_then(Result::ok)
         .ok_or_else(|| failure(name, "database cleanup was not confirmed"))?;
     Ok(())
+}
+
+async fn is_idle(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> {
+    let lost: Option<String> = sqlx::query_scalar(
+        "SELECT VARIABLE_VALUE FROM performance_schema.global_status
+         WHERE VARIABLE_NAME = 'Performance_schema_thread_instances_lost'",
+    )
+    .fetch_optional(&mut *admin)
+    .await
+    .map_err(|_| failure(name, "could not verify server activity"))?;
+    let (observer, users): (i64, i64) = sqlx::query_as(
+        "SELECT CAST(COUNT(CASE WHEN PROCESSLIST_ID = CONNECTION_ID() THEN 1 END) AS SIGNED),
+         CAST(COUNT(CASE WHEN BINARY PROCESSLIST_DB = BINARY ?
+         AND PROCESSLIST_ID <> CONNECTION_ID() THEN 1 END) AS SIGNED)
+         FROM performance_schema.threads WHERE TYPE = 'FOREGROUND'",
+    )
+    .bind(name)
+    .fetch_one(admin)
+    .await
+    .map_err(|_| failure(name, "could not verify database activity"))?;
+    if lost.as_deref() != Some("0") || observer != 1 {
+        return Err(failure(name, "server activity information is incomplete"));
+    }
+    Ok(users == 0)
 }
 
 fn failure(name: &str, reason: &str) -> io::Error {
