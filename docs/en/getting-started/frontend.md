@@ -199,6 +199,29 @@ impl Middleware for Pages {
 
 Custom exception renderers can call `request.inertia()` to render a different component. A route handler can also take `Inertia` as a typed argument.
 
+### Errors from deferred props {#prop-errors}
+
+A fallible prop can return `openrust::Result<T>`. The exception handler keeps the error status and headers when it builds the error page. Diagnostic context on the error stays in the reporting and debug path.
+
+```rust
+use openrust::{
+    Error, Result,
+    inertia::{self, props, Page},
+};
+
+async fn load_report() -> Result<String> {
+    Err(Error::new(410, std::io::Error::other("The report is archived."))
+        .context("report lookup")
+        .with_header("x-report-state", "archived"))
+}
+
+async fn archived_report() -> Page {
+    inertia::render("Reports/Show", props! {
+        report => inertia::try_lazy(load_report),
+    })
+}
+```
+
 ## Redirects and history {#inertia-navigation}
 
 Use `inertia::location` for a full browser navigation. An Inertia request receives HTTP 409 and `X-Inertia-Location`; a normal browser request receives a 302 redirect. Before a redirect, `clear_history`, `preserve_fragment` and flash data carry to the next page through the Web session. `encrypt_history` sets the current page’s policy and a page-level setting takes precedence. Wire the `expired` handler into `respond_async` to turn an Inertia CSRF failure into a 303 and one-time session notice. Expose that notice through `Middleware::share` as `props.status`.

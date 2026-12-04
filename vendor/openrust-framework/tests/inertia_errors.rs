@@ -92,6 +92,16 @@ fn fixture<const DEBUG: bool>() -> TestApp {
             router.get("/injected", injected)?.middleware(middleware.clone());
             router.get("/form", || inertia::render("Pages/Form", ()))?.middleware(middleware.clone());
             router.get("/broken-prop", || inertia::render("Pages/Main", ()))?.middleware(middleware.clone());
+            router.get("/archived-prop", || inertia::render("Pages/Main", props! {
+                report => inertia::try_lazy(|| async {
+                    Err::<String, _>(openrust::Error::new(
+                        410,
+                        std::io::Error::other("The report is archived."),
+                    )
+                    .context("private report lookup")
+                    .with_header("x-report-state", "archived"))
+                }),
+            }))?.middleware(middleware.clone());
             router.get("/server", unavailable)?.middleware(middleware.clone());
             router.get("/special", missing)?.middleware(middleware.clone());
             router.get("/plain", missing)?;
@@ -194,4 +204,32 @@ async fn typed_handle_preserves_response_options_and_redirected_error_bags() {
         .assert_ok()
         .assert_inertia()
         .equals("errors.email", "Email required.");
+}
+
+#[tokio::test]
+async fn boxed_application_errors_keep_status_source_and_headers() {
+    let fixture = fixture::<false>();
+    let response = MakesHttpRequests::get(fixture.app(), "/archived-prop")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "current")
+        .await;
+    response
+        .assert_status(410)
+        .assert_header("x-report-state", "archived")
+        .assert_not_reported::<std::io::Error>();
+    response
+        .assert_inertia()
+        .component("Pages/Error")
+        .equals("error.status", 410)
+        .equals("error.message", "Gone");
+    response.assert_dont_see("private report lookup", false);
+
+    MakesHttpRequests::get(fixture.app(), "/archived-prop")
+        .header("accept", "application/json")
+        .await
+        .assert_status(410)
+        .assert_header("x-report-state", "archived")
+        .assert_json_path("message", &json!("The report is archived."))
+        .assert_error::<std::io::Error>()
+        .assert_dont_see("private report lookup", false);
 }

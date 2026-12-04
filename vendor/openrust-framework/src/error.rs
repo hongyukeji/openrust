@@ -31,7 +31,7 @@ struct Details {
     context: Vec<Message>,
     status: Option<StatusCode>,
     headers: Option<Box<HeaderMap>>,
-    location: &'static Location<'static>,
+    location: Option<&'static Location<'static>>,
     abort: bool,
     configured_message: Option<Box<str>>,
 }
@@ -102,7 +102,12 @@ impl Error {
     }
 
     pub fn downcast_ref<E: StdError + Send + Sync + 'static>(&self) -> Option<&E> {
-        self.0.cause.downcast_ref::<E>()
+        self.0.cause.downcast_ref::<E>().or_else(|| {
+            self.0
+                .cause
+                .downcast_ref::<Box<dyn StdError + Send + Sync>>()?
+                .downcast_ref::<E>()
+        })
     }
 
     /// 从外部诊断上下文到原始错误逐项迭代。
@@ -124,18 +129,32 @@ impl Error {
     }
 
     pub fn location(&self) -> Option<&'static Location<'static>> {
-        Some(self.0.location)
+        self.0.location
     }
 
     #[doc(hidden)]
     pub fn at(mut self, location: &'static Location<'static>) -> Self {
-        Arc::make_mut(&mut self.0).location = location;
+        Arc::make_mut(&mut self.0).location = Some(location);
         self
     }
 
     pub fn backtrace(&self) -> Option<&Backtrace> {
         let trace = self.0.cause.backtrace();
         (trace.status() == BacktraceStatus::Captured).then_some(trace)
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(crate) fn from_boxed(cause: Box<dyn StdError + Send + Sync>, name: &'static str) -> Self {
+        match cause.downcast::<Boxed>() {
+            Ok(boxed) => boxed.0,
+            Err(cause) => {
+                let mut error = Self::from(anyhow::Error::from_boxed(cause));
+                let details = Arc::make_mut(&mut error.0);
+                details.name = name;
+                details.location = None;
+                error
+            }
+        }
     }
 
     pub(crate) fn cause(&self) -> &(dyn StdError + Send + Sync + 'static) {
@@ -204,7 +223,7 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
             context: Vec::new(),
             status: None,
             headers: None,
-            location: Location::caller(),
+            location: Some(Location::caller()),
             abort: false,
             configured_message: None,
         }))

@@ -198,9 +198,8 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                         },
                         async move |error| {
                             let mut request = failed_request.lock().await;
-                            let error = HttpError::Internal {
-                                source: error.into_inner(),
-                            };
+                            let name = error.type_name();
+                            let error = crate::Error::from_boxed(error.into_inner(), name);
                             if request.extensions().get::<ErrorPage>().is_some()
                                 && let Some(Inertia(inertia)) = request.inertia()
                             {
@@ -218,7 +217,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                                 }
                                 share_head(&inertia, failure_head_prop, true);
                             }
-                            Next::render_error(&mut request, error).await.into()
+                            Next::render_error(&mut request, error.into()).await.into()
                         },
                     ),
                 ));

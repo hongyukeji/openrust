@@ -199,6 +199,29 @@ impl Middleware for Pages {
 
 自定义异常渲染器可通过 `request.inertia()` 渲染其他组件。路由处理器也可直接接收类型化的 `Inertia` 参数。
 
+### 延迟属性的错误 {#prop-errors}
+
+可失败的属性可以返回 `openrust::Result<T>`。异常处理器生成异常页面时保留原有的状态码和响应头。附加在错误上的诊断上下文用于报告和调试。
+
+```rust
+use openrust::{
+    Error, Result,
+    inertia::{self, props, Page},
+};
+
+async fn load_report() -> Result<String> {
+    Err(Error::new(410, std::io::Error::other("The report is archived."))
+        .context("report lookup")
+        .with_header("x-report-state", "archived"))
+}
+
+async fn archived_report() -> Page {
+    inertia::render("Reports/Show", props! {
+        report => inertia::try_lazy(load_report),
+    })
+}
+```
+
 ## 重定向与历史记录 {#inertia-navigation}
 
 用 `inertia::location` 发起浏览器整页跳转。Inertia 请求收到 HTTP 409 及 `X-Inertia-Location`，普通浏览器请求收到 302。重定向前调用 `clear_history`、`preserve_fragment` 和 `flash`，数据经 Web 会话传到下一页。`encrypt_history` 设置当前页的策略，页面级设置优先。把 `expired` 接入 `respond_async`，让 Inertia 的 CSRF 失败返回 303 并闪存一次提示。通过 `Middleware::share` 把会话提示传为 `props.status`。

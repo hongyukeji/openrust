@@ -440,3 +440,9 @@ macOS ARM64／Rust 1.95.0 默认 9 项、inertia＋sanctum 7 项通过。两组�
 固定 Laravel Rust `7837d40d8` 的 `crates/http/src/errors/mod.rs` 和 `crates/core/src/errors/report.rs` 在应用响应边界解析错误类型。现有 `with_exceptions` 的 `Exceptions::status::<E>` 采用同一优先级。显式状态优先于最后匹配的注册项，注册项优先于派生状态。配置只影响应用异常处理阶段，独立 `Error::status()` 仍使用原始状态。4xx 使用匹配的错误文案，默认跳过报告。
 
 实际主程序编译三语教程并经应用装配注册状态。Artisan 路由清单和真实 HTTP 410 及原文案通过，探活 200、SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 10 项通过。校验显式覆盖、覆盖派生状态、最后注册优先、客户端状态不报告及原有异常回归。两组严格全目标 Clippy、格式、三语站点、12 项浏览器检查及三个教程锚点通过。历史 `HttpError` 分支沿用原分类，根 `Error` 进入既有报告和渲染链。显式报告入口另行核对。证据 `target/tmp/lr02-configured-error-status/`。
+
+### Inertia 属性错误的装箱恢复
+
+对照固定 `7837d40d8` 的 `crates/http/src/inertia/mod.rs` 和 `crates/core/src/error.rs`。延迟属性的 `PropError` 还原原有应用 `Error`，保留身份、类型、显式状态、诊断上下文、来源和响应头。其他来源由其装箱内容和原始类型名进入既有异常处理，位置为空。Inertia 410 页面遵循上游状态短语 Gone，普通 JSON 返回原始用户文案，两者都隐藏开发诊断。
+
+macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 16 项通过，包含非报告的客户端错误和原有属性／中间件回归。以真实主程序编译三语示例。Artisan 枚举示例路由，真实 HTTP 首屏、Inertia JSON、普通 JSON 均返回 410 并保留响应头，探活 200、SIGINT 退出 0。两组全目标严格 Clippy、格式、三语站点、12 项浏览器检查和三个教程锚点通过。证据 `target/tmp/lr02-inertia-prop-error/`。
