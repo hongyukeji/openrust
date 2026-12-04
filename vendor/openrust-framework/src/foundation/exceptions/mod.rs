@@ -1,5 +1,6 @@
 //! Application exception reporting and rendering.
 
+mod diagnostics;
 mod facade;
 mod handler;
 mod native_report;

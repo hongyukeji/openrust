@@ -132,6 +132,14 @@ pub(crate) fn configure_order_errors(errors: &mut Errors, config: &dyn Repositor
 
 A renderer receives the error, the request, and the resolved status. The last registered match runs first, and returning `None` lets an earlier renderer try. Responders run in registration order, each receiving the previous response. `report::<E>` observes matching failures, and `report_all` receives the application `Error` for inspection. Fields excluded by `dont_flash` are removed from old input for validation failures and explicit `RedirectResponse::with_input` calls.
 
+## Debugging server errors {#debug-server-errors}
+
+With `APP_DEBUG=true`, the default JSON response for a server error includes its error type, cause chain, and file and line when available. This also applies to JSON errors carried in an API response envelope. The browser page shows the exception, source location, application source excerpt when available, and request and route context.
+
+The diagnostic page omits authorization and cookie headers, sensitive header values, and the raw query string. For routes marked as sensitive, it displays the route template and omits parameter values. The application logger still receives the report.
+
+Use `APP_DEBUG=false` in production. Unhandled server errors then use the production error page or a generic JSON message. A message supplied intentionally through `abort_with` is still public.
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

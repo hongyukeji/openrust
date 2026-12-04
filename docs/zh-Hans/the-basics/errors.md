@@ -132,6 +132,14 @@ pub(crate) fn configure_order_errors(errors: &mut Errors, config: &dyn Repositor
 
 渲染器收到错误、请求和解析后的状态。最后注册的匹配项优先，返回 `None` 时继续尝试更早的项。最终响应回调依注册顺序执行，每个回调接收上一个返回的响应。`report::<E>` 观察匹配的服务端错误，`report_all` 接收可供检查的应用 `Error`。`dont_flash` 排除的字段会从验证失败及显式调用 `RedirectResponse::with_input` 的旧输入中移除。
 
+## 调试服务端错误 {#debug-server-errors}
+
+设置 `APP_DEBUG=true` 后，服务端错误的默认 JSON 响应包含错误类型、原因链及可用的文件和行号。使用 API 响应信封时也会附带这些字段。浏览器诊断页显示异常、源码位置、可读取的应用源码片段及请求和路由信息。
+
+诊断页省略认证头、Cookie、标记为敏感的头值和原始查询串。路由标记为敏感时，诊断页使用路由模板并隐藏参数值。应用日志仍接收异常报告。
+
+生产环境使用 `APP_DEBUG=false`。未处理的服务端错误会使用生产错误页或通用 JSON 消息。通过 `abort_with` 指定的公开消息仍会返回给客户端。
+
 ## 传播领域错误
 
 对无须额外上下文的固定错误转换，使用 `?`。例如在返回 `HttpError` 的控制器或中间件中，可直接传播配置读取错误：

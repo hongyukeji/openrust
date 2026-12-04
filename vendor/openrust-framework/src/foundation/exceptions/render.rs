@@ -8,6 +8,8 @@ use crate::{
     view::Factory,
 };
 
+use super::diagnostics::Diagnostics;
+
 #[derive(Clone)]
 pub(super) struct ViewFailure {
     pub(super) error: crate::contracts::debug::SharedException,
@@ -64,8 +66,8 @@ pub(super) fn default_response(
     };
     let debug = debug();
     let mut view_failure = None;
-    let sources =
-        (status.is_server_error() && !explicit_abort && debug).then(|| debug_sources(exception));
+    let diagnostics = (status.is_server_error() && debug).then(|| Diagnostics::new(exception));
+    let sources = diagnostics.as_ref().map(|_| debug_sources(exception));
     #[cfg(feature = "inertia")]
     if !json
         && (status.is_client_error() || status.is_server_error())
@@ -77,7 +79,6 @@ pub(super) fn default_response(
             None => response,
         };
     }
-    let panic_diagnostics = debug.then(|| panic_diagnostics(error)).flatten();
     if json && (request.is_api_request() || request.wraps_json_errors()) {
         let message = json_message(explicit_abort, status, message, sources.as_deref());
         let code = if matches!(error, Some(HttpError::InvalidSignature)) {
@@ -93,7 +94,7 @@ pub(super) fn default_response(
         if let Some(sources) = sources {
             result = result.with_field("sources", serde_json::json!(sources));
         }
-        for (key, value) in panic_diagnostics.into_iter().flatten() {
+        for (key, value) in diagnostics.iter().flat_map(Diagnostics::fields) {
             result = result.with_field(key, value);
         }
         let response = Response::json(status, result).unwrap_or_else(|_| Response::empty(status));
@@ -111,12 +112,15 @@ pub(super) fn default_response(
         if let Some(sources) = sources {
             payload["sources"] = serde_json::json!(sources);
         }
-        for (key, value) in panic_diagnostics.into_iter().flatten() {
+        for (key, value) in diagnostics.iter().flat_map(Diagnostics::fields) {
             payload[key] = value;
         }
         ("application/json", payload.to_string())
     } else {
-        let page = if sources.is_none() {
+        let page = if let Some(diagnostics) = diagnostics {
+            let message = debug_message(message, sources.as_deref());
+            Some(diagnostics.page(request, status, message))
+        } else {
             match error_page(request, exception, status, message) {
                 Ok(page) => page,
                 Err(error) => {
@@ -127,8 +131,6 @@ pub(super) fn default_response(
                     None
                 }
             }
-        } else {
-            None
         };
         (
             "text/html; charset=utf-8",
@@ -147,31 +149,6 @@ pub(super) fn default_response(
         Some(error) => error.with_response_headers(response),
         None => response,
     }
-}
-
-fn panic_diagnostics(
-    error: Option<&HttpError>,
-) -> Option<impl Iterator<Item = (&'static str, serde_json::Value)>> {
-    let Some(HttpError::Application(error)) = error else {
-        return None;
-    };
-    let panic = error.downcast_ref::<crate::errors::Panic>()?;
-    Some(
-        [
-            ("error", serde_json::json!(error.type_name())),
-            (
-                "causes",
-                error.chain().skip(1).map(ToString::to_string).collect(),
-            ),
-        ]
-        .into_iter()
-        .chain(panic.location().into_iter().flat_map(|location| {
-            [
-                ("file", serde_json::json!(location.file)),
-                ("line", serde_json::json!(location.line)),
-            ]
-        })),
-    )
 }
 
 pub(super) fn panic_response(request: &Request, panic: &crate::Error, debug: bool) -> Response {
@@ -200,13 +177,19 @@ fn json_message<'a>(
     message: &'a str,
     sources: Option<&'a [String]>,
 ) -> &'a str {
-    if status.is_server_error() && !explicit_abort {
-        sources
-            .and_then(|sources| sources.first())
-            .map_or("Server Error", String::as_str)
+    if let Some(sources) = sources {
+        debug_message(message, Some(sources))
+    } else if status.is_server_error() && !explicit_abort {
+        "Server Error"
     } else {
         message
     }
+}
+
+fn debug_message<'a>(message: &'a str, sources: Option<&'a [String]>) -> &'a str {
+    sources
+        .and_then(|sources| sources.first())
+        .map_or(message, String::as_str)
 }
 
 fn error_page(

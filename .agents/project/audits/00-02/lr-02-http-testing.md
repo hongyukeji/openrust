@@ -490,3 +490,11 @@ macOS ARM64／Rust 1.95.0 默认 36 项、Inertia＋Sanctum 40 项通过。实�
 固定 `7837d40d8` 的异常注册先处理 Provider，再处理应用。OpenRust 支持按类型解析服务后才装载的 Provider。父快照实测首次解析前由应用返回 402，解析后被套件的 409 覆盖。登记现在按套件和应用归入同一个异常处理器的两个有序位置，状态和渲染先尝试应用。生效后的套件渲染器可在应用返回 None 时回退，报告及最终响应回调仍先套件后应用。脱敏与忽略条件继续累加。
 
 macOS ARM64／Rust 1.95.0 默认 22 项及 Inertia＋Sanctum 26 项通过。真实 Artisan 枚举夹具路由并运行回归。实际 TCP 复验首次服务解析返回 200、解析前后均 402、包回退和响应头顺序，GET／HEAD 探活及 SIGINT 退出 0。两个组合全目标严格 Clippy、工作区格式、三语站点、12 项浏览器检查与三个锚点通过。证据 `target/tmp/lr02-deferred-errors/`。这一补批不涉及数据库驱动，Linux／Windows 归发布复验。
+
+### 服务端异常的调试 JSON 与浏览器诊断页
+
+对照固定 `7837d40d8` 的 `docs/errors.md`、`crates/http/src/errors/mod.rs`、`page.rs` 及 `tests/errors.rs`。父快照复现普通原生错误的 JSON 缺少类型、文件与行号，HTML 缺少源码和请求上下文。默认调试 JSON 附带类型、来源和可用的位置，普通 JSON 与既有 API 信封均适用，保留历史 sources 字段。浏览器诊断页使用原生错误或 panic 的可靠位置，显示应用源码片段、当前行、视图位置、原因链、请求头和路由。调用栈复用标准库 Backtrace，在调试 HTTP 的现有轮询作用域内捕获。源码片段按原生调用位置读取，不依赖符号化选帧或额外依赖。
+
+诊断源码读取限定在应用根内的普通源码／模板文件并限制大小。请求诊断过滤认证、Cookie、API 密钥和敏感头值，省略查询串。敏感路由使用模板，隐藏参数和 Referer。生产环境继续隐藏诊断，显式 abort_with 的公开消息可见。渲染器自身 panic 仍使用独立的最小回退。
+
+macOS ARM64／Rust 1.95.0 默认 22 项、Inertia＋Sanctum 26 项通过。实际主程序验证生产和调试 HTTP、原生错误位置及行高亮、Blade 模板诊断、敏感路由、显式中止、探活和两次 SIGINT 退出 0。真实 Artisan 枚举路由并执行两项公开回归。默认和 Inertia／Sanctum／Fortify／Passport 的全目标严格 Clippy、根格式、三语站点、12 项浏览器检查与三个锚点通过。证据 `target/tmp/lr02-debug-errors/`。Linux／Windows 仍按发布矩阵复验。

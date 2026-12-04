@@ -73,6 +73,13 @@ impl fmt::Display for PanicLocation {
     }
 }
 
+/// 仅在当前线程轮询已启用调试的请求时抓取应用错误栈。
+pub(crate) fn captures_trace() -> bool {
+    BOUNDARY
+        .try_with(|boundary| boundary.borrow().as_ref().is_some_and(|state| state.debug))
+        .unwrap_or(false)
+}
+
 pub(crate) async fn catch<F: Future>(debug: bool, future: F) -> Result<F::Output, Panic> {
     let mut future = std::pin::pin!(future);
     poll_fn(

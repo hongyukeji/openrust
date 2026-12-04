@@ -32,6 +32,7 @@ struct Details {
     status: Option<StatusCode>,
     headers: Option<Box<HeaderMap>>,
     location: Option<&'static Location<'static>>,
+    trace: Option<Arc<Backtrace>>,
     abort: bool,
     configured_message: Option<Box<str>>,
 }
@@ -152,6 +153,9 @@ impl Error {
         if let Some(panic) = self.downcast_ref::<crate::errors::Panic>() {
             return panic.backtrace();
         }
+        if let Some(trace) = self.0.trace.as_deref() {
+            return Some(trace);
+        }
         let trace = self.0.cause.backtrace();
         (trace.status() == BacktraceStatus::Captured).then_some(trace)
     }
@@ -251,6 +255,11 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
             Ok(Boxed(error)) => return error,
             Err(cause) => cause,
         };
+        let trace = (cause.backtrace().status() != BacktraceStatus::Captured
+            && !cause.is::<crate::errors::Panic>()
+            && crate::errors::panic::captures_trace())
+        .then(|| Arc::new(Backtrace::force_capture()))
+        .filter(|trace| trace.status() == BacktraceStatus::Captured);
         Self(Arc::new(Details {
             cause: Arc::new(cause),
             name: type_name::<E>(),
@@ -258,6 +267,7 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
             status: None,
             headers: None,
             location: Some(Location::caller()),
+            trace,
             abort: false,
             configured_message: None,
         }))

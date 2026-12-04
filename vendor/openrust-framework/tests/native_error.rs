@@ -266,3 +266,69 @@ async fn configured_server_error_keeps_typed_report_in_the_test_response() {
         .assert_error::<Outdated>()
         .assert_reported::<Outdated>();
 }
+
+fn diagnostic_example() -> TestApp {
+    TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"env":"testing","locale":"en","debug":true}),
+                )]
+                .into())
+            })
+            .with_routing(
+                Routing::default()
+                    .web(|| {
+                        Route::get("/error/diagnostics", unexpected)?;
+                        Ok(())
+                    })
+                    .api(|| {
+                        Route::get("/diagnostics", unexpected)?;
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn native_debug_diagnostics_include_type_and_origin_in_json() {
+    let fixture = diagnostic_example();
+    MakesHttpRequests::get(fixture.app(), "/error/diagnostics")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_json_path("error", &json!(std::any::type_name::<PrivateFailure>()))
+        .assert_json_path_where("file", |value| {
+            value
+                .as_str()
+                .is_some_and(|file| file.ends_with("tests/native_error.rs"))
+        })
+        .assert_json_path_where("line", |value| value.as_u64().is_some_and(|line| line > 0))
+        .assert_json_path("causes.0", &json!("内部服务凭据查找失败"));
+
+    MakesHttpRequests::get(fixture.app(), "/api/diagnostics")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_json_path("success", &json!(false))
+        .assert_json_path("error", &json!(std::any::type_name::<PrivateFailure>()))
+        .assert_json_path("causes.0", &json!("内部服务凭据查找失败"));
+}
+
+#[tokio::test]
+async fn native_debug_diagnostics_include_source_and_redacted_request_in_html() {
+    let fixture = diagnostic_example();
+    let response = MakesHttpRequests::get(fixture.app(), "/error/diagnostics")
+        .header("accept", "text/html")
+        .header("x-diagnostic-id", "<visible-request-header>")
+        .header("authorization", "Bearer hide-this-header")
+        .await;
+    response
+        .assert_status(500)
+        .assert_see("tests/native_error.rs:", false)
+        .assert_see_html("&lt;visible-request-header&gt;")
+        .assert_dont_see("<visible-request-header>", false)
+        .assert_dont_see("hide-this-header", false);
+}
