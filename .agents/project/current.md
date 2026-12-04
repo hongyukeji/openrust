@@ -10,7 +10,7 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 
 ### LR-02 HTTP、认证、验证与测试
 
-启动前服务替换已有隔离候选，经 WSL2 Linux x86_64／Rust 1.95.0 验证 Provider 注册与启动、HTTP、Artisan、延迟服务和已有实例，三语教程通过构建及浏览器检查。接通 macOS 后由 LR-02 复验和合入。应用时钟、UTC 日历位移、签名 URL 验收独立接续，缓存到期时钟接入 LR-04。 [服务替换候选](audits/00-02/lr-02-http-testing.md#应用服务替换候选) · [应用时钟差异](audits/00-02/lr-02-http-testing.md#测试服务替换与应用时钟)
+启动前服务替换与应用时钟的隔离候选均已在 WSL2 Linux x86_64／Rust 1.95.0 完成定向验收。应用时钟覆盖 UTC 日历位移、已有 `Wormhole`、同一签名链接及 Cookie 的截止秒。三语教程的独立与合并版本均通过构建和浏览器检查。三个候选的组合运行验收已启动，接通 macOS 后由 LR-02 本机复验和合入；缓存到期时钟接入 LR-04。 [服务替换候选](audits/00-02/lr-02-http-testing.md#应用服务替换候选) · [时钟与组合候选](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选)
 
 会话时钟和过期边界的隔离候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过 SQLite、MySQL、PostgreSQL 的 HTTP 和 Artisan 回归，并通过数组隔离和文件清理。接通 macOS 后由 LR-02 维护者复验并合入。并发失效后的会话保存按单独的固定上游契约接续。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验) · [并发保存差异](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 

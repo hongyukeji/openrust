@@ -547,6 +547,18 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 
 补丁 `target/tmp/rel-v01-wsl/service-swap-candidate/service-swap.patch` 的 SHA-256 为 `a6c15a8a8395d192414c9360f4ce351bb8a3426a30d44928cae95278d049b320`，通过 `rustfmt --check` 和 `git apply --check --whitespace=error`。LR-02 在 macOS 复验并合入，同时接续独立的应用时钟与 UTC 日历位移；本轮只验证默认 feature 的定向消费者。
 
+### 应用时钟与 UTC 日历位移候选
+
+固定 Laravel Rust 的根 `now()` 在应用作用域读取 UTC 时间。`Application::travel` 按 UTC 进行 Jiff 日历运算，`travel_to` 接收时间戳或带时区的瞬间；`freeze_time`、`freeze_second` 和 `travel_back` 同步更新当前应用。固定实现允许 Unix 纪元起至无符号纳秒上限减一的瞬间，UTC 月末按有效日期收束。OpenRust 候选复用既有 `TestClock`，在构造时供应用、`TestApp` 与 `DateFactory` 共享。已有 `Wormhole` 和局部回调继续按配置时区与原有范围工作。`now()` 与签名校验使用应用时钟；Cookie 会话和密码确认共用现有应用时间读取。 [固定时钟](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/clock.rs) · [固定时间消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/time.rs)
+
+候选三语 `testing/mocking.md` 增补直接应用入口、UTC 月末位移及与原 `TestApp` 时钟的关系。Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过，Chrome 在 `/` 与 `/docs/` 实际打开三语 `#interacting-with-time`，六组通过。构建和浏览器日志位于 `target/tmp/rel-v01-wsl/application-clock-candidate/`。
+
+WSL2 源码归档标记为 `067446a926a46b82d27bd0118beaae7c8628c241`，框架、三语文档和 `Cargo.lock` 与接手续点 `fc8f3624c` 一致。首轮通过 UTC 与旧夹具测试以及同一签名链接的真实 TCP 截止秒检查。原样回传旧会话 Cookie 的测试发现过期载荷仍可读。二进制保留旧的 `confirmation_seconds` 独立符号，且库编译发生在两个会话源文件更新前，确认该轮编入旧的 Cookie 时钟。重编后过期响应进入根值 `null` 检查，原 JSON 断言拒绝这种根值，改为断言原始响应体。两轮日志位于 `target/tmp/rel-v01-wsl/application-clock-candidate/`。
+
+最终在 WSL2 Linux x86_64／Rust 1.95.0 下经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test application_clock --test handler_urls --test time_travel --no-fail-fast`，12 项全部通过。覆盖 Unix 纪元和纳秒上限、UTC 月末及时间跨度、应用隔离、局部回调恢复、HTTP 和 Artisan、同一签名链接的 TCP 截止秒及同一原始 Cookie 的截止秒校验。日志 `target/tmp/rel-v01-wsl/application-clock-candidate.log`，补丁 `target/tmp/rel-v01-wsl/application-clock-candidate/application-clock.patch` 的 SHA-256 为 `d07903c59aa7034f20c30385d513ef705942983eaff897c781b7f23ca85579d8`。macOS 本机验收及正式合入仍开放。
+
+三个 LR-02 候选已在同一基线解决 `Application` 方法插入位置的冲突，并将三库会话夹具改为调用 `Application::travel_to`。组合补丁 `target/tmp/rel-v01-wsl/lr02-testing-combination/lr02-testing-combination.patch` 的 SHA-256 为 `65d8eac7c18327eda4c1d97589d10674851ea0dbb88400eca8a5c2696a42ed0c`，已通过 `git apply --check --whitespace=error`。合并后的三语文档通过构建及两个主题在 `/` 与 `/docs/` 的 12 组 Chrome 检查，日志与组合补丁同目录。组合运行验收使用项目内脚本 `target/tmp/rel-v01-wsl/run-lr02-testing-combination.sh` 接续。
+
 ### 会话读取与清理的过期边界
 
 在 OpenRust `d240df080` 与固定 `7837d40d8` 逐个核对存储时钟。上游数据库用应用时钟写入 `last_activity`，读取保留等于截止值，清理只删除小于截止值的记录。OpenRust 的数据库读取也保留等值，但清理使用 `<=`，同一记录在边界仍可读、仍会被清理。用独立 SQLite 3.42.0 将源码中的谓词应用于截止值前、等于及后各一条记录，实际重现这一差异。该验证覆盖查询条件。HTTP 与 Artisan 回归在 macOS 执行。 [上游数据库存储](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/session/database.rs) · [上游 HTTP 回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)
