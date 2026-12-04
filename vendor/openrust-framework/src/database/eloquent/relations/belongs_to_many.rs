@@ -2858,7 +2858,7 @@ impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
             let names = self.pivot_names();
             let columns = self.aliased_pivot_columns(&names);
             let query = self.pagination_query(parent, &["*"], &columns)?;
-            let Some(query) = super::super::route_binding::constrain(query, binding) else {
+            let Some(query) = super::super::route_binding::constrain(query, binding)? else {
                 return Ok(None);
             };
             Ok(query

@@ -73,6 +73,17 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server --locked --offline` 通过，编译了根应用 UserService 和启用 Webhook 两个扩展后的批量清理夹具。
 - `cargo test --locked --offline -p openrust-framework --test database_vectors --test validation_database_exclusion --no-run` 构建通过。定向运行 `database_vectors` 的方言与绑定编译、无效输入、嵌套谓词三项通过。`database_rules_use_current_guard_and_share_real_route_binding` 在三库各通过一轮实际 TCP HTTP 验证，覆盖当前守卫、路由模型和无效输入。
 
+## LR-03 模型默认查询的执行连接
+
+从 `809007531d24230f59c4fc219ed51e698470dc50` 接续。固定 Laravel Rust `7837d40d8508957fd0e48a25d0087c851095fcc9` 的模型查询保存具名或默认连接选择，由底层 Builder 在执行时解析。基线 SQLite 独立消费者在主库作用域先构造查询，随后在报表库作用域读取，实际读到 11，预期为 22。 [固定模型查询源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/query.rs)
+
+- `Model::query` 延后调用公开的 `Model::get_connection`，保留自定义连接解析。显式 `query_on` 和已加载实例继续使用各自具体连接。模型 Builder、底层 SQL 执行和行还原共用解析后的连接，具名关系过滤可以在外层最终连接上编译。
+- WSL2 Ubuntu 24.04 x86_64 使用 Rust／Cargo 1.95.0，`Cargo.lock` SHA-256 为 `3ccbc8486edfa4bf3bf26ecfec57179d50ce90a9c61da63ab59ffa43d9910f94`。通过 `cargo test --locked --offline -p openrust-framework --features sanctum --test eloquent_connection_scope --test eloquent_scopes --test eloquent_relationships --test database_sql --test sanctum_authentication --no-run` 构建隔离候选。`model_query_uses_execution_scope_and_loaded_models_keep_their_connection` 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 实测，覆盖在应用作用域外构造查询、两库间切换、显式及声明具名连接、自定义连接解析、具名关系、事务读取和回滚以及已加载实例保存。
+- `db_facade_reads_sqlite_through_real_http_and_artisan` 通过 TCP HTTP 和独立 Artisan 实测作用域切换前创建的模型查询。Eloquent 作用域 4 项、关系 6 项通过，另用独占 MySQL 逐项运行关系键、查询数和关联 upsert。Sanctum 的 SQLite、独占 PostgreSQL 和独占 MySQL 实际 HTTP 通过。
+- 三语 Eloquent 示例通过 VitePress 构建与站点根路径、`/docs/` 下共 18 项浏览器检查。验证日志和隔离输入清单位于 `target/tmp/rel-v01-wsl/lr03-model-default-query/`。
+- `cargo fmt --all --check` 通过。隔离候选通过 `cargo clippy -p openrust-framework --features sanctum --lib --test database_sql --test eloquent_connection_scope --test eloquent_scopes --test eloquent_relationships --test sanctum_authentication --locked --offline -- -D warnings`。根应用通过 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline`。
+- macOS 本机复验、框架类型化 SQL、需异步识别别名的关系操作、显式关系描述器及变形计数的契约仍随对应批次推进。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

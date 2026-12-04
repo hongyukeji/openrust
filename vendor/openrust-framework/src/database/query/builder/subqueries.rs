@@ -252,8 +252,9 @@ impl Builder<'_> {
             query.apply_before_query_callbacks()?;
         }
         let mut captured = query.snapshot();
-        if matches!(&query.executor, Executor::Deferred(None)) {
-            captured.executor = Executor::Detached(QueryTarget::Deferred(None), true);
+        if let Executor::Deferred(source @ super::DeferredConnection::Name(None)) = &query.executor
+        {
+            captured.executor = Executor::Detached(QueryTarget::Deferred(source.clone()), true);
         }
         Ok(Subselect {
             query: Arc::new(captured),

@@ -31,7 +31,7 @@ use subqueries::{Join, Source, Subselect};
 enum Executor<'connection> {
     Connection(Connection),
     Transaction(&'connection mut Transaction, Option<Arc<str>>),
-    Deferred(Option<Arc<str>>),
+    Deferred(DeferredConnection),
     // true 表示作为子查询时沿用外层连接，单独预览时仍可解析自身目标。
     Detached(QueryTarget, bool),
 }
@@ -39,7 +39,22 @@ enum Executor<'connection> {
 #[derive(Clone)]
 enum QueryTarget {
     Connection(Connection),
-    Deferred(Option<Arc<str>>),
+    Deferred(DeferredConnection),
+}
+
+#[derive(Clone)]
+enum DeferredConnection {
+    Name(Option<Arc<str>>),
+    Resolve(Arc<dyn Fn() -> DatabaseResult<Connection> + Send + Sync>),
+}
+
+impl DeferredConnection {
+    fn resolve(&self) -> DatabaseResult<Connection> {
+        match self {
+            Self::Name(name) => Db::connection(name.as_deref()),
+            Self::Resolve(resolve) => resolve(),
+        }
+    }
 }
 
 /// 使用调用方提供的转换函数读取查询结果。
@@ -108,8 +123,8 @@ impl Executor<'_> {
 
     fn resolve(&self) -> DatabaseResult<Connection> {
         match self {
-            Self::Deferred(name) | Self::Detached(QueryTarget::Deferred(name), _) => {
-                Db::connection(name.as_deref())
+            Self::Deferred(source) | Self::Detached(QueryTarget::Deferred(source), _) => {
+                source.resolve()
             }
             _ => Ok(self.compiler()?.clone()),
         }
@@ -127,10 +142,10 @@ impl Executor<'_> {
 
     fn bind(&mut self) -> DatabaseResult<()> {
         match self {
-            Self::Deferred(name) => *self = Self::Connection(Db::connection(name.as_deref())?),
+            Self::Deferred(source) => *self = Self::Connection(source.resolve()?),
             Self::Detached(target, _) => {
-                if let QueryTarget::Deferred(name) = target {
-                    *target = QueryTarget::Connection(Db::connection(name.as_deref())?);
+                if let QueryTarget::Deferred(source) = target {
+                    *target = QueryTarget::Connection(source.resolve()?);
                 }
             }
             Self::Transaction(..) => {
@@ -496,7 +511,25 @@ impl<'connection> Builder<'connection> {
     }
 
     pub(crate) fn on_default(table: &str) -> Builder<'static> {
-        Builder::new(Executor::Deferred(None), table)
+        Builder::new(Executor::Deferred(DeferredConnection::Name(None)), table)
+    }
+
+    pub(in crate::database) fn with_connection_resolver(
+        table: &str,
+        resolve: impl Fn() -> DatabaseResult<Connection> + Send + Sync + 'static,
+    ) -> Builder<'static> {
+        Builder::new(
+            Executor::Deferred(DeferredConnection::Resolve(Arc::new(resolve))),
+            table,
+        )
+    }
+
+    pub(in crate::database) fn for_table(&self, table: &str) -> Builder<'static> {
+        let executor = match self.executor.target() {
+            QueryTarget::Connection(connection) => Executor::Connection(connection),
+            QueryTarget::Deferred(name) => Executor::Deferred(name),
+        };
+        Builder::new(executor, table)
     }
 
     /// 在生成 SQL 或执行查询时，从当前应用解析指定连接。
@@ -507,10 +540,10 @@ impl<'connection> Builder<'connection> {
         match &mut self.executor {
             Executor::Transaction(_, selected) => *selected = Some(name),
             Executor::Detached(target, inherited) => {
-                *target = QueryTarget::Deferred(Some(name));
+                *target = QueryTarget::Deferred(DeferredConnection::Name(Some(name)));
                 *inherited = false;
             }
-            _ => self.executor = Executor::Deferred(Some(name)),
+            _ => self.executor = Executor::Deferred(DeferredConnection::Name(Some(name))),
         }
         self
     }
@@ -592,6 +625,10 @@ impl<'connection> Builder<'connection> {
     /// 解析当前连接，保留构造器原有的连接选择。
     pub fn get_connection(&self) -> DatabaseResult<Connection> {
         self.executor.resolve()
+    }
+
+    pub(in crate::database) fn connection_is_bound(&self) -> bool {
+        self.executor.fixed().is_some()
     }
 
     /// 获取当前连接的查询语法。

@@ -1,6 +1,6 @@
 # 当前交接
 
-更新于 2026-12-04。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
+更新于 2026-12-05。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
 
 ## 主线接手点
 
@@ -33,7 +33,9 @@ LR-03 的 `Db::using_connection` 和框架任务继承已在 WSL2 用 SQLite、P
 
 LR-03 的随机排序、具名投影、标量子查询投影和排序已在 WSL2 通过三库、HTTP、Artisan、Eloquent 作用域及三语验收。派生表、联结、常用子查询条件和 UNION 的延迟编译也已通过三库及实际消费者。查询执行时的默认和具名连接、显式事务边界及 Eloquent 查询替换已通过定向验收。接续模型默认查询、具名关系过滤、变形计数和写入中的内部表达式，安排 macOS 复验。 [投影与排序验收](audits/02-04/README.md#lr-03-投影与排序的方言编译) · [组合子查询验收](audits/02-04/README.md#lr-03-组合子查询的语句编译) · [执行时选库验收](audits/02-04/README.md#lr-03-查询执行时解析连接)
 
-LR-03 同连接普通查询加入事务已通过三库回归和实际 HTTP、独立 Artisan。手动保存点、跨应用提交回调、取消等待，以及 SQLite 和 MySQL 测试事务回归已实测。PostgreSQL 服务端游标已通过两种预备模式、跨批写入、保存点失效和实际 HTTP／Artisan。SQLite 和 MySQL 已实测首行后弃读及首个响应前取消。原生 SQLx 写池与事务访问已通过三库实测，另经 PostgreSQL TCP HTTP 与独立 Artisan。框架类型化 SQL 查询、模型默认选库及 macOS 本机验收继续推进。 [事务作用域验收](audits/02-02/README.md#lr-03-事务作用域与普通查询) · [事务游标验收](audits/02-02/README.md#lr-03-postgresql-事务游标) · [原生 SQLx 验收](audits/02-02/README.md#lr-03-原生-sqlx-访问)
+LR-03 同连接普通查询加入事务已通过三库回归和实际 HTTP、独立 Artisan。手动保存点、跨应用提交回调、取消等待，以及 SQLite 和 MySQL 测试事务回归已实测。PostgreSQL 服务端游标已通过两种预备模式、跨批写入、保存点失效和实际 HTTP／Artisan。SQLite 和 MySQL 已实测首行后弃读及首个响应前取消。原生 SQLx 写池与事务访问已通过三库实测，另经 PostgreSQL TCP HTTP 与独立 Artisan。框架类型化 SQL 查询及 macOS 本机验收继续推进。 [事务作用域验收](audits/02-02/README.md#lr-03-事务作用域与普通查询) · [事务游标验收](audits/02-02/README.md#lr-03-postgresql-事务游标) · [原生 SQLx 验收](audits/02-02/README.md#lr-03-原生-sqlx-访问)
+
+LR-03 模型默认查询的执行连接已在 WSL2 通过三库、TCP HTTP、独立 Artisan、Eloquent 作用域、关系和 Sanctum 实测，三语教程通过站点构建与浏览器验收。继续核对显式关系描述器、需异步识别别名的关系操作和变形计数。 [模型选库验收](audits/02-04/README.md#lr-03-模型默认查询的执行连接)
 
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 

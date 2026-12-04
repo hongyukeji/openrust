@@ -65,6 +65,19 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
 
 在應用程式請求或指令中使用 `Flight::query()?` 取得模型查詢建構器，使用 `Flight::all().await?` 取得套用作用域後的模型集合，或用 `Flight::find(id).await?` 依主鍵查找。模型不存在時，`find_or_fail` 回傳 `DatabaseError::ModelNotFound`。可用 `query_on` 指定資料庫連線。
 
+### 選擇模型連線 {#model-query-connection}
+
+模型查詢在執行時解析連線。使用預設連線的模型會採用 `Db::using_connection` 指定的連線，即使查詢建構器是在進入作用域之前建立的。模型設定了連線名稱時，從目前的應用程式解析該名稱。已載入的模型使用原連線執行寫入，未單獨設定連線的關聯模型也沿用該連線。
+
+```rust
+use openrust::database::{DatabaseResult, Db, eloquent::Model};
+
+pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
+    let query = M::query()?;
+    Db::using_connection("reporting", query.count("*")).await
+}
+```
+
 ### 模型欄位引用（擴充） {#model-field-references}
 
 從既有資料表自動產生模型欄位引用，不需要逐一宣告欄位。先執行應用遷移，再選擇建立或更新模型：

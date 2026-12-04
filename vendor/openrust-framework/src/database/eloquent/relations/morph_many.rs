@@ -101,7 +101,8 @@ impl<P: Model, R: Model> MorphMany<P, R> {
     #[cfg(feature = "sanctum")]
     pub(crate) fn with_exact_morph_alias(mut self, alias: &'static str) -> Self {
         self.0.0.morph_constraint = Some(Box::new(move |query| {
-            Ok(query.require_mysql_morph_alias(alias))
+            let driver = query.source_connection()?.get_driver_name();
+            Ok(query.require_mysql_morph_alias(alias, driver))
         }));
         self
     }

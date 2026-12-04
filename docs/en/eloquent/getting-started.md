@@ -65,6 +65,19 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
 
 In an application request or command, use `Flight::query()?` for a model-aware builder, `Flight::all().await?` for all scoped models, or `Flight::find(id).await?` for one primary key. `find_or_fail` returns `DatabaseError::ModelNotFound` for an absent model. Use `query_on` to select an explicit database connection.
 
+### Choosing the model connection {#model-query-connection}
+
+A model query resolves its connection when it runs. For models that use the default connection, `Db::using_connection` applies even when the builder was created before entering the scope. A model with a configured connection name resolves that name in the current application. Writes use the connection that loaded the model. Related models without their own connection inherit it.
+
+```rust
+use openrust::database::{DatabaseResult, Db, eloquent::Model};
+
+pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
+    let query = M::query()?;
+    Db::using_connection("reporting", query.count("*")).await
+}
+```
+
 ### Model Field References (Extension) {#model-field-references}
 
 Generate model field references from an existing database table without declaring each field. Run your application migrations first, then create a model or refresh an existing one:

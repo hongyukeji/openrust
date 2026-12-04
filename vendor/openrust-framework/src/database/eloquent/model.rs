@@ -439,9 +439,10 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     fn query() -> DatabaseResult<Builder<'static, Self>> {
-        Ok(Self::query_on(
-            &Self::from_state(ModelState::default()).get_connection()?,
-        ))
+        let model = Self::from_state(ModelState::default());
+        Ok(Builder::for_model_source(model, Self::metadata().table)
+            .with_only(Self::with_default_relations)
+            .enable_default_counts())
     }
 
     fn query_on(connection: &Connection) -> Builder<'static, Self> {
@@ -460,8 +461,12 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     /// 保留模型作用域，省略模型默认的预加载和关联计数。
     fn new_query_without_relationships(&self) -> DatabaseResult<Builder<'static, Self>> {
-        let connection = self.get_connection()?;
-        Ok(Builder::for_model(self, &connection))
+        if self.state().connection.is_some() {
+            return Ok(Builder::for_model(self, &self.get_connection()?));
+        }
+        let query =
+            Builder::for_model_source(Self::from_state(self.state().clone()), self.get_table());
+        Ok(Builder::with_model_state(self, query))
     }
 
     /// 保留模型默认的预加载和关联计数，并移除全局作用域。

@@ -103,7 +103,6 @@ type AfterKeyedPluck =
 /// Builds model queries and hydrates results from the selected connection.
 pub struct Builder<'connection, M: Model> {
     query: query::Builder<'connection>,
-    pub(super) connection: Connection,
     model_table: Option<&'static str>,
     pivot: Option<super::relations::custom_pivot::PivotIdentity>,
     existence_attributes: HashSet<String>,
@@ -125,28 +124,35 @@ pub struct Builder<'connection, M: Model> {
 
 impl<M: Model> Builder<'static, M> {
     pub(super) fn new(connection: Connection) -> Self {
-        M::new_eloquent_builder(Self::from_bound_query(
-            connection.table(M::metadata().table),
-            connection,
-        ))
+        Self::for_query(connection.table(M::metadata().table))
     }
 
     pub(super) fn for_model(model: &M, connection: &Connection) -> Self {
         let table = model.get_table();
-        let mut query = M::new_eloquent_builder(Self::from_bound_query(
-            connection.table(table),
-            connection.clone(),
-        ));
+        Self::with_model_state(model, Self::for_query(connection.table(table)))
+    }
+
+    pub(super) fn for_model_source(model: M, table: &str) -> Self {
+        Self::for_query(query::Builder::with_connection_resolver(table, move || {
+            model.get_connection()
+        }))
+    }
+
+    pub(super) fn with_model_state(model: &M, mut query: Self) -> Self {
+        let table = model.get_table();
         query.model_table = Some(table);
         query.casts.clone_from(&model.state().casts);
         query
+    }
+
+    fn for_query(query: query::Builder<'static>) -> Self {
+        M::new_eloquent_builder(Self::from_base_query(query))
     }
 
     /// 复制查询及其配置，再在副本上执行已注册的克隆回调。
     pub fn clone_query(&self) -> DatabaseResult<Self> {
         let mut cloned = Self {
             query: self.query.clone_connection_query()?,
-            connection: self.connection.clone(),
             model_table: self.model_table,
             pivot: self.pivot,
             existence_attributes: self.existence_attributes.clone(),
@@ -188,13 +194,12 @@ impl<M: Model> Builder<'static, M> {
 
     /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
     pub fn from_query(mut query: query::Builder<'static>) -> DatabaseResult<Self> {
-        let connection = query.bind_connection()?;
-        Ok(Self::from_bound_query(query, connection))
+        query.bind_connection()?;
+        Ok(Self::from_base_query(query))
     }
 
-    fn from_bound_query(query: query::Builder<'static>, connection: Connection) -> Self {
+    fn from_base_query(query: query::Builder<'static>) -> Self {
         Self {
-            connection,
             query,
             model_table: None,
             pivot: None,
@@ -248,16 +253,7 @@ impl<M: Model> Builder<'static, M> {
         operator: &str,
         count: u64,
     ) -> DatabaseResult<Self> {
-        Self::validate_path(path)?;
-        let expression = super::NamedRelations::<M>::filter(
-            &self.connection,
-            &self.query,
-            path,
-            (operator, count),
-            None,
-            None,
-        )?;
-        self.predicates.raw(false, expression);
+        self.add_path_filter(path, (operator, count), false, None, None)?;
         Ok(self)
     }
 
@@ -279,15 +275,7 @@ impl<M: Model> Builder<'static, M> {
         count: u64,
     ) -> DatabaseResult<Self> {
         let found = self.discover_path(path).await?;
-        let expression = super::NamedRelations::<M>::filter(
-            &self.connection,
-            &self.query,
-            path,
-            (operator, count),
-            Some(&found),
-            None,
-        )?;
-        self.predicates.raw(false, expression);
+        self.add_path_filter(path, (operator, count), false, None, Some(&found))?;
         Ok(self)
     }
 
@@ -390,7 +378,7 @@ impl<M: Model> Builder<'static, M> {
 
     /// Filters the final relationship after discovering stored morph aliases.
     pub async fn where_relation_path_all(
-        self,
+        mut self,
         path: &str,
         column: &str,
         operator: &str,
@@ -403,7 +391,7 @@ impl<M: Model> Builder<'static, M> {
 
     /// Tests for the absence of a matching relationship after morph alias discovery.
     pub async fn where_doesnt_have_relation_path_all(
-        self,
+        mut self,
         path: &str,
         column: &str,
         operator: &str,
@@ -416,7 +404,7 @@ impl<M: Model> Builder<'static, M> {
 
     /// Applies the final column predicate using the same aliases for filtering and loading.
     pub async fn with_where_relation_path_all(
-        self,
+        mut self,
         path: &str,
         column: &str,
         operator: &str,
@@ -429,7 +417,7 @@ impl<M: Model> Builder<'static, M> {
 
     /// Applies a grouped final predicate using the same aliases for filtering and loading.
     pub async fn with_where_relation_path_all_with(
-        self,
+        mut self,
         path: &str,
         constraint: impl Fn(query::Conditions, &str) -> query::Conditions + Send + Sync + 'static,
     ) -> DatabaseResult<Self> {
@@ -438,12 +426,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     async fn discover_path(
-        &self,
+        &mut self,
         path: &str,
     ) -> DatabaseResult<super::named_relations::DiscoveredMorphs> {
         Self::validate_path(path)?;
         let mut found = super::named_relations::DiscoveredMorphs::default();
-        super::NamedRelations::<M>::discover(&self.connection, path, &mut found).await?;
+        let connection = self.bind_source_connection()?;
+        super::NamedRelations::<M>::discover(&connection, path, &mut found).await?;
         Ok(found)
     }
 
@@ -471,17 +460,50 @@ impl<M: Model> Builder<'static, M> {
         constraint: &super::named_relations::PathConstraint,
         discovered: Option<&super::named_relations::DiscoveredMorphs>,
     ) -> DatabaseResult<Self> {
+        self.add_path_filter(path, (operator, 1), or, Some(constraint), discovered)?;
+        Ok(self)
+    }
+
+    fn add_path_filter(
+        &mut self,
+        path: &str,
+        (operator, count): (&str, u64),
+        or: bool,
+        constraint: Option<&super::named_relations::PathConstraint>,
+        discovered: Option<&super::named_relations::DiscoveredMorphs>,
+    ) -> DatabaseResult<()> {
         Self::validate_path(path)?;
+        if discovered.is_none()
+            && !self.query.connection_is_bound()
+            && let Some(qualifier) = self.query.source_qualifier()
+        {
+            super::NamedRelations::<M>::check_filter_root(path)?;
+            let qualifier = qualifier.to_owned();
+            let path = path.to_owned();
+            let operator = operator.to_owned();
+            let constraint = constraint.cloned();
+            self.predicates.deferred_raw(or, move |connection| {
+                super::NamedRelations::<M>::filter(
+                    connection,
+                    &connection.table(&qualifier),
+                    &path,
+                    (&operator, count),
+                    None,
+                    constraint.as_ref(),
+                )
+            });
+            return Ok(());
+        }
         let expression = super::NamedRelations::<M>::filter(
-            &self.connection,
+            &self.bind_source_connection()?,
             &self.query,
             path,
-            (operator, 1),
+            (operator, count),
             discovered,
-            Some(constraint),
+            constraint,
         )?;
         self.predicates.raw(or, expression);
-        Ok(self)
+        Ok(())
     }
 
     fn path_column(
@@ -523,6 +545,14 @@ macro_rules! forward_predicates {
 }
 
 impl<'connection, M: Model> Builder<'connection, M> {
+    pub(super) fn source_connection(&self) -> DatabaseResult<Connection> {
+        self.query.get_connection()
+    }
+
+    pub(super) fn bind_source_connection(&mut self) -> DatabaseResult<Connection> {
+        self.query.bind_connection()
+    }
+
     crate::database::query::relative_date_methods!([&mut] self => &mut Self);
 
     forward_predicates! {
@@ -1837,7 +1867,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     pub fn set_query(mut self, mut query: query::Builder<'connection>) -> DatabaseResult<Self> {
-        self.connection = query.bind_connection()?;
+        query.bind_connection()?;
         self.predicates = query.take_predicates();
         self.query = query;
         Ok(self)
@@ -2251,8 +2281,8 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn scoped(self) -> DatabaseResult<(query::Builder<'static>, Connection)> {
-        let query = self.apply_scopes()?;
-        let connection = query.connection.clone();
+        let mut query = self.apply_scopes()?;
+        let connection = query.bind_source_connection()?;
         Ok((query.get_query(), connection))
     }
 
@@ -2266,8 +2296,8 @@ impl<M: Model> Builder<'static, M> {
     }
 
     #[cfg(feature = "sanctum")]
-    pub(crate) fn require_mysql_morph_alias(self, alias: &str) -> Self {
-        if !matches!(self.connection.get_driver_name(), "mysql" | "mariadb") {
+    pub(crate) fn require_mysql_morph_alias(self, alias: &str, driver: &str) -> Self {
+        if !matches!(driver, "mysql" | "mariadb") {
             return self;
         }
         self.require_relation_conditions(|conditions| {
@@ -2294,7 +2324,7 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn unconstrained_relation_query(&self) -> Self {
-        let mut candidate = Self::new(self.connection.clone());
+        let mut candidate = Self::for_query(self.query.for_table(M::metadata().table));
         candidate.removed_scopes.clone_from(&self.removed_scopes);
         candidate.scopes.clone_from(&self.scopes);
         candidate.trashed = self.trashed;
@@ -2403,8 +2433,8 @@ impl<M: Model> Builder<'static, M> {
         or: bool,
         negated: bool,
     ) -> DatabaseResult<Self> {
-        let mut related =
-            relation.get_relation_existence_query(&self.connection, self.table_name())?;
+        let mut related = relation
+            .get_relation_existence_query(&self.bind_source_connection()?, self.table_name())?;
         self.add_where_exists_query(&mut related, or, negated)?;
         Ok(self)
     }
@@ -2422,7 +2452,8 @@ impl<M: Model> Builder<'static, M> {
                 _ => (),
             }
         }
-        let related = relation.get_relation_existence_query(&self.connection, self.table_name())?;
+        let related = relation
+            .get_relation_existence_query(&self.bind_source_connection()?, self.table_name())?;
         let mut related = related.select_related_aggregate("count", "*")?;
         let expression = self
             .query
@@ -2635,8 +2666,11 @@ impl<M: Model> Builder<'static, M> {
             .iter()
             .map(|model| model.get_key().cloned().unwrap_or(Value::Null))
             .collect();
-        let mut query =
-            relation.existence_query(&self.connection, self.table_name(), Some(keys))?;
+        let mut query = relation.existence_query(
+            &self.bind_source_connection()?,
+            self.table_name(),
+            Some(keys),
+        )?;
         self.predicates
             .extend(self.query.exists_conditions(&mut query, or, false)?);
         Ok(self)
@@ -2755,12 +2789,14 @@ impl<M: Model> Builder<'static, M> {
 
     /// The asynchronous counterpart of wildcard morph query.
     pub async fn has_morph_count_all(
-        self,
+        mut self,
         relation: &MorphTo<M>,
         operator: &str,
         count: u64,
     ) -> DatabaseResult<Self> {
-        let aliases = relation.discover_types(&self.connection).await?;
+        let aliases = relation
+            .discover_types(&self.bind_source_connection()?)
+            .await?;
         let include_null = match operator {
             "<" | "!=" => count >= 1,
             "<=" => true,
@@ -2771,14 +2807,18 @@ impl<M: Model> Builder<'static, M> {
     }
 
     fn has_morph_count_with_null(
-        self,
+        mut self,
         relation: &MorphTo<M>,
         aliases: &[&str],
         operator: &str,
         count: u64,
         include_null: bool,
     ) -> DatabaseResult<Self> {
-        let queries = relation.existence_queries(&self.connection, self.table_name(), aliases)?;
+        let queries = relation.existence_queries(
+            &self.bind_source_connection()?,
+            self.table_name(),
+            aliases,
+        )?;
         self.morph_predicate(relation, queries, (operator, count), include_null, false)
     }
 
@@ -2828,20 +2868,28 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub fn or_where_has_morph(
-        self,
+        mut self,
         relation: &MorphTo<M>,
         aliases: &[&str],
     ) -> DatabaseResult<Self> {
-        let queries = relation.existence_queries(&self.connection, self.table_name(), aliases)?;
+        let queries = relation.existence_queries(
+            &self.bind_source_connection()?,
+            self.table_name(),
+            aliases,
+        )?;
         self.morph_predicate(relation, queries, (">=", 1), false, true)
     }
 
     pub fn or_where_doesnt_have_morph(
-        self,
+        mut self,
         relation: &MorphTo<M>,
         aliases: &[&str],
     ) -> DatabaseResult<Self> {
-        let queries = relation.existence_queries(&self.connection, self.table_name(), aliases)?;
+        let queries = relation.existence_queries(
+            &self.bind_source_connection()?,
+            self.table_name(),
+            aliases,
+        )?;
         self.morph_predicate(relation, queries, ("<", 1), false, true)
     }
 
@@ -2914,7 +2962,7 @@ impl<M: Model> Builder<'static, M> {
     }
 
     fn constrained_morph(
-        self,
+        mut self,
         relation: &MorphTo<M>,
         aliases: &[&str],
         (column, operator, value): (&str, &str, Value),
@@ -2922,7 +2970,7 @@ impl<M: Model> Builder<'static, M> {
         or: bool,
     ) -> DatabaseResult<Self> {
         let queries = relation
-            .existence_queries(&self.connection, self.table_name(), aliases)?
+            .existence_queries(&self.bind_source_connection()?, self.table_name(), aliases)?
             .into_iter()
             .map(|(alias, query)| {
                 let qualified = if column.contains('.') {
@@ -2961,7 +3009,8 @@ impl<M: Model> Builder<'static, M> {
         aggregate: RelationAggregate<'_>,
     ) -> DatabaseResult<Self> {
         let alias = aggregate.alias(name)?;
-        let related = relation.get_relation_existence_query(&self.connection, self.table_name())?;
+        let related = relation
+            .get_relation_existence_query(&self.bind_source_connection()?, self.table_name())?;
         let projection = self.qualify_column("*");
         let parent = self.query.select_default(&projection);
         self.query = if matches!(aggregate, RelationAggregate::Exists) {
@@ -3113,10 +3162,11 @@ impl<M: Model> Builder<'static, M> {
     }
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
+        let connection = self.source_connection()?;
         if self.casts.is_empty() && self.model_table.is_none() {
-            return M::new_instance_on(&self.connection, attributes);
+            return M::new_instance_on(&connection, attributes);
         }
-        let mut model = M::new_instance_on(&self.connection, Attributes::new())?;
+        let mut model = M::new_instance_on(&connection, Attributes::new())?;
         if let Some(table) = self.model_table {
             model.set_table(table);
         }
@@ -3189,7 +3239,8 @@ impl<M: Model> Builder<'static, M> {
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            if !transaction.belongs_to(&self.connection) || transaction.transaction_level() == 0 {
+            let connection = self.bind_source_connection()?;
+            if !transaction.belongs_to(&connection) || transaction.transaction_level() == 0 {
                 return Err(DatabaseError::InvalidQuery("创查需要同一连接的活动事务"));
             }
             let mut insert = attributes.clone();
@@ -3289,13 +3340,14 @@ impl<M: Model> Builder<'static, M> {
     /// 在同一事务中查找模型，未命中时才求值并通过保存点创建。
     #[track_caller]
     pub fn first_or_create_in_transaction<'a>(
-        self,
+        mut self,
         transaction: &mut crate::database::Transaction,
         attributes: Attributes,
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            if !transaction.belongs_to(&self.connection) || transaction.transaction_level() == 0 {
+            let connection = self.bind_source_connection()?;
+            if !transaction.belongs_to(&connection) || transaction.transaction_level() == 0 {
                 return Err(DatabaseError::InvalidQuery("创查需要同一连接的活动事务"));
             }
             let mut lookup = self.clone_query()?;
@@ -3498,9 +3550,13 @@ impl<M: Model> Builder<'static, M> {
 
     /// Prepares insert rows with model defaults, casts, unique IDs and timestamps.
     pub async fn fill_for_insert(&self, rows: Vec<Attributes>) -> DatabaseResult<Vec<Attributes>> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let connection = self.source_connection()?;
         let mut prepared = Vec::with_capacity(rows.len());
         for row in rows {
-            let mut model = M::new_instance_on(&self.connection, Attributes::new())?;
+            let mut model = M::new_instance_on(&connection, Attributes::new())?;
             if let Some(table) = self.model_table {
                 model.set_table(table);
             }
@@ -3512,7 +3568,7 @@ impl<M: Model> Builder<'static, M> {
                     &mut attributes,
                     name,
                     value,
-                    Some(&self.connection),
+                    Some(&connection),
                     &state.casts,
                 )
                 .await?;
@@ -3529,7 +3585,7 @@ impl<M: Model> Builder<'static, M> {
         }
         let metadata = M::metadata();
         let time = if metadata.created_at.is_some() || metadata.updated_at.is_some() {
-            Some(timestamp(&self.connection, metadata.date_format)?)
+            Some(timestamp(&self.source_connection()?, metadata.date_format)?)
         } else {
             None
         };
@@ -3555,10 +3611,11 @@ impl<M: Model> Builder<'static, M> {
     /// Inserts prepared rows without dispatching model persistence events.
     #[track_caller]
     pub fn fill_and_insert(
-        self,
+        mut self,
         rows: Vec<Attributes>,
     ) -> impl Future<Output = DatabaseResult<bool>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            self.bind_source_connection()?;
             let rows = self.fill_for_insert(rows).await?;
             self.scoped()?.0.insert(&rows).await
         })
@@ -3566,10 +3623,11 @@ impl<M: Model> Builder<'static, M> {
 
     #[track_caller]
     pub fn fill_and_insert_or_ignore(
-        self,
+        mut self,
         rows: Vec<Attributes>,
     ) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            self.bind_source_connection()?;
             let rows = self.fill_for_insert(rows).await?;
             self.scoped()?.0.insert_or_ignore(&rows).await
         })
@@ -3577,10 +3635,11 @@ impl<M: Model> Builder<'static, M> {
 
     #[track_caller]
     pub fn fill_and_insert_get_id(
-        self,
+        mut self,
         row: Attributes,
     ) -> impl Future<Output = DatabaseResult<Value>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            self.bind_source_connection()?;
             let row = self
                 .fill_for_insert(vec![row])
                 .await?
@@ -3664,14 +3723,17 @@ impl<M: Model> Builder<'static, M> {
         self,
         transaction: &'a mut crate::database::Transaction,
     ) -> crate::database::DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
-        if !transaction.belongs_to(&self.connection) {
-            return Box::pin(async {
-                Err(DatabaseError::InvalidQuery(
+        Box::pin(async move {
+            let mut query = self;
+            if !transaction.belongs_to(&query.bind_source_connection()?) {
+                return Err(DatabaseError::InvalidQuery(
                     "模型查询与事务必须使用同一连接",
-                ))
-            });
-        }
-        Box::pin(self.get_collection_using_transaction(Some(transaction), true, None))
+                ));
+            }
+            query
+                .get_collection_using_transaction(Some(transaction), true, None)
+                .await
+        })
     }
 
     /// 有活动事务时在同一连接的保存点内执行回调，否则直接执行。
@@ -3684,10 +3746,9 @@ impl<M: Model> Builder<'static, M> {
         ) -> crate::database::DatabaseFuture<'a, DatabaseResult<T>>
         + Send,
     ) -> impl Future<Output = DatabaseResult<T>> {
-        let connection = self.connection.clone();
         with_query_caller(std::panic::Location::caller(), async move {
             match transaction {
-                Some(transaction) if !transaction.belongs_to(&connection) => Err(
+                Some(transaction) if !transaction.belongs_to(&self.source_connection()?) => Err(
                     DatabaseError::InvalidQuery("模型查询与事务必须使用同一连接"),
                 ),
                 Some(transaction) if transaction.transaction_level() > 0 => {
@@ -3735,8 +3796,9 @@ impl<M: Model> Builder<'static, M> {
     #[track_caller]
     pub fn get_models(self) -> impl Future<Output = DatabaseResult<Vec<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let query = self.apply_default_counts()?;
-            let hydration = query.hydration();
+            let mut query = self.apply_default_counts()?;
+            let connection = query.bind_source_connection()?;
+            let hydration = query.hydration(connection);
             let mut models = hydration.rows(query.get_query().get().await?);
             super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
             Ok(models)
@@ -3748,7 +3810,15 @@ impl<M: Model> Builder<'static, M> {
         &self,
         rows: impl IntoIterator<Item = Attributes>,
     ) -> DatabaseResult<Collection<M>> {
-        let hydration = self.hydration();
+        self.hydrate_on(self.source_connection()?, rows).await
+    }
+
+    async fn hydrate_on(
+        &self,
+        connection: Connection,
+        rows: impl IntoIterator<Item = Attributes>,
+    ) -> DatabaseResult<Collection<M>> {
+        let hydration = self.hydration(connection);
         let mut models = rows
             .into_iter()
             .map(|row| hydration.model(row))
@@ -3764,15 +3834,16 @@ impl<M: Model> Builder<'static, M> {
         sql: &str,
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
-        let rows = self.connection.select(sql, bindings);
-        async move {
-            self.hydrate(
-                rows.await?
-                    .into_iter()
+        with_query_caller(std::panic::Location::caller(), async move {
+            let connection = self.source_connection()?;
+            let rows = connection.select(sql, bindings).await?;
+            self.hydrate_on(
+                connection,
+                rows.into_iter()
                     .map(|row| row.into_columns().into_iter().collect()),
             )
             .await
-        }
+        })
     }
 
     /// 在已有模型上执行当前构造器的预加载配置。
@@ -3780,9 +3851,9 @@ impl<M: Model> Builder<'static, M> {
         load_eager(self.eager_load.clone(), models).await
     }
 
-    fn hydration(&self) -> Hydration<M> {
+    fn hydration(&self, connection: Connection) -> Hydration<M> {
         Hydration {
-            connection: self.connection.clone(),
+            connection,
             casts: self.casts.clone(),
             eager: self.eager_load.clone(),
             existence: self.existence_attributes.clone(),
@@ -3798,7 +3869,7 @@ impl<M: Model> Builder<'static, M> {
         fallback_column: Option<query::Column>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Vec<M>> {
-        let (query, hydration) = self.into_hydration_query();
+        let (query, hydration) = self.into_hydration_query()?;
         if strict
             && transaction
                 .as_deref()
@@ -4330,18 +4401,18 @@ impl<M: Model> Builder<'static, M> {
     fn hydration_query(self) -> DatabaseResult<HydratedQuery<M>> {
         let mut scoped = self.apply_default_counts()?.apply_scopes()?;
         let callbacks = mem::take(&mut scoped.after_query);
-        let (query, hydration) = scoped.into_hydration_query();
+        let (query, hydration) = scoped.into_hydration_query()?;
         Ok((query, hydration, callbacks))
     }
 
-    fn into_hydration_query(mut self) -> (query::Builder<'static>, Hydration<M>) {
+    fn into_hydration_query(mut self) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
+        let connection = self.bind_source_connection()?;
         let eager = self.take_eager_load();
         let existence = self.take_existence_attributes();
         let casts = mem::take(&mut self.casts);
         let pivot = self.pivot;
         let table = self.model_table;
-        let connection = self.connection.clone();
-        (
+        Ok((
             self.get_query(),
             Hydration {
                 connection,
@@ -4351,7 +4422,7 @@ impl<M: Model> Builder<'static, M> {
                 pivot,
                 table,
             },
-        )
+        ))
     }
 
     /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
@@ -4387,7 +4458,7 @@ impl<M: Model> Builder<'static, M> {
         with_query_caller(std::panic::Location::caller(), async move {
             let mut scoped = self.apply_default_counts()?.apply_scopes()?;
             let callbacks = mem::take(&mut scoped.after_pluck);
-            let (query, hydration) = scoped.into_hydration_query();
+            let (query, hydration) = scoped.into_hydration_query()?;
             let projected = query.has_columns();
             let mut query = if projected {
                 query
@@ -4448,7 +4519,7 @@ impl<M: Model> Builder<'static, M> {
         with_query_caller(std::panic::Location::caller(), async move {
             let mut scoped = self.apply_default_counts()?.apply_scopes()?;
             let callbacks = mem::take(&mut scoped.after_keyed_pluck);
-            let (query, hydration) = scoped.into_hydration_query();
+            let (query, hydration) = scoped.into_hydration_query()?;
             let projected = query.has_columns();
             let mut query = if projected {
                 query
@@ -4696,7 +4767,7 @@ impl<M: Model> Builder<'static, M> {
             );
             let metadata = M::metadata();
             let timestamp = if metadata.created_at.is_some() || metadata.updated_at.is_some() {
-                Some(timestamp(&self.connection, metadata.date_format)?)
+                Some(timestamp(&self.source_connection()?, metadata.date_format)?)
             } else {
                 None
             };
@@ -4748,7 +4819,7 @@ impl<M: Model> Builder<'static, M> {
             } else {
                 columns
             };
-            let time = timestamp(&self.connection, metadata.date_format)?;
+            let time = timestamp(&self.source_connection()?, metadata.date_format)?;
             let attributes = columns
                 .iter()
                 .map(|&column| (column.into(), time.clone()))
@@ -4818,7 +4889,7 @@ impl<M: Model> Builder<'static, M> {
                 attributes.insert(qualified_column, value);
                 return Ok(());
             }
-            let mut time = timestamp(&self.connection, M::metadata().date_format)?;
+            let mut time = timestamp(&self.source_connection()?, M::metadata().date_format)?;
             if M::attribute(column).is_some_and(|attribute| attribute.set.is_some())
                 || super::casts::cast_for::<M>(column, &self.casts).is_some()
             {
@@ -4852,7 +4923,7 @@ impl<M: Model> Builder<'static, M> {
                 return callback(self).await;
             }
             if let Some(column) = M::metadata().deleted_at {
-                let time = timestamp(&self.connection, M::metadata().date_format)?;
+                let time = timestamp(&self.source_connection()?, M::metadata().date_format)?;
                 let column = self.qualify_query_column(column);
                 return self.update(Attributes::from([(column, time)])).await;
             }

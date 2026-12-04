@@ -65,7 +65,7 @@ pub(super) async fn lookup<M: Model>(
     query: Builder<'static, M>,
     binding: BindingContext<'_>,
 ) -> DatabaseResult<Option<M>> {
-    match constrain(query, binding) {
+    match constrain(query, binding)? {
         Some(query) => query.first().await,
         None => Ok(None),
     }
@@ -74,17 +74,19 @@ pub(super) async fn lookup<M: Model>(
 pub(super) fn constrain<M: Model>(
     mut query: Builder<'static, M>,
     binding: BindingContext<'_>,
-) -> Option<Builder<'static, M>> {
+) -> DatabaseResult<Option<Builder<'static, M>>> {
     let field = binding.field().unwrap_or_else(|| M::get_route_key_name());
-    let value = M::route_binding_value(field, binding.value())?;
+    let Some(value) = M::route_binding_value(field, binding.value()) else {
+        return Ok(None);
+    };
     if matches!(value, Value::Unsigned(value) if i64::try_from(value).is_err())
-        && query.connection.is_sqlite()
+        && query.bind_source_connection()?.is_sqlite()
     {
-        return None;
+        return Ok(None);
     }
     if binding.allows_trashed_bindings() && M::metadata().deleted_at.is_some() {
         query = query.with_trashed();
     }
     query.r#where(&query.qualify_column(field), "=", value);
-    Some(query)
+    Ok(Some(query))
 }

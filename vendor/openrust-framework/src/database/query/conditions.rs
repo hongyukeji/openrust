@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
 use super::{
@@ -75,6 +77,8 @@ enum Boolean {
     Or,
 }
 
+type ResolveExpression = dyn Fn(&Connection) -> DatabaseResult<Expression> + Send + Sync;
+
 #[derive(Clone)]
 enum Predicate {
     Value(String, String, Value),
@@ -100,6 +104,7 @@ enum Predicate {
     JsonLength(String, String, i64),
     Subquery(SubqueryPredicate),
     Raw(Expression),
+    DeferredRaw(Arc<ResolveExpression>),
 }
 
 /// Predicates for a parenthesized where group.
@@ -219,7 +224,7 @@ impl Conditions {
                     column.map_identifiers(&qualify);
                 }
                 Predicate::Group(conditions, _) => conditions.qualify_columns(table),
-                Predicate::Raw(_) | Predicate::Subquery(_) => {}
+                Predicate::Raw(_) | Predicate::DeferredRaw(_) | Predicate::Subquery(_) => {}
             }
         }
     }
@@ -948,6 +953,14 @@ impl Conditions {
     pub(in crate::database) fn raw(&mut self, or: bool, expression: Expression) {
         self.push(or, Predicate::Raw(expression));
     }
+
+    pub(in crate::database) fn deferred_raw(
+        &mut self,
+        or: bool,
+        resolve: impl Fn(&Connection) -> DatabaseResult<Expression> + Send + Sync + 'static,
+    ) {
+        self.push(or, Predicate::DeferredRaw(Arc::new(resolve)));
+    }
 }
 
 pub(super) fn valid_operator(value: &str) -> bool {
@@ -1216,6 +1229,11 @@ impl Predicate {
             Self::Raw(expression) => {
                 sql.push_str(&expression.sql);
                 bindings.extend_from_slice(&expression.bindings);
+            }
+            Self::DeferredRaw(resolve) => {
+                let expression = resolve(connection)?;
+                sql.push_str(&expression.sql);
+                bindings.extend(expression.bindings);
             }
         }
         Ok(())

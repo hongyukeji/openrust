@@ -454,6 +454,21 @@ impl<M: Model> NamedRelations<M> {
         )
     }
 
+    pub(super) fn check_filter_root(path: &str) -> DatabaseResult<()> {
+        let name = path.split_once('.').map_or(path, |(name, _)| name);
+        let registered = M::named_relations();
+        let relation = registered
+            .0
+            .get(name)
+            .ok_or(DatabaseError::InvalidQuery("unknown relationship path"))?;
+        if relation.existence.is_none() {
+            return Err(DatabaseError::InvalidQuery(
+                "relationship path does not support existence queries",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn discover<'a>(
         connection: &'a Connection,
         path: &'a str,

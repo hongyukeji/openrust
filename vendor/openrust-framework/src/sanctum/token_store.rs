@@ -99,7 +99,7 @@ impl<M: Model> EloquentTokenStore<M> {
         let query = self
             .query()
             .require_relation_value("tokenable_type", owner)
-            .require_mysql_morph_alias(owner)
+            .require_mysql_morph_alias(owner, self.connection.get_driver_name())
             .require_relation_value("tokenable_id", Value::from(owner_id.clone()));
         if !matches!(self.connection.get_driver_name(), "mysql" | "mariadb") {
             query

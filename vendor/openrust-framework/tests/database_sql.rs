@@ -355,6 +355,8 @@ async fn probe_value() -> Result<Value, DatabaseError> {
 
 async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
     let default = Db::default_connection_name()?;
+    let mut model = ProbeModel::query()?;
+    model.where_null("marker");
     let value = Db::using_connection(name, async {
         let task = openrust::task::spawn(async {
             Db::table("probe")?
@@ -365,8 +367,6 @@ async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
         });
         let blocking = openrust::task::spawn_blocking(Db::default_connection_name);
         assert_eq!(blocking.await.unwrap()?, name);
-        let mut model = ProbeModel::query()?;
-        model.where_null("marker");
         let expected =
             Db::transaction(|transaction| Box::pin(interface_probe(transaction)), 1).await?;
         let modeled = model.use_write_pdo().value("id").await?;

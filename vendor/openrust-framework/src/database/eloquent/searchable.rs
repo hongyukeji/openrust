@@ -32,11 +32,18 @@ pub trait Searchable: Model {
     }
 
     fn search(term: &str) -> DatabaseResult<SearchBuilder<Self>> {
-        Ok(SearchBuilder::new(Self::query()?, term))
+        let mut query = Self::query()?;
+        let postgres = query.bind_source_connection()?.is_postgres();
+        Ok(SearchBuilder::new(query, term, postgres))
     }
 
     fn search_on(connection: &Connection, term: &str) -> SearchBuilder<Self> {
-        SearchBuilder::new(Self::query_on(connection), term)
+        let query = Self::query_on(connection);
+        let postgres = query.source_connection().map_or_else(
+            |_| connection.is_postgres(),
+            |selected| selected.is_postgres(),
+        );
+        SearchBuilder::new(query, term, postgres)
     }
 }
 
@@ -48,7 +55,7 @@ pub struct SearchBuilder<M: Searchable> {
 }
 
 impl<M: Searchable> SearchBuilder<M> {
-    fn new(mut query: Builder<'static, M>, term: &str) -> Self {
+    fn new(mut query: Builder<'static, M>, term: &str, postgres: bool) -> Self {
         let columns = M::searchable_columns();
         let key = M::metadata().primary_key;
         let qualified_key = query.qualify_column(key);
@@ -59,7 +66,6 @@ impl<M: Searchable> SearchBuilder<M> {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        let postgres = query.connection.grammar.is_postgres();
         let has_term = !term.trim().is_empty();
         if has_term {
             let exact_key = if M::get_incrementing()
