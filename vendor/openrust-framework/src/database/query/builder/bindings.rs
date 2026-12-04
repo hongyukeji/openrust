@@ -110,6 +110,12 @@ impl Change {
 }
 pub(super) type Changes = [Option<Change>; TYPES.len()];
 
+#[derive(Clone)]
+pub(super) struct RetainedSource {
+    source: Source,
+    change: Option<Change>,
+}
+
 fn index(kind: Option<&str>) -> DatabaseResult<usize> {
     TYPES
         .iter()
@@ -217,12 +223,10 @@ impl Builder<'_> {
                 self.compile_distinct(&mut sql, &mut values)?;
                 self.compile_columns(&self.columns, &mut sql, &mut values, true)?;
             }
-            1 => match &self.source {
-                Source::Table(_) => {}
-                Source::Query(expression, _) | Source::Raw(expression) => {
-                    values.extend_from_slice(&expression.bindings)
-                }
-            },
+            1 => {
+                self.compile_retained_from(&mut values)?;
+                self.source.append_bindings(&mut values)?;
+            }
             2 => {
                 for join in &self.joins {
                     join.compile(&self.grammar, &mut sql, &mut values)?;
@@ -235,8 +239,8 @@ impl Builder<'_> {
             5 => self.havings.compile(&self.grammar, &mut sql, &mut values)?,
             6 => self.compile_orders(&self.orders, &mut sql, &mut values)?,
             7 => {
-                for (_, expression) in &self.unions {
-                    values.extend_from_slice(&expression.bindings);
+                for (_, query) in &self.unions {
+                    values.extend(query.compile()?.1);
                 }
             }
             8 => self.compile_orders(&self.union_orders, &mut sql, &mut values)?,
@@ -272,20 +276,29 @@ impl Builder<'_> {
         }
     }
 
-    // 来源可被替换，但已有from绑定按上游保留，新来源的绑定接在其后。
-    pub(super) fn retain_source_bindings(&mut self) {
-        let mut values = match &self.source {
-            Source::Table(_) => Vec::new(),
-            Source::Query(expression, _) | Source::Raw(expression) => expression.bindings.clone(),
-        };
-        self.change_bindings(1, &mut values, 0);
-        if !values.is_empty()
-            || self
-                .binding_changes
-                .as_ref()
-                .is_some_and(|changes| changes[1].is_some())
-        {
-            self.binding_changes.get_or_insert_default()[1] = Some(Change { values, prefix: 0 });
+    // 替换 FROM 后仍保留原有绑定，新来源的绑定接在其后。
+    pub(super) fn replace_source(&mut self, source: Source) {
+        let previous = std::mem::replace(&mut self.source, source);
+        let change = self
+            .binding_changes
+            .as_mut()
+            .and_then(|changes| changes[1].take());
+        if !matches!(previous, Source::Table(_)) || change.is_some() {
+            self.retained_from.push(RetainedSource {
+                source: previous,
+                change,
+            });
         }
+    }
+
+    pub(super) fn compile_retained_from(&self, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
+        let start = bindings.len();
+        for retained in &self.retained_from {
+            retained.source.append_bindings(bindings)?;
+            if let Some(change) = &retained.change {
+                change.apply(bindings, start);
+            }
+        }
+        Ok(())
     }
 }

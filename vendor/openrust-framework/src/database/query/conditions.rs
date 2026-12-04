@@ -2,6 +2,7 @@ use crate::database::{DatabaseError, DatabaseResult, Value};
 
 use super::{
     Column, Expression,
+    builder::SubqueryPredicate,
     grammars::{DatePart, Grammar},
     vector,
 };
@@ -97,6 +98,7 @@ enum Predicate {
     JsonOverlaps(String, JsonOperand, bool),
     JsonContainsKey(String, bool),
     JsonLength(String, String, i64),
+    Subquery(SubqueryPredicate),
     Raw(Expression),
 }
 
@@ -148,7 +150,7 @@ impl Conditions {
         self.0.is_empty()
     }
 
-    pub(super) fn extend(&mut self, conditions: Self) {
+    pub(in crate::database) fn extend(&mut self, conditions: Self) {
         self.0.extend(conditions.0);
     }
 
@@ -217,9 +219,15 @@ impl Conditions {
                     column.map_identifiers(&qualify);
                 }
                 Predicate::Group(conditions, _) => conditions.qualify_columns(table),
-                Predicate::Raw(_) => {}
+                Predicate::Raw(_) | Predicate::Subquery(_) => {}
             }
         }
+    }
+
+    pub(super) fn subquery(or: bool, predicate: SubqueryPredicate) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(or, Predicate::Subquery(predicate));
+        conditions
     }
 
     pub(super) fn compile(
@@ -984,6 +992,7 @@ impl Predicate {
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
         match self {
+            Self::Subquery(predicate) => predicate.compile(grammar, sql, bindings)?,
             Self::NullSafeOperands(left, right) => {
                 if grammar.is_sql_server() {
                     sql.push_str("exists (select ");

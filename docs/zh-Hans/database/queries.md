@@ -196,6 +196,21 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 
 调用 `union(&other)?` 去重，或用 `union_all(&other)?` 保留重复行。合并前设置的排序或行数限制作用于第一条查询，合并后设置的作用于合并结果。
 
+### 组合子查询 {#composing-subqueries}
+
+使用 `from_sub` 读取派生表。`join_sub`、`where_exists`、`where_in_sub` 和 `union_all` 也接受另一个查询构建器。外层语句编译这些子查询，并按照 SQL 子句顺序传入绑定值。内层 SQL 的编译错误可能在调用外层查询的 `to_sql()` 或执行时返回。
+
+```rust
+use openrust::database::Db;
+
+let mut source = Db::table("probe")?.select(["id"]).where_null("marker");
+let selected = Db::table("probe")?
+    .from_sub(&mut source, "p")?
+    .use_write_connection()
+    .value("p.id")
+    .await?;
+```
+
 ## 基本 WHERE 子句
 
 Rust 中 `where` 是关键字，使用 `r#where(column, operator, value)` 对应 `where`。`or_where` 用 OR 连接条件，用 `where_nested` 加括号分组，用 `where_not` 否定分组。可用 `where_null`、`where_not_null`、`where_in`、`where_not_in`、`where_between` 或 `where_column` 表达相应比较。空 IN 不匹配任何行，空 NOT IN 匹配所有行。

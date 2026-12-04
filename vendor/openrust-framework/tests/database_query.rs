@@ -29,6 +29,134 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn composed_subqueries_preserve_clause_bindings() {
+    let driver = std::env::var("COMPOSED_SUBQUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    db.statement(
+        "create table query_parts (id bigint primary key, cohort bigint not null)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "insert into query_parts values (1, 11), (2, 22), (3, 33)",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let by_id = |id| {
+        db.table("query_parts")
+            .select(["id"])
+            .r#where("id", "=", id)
+    };
+    let by_cohort = |cohort| {
+        db.table("query_parts")
+            .select(["id", "cohort"])
+            .r#where("cohort", "=", cohort)
+    };
+    let mut scalar = db
+        .table("query_parts")
+        .select(["cohort"])
+        .r#where("id", "=", 1);
+    let mut query = db
+        .table("query_parts")
+        .from_sub(&mut by_cohort(11), "s")
+        .unwrap()
+        .select(["s.id"])
+        .join_sub(&mut by_id(1), "j", |join| {
+            join.on("s.id", "=", "j.id").r#where("j.id", ">", 0)
+        })
+        .unwrap()
+        .where_exists(&mut by_id(1))
+        .unwrap()
+        .where_in_sub("s.id", &mut by_id(1))
+        .unwrap()
+        .where_sub("s.cohort", "=", &mut scalar)
+        .unwrap()
+        .where_sub_value(&mut by_id(1), "=", 1, false)
+        .unwrap()
+        .union_all(&mut by_id(3))
+        .unwrap()
+        .order_by("id", "asc");
+    let by_clause = query.get_raw_bindings().unwrap();
+    assert_eq!(by_clause["from"], [11.into()]);
+    assert_eq!(by_clause["join"], [1.into(), 0.into()]);
+    assert_eq!(
+        by_clause["where"],
+        [1.into(), 1.into(), 1.into(), 1.into(), 1.into()]
+    );
+    assert_eq!(by_clause["union"], [3.into()]);
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [
+            11.into(),
+            1.into(),
+            0.into(),
+            1.into(),
+            1.into(),
+            1.into(),
+            1.into(),
+            1.into(),
+            3.into()
+        ]
+    );
+    assert!(query.to_sql().unwrap().contains(" union all "));
+    let values = query.get().await.unwrap();
+    assert_eq!(
+        values
+            .iter()
+            .map(|row| row.get("id").unwrap().clone())
+            .collect::<Vec<_>>(),
+        [1.into(), 3.into()]
+    );
+
+    let replaced = db
+        .table("query_parts")
+        .from_sub(&mut by_cohort(11), "first")
+        .unwrap()
+        .add_binding(44, Some("from"))
+        .unwrap()
+        .from_raw("(select ? as id) as second", vec![55.into()]);
+    assert_eq!(
+        replaced.get_raw_bindings().unwrap()["from"],
+        [11.into(), 44.into(), 55.into()]
+    );
+    let overridden = replaced
+        .set_bindings(vec![77.into()], Some("from"))
+        .unwrap()
+        .from("query_parts")
+        .from_sub(&mut by_cohort(22), "last")
+        .unwrap();
+    assert_eq!(
+        overridden.get_raw_bindings().unwrap()["from"],
+        [77.into(), 22.into()]
+    );
+
+    let mut invalid = db.table("query_parts").select([""]);
+    let mut derived = db
+        .table("query_parts")
+        .from_sub(&mut invalid, "derived")
+        .unwrap();
+    assert!(matches!(
+        derived.to_sql(),
+        Err(DatabaseError::InvalidQuery("identifier"))
+    ));
+    assert!(matches!(
+        db.table("query_parts")
+            .where_sub_value(&mut by_id(1), ">", Value::Null, false),
+        Err(DatabaseError::InvalidQuery("operator for null value"))
+    ));
+    db.statement("drop table query_parts", &[]).await.unwrap();
+}
+
+#[tokio::test]
 async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
     let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let config = match driver.as_str() {

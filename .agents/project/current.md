@@ -31,7 +31,7 @@ LR-03 查询构建器的条件子句、写库选择和结构化聚合投影已�
 
 LR-03 的 `Db::using_connection` 和框架任务继承已在 WSL2 用 SQLite、PostgreSQL 和 MySQL 验收，实际 HTTP、Eloquent、Artisan 和流式响应也通过。接续查询执行时的具名和默认连接选择、隐式事务作用域及 macOS 复验。公开 `Context`、其余任务生命周期和 WSL2 的完整 Worker 失败归 LR-04。 [默认连接验收](audits/02-01/README.md#lr-03-作用域内的默认连接)
 
-LR-03 的随机排序、具名投影、标量子查询投影和排序已在 WSL2 通过三库、HTTP、Artisan、Eloquent 作用域及三语验收。接续抽离派生表、联结、条件和 UNION 中提前生成的 SQL，并按终端操作迁移连接和语法解析。 [投影与排序验收](audits/02-04/README.md#lr-03-投影与排序的方言编译)
+LR-03 的随机排序、具名投影、标量子查询投影和排序已在 WSL2 通过三库、HTTP、Artisan、Eloquent 作用域及三语验收。派生表、联结、常用子查询条件和 UNION 的延迟编译也已通过三库及实际消费者。接续按终端操作迁移连接和语法解析，再核对具名关系过滤、变形计数和写入中的内部表达式。 [投影与排序验收](audits/02-04/README.md#lr-03-投影与排序的方言编译) · [组合子查询验收](audits/02-04/README.md#lr-03-组合子查询的语句编译)
 
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 

@@ -196,6 +196,21 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 
 Call `union(&other)?` to remove duplicate rows, or `union_all(&other)?` to keep them. An order or limit applied before the union belongs to the first query. Apply an order or limit after the union to affect the combined result.
 
+### Composing subqueries {#composing-subqueries}
+
+Use `from_sub` to read from a derived table. `join_sub`, `where_exists`, `where_in_sub`, and `union_all` also accept another query builder. The outer statement compiles its subqueries and binds their parameters in SQL clause order. SQL compilation errors in an inner query can surface when you call `to_sql()` or execute the outer query.
+
+```rust
+use openrust::database::Db;
+
+let mut source = Db::table("probe")?.select(["id"]).where_null("marker");
+let selected = Db::table("probe")?
+    .from_sub(&mut source, "p")?
+    .use_write_connection()
+    .value("p.id")
+    .await?;
+```
+
 ## Basic Where Clauses
 
 Use `r#where(column, operator, value)` for `where`, since `where` is reserved in Rust. `or_where` combines predicates with OR. Group them with `where_nested` or negate the group with `where_not`. Use `where_null`, `where_not_null`, `where_in`, `where_not_in`, `where_between`, or `where_column` for those comparisons. An empty IN matches no rows. An empty NOT IN matches all rows.

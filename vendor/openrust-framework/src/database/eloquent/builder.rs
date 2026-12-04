@@ -673,8 +673,8 @@ impl<'connection, M: Model> Builder<'connection, M> {
         or: bool,
         negated: bool,
     ) -> DatabaseResult<&mut Self> {
-        let expression = self.query.exists_expression(query, negated)?;
-        self.predicates.raw(or, expression);
+        let conditions = self.query.exists_conditions(query, or, negated)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
@@ -733,8 +733,8 @@ impl<'connection, M: Model> Builder<'connection, M> {
         or: bool,
         negated: bool,
     ) -> DatabaseResult<&mut Self> {
-        let expression = self.query.in_sub_expression(column, query, negated)?;
-        self.predicates.raw(or, expression);
+        let conditions = self.query.in_sub_conditions(column, query, or, negated)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
@@ -777,8 +777,10 @@ impl<'connection, M: Model> Builder<'connection, M> {
         query: &mut query::Builder<'_>,
         or: bool,
     ) -> DatabaseResult<&mut Self> {
-        let expression = self.query.scalar_sub_comparison(column, operator, query)?;
-        self.predicates.raw(or, expression);
+        let conditions = self
+            .query
+            .scalar_sub_conditions(column, operator, query, or)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
@@ -790,10 +792,10 @@ impl<'connection, M: Model> Builder<'connection, M> {
         value: impl Into<query::ValueOperand>,
         or: bool,
     ) -> DatabaseResult<&mut Self> {
-        let expression = self
+        let conditions = self
             .query
-            .scalar_sub_value_comparison(query, operator, value)?;
-        self.predicates.raw(or, expression);
+            .scalar_sub_value_conditions(query, operator, value, or)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
@@ -2626,7 +2628,7 @@ impl<M: Model> Builder<'static, M> {
         let mut query =
             relation.existence_query(&self.connection, self.table_name(), Some(keys))?;
         self.predicates
-            .raw(or, self.query.exists_expression(&mut query, false)?);
+            .extend(self.query.exists_conditions(&mut query, or, false)?);
         Ok(self)
     }
 

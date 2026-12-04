@@ -25,6 +25,7 @@ pub use bindings::{BindingValues, QueryProperty};
 pub(in crate::database) use chunks::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
+pub(super) use subqueries::SubqueryPredicate;
 use subqueries::{Join, Source, Subselect};
 
 enum Executor<'connection> {
@@ -325,14 +326,10 @@ impl Column {
                     bindings.extend_from_slice(&expression.bindings);
                 }
                 ColumnOperation::Subselect { select, exists } => {
-                    let (statement, parameters) = select.compile()?;
                     if *exists {
                         sql.push_str("exists ");
                     }
-                    sql.push('(');
-                    sql.push_str(&statement);
-                    sql.push(')');
-                    bindings.extend(parameters);
+                    select.compile_parenthesized(sql, bindings)?;
                 }
                 ColumnOperation::Aggregate {
                     function,
@@ -395,7 +392,8 @@ pub struct Builder<'connection> {
     grammar: Grammar,
     source: Source,
     joins: Vec<Join>,
-    unions: Vec<(bool, Expression)>,
+    unions: Vec<(bool, Subselect)>,
+    retained_from: Vec<bindings::RetainedSource>,
     union_orders: Vec<Order>,
     union_limit: Option<u64>,
     union_offset: Option<u64>,
@@ -459,6 +457,7 @@ impl<'connection> Builder<'connection> {
             source: Source::Table(table.into()),
             joins: Vec::new(),
             unions: Vec::new(),
+            retained_from: Vec::new(),
             union_orders: Vec::new(),
             union_limit: None,
             union_offset: None,
@@ -565,8 +564,7 @@ impl<'connection> Builder<'connection> {
     }
 
     pub fn from(mut self, table: &str) -> Self {
-        self.retain_source_bindings();
-        self.source = Source::Table(table.into());
+        self.replace_source(Source::Table(table.into()));
         self
     }
 
@@ -1040,6 +1038,7 @@ impl<'connection> Builder<'connection> {
             source: self.source.clone(),
             joins: self.joins.clone(),
             unions: self.unions.clone(),
+            retained_from: self.retained_from.clone(),
             union_orders: self.union_orders.clone(),
             union_limit: self.union_limit,
             union_offset: self.union_offset,
@@ -1956,6 +1955,7 @@ impl<'connection> Builder<'connection> {
         }
         sql.push_str(" from ");
         let source_start = bindings.len();
+        self.compile_retained_from(&mut bindings)?;
         sql.push_str(
             &self
                 .source

@@ -47,6 +47,20 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 执行 `ca
 
 三语排序示例与实际 HTTP／Artisan 消费者的代码一致。VitePress 构建、两种站点前缀的 6 项小节检查和 12 项桌面／移动浏览器检查通过。`cargo fmt --all --check`、`git diff --check` 和框架库、`database_query`、`database_sql`、`eloquent_scopes` 的定向严格 Clippy 通过。源文件、锁文件及三语站点输入已按字节核对，日志位于 `target/tmp/rel-v01-wsl/lr03-query-projection-compilation/`。macOS 本机及最终 REL-V01 组合仍待复验。
 
+## LR-03 组合子查询的语句编译
+
+从本地主分支 `master` 的 `6519e6333c7e3d901083bb386d6dfeed2522c911` 接续。固定 Laravel Rust 的派生表、联结、联合与子查询谓词保存 Select 结构，再由外层编译器生成 SQL。OpenRust 复用已有 `Subselect`，保留显式连接检查、MySQL 跨库限定、查询回调和绑定位次。旧版 `6d1a8192` 的 `DeferredChild` 借用共享构造器且另存绑定计划。本批沿用固定 Rust 的持有语句方式，复用前序已核对的旧版连接校验规则。 [固定分支编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/compile.rs) · [固定子查询结构](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/expr.rs)
+
+- `from_sub`、联结子查询及 `union`／`union_all` 保存语句结构。`from` 和 `from_raw` 替换来源时仍保留原有绑定，手动覆盖及后续绑定依现有类别规则生效。LATERAL 的构建时方言检查保留，SQL 关键字在编译时生成。
+- 基础查询器和 Eloquent 的 EXISTS、IN、列与标量子查询比较以及标量子查询与值比较共用结构化谓词。保留 OR、取反、NULL、SQL Server 的空值安全比较和原有全局作用域分组。内层 SQL 编译错误由查询预览或执行入口返回，连接来源错误仍在组装时返回。
+- 具名关系过滤、变形计数和部分写入的 SQL 片段仍由内部表达式接口组装。执行期默认／具名连接、隐式事务和这些内部入口继续跟踪。
+
+WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `database_query`、`database_sql` 和 `eloquent_scopes`。新组合用例在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 分别通过，覆盖 FROM 绑定替换、各子句绑定位次、实际结果、无效子查询列及 NULL 比较运算符。PostgreSQL 和 MySQL 的 Eloquent LATERAL，以及 MySQL 的 `straight_join_sub` 通过。默认 `database_query` 的 39 项、Eloquent 4 项、SQLite 回环 HTTP 和独立 Artisan 通过。默认回归中的其他外部数据库分支按原有条件运行。
+
+`query_bindings` 两项通过，覆盖绑定分类、替换顺序、聚合、写入和分页。MySQL 8.4.13 的实际跨库用例通过，保留绑定顺序与库名限定，验证内层连接未被单独执行，并覆盖事务回滚和不同服务端的拒绝路径。
+
+三语示例与真实 HTTP／Artisan 消费者一致。VitePress 构建及两种站点前缀下 6 项小节检查和 12 项桌面／移动浏览器检查通过。工作区 `cargo fmt --all --check`、`git diff --check` 和框架库及三个主要测试目标的定向严格 Clippy 通过。测试快照中的变更源码、锁文件及三语站点输入已逐字节核对，日志位于 `target/tmp/rel-v01-wsl/lr03-subquery-composition/`。macOS 本机和 REL-V01 最终组合仍待复验。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

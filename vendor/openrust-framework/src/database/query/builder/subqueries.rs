@@ -3,17 +3,21 @@ use std::sync::Arc;
 use crate::database::{DatabaseError, DatabaseResult, Value};
 
 use super::{Builder, Column, Executor, Order, col};
-use crate::database::query::{Expression, JoinClause, ValueOperand, grammars::Grammar};
+use crate::database::query::{
+    Conditions, Expression, JoinClause, ValueOperand,
+    conditions::{operator, valid_operator},
+    grammars::Grammar,
+};
 
 #[derive(Clone)]
 pub(super) enum Source {
     Table(String),
-    Query(Expression, String),
+    Query(Subselect, String),
     Raw(Expression),
 }
 
 #[derive(Clone)]
-pub(super) struct Subselect {
+pub(in crate::database::query) struct Subselect {
     query: Arc<Builder<'static>>,
     database: Option<String>,
 }
@@ -22,6 +26,88 @@ impl Subselect {
     pub(super) fn compile(&self) -> DatabaseResult<(String, Vec<Value>)> {
         self.query
             .compile_with_database(None, self.database.as_deref())
+    }
+
+    pub(super) fn compile_parenthesized(
+        &self,
+        sql: &mut String,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
+        let (statement, parameters) = self.compile()?;
+        sql.push('(');
+        sql.push_str(&statement);
+        sql.push(')');
+        bindings.extend(parameters);
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+pub(in crate::database::query) enum SubqueryPredicate {
+    Exists(Subselect, bool),
+    In(String, Subselect, bool),
+    ColumnComparison(String, String, Subselect),
+    ValueComparison(Subselect, String, ValueOperand),
+}
+
+impl SubqueryPredicate {
+    pub(in crate::database::query) fn compile(
+        &self,
+        grammar: &Grammar,
+        sql: &mut String,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
+        match self {
+            Self::Exists(query, negated) => {
+                sql.push_str(if *negated { "not exists " } else { "exists " });
+                query.compile_parenthesized(sql, bindings)?;
+            }
+            Self::In(column, query, negated) => {
+                sql.push_str(&grammar.column(column)?);
+                sql.push_str(if *negated { " not in " } else { " in " });
+                query.compile_parenthesized(sql, bindings)?;
+            }
+            Self::ColumnComparison(column, comparison, query) => {
+                sql.push_str(&grammar.column(column)?);
+                sql.push(' ');
+                sql.push_str(&operator(comparison, grammar)?);
+                sql.push(' ');
+                query.compile_parenthesized(sql, bindings)?;
+            }
+            Self::ValueComparison(query, comparison, operand) => {
+                if matches!(operand, ValueOperand::Value(Value::Null)) {
+                    query.compile_parenthesized(sql, bindings)?;
+                    sql.push_str(null_subquery_suffix(comparison)?);
+                    return Ok(());
+                }
+                let intersect = comparison == "<=>" && grammar.is_sql_server();
+                if intersect {
+                    sql.push_str("exists (select ");
+                }
+                query.compile_parenthesized(sql, bindings)?;
+                if intersect {
+                    sql.push_str(" intersect select ");
+                } else {
+                    sql.push(' ');
+                    sql.push_str(&operator(comparison, grammar)?);
+                    sql.push(' ');
+                }
+                match operand {
+                    ValueOperand::Value(value) => {
+                        sql.push('?');
+                        bindings.push(value.clone());
+                    }
+                    ValueOperand::Expression(expression) => {
+                        sql.push_str(&expression.sql);
+                        bindings.extend_from_slice(&expression.bindings);
+                    }
+                }
+                if intersect {
+                    sql.push(')');
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -42,10 +128,20 @@ impl Source {
                 Ok(expression.sql.clone())
             }
             Self::Query(query, alias) => {
-                bindings.extend_from_slice(&query.bindings);
-                Ok(format!("({}) as {}", query.sql, grammar.table(alias)?))
+                let (sql, parameters) = query.compile()?;
+                bindings.extend(parameters);
+                Ok(format!("({sql}) as {}", grammar.table(alias)?))
             }
         }
+    }
+
+    pub(super) fn append_bindings(&self, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
+        match self {
+            Self::Table(_) => {}
+            Self::Raw(expression) => bindings.extend_from_slice(&expression.bindings),
+            Self::Query(query, _) => bindings.extend(query.compile()?.1),
+        }
+        Ok(())
     }
 
     pub(super) fn table_name(&self) -> DatabaseResult<&str> {
@@ -63,10 +159,7 @@ enum JoinType {
     Right,
     Cross,
     Straight,
-    Lateral {
-        operator: &'static str,
-        condition: &'static str,
-    },
+    Lateral { left: bool },
 }
 
 #[derive(Clone)]
@@ -83,7 +176,7 @@ impl Join {
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
-        sql.push_str(match self.kind {
+        let join = match self.kind {
             JoinType::Inner => " inner join ",
             JoinType::Left => " left join ",
             JoinType::Right => " right join ",
@@ -92,12 +185,17 @@ impl Join {
             JoinType::Straight => {
                 return Err(DatabaseError::UnsupportedOperation("straight joins"));
             }
-            JoinType::Lateral { operator, .. } => operator,
-        });
+            JoinType::Lateral { left } => {
+                let (operator, condition) = grammar.lateral_join(left)?;
+                sql.push_str(operator);
+                sql.push_str(&self.source.compile(grammar, None, bindings)?);
+                sql.push_str(condition);
+                return Ok(());
+            }
+        };
+        sql.push_str(join);
         sql.push_str(&self.source.compile(grammar, None, bindings)?);
-        if let JoinType::Lateral { condition, .. } = self.kind {
-            sql.push_str(condition);
-        } else if !self.clause.0.is_empty() {
+        if !self.clause.0.is_empty() {
             sql.push_str(" on ");
             self.clause.0.compile(grammar, sql, bindings)?;
         }
@@ -238,16 +336,16 @@ impl Builder<'_> {
     }
 
     pub fn from_sub(mut self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
-        let source = self.subquery_expression(query)?;
-        self.retain_source_bindings();
-        self.source = Source::Query(source, alias.into());
+        let source = self.subselect(query)?;
+        self.replace_source(Source::Query(source, alias.into()));
         Ok(self)
     }
 
     /// 原始来源片段只用于可信 SQL；外部输入必须通过 bindings 传递。
     pub fn from_raw(mut self, expression: &str, bindings: Vec<Value>) -> Self {
-        self.retain_source_bindings();
-        self.source = Source::Raw(Expression::new(expression).with_bindings(bindings));
+        self.replace_source(Source::Raw(
+            Expression::new(expression).with_bindings(bindings),
+        ));
         self
     }
 
@@ -414,16 +512,8 @@ impl Builder<'_> {
         alias: &str,
         left: bool,
     ) -> DatabaseResult<Self> {
-        let (operator, condition) = self.grammar.lateral_join(left)?;
-        self.join_sub_with_type(
-            query,
-            alias,
-            JoinType::Lateral {
-                operator,
-                condition,
-            },
-            |join| join,
-        )
+        self.grammar.lateral_join(left)?;
+        self.join_sub_with_type(query, alias, JoinType::Lateral { left }, |join| join)
     }
 
     fn join_sub_with_type(
@@ -433,9 +523,9 @@ impl Builder<'_> {
         kind: JoinType,
         configure: impl FnOnce(JoinClause) -> JoinClause,
     ) -> DatabaseResult<Self> {
-        let expression = self.subquery_expression(query)?;
+        let select = self.subselect(query)?;
         Ok(self.add_join(
-            Source::Query(expression, alias.into()),
+            Source::Query(select, alias.into()),
             kind,
             configure(JoinClause::default()),
         ))
@@ -555,9 +645,22 @@ impl Builder<'_> {
         or: bool,
         negated: bool,
     ) -> DatabaseResult<Self> {
-        let expression = self.exists_expression(query, negated)?;
-        self.predicates.raw(or, expression);
+        let conditions = self.exists_conditions(query, or, negated)?;
+        self.predicates.extend(conditions);
         Ok(self)
+    }
+
+    pub(in crate::database) fn exists_conditions(
+        &self,
+        query: &mut Builder<'_>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<Conditions> {
+        let query = self.subselect(query)?;
+        Ok(Conditions::subquery(
+            or,
+            SubqueryPredicate::Exists(query, negated),
+        ))
     }
 
     pub(in crate::database) fn exists_expression(
@@ -565,9 +668,11 @@ impl Builder<'_> {
         query: &mut Builder<'_>,
         negated: bool,
     ) -> DatabaseResult<Expression> {
-        let query = self.subquery_expression(query)?;
-        let operator = if negated { "not exists" } else { "exists" };
-        Ok(Expression::new(format!("{operator} ({})", query.sql)).with_bindings(query.bindings))
+        let conditions = self.exists_conditions(query, false, negated)?;
+        let mut sql = String::new();
+        let mut bindings = Vec::new();
+        conditions.compile(&self.grammar, &mut sql, &mut bindings)?;
+        Ok(Expression::new(sql).with_bindings(bindings))
     }
 
     pub fn where_in_sub(self, column: &str, query: &mut Builder<'_>) -> DatabaseResult<Self> {
@@ -611,24 +716,23 @@ impl Builder<'_> {
         or: bool,
         negated: bool,
     ) -> DatabaseResult<Self> {
-        let expression = self.in_sub_expression(column, query, negated)?;
-        self.predicates.raw(or, expression);
+        let conditions = self.in_sub_conditions(column, query, or, negated)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
-    pub(in crate::database) fn in_sub_expression(
+    pub(in crate::database) fn in_sub_conditions(
         &self,
         column: &str,
         query: &mut Builder<'_>,
+        or: bool,
         negated: bool,
-    ) -> DatabaseResult<Expression> {
-        let query = self.subquery_expression(query)?;
-        let column = self.grammar.column(column)?;
-        let operator = if negated { "not in" } else { "in" };
-        Ok(
-            Expression::new(format!("{column} {operator} ({})", query.sql))
-                .with_bindings(query.bindings),
-        )
+    ) -> DatabaseResult<Conditions> {
+        let query = self.subselect(query)?;
+        Ok(Conditions::subquery(
+            or,
+            SubqueryPredicate::In(column.into(), query, negated),
+        ))
     }
 
     pub fn where_sub(
@@ -669,24 +773,26 @@ impl Builder<'_> {
         query: &mut Builder<'_>,
         or: bool,
     ) -> DatabaseResult<Self> {
-        let expression = self.scalar_sub_comparison(column, operator, query)?;
-        self.predicates.raw(or, expression);
+        let conditions = self.scalar_sub_conditions(column, operator, query, or)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
-    pub(in crate::database) fn scalar_sub_comparison(
+    pub(in crate::database) fn scalar_sub_conditions(
         &self,
         column: &str,
         operator: &str,
         query: &mut Builder<'_>,
-    ) -> DatabaseResult<Expression> {
-        let query = self.subquery_expression(query)?;
-        let column = self.grammar.column(column)?;
-        let operator = crate::database::query::conditions::operator(operator, &self.grammar)?;
-        Ok(
-            Expression::new(format!("{column} {operator} ({})", query.sql))
-                .with_bindings(query.bindings),
-        )
+        or: bool,
+    ) -> DatabaseResult<Conditions> {
+        let query = self.subselect(query)?;
+        if !valid_operator(operator) {
+            return Err(DatabaseError::InvalidQuery("comparison operator"));
+        }
+        Ok(Conditions::subquery(
+            or,
+            SubqueryPredicate::ColumnComparison(column.into(), operator.into(), query),
+        ))
     }
 
     /// 将标量子查询的结果与绑定值或原始表达式比较。
@@ -697,47 +803,31 @@ impl Builder<'_> {
         value: impl Into<ValueOperand>,
         or: bool,
     ) -> DatabaseResult<Self> {
-        let expression = self.scalar_sub_value_comparison(query, operator, value)?;
-        self.predicates.raw(or, expression);
+        let conditions = self.scalar_sub_value_conditions(query, operator, value, or)?;
+        self.predicates.extend(conditions);
         Ok(self)
     }
 
-    pub(in crate::database) fn scalar_sub_value_comparison(
+    pub(in crate::database) fn scalar_sub_value_conditions(
         &self,
         query: &mut Builder<'_>,
         operator: &str,
         value: impl Into<ValueOperand>,
-    ) -> DatabaseResult<Expression> {
-        let comparison = super::super::conditions::operator(operator, &self.grammar)?;
-        let query = self.subquery_expression(query)?;
-        let mut bindings = query.bindings;
-        let null_safe = operator == "<=>";
-        let right = match value.into() {
-            ValueOperand::Value(Value::Null) => match comparison.as_str() {
-                "=" | "is" => "is null".into(),
-                "!=" | "<>" | "is not" => "is not null".into(),
-                _ if null_safe => "is null".into(),
-                _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
-            },
-            operand => {
-                let value = match operand {
-                    ValueOperand::Value(value) => {
-                        bindings.push(value);
-                        "?".into()
-                    }
-                    ValueOperand::Expression(expression) => {
-                        bindings.extend(expression.bindings);
-                        expression.sql
-                    }
-                };
-                if null_safe && self.grammar.is_sql_server() {
-                    let sql = format!("exists (select ({}) intersect select {value})", query.sql);
-                    return Ok(Expression::new(sql).with_bindings(bindings));
-                }
-                format!("{comparison} {value}")
-            }
-        };
-        Ok(Expression::new(format!("({}) {right}", query.sql)).with_bindings(bindings))
+        or: bool,
+    ) -> DatabaseResult<Conditions> {
+        if !valid_operator(operator) {
+            return Err(DatabaseError::InvalidQuery("comparison operator"));
+        }
+        let query = self.subselect(query)?;
+        let operand = value.into();
+        let operator = operator.to_ascii_lowercase();
+        if matches!(operand, ValueOperand::Value(Value::Null)) {
+            null_subquery_suffix(&operator)?;
+        }
+        Ok(Conditions::subquery(
+            or,
+            SubqueryPredicate::ValueComparison(query, operator, operand),
+        ))
     }
 
     /// 从当前连接配置左侧标量子查询，再与值比较。
@@ -771,7 +861,7 @@ impl Builder<'_> {
     }
 
     fn add_union(mut self, query: &mut Builder<'_>, all: bool) -> DatabaseResult<Self> {
-        let query = self.subquery_expression(query)?;
+        let query = self.subselect(query)?;
         self.unions.push((all, query));
         Ok(self)
     }
@@ -784,9 +874,10 @@ impl Builder<'_> {
         let mut sql = self.grammar.wrap_union(&sql);
         let start = bindings.len();
         for (all, query) in &self.unions {
+            let (statement, parameters) = query.compile()?;
             sql.push_str(if *all { " union all " } else { " union " });
-            sql.push_str(&self.grammar.wrap_union(&query.sql));
-            bindings.extend_from_slice(&query.bindings);
+            sql.push_str(&self.grammar.wrap_union(&statement));
+            bindings.extend(parameters);
         }
         self.change_bindings(7, bindings, start);
         let order_start = bindings.len();
@@ -813,4 +904,12 @@ fn related_count_comparison(operator: &str, count: u64) -> DatabaseResult<(&str,
     let count = i64::try_from(count)
         .map_err(|_| DatabaseError::InvalidQuery("relationship count range"))?;
     Ok((operator, count))
+}
+
+fn null_subquery_suffix(operator: &str) -> DatabaseResult<&'static str> {
+    match operator {
+        "=" | "is" | "<=>" => Ok(" is null"),
+        "!=" | "<>" | "is not" => Ok(" is not null"),
+        _ => Err(DatabaseError::InvalidQuery("operator for null value")),
+    }
 }
