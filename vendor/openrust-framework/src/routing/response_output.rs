@@ -67,6 +67,10 @@ impl DirectOutput for RedirectResponse {}
 impl<T: Serialize + Send> DirectOutput for crate::http::Json<T> {}
 impl DirectOutput for crate::image::Image {}
 impl DirectOutput for crate::view::View {}
+#[cfg(feature = "inertia")]
+impl DirectOutput for crate::inertia::Page {}
+#[cfg(feature = "inertia")]
+impl DirectOutput for ::inertia::Response {}
 impl<T: Serialize + Send> DirectOutput for Created<T> {}
 impl DirectOutput for NoContent {}
 impl<T: IntoResponse + Send> DirectOutput for (StatusCode, T) {}

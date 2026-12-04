@@ -66,6 +66,25 @@ async fn dashboard() -> Page {
 }
 ```
 
+### 组合页面响应 {#compose-page-response}
+
+用 `Response::new` 将页面与状态码和响应头组合。Inertia 中间件仍负责解析异步属性，并选择 HTML 或协议 JSON。
+
+```rust
+use openrust::{
+    http::{Response, StatusCode},
+    inertia::{self, props},
+};
+
+fn queued_report() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        [("cache-control", "no-store"), ("x-report-state", "queued")],
+        inertia::render("Reports/Queued", props! { ready => false }),
+    ))
+}
+```
+
 ## 无限滚动 {#infinite-scroll}
 
 将框架分页器传给 `inertia::scroll`。如果数据应在请求该属性时才加载，使用 `scroll_with`。带总数、简单和游标三种分页保留各自的查询参数名，并向客户端提供上一页和下一页的标识。

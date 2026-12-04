@@ -28,8 +28,8 @@ pub use ::inertia::{
 };
 
 use crate::{
-    contracts::{http::Middleware as HttpMiddleware, session::Session as _, support::Responsable},
-    http::{Body, HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    contracts::{http::Middleware as HttpMiddleware, session::Session as _},
+    http::{Body, HttpError, HttpFuture, IntoResponse, Next, Request, Response, StatusCode},
     support::{
         HtmlString,
         facades::{App, Config as ConfigFacade, Facade as _, View as ViewFacade, Vite},
@@ -320,11 +320,15 @@ pub(crate) fn render_error_page(
     Some(pending_page(response, status))
 }
 
+impl IntoResponse for ProtocolResponse {
+    fn into_response(self) -> Response {
+        // 由既有 Inertia 层异步解析属性和根模板。
+        Response::from_http(axum::response::IntoResponse::into_response(self))
+    }
+}
+
 fn pending_page(page: ProtocolResponse, status: StatusCode) -> Response {
-    use axum::response::IntoResponse as _;
-    let mut response = Response::from(page.into_response());
-    response.parts_mut().status = status;
-    response
+    page.into_response().with_status(status)
 }
 
 fn share_head(inertia: &ProtocolInertia, name: String, rescue: bool) {
@@ -495,9 +499,12 @@ impl Page {
     }
 }
 
-impl Responsable for Page {
-    async fn to_response(self, _: &mut Request) -> Result<Response, HttpError> {
-        Ok(pending_page(self.0?, self.1))
+impl IntoResponse for Page {
+    fn into_response(self) -> Response {
+        match self.0 {
+            Ok(page) => pending_page(page, self.1),
+            Err(error) => Response::failed_build(error),
+        }
     }
 }
 

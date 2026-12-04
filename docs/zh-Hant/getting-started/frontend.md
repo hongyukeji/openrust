@@ -66,6 +66,25 @@ async fn dashboard() -> Page {
 }
 ```
 
+### 組合頁面回應 {#compose-page-response}
+
+用 `Response::new` 將頁面與狀態碼和回應標頭組合。Inertia 中介軟體仍負責解析非同步屬性，並選擇 HTML 或協定 JSON。
+
+```rust
+use openrust::{
+    http::{Response, StatusCode},
+    inertia::{self, props},
+};
+
+fn queued_report() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        [("cache-control", "no-store"), ("x-report-state", "queued")],
+        inertia::render("Reports/Queued", props! { ready => false }),
+    ))
+}
+```
+
 ## 無限捲動 {#infinite-scroll}
 
 將框架分頁器傳給 `inertia::scroll`。若資料應在請求該屬性時才載入，請使用 `scroll_with`。含總數、簡單和游標三種分頁會保留各自的查詢參數名，並向用戶端提供上一頁及下一頁的識別值。

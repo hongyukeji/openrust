@@ -75,6 +75,15 @@ async fn visit() -> Page {
     .with_view_data("heading", "Example layout")
 }
 
+fn borrowed_page(request: &mut Request) -> HttpFuture<'_, Result<Page, HttpError>> {
+    Box::pin(async move {
+        let inertia = request.inertia().ok_or(HttpError::InvalidRequest)?;
+        Ok(inertia
+            .render("Pages/Borrowed", props! { mode => "borrowed" })
+            .with_view_data("heading", "Borrowed layout"))
+    })
+}
+
 fn fixture() -> TestApp {
     fixture_with_head("head")
 }
@@ -97,6 +106,18 @@ fn fixture_with_head(name: &'static str) -> TestApp {
                 let middleware: Arc<dyn HttpMiddleware> = inertia::middleware(Pages);
                 router.get("/pages", visit)?.middleware(middleware.clone());
                 router.get("/without", visit)?;
+                router.get("/composed", || {
+                    Response::new((
+                        StatusCode::ACCEPTED,
+                        inertia::render("Pages/Composed", props! {
+                            value => inertia::lazy(|| async { "ready" }),
+                        }).with_view_data("heading", "Composed layout"),
+                    )).with_header("x-composed", "yes")
+                })?.middleware(middleware.clone());
+                router.get("/composed-without", || {
+                    Response::new((StatusCode::ACCEPTED, inertia::render("Pages/Composed", ())))
+                })?;
+                router.get("/borrowed", borrowed_page)?.middleware(middleware.clone());
                 router.get("/visits", visits)?.middleware(middleware.clone());
                 router.get("/conflict", || async {
                     inertia::render("Pages/Conflict", props! { "head.value" => "shadow" })
@@ -280,4 +301,76 @@ async fn native_inertia_reloads_share_app_headers_and_persisted_session() {
         page.component("Pages/Visits");
     }));
     assert!(checked.is_err(), "组件断言应检查实际页面文件");
+}
+
+#[tokio::test]
+async fn wrapped_pages_use_the_existing_protocol_layer() {
+    let fixture = fixture();
+    let app = fixture.app();
+    let first = MakesHttpRequests::get(app, "/composed").await;
+    first
+        .assert_status(202)
+        .assert_header("x-composed", "yes")
+        .assert_see("Composed layout", false)
+        .assert_inertia()
+        .component("Pages/Composed")
+        .equals("value", "ready");
+    let json = MakesHttpRequests::get(app, "/composed")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .await;
+    json.assert_status(202)
+        .assert_header("x-inertia", "true")
+        .assert_header("x-composed", "yes")
+        .assert_inertia()
+        .component("Pages/Composed")
+        .equals("value", "ready");
+    MakesHttpRequests::get(app, "/composed")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "obsolete")
+        .await
+        .assert_status(409)
+        .assert_header("x-inertia-location", "https://example.test/composed");
+    MakesHttpRequests::get(app, "/composed-without")
+        .await
+        .assert_status(500);
+    MakesHttpRequests::get(app, "/borrowed")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Pages/Borrowed")
+        .equals("mode", "borrowed");
+}
+
+#[tokio::test]
+async fn wrapped_protocol_crate_response_is_resolved_by_its_axum_layer() {
+    use ::inertia::{Config, Inertia as ProtocolInertia, axum::InertiaLayer};
+    use openrust::http::Body;
+    use std::convert::Infallible;
+
+    let response = InertiaLayer::new(Config::new())
+        .handle(
+            http::Request::get("/protocol")
+                .header("x-inertia", "true")
+                .body(Body::empty())
+                .unwrap(),
+            |request| async move {
+                let inertia = request.extensions().get::<ProtocolInertia>().unwrap();
+                let page = inertia.render("Pages/Protocol", props! { value => "native" });
+                Ok::<_, Infallible>(
+                    Response::new((StatusCode::ACCEPTED, [("x-composed", "yes")], page))
+                        .into_http(),
+                )
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(response.headers()["x-composed"], "yes");
+    let body = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["component"], "Pages/Protocol");
+    assert_eq!(page["props"]["value"], "native");
 }

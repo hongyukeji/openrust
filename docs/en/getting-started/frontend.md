@@ -66,6 +66,25 @@ async fn dashboard() -> Page {
 }
 ```
 
+### Composing a page response {#compose-page-response}
+
+Use `Response::new` to combine a page with a status code and headers. The Inertia middleware still resolves asynchronous props and selects HTML or protocol JSON.
+
+```rust
+use openrust::{
+    http::{Response, StatusCode},
+    inertia::{self, props},
+};
+
+fn queued_report() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        [("cache-control", "no-store"), ("x-report-state", "queued")],
+        inertia::render("Reports/Queued", props! { ready => false }),
+    ))
+}
+```
+
 ## Infinite scroll {#infinite-scroll}
 
 Pass a native paginator to `inertia::scroll`. Use `scroll_with` if loading the page should wait until the prop is requested. Length-aware, simple, and cursor pagination retain their query parameter names and supply the previous and next page markers to the client.
