@@ -80,6 +80,28 @@ Reporting usually finishes at the call site. When a cache limiter applies, the r
 
 In tests, the exception fake also records recoverable reports. `report(error)` continues the call even when the fake is configured to throw on asynchronous reports.
 
+### Panics during a request {#http-panics}
+
+The HTTP kernel turns an unwinding panic in a handler or middleware into a reportable `openrust::errors::Panic` and a 500 response. In debug mode, the negotiated JSON response includes the panic location when available. Production responses keep the message and source location private. Use a typed report callback to inspect the source location:
+
+```rust
+use openrust::{
+    errors::Panic,
+    foundation::configuration::{Exceptions, ReportDecision},
+};
+
+pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
+    exceptions.report::<Panic>(|panic| {
+        if let Some(location) = panic.location() {
+            eprintln!("{}:{}", location.file, location.line);
+        }
+        ReportDecision::Continue
+    });
+}
+```
+
+Register the function with `with_exceptions` in `bootstrap/app.rs`. If an exception renderer or final responder panics, the kernel reports that panic and sends a built-in response. In debug mode this fallback is JSON, even if the request accepts HTML. A panic after response headers have been sent follows the [streaming response lifecycle](./responses.md).
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

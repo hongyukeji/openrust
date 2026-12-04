@@ -77,6 +77,7 @@ pub(super) fn default_response(
             None => response,
         };
     }
+    let panic_diagnostics = debug.then(|| panic_diagnostics(error)).flatten();
     if json && (request.is_api_request() || request.wraps_json_errors()) {
         let message = json_message(explicit_abort, status, message, sources.as_deref());
         let code = if matches!(error, Some(HttpError::InvalidSignature)) {
@@ -92,6 +93,9 @@ pub(super) fn default_response(
         if let Some(sources) = sources {
             result = result.with_field("sources", serde_json::json!(sources));
         }
+        for (key, value) in panic_diagnostics.into_iter().flatten() {
+            result = result.with_field(key, value);
+        }
         let response = Response::json(status, result).unwrap_or_else(|_| Response::empty(status));
         return match error {
             Some(error) => error.with_response_headers(response),
@@ -106,6 +110,9 @@ pub(super) fn default_response(
         }
         if let Some(sources) = sources {
             payload["sources"] = serde_json::json!(sources);
+        }
+        for (key, value) in panic_diagnostics.into_iter().flatten() {
+            payload[key] = value;
         }
         ("application/json", payload.to_string())
     } else {
@@ -140,6 +147,51 @@ pub(super) fn default_response(
         Some(error) => error.with_response_headers(response),
         None => response,
     }
+}
+
+fn panic_diagnostics(
+    error: Option<&HttpError>,
+) -> Option<impl Iterator<Item = (&'static str, serde_json::Value)>> {
+    let Some(HttpError::Application(error)) = error else {
+        return None;
+    };
+    let panic = error.downcast_ref::<crate::errors::Panic>()?;
+    Some(
+        [
+            ("error", serde_json::json!(error.type_name())),
+            (
+                "causes",
+                error.chain().skip(1).map(ToString::to_string).collect(),
+            ),
+        ]
+        .into_iter()
+        .chain(panic.location().into_iter().flat_map(|location| {
+            [
+                ("file", serde_json::json!(location.file)),
+                ("line", serde_json::json!(location.line)),
+            ]
+        })),
+    )
+}
+
+pub(super) fn panic_response(request: &Request, panic: &crate::Error, debug: bool) -> Response {
+    let status = StatusCode::INTERNAL_SERVER_ERROR;
+    crate::http::request_context::with_page_head(|head| head.status = Some(status));
+
+    if debug || request.expects_json() || request.is_api_request() {
+        let message = if debug {
+            panic.to_string()
+        } else {
+            "Server Error".to_owned()
+        };
+        return Response::json(status, serde_json::json!({ "message": message }))
+            .unwrap_or_else(|_| Response::empty(status));
+    }
+
+    Response::new((status, Body::from(html(status, "Server Error", None)))).header(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    )
 }
 
 fn json_message<'a>(

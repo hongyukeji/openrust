@@ -80,6 +80,28 @@ pub(crate) fn recover_report() -> &'static str {
 
 测试 Fake 同样记录可恢复的报告。即使 Fake 配置了异步报告重抛，`report(error)` 也会继续当前调用。
 
+### HTTP 请求中的 panic {#http-panics}
+
+处理器或中间件的 panic 展开到 HTTP 内核时，内核将其转换成可报告的 `openrust::errors::Panic`，并返回 500。调试模式下，协商出的 JSON 响应会显示可用的 panic 位置。生产响应隐藏诊断消息和源码位置。通过类型化报告回调可读取源码位置。
+
+```rust
+use openrust::{
+    errors::Panic,
+    foundation::configuration::{Exceptions, ReportDecision},
+};
+
+pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
+    exceptions.report::<Panic>(|panic| {
+        if let Some(location) = panic.location() {
+            eprintln!("{}:{}", location.file, location.line);
+        }
+        ReportDecision::Continue
+    });
+}
+```
+
+在 `bootstrap/app.rs` 中通过 `with_exceptions` 注册此函数。异常渲染器或最终响应回调发生 panic 时，内核报告该 panic 并发送内置响应。调试模式下，即使请求接受 HTML，此回退也会返回 JSON。响应头发送后发生的 panic 按[流式响应生命周期](./responses.md)处理。
+
 ## 传播领域错误
 
 对无须额外上下文的固定错误转换，使用 `?`。例如在返回 `HttpError` 的控制器或中间件中，可直接传播配置读取错误：

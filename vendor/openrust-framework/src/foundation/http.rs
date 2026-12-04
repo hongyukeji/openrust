@@ -478,6 +478,9 @@ impl http::Kernel for Kernel {
                             .unwrap_or_else(|| "web".into());
                         crate::log::context::Origin::http(request, default_guard)
                     });
+                let debug = config.as_ref().is_some_and(|config| {
+                    config.get("app.debug") == Some(serde_json::Value::Bool(true))
+                });
                 let request_lifecycle = Box::pin(crate::http::request_context::scope(
                     self.application.container_handle(),
                     request.uri().clone(),
@@ -487,28 +490,42 @@ impl http::Kernel for Kernel {
                     request.ips().to_vec(),
                     crate::view::middleware::request_scope(
                         crate::cookie::middleware::request_scope(async {
-                            let response = match self
-                                .request_received(events::RequestReceived::new(request))
-                                .await
-                            {
-                                Ok(()) if health => {
-                                    match HealthCheck::new(self.application.container_handle())
-                                        .handle(request)
-                                        .await
-                                    {
-                                        Ok(response) => response,
-                                        Err(error) => self.render_exception(request, error).await,
-                                    }
-                                }
-                                Ok(()) => {
-                                    Next::new(
-                                        &self.middleware.global,
-                                        self.routes.as_deref().expect("ready kernel has routes"),
-                                    )
-                                    .run(request)
+                            let dispatched = crate::errors::panic::catch(debug, async {
+                                match self
+                                    .request_received(events::RequestReceived::new(request))
                                     .await
+                                {
+                                    Ok(()) if health => {
+                                        match HealthCheck::new(self.application.container_handle())
+                                            .handle(request)
+                                            .await
+                                        {
+                                            Ok(response) => response,
+                                            Err(error) => {
+                                                self.render_exception(request, error).await
+                                            }
+                                        }
+                                    }
+                                    Ok(()) => {
+                                        Next::new(
+                                            &self.middleware.global,
+                                            self.routes
+                                                .as_deref()
+                                                .expect("ready kernel has routes"),
+                                        )
+                                        .run(request)
+                                        .await
+                                    }
+                                    Err(error) => self.render_exception(request, error).await,
                                 }
-                                Err(error) => self.render_exception(request, error).await,
+                            })
+                            .await;
+                            let response = match dispatched {
+                                Ok(response) => response,
+                                Err(error) => {
+                                    self.render_exception(request, error.into_error().into())
+                                        .await
+                                }
                             };
                             self.request_handled(
                                 request,

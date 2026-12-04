@@ -139,8 +139,17 @@ impl Error {
     }
 
     pub fn backtrace(&self) -> Option<&Backtrace> {
+        if let Some(panic) = self.downcast_ref::<crate::errors::Panic>() {
+            return panic.backtrace();
+        }
         let trace = self.0.cause.backtrace();
         (trace.status() == BacktraceStatus::Captured).then_some(trace)
+    }
+
+    pub(crate) fn from_panic(panic: crate::errors::Panic) -> Self {
+        let mut error = Self::new(StatusCode::INTERNAL_SERVER_ERROR, panic);
+        Arc::make_mut(&mut error.0).location = None;
+        error
     }
 
     #[cfg(feature = "inertia")]

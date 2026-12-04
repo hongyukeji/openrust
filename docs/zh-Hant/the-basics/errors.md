@@ -80,6 +80,28 @@ pub(crate) fn recover_report() -> &'static str {
 
 測試 Fake 同樣記錄可復原的報告。即使 Fake 設定了非同步報告重新拋出，`report(error)` 也會繼續目前的呼叫。
 
+### HTTP 請求中的 panic {#http-panics}
+
+處理器或中介層的 panic 展開到 HTTP 核心時，核心將其轉換成可報告的 `openrust::errors::Panic`，並回傳 500。除錯模式下，協商出的 JSON 回應會顯示可用的 panic 位置。正式環境的回應隱藏診斷訊息和原始碼位置。透過型別化報告回呼可讀取原始碼位置。
+
+```rust
+use openrust::{
+    errors::Panic,
+    foundation::configuration::{Exceptions, ReportDecision},
+};
+
+pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
+    exceptions.report::<Panic>(|panic| {
+        if let Some(location) = panic.location() {
+            eprintln!("{}:{}", location.file, location.line);
+        }
+        ReportDecision::Continue
+    });
+}
+```
+
+在 `bootstrap/app.rs` 中透過 `with_exceptions` 註冊此函式。例外呈現器或最終回應回呼發生 panic 時，核心報告該 panic 並送出內建回應。除錯模式下，即使請求接受 HTML，此回退也會回傳 JSON。回應標頭送出後發生的 panic 按[串流回應生命週期](./responses.md)處理。
+
 ## 傳播領域錯誤
 
 對無須額外上下文的固定錯誤轉換，使用 `?`。例如在回傳 `HttpError` 的控制器或中介軟體中，可直接傳播組態讀取錯誤：

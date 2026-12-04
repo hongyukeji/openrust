@@ -468,3 +468,11 @@ macOS ARM64／Rust 1.95.0 默认 32 项、inertia＋sanctum 16 项通过。MySQL
 固定 `7837d40d8` 的 `report` 在报告后继续，测试响应仍记录符合条件的错误。本地复现开启异步重抛的 Fake 时，同步入口把用于中止异步调用的 Pending Future 留到收尾，造成请求超时。同步入口现在仅记录所选报告，未选报告交给原处理器。该路径保留按类型过滤和配置状态，只有标准处理器参与同步首轮轮询。既有异步重抛测试仍通过。
 
 在 macOS ARM64／Rust 1.95.0 验证默认 20 项、inertia＋sanctum 17 项。实际 MySQL 8.4.13 和 Redis 8.10.3 Worker 各 4 项通过。真实 Artisan 运行新增的回归，教程消费者实测 HTTP 200、Artisan 退出 0，各报告一次并继续，探活与 SIGINT 正常。两组严格全目标 Clippy、格式、三语站点、12 项浏览器检查和三个示例锚点通过。证据 `target/tmp/lr02-sync-report-fake/`。
+
+### HTTP panic 边界
+
+对照固定 `7837d40d8` 的 `crates/core/src/errors/panic.rs`、`crates/http/src/errors/boundary.rs`、`crates/http/src/errors/mod.rs` 和 `tests/errors.rs`。父快照中处理器在 await 后的 panic 直接中止请求。请求处理内核现将展开中的 panic 转为原生 Error，通过既有异常管线报告、渲染并保留给 TestResponse。全局和路由组中间件经同一边界。响应本身的渲染或最终回调 panic 时，内置回退不再调用故障处理代码，始终使用 500，并报告新的 panic。调试回退固定为简洁 JSON；生产回退按请求协商并隐藏源码信息。
+
+OpenRust 使用标准库每轮 Future 轮询捕获和调试 backtrace，保留原 panic 位置与类型，不记录错误装箱位置。保留应用已有的 JSON 错误格式和错误页面选择，调试 JSON 附带类型、文件、行号和来源。流式正文已发送响应头后的失败仍由正文机制处理。完整异常 Builder、包注册和调试页面仍按对应入口对账。
+
+macOS ARM64／Rust 1.95.0 默认 22 项、Inertia＋Sanctum 26 项通过。实际主程序编译三语报告回调；Artisan 枚举三条夹具路由并执行 panic 回归。真实 TCP 验证生产和调试的 500、类型化报告回调收到位置、GET／HEAD 探活、故障后 200 及两次 SIGINT 退出 0。默认和 Inertia／Sanctum／Fortify／Passport 组合的严格全目标 Clippy、根工作区格式、三语站点、12 项浏览器检查及三个锚点通过。此批未改动数据库或缓存驱动，Linux／Windows 归发布复验。首次测试未接到另一处 Next 调用点，修复后复验；嵌套快照的格式命令因 Cargo 排除包工作区识别失败，改为在已核对源码的根工作树运行全工作区格式。证据 `target/tmp/lr02-http-panic-boundary/`。
