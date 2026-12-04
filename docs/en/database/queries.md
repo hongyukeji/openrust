@@ -4,7 +4,30 @@
 
 Start with `Db::table("users")?` in an application lifecycle or `connection.table("users")` on a named connection. Use `transaction.table("users")` inside a transaction to keep the query on its physical write connection. The builder's terminal methods are asynchronous and return a `Result`.
 
-`get` returns a vector of rows. `first` and `find` return an optional row. `value` returns a single value, with `Value::Null` for a missing row, and `pluck` returns a vector of values. Use `exists` or `doesnt_exist` to test for rows. `use_write_pdo` sends a query to the write connection.
+`get` returns a vector of rows. `first` and `find` return an optional row. `value` returns a single value, with `Value::Null` for a missing row, and `pluck` returns a vector of values. Use `exists` or `doesnt_exist` to test for rows. `use_write_connection()` sends a read to the writer when a replica is configured. The existing `use_write_pdo()` method has the same behavior. Queries built from a transaction use its active connection.
+
+### Conditional Clauses {#conditional-clauses}
+
+Use `scope` to apply a reusable set of clauses. `when` calls its closure only when the condition is true. `when_some` calls its closure only when the option contains a value, and passes that value to it.
+
+```rust
+use openrust::{database::query::Builder, support::facades::Db};
+
+fn visible(query: Builder<'_>) -> Builder<'_> {
+    query.r#where("id", ">=", 2).order_by("id", "asc")
+}
+
+let read_from_writer = true;
+let max_id = Some(4_i64);
+let after_id = Some(3_i64);
+let ids = Db::table("query_scope_items")?
+    .scope(visible)
+    .when(read_from_writer, |query| query.use_write_connection())
+    .when_some(max_id, |query, id| query.r#where("id", "<=", id))
+    .when_some(after_id, |query, id| query.r#where("id", ">", id))
+    .pluck("id")
+    .await?;
+```
 
 ### Aggregates
 

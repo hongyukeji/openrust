@@ -6,7 +6,7 @@ use openrust::{
     config::Repository,
     database::{
         Connection, DatabaseError, DatabaseManager, Value,
-        query::{Column, Expression, FindOr, QueryProperty, ValueOperand},
+        query::{Builder, Column, Expression, FindOr, QueryProperty, ValueOperand},
     },
     support::facades::Db,
 };
@@ -20,6 +20,59 @@ fn connection(config: Json) -> Connection {
     DatabaseManager::new(Arc::new(settings), ".")
         .connection(None)
         .unwrap()
+}
+
+#[tokio::test]
+async fn query_scopes_apply_selected_filters_and_keep_the_transaction() {
+    let driver = std::env::var("QUERY_SCOPE_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let db = match driver.as_str() {
+        "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
+        "pgsql" => connection(json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()})),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    db.statement(
+        "create table query_scope_items (id bigint primary key)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement("insert into query_scope_items values (1), (2), (3)", &[])
+        .await
+        .unwrap();
+
+    fn visible(query: Builder<'_>) -> Builder<'_> {
+        query.r#where("id", ">=", 2).order_by("id", "asc")
+    }
+
+    let query = db
+        .table("query_scope_items")
+        .scope(visible)
+        .when(false, |_| panic!("跳过的布尔子句被调用"))
+        .when_some(None::<i64>, |_, _| panic!("缺省值的子句被调用"));
+    assert_eq!(query.get_bindings().unwrap(), [Value::from(2)]);
+    assert_eq!(query.pluck("id").await.unwrap(), [2, 3].map(Value::from));
+
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .statement("insert into query_scope_items values (4)", &[])
+        .await
+        .unwrap();
+    let query = transaction
+        .table("query_scope_items")
+        .scope(visible)
+        .when(true, |query| query.r#where("id", "<=", 4))
+        .when_some(Some(3_i64), |query, after_id| {
+            query.r#where("id", ">", after_id)
+        })
+        .use_write_connection();
+    assert_eq!(query.get_bindings().unwrap(), [2, 4, 3].map(Value::from));
+    assert_eq!(query.pluck("id").await.unwrap(), [Value::from(4)]);
+    transaction.roll_back(None).await.unwrap();
+    assert_eq!(db.table("query_scope_items").count("*").await.unwrap(), 3);
+    db.statement("drop table query_scope_items", &[])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

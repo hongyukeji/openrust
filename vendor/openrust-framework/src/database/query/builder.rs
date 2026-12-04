@@ -757,9 +757,33 @@ impl<'connection> Builder<'connection> {
             .limit(per_page)
     }
 
-    pub fn use_write_pdo(mut self) -> Self {
+    /// 应用可复用的查询子句，同时保留当前连接或事务。
+    pub fn scope(self, clauses: impl FnOnce(Self) -> Self) -> Self {
+        clauses(self)
+    }
+
+    /// 条件成立时应用查询子句。
+    pub fn when(self, condition: bool, clauses: impl FnOnce(Self) -> Self) -> Self {
+        if condition { clauses(self) } else { self }
+    }
+
+    /// 可选值存在时，将其传给查询子句。
+    pub fn when_some<V>(self, value: Option<V>, clauses: impl FnOnce(Self, V) -> Self) -> Self {
+        match value {
+            Some(value) => clauses(self, value),
+            None => self,
+        }
+    }
+
+    /// 从写连接读取此查询，事务查询继续沿用其物理连接。
+    pub const fn use_write_connection(mut self) -> Self {
         self.use_write = true;
         self
+    }
+
+    /// `use_write_connection` 的兼容入口。
+    pub fn use_write_pdo(self) -> Self {
+        self.use_write_connection()
     }
 
     pub fn use_index(self, index: &str) -> Self {
@@ -794,7 +818,7 @@ impl<'connection> Builder<'connection> {
     /// Routes a pessimistic locking read through the write connection.
     pub fn lock(mut self, lock: impl Into<QueryLock>) -> Self {
         self.lock = Some(lock.into());
-        self.use_write_pdo()
+        self.use_write_connection()
     }
 
     pub fn lock_for_update(self) -> Self {

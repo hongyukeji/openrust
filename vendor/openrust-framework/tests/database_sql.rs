@@ -314,13 +314,16 @@ async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections(
 }
 
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
-    Ok(BTreeMap::from([(
-        "database".into(),
-        json!({"default":"split","connections":{"split":{
-            "driver":"sqlite","database":"database/database.sqlite",
-            "read":{"database":"database/reader.sqlite"},"sticky":true
-        }}}),
-    )]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"split","connections":{"split":{
+                "driver":"sqlite","database":"database/database.sqlite",
+                "read":{"database":"database/reader.sqlite"},"sticky":true
+            }}}),
+        ),
+    ]))
 }
 
 async fn probe_value() -> Result<Value, DatabaseError> {
@@ -357,12 +360,8 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                     .increment("id", 1, Default::default())
                     .await?;
             }
-            let query = Db::table("probe")?;
-            let query = if force_writer {
-                query.use_write_pdo()
-            } else {
-                query
-            };
+            let query =
+                Db::table("probe")?.when(force_writer, |query| query.use_write_connection());
             let rows: Vec<_> = query.select(["id"]).cursor().try_collect().await?;
             Ok(rows
                 .first()
@@ -576,7 +575,7 @@ async fn send_with_status(
         let (header, body) = response.split_once("\r\n\r\n").unwrap();
         assert!(
             header.starts_with(&format!("HTTP/1.1 {status} ")),
-            "{header}"
+            "{path}: {header}\n{body}"
         );
         assert_eq!(body, expected);
     })

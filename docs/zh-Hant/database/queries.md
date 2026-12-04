@@ -4,7 +4,30 @@
 
 在應用程式生命週期內使用 `Db::table("users")?`，或對具名連線呼叫 `connection.table("users")`。交易內使用 `transaction.table("users")`，讓查詢繼續使用同一條寫庫實體連線。查詢執行方法為非同步，傳回 `Result`。
 
-`get` 傳回資料列清單。`first` 和 `find` 傳回選用資料列。`value` 傳回單一值，找不到資料列時傳回 `Value::Null`。`pluck` 傳回單一欄位的值清單。用 `exists` 或 `doesnt_exist` 判斷是否存在符合的資料列。`use_write_pdo` 將該查詢送往寫庫。
+`get` 傳回資料列清單。`first` 和 `find` 傳回選用資料列。`value` 傳回單一值，找不到資料列時傳回 `Value::Null`。`pluck` 傳回單一欄位的值清單。用 `exists` 或 `doesnt_exist` 判斷是否存在符合的資料列。設定讀取副本時，可用 `use_write_connection()` 將這次讀取送往寫入連線。既有的 `use_write_pdo()` 行為相同。交易內建立的查詢仍使用目前的交易連線。
+
+### 條件子句 {#conditional-clauses}
+
+用 `scope` 套用可重複使用的查詢子句。`when` 只在條件為真時呼叫閉包。`when_some` 只在選用值為 `Some` 時呼叫閉包，並傳入其中的值。
+
+```rust
+use openrust::{database::query::Builder, support::facades::Db};
+
+fn visible(query: Builder<'_>) -> Builder<'_> {
+    query.r#where("id", ">=", 2).order_by("id", "asc")
+}
+
+let read_from_writer = true;
+let max_id = Some(4_i64);
+let after_id = Some(3_i64);
+let ids = Db::table("query_scope_items")?
+    .scope(visible)
+    .when(read_from_writer, |query| query.use_write_connection())
+    .when_some(max_id, |query, id| query.r#where("id", "<=", id))
+    .when_some(after_id, |query, id| query.r#where("id", ">", id))
+    .pluck("id")
+    .await?;
+```
 
 ### 彙總
 

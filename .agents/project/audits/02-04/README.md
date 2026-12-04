@@ -1,5 +1,28 @@
 # 02-04 Query Builder 高级查询与写入
 
+## LR-03 查询作用域与读写路由
+
+基于 OpenRust `4a3f535f21ced5bc4644a7b9acf7b88cc0215615` 接手续查。固定 Laravel Rust v0.1.3 的 `Builder` 提供 `scope`、`when`、`when_some` 和 `use_write_connection`。分别核对 `builder.rs` 的构造行为、`builder/execute.rs` 的执行路由，以及查询教程的条件子句和写库说明。`openrust-v0.x` 的 `6d1a8192` 未提供这组入口。 [上游 Builder](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder.rs#L690-L755) · [上游执行路径](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/execute.rs) · [上游教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queries.md#conditional-clauses)
+
+| 公开入口 | OpenRust 对齐 |
+| --- | --- |
+| `Builder::scope` | 传入当前构建器调用一次闭包，可复用同一组条件。连接、事务及已有绑定沿用原构建器。 |
+| `Builder::when` | 布尔值为真时调用闭包，为假时原样返回构建器。 |
+| `Builder::when_some` | `Some` 时把值传给闭包，`None` 时原样返回构建器。 |
+| `Builder::use_write_connection` | 复用已有写连接标志和 SELECT／游标执行路径，`use_write_pdo` 保留为兼容入口。事务通过本身的物理连接执行。 |
+
+WSL2 Linux x86_64／Rust 1.95.0，用隔离 Git 归档、原 `Cargo.lock` 和构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query query_scopes_apply_selected_filters_and_keep_the_transaction -- --exact`。用 `QUERY_SCOPE_DRIVER` 和独立连接依次验证 SQLite 3.54.1、PostgreSQL 18.7、MySQL 8.4.13，三组均通过。核对未选中的闭包未执行、选中子句的绑定顺序、事务内未提交行和回滚后的持久状态。额外运行 `database_query` 测试目标作 SQLite 和方言编译回归，环境变量控制的其他外部库用例未执行数据库路径。
+
+`cargo test --locked --offline -p openrust-framework --test database_sql db_facade_reads_sqlite_through_real_http_and_artisan -- --exact --nocapture` 通过，覆盖两个实际 TCP 应用、SQLite 主库／副本和独立 Artisan 子进程。首轮普通 `/database` 请求在执行到读写库断言前返回 500。为 HTTP 夹具补上 `app.locale=en` 后完整用例通过。首次失败保存在 `runtime.log`，复验见 `http-runtime.log`。
+
+三语文档在 `cargo test --locked --offline -p openrust-framework --test query_clauses_docs` 的隔离应用中逐个运行原样示例，三项 SQLite 用例均通过。`npm --prefix docs run build`、Chrome 两个站点前缀下的 12 组通用检查及 6 组新片段检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-query-clauses/`。
+
+WSL2 工作区 `cargo fmt --all --check`、定向 Rust 格式与 `git diff --check` 通过。全仓 Clippy 首轮在独占 ext4 验收镜像中耗尽空间，见 `workspace-clippy-first.log`。确认构建退出后将专用镜像从 20 GiB 增至 24 GiB，项目所在磁盘剩余约 42 GiB。复跑在根应用的集成测试目标再次因镜像空间终止。持 Cargo 锁清理本批 Clippy 的两个增量目录，镜像回收约 2.1 GiB。定向严格 Clippy 对本次 `openrust-framework` 库、`database_query` 和 `database_sql` 暂时禁用增量后运行，结果继续见 `targeted-clippy.log`。全仓日志见 `image-growth.log`、`workspace-clippy.log` 和 `clippy-cache-cleanup.log`。
+
+具名连接在现有代码通过 `Db::connection` 或 `DatabaseManager::connection` 明确选定，再用 `Connection::table` 绑定连接及查询语法。固定版 `Builder::connection(name)` 保存名称，执行时解析应用连接，缺失的名称在执行时报告错误。下一批须核对 `get_connection`／`get_grammar`、跨库子查询和事务绑定的现有调用约束，并覆盖具名连接未知名称和作用域隔离。聚合表达式及事务在任务间的作用域继续按 LR-03 核对。macOS 本机及 REL-V01 最终组合验收仍开放。 [上游具名连接用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_query_builder.rs#L1911-L1944)
+
+## 历史对齐记录
+
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。
 
 - 新增联结和 ON 条件、MySQL LATERAL、派生表、相关 EXISTS、IN 和标量子查询、UNION 和 UNION ALL。Rust 用独立方法承载 PHP 重载，嵌入查询校验来源并将 SQL 和绑定一起交给外层构造器，事务内无需第二次借用连接。

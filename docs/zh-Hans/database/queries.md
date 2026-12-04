@@ -4,7 +4,30 @@
 
 在应用生命周期内使用 `Db::table("users")?`，或对具名连接调用 `connection.table("users")`。事务中使用 `transaction.table("users")`，让查询继续使用同一条写库物理连接。查询执行方法为异步，返回 `Result`。
 
-`get` 返回行列表。`first` 和 `find` 返回可选行。`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。`use_write_pdo` 将该查询发送到写库。
+`get` 返回行列表。`first` 和 `find` 返回可选行。`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。事务中构建的查询仍沿用当前事务连接。
+
+### 条件子句 {#conditional-clauses}
+
+用 `scope` 应用可复用的查询子句。`when` 只在条件为真时调用闭包。`when_some` 仅在可选值为 `Some` 时调用闭包，并将其中的值传入。
+
+```rust
+use openrust::{database::query::Builder, support::facades::Db};
+
+fn visible(query: Builder<'_>) -> Builder<'_> {
+    query.r#where("id", ">=", 2).order_by("id", "asc")
+}
+
+let read_from_writer = true;
+let max_id = Some(4_i64);
+let after_id = Some(3_i64);
+let ids = Db::table("query_scope_items")?
+    .scope(visible)
+    .when(read_from_writer, |query| query.use_write_connection())
+    .when_some(max_id, |query, id| query.r#where("id", "<=", id))
+    .when_some(after_id, |query, id| query.r#where("id", ">", id))
+    .pluck("id")
+    .await?;
+```
 
 ### 聚合
 
