@@ -23,6 +23,17 @@ async fn report_paused() -> Result<String> {
 
 需要向用户显示具体提示时，使用 `abort_with`。`with_header` 附加的响应头在最终响应钩子之前处理，自定义渲染器可以为同名响应头设置自己的值。返回 `HttpError` 的中间件可用 `?` 传播 `Error`。
 
+在可失败的处理器中使用 `abort!` 立即返回。宏接受状态码和可选文案，文案可以使用 Rust 格式化参数。
+
+```rust
+use openrust::{Result, abort};
+
+async fn queue_report() -> Result<String> {
+    let report = 42;
+    abort!(409, "Report {report} is already queued");
+}
+```
+
 ## 传播领域错误
 
 对无须额外上下文的固定错误转换，使用 `?`。例如在返回 `HttpError` 的控制器或中间件中，可直接传播配置读取错误：

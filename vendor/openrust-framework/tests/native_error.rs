@@ -78,6 +78,47 @@ fn customized(_: &mut Request) -> HttpFuture<'_, Result<Response>> {
     })
 }
 
+#[test]
+fn abort_macro_converts_error_and_preserves_the_call_site() {
+    fn missing() -> Result<()> {
+        openrust::abort!(404,);
+    }
+
+    fn captured(id: u32) -> Result<String> {
+        openrust::abort!(409, "Report {id} is already queued");
+    }
+
+    fn formatted(id: u32) -> Result<String> {
+        openrust::abort!(409, "Report {} is already queued", id,);
+    }
+
+    fn supplied(message: String) -> Result<(), openrust::http::HttpError> {
+        openrust::abort!(403, message);
+    }
+
+    let error = missing().unwrap_err();
+    assert_eq!(error.status(), 404);
+    assert!(
+        error
+            .location()
+            .unwrap()
+            .file()
+            .ends_with("tests/native_error.rs")
+    );
+    assert_eq!(
+        captured(7).unwrap_err().to_string(),
+        "Report 7 is already queued"
+    );
+    assert_eq!(
+        formatted(7).unwrap_err().to_string(),
+        "Report 7 is already queued"
+    );
+    assert!(matches!(
+        supplied("forbidden".into()),
+        Err(openrust::http::HttpError::Application(error)) if error.status() == 403
+    ));
+}
+
 #[tokio::test]
 async fn native_error_uses_the_real_http_boundary() {
     let reports = Arc::new(AtomicUsize::new(0));
@@ -88,6 +129,12 @@ async fn native_error_uses_the_real_http_boundary() {
                 Route::get("/error/conflict", read)?;
                 Route::get("/error/private", unexpected)?;
                 Route::get("/error/customized", customized)?;
+                Route::get("/error/queued", || async {
+                    async fn queue() -> Result<String> {
+                        openrust::abort!(409, "Report {} is already queued", 42);
+                    }
+                    queue().await
+                })?;
                 Route::get("/error/paused", || {
                     abort_with(503, "维护中").with_header("retry-after", "30")
                 })?;
@@ -125,6 +172,11 @@ async fn native_error_uses_the_real_http_boundary() {
         .assert_status(418)
         .assert_header("x-exception", "from-renderer")
         .assert_header("retry-after", "60");
+    MakesHttpRequests::get(app, "/error/queued")
+        .header("accept", "application/json")
+        .await
+        .assert_status(409)
+        .assert_json_path("message", &json!("Report 42 is already queued"));
     MakesHttpRequests::get(app, "/error/paused")
         .header("accept", "application/json")
         .await

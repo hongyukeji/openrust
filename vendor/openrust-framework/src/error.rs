@@ -254,6 +254,25 @@ fn for_abort(status: StatusCode, message: String) -> Error {
     error
 }
 
+/// 立即返回 HTTP 错误。支持状态码、公开文案及格式化参数。
+#[macro_export]
+macro_rules! abort {
+    ($status:expr $(,)?) => {
+        return ::core::result::Result::Err(::core::convert::From::from($crate::abort($status)))
+    };
+    ($status:expr, $message:literal $(,)?) => {
+        $crate::abort!($status, ::std::format!($message))
+    };
+    ($status:expr, $format:literal, $($argument:tt)+) => {
+        $crate::abort!($status, ::std::format!($format, $($argument)+))
+    };
+    ($status:expr, $message:expr $(,)?) => {
+        return ::core::result::Result::Err(::core::convert::From::from($crate::abort_with(
+            $status, $message,
+        )))
+    };
+}
+
 /// 创建带指定状态的 HTTP 错误。
 #[track_caller]
 pub fn abort(status: impl crate::http::IntoStatusCode) -> Error {

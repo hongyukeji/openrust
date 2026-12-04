@@ -428,3 +428,9 @@ macOS ARM64／Rust 1.95.0，使用三语教程代码编译实际主程序。Arti
 实际主程序编译三语教程示例，Artisan 列出两个示例路由。真实 HTTP 验证文件存在的 200、I/O 错误的 500 去除诊断、显式 503 的公开文案和重试响应头，探活 200，SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 13 项通过。覆盖原错误类型与位置、定制渲染和同名响应头优先级、报告回调、生产与调试输出，以及既有异常和固定派生状态回归。两组严格全目标 Clippy、工作区格式、三语站点、12 项浏览器检查和三个教程锚点通过。
 
 本批交付根类型和基础 HTTP 消费者。固定版的按异常类型配置状态、显式 report、终端调用点及宏入口仍按各自契约跟踪。证据 `target/tmp/lr02-native-error/`。
+
+### abort! 宏
+
+对照固定 `7837d40d8` 的 `crates/core/src/error.rs`，接通仅状态码、文案表达式、隐式格式捕获和显式格式参数。宏通过 `From` 返回当前处理器所用的错误类型，保留调用位置，兼容根 `Result` 与原有 `HttpError`。真实主程序编译三语教程示例，Artisan 列出对应路由，HTTP 返回 409 和格式化文案，探活 200 且 SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95.0 默认 9 项、inertia＋sanctum 7 项通过。两组严格全目标 Clippy、工作区格式、三语站点与 12 项浏览器检查通过。证据 `target/tmp/lr02-abort-macro/`。

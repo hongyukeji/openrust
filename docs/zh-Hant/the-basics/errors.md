@@ -23,6 +23,17 @@ async fn report_paused() -> Result<String> {
 
 需要向使用者顯示具體提示時，使用 `abort_with`。`with_header` 附加的回應標頭在最終回應鉤子之前處理，自訂轉譯器可以為同名回應標頭設定自己的值。回傳 `HttpError` 的中介層可用 `?` 傳播 `Error`。
 
+在可以失敗的處理器中使用 `abort!` 立即回傳。巨集接受狀態碼和選用提示，提示可以使用 Rust 格式化參數。
+
+```rust
+use openrust::{Result, abort};
+
+async fn queue_report() -> Result<String> {
+    let report = 42;
+    abort!(409, "Report {report} is already queued");
+}
+```
+
 ## 傳播領域錯誤
 
 對無須額外上下文的固定錯誤轉換，使用 `?`。例如在回傳 `HttpError` 的控制器或中介軟體中，可直接傳播組態讀取錯誤：

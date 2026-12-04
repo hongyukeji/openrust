@@ -23,6 +23,17 @@ async fn report_paused() -> Result<String> {
 
 Use `abort_with` for a message intended for the user. Headers attached with `with_header` are applied before the final response hook, and a custom renderer can set its own value for the same header. Middleware that returns `HttpError` can propagate `Error` with `?`.
 
+Use `abort!` to return immediately from a fallible handler. It accepts a status code and an optional message, including Rust format arguments.
+
+```rust
+use openrust::{Result, abort};
+
+async fn queue_report() -> Result<String> {
+    let report = 42;
+    abort!(409, "Report {report} is already queued");
+}
+```
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:
