@@ -104,7 +104,7 @@ Register the function with `with_exceptions` in `bootstrap/app.rs`. If an except
 
 ## Registering application and package error handlers {#native-error-registration}
 
-Pass a function to `with_errors` in `bootstrap/app.rs`. The callback receives the final configuration after service providers register. Packages can register defaults through `registrar.errors()` inside `Application::register_services`.
+Pass a function to `with_errors` in `bootstrap/app.rs`. The callback receives the final configuration after service providers register. Packages can register defaults through `registrar.errors()` inside `Application::register_services`. A deferred provider makes its rules available when it loads. Application statuses and renderers still take precedence, and package responders run before application responders.
 
 ```rust
 use openrust::{

@@ -9,6 +9,7 @@ pub use inventory as __inventory;
 pub use openrust_routing_macros::Status;
 
 mod configuration;
+pub(crate) use configuration::ErrorOrigin;
 pub use configuration::Errors;
 
 pub(crate) mod panic;

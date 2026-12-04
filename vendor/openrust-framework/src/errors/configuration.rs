@@ -11,6 +11,12 @@ use crate::{
     http::{HttpError, IntoResponse, IntoStatusCode, Request, Response, StatusCode},
 };
 
+#[derive(Clone, Copy)]
+pub(crate) enum ErrorOrigin {
+    Package,
+    Application,
+}
+
 /// 声明应用和服务提供者的原生异常回调。
 #[derive(Clone, Default)]
 pub struct Errors(Exceptions);
@@ -100,12 +106,16 @@ impl Errors {
         self
     }
 
-    pub(crate) fn install(self, container: &Container) -> Result<(), BindingResolutionError> {
+    pub(crate) fn install(
+        self,
+        container: &Container,
+        origin: ErrorOrigin,
+    ) -> Result<(), BindingResolutionError> {
         let handler = container.make::<dyn ExceptionHandler>()?;
         let mut additions = Some(self.0);
         handler.configure(&mut |errors| {
             if let Some(additions) = additions.take() {
-                errors.extend_native(additions);
+                errors.extend_native(additions, origin);
             }
         })
     }

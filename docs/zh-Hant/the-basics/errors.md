@@ -104,7 +104,7 @@ pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
 
 ## 登記應用與套件的例外處理 {#native-error-registration}
 
-在 `bootstrap/app.rs` 中將函式傳給 `with_errors`。回呼在服務提供者註冊完成後收到最終設定。套件可在 `Application::register_services` 內透過 `registrar.errors()` 登記預設處理。
+在 `bootstrap/app.rs` 中將函式傳給 `with_errors`。回呼在服務提供者註冊完成後收到最終設定。套件可在 `Application::register_services` 內透過 `registrar.errors()` 登記預設處理。延遲 Provider 載入後，其規則才參與例外處理。應用設定的狀態與呈現器仍優先，套件回應回呼先於應用回應回呼執行。
 
 ```rust
 use openrust::{

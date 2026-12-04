@@ -84,6 +84,14 @@ pub enum ReportThrottle {
     Limit(Limit),
 }
 
+#[derive(Clone, Default)]
+struct PackageCallbacks {
+    statuses: Vec<(StatusMatch, crate::http::StatusCode)>,
+    reporters: Vec<Arc<Reporter>>,
+    renderers: Vec<Arc<Renderer>>,
+    responders: Vec<Arc<Responder>>,
+}
+
 /// Configures exception reporting and HTTP rendering.
 #[derive(Clone, Default)]
 pub struct Exceptions {
@@ -111,19 +119,40 @@ pub struct Exceptions {
     native_renderers: Vec<Arc<Renderer>>,
     responder: Option<ResponderEntry>,
     native_responders: Vec<Arc<Responder>>,
+    packages: PackageCallbacks,
     dont_flash: Vec<String>,
 }
 
 impl Exceptions {
-    pub(crate) fn extend_native(&mut self, mut additions: Self) {
-        self.statuses.append(&mut additions.statuses);
-        self.reporters.append(&mut additions.reporters);
+    pub(crate) fn extend_native(
+        &mut self,
+        mut additions: Self,
+        origin: crate::errors::ErrorOrigin,
+    ) {
+        use crate::errors::ErrorOrigin;
+
         self.ignored.append(&mut additions.ignored);
         self.dont_flash.append(&mut additions.dont_flash);
-        self.native_renderers
-            .append(&mut additions.native_renderers);
-        self.native_responders
-            .append(&mut additions.native_responders);
+        match origin {
+            ErrorOrigin::Package => {
+                self.packages.statuses.append(&mut additions.statuses);
+                self.packages.reporters.append(&mut additions.reporters);
+                self.packages
+                    .renderers
+                    .append(&mut additions.native_renderers);
+                self.packages
+                    .responders
+                    .append(&mut additions.native_responders);
+            }
+            ErrorOrigin::Application => {
+                self.statuses.append(&mut additions.statuses);
+                self.reporters.append(&mut additions.reporters);
+                self.native_renderers
+                    .append(&mut additions.native_renderers);
+                self.native_responders
+                    .append(&mut additions.native_responders);
+            }
+        }
     }
 
     pub(crate) fn add_native_reporter(&mut self, reporter: Arc<Reporter>) {
@@ -159,10 +188,14 @@ impl Exceptions {
         if error.has_explicit_status() {
             return None;
         }
-        self.statuses.iter().rev().find_map(|(matches, status)| {
-            let cause = matches(error)?;
-            Some(error.with_resolved_status(*status, cause.to_string()))
-        })
+        self.statuses
+            .iter()
+            .rev()
+            .chain(self.packages.statuses.iter().rev())
+            .find_map(|(matches, status)| {
+                let cause = matches(error)?;
+                Some(error.with_resolved_status(*status, cause.to_string()))
+            })
     }
 
     /// 注册异常类型自身的方法；显式元数据替代可选方法反射，不改变实际错误实例。
@@ -591,6 +624,7 @@ impl Exceptions {
     pub(crate) fn should_continue_reporting(&self, exception: &Exception<'_>) -> bool {
         self.exception_reporters
             .iter()
+            .chain(&self.packages.reporters)
             .chain(&self.reporters)
             .all(|report| {
                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| report(exception))) {
@@ -612,6 +646,7 @@ impl Exceptions {
         self.native_renderers
             .iter()
             .rev()
+            .chain(self.packages.renderers.iter().rev())
             .chain(&self.exception_renderers)
             .chain(self.renderers.iter().filter_map(|entry| match entry {
                 RendererEntry::Sync(render) => Some(render),
@@ -625,7 +660,12 @@ impl Exceptions {
         exception: &Exception<'_>,
         request: &mut Request,
     ) -> Result<Option<Response>, HttpError> {
-        for render in self.native_renderers.iter().rev() {
+        for render in self
+            .native_renderers
+            .iter()
+            .rev()
+            .chain(self.packages.renderers.iter().rev())
+        {
             if let Some(response) = render(exception, request) {
                 return Ok(Some(response));
             }
@@ -658,8 +698,10 @@ impl Exceptions {
             Some(ResponderEntry::Async(respond)) => respond(response, exception, request).await,
             None => response,
         };
-        self.native_responders
+        self.packages
+            .responders
             .iter()
+            .chain(&self.native_responders)
             .fold(response, |response, respond| {
                 respond(response, exception, request)
             })
@@ -675,8 +717,10 @@ impl Exceptions {
             Some(ResponderEntry::Sync(respond)) => respond(response, exception, request),
             Some(ResponderEntry::Async(_)) | None => response,
         };
-        self.native_responders
+        self.packages
+            .responders
             .iter()
+            .chain(&self.native_responders)
             .fold(response, |response, respond| {
                 respond(response, exception, request)
             })

@@ -444,7 +444,7 @@ impl ApplicationBuilder {
             let config = app.configuration_repository()?;
             let mut errors = crate::errors::Errors::default();
             configure(&mut errors, config.as_ref());
-            errors.install(app.container())?;
+            errors.install(app.container(), crate::errors::ErrorOrigin::Application)?;
             Ok(())
         })
     }

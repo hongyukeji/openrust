@@ -203,3 +203,90 @@ async fn native_flash_exclusions_apply_to_an_explicit_redirect() {
             })),
         );
 }
+
+struct LazyBillingService;
+struct LazyBilling;
+
+impl ServiceProvider for LazyBilling {
+    fn is_deferred(&self) -> bool {
+        true
+    }
+
+    fn provides(&self) -> Vec<openrust::container::ServiceKey> {
+        vec![openrust::container::ServiceKey::typed::<LazyBillingService>()]
+    }
+
+    fn deferred_factory(&self) -> Option<Arc<openrust::support::ProviderFactory>> {
+        Some(Arc::new(|| Box::new(Self)))
+    }
+
+    fn register<'a>(
+        &'a mut self,
+        app: &'a Application,
+    ) -> openrust::http::HttpFuture<'a, ProviderResult> {
+        Box::pin(async {
+            app.register_services(|services| {
+                services.instance(LazyBillingService);
+                services
+                    .errors()
+                    .status::<PaymentFailed>(409)
+                    .render(|_: &PaymentFailed, _, status| Some((status, "lazy renderer")))
+                    .respond(|response, _, _| response.with_header("x-error-order", "package"));
+            })
+            .await
+        })
+    }
+}
+
+#[tokio::test]
+async fn deferred_provider_cannot_override_the_application_error_rules() {
+    let app = TestApp::create(|builder| {
+        builder
+            .with_providers(vec![Box::new(LazyBilling)])
+            .with_errors(|errors, _| {
+                errors
+                    .status::<PaymentFailed>(402)
+                    .render(|_: &PaymentFailed, request, status| {
+                        (request.path() != "error-after-fallback")
+                            .then_some((status, "application renderer"))
+                    })
+                    .respond(|response, _, _| {
+                        let order = match response.headers().get("x-error-order") {
+                            Some(value) if value == "package" => "package,application",
+                            _ => "application",
+                        };
+                        response.with_header("x-error-order", order)
+                    });
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error-before-load", || Error::from(PaymentFailed))?;
+                Route::get(
+                    "/load-package",
+                    |_: openrust::container::Inject<LazyBillingService>| async { "loaded" },
+                )?;
+                Route::get("/error-after-load", || Error::from(PaymentFailed))?;
+                Route::get("/error-after-fallback", || Error::from(PaymentFailed))?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    MakesHttpRequests::get(app.app(), "/error-before-load")
+        .await
+        .assert_status(402)
+        .assert_content("application renderer");
+    MakesHttpRequests::get(app.app(), "/load-package")
+        .await
+        .assert_ok()
+        .assert_content("loaded");
+    MakesHttpRequests::get(app.app(), "/error-after-load")
+        .await
+        .assert_status(402)
+        .assert_content("application renderer")
+        .assert_header("x-error-order", "package,application");
+    MakesHttpRequests::get(app.app(), "/error-after-fallback")
+        .await
+        .assert_status(402)
+        .assert_content("lazy renderer")
+        .assert_header("x-error-order", "package,application");
+}

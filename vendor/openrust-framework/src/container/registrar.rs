@@ -123,7 +123,7 @@ impl<'a> Registrar<'a> {
             head.install(container)?;
         }
         if let Some(errors) = self.errors {
-            errors.install(container)?;
+            errors.install(container, crate::errors::ErrorOrigin::Package)?;
         }
         Ok(())
     }
