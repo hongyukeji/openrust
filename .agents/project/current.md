@@ -27,6 +27,8 @@ LR-03 至 LR-06 按[待办优先级](todo.md#laravel-rust-对齐开发与接续)
 
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 
+LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节的本地化链接。现有浏览器脚本已覆盖正文指向其他导航章节的片段。逐章 API 和真实示例仍按所属批次验收。 [三语导航账本](audits/laravel-rust-navigation.md)
+
 ## 专项与外部条件
 
 内容审核三语教程已补录阿里云、腾讯云和 Sightengine 的延期处理装配，同库原子接收与独立队列派发恢复分别链接到 Webhook Client 的现行配置。实际供应商回调和独立队列的内容审核端到端证据仍待补齐。 [回调装配核对](audits/content-moderation/README.md#signed-callback-wiring)

@@ -4,6 +4,10 @@
 
 初次核对时，对应页待逐项验收 49 项、部分对应 15 项、待定位对应页 2 项、记录缺口 1 项。初次重排保持原有页面链接和引用次数。VitePress 构建、两种站点前缀下的三语桌面／移动浏览器和全部导航页面检查通过，见 `target/tmp/lr01-p0-macos/nav-check/verification.log`。Prelude 的后续验收见[默认骨架](00-02/lr-01-macos-skeleton.md)。
 
+在 OpenRust `f3ac24f2e` 对照固定 Laravel Rust `7837d40d8508957fd0e48a25d0087c851095fcc9` 的索引顺序和实际 HTML。67 个上游章节对应每语 71 个页面或锚点，三语均可到达。对正文链接扩大检查后，复现繁中配置页使用 `#配置語言`，目标页面实际标题生成 `#設定語言`。三语正文统一使用显式 `#configuring-the-locale`，保存两种中文既有片段。浏览器 scope 检查新增正文导航章节片段验证，旧站点实际失败并报告来源与目标。 [繁中配置页](../../../docs/zh-Hant/getting-started/configuration.md) · [浏览器验收脚本](../../../docs/tests/check_scope.mjs)
+
+Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML 扫描在 354 份页面中验证 6,522 条站内片段引用，缺失目标为零。Chrome 158 在 `/` 与 `/docs/` 运行 `node docs/tests/check_scope.mjs`，三语各 117 章实际渲染，每个前缀验证 6,156 条正文片段引用。定向浏览器探针另行点击三语配置页链接，验证标题及两个中文兼容片段。日志和文档快照位于 `target/tmp/lr06-navigation/`。
+
 | 固定上游分组 | 固定上游入口 | 三语对应页面 | 当前状态 |
 | --- | --- | --- | --- |
 | Getting Started | `installation.md` | `getting-started/installation.md` | 对应页待逐项验收 |

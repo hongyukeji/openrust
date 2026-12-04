@@ -4,7 +4,7 @@ Rust applications import `Lang`, `__`, and `trans_choice` from `openrust::locali
 
 For translating user-provided text, see [Text Translation](../packages/translate.md).
 
-## Configuring the Locale
+## Configuring the Locale {#configuring-the-locale}
 
 Configure `locale` and `fallback_locale` in `config/app.rs` through the root `.env`:
 

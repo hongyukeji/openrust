@@ -49,7 +49,7 @@ node tests/check_browser.mjs
 node tests/check_scope.mjs
 ```
 
-浏览器脚本使用 Playwright；已有安装位于其他路径时，通过 `DOCS_PLAYWRIGHT_MODULE` 指定模块，通过 `DOCS_BROWSER_PATH` 指定浏览器可执行文件。`check_scope.mjs` 在 `/` 和 `/docs/` 逐页检查三语导航，并核对未完整移植章节的支持状态与原生引用。空导航章节在 VitePress 构建时直接报错。
+浏览器脚本使用 Playwright。已有安装位于其他路径时，通过 `DOCS_PLAYWRIGHT_MODULE` 指定模块，通过 `DOCS_BROWSER_PATH` 指定浏览器可执行文件。`check_scope.mjs` 在 `/` 和 `/docs/` 逐页检查三语导航、正文指向导航章节的实际锚点，以及未完整移植章节的支持状态和原生引用。跨语言共用的章节锚点使用显式标识，标题翻译后仍可按同一链接访问。空导航章节在 VitePress 构建时直接报错。
 
 ## 内容边界检查
 

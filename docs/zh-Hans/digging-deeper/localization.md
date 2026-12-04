@@ -4,7 +4,9 @@ Rust 应用从 `openrust::localization` 导入 `Lang`、`__` 和 `trans_choice`�
 
 翻译用户输入的文本时，使用[文本机器翻译](../packages/translate.md)。
 
-## 配置语言
+<span id="配置语言"></span>
+
+## 配置语言 {#configuring-the-locale}
 
 通过 `config/app.rs` 的 `locale`、`fallback_locale` 配置默认语言及缺失分组词条的回退语言，对应根 `.env`：
 
