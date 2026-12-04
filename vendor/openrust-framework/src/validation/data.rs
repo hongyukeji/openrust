@@ -4,7 +4,10 @@ use serde_json::Value;
 
 use crate::http::{HttpError, Request, UploadedFile};
 
-use super::{Validate, ValidationError, ValidationResult, input_aliases::InputAliases, path};
+use super::{
+    Validate, ValidationError, ValidationResult, input_aliases::InputAliases,
+    nested_input::JsonConditionMatcher, path, validator::json_condition_matches,
+};
 
 /// Structured request data supplied to a validator.
 #[derive(Clone, Debug)]
@@ -81,6 +84,7 @@ struct ProjectionMetadata {
     counts: BTreeMap<String, usize>,
     texts: BTreeMap<String, Value>,
     defaults: BTreeMap<String, Value>,
+    json_fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
 }
 
 impl std::fmt::Debug for ProjectionMetadata {
@@ -89,11 +93,38 @@ impl std::fmt::Debug for ProjectionMetadata {
             .field("counts", &self.counts.len())
             .field("texts", &self.texts.len())
             .field("defaults", &self.defaults.len())
+            .field("json_fields", &self.json_fields.len())
             .finish()
     }
 }
 
+/// 记录由整体 JSON 值投影的字段路径，供请求输入合并时使用。
+#[doc(hidden)]
+#[derive(Default)]
+pub struct JsonProjectionPaths {
+    path: Vec<String>,
+    fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
+}
+
+impl JsonProjectionPaths {
+    pub fn under(&mut self, key: &str, visit: impl FnOnce(&mut Self)) {
+        self.path.push(key.to_owned());
+        visit(self);
+        self.path.pop();
+    }
+
+    pub fn include_current(&mut self, matcher: JsonConditionMatcher) {
+        self.fields.insert(self.path.clone(), matcher);
+    }
+}
+
 impl Data {
+    #[doc(hidden)]
+    pub fn with_json_projection(mut self, paths: JsonProjectionPaths) -> Self {
+        self.projection.json_fields = paths.fields;
+        self
+    }
+
     /// Builds validation input from a JSON object or array.
     pub fn new(input: Value) -> ValidationResult<Self> {
         check(&input)?;
@@ -221,17 +252,36 @@ impl Data {
             path: &mut Vec<String>,
             metadata: &mut ProjectionMetadata,
             failed: &[Vec<String>],
+            json_fields: &BTreeMap<Vec<String>, JsonConditionMatcher>,
         ) {
             if failed.iter().any(|failed| failed == path) {
                 return;
             }
             let has_failed_child = || failed.iter().any(|failed| failed.starts_with(path));
+            if json_fields.contains_key(path.as_slice()) {
+                if !has_failed_child() {
+                    *raw = projected;
+                }
+                return;
+            }
             match (raw, projected) {
                 (Value::Object(raw), Value::Object(projected)) => {
+                    if !json_fields.is_empty() {
+                        raw.retain(|key, _| {
+                            if projected.contains_key(key) {
+                                return true;
+                            }
+                            path.push(key.clone());
+                            let keep = !json_fields.contains_key(path.as_slice())
+                                || failed.iter().any(|failed| failed.starts_with(path));
+                            path.pop();
+                            keep
+                        });
+                    }
                     for (key, value) in projected {
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
-                            merge(submitted, value, path, metadata, failed);
+                            merge(submitted, value, path, metadata, failed, json_fields);
                             path.pop();
                         } else if failed.is_empty()
                             && !value.is_null()
@@ -249,7 +299,7 @@ impl Data {
                 (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
                     for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
                         path.push(index.to_string());
-                        merge(submitted, value, path, metadata, failed);
+                        merge(submitted, value, path, metadata, failed, json_fields);
                         path.pop();
                     }
                 }
@@ -281,16 +331,43 @@ impl Data {
         // 保留未投影的原始值，如嵌套对象中的确认字段。
         let mut updated = self.input.as_ref().clone();
         let mut metadata = ProjectionMetadata::default();
+        let mut json_fields = projection.projection.json_fields;
         merge(
             &mut updated,
             Arc::unwrap_or_clone(projection.input),
             &mut Vec::new(),
             &mut metadata,
             failed,
+            &json_fields,
         );
         self.replace_input(updated)?;
+        json_fields.retain(|field, _| {
+            !failed
+                .iter()
+                .any(|failed| field.starts_with(failed) || failed.starts_with(field))
+        });
+        metadata.json_fields = json_fields;
         self.projection = metadata;
         Ok(())
+    }
+
+    pub(super) fn json_matcher(
+        &self,
+        attribute: &str,
+    ) -> ValidationResult<Option<JsonConditionMatcher>> {
+        let fields = &self.projection.json_fields;
+        if fields.is_empty() {
+            return Ok(None);
+        }
+        let Some(path) = concrete_path(attribute)? else {
+            return Ok(None);
+        };
+        if let Some(matcher) = fields.get(&path) {
+            return Ok(Some(*matcher));
+        }
+        Ok((0..path.len())
+            .any(|length| fields.contains_key(&path[..length]))
+            .then_some(json_condition_matches))
     }
 
     pub(super) fn submitted_count(&self, attribute: &str) -> Option<usize> {
@@ -415,14 +492,7 @@ impl Data {
             .iter()
             .try_fold(String::new(), |prefix, name| path::join(&prefix, name))
             .ok()?;
-        path::parse(&self.canonical_key(&path)?)
-            .ok()?
-            .into_iter()
-            .map(|segment| match segment {
-                path::Segment::Key(key) => Some(key),
-                path::Segment::Any => None,
-            })
-            .collect()
+        concrete_path(&self.canonical_key(&path)?).ok()?
     }
 
     fn forget_projection(&mut self, attribute: &str) {
@@ -438,6 +508,13 @@ impl Data {
         self.projection
             .defaults
             .retain(|field, _| unaffected(field));
+        if !self.projection.json_fields.is_empty()
+            && let Ok(Some(path)) = concrete_path(attribute)
+        {
+            self.projection
+                .json_fields
+                .retain(|field, _| !field.starts_with(&path) && !path.starts_with(field));
+        }
     }
 
     /// 排除字段时同步移除上传文件及其形状，避免再次合并恢复已排除的数据。
@@ -481,6 +558,29 @@ impl Data {
             .iter()
             .filter_map(|(path, file)| Some((relative(path)?, file.clone())))
             .collect();
+        let mut json_fields = BTreeMap::new();
+        if !self.projection.json_fields.is_empty()
+            && let Some(scope) = concrete_path(attribute)?
+        {
+            for (field, matcher) in &self.projection.json_fields {
+                let relative = field
+                    .strip_prefix(scope.as_slice())
+                    .map(|relative| (relative, *matcher))
+                    .or_else(|| {
+                        scope
+                            .starts_with(field)
+                            .then_some((&[][..], json_condition_matches as JsonConditionMatcher))
+                    });
+                if let Some((relative, matcher)) = relative {
+                    let mut location = Vec::new();
+                    if wrapped {
+                        location.push("0".to_owned());
+                    }
+                    location.extend_from_slice(relative);
+                    json_fields.insert(location, matcher);
+                }
+            }
+        }
         let projection = ProjectionMetadata {
             counts: self
                 .projection
@@ -500,6 +600,7 @@ impl Data {
                 .iter()
                 .filter_map(|(path, value)| Some((relative(path)?, value.clone())))
                 .collect(),
+            json_fields,
         };
         let shape = path::expand(
             &self.upload_shape,
@@ -549,6 +650,16 @@ impl Data {
             &mut path::Budget::default(),
         )
     }
+}
+
+fn concrete_path(attribute: &str) -> ValidationResult<Option<Vec<String>>> {
+    Ok(path::parse(attribute)?
+        .into_iter()
+        .map(|segment| match segment {
+            path::Segment::Key(key) => Some(key),
+            path::Segment::Any => None,
+        })
+        .collect())
 }
 
 fn relative_scope(attribute: &str, wrapped: bool) -> impl Fn(&str) -> Option<String> {

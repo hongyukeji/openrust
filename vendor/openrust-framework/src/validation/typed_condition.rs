@@ -8,6 +8,7 @@ use indexmap::{IndexMap, IndexSet};
 use super::{
     Rule, Sometimes, Value,
     declared::__private::FieldNav,
+    nested_input::{JsonConditionMatcher, JsonProjection},
     numeric_rule::number,
     rule::{ConditionParameters, Kind},
     validator::{accepted, declared_condition_matches, declined},
@@ -19,6 +20,24 @@ pub(super) type ConditionMatcher = fn(&Value, &Value) -> bool;
 pub trait ConditionField {
     fn condition_rule(self, name: &'static str, field: String, expected: Value) -> Rule;
     fn matches_field(self, actual: &Value, expected: &Value) -> bool;
+}
+
+/// 优先识别需要按 JSON 类型比较的字段，其余字段沿用 `ConditionField`。
+#[doc(hidden)]
+pub trait JsonConditionField {
+    fn json_condition_matcher(&self) -> Option<JsonConditionMatcher>;
+}
+
+impl<T: JsonProjection> JsonConditionField for FieldNav<T> {
+    fn json_condition_matcher(&self) -> Option<JsonConditionMatcher> {
+        Some(T::matches_json_condition)
+    }
+}
+
+impl<T: ?Sized> JsonConditionField for &FieldNav<T> {
+    fn json_condition_matcher(&self) -> Option<JsonConditionMatcher> {
+        None
+    }
 }
 
 impl<T: ConditionOperand> ConditionField for FieldNav<T> {

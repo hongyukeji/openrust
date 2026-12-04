@@ -105,14 +105,14 @@ pub mod __private {
     pub use super::super::collection_members::{
         CollectionDistinct, CollectionInput, typed_members,
     };
-    pub use super::super::data::ProjectedUploads;
+    pub use super::super::data::{JsonProjectionPaths, ProjectedUploads};
     pub use super::super::database_request::route_filter_key;
     pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
     pub use super::super::form_value::FormValue;
     pub use super::super::input_aliases::InputAliases;
     pub use super::super::nested_input::{
-        FieldInput, InspectChildren, NestedInput, ScalarField, StructuredField, declared_bail,
-        each_rule, nested_rule,
+        FieldInput, InspectChildren, JsonProjection, NestedInput, ProjectJsonField, ScalarField,
+        StructuredField, declared_bail, each_rule, nested_rule,
     };
     pub use super::super::secret_paths::SecretPaths;
     pub use super::super::text_transform::{
@@ -120,7 +120,7 @@ pub mod __private {
     };
     use std::marker::PhantomData;
 
-    pub use super::super::typed_condition::{ConditionField, ConditionOperand};
+    pub use super::super::typed_condition::{ConditionField, ConditionOperand, JsonConditionField};
     pub use super::super::typed_values::ChoiceField;
     pub use serde;
     pub use serde::Serialize;

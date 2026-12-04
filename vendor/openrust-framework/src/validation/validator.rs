@@ -1087,13 +1087,21 @@ impl Validator {
         } else {
             lookup(first)?
         };
-        let comparable = if matches!(
-            parameters,
-            ConditionParameters::Declared {
-                matcher: Some(_),
-                ..
-            }
-        ) && !self.decode_failures.contains(first)
+        let decoded = !self.decode_failures.contains(first);
+        let json_matcher = if equality && decoded {
+            self.data.json_matcher(first)?
+        } else {
+            None
+        };
+        let comparable = if (json_matcher.is_some()
+            || matches!(
+                parameters,
+                ConditionParameters::Declared {
+                    matcher: Some(_),
+                    ..
+                }
+            ))
+            && decoded
         {
             self.data.condition_value(first, other)?
         } else {
@@ -1113,11 +1121,9 @@ impl Validator {
                         || self.query_mode && compared.is_some())
                         && expected.as_ref().is_some_and(|expected| {
                             let actual = compared.unwrap_or(&Value::Null);
-                            match matcher {
+                            match json_matcher.as_ref().or(matcher.as_ref()) {
                                 Some(compare)
-                                    if !actual.is_null()
-                                        && !expected.is_null()
-                                        && !self.decode_failures.contains(first) =>
+                                    if decoded && !actual.is_null() && !expected.is_null() =>
                                 {
                                     compare(actual, expected)
                                 }
@@ -2913,28 +2919,45 @@ pub(super) fn declared_condition_matches(actual: &Value, expected: &Value) -> bo
             (Some(actual), Some(expected)) => actual == expected,
             _ => false,
         },
-        _ => strict_condition_value_matches(actual, expected),
+        _ => strict_condition_value_matches(actual, expected, false),
     }
 }
 
-fn strict_condition_value_matches(actual: &Value, expected: &Value) -> bool {
+pub(super) fn json_condition_matches(actual: &Value, expected: &Value) -> bool {
+    match expected {
+        Value::Array(_) | Value::Object(_) => {
+            strict_condition_value_matches(actual, expected, true)
+        }
+        _ => declared_condition_matches(actual, expected),
+    }
+}
+
+fn strict_condition_value_matches(
+    actual: &Value,
+    expected: &Value,
+    same_number_type: bool,
+) -> bool {
     match (actual, expected) {
+        (Value::Number(actual), Value::Number(expected))
+            if same_number_type && actual.is_f64() != expected.is_f64() =>
+        {
+            false
+        }
         (Value::Number(_), Value::Number(_)) => super::numeric_rule::number(actual)
             .zip(super::numeric_rule::number(expected))
             .is_some_and(|(actual, expected)| actual == expected),
         (Value::Array(actual), Value::Array(expected)) => {
             actual.len() == expected.len()
-                && actual
-                    .iter()
-                    .zip(expected)
-                    .all(|(actual, expected)| strict_condition_value_matches(actual, expected))
+                && actual.iter().zip(expected).all(|(actual, expected)| {
+                    strict_condition_value_matches(actual, expected, same_number_type)
+                })
         }
         (Value::Object(actual), Value::Object(expected)) => {
             actual.len() == expected.len()
                 && actual.iter().all(|(key, actual)| {
-                    expected
-                        .get(key)
-                        .is_some_and(|expected| strict_condition_value_matches(actual, expected))
+                    expected.get(key).is_some_and(|expected| {
+                        strict_condition_value_matches(actual, expected, same_number_type)
+                    })
                 })
         }
         _ => actual == expected,

@@ -916,6 +916,29 @@ struct Calibrate {
 }
 ```
 
+### JSON 值的条件比较 {#json-conditional-rules}
+
+对派生了 `database::Json` 的类型，条件规则比较字段解码后重新序列化得到的完整 JSON 值。比较对象和数组时保留成员类型。标量条件沿用通常的布尔和数值转换。本例提交 `{"locale":"fr"}` 或使用 Serde 别名提交 `{"language":"fr"}`，都必须填写 `confirm`。
+
+```rust
+use openrust::database;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+#[derive(Deserialize, Serialize, database::Json)]
+struct Preferences {
+    #[serde(alias = "language")]
+    locale: String,
+}
+
+#[openrust::input]
+struct Profile {
+    preferences: Preferences,
+    #[validate(required_if(preferences, json!({"locale":"fr"})))]
+    confirm: Option<String>,
+}
+```
+
 ### 程序化条件规则 {#programmatic-conditional-rules}
 
 以 `_value` 结尾的条件构造器接收字段路径和一个类型化比较值。嵌套字段从所属对象查找依赖。字符串区分大小写。数组和对象按完整值比较。

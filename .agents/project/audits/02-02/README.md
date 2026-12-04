@@ -101,6 +101,16 @@
 - 真 HTTP 已复现 Serde 将 `language` 解码为 `locale` 后，依赖该 JSON 字段的 `required_if` 未触发，返回 200 而预期 422。现有合并保留了原对象的别名键。接续验证投影时对照固定上游的整值 JSON 投影，覆盖缺少确认、提供确认、原始字段名与别名的等价输入。回归消费者和失败日志见 `target/tmp/rel-v01-wsl/lr03-neutral-json/consumer-http-projection.rs`、`runtime-http-json-projection-gap.log`。 [固定 JSON 投影](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/decoded.rs#L1670)
 - 独立编译已确认类型化模型 JSON 列缺少 `path`、`json_contains` 和 `json_length`。SQLite 的固定包含契约支持标量与标量数组，PostgreSQL 和 MySQL 还需核对缺失路径在否定谓词下的结果。另复现 `Enum`、`Newtype` 的 SQL 绑定／解码和 `Enum` 的集合元素标记缺失。类型化加密后续核对当前／旧密钥轮换、密文重写及模型持久化。证据见同目录 `model-json-baseline.log` 和 `scalar-bindings-baseline.log`。 [固定 JSON 列](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/column.rs#L495) · [固定方言编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/compile.rs) · [固定类型化加密](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/crypt/encrypted.rs)
 
+## LR-03 JSON 请求条件投影
+
+从 `master` 的 `f22baccc9b176dd71864ee68c4446dbbb3030583` 接续。固定 Rust 的 `Json` 派生先用 Serde 重新序列化已解码值，再按完整 JSON 处理条件。标量布尔与数值沿用规则转换，整值 JSON 内部的数组与对象逐项保留 JSON 类型，包含整数和浮点数的区别。Rust 列表和映射中的独立 JSON 值分别按各自的标量或整值规则比较。检索旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的验证实现，未发现可直接复用的整值投影。 [固定投影与条件行为](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/decoded.rs#L638) · [固定比较实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/decoded.rs#L818)
+
+- 在已有请求验证数据合并流程中按已解码字段标记整值 JSON 投影。已提交字段仍由存在规则识别，包括可选字段收到的显式 `null`。Serde 别名及忽略字段按解码后的序列化结果进入条件比较。普通结构体和未投影字段继续由现有条件规则处理。
+- WSL2 Ubuntu 24.04 x86_64 使用 Rust／Cargo 1.95.0。`cargo test --locked --offline -p openrust-framework --test validation_json_projection --test typed_conditional_rules --test typed_presence_rules -- --nocapture` 的 4 项实际 TCP HTTP 回归全部通过。覆盖正名和 Serde 别名、嵌套与列表值、整值 JSON 的类型比较、Rust 列表中的标量转换、显式 `null` 的存在性与 SQLite 参数往返。GET 用无回退字段的 `prohibited_if` 实测返回 400 和 200。三语教程的根路径和 `/docs/` 检查合计 18 项通过。详细日志见 `target/tmp/rel-v01-wsl/lr03-json-validation/`。
+- `cargo fmt --all --check`、差异空白检查及 `cargo clippy --locked --offline -p openrust-framework --lib --test validation_json_projection --test typed_conditional_rules --test typed_presence_rules -- -D warnings` 通过。源码、回归用例、三语页面与对应验收快照逐字节一致。`Cargo.lock` 的 SHA-256 为 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。本批变更文件通过品牌差异检查，仓库基线仍记录 26 个文件中的 44 处发现。
+- 应用组合通过编译检查 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation`。
+- 验收期间将本项目独占的 WSL 构建镜像从 31 GiB 在线扩至 33 GiB。扩容后镜像剩余 3,010,272 KiB，宿主盘剩余 33,165,572 KiB，高于构建守卫的 31,250,000 KiB 停线阈值。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

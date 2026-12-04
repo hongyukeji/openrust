@@ -916,6 +916,29 @@ struct Calibrate {
 }
 ```
 
+### Conditions on JSON values {#json-conditional-rules}
+
+For a value derived with `database::Json`, a condition compares the complete JSON value produced by serializing the decoded field. Object and array comparisons preserve member types. Scalar conditions use the usual boolean and numeric conversions. Both `{"locale":"fr"}` and its Serde alias `{"language":"fr"}` require `confirm` in this example.
+
+```rust
+use openrust::database;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+#[derive(Deserialize, Serialize, database::Json)]
+struct Preferences {
+    #[serde(alias = "language")]
+    locale: String,
+}
+
+#[openrust::input]
+struct Profile {
+    preferences: Preferences,
+    #[validate(required_if(preferences, json!({"locale":"fr"})))]
+    confirm: Option<String>,
+}
+```
+
 ### Programmatic conditions {#programmatic-conditional-rules}
 
 The conditional constructors ending in `_value` take a field path and one typed comparison value. A nested field refers to its own object. String comparisons preserve case. Arrays and objects are compared as complete values.

@@ -510,6 +510,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let rename_all = input_name(&input.attrs, "rename_all")?;
     let mut rules = Vec::new();
     let mut data = Vec::new();
+    let mut json_fields = Vec::new();
     let mut presentations = Vec::new();
     let mut upload_targets = Vec::new();
     let mut decimal_targets = Vec::new();
@@ -765,9 +766,13 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             condition_fields.push(quote! {
                 let actual_value = actual.get(#name).unwrap_or(&::openrust::validation::Value::Null);
                 let expected_value = expected.get(#name).unwrap_or(&::openrust::validation::Value::Null);
-                if !::openrust::validation::__private::FieldNav::<#ty>::NEW
-                    .matches_field(actual_value, expected_value)
-                {
+                let field = ::openrust::validation::__private::FieldNav::<#ty>::NEW;
+                let matches = if let Some(compare) = (&field).json_condition_matcher() {
+                    compare(actual_value, expected_value)
+                } else {
+                    field.matches_field(actual_value, expected_value)
+                };
+                if !matches {
                     return false;
                 }
             });
@@ -807,18 +812,38 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         });
         let insert = quote! {
-            if let Some(value) = #projected {
+            let value = match (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                .json_projection(&self.#ident)
+            {
+                Some(json) => json,
+                None => #projected,
+            };
+            if let Some(value) = value {
                 data.insert(#name.to_owned(), value);
             }
         };
+        let collect = quote! {
+            let field = &::openrust::validation::__private::FieldInput::<#ty>::NEW;
+            paths.under(#name, |paths| {
+                if let Some(matcher) = field.json_matcher() {
+                    paths.include_current(matcher);
+                } else {
+                    field.collect_child_json_fields(&self.#ident, paths);
+                }
+            });
+        };
         // 可选字段的 None 表示缺失，其他类型仍可投影为明确的 null。
-        data.push(if sometimes.is_some() {
-            quote!(if !self.#ident.is_missing() { #insert })
-        } else if is_optional(ty) {
-            quote!(if self.#ident.is_some() { #insert })
-        } else {
-            insert
-        });
+        let if_projected = |tokens| {
+            if sometimes.is_some() {
+                quote!(if !self.#ident.is_missing() { #tokens })
+            } else if is_optional(ty) {
+                quote!(if self.#ident.is_some() { #tokens })
+            } else {
+                tokens
+            }
+        };
+        data.push(if_projected(insert));
+        json_fields.push(if_projected(collect));
     }
     let name = input.ident;
     let (implementation, application, constraints) = generics.split_for_impl();
@@ -827,7 +852,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             quote!(actual.is_object() && expected.is_object())
         } else {
             quote! {
-                use ::openrust::validation::__private::ConditionField as _;
+                use ::openrust::validation::__private::{ConditionField as _, JsonConditionField as _};
                 let (Some(actual), Some(expected)) = (actual.as_object(), expected.as_object()) else {
                     return false;
                 };
@@ -965,10 +990,13 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
 
             fn validation_data(&self) -> ::openrust::validation::ValidationResult<::openrust::validation::Data> {
-                use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
+                use ::openrust::validation::__private::{ProjectJsonField as _, ScalarField as _, StructuredField as _};
                 let mut data = ::openrust::validation::__private::Map::new();
                 #(#data)*
-                ::openrust::validation::Data::new(::openrust::validation::Value::Object(data))
+                let mut paths = ::openrust::validation::__private::JsonProjectionPaths::default();
+                ::openrust::validation::__private::NestedInput::collect_json_fields(self, &mut paths);
+                Ok(::openrust::validation::Data::new(::openrust::validation::Value::Object(data))?
+                    .with_json_projection(paths))
             }
 
             fn recovered_validation_data(&self) -> ::core::option::Option<::openrust::validation::Data> {
@@ -976,6 +1004,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn collect_json_fields(&self, paths: &mut ::openrust::validation::__private::JsonProjectionPaths) {
+                use ::openrust::validation::__private::{ProjectJsonField as _, ScalarField as _, StructuredField as _};
+                #(#json_fields)*
+            }
+
             fn project_uploads(&self, files: &mut ::openrust::validation::__private::ProjectedUploads)
                 -> Option<::openrust::validation::Value>
             {

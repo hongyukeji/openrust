@@ -7,8 +7,12 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::{
-    __private::{InputAliases, InputPresentation, InputProbe, ProjectedUploads, SecretPaths},
+    __private::{
+        InputAliases, InputPresentation, InputProbe, JsonProjectionPaths, ProjectedUploads,
+        SecretPaths,
+    },
     Rule, RuleSet, Sometimes, ValidationResult, Value,
+    validator::json_condition_matches,
 };
 
 /// 供派生结构体和容器提供子字段规则及投影。
@@ -30,6 +34,7 @@ pub trait NestedInput {
     fn project_uploads(&self, _files: &mut ProjectedUploads) -> Option<Value> {
         None
     }
+    fn collect_json_fields(&self, _paths: &mut JsonProjectionPaths) {}
     fn inspect_secrets(_value: Option<&Value>, _paths: &mut SecretPaths) {}
 
     fn nested_rules() -> ValidationResult<RuleSet>;
@@ -81,6 +86,12 @@ impl<T: NestedInput> NestedInput for Option<T> {
         self.as_ref().and_then(|value| value.project_uploads(files))
     }
 
+    fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+        if let Some(value) = self {
+            value.collect_json_fields(paths);
+        }
+    }
+
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
@@ -125,6 +136,12 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
             .and_then(|value| value.project_uploads(files))
     }
 
+    fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+        if let Some(value) = self.present() {
+            value.collect_json_fields(paths);
+        }
+    }
+
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
@@ -163,6 +180,10 @@ impl<T: NestedInput> NestedInput for Box<T> {
 
     fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
         self.as_ref().project_uploads(files)
+    }
+
+    fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+        self.as_ref().collect_json_fields(paths);
     }
 
     fn field_rule() -> Option<Rule> {
@@ -209,6 +230,12 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+        for (index, value) in self.iter().enumerate() {
+            paths.under(&index.to_string(), |paths| value.collect_json_fields(paths));
+        }
+    }
+
     fn accepts_decimal(path: &[String]) -> bool {
         path.split_first()
             .is_some_and(|(_, rest)| T::accepts_decimal(rest))
@@ -260,6 +287,12 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+                for (key, value) in self {
+                    paths.under(key, |paths| value.collect_json_fields(paths));
+                }
+            }
+
             fn accepts_decimal(path: &[String]) -> bool {
                 path.split_first().is_some_and(|(_, rest)| T::accepts_decimal(rest))
             }
@@ -404,6 +437,7 @@ pub trait StructuredField<T> {
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
+    fn collect_child_json_fields(&self, _value: &T, _paths: &mut JsonProjectionPaths) {}
     fn project_child_uploads(&self, _value: &T, _files: &mut ProjectedUploads) -> Option<Value> {
         None
     }
@@ -416,6 +450,10 @@ impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
 
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
         value.nested_value()
+    }
+
+    fn collect_child_json_fields(&self, value: &T, paths: &mut JsonProjectionPaths) {
+        value.collect_json_fields(paths);
     }
 
     fn project_child_uploads(&self, value: &T, files: &mut ProjectedUploads) -> Option<Value> {
@@ -432,6 +470,7 @@ pub trait ScalarField<T> {
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
+    fn collect_child_json_fields(&self, _value: &T, _paths: &mut JsonProjectionPaths) {}
     fn project_child_uploads(&self, _value: &T, _files: &mut ProjectedUploads) -> Option<Value> {
         None
     }
@@ -447,6 +486,106 @@ impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
     }
 
     fn child_presentation(&self, _: &[String]) -> Option<InputPresentation> {
+        None
+    }
+}
+
+/// 标记应按 Serde 序列化结果整体投影的已解码 JSON 类型。
+pub trait JsonProjection: Serialize {
+    fn matches_json_condition(actual: &Value, expected: &Value) -> bool {
+        json_condition_matches(actual, expected)
+    }
+}
+
+#[doc(hidden)]
+pub type JsonConditionMatcher = fn(&Value, &Value) -> bool;
+
+macro_rules! json_wrappers {
+    ($($wrapper:ident),* $(,)?) => {$(
+        impl<T: JsonProjection> JsonProjection for $wrapper<T> {
+            fn matches_json_condition(actual: &Value, expected: &Value) -> bool {
+                T::matches_json_condition(actual, expected)
+            }
+        }
+    )*};
+}
+
+json_wrappers!(Option, Sometimes, Box);
+
+fn ordered_json_matches<T: JsonProjection>(actual: &Value, expected: &Value) -> bool {
+    let (Some(actual), Some(expected)) = (actual.as_array(), expected.as_array()) else {
+        return json_condition_matches(actual, expected);
+    };
+    actual.len() == expected.len()
+        && actual
+            .iter()
+            .zip(expected)
+            .all(|(actual, expected)| T::matches_json_condition(actual, expected))
+}
+
+impl<T: JsonProjection> JsonProjection for Vec<T> {
+    fn matches_json_condition(actual: &Value, expected: &Value) -> bool {
+        ordered_json_matches::<T>(actual, expected)
+    }
+}
+
+impl<T: JsonProjection, const N: usize> JsonProjection for [T; N]
+where
+    [T; N]: Serialize,
+{
+    fn matches_json_condition(actual: &Value, expected: &Value) -> bool {
+        ordered_json_matches::<T>(actual, expected)
+    }
+}
+
+fn keyed_json_matches<T: JsonProjection>(actual: &Value, expected: &Value) -> bool {
+    let (Some(actual), Some(expected)) = (actual.as_object(), expected.as_object()) else {
+        return json_condition_matches(actual, expected);
+    };
+    actual.len() == expected.len()
+        && actual.iter().all(|(key, actual)| {
+            expected
+                .get(key)
+                .is_some_and(|expected| T::matches_json_condition(actual, expected))
+        })
+}
+
+macro_rules! json_maps {
+    ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
+        impl<T: JsonProjection $(, $hasher)?> JsonProjection for $map<String, T $(, $hasher)?>
+        where
+            Self: Serialize,
+        {
+            fn matches_json_condition(actual: &Value, expected: &Value) -> bool {
+                keyed_json_matches::<T>(actual, expected)
+            }
+        }
+    )+};
+}
+
+json_maps!((BTreeMap), (HashMap, S), (IndexMap, S));
+
+pub trait ProjectJsonField<T> {
+    fn json_projection(&self, value: &T) -> Option<Option<Value>>;
+    fn json_matcher(&self) -> Option<JsonConditionMatcher>;
+}
+
+impl<T: JsonProjection> ProjectJsonField<T> for FieldInput<T> {
+    fn json_projection(&self, value: &T) -> Option<Option<Value>> {
+        Some(serde_json::to_value(value).ok())
+    }
+
+    fn json_matcher(&self) -> Option<JsonConditionMatcher> {
+        Some(T::matches_json_condition)
+    }
+}
+
+impl<T> ProjectJsonField<T> for &FieldInput<T> {
+    fn json_projection(&self, _: &T) -> Option<Option<Value>> {
+        None
+    }
+
+    fn json_matcher(&self) -> Option<JsonConditionMatcher> {
         None
     }
 }
