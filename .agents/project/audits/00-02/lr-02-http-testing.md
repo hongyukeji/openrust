@@ -559,6 +559,8 @@ WSL2 源码归档标记为 `067446a926a46b82d27bd0118beaae7c8628c241`，框架�
 
 三个 LR-02 候选已在同一基线解决 `Application` 方法插入位置的冲突，并将三库会话夹具改为调用 `Application::travel_to`。组合补丁 `target/tmp/rel-v01-wsl/lr02-testing-combination/lr02-testing-combination.patch` 的 SHA-256 为 `65d8eac7c18327eda4c1d97589d10674851ea0dbb88400eca8a5c2696a42ed0c`，已通过 `git apply --check --whitespace=error`。合并后的三语文档通过构建及两个主题在 `/` 与 `/docs/` 的 12 组 Chrome 检查，日志与组合补丁同目录。组合运行验收使用项目内脚本 `target/tmp/rel-v01-wsl/run-lr02-testing-combination.sh` 接续。
 
+2026-12-04，WSL2 Linux x86_64／Rust 1.95.0 用上述组合补丁和锁文件，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test application_clock --test session_clock_contract --test testing_service_swap --test handler_urls --test time_travel --no-fail-fast -- --nocapture`。五组共 20 项通过。会话消费者通过 SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 的真实连接验证 HTTP 写入、等值读取以及 Artisan 清理。同一快照也验证文件和数组会话、服务替换的启动顺序与应用隔离、TCP 签名链接及原始 Cookie 的截止秒。日志为 `target/tmp/rel-v01-wsl/lr02-testing-combination.log`，隔离数据库进程已退出。该证据用于 macOS 本机复验及候选合入，REL-V01 的原生 Linux 最终组合仍开放。
+
 ### 会话读取与清理的过期边界
 
 在 OpenRust `d240df080` 与固定 `7837d40d8` 逐个核对存储时钟。上游数据库用应用时钟写入 `last_activity`，读取保留等于截止值，清理只删除小于截止值的记录。OpenRust 的数据库读取也保留等值，但清理使用 `<=`，同一记录在边界仍可读、仍会被清理。用独立 SQLite 3.42.0 将源码中的谓词应用于截止值前、等于及后各一条记录，实际重现这一差异。该验证覆盖查询条件。HTTP 与 Artisan 回归在 macOS 执行。 [上游数据库存储](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/session/database.rs) · [上游 HTTP 回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)
