@@ -548,3 +548,15 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 实现接缝在 `SessionServiceProvider` 与 `SessionManager`。HTTP 工厂直接构造数据库处理器，设备查询及 Artisan 清理另走 `database_handler()`，文件清理和 HTTP 共享 `file_handler()`。修改时要覆盖这些路径，并核对处理器直接构造与应用管理的默认时钟。现有初始迁移的 `last_activity` 为整数，固定上游数据库用 `Timestamp`。边界用例应先使用当前记录格式验收，精度或列类型变更须按 LR-03 单独核对。
 
 三语测试教程补充数组会话当前使用单调时钟。Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，内容及站点构建通过。Chrome 158 在 `/` 与 `/docs/` 验证三语教程的实际锚点和时钟说明，共六组通过。 [简体中文](../../../../docs/zh-Hans/testing/mocking.md#interacting-with-time) · [繁體中文](../../../../docs/zh-Hant/testing/mocking.md#interacting-with-time) · [English](../../../../docs/en/testing/mocking.md#interacting-with-time)
+
+#### Linux x86_64 消费者复现
+
+在 WSL2 `x86_64-unknown-linux-gnu` 安装项目内 Rust 1.95.0 工具链，核对官方组件校验值。使用 `067446a926a46b82d27bd0118beaae7c8628c241` 的独立 Git 归档及原 `Cargo.lock`，仅叠加临时消费者。经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract --test time_travel --test typed_session --no-fail-fast`。`readelf` 确认新测试程序为 x86-64 ELF64。三个新用例通过编译，并分别在实际入口复现了以下差异。
+
+| 消费者 | 实际结果 |
+| --- | --- |
+| SQLite 数据库会话 | 冻结时间后，经 Web 路由写入 `last_activity` 仍取系统时间。该断言先失败，数据库的截止值清理仍以此前 SQL 探针为证据。 |
+| 数组会话 | 并发请求两个独立应用。推进其中一个应用的时钟后，该应用仍通过原 Cookie 读到已保存值。 |
+| 文件会话 | 手动固定文件 mtime，测试应用内运行 `session:garbage-collect`。将应用时钟推进到超期后，旧会话文件仍存在。 |
+
+同轮类型化会话用例通过。现有 `time_travel` 有两项通过，一项覆盖 HTTP／Artisan／模型的组合用例在读取语言服务时失败。该夹具替换了 `app` 配置却缺少 `locale`，HTTP 返回 500。初次编译时，新夹具的配置加载回调捕获变量，改用公开接口要求的函数指针后通过编译。原结果保存在 `target/tmp/rel-v01-wsl/session-consumers-corrected.log`。仅在隔离快照为既有夹具补 `locale` 后发起独立正向复验，结果另见 `time-positive.log`。
