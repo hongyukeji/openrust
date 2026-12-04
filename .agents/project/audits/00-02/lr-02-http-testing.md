@@ -537,6 +537,16 @@ macOS ARM64／Rust 1.95.0 默认 32 项、Inertia＋Sanctum 36 项通过。实�
 
 Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入口和版本来源 3 项、三语各 117 个导航章节及 119 份正文、VitePress 渲染均通过。固定上游索引与章节账本的 67 个入口逐项同序，Testing 对应的 15 个三语路径有效。Chrome 158 通过 `docs/tests/check_browser.mjs` 的两种前缀 12 组桌面及移动回归，另核对三语 Testing 锚点实际渲染出的服务注册和会话时钟说明。文档快照位于 `target/tmp/lr02-testing-contract/site/`。
 
+### 应用服务替换候选
+
+固定上游在 `Application::create` 时装配服务槽，`swap` 和 `swap_as` 直接替换类型对应的槽。OpenRust 的 Provider、编译期发现和 Registrar 在首次启动时登记，普通 `instance` 会被此时的同键绑定替换。隔离候选复用容器的类型键、绑定表示和同步／异步解析路径，将测试替身作为当前应用的优先实例。Provider 注册和启动都能读取先装入的替身，延迟服务可读取替身而跳过该键的 Provider 加载。已经构造的消费者仍持有自己收到的实例。`TestApp::instance` 沿用先启动再安装的调用顺序。 [固定替换 API](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing.rs#L190-L214) · [固定容器实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/services.rs)
+
+候选三语 `testing/mocking.md` 说明具体类型与 trait、启动前安装和已有消费者。Windows／Node 24.15.0 运行 `npm --prefix docs run build` 通过，三语内容检查和 VitePress 构建通过。Chrome 通过 `/` 与 `/docs/` 下三语 `#mocking-objects` 六组页面检查。日志位于 `target/tmp/rel-v01-wsl/service-swap-candidate/`。
+
+隔离源码基线为 `0a1929923247c732e4753d7fca54d7aadd5d8ead`，其框架、三语文档和 `Cargo.lock` 与接手续点 `54b3a7e2e` 一致。WSL2 Linux x86_64／Rust 1.95.0 通过构建守卫执行 `cargo test --locked --offline -p openrust-framework --test testing_service_swap --test container_offsets --test app_facade_api --no-fail-fast`，9 项通过。三个新增消费者覆盖 Provider 注册及启动、首个 Artisan 命令、HTTP 类型化注入、共享 `Arc`、未登记类型、已有消费者、跨应用隔离、延迟 Provider 与实际启动失败。其余六项覆盖现有容器与应用门面的行为。运行日志为 `target/tmp/rel-v01-wsl/service-swap-candidate.log`。
+
+补丁 `target/tmp/rel-v01-wsl/service-swap-candidate/service-swap.patch` 的 SHA-256 为 `a6c15a8a8395d192414c9360f4ce351bb8a3426a30d44928cae95278d049b320`，通过 `rustfmt --check` 和 `git apply --check --whitespace=error`。LR-02 在 macOS 复验并合入，同时接续独立的应用时钟与 UTC 日历位移；本轮只验证默认 feature 的定向消费者。
+
 ### 会话读取与清理的过期边界
 
 在 OpenRust `d240df080` 与固定 `7837d40d8` 逐个核对存储时钟。上游数据库用应用时钟写入 `last_activity`，读取保留等于截止值，清理只删除小于截止值的记录。OpenRust 的数据库读取也保留等值，但清理使用 `<=`，同一记录在边界仍可读、仍会被清理。用独立 SQLite 3.42.0 将源码中的谓词应用于截止值前、等于及后各一条记录，实际重现这一差异。该验证覆盖查询条件。HTTP 与 Artisan 回归在 macOS 执行。 [上游数据库存储](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/session/database.rs) · [上游 HTTP 回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)

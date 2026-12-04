@@ -10,7 +10,7 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 
 ### LR-02 HTTP、认证、验证与测试
 
-2026-12-04 接续 `253a06576`。已核对测试服务替换的启动顺序、应用时钟入口，以及签名 URL、会话和缓存的时钟调用链。当前 Windows 环境完成源码核对与三语测试教程勘误。LR-02 仍需在 macOS 实现并验证启动前服务替换和应用时钟差异；缓存到期时钟接入 LR-04。 [测试服务替换与应用时钟](audits/00-02/lr-02-http-testing.md#测试服务替换与应用时钟)
+启动前服务替换已有隔离候选，经 WSL2 Linux x86_64／Rust 1.95.0 验证 Provider 注册与启动、HTTP、Artisan、延迟服务和已有实例，三语教程通过构建及浏览器检查。接通 macOS 后由 LR-02 复验和合入。应用时钟、UTC 日历位移、签名 URL 验收独立接续，缓存到期时钟接入 LR-04。 [服务替换候选](audits/00-02/lr-02-http-testing.md#应用服务替换候选) · [应用时钟差异](audits/00-02/lr-02-http-testing.md#测试服务替换与应用时钟)
 
 会话时钟和过期边界的隔离候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过 SQLite、MySQL、PostgreSQL 的 HTTP 和 Artisan 回归，并通过数组隔离和文件清理。接通 macOS 后由 LR-02 维护者复验并合入。并发失效后的会话保存按单独的固定上游契约接续。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验) · [并发保存差异](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 
