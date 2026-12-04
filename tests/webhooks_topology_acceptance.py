@@ -873,6 +873,7 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
 
 
 if __name__ == "__main__":
+    binary = http_helpers["parse_fixture_binary"]()
     (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     database, database_url = helpers["database_settings"]()
     use_redis = os.environ.get("TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
@@ -887,5 +888,5 @@ if __name__ == "__main__":
             object_storage(use_storage) as (storage_env, object_request):
         if version:
             print(version, flush=True)
-        exercise(routes["args"].binary.resolve(), database, database_url, container, endpoint,
+        exercise(binary, database, database_url, container, endpoint,
                  interruption, storage_env, object_request, ownership, local_file_cache, scaling)

@@ -209,6 +209,8 @@ PostgreSQL 18.7 和 MySQL 8.4.13 随后复验同样六组，12 次执行均退�
 
 Windows／Node 24.15.0 执行 `npm --prefix docs run build`，命令入口、版本来源、三语内容和 VitePress 站点构建通过。Chrome 158 在 `/` 和 `/docs/` 分别验证三语从三家章节跳转到公共说明，再打开 Webhook Client 的原子派发、延期和派发恢复锚点，共六组通过。首轮浏览器探针在页面切换完成前读取锚点，等待锚点挂载后复跑通过。此次执行文档验收，Rust 消费者复用各原快照记录。日志位于 `target/tmp/moderation-callback-docs/`。
 
+独立队列消费者准备时发现通用 Webhook HTTP 和路由夹具在被 `runpy.run_path` 导入时会读取调用方的命令行，导致带独立队列选项的上层脚本在运行前退出。公共夹具现在由各 CLI 入口显式读取原有 `binary` 参数。直接运行 Webhook HTTP、路由、发送、限流、拓扑、接收及内容审核回调关联的 `--help` 均通过；同一进程无位置参数导入四个共享入口通过。隔离候选追加了 `--redis-recovery`，保留默认同库队列。真实 Redis 8.10.3 的环回 TCP 启动、断连、恢复和退出夹具已实测，内容审核的签名接收、恢复 Artisan、独立 Worker 关联及原任务确认仍待运行。候选位于 `target/tmp/rel-v01-wsl/moderation-independent-queue/`。 [Redis 软件包来源](https://redis.io/docs/latest/getting-started/installation/install-redis-on-linux/)
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。

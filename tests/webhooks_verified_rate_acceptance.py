@@ -100,8 +100,8 @@ def check_worker_controls(binary, first, second, root, driver, backend, sql, art
 
 
 def main():
+    binary = http_helpers["parse_fixture_binary"]()
     driver, url = helpers["database_settings"]()
-    binary = routes["args"].binary.resolve()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="webhook-rate-") as tmp, ExitStack() as stack:
         root = Path(tmp)
         if driver == "sqlite":

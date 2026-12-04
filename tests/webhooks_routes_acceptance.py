@@ -1,8 +1,7 @@
 """公开包路由／控制器、具名工厂及真实 HTTP／Artisan Worker 的隔离三库消费者。"""
-import argparse,base64,hashlib,hmac,http.client,json,os,re,runpy,socket,subprocess,tempfile,time
+import base64,hashlib,hmac,http.client,json,os,re,runpy,socket,subprocess,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser();p.add_argument("binary",type=Path);args=p.parse_args()
 helpers=runpy.run_path(str(ROOT/"tests/sms_worker.py"))
 http_helpers=runpy.run_path(str(ROOT/"tests/webhooks_acceptance.py"),run_name="webhook_http_helpers")
 SECRET="route-private-key"
@@ -1812,7 +1811,8 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
           "授权拒绝、跨范围、并发代次、撤销、旧队列隔离、预算及保留期通过", flush=True)
 
 def main():
- driver,url=helpers["database_settings"]();binary=args.binary.resolve();requests=workers=0
+ binary=http_helpers["parse_fixture_binary"]()
+ driver,url=helpers["database_settings"]();requests=workers=0
  with tempfile.TemporaryDirectory(dir=ROOT/"target/tmp",prefix="webhook-routes-") as tmp:
   root=Path(tmp)
   if driver=="sqlite":os.environ["SMS_SQLITE_PATH"]=str(root/"database.sqlite")

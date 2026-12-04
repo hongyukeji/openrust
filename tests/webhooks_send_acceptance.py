@@ -2317,7 +2317,7 @@ def configure_tls(receiver, folder, profile, proxy):
 
 
 def main():
-    binary = routes["args"].binary.resolve()
+    binary = http_helpers["parse_fixture_binary"]()
     driver, url = helpers["database_settings"]()
     ipv6 = os.environ.get("FIXTURE_SEND_IPV6") == "1"
     local = "::1" if ipv6 else "127.0.0.1"

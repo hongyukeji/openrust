@@ -33,7 +33,7 @@ LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节�
 
 ## 专项与外部条件
 
-内容审核三语教程已补录阿里云、腾讯云和 Sightengine 的延期处理装配，同库原子接收与独立队列派发恢复分别链接到 Webhook Client 的现行配置。实际供应商回调和独立队列的内容审核端到端证据仍待补齐。 [回调装配核对](audits/content-moderation/README.md#signed-callback-wiring)
+内容审核的三语回调教程已归并三家延期装配。独立队列候选已通过 CLI 预检与 Redis 8.10.3 的启动、断连和恢复夹具。内容审核端到端仍需运行接收、持久派发、恢复 Artisan、Worker 关联和原任务查单。实际供应商回调仍按 CM-04 另验。 [回调装配核对](audits/content-moderation/README.md#signed-callback-wiring)
 
 | 专项 | 接续条件 |
 | --- | --- |

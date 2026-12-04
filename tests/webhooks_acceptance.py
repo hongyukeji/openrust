@@ -15,9 +15,14 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser();p.add_argument("binary",type=Path);args=p.parse_args()
 SPATIE="fixture-private-key-should-not-appear"
 STANDARD="whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD"
+
+
+def parse_fixture_binary():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=Path)
+    return parser.parse_args().binary.resolve()
 
 
 def artisan(binary,env,*tokens):
@@ -152,7 +157,7 @@ def check_sender_builder(binary, env):
 
 
 def main():
-    binary=args.binary.resolve()
+    binary = parse_fixture_binary()
     with tempfile.TemporaryDirectory(dir=ROOT/"target/tmp",prefix="webhook-app-") as tmp:
         root=Path(tmp)
         with socket.socket() as listener:
