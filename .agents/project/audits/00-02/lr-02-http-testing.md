@@ -572,3 +572,17 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 WSL2 Linux x86_64／Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract --test time_travel --test typed_session --test session_database --no-fail-fast`。八项实际用例通过，包含原来失败的数组隔离、SQLite 读写及 Artisan 等值清理、文件 mtime 的 Artisan 清理，以及时钟和类型化会话回归。MySQL 测试函数因缺少 `TEST_SESSION_MYSQL_URL` 未执行数据库路径，PostgreSQL 未运行。三语候选 `npm --prefix docs run build` 及 Chrome 的 `/` 和 `/docs/` 六组渲染检查通过。日志位于 `target/tmp/rel-v01-wsl/session-candidate.log` 和 `target/tmp/rel-v01-wsl/session-candidate/`。正式合入由 macOS 主线接续，并在相应三库复验。并发退出后旧请求能否重新保存已删除会话另行核对。
 
 同一候选补跑 `cargo test --locked --offline -p openrust-framework --test session_http file_sessions_persist_across_applications_and_prune_expired_files -- --exact`，真实 TCP 文件会话用例通过。覆盖普通进程使用系统时钟、两个应用共享会话目录、加密载荷、轮换和过期清理。日志为 `target/tmp/rel-v01-wsl/session-candidate-tcp.log`。
+
+#### 三库消费者复验
+
+2026-12-04 在同一源码基线追加三库回归，应用通过自身数据库连接打印实际版本，使用 `REQUIRE_SESSION_CLOCK_DATABASES=1` 和 `REQUIRE_SESSION_MYSQL=1` 禁止缺失连接时跳过。WSL2 Linux x86_64、Rust 1.95.0／`Cargo.lock` 下实际运行 SQLite 3.54.1、独占环回 MySQL 8.4.13 与 PostgreSQL 18.7。消费者分别断言 HTTP 写入冻结秒、Artisan 保留等值记录、越过一秒后 HTTP 读不到旧载荷、Artisan 删除另外一条逾期记录。两个服务各使用项目内临时数据目录，运行后停止。
+
+经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract --test time_travel --test typed_session --test session_database --no-fail-fast -- --nocapture`，11 项通过。包含三库边界、数组隔离、文件清理、SQLite 和 MySQL 存储往返、时间位移及类型化会话。日志 `target/tmp/rel-v01-wsl/session-clock-three-db.log`，补丁 `target/tmp/rel-v01-wsl/session-candidate/session-clock-three-db.patch` 的 SHA-256 为 `6429dcaf6804fd258170915782bcde6d0ba84c0d7c8048859f6dbf68777a4aa0`。
+
+最终夹具使用 Schema Builder 创建与骨架迁移一致的 `last_activity` 整数列和索引。重新在上述三库运行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract -- --nocapture`，5 项全部通过。接续使用 `target/tmp/rel-v01-wsl/session-candidate/session-clock-three-db-schema.patch`，SHA-256 为 `388d034739cfb6115d7197ca29f15d11af8cf7cb06a712b7c45dc684357ae487`，通过 `rustfmt --check` 和 `git apply --check --whitespace=error`。日志 `target/tmp/rel-v01-wsl/session-clock-three-db-schema.log`。macOS 本机验收、正式合入和 REL-V01 保持开放。
+
+#### 并发失效后的会话保存
+
+固定 Laravel Rust 的会话中间件依据首次读取是否取得载荷，向 `SessionStore::write` 传递 `Write::Existing` 或 `Write::New`。数据库仅对前者执行按 ID 更新，Redis 使用 `SET XX`。上游 `tests/session_database.rs` 用两个并行 HTTP 请求断言，先开始的请求在退出完成后返回时，原会话 ID 仍无持久记录。 [固定存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/session/store.rs) · [固定数据库消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)
+
+本仓 `StartSession` 在路由返回后调用 `Store::save`。`Store::start` 读取载荷时没有保留写入来源，`SessionHandler::write` 也没有区分两种写入，数据库实现一律调用 `upsert`。已确认接口和数据库调用链有差异。接续由 LR-02 维护者先用受控请求顺序复验退出后保存，再核对数组、文件、Redis 及加密包装，保留现有处理器的公共调用契约。当前时钟候选的验收范围是会话过期。
