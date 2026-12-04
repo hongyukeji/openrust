@@ -57,11 +57,42 @@ impl<T: IntoResponse, E: IntoResponse> IntoResponse for Result<T, E> {
     }
 }
 
-impl<R: IntoResponse> IntoResponse for (StatusCode, R) {
+impl<R: IntoResponse> IntoResponse for (R,) {
     fn into_response(self) -> Response {
-        self.1.into_response().with_status(self.0)
+        self.0.into_response()
     }
 }
+
+// 末尾允许使用框架响应，前置部件沿用 Axum 的约束与执行顺序。
+macro_rules! response_tuple {
+    ($($part:ident: $value:ident),+) => {
+        impl<$($part,)+ R> IntoResponse for ($($part,)+ R)
+        where
+            R: IntoResponse,
+            ($($part,)+ http::Response<Body>): axum::response::IntoResponse,
+        {
+            fn into_response(self) -> Response {
+                let ($($value,)+ response) = self;
+                response.into_response().apply_response_tuple(|response| {
+                    axum::response::IntoResponse::into_response(($($value,)+ response))
+                })
+            }
+        }
+    };
+}
+
+macro_rules! response_tuples {
+    ([$($part:ident: $value:ident),*]; $next:ident: $item:ident $(, $rest:ident: $tail:ident)*) => {
+        response_tuple!($($part: $value,)* $next: $item);
+        response_tuples!([$($part: $value,)* $next: $item]; $($rest: $tail),*);
+    };
+    ([$($part:ident: $value:ident),*];) => {};
+}
+
+response_tuples!([];
+    P1: p1, P2: p2, P3: p3, P4: p4, P5: p5, P6: p6, P7: p7, P8: p8,
+    P9: p9, P10: p10, P11: p11, P12: p12, P13: p13, P14: p14, P15: p15, P16: p16
+);
 
 impl IntoResponse for Infallible {
     fn into_response(self) -> Response {

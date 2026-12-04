@@ -173,6 +173,20 @@ async fn report_text() -> Response {
 }
 ```
 
+Put a status, headers, or other Axum response parts before the response value. Parts apply in Axum’s order, and the last element can be any framework response.
+
+```rust
+use openrust::http::{IntoResponse, Json, StatusCode};
+
+async fn queue_report() -> impl IntoResponse {
+    (
+        StatusCode::ACCEPTED,
+        [("cache-control", "no-store")],
+        Json(["queued"]),
+    )
+}
+```
+
 #### Status and Headers on Views {#view-response-status-and-headers}
 
 Set the HTTP status and headers directly on a `View` and return it from the handler. The methods keep the `View` type, so it can still receive data and render fragments. A header replaces the current value with the same name, including the default HTML content type. An invalid header fails through the application's exception renderer.

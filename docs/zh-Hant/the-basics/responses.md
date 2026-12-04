@@ -173,6 +173,20 @@ async fn report_text() -> Response {
 }
 ```
 
+可將狀態碼、回應標頭或其他 Axum 回應部件放在回應值前面。部件沿用 Axum 的組合順序，最後可以是任何可轉換的框架回應。
+
+```rust
+use openrust::http::{IntoResponse, Json, StatusCode};
+
+async fn queue_report() -> impl IntoResponse {
+    (
+        StatusCode::ACCEPTED,
+        [("cache-control", "no-store")],
+        Json(["queued"]),
+    )
+}
+```
+
 #### 視圖的狀態碼與回應標頭 {#view-response-status-and-headers}
 
 可在 `View` 上設定 HTTP 狀態碼及回應標頭，然後直接從處理器傳回。方法保留 `View` 型別，仍可繫結資料並渲染片段。同名回應標頭會取代既有值，包括預設的 HTML 內容類型。無效標頭由應用程式例外處理器渲染失敗回應。

@@ -554,3 +554,11 @@ macOS ARM64／Rust 1.95.0 从同一隔离源码验收。默认响应、原生值
 实际 TCP 验收响应头、加密值回传、文件、重定向和无效 Cookie 的 500。测试客户端回归覆盖 1970 年前到期时间、重定向历史删除和回拨时钟。三语同一正式示例编入实际主程序，Artisan 枚举路由，HTTP 验证普通设置、保留原路径的删除和重定向 Cookie，SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95.0 默认 24 项及 inertia＋sanctum 组合 16 项通过。Passport 以独占 MySQL 8.4.13 验收 3 项真实 Cookie 回归，涵盖刷新、注销、CSRF、应用隔离和密钥策略。工作区 fmt 和两组全目标严格 Clippy 通过，后者覆盖默认及 inertia＋sanctum＋fortify＋passport。三语站点、12 项浏览器检查和 3 个锚点通过。临时 MySQL 已回收。证据 `target/tmp/lr02-cookie-resumed/`。
+
+## 通用响应元组
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/into_response.rs`，支持单元素包装和最多 16 个前置响应部件，末尾值采用框架的 `IntoResponse`。状态、模板、响应头与自定义部件的约束和应用顺序沿用 Axum。已有框架构造错误保留原异常管线。普通传输正文直接参与组合；已有缓冲或打开文件的响应使用临时占位区分部件合并和整个错误响应替换，保留原有正文与框架状态。相关额外分配尚未单独测量。
+
+默认 15 项和 inertia＋sanctum 组合 20 项在 macOS ARM64／Rust 1.95.0 通过。回归验证自定义部件清空扩展时原缓冲内容仍可访问、重复响应头、最大元组宽度、视图、文件范围、会话响应和非法头部。实际主程序编译三语示例，Artisan 列出路由，真实 HTTP 验证 GET／HEAD 202、缓存头、JSON 与 SIGINT 退出 0。
+
+工作区 fmt、默认及 inertia＋sanctum＋fortify＋passport 两组严格全目标 Clippy、三语站点、12 项浏览器检查和 3 个教程锚点通过。证据 `target/tmp/lr02-response-tuples-resumed/`。

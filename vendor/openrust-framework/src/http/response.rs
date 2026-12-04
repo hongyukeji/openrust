@@ -31,6 +31,23 @@ pub(crate) struct ResponseFlash(pub(crate) Vec<(String, Value)>);
 #[derive(Clone)]
 struct ResponseBuildError(Arc<Mutex<Option<HttpError>>>);
 
+// 部件转换失败会用另一个响应替换原响应，同时释放这个占位正文。
+struct TupleBodyProbe {
+    _alive: Arc<()>,
+}
+
+impl http_body::Body for TupleBodyProbe {
+    type Data = Bytes;
+    type Error = std::convert::Infallible;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, Self::Error>>> {
+        std::task::Poll::Ready(None)
+    }
+}
+
 /// 保留统一响应类型中原始正文的类别，供生命周期消费者检查。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResponseKind {
@@ -194,6 +211,40 @@ impl Response {
     /// 将响应传回 HTTP 服务，保留状态、扩展、响应头和正文。
     pub fn into_http(self) -> http::Response<Body> {
         self.into()
+    }
+
+    pub(super) fn apply_response_tuple(
+        self,
+        apply: impl FnOnce(http::Response<Body>) -> http::Response<Body>,
+    ) -> Self {
+        if self.parts.extensions.get::<ResponseBuildError>().is_some() {
+            return self;
+        }
+        let Self {
+            parts,
+            body,
+            content,
+            binary_file,
+        } = self;
+        if content.is_none() && binary_file.is_none() {
+            return Self::from_http(apply(http::Response::from_parts(parts, body)));
+        }
+        // 保留原正文和框架的缓冲或文件状态。部件可以清空扩展，所以通过正文识别替换。
+        let alive = Arc::new(());
+        let probe = Body::new(TupleBodyProbe {
+            _alive: Arc::clone(&alive),
+        });
+        let result = apply(http::Response::from_parts(parts, probe));
+        if Arc::strong_count(&alive) == 1 {
+            return Self::from_http(result);
+        }
+        let (parts, _) = result.into_parts();
+        Self {
+            parts,
+            body,
+            content,
+            binary_file,
+        }
     }
 
     /// 设置响应状态码。整数越界时触发 panic。
