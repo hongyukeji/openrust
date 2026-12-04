@@ -30,6 +30,8 @@ use super::{
     },
 };
 
+pub(super) mod template;
+
 enum Source<'a> {
     Connection(Connection),
     Transaction(&'a mut Transaction),
@@ -464,6 +466,7 @@ where
             let bindings = Bindings::Typed(&self.bindings);
             let read = !self.force_writer;
             connection.run_before_executing(sql, bindings, transaction.as_deref_mut()).await?;
+            let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor"))?;
             if connection.pretending() {
                 if let Some(transaction) = transaction {
                     transaction.dispatch_query(sql, bindings, Duration::ZERO).await?;
@@ -473,7 +476,6 @@ where
                 return;
             }
 
-            let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor"))?;
             let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await?;
             physical.validate(sql, true)?;
             let started = Instant::now();
@@ -590,6 +592,9 @@ where
             .run_before_executing(sql, bindings, transaction.as_deref_mut())
             .await?;
 
+        let mut arguments = self
+            .arguments
+            .map_err(DatabaseError::driver("bind typed query"))?;
         let read = matches!(access, Access::Read) && !self.force_writer;
         if connection.pretending() {
             if let Some(transaction) = transaction {
@@ -601,9 +606,6 @@ where
             }
             return Ok(preview);
         }
-        let mut arguments = self
-            .arguments
-            .map_err(DatabaseError::driver("bind typed query"))?;
         let mut retry = (self.replay && transaction.is_none()).then(|| arguments.clone());
         observability::begin_sql(
             Connection::model_container(Some(&connection)),

@@ -37,7 +37,7 @@ LR-03 同连接普通查询加入事务已通过三库回归和实际 HTTP、独
 
 LR-03 模型默认查询的执行连接已在 WSL2 通过三库、TCP HTTP、独立 Artisan、Eloquent 作用域、关系和 Sanctum 实测，三语教程通过站点构建与浏览器验收。继续核对显式关系描述器、需异步识别别名的关系操作和变形计数。 [模型选库验收](audits/02-04/README.md#lr-03-模型默认查询的执行连接)
 
-LR-03 `TypedConnection::query` 与 `Transaction::query::<DB>` 已在 WSL2 通过 SQLite 读写路由与事务、PostgreSQL 数组与游标、MySQL 二进制与多结果集，另经实际 TCP HTTP、独立 Artisan 和三语教程。接续 SQL 模板、驱动无关查询及备用流的首个响应诊断。 [类型化 SQL 验收](audits/02-02/README.md#lr-03-框架类型化-sql-查询)
+LR-03 `TypedConnection::query` 与 `Transaction::query::<DB>` 已在 WSL2 通过 SQLite 读写路由与事务、PostgreSQL 数组与游标、MySQL 二进制与多结果集，另经实际 TCP HTTP、独立 Artisan 和三语教程。SQL 模板、默认／显式选库、行映射与精确值已通过定向三库、PostgreSQL TCP HTTP／Artisan 及三语文档。接续 `raw!`、中立值扩展和备用游标首个响应诊断。 [类型化 SQL 验收](audits/02-02/README.md#lr-03-框架类型化-sql-查询) · [模板与行映射验收](audits/02-02/README.md#lr-03-sql-模板与行映射)
 
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 

@@ -122,7 +122,7 @@ decode_row!(sqlite, SqliteRow, sqlite_value);
 decode_row!(mysql, MySqlRow, mysql_value);
 decode_row!(postgres, PgRow, postgres_value);
 
-fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
+pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     if kind == "vector" {
         let raw = row
             .try_get_raw(index)
@@ -202,7 +202,7 @@ fn postgres_vector(raw: PgValueRef<'_>) -> Result<String, sqlx::error::BoxDynErr
     Ok(serde_json::to_string(&values)?)
 }
 
-fn sqlite_value(row: &SqliteRow, index: usize, kind: &str) -> DatabaseResult<Value> {
+pub(super) fn sqlite_value(row: &SqliteRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     let value = match kind {
         "INTEGER" => row.try_get_unchecked::<i64, _>(index).map(Value::Integer),
         "BOOLEAN" => row.try_get_unchecked::<bool, _>(index).map(Value::Bool),
@@ -219,7 +219,7 @@ fn sqlite_value(row: &SqliteRow, index: usize, kind: &str) -> DatabaseResult<Val
     value.map_err(DatabaseError::driver("decode"))
 }
 
-fn mysql_value(row: &MySqlRow, index: usize, kind: &str) -> DatabaseResult<Value> {
+pub(super) fn mysql_value(row: &MySqlRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     let value = match kind {
         "BOOLEAN" => row.try_get_unchecked::<bool, _>(index).map(Value::Bool),
         "TINYINT" | "SMALLINT" | "MEDIUMINT" | "INT" | "BIGINT" => {

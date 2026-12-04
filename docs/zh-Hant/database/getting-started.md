@@ -405,6 +405,24 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 在資料庫回應前取消取資料會中斷交易。
 
+### SQL 範本 {#sql-templates}
+
+`database::query!` 接收 SQL 字串常值。巨集依選定的驅動程式，將 `{id}`、`{user.profile.email}` 等擷取值繫結為參數。只傳入 SQL 常值時，建立查詢會保留應用程式當時的預設連線。需要明確選擇連線時，將連線作為第一個參數傳入。
+
+```rust
+use openrust::database::{self, DatabaseResult};
+
+pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
+    database::query!("SELECT note FROM template_records WHERE id = {id}")
+        .scalar::<String>()
+        .await
+}
+```
+
+在 `IN` 中以 `{...ids}` 展開清單，在 `INSERT` 中以 `{...records(id, profile.note)}` 展開多筆資料列。清單或資料列集合至少要有一個元素。常值大括號以 <code v-pre>{{</code> 和 <code v-pre>}}</code> 表示，SQL 引號和註解內的常值大括號也使用相同寫法。傳入 `TypedConnection` 時，結果保留驅動程式的原生資料列型別。
+
+對執行時期選定驅動程式的查詢，在具名欄位結構體上衍生 `database::FromRow`，再透過 `select_as` 或 `select_one_as` 讀取。欄位與資料庫欄位名稱不同時，以 `#[db(rename = "column")]` 指定資料庫欄位名稱，以 `#[db(json)]` 將 JSON 欄位解碼為目標型別。
+
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
 透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。

@@ -817,6 +817,12 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
         .scalar::<Vec<String>>()
         .await?;
     assert_eq!(matching, Some(vec!["http".into(), "artisan".into()]));
+    let tag = "http";
+    let has_tag =
+        openrust::database::query!(transaction, "SELECT {tag} = ANY(tags) FROM native_probe")
+            .scalar::<bool>()
+            .await?;
+    assert_eq!(has_tag, Some(true));
     transaction.commit().await?;
     Ok(count)
 }

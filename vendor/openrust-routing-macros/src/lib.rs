@@ -2,13 +2,15 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{quote, quote_spanned};
 use syn::{
-    Attribute, Error, Expr, ExprLit, Ident, ImplItem, ItemImpl, Lit, LitStr, Result, Token,
+    Attribute, Error, Expr, ExprLit, GenericArgument, Ident, ImplItem, ItemImpl, Lit, LitStr,
+    PathArguments, Result, Token, Type,
     parse::{Parse, ParseStream},
     parse_macro_input,
     punctuated::Punctuated,
 };
 
 mod authenticatable;
+mod database_row;
 mod embed;
 mod input_scalar;
 mod middleware;
@@ -18,6 +20,7 @@ mod schema;
 mod section;
 mod seeder;
 mod service;
+mod sql_template;
 mod status;
 mod testing;
 mod validation;
@@ -41,6 +44,36 @@ pub fn schema(input: TokenStream) -> TokenStream {
     schema::expand(parse_macro_input!(input as LitStr))
         .unwrap_or_else(Error::into_compile_error)
         .into()
+}
+
+/// 编译 SQL 字面量中的值、列表和行展开。
+#[proc_macro]
+pub fn database_query(input: TokenStream) -> TokenStream {
+    sql_template::expand(parse_macro_input!(input as sql_template::Input))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 将具名数据库列映射到结构体字段。
+#[proc_macro_derive(FromRow, attributes(db))]
+pub fn derive_database_row(input: TokenStream) -> TokenStream {
+    database_row::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn option_inner(ty: &Type) -> Option<&Type> {
+    let Type::Path(path) = ty else { return None };
+    let segment = path.path.segments.last()?;
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    if segment.ident == "Option"
+        && let Some(GenericArgument::Type(inner)) = arguments.args.first()
+    {
+        return Some(inner);
+    }
+    None
 }
 
 /// 编译嵌入相对于当前包目录的一组资源文件。

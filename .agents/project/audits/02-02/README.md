@@ -49,6 +49,16 @@
 - 根应用 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline` 通过。
 - SQL 模板、运行时驱动无关查询、备用流式游标的首个响应诊断及 macOS 本机复验继续按固定参考核对。
 
+## LR-03 SQL 模板与行映射
+
+从 `7ebb87d98` 接续。固定 Rust 的 `query!` 支持显式连接与默认连接，后者在构造时选定连接。模板在编译时解析标量、字段路径、列表和行字段，运行时通过驱动占位符绑定。复用固定解析与行派生代码并保留 MIT 许可。OpenRust 从 `database::query!` 导出，根请求属性 `#[query]` 继续独立使用。显式 `TypedConnection` 保留原生驱动行，运行时驱动连接返回 `AnyQuery`。 [固定解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/database/src/query.rs) · [固定驱动无关查询](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/neutral/query.rs) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_neutral.rs)
+
+- 基线独立编译复现显式和默认宏入口均缺失。使用候选工件验证五项编译负例，包括混用编号占位符、引号与嵌套注释中的绑定、动态 SQL 及元组行派生。`cargo test --locked --offline -p openrust-routing-macros --lib` 的三个用例通过。
+- WSL2 Ubuntu 24.04 x86_64、Rust／Cargo 1.95.0 使用 `cargo test --locked --offline -p openrust-framework --features sanctum --test database_query_template --test database_sql --no-run`。SQLite 实测构造时捕获连接、标量和列表、多行与嵌套字段、空列表返回错误、双花括号、带类型的空值、列改名和可空 JSON。PostgreSQL 18.7 实测原生数组、重复捕获、编号连续、事务多行写入和无符号范围错误。MySQL 8.4.13 实测二进制和完整 `u64`。同一快照通过独立 PostgreSQL TCP HTTP 与 Artisan，`database_sql` 默认环境报告 33 项通过，外部连接分支以各自实跑为准。
+- 独立真实三库消费者使用同一框架工件，验证精确 Decimal、日期、微秒时间与时间戳、带时区的 Unix 纪元前时间及结构化 JSON。三语 `load_note` 与通过实库的消费者一致，VitePress 构建和根路径及 `/docs/` 共 18 项浏览器检查通过。`cargo fmt --all --check` 通过。日志保留在 `target/tmp/rel-v01-wsl/lr03-query-template/`。
+- 严格检查 `cargo clippy -p openrust-framework --features sanctum --lib --test database_sql --test database_query_template --locked --offline -- -D warnings` 和根应用 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline` 通过。候选 Rust 源码、锁文件及三语站点输入与工作树逐字节核对。
+- 继续核对 `raw!`、其他中立值及自定义参数扩展。备用游标独立 SQLite 消费者复现首行后查询日志为 0 条，读完后才记 1 条。固定 Rust 在首个成功驱动响应时记录。继续验证事件时序、取消及异步监听重入。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

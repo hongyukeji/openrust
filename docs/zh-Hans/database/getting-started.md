@@ -405,6 +405,24 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 在数据库响应前取消取数会中断事务。
 
+### SQL 模板 {#sql-templates}
+
+`database::query!` 接收 SQL 字符串字面量。宏按所选驱动将 `{id}`、`{user.profile.email}` 等捕获值绑定为参数。只传入 SQL 字面量时，构造查询会保留应用当时的默认连接。需要明确选库时，将连接作为第一个参数传入。
+
+```rust
+use openrust::database::{self, DatabaseResult};
+
+pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
+    database::query!("SELECT note FROM template_records WHERE id = {id}")
+        .scalar::<String>()
+        .await
+}
+```
+
+在 `IN` 中用 `{...ids}` 展开列表，在 `INSERT` 中用 `{...records(id, profile.note)}` 展开多行。列表或行集合至少要有一个元素。字面花括号用 <code v-pre>{{</code> 和 <code v-pre>}}</code> 表示，SQL 引号和注释中的字面花括号也使用这个写法。传入 `TypedConnection` 时，结果保留驱动的原生行类型。
+
+对运行时选择驱动的查询，在具名字段结构体上派生 `database::FromRow`，再通过 `select_as` 或 `select_one_as` 读取。列名与字段名不同时用 `#[db(rename = "column")]` 指定列名，用 `#[db(json)]` 将 JSON 列解码为字段类型。
+
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
 通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。

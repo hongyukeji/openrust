@@ -1,9 +1,10 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens as _, format_ident, quote, quote_spanned};
 use syn::{
-    Error, FnArg, GenericArgument, Ident, ImplItem, ImplItemFn, ItemImpl, LitStr, PatType,
-    PathArguments, Type, ext::IdentExt as _,
+    Error, FnArg, Ident, ImplItem, ImplItemFn, ItemImpl, LitStr, PatType, Type, ext::IdentExt as _,
 };
+
+use crate::option_inner;
 
 pub(super) fn expand(mut implementation: ItemImpl) -> syn::Result<TokenStream> {
     if let Some((_, source, _)) = &implementation.trait_ {
@@ -115,20 +116,6 @@ fn user_parameter(method: &ImplItemFn, allow_guest: bool) -> syn::Result<(&Type,
         }
         _ => Err(Error::new_spanned(&first.ty, usage)),
     }
-}
-
-fn option_inner(ty: &Type) -> Option<&Type> {
-    let Type::Path(path) = ty else { return None };
-    let segment = path.path.segments.last()?;
-    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return None;
-    };
-    if segment.ident == "Option"
-        && let Some(GenericArgument::Type(inner)) = arguments.args.first()
-    {
-        return Some(inner);
-    }
-    None
 }
 
 fn prepend_before(method: &mut ImplItemFn, before: &Before, guest: bool) {

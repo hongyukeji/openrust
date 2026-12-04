@@ -405,6 +405,24 @@ SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a 
 
 Canceling a fetch before the database replies interrupts the transaction.
 
+### SQL templates {#sql-templates}
+
+Use `database::query!` with a SQL string literal. The macro binds captures such as `{id}` and `{user.profile.email}` as parameters for the selected driver. With only the SQL literal, the query captures the application's current default connection when you construct it. Pass a connection as the first argument to select it explicitly.
+
+```rust
+use openrust::database::{self, DatabaseResult};
+
+pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
+    database::query!("SELECT note FROM template_records WHERE id = {id}")
+        .scalar::<String>()
+        .await
+}
+```
+
+Use `{...ids}` for an `IN` list and `{...records(id, profile.note)}` for rows in an `INSERT`. Lists and row collections must contain at least one item. Double literal braces as <code v-pre>{{</code> and <code v-pre>}}</code>, including within quoted SQL text and comments. With a `TypedConnection`, the result retains the driver's native row type.
+
+For a query on a runtime-selected driver, derive `database::FromRow` on a named-field struct and read it with `select_as` or `select_one_as`. Use `#[db(rename = "column")]` for a different column name and `#[db(json)]` to decode a JSON column into the field type.
+
 ### Typed SQL queries {#typed-sql-queries}
 
 Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
