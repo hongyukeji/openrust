@@ -12,6 +12,7 @@ use crate::{
 use futures_util::TryStreamExt as _;
 use sqlx::error::DatabaseError as _;
 
+mod cursor;
 mod session;
 
 pub(super) use session::Lease as TransactionLease;
@@ -343,7 +344,7 @@ macro_rules! observed_transaction_query {
             async {
                 let start = Instant::now();
                 let result = {
-                    let mut physical = $transaction.physical(false).await?;
+                    let mut physical = $transaction.physical().await?;
                     physical.validate($sql, true)?;
                     $before();
                     physical.$operation($sql, bindings).await?
@@ -452,11 +453,11 @@ impl Transaction {
         .map(|result| result.insert_id)
     }
 
-    pub(super) async fn physical(&self, cursor: bool) -> DatabaseResult<TransactionLease> {
+    pub(super) async fn physical(&self) -> DatabaseResult<TransactionLease> {
         if self.levels.is_empty() {
             return Err(DatabaseError::TransactionClosed);
         }
-        self.session.lock(&self.levels, cursor).await
+        self.session.lock(&self.levels).await
     }
 
     fn discard_to(&mut self, depth: usize) {
@@ -508,7 +509,7 @@ impl Transaction {
 
     async fn begin_savepoint(&mut self, inline: bool) -> DatabaseResult<()> {
         self.connection.ensure_real_operation()?;
-        drop(self.physical(false).await?);
+        drop(self.physical().await?);
         self.connection
             .clone()
             .run_before_transaction(Some(self))
@@ -523,7 +524,7 @@ impl Transaction {
         command: TransactionCommand,
         inline: bool,
     ) -> DatabaseResult<()> {
-        let mut physical = self.session.lock(&self.levels, false).await?;
+        let mut physical = self.session.lock(&self.levels).await?;
         physical.control(operation, command).await?;
         self.levels.push(physical.push(inline));
         drop(physical);
@@ -642,7 +643,7 @@ impl Transaction {
     async fn commit_current_level(&mut self) -> DatabaseResult<()> {
         let level = self.transaction_level();
         let release = {
-            let mut physical = self.physical(false).await?;
+            let mut physical = self.physical().await?;
             physical
                 .control("commit", TransactionCommand::Commit)
                 .await?;
@@ -681,7 +682,7 @@ impl Transaction {
         }
         let sql_server = self.connection.grammar.is_sql_server();
         let (release, lost) = {
-            let mut physical = match self.physical(false).await {
+            let mut physical = match self.physical().await {
                 Err(error @ DatabaseError::TransactionCursorActive) => {
                     self.session.interrupt();
                     return Err(error);
@@ -739,7 +740,7 @@ impl Transaction {
         let session = self.session.clone();
         let levels = self.levels.clone();
         session::enter(connection, &session, levels, async {
-            drop(self.physical(false).await?);
+            drop(self.physical().await?);
             callback(self).await
         })
         .await
@@ -809,7 +810,7 @@ impl Transaction {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<()> {
-        drop(self.physical(false).await?);
+        drop(self.physical().await?);
         self.connection
             .clone()
             .run_before_executing(sql, bindings, Some(self))
@@ -841,14 +842,24 @@ impl Transaction {
         Ok(())
     }
 
-    /// Reads on this transaction's connection. Exhaust the cursor to continue using the transaction.
+    /// 在事务连接上读取结果。PostgreSQL 支持声明为游标的查询逐批读取并释放批次之间的租约。
     #[track_caller]
     pub fn cursor<'a>(
         &'a mut self,
         sql: &'a str,
         bindings: impl Into<Bindings<'a>>,
     ) -> DatabaseCursor<'a> {
-        let bindings = bindings.into();
+        Box::pin(super::events::stream_with_query_caller(
+            std::panic::Location::caller(),
+            self.cursor_inner(sql, bindings.into()),
+        ))
+    }
+
+    pub(super) fn cursor_inner<'a>(
+        &'a mut self,
+        sql: &'a str,
+        bindings: Bindings<'a>,
+    ) -> DatabaseCursor<'a> {
         use crate::foundation::observability::{self, Execution};
         let connection = self.connection.clone();
         let start = move || {
@@ -861,33 +872,50 @@ impl Transaction {
                 sql,
             )
         };
-        Box::pin(super::events::stream_with_query_caller(
-            std::panic::Location::caller(),
-            observability::sql_stream(
-                start,
-                async_stream::try_stream! {
+        Box::pin(observability::sql_stream(
+            start,
+            async_stream::try_stream! {
                     self.run_before_executing(sql, bindings).await?;
                     if self.connection.pretending() {
                         self.dispatch_query(sql, bindings, Duration::ZERO).await?;
                         return;
                     }
-                    let mut elapsed = Duration::ZERO;
-                    {
-                        let mut physical = self.physical(true).await?;
-                        physical.validate(sql, true)?;
-                        let prepared = physical.prepare(sql, bindings)?;
-                        let mut rows = std::pin::pin!(physical.cursor(&prepared));
-                        loop {
-                            let start = Instant::now();
-                            let next = rows.try_next().await?;
-                            elapsed += start.elapsed();
-                            let Some(row) = next else { break };
+                let mut physical = self.physical().await?;
+                physical.validate(sql, true)?;
+                let started = Instant::now();
+                if let Some(cursor) = cursor::PostgresCursor::declare(self, &mut physical, sql, bindings).await? {
+                    drop(physical);
+                    let mut rows = cursor.fetch().await?;
+                    self.dispatch_query(sql, bindings, started.elapsed()).await?;
+                    loop {
+                        let last = rows.len() < cursor::BATCH_SIZE;
+                        for row in rows {
                             yield row;
                         }
+                        if last {
+                            break;
+                        }
+                        rows = cursor.fetch().await?;
                     }
-                    self.dispatch_query(sql, bindings, elapsed).await?;
-                },
-            ),
+                    cursor.close().await?;
+                    return;
+                }
+                physical.hold_cursor(&self.session);
+                let mut elapsed = Duration::ZERO;
+                {
+                    let prepared = physical.prepare(sql, bindings)?;
+                    let mut rows = std::pin::pin!(physical.cursor(&prepared, true));
+                    loop {
+                        let started = Instant::now();
+                        let next = rows.try_next().await?;
+                        elapsed += started.elapsed();
+                        let Some(row) = next else { break };
+                        yield row;
+                    }
+                }
+                drop(physical);
+                self.dispatch_query(sql, bindings, elapsed).await?;
+            },
         ))
     }
 
@@ -1059,7 +1087,7 @@ impl Transaction {
             async {
                 let start = Instant::now();
                 let result = {
-                    let mut physical = self.physical(false).await?;
+                    let mut physical = self.physical().await?;
                     physical.validate(sql, false)?;
                     physical.unprepared(sql).await?
                 };

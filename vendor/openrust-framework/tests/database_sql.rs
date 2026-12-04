@@ -537,10 +537,20 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
             Ok(Response::new((StatusCode::OK, Body::from(id.to_string()))))
         })
     }
+    fn transaction_cursor(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async {
+            let count = transaction_cursor_probe().await?;
+            Ok(Response::new((
+                StatusCode::OK,
+                Body::from(count.to_string()),
+            )))
+        })
+    }
     let mut router = Router::new();
     router.get("/database", query)?;
     router.get("/database/dump", dump)?;
     router.get("/db-scope/{connection}", scoped)?;
+    router.get("/db-transaction-cursor", transaction_cursor)?;
     router.get("/replica/{mode}", replica)?;
     router.get("/model-reload", model_reload)?;
     router.get("/model-replica/{mode}", model_replica)?;
@@ -682,6 +692,15 @@ impl Command for DatabaseCommand {
             if input.option("dump") == Some(json!(true)) {
                 match dump_query()? {}
             }
+            if input.option("transaction-cursor") == Some(json!(true)) {
+                let count = transaction_cursor_probe()
+                    .await
+                    .map_err(|error| ConsoleError::new(error.to_string()))?;
+                output
+                    .stdout
+                    .push_str(&format!("transaction cursor {count}\n"));
+                return Ok(0);
+            }
             let value = if input.option("reporting") == Some(json!(true)) {
                 scoped_probe("reporting").await
             } else {
@@ -709,8 +728,111 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
                 clap::Arg::new("reporting")
                     .long("reporting")
                     .action(clap::ArgAction::SetTrue),
+            )
+            .arg(
+                clap::Arg::new("transaction-cursor")
+                    .long("transaction-cursor")
+                    .action(clap::ArgAction::SetTrue),
             ),
     ))))
+}
+
+async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
+    Db::transaction(
+        |_| {
+            Box::pin(async {
+                Db::statement(
+                    "CREATE TEMP TABLE cursor_probe (id bigint) ON COMMIT DROP",
+                    &[],
+                )
+                .await?;
+                let connection = Db::connection(None)?;
+                let mut cursor = connection.cursor(
+                    "SELECT id FROM generate_series(1, 3) AS source(id) ORDER BY id",
+                    &[],
+                );
+                while let Some(row) = cursor.try_next().await? {
+                    let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                    Db::statement(
+                        "INSERT INTO cursor_probe VALUES ($1)",
+                        std::slice::from_ref(id),
+                    )
+                    .await?;
+                }
+                Db::table("cursor_probe")?.count("*").await
+            })
+        },
+        1,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
+    const CHILD: &str = "TEST_TRANSACTION_CURSOR_CHILD";
+    let Ok(_) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    fn config(
+        _: &Path,
+        _: &Environment,
+    ) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
+        let url = std::env::var("TEST_POSTGRES_URL").unwrap();
+        Ok(BTreeMap::from([
+            ("app".into(), json!({"locale":"en"})),
+            (
+                "database".into(),
+                json!({"default":"pg", "connections":{"pg":{"url":url}}}),
+            ),
+        ]))
+    }
+    let root = Root::new();
+    let mut app = Application::configure(root.0.clone())
+        .with_config(config)
+        .with_commands(commands)
+        .with_routing(Routing::new(routes))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    if std::env::var_os(CHILD).is_some() {
+        assert_eq!(
+            app.handle_command(&["db:probe".into(), "--transaction-cursor".into()])
+                .await
+                .unwrap(),
+            0
+        );
+        return;
+    }
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = transport.with_state(Arc::new(kernel)).into_make_service();
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    send(address, "/db-transaction-cursor", "3").await;
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "postgres_transaction_cursor_runs_through_http_and_artisan",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == "transaction cursor 3")
+    );
+    assert!(output.stderr.is_empty());
 }
 
 #[tokio::test]

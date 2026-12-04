@@ -188,7 +188,7 @@ async fn refresh_database() -> DatabaseResult<()> {
 
 When the driver reports a lost connection while executing a statement outside a transaction, the connection refreshes its pools and retries the statement once. A successful retry produces one `QueryExecuted` event. A connection loss during the outermost `BEGIN` can also retry once.
 
-An active transaction reports a disconnect to its caller. A streaming cursor can retry until it yields its first row. A write may execute twice if the server applied it before the response was lost.
+An active transaction reports a disconnect to its caller. A pooled cursor can retry until it yields its first row. A write may execute twice if the server applied it before the response was lost.
 
 ### Previewing Queries {#previewing-queries}
 
@@ -360,7 +360,50 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
 
 For manual control, call `begin_transaction().await?`, then call `commit` or `roll_back(None)` on the returned handle. Calling `begin_transaction` on the handle creates a savepoint. `roll_back(Some(level))` rolls back to the given nesting level. Level zero aborts the whole transaction. Dropping an active handle rolls back its pending work. MySQL statements such as DDL can implicitly commit, so keep them outside transactions that require atomicity.
 
-Use `transaction.scope(...)` to join ordinary queries to a manual transaction. A nested `Db::transaction` on the same connection creates a savepoint. When it fails, its writes roll back and the parent can continue. Await transaction work in the owning task. Run savepoint branches in sequence and finish streaming cursors before running another query on that session. Use `connection.outside_transaction()` to access a separate pooled session.
+Use `transaction.scope(...)` to join ordinary queries to a manual transaction. A nested `Db::transaction` on the same connection creates a savepoint. When it fails, its writes roll back and the parent can continue. Await transaction work in the owning task and run savepoint branches in sequence. Use `connection.outside_transaction()` to access a separate pooled session.
+
+### Streaming inside a transaction {#transaction-cursors}
+
+PostgreSQL reads eligible queries through a server-side cursor in batches of 1000. The connection is available for other queries between fetches. The cursor uses the snapshot from when it opened, so writes made between batches do not appear in its results. The query log records the original SQL once, when the first batch arrives.
+
+This example copies matching IDs from `cursor_sources` to `cursor_copies` within the same PostgreSQL transaction.
+
+```rust
+use futures_util::TryStreamExt as _;
+use openrust::database::{Connection, DatabaseError, DatabaseResult};
+
+pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
+    connection
+        .transaction(
+            |_| {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    let query = connection
+                        .table("cursor_sources")
+                        .r#where("id", ">", minimum)
+                        .order_by("id", "asc");
+                    let mut rows = query.cursor();
+                    while let Some(row) = rows.try_next().await? {
+                        let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                        connection
+                            .statement(
+                                "INSERT INTO cursor_copies VALUES ($1)",
+                                std::slice::from_ref(id),
+                            )
+                            .await?;
+                    }
+                    Ok(())
+                })
+            },
+            1,
+        )
+        .await
+}
+```
+
+SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a data-modifying CTE, keep the connection while streaming. Finish or drop that cursor before issuing another query. If a PostgreSQL cursor was dropped early, the next declaration cleans it up. A cursor opened in a savepoint cannot fetch again after that savepoint ends.
+
+Canceling a fetch before the database replies interrupts the transaction.
 
 ### Shared connection interface {#connection-interface}
 

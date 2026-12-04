@@ -3563,18 +3563,45 @@ async fn verify_cursor(db: Connection) {
 
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction
-        .statement("INSERT INTO cursor_records VALUES (4, 'cancelled')", &[])
+        .statement("INSERT INTO cursor_records VALUES (4, 'retained')", &[])
         .await
         .unwrap();
     let mut rows = transaction.cursor("SELECT id FROM cursor_records ORDER BY id", &[]);
     assert!(rows.try_next().await.unwrap().is_some());
+    drop(rows);
+    assert_eq!(
+        transaction
+            .table("cursor_records")
+            .count("*")
+            .await
+            .unwrap(),
+        4
+    );
+    transaction.commit().await.unwrap();
+
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .statement("INSERT INTO cursor_records VALUES (5, 'cancelled')", &[])
+        .await
+        .unwrap();
+    let waiting = if db.get_driver_name() == "sqlite" {
+        "WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 5000000) SELECT sum(n) FROM rows"
+    } else {
+        "SELECT SLEEP(2)"
+    };
+    let mut rows = transaction.cursor(waiting, &[]);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), rows.try_next())
+            .await
+            .is_err()
+    );
     drop(rows);
     assert!(matches!(
         transaction.commit().await,
         Err(DatabaseError::TransactionInterrupted)
     ));
     drop(transaction);
-    assert_eq!(db.table("cursor_records").count("*").await.unwrap(), 3);
+    assert_eq!(db.table("cursor_records").count("*").await.unwrap(), 4);
 
     db.statement("DROP TABLE cursor_records", &[])
         .await

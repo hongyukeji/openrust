@@ -1,0 +1,92 @@
+use std::{
+    fmt,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use super::{
+    Bindings, DatabaseResult, Row, Transaction, TransactionLease,
+    session::{Level, Session},
+};
+
+pub(super) const BATCH_SIZE: usize = 1_000;
+
+#[derive(Clone, Copy)]
+pub(super) struct CursorId(u64);
+
+impl fmt::Display for CursorId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "cursor_{}", self.0)
+    }
+}
+
+pub(super) struct PostgresCursor {
+    id: CursorId,
+    session: Arc<Session>,
+    level: Arc<Level>,
+    depth: usize,
+    open: bool,
+}
+
+impl PostgresCursor {
+    pub(super) async fn declare(
+        transaction: &Transaction,
+        lease: &mut TransactionLease,
+        sql: &str,
+        bindings: Bindings<'_>,
+    ) -> DatabaseResult<Option<Self>> {
+        if !transaction.connection.is_postgres() {
+            return Ok(None);
+        }
+        let session = &transaction.session;
+        for abandoned in session.take_abandoned_cursors() {
+            let sql = format!("SELECT 1 FROM pg_cursors WHERE name = '{abandoned}'");
+            if !lease.postgres_cursor_command(&sql).await?.is_empty() {
+                lease
+                    .postgres_cursor_command(&format!("CLOSE {abandoned}"))
+                    .await?;
+            }
+        }
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        let id = CursorId(NEXT_ID.fetch_add(1, Ordering::Relaxed));
+        if !lease
+            .try_declare_postgres_cursor(&id.to_string(), sql, bindings)
+            .await?
+        {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            id,
+            session: session.clone(),
+            level: transaction.levels.last().expect("已借用事务连接").clone(),
+            depth: transaction.levels.len(),
+            open: true,
+        }))
+    }
+
+    pub(super) async fn fetch(&self) -> DatabaseResult<Vec<Row>> {
+        let mut physical = self.session.lock_cursor(&self.level, self.depth).await?;
+        physical
+            .postgres_cursor_command(&format!("FETCH {BATCH_SIZE} FROM {}", self.id))
+            .await
+    }
+
+    pub(super) async fn close(mut self) -> DatabaseResult<()> {
+        let mut physical = self.session.lock_cursor(&self.level, self.depth).await?;
+        physical
+            .postgres_cursor_command(&format!("CLOSE {}", self.id))
+            .await?;
+        self.open = false;
+        Ok(())
+    }
+}
+
+impl Drop for PostgresCursor {
+    fn drop(&mut self) {
+        if self.open {
+            self.session.abandon_cursor(self.id);
+        }
+    }
+}

@@ -4,7 +4,10 @@ use futures_util::{FutureExt as _, TryStreamExt as _};
 use openrust::{
     config::{ConfigError, Environment, Repository},
     contracts::{container::Container as _, foundation::Application as _},
-    database::{Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Value},
+    database::{
+        Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseManager, DatabaseResult, Db,
+        Value,
+    },
     foundation::Application,
     task,
 };
@@ -479,11 +482,15 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
                     let cursor_query = Db::table("joining_branches")?;
                     let mut cursor = cursor_query.cursor();
                     assert!(cursor.try_next().await?.is_some());
-                    assert!(matches!(
-                        Db::table("joining_branches")?.count("*").await,
-                        Err(DatabaseError::TransactionCursorActive)
-                    ));
-                    assert!(cursor.try_next().await?.is_none());
+                    let count = Db::table("joining_branches")?.count("*").await;
+                    if transaction.get_connection().get_driver_name() == "pgsql" {
+                        assert_eq!(count?, 1);
+                        assert!(cursor.try_next().await?.is_none());
+                    } else {
+                        assert!(matches!(count, Err(DatabaseError::TransactionCursorActive)));
+                        drop(cursor);
+                        assert_eq!(Db::table("joining_branches")?.count("*").await?, 1);
+                    }
 
                     let open = Arc::new(tokio::sync::Notify::new());
                     let release = Arc::new(tokio::sync::Notify::new());
@@ -649,4 +656,239 @@ async fn documented_transaction_runs_through_a_named_connection() {
         .await
         .unwrap();
     assert_eq!(add_note(&connection).await.unwrap(), Value::from(1));
+}
+
+pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
+    connection
+        .transaction(
+            |_| {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    let query = connection
+                        .table("cursor_sources")
+                        .r#where("id", ">", minimum)
+                        .order_by("id", "asc");
+                    let mut rows = query.cursor();
+                    while let Some(row) = rows.try_next().await? {
+                        let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                        connection
+                            .statement(
+                                "INSERT INTO cursor_copies VALUES ($1)",
+                                std::slice::from_ref(id),
+                            )
+                            .await?;
+                    }
+                    Ok(())
+                })
+            },
+            1,
+        )
+        .await
+}
+
+#[tokio::test]
+async fn postgres_transaction_cursor_batches_preserve_the_snapshot_and_savepoint()
+-> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    for emulate in [false, true] {
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"pg", "connections":{"pg":{
+                "driver":"pgsql", "url":url, "emulate_prepares":emulate
+            }}}),
+        )]));
+        let connection = DatabaseManager::new(Arc::new(config), ".").connection(None)?;
+        connection
+            .transaction(
+                |_| {
+                    let connection = connection.clone();
+                    Box::pin(async move { verify_postgres_cursor_scope(connection).await })
+                },
+                1,
+            )
+            .await?;
+        let discarded = connection
+            .transaction(
+                |_| {
+                    let connection = connection.clone();
+                    Box::pin(async move {
+                        let mut cursor = connection.cursor("SELECT 1 FROM pg_sleep(2)", &[]);
+                        assert!(
+                            tokio::time::timeout(Duration::from_millis(200), cursor.try_next())
+                                .await
+                                .is_err()
+                        );
+                        drop(cursor);
+                        connection.scalar("SELECT 1", &[]).await
+                    })
+                },
+                1,
+            )
+            .await;
+        assert!(matches!(
+            discarded,
+            Err(DatabaseError::TransactionInterrupted)
+        ));
+        assert_eq!(connection.scalar("SELECT 1", &[]).await?, Value::from(1));
+    }
+    Ok(())
+}
+
+async fn pg_open_cursors(connection: &Connection) -> DatabaseResult<Value> {
+    connection
+        .scalar(
+            "SELECT count(*) FROM pg_cursors WHERE name LIKE 'cursor_%'",
+            &[],
+        )
+        .await
+}
+
+async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<()> {
+    connection
+        .statement(
+            "CREATE TEMP TABLE cursor_sources (id bigint PRIMARY KEY) ON COMMIT DROP",
+            &[],
+        )
+        .await?;
+    connection
+        .statement(
+            "CREATE TEMP TABLE cursor_copies (id bigint PRIMARY KEY) ON COMMIT DROP",
+            &[],
+        )
+        .await?;
+    connection
+        .statement(
+            "INSERT INTO cursor_sources SELECT generate_series(1, 2101)",
+            &[],
+        )
+        .await?;
+    copy_rows(&connection, 0).await?;
+    assert_eq!(connection.table("cursor_copies").count("*").await?, 2101);
+
+    connection.enable_query_log();
+    let snapshot = connection
+        .transaction(
+            |transaction| {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    connection.flush_query_log();
+                    const SQL: &str =
+                        "SELECT id FROM cursor_sources WHERE id >= :minimum ORDER BY id";
+                    let bindings = [("minimum", 1.into())];
+                    let mut cursor = transaction.cursor(SQL, Bindings::Named(&bindings));
+                    assert_eq!(
+                        cursor.try_next().await?.unwrap().get("id"),
+                        Some(&Value::from(1))
+                    );
+                    let log = connection.get_query_log();
+                    assert_eq!(log.len(), 1);
+                    assert_eq!(log[0].query, SQL);
+                    assert_eq!(pg_open_cursors(&connection).await?, Value::from(1));
+                    connection
+                        .statement("INSERT INTO cursor_sources VALUES (10000)", &[])
+                        .await?;
+                    let mut expected = 2;
+                    while let Some(row) = cursor.try_next().await? {
+                        assert_eq!(row.get("id"), Some(&Value::from(expected)));
+                        expected += 1;
+                    }
+                    assert_eq!(expected, 2102);
+                    assert_eq!(pg_open_cursors(&connection).await?, Value::from(0));
+                    assert_eq!(
+                        connection
+                            .get_query_log()
+                            .iter()
+                            .filter(|entry| entry.query == SQL)
+                            .count(),
+                        1
+                    );
+                    Err::<(), _>(DatabaseError::InvalidQuery("discard cursor writes"))
+                })
+            },
+            1,
+        )
+        .await;
+    assert!(matches!(
+        snapshot,
+        Err(DatabaseError::InvalidQuery("discard cursor writes"))
+    ));
+    assert_eq!(connection.table("cursor_sources").count("*").await?, 2101);
+    connection.disable_query_log();
+
+    let deleted = connection.cursor("WITH removed AS (DELETE FROM cursor_copies WHERE id <= $1 RETURNING id) SELECT id FROM removed ORDER BY id", &[2.into()])
+        .and_then(|row| async move { row.get("id").cloned().ok_or(DatabaseError::InvalidScalar) }).try_collect::<Vec<_>>().await?;
+    assert_eq!(deleted, [Value::from(1), Value::from(2)]);
+    assert!(
+        connection
+            .cursor(
+                "SELECT id INTO TEMP cursor_selected FROM cursor_copies",
+                &[]
+            )
+            .try_collect::<Vec<_>>()
+            .await?
+            .is_empty()
+    );
+    assert_eq!(connection.table("cursor_selected").count("*").await?, 2099);
+
+    const SELECT: &str = "SELECT id FROM cursor_sources ORDER BY id";
+    for _ in 0..3 {
+        let mut cursor = connection.cursor(SELECT, &[]);
+        assert!(cursor.try_next().await?.is_some());
+        assert_eq!(pg_open_cursors(&connection).await?, Value::from(1));
+    }
+    let abandoned = Arc::new(std::sync::Mutex::new(None));
+    let rolled_back = connection
+        .transaction(
+            |_| {
+                let connection = connection.clone();
+                let abandoned = abandoned.clone();
+                Box::pin(async move {
+                    let mut cursor: DatabaseCursor<'static> = Box::pin(async_stream::try_stream! {
+                        let mut rows = connection.cursor(SELECT, &[]);
+                        while let Some(row) = rows.try_next().await? {
+                            yield row;
+                        }
+                    });
+                    assert!(cursor.try_next().await?.is_some());
+                    *abandoned.lock().unwrap() = Some(cursor);
+                    Err::<(), _>(DatabaseError::InvalidQuery("discard cursor savepoint"))
+                })
+            },
+            1,
+        )
+        .await;
+    assert!(matches!(
+        rolled_back,
+        Err(DatabaseError::InvalidQuery("discard cursor savepoint"))
+    ));
+    connection
+        .transaction(
+            |_| {
+                let connection = connection.clone();
+                let mut cursor = abandoned.lock().unwrap().take().unwrap();
+                Box::pin(async move {
+                    loop {
+                        match cursor.try_next().await {
+                            Ok(Some(_)) => {}
+                            Err(DatabaseError::TransactionCursorClosed) => break,
+                            other => panic!("游标应报告原保存点已结束，实际为 {other:?}"),
+                        }
+                    }
+                    assert!(cursor.try_next().await?.is_none());
+                    assert_eq!(pg_open_cursors(&connection).await?, Value::from(0));
+                    Ok(())
+                })
+            },
+            1,
+        )
+        .await?;
+    let mut cursor = connection.cursor(SELECT, &[]);
+    assert!(cursor.try_next().await?.is_some());
+    assert_eq!(pg_open_cursors(&connection).await?, Value::from(1));
+    assert_eq!(cursor.try_collect::<Vec<_>>().await?.len(), 2100);
+    assert_eq!(pg_open_cursors(&connection).await?, Value::from(0));
+    Ok(())
 }

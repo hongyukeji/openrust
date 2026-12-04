@@ -179,6 +179,7 @@ pub enum DatabaseError {
     TransactionOtherTask,
     TransactionSavepointConflict,
     TransactionCursorActive,
+    TransactionCursorClosed,
     InvalidBindings {
         expected: usize,
         actual: usize,
@@ -329,6 +330,7 @@ impl std::fmt::Display for DatabaseError {
             Self::TransactionCursorActive => {
                 formatter.write_str("游标正在读取事务连接，请读完或释放游标后再运行其他操作")
             }
+            Self::TransactionCursorClosed => formatter.write_str("打开游标的事务或保存点已经结束"),
             Self::InvalidBindings { expected, actual } => write!(
                 formatter,
                 "expected {expected} database bindings, received {actual}"

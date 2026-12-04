@@ -188,7 +188,7 @@ async fn refresh_database() -> DatabaseResult<()> {
 
 事务外执行语句时，驱动报告连接丢失后会刷新连接池并重试一次语句。重试成功只派发一次 `QueryExecuted`。最外层 `BEGIN` 期间丢失连接也可重试一次。
 
-活动事务的断线错误交给调用方。流式游标可在返回首行前重试。如果服务器在响应丢失前已完成写入，重试可能再次执行该写入。
+活动事务的断线错误交给调用方。池化游标可在返回首行前重试。如果服务器在响应丢失前已完成写入，重试可能再次执行该写入。
 
 ### 预演查询 {#previewing-queries}
 
@@ -360,7 +360,50 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
 
 手动控制时调用 `begin_transaction().await?`，然后在返回的句柄上调用 `commit` 或 `roll_back(None)`。在句柄上再次调用 `begin_transaction` 会创建保存点。`roll_back(Some(level))` 回滚至指定层级，层级零回滚整个事务。丢弃活动句柄会回滚尚未提交的操作。MySQL 的 DDL 等语句可能隐式提交，请放在要求原子性的事务之外。
 
-用 `transaction.scope(...)` 让普通查询加入手动事务。在同一连接上嵌套调用 `Db::transaction` 会创建保存点。嵌套事务失败后回滚自身的写入，外层可继续。使用事务的工作须在开启事务的任务中等待。依次执行保存点分支，读完流式游标后再在该会话上运行其他查询。需要独立会话时，通过 `connection.outside_transaction()` 使用连接池。
+用 `transaction.scope(...)` 让普通查询加入手动事务。在同一连接上嵌套调用 `Db::transaction` 会创建保存点。嵌套事务失败后回滚自身的写入，外层可继续。使用事务的工作须在开启事务的任务中等待，保存点分支须依次执行。需要独立会话时，通过 `connection.outside_transaction()` 使用连接池。
+
+### 事务内的流式读取 {#transaction-cursors}
+
+PostgreSQL 对可以声明游标的查询使用服务端游标，每批读取 1000 行。两次取数之间可在同一连接上执行其他查询。游标使用声明时的快照，批次间写入的数据不会出现在该游标的结果中。首批结果返回时，查询日志记录一次原始 SQL。
+
+下例在同一个 PostgreSQL 事务中将符合条件的 ID 从 `cursor_sources` 写入 `cursor_copies`。
+
+```rust
+use futures_util::TryStreamExt as _;
+use openrust::database::{Connection, DatabaseError, DatabaseResult};
+
+pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
+    connection
+        .transaction(
+            |_| {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    let query = connection
+                        .table("cursor_sources")
+                        .r#where("id", ">", minimum)
+                        .order_by("id", "asc");
+                    let mut rows = query.cursor();
+                    while let Some(row) = rows.try_next().await? {
+                        let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                        connection
+                            .statement(
+                                "INSERT INTO cursor_copies VALUES ($1)",
+                                std::slice::from_ref(id),
+                            )
+                            .await?;
+                    }
+                    Ok(())
+                })
+            },
+            1,
+        )
+        .await
+}
+```
+
+SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改数据的 CTE）会在流式读取期间占用连接。读完或释放游标后再执行其他查询。提前丢弃的 PostgreSQL 服务端游标会在下次声明时清理。保存点结束后，在该保存点中打开的游标无法继续取数。
+
+在数据库响应前取消取数会中断事务。
 
 ### 共用连接接口 {#connection-interface}
 

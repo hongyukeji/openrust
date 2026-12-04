@@ -188,7 +188,7 @@ async fn refresh_database() -> DatabaseResult<()> {
 
 在交易外執行陳述式時，驅動程式回報連線中斷後會更新連線池並重試一次。重試成功只派送一次 `QueryExecuted`。最外層 `BEGIN` 期間中斷連線也可重試一次。
 
-作用中交易的斷線錯誤交給呼叫端。串流游標可在傳回第一列前重試。如果伺服器在回應遺失前已完成寫入，重試可能再次執行該寫入。
+作用中交易的斷線錯誤交給呼叫端。集區游標可在傳回第一列前重試。如果伺服器在回應遺失前已完成寫入，重試可能再次執行該寫入。
 
 ### 預演查詢 {#previewing-queries}
 
@@ -360,7 +360,50 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
 
 手動控制時呼叫 `begin_transaction().await?`，然後在傳回的控制代碼上呼叫 `commit` 或 `roll_back(None)`。在控制代碼上再次呼叫 `begin_transaction` 會建立儲存點。`roll_back(Some(level))` 復原到指定層級，層級零復原整個交易。捨棄活動的控制代碼會復原尚未提交的操作。MySQL 的 DDL 等陳述式可能隱含提交，請放在要求不可分割性的交易之外。
 
-用 `transaction.scope(...)` 讓一般查詢加入手動交易。在同一連線內巢狀呼叫 `Db::transaction` 會建立儲存點。巢狀交易失敗會復原自己的寫入，外層可繼續。使用交易的工作須在開啟交易的工作中等待。依序執行儲存點分支，讀完串流游標後再在該工作階段執行其他查詢。需要獨立工作階段時，透過 `connection.outside_transaction()` 使用連線集區。
+用 `transaction.scope(...)` 讓一般查詢加入手動交易。在同一連線內巢狀呼叫 `Db::transaction` 會建立儲存點。巢狀交易失敗會復原自己的寫入，外層可繼續。使用交易的工作須在開啟交易的工作中等待，儲存點分支須依序執行。需要獨立工作階段時，透過 `connection.outside_transaction()` 使用連線集區。
+
+### 交易內的串流讀取 {#transaction-cursors}
+
+PostgreSQL 對可以宣告游標的查詢使用伺服器端游標，每批讀取 1000 列。兩次取資料之間可在同一連線上執行其他查詢。游標使用宣告時的快照，批次間寫入的資料不會出現在該游標的結果中。首批結果傳回時，查詢日誌記錄一次原始 SQL。
+
+下例在同一個 PostgreSQL 交易中將符合條件的 ID 從 `cursor_sources` 寫入 `cursor_copies`。
+
+```rust
+use futures_util::TryStreamExt as _;
+use openrust::database::{Connection, DatabaseError, DatabaseResult};
+
+pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
+    connection
+        .transaction(
+            |_| {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    let query = connection
+                        .table("cursor_sources")
+                        .r#where("id", ">", minimum)
+                        .order_by("id", "asc");
+                    let mut rows = query.cursor();
+                    while let Some(row) = rows.try_next().await? {
+                        let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                        connection
+                            .statement(
+                                "INSERT INTO cursor_copies VALUES ($1)",
+                                std::slice::from_ref(id),
+                            )
+                            .await?;
+                    }
+                    Ok(())
+                })
+            },
+            1,
+        )
+        .await
+}
+```
+
+SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修改資料的 CTE）會在串流讀取期間占用連線。讀完或釋放游標後再執行其他查詢。提前捨棄的 PostgreSQL 伺服器端游標會在下次宣告時清理。儲存點結束後，在該儲存點中開啟的游標無法繼續取資料。
+
+在資料庫回應前取消取資料會中斷交易。
 
 ### 共用連線介面 {#connection-interface}
 

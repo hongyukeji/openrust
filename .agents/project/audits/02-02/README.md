@@ -16,7 +16,18 @@
 - 基线 SQLite 用例让显式事务写入后执行普通查询，等待会话达到 5 秒，Cargo 退出 101。最终候选在 WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 和锁定依赖上运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_seeding --test database_testing --test eloquent_scopes --test testing_refresh_database --no-run`。实际 SQLite、PostgreSQL 18.7、MySQL 8.4.13 通过同连接读写、保存点回滚、并行普通查询、分支隔离、任务边界及提交回调的应用隔离。SQLite 另验收手动保存点丢弃、独立池会话和调用方停止等待后继续提交回调。实际 TCP HTTP 和独立 Artisan 的 `db:probe` 读取事务写库，Eloquent 使用同一会话。
 - MySQL 的锁等待和嵌套死锁重试、事务事件与回调各实际复验。`mysql_test_transaction_shares_http_artisan_and_nested_writes` 在独立 MySQL 8.4.13 数据库通过，覆盖同一测试事务下的 HTTP、Artisan、嵌套写入、取消及回滚。`database_testing` 和 `testing_refresh_database` 的其他需外部 URL 分支维持原有验收范围。`cargo fmt --all --check` 通过，三语共享 `add_note` 与实际独立测试一致并通过 SQLite。站点构建及根路径、`/docs/` 下的 18 项浏览器检查通过。源码、Cargo.lock 及站点输入与最终候选逐字节核对。日志保留在 `target/tmp/rel-v01-wsl/lr03-implicit-transaction/`，最终实库结果见 `runtime-verified.log`。
 - 框架库及五个定向测试目标的 `cargo clippy --locked --offline -- -D warnings` 通过。根应用 `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server,content-moderation --locked --offline` 通过。
-- 继续核对固定 PostgreSQL 服务端游标读写交错、原生驱动句柄及查询事件专用事务元数据。队列和事件的自动提交后派发、缓存锁跨提交追踪与关停排空按 LR-04 和 REL-V01 联验。macOS 本机、Windows 原生发布矩阵与 SQL Server 真机回归待执行。
+- PostgreSQL 服务端游标读写交错已在[续批](#lr-03-postgresql-事务游标)验收。继续核对原生驱动句柄及查询事件专用事务元数据。队列和事件的自动提交后派发、缓存锁跨提交追踪与关停排空按 LR-04 和 REL-V01 联验。macOS 本机、Windows 原生发布矩阵与 SQL Server 真机回归待执行。
+
+## LR-03 PostgreSQL 事务游标
+
+从 `master` 的 `e81b1e578353ee2bc1d7a27eeb9e90c31548d991` 接续。固定 Laravel Rust 的 `Query::cursor` 和 `each` 在 PostgreSQL 事务中通过服务端游标每次取 1000 行，批次之间释放物理连接。首批结果记一次原始查询事件，游标保持打开时的快照。事务外和声明不支持的 SQL 使用流式连接。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 未发现对应的 PostgreSQL `DECLARE` 实现，当前复用事务会话和 PostgreSQL 参数编码。 [固定文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/database.md#streaming-results) · [固定查询实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/query.rs) · [固定事务游标回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_joining.rs)
+
+- 普通 `Connection::cursor`、查询构建器和 `Transaction::cursor` 复用事务游标路径。声明使用内部保存点，原生绑定复用 PostgreSQL 推断的参数类型，模拟模式沿用同一绑定渲染器。服务端拒绝声明时先回到内部保存点再执行流式回退。`DECLARE`、`FETCH` 与 `CLOSE` 不单独出现在应用查询日志。
+- 批次借用校验当前保存点的实际身份。祖先游标能够在有效后代中取数，同深度的新保存点不能接管旧游标。提前丢弃的游标在下次声明或事务结束时收尾。SQLite、MySQL 与 PostgreSQL 流式回退持有写会话，首个驱动响应前取消会中断事务，已应答的结果可随游标丢弃。
+- PostgreSQL 18.7 的直接服务端验证通过 2101 行快照、读写交错、修改型 CTE 拒绝声明和参数化 `DECLARE` 跨内部保存点。Rust 框架候选在 WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 上以 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_seeding --test database_query --no-run` 编译，运行 SQLite 基础回归及 PostgreSQL 18.7 和 MySQL 8.4.13 定向实库用例。PostgreSQL 验证原生与模拟预备、单次原始查询事件、修改型 CTE 和 `SELECT INTO` 回退、门户回收、保存点失效和首个驱动响应前取消。真实 TCP HTTP 与独立 Artisan 均在 PostgreSQL 游标打开时交错写入并正常完成。
+- `database_seeding`、`database_sql` 和 `database_query` 的默认配置分别通过 8、33、39 项报告用例，依赖实库 URL 的分支仅以对应定向实跑为准。事务作用域另在 PostgreSQL 与 MySQL 实跑。SQLite 与实际 MySQL 验证首行后丢弃允许事务继续，首个响应前取消会阻止提交并回滚已写入的数据。三语共享 `copy_rows` 示例使用已实测的公开接口。VitePress 构建以及根路径和 `/docs/` 下 18 项浏览器检查通过。日志与隔离验收路径为 `target/tmp/rel-v01-wsl/lr03-transaction-cursors/`，包括 `runtime-final.log`、`server-contract.log`、`protocol-contract.log` 和 `docs-browser-exact.log`。
+- 同一候选另在 MySQL 实测池化游标首行前断线重放、首行后错误传播以及后续连接恢复，在 PostgreSQL 实测丢弃失败事务后单连接池仍可读写，见 `pool-replay.log`。`cargo fmt --all --check` 和 `cargo clippy -p openrust-framework --lib --test database_sql --test database_seeding --test database_query --locked --offline -- -D warnings` 通过。
+- 根应用 `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server,content-moderation --locked --offline` 通过。改动的 Rust 源码、`Cargo.lock` 和三语页面与隔离验收输入逐字节一致。另核对 4805 份本地和候选的构建输入，内容一致。macOS 本机复验、PgBouncer 部署组合及 SQL Server 真机留在相应验收项。
 
 ## 验收
 

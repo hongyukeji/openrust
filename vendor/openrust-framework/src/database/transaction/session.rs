@@ -14,6 +14,7 @@ use tokio::{
 
 use super::{
     Connection, DatabaseError, DatabaseResult, DatabaseTransactionsManager, QueryPhysical,
+    cursor::CursorId,
 };
 use crate::database::connection::TransactionCommand;
 
@@ -67,6 +68,7 @@ pub(super) struct Session {
     state: Arc<Mutex<State>>,
     interrupted: AtomicBool,
     cursor: watch::Sender<bool>,
+    abandoned_cursors: std::sync::Mutex<Vec<CursorId>>,
     pub(super) callbacks: DatabaseTransactionsManager,
 }
 
@@ -80,15 +82,51 @@ impl Session {
             })),
             interrupted: AtomicBool::new(false),
             cursor: watch::Sender::new(false),
+            abandoned_cursors: std::sync::Mutex::default(),
             callbacks: DatabaseTransactionsManager::default(),
         })
     }
 
-    pub(super) async fn lock(
+    pub(super) async fn lock(self: &Arc<Self>, levels: &[Arc<Level>]) -> DatabaseResult<Lease> {
+        let state = self.acquire().await?;
+        if state.levels.len() != levels.len()
+            || state
+                .levels
+                .last()
+                .zip(levels.last())
+                .is_some_and(|(active, requested)| !Arc::ptr_eq(active, requested))
+        {
+            return Err(DatabaseError::TransactionSavepointConflict);
+        }
+        Ok(Lease {
+            state,
+            cursor: None,
+        })
+    }
+
+    pub(super) async fn lock_cursor(
         self: &Arc<Self>,
-        levels: &[Arc<Level>],
-        cursor: bool,
+        level: &Arc<Level>,
+        depth: usize,
     ) -> DatabaseResult<Lease> {
+        if !level.is_open() {
+            return Err(DatabaseError::TransactionCursorClosed);
+        }
+        let state = self.acquire().await?;
+        if !state
+            .levels
+            .get(depth - 1)
+            .is_some_and(|current| Arc::ptr_eq(current, level))
+        {
+            return Err(DatabaseError::TransactionCursorClosed);
+        }
+        Ok(Lease {
+            state,
+            cursor: None,
+        })
+    }
+
+    async fn acquire(&self) -> DatabaseResult<OwnedMutexGuard<State>> {
         let mut waiting = self.cursor.subscribe();
         let lock = self.state.clone().lock_owned();
         tokio::pin!(lock);
@@ -130,22 +168,23 @@ impl Session {
             }
             state.depth -= 1;
         }
-        if state.levels.len() != levels.len()
-            || state
-                .levels
-                .last()
-                .zip(levels.last())
-                .is_some_and(|(active, requested)| !Arc::ptr_eq(active, requested))
-        {
-            return Err(DatabaseError::TransactionSavepointConflict);
-        }
-        if cursor {
-            self.cursor.send_replace(true);
-        }
-        Ok(Lease {
-            state,
-            cursor: cursor.then(|| self.clone()),
-        })
+        Ok(state)
+    }
+
+    pub(super) fn abandon_cursor(&self, cursor: CursorId) {
+        self.abandoned_cursors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(cursor);
+    }
+
+    pub(super) fn take_abandoned_cursors(&self) -> Vec<CursorId> {
+        std::mem::take(
+            &mut *self
+                .abandoned_cursors
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     pub(super) fn abandon(&self, floor: usize) {
@@ -186,6 +225,11 @@ pub(in crate::database) struct Lease {
 }
 
 impl Lease {
+    pub(super) fn hold_cursor(&mut self, session: &Arc<Session>) {
+        session.cursor.send_replace(true);
+        self.cursor = Some(session.clone());
+    }
+
     pub(super) fn push(&mut self, inline: bool) -> Arc<Level> {
         let level = Arc::new(Level {
             open: AtomicBool::new(true),

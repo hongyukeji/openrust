@@ -10,7 +10,7 @@ use std::{
 };
 
 use sqlx::{
-    Database, Executor as _, MySql, MySqlPool, PgPool, Postgres, Sqlite, SqlitePool,
+    Database, Execute as _, Executor as _, MySql, MySqlPool, PgPool, Postgres, Sqlite, SqlitePool,
     Statement as _, pool::PoolConnection,
 };
 
@@ -503,7 +503,7 @@ macro_rules! execute_query {
 }
 
 macro_rules! cursor_rows {
-    ($lease:ident, $sql:ident, $bindings:ident, $binding:ident, $decode:path, $persistent:expr) => {
+    ($lease:ident, $sql:ident, $bindings:ident, $binding:ident, $decode:path, $persistent:expr, $resumable:expr) => {
         async_stream::try_stream! {
             let statement = async {
                 Ok::<_, DatabaseError>(prepare_query!($lease, $sql, $bindings))
@@ -515,7 +515,13 @@ macro_rules! cursor_rows {
                 let mut rows = query.fetch(&mut *$lease.connection);
                 loop {
                     match rows.try_next().await {
-                        Ok(Some(row)) => yield $decode(row)?,
+                        Ok(Some(row)) => {
+                            if $resumable {
+                                // 驱动已应答，后续操作可按连接协议清理尚未消费的结果。
+                                $lease.dirty = false;
+                            }
+                            yield $decode(row)?;
+                        }
                         Ok(None) => break Ok(()),
                         Err(error) => break Err(error),
                     }
@@ -654,6 +660,7 @@ impl PhysicalConnection {
     pub(super) fn cursor<'a>(
         &'a mut self,
         prepared: &'a PreparedBindings<'_>,
+        resumable: bool,
     ) -> impl Stream<Item = DatabaseResult<Row>> + Send + 'a {
         let sql = prepared.sql.as_ref();
         let bindings = prepared.values();
@@ -664,7 +671,8 @@ impl PhysicalConnection {
                 bindings,
                 sqlite,
                 value::sqlite,
-                false
+                false,
+                resumable
             ))),
             Self::Mysql(lease) => Either::Left(Either::Right(cursor_rows!(
                 lease,
@@ -672,11 +680,20 @@ impl PhysicalConnection {
                 bindings,
                 mysql,
                 value::mysql,
-                true
+                true,
+                resumable
             ))),
-            Self::Postgres(lease, false) => Either::Right(Either::Left(Either::Left(
-                cursor_rows!(lease, sql, bindings, postgres, value::postgres, true),
-            ))),
+            Self::Postgres(lease, false) => {
+                Either::Right(Either::Left(Either::Left(cursor_rows!(
+                    lease,
+                    sql,
+                    bindings,
+                    postgres,
+                    value::postgres,
+                    true,
+                    resumable
+                ))))
+            }
             Self::Postgres(lease, true) => {
                 Either::Right(Either::Left(Either::Right(async_stream::try_stream! {
                     let sql = prepared.emulate_postgres()?;
@@ -686,7 +703,12 @@ impl PhysicalConnection {
                             .fetch(&mut *lease.connection);
                         loop {
                             match rows.try_next().await {
-                                Ok(Some(row)) => yield value::postgres(row)?,
+                                Ok(Some(row)) => {
+                                    if resumable {
+                                        lease.dirty = false;
+                                    }
+                                    yield value::postgres(row)?;
+                                }
                                 Ok(None) => break Ok(()),
                                 Err(error) => break Err(error),
                             }
@@ -699,6 +721,87 @@ impl PhysicalConnection {
                 Either::Right(Either::Right(Box::pin(lease.cursor(sql, bindings))))
             }
         }
+    }
+
+    pub(super) async fn try_declare_postgres_cursor(
+        &mut self,
+        name: &str,
+        sql: &str,
+        bindings: Bindings<'_>,
+    ) -> DatabaseResult<bool> {
+        let Self::Postgres(lease, emulate) = self else {
+            return Ok(false);
+        };
+        let prepared = bindings.prepare_postgres(sql)?;
+        lease
+            .control("begin cursor savepoint", TransactionCommand::Begin)
+            .await?;
+        let declaration = async {
+            let (sql, arguments) = if *emulate {
+                (
+                    prepared.emulate_postgres()?,
+                    sqlx::postgres::PgArguments::default(),
+                )
+            } else {
+                let sql = prepared.sql.as_ref();
+                let values = prepared.values();
+                let statement = prepare_query!(lease, sql, values);
+                let arguments = bind_postgres(&statement, values)?
+                    .take_arguments()
+                    .map_err(|source| {
+                        DatabaseError::driver("bind cursor")(sqlx::Error::Encode(source))
+                    })?
+                    .unwrap_or_default();
+                (sql.to_owned(), arguments)
+            };
+            let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {sql}");
+            lease.start()?;
+            let result = sqlx::query_with(sqlx::AssertSqlSafe(sql.as_str()), arguments)
+                .persistent(false)
+                .execute(&mut *lease.connection)
+                .await;
+            lease
+                .finish(result)
+                .map_err(DatabaseError::driver("declare cursor"))?;
+            Ok::<_, DatabaseError>(())
+        }
+        .await;
+        if lease.dirty {
+            return declaration.map(|()| true);
+        }
+        let command = if declaration.is_ok() {
+            TransactionCommand::Commit
+        } else {
+            TransactionCommand::RollBack
+        };
+        if let Err(error) = lease.control("finish cursor savepoint", command).await {
+            lease.dirty = true;
+            return Err(error);
+        }
+        match declaration {
+            Ok(()) => Ok(true),
+            Err(DatabaseError::Driver { source, .. }) if source.as_database_error().is_some() => {
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) async fn postgres_cursor_command(&mut self, sql: &str) -> DatabaseResult<Vec<Row>> {
+        let Self::Postgres(lease, _) = self else {
+            return Err(DatabaseError::UnsupportedOperation("PostgreSQL 游标"));
+        };
+        lease.start()?;
+        let result = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .persistent(false)
+            .fetch_all(&mut *lease.connection)
+            .await;
+        lease
+            .finish(result)
+            .map_err(DatabaseError::driver("cursor"))?
+            .into_iter()
+            .map(value::postgres)
+            .collect()
     }
 
     pub(super) async fn select<'a>(
@@ -873,9 +976,7 @@ macro_rules! observed_query {
                         role,
                         wait,
                         generation,
-                    } = $connection
-                        .acquire_query($read, false, joined.as_ref())
-                        .await?;
+                    } = $connection.acquire_query($read, joined.as_ref()).await?;
                     let start = Instant::now();
                     $physical.validate($sql, true)?;
                     $before();
@@ -1056,12 +1157,11 @@ impl Connection {
     async fn acquire_query(
         &self,
         read: bool,
-        cursor: bool,
         joined: Option<&Transaction>,
     ) -> DatabaseResult<QueryLease> {
         if let Some(transaction) = joined {
             let start = Instant::now();
-            let physical = transaction.physical(cursor).await?;
+            let physical = transaction.physical().await?;
             return Ok(QueryLease {
                 physical: QueryPhysical::Joined(physical),
                 generation: None,
@@ -1538,6 +1638,24 @@ impl Connection {
         write: bool,
     ) -> DatabaseCursor<'a> {
         let bindings = bindings.into();
+        Box::pin(async_stream::try_stream! {
+            let mut joined = transaction::joined(Some(self))?;
+            let mut rows = match joined.as_mut() {
+                Some(transaction) => transaction.cursor_inner(sql, bindings),
+                None => self.pooled_cursor(sql, bindings, write),
+            };
+            while let Some(row) = rows.try_next().await? {
+                yield row;
+            }
+        })
+    }
+
+    fn pooled_cursor<'a>(
+        &'a self,
+        sql: &'a str,
+        bindings: Bindings<'a>,
+        write: bool,
+    ) -> DatabaseCursor<'a> {
         use crate::foundation::observability::{self, Execution};
         let start = || {
             if self.pretending() {
@@ -1552,25 +1670,21 @@ impl Connection {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
-                let mut joined = transaction::joined(Some(self))?;
-                self.run_before_executing(sql, bindings, joined.as_mut()).await?;
+                self.run_before_executing(sql, bindings, None).await?;
                 if self.pretending() {
-                    match joined.as_mut() {
-                        Some(transaction) => transaction.dispatch_query(sql, bindings, Duration::ZERO).await?,
-                        None => self.preview_query(sql, bindings, !write).await?,
-                    }
+                    self.preview_query(sql, bindings, !write).await?;
                     return;
                 }
                 let mut replayed = false;
                 let mut elapsed = Duration::ZERO;
                 let mut delivered = false;
                 loop {
-                    let QueryLease { mut physical, role, wait, generation } = self.acquire_query(!write, true, joined.as_ref()).await?;
+                    let QueryLease { mut physical, role, wait, generation } = self.acquire_unjoined_query(!write).await?;
                     physical.validate(sql, true)?;
                     elapsed += wait;
                     let result = {
                         let prepared = physical.prepare(sql, bindings)?;
-                        let mut rows = std::pin::pin!(physical.cursor(&prepared));
+                        let mut rows = std::pin::pin!(physical.cursor(&prepared, false));
                         loop {
                             let start = Instant::now();
                             let next = rows.try_next().await;
@@ -1588,7 +1702,7 @@ impl Connection {
                     drop(physical);
                     match result {
                         Ok(()) => {
-                            self.dispatch_observed(sql, bindings, elapsed, role, joined.as_mut()).await?;
+                            self.dispatch_query(sql, bindings, elapsed, role).await?;
                             break;
                         }
                         Err(error) if !delivered && self.retry_lost_connection(generation.as_ref(), &error, &mut replayed) => {}
