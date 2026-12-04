@@ -243,7 +243,21 @@ fn remember(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 ### Setting and expiring response cookies {#expiring-cookies-early}
 
-Both `Response` and `RedirectResponse` support `with_cookie(&cookie, request)` and `with_cookies([&first, &second], request)`. A cookie replaces an earlier one with the same name, path and domain. Chain `without_cookie("theme", None, None, request)` or `without_cookies(["theme", "contrast"], None, None, request)` to expire cookies. Pass the original path and domain when they differ from the configured defaults.
+Use `with_cookie` and `without_cookie` on responses, views, files, and typed redirects. A cookie replaces another with the same name, path, and domain. An empty value is a valid cookie. To delete one, use `without_cookie` and specify its original path and domain if they differ from the application defaults.
+
+```rust
+use openrust::{cookie::Cookie, http::{Redirect, Response}};
+
+fn save_preferences() -> Response {
+    Response::new("Saved")
+        .with_cookie(("theme", "dark"))
+        .without_cookie(Cookie::new("tour", "").path("/account"))
+}
+
+fn redirect_to_account() -> Redirect {
+    Redirect::to("/account").with_cookie(("theme", "dark"))
+}
+```
 
 ## Flashing Data With a Response {#flashing-with-a-response}
 

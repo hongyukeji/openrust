@@ -8,7 +8,10 @@ use http::{
     },
 };
 
-use crate::support::facades::App;
+use crate::{
+    cookie::{Cookie, Removal},
+    support::facades::App,
+};
 
 use super::{
     HttpError, IntoResponse, Response, StatusCode,
@@ -26,6 +29,7 @@ pub struct File {
     delete_after_send: bool,
     name: Option<String>,
     headers: Result<HeaderMap, InvalidResponseHeader>,
+    cookies: Vec<Cookie>,
 }
 
 impl File {
@@ -37,6 +41,7 @@ impl File {
             delete_after_send: false,
             name: None,
             headers: Ok(HeaderMap::new()),
+            cookies: Vec::new(),
         }
     }
 
@@ -58,6 +63,17 @@ impl File {
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
+    }
+
+    /// 附加 Cookie 并保留当前响应类型。
+    pub fn with_cookie(mut self, cookie: impl Into<Cookie>) -> Self {
+        self.cookies.push(cookie.into());
+        self
+    }
+
+    /// 发送用于删除指定浏览器值的 Cookie。
+    pub fn without_cookie(self, cookie: impl Into<Removal>) -> Self {
+        self.with_cookie(Cookie::from(cookie.into()))
     }
 
     /// 覆盖从文件扩展名推断的媒体类型。
@@ -102,12 +118,13 @@ impl IntoResponse for File {
             Ok(headers) => headers,
             Err(error) => return Response::failed_build(error.into_http_error()),
         };
+        let cookies = std::mem::take(&mut self.cookies);
         let mut response = Response::empty(StatusCode::OK).with_headers(headers);
         response
             .parts_mut()
             .extensions
             .insert(PendingFile(Arc::new(self)));
-        response
+        response.with_response_cookies(cookies)
     }
 }
 

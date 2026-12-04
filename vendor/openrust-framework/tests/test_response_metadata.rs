@@ -497,17 +497,20 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
     let response = app.get("/api/cookies").await.unwrap();
     let cookie = response.get_cookie("preferences", false).unwrap().unwrap();
     assert_eq!(cookie.value(), Some("Ada Lovelace"));
-    assert_eq!(cookie.path(), "/team");
-    assert_eq!(cookie.domain(), Some("example.test"));
-    assert_eq!(cookie.secure(), Some(true));
-    assert!(cookie.http_only());
+    assert_eq!(cookie.get_path(), "/team");
+    assert_eq!(cookie.get_domain(), Some("example.test"));
+    assert_eq!(cookie.get_secure(), Some(true));
+    assert!(cookie.get_http_only());
     assert!(cookie.partitioned());
-    assert_eq!(cookie.same_site(), Some(openrust::cookie::SameSite::Strict));
+    assert_eq!(
+        cookie.get_same_site(),
+        Some(openrust::cookie::SameSite::Strict)
+    );
     assert!(response.get_cookie("absent", false).unwrap().is_none());
     assert!(response.get_cookie("preferences", true).is_err());
     let protected = response.get_cookie("protected", true).unwrap().unwrap();
     assert_eq!(protected.value(), Some("private"));
-    assert_eq!(protected.path(), "/team");
+    assert_eq!(protected.get_path(), "/team");
     assert_ne!(
         response
             .get_cookie("protected", false)
@@ -1034,7 +1037,13 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
         .assert_cookie_not_expired("renewed")
         .assert_cookie_not_expired("spaced");
     for (name, same_expiry_as) in [("deleted", "old"), ("renewed", "short")] {
-        let expires = |name| response.get_cookie(name, false).unwrap().unwrap().expires();
+        let expires = |name| {
+            response
+                .get_cookie(name, false)
+                .unwrap()
+                .unwrap()
+                .get_expires()
+        };
         assert_eq!(expires(name), expires(same_expiry_as));
     }
     assert_eq!(
@@ -1042,12 +1051,12 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
             .get_cookie("quoted", false)
             .unwrap()
             .unwrap()
-            .expires(),
+            .get_expires(),
         response
             .get_cookie("old", false)
             .unwrap()
             .unwrap()
-            .expires()
+            .get_expires()
     );
     app.travel_to(instant("2026-11-22T01:03:00Z"));
     response.assert_cookie_present("short");

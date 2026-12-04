@@ -57,7 +57,7 @@ impl RedirectResponse {
     }
 
     pub fn with_cookie(self, cookie: &Cookie, request: &Request) -> Result<Self, HttpError> {
-        self.0.with_cookie(cookie, request).map(Self)
+        self.0.cookie(cookie, request).map(Self)
     }
 
     pub fn with_cookies<'a>(
@@ -75,7 +75,9 @@ impl RedirectResponse {
         domain: Option<&str>,
         request: &Request,
     ) -> Result<Self, HttpError> {
-        self.0.without_cookie(name, path, domain, request).map(Self)
+        self.0
+            .without_cookies([name], path, domain, request)
+            .map(Self)
     }
 
     pub fn without_cookies<'a>(

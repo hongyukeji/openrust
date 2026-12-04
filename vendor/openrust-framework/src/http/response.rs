@@ -389,13 +389,51 @@ impl Response {
         self
     }
 
-    /// Attaches a cookie using the given request's HTTPS setting.
-    pub fn cookie(self, cookie: &Cookie, request: &Request) -> Result<Self, HttpError> {
-        self.with_cookie(cookie, request)
+    /// 按应用配置附加 Cookie。相同名称、路径和域的值由本次覆盖。
+    pub fn with_cookie(mut self, cookie: impl Into<Cookie>) -> Self {
+        if self.parts.extensions.get::<ResponseBuildError>().is_some() {
+            return self;
+        }
+        let mut cookie = cookie.into();
+        let result =
+            Self::cookie_defaults(&mut cookie).and_then(|secure| self.set_cookie(&cookie, secure));
+        match result {
+            Ok(()) => self,
+            Err(error) => Self::failed_build(error),
+        }
     }
 
-    /// Attaches one cookie to the response.
-    pub fn with_cookie(mut self, cookie: &Cookie, request: &Request) -> Result<Self, HttpError> {
+    /// 发送过期 Cookie，用于删除匹配的浏览器值。
+    pub fn without_cookie(self, cookie: impl Into<crate::cookie::Removal>) -> Self {
+        self.with_cookie(Cookie::from(cookie.into()))
+    }
+
+    pub(crate) fn with_response_cookies(mut self, cookies: Vec<Cookie>) -> Self {
+        for cookie in cookies {
+            self = self.with_cookie(cookie);
+        }
+        self
+    }
+
+    fn cookie_defaults(cookie: &mut Cookie) -> Result<bool, HttpError> {
+        if facades::current_container().is_none() {
+            cookie.apply_defaults(&crate::cookie::CookieJar::default());
+            return Ok(false);
+        }
+        let factory = facades::Cookie::factory()?;
+        cookie.apply_defaults(&factory);
+        if let Some(secure) = cookie.get_secure() {
+            return Ok(secure);
+        }
+        let url = facades::Config::get("app.url")?;
+        Ok(url
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|url| url.starts_with("https://")))
+    }
+
+    /// 使用当前请求的安全连接属性附加已构造的 Cookie。
+    pub fn cookie(mut self, cookie: &Cookie, request: &Request) -> Result<Self, HttpError> {
         self.set_cookie(cookie, request.is_secure())?;
         Ok(self)
     }
@@ -410,17 +448,6 @@ impl Response {
             self.set_cookie(cookie, request.is_secure())?;
         }
         Ok(self)
-    }
-
-    /// Expires one cookie using the application's Cookie factory.
-    pub fn without_cookie(
-        self,
-        name: &str,
-        path: Option<&str>,
-        domain: Option<&str>,
-        request: &Request,
-    ) -> Result<Self, HttpError> {
-        self.without_cookies([name], path, domain, request)
     }
 
     /// Expires cookies using the given path and domain or the application defaults.

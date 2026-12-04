@@ -38,7 +38,7 @@ fn issue(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 fn expire(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        Response::empty(StatusCode::NO_CONTENT).without_cookie("theme", None, None, request)
+        Response::empty(StatusCode::NO_CONTENT).without_cookies(["theme"], None, None, request)
     })
 }
 
@@ -82,6 +82,24 @@ fn app() -> TestApp {
                         router.any("/cookies/current", observe)?;
                         router.get("/cookies/issue", issue)?;
                         router.get("/cookies/delete", expire)?;
+                        router.get("/cookies/native/empty", || {
+                            Response::new("ok").with_cookie(("theme", ""))
+                        })?;
+                        router.get("/cookies/native/zero", || {
+                            Response::new("ok").with_cookie(
+                                openrust::cookie::Cookie::new("theme", "old")
+                                    .max_age(jiff::SignedDuration::ZERO),
+                            )
+                        })?;
+                        router.get("/cookies/native/past", || {
+                            let at: jiff::Timestamp = "1969-11-24T12:30:00Z".parse().unwrap();
+                            Response::new("ok").with_cookie(
+                                openrust::cookie::Cookie::new("theme", "old").expires(at),
+                            )
+                        })?;
+                        router.get("/cookies/native/redirect-delete", || {
+                            openrust::http::Redirect::to("/cookies/current").without_cookie("theme")
+                        })?;
                         router.get("/cookies/epoch", || {
                             Response::empty(StatusCode::NO_CONTENT).header(
                                 http::header::SET_COOKIE,
@@ -261,4 +279,46 @@ async fn cloned_requests_follow_redirects_with_independent_cookie_and_body_overr
         .assert_json_path("theme", &json!("overridden"))
         .assert_json_path("method", &json!("POST"))
         .assert_json_path("bytes", &json!(b"changed".as_slice()));
+}
+
+#[tokio::test]
+async fn native_cookie_replay_distinguishes_empty_values_from_removals() {
+    let fixture = app();
+    let app = fixture.app();
+    let time =
+        |date: &str| Date::from_utc(date.parse::<jiff::Timestamp>().unwrap(), DateTimezone::UTC);
+    fixture.travel_to(time("2026-01-31T18:12:00Z"));
+
+    let empty = MakesHttpRequests::get(app, "/cookies/native/empty").await;
+    empty.assert_cookie("theme", "");
+    MakesHttpRequests::get(app, "/cookies/current")
+        .with_cookies_from(&empty)
+        .await
+        .assert_json_path("theme", &json!(""));
+
+    let past = MakesHttpRequests::get(app, "/cookies/native/past").await;
+    let at: jiff::Timestamp = "1969-11-24T12:30:00Z".parse().unwrap();
+    assert_eq!(
+        past.get_cookie("theme", true)
+            .unwrap()
+            .unwrap()
+            .get_expires(),
+        Some(at.into())
+    );
+    let zero = MakesHttpRequests::get(app, "/cookies/native/zero").await;
+    zero.assert_cookie_expired("theme");
+    let redirect = MakesHttpRequests::get(app, "/cookies/native/redirect-delete")
+        .with_cookies_from(&empty)
+        .follow_redirects()
+        .await;
+    redirect.assert_json_path("theme", &json!(null));
+
+    fixture.travel_to(time("2025-01-31T18:12:00Z"));
+    for removed in [&zero, &past, &redirect] {
+        MakesHttpRequests::get(app, "/cookies/current")
+            .with_cookies_from(&empty)
+            .with_cookies_from(removed)
+            .await
+            .assert_json_path("theme", &json!(null));
+    }
 }

@@ -14,6 +14,16 @@ pub trait IntoResponse: Sized {
         self.into_response().with_status(status)
     }
 
+    /// 将 Cookie 附加到转换后的响应。
+    fn with_cookie(self, cookie: impl Into<crate::cookie::Cookie>) -> Response {
+        self.into_response().with_cookie(cookie)
+    }
+
+    /// 删除名称、路径与域匹配的 Cookie。
+    fn without_cookie(self, cookie: impl Into<crate::cookie::Removal>) -> Response {
+        self.into_response().without_cookie(cookie)
+    }
+
     /// 设置一个响应头，同名值由后写入的值替换。
     fn with_header<K, V>(self, name: K, value: V) -> Response
     where

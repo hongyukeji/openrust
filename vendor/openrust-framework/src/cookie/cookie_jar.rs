@@ -84,6 +84,11 @@ impl CookieJar {
             (expires > UNIX_EPOCH).then_some(expires)
         };
         let mut options = options.clone();
+        self.apply_defaults(&mut options);
+        Cookie::try_create(name, value, expires, options)
+    }
+
+    pub(crate) fn apply_defaults(&self, options: &mut CookieOptions) {
         options.path = Some(
             options
                 .path
@@ -100,13 +105,12 @@ impl CookieJar {
             .or_else(|| self.domain.clone());
         options.secure = options.secure.or(self.secure);
         options.same_site = options.same_site.or(self.same_site);
-        Cookie::new(name, value, expires, options)
     }
 
     pub fn queued(&self, name: &str, path: Option<&str>) -> Option<&Cookie> {
         let (_, cookies) = self.queued.iter().find(|(key, _)| key == name)?;
         match path {
-            Some(path) => cookies.iter().find(|cookie| cookie.path() == path),
+            Some(path) => cookies.iter().find(|cookie| cookie.get_path() == path),
             None => cookies.last(),
         }
     }
@@ -194,7 +198,7 @@ impl QueueingFactory for CookieJar {
         {
             if let Some(current) = cookies
                 .iter_mut()
-                .find(|current| current.path() == cookie.path())
+                .find(|current| current.get_path() == cookie.get_path())
             {
                 *current = cookie;
             } else {
@@ -208,7 +212,9 @@ impl QueueingFactory for CookieJar {
     fn unqueue(&mut self, name: &str, path: Option<&str>) {
         if let Some(index) = self.queued.iter().position(|(key, _)| key == name) {
             if let Some(path) = path {
-                self.queued[index].1.retain(|cookie| cookie.path() != path);
+                self.queued[index]
+                    .1
+                    .retain(|cookie| cookie.get_path() != path);
                 if !self.queued[index].1.is_empty() {
                     return;
                 }

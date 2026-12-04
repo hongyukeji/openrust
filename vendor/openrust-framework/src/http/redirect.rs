@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::{
     contracts::{routing::UrlGenerator as _, support::Responsable},
+    cookie::{Cookie, Removal},
     log::{Level, Log},
     routing::{RedirectOptions, Redirector, RouteHandler, UrlError, UrlResult, redirect_response},
     support::facades::Url,
@@ -22,6 +23,7 @@ pub struct Redirect {
     query: String,
     fragment: Option<String>,
     flash: Vec<Flash>,
+    cookies: Vec<Cookie>,
 }
 
 #[derive(Debug)]
@@ -54,6 +56,7 @@ impl Redirect {
             query: String::new(),
             fragment: None,
             flash: Vec::new(),
+            cookies: Vec::new(),
         }
     }
 
@@ -95,6 +98,17 @@ impl Redirect {
     pub fn headers(mut self, headers: HeaderMap) -> Self {
         self.options.headers.extend(headers);
         self
+    }
+
+    /// 附加 Cookie 并保留当前响应类型。
+    pub fn with_cookie(mut self, cookie: impl Into<Cookie>) -> Self {
+        self.cookies.push(cookie.into());
+        self
+    }
+
+    /// 发送用于删除指定浏览器值的 Cookie。
+    pub fn without_cookie(self, cookie: impl Into<Removal>) -> Self {
+        self.with_cookie(Cookie::from(cookie.into()))
     }
 
     pub fn with(mut self, key: impl Into<String>, value: impl Serialize) -> Self {
@@ -187,7 +201,7 @@ impl Responsable for Redirect {
             }
         }
 
-        Ok(response.into())
+        Ok(Response::from(response).with_response_cookies(self.cookies))
     }
 }
 

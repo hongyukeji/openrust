@@ -243,7 +243,21 @@ fn remember(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 ### 設定與刪除回應 Cookie {#expiring-cookies-early}
 
-一般回應與重新導向回應皆支援 `with_cookie(&cookie, request)` 與 `with_cookies([&first, &second], request)`。名稱、路徑及網域相同時，新的 Cookie 會覆蓋先前的 Cookie。用 `without_cookie("theme", None, None, request)` 或 `without_cookies(["theme", "contrast"], None, None, request)` 傳送過期 Cookie。原 Cookie 的路徑或網域與應用程式預設值不同時，請明確傳入原值。
+一般回應、檢視、檔案和型別化重新導向都支援 `with_cookie` 與 `without_cookie`。名稱、路徑和網域相同時，新的 Cookie 覆蓋原值。空字串是合法的 Cookie 值。刪除時使用 `without_cookie`，原路徑或網域與應用程式預設值不同時請明確傳入。
+
+```rust
+use openrust::{cookie::Cookie, http::{Redirect, Response}};
+
+fn save_preferences() -> Response {
+    Response::new("Saved")
+        .with_cookie(("theme", "dark"))
+        .without_cookie(Cookie::new("tour", "").path("/account"))
+}
+
+fn redirect_to_account() -> Redirect {
+    Redirect::to("/account").with_cookie(("theme", "dark"))
+}
+```
 
 ## 透過回應暫存資料 {#flashing-with-a-response}
 

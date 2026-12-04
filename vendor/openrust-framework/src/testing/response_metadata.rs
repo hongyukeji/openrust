@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{
     borrow::Cow,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime},
 };
 
 /// `assert_view_has_all_with` 批量检查的单项视图预期。
@@ -76,7 +76,7 @@ impl TestResponse {
         }
     }
 
-    fn assertion_time(&self) -> SystemTime {
+    pub(super) fn assertion_time(&self) -> SystemTime {
         self.clock.now().unwrap_or_else(jiff::Timestamp::now).into()
     }
 
@@ -309,25 +309,27 @@ impl TestResponse {
                 if key.eq_ignore_ascii_case("max-age") {
                     max_age = value.parse::<i64>().ok();
                 } else if key.eq_ignore_ascii_case("expires") {
-                    expires = httpdate::parse_http_date(value).ok();
+                    expires = httpdate::parse_http_date(value).ok().or_else(|| {
+                        cookie_wire::Cookie::parse(cookie)
+                            .ok()?
+                            .expires_datetime()
+                            .map(SystemTime::from)
+                    });
                 }
             }
         }
         (expires, max_age)
     }
 
-    fn cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
-        let (expires, max_age) = Self::cookie_lifetime(cookie);
-        let expires = expires.filter(|time| *time != UNIX_EPOCH);
+    fn cookie_expiration(
+        &self,
+        expires: Option<SystemTime>,
+        max_age: Option<i64>,
+    ) -> Option<SystemTime> {
         let Some(seconds) = max_age else {
             return expires;
         };
-        let now = self
-            .response_time
-            .duration_since(UNIX_EPOCH)
-            .expect("测试时钟早于 Unix 纪元")
-            .as_secs();
-        let base = UNIX_EPOCH + Duration::from_secs(now);
+        let base = self.response_time;
         // 已经过期的显式日期保留原值，例如同时发送 Max-Age=0 的删除 Cookie。
         if seconds <= 0 && expires.is_some_and(|time| time <= base) {
             return expires;
@@ -340,13 +342,17 @@ impl TestResponse {
         }
     }
 
-    pub(super) fn replay_cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
-        let (explicit, max_age) = Self::cookie_lifetime(cookie);
-        if max_age.is_some() {
-            self.cookie_expiration(cookie)
-        } else {
-            explicit
-        }
+    pub(super) fn cookie_expiration_at_receipt(&self, cookie: &str) -> (Option<SystemTime>, bool) {
+        let (expires, max_age) = Self::cookie_lifetime(cookie);
+        let expires = self.cookie_expiration(expires, max_age);
+        let removed = max_age.is_some_and(|age| age <= 0)
+            || expires.is_some_and(|time| time <= self.response_time);
+        (expires, removed)
+    }
+
+    fn cookie_is_expired(&self, cookie: &str) -> bool {
+        let (expires, removed) = self.cookie_expiration_at_receipt(cookie);
+        removed || expires.is_some_and(|time| time <= self.assertion_time())
     }
 
     pub(super) fn decode_cookie_value(header: &str) -> Result<Cow<'_, str>, CookieError> {
@@ -406,7 +412,8 @@ impl TestResponse {
                 _ => {}
             }
         }
-        Cookie::new(name, Some(value), self.cookie_expiration(header), options).map(Some)
+        let (expires, _) = self.cookie_expiration_at_receipt(header);
+        Cookie::from_received(name, value, expires, options).map(Some)
     }
 
     /// 获取第一个同名响应 Cookie 的值。能解密时返回明文。
@@ -421,13 +428,9 @@ impl TestResponse {
     /// 检查响应在发出时设置了有效的 Cookie。
     #[track_caller]
     pub fn assert_cookie_present(&self, name: &str) -> &Self {
-        let present = self.raw_cookie(name).is_some_and(|cookie| {
-            let (expires, max_age) = Self::cookie_lifetime(cookie);
-            max_age.map_or_else(
-                || expires.is_none_or(|time| time >= self.response_time),
-                |age| age > 0,
-            )
-        });
+        let present = self
+            .raw_cookie(name)
+            .is_some_and(|cookie| !self.cookie_expiration_at_receipt(cookie).1);
         assert!(
             present,
             "响应没有设置有效的 Cookie {name}{}",
@@ -442,8 +445,7 @@ impl TestResponse {
             .raw_cookie(name)
             .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
         assert!(
-            self.cookie_expiration(cookie)
-                .is_some_and(|expires| expires < self.assertion_time()),
+            self.cookie_is_expired(cookie),
             "Cookie {name} 尚未过期{}",
             self.response_diagnostic()
         );
@@ -456,8 +458,7 @@ impl TestResponse {
             .raw_cookie(name)
             .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
         assert!(
-            self.cookie_expiration(cookie)
-                .is_none_or(|expires| expires > self.assertion_time()),
+            !self.cookie_is_expired(cookie),
             "Cookie {name} 已过期{}",
             self.response_diagnostic()
         );

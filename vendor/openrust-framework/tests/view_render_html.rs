@@ -28,7 +28,8 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
                     view("invoice")
                         .with("title", "Team <finance>")
                         .fragment("total")
-                        .with_header("x-view-header", "before"),
+                        .with_header("x-view-header", "before")
+                        .with_cookie(("theme", "dark")),
                 ))
                 .with_header("x-view-header", "after")
             })?;
@@ -64,6 +65,7 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
         .unwrap()
         .assert_status(StatusCode::ACCEPTED)
         .assert_header("x-view-header", "after")
+        .assert_cookie("theme", "dark")
         .assert_content("<strong>Team &lt;finance&gt;</strong>");
     app.get("/api/native-missing")
         .await

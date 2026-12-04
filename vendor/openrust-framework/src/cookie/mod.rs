@@ -7,7 +7,7 @@ mod cookie_value_prefix;
 pub(crate) mod facade;
 pub mod middleware;
 
-pub use cookie_definition::{Cookie, CookieOptions, SameSite};
+pub use cookie_definition::{Cookie, CookieOptions, Removal, SameSite};
 pub use cookie_jar::CookieJar;
 pub use cookie_service_provider::CookieServiceProvider;
 pub use cookie_value_prefix::CookieValuePrefix;

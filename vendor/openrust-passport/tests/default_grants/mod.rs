@@ -568,7 +568,7 @@ fn explicit_cookie(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
     Box::pin(async move {
         let csrf = request.session()?.token().unwrap();
         let cookie = openrust_passport::ApiTokenCookieFactory::make(88u64, csrf).unwrap();
-        Response::empty(StatusCode::OK).with_cookie(&cookie, request)
+        Response::empty(StatusCode::OK).cookie(&cookie, request)
     })
 }
 fn logout(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

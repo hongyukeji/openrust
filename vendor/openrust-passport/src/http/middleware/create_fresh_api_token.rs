@@ -36,7 +36,7 @@ impl Middleware for CreateFreshApiToken {
                 .await?
                 .map(|u| u.get_auth_identifier());
             if initially_authenticated && user.is_none() {
-                return response.with_cookie(&Cookie::forget(&name, None, None)?, request);
+                return response.cookie(&Cookie::forget(&name, None, None)?, request);
             }
             if request.method() != Method::GET || user.is_none() {
                 return Ok(response);
@@ -59,7 +59,7 @@ impl Middleware for CreateFreshApiToken {
                     source: Box::new(source),
                 },
             )?;
-            response.with_cookie(&cookie, request)
+            response.cookie(&cookie, request)
         })
     }
 }

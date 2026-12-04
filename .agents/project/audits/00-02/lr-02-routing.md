@@ -546,3 +546,11 @@ macOS ARM64／Rust 1.95 隔离验收，默认 14 项，inertia＋sanctum 14 项�
 macOS ARM64／Rust 1.95.0 从同一隔离源码验收。默认响应、原生值、文件、视图与异常回归共 20 项通过；inertia＋sanctum 组合 17 项通过，均无忽略项。Rust 1.100.0 的工作区全目标 fmt 与严格 Clippy 通过，覆盖默认及 inertia＋sanctum＋fortify 组合。三语站点构建、12 项浏览器检查及 3 个视图章节锚点通过。
 
 实际主程序编译三语相同的响应示例，Artisan 列出正常及缺失两条路由。真实 HTTP 验证探活 200、GET／HEAD 202、HTML 与缓存头、正文转义、缺失视图 500，以及 SIGINT 退出 0。隔离夹具已撤下。上次临时目录已不在工作区，本批重新取得证据，见 `target/tmp/lr02-view-resumed/`。
+
+## 响应 Cookie 构造与回传
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/core/src/cookie/builder.rs` 和 `crates/http/src/http/response_headers.rs`。响应、视图、文件、类型化重定向统一接入 `with_cookie`／`without_cookie`。原生构造复用上游使用的 cookie 0.18.2 序列化及项目会话默认值，区分空字符串与显式删除。原有会话 Cookie 工厂和 Passport 保留旧编码及按请求判断安全连接的入口。Rust Builder 占用原属性方法名，旧属性读取迁移到 `get_*`。
+
+实际 TCP 验收响应头、加密值回传、文件、重定向和无效 Cookie 的 500。测试客户端回归覆盖 1970 年前到期时间、重定向历史删除和回拨时钟。三语同一正式示例编入实际主程序，Artisan 枚举路由，HTTP 验证普通设置、保留原路径的删除和重定向 Cookie，SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95.0 默认 24 项及 inertia＋sanctum 组合 16 项通过。Passport 以独占 MySQL 8.4.13 验收 3 项真实 Cookie 回归，涵盖刷新、注销、CSRF、应用隔离和密钥策略。工作区 fmt 和两组全目标严格 Clippy 通过，后者覆盖默认及 inertia＋sanctum＋fortify＋passport。三语站点、12 项浏览器检查和 3 个锚点通过。临时 MySQL 已回收。证据 `target/tmp/lr02-cookie-resumed/`。

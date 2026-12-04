@@ -6,6 +6,7 @@ use std::{
 
 use ::http::{HeaderMap, HeaderName, HeaderValue, header::CONTENT_TYPE};
 
+use crate::cookie::{Cookie, Removal};
 use crate::http::{
     Body, HttpError, HttpFuture, IntoResponse, IntoStatusCode, InvalidResponseHeader, Request,
     Response, StatusCode,
@@ -148,6 +149,7 @@ struct ViewOptions {
     gate_arguments: HashMap<String, Arc<crate::auth::access::Argument>>,
     status: Option<StatusCode>,
     headers: HeaderMap,
+    cookies: Vec<Cookie>,
     header_error: Option<crate::http::InvalidResponseHeader>,
 }
 
@@ -368,6 +370,7 @@ impl View {
     ) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async move {
             let (status, headers, header_error) = self.take_response_options();
+            let cookies = self.take_response_cookies();
             let factory = self
                 .binding
                 .as_ref()
@@ -383,7 +386,29 @@ impl View {
             })
             .await??;
             Self::built_response(html, original, status, headers, header_error)
+                .map(|response| response.with_response_cookies(cookies))
         })
+    }
+
+    /// 附加 Cookie 并保留当前响应类型。
+    pub fn with_cookie(mut self, cookie: impl Into<Cookie>) -> Self {
+        self.options
+            .get_or_insert_default()
+            .cookies
+            .push(cookie.into());
+        self
+    }
+
+    /// 发送用于删除指定浏览器值的 Cookie。
+    pub fn without_cookie(self, cookie: impl Into<Removal>) -> Self {
+        self.with_cookie(Cookie::from(cookie.into()))
+    }
+
+    fn take_response_cookies(&mut self) -> Vec<Cookie> {
+        self.options
+            .as_mut()
+            .map(|options| std::mem::take(&mut options.cookies))
+            .unwrap_or_default()
     }
 
     fn take_response_options(&mut self) -> (StatusCode, HeaderMap, Option<InvalidResponseHeader>) {
@@ -476,6 +501,7 @@ pub(crate) struct PendingView(Arc<View>);
 impl IntoResponse for View {
     fn into_response(mut self) -> Response {
         let (status, headers, header_error) = self.take_response_options();
+        let cookies = self.take_response_cookies();
         if crate::http::request_context::with_uri(|_| ()).is_some() {
             if header_error.is_some() {
                 self.options.get_or_insert_default().header_error = header_error;
@@ -485,7 +511,7 @@ impl IntoResponse for View {
                 .parts_mut()
                 .extensions
                 .insert(PendingView(Arc::new(self)));
-            return response;
+            return response.with_response_cookies(cookies);
         }
 
         use crate::support::facades::{self, Facade as _, View as ViewFacade};
@@ -507,7 +533,9 @@ impl IntoResponse for View {
             .and_then(|(html, view)| {
                 Self::built_response(html, view, status, headers, header_error)
             });
-        rendered.unwrap_or_else(Response::failed_build)
+        rendered
+            .map(|response| response.with_response_cookies(cookies))
+            .unwrap_or_else(Response::failed_build)
     }
 }
 

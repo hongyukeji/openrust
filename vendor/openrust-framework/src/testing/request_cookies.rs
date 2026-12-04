@@ -15,6 +15,7 @@ pub(super) struct ResponseCookie {
     name: String,
     wire: String,
     expires: Option<SystemTime>,
+    removed: bool,
 }
 
 impl ResponseCookie {
@@ -23,10 +24,12 @@ impl ResponseCookie {
         let pair = header.split(';').next()?.trim();
         let (name, _) = pair.split_once('=')?;
         let name = percent_decode_str(name).decode_utf8().ok()?.into_owned();
+        let (expires, removed) = response.cookie_expiration_at_receipt(header);
         Some(Self {
             name,
             wire: pair.to_owned(),
-            expires: response.replay_cookie_expiration(header),
+            expires,
+            removed,
         })
     }
 }
@@ -67,6 +70,7 @@ impl RequestCookies {
             .then_some(response.earlier_cookies.iter().cloned())
             .into_iter()
             .flatten();
+        let now = response.assertion_time();
         for received in previous.chain(response.outgoing_cookies()) {
             if !came_from_redirect
                 && self
@@ -74,6 +78,10 @@ impl RequestCookies {
                     .get(&received.name)
                     .is_some_and(|cookie| cookie.plaintext)
             {
+                continue;
+            }
+            if received.removed || received.expires.is_some_and(|expires| expires <= now) {
+                self.0.remove(&received.name);
                 continue;
             }
             self.0.insert(

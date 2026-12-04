@@ -117,6 +117,24 @@ fn redirect_cookies(request: &mut Request) -> HttpFuture<'_, Result<RedirectResp
 fn register() -> Result<(), RoutingError> {
     Route::get("/set/{value}", set)?;
     Route::get("/read", read)?;
+    Route::get("/native-cookies", || {
+        Response::new("ok")
+            .with_cookie(("native", "value"))
+            .with_cookie(("plain", ""))
+            .with_cookie(openrust::cookie::Cookie::new("scoped", "other").path("/team"))
+    })?;
+    Route::get("/native-cookies/file", || {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        openrust::http::File::new(fixture).with_cookie(("plain", "file"))
+    })?;
+    Route::get("/native-cookies/redirect", || {
+        openrust::http::Redirect::to("/read")
+            .with_cookie(("plain", "redirect"))
+            .without_cookie(openrust::cookie::Cookie::new("scoped", "").path("/team"))
+    })?;
+    Route::get("/native-cookies/invalid", || {
+        Response::new("discard").with_cookie(("invalid\nname", "value"))
+    })?;
     Route::get("/presence", presence)?;
     Route::get("/expire", expire)?;
     Route::get("/redirect-cookies/{operation}", redirect_cookies)?;
@@ -322,7 +340,7 @@ fn cookie_expiry_and_raw_attribute_validation_match_factory_contract() {
     let forever = jar.forever("sample", "value", &options).unwrap();
     assert!(
         forever
-            .expires()
+            .get_expires()
             .unwrap()
             .duration_since(std::time::SystemTime::now())
             .unwrap()
@@ -351,4 +369,49 @@ fn cookie_expiry_and_raw_attribute_validation_match_factory_contract() {
         )
         .is_err()
     );
+}
+
+#[tokio::test]
+async fn native_cookies_survive_encryption_files_and_redirects_over_tcp() {
+    let (address, server) = start(b'd', None).await;
+    let response = send(address, "/native-cookies", "").await;
+    assert!(response.starts_with("HTTP/1.1 200 "));
+    let native = cookie_header(&response, "native");
+    assert!(!native.starts_with("native=value;"));
+    for attribute in [
+        "Path=/",
+        "Domain=example.test",
+        "Secure",
+        "HttpOnly",
+        "SameSite=Strict",
+    ] {
+        assert!(native.contains(attribute), "{attribute}");
+    }
+    let empty = cookie_header(&response, "plain");
+    assert!(empty.starts_with("plain=;"));
+    assert!(!empty.contains("Max-Age"));
+    assert!(cookie_header(&response, "scoped").contains("Path=/team"));
+    let returned = send(address, "/read", pair(&native)).await;
+    assert_eq!(json_body(&returned)["native"], "value");
+
+    let file = send(address, "/native-cookies/file", "").await;
+    assert!(file.starts_with("HTTP/1.1 200 "));
+    assert!(
+        file.split_once("\r\n\r\n")
+            .unwrap()
+            .1
+            .starts_with("[package]")
+    );
+    assert!(cookie_header(&file, "plain").starts_with("plain=file;"));
+    let redirect = send(address, "/native-cookies/redirect", "").await;
+    assert!(redirect.starts_with("HTTP/1.1 302 "));
+    assert!(redirect.contains("\r\nlocation: /read\r\n"));
+    assert!(cookie_header(&redirect, "plain").starts_with("plain=redirect;"));
+    let removed = cookie_header(&redirect, "scoped");
+    assert!(removed.contains("Max-Age=0") && removed.contains("Path=/team"));
+
+    let invalid = send(address, "/native-cookies/invalid", "").await;
+    assert!(invalid.starts_with("HTTP/1.1 500 "));
+    assert!(!invalid.contains("\r\nset-cookie:"));
+    server.abort();
 }
