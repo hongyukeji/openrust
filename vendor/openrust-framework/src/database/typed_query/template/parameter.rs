@@ -148,6 +148,17 @@ impl QueryParameter for Json {
     }
 }
 
+#[doc(hidden)]
+pub fn __query_enum(value: impl serde::Serialize) -> QueryValue<'static> {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(value)) => QueryValue::OwnedText(Some(value)),
+        Ok(_) => {
+            QueryValue::Invalid("Enum 需要序列化为字符串，其他表示请使用 database::Json".into())
+        }
+        Err(error) => QueryValue::Invalid(error.into()),
+    }
+}
+
 impl QueryParameter for Decimal {
     fn query_value(&self) -> QueryValue<'_> {
         QueryValue::Decimal(Some(self.clone().into()))

@@ -16,7 +16,11 @@ mod row;
 #[doc(hidden)]
 pub use json::__query_json;
 pub use json::JsonElement;
+#[doc(hidden)]
+pub use parameter::__query_enum;
 pub use parameter::{QueryParameter, QueryValue};
+#[doc(hidden)]
+pub use row::__decode_enum;
 pub use row::{AnyRow, FromRow, Json, QueryColumn, QueryDecode};
 
 const UNSUPPORTED_DRIVER: DatabaseError =

@@ -468,6 +468,39 @@ pub async fn load_preferences(
 }
 ```
 
+#### Enum and newtype parameters {#scalar-derive-parameters}
+
+A fieldless `Enum` binds its serialized Serde name as text. Reading a text column also accepts declared Serde aliases. A single-field `Newtype` uses the wrapped type for binding and decoding, including nullable parameters. This example uses a `BIGINT` identifier and a nullable `TEXT` status column. The function returns `None` when the row is missing or the column is SQL `NULL`.
+
+```rust
+use openrust::{Enum, Newtype, database::{Connection, DatabaseResult, query}};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Deserialize, PartialEq, Serialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum ContactStatus {
+    PendingReview,
+    #[serde(rename = "enabled", alias = "old-active")]
+    Active,
+}
+
+#[derive(Debug, PartialEq, Newtype)]
+struct ContactId(i64);
+
+async fn contact_status(
+    connection: &Connection,
+    id: &ContactId,
+) -> DatabaseResult<Option<ContactStatus>> {
+    let result = query!(
+        connection,
+        "SELECT status FROM neutral_scalar_bindings WHERE id = {id}"
+    )
+    .scalar::<Option<ContactStatus>>()
+    .await?;
+    Ok(result.flatten())
+}
+```
+
 ### Typed SQL queries {#typed-sql-queries}
 
 Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.

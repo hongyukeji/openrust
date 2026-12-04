@@ -58,7 +58,7 @@ pub use transaction::Transaction;
 pub use transaction::TransactionalService;
 pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
 #[doc(hidden)]
-pub use typed_query::template::__query_json;
+pub use typed_query::template::{__decode_enum, __query_enum, __query_json};
 pub use typed_query::template::{
     __query_default_connection, AnyQuery, AnyQueryResult, AnyResultSet, AnyRow, FromRow, Json,
     JsonElement, QueryColumn, QueryDecode, QueryParameter, QueryValue,

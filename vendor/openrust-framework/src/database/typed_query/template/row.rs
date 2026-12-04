@@ -215,6 +215,14 @@ impl QueryDecode for String {
     }
 }
 
+#[doc(hidden)]
+pub fn __decode_enum<T: serde::de::DeserializeOwned>(value: Value) -> DatabaseResult<T> {
+    let text = String::decode_query_value(value)?;
+    serde_json::from_value(serde_json::Value::String(text)).map_err(|error| {
+        DatabaseError::driver("decode enum query column")(sqlx::Error::Decode(error.into()))
+    })
+}
+
 macro_rules! decode_text {
     ($($ty:ty),+ $(,)?) => {
         $(impl QueryDecode for $ty {

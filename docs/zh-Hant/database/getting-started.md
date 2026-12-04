@@ -468,6 +468,39 @@ pub async fn load_preferences(
 }
 ```
 
+#### 列舉與新型別參數 {#scalar-derive-parameters}
+
+無欄位 `Enum` 將 Serde 序列化名稱繫結為文字，讀取文字欄位時也接受宣告的別名。單欄位 `Newtype` 依其內部型別繫結與解碼，包括可為空的參數。下例使用 `BIGINT` 識別碼與可為空的 `TEXT` 狀態欄位。資料列不存在或欄位為 SQL `NULL` 時，函式回傳 `None`。
+
+```rust
+use openrust::{Enum, Newtype, database::{Connection, DatabaseResult, query}};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Deserialize, PartialEq, Serialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum ContactStatus {
+    PendingReview,
+    #[serde(rename = "enabled", alias = "old-active")]
+    Active,
+}
+
+#[derive(Debug, PartialEq, Newtype)]
+struct ContactId(i64);
+
+async fn contact_status(
+    connection: &Connection,
+    id: &ContactId,
+) -> DatabaseResult<Option<ContactStatus>> {
+    let result = query!(
+        connection,
+        "SELECT status FROM neutral_scalar_bindings WHERE id = {id}"
+    )
+    .scalar::<Option<ContactStatus>>()
+    .await?;
+    Ok(result.flatten())
+}
+```
+
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
 透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。

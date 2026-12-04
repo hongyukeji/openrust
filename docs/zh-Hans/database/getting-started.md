@@ -468,6 +468,39 @@ pub async fn load_preferences(
 }
 ```
 
+#### 枚举与新类型参数 {#scalar-derive-parameters}
+
+无字段 `Enum` 将 Serde 序列化名称绑定为文本，读取文本列时也接受声明的别名。单字段 `Newtype` 按内部类型绑定和解码，包括可空参数。下面的例子使用 `BIGINT` 标识符和可空的 `TEXT` 状态列。行不存在或列值为 SQL `NULL` 时，函数返回 `None`。
+
+```rust
+use openrust::{Enum, Newtype, database::{Connection, DatabaseResult, query}};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Deserialize, PartialEq, Serialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum ContactStatus {
+    PendingReview,
+    #[serde(rename = "enabled", alias = "old-active")]
+    Active,
+}
+
+#[derive(Debug, PartialEq, Newtype)]
+struct ContactId(i64);
+
+async fn contact_status(
+    connection: &Connection,
+    id: &ContactId,
+) -> DatabaseResult<Option<ContactStatus>> {
+    let result = query!(
+        connection,
+        "SELECT status FROM neutral_scalar_bindings WHERE id = {id}"
+    )
+    .scalar::<Option<ContactStatus>>()
+    .await?;
+    Ok(result.flatten())
+}
+```
+
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
 通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。

@@ -11,10 +11,12 @@ pub(super) fn expand_enum(input: DeriveInput) -> syn::Result<TokenStream> {
             return Err(Error::new_spanned(variant, "Enum 的变体不能携带字段"));
         }
     }
-    Ok(scalar_projection(
+    let binding = super::database_binding::enum_binding(&input);
+    let project = scalar_projection(
         input,
         quote!(::openrust::validation::__private::field_value(self).map(Some)),
-    ))
+    );
+    Ok(quote!(#project #binding))
 }
 
 pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
@@ -31,6 +33,10 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
         .ident
         .as_ref()
         .map_or_else(|| quote!(0), |name| quote!(#name));
+    let construct = field.ident.as_ref().map_or_else(
+        || quote!(Self),
+        |member| quote!(|value| Self { #member: value }),
+    );
     let name = &input.ident;
     let ty = &field.ty;
     let forward = quote! {
@@ -54,6 +60,27 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
             fn into_url_value<'__route>(self) -> ::openrust::routing::UrlValue<'__route>
             where Self: '__route {
                 ::openrust::url::RouteParam::into_url_value(self.#member)
+            }
+        }
+
+        impl ::openrust::database::QueryParameter for #name
+        where for<'__input> #ty: ::openrust::database::QueryParameter {
+            fn query_value(&self) -> ::openrust::database::QueryValue<'_> {
+                ::openrust::database::QueryParameter::query_value(&self.#member)
+            }
+
+            fn null_query_value() -> ::openrust::database::QueryValue<'static> {
+                <#ty as ::openrust::database::QueryParameter>::null_query_value()
+            }
+        }
+
+        impl ::openrust::database::QueryDecode for #name
+        where for<'__input> #ty: ::openrust::database::QueryDecode {
+            fn decode_query_value(
+                value: ::openrust::database::Value,
+            ) -> ::openrust::database::DatabaseResult<Self> {
+                <#ty as ::openrust::database::QueryDecode>::decode_query_value(value)
+                    .map(#construct)
             }
         }
     };

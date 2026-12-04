@@ -111,6 +111,14 @@
 - 应用组合通过编译检查 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation`。
 - 验收期间将本项目独占的 WSL 构建镜像从 31 GiB 在线扩至 33 GiB。扩容后镜像剩余 3,010,272 KiB，宿主盘剩余 33,165,572 KiB，高于构建守卫的 31,250,000 KiB 停线阈值。
 
+## LR-03 枚举与新类型的 SQL 绑定
+
+从 `master` 的 `b47ff39fc5ee4336359298cb52a751d1f5c80f61` 接续。固定 Rust 的 `Enum` 使用 Serde 字符串名绑定文本，并通过 Serde 从文本列解码。`Newtype` 转发内部类型的绑定、类型化空值与解码，支持具名单字段和元组单字段。旧版支持动态属性的枚举映射。当前公开派生此前已服务输入验证和路由，SQL 模板的绑定与解码缺口已由消费程序编译复现。 [固定派生](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/database/src/binding.rs) · [固定中立绑定测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_neutral.rs)
+
+- 复用现有 `QueryParameter`、`QueryDecode`、`QueryValue` 和编码／解码错误。派生补齐可用的 SQL trait 实现，`Enum` 同时成为 JSON 集合元素。仓库内的派生使用处没有手写同名 SQL trait 实现。应用在同一类型上手写这些 trait 时，升级应选择派生生成或手写其中一种。模型键来源与模型栏位类型运算仍由模型接口批次验收。
+- WSL2 Ubuntu 24.04 x86_64 使用 Rust／Cargo 1.95.0。独立 SQLite、MySQL 8.4.13、PostgreSQL 18.7 数据库和独立 PostgreSQL Artisan 命令 `db:neutral-scalars` 的 4 项回归通过。覆盖 Serde 正式存储名、旧别名读取、单字段类型的借用绑定、`FromRow`、类型化 `NULL`、枚举数组以及绑定和解码失败。现有 `typed_choices`、`typed_input_transforms`、`typed_nested_validation` 的 18 项实际消费者回归通过。三语 SQL 示例包含同一验收消费者的 `contact_status`，根路径和 `/docs/` 的 18 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr03-scalar-bindings/`。
+- `cargo fmt --all --check`、`git diff --check`、`cargo clippy --locked --offline -p openrust-framework --lib --test database_scalar_derives --test typed_choices --test typed_input_transforms --test typed_nested_validation -- -D warnings` 和 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation` 通过。候选与交付源码逐文件比对一致，`Cargo.lock` SHA-256 为 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。品牌检查在本批文件中无发现，仓库基线仍有 26 个文件的 44 项记录。macOS 本机及 REL-V01 随最终组合复验。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。
