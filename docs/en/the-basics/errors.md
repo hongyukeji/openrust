@@ -333,6 +333,8 @@ If the selected error template fails, the handler reports the view failure and s
 
 If a custom exception renderer returns a view that fails before the response is sent, the handler reports the view failure and renders that failure with the application’s default error handling. The final responder still receives the original exception, and its response headers are retained.
 
+If the final responder returns a view that fails, the same default error handling applies. The failure is reported without calling the responder again.
+
 ## Exceptions facade {#exceptions-facade}
 
 `Exceptions` resolves the current application’s `dyn ExceptionHandler` binding. HTTP middleware error boundaries, application reporting and Artisan failures resolve that same contract; replacing it also takes effect when a request replaces the handler before failing. Worker reporting already resolves the contract. A missing binding produces an error rather than silently reusing the original concrete handler.

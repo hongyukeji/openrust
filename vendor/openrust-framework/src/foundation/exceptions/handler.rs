@@ -285,6 +285,26 @@ impl Handler {
         &self,
         request: &mut Request,
         exception: &Exception<'_>,
+        response: Response,
+    ) -> Response {
+        let response = self
+            .resolve_exception_response(request, exception, response)
+            .await;
+        let response = self
+            .respond_async(
+                with_application_headers(response, exception),
+                exception,
+                request,
+            )
+            .await;
+        self.resolve_exception_response(request, exception, response)
+            .await
+    }
+
+    async fn resolve_exception_response(
+        &self,
+        request: &mut Request,
+        exception: &Exception<'_>,
         mut response: Response,
     ) -> Response {
         let render_error = if let Some(error) = response.take_build_error() {
@@ -326,12 +346,7 @@ impl Handler {
             let view_error = Exception::Error(&failure.error);
             let _ = self.report_with_request(request, &view_error).await;
         }
-        self.respond_async(
-            with_application_headers(response, exception),
-            exception,
-            request,
-        )
-        .await
+        response
     }
 
     fn render_unmapped(&self, request: &Request, exception: &Exception<'_>) -> Response {

@@ -375,3 +375,46 @@ async fn failed_native_renderer_reports_view_and_keeps_the_original_exception() 
         .assert_reported::<openrust::view::ViewError>();
     assert_eq!(views_reported.load(Ordering::Relaxed), 1);
 }
+
+#[tokio::test]
+async fn failed_native_responder_uses_default_response_without_reentering_the_callback() {
+    let responses = Arc::new(AtomicUsize::new(0));
+    let reports = Arc::new(AtomicUsize::new(0));
+    let fixture = TestApp::create(|builder| {
+        let responses = responses.clone();
+        let reports = reports.clone();
+        builder
+            .with_errors(move |errors, _| {
+                errors
+                    .respond(move |response, error, _| {
+                        if error.is::<PrivateFailure>() {
+                            responses.fetch_add(1, Ordering::Relaxed);
+                            openrust::view::view("missing-responder-view").into_response()
+                        } else {
+                            response
+                        }
+                    })
+                    .report::<openrust::view::ViewError>(move |_| {
+                        reports.fetch_add(1, Ordering::Relaxed);
+                    });
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error/responder-failure", || {
+                    Error::new(404, PrivateFailure).with_header("x-origin", "kept")
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    MakesHttpRequests::get(fixture.app(), "/error/responder-failure")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_exact_json(&json!({"message": "Server Error"}))
+        .assert_header("x-origin", "kept")
+        .assert_error::<PrivateFailure>()
+        .assert_reported::<openrust::view::ViewError>();
+    assert_eq!(responses.load(Ordering::Relaxed), 1);
+    assert_eq!(reports.load(Ordering::Relaxed), 1);
+}

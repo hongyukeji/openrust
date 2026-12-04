@@ -510,3 +510,9 @@ macOS ARM64／Rust 1.95.0 默认 23 项、Inertia＋Sanctum 27 项通过。实�
 对照固定 `7837d40d8` 的 `ErrorHandler::respond`、`render_failed_renderer` 和 `a_renderer_that_fails_is_rendered_and_reported_in_its_place`。父快照实际 HTTP 复现 renderer 返回缺失视图后仅发送空 500，无法解析 JSON。当前在最终 respond 前解析异常渲染器返回的视图和构造错误。视图失败保留名称和类型，走报告与默认渲染。最终 respond 和测试响应继续关联原异常，保留其响应头。正常返回的视图也先完成渲染，响应回调获得已渲染的响应及其 Content-Type。
 
 macOS ARM64／Rust 1.95.0 默认 26 项、Inertia＋Sanctum 30 项通过。实际主程序在调试和生产模式复验缺失及有效 Blade 视图、JSON 500、原异常和响应头、单次报告、探活及两次 SIGINT 退出 0。真实 Artisan 枚举路由并执行定向 HTTP 回归。默认与 Inertia／Sanctum／Fortify／Passport 全目标严格 Clippy、根格式、三语站点、12 项浏览器检查及三个锚点通过。最终 respond 回调自身返回失败视图及文件替换的头部行为另行核对。证据 `target/tmp/lr02-renderer-failure/`。
+
+### 最终异常响应回调返回的失败视图
+
+对照固定 `7837d40d8` 的 `ErrorHandler::respond` 和 `ResponseBoundary`。父快照复现最终回调返回缺失视图仅发送空 500。最终回调之后复用异常响应准备，失败视图经默认渲染并按名称和类型报告一次，保留原异常断言和应用错误的自定义响应头。回退不再次进入渲染器或最终回调。有效的最终视图继续以其响应状态交付已渲染 HTML。
+
+macOS ARM64／Rust 1.95.0 默认 27 项、Inertia＋Sanctum 31 项通过。实际主程序在调试及生产模式验证回调只进入一次、命名视图错误只报告一次、JSON 默认 500、原响应头和最终视图成功渲染。两次 GET／HEAD 探活及 SIGINT 退出 0。真实 Artisan 枚举路由并执行公开回归。默认与 Inertia／Sanctum／Fortify／Passport 全目标严格 Clippy、根格式、三语站点、12 项浏览器检查及三个锚点通过。附件打开失败及替换文件正文时的响应头继续核对。证据 `target/tmp/lr02-responder-failure/`。
