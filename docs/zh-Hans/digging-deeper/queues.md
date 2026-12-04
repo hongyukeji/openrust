@@ -545,6 +545,12 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 `QueuePaused`、`QueueResumed`、`QueuesPaused` 和 `QueuesResumed` 对应应用代码或 Artisan 发起的状态修改。`WorkerQueuePaused` 和 `WorkerQueueResumed` 对应运行中的 Worker 观察到的状态变化。例如限时暂停到期后，Worker 下次检查时会派发 `WorkerQueueResumed`。
 
+## 编排后台任务 {#workflow-orchestration}
+
+依次准备、生成和发布报表等操作可使用[任务链](#job-chaining)。当前任务成功后，Worker 派发下一项。可独立运行且需要共享进度和完成回调的任务可使用[任务批次](#job-batching)。任务需要稍后开始时，可配置队列延迟或使用[调度器](scheduling.md)。
+
+Laravel Rust 的持久化 `workflow` API 超出 OpenRust 当前支持范围。任务链和批次跟踪任务执行。重放具名步骤输出、等待类型化外部结果和接收恢复 URL 需要应用管理状态。应用需要在任务间等待外部事件时，请持久化业务状态和关联 ID。确认事件后先检查已存状态，再派发下一项，并确保重复投递可安全处理。
+
 ## 任务链 {#job-chaining}
 
 将已注册的任务载荷传给 `Bus::chain`，在构建器上调用 `dispatch().await` 派发首个任务。使用数据库或 Redis 驱动时，Worker 在同一次存储操作中确认当前任务成功并将下一项入队。重试或释放时，任务链停在当前任务。任务最终失败时，任务链停止。sync 驱动在当前进程内依次执行。

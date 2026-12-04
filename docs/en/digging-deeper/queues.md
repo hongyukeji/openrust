@@ -545,6 +545,12 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 `QueuePaused`, `QueueResumed`, `QueuesPaused`, and `QueuesResumed` describe changes made through the application or Artisan. `WorkerQueuePaused` and `WorkerQueueResumed` describe the state a running worker observes. For example, a timed pause emits `WorkerQueueResumed` when a worker next checks after expiry.
 
+## Coordinating background jobs {#workflow-orchestration}
+
+Use [job chaining](#job-chaining) for a sequence such as preparing, generating and publishing a report. A worker dispatches the next job after the current job succeeds. Use [job batching](#job-batching) for jobs that can run independently and share progress and completion callbacks. For a job that should become eligible at a later time, set its queue delay or use the [scheduler](scheduling.md).
+
+Laravel Rust's durable `workflow` API is outside OpenRust's current support. Queue chains and batches track job execution. Replaying named step outputs, waiting for a typed external result and accepting a resume URL require application-managed state. If your application waits for an external event between jobs, persist the business state and correlation ID. When the event is confirmed, check the stored state before dispatching the next job, and make repeat deliveries safe.
+
 ## Job chaining {#job-chaining}
 
 Pass registered job payloads to `Bus::chain`. Call `dispatch().await` on the builder to dispatch the first job. On the database and Redis drivers, the worker acknowledges each successful job and enqueues the next one in a single storage operation. A retry or release pauses the chain at the current job. A permanent failure stops it. The sync driver runs the chain inline.

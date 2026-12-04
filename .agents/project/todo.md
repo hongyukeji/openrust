@@ -40,6 +40,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。
 
+- [ ] **持久化 Workflow**。按固定上游核对声明和启动、三库 Store、步骤重放、类型化等待和签名恢复、Artisan 运维及测试替身。沿用 Queue 和 Scheduler，实测独立 Worker 重启、重复唤醒、租约竞争和终态门禁。三语正文已登记当前支持范围。 [LR-04 Workflows](audits/06-04/lr-04-workflows.md)
+
 ### 5. LR-05 可选扩展
 
 - [ ] **依赖与范围**。依赖 LR-01 的包发现与资源发布。分别用 LR-02 的身份和 HTTP、LR-03 的模型和搜索、LR-04 的上下文和广播／队列契约支撑相应包。第一轮处理 Reverb、Scout、Pennant、Socialite，其余扩展按[专项优先级](#专项开发优先级)及各自账本收口。

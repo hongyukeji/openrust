@@ -1,0 +1,19 @@
+# LR-04 持久化工作流契约
+
+核对 OpenRust `ac0a6a8c1`、Laravel Rust Framework v0.1.3 `7837d40d8508957fd0e48a25d0087c851095fcc9` 和旧版 `origin/v0.x` `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`。固定上游的 Workflows 是经现有队列推进的独立状态机。OpenRust 现有的任务链、批次和 Scheduler 可以作为运行基础。项目的工作流模块、应用持久化表、运行与恢复命令、测试夹具及相关公开入口均待实现。旧版的 `dispatch_chain` 和 `TaskGroup` 可供核对顺序与失败用例。 [固定教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/workflows.md) · [固定根导出](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/workflow.rs)
+
+固定骨架 v0.1.2 `d72b9cec3a1ee5917950983e35148fff3f471321` 的 `src/app.rs` 通过编译期迁移和 Schema 挂载应用，`src/console/mod.rs` 只登记 `inspire` 的小时计划。应用采用工作流后，再依照框架教程把恢复与清理命令加入自己的 Scheduler。 [固定骨架装配](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/app.rs) · [固定骨架调度](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/console/mod.rs) · [固定教程运维命令](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/workflows.md#commands)
+
+| 契约 | 固定 Rust 行为 | OpenRust 接续与消费者验收 |
+| --- | --- | --- |
+| 声明和启动 | `#[workflow]` 装配 `Workflow: Queueable` 和 `handle(self, &Run)`。`PendingStart` 可指定连接、队列、延迟、属性、预先领取的 token 和终态数据清除。`unique` 会区分新建与复用仍活跃的 `RunId`。 | 复用应用的具名任务注册与序列化载荷，单独核对宏及其编译错误。独立应用通过 HTTP 启动，要求同键并发只有一个执行实例，完成后可再次启动，未知工厂和无效配置产生可观察错误。 |
+| Worker 推进和步骤 | 每个队列任务从 `handle` 开始重放，已记录的具名步骤返回保存的结果。`Run::step` 支持尝试、退避和超时。永久错误、耗尽及 `StepFailed` 在重放时保持分支一致。`current_step().key()` 在重试间稳定，外部操作成功与结果落库之间仍可能重复执行。 | 复用 Worker 的连接和进程处理。持久步进应由工作流账本推进。以独立 Worker 验证两个已记录步骤重启后复用、失败步骤按计划重试、旧领取提交受阻、取消后不开始后继步骤，并在独立消费者覆盖分支不一致和重复外部投递。 |
+| 类型化等待与恢复 | `sleep`／`sleep_until` 持久化唤醒时间。`wait`、`wait_for`、`TimedWait`、`Inbox`、`Token` 通过活动运行的 token 交付值。支持提前领取、并发有序消息、超时、`waiting_for` 和返回 `Resumed` 的 `resume`。`Resume` 请求提取和 `resume_url`／`webhook_url` 分派到对应运行。 | 复用 LR-02 签名和路由能力。以真实 HTTP 及两个 Worker 验证通知提前到达、并发顺序、重复消息、过期和无效签名、跨运行 token、重启后恢复和重复唤醒消化。Webhook Client 的接收与鉴权按现有专项验收。 |
+| 配置、驱动和表 | `config::workflow::Workflow` 默认 `database`，另有 `memory`，读取 `WORKFLOW_STORE` 与 `DB_WORKFLOW_CONNECTION`。`Store` 管理运行创建、原子领取、租约条件写、等待匹配、查询和清理。`Drivers::extend` 可登记外部存储。`tables!` 创建运行、步骤、等待、恢复值和属性表。 | 先固定配置、Store 和迁移契约，再接可靠推进。现有批次计数表和发布凭据继续支持任务批次。SQLite、PostgreSQL 与 MySQL 实测迁移与回滚、冲突和租约失效、并发 token 所有权。通过独立 crate 登记 Store，验证内存与数据库入口及无效默认名称。 |
+| 运维与测试入口 | `RunInfo`、`StepInfo`、`Status`、`find`、`cancel` 及三个终态事件。Artisan 对齐 `workflow:list/show/retry/cancel/recover/prune`，包括 JSON、过滤、审计理由和过期清理。`WorkflowFake`、`RunsWorkflows`、`TestWorkflow`、`TestRun` 覆盖替换步骤、等待、推进与断言。 | 独立 Artisan 核对帮助、退出码、读取和副作用。实际 Scheduler 恢复丢失的唤醒任务且幂等，验证终态重试门禁、清除输入和输出、并发取消与过期清理。测试替身应隔离应用且不替代跨进程消费者。 |
+
+固定测试覆盖了已记录步骤重放、提前和并发恢复、失联唤醒、签名 URL、确定性违规、唯一启动及终态清除。现有实际 HTTP 和 Artisan 的任务链及批次记录用于复用队列入口和故障夹具。工作流实现与 macOS Rust 1.95.0 消费者仍待完成。 [固定 Workflows 测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/workflows.rs) · [固定 Store 测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/tests/workflow_store.rs) · [本地任务链](job-chaining.md) · [本地链与批次](chained-batches.md)
+
+三语正文沿用队列章节，说明现有链、批次、调度入口和持久化工作流缺口。 [简体中文](../../../../docs/zh-Hans/digging-deeper/queues.md#workflow-orchestration) · [繁體中文](../../../../docs/zh-Hant/digging-deeper/queues.md#workflow-orchestration) · [English](../../../../docs/en/digging-deeper/queues.md#workflow-orchestration)
+
+Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三项命令与版本检查、三语内容和 VitePress 构建均通过。Chrome 158 在 `/` 和 `/docs/` 六组三语实际页面核对工作流边界，并点击任务链、批次和调度入口。日志位于 `target/tmp/lr04-workflow-docs/`。
