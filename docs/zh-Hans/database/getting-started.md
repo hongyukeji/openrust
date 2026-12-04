@@ -440,6 +440,8 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 
 按驱动语法使用占位符。PostgreSQL 使用 `$1`，SQLite 和 MySQL 使用 `?`。读取遵循连接的读写配置，需要从写库读取时调用 `use_write_connection`。`cursor` 和 `each` 按需读取。PostgreSQL 服务端游标可以在批次之间释放事务连接，其他驱动的流持有连接直到读取完成或流被丢弃。
 
+类型化游标在首个驱动响应时记录查询，空结果也会记录。即使提前丢弃游标，等待流归还池连接的监听器也会在连接归还后继续执行。
+
 ### 原生 SQLx 访问 {#native-sqlx-access}
 
 用 `Db::default_connection_for::<DB>()` 获取当前默认连接，或用 `Db::connection_for::<DB>(name)` 获取具名连接。已有连接也可调用 `connection.typed::<DB>()`。驱动类型须与配置的 SQLite、MySQL、MariaDB 或 PostgreSQL 连接匹配。MariaDB 使用 `MySql` 类型。

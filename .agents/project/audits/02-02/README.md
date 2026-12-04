@@ -59,6 +59,16 @@
 - 严格检查 `cargo clippy -p openrust-framework --features sanctum --lib --test database_sql --test database_query_template --locked --offline -- -D warnings` 和根应用 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline` 通过。候选 Rust 源码、锁文件及三语站点输入与工作树逐字节核对。
 - 继续核对 `raw!`、其他中立值及自定义参数扩展。备用游标独立 SQLite 消费者复现首行后查询日志为 0 条，读完后才记 1 条。固定 Rust 在首个成功驱动响应时记录。继续验证事件时序、取消及异步监听重入。
 
+## LR-03 类型化游标首个响应观测
+
+从 `faa58258b` 接续。固定 Laravel Rust 在流式读取收到第一个成功驱动响应时记录原始查询，空结果也记录。OpenRust 的 SQLite 独立消费者在首行后只观察到零条日志，读完整个流才记一条。该差异在 SQLite、MySQL 的流式路径及 PostgreSQL 门户声明失败后的备用路径修正。 [固定游标实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/query.rs)
+
+- 首个成功响应记录一次原始查询、SQL 调用位置和物理读写角色。池中异步监听器在游标归还租约后继续派发，正常完成时监听错误由流返回，提前丢弃游标时监听器在捕获的应用作用域内继续，失败写入日志。事务内监听器仍获得事务上下文，持有流式租约时再次使用同一事务按既有规则报错。PostgreSQL 门户成功声明时继续复用批次间可释租约的路径。
+- WSL2 Ubuntu 24.04 x86_64 和 Rust／Cargo 1.95.0 实测五项。SQLite 覆盖首行与空结果、单连接池监听重入、读完和提前丢弃时等待中的监听完成、事务内监听和弃读后继续查询。MySQL 8.4.13 实测首行后弃读仍已记录且连接池可继续执行。PostgreSQL 18.7 实测 `INSERT ... RETURNING` 的备用游标在事务内首行记账，弃读后读到全部写入。`postgres_transaction_cursor_runs_through_http_and_artisan` 实际 TCP HTTP／独立 Artisan 通过。
+- 与原始表达式组合候选使用 `cargo test --locked --offline -p openrust-framework --test database_raw_expression --test database_query --test database_typed_cursor_observation --test database_sql --no-run` 构建。原有 `database_query` 默认环境报告 39 项通过，需外部连接的用例以实际对应运行记录为准。验收日志在 `target/tmp/rel-v01-wsl/lr03-raw-expressions/`。
+- 使用首轮实库候选的已编译工件验证提前丢弃游标，SQLite 单连接监听器等待 2 秒后超时，见 `abandoned-listener-baseline.log`。三语数据库入门复用已实测的 `read_tags` 消费者，VitePress 构建与根路径及 `/docs/` 下共 18 项浏览器检查通过。格式检查与 `cargo clippy -p openrust-framework --features sanctum --lib --test database_sql --test database_query --test database_raw_expression --test database_typed_cursor_observation --locked --offline -- -D warnings` 通过。
+- 根应用 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline` 通过。Rust 源码、`Cargo.lock` 和三语数据库入门页面均与隔离验收输入逐字节核对。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

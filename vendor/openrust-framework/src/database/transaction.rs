@@ -24,8 +24,8 @@ use super::{
     DatabaseTransactionsManager, NativeConnection, Row, Value,
     connection::{PhysicalConnection, TransactionCommand},
     events::{
-        TransactionBeginning, TransactionCommitted, TransactionCommitting, TransactionEvent,
-        TransactionRolledBack,
+        QueryNotification, TransactionBeginning, TransactionCommitted, TransactionCommitting,
+        TransactionEvent, TransactionRolledBack,
     },
     test_events,
     test_transaction::{self, QueryPhysical},
@@ -851,17 +851,24 @@ impl Transaction {
             time,
             self.connection.write_query_role(),
         )? {
-            let connection = self.connection.clone();
-            let session = self.session.clone();
-            let levels = self.levels.clone();
-            session::enter(connection, &session, levels, async {
-                notification
-                    .dispatch(&mut EventContext::in_transaction(self))
-                    .await
-            })
-            .await?;
+            self.dispatch_query_notification(notification).await?;
         }
         Ok(())
+    }
+
+    pub(super) async fn dispatch_query_notification(
+        &mut self,
+        notification: QueryNotification,
+    ) -> DatabaseResult<()> {
+        let connection = self.connection.clone();
+        let session = self.session.clone();
+        let levels = self.levels.clone();
+        session::enter(connection, &session, levels, async {
+            notification
+                .dispatch(&mut EventContext::in_transaction(self))
+                .await
+        })
+        .await
     }
 
     /// 在事务连接上读取结果。PostgreSQL 支持声明为游标的查询逐批读取并释放批次之间的租约。

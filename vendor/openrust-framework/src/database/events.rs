@@ -256,6 +256,7 @@ pub(super) struct QueryNotification {
     pub owner: Arc<Container>,
     pub dispatcher: Arc<Dispatcher>,
     pub event: Arc<QueryExecuted>,
+    pub(super) record_after_dispatch: bool,
 }
 
 impl QueryNotification {
@@ -266,13 +267,19 @@ impl QueryNotification {
         )
         .await
         .map_err(|source| DatabaseError::ConnectionEvent(Box::new(source)))?;
-        self.event.connection.record_query(|| QueryLogEntry {
-            query: self.event.sql.clone(),
-            bindings: self.event.bindings.clone(),
-            time: self.event.time,
-            read_write_type: self.event.read_write_type,
-        });
+        if self.record_after_dispatch {
+            Self::record_query(&self.event);
+        }
         Ok(())
+    }
+
+    pub(super) fn record_query(event: &QueryExecuted) {
+        event.connection.record_query(|| QueryLogEntry {
+            query: event.sql.clone(),
+            bindings: event.bindings.clone(),
+            time: event.time,
+            read_write_type: event.read_write_type,
+        });
     }
 }
 

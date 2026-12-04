@@ -3,6 +3,7 @@ use std::{
     fmt,
     ops::Deref as _,
     panic::Location,
+    task::Poll,
     time::{Duration, Instant},
 };
 
@@ -14,6 +15,7 @@ use sqlx::{
 
 use crate::{
     container::ScopeSnapshot,
+    events::EventContext,
     foundation::observability::{self, Execution, Outcome},
     support::facades::context_snapshot,
 };
@@ -22,7 +24,7 @@ use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
     Transaction, TypedConnection,
     connection::{PhysicalConnection, QueryLease},
-    events::{TypedQueryBinding, stream_with_query_caller, with_query_caller},
+    events::{QueryNotification, TypedQueryBinding, stream_with_query_caller, with_query_caller},
     test_transaction::QueryPhysical,
     transaction::{
         self,
@@ -476,6 +478,8 @@ where
                 return;
             }
 
+            // 先声明监听任务，丢弃游标时先释放物理租约。
+            let mut pending_notification = None;
             let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await?;
             physical.validate(sql, true)?;
             let started = Instant::now();
@@ -510,18 +514,24 @@ where
             let resumable = transaction.is_some();
             let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
             lease.start()?;
-            let mut first_response = None;
+            let mut observed = false;
             let result = {
-                let (connection, dirty) = lease.cursor_parts();
+                let (driver_connection, dirty) = lease.cursor_parts();
                 let query = sqlx::query_with(self.sql.clone(), arguments).persistent(persistent);
-                let mut rows = query.fetch(connection);
+                let mut rows = query.fetch(driver_connection);
                 loop {
-                    match rows.try_next().await {
+                    let next = rows.try_next().await;
+                    if !observed && next.is_ok() {
+                        observed = true;
+                        if resumable {
+                            *dirty = false;
+                        }
+                        if let Some(notification) = connection.observe_cursor_response(sql, bindings, started.elapsed(), role)? {
+                            pending_notification = start_cursor_notification(notification, transaction.as_deref_mut()).await?;
+                        }
+                    }
+                    match next {
                         Ok(Some(row)) => {
-                            if resumable {
-                                *dirty = false;
-                            }
-                            first_response.get_or_insert_with(|| started.elapsed());
                             yield row;
                         }
                         Ok(None) => break Ok(()),
@@ -531,11 +541,15 @@ where
             };
             let result = lease.finish(result).map_err(DatabaseError::driver("read typed cursor"));
             drop(physical);
-            if let Err(error) = result {
-                connection.retry_lost_connection(generation.as_ref(), &error, &mut false);
-                Err(error)?;
+            if let Err(error) = &result {
+                connection.retry_lost_connection(generation.as_ref(), error, &mut false);
             }
-            connection.dispatch_observed(sql, bindings, first_response.unwrap_or_else(|| started.elapsed()), role, transaction).await?;
+            let dispatch = match pending_notification {
+                Some(pending) => pending.finish().await,
+                None => Ok(()),
+            };
+            result?;
+            dispatch?;
         })
     }
 
@@ -684,5 +698,61 @@ where
             },
         )
         .await
+    }
+}
+
+async fn start_cursor_notification(
+    notification: QueryNotification,
+    transaction: Option<&mut Transaction>,
+) -> DatabaseResult<Option<PendingCursorNotification>> {
+    if let Some(transaction) = transaction {
+        transaction
+            .dispatch_query_notification(notification)
+            .await?;
+        return Ok(None);
+    }
+    let mut delivery: DatabaseFuture<'static, DatabaseResult<()>> =
+        Box::pin(async move { notification.dispatch(&mut EventContext::new()).await });
+    // 连接池监听器可能执行查询。让需要等待的回调在游标归还租约后继续。
+    let first_poll =
+        std::future::poll_fn(|context| Poll::Ready(delivery.as_mut().poll(context))).await;
+    match first_poll {
+        Poll::Ready(result) => result.map(|()| None),
+        Poll::Pending => {
+            let delivery = match crate::task::CapturedScope::capture() {
+                Some(scope) => Box::pin(scope.bind(delivery)),
+                None => delivery,
+            };
+            Ok(Some(PendingCursorNotification {
+                delivery: Some(delivery),
+                runtime: tokio::runtime::Handle::current(),
+            }))
+        }
+    }
+}
+
+struct PendingCursorNotification {
+    delivery: Option<DatabaseFuture<'static, DatabaseResult<()>>>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl PendingCursorNotification {
+    async fn finish(mut self) -> DatabaseResult<()> {
+        let result = self.delivery.as_mut().expect("监听任务尚未完成").await;
+        self.delivery = None;
+        result
+    }
+}
+
+impl Drop for PendingCursorNotification {
+    fn drop(&mut self) {
+        if let Some(delivery) = self.delivery.take() {
+            // 首个响应已经发生。游标即使提前停止，已开始的监听任务仍需完成。
+            self.runtime.spawn(async move {
+                if let Err(error) = delivery.await {
+                    tracing::warn!(%error, "类型化游标的查询监听失败");
+                }
+            });
+        }
     }
 }

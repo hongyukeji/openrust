@@ -1,0 +1,297 @@
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use openrust::{
+    config::{ConfigError, Environment, Repository},
+    contracts::events::{Event, Listener},
+    database::{
+        Connection, DatabaseCursorExt as _, DatabaseError, DatabaseManager, DatabaseResult, Db,
+        events::QueryExecuted,
+        sqlx::{MySql, Postgres, Sqlite},
+    },
+    events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
+    foundation::Application,
+};
+use serde_json::{Value, json};
+
+const QUERY: &str = "SELECT 1 UNION ALL SELECT 2";
+
+fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
+    Ok([(
+        "database".into(),
+        json!({
+            "default": "main", "connections": {
+                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1}
+            }
+        }),
+    )]
+    .into())
+}
+
+#[derive(Default)]
+struct ListenerProbe {
+    started: AtomicUsize,
+    completed: AtomicUsize,
+    completion: tokio::sync::Notify,
+}
+
+impl Listener for ListenerProbe {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        context: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let event = event
+                .downcast_ref::<QueryExecuted>()
+                .ok_or(EventError::InvalidPayload)?;
+            if event.sql == QUERY {
+                self.started.fetch_add(1, Ordering::SeqCst);
+                let response = event
+                    .connection
+                    .typed::<Sqlite>()
+                    .map_err(EventError::Transaction)?
+                    .query("SELECT 77")
+                    .scalar::<i64>()
+                    .await;
+                if context.transaction().is_some() {
+                    assert!(matches!(
+                        response,
+                        Err(DatabaseError::TransactionCursorActive)
+                    ));
+                } else {
+                    assert_eq!(response.map_err(EventError::Transaction)?, Some(77));
+                }
+                self.completed.fetch_add(1, Ordering::SeqCst);
+                self.completion.notify_one();
+            }
+            Ok(None)
+        })
+    }
+}
+
+#[tokio::test]
+async fn typed_cursor_records_first_response_and_allows_pooled_listener_reentry()
+-> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let connection = Db::default_connection_for::<Sqlite>()?;
+        let probe = Arc::new(ListenerProbe::default());
+        connection.listen(probe.clone())?;
+        connection.enable_query_log();
+        let mut cursor = connection.query(QUERY).cursor();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(2), cursor.try_next_with_source())
+                .await
+                .unwrap()?
+                .is_some()
+        );
+        assert_eq!(connection.get_query_log()[0].query, QUERY);
+        assert_eq!(probe.started.load(Ordering::SeqCst), 1);
+        assert_eq!(probe.completed.load(Ordering::SeqCst), 0);
+        assert!(cursor.try_next_with_source().await?.is_some());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(2), cursor.try_next_with_source())
+                .await
+                .unwrap()?
+                .is_none()
+        );
+        assert_eq!(probe.completed.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            connection
+                .get_query_log()
+                .iter()
+                .filter(|entry| entry.query == QUERY)
+                .count(),
+            1
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn typed_cursor_observes_joined_and_empty_results_at_the_first_response() -> DatabaseResult<()>
+{
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let connection = Db::default_connection_for::<Sqlite>()?;
+        let probe = Arc::new(ListenerProbe::default());
+        connection.listen(probe.clone())?;
+        connection.enable_query_log();
+        connection
+            .transaction(
+                |_| {
+                    let connection = connection.clone();
+                    let probe = probe.clone();
+                    Box::pin(async move {
+                        let mut cursor = connection.query(QUERY).cursor();
+                        assert!(cursor.try_next_with_source().await?.is_some());
+                        assert_eq!(probe.completed.load(Ordering::SeqCst), 1);
+                        drop(cursor);
+                        assert_eq!(
+                            connection.query("SELECT 85").scalar::<i64>().await?,
+                            Some(85)
+                        );
+                        Ok(())
+                    })
+                },
+                1,
+            )
+            .await?;
+        assert_eq!(
+            connection
+                .get_query_log()
+                .iter()
+                .filter(|entry| entry.query == QUERY)
+                .count(),
+            1
+        );
+        let empty = "SELECT 1 WHERE 0";
+        let mut cursor = connection.query(empty).cursor();
+        assert!(cursor.try_next_with_source().await?.is_none());
+        assert_eq!(
+            connection
+                .get_query_log()
+                .iter()
+                .filter(|entry| entry.query == empty)
+                .count(),
+            1
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn dropping_a_typed_cursor_resumes_its_pending_pooled_listener() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let connection = Db::default_connection_for::<Sqlite>()?;
+        let probe = Arc::new(ListenerProbe::default());
+        connection.listen(probe.clone())?;
+        connection.enable_query_log();
+        let mut cursor = connection.query(QUERY).cursor();
+        assert!(cursor.try_next_with_source().await?.is_some());
+        assert_eq!(probe.started.load(Ordering::SeqCst), 1);
+        assert_eq!(probe.completed.load(Ordering::SeqCst), 0);
+        drop(cursor);
+        tokio::time::timeout(Duration::from_secs(2), probe.completion.notified())
+            .await
+            .expect("游标丢弃后监听器应完成");
+        assert_eq!(probe.completed.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            connection
+                .get_query_log()
+                .iter()
+                .filter(|entry| entry.query == QUERY)
+                .count(),
+            1
+        );
+        Ok(())
+    })
+    .await
+}
+
+fn live_connection(root: &Path, url: String) -> DatabaseResult<Connection> {
+    let configuration =
+        json!({"default": "main", "connections": {"main": {"url": url, "max_connections": 1}}});
+    DatabaseManager::new(
+        Arc::new(Repository::new(BTreeMap::from([(
+            "database".into(),
+            configuration,
+        )]))),
+        root,
+    )
+    .connection(None)
+}
+
+#[tokio::test]
+async fn mysql_typed_cursor_records_first_response_after_an_early_drop() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let db = live_connection(root.path(), url)?.typed::<MySql>()?;
+    db.enable_query_log();
+    let mut rows = db.query(QUERY).cursor();
+    assert!(rows.try_next_with_source().await?.is_some());
+    assert_eq!(db.get_query_log()[0].query, QUERY);
+    drop(rows);
+    assert_eq!(
+        db.query("SELECT CAST(55 AS SIGNED)")
+            .scalar::<i64>()
+            .await?,
+        Some(55)
+    );
+    assert_eq!(
+        db.get_query_log()
+            .iter()
+            .filter(|entry| entry.query == QUERY)
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_fallback_typed_cursor_records_first_response_in_a_transaction()
+-> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let db = live_connection(root.path(), url)?;
+    let mut tx = db.begin_transaction().await?;
+    tx.query::<Postgres>("CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP")
+        .statement()
+        .await?;
+    db.enable_query_log();
+    let insert = "INSERT INTO typed_cursor_probe VALUES ($1), ($2) RETURNING id";
+    let mut rows = tx
+        .query::<Postgres>(insert)
+        .bind(1_i64)
+        .bind(2_i64)
+        .cursor();
+    assert!(rows.try_next_with_source().await?.is_some());
+    assert_eq!(db.get_query_log()[0].query, insert);
+    drop(rows);
+    assert_eq!(
+        tx.query::<Postgres>("SELECT COUNT(*) FROM typed_cursor_probe")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    assert_eq!(
+        db.get_query_log()
+            .iter()
+            .filter(|entry| entry.query == insert)
+            .count(),
+        1
+    );
+    tx.commit().await
+}

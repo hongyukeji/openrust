@@ -440,6 +440,8 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 
 依驅動程式的語法使用預留位置。PostgreSQL 使用 `$1`，SQLite 和 MySQL 使用 `?`。讀取遵循連線的讀寫設定，需要從寫入端讀取時請呼叫 `use_write_connection`。`cursor` 和 `each` 按需讀取。PostgreSQL 伺服器端游標可在批次間釋放交易連線，其他驅動程式的串流持有連線，直到讀取完成或捨棄串流。
 
+型別化游標在第一個驅動程式回應時記錄查詢，空結果也會記錄。即使提早捨棄游標，等待串流歸還集區連線的監聽器也會在連線歸還後繼續執行。
+
 ### 原生 SQLx 存取 {#native-sqlx-access}
 
 用 `Db::default_connection_for::<DB>()` 取得目前的預設連線，或以 `Db::connection_for::<DB>(name)` 取得具名連線。現有連線也可呼叫 `connection.typed::<DB>()`。驅動程式型別須與設定的 SQLite、MySQL、MariaDB 或 PostgreSQL 連線相符。MariaDB 使用 `MySql` 型別。

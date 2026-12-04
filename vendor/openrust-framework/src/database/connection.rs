@@ -1435,6 +1435,27 @@ impl Connection {
         time: Duration,
         read_write_type: QueryRole,
     ) -> DatabaseResult<Option<QueryNotification>> {
+        self.observe_query_with_logging(sql, bindings, time, read_write_type, false)
+    }
+
+    pub(super) fn observe_cursor_response(
+        &self,
+        sql: &str,
+        bindings: Bindings<'_>,
+        time: Duration,
+        role: QueryRole,
+    ) -> DatabaseResult<Option<QueryNotification>> {
+        self.observe_query_with_logging(sql, bindings, time, role, true)
+    }
+
+    fn observe_query_with_logging(
+        &self,
+        sql: &str,
+        bindings: Bindings<'_>,
+        time: Duration,
+        read_write_type: QueryRole,
+        record_now: bool,
+    ) -> DatabaseResult<Option<QueryNotification>> {
         self.query_duration.add(time);
         let muted = test_events::muted(self);
         if !muted
@@ -1451,7 +1472,7 @@ impl Connection {
         {
             let dispatcher = owner.get::<Dispatcher>("events")?;
             if dispatcher.observes(QueryExecuted::NAME) {
-                return Ok(Some(QueryNotification {
+                let notification = QueryNotification {
                     owner,
                     dispatcher,
                     event: Arc::new(QueryExecuted {
@@ -1462,7 +1483,12 @@ impl Connection {
                         read_write_type,
                         callers: super::events::query_callers(),
                     }),
-                }));
+                    record_after_dispatch: !record_now,
+                };
+                if record_now {
+                    QueryNotification::record_query(&notification.event);
+                }
+                return Ok(Some(notification));
             }
         }
         self.record_query(|| QueryLogEntry {

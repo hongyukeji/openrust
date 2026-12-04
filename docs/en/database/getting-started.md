@@ -440,6 +440,8 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 
 Use the driver's placeholder syntax, such as `$1` for PostgreSQL and `?` for SQLite or MySQL. Reads follow the connection's read/write configuration. Call `use_write_connection` for a read that needs the writer. `cursor` and `each` read rows as needed. A PostgreSQL server-side cursor can release the transaction connection between batches. Other driver streams hold the connection until the stream finishes or is dropped.
 
+A typed cursor records its query on the first driver response, including an empty result. A listener waiting for the stream's pooled connection resumes once the connection is returned, even if you drop the cursor early.
+
 ### Native SQLx access {#native-sqlx-access}
 
 Use `Db::default_connection_for::<DB>()` for the current default connection or `Db::connection_for::<DB>(name)` for a named connection. You can also call `connection.typed::<DB>()` on an existing handle. The driver must match the configured SQLite, MySQL, MariaDB, or PostgreSQL connection. Use `MySql` for MariaDB.
