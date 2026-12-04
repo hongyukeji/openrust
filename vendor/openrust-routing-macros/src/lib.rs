@@ -10,6 +10,7 @@ use syn::{
 };
 
 mod authenticatable;
+mod database_binding;
 mod database_row;
 mod embed;
 mod input_scalar;
@@ -68,6 +69,12 @@ pub fn derive_database_row(input: TokenStream) -> TokenStream {
     database_row::expand(parse_macro_input!(input as syn::DeriveInput))
         .unwrap_or_else(Error::into_compile_error)
         .into()
+}
+
+/// 在中立查询中将应用类型用作 JSON 参数和列值。
+#[proc_macro_derive(Json)]
+pub fn derive_database_json(input: TokenStream) -> TokenStream {
+    database_binding::json(parse_macro_input!(input as syn::DeriveInput)).into()
 }
 
 fn option_inner(ty: &Type) -> Option<&Type> {

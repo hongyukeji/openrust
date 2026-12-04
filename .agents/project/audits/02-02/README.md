@@ -90,6 +90,17 @@
 - `cargo clippy --locked --offline -p openrust-framework --lib --test database_neutral_identifiers -- -D warnings` 和 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation` 通过。候选 `Cargo.lock` SHA-256 为 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。
 - 无列上下文的中立表达式参数仍需核对。独立编译已复现 `database::Json` 派生、应用类型和 JSON 集合直接绑定与解码的缺口，见 `neutral-json-baseline.log`。macOS 本机复验随 LR-03 组合执行。
 
+## LR-03 中立 JSON SQL 参数和列值
+
+从 `master` 的 `3307e5f2b8e5cff6ca2d56a992830703be7b7f5a` 接续。固定 Rust 源码把 `Json` 派生分为数据库绑定、应用类型解码、JSON 集合元素、请求投影、模型列和加密。读集合沿用 `Json<T>`、`#[db(json)]` 或 `serde_json::Value`。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的动态模型 JSON 转换和加密转换保留，本批复用现有查询模板绑定器和 `Json<T>` 解码。 [固定派生](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/database/src/binding.rs) · [固定行解码与 JSON 集合消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_neutral.rs#L1239)
+
+- `database::Json` 为可序列化应用类型提供 `query!` 参数绑定及 `JsonElement`，为支持反序列化为自有值的应用类型提供 `scalar` 和 `FromRow` 解码。直接绑定支持的向量、切片和固定长度数组。单层 `Vec<u8>` 继续绑定二进制，显式 `Json<Vec<u8>>` 可绑定为 JSON 数组。派生支持借用型只序列化值和泛型字段。SQL `NULL` 与 JSON `null` 各自保留。
+- WSL2 Ubuntu 24.04 x86_64 使用 Rust／Cargo 1.95.0，SQLite、MySQL 8.4.13、PostgreSQL 18.7 和 PostgreSQL 独立 Artisan 命令 `db:neutral-json` 的四项回归通过。三库实测应用类型绑定、行映射、JSON 集合、二进制以及 NULL。序列化失败返回 SQLx `Encode`，原错误消息可读，且同一事务继续查询并确认失败写入未落库。Artisan 独立进程使用单独的 PostgreSQL 数据库。
+- 英文、简体中文和繁体中文的 `load_preferences` 与实库消费者逐字一致。VitePress 构建通过，根路径与 `/docs/` 合计 6 项教程浏览器检查及 12 项站点检查通过。仓库根 `cargo fmt --all --check` 通过。品牌检查登记新增两处源码来源，变更文件无发现，全仓仍有 26 个基线文件的 44 处既有发现。证据在 `target/tmp/rel-v01-wsl/lr03-neutral-json/`。
+- `cargo clippy --locked --offline -p openrust-framework --lib --test database_neutral_json -- -D warnings` 通过。应用的 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation` 通过。交付源码、测试、三语页面及锁文件与各验收快照一致。`Cargo.lock` 的 SHA-256 是 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。
+- 真 HTTP 已复现 Serde 将 `language` 解码为 `locale` 后，依赖该 JSON 字段的 `required_if` 未触发，返回 200 而预期 422。现有合并保留了原对象的别名键。接续验证投影时对照固定上游的整值 JSON 投影，覆盖缺少确认、提供确认、原始字段名与别名的等价输入。回归消费者和失败日志见 `target/tmp/rel-v01-wsl/lr03-neutral-json/consumer-http-projection.rs`、`runtime-http-json-projection-gap.log`。 [固定 JSON 投影](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/decoded.rs#L1670)
+- 独立编译已确认类型化模型 JSON 列缺少 `path`、`json_contains` 和 `json_length`。SQLite 的固定包含契约支持标量与标量数组，PostgreSQL 和 MySQL 还需核对缺失路径在否定谓词下的结果。另复现 `Enum`、`Newtype` 的 SQL 绑定／解码和 `Enum` 的集合元素标记缺失。类型化加密后续核对当前／旧密钥轮换、密文重写及模型持久化。证据见同目录 `model-json-baseline.log` 和 `scalar-bindings-baseline.log`。 [固定 JSON 列](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/column.rs#L495) · [固定方言编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/compile.rs) · [固定类型化加密](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/crypt/encrypted.rs)
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

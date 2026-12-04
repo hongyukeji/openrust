@@ -443,6 +443,31 @@ pub async fn load_contact_id(
 }
 ```
 
+應用程式型別可衍生 `database::Json`，接著在 `query!` 中繫結為 JSON，或透過 `scalar` 和 `FromRow` 解碼。繫結使用 Serde 的 `Serialize`，讀取使用 `Deserialize`。支援的向量、切片和陣列可直接繫結為 JSON 集合。讀取集合時使用 `database::Json<T>` 或帶有 `#[db(json)]` 的欄位。`Vec<u8>` 繫結為二進位資料。`Option::None` 繫結為 SQL `NULL`，`serde_json::Value::Null` 繫結為 JSON `null`。
+
+```rust
+use openrust::database::{self, Connection, DatabaseResult, query};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, database::Json)]
+pub struct Preferences {
+    #[serde(alias = "language")]
+    pub locale: String,
+}
+
+pub async fn load_preferences(
+    connection: &Connection,
+    id: i64,
+) -> DatabaseResult<Option<Preferences>> {
+    query!(
+        connection,
+        "SELECT preferences FROM neutral_profiles WHERE id = {id}"
+    )
+    .scalar::<Preferences>()
+    .await
+}
+```
+
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
 透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。

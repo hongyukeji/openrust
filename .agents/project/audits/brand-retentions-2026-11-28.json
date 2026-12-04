@@ -184,6 +184,16 @@
       "file": "vendor/openrust-socialite/tests/fixtures/oauth1.json",
       "text": "\"error\": \"Laravel\\\\Socialite\\\\One\\\\MissingTemporaryCredentialsException\",",
       "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/src/database/typed_query/template/json.rs",
+      "text": "// JSON 集合元素的约束参考 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。",
+      "reason": "固定上游集合元素约束的源码出处"
+    },
+    {
+      "file": "vendor/openrust-routing-macros/src/database_binding.rs",
+      "text": "// JSON 派生的独立序列化／反序列化约束参考固定 Laravel Rust。",
+      "reason": "派生实现的来源声明，许可与版权见同 crate 的 LICENSE.sql-template"
     }
   ]
 }

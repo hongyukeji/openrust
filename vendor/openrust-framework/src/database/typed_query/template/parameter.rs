@@ -148,19 +148,6 @@ impl QueryParameter for Json {
     }
 }
 
-impl<T: serde::Serialize> QueryParameter for super::Json<T> {
-    fn query_value(&self) -> QueryValue<'_> {
-        match serde_json::to_value(&self.0) {
-            Ok(value) => QueryValue::Json(Some(Cow::Owned(value))),
-            Err(error) => QueryValue::Invalid(error.into()),
-        }
-    }
-
-    fn null_query_value() -> QueryValue<'static> {
-        QueryValue::Json(None)
-    }
-}
-
 impl QueryParameter for Decimal {
     fn query_value(&self) -> QueryValue<'_> {
         QueryValue::Decimal(Some(self.clone().into()))

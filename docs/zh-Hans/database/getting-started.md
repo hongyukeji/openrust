@@ -443,6 +443,31 @@ pub async fn load_contact_id(
 }
 ```
 
+应用类型可派生 `database::Json`，随后在 `query!` 中绑定为 JSON，或通过 `scalar` 和 `FromRow` 解码。绑定使用 Serde 的 `Serialize`，读取使用 `Deserialize`。支持的向量、切片和数组可直接绑定为 JSON 集合。读取集合时使用 `database::Json<T>` 或带 `#[db(json)]` 的字段。`Vec<u8>` 绑定为二进制数据。`Option::None` 绑定为 SQL `NULL`，`serde_json::Value::Null` 绑定为 JSON `null`。
+
+```rust
+use openrust::database::{self, Connection, DatabaseResult, query};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, database::Json)]
+pub struct Preferences {
+    #[serde(alias = "language")]
+    pub locale: String,
+}
+
+pub async fn load_preferences(
+    connection: &Connection,
+    id: i64,
+) -> DatabaseResult<Option<Preferences>> {
+    query!(
+        connection,
+        "SELECT preferences FROM neutral_profiles WHERE id = {id}"
+    )
+    .scalar::<Preferences>()
+    .await
+}
+```
+
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
 通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。

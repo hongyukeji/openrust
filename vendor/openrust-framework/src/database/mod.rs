@@ -52,12 +52,16 @@ mod value;
 
 pub(crate) use connection::{ConnectionScope, ReadRouting};
 pub(crate) use database_manager::ConnectionDefaults;
+#[doc(hidden)]
+pub use serde::{Serialize as __JsonSerialize, de::DeserializeOwned as __JsonDeserializeOwned};
 pub use transaction::Transaction;
 pub use transaction::TransactionalService;
 pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
+#[doc(hidden)]
+pub use typed_query::template::__query_json;
 pub use typed_query::template::{
     __query_default_connection, AnyQuery, AnyQueryResult, AnyResultSet, AnyRow, FromRow, Json,
-    QueryColumn, QueryDecode, QueryParameter, QueryValue,
+    JsonElement, QueryColumn, QueryDecode, QueryParameter, QueryValue,
 };
 pub use typed_query::{TypedQuery, TypedQueryBackend, TypedResultSet};
 pub use typed_query::{TypedQuery as Query, TypedResultSet as ResultSet};
@@ -103,7 +107,7 @@ pub use migrations::{SchemaDumps, SchemaFile};
 pub use native::{NativeConnection, TypedConnection};
 pub use openrust_routing_macros::database_query as query;
 pub use openrust_routing_macros::database_raw as raw;
-pub use openrust_routing_macros::{FromRow, schema, seeder};
+pub use openrust_routing_macros::{FromRow, Json, schema, seeder};
 pub use query::Expression as Raw;
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;

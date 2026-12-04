@@ -443,6 +443,31 @@ pub async fn load_contact_id(
 }
 ```
 
+Derive `database::Json` to bind an application type as JSON in `query!` or decode it with `scalar` and `FromRow`. Binding uses Serde `Serialize`, and reading uses `Deserialize`. Supported vectors, slices, and arrays bind directly as JSON collections. Read a collection with `database::Json<T>` or a `#[db(json)]` field. `Vec<u8>` binds as binary data. `Option::None` binds as SQL `NULL`, and `serde_json::Value::Null` binds as JSON `null`.
+
+```rust
+use openrust::database::{self, Connection, DatabaseResult, query};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, database::Json)]
+pub struct Preferences {
+    #[serde(alias = "language")]
+    pub locale: String,
+}
+
+pub async fn load_preferences(
+    connection: &Connection,
+    id: i64,
+) -> DatabaseResult<Option<Preferences>> {
+    query!(
+        connection,
+        "SELECT preferences FROM neutral_profiles WHERE id = {id}"
+    )
+    .scalar::<Preferences>()
+    .await
+}
+```
+
 ### Typed SQL queries {#typed-sql-queries}
 
 Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.

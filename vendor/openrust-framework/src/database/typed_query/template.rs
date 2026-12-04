@@ -9,9 +9,13 @@ use crate::database::{
 
 use super::{Source, TypedQuery, TypedQueryBackend};
 
+mod json;
 mod parameter;
 mod row;
 
+#[doc(hidden)]
+pub use json::__query_json;
+pub use json::JsonElement;
 pub use parameter::{QueryParameter, QueryValue};
 pub use row::{AnyRow, FromRow, Json, QueryColumn, QueryDecode};
 
