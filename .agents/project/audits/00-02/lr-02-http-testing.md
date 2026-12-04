@@ -454,3 +454,11 @@ macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 16 项通过，包�
 异步缓存限流是本地既有扩展。若标准报告在限流处挂起，应用生命周期继续同一报告 Future 并保留调用处上下文。同步入口不主动打开尚未解析的认证请求借用，沿用已有的身份。现有异步报告接口仍可等待完整管线。原生错误作为传输包装内来源时，精确 Fake 类型选择和报告断言另行核对。独立手工作用域没有应用终止阶段，异步续作由当前 Tokio 运行时驱动。
 
 macOS ARM64／Rust 1.95.0 默认 25 项、inertia＋sanctum 14 项通过。MySQL 8.4.13 和 Redis 8.10.3 的实际 Worker 各 4 项通过。修复旧 HTTP 测试夹具缺少语言配置及日志上下文新增请求 ID 后的断言。三语教程实际编译，Artisan 退出 0，HTTP 200，两者均报告一次并继续。探活 200、SIGINT 0、两组严格全目标 Clippy、格式与三语站点含 12 项浏览器检查和三个锚点通过。证据 `target/tmp/lr02-root-report/`。
+
+### 原生错误的类型断言与限流顺序
+
+对照固定 `7837d40d8` 的 `tests/errors.rs` 和 `crates/core/src/context/mod.rs`。在上批已提交源码复现两项失败，配置为 404 的原生错误被测试 Fake 记录，配置为 503 的原生错误丢失响应报告断言。报告资格使用配置后的状态，记录和精确匹配保留实际错误对象。既有 `HttpError::Internal` 的根与来源区分保留。来自 `TestResponse::assert_error` 和 `assert_reported` 的消费者均通过。
+
+另复现同步报告首轮轮询时，两个文件缓存限流任务可能在入队前相互占锁，导致第二次报告在五秒后按后端失败回退被写入。现在缓存准入在应用收尾阶段按原有生命周期启动，移交前不获取锁。文件缓存场景连续 8 次通过，每次仅记录一次报告并保留调用处上下文。
+
+macOS ARM64／Rust 1.95.0 默认 32 项、inertia＋sanctum 16 项通过。MySQL 8.4.13／Redis 8.10.3 Worker 各 4 项通过。真实 Artisan 分别运行两项公开断言，真实 HTTP 410 复验通过，探活 200、SIGINT 0。两组严格全目标 Clippy、格式、三语站点、12 项浏览器检查和章节锚点通过。证据 `target/tmp/lr02-native-error-assertions/`。

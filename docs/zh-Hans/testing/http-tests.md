@@ -251,6 +251,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 用 `error` 读取内核渲染响应时处理的异常。`assert_error` 检查类型，`assert_error_where` 检查该类型异常的具体值。断言沿异常来源链查找。用 `assert_reported` 和 `assert_not_reported` 检查请求期间的异常报告。请求可以报告异常后继续成功返回，渲染的异常也可以按配置省略报告。
 
+按错误类型配置状态码后，HTTP 响应仍保留原始类型供 `assert_error` 使用。错误实际被报告时，也可以用原始类型调用 `assert_reported`。
+
 ```rust
 let response = app.get("/api/checkout").await?;
 response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)

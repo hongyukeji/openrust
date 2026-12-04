@@ -76,7 +76,7 @@ pub(crate) fn recover_report() -> &'static str {
 }
 ```
 
-Reporting usually finishes at the call site. If a configured cache limiter has to wait for I/O, the same report finishes during application termination. It keeps the context from the call site. Outside an application scope, the report goes to standard error.
+Reporting usually finishes at the call site. When a cache limiter applies, the report waits until application termination before accessing the cache. It keeps the context from the call site. Outside an application scope, the report goes to standard error.
 
 ## Propagating domain errors
 

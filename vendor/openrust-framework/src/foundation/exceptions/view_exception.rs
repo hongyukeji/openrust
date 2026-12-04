@@ -32,6 +32,10 @@ pub(crate) fn shared_owner(exception: &Exception<'_>) -> Option<SharedException>
         })
         .ok()
         .flatten()
+        .or_else(|| match http {
+            HttpError::Application(error) => Some(SharedException::application(error.clone())),
+            _ => None,
+        })
 }
 
 #[derive(Clone)]

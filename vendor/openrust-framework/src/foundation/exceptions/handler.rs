@@ -456,6 +456,10 @@ impl Handler {
                 if limit.key.is_empty() && kind.is_none() {
                     return true;
                 }
+                // 同步入口先登记工作，不能在移交前获取缓存锁。
+                if super::native_report::starting_report() {
+                    tokio::task::yield_now().await;
+                }
                 self.admit_report(limit, kind.unwrap_or_default()).await
             }
             Some((ReportThrottle::Unlimited, _)) | None => true,
@@ -490,15 +494,21 @@ impl Handler {
         )
     }
 
+    fn configured_shared_error(&self, exception: &Exception<'_>) -> Option<SharedException> {
+        let HttpError::Application(error) = exception.downcast_ref::<HttpError>()? else {
+            return None;
+        };
+        if error.has_explicit_status() {
+            return None;
+        }
+        self.configuration()?
+            .application_status(error)
+            .map(SharedException::application)
+    }
+
     pub(super) async fn report_application(&self, shared: &SharedException) -> LogResult<()> {
         let original = Exception::Error(shared);
-        let configured = original
-            .downcast_ref::<HttpError>()
-            .and_then(|error| self.configured_http_error(error))
-            .and_then(|error| match error {
-                HttpError::Application(error) => Some(SharedException::application(error)),
-                _ => None,
-            });
+        let configured = self.configured_shared_error(&original);
         let exception = configured
             .as_ref()
             .map_or(original, |error| Exception::Error(error));
@@ -754,9 +764,14 @@ impl ExceptionHandler for Handler {
 
     fn should_report<'a>(&'a self, exception: &'a Exception<'_>) -> HttpFuture<'a, bool> {
         Box::pin(async move {
-            !self.duplicate(exception, false)
-                && self.allowed(exception)
-                && self.allows_throttle(exception).await
+            if self.duplicate(exception, false) {
+                return false;
+            }
+            let configured = self.configured_shared_error(exception);
+            let exception = configured
+                .as_ref()
+                .map_or(*exception, |error| Exception::Error(error));
+            self.allowed(&exception) && self.allows_throttle(&exception).await
         })
     }
 

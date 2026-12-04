@@ -244,3 +244,25 @@ async fn debug_response_shows_application_context() {
         .assert_status(500)
         .assert_json_path("message", &json!("读报表失败: 内部服务凭据查找失败"));
 }
+
+#[tokio::test]
+async fn configured_server_error_keeps_typed_report_in_the_test_response() {
+    let application = TestApp::create(|builder| {
+        builder
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error/resolved", read)?;
+                Ok(())
+            }))
+            .with_exceptions(|exceptions| {
+                exceptions.status::<Outdated>(503);
+            })
+    })
+    .unwrap();
+
+    MakesHttpRequests::get(application.app(), "/error/resolved")
+        .header("accept", "application/json")
+        .await
+        .assert_status(503)
+        .assert_error::<Outdated>()
+        .assert_reported::<Outdated>();
+}

@@ -99,7 +99,10 @@ fn root_error<'a>(error: &'a (dyn Error + 'static)) -> &'a (dyn Error + 'static)
     while error.is::<SharedException>() {
         error = error.source().expect("共享异常保留原始错误");
     }
-    error
+    match error.downcast_ref::<HttpError>() {
+        Some(HttpError::Application(error)) => error.cause(),
+        _ => error,
+    }
 }
 
 type Matcher = dyn Fn(&Exception<'_>) -> bool + Send + Sync;

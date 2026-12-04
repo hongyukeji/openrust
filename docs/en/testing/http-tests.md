@@ -251,6 +251,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 Use `error` to inspect the error the HTTP kernel rendered. `assert_error` checks its type, and `assert_error_where` inspects an error of that type. These assertions follow the error source chain. Use `assert_reported` and `assert_not_reported` to check reports during the request. A request can report an error and still return successfully, and a configured reporting rule can suppress an error that was rendered.
 
+Status registration can change an application error’s HTTP status. The response still retains the original type for `assert_error` and, when the error is reported, for `assert_reported`.
+
 ```rust
 let response = app.get("/api/checkout").await?;
 response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)

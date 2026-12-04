@@ -223,3 +223,27 @@ async fn root_report_throttles_and_finishes_during_the_application_lifecycle() {
         .assert_reported::<std::io::Error>();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn root_report_fake_matches_original_types_and_honors_registered_statuses() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().into())
+        .with_exceptions(|exceptions| {
+            exceptions.status::<MissingReport>(404);
+        })
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+
+    App::set_facade_application(Some(&app), async {
+        let fake = Exceptions::fake().unwrap();
+        openrust::report(MissingReport);
+        openrust::report(std::io::Error::other("captured native report"));
+        fake.assert_reported_count(1);
+        fake.assert_reported_where::<std::io::Error>(|error| {
+            error.to_string() == "captured native report"
+        });
+        fake.assert_not_reported::<MissingReport>();
+    })
+    .await;
+}

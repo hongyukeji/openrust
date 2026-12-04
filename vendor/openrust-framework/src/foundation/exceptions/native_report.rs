@@ -15,6 +15,14 @@ use crate::{
 
 use super::{Exceptions, Handler};
 
+tokio::task_local! {
+    static STARTING_REPORT: ();
+}
+
+pub(super) fn starting_report() -> bool {
+    STARTING_REPORT.try_with(|_| ()).is_ok()
+}
+
 /// 报告可恢复的错误，并继续当前调用流程。
 #[track_caller]
 pub fn report(error: impl Into<Error>) {
@@ -44,10 +52,12 @@ pub fn report(error: impl Into<Error>) {
     });
     // 标准报告在当前调用中完成。异步限流挂起后交给应用已有的生命周期继续执行。
     if immediate
-        && future
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop()))
-            .is_ready()
+        && STARTING_REPORT.sync_scope((), || {
+            future
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_ready()
+        })
     {
         return;
     }

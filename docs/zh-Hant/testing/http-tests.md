@@ -251,6 +251,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 用 `error` 讀取核心轉譯回應時處理的例外。`assert_error` 檢查型別，`assert_error_where` 檢查該型別例外的具體值。斷言沿例外來源鏈尋找。用 `assert_reported` 和 `assert_not_reported` 檢查請求期間的例外報告。請求可以報告例外後繼續成功回傳，轉譯的例外也可以依設定省略報告。
 
+依錯誤類型設定狀態碼後，HTTP 回應仍保留原始型別供 `assert_error` 使用。錯誤實際被報告時，也可以使用原始型別呼叫 `assert_reported`。
+
 ```rust
 let response = app.get("/api/checkout").await?;
 response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
