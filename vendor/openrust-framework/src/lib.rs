@@ -22,7 +22,7 @@ pub mod errors;
 pub mod events;
 pub mod filesystem;
 pub mod foundation;
-pub use foundation::Application;
+pub use foundation::{Application, exceptions::report};
 pub mod grpc;
 pub mod hashing;
 pub mod head;

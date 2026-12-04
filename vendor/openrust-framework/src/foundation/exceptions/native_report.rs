@@ -1,0 +1,77 @@
+use std::{
+    convert::Infallible,
+    io::{self, Write as _},
+    task::{Context, Waker},
+};
+
+use crate::{
+    Error,
+    concurrency::DeferredCallbacks,
+    contracts::debug::SharedException,
+    http::HttpFuture,
+    log::context::Context as LogContext,
+    support::facades::{Facade as _, current_container},
+};
+
+use super::{Exceptions, Handler};
+
+/// 报告可恢复的错误，并继续当前调用流程。
+#[track_caller]
+pub fn report(error: impl Into<Error>) {
+    let error = error.into();
+    let (Ok(handler), Some(container)) = (Exceptions::get_facade_root(), current_container())
+    else {
+        fallback(&error);
+        return;
+    };
+
+    let immediate = (handler.as_ref() as &dyn std::any::Any).is::<Handler>()
+        || Exceptions::is_fake_root(handler.as_ref());
+    let exception = SharedException::application(error.clone());
+    let failure = error.clone();
+    let mut future: HttpFuture<'static, ()> = Box::pin(async move {
+        let result = match (handler.as_ref() as &dyn std::any::Any).downcast_ref::<Handler>() {
+            Some(standard) => standard.report_application(&exception).await,
+            None => {
+                handler
+                    .report(&crate::contracts::debug::Exception::Error(&exception))
+                    .await
+            }
+        };
+        if result.is_err() {
+            fallback(&failure);
+        }
+    });
+    // 标准报告在当前调用中完成。异步限流挂起后交给应用已有的生命周期继续执行。
+    if immediate
+        && future
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_ready()
+    {
+        return;
+    }
+    let context = LogContext::repository()
+        .ok()
+        .map(|context| (context.all(), context.all_hidden()));
+    let future = async move {
+        match (context, LogContext::repository()) {
+            (Some((data, hidden)), Ok(repository)) => repository.scope(future, data, hidden).await,
+            _ => future.await,
+        }
+        Ok::<_, Infallible>(())
+    };
+    if DeferredCallbacks::is_active() {
+        if let Ok(deferred) = crate::concurrency::enqueue_deferred(Box::pin(future)) {
+            let _ = deferred.always();
+        }
+    } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(crate::support::facades::scope(container, future));
+    } else {
+        fallback(&error);
+    }
+}
+
+fn fallback(error: &Error) {
+    let _ = writeln!(io::stderr().lock(), "异常报告 {error}");
+}

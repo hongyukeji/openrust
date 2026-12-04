@@ -2,7 +2,9 @@
 
 mod facade;
 mod handler;
+mod native_report;
 pub use facade::Exceptions;
+pub use native_report::report;
 mod render;
 mod reportable_handler;
 pub use reportable_handler::{ReportableHandler, ReportableTypeError};

@@ -63,6 +63,21 @@ async fn archived_report() -> Result<String> {
 }
 ```
 
+### 显式报告 {#explicit-report}
+
+在恢复分支调用 `openrust::report(error)`，让错误进入应用的报告管线，同时继续操作。显式 404 等预期 HTTP 结果与返回的错误使用相同的报告规则。
+
+```rust
+use openrust::{Error, report};
+
+pub(crate) fn recover_report() -> &'static str {
+    report(Error::msg("report tutorial fallback"));
+    "continued"
+}
+```
+
+报告通常在调用处完成。配置的缓存限流需要等待 I/O 时，该次报告会在应用终止阶段执行完毕，并保留调用处的上下文。应用作用域之外的报告写入标准错误。
+
 ## 传播领域错误
 
 对无须额外上下文的固定错误转换，使用 `?`。例如在返回 `HttpError` 的控制器或中间件中，可直接传播配置读取错误：

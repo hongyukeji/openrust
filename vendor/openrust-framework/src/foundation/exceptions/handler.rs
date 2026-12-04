@@ -139,7 +139,7 @@ impl Handler {
             .and_then(|config| config.map_exception(&original));
         let exception = mapped.as_ref().map(Exception::Mapped).unwrap_or(original);
         if self.should_report(&exception).await && !self.duplicate(&exception, true) {
-            let _ = self.write_report(&exception, Some(request)).await;
+            let _ = self.write_report(&exception, Some(request), true).await;
         }
         self.render_http_response_only(request, error).await
     }
@@ -490,10 +490,26 @@ impl Handler {
         )
     }
 
+    pub(super) async fn report_application(&self, shared: &SharedException) -> LogResult<()> {
+        let original = Exception::Error(shared);
+        let configured = original
+            .downcast_ref::<HttpError>()
+            .and_then(|error| self.configured_http_error(error))
+            .and_then(|error| match error {
+                HttpError::Application(error) => Some(SharedException::application(error)),
+                _ => None,
+            });
+        let exception = configured
+            .as_ref()
+            .map_or(original, |error| Exception::Error(error));
+        self.report_contextual(&exception, None, false).await
+    }
+
     async fn report_contextual(
         &self,
         original: &Exception<'_>,
         request: Option<&mut Request>,
+        resolve_user: bool,
     ) -> LogResult<()> {
         let mapped = self
             .configuration()
@@ -502,23 +518,28 @@ impl Handler {
         if !self.should_report(&exception).await || self.duplicate(&exception, true) {
             return Ok(());
         }
-        self.write_report(&exception, request).await
+        self.write_report(&exception, request, resolve_user).await
     }
 
     async fn write_report(
         &self,
         exception: &Exception<'_>,
         request: Option<&mut Request>,
+        resolve_user: bool,
     ) -> LogResult<()> {
         let identity = (self as *const Self as usize, exception_identity(exception));
         CURRENTLY_REPORTING
-            .scope(Some(identity), self.write_report_inner(exception, request))
+            .scope(
+                Some(identity),
+                self.write_report_inner(exception, request, resolve_user),
+            )
             .await
     }
     async fn write_report_inner(
         &self,
         exception: &Exception<'_>,
         mut request: Option<&mut Request>,
+        resolve_user: bool,
     ) -> LogResult<()> {
         if self
             .configuration()
@@ -544,7 +565,12 @@ impl Handler {
                         .await?
                         .fields
                 }
-                None => self.context_for_exception(exception).await?.fields,
+                None if resolve_user => self.context_for_exception(exception).await?.fields,
+                None => {
+                    let mut fields = self.build_context_for_exception(exception)?;
+                    self.merge_context_user(&mut fields);
+                    fields
+                }
             };
             if let Some(error) = exception.downcast_ref::<HttpError>() {
                 context.insert("status".into(), error.status().as_u16().into());
@@ -735,14 +761,14 @@ impl ExceptionHandler for Handler {
     }
 
     fn report<'a>(&'a self, exception: &'a Exception<'_>) -> HttpFuture<'a, LogResult<()>> {
-        Box::pin(async move { self.report_contextual(exception, None).await })
+        Box::pin(async move { self.report_contextual(exception, None, true).await })
     }
     fn report_with_request<'a>(
         &'a self,
         request: &'a mut Request,
         exception: &'a Exception<'_>,
     ) -> HttpFuture<'a, LogResult<()>> {
-        Box::pin(async move { self.report_contextual(exception, Some(request)).await })
+        Box::pin(async move { self.report_contextual(exception, Some(request), true).await })
     }
 
     fn render(&self, request: &Request, exception: &Exception<'_>) -> Response {

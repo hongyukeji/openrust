@@ -446,3 +446,11 @@ macOS ARM64／Rust 1.95.0 默认 9 项、inertia＋sanctum 7 项通过。两组�
 对照固定 `7837d40d8` 的 `crates/http/src/inertia/mod.rs` 和 `crates/core/src/error.rs`。延迟属性的 `PropError` 还原原有应用 `Error`，保留身份、类型、显式状态、诊断上下文、来源和响应头。其他来源由其装箱内容和原始类型名进入既有异常处理，位置为空。Inertia 410 页面遵循上游状态短语 Gone，普通 JSON 返回原始用户文案，两者都隐藏开发诊断。
 
 macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 16 项通过，包含非报告的客户端错误和原有属性／中间件回归。以真实主程序编译三语示例。Artisan 枚举示例路由，真实 HTTP 首屏、Inertia JSON、普通 JSON 均返回 410 并保留响应头，探活 200、SIGINT 退出 0。两组全目标严格 Clippy、格式、三语站点、12 项浏览器检查和三个教程锚点通过。证据 `target/tmp/lr02-inertia-prop-error/`。
+
+### 根 report 显式报告
+
+对照固定 `7837d40d8` 的 `crates/core/src/error.rs`、`context/mod.rs` 与 `errors/report.rs`。提供同步根 `report(error)`，沿用报告规则、配置状态、类型化回调、日志与请求级捕获。普通报告在原调用返回前完成，4xx 按报告规则忽略，某个回调 panic 后继续余下回调和原业务流程。无应用作用域时写标准错误。
+
+异步缓存限流是本地既有扩展。若标准报告在限流处挂起，应用生命周期继续同一报告 Future 并保留调用处上下文。同步入口不主动打开尚未解析的认证请求借用，沿用已有的身份。现有异步报告接口仍可等待完整管线。原生错误作为传输包装内来源时，精确 Fake 类型选择和报告断言另行核对。独立手工作用域没有应用终止阶段，异步续作由当前 Tokio 运行时驱动。
+
+macOS ARM64／Rust 1.95.0 默认 25 项、inertia＋sanctum 14 项通过。MySQL 8.4.13 和 Redis 8.10.3 的实际 Worker 各 4 项通过。修复旧 HTTP 测试夹具缺少语言配置及日志上下文新增请求 ID 后的断言。三语教程实际编译，Artisan 退出 0，HTTP 200，两者均报告一次并继续。探活 200、SIGINT 0、两组严格全目标 Clippy、格式与三语站点含 12 项浏览器检查和三个锚点通过。证据 `target/tmp/lr02-root-report/`。

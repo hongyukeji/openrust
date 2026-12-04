@@ -63,6 +63,21 @@ async fn archived_report() -> Result<String> {
 }
 ```
 
+### 明確報告 {#explicit-report}
+
+在復原分支呼叫 `openrust::report(error)`，讓錯誤進入應用程式的報告管線，同時繼續操作。明確的 404 等預期 HTTP 結果與回傳的錯誤使用相同的報告規則。
+
+```rust
+use openrust::{Error, report};
+
+pub(crate) fn recover_report() -> &'static str {
+    report(Error::msg("report tutorial fallback"));
+    "continued"
+}
+```
+
+報告通常在呼叫處完成。設定的快取限流需要等待 I/O 時，該次報告會在應用程式終止階段執行完畢，並保留呼叫處的上下文。應用程式作用域以外的報告寫入標準錯誤。
+
 ## 傳播領域錯誤
 
 對無須額外上下文的固定錯誤轉換，使用 `?`。例如在回傳 `HttpError` 的控制器或中介軟體中，可直接傳播組態讀取錯誤：

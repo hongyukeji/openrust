@@ -63,6 +63,21 @@ async fn archived_report() -> Result<String> {
 }
 ```
 
+### Explicit reports {#explicit-report}
+
+Call `openrust::report(error)` from a recovery branch to send an error through the application reporter while the operation continues. Expected HTTP outcomes, such as an explicit 404, use the same reporting rules as returned errors.
+
+```rust
+use openrust::{Error, report};
+
+pub(crate) fn recover_report() -> &'static str {
+    report(Error::msg("report tutorial fallback"));
+    "continued"
+}
+```
+
+Reporting usually finishes at the call site. If a configured cache limiter has to wait for I/O, the same report finishes during application termination. It keeps the context from the call site. Outside an application scope, the report goes to standard error.
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

@@ -132,6 +132,7 @@ async fn http_reports_default_logs_with_context_and_deduplicates_only_shared_ins
     let callbacks = Arc::new(AtomicUsize::new(0));
     let observed = callbacks.clone();
     let application = Application::configure(root.0.clone())
+        .with_config(|_, _| Ok(http_config()))
         .with_routing(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions
@@ -195,8 +196,8 @@ async fn http_reports_default_logs_with_context_and_deduplicates_only_shared_ins
         .count(),
         3
     );
-    assert_eq!(log.matches(r#"{"trace":"shared"}"#).count(), 1);
-    assert_eq!(log.matches(r#"{"trace":"default"}"#).count(), 2);
+    assert_eq!(log.matches(r#""trace":"shared""#).count(), 1);
+    assert_eq!(log.matches(r#""trace":"default""#).count(), 2);
     assert!(!log.contains("private-error-detail"));
     assert!(!log.contains("hidden-exception-token"));
     server.abort();
@@ -350,6 +351,7 @@ async fn sampling_changes_log_count_and_preserves_actual_http_error_responses() 
     let callbacks = Arc::new(AtomicUsize::new(0));
     let observed = callbacks.clone();
     let application = Application::configure(root.0.clone())
+        .with_config(|_, _| Ok(http_config()))
         .with_routing(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions.throttle::<Failure>(move |failure| {
@@ -386,11 +388,17 @@ async fn sampling_changes_log_count_and_preserves_actual_http_error_responses() 
     assert!(server.await.unwrap_err().is_cancelled());
 }
 
+fn http_config() -> std::collections::BTreeMap<String, serde_json::Value> {
+    [("app".into(), json!({"locale":"en", "fallback_locale":"en"}))].into()
+}
+
 fn array_cache() -> std::collections::BTreeMap<String, serde_json::Value> {
-    std::collections::BTreeMap::from([(
+    let mut config = http_config();
+    config.insert(
         "cache".into(),
         json!({"default": "array", "stores": {"array": {"driver": "array"}}}),
-    )])
+    );
+    config
 }
 
 #[tokio::test]
@@ -434,8 +442,8 @@ async fn concurrent_http_reports_use_an_atomic_budget_and_resume_after_decay() {
     assert_eq!(callbacks.load(Ordering::Relaxed), 3);
     let log = root.log();
     assert_eq!(log.lines().count(), 3);
-    assert_eq!(log.matches(r#"{"trace":"default"}"#).count(), 2);
-    assert_eq!(log.matches(r#"{"trace":"conditional"}"#).count(), 1);
+    assert_eq!(log.matches(r#""trace":"default""#).count(), 2);
+    assert_eq!(log.matches(r#""trace":"conditional""#).count(), 1);
 
     tokio::time::sleep(Duration::from_millis(1100)).await;
     send(address, "/failure/default", 500).await;

@@ -567,7 +567,16 @@ impl Exceptions {
         self.exception_reporters
             .iter()
             .chain(&self.reporters)
-            .all(|report| report(exception) == ReportDecision::Continue)
+            .all(|report| {
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| report(exception))) {
+                    Ok(decision) => decision == ReportDecision::Continue,
+                    Err(_) => {
+                        let _ =
+                            crate::log::Log::error("异常报告回调发生 panic", &Default::default());
+                        true
+                    }
+                }
+            })
     }
 
     pub(crate) fn render_using(

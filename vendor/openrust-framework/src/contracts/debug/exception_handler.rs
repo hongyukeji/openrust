@@ -114,6 +114,13 @@ impl SharedException {
         shared
     }
 
+    pub(crate) fn application(error: crate::Error) -> Self {
+        let name = error.type_name();
+        let mut shared = Self::new(HttpError::from(error));
+        shared.type_name = Some(name);
+        shared
+    }
+
     pub fn from_exception(exception: &Exception<'_>) -> Result<Self, ExceptionOwnershipError> {
         exception
             .error()
