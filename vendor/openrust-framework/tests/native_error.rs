@@ -332,3 +332,46 @@ async fn native_debug_diagnostics_include_source_and_redacted_request_in_html() 
         .assert_dont_see("<visible-request-header>", false)
         .assert_dont_see("hide-this-header", false);
 }
+
+#[tokio::test]
+async fn failed_native_renderer_reports_view_and_keeps_the_original_exception() {
+    let views_reported = Arc::new(AtomicUsize::new(0));
+    let observed = views_reported.clone();
+    let fixture = TestApp::create(|builder| {
+        builder
+            .with_errors(move |errors, _| {
+                errors
+                    .render(|_: &PrivateFailure, _, _| {
+                        Some(openrust::view::view("missing-renderer-view"))
+                    })
+                    .report::<openrust::view::ViewError>(move |_| {
+                        observed.fetch_add(1, Ordering::Relaxed);
+                    })
+                    .respond(|response, error, _| {
+                        if error.is::<PrivateFailure>() {
+                            response.with_header("x-original-error", "private")
+                        } else {
+                            response
+                        }
+                    });
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error/renderer-failure", || {
+                    Error::new(404, PrivateFailure).with_header("x-origin", "kept")
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    MakesHttpRequests::get(fixture.app(), "/error/renderer-failure")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_exact_json(&json!({"message": "Server Error"}))
+        .assert_header("x-original-error", "private")
+        .assert_header("x-origin", "kept")
+        .assert_error::<PrivateFailure>()
+        .assert_reported::<openrust::view::ViewError>();
+    assert_eq!(views_reported.load(Ordering::Relaxed), 1);
+}

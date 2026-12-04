@@ -329,6 +329,10 @@ async fn maintenance() -> Result<Response, HttpError> {
 
 已选的错误模板渲染失败时，处理器报告视图错误，使用内置响应并保留原状态码与响应头。最终 `respond` 回调仍接收原始异常。生产模板不要包含敏感异常详情。
 
+### 异常渲染器失败 {#renderer-failures}
+
+自定义异常渲染器返回的视图在响应发送前失败时，处理器报告视图错误，并通过应用的默认异常处理渲染这次失败。最终响应回调仍接收原始异常，响应保留原异常携带的响应头。
+
 ## Exceptions 门面 {#exceptions-facade}
 
 `Exceptions` 解析当前应用的 `dyn ExceptionHandler` 绑定。HTTP 中间件错误边界、应用报告与 Artisan 失败都解析同一契约；请求执行期间替换处理器后再抛错，也使用新处理器。Worker 报告原本已解析此契约。绑定缺失时返回错误，不会悄悄复用最初的具体处理器。

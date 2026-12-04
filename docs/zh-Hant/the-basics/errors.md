@@ -329,6 +329,10 @@ async fn maintenance() -> Result<Response, HttpError> {
 
 已選的錯誤範本轉譯失敗時，處理器會回報視圖錯誤，改用內建回應並保留原始狀態碼與標頭。最終 `respond` 回呼仍接收原始例外。正式環境範本不要包含敏感例外詳情。
 
+### 例外呈現器失敗 {#renderer-failures}
+
+自訂例外呈現器回傳的視圖在回應送出前失敗時，處理器會回報視圖錯誤，並透過應用程式的預設例外處理呈現這次失敗。最終回應回呼仍接收原始例外，回應保留原始例外附帶的標頭。
+
 ## Exceptions 門面 {#exceptions-facade}
 
 `Exceptions` 解析目前應用的 `dyn ExceptionHandler` 綁定。HTTP 中介軟體錯誤邊界、應用報告與 Artisan 失敗都解析同一契約；請求執行期間替換處理器後再拋錯，也使用新處理器。Worker 報告原本已解析此契約。綁定缺失時回傳錯誤，不會悄悄重用最初的具體處理器。

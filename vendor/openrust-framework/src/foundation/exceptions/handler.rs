@@ -287,6 +287,37 @@ impl Handler {
         exception: &Exception<'_>,
         mut response: Response,
     ) -> Response {
+        let render_error = if let Some(error) = response.take_build_error() {
+            Some(error)
+        } else {
+            let view = response.pending_view_name().map(str::to_owned);
+            response
+                .resolve_pending_view(request)
+                .await
+                .err()
+                .map(|error| match view {
+                    Some(name) => name_view_failure(error, &name),
+                    None => error,
+                })
+        };
+        if let Some(failed) = render_error {
+            let failed = self.configured_http_error(&failed).unwrap_or(failed);
+            let failed = std::sync::Arc::new(failed);
+            response = super::view_exception::scope(failed.clone(), async {
+                let failure = Exception::Http(&failed);
+                let _ = self.report_with_request(request, &failure).await;
+                let json = self.renders_json(request, &failure);
+                crate::http::request_context::with_page_head(|head| {
+                    head.status = Some(failed.for_rendering().status());
+                });
+                self.render_default(request, &failure, json)
+            })
+            .await;
+            if let Some(original) = exception.downcast_ref::<HttpError>() {
+                response = original.with_response_headers(response);
+            }
+        }
+
         if let Some(failure) = response
             .parts_mut()
             .extensions
@@ -786,6 +817,18 @@ impl ExceptionHandler for Handler {
 
     fn render_for_console(&self, output: &mut Output, exception: &Exception<'_>) {
         writeln!(output.stderr, "{}", exception.error()).expect("writing to String");
+    }
+}
+
+fn name_view_failure(error: HttpError, view: &str) -> HttpError {
+    let HttpError::Internal { source } = error else {
+        return error;
+    };
+    match source.downcast::<crate::view::ViewError>() {
+        Ok(error) => crate::Error::from(*error)
+            .context(format!("无法渲染视图 {view}"))
+            .into(),
+        Err(source) => HttpError::Internal { source },
     }
 }
 

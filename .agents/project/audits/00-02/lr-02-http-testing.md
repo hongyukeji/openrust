@@ -504,3 +504,9 @@ macOS ARM64／Rust 1.95.0 默认 22 项、Inertia＋Sanctum 26 项通过。实�
 对照固定 `7837d40d8` 的 `crates/http/src/errors/mod.rs::error_view` 及错误页文档。父快照的实际 TCP 请求复现应用 4xx 被框架 404 覆盖，调试模式下失败的 404 模板把响应替换为 500。现在依次选择应用精确页、状态族页和框架默认页。保留已发布错误模板和原异常的状态及响应头。已选模板失败时，单独报告视图错误，通过内置页交付原响应，最终 respond 获得原始异常。调试模式的服务器错误继续使用诊断页，JSON 仍不进入 HTML 模板。
 
 macOS ARM64／Rust 1.95.0 默认 23 项、Inertia＋Sanctum 27 项通过。实际主程序在调试与生产模式复验 404 精确页和状态族页、失败模板只报告一次、原异常回调、503 的 Retry-After 和 HEAD，验证探活与两次 SIGINT 退出 0。真实 Artisan 枚举路由并运行回归。默认与 Inertia／Sanctum／Fortify／Passport 的全目标严格 Clippy、根格式、三语站点、12 项浏览器检查和三个目标锚点通过。证据 `target/tmp/lr02-error-pages/`。Linux／Windows 按发布矩阵复验。
+
+### 自定义异常渲染器返回的失败视图
+
+对照固定 `7837d40d8` 的 `ErrorHandler::respond`、`render_failed_renderer` 和 `a_renderer_that_fails_is_rendered_and_reported_in_its_place`。父快照实际 HTTP 复现 renderer 返回缺失视图后仅发送空 500，无法解析 JSON。当前在最终 respond 前解析异常渲染器返回的视图和构造错误。视图失败保留名称和类型，走报告与默认渲染。最终 respond 和测试响应继续关联原异常，保留其响应头。正常返回的视图也先完成渲染，响应回调获得已渲染的响应及其 Content-Type。
+
+macOS ARM64／Rust 1.95.0 默认 26 项、Inertia＋Sanctum 30 项通过。实际主程序在调试和生产模式复验缺失及有效 Blade 视图、JSON 500、原异常和响应头、单次报告、探活及两次 SIGINT 退出 0。真实 Artisan 枚举路由并执行定向 HTTP 回归。默认与 Inertia／Sanctum／Fortify／Passport 全目标严格 Clippy、根格式、三语站点、12 项浏览器检查及三个锚点通过。最终 respond 回调自身返回失败视图及文件替换的头部行为另行核对。证据 `target/tmp/lr02-renderer-failure/`。

@@ -540,6 +540,13 @@ impl IntoResponse for View {
 }
 
 impl Response {
+    pub(crate) fn pending_view_name(&self) -> Option<&str> {
+        self.parts()
+            .extensions
+            .get::<PendingView>()
+            .map(|pending| pending.0.name())
+    }
+
     pub(crate) async fn resolve_pending_view(
         &mut self,
         request: &mut Request,
