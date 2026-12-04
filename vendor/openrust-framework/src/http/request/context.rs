@@ -75,13 +75,12 @@ impl RequestAttributes {
 
 pub(crate) type RouteParameters = Arc<[(String, String)]>;
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 struct RouteValues {
     parameters: RouteParameters,
     models: RouteModels,
 }
 
-#[derive(Clone)]
 struct Metadata {
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
@@ -99,7 +98,7 @@ struct RequestContext {
 }
 
 tokio::task_local! {
-    static CURRENT: RequestContext;
+    static CURRENT: Arc<RequestContext>;
     pub(crate) static SERVER_SHUTDOWN: tokio_util::sync::CancellationToken;
     static RESOLVING_REQUEST: Arc<tokio::sync::Mutex<Request>>;
 }
@@ -187,7 +186,7 @@ pub(crate) async fn scope<F: Future>(
 ) -> F::Output {
     CURRENT
         .scope(
-            RequestContext {
+            Arc::new(RequestContext {
                 container,
                 metadata: Mutex::new(Metadata {
                     uri,
@@ -200,7 +199,7 @@ pub(crate) async fn scope<F: Future>(
                 session_cache: Mutex::default(),
                 route: Mutex::default(),
                 page_head: OnceLock::new(),
-            },
+            }),
             future,
         )
         .await
@@ -252,20 +251,17 @@ pub(crate) fn set_route_head(head: Option<Arc<crate::head::Head>>) {
     });
 }
 
-/// 将只读请求数据交给响应流任务，不借出原请求正文或会话写入权。
-pub(crate) fn stream_scope<F: Future>(future: F) -> impl Future<Output = F::Output> {
-    let snapshot = with_context(|context| RequestContext {
-        container: Arc::clone(&context.container),
-        metadata: Mutex::new(context.metadata.lock().expect("请求元数据锁已损坏").clone()),
-        identity: OnceLock::new(),
-        session_cache: Mutex::default(),
-        route: Mutex::new(context.route.lock().expect("路由参数锁已损坏").clone()),
-        page_head: OnceLock::new(),
-    });
-    async move {
-        match snapshot {
-            Some(snapshot) => CURRENT.scope(snapshot, future).await,
-            None => future.await,
+pub(crate) struct StreamRequestScope(Option<Arc<RequestContext>>);
+
+impl StreamRequestScope {
+    pub(crate) fn capture() -> Self {
+        Self(CURRENT.try_with(Arc::clone).ok())
+    }
+
+    pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
+        match &self.0 {
+            Some(context) => CURRENT.sync_scope(context.clone(), operation),
+            None => operation(),
         }
     }
 }

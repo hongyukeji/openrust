@@ -9,7 +9,7 @@ use crate::{log::context::Origin, support::facades};
 
 use super::{
     Body, HttpError, Response, ResponseKind, ResponseOutput, StatusCode, parse_response_header,
-    streamed_response::StreamReporter,
+    stream_scope::CapturedStreamScope, streamed_response::StreamReporter,
 };
 
 const CAPACITY: usize = 16;
@@ -164,13 +164,19 @@ pub(super) async fn produce_failed(producer: impl Future<Output = Result<(), Htt
 }
 
 pub(super) fn spawn_producer(producer: BoxFuture<'static, ()>) {
-    let Some(owner) = facades::current_container() else {
+    if let Some(scope) = CapturedStreamScope::capture() {
+        tokio::spawn(async move {
+            let mut producer = producer;
+            std::future::poll_fn(|context| scope.run(|| producer.as_mut().poll(context))).await;
+            scope.run(|| drop(producer));
+        });
+    } else if let Some(owner) = facades::current_container() {
+        let origin = Origin::current();
+        tokio::spawn(facades::scope(
+            owner.clone(),
+            Origin::scope(owner, origin, producer),
+        ));
+    } else {
         tokio::spawn(producer);
-        return;
-    };
-    let origin = Origin::current();
-    let producer = super::request_context::stream_scope(producer);
-    tokio::spawn(async move {
-        facades::scope(owner.clone(), Origin::scope(owner, origin, producer)).await;
-    });
+    }
 }

@@ -54,6 +54,7 @@ tokio::task_local! {
 }
 
 /// 将临时语言作用域传入阻塞模板渲染，不写入应用默认值或请求容器状态。
+#[derive(Clone)]
 pub(crate) struct LocaleSnapshot(HashMap<usize, String>);
 
 impl LocaleSnapshot {

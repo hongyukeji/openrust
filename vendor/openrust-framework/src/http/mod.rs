@@ -34,6 +34,7 @@ mod response;
 mod response_factory;
 pub mod sse;
 mod status;
+mod stream_scope;
 mod streamed;
 mod streamed_response;
 mod success;

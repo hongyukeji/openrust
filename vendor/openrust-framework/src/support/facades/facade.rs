@@ -9,7 +9,7 @@ use std::{
     future::Future,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -19,6 +19,7 @@ struct Cached {
     provisional: Option<ServiceKey>,
 }
 struct Context {
+    owners: AtomicUsize,
     identity: Arc<()>,
     container: Arc<Container>,
     resolved: Mutex<HashMap<ServiceKey, Cached>>,
@@ -37,11 +38,25 @@ impl Context {
         }
     }
 }
-struct CloseContext(Arc<Context>);
+pub(crate) struct CloseContext(Arc<Context>);
+
 impl Drop for CloseContext {
     fn drop(&mut self) {
-        self.0.close();
+        if self.0.owners.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.0.close();
+        }
     }
+}
+
+pub(crate) fn retain_context() -> Option<CloseContext> {
+    let context = APPLICATION.try_with(Clone::clone).ok()??;
+    context
+        .owners
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |owners| {
+            owners.checked_add(1).filter(|_| owners != 0)
+        })
+        .ok()?;
+    Some(CloseContext(context))
 }
 impl Drop for Context {
     fn drop(&mut self) {
@@ -443,6 +458,7 @@ pub(crate) async fn application_scope<F: Future>(
 
 fn open_context(container: Arc<Container>) -> (Arc<Context>, CloseContext) {
     let context = Arc::new(Context {
+        owners: AtomicUsize::new(1),
         identity: Arc::new(()),
         container,
         resolved: Mutex::default(),

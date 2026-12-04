@@ -45,8 +45,8 @@ pub use crate::validation::facade::Validator;
 pub use config::Config;
 pub use facade::Facade;
 pub(crate) use facade::{
-    ContextSnapshot, WeakContextSnapshot, application_scope, application_scope_sync,
-    context_snapshot, current_container, database_routing, isolated_scope, scope,
+    CloseContext, ContextSnapshot, WeakContextSnapshot, application_scope, application_scope_sync,
+    context_snapshot, current_container, database_routing, isolated_scope, retain_context, scope,
 };
 pub use redirect::Redirect;
 pub use response::Response;

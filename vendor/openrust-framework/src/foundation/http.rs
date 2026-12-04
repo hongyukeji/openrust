@@ -159,6 +159,7 @@ impl Kernel {
                 head,
             );
         }
+        response.retain_stream_scope();
         response
     }
 

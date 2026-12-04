@@ -119,6 +119,16 @@ impl Origin {
         })
     }
 
+    pub(crate) fn run<R>(&self, owner: &Arc<Container>, operation: impl FnOnce() -> R) -> R {
+        CURRENT.sync_scope(
+            Frame {
+                owner: Arc::downgrade(owner),
+                origin: RefCell::new(self.clone()),
+            },
+            operation,
+        )
+    }
+
     pub(crate) async fn scope<F: Future>(
         owner: Arc<Container>,
         origin: Option<Self>,

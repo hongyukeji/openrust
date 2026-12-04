@@ -4,7 +4,7 @@ use std::{
     hash::{Hash, Hasher},
     sync::{
         Arc, Mutex, Weak,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -32,11 +32,31 @@ pub(super) struct Cache {
 }
 
 struct Context {
+    owners: AtomicUsize,
     cache: Mutex<Cache>,
     closed: AtomicBool,
     changed: tokio::sync::watch::Sender<bool>,
 }
 impl Context {
+    fn retain(&self) -> bool {
+        self.owners
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |owners| {
+                owners.checked_add(1).filter(|_| owners != 0)
+            })
+            .is_ok()
+    }
+
+    fn release(&self, container: &Container) {
+        if self.owners.fetch_sub(1, Ordering::AcqRel) != 1 {
+            return;
+        }
+        let _remove = RemoveRecord {
+            records: &container.scopes,
+            key: std::ptr::from_ref(self).addr(),
+        };
+        self.close(container);
+    }
+
     fn close(&self, container: &Container) {
         if !self.closed.swap(true, Ordering::AcqRel) {
             self.changed.send_replace(true);
@@ -127,11 +147,31 @@ impl Drop for RemoveRecord<'_> {
 }
 impl Drop for CloseContext<'_> {
     fn drop(&mut self) {
-        let _remove = RemoveRecord {
-            records: &self.container.scopes,
-            key: Arc::as_ptr(&self.context).addr(),
-        };
-        self.context.close(self.container);
+        self.context.release(self.container);
+    }
+}
+
+/// 流式响应可保留当前请求作用域，最后一个所有者负责关闭。
+pub(crate) struct ScopeLease {
+    context: Arc<Context>,
+    owner: Arc<Container>,
+}
+
+impl ScopeLease {
+    pub(crate) fn capture(owner: &Arc<Container>) -> Option<Self> {
+        let context = CURRENT
+            .try_with(|contexts| contexts.get(&owner.identity).cloned())
+            .ok()??;
+        context.retain().then(|| Self {
+            context,
+            owner: Arc::clone(owner),
+        })
+    }
+}
+
+impl Drop for ScopeLease {
+    fn drop(&mut self) {
+        self.context.release(&self.owner);
     }
 }
 fn retire<T>(container: &Container, values: T) {
@@ -324,6 +364,7 @@ impl Container {
             .try_with(|contexts| contexts.as_ref().clone())
             .unwrap_or_default();
         let context = Arc::new(Context {
+            owners: AtomicUsize::new(1),
             cache: Mutex::default(),
             closed: AtomicBool::new(false),
             changed: tokio::sync::watch::channel(false).0,

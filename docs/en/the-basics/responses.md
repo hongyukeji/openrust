@@ -794,6 +794,8 @@ async fn report_lines() -> Streamed {
 }
 ```
 
+Stream callbacks and channel producers can resolve the same request-scoped services as the handler. The framework releases those services after the response body and its producer finish. If the client disconnects, a channel send returns `ClientGone`. Use values extracted in the handler when the producer needs the request body or needs to change the session.
+
 ### Consuming Streamed Responses {#consuming-streamed-responses}
 
 Use the Fetch body reader to read chunks as they arrive. For a streamed JSON document, accumulate the text and parse it when the stream completes.

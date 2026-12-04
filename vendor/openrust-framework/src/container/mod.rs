@@ -1858,4 +1858,4 @@ impl Container {
     }
 }
 
-pub(crate) use scope::ScopeSnapshot;
+pub(crate) use scope::{ScopeLease, ScopeSnapshot};

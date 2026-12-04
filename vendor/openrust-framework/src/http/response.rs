@@ -537,6 +537,20 @@ impl Response {
         self.body = body;
         self.content = None;
     }
+    pub(crate) fn retain_stream_scope(&mut self) {
+        use http_body::Body as _;
+
+        let streaming = self.parts.extensions.get::<ResponseKind>() == Some(&ResponseKind::Stream)
+            || self.body.size_hint().exact().is_none();
+        if streaming
+            && !self.body.is_end_stream()
+            && let Some(scope) = super::stream_scope::CapturedStreamScope::capture()
+        {
+            let body = std::mem::replace(&mut self.body, Body::empty());
+            self.body = Body::new(super::stream_scope::ScopedBody::new(body, scope));
+        }
+    }
+
     pub fn take_body(&mut self) -> Body {
         self.content = Some(Box::new(Bytes::new()));
         std::mem::replace(&mut self.body, Body::empty())
