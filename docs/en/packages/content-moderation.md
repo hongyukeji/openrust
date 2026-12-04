@@ -90,7 +90,7 @@ A finished task can still report partial visual, speech or OCR coverage. `Assess
 
 To accept a signed video notification, set `video_callback_url` to the fixed HTTPS endpoint and provide `video_callback_seed` in the credential mount. With environment credentials, use `video_callback_seed_env` to name the variable. The seed accepts 16–64 ASCII letters, digits or underscores. Configure the Webhook Client route with `moderation-aliyun`, the Alibaba Cloud account UID in `moderation_callback_account_uid`, and the revision in `moderation_callback_credential`. Bind `AliyunCallbackProcessor` to the same account alias and a dedicated inbox scope.
 
-The driver selects SHA-256 for this notification. The validator verifies the decoded form’s original `content` string against `checksum`. Terminal notifications can bring forward one authenticated query of the original task, including after an early notification is deferred. Apply the inbox retention policy to the form body. [Alibaba Cloud video notifications](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
+The driver selects SHA-256 for this notification. The validator verifies the decoded form’s original `content` string against `checksum`. Register the processor with [deferred callback processing](#deferred-video-callbacks) so an early terminal notification can wait for its task ID. Once associated, it can bring forward one authenticated query of the original task. Apply the inbox retention policy to the form body. [Alibaba Cloud video notifications](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
 
 ## Tencent Cloud video {#tencent-video}
 
@@ -102,7 +102,7 @@ The driver reports in-response frame, speech and OCR findings in milliseconds on
 
 Use `video_callback_url` to send Tencent Cloud a fixed HTTPS endpoint for the named on-demand profile. Supply `video_callback_seed` in the account credential mount, or name the environment variable with `video_callback_seed_env` when using environment credentials. The seed must contain 16–128 printable non-space ASCII bytes. Configure the matching Webhook Client route with signature validator `moderation-tencent`, the mounted `moderation_callback_credential`, and `TencentCallbackProcessor`. Keep the inbox private and configure its retention window.
 
-The validator checks `X-Signature` against the original body with the Tencent Cloud checksum. The processor checks the route, account, policy and task type. An early terminal notification waits for the original task ID. An associated notification brings forward one authenticated lookup. The review decision comes from that lookup and still requires full coverage. [Tencent Cloud callback configuration](https://cloud.tencent.com/document/product/1265/104001)
+The validator checks `X-Signature` against the original body with the Tencent Cloud checksum. The processor checks the route, account, policy and task type. Register it with [deferred callback processing](#deferred-video-callbacks) so an early terminal notification can wait for the original task ID. An associated notification brings forward one authenticated lookup. The review decision comes from that lookup and still requires full coverage. [Tencent Cloud callback configuration](https://cloud.tencent.com/document/product/1265/104001)
 
 ## Sightengine video {#sightengine-video}
 
@@ -132,9 +132,15 @@ Enable `content-moderation` and `webhook-client`. Point the Sightengine account�
 
 For a rotation, `moderation_previous_callback_credentials` can list up to three earlier references. Remove retired references from the route configuration when revoking them. Verification checks the raw body and the timestamp within five minutes. Sightengine’s per-request callback URLs send unsigned notifications, so use the account-level URL for this signed route. [Sightengine callback signatures](https://sightengine.com/docs/callback-signature)
 
-For durable reviews, register a `SightengineCallbackProcessor` with `QueuedWebhookJob::register_with_database_deferred_processing`. Give the processor the review store, the account alias used by the pinned profile, and the Webhook Client scope, profile name and revision. Early callbacks stay in Webhook Client's deferred processing until a matching provider task ID is available. If the application already knows the reception ID, it can use `QueuedWebhookJob::wake_deferred` to resume it sooner.
+Give `SightengineCallbackProcessor` the review store, the account alias used by the pinned profile, and the Webhook Client scope, profile name and revision. Register the processor with [deferred callback processing](#deferred-video-callbacks).
 
 The processor links a matching terminal notification to its review and makes the original provider task due for confirmation. `moderation:recover` then queues the authenticated query. The review continues to apply its stored query budget, deadline and required coverage.
+
+## Defer signed video callbacks until the task is known {#deferred-video-callbacks}
+
+For Alibaba Cloud, Tencent Cloud and Sightengine, register the named processor with `QueuedWebhookJob::register_with_database_deferred_processing` and configure the dispatcher to use that job name. Use a database queue on the same connection as `DatabaseWebhookStore`. Enable `atomic_database_queue` to commit the receipt and its first job together. Set the deferral limit and maximum age with `DeferredProcessingPolicy`. The Worker can then keep an early, verified receipt pending while the original provider task ID is being saved. Once the task is linked, an application that has the receipt ID can call `QueuedWebhookJob::wake_deferred`. The Worker uses the queue destination saved with the deferral. [Atomic receipt and dispatch](webhook-client.md#atomic-database-queue) · [Webhook Client deferred processing](webhook-client.md#deferred-processing)
+
+If the Worker queue uses a separate backend such as Redis, Webhook Client provides `register_with_database_recovery_and_deferred_processing`. Set `recover_dispatch: true` and `atomic_database_queue: false` on the receipt profile, configure an explicit connection and queue, and schedule `webhook-client:recover` for the receipt scope. An early wake-up updates the dispatch intent, which recovery sends to the queue when it is available. [Webhook Client dispatch recovery](webhook-client.md#dispatch-recovery)
 
 ## Custom drivers {#custom-drivers}
 

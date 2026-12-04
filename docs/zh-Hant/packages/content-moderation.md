@@ -90,7 +90,7 @@ Hive 回呼可以透過 Webhook Client 接收查詢提示。將 `HiveLookupHint`
 
 接收帶簽章的影片通知時，將 `video_callback_url` 設為固定 HTTPS 入口，並在憑據掛載提供 `video_callback_seed`。使用環境變數憑據時，透過 `video_callback_seed_env` 指定變數名稱。Seed 使用 16–64 個 ASCII 字母、數字或底線。在 Webhook Client 對應路由設定 `moderation-aliyun`、`moderation_callback_account_uid` 中的阿里雲主帳戶 UID，以及 `moderation_callback_credential` 中的憑據修訂。將 `AliyunCallbackProcessor` 綁定到同一帳戶別名和專用收件範圍。
 
-驅動選擇 SHA-256 回呼校驗。驗章器比對解碼後原始 `content` 字串和 `checksum`。終態通知可提前觸發一次帶認證的原工作查詢，提前到達時可延期關聯。表單本文適用收件保存策略。 [阿里雲影片回呼](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
+驅動選擇 SHA-256 回呼校驗。驗章器比對解碼後原始 `content` 字串和 `checksum`。透過[回呼延期處理](#deferred-video-callbacks)註冊處理器，讓提早送達的終態通知等待工作 ID。完成關聯後可提前觸發一次帶認證的原工作查詢。表單本文適用收件保存策略。 [阿里雲影片回呼](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
 
 ## 騰訊雲隨選影片 {#tencent-video}
 
@@ -102,7 +102,7 @@ Hive 回呼可以透過 Webhook Client 接收查詢提示。將 `HiveLookupHint`
 
 具名隨選設定可用 `video_callback_url` 向騰訊雲傳入固定 HTTPS 通知入口。在帳戶憑據掛載中提供 `video_callback_seed`，使用環境變數憑據時用 `video_callback_seed_env` 指定變數名稱。Seed 長度為 16–128 位元組，使用不含空白的可列印 ASCII。在 Webhook Client 對應路由設定 `moderation-tencent` 驗章器、憑據掛載引用 `moderation_callback_credential` 和 `TencentCallbackProcessor`。限制收件儲存的存取，並設定保存期限。
 
-驗章器按騰訊雲校驗和規則驗證原始本文的 `X-Signature`。處理器核對路由、帳戶、策略和工作類型。若終態通知早於原工作 ID 寫入，則延期處理；關聯後提前執行一次帶認證的查詢。審核決定採用查詢結果，並繼續要求完整涵蓋。 [騰訊雲回呼設定](https://cloud.tencent.com/document/product/1265/104001)
+驗章器按騰訊雲校驗和規則驗證原始本文的 `X-Signature`。處理器核對路由、帳戶、策略和工作類型。透過[回呼延期處理](#deferred-video-callbacks)註冊處理器，讓提早送達的終態通知等待原工作 ID。完成關聯後可提前執行一次帶認證的查詢。審核決定採用查詢結果，並繼續要求完整涵蓋。 [騰訊雲回呼設定](https://cloud.tencent.com/document/product/1265/104001)
 
 ## Sightengine 隨選影片 {#sightengine-video}
 
@@ -132,9 +132,15 @@ Sightengine 語音分段審核須確認原素材和每個片段各有一條音�
 
 輪替期間，`moderation_previous_callback_credentials` 可保留至多三個早期參照。撤銷時從路由設定移除已停用的參照。驗簽使用原始請求本文，並核對五分鐘時間窗。Sightengine 的逐請求回呼 URL 會傳送未簽章通知，簽章路由應使用帳戶層級 URL。 [Sightengine 回呼簽章](https://sightengine.com/docs/callback-signature)
 
-持久審核可透過 `QueuedWebhookJob::register_with_database_deferred_processing` 註冊 `SightengineCallbackProcessor`。建立時傳入審核儲存、固定設定使用的帳戶別名，以及 Webhook Client 的作用域、設定名稱和修訂。提前送達的回呼由 Webhook Client 延期處理，等候可關聯的供應商任務 ID。如果應用程式已知接收記錄 ID，可呼叫 `QueuedWebhookJob::wake_deferred` 提前喚醒。
+建立 `SightengineCallbackProcessor` 時傳入審核儲存、固定設定使用的帳戶別名，以及 Webhook Client 的作用域、設定名稱和修訂。透過[回呼延期處理](#deferred-video-callbacks)註冊處理器。
 
 符合的終態通知會關聯到原審核，並讓原供應商任務到期查詢。`moderation:recover` 派送帶認證的查詢，審核持續使用原有查詢預算、截止時間和必檢涵蓋要求。
+
+## 延期處理尚未關聯的簽章影片回呼 {#deferred-video-callbacks}
+
+阿里雲、騰訊雲和 Sightengine 的具名處理器均使用 `QueuedWebhookJob::register_with_database_deferred_processing` 註冊，派送器使用相同工作名稱。資料庫佇列須與 `DatabaseWebhookStore` 使用相同連線。啟用 `atomic_database_queue`，使接收記錄與首個處理工作一併提交。透過 `DeferredProcessingPolicy` 設定延期次數和最長等候時間。Worker 可在原供應商工作 ID 儲存前保留已驗章且提早送達的通知。完成關聯後，知道接收記錄 ID 的應用程式可呼叫 `QueuedWebhookJob::wake_deferred` 提前喚醒。Worker 使用延期時儲存的佇列目的地。 [接收記錄與工作一併提交](webhook-client.md#atomic-database-queue) · [Webhook Client 延期處理](webhook-client.md#deferred-processing)
+
+Worker 使用 Redis 等獨立佇列後端時，Webhook Client 提供 `register_with_database_recovery_and_deferred_processing`。在接收設定設為 `recover_dispatch: true` 和 `atomic_database_queue: false`，明確指定連線和佇列，並依接收範圍定時執行 `webhook-client:recover`。提前喚醒會更新派送意圖，佇列可用後由復原指令派送。 [Webhook Client 派送復原](webhook-client.md#dispatch-recovery)
 
 ## 自訂驅動 {#custom-drivers}
 

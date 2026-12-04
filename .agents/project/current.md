@@ -27,6 +27,8 @@ LR-03 至 LR-06 按[待办优先级](todo.md#laravel-rust-对齐开发与接续)
 
 ## 专项与外部条件
 
+内容审核三语教程已补录阿里云、腾讯云和 Sightengine 的延期处理装配，同库原子接收与独立队列派发恢复分别链接到 Webhook Client 的现行配置。实际供应商回调和独立队列的内容审核端到端证据仍待补齐。 [回调装配核对](audits/content-moderation/README.md#signed-callback-wiring)
+
 | 专项 | 接续条件 |
 | --- | --- |
 | Webhook 与内容审核 | 内容审核回调联调依赖 Webhook 的可靠接收与待关联恢复。Webhook 同时跟进真实跨主机共享后端的功能验收，内容审核继续核对四家文本／图片／视频能力、真实回调与任务查单。账号、公开回调或跨主机环境缺失时继续可控开发，实际限制分别写入账本。 [Webhook 账本](audits/webhooks/README.md) · [内容审核账本](audits/content-moderation/README.md) |

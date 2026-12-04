@@ -201,6 +201,14 @@ PostgreSQL 18.7 和 MySQL 8.4.13 随后复验同样六组，12 次执行均退�
 
 继续执行 30 组 Windows 生命周期矩阵，全部退出 0。SQLite 补齐 Redis 补派、在途名额、腾讯云和阿里云提前回调、Sightengine 迟到回调和撤回后清理六组。PostgreSQL 18.7 与 MySQL 8.4.13 各执行这六组以及存储、送审预算、数据库队列补派、取消、复合审核和账户速率。日志为 `target/tmp/moderation-win-02f9871d9/lifecycle-*-matrix.log`。同一隔离源码在 Rust 1.95.0 下执行 `cargo test --locked -p openrust-content-moderation --features webhooks --tests`，3 项通过。该包同特性的 `cargo clippy --locked --all-targets -- -D warnings` 通过。日志分别为 `contracts-windows.log` 和 `clippy-windows.log`。
 
+## 签名视频回调的接收与延期装配 {#signed-callback-wiring}
+
+在 `58e6cf22beea92f6e2566aa72998a7541be67c65` 核对三个 `ProcessWebhookJob` 实现。`AliyunCallbackProcessor`、`TencentCallbackProcessor` 和 `SightengineCallbackProcessor` 从 `handle_outcome` 返回可持久化的 `Deferred`。普通 `handle` 遇到尚未关联的任务会返回配置错误。实际 `tests/support/driver_extensions/moderation_callbacks.rs` 通过同名数据库队列和 `register_with_database_deferred_processing` 安装三家处理器，回调配置启用 `atomic_database_queue`。三语教程现将三家入口统一链接到对应注册、接收事务、延期限制和主动唤醒说明。复用各自原快照的三库 HTTP、Artisan 和 Worker 证据。 [Sightengine](#sightengine-callback-association) · [腾讯云](#tencent-video-callback) · [阿里云](#aliyun-video-callback)
+
+独立队列的说明按 Webhook Client 的 `register_with_database_recovery_and_deferred_processing`、具名连接和队列以及 `webhook-client:recover --scope` 核对。Webhooks 专项的通用 Redis 消费者已有三库证据。内容审核使用独立队列时，从签名接收经离线唤醒、恢复命令、Worker 关联到原任务查单的组合仍需实测。专项接续负责提供应用及隔离队列，CM-04 的真实供应商回调还需相应账户和公开 HTTPS 入口。 [通用恢复验收](../webhooks/durable-deferred-recovery.md) · [简体中文](../../../../docs/zh-Hans/packages/content-moderation.md#deferred-video-callbacks) · [繁體中文](../../../../docs/zh-Hant/packages/content-moderation.md#deferred-video-callbacks) · [English](../../../../docs/en/packages/content-moderation.md#deferred-video-callbacks)
+
+Windows／Node 24.15.0 执行 `npm --prefix docs run build`，命令入口、版本来源、三语内容和 VitePress 站点构建通过。Chrome 158 在 `/` 和 `/docs/` 分别验证三语从三家章节跳转到公共说明，再打开 Webhook Client 的原子派发、延期和派发恢复锚点，共六组通过。首轮浏览器探针在页面切换完成前读取锚点，等待锚点挂载后复跑通过。此次执行文档验收，Rust 消费者复用各原快照记录。日志位于 `target/tmp/moderation-callback-docs/`。
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。
