@@ -108,11 +108,36 @@ pub struct Exceptions {
     exception_context: Vec<ErrorContext>,
     without_duplicates: bool,
     renderers: Vec<RendererEntry>,
+    native_renderers: Vec<Arc<Renderer>>,
     responder: Option<ResponderEntry>,
+    native_responders: Vec<Arc<Responder>>,
     dont_flash: Vec<String>,
 }
 
 impl Exceptions {
+    pub(crate) fn extend_native(&mut self, mut additions: Self) {
+        self.statuses.append(&mut additions.statuses);
+        self.reporters.append(&mut additions.reporters);
+        self.ignored.append(&mut additions.ignored);
+        self.dont_flash.append(&mut additions.dont_flash);
+        self.native_renderers
+            .append(&mut additions.native_renderers);
+        self.native_responders
+            .append(&mut additions.native_responders);
+    }
+
+    pub(crate) fn add_native_reporter(&mut self, reporter: Arc<Reporter>) {
+        self.reporters.push(reporter);
+    }
+
+    pub(crate) fn add_native_renderer(&mut self, renderer: Arc<Renderer>) {
+        self.native_renderers.push(renderer);
+    }
+
+    pub(crate) fn add_native_responder(&mut self, responder: Arc<Responder>) {
+        self.native_responders.push(responder);
+    }
+
     /// 为由原始错误类型转换的应用错误指定 HTTP 状态。
     #[track_caller]
     pub fn status<E: Error + Send + Sync + 'static>(
@@ -584,8 +609,10 @@ impl Exceptions {
         exception: &Exception<'_>,
         request: &Request,
     ) -> Option<Response> {
-        self.exception_renderers
+        self.native_renderers
             .iter()
+            .rev()
+            .chain(&self.exception_renderers)
             .chain(self.renderers.iter().filter_map(|entry| match entry {
                 RendererEntry::Sync(render) => Some(render),
                 RendererEntry::Async(_) => None,
@@ -598,6 +625,11 @@ impl Exceptions {
         exception: &Exception<'_>,
         request: &mut Request,
     ) -> Result<Option<Response>, HttpError> {
+        for render in self.native_renderers.iter().rev() {
+            if let Some(response) = render(exception, request) {
+                return Ok(Some(response));
+            }
+        }
         for render in &self.exception_async_renderers {
             if let Some(response) = render(exception, request).await? {
                 return Ok(Some(response));
@@ -621,11 +653,16 @@ impl Exceptions {
         exception: &Exception<'_>,
         request: &mut Request,
     ) -> Response {
-        match &self.responder {
+        let response = match &self.responder {
             Some(ResponderEntry::Sync(respond)) => respond(response, exception, request),
             Some(ResponderEntry::Async(respond)) => respond(response, exception, request).await,
             None => response,
-        }
+        };
+        self.native_responders
+            .iter()
+            .fold(response, |response, respond| {
+                respond(response, exception, request)
+            })
     }
 
     pub(crate) fn respond_using(
@@ -634,9 +671,14 @@ impl Exceptions {
         exception: &Exception<'_>,
         request: &Request,
     ) -> Response {
-        match &self.responder {
+        let response = match &self.responder {
             Some(ResponderEntry::Sync(respond)) => respond(response, exception, request),
             Some(ResponderEntry::Async(_)) | None => response,
-        }
+        };
+        self.native_responders
+            .iter()
+            .fold(response, |response, respond| {
+                respond(response, exception, request)
+            })
     }
 }

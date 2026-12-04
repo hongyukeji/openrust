@@ -195,7 +195,7 @@ impl<'a> Exception<'a> {
         outer
     }
 
-    pub(crate) fn error(&self) -> &(dyn Error + 'static) {
+    pub(crate) fn error(&self) -> &'a (dyn Error + 'static) {
         match self {
             Self::Http(error) => *error,
             Self::Mapped(error) => *error,
@@ -221,7 +221,7 @@ impl<'a> Exception<'a> {
         false
     }
 
-    pub(crate) fn root_error(&self) -> &(dyn Error + 'static) {
+    pub(crate) fn root_error(&self) -> &'a (dyn Error + 'static) {
         let mut error = self.error();
         while error.is::<SharedException>() {
             error = error.source().expect("共享异常保留原始错误");
@@ -230,7 +230,7 @@ impl<'a> Exception<'a> {
     }
 
     /// 查找原始错误及来源；映射后只匹配新根，来源继续保留为诊断链。
-    pub fn downcast_ref<E: Error + 'static>(&self) -> Option<&E> {
+    pub fn downcast_ref<E: Error + 'static>(&self) -> Option<&'a E> {
         if matches!(self, Self::Mapped(_)) {
             return self.root_error().downcast_ref::<E>();
         }
@@ -238,7 +238,7 @@ impl<'a> Exception<'a> {
     }
 
     /// 显式读取完整诊断链，包括映射前来源；限制深度以免循环source阻塞调用。
-    pub fn downcast_chain_ref<E: Error + 'static>(&self) -> Option<&E> {
+    pub fn downcast_chain_ref<E: Error + 'static>(&self) -> Option<&'a E> {
         let mut current = Some(self.error());
         for _ in 0..32 {
             let error = current?;
@@ -318,6 +318,10 @@ pub trait ExceptionHandler: Any + Send + Sync {
                 )),
             },
         )
+    }
+    /// 读取旧输入回传需要排除的应用字段。
+    fn flash_exclusions(&self) -> Vec<String> {
+        Vec::new()
     }
     /// 查询同一异常实例是否正在报告；None 表示自定义处理器未公开此能力。
     fn is_reporting(&self, _exception: &Exception<'_>) -> Option<bool> {

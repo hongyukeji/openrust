@@ -11,8 +11,7 @@ use super::{Exceptions, Middleware, Routing};
 use crate::{
     config::{Environment, EnvironmentOptions, EnvironmentSource},
     console::{Application as Artisan, ConsoleError},
-    contracts::config::Repository,
-    contracts::container::Container as _,
+    contracts::{config::Repository, container::Container as _, foundation::Application as _},
     database::{
         SchemaDumps,
         migrations::{MigrationEntry, MigrationRegistry},
@@ -434,6 +433,20 @@ impl ApplicationBuilder {
             self.command_types.push(command);
         }
         self
+    }
+
+    /// 在服务提供者登记之后，使用最终配置声明应用的异常处理规则。
+    pub fn with_errors(
+        self,
+        configure: impl FnOnce(&mut crate::errors::Errors, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let config = app.configuration_repository()?;
+            let mut errors = crate::errors::Errors::default();
+            configure(&mut errors, config.as_ref());
+            errors.install(app.container())?;
+            Ok(())
+        })
     }
 
     /// Configures exception rendering for the HTTP kernel.

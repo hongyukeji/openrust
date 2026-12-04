@@ -102,6 +102,36 @@ pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
 
 Register the function with `with_exceptions` in `bootstrap/app.rs`. If an exception renderer or final responder panics, the kernel reports that panic and sends a built-in response. In debug mode this fallback is JSON, even if the request accepts HTML. A panic after response headers have been sent follows the [streaming response lifecycle](./responses.md).
 
+## Registering application and package error handlers {#native-error-registration}
+
+Pass a function to `with_errors` in `bootstrap/app.rs`. The callback receives the final configuration after service providers register. Packages can register defaults through `registrar.errors()` inside `Application::register_services`.
+
+```rust
+use openrust::{
+    contracts::config::Repository,
+    errors::Errors,
+    http::Request,
+};
+
+pub(crate) fn configure_order_errors(errors: &mut Errors, config: &dyn Repository) {
+    if config.get("app.env").and_then(|env| env.as_str().map(str::to_owned)).as_deref()
+        == Some("testing")
+    {
+        errors
+            .status::<std::io::Error>(503)
+            .render(|_: &std::io::Error, _: &Request, status| {
+                Some((status, "Order service unavailable"))
+            });
+    }
+
+    errors
+        .respond(|response, _, _| response.with_header("cache-control", "no-store"))
+        .dont_flash(["billing.reference"]);
+}
+```
+
+A renderer receives the error, the request, and the resolved status. The last registered match runs first, and returning `None` lets an earlier renderer try. Responders run in registration order, each receiving the previous response. `report::<E>` observes matching failures, and `report_all` receives the application `Error` for inspection. Fields excluded by `dont_flash` are removed from old input for validation failures and explicit `RedirectResponse::with_input` calls.
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

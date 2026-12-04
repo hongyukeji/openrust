@@ -16,6 +16,7 @@ pub struct Registrar<'a> {
     config: &'a dyn Repository,
     registrations: Vec<Registration>,
     head: Option<crate::head::HeadConfig>,
+    errors: Option<crate::errors::Errors>,
 }
 
 impl<'a> Registrar<'a> {
@@ -24,6 +25,7 @@ impl<'a> Registrar<'a> {
             config,
             registrations: Vec::new(),
             head: None,
+            errors: None,
         }
     }
 
@@ -35,6 +37,12 @@ impl<'a> Registrar<'a> {
     pub fn head(&mut self) -> &mut crate::head::HeadConfig {
         self.head
             .get_or_insert_with(crate::head::HeadConfig::default)
+    }
+
+    /// 在应用异常回调之前登记套件的状态、报告和渲染规则。
+    pub fn errors(&mut self) -> &mut crate::errors::Errors {
+        self.errors
+            .get_or_insert_with(crate::errors::Errors::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -113,6 +121,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(head) = self.head {
             head.install(container)?;
+        }
+        if let Some(errors) = self.errors {
+            errors.install(container)?;
         }
         Ok(())
     }

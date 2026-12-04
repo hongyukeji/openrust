@@ -8,6 +8,9 @@ use crate::{contracts::debug::Exception, http::StatusCode};
 pub use inventory as __inventory;
 pub use openrust_routing_macros::Status;
 
+mod configuration;
+pub use configuration::Errors;
+
 pub(crate) mod panic;
 pub use panic::{Panic, PanicLocation};
 

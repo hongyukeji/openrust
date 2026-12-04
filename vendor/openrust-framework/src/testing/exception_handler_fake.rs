@@ -276,6 +276,9 @@ impl ExceptionHandler for ExceptionHandlerFake {
     ) -> Result<(), BindingResolutionError> {
         self.handler().configure(update)
     }
+    fn flash_exclusions(&self) -> Vec<String> {
+        self.handler().flash_exclusions()
+    }
     fn is_reporting(&self, exception: &Exception<'_>) -> Option<bool> {
         self.handler().is_reporting(exception)
     }

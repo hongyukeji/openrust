@@ -476,3 +476,11 @@ macOS ARM64／Rust 1.95.0 默认 32 项、inertia＋sanctum 16 项通过。MySQL
 OpenRust 使用标准库每轮 Future 轮询捕获和调试 backtrace，保留原 panic 位置与类型，不记录错误装箱位置。保留应用已有的 JSON 错误格式和错误页面选择，调试 JSON 附带类型、文件、行号和来源。流式正文已发送响应头后的失败仍由正文机制处理。完整异常 Builder、包注册和调试页面仍按对应入口对账。
 
 macOS ARM64／Rust 1.95.0 默认 22 项、Inertia＋Sanctum 26 项通过。实际主程序编译三语报告回调；Artisan 枚举三条夹具路由并执行 panic 回归。真实 TCP 验证生产和调试的 500、类型化报告回调收到位置、GET／HEAD 探活、故障后 200 及两次 SIGINT 退出 0。默认和 Inertia／Sanctum／Fortify／Passport 组合的严格全目标 Clippy、根工作区格式、三语站点、12 项浏览器检查及三个锚点通过。此批未改动数据库或缓存驱动，Linux／Windows 归发布复验。首次测试未接到另一处 Next 调用点，修复后复验；嵌套快照的格式命令因 Cargo 排除包工作区识别失败，改为在已核对源码的根工作树运行全工作区格式。证据 `target/tmp/lr02-http-panic-boundary/`。
+
+### 原生异常配置与包注册
+
+对照固定 `7837d40d8` 的 `docs/errors.md`、`crates/http/src/errors/mod.rs`、`src/foundation/mod.rs` 和 `src/container/registrar.rs`。父快照的公开消费者无法调用 `ApplicationBuilder::with_errors` 或 `Registrar::errors`。应用回调在常规 Provider 注册后执行，取得最终的配置仓库。包的状态和渲染配置先登记，应用的后登记项优先。原生响应回调按包、应用的登记顺序累积。原生报告观察服务端失败，保留可共享的实际错误类型、状态和诊断。显式重定向和验证重定向共用旧输入过滤。
+
+OpenRust 使用现有 `Repository` 契约读取最终配置，复用标准异常处理器。旧 `with_exceptions` 的回调和顺序沿用原有入口。直接借用外部错误的兼容入口可以继续使用旧报告回调，原生 `report_all` 的 `Error` 适配需要原生或已有共享所有权。此批验收普通 Provider，延迟 Provider 在应用启动后登记的优先级另行核对。调试错误页与更广的诊断输出继续对账。
+
+macOS ARM64／Rust 1.95.0 默认 36 项、Inertia＋Sanctum 40 项通过。实际主程序编译三语示例，Artisan 列出示例路由并运行公开消费者回归。真实 TCP 验证 503、自定义正文和响应头、GET／HEAD 探活及 SIGINT 退出 0。语言中间件会附加 private，按 Cache-Control 指令复核 no-store。默认和 Inertia／Sanctum／Fortify／Passport 两组全目标严格 Clippy、根工作区格式、三语站点、12 项浏览器检查及三个锚点通过。包注册、应用覆盖、回退、顺序和原生旧输入脱敏在 HTTP 测试消费者验证。此批未改动数据库或缓存驱动，Linux／Windows 归发布复验。证据 `target/tmp/lr02-errors-registration/`。

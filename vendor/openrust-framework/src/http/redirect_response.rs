@@ -218,7 +218,19 @@ impl RedirectResponse {
     }
 
     fn flash_input(self, request: &mut Request, mut input: Value) -> UrlResult<Self> {
-        request.remove_validation_secrets(&mut input);
+        use crate::contracts::container::Container as _;
+        let exclusions = request
+            .exceptions
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+            .and_then(|owner| {
+                owner
+                    .make::<dyn crate::contracts::debug::ExceptionHandler>()
+                    .ok()
+            })
+            .map(|handler| handler.flash_exclusions())
+            .unwrap_or_default();
+        crate::foundation::exceptions::sanitize_input(request, &mut input, &exclusions);
         request
             .session_mut()
             .and_then(|session| session.flash_input(input))

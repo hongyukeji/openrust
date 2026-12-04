@@ -102,6 +102,36 @@ pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
 
 在 `bootstrap/app.rs` 中通过 `with_exceptions` 注册此函数。异常渲染器或最终响应回调发生 panic 时，内核报告该 panic 并发送内置响应。调试模式下，即使请求接受 HTML，此回退也会返回 JSON。响应头发送后发生的 panic 按[流式响应生命周期](./responses.md)处理。
 
+## 登记应用和套件的异常处理 {#native-error-registration}
+
+在 `bootstrap/app.rs` 中将函数传给 `with_errors`。回调在服务提供者注册完成后收到最终配置。套件可在 `Application::register_services` 内通过 `registrar.errors()` 登记默认处理。
+
+```rust
+use openrust::{
+    contracts::config::Repository,
+    errors::Errors,
+    http::Request,
+};
+
+pub(crate) fn configure_order_errors(errors: &mut Errors, config: &dyn Repository) {
+    if config.get("app.env").and_then(|env| env.as_str().map(str::to_owned)).as_deref()
+        == Some("testing")
+    {
+        errors
+            .status::<std::io::Error>(503)
+            .render(|_: &std::io::Error, _: &Request, status| {
+                Some((status, "Order service unavailable"))
+            });
+    }
+
+    errors
+        .respond(|response, _, _| response.with_header("cache-control", "no-store"))
+        .dont_flash(["billing.reference"]);
+}
+```
+
+渲染器收到错误、请求和解析后的状态。最后注册的匹配项优先，返回 `None` 时继续尝试更早的项。最终响应回调依注册顺序执行，每个回调接收上一个返回的响应。`report::<E>` 观察匹配的服务端错误，`report_all` 接收可供检查的应用 `Error`。`dont_flash` 排除的字段会从验证失败及显式调用 `RedirectResponse::with_input` 的旧输入中移除。
+
 ## 传播领域错误
 
 对无须额外上下文的固定错误转换，使用 `?`。例如在返回 `HttpError` 的控制器或中间件中，可直接传播配置读取错误：

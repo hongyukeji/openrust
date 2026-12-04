@@ -654,6 +654,12 @@ impl ExceptionHandler for Handler {
         drop(retired);
         Ok(())
     }
+    fn flash_exclusions(&self) -> Vec<String> {
+        self.configuration()
+            .as_ref()
+            .map_or_else(Vec::new, |config| config.flash_exclusions().to_vec())
+    }
+
     fn is_reporting(&self, exception: &Exception<'_>) -> Option<bool> {
         let identity = (self as *const Self as usize, exception_identity(exception));
         Some(

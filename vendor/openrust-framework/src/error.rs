@@ -102,12 +102,22 @@ impl Error {
     }
 
     pub fn downcast_ref<E: StdError + Send + Sync + 'static>(&self) -> Option<&E> {
-        self.0.cause.downcast_ref::<E>().or_else(|| {
-            self.0
-                .cause
-                .downcast_ref::<Box<dyn StdError + Send + Sync>>()?
-                .downcast_ref::<E>()
-        })
+        self.0
+            .cause
+            .downcast_ref::<E>()
+            .or_else(|| {
+                self.0
+                    .cause
+                    .downcast_ref::<Box<dyn StdError + Send + Sync>>()?
+                    .downcast_ref::<E>()
+            })
+            .or_else(|| {
+                let shared = self
+                    .0
+                    .cause
+                    .downcast_ref::<crate::contracts::debug::SharedException>()?;
+                crate::contracts::debug::Exception::Error(shared).downcast_ref::<E>()
+            })
     }
 
     /// 从外部诊断上下文到原始错误逐项迭代。
@@ -150,6 +160,21 @@ impl Error {
         let mut error = Self::new(StatusCode::INTERNAL_SERVER_ERROR, panic);
         Arc::make_mut(&mut error.0).location = None;
         error
+    }
+
+    pub(crate) fn from_shared(
+        error: crate::contracts::debug::SharedException,
+        status: StatusCode,
+        name: Option<&'static str>,
+    ) -> Self {
+        let location = error.origin();
+        let mut result = Self::new(status, error);
+        let details = Arc::make_mut(&mut result.0);
+        details.location = location;
+        if let Some(name) = name {
+            details.name = name;
+        }
+        result
     }
 
     #[cfg(feature = "inertia")]

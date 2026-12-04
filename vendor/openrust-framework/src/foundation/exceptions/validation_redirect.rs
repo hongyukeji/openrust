@@ -52,20 +52,26 @@ pub(super) async fn response(
         .or_else(|| request.validated_form())
         .unwrap_or("default")
         .to_owned();
-    remove_sensitive(&mut input);
-    request.remove_validation_secrets(&mut input);
-    if let Some(config) = config {
-        for path in config.flash_exclusions() {
-            if let Some(fields) = input.as_object_mut() {
-                fields.remove(path);
-            }
-            remove_path(&mut input, &path.split('.').collect::<Vec<_>>());
-        }
-    }
+    sanitize_input(
+        request,
+        &mut input,
+        config.map_or(&[], Exceptions::flash_exclusions),
+    );
     let session = request.session_mut().ok()?;
     session.flash_input(input).ok()?;
     session.flash_errors(&bag, exception.errors()).ok()?;
     Some(Response::empty(StatusCode::FOUND).header(LOCATION, target))
+}
+
+pub(crate) fn sanitize_input(request: &Request, input: &mut Value, exclusions: &[String]) {
+    remove_sensitive(input);
+    request.remove_validation_secrets(input);
+    for path in exclusions {
+        if let Some(fields) = input.as_object_mut() {
+            fields.remove(path);
+        }
+        remove_path(input, &path.split('.').collect::<Vec<_>>());
+    }
 }
 
 // 显式目标由应用配置；允许URL生成器产生的HTTP(S)地址，不放宽Referer策略。

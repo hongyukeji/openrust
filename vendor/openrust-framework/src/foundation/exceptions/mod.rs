@@ -9,6 +9,7 @@ mod render;
 mod reportable_handler;
 pub use reportable_handler::{ReportableHandler, ReportableTypeError};
 mod validation_redirect;
+pub(crate) use validation_redirect::sanitize_input;
 
 pub use handler::Handler;
 pub(crate) use handler::reporting;

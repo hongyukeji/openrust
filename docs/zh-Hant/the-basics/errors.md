@@ -102,6 +102,36 @@ pub(crate) fn configure_panic_reporting(exceptions: &mut Exceptions) {
 
 在 `bootstrap/app.rs` 中透過 `with_exceptions` 註冊此函式。例外呈現器或最終回應回呼發生 panic 時，核心報告該 panic 並送出內建回應。除錯模式下，即使請求接受 HTML，此回退也會回傳 JSON。回應標頭送出後發生的 panic 按[串流回應生命週期](./responses.md)處理。
 
+## 登記應用與套件的例外處理 {#native-error-registration}
+
+在 `bootstrap/app.rs` 中將函式傳給 `with_errors`。回呼在服務提供者註冊完成後收到最終設定。套件可在 `Application::register_services` 內透過 `registrar.errors()` 登記預設處理。
+
+```rust
+use openrust::{
+    contracts::config::Repository,
+    errors::Errors,
+    http::Request,
+};
+
+pub(crate) fn configure_order_errors(errors: &mut Errors, config: &dyn Repository) {
+    if config.get("app.env").and_then(|env| env.as_str().map(str::to_owned)).as_deref()
+        == Some("testing")
+    {
+        errors
+            .status::<std::io::Error>(503)
+            .render(|_: &std::io::Error, _: &Request, status| {
+                Some((status, "Order service unavailable"))
+            });
+    }
+
+    errors
+        .respond(|response, _, _| response.with_header("cache-control", "no-store"))
+        .dont_flash(["billing.reference"]);
+}
+```
+
+呈現器收到錯誤、請求和解析後的狀態。最後註冊的符合項目優先，回傳 `None` 時繼續嘗試更早的項目。最終回應回呼依註冊順序執行，每個回呼接收上一個回傳的回應。`report::<E>` 觀察符合條件的伺服器錯誤，`report_all` 接收可供檢查的應用 `Error`。`dont_flash` 排除的欄位會從驗證失敗及明確呼叫 `RedirectResponse::with_input` 的舊輸入中移除。
+
 ## 傳播領域錯誤
 
 對無須額外上下文的固定錯誤轉換，使用 `?`。例如在回傳 `HttpError` 的控制器或中介軟體中，可直接傳播組態讀取錯誤：
