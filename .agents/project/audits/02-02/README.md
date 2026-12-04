@@ -5,7 +5,18 @@
 - `ConnectionFactory` 合并 `read`、`write` 与公共配置，MySQL 接受主机列表。读操作优先使用读池，具名连接允许 `::read` 和 `::write`。`selectFromWriteConnection` 强制单次查询走写库。`sticky` 和强制走写库状态以逻辑连接为单位，由当前 HTTP/Artisan 作用域保管。独立管理器以逻辑连接的克隆共享状态。
 - 事务借用一个写库物理连接，支持回调、手动提交和回滚、任意层级保存点回退及并发错误重试。参考旧版 `6d1a8192` 的 `src/database/mod.rs` 中事务回调显式传入句柄，以及 `src/database/sqlite/provider_tests.rs` 的保存点隔离回归。SQLx 的事务管理器跟踪物理层级。MySQL 中断或死锁的租约关闭后重新取连接，SQLite 通过 worker 排队回滚，并校验归还后的事务深度。
 - Rust 的回调通过借用 `Transaction` 独占会话，异步返回 `DatabaseFuture`。调用方显式设置总尝试次数，零次返回配置错误。上层仍以 `Result` 传播驱动错误。
-- 读库空闲连接丢失时池可换用新物理连接。运行中断线重放、`::direct`、查询事件及跨 Query Builder／Schema 的 `ConnectionInterface` 见[整单元验收](#连接接口与-02-02-整单元验收)。事务中的 SQL 必须通过事务句柄发送。MySQL 隐式提交语句沿用数据库本身的行为。
+- 读库空闲连接丢失时池可换用新物理连接。运行中断线重放、`::direct`、查询事件及跨 Query Builder／Schema 的 `ConnectionInterface` 见[整单元验收](#连接接口与-02-02-整单元验收)。初版事务 SQL 通过显式句柄发送，当前行为见[事务作用域](#lr-03-事务作用域与普通查询)。MySQL 隐式提交语句沿用数据库本身的行为。
+
+## LR-03 事务作用域与普通查询
+
+从 `master` 的 `a9d4bd2bb8aa374d4a71de0095e25082a20c59f4` 接续。固定 Laravel Rust 让回调中使用同一逻辑连接的普通查询进入事务。手动事务通过 `scope` 开启作用域，同连接可创建保存点。跨任务访问活动事务返回错误，`outside_transaction` 选择池内的独立会话。固定版以任务上下文、活动保存点和物理连接锁控制这些边界。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的 `vendor/openrust/framework/src/database/transaction_context_mysql_tests.rs` 验证显式借用与同连接隔离，作用域传播以固定 Rust 为准。 [固定事务文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/database.md#transactions) · [固定物理事务](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/transaction.rs) · [固定作用域](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/db/callbacks.rs) · [固定回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_joining.rs)
+
+- 现有 `Db::transaction(callback, attempts)`、`Connection::transaction` 与借用型句柄继续可用。普通 SQL、查询构建器及模型按实际连接身份共享已开启的写会话。普通并行语句排队执行，活动流式游标和其他分支的保存点分别有独立错误。具名连接保持隔离。手动事务提供 `Transaction::scope`，事务作用域内手动开启的保存点可由同一分支的普通查询使用。显式 `outside_transaction` 请求独立的池会话。
+- `Db::after_commit` 依当前应用选取事务层级，根提交确认并释放会话后运行回调。根提交进入独立任务，原调用方停止等待后仍可完成确认及回调。事务查询事件提供当前层级的句柄。测试事务的物理会话和测试事件抑制上下文随提交任务恢复。
+- 基线 SQLite 用例让显式事务写入后执行普通查询，等待会话达到 5 秒，Cargo 退出 101。最终候选在 WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 和锁定依赖上运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_seeding --test database_testing --test eloquent_scopes --test testing_refresh_database --no-run`。实际 SQLite、PostgreSQL 18.7、MySQL 8.4.13 通过同连接读写、保存点回滚、并行普通查询、分支隔离、任务边界及提交回调的应用隔离。SQLite 另验收手动保存点丢弃、独立池会话和调用方停止等待后继续提交回调。实际 TCP HTTP 和独立 Artisan 的 `db:probe` 读取事务写库，Eloquent 使用同一会话。
+- MySQL 的锁等待和嵌套死锁重试、事务事件与回调各实际复验。`mysql_test_transaction_shares_http_artisan_and_nested_writes` 在独立 MySQL 8.4.13 数据库通过，覆盖同一测试事务下的 HTTP、Artisan、嵌套写入、取消及回滚。`database_testing` 和 `testing_refresh_database` 的其他需外部 URL 分支维持原有验收范围。`cargo fmt --all --check` 通过，三语共享 `add_note` 与实际独立测试一致并通过 SQLite。站点构建及根路径、`/docs/` 下的 18 项浏览器检查通过。源码、Cargo.lock 及站点输入与最终候选逐字节核对。日志保留在 `target/tmp/rel-v01-wsl/lr03-implicit-transaction/`，最终实库结果见 `runtime-verified.log`。
+- 框架库及五个定向测试目标的 `cargo clippy --locked --offline -- -D warnings` 通过。根应用 `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server,content-moderation --locked --offline` 通过。
+- 继续核对固定 PostgreSQL 服务端游标读写交错、原生驱动句柄及查询事件专用事务元数据。队列和事件的自动提交后派发、缓存锁跨提交追踪与关停排空按 LR-04 和 REL-V01 联验。macOS 本机、Windows 原生发布矩阵与 SQL Server 真机回归待执行。
 
 ## 验收
 

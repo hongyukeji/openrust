@@ -12,6 +12,12 @@ use crate::{
 use futures_util::TryStreamExt as _;
 use sqlx::error::DatabaseError as _;
 
+mod session;
+
+pub(super) use session::Lease as TransactionLease;
+use session::{Level, Session};
+pub(crate) use session::{Scope, capture as capture_scope, restore as restore_scope};
+
 use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
     DatabaseTransactionsManager, Row, Value,
@@ -21,7 +27,7 @@ use super::{
         TransactionRolledBack,
     },
     test_events,
-    test_transaction::QueryPhysical,
+    test_transaction::{self, QueryPhysical},
 };
 
 pub(super) type BeginCallback = Arc<
@@ -33,16 +39,39 @@ pub(super) type BeginCallback = Arc<
         + Sync,
 >;
 
-/// An exclusive database transaction on the write connection.
-///
-/// Dropping an active transaction rolls it back. Use this handle for all SQL
-/// that must participate in the transaction.
+/// 写连接上的事务。通过 `scope` 运行的普通查询会加入当前事务。
+/// 丢弃活动事务会回滚尚未提交的修改。
 pub struct Transaction {
     connection: Connection,
-    physical: Option<QueryPhysical>,
-    level: u32,
+    session: Arc<Session>,
+    levels: Vec<Arc<Level>>,
+    floor: usize,
     sqlite_schema_session: Option<SqliteSchemaSession>,
-    transactions: DatabaseTransactionsManager,
+}
+
+impl Drop for Transaction {
+    fn drop(&mut self) {
+        self.discard_to(self.floor);
+    }
+}
+
+pub(super) fn joined(connection: Option<&Connection>) -> DatabaseResult<Option<Transaction>> {
+    if connection.is_some_and(|connection| connection.outside_transaction) {
+        return Ok(None);
+    }
+    Ok(session::joined(connection)?.map(
+        |session::Joined {
+             session,
+             levels,
+             connection,
+         }| Transaction {
+            connection,
+            session,
+            floor: levels.len(),
+            levels,
+            sqlite_schema_session: None,
+        },
+    ))
 }
 
 struct SqliteSchemaSession {
@@ -59,10 +88,20 @@ impl Drop for PostgresConstraintScope<'_> {
     fn drop(&mut self) {
         if !self.finished {
             // 约束切换可能已经到达服务器。释放活跃租约会关闭连接并回滚事务。
-            self.transaction.physical.take();
-            self.transaction.level = 0;
-            self.transaction.transactions.discard();
+            self.transaction.session.interrupt();
+            self.transaction.discard_to(self.transaction.floor);
         }
+    }
+}
+
+struct Savepoint<'a> {
+    transaction: &'a mut Transaction,
+    depth: usize,
+}
+
+impl Drop for Savepoint<'_> {
+    fn drop(&mut self) {
+        self.transaction.discard_to(self.depth);
     }
 }
 
@@ -155,26 +194,34 @@ impl Connection {
     }
 
     pub async fn begin_transaction(&self) -> DatabaseResult<Transaction> {
+        self.begin_transaction_inner(true).await
+    }
+
+    async fn begin_transaction_inner(&self, inline: bool) -> DatabaseResult<Transaction> {
         self.ensure_real_operation()?;
+        if let Some(mut transaction) = joined(Some(self))? {
+            transaction.begin_savepoint(inline).await?;
+            return Ok(transaction);
+        }
         self.run_before_transaction(None).await?;
         let mut replayed = false;
         loop {
-            let mut lease = self.acquire_query(false).await?;
+            let mut lease = self.acquire_unjoined_query(false).await?;
             lease.physical.begin_nested();
             let mut transaction = Transaction {
                 connection: self.clone(),
-                physical: Some(lease.physical),
-                level: 0,
+                session: Session::new(lease.physical),
+                levels: Vec::new(),
+                floor: 0,
                 sqlite_schema_session: None,
-                transactions: DatabaseTransactionsManager::default(),
             };
             match transaction
-                .begin("begin transaction", TransactionCommand::Begin)
+                .begin("begin transaction", TransactionCommand::Begin, false)
                 .await
             {
                 Ok(()) => return Ok(transaction),
                 Err(error)
-                    if transaction.level == 0
+                    if transaction.levels.is_empty()
                         && self.retry_lost_connection(
                             lease.generation.as_ref(),
                             &error,
@@ -208,18 +255,19 @@ impl Connection {
                 .await?;
             let mut transaction = Transaction {
                 connection,
-                physical: Some(QueryPhysical::Pooled(physical)),
-                level: 0,
+                session: Session::new(QueryPhysical::Pooled(physical)),
+                levels: Vec::new(),
+                floor: 0,
                 sqlite_schema_session: Some(SqliteSchemaSession {
                     foreign_keys,
                     legacy_alter,
                 }),
-                transactions: DatabaseTransactionsManager::default(),
             };
-            let result = match transaction
+            match transaction
                 .begin(
                     "begin schema transaction",
                     TransactionCommand::BeginImmediate,
+                    false,
                 )
                 .await
             {
@@ -228,13 +276,9 @@ impl Connection {
                         .run(|transaction| callback(transaction, foreign_keys))
                         .await
                 }
-                Err(error) if transaction.level != 0 => transaction.abort(1, error).await,
+                Err(error) if !transaction.levels.is_empty() => transaction.abort(1, error).await,
                 Err(error) => Err(error),
-            };
-            if transaction.level == 0 {
-                transaction.release_session().await?;
             }
-            result
         }))
         .await
         .map_err(|_| DatabaseError::InvalidSchema("SQLite schema task interrupted"))?;
@@ -258,9 +302,17 @@ impl Connection {
             if attempts == 0 {
                 return Err(DatabaseError::InvalidTransactionAttempts);
             }
-            let mut remaining = attempts;
+            let mut remaining = if joined(Some(self))?.is_some() {
+                1
+            } else {
+                attempts
+            };
             loop {
-                let result = self.begin_transaction().await?.run(&mut callback).await;
+                let result = self
+                    .begin_transaction_inner(false)
+                    .await?
+                    .run(&mut callback)
+                    .await;
                 remaining -= 1;
                 match result {
                     Err(ref error) if remaining > 0 && concurrency_error(error) => continue,
@@ -290,9 +342,12 @@ macro_rules! observed_transaction_query {
         .run_boxed(
             async {
                 let start = Instant::now();
-                $transaction.physical()?.validate($sql, true)?;
-                $before();
-                let result = $transaction.physical()?.$operation($sql, bindings).await?;
+                let result = {
+                    let mut physical = $transaction.physical(false).await?;
+                    physical.validate($sql, true)?;
+                    $before();
+                    physical.$operation($sql, bindings).await?
+                };
                 let elapsed = start.elapsed();
                 $after(&result);
                 $transaction.dispatch_query($sql, bindings, elapsed).await?;
@@ -397,19 +452,25 @@ impl Transaction {
         .map(|result| result.insert_id)
     }
 
-    fn physical(&mut self) -> DatabaseResult<&mut QueryPhysical> {
-        self.physical
-            .as_mut()
-            .ok_or(DatabaseError::TransactionClosed)
+    pub(super) async fn physical(&self, cursor: bool) -> DatabaseResult<TransactionLease> {
+        if self.levels.is_empty() {
+            return Err(DatabaseError::TransactionClosed);
+        }
+        self.session.lock(&self.levels, cursor).await
     }
 
-    async fn release_session(&mut self) -> DatabaseResult<()> {
-        let physical = self.physical.take().map(|mut physical| {
-            physical.end_nested();
-            physical
-        });
-        if let (Some(mut physical), Some(settings)) = (physical, self.sqlite_schema_session.take())
-        {
+    fn discard_to(&mut self, depth: usize) {
+        if self.levels.len() > depth {
+            for level in self.levels.drain(depth..) {
+                level.close();
+            }
+            self.session.abandon(depth);
+        }
+    }
+
+    async fn release_session(&mut self, mut physical: QueryPhysical) -> DatabaseResult<()> {
+        physical.end_nested();
+        if let Some(settings) = self.sqlite_schema_session.take() {
             physical
                 .unprepared(if settings.legacy_alter {
                     "pragma legacy_alter_table = on"
@@ -430,7 +491,7 @@ impl Transaction {
     }
 
     async fn run_rollback_callbacks(&mut self) -> DatabaseResult<()> {
-        let callbacks = self.transactions.rollback(self.level);
+        let callbacks = self.session.callbacks.rollback(self.transaction_level());
         match Connection::model_container(Some(&self.connection)) {
             Some(owner) => application_scope(owner, callbacks).await,
             None => callbacks.await,
@@ -438,17 +499,21 @@ impl Transaction {
     }
 
     pub fn transaction_level(&self) -> u32 {
-        self.level
+        self.levels.len() as u32
     }
 
     pub async fn begin_transaction(&mut self) -> DatabaseResult<()> {
+        self.begin_savepoint(true).await
+    }
+
+    async fn begin_savepoint(&mut self, inline: bool) -> DatabaseResult<()> {
         self.connection.ensure_real_operation()?;
-        self.physical()?;
+        drop(self.physical(false).await?);
         self.connection
             .clone()
             .run_before_transaction(Some(self))
             .await?;
-        self.begin("begin transaction", TransactionCommand::Begin)
+        self.begin("begin transaction", TransactionCommand::Begin, inline)
             .await
     }
 
@@ -456,9 +521,12 @@ impl Transaction {
         &mut self,
         operation: &'static str,
         command: TransactionCommand,
+        inline: bool,
     ) -> DatabaseResult<()> {
-        self.physical()?.control(operation, command).await?;
-        self.level += 1;
+        let mut physical = self.session.lock(&self.levels, false).await?;
+        physical.control(operation, command).await?;
+        self.levels.push(physical.push(inline));
+        drop(physical);
         self.fire::<TransactionBeginning>().await
     }
 
@@ -473,15 +541,25 @@ impl Transaction {
         };
         let dispatcher = owner.get::<Dispatcher>("events")?;
         if dispatcher.observes(E::NAME) {
-            let event = Arc::new(E::new(self.connection.clone(), self.level));
-            let mut context = if self.level == 0 {
-                EventContext::new()
-            } else {
-                EventContext::in_transaction(self)
+            let event = Arc::new(E::new(self.connection.clone(), self.transaction_level()));
+            let connection = self.connection.clone();
+            let session = self.session.clone();
+            let levels = self.levels.clone();
+            let active = !levels.is_empty();
+            let dispatch = async {
+                let mut context = if active {
+                    EventContext::in_transaction(self)
+                } else {
+                    EventContext::new()
+                };
+                application_scope(owner, dispatcher.dispatch(event, &mut context)).await
             };
-            application_scope(owner, dispatcher.dispatch(event, &mut context))
-                .await
-                .map_err(|source| DatabaseError::ConnectionEvent(Box::new(source)))?;
+            let result = if active {
+                session::enter(connection, &session, levels, dispatch).await
+            } else {
+                dispatch.await
+            };
+            result.map_err(|source| DatabaseError::ConnectionEvent(Box::new(source)))?;
         }
         Ok(())
     }
@@ -491,7 +569,9 @@ impl Transaction {
         &mut self,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
-        self.transactions.add(self.level, Box::new(callback))
+        self.session
+            .callbacks
+            .add(self.transaction_level(), Box::new(callback))
     }
 
     /// Registers a callback on an active ancestor transaction level.
@@ -504,10 +584,12 @@ impl Transaction {
         level: u32,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
-        if level == 0 || level > self.level {
+        if level == 0 || level > self.transaction_level() {
             return Err(DatabaseError::TransactionClosed);
         }
-        self.transactions.add_at_level(level, Box::new(callback));
+        self.session
+            .callbacks
+            .add_at_level(level, Box::new(callback));
         Ok(())
     }
 
@@ -516,33 +598,69 @@ impl Transaction {
         &mut self,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
-        self.transactions
-            .add_rollback(self.level, Box::new(callback))
+        self.session
+            .callbacks
+            .add_rollback(self.transaction_level(), Box::new(callback))
     }
 
     pub async fn commit(&mut self) -> DatabaseResult<()> {
         self.connection.ensure_real_operation()?;
-        if self.level == 0 {
+        if self.levels.len() <= self.floor {
             return Err(DatabaseError::TransactionClosed);
         }
-        if self.level == 1 {
-            self.fire::<TransactionCommitting>().await?;
+        if self.transaction_level() > 1 {
+            return self.commit_current_level().await;
         }
-        self.physical()?
-            .control("commit", TransactionCommand::Commit)
-            .await?;
-        self.level -= 1;
-        let release = if self.level == 0 {
-            self.release_session().await
+        self.fire::<TransactionCommitting>().await?;
+        let mut transaction = Self {
+            connection: self.connection.clone(),
+            session: self.session.clone(),
+            levels: std::mem::take(&mut self.levels),
+            floor: 0,
+            sqlite_schema_session: self.sqlite_schema_session.take(),
+        };
+        // 提交请求一旦发出，即使原调用方停止等待，也要确认结果并执行提交回调。
+        let work =
+            super::events::with_inherited_query_scope(test_events::with_inherited_suppression(
+                test_transaction::with_inherited_sessions(async move {
+                    let result = transaction.commit_current_level().await;
+                    (transaction, result)
+                }),
+            ));
+        let task = match crate::task::CapturedScope::capture() {
+            Some(scope) => tokio::spawn(scope.bind(work)),
+            None => tokio::spawn(work),
+        };
+        let (mut transaction, result) = task
+            .await
+            .map_err(|_| DatabaseError::TransactionInterrupted)?;
+        self.levels = std::mem::take(&mut transaction.levels);
+        self.sqlite_schema_session = transaction.sqlite_schema_session.take();
+        result
+    }
+
+    async fn commit_current_level(&mut self) -> DatabaseResult<()> {
+        let level = self.transaction_level();
+        let release = {
+            let mut physical = self.physical(false).await?;
+            physical
+                .control("commit", TransactionCommand::Commit)
+                .await?;
+            physical.pop();
+            self.levels.pop();
+            self.levels.is_empty().then(|| physical.take())
+        };
+        let release = if let Some(physical) = release {
+            self.release_session(physical).await
         } else {
             Ok(())
         };
-        self.transactions.commit(self.level + 1).await?;
+        self.session.callbacks.commit(level).await?;
         release.map_err(|source| DatabaseError::AfterCommit {
             source: Box::new(source),
         })?;
         self.fire::<TransactionCommitted>().await.map_err(|source| {
-            if self.level == 0 {
+            if self.levels.is_empty() {
                 DatabaseError::AfterCommit {
                     source: Box::new(source),
                 }
@@ -554,40 +672,48 @@ impl Transaction {
 
     pub async fn roll_back(&mut self, to_level: Option<u32>) -> DatabaseResult<()> {
         self.connection.ensure_real_operation()?;
-        let to_level = to_level.unwrap_or_else(|| self.level.saturating_sub(1));
-        if self.level <= to_level {
+        let to_level = to_level
+            .map(|level| level as usize)
+            .unwrap_or_else(|| self.levels.len().saturating_sub(1));
+        let to_level = to_level.max(self.floor);
+        if self.levels.len() <= to_level {
             return Ok(());
         }
-        let original_level = self.level;
         let sql_server = self.connection.grammar.is_sql_server();
-        let result = async {
-            while self.level > to_level {
-                let physical = self.physical()?;
+        let (release, lost) = {
+            let mut physical = match self.physical(false).await {
+                Err(error @ DatabaseError::TransactionCursorActive) => {
+                    self.session.interrupt();
+                    return Err(error);
+                }
+                result => result?,
+            };
+            let mut lost = false;
+            while self.levels.len() > to_level {
                 physical
                     .control("roll back", TransactionCommand::RollBack)
                     .await?;
                 if sql_server && !physical.in_transaction() {
-                    self.level = 0;
-                    // A scoped test session cannot be used after its outer transaction is gone.
-                    self.physical.take();
+                    lost = true;
                     break;
                 }
-                self.level -= 1;
+                physical.pop();
+                self.levels.pop();
             }
-            Ok::<_, DatabaseError>(())
+            (self.levels.is_empty().then(|| physical.take()), lost)
+        };
+        if lost {
+            self.session.interrupt();
+            for level in self.levels.drain(..) {
+                level.close();
+            }
         }
-        .await;
-        let release = if self.level == 0 {
-            self.release_session().await
+        let release = if let Some(physical) = release {
+            self.release_session(physical).await
         } else {
             Ok(())
         };
-        let callbacks = if self.level != original_level {
-            self.run_rollback_callbacks().await
-        } else {
-            Ok(())
-        };
-        result?;
+        let callbacks = self.run_rollback_callbacks().await;
         release.map_err(|source| DatabaseError::AfterRollback {
             source: Box::new(source),
         })?;
@@ -599,9 +725,24 @@ impl Transaction {
         &mut self,
         callback: impl for<'a> FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
     ) -> DatabaseResult<T> {
-        let level = self.level;
-        let result = callback(self).await;
+        let level = self.transaction_level();
+        let result = self.scope(callback).await;
         self.finish(level, result).await
+    }
+
+    /// 在此事务中运行代码。同一连接上的普通查询共享当前会话。
+    pub async fn scope<T>(
+        &mut self,
+        callback: impl for<'a> FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
+    ) -> DatabaseResult<T> {
+        let connection = self.connection.clone();
+        let session = self.session.clone();
+        let levels = self.levels.clone();
+        session::enter(connection, &session, levels, async {
+            drop(self.physical(false).await?);
+            callback(self).await
+        })
+        .await
     }
 
     pub(super) async fn finish<T>(
@@ -610,15 +751,14 @@ impl Transaction {
         result: DatabaseResult<T>,
     ) -> DatabaseResult<T> {
         match result {
-            Ok(result) if self.level == level => match self.commit().await {
+            Ok(result) if self.transaction_level() == level => match self.commit().await {
                 Ok(()) => Ok(result),
                 Err(error @ DatabaseError::AfterCommit { .. }) => Err(error),
                 Err(error) => self.abort(level, error).await,
             },
             Ok(_) => {
-                self.physical.take();
-                self.level = 0;
-                self.transactions.discard();
+                self.session.interrupt();
+                self.discard_to(self.floor);
                 Err(DatabaseError::TransactionLevelChanged)
             }
             Err(error) => self.abort(level, error).await,
@@ -626,17 +766,17 @@ impl Transaction {
     }
 
     async fn abort<T>(&mut self, level: u32, error: DatabaseError) -> DatabaseResult<T> {
-        if self
-            .physical
-            .as_ref()
-            .is_some_and(|physical| physical.interrupted())
-        {
-            self.physical.take();
-            self.level = 0;
+        if self.session.interrupted() {
+            self.session.interrupt();
+            if self.levels.len() > self.floor {
+                for active in self.levels.drain(self.floor..) {
+                    active.close();
+                }
+            }
             if matches!(&error, DatabaseError::Driver { source, .. } if mysql_deadlock(source)) {
-                self.run_rollback_callbacks().await?;
+                self.session.callbacks.rollback(0).await?;
             } else {
-                self.transactions.discard();
+                self.session.callbacks.discard_after(0);
             }
         } else {
             self.roll_back(Some(level - 1)).await?;
@@ -654,8 +794,13 @@ impl Transaction {
         T: Send,
     {
         super::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.begin_transaction().await?;
-            self.run(callback).await
+            let depth = self.levels.len();
+            let savepoint = Savepoint {
+                transaction: self,
+                depth,
+            };
+            savepoint.transaction.begin_savepoint(false).await?;
+            savepoint.transaction.run(callback).await
         })
     }
 
@@ -664,14 +809,14 @@ impl Transaction {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<()> {
-        self.physical()?;
+        drop(self.physical(false).await?);
         self.connection
             .clone()
             .run_before_executing(sql, bindings, Some(self))
             .await
     }
 
-    async fn dispatch_query(
+    pub(super) async fn dispatch_query(
         &mut self,
         sql: &str,
         bindings: Bindings<'_>,
@@ -683,9 +828,15 @@ impl Transaction {
             time,
             self.connection.write_query_role(),
         )? {
-            notification
-                .dispatch(&mut EventContext::in_transaction(self))
-                .await?;
+            let connection = self.connection.clone();
+            let session = self.session.clone();
+            let levels = self.levels.clone();
+            session::enter(connection, &session, levels, async {
+                notification
+                    .dispatch(&mut EventContext::in_transaction(self))
+                    .await
+            })
+            .await?;
         }
         Ok(())
     }
@@ -722,7 +873,7 @@ impl Transaction {
                     }
                     let mut elapsed = Duration::ZERO;
                     {
-                        let physical = self.physical()?;
+                        let mut physical = self.physical(true).await?;
                         physical.validate(sql, true)?;
                         let prepared = physical.prepare(sql, bindings)?;
                         let mut rows = std::pin::pin!(physical.cursor(&prepared));
@@ -907,8 +1058,11 @@ impl Transaction {
         .run(
             async {
                 let start = Instant::now();
-                self.physical()?.validate(sql, false)?;
-                let result = self.physical()?.unprepared(sql).await?;
+                let result = {
+                    let mut physical = self.physical(false).await?;
+                    physical.validate(sql, false)?;
+                    physical.unprepared(sql).await?
+                };
                 let elapsed = start.elapsed();
                 self.connection.set_record_modification_state(true);
                 self.dispatch_query(sql, (&[]).into(), elapsed).await?;

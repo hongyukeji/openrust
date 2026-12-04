@@ -330,7 +330,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 ## Database Transactions
 
-Use `Db::transaction` for the default connection or call `transaction` on a named connection. Execute SQL through the transaction handle passed to the callback. The handle holds one write connection through the final commit or rollback. The boxed future lets Rust borrow that handle across asynchronous queries. The second argument specifies total attempts. Use `1` for a single attempt. Concurrency failures can rerun the whole callback, so keep side effects outside it or make them safe to repeat.
+Use `Db::transaction` for the default connection or call `transaction` on a named connection. Within the callback, raw SQL, query builders and models that use the same connection share the transaction's write session. Queries on other connections use their own sessions. The boxed future lets Rust borrow the transaction handle across asynchronous queries. The second argument specifies total attempts. Use `1` for a single attempt. Concurrency failures can rerun the outer callback, so keep side effects outside it or make them safe to repeat.
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -339,12 +339,16 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
     connection
         .transaction(
             |transaction| {
-                Box::pin(async {
+                let connection = connection.clone();
+                Box::pin(async move {
                     transaction
                         .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
                         .await?;
-                    transaction
-                        .scalar("SELECT COUNT(*) FROM notes WHERE body = ?", &["hello".into()])
+                    connection
+                        .scalar(
+                            "SELECT COUNT(*) FROM notes WHERE body = ?",
+                            &["hello".into()],
+                        )
                         .await
                 })
             },
@@ -355,6 +359,8 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
 ```
 
 For manual control, call `begin_transaction().await?`, then call `commit` or `roll_back(None)` on the returned handle. Calling `begin_transaction` on the handle creates a savepoint. `roll_back(Some(level))` rolls back to the given nesting level. Level zero aborts the whole transaction. Dropping an active handle rolls back its pending work. MySQL statements such as DDL can implicitly commit, so keep them outside transactions that require atomicity.
+
+Use `transaction.scope(...)` to join ordinary queries to a manual transaction. A nested `Db::transaction` on the same connection creates a savepoint. When it fails, its writes roll back and the parent can continue. Await transaction work in the owning task. Run savepoint branches in sequence and finish streaming cursors before running another query on that session. Use `connection.outside_transaction()` to access a separate pooled session.
 
 ### Shared connection interface {#connection-interface}
 
@@ -416,6 +422,8 @@ fn register() -> EventResult<()> {
 ### Transaction Callbacks {#transaction-callbacks}
 
 `Db::before_starting_transaction` registers a hook on the default connection. It runs before an outer transaction or savepoint starts. The hook receives the connection and, for a nested start, the active transaction. Returning an error stops that start.
+
+`Db::after_commit(|| async { … }).await?` registers work in the current transaction. It runs after the outermost successful commit and session release, or immediately when no transaction is active. Rolling back a savepoint discards callbacks registered in that savepoint. Callback failure after commit returns `DatabaseError::AfterCommit` after the data has been saved.
 
 `Transaction::after_roll_back` registers a callback for the current level. Callbacks from a committed savepoint remain attached to its parent until the outer transaction finishes. A confirmed rollback runs callbacks for the discarded levels. Outer rollback callbacks run after the session has been released.
 

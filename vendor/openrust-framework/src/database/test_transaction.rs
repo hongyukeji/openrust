@@ -108,6 +108,18 @@ tokio::task_local! {
     static SEED_CONNECTION: Connection;
 }
 
+pub(super) fn with_inherited_sessions<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    let sessions = SESSIONS.try_with(Clone::clone).unwrap_or_default();
+    let seed = SEED_CONNECTION.try_with(Clone::clone).ok();
+    async move {
+        let work = SESSIONS.scope(sessions, future);
+        match seed {
+            Some(connection) => SEED_CONNECTION.scope(connection, work).await,
+            None => work.await,
+        }
+    }
+}
+
 pub(crate) async fn limit_seeder<S, F>(connection: Connection, seeder: S) -> F::Output
 where
     S: FnOnce() -> F,
@@ -305,6 +317,7 @@ pub(super) enum QueryPhysical {
         physical: OwnedMutexGuard<Option<PhysicalConnection>>,
         abandon: bool,
     },
+    Joined(super::transaction::TransactionLease),
 }
 
 impl QueryPhysical {
@@ -321,6 +334,9 @@ impl QueryPhysical {
     }
 
     pub(super) fn validate(&self, sql: &str, prepared: bool) -> DatabaseResult<()> {
+        if let Self::Joined(lease) = self {
+            return lease.validate(sql, prepared);
+        }
         if let Self::Scoped { physical, .. } = self {
             let verb = sql.split_ascii_whitespace().next().unwrap_or_default();
             let data_statement = [
@@ -354,6 +370,7 @@ impl Deref for QueryPhysical {
         match self {
             Self::Pooled(physical) => physical,
             Self::Scoped { physical, .. } => physical.as_ref().expect("checked-out test session"),
+            Self::Joined(lease) => lease,
         }
     }
 }
@@ -363,6 +380,7 @@ impl DerefMut for QueryPhysical {
         match self {
             Self::Pooled(physical) => physical,
             Self::Scoped { physical, .. } => physical.as_mut().expect("checked-out test session"),
+            Self::Joined(lease) => lease,
         }
     }
 }

@@ -38,7 +38,7 @@ use super::{
     query_log::{PreviewScope, QueryLog},
     test_events,
     test_transaction::{self, QueryPhysical},
-    transaction::BeginCallback,
+    transaction::{self, BeginCallback},
     value,
 };
 
@@ -76,6 +76,7 @@ pub struct Connection {
     pub(super) pools: Arc<ConnectionPools>,
     pub(super) sqlite: bool,
     pub(super) sticky: bool,
+    pub(super) outside_transaction: bool,
     pub(super) has_direct_connection: bool,
     pub(super) model_timezone: jiff::tz::TimeZone,
     pub(super) model_container: std::sync::Weak<crate::container::Container>,
@@ -841,11 +842,19 @@ macro_rules! observed_query {
     ($connection:ident, $sql:ident, $bindings:expr, $read:expr,
       |$physical:ident, $values:ident| $operation:expr, $preview:expr, $before:expr, $after:expr) => {{
         let $values: Bindings<'_> = $bindings.into();
+        let mut joined = transaction::joined(Some($connection))?;
         $connection
-            .run_before_executing($sql, $values, None)
+            .run_before_executing($sql, $values, joined.as_mut())
             .await?;
         if $connection.pretending() {
-            $connection.preview_query($sql, $values, $read).await?;
+            match joined.as_mut() {
+                Some(transaction) => {
+                    transaction
+                        .dispatch_query($sql, $values, Duration::ZERO)
+                        .await?
+                }
+                None => $connection.preview_query($sql, $values, $read).await?,
+            }
             return Ok($preview);
         }
         use crate::foundation::observability::{self, Outcome};
@@ -864,7 +873,9 @@ macro_rules! observed_query {
                         role,
                         wait,
                         generation,
-                    } = $connection.acquire_query($read).await?;
+                    } = $connection
+                        .acquire_query($read, false, joined.as_ref())
+                        .await?;
                     let start = Instant::now();
                     $physical.validate($sql, true)?;
                     $before();
@@ -875,7 +886,7 @@ macro_rules! observed_query {
                         Ok(result) => {
                             $after(&result);
                             $connection
-                                .dispatch_query($sql, $values, elapsed, role)
+                                .dispatch_observed($sql, $values, elapsed, role, joined.as_mut())
                                 .await?;
                             break Ok::<_, DatabaseError>(result);
                         }
@@ -1013,6 +1024,11 @@ impl Connection {
 
     pub(super) async fn acquire(&self, read: bool) -> DatabaseResult<PhysicalConnection> {
         self.ensure_real_operation()?;
+        if transaction::joined(Some(self))?.is_some() {
+            return Err(DatabaseError::UnsupportedOperation(
+                "当前操作需要事务之外的数据库连接",
+            ));
+        }
         if test_transaction::active(self) {
             return Err(DatabaseError::UnsupportedOperation(
                 "this database operation requires a session outside the test transaction",
@@ -1037,7 +1053,26 @@ impl Connection {
         self.query_role.unwrap_or(QueryRole::Write)
     }
 
-    pub(super) async fn acquire_query(&self, read: bool) -> DatabaseResult<QueryLease> {
+    async fn acquire_query(
+        &self,
+        read: bool,
+        cursor: bool,
+        joined: Option<&Transaction>,
+    ) -> DatabaseResult<QueryLease> {
+        if let Some(transaction) = joined {
+            let start = Instant::now();
+            let physical = transaction.physical(cursor).await?;
+            return Ok(QueryLease {
+                physical: QueryPhysical::Joined(physical),
+                generation: None,
+                role: self.write_query_role(),
+                wait: start.elapsed(),
+            });
+        }
+        self.acquire_unjoined_query(read).await
+    }
+
+    pub(super) async fn acquire_unjoined_query(&self, read: bool) -> DatabaseResult<QueryLease> {
         if let Some(physical) = test_transaction::checkout(self)? {
             return Ok(QueryLease {
                 physical,
@@ -1316,12 +1351,32 @@ impl Connection {
         Ok(())
     }
 
+    async fn dispatch_observed(
+        &self,
+        sql: &str,
+        bindings: Bindings<'_>,
+        time: Duration,
+        role: QueryRole,
+        joined: Option<&mut Transaction>,
+    ) -> DatabaseResult<()> {
+        match joined {
+            Some(transaction) => transaction.dispatch_query(sql, bindings, time).await,
+            None => self.dispatch_query(sql, bindings, time, role).await,
+        }
+    }
+
     pub fn get_schema_builder(&self) -> super::schema::Builder<'static> {
         super::schema::Builder::connection(self.clone())
     }
 
     pub fn table(&self, table: &str) -> super::query::Builder<'static> {
         super::query::Builder::on_connection(self.clone(), table)
+    }
+
+    /// 通过此句柄从连接池执行查询，跳过当前事务。
+    pub fn outside_transaction(mut self) -> Self {
+        self.outside_transaction = true;
+        self
     }
 
     pub(crate) fn same_query_source(&self, other: &Self) -> bool {
@@ -1497,16 +1552,20 @@ impl Connection {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
-                self.run_before_executing(sql, bindings, None).await?;
+                let mut joined = transaction::joined(Some(self))?;
+                self.run_before_executing(sql, bindings, joined.as_mut()).await?;
                 if self.pretending() {
-                    self.preview_query(sql, bindings, !write).await?;
+                    match joined.as_mut() {
+                        Some(transaction) => transaction.dispatch_query(sql, bindings, Duration::ZERO).await?,
+                        None => self.preview_query(sql, bindings, !write).await?,
+                    }
                     return;
                 }
                 let mut replayed = false;
                 let mut elapsed = Duration::ZERO;
                 let mut delivered = false;
                 loop {
-                    let QueryLease { mut physical, role, wait, generation } = self.acquire_query(!write).await?;
+                    let QueryLease { mut physical, role, wait, generation } = self.acquire_query(!write, true, joined.as_ref()).await?;
                     physical.validate(sql, true)?;
                     elapsed += wait;
                     let result = {
@@ -1529,7 +1588,7 @@ impl Connection {
                     drop(physical);
                     match result {
                         Ok(()) => {
-                            self.dispatch_query(sql, bindings, elapsed, role).await?;
+                            self.dispatch_observed(sql, bindings, elapsed, role, joined.as_mut()).await?;
                             break;
                         }
                         Err(error) if !delivered && self.retry_lost_connection(generation.as_ref(), &error, &mut replayed) => {}

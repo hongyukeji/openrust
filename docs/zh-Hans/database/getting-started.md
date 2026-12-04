@@ -330,7 +330,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 ## 数据库事务
 
-默认连接使用 `Db::transaction`，具名连接直接调用 `transaction`。在回调中通过传入的事务句柄执行 SQL。该句柄独占一条写库物理连接，直到提交或回滚。Rust 用装箱的 Future 在异步查询期间借用事务句柄。第二个参数是总尝试次数，传 `1` 表示执行一次。并发错误可能重跑整个回调，把外部副作用放在事务之外，或保证可以安全重复执行。
+默认连接使用 `Db::transaction`，具名连接直接调用 `transaction`。回调内使用同一连接的原生 SQL、查询构建器和模型共享事务的写库会话。其他连接使用各自的会话。Rust 用装箱的 Future 在异步查询期间借用事务句柄。第二个参数是总尝试次数，传 `1` 表示执行一次。并发错误可能重跑外层回调，把外部副作用放在事务之外，或保证可以安全重复执行。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -339,12 +339,16 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
     connection
         .transaction(
             |transaction| {
-                Box::pin(async {
+                let connection = connection.clone();
+                Box::pin(async move {
                     transaction
                         .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
                         .await?;
-                    transaction
-                        .scalar("SELECT COUNT(*) FROM notes WHERE body = ?", &["hello".into()])
+                    connection
+                        .scalar(
+                            "SELECT COUNT(*) FROM notes WHERE body = ?",
+                            &["hello".into()],
+                        )
                         .await
                 })
             },
@@ -355,6 +359,8 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
 ```
 
 手动控制时调用 `begin_transaction().await?`，然后在返回的句柄上调用 `commit` 或 `roll_back(None)`。在句柄上再次调用 `begin_transaction` 会创建保存点。`roll_back(Some(level))` 回滚至指定层级，层级零回滚整个事务。丢弃活动句柄会回滚尚未提交的操作。MySQL 的 DDL 等语句可能隐式提交，请放在要求原子性的事务之外。
+
+用 `transaction.scope(...)` 让普通查询加入手动事务。在同一连接上嵌套调用 `Db::transaction` 会创建保存点。嵌套事务失败后回滚自身的写入，外层可继续。使用事务的工作须在开启事务的任务中等待。依次执行保存点分支，读完流式游标后再在该会话上运行其他查询。需要独立会话时，通过 `connection.outside_transaction()` 使用连接池。
 
 ### 共用连接接口 {#connection-interface}
 
@@ -416,6 +422,8 @@ fn register() -> EventResult<()> {
 ### 事务回调 {#transaction-callbacks}
 
 `Db::before_starting_transaction` 在默认连接注册钩子，在最外层事务或保存点开始前运行。钩子收到连接，嵌套开始时还可借用活动事务。钩子返回错误会中止本次开始操作。
+
+`Db::after_commit(|| async { … }).await?` 在当前事务中注册回调。最外层事务提交成功、会话释放后执行。没有活动事务时立即运行。保存点回滚时丢弃在该保存点中注册的回调。提交后回调失败会返回 `DatabaseError::AfterCommit`，此时数据已经保存。
 
 `Transaction::after_roll_back` 为当前层级注册回调。保存点提交后，回滚回调保留在父事务，直到最外层事务结束。确认回滚后执行被撤销层级的回调。最外层回滚回调在会话归还后运行。
 

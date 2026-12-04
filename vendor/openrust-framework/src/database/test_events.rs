@@ -16,6 +16,11 @@ pub(crate) async fn without_connections<T>(
     MUTED_CONNECTIONS.scope(connections, work).await
 }
 
+pub(super) fn with_inherited_suppression<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    let connections = MUTED_CONNECTIONS.try_with(Clone::clone).unwrap_or_default();
+    without_connections(connections, future)
+}
+
 pub(super) fn muted(connection: &Connection) -> bool {
     MUTED_CONNECTIONS
         .try_with(|connections| {

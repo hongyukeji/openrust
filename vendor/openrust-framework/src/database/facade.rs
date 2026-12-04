@@ -200,6 +200,18 @@ impl Db {
         Self::connection(None)?.begin_transaction().await
     }
 
+    /// 在当前事务提交后运行回调。没有活动事务时立即运行。
+    pub async fn after_commit<F, Work>(callback: F) -> DatabaseResult<()>
+    where
+        F: FnOnce() -> Work + Send + 'static,
+        Work: Future<Output = DatabaseResult<()>> + Send + 'static,
+    {
+        match super::transaction::joined(None)? {
+            Some(mut transaction) => transaction.after_commit(|| Box::pin(callback())),
+            None => callback().await,
+        }
+    }
+
     #[track_caller]
     pub fn transaction<T>(
         callback: impl for<'a> FnMut(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<T>>

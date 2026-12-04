@@ -331,7 +331,23 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Valu
 }
 
 async fn probe_value() -> Result<Value, DatabaseError> {
-    let id = Db::transaction(|transaction| Box::pin(interface_probe(transaction)), 1).await?;
+    let id = Db::transaction(
+        |transaction| {
+            Box::pin(async {
+                let id = interface_probe(transaction).await?;
+                assert_eq!(
+                    Db::table("probe")?.where_null("marker").value("id").await?,
+                    id
+                );
+                let mut model = ProbeModel::query()?;
+                model.where_null("marker");
+                assert_eq!(model.value("id").await?, id);
+                Ok(id)
+            })
+        },
+        1,
+    )
+    .await?;
     let mut connection = Db::connection(None)?;
     assert_eq!(interface_probe(&mut connection).await?, id);
     Ok(id)

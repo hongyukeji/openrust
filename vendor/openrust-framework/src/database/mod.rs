@@ -52,6 +52,7 @@ pub(crate) use connection::{ConnectionScope, ReadRouting};
 pub(crate) use database_manager::ConnectionDefaults;
 pub use transaction::Transaction;
 pub use transaction::TransactionalService;
+pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
 
 use std::{future::Future, pin::Pin};
 
@@ -175,6 +176,9 @@ pub enum DatabaseError {
     InvalidTransactionAttempts,
     TransactionInterrupted,
     TransactionLevelChanged,
+    TransactionOtherTask,
+    TransactionSavepointConflict,
+    TransactionCursorActive,
     InvalidBindings {
         expected: usize,
         actual: usize,
@@ -316,6 +320,14 @@ impl std::fmt::Display for DatabaseError {
             }
             Self::TransactionLevelChanged => {
                 formatter.write_str("database callback changed its transaction level")
+            }
+            Self::TransactionOtherTask => formatter
+                .write_str("数据库事务正在其他任务中运行，请在事务内等待操作或在提交后启动任务"),
+            Self::TransactionSavepointConflict => {
+                formatter.write_str("同一事务的其他分支持有活动保存点，请依次执行保存点内的操作")
+            }
+            Self::TransactionCursorActive => {
+                formatter.write_str("游标正在读取事务连接，请读完或释放游标后再运行其他操作")
             }
             Self::InvalidBindings { expected, actual } => write!(
                 formatter,

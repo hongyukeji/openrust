@@ -67,6 +67,7 @@ impl ConnectionFactory {
             )),
             sqlite,
             sticky: options.sticky,
+            outside_transaction: false,
             has_direct_connection: options.has_direct_connection,
             model_timezone: jiff::tz::TimeZone::UTC,
             model_container: std::sync::Weak::new(),

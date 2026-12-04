@@ -63,6 +63,7 @@ pub(crate) struct CapturedScope {
     origin: Option<Origin>,
     locale: LocaleSnapshot,
     errors: Option<ViewValue>,
+    transactions: Vec<crate::database::TransactionScope>,
     _application_lease: CloseContext,
     _container_lease: Option<ScopeLease>,
 }
@@ -80,19 +81,22 @@ impl CapturedScope {
             origin: Origin::current(),
             locale: LocaleSnapshot::capture(),
             errors: views::shared_errors(),
+            transactions: crate::database::capture_scope(),
             _application_lease: application_lease,
             _container_lease: container_lease,
         })
     }
 
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
-        self.application.run(|| {
-            self.container.run(|| {
-                self.request.run(|| {
-                    self.locale.clone().run(|| {
-                        views::render_scope(self.errors.clone(), || match &self.origin {
-                            Some(origin) => origin.run(&self.owner, operation),
-                            None => operation(),
+        crate::database::restore_scope(&self.transactions, || {
+            self.application.run(|| {
+                self.container.run(|| {
+                    self.request.run(|| {
+                        self.locale.clone().run(|| {
+                            views::render_scope(self.errors.clone(), || match &self.origin {
+                                Some(origin) => origin.run(&self.owner, operation),
+                                None => operation(),
+                            })
                         })
                     })
                 })

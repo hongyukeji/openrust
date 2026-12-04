@@ -330,7 +330,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 ## 資料庫交易
 
-預設連線使用 `Db::transaction`，具名連線直接呼叫 `transaction`。在回呼中透過傳入的交易控制代碼執行 SQL。該控制代碼獨占一條寫庫實體連線，直到提交或復原。Rust 用裝箱的 Future 在非同步查詢期間借用交易控制代碼。第二個參數是總嘗試次數，傳 `1` 表示執行一次。並行錯誤可能重跑整個回呼，請將外部副作用放在交易之外，或確保可安全重複執行。
+預設連線使用 `Db::transaction`，具名連線直接呼叫 `transaction`。回呼內使用同一連線的原生 SQL、查詢建構器和模型共用交易的寫入工作階段。其他連線使用各自的工作階段。Rust 用裝箱的 Future 在非同步查詢期間借用交易控制代碼。第二個參數是總嘗試次數，傳 `1` 表示執行一次。並行錯誤可能重跑外層回呼，請將外部副作用放在交易之外，或確保可安全重複執行。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -339,12 +339,16 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
     connection
         .transaction(
             |transaction| {
-                Box::pin(async {
+                let connection = connection.clone();
+                Box::pin(async move {
                     transaction
                         .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
                         .await?;
-                    transaction
-                        .scalar("SELECT COUNT(*) FROM notes WHERE body = ?", &["hello".into()])
+                    connection
+                        .scalar(
+                            "SELECT COUNT(*) FROM notes WHERE body = ?",
+                            &["hello".into()],
+                        )
                         .await
                 })
             },
@@ -355,6 +359,8 @@ pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
 ```
 
 手動控制時呼叫 `begin_transaction().await?`，然後在傳回的控制代碼上呼叫 `commit` 或 `roll_back(None)`。在控制代碼上再次呼叫 `begin_transaction` 會建立儲存點。`roll_back(Some(level))` 復原到指定層級，層級零復原整個交易。捨棄活動的控制代碼會復原尚未提交的操作。MySQL 的 DDL 等陳述式可能隱含提交，請放在要求不可分割性的交易之外。
+
+用 `transaction.scope(...)` 讓一般查詢加入手動交易。在同一連線內巢狀呼叫 `Db::transaction` 會建立儲存點。巢狀交易失敗會復原自己的寫入，外層可繼續。使用交易的工作須在開啟交易的工作中等待。依序執行儲存點分支，讀完串流游標後再在該工作階段執行其他查詢。需要獨立工作階段時，透過 `connection.outside_transaction()` 使用連線集區。
 
 ### 共用連線介面 {#connection-interface}
 
@@ -416,6 +422,8 @@ fn register() -> EventResult<()> {
 ### 交易回呼 {#transaction-callbacks}
 
 `Db::before_starting_transaction` 在預設連線註冊掛鉤，在最外層交易或儲存點開始前執行。掛鉤收到連線，巢狀開始時還可借用作用中的交易。掛鉤傳回錯誤會中止本次開始操作。
+
+`Db::after_commit(|| async { … }).await?` 在目前交易中註冊回呼。最外層交易提交成功、工作階段釋放後執行。沒有活動交易時立即執行。儲存點復原時捨棄在該儲存點註冊的回呼。提交後回呼失敗會傳回 `DatabaseError::AfterCommit`，此時資料已儲存。
 
 `Transaction::after_roll_back` 為目前層級註冊回呼。儲存點提交後，復原回呼保留在父交易，直到最外層交易結束。確認復原後執行已撤銷層級的回呼。最外層復原回呼在工作階段歸還後執行。
 

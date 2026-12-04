@@ -4,7 +4,7 @@ use futures_util::{FutureExt as _, TryStreamExt as _};
 use openrust::{
     config::{ConfigError, Environment, Repository},
     contracts::{container::Container as _, foundation::Application as _},
-    database::{DatabaseError, DatabaseManager, Db, Value},
+    database::{Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Value},
     foundation::Application,
     task,
 };
@@ -349,4 +349,304 @@ async fn tasks_restore_scoped_database_defaults_across_application_boundaries() 
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+
+    app.scope(async {
+        let primary = Db::connection(None)?;
+        let reporting = Db::connection(Some("reporting"))?;
+        for connection in [&primary, &reporting] {
+            connection
+                .statement("create table joining_probe (id bigint primary key)", &[])
+                .await?;
+        }
+        let result = Db::transaction(
+            |transaction| {
+                let reporting = reporting.clone();
+                Box::pin(async move {
+                    transaction
+                        .statement("insert into joining_probe values (1)", &[])
+                        .await?;
+                    let visible = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        Db::table("joining_probe")?.count("*"),
+                    )
+                    .await
+                    .expect("事务内的普通查询应能取得当前会话")?;
+                    assert_eq!(visible, 1);
+                    reporting
+                        .statement("insert into joining_probe values (8)", &[])
+                        .await?;
+
+                    let nested = Db::transaction(
+                        |nested| {
+                            Box::pin(async move {
+                                assert_eq!(nested.transaction_level(), 2);
+                                Db::statement("insert into joining_probe values (2)", &[]).await?;
+                                assert_eq!(Db::table("joining_probe")?.count("*").await?, 2);
+                                Err::<(), _>(DatabaseError::InvalidQuery("discard savepoint"))
+                            })
+                        },
+                        1,
+                    )
+                    .await;
+                    assert!(matches!(
+                        nested,
+                        Err(DatabaseError::InvalidQuery("discard savepoint"))
+                    ));
+                    assert_eq!(Db::table("joining_probe")?.count("*").await?, 1);
+
+                    let (raw, builder) = tokio::join!(
+                        Db::scalar("select count(*) from joining_probe", &[]),
+                        Db::table("joining_probe")?.count("*"),
+                    );
+                    assert_eq!(raw?, Value::from(1));
+                    assert_eq!(builder?, 1);
+                    Err::<(), _>(DatabaseError::InvalidQuery("discard transaction"))
+                })
+            },
+            1,
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(DatabaseError::InvalidQuery("discard transaction"))
+        ));
+        assert_eq!(primary.table("joining_probe").count("*").await?, 0);
+        assert_eq!(reporting.table("joining_probe").count("*").await?, 1);
+        for connection in [primary, reporting] {
+            connection
+                .get_schema_builder()
+                .drop_if_exists("joining_probe")
+                .await?;
+        }
+        Ok::<_, DatabaseError>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let other_root = tempfile::tempdir().unwrap();
+    let mut other = Application::configure(other_root.path().to_path_buf())
+        .create()
+        .unwrap();
+    other.boot().await.unwrap();
+    let other = Arc::new(other);
+
+    app.scope(async {
+        Db::statement("create table joining_branches (id bigint primary key)", &[]).await?;
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let committed = done.clone();
+        let primary = Db::connection(None)?;
+        let mut manual = primary.begin_transaction().await?;
+        manual
+            .scope(|transaction| {
+                let committed = committed.clone();
+                let other = other.clone();
+                Box::pin(async move {
+                    Db::statement("insert into joining_branches values (1)", &[]).await?;
+                    let rejected =
+                        task::spawn(async { Db::table("joining_branches")?.count("*").await })
+                            .await
+                            .unwrap();
+                    assert!(matches!(rejected, Err(DatabaseError::TransactionOtherTask)));
+                    let immediate = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let observed = immediate.clone();
+                    other
+                        .scope(Db::after_commit(move || async move {
+                            observed.store(true, std::sync::atomic::Ordering::Release);
+                            Ok(())
+                        }))
+                        .await?;
+                    assert!(immediate.load(std::sync::atomic::Ordering::Acquire));
+
+                    let cursor_query = Db::table("joining_branches")?;
+                    let mut cursor = cursor_query.cursor();
+                    assert!(cursor.try_next().await?.is_some());
+                    assert!(matches!(
+                        Db::table("joining_branches")?.count("*").await,
+                        Err(DatabaseError::TransactionCursorActive)
+                    ));
+                    assert!(cursor.try_next().await?.is_none());
+
+                    let open = Arc::new(tokio::sync::Notify::new());
+                    let release = Arc::new(tokio::sync::Notify::new());
+                    let (nested, (joined, explicit)) = tokio::join!(
+                        Db::transaction(
+                            |_| {
+                                let open = open.clone();
+                                let release = release.clone();
+                                Box::pin(async move {
+                                    Db::statement("insert into joining_branches values (2)", &[])
+                                        .await?;
+                                    open.notify_one();
+                                    release.notified().await;
+                                    Err::<(), _>(DatabaseError::InvalidQuery(
+                                        "discard nested branch",
+                                    ))
+                                })
+                            },
+                            1
+                        ),
+                        async {
+                            tokio::time::timeout(Duration::from_secs(5), open.notified())
+                                .await
+                                .unwrap();
+                            let ordinary = Db::table("joining_branches").unwrap().count("*").await;
+                            let explicit = transaction.table("joining_branches").count("*").await;
+                            release.notify_one();
+                            (ordinary, explicit)
+                        },
+                    );
+                    assert!(matches!(
+                        joined,
+                        Err(DatabaseError::TransactionSavepointConflict)
+                    ));
+                    assert!(matches!(
+                        explicit,
+                        Err(DatabaseError::TransactionSavepointConflict)
+                    ));
+                    assert!(matches!(
+                        nested,
+                        Err(DatabaseError::InvalidQuery("discard nested branch"))
+                    ));
+                    assert_eq!(Db::table("joining_branches")?.count("*").await?, 1);
+                    Db::after_commit(move || async move {
+                        assert_eq!(Db::table("joining_branches")?.count("*").await?, 1);
+                        committed.store(true, std::sync::atomic::Ordering::Release);
+                        Ok(())
+                    })
+                    .await?;
+                    Ok(())
+                })
+            })
+            .await?;
+        assert!(!done.load(std::sync::atomic::Ordering::Acquire));
+        manual.commit().await?;
+        assert!(done.load(std::sync::atomic::Ordering::Acquire));
+        primary
+            .get_schema_builder()
+            .drop_if_exists("joining_branches")
+            .await?;
+        Ok::<_, DatabaseError>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn dropped_savepoints_and_canceled_commit_waits_preserve_database_state() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(|root, _| {
+            Ok(BTreeMap::from([(
+                "database".into(),
+                json!({
+                    "default":"primary", "connections":{"primary":{
+                        "driver":"sqlite", "database":root.join("joining.sqlite"),
+                        "foreign_key_constraints": true
+                    }}
+                }),
+            )]))
+        })
+        .create()
+        .unwrap();
+    std::fs::File::create(root.path().join("joining.sqlite")).unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let connection = Db::connection(None)?;
+        let outside = connection.clone().outside_transaction();
+        Db::statement("create table joining_cancel (id bigint primary key)", &[]).await?;
+        let callback_started = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let (published, finished) = tokio::sync::oneshot::channel();
+        let mut published = Some(published);
+        let mut pending = Box::pin(Db::transaction(|_| {
+            let connection = connection.clone();
+            let outside = outside.clone();
+            let started = callback_started.clone();
+            let release = release.clone();
+            let published = published.take().unwrap();
+            Box::pin(async move {
+                Db::statement("insert into joining_cancel values (1)", &[]).await?;
+                let savepoint = connection.begin_transaction().await?;
+                Db::statement("insert into joining_cancel values (2)", &[]).await?;
+                assert_eq!(Db::table("joining_cancel")?.count("*").await?, 2);
+                drop(savepoint);
+                assert_eq!(Db::table("joining_cancel")?.count("*").await?, 1);
+                assert_eq!(outside.table("joining_cancel").count("*").await?, 0);
+                Db::after_commit(move || async move {
+                    started.notify_one();
+                    release.notified().await;
+                    published.send(Db::table("joining_cancel")?.count("*").await?).unwrap();
+                    Ok(())
+                }).await?;
+                Ok(())
+            })
+        }, 1));
+        tokio::select! {
+            completed = &mut pending => panic!("提交回调尚未释放，事务提前返回 {completed:?}"),
+            entered = tokio::time::timeout(Duration::from_secs(5), callback_started.notified()) => entered.unwrap(),
+        }
+        drop(pending);
+        release.notify_one();
+        assert_eq!(tokio::time::timeout(Duration::from_secs(5), finished).await.unwrap().unwrap(), 1);
+        assert_eq!(outside.table("joining_cancel").count("*").await?, 1);
+        Ok::<_, DatabaseError>(())
+    }).await.unwrap();
+}
+
+pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
+    connection
+        .transaction(
+            |transaction| {
+                let connection = connection.clone();
+                Box::pin(async move {
+                    transaction
+                        .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
+                        .await?;
+                    connection
+                        .scalar(
+                            "SELECT COUNT(*) FROM notes WHERE body = ?",
+                            &["hello".into()],
+                        )
+                        .await
+                })
+            },
+            3,
+        )
+        .await
+}
+
+#[tokio::test]
+async fn documented_transaction_runs_through_a_named_connection() {
+    let settings = Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"primary","connections": {
+            "primary":"sqlite::memory:","notes":"sqlite::memory:"
+        }}),
+    )]));
+    let manager = DatabaseManager::new(Arc::new(settings), ".");
+    let connection = manager.connection(Some("notes")).unwrap();
+    connection
+        .statement("CREATE TABLE notes (body TEXT)", &[])
+        .await
+        .unwrap();
+    assert_eq!(add_note(&connection).await.unwrap(), Value::from(1));
 }
