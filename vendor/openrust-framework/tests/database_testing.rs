@@ -412,6 +412,41 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
     test.assert_database_missing("items", &[("name", "http".into())])
         .await?;
 
+    use openrust::database::sqlx::MySql;
+
+    let typed = external.typed::<MySql>()?;
+    let mut pooled = typed.acquire().await?;
+    let count: i64 = sqlx::query_scalar("SELECT CAST(count(*) AS SIGNED) FROM items")
+        .fetch_one(&mut *pooled)
+        .await?;
+    assert_eq!(count, 1);
+    drop(pooled);
+    let mut native_transaction = typed.begin_transaction().await?;
+    {
+        let mut native = native_transaction.native::<MySql>().await?;
+        sqlx::query("INSERT INTO items (name) VALUES (?)")
+            .bind("raw sqlx")
+            .execute(&mut *native)
+            .await?;
+    }
+    assert_eq!(native_transaction.table("items").count("*").await?, 2);
+    native_transaction.roll_back(None).await?;
+    test.assert_database_missing("items", &[("name", "raw sqlx".into())])
+        .await?;
+
+    test.database_transaction(|test| {
+        Box::pin(async {
+            let db = test.database().await?.typed::<MySql>()?;
+            assert!(db.acquire().await.is_err());
+            assert!(db.native_pool().await.is_err());
+            let mut nested = db.begin_transaction().await?;
+            assert!(nested.native::<MySql>().await.is_err());
+            nested.roll_back(None).await?;
+            Ok(())
+        })
+    })
+    .await?;
+
     let error = test
         .database_transaction(|test| {
             Box::pin(async {

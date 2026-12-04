@@ -34,6 +34,7 @@ pub mod events;
 mod facade;
 mod migration_service_provider;
 pub mod migrations;
+mod native;
 pub mod query;
 mod query_log;
 pub mod schema;
@@ -92,9 +93,11 @@ pub type DatabaseResult<T> = Result<T, DatabaseError>;
 
 pub use facade::Db;
 pub use migrations::{SchemaDumps, SchemaFile};
+pub use native::{NativeConnection, TypedConnection};
 pub use openrust_routing_macros::{schema, seeder};
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
+pub use sqlx;
 pub use value::{Row, Value};
 
 /// A configuration, connection, or SQL execution failure.
@@ -180,6 +183,7 @@ pub enum DatabaseError {
     TransactionSavepointConflict,
     TransactionCursorActive,
     TransactionCursorClosed,
+    TransactionNativeActive,
     InvalidBindings {
         expected: usize,
         actual: usize,
@@ -331,6 +335,9 @@ impl std::fmt::Display for DatabaseError {
                 formatter.write_str("游标正在读取事务连接，请读完或释放游标后再运行其他操作")
             }
             Self::TransactionCursorClosed => formatter.write_str("打开游标的事务或保存点已经结束"),
+            Self::TransactionNativeActive => {
+                formatter.write_str("事务连接正在由 Transaction::native 持有")
+            }
             Self::InvalidBindings { expected, actual } => write!(
                 formatter,
                 "expected {expected} database bindings, received {actual}"

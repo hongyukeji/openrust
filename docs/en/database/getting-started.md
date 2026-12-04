@@ -405,6 +405,37 @@ SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a 
 
 Canceling a fetch before the database replies interrupts the transaction.
 
+### Native SQLx access {#native-sqlx-access}
+
+Use `Db::default_connection_for::<DB>()` for the current default connection or `Db::connection_for::<DB>(name)` for a named connection. You can also call `connection.typed::<DB>()` on an existing handle. The driver must match the configured SQLite, MySQL, MariaDB, or PostgreSQL connection. Use `MySql` for MariaDB.
+
+`acquire().await?` checks out a native connection from the write pool. In an active transaction, use `transaction.native::<DB>()` for the same session, or explicitly call `connection.outside_transaction().acquire()` for a separate one. Drop the native transaction guard before running another framework query on that transaction.
+
+This example assumes PostgreSQL and a `native_access_probe` table with a `tags text[]` column.
+
+```rust
+pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
+    use openrust::database::{
+        Db,
+        sqlx::{self, Postgres},
+    };
+
+    let connection = Db::default_connection_for::<Postgres>()?;
+    let mut transaction = connection.begin_transaction().await?;
+    {
+        let mut native = transaction.native::<Postgres>().await?;
+        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+            .bind(tags)
+            .execute(&mut *native)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+```
+
+Native SQLx calls bypass framework query listeners and sticky-read tracking. On an application connection with sticky reads enabled, call `connection.set_record_modification_state(true)` when a native write should route subsequent reads to the writer. Rollback-managed test sessions restrict raw driver access to keep routine writes inside their test transaction.
+
 ### Shared connection interface {#connection-interface}
 
 Use `&mut dyn ConnectionInterface` when the same SQL or builder code runs on a pooled `Connection` or a pinned `Transaction`. Pass named or positional `Bindings` explicitly. For `select`, `select_one`, `scalar`, and `cursor`, passing `false` requests the writer on a pooled connection. A transaction always runs the query on its own session. Create, commit, and roll back transactions through the concrete connection and transaction handles.

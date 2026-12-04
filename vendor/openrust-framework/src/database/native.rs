@@ -1,0 +1,205 @@
+use std::{
+    any::Any,
+    fmt,
+    marker::PhantomData,
+    ops::{Deref, DerefMut},
+    sync::Arc,
+};
+
+use sqlx::{Database, pool::PoolConnection};
+
+use super::{
+    Connection, DatabaseError, DatabaseResult, Transaction,
+    connection::{PhysicalConnection, Pool},
+    test_transaction,
+    transaction::{self, TransactionLease},
+};
+
+/// 保留数据库驱动类型的应用连接。与普通 `Connection` 共享连接池和应用作用域。
+pub struct TypedConnection<DB: Database> {
+    connection: Connection,
+    driver: PhantomData<fn() -> DB>,
+}
+
+impl<DB: Database> Clone for TypedConnection<DB> {
+    fn clone(&self) -> Self {
+        Self {
+            connection: self.connection.clone(),
+            driver: PhantomData,
+        }
+    }
+}
+
+impl<DB: Database> Deref for TypedConnection<DB> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Self::Target {
+        &self.connection
+    }
+}
+
+impl<DB: Database> fmt::Debug for TypedConnection<DB> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TypedConnection")
+            .field("name", &self.get_name())
+            .field("backend", &DB::NAME)
+            .finish()
+    }
+}
+
+impl Connection {
+    /// 检查此连接的驱动类型，保留连接原有的事务选择和应用配置。
+    pub fn typed<DB: Database>(&self) -> DatabaseResult<TypedConnection<DB>> {
+        self.pools.generation()?.writer.native_pools::<DB>()?;
+        Ok(TypedConnection {
+            connection: self.clone(),
+            driver: PhantomData,
+        })
+    }
+}
+
+impl<DB: Database> TypedConnection<DB> {
+    /// 将此句柄的查询和原生池借用放在当前事务之外。
+    pub fn outside_transaction(mut self) -> Self {
+        self.connection = self.connection.outside_transaction();
+        self
+    }
+
+    /// 从写库取用 SQLx 连接。用完后归还池，驱动调用不派发框架查询事件。
+    pub async fn acquire(&self) -> DatabaseResult<PoolConnection<DB>> {
+        self.ensure_native_pool_access()?;
+        if transaction::joined(Some(&self.connection))?.is_some() {
+            return Err(DatabaseError::UnsupportedOperation(
+                "当前连接存在活动事务，请使用 Transaction::native 或 outside_transaction()",
+            ));
+        }
+        loop {
+            let generation = self.pools.generation()?;
+            self.establish_generation(&generation).await?;
+            let pools = generation.writer.native_pools::<DB>()?;
+            match checkout_pools(pools).await {
+                Err(sqlx::Error::PoolClosed)
+                    if !Arc::ptr_eq(&generation, &self.pools.generation()?) =>
+                {
+                    continue;
+                }
+                result => return result.map_err(DatabaseError::driver("connect")),
+            }
+        }
+    }
+
+    /// 返回当前世代的首选 SQLx 写库池，用于跟踪其生命周期。
+    #[doc(hidden)]
+    pub async fn native_pool(&self) -> DatabaseResult<sqlx::Pool<DB>> {
+        self.ensure_native_pool_access()?;
+        let generation = self.pools.generation()?;
+        self.establish_generation(&generation).await?;
+        let pools = generation.writer.native_pools::<DB>()?;
+        Ok(pools.first().expect("已配置写库连接池").clone())
+    }
+
+    fn ensure_native_pool_access(&self) -> DatabaseResult<()> {
+        self.ensure_real_operation()?;
+        if test_transaction::active(&self.connection) {
+            return Err(DatabaseError::UnsupportedOperation(
+                "回滚型测试作用域无法取用独立的 SQLx 池连接",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Pool {
+    fn native_pools<DB: Database>(&self) -> DatabaseResult<&[sqlx::Pool<DB>]> {
+        fn one<DB: Database>(pool: &dyn Any) -> Option<&[sqlx::Pool<DB>]> {
+            pool.downcast_ref().map(std::slice::from_ref)
+        }
+
+        match self {
+            Self::Sqlite(pool) => one(pool),
+            Self::Postgres(pool, _) => one(pool),
+            Self::Mysql(pools) => (pools as &dyn Any)
+                .downcast_ref::<Arc<[sqlx::Pool<DB>]>>()
+                .map(Arc::as_ref),
+            Self::SqlServer(_) => None,
+        }
+        .ok_or(DatabaseError::UnsupportedOperation(
+            "连接与请求的原生 SQLx 驱动不匹配",
+        ))
+    }
+}
+
+pub(super) async fn checkout_pools<DB: Database>(
+    pools: &[sqlx::Pool<DB>],
+) -> Result<PoolConnection<DB>, sqlx::Error> {
+    let (last, alternatives) = pools.split_last().expect("至少配置了一个写库池");
+    for pool in alternatives {
+        if let Ok(connection) = pool.acquire().await {
+            return Ok(connection);
+        }
+    }
+    last.acquire().await
+}
+
+impl PhysicalConnection {
+    pub(super) fn sqlx<DB: Database>(&self) -> Option<&DB::Connection> {
+        let connection: &dyn Any = match self {
+            Self::Sqlite(lease) => &*lease.connection,
+            Self::Mysql(lease) => &*lease.connection,
+            Self::Postgres(lease, _) => &*lease.connection,
+            Self::SqlServer(_) => return None,
+        };
+        connection.downcast_ref()
+    }
+
+    fn sqlx_mut<DB: Database>(&mut self) -> Option<&mut DB::Connection> {
+        let connection: &mut dyn Any = match self {
+            Self::Sqlite(lease) => &mut *lease.connection,
+            Self::Mysql(lease) => &mut *lease.connection,
+            Self::Postgres(lease, _) => &mut *lease.connection,
+            Self::SqlServer(_) => return None,
+        };
+        connection.downcast_mut()
+    }
+}
+
+/// 持有事务写会话的 SQLx 连接，释放后允许框架查询继续使用事务。
+pub struct NativeConnection<'transaction, DB: Database> {
+    lease: TransactionLease,
+    transaction: PhantomData<&'transaction mut Transaction>,
+    driver: PhantomData<fn() -> DB>,
+}
+
+impl<'transaction, DB: Database> NativeConnection<'transaction, DB> {
+    pub(super) fn from_lease(_: &'transaction mut Transaction, lease: TransactionLease) -> Self {
+        Self {
+            lease,
+            transaction: PhantomData,
+            driver: PhantomData,
+        }
+    }
+}
+
+impl<DB: Database> fmt::Debug for NativeConnection<'_, DB> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("NativeConnection")
+            .field("backend", &DB::NAME)
+            .finish()
+    }
+}
+
+impl<DB: Database> Deref for NativeConnection<'_, DB> {
+    type Target = DB::Connection;
+
+    fn deref(&self) -> &Self::Target {
+        self.lease.sqlx::<DB>().expect("已确认事务的 SQLx 驱动")
+    }
+}
+
+impl<DB: Database> DerefMut for NativeConnection<'_, DB> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.lease.sqlx_mut::<DB>().expect("已确认事务的 SQLx 驱动")
+    }
+}

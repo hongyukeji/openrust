@@ -405,6 +405,37 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 在数据库响应前取消取数会中断事务。
 
+### 原生 SQLx 访问 {#native-sqlx-access}
+
+用 `Db::default_connection_for::<DB>()` 获取当前默认连接，或用 `Db::connection_for::<DB>(name)` 获取具名连接。已有连接也可调用 `connection.typed::<DB>()`。驱动类型须与配置的 SQLite、MySQL、MariaDB 或 PostgreSQL 连接匹配。MariaDB 使用 `MySql` 类型。
+
+`acquire().await?` 从写库连接池借用原生连接。活动事务内使用 `transaction.native::<DB>()` 借用同一会话，需要独立池连接时显式调用 `connection.outside_transaction().acquire()`。在事务内继续执行框架查询前，先释放原生连接守卫。
+
+下例使用 PostgreSQL，假设 `native_access_probe` 表包含 `tags text[]` 列。
+
+```rust
+pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
+    use openrust::database::{
+        Db,
+        sqlx::{self, Postgres},
+    };
+
+    let connection = Db::default_connection_for::<Postgres>()?;
+    let mut transaction = connection.begin_transaction().await?;
+    {
+        let mut native = transaction.native::<Postgres>().await?;
+        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+            .bind(tags)
+            .execute(&mut *native)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+```
+
+直接调用 SQLx 会绕过框架查询监听和 sticky 读写跟踪。应用连接开启 sticky 时，如需让原生写入后的读取走写库，调用 `connection.set_record_modification_state(true)`。回滚型测试会话限制直接驱动访问，测试写入由测试事务统一回滚。
+
 ### 共用连接接口 {#connection-interface}
 
 同一段 SQL 或构建器代码需要同时支持池化 `Connection` 和绑定物理会话的 `Transaction` 时，可使用 `&mut dyn ConnectionInterface`。显式传入命名或位置 `Bindings`。`select`、`select_one`、`scalar` 和 `cursor` 的读角色参数传入 `false` 时，池化连接走写库。事务中的查询始终使用事务自己的会话。事务的开始、提交和回滚由具体的连接与事务句柄管理。

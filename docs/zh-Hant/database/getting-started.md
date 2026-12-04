@@ -405,6 +405,37 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 在資料庫回應前取消取資料會中斷交易。
 
+### 原生 SQLx 存取 {#native-sqlx-access}
+
+用 `Db::default_connection_for::<DB>()` 取得目前的預設連線，或以 `Db::connection_for::<DB>(name)` 取得具名連線。現有連線也可呼叫 `connection.typed::<DB>()`。驅動程式型別須與設定的 SQLite、MySQL、MariaDB 或 PostgreSQL 連線相符。MariaDB 使用 `MySql` 型別。
+
+`acquire().await?` 從寫入集區借用原生連線。在進行中的交易內，以 `transaction.native::<DB>()` 借用同一工作階段。需要獨立的集區連線時，明確呼叫 `connection.outside_transaction().acquire()`。在同一交易中繼續執行框架查詢前，請先釋放原生連線守衛。
+
+下例使用 PostgreSQL，假設 `native_access_probe` 資料表包含 `tags text[]` 欄位。
+
+```rust
+pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
+    use openrust::database::{
+        Db,
+        sqlx::{self, Postgres},
+    };
+
+    let connection = Db::default_connection_for::<Postgres>()?;
+    let mut transaction = connection.begin_transaction().await?;
+    {
+        let mut native = transaction.native::<Postgres>().await?;
+        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+            .bind(tags)
+            .execute(&mut *native)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+```
+
+直接呼叫 SQLx 會略過框架的查詢監聽與 sticky 讀寫追蹤。應用程式連線啟用 sticky 時，如需讓原生寫入後的讀取使用寫入端，請呼叫 `connection.set_record_modification_state(true)`。復原型測試工作階段限制直接驅動存取，測試寫入由測試交易統一復原。
+
 ### 共用連線介面 {#connection-interface}
 
 同一段 SQL 或建構器程式碼需要同時支援集區 `Connection` 和綁定實體工作階段的 `Transaction` 時，可使用 `&mut dyn ConnectionInterface`。明確傳入具名或定位 `Bindings`。`select`、`select_one`、`scalar` 和 `cursor` 的讀取角色參數傳入 `false` 時，集區連線會走寫入端。交易中的查詢一律使用交易自己的工作階段。交易的開始、提交及回滾由具體的連線和交易控制代碼管理。

@@ -892,3 +892,184 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
     assert_eq!(pg_open_cursors(&connection).await?, Value::from(0));
     Ok(())
 }
+
+#[tokio::test]
+async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResult<()> {
+    use openrust::database::sqlx::{self, Postgres, Sqlite};
+
+    if std::env::var_os("TEST_POSTGRES_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    }
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(|_, _| {
+            let url = std::env::var("TEST_POSTGRES_URL").unwrap();
+            Ok(BTreeMap::from([(
+                "database".into(),
+                json!({"default": "primary", "connections": {"primary": {
+                    "driver": "pgsql", "url": url, "max_connections": 2
+                }}}),
+            )]))
+        })
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let connection = Db::default_connection_for::<Postgres>()?;
+        let named = Db::connection_for::<Postgres>("primary")?;
+        assert!(Db::connection_for::<Sqlite>("primary").is_err());
+        let pool: sqlx::PgPool = connection.native_pool().await?;
+        assert!(!pool.is_closed());
+
+        connection
+            .statement("CREATE TABLE native_access_probe (tags text[])", &[])
+            .await?;
+        connection.enable_query_log();
+        let mut transaction = connection.begin_transaction().await?;
+        let check = transaction
+            .scope(|transaction| {
+                let connection = connection.clone();
+                let named = named.clone();
+                Box::pin(async move {
+                    let error = tokio::time::timeout(Duration::from_secs(1), named.acquire())
+                        .await
+                        .expect("活动事务中的池借用必须立即拒绝")
+                        .expect_err("池连接无法加入当前事务");
+                    assert!(error.to_string().contains("Transaction::native"));
+                    let mut native = transaction.native::<Postgres>().await?;
+                    sqlx::query("INSERT INTO native_access_probe VALUES ($1)")
+                        .bind(vec!["alpha", "beta"])
+                        .execute(&mut *native)
+                        .await
+                        .unwrap();
+                    assert!(connection.get_query_log().is_empty());
+                    let joined =
+                        tokio::time::timeout(Duration::from_secs(1), Db::scalar("SELECT 1", &[]))
+                            .await
+                            .expect("普通查询不能等待已被原生守卫持有的会话");
+                    assert!(matches!(
+                        joined,
+                        Err(DatabaseError::TransactionNativeActive)
+                    ));
+                    let mut outside = connection.clone().outside_transaction().acquire().await?;
+                    let visible: i64 =
+                        sqlx::query_scalar("SELECT count(*) FROM native_access_probe")
+                            .fetch_one(&mut *outside)
+                            .await
+                            .unwrap();
+                    assert_eq!(visible, 0);
+                    drop(outside);
+                    drop(native);
+
+                    let count = connection.table("native_access_probe").count("*").await?;
+                    assert_eq!(count, 1);
+                    Ok(())
+                })
+            })
+            .await;
+        let rollback = transaction.roll_back(None).await;
+        check?;
+        rollback?;
+        assert_eq!(connection.table("native_access_probe").count("*").await?, 0);
+        write_native_tags(vec!["committed".into()]).await.unwrap();
+        let mut outside = named.acquire().await?;
+        let tags: Vec<String> = sqlx::query_scalar("SELECT tags FROM native_access_probe")
+            .fetch_one(&mut *outside)
+            .await
+            .unwrap();
+        assert_eq!(tags, ["committed"]);
+        connection
+            .statement("DROP TABLE native_access_probe", &[])
+            .await?;
+        Ok(())
+    })
+    .await
+}
+
+pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
+    use openrust::database::{
+        Db,
+        sqlx::{self, Postgres},
+    };
+
+    let connection = Db::default_connection_for::<Postgres>()?;
+    let mut transaction = connection.begin_transaction().await?;
+    {
+        let mut native = transaction.native::<Postgres>().await?;
+        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+            .bind(tags)
+            .execute(&mut *native)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> DatabaseResult<()> {
+    use openrust::database::sqlx::{self, Sqlite};
+
+    let config = Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"notes","connections":{"notes":{
+            "driver":"sqlite", "database":":memory:", "max_connections":1
+        }}}),
+    )]));
+    let connection = DatabaseManager::new(Arc::new(config), ".")
+        .connection(None)?
+        .typed::<Sqlite>()?;
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .scope(|transaction| {
+            let connection = connection.clone();
+            Box::pin(async move {
+                let mut cursor = connection.cursor("SELECT 5 UNION ALL SELECT 6", &[]);
+                assert!(cursor.try_next().await?.is_some());
+                let attempt =
+                    tokio::time::timeout(Duration::from_secs(1), transaction.native::<Sqlite>())
+                        .await
+                        .expect("流式游标已持有 SQLite 连接，原生访问应立即失败");
+                assert!(matches!(
+                    attempt,
+                    Err(DatabaseError::TransactionCursorActive)
+                ));
+                drop(cursor);
+                let mut native = transaction.native::<Sqlite>().await?;
+                let actual: i64 = sqlx::query_scalar("SELECT 42")
+                    .fetch_one(&mut *native)
+                    .await
+                    .unwrap();
+                assert_eq!(actual, 42);
+                Ok(())
+            })
+        })
+        .await?;
+    transaction.commit().await?;
+
+    let pool = connection.native_pool().await?;
+    pool.close().await;
+    let attempt = tokio::time::timeout(Duration::from_secs(1), connection.acquire())
+        .await
+        .expect("调用方关闭当前池后应返回驱动错误");
+    assert!(matches!(
+        attempt,
+        Err(DatabaseError::Driver {
+            source: sqlx::Error::PoolClosed,
+            ..
+        })
+    ));
+    let attempt = tokio::time::timeout(Duration::from_secs(1), connection.scalar("SELECT 1", &[]))
+        .await
+        .expect("普通查询不能对同一个关闭的连接池无限重试");
+    assert!(matches!(
+        attempt,
+        Err(DatabaseError::Driver {
+            source: sqlx::Error::PoolClosed,
+            ..
+        })
+    ));
+    connection.disconnect();
+    assert_eq!(connection.scalar("SELECT 1", &[]).await?, Value::from(1));
+    Ok(())
+}

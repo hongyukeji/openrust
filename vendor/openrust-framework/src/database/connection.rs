@@ -143,22 +143,25 @@ pub(super) struct QueryLease<T = QueryPhysical> {
 }
 
 pub(super) struct Lease<D: Database> {
-    connection: PoolConnection<D>,
+    pub(super) connection: PoolConnection<D>,
     dirty: bool,
     retire: bool,
 }
 
 impl<D: Database> Lease<D> {
     async fn acquire(pool: &sqlx::Pool<D>) -> DatabaseResult<Self> {
-        let connection = pool
-            .acquire()
+        pool.acquire()
             .await
-            .map_err(DatabaseError::driver("connect"))?;
-        Ok(Self {
+            .map(Self::new)
+            .map_err(DatabaseError::driver("connect"))
+    }
+
+    fn new(connection: PoolConnection<D>) -> Self {
+        Self {
             connection,
             dirty: false,
             retire: false,
-        })
+        }
     }
 
     fn finish<T>(&mut self, result: Result<T, sqlx::Error>) -> Result<T, sqlx::Error> {
@@ -258,17 +261,11 @@ impl Pool {
             Self::SqlServer(pool) => Ok(PhysicalConnection::SqlServer(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
-            Self::Mysql(pools) => {
-                let (last, alternatives) = pools
-                    .split_last()
-                    .expect("at least one configured MySQL host");
-                for pool in alternatives {
-                    if let Ok(lease) = Lease::acquire(pool).await {
-                        return Ok(PhysicalConnection::Mysql(lease));
-                    }
-                }
-                Ok(PhysicalConnection::Mysql(Lease::acquire(last).await?))
-            }
+            Self::Mysql(pools) => super::native::checkout_pools(pools)
+                .await
+                .map(Lease::new)
+                .map(PhysicalConnection::Mysql)
+                .map_err(DatabaseError::driver("connect")),
         }
     }
 }
@@ -1076,7 +1073,10 @@ impl Connection {
         self.establish_generation(&generation).await
     }
 
-    async fn establish_generation(&self, generation: &Arc<PoolGeneration>) -> DatabaseResult<()> {
+    pub(super) async fn establish_generation(
+        &self,
+        generation: &Arc<PoolGeneration>,
+    ) -> DatabaseResult<()> {
         if generation.established.initialized() {
             return Ok(());
         }
@@ -1214,7 +1214,7 @@ impl Connection {
                 Err(DatabaseError::Driver {
                     source: sqlx::Error::PoolClosed,
                     ..
-                }) => continue,
+                }) if !Arc::ptr_eq(&generation, &self.pools.generation()?) => continue,
                 result => {
                     return result.map(|physical| QueryLease {
                         physical,

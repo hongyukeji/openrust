@@ -29,6 +29,16 @@
 - 同一候选另在 MySQL 实测池化游标首行前断线重放、首行后错误传播以及后续连接恢复，在 PostgreSQL 实测丢弃失败事务后单连接池仍可读写，见 `pool-replay.log`。`cargo fmt --all --check` 和 `cargo clippy -p openrust-framework --lib --test database_sql --test database_seeding --test database_query --locked --offline -- -D warnings` 通过。
 - 根应用 `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server,content-moderation --locked --offline` 通过。改动的 Rust 源码、`Cargo.lock` 和三语页面与隔离验收输入逐字节一致。另核对 4805 份本地和候选的构建输入，内容一致。macOS 本机复验、PgBouncer 部署组合及 SQL Server 真机留在相应验收项。
 
+## LR-03 原生 SQLx 访问
+
+从 `master` 的 `222b38b693e23d689b6910ccb99f15d746d29177` 接续。固定 Laravel Rust 的中立连接提供 `typed`，门面提供按类型取默认和具名连接的入口。类型化连接能借用标准 SQLx 写池租约，事务原生守卫独占当前写会话。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 没有可直接复用的原生池和守卫。项目保留既有动态 `Connection` 接口，公开 `TypedConnection<DB>` 适配类型化池访问，并由 `Transaction::native::<DB>()` 借用现有事务。 [固定文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/database.md#native-sqlx-access) · [固定连接](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/connection.rs) · [固定事务](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/transaction.rs)
+
+- `Connection::typed`、`Db::default_connection_for` 和 `Db::connection_for` 校验 SQLite、MySQL／MariaDB 或 PostgreSQL 的实际驱动。`acquire` 返回标准 `PoolConnection<DB>`，框架与原生借用复用 MySQL 主机回退。活动事务内借用独立池须显式调用 `outside_transaction`。原生事务守卫持有期间，其他加入事务的查询立即返回错误。直接驱动调用按固定契约绕过查询事件和 sticky 跟踪。持有原生 SQLx 句柄的调用方须自行遵守事务边界。
+- 普通池与原生池在世代切换时可重新取连接，当前世代被显式关闭时返回驱动错误。回滚型测试作用域保留 SQL 校验，拒绝通过原生池或事务守卫绕过校验。SQL Server 使用 TDS，不能通过本入口取得 SQLx 连接。
+- WSL2 Ubuntu 24.04 x86_64 和 Rust 1.95.0 使用 `cargo test --locked --offline -p openrust-framework --test database_seeding --test database_sql --test database_testing --no-run` 编译独立消费者。SQLite 实测活动游标拒绝原生借用、关闭池后及时报错和重新建池。PostgreSQL 18.7 实测 `text[]` 绑定、同事务和独立连接的可见性、守卫冲突、提交与回滚，实际 TCP HTTP 与独立 Artisan 也通过。MySQL 8.4.13 实测原生写入回滚、回滚型测试作用域拒绝裸驱动访问及原池化游标断线重试。PostgreSQL 事务游标定向回归通过。
+- 三语 `write_native_tags` 与通过实测的源码一致。VitePress 构建和根路径及 `/docs/` 的 18 项浏览器检查通过。日志保留在 `target/tmp/rel-v01-wsl/lr03-native-database/`，实库用例见 `runtime-extended.log`。框架类型化 SQL 查询与原生借用分别验收。独立编译已复现 `TypedConnection<Sqlite>::query(...)` 缺失，见 `typed-query-baseline.log`。后续需覆盖原生行、绑定、读写路由、事务加入和查询监听。
+- `cargo fmt --all --check` 和 `cargo clippy -p openrust-framework --lib --test database_sql --test database_seeding --test database_testing --locked --offline -- -D warnings` 通过。根应用 `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server,content-moderation --locked --offline` 通过。涉及的 Rust 源码、锁文件和三语验收输入与工作树逐字节核对。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

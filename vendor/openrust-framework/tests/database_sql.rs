@@ -546,11 +546,21 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
             )))
         })
     }
+    fn native_sqlx(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async {
+            let count = native_sqlx_probe().await?;
+            Ok(Response::new((
+                StatusCode::OK,
+                Body::from(count.to_string()),
+            )))
+        })
+    }
     let mut router = Router::new();
     router.get("/database", query)?;
     router.get("/database/dump", dump)?;
     router.get("/db-scope/{connection}", scoped)?;
     router.get("/db-transaction-cursor", transaction_cursor)?;
+    router.get("/db-native-sqlx", native_sqlx)?;
     router.get("/replica/{mode}", replica)?;
     router.get("/model-reload", model_reload)?;
     router.get("/model-replica/{mode}", model_replica)?;
@@ -701,6 +711,13 @@ impl Command for DatabaseCommand {
                     .push_str(&format!("transaction cursor {count}\n"));
                 return Ok(0);
             }
+            if input.option("native-sqlx") == Some(json!(true)) {
+                let count = native_sqlx_probe()
+                    .await
+                    .map_err(|error| ConsoleError::new(error.to_string()))?;
+                output.stdout.push_str(&format!("native SQLx {count}\n"));
+                return Ok(0);
+            }
             let value = if input.option("reporting") == Some(json!(true)) {
                 scoped_probe("reporting").await
             } else {
@@ -732,6 +749,11 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
             .arg(
                 clap::Arg::new("transaction-cursor")
                     .long("transaction-cursor")
+                    .action(clap::ArgAction::SetTrue),
+            )
+            .arg(
+                clap::Arg::new("native-sqlx")
+                    .long("native-sqlx")
                     .action(clap::ArgAction::SetTrue),
             ),
     ))))
@@ -767,6 +789,32 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
     .await
 }
 
+async fn native_sqlx_probe() -> openrust::Result<i64> {
+    use openrust::database::sqlx::{self, Postgres};
+
+    let connection = Db::default_connection_for::<Postgres>()?;
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .statement(
+            "CREATE TEMP TABLE native_probe (tags text[]) ON COMMIT DROP",
+            &[],
+        )
+        .await?;
+    let count: i64 = {
+        let mut native = transaction.native::<Postgres>().await?;
+        sqlx::query("INSERT INTO native_probe (tags) VALUES ($1)")
+            .bind(vec!["http", "artisan"])
+            .execute(&mut *native)
+            .await?;
+        sqlx::query_scalar("SELECT cardinality(tags)::bigint FROM native_probe")
+            .fetch_one(&mut *native)
+            .await?
+    };
+    assert_eq!(transaction.table("native_probe").count("*").await?, 1);
+    transaction.commit().await?;
+    Ok(count)
+}
+
 #[tokio::test]
 async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
     const CHILD: &str = "TEST_TRANSACTION_CURSOR_CHILD";
@@ -795,9 +843,9 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    if std::env::var_os(CHILD).is_some() {
+    if let Ok(option) = std::env::var(CHILD) {
         assert_eq!(
-            app.handle_command(&["db:probe".into(), "--transaction-cursor".into()])
+            app.handle_command(&["db:probe".into(), option.into()])
                 .await
                 .unwrap(),
             0
@@ -811,28 +859,34 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     send(address, "/db-transaction-cursor", "3").await;
+    send(address, "/db-native-sqlx", "2").await;
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "postgres_transaction_cursor_runs_through_http_and_artisan",
-            "--nocapture",
-        ])
-        .env(CHILD, "1")
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .any(|line| line == "transaction cursor 3")
-    );
-    assert!(output.stderr.is_empty());
+    for (option, expected) in [
+        ("--transaction-cursor", "transaction cursor 3"),
+        ("--native-sqlx", "native SQLx 2"),
+    ] {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "postgres_transaction_cursor_runs_through_http_and_artisan",
+                "--nocapture",
+            ])
+            .env(CHILD, option)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{option}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .any(|line| line == expected)
+        );
+        assert!(output.stderr.is_empty());
+    }
 }
 
 #[tokio::test]
