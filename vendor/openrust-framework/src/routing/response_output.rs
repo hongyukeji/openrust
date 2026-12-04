@@ -4,10 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use axum::body::Bytes;
-use http::Response as NativeResponse;
-use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Map, Value};
+use serde::de::DeserializeOwned;
 
 use crate::{
     auth::{Authenticated, EmailVerification, MustVerifyEmail, guard::Auth},
@@ -16,13 +13,9 @@ use crate::{
     contracts::auth::Authenticatable,
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
-    http::{
-        Created, FromRequest, FromRequestParts, HttpError, HttpFuture, IntoResponse, NoContent,
-        RedirectResponse, Request, Response, StatusCode,
-    },
+    http::{FromRequest, FromRequestParts, HttpError, HttpFuture, Request, Response},
     session::Session,
     support::facades::current_container,
-    support::{Collection, Fluent, Stringable},
     validation::{Query, QueryInput, ValidRequest, ValidatesRequest},
 };
 
@@ -42,38 +35,6 @@ pub struct BodyResponse;
 
 #[doc(hidden)]
 pub struct ValidRequestResponse;
-
-// Keeps fallible borrowed handlers returning Response on their original path.
-trait DirectOutput: Responsable {}
-
-impl<B> DirectOutput for NativeResponse<B>
-where
-    B: http_body::Body<Data = Bytes> + Send + 'static,
-    B::Error: Into<axum::BoxError>,
-{
-}
-
-impl DirectOutput for &'static str {}
-impl DirectOutput for String {}
-impl DirectOutput for Stringable {}
-impl DirectOutput for Value {}
-impl DirectOutput for Map<String, Value> {}
-impl DirectOutput for Vec<u8> {}
-impl<const N: usize> DirectOutput for [u8; N] {}
-impl<K, V, const N: usize> DirectOutput for [(K, V); N] where Self: IntoResponse + Send {}
-impl<T: Serialize + Send> DirectOutput for Collection<T> {}
-impl DirectOutput for Fluent {}
-impl DirectOutput for RedirectResponse {}
-impl<T: Serialize + Send> DirectOutput for crate::http::Json<T> {}
-impl DirectOutput for crate::image::Image {}
-impl DirectOutput for crate::view::View {}
-#[cfg(feature = "inertia")]
-impl DirectOutput for crate::inertia::Page {}
-#[cfg(feature = "inertia")]
-impl DirectOutput for ::inertia::Response {}
-impl<T: Serialize + Send> DirectOutput for Created<T> {}
-impl DirectOutput for NoContent {}
-impl<T: IntoResponse + Send> DirectOutput for (StatusCode, T) {}
 
 trait Output {
     fn respond(
@@ -437,9 +398,7 @@ body_handlers!(
     (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n, O: o),
 );
 
-struct BorrowedOutputHandler<F>(F);
-
-impl<F, T> Handler for BorrowedOutputHandler<F>
+impl<F, T> Handler for F
 where
     F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, T> + Send + Sync,
     T: Output,
@@ -448,34 +407,9 @@ where
         &'a self,
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Box::pin(async { (self.0)(request).await.respond(request).await })
-    }
-}
-
-impl<F, T> IntoRouteHandler<(Request, AdaptedResponse, T)> for F
-where
-    F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, T> + Send + Sync + 'static,
-    T: Responsable,
-{
-    fn routing_identity(&self) -> Option<HandlerId> {
-        Some(HandlerId::of_type::<Self>())
-    }
-
-    fn into_route_handler(self) -> Arc<dyn Handler> {
-        Arc::new(BorrowedOutputHandler(self))
-    }
-}
-
-impl<F, T> IntoRouteHandler<(Request, AdaptedResponse, Result<T, HttpError>)> for F
-where
-    F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, Result<T, HttpError>> + Send + Sync + 'static,
-    T: DirectOutput,
-{
-    fn routing_identity(&self) -> Option<HandlerId> {
-        Some(HandlerId::of_type::<Self>())
-    }
-
-    fn into_route_handler(self) -> Arc<dyn Handler> {
-        Arc::new(BorrowedOutputHandler(self))
+        Box::pin(async {
+            let output = self(request).await;
+            output.respond(request).await
+        })
     }
 }

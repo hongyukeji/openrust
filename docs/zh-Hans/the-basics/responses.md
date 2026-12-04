@@ -160,6 +160,30 @@ async fn report_accepted() -> ReportAccepted {
 }
 ```
 
+借用 `&mut Request` 的处理器也能通过 `HttpFuture<'_, Result<T, HttpError>>` 返回自定义值。返回 `Err` 时由应用的异常渲染器处理。
+
+```rust
+use openrust::http::{HttpError, HttpFuture, IntoResponse, Json, Request, Response, StatusCode};
+
+struct ReportReceipt(u64);
+
+impl IntoResponse for ReportReceipt {
+    fn into_response(self) -> Response {
+        Json(serde_json::json!({"report": self.0})).with_status(StatusCode::ACCEPTED)
+    }
+}
+
+fn read_report(request: &mut Request) -> HttpFuture<'_, Result<ReportReceipt, HttpError>> {
+    Box::pin(async move {
+        let id = request
+            .route("id")
+            .and_then(|value| value.parse().ok())
+            .ok_or(HttpError::NotFound)?;
+        Ok(ReportReceipt(id))
+    })
+}
+```
+
 #### 构造响应 {#response-construction}
 
 使用 `Response::new` 将实现 `IntoResponse` 的值转换成响应。将状态码和正文放在元组中，可以在转换时设置状态码。

@@ -570,3 +570,11 @@ macOS ARM64／Rust 1.95.0 默认 24 项及 inertia＋sanctum 组合 16 项通过
 真实主程序编译三语相同的路由示例，Artisan 枚举文本、JSON 与二进制路由，HTTP 核对各自的媒体类型和正文，SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 7 项、应用探活 1 项和 inertia＋sanctum 组合 19 项通过，覆盖原有异常、视图、文件，及 Axum 表单、重定向和 SSE 消费者。
 
 工作区 fmt、默认及 inertia＋sanctum＋fortify＋passport 两组严格全目标 Clippy、三语站点、12 项浏览器检查和教程锚点通过。证据 `target/tmp/lr02-native-adapters-resumed/`。
+
+## 借用请求处理器的自定义响应
+
+固定 Laravel Rust `7837d40d8` 的 `crates/http/src/routing/handler.rs` 接受抽取参数和通用 `IntoResponse` 输出。本地按值抽取沿原入口，已有 `&mut Request` 路由则使用 Rust 高阶生命周期约束，将处理器的普通或可失败输出交给现有 `Responsable` 转换。自定义状态、响应头、请求感知响应和应用异常渲染共用一条管线，保留 `Handler`、Registrar 和原处理器身份。原先直接返回 `HttpFuture<Result<Response, HttpError>>` 的借用型函数也经过该转换，因此在适配时新增一次 Future 装箱。本批未做性能基准。
+
+实际主程序编译三语教程示例，Artisan 列出借用请求路由，真实 HTTP 覆盖 GET／HEAD 202 和解析失败的 JSON 404，探活 200、SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 26 项和 inertia＋sanctum 组合 13 项通过，涵盖类型化输出、URL、请求门面、异常、Inertia 页面及具名验证错误。默认及 inertia＋sanctum＋fortify＋passport 两组全目标严格 Clippy、格式检查、三语站点、12 项浏览器检查和三个示例锚点通过。
+
+证据 `target/tmp/lr02-borrowed-output/`。固定上游的根 `Error`／`Result` 及原生异常转换仍需按其独立契约验收。

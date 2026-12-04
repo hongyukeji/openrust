@@ -43,18 +43,6 @@ pub trait Handler: Send + Sync {
     }
 }
 
-impl<F> Handler for F
-where
-    F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> + Send + Sync,
-{
-    fn handle<'a>(
-        &'a self,
-        request: &'a mut Request,
-    ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        self(request)
-    }
-}
-
 /// Registers handlers with HTTP methods and URI patterns.
 pub trait Registrar {
     #[track_caller]

@@ -160,6 +160,30 @@ async fn report_accepted() -> ReportAccepted {
 }
 ```
 
+A handler that borrows `&mut Request` can also return a custom value in `HttpFuture<'_, Result<T, HttpError>>`. Returning `Err` uses the application exception renderer.
+
+```rust
+use openrust::http::{HttpError, HttpFuture, IntoResponse, Json, Request, Response, StatusCode};
+
+struct ReportReceipt(u64);
+
+impl IntoResponse for ReportReceipt {
+    fn into_response(self) -> Response {
+        Json(serde_json::json!({"report": self.0})).with_status(StatusCode::ACCEPTED)
+    }
+}
+
+fn read_report(request: &mut Request) -> HttpFuture<'_, Result<ReportReceipt, HttpError>> {
+    Box::pin(async move {
+        let id = request
+            .route("id")
+            .and_then(|value| value.parse().ok())
+            .ok_or(HttpError::NotFound)?;
+        Ok(ReportReceipt(id))
+    })
+}
+```
+
 #### Constructing Responses {#response-construction}
 
 Use `Response::new` to turn any `IntoResponse` value into a response. Wrap a status and a body in a tuple to set the status while converting.
