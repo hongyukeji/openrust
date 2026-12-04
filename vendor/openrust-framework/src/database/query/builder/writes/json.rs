@@ -42,7 +42,7 @@ pub(super) fn compile_assignments<V: Into<ValueOperand>>(
                     bindings.push(value);
                 }
                 ValueOperand::Expression(expression) => {
-                    assignments.push(format!("{column} = {}", expression.sql));
+                    assignments.push(format!("{column} = {}", expression.fragment_sql(grammar)?));
                     bindings.extend(expression.bindings);
                 }
             }
@@ -63,8 +63,7 @@ pub(super) fn compile_assignments<V: Into<ValueOperand>>(
                 sql.push_str(", ?, ");
                 match value {
                     ValueOperand::Expression(expression) => {
-                        sql.push_str(&expression.sql);
-                        bindings.extend(expression.bindings);
+                        expression.append(grammar, &mut sql, &mut bindings)?;
                     }
                     value => {
                         sql.push_str(literal);
@@ -76,6 +75,7 @@ pub(super) fn compile_assignments<V: Into<ValueOperand>>(
             assignments.push(sql);
         } else if grammar.is_postgres() {
             assignments.push(postgres_assignment(
+                grammar,
                 &column,
                 target,
                 changes,
@@ -97,6 +97,7 @@ pub(super) fn compile_assignments<V: Into<ValueOperand>>(
 }
 
 fn postgres_assignment(
+    grammar: &Grammar,
     column: &str,
     target: Option<&str>,
     changes: Vec<(String, ValueOperand)>,
@@ -117,9 +118,9 @@ fn postgres_assignment(
         bindings.extend(path.into_iter().map(Value::from));
         match value {
             ValueOperand::Expression(expression) => {
-                write!(sql, "({})::jsonb)", expression.sql)
-                    .expect("writing to a String is infallible");
-                bindings.extend(expression.bindings);
+                sql.push('(');
+                expression.append(grammar, &mut sql, bindings)?;
+                sql.push_str(")::jsonb)");
             }
             value => {
                 sql.push_str("?::jsonb)");

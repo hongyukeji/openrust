@@ -61,11 +61,12 @@ impl Grammar {
         let operand = match value {
             JsonOperand::Value(value) => {
                 bindings.push(Value::Json(value.clone()));
-                "?"
+                std::borrow::Cow::Borrowed("?")
             }
             JsonOperand::Expression(expression) => {
+                let sql = expression.fragment_sql(self)?;
                 bindings.extend(expression.bindings.iter().cloned());
-                &expression.sql
+                sql
             }
         };
         Ok(format!("json_overlaps({column}, {operand})"))

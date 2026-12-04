@@ -87,7 +87,9 @@ impl<'a> PreparedBindings<'a> {
     }
 
     fn numbered(mut self, prefix: &str, postgres: bool) -> Self {
-        if !self.sql.contains('?') || self.values().len() == 0 {
+        let has_values = self.values().len() != 0;
+        let has_escaped_operator = postgres && self.sql.contains("??");
+        if !self.sql.contains('?') || !(has_values || has_escaped_operator) {
             return self;
         }
         let bytes = self.sql.as_bytes();
@@ -104,7 +106,7 @@ impl<'a> PreparedBindings<'a> {
             };
             if let Some(len) = skipped {
                 pos += len;
-            } else if byte == b'?' {
+            } else if byte == b'?' && (has_values || tail.starts_with(b"??")) {
                 sql.push_str(&self.sql[start..pos]);
                 if tail.starts_with(b"??") {
                     sql.push('?');
@@ -263,6 +265,30 @@ fn skip_postgres(tail: &[u8]) -> Option<usize> {
     postgres_dollar_quote(tail)
 }
 
+pub(super) fn escape_postgres_questions(sql: &str) -> Cow<'_, str> {
+    let bytes = sql.as_bytes();
+    let mut offset = 0;
+    let mut copied = 0;
+    let mut escaped = String::new();
+    while let Some(&byte) = bytes.get(offset) {
+        if let Some(length) = skip_postgres(&bytes[offset..]) {
+            offset += length;
+        } else if byte == b'?' {
+            escaped.push_str(&sql[copied..offset]);
+            escaped.push_str("??");
+            offset += 1;
+            copied = offset;
+        } else {
+            offset += 1;
+        }
+    }
+    if copied == 0 {
+        return Cow::Borrowed(sql);
+    }
+    escaped.push_str(&sql[copied..]);
+    Cow::Owned(escaped)
+}
+
 fn postgres_dollar_quote(tail: &[u8]) -> Option<usize> {
     let rest = tail.strip_prefix(b"$")?;
     if rest.first()?.is_ascii_digit() {
@@ -401,6 +427,22 @@ pub(super) fn render_query(
     bindings: &QueryBindings,
     mysql: bool,
 ) -> DatabaseResult<String> {
+    render_diagnostic(sql, bindings, mysql, false)
+}
+
+pub(super) fn render_postgres_builder_query(
+    sql: &str,
+    bindings: Vec<Value>,
+) -> DatabaseResult<String> {
+    render_diagnostic(sql, &QueryBindings::Positional(bindings), true, true)
+}
+
+fn render_diagnostic(
+    sql: &str,
+    bindings: &QueryBindings,
+    mysql: bool,
+    postgres: bool,
+) -> DatabaseResult<String> {
     let prepared = match bindings {
         QueryBindings::Positional(values) => Bindings::Positional(values).prepare(sql, mysql)?,
         QueryBindings::Named(values) => prepare_named(
@@ -416,7 +458,12 @@ pub(super) fn render_query(
         .map(|value| escape(value, mysql))
         .collect::<DatabaseResult<Vec<_>>>()?;
     if bindings.is_empty() {
-        return Ok(prepared.sql.into_owned());
+        return Ok(if postgres {
+            prepared.postgres().sql
+        } else {
+            prepared.sql
+        }
+        .into_owned());
     }
 
     let mut rendered = String::with_capacity(prepared.sql.len());
@@ -430,7 +477,12 @@ pub(super) fn render_query(
     let mut offset = 0;
     while let Some(&byte) = bytes.get(offset) {
         let tail = &bytes[offset..];
-        if let Some(length) = skip_sql(tail, mysql) {
+        let skipped = if postgres {
+            skip_postgres(tail)
+        } else {
+            skip_sql(tail, mysql)
+        };
+        if let Some(length) = skipped {
             offset += length;
             continue;
         }
@@ -453,6 +505,11 @@ pub(super) fn render_query(
         {
             if mysql {
                 if tail.starts_with(b"??") {
+                    if postgres {
+                        rendered.push_str(&prepared.sql[copied..offset]);
+                        rendered.push('?');
+                        copied = offset + 2;
+                    }
                     offset += 2;
                     continue;
                 }

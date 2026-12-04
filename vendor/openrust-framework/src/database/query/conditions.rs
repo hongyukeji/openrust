@@ -114,6 +114,15 @@ pub struct Conditions(
     Option<Box<super::builder::bindings::Change>>,
 );
 
+impl From<Expression> for Conditions {
+    fn from(expression: Expression) -> Self {
+        Self(
+            vec![(Boolean::And, Predicate::Raw(expression.parenthesized()))],
+            None,
+        )
+    }
+}
+
 impl std::ops::BitAnd for Conditions {
     type Output = Self;
 
@@ -141,6 +150,52 @@ impl std::ops::Not for Conditions {
         Self::default().where_not(|_| self)
     }
 }
+
+impl std::ops::Not for Expression {
+    type Output = Conditions;
+
+    fn not(self) -> Conditions {
+        !Conditions::from(self)
+    }
+}
+
+macro_rules! condition_expression_operators {
+    ($operation:ident, $binary:ident, $assignment:ident, $assign:ident) => {
+        impl std::ops::$operation for Expression {
+            type Output = Conditions;
+
+            fn $binary(self, other: Expression) -> Conditions {
+                std::ops::$operation::$binary(Conditions::from(self), Conditions::from(other))
+            }
+        }
+
+        impl std::ops::$operation<Conditions> for Expression {
+            type Output = Conditions;
+
+            fn $binary(self, other: Conditions) -> Conditions {
+                std::ops::$operation::$binary(Conditions::from(self), other)
+            }
+        }
+
+        impl std::ops::$operation<Expression> for Conditions {
+            type Output = Conditions;
+
+            fn $binary(self, other: Expression) -> Conditions {
+                std::ops::$operation::$binary(self, Conditions::from(other))
+            }
+        }
+
+        impl std::ops::$assignment<Expression> for Conditions {
+            fn $assign(&mut self, other: Expression) {
+                *self =
+                    std::ops::$operation::$binary(std::mem::take(self), Conditions::from(other));
+            }
+        }
+    };
+}
+
+condition_expression_operators!(BitAnd, bitand, BitAndAssign, bitand_assign);
+condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign);
 
 impl Conditions {
     pub(super) fn with_binding_change(
@@ -1023,8 +1078,7 @@ impl Predicate {
                         bindings.push(value.clone());
                     }
                     ValueOperand::Expression(expression) => {
-                        sql.push_str(&expression.sql);
-                        bindings.extend_from_slice(&expression.bindings);
+                        expression.append(grammar, sql, bindings)?;
                     }
                 }
                 if grammar.is_sql_server() {
@@ -1165,8 +1219,7 @@ impl Predicate {
                         bindings.push(value.clone());
                     }
                     ValueOperand::Expression(expression) => {
-                        sql.push_str(&expression.sql);
-                        bindings.extend_from_slice(&expression.bindings);
+                        expression.append(grammar, sql, bindings)?;
                     }
                 }
                 sql.push_str(if *negated {
@@ -1227,13 +1280,10 @@ impl Predicate {
                 bindings.push((*value).into());
             }
             Self::Raw(expression) => {
-                sql.push_str(&expression.sql);
-                bindings.extend_from_slice(&expression.bindings);
+                expression.append(grammar, sql, bindings)?;
             }
             Self::DeferredRaw(resolve) => {
-                let expression = resolve(connection)?;
-                sql.push_str(&expression.sql);
-                bindings.extend(expression.bindings);
+                resolve(connection)?.append(grammar, sql, bindings)?;
             }
         }
         Ok(())

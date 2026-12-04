@@ -69,6 +69,16 @@
 - 使用首轮实库候选的已编译工件验证提前丢弃游标，SQLite 单连接监听器等待 2 秒后超时，见 `abandoned-listener-baseline.log`。三语数据库入门复用已实测的 `read_tags` 消费者，VitePress 构建与根路径及 `/docs/` 下共 18 项浏览器检查通过。格式检查与 `cargo clippy -p openrust-framework --features sanctum --lib --test database_sql --test database_query --test database_raw_expression --test database_typed_cursor_observation --locked --offline -- -D warnings` 通过。
 - 根应用 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline` 通过。Rust 源码、`Cargo.lock` 和三语数据库入门页面均与隔离验收输入逐字节核对。
 
+## LR-03 查询构建器原始表达式
+
+从 `faa58258b` 的模板解析器接续。固定 Laravel Rust 的 `raw!` 支持值、值列表和经 `SqlSafeStr` 明确确认的原生表达式。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 未发现可直接复用的实现。基线用独立消费者编译复现 `database::raw!` 缺失，见 `baseline.log`。 [固定解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/database/src/query.rs) · [固定表达式实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/expr.rs) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_query_builder.rs)
+
+- `database::raw!` 复用 SQL 模板解析和现有 `Expression`。表达式可用于具名投影、排序、布尔条件、子查询、写入及无绑定的 DDL 默认值。保留 `order_by(column, direction)` 的现有调用形式。空值列表在语句编译时返回错误，行列表继续经 `query!` 展开。
+- PostgreSQL 的可信原生运算符沿用可移植 SQL 的 `??` 转义。`to_sql` 保留可移植占位模板，`to_raw_sql` 展开转义和绑定。原生和模拟预备均恢复运算符，不消耗绑定。动态 PostgreSQL SQL 在零绑定时也会把 `??` 恢复为 `?`，与有绑定的执行方式一致。类型化 SQLx 查询继续直接使用驱动占位符。
+- WSL2 Ubuntu 24.04 x86_64、Rust／Cargo 1.95.0 的 SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 定向实库测试三项通过。覆盖值和列表、布尔组合、参数顺序、排序和表达式写入。SQLite 实测可执行的 DDL 默认表达式及含绑定默认值拒绝。PostgreSQL 实测原生及模拟预备模式下混合原生 `?` 运算符、绑定和空绑定，实际 TCP HTTP 与独立 Artisan 通过。同一候选的原有 `database_query` 默认环境报告 39 项通过。
+- 公开编译负例验证拒绝普通动态 SQL、行列表与含歧义的 `?`，宏 crate 4 项通过。三语 `selected_scores` 使用同一实库消费者，VitePress 构建及根路径和 `/docs/` 下共 18 项浏览器检查通过。同一候选通过工作区格式检查、[严格 Clippy 和根应用组合检查](#lr-03-类型化游标首个响应观测)。源码、锁文件和三语页面与隔离输入逐字节核对，日志见 `target/tmp/rel-v01-wsl/lr03-raw-expressions/`。
+- 继续核对中立值和自定义参数、其余构建器表达式及 macOS 本机验收。独立模板编译已复现 UUID、ULID 和 IP 参数或行解码缺失，见 `neutral-identifier-baseline.log`。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

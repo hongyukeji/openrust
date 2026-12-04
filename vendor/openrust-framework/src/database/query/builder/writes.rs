@@ -249,8 +249,10 @@ impl Builder<'_> {
                     (self.grammar()?.column(column)?, "?".into())
                 }
                 UpsertUpdate::Expression(column, expression) => {
+                    let grammar = self.grammar()?;
+                    let sql = expression.fragment_sql(grammar)?.into_owned();
                     bindings.extend(expression.bindings.iter().cloned());
-                    (self.grammar()?.column(column)?, expression.sql.clone())
+                    (grammar.column(column)?, sql)
                 }
             };
             assignments.push(format!("{column} = {value}"));
@@ -300,8 +302,9 @@ impl Builder<'_> {
                     (*column, "?".into())
                 }
                 UpsertUpdate::Expression(column, expression) => {
+                    let sql = expression.fragment_sql(self.grammar()?)?.into_owned();
                     bindings.extend(expression.bindings.iter().cloned());
-                    (*column, expression.sql.clone())
+                    (*column, sql)
                 }
             };
             assignments.push(format!(
@@ -377,9 +380,7 @@ impl Builder<'_> {
                 let value = match value {
                     UpdateValue::Operand(value) => value,
                     UpdateValue::Subquery(query) => {
-                        let mut expression = self.subquery_expression(query)?;
-                        expression.sql = format!("({})", expression.sql);
-                        ValueOperand::Expression(expression)
+                        ValueOperand::Expression(self.subquery_expression(query)?.parenthesized())
                     }
                 };
                 Ok((column, value))

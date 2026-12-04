@@ -54,6 +54,14 @@ pub fn database_query(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// 编译查询构建器中的 SQL 表达式。
+#[proc_macro]
+pub fn database_raw(input: TokenStream) -> TokenStream {
+    sql_template::expand_raw(parse_macro_input!(input as Expr))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 将具名数据库列映射到结构体字段。
 #[proc_macro_derive(FromRow, attributes(db))]
 pub fn derive_database_row(input: TokenStream) -> TokenStream {

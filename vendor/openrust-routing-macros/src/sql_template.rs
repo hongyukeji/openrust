@@ -104,6 +104,48 @@ pub fn expand(input: Input) -> syn::Result<TokenStream> {
     }})
 }
 
+pub fn expand_raw(input: Expr) -> syn::Result<TokenStream> {
+    let Expr::Lit(syn::ExprLit {
+        lit: Lit::Str(literal),
+        ..
+    }) = input
+    else {
+        return Ok(quote! { ::openrust::database::Raw::__verbatim(#input) });
+    };
+    let raw = Ident::new("__sql_raw", Span::mixed_site());
+    let value = Ident::new("__sql_value", Span::mixed_site());
+    let first = Ident::new("__sql_first", Span::mixed_site());
+    let steps = parse_template(&literal)?
+        .into_iter()
+        .map(|part| match part {
+            Part::Sql(text) => Ok(quote! { #raw.__sql(#text); }),
+            Part::Value(expression) => Ok(quote! { #raw.__value(&#expression); }),
+            Part::Spread(expression, None) => Ok(quote! {
+                let mut #first = true;
+                for #value in (#expression).iter() {
+                    if !#first {
+                        #raw.__sql(", ");
+                    }
+                    #first = false;
+                    #raw.__value(#value);
+                }
+                #raw.__end_list(#first);
+            }),
+            Part::Spread(_, Some(_)) => Err(syn::Error::new(
+                literal.span(),
+                "raw! 支持展开值列表，行列表请用 query! 展开",
+            )),
+        })
+        .collect::<syn::Result<Vec<_>>>()?;
+    Ok(quote! {
+        ::core::convert::identity::<::openrust::database::Raw>({
+            let mut #raw = ::openrust::database::Raw::__template();
+            #(#steps)*
+            #raw
+        })
+    })
+}
+
 fn parse_template(literal: &LitStr) -> syn::Result<Vec<Part>> {
     let text = literal.value();
     let mut parts = Vec::new();
@@ -344,6 +386,23 @@ mod tests {
             let literal = LitStr::new(sql, Span::call_site());
             let input = syn::parse2(quote! { connection, #literal }).unwrap();
             assert!(expand(input).is_ok(), "rejected valid template: {sql}");
+        }
+    }
+
+    #[test]
+    fn raw_accepts_bound_lists_and_trusted_expressions() {
+        for input in [
+            r#""score > {points} and status in ({...states})""#,
+            r#"sqlx::AssertSqlSafe("tags ? 'gift'")"#,
+        ] {
+            assert!(expand_raw(syn::parse_str(input).unwrap()).is_ok());
+        }
+        for input in [
+            r#""values {...rows(id, name)}""#,
+            r#""score > ?""#,
+            r#""'{value}'""#,
+        ] {
+            assert!(expand_raw(syn::parse_str(input).unwrap()).is_err());
         }
     }
 }

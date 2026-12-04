@@ -397,8 +397,7 @@ impl Column {
                 sql.push_str(&name);
             }
             Self::Raw(expression) => {
-                sql.push_str(&expression.sql);
-                bindings.extend_from_slice(&expression.bindings);
+                expression.append(grammar, sql, bindings)?;
             }
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Random(seed) => sql.push_str(&grammar.random(*seed)),
@@ -409,9 +408,8 @@ impl Column {
                 }
                 ColumnOperation::Parenthesized(expression) => {
                     sql.push('(');
-                    sql.push_str(&expression.sql);
+                    expression.append(grammar, sql, bindings)?;
                     sql.push(')');
-                    bindings.extend_from_slice(&expression.bindings);
                 }
                 ColumnOperation::Subselect { select, exists } => {
                     if *exists {
@@ -663,6 +661,12 @@ impl<'connection> Builder<'connection> {
     /// 创建显式原始 SQL 表达式。
     pub fn raw(&self, sql: impl Into<String>) -> Expression {
         Expression::new(sql)
+    }
+
+    /// 加入由类型化条件或 SQL 表达式组成的筛选条件。
+    pub fn filter(mut self, conditions: impl Into<Conditions>) -> Self {
+        self.predicates = self.predicates.append_local_scope(conditions.into());
+        self
     }
 
     /// 在同一连接或事务上重新构造空查询。
@@ -1000,11 +1004,7 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) fn order_by_column(mut self, column: Column, direction: &str) -> Self {
         match column {
             Column::Identifier(name) => self.order_by(&name, direction),
-            Column::Raw(expression) => self.order_by_raw(
-                &format!("{} {direction}", expression.sql),
-                expression.bindings,
-            ),
-            column @ Column::Computed(_) => {
+            column @ (Column::Raw(_) | Column::Computed(_)) => {
                 self.active_orders()
                     .push(Order::Column(column, direction.into()));
                 self
@@ -1258,10 +1258,14 @@ impl<'connection> Builder<'connection> {
         self.apply_before_query_callbacks()?;
         self.preview(|query| {
             let (sql, bindings) = query.compile(None)?;
+            let connection = query.executor.compiler()?;
+            if connection.is_postgres() {
+                return crate::database::bindings::render_postgres_builder_query(&sql, bindings);
+            }
             crate::database::bindings::render_query(
                 &sql,
                 &crate::database::events::QueryBindings::Positional(bindings),
-                !query.executor.compiler()?.is_sqlite(),
+                !connection.is_sqlite(),
             )
         })
     }
@@ -2255,8 +2259,7 @@ impl<'connection> Builder<'connection> {
                     sql.push_str(&direction);
                 }
                 Order::Raw(expression) => {
-                    sql.push_str(&expression.sql);
-                    bindings.extend_from_slice(&expression.bindings);
+                    expression.append(self.grammar()?, sql, bindings)?;
                 }
                 Order::Expression(expression) => {
                     expression.compile(self.executor.compiler()?, sql, bindings, false)?;

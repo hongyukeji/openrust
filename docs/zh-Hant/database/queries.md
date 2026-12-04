@@ -121,6 +121,30 @@ pub async fn indexed_items(connection: &Connection, score: i64) -> DatabaseResul
 }
 ```
 
+### 原始 SQL 運算式 {#raw-expressions}
+
+用 `database::raw!` 建立投影、篩選、排序或更新中的 SQL 片段。用 `{value}` 繫結單一值，用 `{...values}` 繫結非空清單。用 `alias` 為投影運算式命名。可用 `&`、`|` 和 `!` 組合原始篩選條件。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col, raw};
+
+pub async fn selected_scores(
+    connection: &Connection,
+    factor: i64,
+    states: &[&str],
+) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("raw_orders")
+        .select([col("id"), raw!("score * {factor}").alias("scaled")])
+        .filter(raw!("status in ({...states})"))
+        .order_by(raw!("score * {factor}"), "desc")
+        .get()
+        .await
+}
+```
+
+對包含 PostgreSQL `?` 等原生運算子的可信 SQL，傳入 `sqlx::AssertSqlSafe`。Schema 預設值接受無繫結參數的原始運算式。完整 SQL 陳述式請參閱 [SQL 範本](./getting-started.md#sql-templates)。
+
 ## 聯結
 
 使用 `join`、`left_join`、`right_join` 或 `cross_join`。需要多個 ON 條件時，將閉包傳給 `join_with` 或 `left_join_with`。`on` 比較欄位，`r#where` 繫結值。`join_sub` 可聯結衍生查詢。

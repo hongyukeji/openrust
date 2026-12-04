@@ -121,6 +121,30 @@ pub async fn indexed_items(connection: &Connection, score: i64) -> DatabaseResul
 }
 ```
 
+### Raw expressions {#raw-expressions}
+
+Use `database::raw!` to build a SQL fragment for a projection, filter, ordering, or update. Bind a value with `{value}` and a nonempty list with `{...values}`. Use `alias` to name a projected expression. Combine raw filters with `&`, `|`, and `!`.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col, raw};
+
+pub async fn selected_scores(
+    connection: &Connection,
+    factor: i64,
+    states: &[&str],
+) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("raw_orders")
+        .select([col("id"), raw!("score * {factor}").alias("scaled")])
+        .filter(raw!("status in ({...states})"))
+        .order_by(raw!("score * {factor}"), "desc")
+        .get()
+        .await
+}
+```
+
+Pass `sqlx::AssertSqlSafe` for trusted SQL that contains a native operator such as PostgreSQL `?`. Schema defaults accept raw expressions without bound values. See [SQL templates](./getting-started.md#sql-templates) for complete statements.
+
 ## Joins
 
 Use `join`, `left_join`, `right_join`, or `cross_join`. For an ON clause with several conditions, pass a closure to `join_with` or `left_join_with`. `on` compares columns and `r#where` binds a value. Use `join_sub` to join a derived query.

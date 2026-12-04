@@ -823,6 +823,15 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
             .scalar::<bool>()
             .await?;
     assert_eq!(has_tag, Some(true));
+    let minimum = 1_i64;
+    assert_eq!(
+        transaction
+            .table("native_probe")
+            .filter(openrust::database::raw!("cardinality(tags) > {minimum}"))
+            .count("*")
+            .await?,
+        1
+    );
     transaction.commit().await?;
     Ok(count)
 }

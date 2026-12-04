@@ -108,8 +108,7 @@ impl SubqueryPredicate {
                         bindings.push(value.clone());
                     }
                     ValueOperand::Expression(expression) => {
-                        sql.push_str(&expression.sql);
-                        bindings.extend_from_slice(&expression.bindings);
+                        expression.append(grammar, sql, bindings)?;
                     }
                 }
                 if intersect {
@@ -135,8 +134,9 @@ impl Source {
                 None => grammar.table(table),
             },
             Self::Raw(expression) => {
+                let sql = expression.fragment_sql(grammar)?.into_owned();
                 bindings.extend_from_slice(&expression.bindings);
-                Ok(expression.sql.clone())
+                Ok(sql)
             }
             Self::Query(query, alias) => {
                 let (sql, parameters) = query.compile(connection)?;
@@ -153,7 +153,10 @@ impl Source {
     ) -> DatabaseResult<()> {
         match self {
             Self::Table(_) => {}
-            Self::Raw(expression) => bindings.extend_from_slice(&expression.bindings),
+            Self::Raw(expression) => {
+                expression.validate()?;
+                bindings.extend_from_slice(&expression.bindings);
+            }
             Self::Query(query, _) => bindings.extend(query.compile(connection)?.1),
         }
         Ok(())
