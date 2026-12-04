@@ -78,6 +78,8 @@ pub(crate) fn recover_report() -> &'static str {
 
 Reporting usually finishes at the call site. When a cache limiter applies, the report waits until application termination before accessing the cache. It keeps the context from the call site. Outside an application scope, the report goes to standard error.
 
+In tests, the exception fake also records recoverable reports. `report(error)` continues the call even when the fake is configured to throw on asynchronous reports.
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

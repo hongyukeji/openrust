@@ -7,10 +7,11 @@ use std::{
 use crate::{
     Error,
     concurrency::DeferredCallbacks,
-    contracts::debug::SharedException,
+    contracts::debug::{Exception, SharedException},
     http::HttpFuture,
     log::context::Context as LogContext,
     support::facades::{Facade as _, current_container},
+    testing::ExceptionHandlerFake,
 };
 
 use super::{Exceptions, Handler};
@@ -33,18 +34,27 @@ pub fn report(error: impl Into<Error>) {
         return;
     };
 
-    let immediate = (handler.as_ref() as &dyn std::any::Any).is::<Handler>()
-        || Exceptions::is_fake_root(handler.as_ref());
+    let service = handler.as_ref() as &dyn std::any::Any;
+    let immediate = service.is::<Handler>()
+        || service
+            .downcast_ref::<ExceptionHandlerFake>()
+            .is_some_and(|fake| (fake.handler().as_ref() as &dyn std::any::Any).is::<Handler>());
     let exception = SharedException::application(error.clone());
     let failure = error.clone();
     let mut future: HttpFuture<'static, ()> = Box::pin(async move {
+        let handler = if let Some(fake) =
+            (handler.as_ref() as &dyn std::any::Any).downcast_ref::<ExceptionHandlerFake>()
+        {
+            if fake.capture_application_report(&exception).await {
+                return;
+            }
+            fake.handler()
+        } else {
+            handler
+        };
         let result = match (handler.as_ref() as &dyn std::any::Any).downcast_ref::<Handler>() {
             Some(standard) => standard.report_application(&exception).await,
-            None => {
-                handler
-                    .report(&crate::contracts::debug::Exception::Error(&exception))
-                    .await
-            }
+            None => handler.report(&Exception::Error(&exception)).await,
         };
         if result.is_err() {
             fallback(&failure);

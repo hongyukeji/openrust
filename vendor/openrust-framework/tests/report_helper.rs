@@ -247,3 +247,33 @@ async fn root_report_fake_matches_original_types_and_honors_registered_statuses(
     })
     .await;
 }
+
+#[tokio::test]
+async fn root_report_recovers_with_a_fake_in_throw_mode() {
+    use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
+
+    let mut test = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/recover-with-fake", || {
+                openrust::report(std::io::Error::other("captured recovery"));
+                "continued"
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let fake = test.fake_exceptions(&[]).await.unwrap();
+    fake.throw_on_report();
+
+    tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        test.get("/recover-with-fake"),
+    )
+    .await
+    .expect("同步报告不能留下无法完成的收尾工作")
+    .unwrap()
+    .assert_ok()
+    .assert_content("continued")
+    .assert_reported::<std::io::Error>();
+    fake.assert_reported_count(1);
+}

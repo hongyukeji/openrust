@@ -462,3 +462,9 @@ macOS ARM64／Rust 1.95.0 默认 25 项、inertia＋sanctum 14 项通过。MySQL
 另复现同步报告首轮轮询时，两个文件缓存限流任务可能在入队前相互占锁，导致第二次报告在五秒后按后端失败回退被写入。现在缓存准入在应用收尾阶段按原有生命周期启动，移交前不获取锁。文件缓存场景连续 8 次通过，每次仅记录一次报告并保留调用处上下文。
 
 macOS ARM64／Rust 1.95.0 默认 32 项、inertia＋sanctum 16 项通过。MySQL 8.4.13／Redis 8.10.3 Worker 各 4 项通过。真实 Artisan 分别运行两项公开断言，真实 HTTP 410 复验通过，探活 200、SIGINT 0。两组严格全目标 Clippy、格式、三语站点、12 项浏览器检查和章节锚点通过。证据 `target/tmp/lr02-native-error-assertions/`。
+
+### 同步报告在测试 Fake 中保持恢复行为
+
+固定 `7837d40d8` 的 `report` 在报告后继续，测试响应仍记录符合条件的错误。本地复现开启异步重抛的 Fake 时，同步入口把用于中止异步调用的 Pending Future 留到收尾，造成请求超时。同步入口现在仅记录所选报告，未选报告交给原处理器。该路径保留按类型过滤和配置状态，只有标准处理器参与同步首轮轮询。既有异步重抛测试仍通过。
+
+在 macOS ARM64／Rust 1.95.0 验证默认 20 项、inertia＋sanctum 17 项。实际 MySQL 8.4.13 和 Redis 8.10.3 Worker 各 4 项通过。真实 Artisan 运行新增的回归，教程消费者实测 HTTP 200、Artisan 退出 0，各报告一次并继续，探活与 SIGINT 正常。两组严格全目标 Clippy、格式、三语站点、12 项浏览器检查和三个示例锚点通过。证据 `target/tmp/lr02-sync-report-fake/`。

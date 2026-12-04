@@ -177,6 +177,24 @@ impl ExceptionHandlerFake {
             None => Ok(()),
         }
     }
+    /// 同步根入口声明错误可恢复，记录时不触发异步中止信号。
+    pub(crate) async fn capture_application_report(&self, error: &SharedException) -> bool {
+        let exception = Exception::Error(error);
+        if !self.fakes(&exception) {
+            return false;
+        }
+        let handler = self.handler();
+        if handler.is_without_exception_handling() || handler.should_report(&exception).await {
+            self.record_report(error);
+        }
+        true
+    }
+
+    fn record_report(&self, error: &SharedException) {
+        self.reported.lock().unwrap().push(error.clone());
+        record_response_exception(|| Some(error.clone()));
+    }
+
     #[track_caller]
     pub fn assert_reported<E: Error + 'static>(&self) {
         self.assert_reported_where::<E>(|_| true);
@@ -290,8 +308,7 @@ impl ExceptionHandler for ExceptionHandlerFake {
             }
             let error = SharedException::from_exception(exception)
                 .map_err(|error| LogError::WriteFailed(Box::new(error)))?;
-            self.reported.lock().unwrap().push(error.clone());
-            record_response_exception(|| Some(error.clone()));
+            self.record_report(&error);
             if self.throw_on_report.load(Ordering::Acquire) {
                 return escape_report(error).await;
             }
