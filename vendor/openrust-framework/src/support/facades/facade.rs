@@ -1,6 +1,7 @@
 use crate::{
     container::{Container, ServiceKey},
     contracts::container::{BindingResolutionError, Container as _},
+    database::ConnectionDefaults,
     testing::FacadeSpy,
 };
 use std::{
@@ -87,9 +88,15 @@ pub(crate) fn database_routing(
 }
 
 #[derive(Clone)]
-pub(crate) struct ContextSnapshot(Option<Arc<Context>>);
+pub(crate) struct ContextSnapshot {
+    application: Option<Arc<Context>>,
+    database_defaults: ConnectionDefaults,
+}
 pub(crate) fn context_snapshot() -> ContextSnapshot {
-    ContextSnapshot(APPLICATION.try_with(Clone::clone).ok().flatten())
+    ContextSnapshot {
+        application: APPLICATION.try_with(Clone::clone).ok().flatten(),
+        database_defaults: ConnectionDefaults::capture(),
+    }
 }
 /// 不延长请求／应用生命周期的模板对象身份凭据。
 #[derive(Clone)]
@@ -114,21 +121,26 @@ impl WeakContextSnapshot {
 
 impl ContextSnapshot {
     pub(crate) fn downgrade(&self) -> WeakContextSnapshot {
-        WeakContextSnapshot(self.0.as_ref().map(Arc::downgrade))
+        WeakContextSnapshot(self.application.as_ref().map(Arc::downgrade))
     }
     pub(crate) fn empty() -> Self {
-        Self(None)
+        Self {
+            application: None,
+            database_defaults: ConnectionDefaults::default(),
+        }
     }
     pub(crate) fn is_closed(&self) -> bool {
-        self.0
+        self.application
             .as_ref()
             .is_some_and(|context| context.closed.load(Ordering::Acquire))
     }
     pub(crate) fn subscribe(&self) -> Option<tokio::sync::watch::Receiver<bool>> {
-        self.0.as_ref().map(|context| context.changed.subscribe())
+        self.application
+            .as_ref()
+            .map(|context| context.changed.subscribe())
     }
     pub(crate) fn matches_current(&self) -> bool {
-        match &self.0 {
+        match &self.application {
             Some(origin) => APPLICATION
                 .try_with(|current| {
                     current
@@ -140,12 +152,14 @@ impl ContextSnapshot {
         }
     }
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
-        APPLICATION.sync_scope(
-            self.0
-                .clone()
-                .filter(|context| !context.closed.load(Ordering::Acquire)),
-            operation,
-        )
+        let application = self
+            .application
+            .as_ref()
+            .filter(|context| !context.closed.load(Ordering::Acquire));
+        let defaults = application
+            .map(|_| self.database_defaults.clone())
+            .unwrap_or_default();
+        defaults.run(|| APPLICATION.sync_scope(application.cloned(), operation))
     }
 }
 pub(crate) fn context_identity() -> Option<Arc<()>> {
@@ -432,7 +446,7 @@ pub(crate) fn application_scope_sync<R>(
         operation()
     } else {
         let (context, _close) = open_context(container);
-        APPLICATION.sync_scope(Some(context), operation)
+        ConnectionDefaults::default().run(|| APPLICATION.sync_scope(Some(context), operation))
     }
 }
 
@@ -452,7 +466,9 @@ pub(crate) async fn application_scope<F: Future>(
         future.await
     } else {
         let (context, _close) = open_context(container);
-        APPLICATION.scope(Some(context), future).await
+        ConnectionDefaults::default()
+            .scope(APPLICATION.scope(Some(context), future))
+            .await
     }
 }
 
@@ -478,7 +494,9 @@ pub(crate) fn isolated_scope<F: Future>(
     async move {
         let (context, _close) = open_context(container.clone());
         container
-            .isolated_scope(APPLICATION.scope(Some(context), future))
+            .isolated_scope(
+                ConnectionDefaults::default().scope(APPLICATION.scope(Some(context), future)),
+            )
             .await
     }
 }

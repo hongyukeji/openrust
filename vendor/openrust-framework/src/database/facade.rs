@@ -48,6 +48,21 @@ impl Db {
         Self::get_facade_root()?.connection(name)
     }
 
+    /// 返回当前执行作用域中应用的默认连接名称。
+    pub fn default_connection_name() -> DatabaseResult<String> {
+        Self::get_facade_root()?.get_default_connection()
+    }
+
+    /// 为此 Future 及其框架任务选择默认连接。
+    pub async fn using_connection<T>(
+        name: impl Into<String>,
+        future: impl Future<Output = DatabaseResult<T>>,
+    ) -> DatabaseResult<T> {
+        Self::get_facade_root()?
+            .using_connection(name, future)
+            .await
+    }
+
     /// Controls destructive database Artisan commands for the current application.
     pub fn prohibit_destructive_commands(prohibit: bool) -> DatabaseResult<()> {
         Self::get_facade_root()?.set_destructive_commands_prohibited(prohibit);

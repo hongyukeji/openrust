@@ -133,6 +133,20 @@ async fn find_user(id: i64) -> DatabaseResult<Option<Row>> {
 
 用 `Db::connection(Some("reporting"))` 按名称选择连接。用 `::read` 和 `::write` 后缀直接选择对应角色，例如 `Db::connection(Some("reporting::read"))`。
 
+#### 作用域内的默认连接 {#scoped-default-connection}
+
+用 `Db::using_connection` 为一个 Future 内的查询、模型和新事务统一选择具名默认连接。显式指定的连接优先。Future 返回、发生 panic 或被丢弃后，恢复外层默认连接。连接在操作需要时解析。
+
+```rust
+use openrust::database::Db;
+
+let total = Db::using_connection("reporting", async {
+    Db::table("reports")?.count("*").await
+}).await?;
+```
+
+`openrust::task::spawn` 和 `openrust::task::spawn_blocking` 会把当前选择带入新任务。原生 Tokio 任务可通过显式传入的数据库管理器使用其配置默认值。新建的 `Application::scope` 从配置中的默认连接开始。已开启的事务继续使用原连接。
+
 #### 直连别名 {#direct-connection-alias}
 
 对 MySQL 和 SQLite，`Db::connection(Some("mysql::direct"))` 会让读写操作都使用该连接的写端点。将 `mysql` 替换为实际连接名。查询日志和事件记录为 `QueryRole::Direct`。框架 未配置独立直连端点时也回退到写端点。

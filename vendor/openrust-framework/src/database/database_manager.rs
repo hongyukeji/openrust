@@ -32,11 +32,42 @@ use super::{
 };
 
 tokio::task_local! {
-    static CONNECTION_OVERRIDES: Vec<(usize, String)>;
+    static CONNECTION_OVERRIDES: ConnectionDefaults;
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct ConnectionDefaults(Arc<[(Arc<()>, String)]>);
+
+impl ConnectionDefaults {
+    pub(crate) fn capture() -> Self {
+        CONNECTION_OVERRIDES
+            .try_with(Clone::clone)
+            .unwrap_or_default()
+    }
+
+    fn with(&self, identity: &Arc<()>, name: String) -> Self {
+        Self(
+            self.0
+                .iter()
+                .filter(|(manager, _)| !Arc::ptr_eq(manager, identity))
+                .cloned()
+                .chain([(identity.clone(), name)])
+                .collect(),
+        )
+    }
+
+    pub(crate) fn scope<F: Future>(self, future: F) -> impl Future<Output = F::Output> {
+        CONNECTION_OVERRIDES.scope(self, future)
+    }
+
+    pub(crate) fn run<T>(self, operation: impl FnOnce() -> T) -> T {
+        CONNECTION_OVERRIDES.sync_scope(self, operation)
+    }
 }
 
 /// Resolves configured connections and manages application-local pools.
 pub struct DatabaseManager {
+    identity: Arc<()>,
     config: Arc<dyn Repository>,
     root: PathBuf,
     connections: Mutex<HashMap<String, Connection>>,
@@ -51,6 +82,7 @@ pub struct DatabaseManager {
 impl DatabaseManager {
     pub fn new(config: Arc<dyn Repository>, root: impl Into<PathBuf>) -> Self {
         Self {
+            identity: Arc::new(()),
             config,
             root: root.into(),
             connections: Mutex::default(),
@@ -150,22 +182,24 @@ impl DatabaseManager {
         update(&mut defaults);
     }
 
-    /// Uses the selected default connection while polling this future.
-    pub async fn using_connection<T>(&self, name: &str, future: impl Future<Output = T>) -> T {
-        let mut overrides = CONNECTION_OVERRIDES
-            .try_with(Clone::clone)
-            .unwrap_or_default();
-        overrides.push((std::ptr::from_ref(self).addr(), name.to_owned()));
-        CONNECTION_OVERRIDES.scope(overrides, future).await
+    /// 为此 Future 选择默认连接。连接名称在查询实际取用时解析。
+    pub async fn using_connection<T>(
+        &self,
+        name: impl Into<String>,
+        future: impl Future<Output = T>,
+    ) -> T {
+        ConnectionDefaults::capture()
+            .with(&self.identity, name.into())
+            .scope(future)
+            .await
     }
 
     pub fn get_default_connection(&self) -> DatabaseResult<String> {
-        let identity = std::ptr::from_ref(self).addr();
         if let Ok(Some(name)) = CONNECTION_OVERRIDES.try_with(|overrides| {
             overrides
+                .0
                 .iter()
-                .rev()
-                .find(|(manager, _)| *manager == identity)
+                .find(|(manager, _)| Arc::ptr_eq(manager, &self.identity))
                 .map(|(_, name)| name.clone())
         }) {
             return Ok(name);

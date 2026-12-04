@@ -6506,6 +6506,7 @@ dependencies = [
  "tokio-util",
  "toml_edit",
  "tonic",
+ "tracing",
  "ulid",
  "unicode-segmentation",
  "url",

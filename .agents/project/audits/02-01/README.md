@@ -21,6 +21,20 @@ macOS arm64，Rust 1.94.0。隔离副本基于 `21a65e98`、已验收的 01-02y 
 
 补交复验。02-02 复用了原始目录，单连接实现从该快照提取并独立重建。读写路由、事务和作用域连接状态归入 02-02。待提交树通过 368 项工作区测试、严格 Clippy 和格式检查，真实 MySQL 路径已执行，SQLite、HTTP 和 Artisan 数据库探针通过。
 
+## LR-03 作用域内的默认连接
+
+从本地主分支 `master` 的 `56ce0cdc395510ecdbae082ec92cb8eaf7cdfe4a` 接续。固定 Laravel Rust 先用管理器身份查任务级默认连接，再回退到应用默认。框架任务传递该选择，原生 Tokio 任务和新的应用作用域保持各自默认。未知名称在调用方取用连接时才返回错误。本地 `DatabaseManager::using_connection` 原可隔离并发播种和取消，早期 `openrust-v0.x` 未提供同类任务传递。 [固定管理器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db.rs#L560-L637) · [固定任务实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/task.rs#L184-L245) · [固定回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_management.rs)
+
+管理器沿用既有调用方式，以可随快照持有的管理器身份替换地址匹配。`Db::using_connection` 与 `Db::default_connection_name` 沿用现有门面的可失败返回。`task::spawn` 和 `task::spawn_blocking` 恢复应用、容器和请求快照及 tracing span。流式响应复用同一捕获机制，显式事务继续使用其持有的连接。新增的直接 `tracing` 依赖复用锁文件中已有版本。独立的 `Builder::connection(name)` 延迟解析、公开 `Context` 快照 API 和完整任务生命周期仍按所属批次继续核对。
+
+- WSL2 Linux x86_64／Rust 1.95.0 在隔离源码与当前锁文件上运行 `cargo test --locked --offline -p openrust-framework --test database_seeding --test database_sql --test stream_response_scope --no-run`，再运行三个测试目标的选定消费者，共 8 次测试执行通过。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各验证两个实际数据库、异步与阻塞任务继承、取消和 panic 后恢复、不同执行作用域的隔离，以及显式事务继续读取其绑定库。SQLite 还验证两个并发作用域。
+- SQLite 回环 HTTP 验证多个请求和应用的默认连接隔离，覆盖 Eloquent、框架任务和事务读取。独立 Artisan 进程通过 `db:probe` 及 `db:probe --reporting` 验证默认连接与具名作用域。相同验收保留原有 SQL 诊断、读写分流和事务事件检查。三项流式消费分别验证正常结束、连接断开与并发请求之间的隔离。
+- SQLite Worker 的回环 HTTP 夹具补齐 `app.locale=en` 后通过派发、模型恢复与重试段。完整 `artisan_worker_database_retries_failures_and_hydrates_context` 首次在 `queue:restart` 等待处超时，复跑越过该断言后停在条件释放的再次领取处。在相同夹具和运行环境中，`56ce0cdc3` 的框架基线也未通过，停在 `JobPopped` 拒绝后的重新领取断言。各失败检查点不同，完整 Worker 验收继续由 LR-04 跟踪。原始日志保留在 `target/tmp/rel-v01-wsl/lr03-connection-defaults/`。
+- 三语数据库教程的代码与运行消费者逐行对应。VitePress 构建通过，根路径及 `/docs/` 的 6 项作用域小节检查和 12 项桌面／移动浏览器检查通过。
+- `cargo fmt --all --check`、`git diff --check` 和框架库及上述三个消费者测试目标的 `cargo clippy --locked --offline -- -D warnings` 通过。隔离源码中的修改文件、锁文件及站点中的三语教程均与当前工作树逐字节核对。macOS 本机和最终 REL-V01 组合仍待复验。
+
+专用验收镜像仅余 334 MiB 时确认 Cargo 已退出，将镜像从 26 GiB 扩至 28 GiB。项目磁盘当时剩余约 38 GiB，编译产物和验收数据仍在项目临时目录。
+
 ## 多结果集查询
 
 对照 [Laravel 数据库文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/database.md#selecting-multiple-result-sets)及[固定 Connection 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Connection.php#L462)。旧版未提供多结果集入口。当前复用预处理、参数绑定、行解码、读写连接路由和物理连接租约。

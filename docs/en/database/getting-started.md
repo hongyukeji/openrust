@@ -133,6 +133,20 @@ async fn find_user(id: i64) -> DatabaseResult<Option<Row>> {
 
 Use `Db::connection(Some("reporting"))` to select a configured connection by name. The `::read` and `::write` suffixes select the corresponding physical role, such as `Db::connection(Some("reporting::read"))`.
 
+#### Scoped Default Connection {#scoped-default-connection}
+
+Use `Db::using_connection` when queries, models, and transactions started in a future should share a named default. Explicitly named connections still take precedence. The previous default applies again when the future returns, panics, or is dropped. Connection lookup occurs when the operation needs the connection.
+
+```rust
+use openrust::database::Db;
+
+let total = Db::using_connection("reporting", async {
+    Db::table("reports")?.count("*").await
+}).await?;
+```
+
+`openrust::task::spawn` and `openrust::task::spawn_blocking` carry the selected default into the new task. Pass a database manager into a raw Tokio task to use its configured default. A fresh `Application::scope` starts with the configured default. An open transaction continues on its original connection.
+
 #### Direct Connection Alias {#direct-connection-alias}
 
 On MySQL and SQLite, `Db::connection(Some("mysql::direct"))` (using your configured connection name) selects the write endpoint for both reads and writes. Query logs and events identify the role as `QueryRole::Direct`. Without a separate direct endpoint, the framework also uses the write endpoint.

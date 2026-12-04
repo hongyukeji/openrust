@@ -49,6 +49,7 @@ mod transaction;
 mod value;
 
 pub(crate) use connection::{ConnectionScope, ReadRouting};
+pub(crate) use database_manager::ConnectionDefaults;
 pub use transaction::Transaction;
 pub use transaction::TransactionalService;
 

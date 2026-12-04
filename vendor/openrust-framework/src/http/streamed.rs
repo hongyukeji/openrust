@@ -165,11 +165,7 @@ pub(super) async fn produce_failed(producer: impl Future<Output = Result<(), Htt
 
 pub(super) fn spawn_producer(producer: BoxFuture<'static, ()>) {
     if let Some(scope) = CapturedStreamScope::capture() {
-        tokio::spawn(async move {
-            let mut producer = producer;
-            std::future::poll_fn(|context| scope.run(|| producer.as_mut().poll(context))).await;
-            scope.run(|| drop(producer));
-        });
+        tokio::spawn(scope.bind(producer));
     } else if let Some(owner) = facades::current_container() {
         let origin = Origin::current();
         tokio::spawn(facades::scope(

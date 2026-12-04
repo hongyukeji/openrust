@@ -319,10 +319,13 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Valu
         ("app".into(), json!({"locale":"en"})),
         (
             "database".into(),
-            json!({"default":"split","connections":{"split":{
-                "driver":"sqlite","database":"database/database.sqlite",
-                "read":{"database":"database/reader.sqlite"},"sticky":true
-            }}}),
+            json!({"default":"split","connections":{
+                "split":{
+                    "driver":"sqlite","database":"database/database.sqlite",
+                    "read":{"database":"database/reader.sqlite"},"sticky":true
+                },
+                "reporting":{"driver":"sqlite","database":"database/reader.sqlite"}
+            }}),
         ),
     ]))
 }
@@ -332,6 +335,32 @@ async fn probe_value() -> Result<Value, DatabaseError> {
     let mut connection = Db::connection(None)?;
     assert_eq!(interface_probe(&mut connection).await?, id);
     Ok(id)
+}
+
+async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
+    let default = Db::default_connection_name()?;
+    let value = Db::using_connection(name, async {
+        let task = openrust::task::spawn(async {
+            Db::table("probe")?
+                .use_write_connection()
+                .where_null("marker")
+                .value("id")
+                .await
+        });
+        let blocking = openrust::task::spawn_blocking(Db::default_connection_name);
+        assert_eq!(blocking.await.unwrap()?, name);
+        let mut model = ProbeModel::query()?;
+        model.where_null("marker");
+        let expected =
+            Db::transaction(|transaction| Box::pin(interface_probe(transaction)), 1).await?;
+        let modeled = model.use_write_pdo().value("id").await?;
+        assert_eq!(modeled, expected);
+        assert_eq!(task.await.unwrap()?, expected);
+        Ok(expected)
+    })
+    .await?;
+    assert_eq!(Db::default_connection_name()?, default);
+    Ok(value)
 }
 
 async fn interface_probe(connection: &mut dyn ConnectionInterface) -> Result<Value, DatabaseError> {
@@ -462,9 +491,19 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     fn dump(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async { match dump_query()? {} })
     }
+    fn scoped(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        let name = request.route("connection").unwrap().to_owned();
+        Box::pin(async move {
+            let Value::Integer(id) = scoped_probe(&name).await? else {
+                panic!("expected integer")
+            };
+            Ok(Response::new((StatusCode::OK, Body::from(id.to_string()))))
+        })
+    }
     let mut router = Router::new();
     router.get("/database", query)?;
     router.get("/database/dump", dump)?;
+    router.get("/db-scope/{connection}", scoped)?;
     router.get("/replica/{mode}", replica)?;
     router.get("/model-reload", model_reload)?;
     router.get("/model-replica/{mode}", model_replica)?;
@@ -606,9 +645,12 @@ impl Command for DatabaseCommand {
             if input.option("dump") == Some(json!(true)) {
                 match dump_query()? {}
             }
-            let value = probe_value()
-                .await
-                .map_err(|error| ConsoleError::new(error.to_string()))?;
+            let value = if input.option("reporting") == Some(json!(true)) {
+                scoped_probe("reporting").await
+            } else {
+                probe_value().await
+            }
+            .map_err(|error| ConsoleError::new(error.to_string()))?;
             let Value::Integer(id) = value else {
                 return Err(ConsoleError::new("expected integer"));
             };
@@ -620,11 +662,17 @@ impl Command for DatabaseCommand {
 
 fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(DatabaseCommand(CommandDefinition::new(
-        clap::Command::new("db:probe").arg(
-            clap::Arg::new("dump")
-                .long("dump")
-                .action(clap::ArgAction::SetTrue),
-        ),
+        clap::Command::new("db:probe")
+            .arg(
+                clap::Arg::new("dump")
+                    .long("dump")
+                    .action(clap::ArgAction::SetTrue),
+            )
+            .arg(
+                clap::Arg::new("reporting")
+                    .long("reporting")
+                    .action(clap::ArgAction::SetTrue),
+            ),
     ))))
 }
 
@@ -633,6 +681,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     const CHILD: &str = "TEST_DATABASE_CHILD";
     if let Some(root) = std::env::var_os(CHILD) {
         let mut app = Application::configure(PathBuf::from(&root))
+            .with_config(config)
             .with_commands(commands)
             .create()
             .unwrap();
@@ -649,6 +698,17 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
                 (TransactionCommitting::NAME, 1),
                 (TransactionCommitted::NAME, 0),
             ]
+        );
+        let app = Application::configure(PathBuf::from(&root))
+            .with_config(config)
+            .with_commands(commands)
+            .create()
+            .unwrap();
+        assert_eq!(
+            app.handle_command(&["db:probe".into(), "--reporting".into()])
+                .await
+                .unwrap(),
+            0
         );
         let mut app = Application::configure(root.into())
             .with_commands(commands)
@@ -708,6 +768,11 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
             (TransactionCommitted::NAME, 0),
         ]
     );
+    tokio::join!(
+        send(a, "/db-scope/reporting", "170"),
+        send(a, "/db-scope/split", "18"),
+        send(b, "/db-scope/reporting", "420")
+    );
     send_with_status(b, "/database/dump", 500, DUMP_SQL).await;
     for server in [x, y] {
         server.abort();
@@ -728,7 +793,20 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(stdout.matches("database probe 42").count(), 1);
+    assert_eq!(
+        stdout
+            .lines()
+            .filter(|line| *line == "database probe 42")
+            .count(),
+        1
+    );
+    assert_eq!(
+        stdout
+            .lines()
+            .filter(|line| *line == "database probe 420")
+            .count(),
+        1
+    );
     assert_eq!(stdout.matches(DUMP_SQL).count(), 1);
     assert!(output.stderr.is_empty());
 }

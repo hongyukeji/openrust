@@ -36,7 +36,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、迁移与驱动装配。先核对 Query Builder、Schema、事务、迁移与种子，再核对模型关系、工厂、类型转换、分页、Redis 和搜索。保留应用模型、Repository、Service 的职责；数据库搜索与 Scout 的接口接缝交 LR-05 合验。
-- [ ] **Query Builder 公开契约**。查询作用域、条件子句、显式写库路由和结构化聚合投影已在 WSL2 通过三库、TCP、Artisan 和三语示例验收。聚合投影另通过 Eloquent 作用域消费者。继续核对延迟解析的具名连接、子查询方言装配和其余表达式，安排 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
+- [ ] **Query Builder 公开契约**。查询作用域、条件子句、显式写库路由和结构化聚合投影已在 WSL2 通过三库、TCP、Artisan 和三语示例验收。聚合投影另通过 Eloquent 作用域消费者。继续核对执行时的连接解析、子查询方言装配和其余表达式。连接解析须覆盖构建与执行分处不同作用域、Eloquent 的 `get_connection`／`get_grammar` 调用方和显式事务，安排 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
+- [ ] **连接与事务**。门面的任务级默认连接与框架任务继承已通过 WSL2 三库、HTTP、Artisan 及流式回归，显式事务继续绑定原连接。继续核对查询执行时的连接切换、隐式事务作用域及 macOS 本机复验。 [默认连接验收](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - **验收标准**。公开消费者验证 SQL 与参数、迁移及回滚、事务和锁、模型读写及关联加载、分页边界、索引更新和搜索结果。共享数据库变更覆盖 SQLite、PostgreSQL 18、MySQL 8.4，Redis 路径使用独占 Redis 8；驱动专属行为按对应方言验收。
 
 ### 4. LR-04 核心服务与运行生命周期
@@ -44,6 +45,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。
 
+- [ ] **SQLite Worker 回归**。WSL2 的完整 Worker 用例在当前实现和 LR-03 改动前的框架基线均有失败，复核 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - [ ] **持久化 Workflow**。按固定上游核对声明和启动、三库 Store、步骤重放、类型化等待和签名恢复、Artisan 运维及测试替身。沿用 Queue 和 Scheduler，实测独立 Worker 重启、重复唤醒、租约竞争和终态门禁。三语正文已登记当前支持范围。 [LR-04 Workflows](audits/06-04/lr-04-workflows.md)
 
 ### 5. LR-05 可选扩展

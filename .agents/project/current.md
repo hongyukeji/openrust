@@ -29,6 +29,8 @@ LR-03 至 LR-06 按[待办优先级](todo.md#laravel-rust-对齐开发与接续)
 
 LR-03 查询构建器的条件子句、写库选择和结构化聚合投影已在 WSL2 通过三库、TCP、独立 Artisan 和三语示例，聚合投影另通过 Eloquent 作用域消费者。接续具名连接解析、依赖方言的子查询装配、事务作用域和 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
 
+LR-03 的 `Db::using_connection` 和框架任务继承已在 WSL2 用 SQLite、PostgreSQL 和 MySQL 验收，实际 HTTP、Eloquent、Artisan 和流式响应也通过。接续查询执行时的具名和默认连接选择、隐式事务作用域及 macOS 复验。公开 `Context`、其余任务生命周期和 WSL2 的完整 Worker 失败归 LR-04。 [默认连接验收](audits/02-01/README.md#lr-03-作用域内的默认连接)
+
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 
 LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节的本地化链接。现有浏览器脚本已覆盖正文指向其他导航章节的片段。逐章 API 和真实示例仍按所属批次验收。 [三语导航账本](audits/laravel-rust-navigation.md)

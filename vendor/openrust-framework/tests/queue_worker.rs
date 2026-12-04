@@ -1883,6 +1883,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         |url| json!({"url":url}),
     );
     let mut config = json!({
+        "app": {"locale": "en"},
         "database": {
             "default": "worker", "connections": {"worker":db_config, "models":model_config},
             "redis": {"options":{"prefix":format!("openrust-worker:{id}:")}, "default":{"port":redis.unwrap_or(6379)}}
