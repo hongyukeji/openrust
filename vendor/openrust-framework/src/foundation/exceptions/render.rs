@@ -13,7 +13,6 @@ use super::diagnostics::Diagnostics;
 #[derive(Clone)]
 pub(super) struct ViewFailure {
     pub(super) error: crate::contracts::debug::SharedException,
-    pub(super) debug: bool,
 }
 
 pub(super) fn default_response(
@@ -126,7 +125,6 @@ pub(super) fn default_response(
                 Err(error) => {
                     view_failure = Some(ViewFailure {
                         error: crate::contracts::debug::SharedException::new(error),
-                        debug,
                     });
                     None
                 }
@@ -210,7 +208,22 @@ fn error_page(
     )? {
         return Ok(Some(html));
     }
-    // 专用状态页先于通用4xx／5xx模板，419无标准StatusCode常量。
+    let family = if status.is_client_error() {
+        "errors.4xx"
+    } else if status.is_server_error() {
+        "errors.5xx"
+    } else {
+        return Ok(None);
+    };
+    if let Some(html) = views.render_error(
+        family,
+        status.as_u16(),
+        message,
+        super::view_exception::value(exception),
+    )? {
+        return Ok(Some(html));
+    }
+    // 保留按状态发布的框架模板，作为应用精确页和状态族页之后的默认页面。
     if status.as_u16() == 419
         || matches!(
             status,
@@ -230,19 +243,7 @@ fn error_page(
             super::view_exception::value(exception),
         );
     }
-    let family = if status.is_client_error() {
-        "errors.4xx"
-    } else if status.is_server_error() {
-        "errors.5xx"
-    } else {
-        return Ok(None);
-    };
-    views.render_error(
-        family,
-        status.as_u16(),
-        message,
-        super::view_exception::value(exception),
-    )
+    Ok(None)
 }
 
 fn debug_sources(exception: &Exception<'_>) -> Vec<String> {

@@ -294,22 +294,6 @@ impl Handler {
         {
             let view_error = Exception::Error(&failure.error);
             let _ = self.report_with_request(request, &view_error).await;
-            if failure.debug {
-                let response = match self.render_async_core(request, &view_error).await {
-                    Ok(response) => response,
-                    Err(error) => {
-                        let exception = Exception::Http(&error);
-                        let _ = self.report_with_request(request, &exception).await;
-                        let response = self.render_default(
-                            request,
-                            &exception,
-                            self.renders_json(request, &exception),
-                        );
-                        return self.respond_async(response, &exception, request).await;
-                    }
-                };
-                return self.respond_async(response, &view_error, request).await;
-            }
         }
         self.respond_async(
             with_application_headers(response, exception),

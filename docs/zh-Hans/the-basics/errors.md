@@ -325,9 +325,9 @@ async fn maintenance() -> Result<Response, HttpError> {
 
 ### 通用 HTTP 错误页 {#fallback-http-error-pages}
 
-先查应用中的精确状态页，不存在时由 `4xx.blade.html` 或 `5xx.blade.html` 接管同类状态。**401、402、403、404、419、429、500、503** 使用自己的内置专用页面，不进入通用回退；须分别创建精确页面覆盖。原状态码与响应头保持，JSON 协商绕过 HTML 模板。
+框架依次查找应用的精确状态页、`4xx.blade.html` 或 `5xx.blade.html` 通用页，再使用框架默认页。响应保留原状态码和响应头。JSON 协商绕过 HTML 模板。调试模式的服务端错误使用诊断页。
 
-错误模板自身失败时，视图异常先报告，再执行最终 `respond`。`APP_DEBUG=false` 保留原状态并回退内置响应；调试模式将视图异常作为新的 500 错误渲染。生产模板不要包含敏感异常详情。
+已选的错误模板渲染失败时，处理器报告视图错误，使用内置响应并保留原状态码与响应头。最终 `respond` 回调仍接收原始异常。生产模板不要包含敏感异常详情。
 
 ## Exceptions 门面 {#exceptions-facade}
 

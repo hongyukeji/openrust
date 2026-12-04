@@ -325,9 +325,9 @@ This existing external tag is retained for command compatibility. Publishing pre
 
 ### Fallback HTTP Error Pages {#fallback-http-error-pages}
 
-Lookup tries the exact application page first. If absent, `4xx.blade.html` or `5xx.blade.html` handles the status family. The dedicated statuses **401, 402, 403, 404, 419, 429, 500 and 503** use their own built-in page instead of a family fallback; customize each exact page to override it. The original status and response headers are preserved. JSON negotiation bypasses HTML templates.
+Lookup tries the exact application page first, then `4xx.blade.html` or `5xx.blade.html`, then the framework default. The original status and headers are preserved. JSON negotiation bypasses HTML templates. Debug mode uses the diagnostic page for server errors.
 
-If an error template itself fails, its view error is reported before the final `respond` callback. With `APP_DEBUG=false`, the original status is retained and a built-in response is used. Debug mode renders the view failure as a new 500 error. Do not include sensitive exception details in production templates.
+If the selected error template fails, the handler reports the view failure and sends the built-in response with the original status and headers. The final `respond` callback still receives the original exception. Do not include sensitive exception details in production templates.
 
 ## Exceptions facade {#exceptions-facade}
 

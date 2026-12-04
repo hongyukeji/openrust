@@ -498,3 +498,9 @@ macOS ARM64／Rust 1.95.0 默认 22 项及 Inertia＋Sanctum 26 项通过。真�
 诊断源码读取限定在应用根内的普通源码／模板文件并限制大小。请求诊断过滤认证、Cookie、API 密钥和敏感头值，省略查询串。敏感路由使用模板，隐藏参数和 Referer。生产环境继续隐藏诊断，显式 abort_with 的公开消息可见。渲染器自身 panic 仍使用独立的最小回退。
 
 macOS ARM64／Rust 1.95.0 默认 22 项、Inertia＋Sanctum 26 项通过。实际主程序验证生产和调试 HTTP、原生错误位置及行高亮、Blade 模板诊断、敏感路由、显式中止、探活和两次 SIGINT 退出 0。真实 Artisan 枚举路由并执行两项公开回归。默认和 Inertia／Sanctum／Fortify／Passport 的全目标严格 Clippy、根格式、三语站点、12 项浏览器检查与三个锚点通过。证据 `target/tmp/lr02-debug-errors/`。Linux／Windows 仍按发布矩阵复验。
+
+### 应用错误页选择与失败回退
+
+对照固定 `7837d40d8` 的 `crates/http/src/errors/mod.rs::error_view` 及错误页文档。父快照的实际 TCP 请求复现应用 4xx 被框架 404 覆盖，调试模式下失败的 404 模板把响应替换为 500。现在依次选择应用精确页、状态族页和框架默认页。保留已发布错误模板和原异常的状态及响应头。已选模板失败时，单独报告视图错误，通过内置页交付原响应，最终 respond 获得原始异常。调试模式的服务器错误继续使用诊断页，JSON 仍不进入 HTML 模板。
+
+macOS ARM64／Rust 1.95.0 默认 23 项、Inertia＋Sanctum 27 项通过。实际主程序在调试与生产模式复验 404 精确页和状态族页、失败模板只报告一次、原异常回调、503 的 Retry-After 和 HEAD，验证探活与两次 SIGINT 退出 0。真实 Artisan 枚举路由并运行回归。默认与 Inertia／Sanctum／Fortify／Passport 的全目标严格 Clippy、根格式、三语站点、12 项浏览器检查和三个目标锚点通过。证据 `target/tmp/lr02-error-pages/`。Linux／Windows 按发布矩阵复验。

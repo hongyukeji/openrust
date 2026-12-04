@@ -196,7 +196,7 @@ async fn default_renderer_negotiates_and_serves_status_pages_with_headers() {
         json!({"message":"Server Error"})
     );
     let html = send(address, "GET", "/fail", "text/html", 500).await;
-    assert!(html.body.contains("<h1>500</h1>"));
+    assert_eq!(html.body, "<h1>App server error family</h1>");
     assert!(!html.body.contains("private-render-source"));
 
     let wrong_method = send(address, "POST", "/fail", "text/html", 405).await;
@@ -494,4 +494,80 @@ async fn collection_dd_responds_to_the_current_request_only() {
     let normal = send(address, "GET", "/alive", "text/plain", 200).await;
     assert_eq!(normal.body, "ready");
     task.abort();
+}
+
+#[tokio::test]
+async fn application_family_pages_override_framework_defaults_and_keep_headers() {
+    let root = Root::new();
+    root.page("4xx.html", "<h1>configured client family</h1>");
+    root.page("5xx.html", "<h1>configured server family</h1>");
+    let app = Application::configure(root.0.clone())
+        .with_config(production_config)
+        .with_routing(Routing::default().web(|| {
+            openrust::support::facades::Route::get("/maintenance", || {
+                openrust::abort_with(503, "Wait").with_header("retry-after", "17")
+            })?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    let (address, task) = server(app).await;
+    let client = send(address, "GET", "/absent", "text/html", 404).await;
+    assert!(
+        client.body.contains("configured client family"),
+        "{}",
+        client.body
+    );
+    let failure = send(address, "GET", "/maintenance", "text/html", 503).await;
+    assert_eq!(failure.header("retry-after"), Some("17"));
+    assert!(
+        failure.body.contains("configured server family"),
+        "{}",
+        failure.body
+    );
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn failed_error_view_keeps_the_original_client_status_in_debug_mode() {
+    let root = Root::new();
+    root.page(
+        "404.blade.html",
+        "@includeWhen(true, 'absent_diagnostic_include')",
+    );
+    root.page(
+        "4xx.html",
+        "<h1>not used after the selected page failed</h1>",
+    );
+    let reported = Arc::new(AtomicUsize::new(0));
+    let observe = reported.clone();
+    let app = Application::configure(root.0.clone())
+        .with_config(debug_config)
+        .with_routing(Routing::new(routes))
+        .with_exceptions(move |exceptions| {
+            exceptions.report::<openrust::view::ViewError>(move |_| {
+                observe.fetch_add(1, Ordering::Relaxed);
+                openrust::foundation::configuration::ReportDecision::Continue
+            });
+            exceptions.respond(|response, error, _| {
+                let original =
+                    matches!(error.downcast_ref::<HttpError>(), Some(HttpError::NotFound));
+                response.with_header("x-final", if original { "original" } else { "other" })
+            });
+        })
+        .create()
+        .unwrap();
+    let (address, task) = server(app).await;
+    let fallback = send(address, "GET", "/absent", "text/html", 404).await;
+    assert!(fallback.body.contains("404"));
+    assert!(
+        !fallback
+            .body
+            .contains("not used after the selected page failed")
+    );
+    assert_eq!(fallback.header("x-final"), Some("original"));
+    assert_eq!(reported.load(Ordering::Relaxed), 1);
+    task.abort();
+    let _ = task.await;
 }
