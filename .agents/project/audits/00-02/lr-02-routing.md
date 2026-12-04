@@ -538,3 +538,11 @@ macOS ARM64／Rust 1.95 隔离验收，默认 18 项，inertia＋sanctum 19 项�
 内核回归覆盖晚于构造才创建的文件、中间件替换正文时取消打开、缺失路径及其响应头、404 文件正文、覆盖非法传输头和范围请求。主程序编译三语示例，Artisan 列出路由，真实 HTTP 验证 202 下载、缓存头、206 范围、缺失 404、HEAD 无正文和正常退出。
 
 macOS ARM64／Rust 1.95 隔离验收，默认 14 项，inertia＋sanctum 14 项，工作区格式、默认及 inertia、sanctum、fortify 组合的严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 1 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-pending-native-file/`。
+
+## 视图的同步响应组合
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/view/mod.rs`。`View` 实现 `IntoResponse`，可通过 `Response::new` 与状态、响应头组合。仅应用作用域中直接渲染并保留视图元数据。HTTP 中通过现有异步渲染保留 Blade 的请求、会话与鉴权能力，并在外层中间件消费响应前得到正文。渲染失败沿用已有异常管线，异常渲染器自己失败时回退到裸状态。
+
+macOS ARM64／Rust 1.95.0 从同一隔离源码验收。默认响应、原生值、文件、视图与异常回归共 20 项通过；inertia＋sanctum 组合 17 项通过，均无忽略项。Rust 1.100.0 的工作区全目标 fmt 与严格 Clippy 通过，覆盖默认及 inertia＋sanctum＋fortify 组合。三语站点构建、12 项浏览器检查及 3 个视图章节锚点通过。
+
+实际主程序编译三语相同的响应示例，Artisan 列出正常及缺失两条路由。真实 HTTP 验证探活 200、GET／HEAD 202、HTML 与缓存头、正文转义、缺失视图 500，以及 SIGINT 退出 0。隔离夹具已撤下。上次临时目录已不在工作区，本批重新取得证据，见 `target/tmp/lr02-view-resumed/`。

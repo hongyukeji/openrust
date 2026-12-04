@@ -30,6 +30,8 @@ pub(crate) async fn handle_http_error(
     if let Some(build_error) = response.take_build_error() {
         // 异常响应本身构造失败时直接返回错误状态，避免再次执行同一个渲染器。
         response = build_error.bare_response();
+    } else if let Err(render_error) = response.resolve_pending_view(request).await {
+        response = render_error.bare_response();
     }
     crate::testing::exception_handler_fake::capture_handled_error(response, error)
 }

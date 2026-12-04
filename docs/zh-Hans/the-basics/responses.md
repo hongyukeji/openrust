@@ -189,6 +189,25 @@ async fn report_feed() -> View {
 }
 ```
 
+#### 组合视图响应 {#composing-view-response}
+
+可将视图交给 `Response::new`，与状态码和响应头组合。在 HTTP 处理器中，框架使用当前请求渲染视图，模板仍可读取请求数据并执行授权检查。
+
+```rust
+use openrust::{
+    http::{Response, StatusCode},
+    view::view,
+};
+
+async fn report_preview() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        view("reports.preview").with("title", "Summary & review"),
+    ))
+    .with_header("cache-control", "no-store")
+}
+```
+
 #### 缓存控制中间件 {#cache-control-middleware}
 
 在需要缓存策略的路由上使用 `cache.headers`。选项名使用 `snake_case`，用分号分隔。中间件处理成功的 GET 和 HEAD 响应。指定 `etag` 时沿用已有的验证器，或用与框架`xxh128` 相同的 XXH3-128 摘要计算响应体。流式响应可用 `etag=value` 显式提供验证器，无需缓冲整个流。

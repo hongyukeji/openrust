@@ -37,10 +37,15 @@ impl<'a> Next<'a> {
             None => self.handler.handle(request).await,
         };
         match result {
-            Ok(mut response) => match response.take_build_error() {
-                Some(error) => Self::render_error(request, error).await,
-                None => response,
-            },
+            Ok(mut response) => {
+                if let Some(error) = response.take_build_error() {
+                    return Self::render_error(request, error).await;
+                }
+                match response.resolve_pending_view(request).await {
+                    Ok(()) => response,
+                    Err(error) => Self::render_error(request, error).await,
+                }
+            }
             Err(error) => Self::render_error(request, error).await,
         }
     }

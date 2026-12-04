@@ -189,6 +189,25 @@ async fn report_feed() -> View {
 }
 ```
 
+#### 組合視圖回應 {#composing-view-response}
+
+可將視圖交給 `Response::new`，與狀態碼和回應標頭組合。在 HTTP 處理器中，框架使用目前請求渲染視圖，範本仍可讀取請求資料並執行授權檢查。
+
+```rust
+use openrust::{
+    http::{Response, StatusCode},
+    view::view,
+};
+
+async fn report_preview() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        view("reports.preview").with("title", "Summary & review"),
+    ))
+    .with_header("cache-control", "no-store")
+}
+```
+
 #### 快取控制中介層 {#cache-control-middleware}
 
 在需要快取策略的路由上使用 `cache.headers`。選項名稱使用 `snake_case`，以分號分隔。中介層處理成功的 GET 和 HEAD 回應。指定 `etag` 時沿用既有驗證器，或以與框架`xxh128` 相同的 XXH3-128 摘要計算回應本文。串流回應可用 `etag=value` 明確提供驗證器，無須緩衝整個串流。

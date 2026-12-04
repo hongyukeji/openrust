@@ -6,7 +6,10 @@ use std::{
 
 use ::http::{HeaderMap, HeaderName, HeaderValue, header::CONTENT_TYPE};
 
-use crate::http::{Body, HttpError, HttpFuture, IntoStatusCode, Request, Response, StatusCode};
+use crate::http::{
+    Body, HttpError, HttpFuture, IntoResponse, IntoStatusCode, InvalidResponseHeader, Request,
+    Response, StatusCode,
+};
 
 mod blade_facade;
 pub mod compilers;
@@ -364,15 +367,7 @@ impl View {
         request: &mut Request,
     ) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async move {
-            let (status, headers, header_error) = if let Some(options) = self.options.as_mut() {
-                (
-                    options.status.unwrap_or(StatusCode::OK),
-                    std::mem::take(&mut options.headers),
-                    options.header_error.take(),
-                )
-            } else {
-                (StatusCode::OK, HeaderMap::new(), None)
-            };
+            let (status, headers, header_error) = self.take_response_options();
             let factory = self
                 .binding
                 .as_ref()
@@ -387,18 +382,38 @@ impl View {
                 factory.render_in_request(self, capture_local_json)
             })
             .await??;
-            if let Some(error) = header_error {
-                return Err(error.into_http_error());
-            }
-
-            let mut response = Response::new((status, Body::from(html)));
-            response.parts_mut().extensions.insert(Arc::new(original));
-            response.parts_mut().headers.insert(
-                CONTENT_TYPE,
-                HeaderValue::from_static("text/html; charset=utf-8"),
-            );
-            Ok(response.with_headers(headers))
+            Self::built_response(html, original, status, headers, header_error)
         })
+    }
+
+    fn take_response_options(&mut self) -> (StatusCode, HeaderMap, Option<InvalidResponseHeader>) {
+        match self.options.as_mut() {
+            Some(options) => (
+                options.status.take().unwrap_or(StatusCode::OK),
+                std::mem::take(&mut options.headers),
+                options.header_error.take(),
+            ),
+            None => (StatusCode::OK, HeaderMap::new(), None),
+        }
+    }
+
+    fn built_response(
+        html: String,
+        original: RenderedView,
+        status: StatusCode,
+        headers: HeaderMap,
+        header_error: Option<InvalidResponseHeader>,
+    ) -> Result<Response, HttpError> {
+        if let Some(error) = header_error {
+            return Err(error.into_http_error());
+        }
+        let mut response = Response::new((status, Body::from(html)));
+        response.parts_mut().extensions.insert(Arc::new(original));
+        response.parts_mut().headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("text/html; charset=utf-8"),
+        );
+        Ok(response.with_headers(headers))
     }
 }
 
@@ -455,8 +470,65 @@ impl From<crate::contracts::container::BindingResolutionError> for ViewError {
     }
 }
 
-impl crate::contracts::support::Responsable for View {
-    async fn to_response(self, request: &mut Request) -> Result<Response, HttpError> {
-        self.render_response(request).await
+#[derive(Clone)]
+pub(crate) struct PendingView(Arc<View>);
+
+impl IntoResponse for View {
+    fn into_response(mut self) -> Response {
+        let (status, headers, header_error) = self.take_response_options();
+        if crate::http::request_context::with_uri(|_| ()).is_some() {
+            if header_error.is_some() {
+                self.options.get_or_insert_default().header_error = header_error;
+            }
+            let mut response = Response::empty(status).with_headers(headers);
+            response
+                .parts_mut()
+                .extensions
+                .insert(PendingView(Arc::new(self)));
+            return response;
+        }
+
+        use crate::support::facades::{self, Facade as _, View as ViewFacade};
+        assert!(
+            facades::current_container().is_some(),
+            "渲染视图需要应用作用域"
+        );
+        let factory = match &self.binding {
+            Some(binding) => Ok(binding.factory.clone()),
+            None => ViewFacade::get_facade_root().map(|factory| (*factory).clone()),
+        };
+        let rendered = factory
+            .map_err(HttpError::from)
+            .and_then(|factory| {
+                factory
+                    .render_in_request(self, crate::testing::captures_test_response())
+                    .map_err(HttpError::from)
+            })
+            .and_then(|(html, view)| {
+                Self::built_response(html, view, status, headers, header_error)
+            });
+        rendered.unwrap_or_else(Response::failed_build)
+    }
+}
+
+impl Response {
+    pub(crate) async fn resolve_pending_view(
+        &mut self,
+        request: &mut Request,
+    ) -> Result<(), HttpError> {
+        let Some(PendingView(view)) = self.parts_mut().extensions.remove::<PendingView>() else {
+            return Ok(());
+        };
+        let mut rendered = Arc::unwrap_or_clone(view).render_response(request).await?;
+        let parts = rendered.parts_mut();
+        let source = self.parts_mut();
+        parts.status = source.status;
+        parts.version = source.version;
+        parts.headers.extend(std::mem::take(&mut source.headers));
+        parts
+            .extensions
+            .extend(std::mem::take(&mut source.extensions));
+        *self = rendered;
+        Ok(())
     }
 }

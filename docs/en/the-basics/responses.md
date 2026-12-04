@@ -189,6 +189,25 @@ async fn report_feed() -> View {
 }
 ```
 
+#### Composing a View Response {#composing-view-response}
+
+Pass a view to `Response::new` to compose it with a status and headers. In an HTTP handler, the framework renders it with the current request so the template can use request data and authorization checks.
+
+```rust
+use openrust::{
+    http::{Response, StatusCode},
+    view::view,
+};
+
+async fn report_preview() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        view("reports.preview").with("title", "Summary & review"),
+    ))
+    .with_header("cache-control", "no-store")
+}
+```
+
 #### Cache Control Middleware {#cache-control-middleware}
 
 Apply `cache.headers` to the routes that need a cache policy. Separate directives with semicolons and write option names in `snake_case`. The middleware applies to successful GET and HEAD responses. With `etag`, it reuses an existing validator or hashes the available response body with XXH3-128, the same digest the framework uses for `xxh128`. Use `etag=value` to provide a validator for a stream without buffering it.

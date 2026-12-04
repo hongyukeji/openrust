@@ -1,8 +1,8 @@
 use openrust::{
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
-    http::{Html, HttpError, StatusCode},
-    support::facades::Route,
+    http::{Html, HttpError, Response, StatusCode},
+    support::facades::{App, Facade as _, Route},
     testing::TestApp,
     view::view,
 };
@@ -22,6 +22,17 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
     let mut app = TestApp::create(|builder| {
         builder.with_routing(Routing::default().api(|| {
             Route::get("/render", render_fragment)?;
+            Route::get("/native-view", || {
+                Response::new((
+                    StatusCode::ACCEPTED,
+                    view("invoice")
+                        .with("title", "Team <finance>")
+                        .fragment("total")
+                        .with_header("x-view-header", "before"),
+                ))
+                .with_header("x-view-header", "after")
+            })?;
+            Route::get("/native-missing", || Response::new(view("missing")))?;
             Route::get("/missing", || async {
                 view("missing").render().map_err(HttpError::from)
             })?;
@@ -47,6 +58,32 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
         .await
         .unwrap()
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+
+    app.get("/api/native-view")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::ACCEPTED)
+        .assert_header("x-view-header", "after")
+        .assert_content("<strong>Team &lt;finance&gt;</strong>");
+    app.get("/api/native-missing")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+
+    App::set_facade_application(Some(app.app()), async {
+        let response = Response::new(
+            view("invoice")
+                .with("title", "Summary")
+                .fragment("total")
+                .with_status(StatusCode::CREATED),
+        );
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let body = axum::body::to_bytes(response.into_parts().1, 1024)
+            .await
+            .unwrap();
+        assert_eq!(body.as_ref(), b"<strong>Summary</strong>");
+    })
+    .await;
 }
 
 #[test]
