@@ -1,7 +1,8 @@
-use std::convert::Infallible;
+use std::{borrow::Cow, convert::Infallible};
 
-use axum::body::Bytes;
+use bytes::{Bytes, BytesMut};
 use http::{HeaderMap, HeaderName, HeaderValue};
+use serde::Serialize;
 
 use super::{Body, IntoStatusCode, Response, ResponseHeaders, ResponseOutput, StatusCode};
 
@@ -100,12 +101,16 @@ impl IntoResponse for Infallible {
     }
 }
 
+fn from_axum(value: impl axum::response::IntoResponse) -> Response {
+    Response::from_http(value.into_response())
+}
+
 macro_rules! from_axum {
     ($($ty:ty),* $(,)?) => {
         $(
             impl IntoResponse for $ty {
                 fn into_response(self) -> Response {
-                    Response::from_http(axum::response::IntoResponse::into_response(self))
+                    from_axum(self)
                 }
             }
         )*
@@ -118,5 +123,64 @@ from_axum!(
     HeaderMap,
     http::response::Parts,
     Body,
-    Bytes
+    Bytes,
+    BytesMut,
+    Box<str>,
+    Cow<'static, str>,
+    Vec<u8>,
+    &'static [u8],
+    Box<[u8]>,
+    Cow<'static, [u8]>,
+    axum::response::Redirect,
 );
+
+impl<T: Serialize> IntoResponse for axum::Json<T> {
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}
+
+impl<T: Serialize> IntoResponse for axum::Form<T> {
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}
+
+impl<T> IntoResponse for axum::response::Html<T>
+where
+    Self: axum::response::IntoResponse,
+{
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}
+
+impl<S> IntoResponse for axum::response::Sse<S>
+where
+    Self: axum::response::IntoResponse,
+{
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}
+
+impl<const N: usize> IntoResponse for [u8; N] {
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}
+
+impl<const N: usize> IntoResponse for &'static [u8; N] {
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}
+
+impl<K, V, const N: usize> IntoResponse for [(K, V); N]
+where
+    Self: axum::response::IntoResponse,
+{
+    fn into_response(self) -> Response {
+        from_axum(self)
+    }
+}

@@ -871,8 +871,10 @@ async fn start_with(
             Route::get("/direct/stringable", || {
                 openrust::support::Stringable::from("<b>text</b>")
             })?;
-            Route::get("/direct/array", || [1, 2, 3])?;
-            Route::get("/direct/vector", || async { vec!["hello", "世界"] })?;
+            Route::get("/direct/array", || openrust::http::Json([1, 2, 3]))?;
+            Route::get("/direct/vector", || async {
+                openrust::http::Json(vec!["hello", "世界"])
+            })?;
             Route::get("/direct/json", || json!({"value": "中/😀<&"}))?;
             Route::get("/direct/sparse", || {
                 openrust::support::Collection::from_entries([(2_i64, 9)])
@@ -884,7 +886,7 @@ async fn start_with(
                 "/direct/controller",
                 ControllerDispatcher::new(EchoController::direct_json),
             )?;
-            Route::get("/direct/error", || [Unserializable])?;
+            Route::get("/direct/error", || openrust::http::Json([Unserializable]))?;
             Route::get_with(
                 "/responsable/{slug}",
                 || ContextResponse("sync"),
@@ -2696,7 +2698,7 @@ async fn real_http_native_route_responses_run_through_response_preparation() {
 }
 
 #[tokio::test]
-async fn real_http_renders_direct_html_and_structured_return_values() {
+async fn real_http_renders_direct_text_and_structured_return_values() {
     let (address, server) = start("structured").await;
     for (path, expected) in [
         ("/direct/text", "<p>你好</p>"),
@@ -2705,7 +2707,7 @@ async fn real_http_renders_direct_html_and_structured_return_values() {
     ] {
         let (headers, body) = send(address, "GET", path, "", b"", 200).await;
         assert_eq!(body, expected);
-        assert!(headers.contains("\r\ncontent-type: text/html; charset=utf-8"));
+        assert!(headers.contains("\r\ncontent-type: text/plain; charset=utf-8"));
     }
     for (path, expected) in [
         ("/direct/array", "[1,2,3]"),

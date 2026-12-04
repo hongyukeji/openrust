@@ -58,8 +58,9 @@ impl DirectOutput for String {}
 impl DirectOutput for Stringable {}
 impl DirectOutput for Value {}
 impl DirectOutput for Map<String, Value> {}
-impl<T: Serialize + Send> DirectOutput for Vec<T> {}
-impl<T: Serialize + Send, const N: usize> DirectOutput for [T; N] {}
+impl DirectOutput for Vec<u8> {}
+impl<const N: usize> DirectOutput for [u8; N] {}
+impl<K, V, const N: usize> DirectOutput for [(K, V); N] where Self: IntoResponse + Send {}
 impl<T: Serialize + Send> DirectOutput for Collection<T> {}
 impl DirectOutput for Fluent {}
 impl DirectOutput for RedirectResponse {}

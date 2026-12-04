@@ -6,16 +6,19 @@
 
 輸入讀取及 JSON 回應的完整範例見[控制器](./controllers.md)。
 
-### 字串和陣列 {#strings-and-arrays}
+### 字串與 JSON {#strings-and-arrays}
 
-路由或控制器可以直接傳回字串。OpenRust 以 HTTP 200 和 `text/html; charset=utf-8` 傳送原字串作為 HTML 本文。需要轉譯和逸出範本資料時傳回檢視。
+字串以純文字回傳。可信 HTML 用 `Html::raw` 或檢視回應。
 
 ```rust
-Route::get("/greeting", || "<p>Hello</p>")?;
-Route::get("/numbers", || [1, 2, 3])?;
+use openrust::{http::Json, support::facades::Route};
+
+Route::get("/greeting", || "Hello")?;
+Route::get("/numbers", || Json([1, 2, 3]))?;
+Route::get("/bytes", || vec![0_u8, 255])?;
 ```
 
-陣列、向量、`serde_json::Value`、JSON 對應、支援層集合，以及以 JSON 為基礎的 `Fluent` 屬性集合會轉為 HTTP 200 JSON。有序集合保留鍵，稀疏的數字鍵會輸出為 JSON 物件。需要明確指定狀態碼時使用 `Response::json`。
+傳送結構化資料時，用 `Json` 包裝陣列和向量。直接回傳位元組向量或陣列時，媒體類型為 `application/octet-stream`。
 
 ### HTML 回應與片段 {#html-responses-and-fragments}
 

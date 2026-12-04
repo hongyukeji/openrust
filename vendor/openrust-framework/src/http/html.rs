@@ -1,5 +1,7 @@
 use std::fmt;
 
+use bytes::Bytes;
+use http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use serde::Serialize;
 
 use super::Response;
@@ -39,6 +41,9 @@ impl From<Html> for String {
 
 impl From<Html> for Response {
     fn from(html: Html) -> Self {
-        Self::from(html.into_string())
+        Self::buffered(StatusCode::OK, Bytes::from(html.into_string())).header(
+            CONTENT_TYPE,
+            HeaderValue::from_static("text/html; charset=utf-8"),
+        )
     }
 }

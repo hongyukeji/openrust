@@ -562,3 +562,11 @@ macOS ARM64／Rust 1.95.0 默认 24 项及 inertia＋sanctum 组合 16 项通过
 默认 15 项和 inertia＋sanctum 组合 20 项在 macOS ARM64／Rust 1.95.0 通过。回归验证自定义部件清空扩展时原缓冲内容仍可访问、重复响应头、最大元组宽度、视图、文件范围、会话响应和非法头部。实际主程序编译三语示例，Artisan 列出路由，真实 HTTP 验证 GET／HEAD 202、缓存头、JSON 与 SIGINT 退出 0。
 
 工作区 fmt、默认及 inertia＋sanctum＋fortify＋passport 两组严格全目标 Clippy、三语站点、12 项浏览器检查和 3 个教程锚点通过。证据 `target/tmp/lr02-response-tuples-resumed/`。
+
+## 原生文本、字节与 Axum 响应
+
+对照固定 Laravel Rust `7837d40d8` 的响应教程及 `crates/http/src/http/into_response.rs`。普通字符串返回 UTF-8 纯文本，可信 HTML 通过 Html 或视图输出。拥有型字节向量和字节数组采用二进制正文，键值数组可直接提供响应头。原先隐式序列化 Vec 和数组的已知消费者改为显式 Json，保留原 JSON 格式及序列化失败行为。补齐 Axum Json、Form、Html、Redirect、Sse 与标准字符串、切片和缓冲字节类型。bytes 沿用现有锁定版本。
+
+真实主程序编译三语相同的路由示例，Artisan 枚举文本、JSON 与二进制路由，HTTP 核对各自的媒体类型和正文，SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 7 项、应用探活 1 项和 inertia＋sanctum 组合 19 项通过，覆盖原有异常、视图、文件，及 Axum 表单、重定向和 SSE 消费者。
+
+工作区 fmt、默认及 inertia＋sanctum＋fortify＋passport 两组严格全目标 Clippy、三语站点、12 项浏览器检查和教程锚点通过。证据 `target/tmp/lr02-native-adapters-resumed/`。

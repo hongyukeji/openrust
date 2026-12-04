@@ -41,6 +41,7 @@ aws-sdk-sesv2 = { version = "=1.150.0", default-features = false, features = ["r
 aws-sdk-sqs = { version = "=1.123.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
 base64 = "0.22.1"
 bcrypt = "0.19.3"
+bytes = "1"
 cap-std = "4.0.3"
 crc32fast = "1.5.5"
 jiff = { version = "=0.2.46", features = ["serde"] }

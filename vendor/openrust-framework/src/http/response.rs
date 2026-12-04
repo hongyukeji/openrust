@@ -74,22 +74,22 @@ impl<T: Into<Response>> ResponseOutput for T {
     }
 }
 
-fn html(body: Bytes) -> Response {
+fn plain_text(body: Bytes) -> Response {
     Response::buffered(StatusCode::OK, body).header(
         CONTENT_TYPE,
-        HeaderValue::from_static("text/html; charset=utf-8"),
+        HeaderValue::from_static("text/plain; charset=utf-8"),
     )
 }
 
 impl From<&'static str> for Response {
     fn from(text: &'static str) -> Self {
-        html(Bytes::from(text))
+        plain_text(Bytes::from(text))
     }
 }
 
 impl From<String> for Response {
     fn from(text: String) -> Self {
-        html(Bytes::from(text))
+        plain_text(Bytes::from(text))
     }
 }
 
@@ -116,18 +116,6 @@ impl ResponseOutput for Value {
 impl ResponseOutput for Map<String, Value> {
     fn into_response(self) -> Result<Response, HttpError> {
         structured_json(self)
-    }
-}
-
-impl<T: Serialize> ResponseOutput for Vec<T> {
-    fn into_response(self) -> Result<Response, HttpError> {
-        structured_json(self)
-    }
-}
-
-impl<T: Serialize, const N: usize> ResponseOutput for [T; N] {
-    fn into_response(self) -> Result<Response, HttpError> {
-        structured_json(self.as_slice())
     }
 }
 
@@ -261,7 +249,7 @@ impl Response {
         response.into_response()
     }
 
-    fn buffered(status: StatusCode, content: Bytes) -> Self {
+    pub(super) fn buffered(status: StatusCode, content: Bytes) -> Self {
         let mut response = Self::new((status, Body::from(content.clone())));
         response.content = Some(Box::new(content));
         response

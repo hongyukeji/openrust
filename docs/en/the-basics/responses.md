@@ -6,16 +6,19 @@ Use `Response::json` for a JSON payload and an explicit status. Use `header` or 
 
 See the [controller example](./controllers.md) for input handling and a JSON response.
 
-### Strings and Arrays {#strings-and-arrays}
+### Strings and JSON {#strings-and-arrays}
 
-A route or controller can return a string directly. OpenRust sends it as HTTP 200 with `text/html; charset=utf-8` and uses the string as the HTML body. Return a view to render and escape template data.
+Strings return plain text. Use `Html::raw` or a view for trusted HTML.
 
 ```rust
-Route::get("/greeting", || "<p>Hello</p>")?;
-Route::get("/numbers", || [1, 2, 3])?;
+use openrust::{http::Json, support::facades::Route};
+
+Route::get("/greeting", || "Hello")?;
+Route::get("/numbers", || Json([1, 2, 3]))?;
+Route::get("/bytes", || vec![0_u8, 255])?;
 ```
 
-Arrays, vectors, `serde_json::Value`, JSON maps, support collections and JSON-backed `Fluent` bags become HTTP 200 JSON. Ordered collections preserve their keys, so sparse numeric keys produce a JSON object. Use `Response::json` when you need to choose the status explicitly.
+Wrap arrays and vectors in `Json` to send structured data. Returning a byte vector or byte array directly sends binary data with `application/octet-stream`.
 
 ### HTML responses and fragments {#html-responses-and-fragments}
 
