@@ -4,8 +4,8 @@ pub use crate::auth::{Access, Authenticated, Authorizable};
 pub use crate::container::Inject;
 pub use crate::foundation::Application;
 pub use crate::http::{
-    Body, HttpError, HttpFuture, Json, Redirect, RedirectResponse, Request, Response,
-    ResponseOutput, StatusCode,
+    Body, HttpError, HttpFuture, IntoResponse, Json, Redirect, RedirectResponse, Request, Response,
+    StatusCode,
 };
 pub use crate::routing::{Bound, Params, RouteModel, Router};
 pub use crate::session::Session;

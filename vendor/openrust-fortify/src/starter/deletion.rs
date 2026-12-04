@@ -20,7 +20,7 @@ use openrust::{
     },
     database::{DatabaseError, DatabaseManager, Transaction, eloquent::Model},
     foundation::Application,
-    http::{ApiResult, HttpError, HttpFuture, Request, Response, ResponseOutput, StatusCode},
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     queue::QueueManager,
     routing::{RouteGroup, RoutingError},
     sanctum::{HasApiTokens, Sanctum},
@@ -315,9 +315,11 @@ fn remove<M: HasApiTokens + TwoFactorAuthenticatable + Clone>(
             )?));
         }
         if web && !request.expects_json() {
-            return Ok(client::no_store(
-                Redirect::route("login", &[], Default::default())?.into_response()?,
-            ));
+            return Ok(client::no_store(Response::from(Redirect::route(
+                "login",
+                &[],
+                Default::default(),
+            )?)));
         }
         Ok(client::no_store(Response::empty(StatusCode::NO_CONTENT)))
     })

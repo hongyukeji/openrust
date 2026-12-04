@@ -3,7 +3,7 @@ use std::future::Future;
 
 use crate::{
     container::ServiceKey,
-    http::{HttpError, Request, Response, ResponseOutput, StatusCode},
+    http::{HttpError, IntoResponse, Request, Response, StatusCode},
 };
 
 /// Builds a response for the request that produced this object.
@@ -14,9 +14,13 @@ pub trait Responsable: Send {
     ) -> impl Future<Output = Result<Response, HttpError>> + Send;
 }
 
-impl<T: ResponseOutput + Send> Responsable for T {
+impl<T: IntoResponse + Send> Responsable for T {
     async fn to_response(self, _: &mut Request) -> Result<Response, HttpError> {
-        self.into_response()
+        let mut response = self.into_response();
+        match response.take_build_error() {
+            Some(error) => Err(error),
+            None => Ok(response),
+        }
     }
 }
 

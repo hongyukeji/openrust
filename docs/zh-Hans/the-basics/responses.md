@@ -116,10 +116,10 @@ Route::get("/reports/{id}", || Report)?;
 
 #### 为处理器结果设置响应头和状态码 {#response-output-headers}
 
-导入 `ResponseOutput` 后，可直接为字符串、`Json<T>` 或 `Created<T>` 等处理器结果设置响应头和状态码。可传入一个响应头或键值对序列，名称和值应能转换为 HTTP 响应头。同名值由后写入的值替换。传入已有 `HeaderMap` 时保留其中的重复值。
+导入 `IntoResponse` 后，可直接为字符串、`Json<T>` 或 `Created<T>` 等处理器结果设置响应头和状态码。可传入一个响应头或键值对序列，名称和值应能转换为 HTTP 响应头。同名值由后写入的值替换。传入已有 `HeaderMap` 时保留其中的重复值。
 
 ```rust
-use openrust::http::{Created, Response, ResponseOutput};
+use openrust::http::{Created, IntoResponse, Response};
 use serde_json::json;
 
 async fn create_report() -> Response {
@@ -134,6 +134,28 @@ async fn prepare_report() -> Response {
 ```
 
 非法的响应头名称和值，以及处理器结果的转换错误，均交给应用异常处理器。
+
+#### 自定义响应类型 {#custom-response-types}
+
+多个处理器需要返回相同的状态、响应头和正文时，可实现 `IntoResponse`。处理器可以直接返回该类型。
+
+```rust
+use openrust::prelude::*;
+
+struct ReportAccepted(u64);
+
+impl IntoResponse for ReportAccepted {
+    fn into_response(self) -> Response {
+        Json(serde_json::json!({"report": self.0}))
+            .with_status(StatusCode::ACCEPTED)
+            .with_header("cache-control", "no-store")
+    }
+}
+
+async fn report_accepted() -> ReportAccepted {
+    ReportAccepted(42)
+}
+```
 
 #### 视图的状态码与响应头 {#view-response-status-and-headers}
 

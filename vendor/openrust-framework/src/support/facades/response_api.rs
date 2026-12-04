@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::{Facade, Response};
 use crate::{
     http::{
-        HeaderMap, HttpError, RedirectResponse, Request, Response as HttpResponse, ResponseOutput,
+        HeaderMap, HttpError, IntoResponse, RedirectResponse, Request, Response as HttpResponse,
         StatusCode, StreamedEvent, StreamedJson,
     },
     routing::{RedirectOptions, RouteParameter, UrlResult},
@@ -16,7 +16,7 @@ use crate::{
 
 impl Response {
     pub fn make(
-        content: impl ResponseOutput,
+        content: impl IntoResponse,
         status: StatusCode,
         headers: HeaderMap,
     ) -> Result<HttpResponse, HttpError> {

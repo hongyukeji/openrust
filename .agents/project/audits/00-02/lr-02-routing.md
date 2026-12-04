@@ -514,3 +514,11 @@ macOS ARM64／Rust 1.95 隔离验收，默认 60 项，inertia＋sanctum 58 项�
 实际应用编译三语文档示例，Artisan 列出路由，HTTP 验证命名事件、转义后的模板片段、失败帧跳过、HEAD 无正文、探活和 SIGINT 退出。内核消费者另外验证报告一次，并对嵌套请求检查内、外 URL 分别来自各自请求。
 
 macOS ARM64／Rust 1.95 隔离验收，默认 16 项，inertia＋sanctum 16 项，工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。证据 `target/tmp/lr02-sse-view-data/`。
+
+## 自定义同步响应转换
+
+对照固定 Laravel Rust `7837d40d8` 的 Responses of Your Own 与 `http/into_response.rs`。应用可通过 `openrust::http::IntoResponse` 或 prelude 实现同步转换，在实际路由返回自定义类型。支持已接入的头部与状态构造、双方都可转换的 Result、原生状态码、字节与 Body。应用异常仍读取同一构造错误，未添加新的错误处理路径。原 fallible 响应输出下沉为内部实现，现有 Facade 和 Fortify 消费者已迁移。单参数构造器、通用原生响应元组、异步响应类型的同步适配、Cookie 签名及借用 Request 的 fallible 自定义返回接线另行核对。
+
+主程序编译三语同一教程消费者，Artisan 列出实际路由。HTTP 验证自定义 JSON 正文、202、缓存头、原生裸状态、HEAD 无正文和 SIGINT 退出。内核复验可转换的 Err 分支、二进制字节、已有验证异常和响应工厂。MySQL 专项明确过滤，本批响应转换未改数据库验证规则。Fortify 账户删除真实 HTTP 回归 10 项单独通过。
+
+macOS ARM64／Rust 1.95 隔离验收，默认 37 项，inertia＋sanctum 37 项，工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 1 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-into-response/`。

@@ -46,45 +46,9 @@ pub struct Response {
     pub(super) binary_file: Option<super::binary_file_response::BinaryFile>,
 }
 
-/// Converts a handler's successful return value into an HTTP response.
-pub trait ResponseOutput {
+/// 将会失败的底层构造接入同步响应转换。
+pub(crate) trait ResponseOutput {
     fn into_response(self) -> Result<Response, HttpError>;
-
-    /// 将该值转换为指定状态的响应。
-    fn with_status(self, status: impl IntoStatusCode) -> Response
-    where
-        Self: Sized,
-    {
-        match self.into_response() {
-            Ok(response) => response.with_status(status),
-            Err(error) => Response::failed_build(error),
-        }
-    }
-
-    /// 构造响应并设置响应头。
-    fn with_header<K, V>(self, name: K, value: V) -> Response
-    where
-        Self: Sized,
-        K: TryInto<HeaderName>,
-        V: TryInto<HeaderValue>,
-    {
-        match self.into_response() {
-            Ok(response) => response.with_header(name, value),
-            Err(error) => Response::failed_build(error),
-        }
-    }
-
-    /// 构造响应并批量设置响应头。
-    fn with_headers<H, Kind>(self, headers: H) -> Response
-    where
-        Self: Sized,
-        H: ResponseHeaders<Kind>,
-    {
-        match self.into_response() {
-            Ok(response) => response.with_headers(headers),
-            Err(error) => Response::failed_build(error),
-        }
-    }
 }
 
 impl<T: Into<Response>> ResponseOutput for T {
@@ -235,7 +199,9 @@ impl Response {
     /// 设置响应状态码。整数越界时触发 panic。
     #[track_caller]
     pub fn with_status(mut self, status: impl IntoStatusCode) -> Self {
-        self.parts.status = status.into_status_code();
+        if self.parts.extensions.get::<ResponseBuildError>().is_none() {
+            self.parts.status = status.into_status_code();
+        }
         self
     }
 
@@ -387,7 +353,7 @@ impl Response {
         headers.apply(self)
     }
 
-    fn failed_build(error: HttpError) -> Self {
+    pub(crate) fn failed_build(error: HttpError) -> Self {
         let mut response = Self::empty(error.status());
         response
             .parts

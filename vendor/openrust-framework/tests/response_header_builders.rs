@@ -1,6 +1,6 @@
 use openrust::{
     foundation::configuration::Routing,
-    http::{Created, HeaderMap, Json, Response, ResponseOutput, StatusCode},
+    http::{Created, HeaderMap, IntoResponse, Json, Response, StatusCode},
     support::facades::Route,
     testing::TestApp,
 };

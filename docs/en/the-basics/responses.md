@@ -116,10 +116,10 @@ Use `without_header` with one typed header name or `without_headers` with a coll
 
 #### Headers and Status on Handler Results {#response-output-headers}
 
-Import `ResponseOutput` to set headers or a status directly on a handler value such as a string, `Json<T>` or `Created<T>`. Both single headers and an iterable of pairs accept header names and values convertible to HTTP headers. A new value replaces an earlier value of the same name. You can also pass an existing `HeaderMap` and retain repeated values in that map.
+Import `IntoResponse` to set headers or a status directly on a handler value such as a string, `Json<T>` or `Created<T>`. Both single headers and an iterable of pairs accept header names and values convertible to HTTP headers. A new value replaces an earlier value of the same name. You can also pass an existing `HeaderMap` and retain repeated values in that map.
 
 ```rust
-use openrust::http::{Created, Response, ResponseOutput};
+use openrust::http::{Created, IntoResponse, Response};
 use serde_json::json;
 
 async fn create_report() -> Response {
@@ -134,6 +134,28 @@ async fn prepare_report() -> Response {
 ```
 
 Invalid header names and values, and errors converting the handler value, go through the application exception renderer.
+
+#### Custom Response Types {#custom-response-types}
+
+Implement `IntoResponse` when several handlers need to return the same status, headers, and body. A handler can return the type directly.
+
+```rust
+use openrust::prelude::*;
+
+struct ReportAccepted(u64);
+
+impl IntoResponse for ReportAccepted {
+    fn into_response(self) -> Response {
+        Json(serde_json::json!({"report": self.0}))
+            .with_status(StatusCode::ACCEPTED)
+            .with_header("cache-control", "no-store")
+    }
+}
+
+async fn report_accepted() -> ReportAccepted {
+    ReportAccepted(42)
+}
+```
 
 #### Status and Headers on Views {#view-response-status-and-headers}
 

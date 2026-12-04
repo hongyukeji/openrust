@@ -11,7 +11,7 @@ use crate::{
         routing::UrlGenerator as _,
     },
     http::{
-        HeaderMap, HttpError, RedirectResponse, Request, Response, ResponseOutput, StatusCode,
+        HeaderMap, HttpError, IntoResponse, RedirectResponse, Request, Response, StatusCode,
         StreamedEvent, StreamedJson, request_context,
     },
     routing::{RedirectOptions, Redirector, RouteParameter, UrlGenerator, UrlResult},
@@ -23,11 +23,14 @@ impl ResponseFactory {
     /// 按返回值类型创建响应；状态和响应头在同一个响应对象上应用。
     pub fn make(
         &self,
-        content: impl ResponseOutput,
+        content: impl IntoResponse,
         status: StatusCode,
         headers: HeaderMap,
     ) -> Result<Response, HttpError> {
-        let mut response = content.into_response()?;
+        let mut response = content.into_response();
+        if let Some(error) = response.take_build_error() {
+            return Err(error);
+        }
         response.parts_mut().status = status;
         Ok(response.with_headers(headers))
     }
