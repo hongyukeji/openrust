@@ -2,6 +2,27 @@
 
 For explicit business JSON error responses, see [business responses](./responses.md#business-responses).
 
+## Application errors {#application-errors}
+
+Use `openrust::Result<T>` in handlers that combine different error types. The `?` operator preserves the original cause, and `ErrorContext` attaches diagnostic information. Outside debug mode, unexpected server errors hide these details.
+
+```rust
+use openrust::{ErrorContext, Result, abort_with};
+
+async fn read_report_status() -> Result<String> {
+    let status = tokio::fs::read_to_string("resources/report-status.txt")
+        .await
+        .context("could not read the report status")?;
+    Ok(status)
+}
+
+async fn report_paused() -> Result<String> {
+    Err(abort_with(503, "Report is paused").with_header("retry-after", "30"))
+}
+```
+
+Use `abort_with` for a message intended for the user. Headers attached with `with_header` are applied before the final response hook, and a custom renderer can set its own value for the same header. Middleware that returns `HttpError` can propagate `Error` with `?`.
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

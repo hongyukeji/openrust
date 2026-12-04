@@ -14,6 +14,10 @@ pub mod cookie;
 pub mod database;
 pub mod embed;
 pub mod encryption;
+mod error;
+pub use error::{
+    Error, ErrorContext, OrAbort, Result, abort, abort_if, abort_unless, abort_with, fail,
+};
 pub mod errors;
 pub mod events;
 pub mod filesystem;

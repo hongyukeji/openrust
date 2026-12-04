@@ -1,0 +1,159 @@
+use std::{
+    fmt,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use openrust::{
+    Error, ErrorContext, OrAbort, Result, abort_if, abort_with,
+    foundation::configuration::{ReportDecision, Routing},
+    http::{HttpFuture, IntoResponse, Request, Response},
+    support::facades::Route,
+    testing::{MakesHttpRequests, TestApp},
+};
+use serde_json::json;
+
+#[derive(Debug, openrust::errors::Status)]
+#[status(409)]
+struct Outdated;
+
+impl fmt::Display for Outdated {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("资源版本已变化")
+    }
+}
+
+impl std::error::Error for Outdated {}
+
+#[derive(Debug)]
+struct PrivateFailure;
+
+impl fmt::Display for PrivateFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("内部服务凭据查找失败")
+    }
+}
+
+impl std::error::Error for PrivateFailure {}
+
+#[test]
+fn typed_error_preserves_cause_location_and_explicit_status() {
+    let line = line!() + 1;
+    let original = Error::from(Outdated);
+    assert!(original.is::<Outdated>());
+    assert_eq!(original.status(), 409);
+    assert_eq!(original.location().unwrap().line(), line);
+    let with_context = original.clone().context("保存资源");
+    assert_eq!(with_context.to_string(), "保存资源: 资源版本已变化");
+    assert!(with_context.chain().last().unwrap().is::<Outdated>());
+    assert_eq!(original.to_string(), "资源版本已变化");
+    assert_eq!(Error::new(412, Outdated).status(), 412);
+    assert_eq!(None::<()>.or_abort(410).unwrap_err().status(), 410);
+    assert_eq!(Some(3).or_abort(404).unwrap(), 3);
+    assert_eq!(abort_if(true, 403).unwrap_err().status(), 403);
+    assert!(abort_if(false, 403).is_ok());
+    let lazy_context = Ok::<_, Outdated>(7)
+        .with_context(|| -> String { panic!("成功结果不应计算诊断") });
+    assert_eq!(lazy_context.unwrap(), 7);
+}
+
+async fn read() -> Result<&'static str> {
+    Err::<(), _>(Outdated).context("尝试读取内部缓存")?;
+    Ok("ready")
+}
+
+async fn unexpected() -> Result<&'static str> {
+    Err::<(), _>(PrivateFailure).context("读报表失败")?;
+    Ok("ready")
+}
+
+fn customized(_: &mut Request) -> HttpFuture<'_, Result<Response>> {
+    Box::pin(async {
+        Err(Error::new(412, Outdated)
+            .with_header("x-exception", "from-error")
+            .with_header("retry-after", "60")
+            .with_header("invalid header", "skip"))
+    })
+}
+
+#[tokio::test]
+async fn native_error_uses_the_real_http_boundary() {
+    let reports = Arc::new(AtomicUsize::new(0));
+    let observer = reports.clone();
+    let application = TestApp::create(|builder| {
+        builder
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error/conflict", read)?;
+                Route::get("/error/private", unexpected)?;
+                Route::get("/error/customized", customized)?;
+                Route::get("/error/paused", || {
+                    abort_with(503, "维护中").with_header("retry-after", "30")
+                })?;
+                Ok(())
+            }))
+            .with_exceptions(move |exceptions| {
+                exceptions.render(|_: &Outdated, request| {
+                    (request.path() == "error/customized").then(|| {
+                        "overridden"
+                            .with_status(418)
+                            .with_header("x-exception", "from-renderer")
+                    })
+                });
+                exceptions.report(move |_: &PrivateFailure| {
+                    observer.fetch_add(1, Ordering::Relaxed);
+                    ReportDecision::Continue
+                });
+            })
+    })
+    .unwrap();
+    let app = application.app();
+    MakesHttpRequests::get(app, "/error/conflict")
+        .header("accept", "application/json")
+        .await
+        .assert_status(409)
+        .assert_json_path("message", &json!("资源版本已变化"));
+    MakesHttpRequests::get(app, "/error/private")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_dont_see("内部服务凭据查找失败", false);
+    assert_eq!(reports.load(Ordering::Relaxed), 1);
+    MakesHttpRequests::get(app, "/error/customized")
+        .await
+        .assert_status(418)
+        .assert_header("x-exception", "from-renderer")
+        .assert_header("retry-after", "60");
+    MakesHttpRequests::get(app, "/error/paused")
+        .header("accept", "application/json")
+        .await
+        .assert_status(503)
+        .assert_json_path("message", &json!("维护中"))
+        .assert_header("retry-after", "30");
+}
+
+#[tokio::test]
+async fn debug_response_shows_application_context() {
+    let application = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"debug": true, "name": "Example", "key": "a".repeat(32), "locale": "en", "fallback_locale": "en"}),
+                )]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error/debug", unexpected)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    MakesHttpRequests::get(application.app(), "/error/debug")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_json_path("message", &json!("读报表失败: 内部服务凭据查找失败"));
+}

@@ -41,6 +41,7 @@ pub enum HttpError {
     DumpAndDie(String),
     TimedOut(super::middleware::TimedOut),
     ClientGone(super::ClientGone),
+    Application(crate::Error),
     Internal {
         source: Box<dyn Error + Send + Sync>,
     },
@@ -111,6 +112,7 @@ impl HttpError {
             Self::Response(error) => error.status(),
             Self::TimedOut(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::ClientGone(_) => StatusCode::from_u16(499).expect("valid HTTP status"),
+            Self::Application(error) => error.status(),
             Self::DumpAndDie(_) | Self::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -130,11 +132,15 @@ impl HttpError {
         self.with_response_headers(Response::empty(self.status()))
     }
 
-    pub(crate) fn with_response_headers(&self, response: Response) -> Response {
+    pub(crate) fn with_response_headers(&self, mut response: Response) -> Response {
         match self {
             Self::MethodNotAllowed { allowed } => response.with_allow(allowed, ", "),
             Self::Throttled { headers } => response.with_headers(headers.clone()),
             Self::Aborted { headers, .. } => response.with_headers(headers.as_ref().clone()),
+            Self::Application(error) => {
+                error.apply_headers(&mut response.parts_mut().headers);
+                response
+            }
             _ => response,
         }
     }
@@ -142,13 +148,17 @@ impl HttpError {
 
 impl fmt::Display for HttpError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.status().fmt(formatter)
+        match self {
+            Self::Application(error) => error.fmt(formatter),
+            _ => self.status().fmt(formatter),
+        }
     }
 }
 
 impl Error for HttpError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::Application(error) => Some(error.cause()),
             Self::Internal { source } => Some(source.as_ref()),
             Self::TimedOut(source) => Some(source),
             Self::ClientGone(source) => Some(source),

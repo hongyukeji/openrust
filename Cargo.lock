@@ -6393,6 +6393,7 @@ name = "openrust-framework"
 version = "0.0.0"
 dependencies = [
  "adotenv",
+ "anyhow",
  "argon2 0.6.0",
  "async-stream",
  "aws-config",

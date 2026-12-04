@@ -18,10 +18,7 @@ inventory::collect!(__Status);
 pub(crate) fn derived_status(exception: &Exception<'_>) -> Option<StatusCode> {
     let mut error = exception.root_error();
     for _ in 0..32 {
-        if let Some(status) = inventory::iter::<__Status>
-            .into_iter()
-            .find_map(|entry| (entry.of)(error))
-        {
+        if let Some(status) = declared_status(error) {
             return Some(status);
         }
         if matches!(exception, Exception::Mapped(_)) {
@@ -30,4 +27,10 @@ pub(crate) fn derived_status(exception: &Exception<'_>) -> Option<StatusCode> {
         error = error.source()?;
     }
     None
+}
+
+pub(crate) fn declared_status(error: &(dyn Error + 'static)) -> Option<StatusCode> {
+    inventory::iter::<__Status>
+        .into_iter()
+        .find_map(|entry| (entry.of)(error))
 }

@@ -298,12 +298,21 @@ impl Handler {
                 return self.respond_async(response, &view_error, request).await;
             }
         }
-        self.respond_async(response, exception, request).await
+        self.respond_async(
+            with_application_headers(response, exception),
+            exception,
+            request,
+        )
+        .await
     }
 
     fn render_unmapped(&self, request: &Request, exception: &Exception<'_>) -> Response {
         let response = self.render_unmapped_core(request, exception);
-        self.respond(response, exception, request)
+        self.respond(
+            with_application_headers(response, exception),
+            exception,
+            request,
+        )
     }
 
     fn render_unmapped_core(&self, request: &Request, exception: &Exception<'_>) -> Response {
@@ -408,9 +417,13 @@ impl Handler {
             return false;
         }
         let default = exception.downcast_ref::<HttpResponseException>().is_none()
-            && exception.downcast_ref::<HttpError>().is_none_or(|error| {
-                matches!(error, HttpError::Internal { .. } | HttpError::TimedOut(_))
-            });
+            && exception
+                .downcast_ref::<HttpError>()
+                .is_none_or(|error| match error {
+                    HttpError::Application(error) => error.status().is_server_error(),
+                    HttpError::Internal { .. } | HttpError::TimedOut(_) => true,
+                    _ => false,
+                });
         self.configuration()
             .as_ref()
             .map_or(default, |configuration| {
@@ -729,5 +742,12 @@ impl ExceptionHandler for Handler {
 
     fn render_for_console(&self, output: &mut Output, exception: &Exception<'_>) {
         writeln!(output.stderr, "{}", exception.error()).expect("writing to String");
+    }
+}
+
+fn with_application_headers(response: Response, exception: &Exception<'_>) -> Response {
+    match exception.downcast_ref::<HttpError>() {
+        Some(error @ HttpError::Application(_)) => error.with_response_headers(response),
+        _ => response,
     }
 }

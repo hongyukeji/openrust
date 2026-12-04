@@ -2,6 +2,27 @@
 
 显式返回业务 JSON 错误的示例见[业务响应](./responses.md#business-responses)。
 
+## 应用错误 {#application-errors}
+
+处理器涉及多种失败类型时，可以用 `openrust::Result<T>` 统一返回值。`?` 保留原始错误，`ErrorContext` 添加诊断信息。关闭调试时，意外的服务端错误不会向客户端显示这些信息。
+
+```rust
+use openrust::{ErrorContext, Result, abort_with};
+
+async fn read_report_status() -> Result<String> {
+    let status = tokio::fs::read_to_string("resources/report-status.txt")
+        .await
+        .context("could not read the report status")?;
+    Ok(status)
+}
+
+async fn report_paused() -> Result<String> {
+    Err(abort_with(503, "Report is paused").with_header("retry-after", "30"))
+}
+```
+
+需要向用户显示具体提示时，使用 `abort_with`。`with_header` 附加的响应头在最终响应钩子之前处理，自定义渲染器可以为同名响应头设置自己的值。返回 `HttpError` 的中间件可用 `?` 传播 `Error`。
+
 ## 传播领域错误
 
 对无须额外上下文的固定错误转换，使用 `?`。例如在返回 `HttpError` 的控制器或中间件中，可直接传播配置读取错误：

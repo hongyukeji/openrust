@@ -27,7 +27,21 @@ pub(super) fn default_response(
         }
         Some(error) => error.status(),
     };
+    let public = match error {
+        Some(HttpError::Application(error)) if error.is_abort() || status.is_client_error() => {
+            Some(error.public_message())
+        }
+        _ => None,
+    };
+    let explicit_abort = match error {
+        Some(HttpError::Aborted { .. }) => true,
+        Some(HttpError::Application(error)) => error.is_abort(),
+        _ => false,
+    };
     let message = match error {
+        Some(HttpError::Application(_)) if public.is_some() => {
+            public.as_deref().unwrap_or_default()
+        }
         #[cfg(feature = "sanctum")]
         Some(HttpError::MissingAbility(_)) => crate::sanctum::MissingAbilityException::MESSAGE,
         #[cfg(feature = "sanctum")]
@@ -51,8 +65,7 @@ pub(super) fn default_response(
     let debug = debug();
     let mut view_failure = None;
     let sources =
-        (status.is_server_error() && !matches!(error, Some(HttpError::Aborted { .. })) && debug)
-            .then(|| debug_sources(exception));
+        (status.is_server_error() && !explicit_abort && debug).then(|| debug_sources(exception));
     #[cfg(feature = "inertia")]
     if !json
         && (status.is_client_error() || status.is_server_error())
@@ -65,7 +78,7 @@ pub(super) fn default_response(
         };
     }
     if json && (request.is_api_request() || request.wraps_json_errors()) {
-        let message = json_message(error, status, message, sources.as_deref());
+        let message = json_message(explicit_abort, status, message, sources.as_deref());
         let code = if matches!(error, Some(HttpError::InvalidSignature)) {
             "invalid_signature"
         } else {
@@ -86,7 +99,7 @@ pub(super) fn default_response(
         };
     }
     let (content_type, body) = if json {
-        let message = json_message(error, status, message, sources.as_deref());
+        let message = json_message(explicit_abort, status, message, sources.as_deref());
         let mut payload = serde_json::json!({"message": message});
         if let Some(HttpError::Validation(exception)) = error {
             payload["errors"] = serde_json::json!(exception.errors().messages());
@@ -130,12 +143,12 @@ pub(super) fn default_response(
 }
 
 fn json_message<'a>(
-    error: Option<&HttpError>,
+    explicit_abort: bool,
     status: StatusCode,
     message: &'a str,
     sources: Option<&'a [String]>,
 ) -> &'a str {
-    if status.is_server_error() && !matches!(error, Some(HttpError::Aborted { .. })) {
+    if status.is_server_error() && !explicit_abort {
         sources
             .and_then(|sources| sources.first())
             .map_or("Server Error", String::as_str)
@@ -199,11 +212,15 @@ fn error_page(
 
 fn debug_sources(exception: &Exception<'_>) -> Vec<String> {
     let original = exception.root_error();
+    let mut sources = Vec::new();
     let mut current = match exception {
+        Exception::Http(HttpError::Application(error)) => {
+            sources.push(error.to_string().chars().take(2048).collect());
+            error.cause().source()
+        }
         Exception::Http(_) => original.source(),
         Exception::Error(_) | Exception::Mapped(_) | Exception::Typed(_, _) => Some(original),
     };
-    let mut sources = Vec::new();
     while let Some(error) = current {
         if sources.len() == 16 {
             break;

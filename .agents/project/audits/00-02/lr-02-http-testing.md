@@ -420,3 +420,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版真实应用测试复现包表�
 macOS ARM64／Rust 1.95.0，使用三语教程代码编译实际主程序。Artisan `route:list` 枚举新路由，真实 HTTP 验证首屏 HTML 和协议 JSON 均返回 202 与自定义响应头和 no-store 缓存指令、旧客户端版本返回 409，默认探活 200 且 SIGINT 退出 0。默认语言中间件为 Cookie 协商页面附加 private，实测保留。inertia＋sanctum 组合 20 项通过，涉及具名验证错误、异常页、SSR、导航、Head、借用处理器、直接调用协议 Axum 层和漏装中间件。关闭 inertia 的 Head、视图及元组回归 6 项通过。默认和 inertia＋sanctum＋fortify＋passport 两组全目标严格 Clippy、格式检查、三语站点、12 项浏览器检查及三个教程锚点均通过。
 
 证据 `target/tmp/lr02-inertia-response-resumed/`。其他客户端组合沿 [Inertia 公开契约](lr-02-inertia-contracts.md) 的交付边界。
+
+## 根 Error／Result 与 HTTP 异常管线
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/core/src/error.rs`、`crates/core/src/errors/report.rs` 及 `crates/http/src/errors/mod.rs`。接通根 `Error`／`Result`、`ErrorContext`、`OrAbort`、`abort` 系列函数和 `fail`。用锁文件已有的 anyhow 版本保留原始类型及诊断链。应用错误走现有响应延迟标记和 `HttpError` 分派。应用响应保留显式或派生状态、已附加响应头和现有自定义渲染器。调试可见上下文，生产服务端错误保留隐藏诊断的规则。已有 `http::abort` 和领域类型的 HTTP 转换继续支持。
+
+实际主程序编译三语教程示例，Artisan 列出两个示例路由。真实 HTTP 验证文件存在的 200、I/O 错误的 500 去除诊断、显式 503 的公开文案和重试响应头，探活 200，SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 13 项通过。覆盖原错误类型与位置、定制渲染和同名响应头优先级、报告回调、生产与调试输出，以及既有异常和固定派生状态回归。两组严格全目标 Clippy、工作区格式、三语站点、12 项浏览器检查和三个教程锚点通过。
+
+本批交付根类型和基础 HTTP 消费者。固定版的按异常类型配置状态、显式 report、终端调用点及宏入口仍按各自契约跟踪。证据 `target/tmp/lr02-native-error/`。

@@ -2,6 +2,27 @@
 
 明確回傳業務 JSON 錯誤的範例見[業務回應](./responses.md#business-responses)。
 
+## 應用程式錯誤 {#application-errors}
+
+處理器涉及多種失敗類型時，可以用 `openrust::Result<T>` 統一回傳值。`?` 保留原始錯誤，`ErrorContext` 新增診斷資訊。關閉除錯時，非預期的伺服器錯誤不會向用戶端顯示這些資訊。
+
+```rust
+use openrust::{ErrorContext, Result, abort_with};
+
+async fn read_report_status() -> Result<String> {
+    let status = tokio::fs::read_to_string("resources/report-status.txt")
+        .await
+        .context("could not read the report status")?;
+    Ok(status)
+}
+
+async fn report_paused() -> Result<String> {
+    Err(abort_with(503, "Report is paused").with_header("retry-after", "30"))
+}
+```
+
+需要向使用者顯示具體提示時，使用 `abort_with`。`with_header` 附加的回應標頭在最終回應鉤子之前處理，自訂轉譯器可以為同名回應標頭設定自己的值。回傳 `HttpError` 的中介層可用 `?` 傳播 `Error`。
+
 ## 傳播領域錯誤
 
 對無須額外上下文的固定錯誤轉換，使用 `?`。例如在回傳 `HttpError` 的控制器或中介軟體中，可直接傳播組態讀取錯誤：

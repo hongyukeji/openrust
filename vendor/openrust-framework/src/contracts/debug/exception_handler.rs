@@ -160,6 +160,7 @@ impl<'a> Exception<'a> {
             return shared.type_name;
         }
         match self {
+            Self::Http(HttpError::Application(error)) => Some(error.type_name()),
             Self::Http(_) => Some(std::any::type_name::<HttpError>()),
             Self::Typed(_, name) => Some(name),
             Self::Error(_) | Self::Mapped(_) => None,
