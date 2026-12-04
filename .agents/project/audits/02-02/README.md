@@ -39,6 +39,16 @@
 - 三语 `write_native_tags` 与通过实测的源码一致。VitePress 构建和根路径及 `/docs/` 的 18 项浏览器检查通过。日志保留在 `target/tmp/rel-v01-wsl/lr03-native-database/`，实库用例见 `runtime-extended.log`。框架类型化 SQL 查询与原生借用分别验收。独立编译已复现 `TypedConnection<Sqlite>::query(...)` 缺失，见 `typed-query-baseline.log`。后续需覆盖原生行、绑定、读写路由、事务加入和查询监听。
 - `cargo fmt --all --check` 和 `cargo clippy -p openrust-framework --lib --test database_sql --test database_seeding --test database_testing --locked --offline -- -D warnings` 通过。根应用 `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server,content-moderation --locked --offline` 通过。涉及的 Rust 源码、锁文件和三语验收输入与工作树逐字节核对。
 
+## LR-03 框架类型化 SQL 查询
+
+从 `cf45c041bb9ea6db9e937a57b0fbd42a71b5a475` 接续。固定 Laravel Rust 在类型化连接和事务提供 `Query<DB>`，通过原生 SQLx 参数与驱动行保留数组、二进制等类型。基线独立消费者无法编译 `TypedConnection::<Sqlite>::query`。OpenRust 以 `TypedConnection::query` 和 `Transaction::query::<DB>` 接入现有连接池、读写路由、活动事务、回滚型测试校验与查询诊断。SQL Server 使用另行维护的 TDS 动态入口。 [固定查询实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/query.rs)
+
+- `bind` 在日志及回调保留绑定类型，`bind_visible` 额外记录调试值。原生参数由 SQLx 编码。现有 `Bindings` 与 `QueryBindings` 增加 `Typed` 分支，使用穷举匹配的调用方需适配，类型化 SQL 的诊断原文保留占位符。
+- WSL2 Ubuntu 24.04 x86_64、Rust／Cargo 1.95.0 使用 `cargo test --locked --offline -p openrust-framework --features sanctum --test database_typed_query --test database_sql --no-run` 构建消费者。SQLite 实测读写库差异、强制写库、零行更新与 sticky、事务加入、流式租约冲突和绑定诊断。PostgreSQL 18.7 实测数组与 1001 行事务游标，首批处理期间可交错读取。MySQL 8.4.13 实测二进制参数和带空末项的存储过程结果集。MySQL 验收用文本协议清理测试过程，数据库直接复现预备协议拒绝该命令。
+- `postgres_transaction_cursor_runs_through_http_and_artisan` 通过独立的 TCP HTTP 和 Artisan 入口实测 PostgreSQL 数组。三语 `read_tags` 示例与通过实测的消费者一致，VitePress 构建及站点根路径和 `/docs/` 共 18 项浏览器检查通过。`cargo fmt --all --check` 和 `cargo clippy -p openrust-framework --features sanctum --lib --test database_sql --test database_typed_query --locked --offline -- -D warnings` 通过。日志在 `target/tmp/rel-v01-wsl/lr03-typed-query/`。
+- 根应用 `cargo check -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation --locked --offline` 通过。
+- SQL 模板、运行时驱动无关查询、备用流式游标的首个响应诊断及 macOS 本机复验继续按固定参考核对。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

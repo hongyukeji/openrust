@@ -10,7 +10,7 @@ use sqlx::{Database, pool::PoolConnection};
 
 use super::{
     Connection, DatabaseError, DatabaseResult, Transaction,
-    connection::{PhysicalConnection, Pool},
+    connection::{Lease, PhysicalConnection, Pool},
     test_transaction,
     transaction::{self, TransactionLease},
 };
@@ -154,13 +154,17 @@ impl PhysicalConnection {
     }
 
     fn sqlx_mut<DB: Database>(&mut self) -> Option<&mut DB::Connection> {
-        let connection: &mut dyn Any = match self {
-            Self::Sqlite(lease) => &mut *lease.connection,
-            Self::Mysql(lease) => &mut *lease.connection,
-            Self::Postgres(lease, _) => &mut *lease.connection,
+        Some(&mut *self.sqlx_lease::<DB>()?.connection)
+    }
+
+    pub(super) fn sqlx_lease<DB: Database>(&mut self) -> Option<&mut Lease<DB>> {
+        let lease: &mut dyn Any = match self {
+            Self::Sqlite(lease) => lease,
+            Self::Mysql(lease) => lease,
+            Self::Postgres(lease, _) => lease,
             Self::SqlServer(_) => return None,
         };
-        connection.downcast_mut()
+        lease.downcast_mut()
     }
 }
 

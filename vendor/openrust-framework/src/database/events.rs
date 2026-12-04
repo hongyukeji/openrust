@@ -93,6 +93,16 @@ pub enum QueryRole {
 pub enum QueryBindings {
     Positional(Vec<Value>),
     Named(Vec<(String, Value)>),
+    Typed(Vec<TypedQueryBinding>),
+}
+
+/// A native SQLx binding as seen by query listeners.
+#[derive(Clone, Debug)]
+pub struct TypedQueryBinding {
+    /// Rust type encoded by SQLx for this argument.
+    pub type_name: &'static str,
+    /// Debug value only when the caller used `bind_visible`.
+    pub value: Option<String>,
 }
 
 impl From<Bindings<'_>> for QueryBindings {
@@ -105,6 +115,7 @@ impl From<Bindings<'_>> for QueryBindings {
                     .map(|(name, value)| ((*name).into(), value.clone()))
                     .collect(),
             ),
+            Bindings::Typed(values) => Self::Typed(values.to_vec()),
         }
     }
 }

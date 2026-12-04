@@ -47,6 +47,7 @@ pub(crate) mod test_postgres;
 pub(crate) mod test_query_counts;
 pub(crate) mod test_transaction;
 mod transaction;
+mod typed_query;
 mod value;
 
 pub(crate) use connection::{ConnectionScope, ReadRouting};
@@ -54,6 +55,7 @@ pub(crate) use database_manager::ConnectionDefaults;
 pub use transaction::Transaction;
 pub use transaction::TransactionalService;
 pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
+pub use typed_query::{TypedQuery, TypedQueryBackend, TypedResultSet};
 
 use std::{future::Future, pin::Pin};
 

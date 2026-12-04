@@ -405,6 +405,23 @@ SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a 
 
 Canceling a fetch before the database replies interrupts the transaction.
 
+### Typed SQL queries {#typed-sql-queries}
+
+Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
+
+```rust
+use openrust::database::{DatabaseResult, TypedConnection, sqlx::Postgres};
+
+pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
+    db.query("SELECT $1::text[]")
+        .bind(vec!["read", "write"])
+        .scalar::<Vec<String>>()
+        .await
+}
+```
+
+Use the driver's placeholder syntax, such as `$1` for PostgreSQL and `?` for SQLite or MySQL. Reads follow the connection's read/write configuration. Call `use_write_connection` for a read that needs the writer. `cursor` and `each` read rows as needed. A PostgreSQL server-side cursor can release the transaction connection between batches. Other driver streams hold the connection until the stream finishes or is dropped.
+
 ### Native SQLx access {#native-sqlx-access}
 
 Use `Db::default_connection_for::<DB>()` for the current default connection or `Db::connection_for::<DB>(name)` for a named connection. You can also call `connection.typed::<DB>()` on an existing handle. The driver must match the configured SQLite, MySQL, MariaDB, or PostgreSQL connection. Use `MySql` for MariaDB.

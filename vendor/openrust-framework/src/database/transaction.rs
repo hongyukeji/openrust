@@ -12,7 +12,7 @@ use crate::{
 use futures_util::TryStreamExt as _;
 use sqlx::error::DatabaseError as _;
 
-mod cursor;
+pub(super) mod cursor;
 mod session;
 
 pub(super) use session::Lease as TransactionLease;
@@ -827,7 +827,7 @@ impl Transaction {
         })
     }
 
-    async fn run_before_executing(
+    pub(super) async fn run_before_executing(
         &mut self,
         sql: &str,
         bindings: Bindings<'_>,
@@ -905,7 +905,9 @@ impl Transaction {
                 let mut physical = self.physical().await?;
                 physical.validate(sql, true)?;
                 let started = Instant::now();
-                if let Some(cursor) = cursor::PostgresCursor::declare(self, &mut physical, sql, bindings).await? {
+                if let Some(cursor) = cursor::PostgresCursor::declare(
+                    self, &mut physical, sql, cursor::CursorBindings::Dynamic(bindings),
+                ).await? {
                     drop(physical);
                     let mut rows = cursor.fetch().await?;
                     self.dispatch_query(sql, bindings, started.elapsed()).await?;
@@ -922,7 +924,7 @@ impl Transaction {
                     cursor.close().await?;
                     return;
                 }
-                physical.hold_cursor(&self.session);
+                self.hold_cursor(&mut physical);
                 let mut elapsed = Duration::ZERO;
                 {
                     let prepared = physical.prepare(sql, bindings)?;
@@ -939,6 +941,10 @@ impl Transaction {
                 self.dispatch_query(sql, bindings, elapsed).await?;
             },
         ))
+    }
+
+    pub(super) fn hold_cursor(&self, lease: &mut TransactionLease) {
+        lease.hold_cursor(&self.session);
     }
 
     #[track_caller]

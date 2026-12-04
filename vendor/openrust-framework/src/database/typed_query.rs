@@ -1,0 +1,686 @@
+use std::{
+    any::Any,
+    fmt,
+    ops::Deref as _,
+    panic::Location,
+    time::{Duration, Instant},
+};
+
+use futures_util::{Stream as _, TryStreamExt as _};
+use sqlx::{
+    Arguments, Column as _, ColumnIndex, Database, Decode, Either, Encode, Execute as _, Executor,
+    IntoArguments, Row, SqlSafeStr, SqlStr, Type, ValueRef as _, database::HasStatementCache,
+};
+
+use crate::{
+    container::ScopeSnapshot,
+    foundation::observability::{self, Execution, Outcome},
+    support::facades::context_snapshot,
+};
+
+use super::{
+    Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
+    Transaction, TypedConnection,
+    connection::{PhysicalConnection, QueryLease},
+    events::{TypedQueryBinding, stream_with_query_caller, with_query_caller},
+    test_transaction::QueryPhysical,
+    transaction::{
+        self,
+        cursor::{BATCH_SIZE, CursorBindings, PostgresCursor},
+    },
+};
+
+enum Source<'a> {
+    Connection(Connection),
+    Transaction(&'a mut Transaction),
+}
+
+impl Source<'_> {
+    fn connection(&self) -> &Connection {
+        match self {
+            Self::Connection(connection) => connection,
+            Self::Transaction(transaction) => transaction.get_connection(),
+        }
+    }
+}
+
+/// 使用 SQLx 原生参数和结果的框架查询。
+#[must_use = "查询在执行方法中才会运行"]
+pub struct TypedQuery<'a, DB: Database> {
+    source: Source<'a>,
+    sql: SqlStr,
+    arguments: sqlx::Result<DB::Arguments>,
+    bindings: Vec<TypedQueryBinding>,
+    caller: &'static Location<'static>,
+    force_writer: bool,
+    replay: bool,
+    prepared: bool,
+}
+
+impl<DB: Database> fmt::Debug for TypedQuery<'_, DB> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TypedQuery")
+            .field("driver", &DB::NAME)
+            .field("sql", &self.sql.as_str())
+            .field("bindings", &self.bindings)
+            .finish()
+    }
+}
+
+impl<DB: Database> TypedConnection<DB> {
+    /// 构造使用此驱动占位符的查询。
+    #[track_caller]
+    pub fn query(&self, sql: impl SqlSafeStr) -> TypedQuery<'static, DB> {
+        TypedQuery::new(Source::Connection(self.deref().clone()), sql)
+    }
+}
+
+impl Transaction {
+    /// 在当前事务上构造使用指定驱动的原生参数查询。
+    #[track_caller]
+    pub fn query<DB: Database>(&mut self, sql: impl SqlSafeStr) -> TypedQuery<'_, DB> {
+        TypedQuery::new(Source::Transaction(self), sql)
+    }
+}
+
+impl<'a, DB: Database> TypedQuery<'a, DB> {
+    #[track_caller]
+    fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {
+        Self {
+            source,
+            sql: sql.into_sql_str(),
+            arguments: Ok(DB::Arguments::default()),
+            bindings: Vec::new(),
+            caller: Location::caller(),
+            force_writer: false,
+            replay: false,
+            prepared: true,
+        }
+    }
+
+    /// 按 SQLx 类型编码下一个参数。诊断记录其类型。
+    pub fn bind<'value, T: Encode<'value, DB> + Type<DB>>(self, value: T) -> Self {
+        self.push(value, None)
+    }
+
+    /// 允许诊断记录此参数的调试文本。敏感参数使用 `bind`。
+    pub fn bind_visible<'value, T: Encode<'value, DB> + Type<DB> + fmt::Debug>(
+        self,
+        value: T,
+    ) -> Self {
+        let shown = format!("{value:?}");
+        self.push(value, Some(shown))
+    }
+
+    fn push<'value, T: Encode<'value, DB> + Type<DB>>(
+        mut self,
+        value: T,
+        shown: Option<String>,
+    ) -> Self {
+        self.bindings.push(TypedQueryBinding {
+            type_name: std::any::type_name::<T>(),
+            value: shown,
+        });
+        if let Ok(arguments) = &mut self.arguments
+            && let Err(error) = arguments.add(value)
+        {
+            self.arguments = Err(sqlx::Error::Encode(error));
+        }
+        self
+    }
+
+    /// 从写连接执行当前读取。
+    pub fn use_write_connection(mut self) -> Self {
+        self.force_writer = true;
+        self
+    }
+
+    /// 连接中断后使用新连接重放一次。只对可安全重复执行的查询使用。
+    pub fn retry_on_lost_connection(mut self) -> Self {
+        self.replay = true;
+        self
+    }
+}
+
+type DriverQuery<DB> = sqlx::query::Query<'static, DB, <DB as Database>::Arguments>;
+
+mod sealed {
+    pub trait Backend {}
+}
+
+/// A SQLx driver supported by framework typed queries.
+pub trait TypedQueryBackend: Database + HasStatementCache + sealed::Backend {
+    #[doc(hidden)]
+    fn rows_affected(result: &Self::QueryResult) -> u64;
+
+    #[doc(hidden)]
+    const INSERT_ID_FROM_RESULT: bool = false;
+
+    #[doc(hidden)]
+    fn last_insert_id(_: &Self::QueryResult) -> DatabaseResult<Option<i64>> {
+        Ok(None)
+    }
+}
+
+macro_rules! backend {
+    ($($driver:ty),+) => {
+        $(
+            impl sealed::Backend for $driver {}
+
+            impl TypedQueryBackend for $driver {
+                fn rows_affected(result: &Self::QueryResult) -> u64 {
+                    result.rows_affected()
+                }
+            }
+        )+
+    };
+}
+
+backend!(sqlx::Sqlite, sqlx::Postgres);
+
+impl sealed::Backend for sqlx::MySql {}
+
+impl TypedQueryBackend for sqlx::MySql {
+    const INSERT_ID_FROM_RESULT: bool = true;
+
+    fn rows_affected(result: &Self::QueryResult) -> u64 {
+        result.rows_affected()
+    }
+
+    fn last_insert_id(result: &Self::QueryResult) -> DatabaseResult<Option<i64>> {
+        let id = result.last_insert_id();
+        if id == 0 {
+            return Ok(None);
+        }
+        i64::try_from(id)
+            .map(Some)
+            .map_err(|_| DatabaseError::InvalidScalar)
+    }
+}
+
+enum Access<T> {
+    Read,
+    Write,
+    WriteIf(fn(&T) -> bool),
+}
+
+/// A result set paired with the driver's command result, including an empty row set.
+#[non_exhaustive]
+pub struct TypedResultSet<DB: Database> {
+    pub rows: Vec<DB::Row>,
+    pub result: DB::QueryResult,
+}
+
+impl<'a, DB> TypedQuery<'a, DB>
+where
+    DB: TypedQueryBackend,
+    DB::Arguments: Clone + IntoArguments<DB>,
+    for<'c> &'c mut DB::Connection: Executor<'c, Database = DB>,
+{
+    pub async fn select(self) -> DatabaseResult<Vec<DB::Row>> {
+        self.run(Access::Read, Vec::new(), |connection, query| {
+            Box::pin(query.fetch_all(connection))
+        })
+        .await
+    }
+
+    pub async fn select_one(self) -> DatabaseResult<Option<DB::Row>> {
+        self.run(Access::Read, None, |connection, query| {
+            Box::pin(query.fetch_optional(connection))
+        })
+        .await
+    }
+
+    pub async fn scalar<T>(self) -> DatabaseResult<Option<T>>
+    where
+        T: for<'row> Decode<'row, DB> + Type<DB> + Send,
+        usize: ColumnIndex<DB::Row>,
+    {
+        let Some(row) = self.select_one().await? else {
+            return Ok(None);
+        };
+        if row.len() != 1 {
+            return Err(DatabaseError::InvalidScalar);
+        }
+        row.try_get(0usize)
+            .map(Some)
+            .map_err(DatabaseError::driver("decode typed scalar"))
+    }
+
+    pub async fn select_result_sets(self) -> DatabaseResult<Vec<TypedResultSet<DB>>> {
+        self.run(Access::Read, Vec::new(), |connection, query| {
+            Box::pin(async move {
+                let mut stream = connection.fetch_many(query);
+                let mut sets = Vec::new();
+                let mut rows = Vec::new();
+                while let Some(item) = stream.try_next().await? {
+                    match item {
+                        Either::Right(row) => rows.push(row),
+                        Either::Left(result) => sets.push(TypedResultSet {
+                            rows: std::mem::take(&mut rows),
+                            result,
+                        }),
+                    }
+                }
+                Ok(sets)
+            })
+        })
+        .await
+    }
+
+    pub async fn statement(self) -> DatabaseResult<DB::QueryResult>
+    where
+        DB::QueryResult: Default,
+    {
+        self.run(
+            Access::Write,
+            DB::QueryResult::default(),
+            |connection, query| Box::pin(query.execute(connection)),
+        )
+        .await
+    }
+
+    pub async fn insert(self) -> DatabaseResult<DB::QueryResult>
+    where
+        DB::QueryResult: Default,
+    {
+        self.statement().await
+    }
+
+    pub async fn unprepared(mut self) -> DatabaseResult<DB::QueryResult>
+    where
+        DB::QueryResult: Default,
+    {
+        if !self.bindings.is_empty() {
+            return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
+        }
+        self.prepared = false;
+        self.run(
+            Access::WriteIf(|_| true),
+            DB::QueryResult::default(),
+            |connection, query| {
+                Box::pin(async move { sqlx::raw_sql(query.sql()).execute(connection).await })
+            },
+        )
+        .await
+    }
+
+    pub async fn insert_returning(self) -> DatabaseResult<Option<DB::Row>> {
+        self.returning(true, 1)
+            .await
+            .map(|rows| rows.into_iter().next())
+    }
+
+    pub async fn insert_returning_all(self) -> DatabaseResult<Vec<DB::Row>> {
+        self.returning(true, usize::MAX).await
+    }
+
+    pub async fn update_returning(self) -> DatabaseResult<Option<DB::Row>> {
+        self.returning(false, 1)
+            .await
+            .map(|rows| rows.into_iter().next())
+    }
+
+    pub async fn update_returning_all(self) -> DatabaseResult<Vec<DB::Row>> {
+        self.returning(false, usize::MAX).await
+    }
+
+    pub async fn delete_returning(self) -> DatabaseResult<Option<DB::Row>> {
+        self.returning(false, 1)
+            .await
+            .map(|rows| rows.into_iter().next())
+    }
+
+    pub async fn delete_returning_all(self) -> DatabaseResult<Vec<DB::Row>> {
+        self.returning(false, usize::MAX).await
+    }
+
+    async fn returning(self, insert: bool, limit: usize) -> DatabaseResult<Vec<DB::Row>> {
+        let access = if insert {
+            Access::Write
+        } else {
+            Access::WriteIf(|(_, modified)| *modified)
+        };
+        self.run(access, (Vec::new(), false), move |connection, query| {
+            Box::pin(async move {
+                let mut stream = connection.fetch_many(query);
+                let mut rows = Vec::new();
+                let mut modified = false;
+                while let Some(item) = stream.try_next().await? {
+                    match item {
+                        Either::Left(result) => modified |= DB::rows_affected(&result) > 0,
+                        Either::Right(row) if rows.len() < limit => rows.push(row),
+                        Either::Right(_) => {}
+                    }
+                }
+                Ok((rows, modified))
+            })
+        })
+        .await
+        .map(|(rows, _)| rows)
+    }
+
+    pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>>
+    where
+        i64: for<'row> Decode<'row, DB> + Type<DB>,
+        i32: for<'row> Decode<'row, DB> + Type<DB>,
+        i16: for<'row> Decode<'row, DB> + Type<DB>,
+        usize: ColumnIndex<DB::Row>,
+        DB::QueryResult: Default,
+    {
+        if DB::INSERT_ID_FROM_RESULT {
+            return DB::last_insert_id(&self.insert().await?);
+        }
+        let Some(row) = self.insert_returning().await? else {
+            return Ok(None);
+        };
+        if row.len() != 1 {
+            return Err(DatabaseError::InvalidScalar);
+        }
+        let raw = row
+            .try_get_raw(0usize)
+            .map_err(DatabaseError::driver("decode typed insert ID"))?;
+        if raw.is_null() {
+            return Err(DatabaseError::InvalidScalar);
+        }
+        let ty = row.columns()[0].type_info();
+        let id = if <i64 as Type<DB>>::compatible(ty) {
+            row.try_get::<i64, _>(0usize)
+        } else if <i32 as Type<DB>>::compatible(ty) {
+            row.try_get::<i32, _>(0usize).map(i64::from)
+        } else {
+            row.try_get::<i16, _>(0usize).map(i64::from)
+        };
+        id.map(Some)
+            .map_err(DatabaseError::driver("decode typed insert ID"))
+    }
+
+    pub async fn update(self) -> DatabaseResult<u64> {
+        self.affecting_statement().await
+    }
+
+    pub async fn delete(self) -> DatabaseResult<u64> {
+        self.affecting_statement().await
+    }
+
+    /// 逐行执行回调，遇到数据库或回调错误时结束读取。
+    pub async fn each<F, Fut>(self, mut callback: F) -> DatabaseResult<()>
+    where
+        F: FnMut(DB::Row) -> Fut,
+        Fut: Future<Output = DatabaseResult<()>>,
+    {
+        let mut cursor = self.cursor();
+        while let Some(row) = cursor.try_next().await? {
+            callback(row).await?;
+        }
+        Ok(())
+    }
+
+    /// 按需读取原生驱动行。PostgreSQL 事务优先使用服务端游标。
+    pub fn cursor(self) -> DatabaseCursor<'a, DB::Row> {
+        let facade = context_snapshot();
+        let scopes = ScopeSnapshot::capture();
+        let transactions = transaction::capture_scope();
+        let connection = self.source.connection().clone();
+        let sql = self.sql.clone();
+        let start = move || {
+            if connection.pretending() {
+                return Execution::default();
+            }
+            observability::begin_sql(
+                Connection::model_container(Some(&connection)),
+                connection.get_driver_name(),
+                sql.as_str(),
+            )
+        };
+        let caller = self.caller;
+        let stream = self.cursor_rows();
+        let mut stream = Box::pin(stream_with_query_caller(
+            caller,
+            observability::sql_stream(start, stream),
+        ));
+        Box::pin(futures_util::stream::poll_fn(move |context| {
+            facade.run(|| {
+                scopes.run(|| {
+                    transaction::restore_scope(&transactions, || stream.as_mut().poll_next(context))
+                })
+            })
+        }))
+    }
+
+    fn cursor_rows(self) -> DatabaseCursor<'a, DB::Row> {
+        Box::pin(async_stream::try_stream! {
+            let connection = self.source.connection().clone();
+            let mut joined;
+            let mut transaction = match self.source {
+                Source::Connection(_) => {
+                    joined = transaction::joined(Some(&connection))?;
+                    joined.as_mut()
+                }
+                Source::Transaction(transaction) => Some(transaction),
+            };
+            let sql = self.sql.as_str();
+            let bindings = Bindings::Typed(&self.bindings);
+            let read = !self.force_writer;
+            connection.run_before_executing(sql, bindings, transaction.as_deref_mut()).await?;
+            if connection.pretending() {
+                if let Some(transaction) = transaction {
+                    transaction.dispatch_query(sql, bindings, Duration::ZERO).await?;
+                } else {
+                    connection.preview_query(sql, bindings, read).await?;
+                }
+                return;
+            }
+
+            let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor"))?;
+            let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await?;
+            physical.validate(sql, true)?;
+            let started = Instant::now();
+            if let QueryPhysical::Joined(lease) = &mut physical {
+                let transaction = transaction.as_deref_mut().expect("游标已加入事务");
+                let cursor = match (&arguments as &dyn Any).downcast_ref::<sqlx::postgres::PgArguments>() {
+                    Some(arguments) => PostgresCursor::declare(transaction, lease, sql, CursorBindings::Native(arguments.clone())).await?,
+                    None => None,
+                };
+                if let Some(cursor) = cursor {
+                    drop(physical);
+                    let mut rows = cursor.fetch_native().await?;
+                    transaction.dispatch_query(sql, bindings, started.elapsed()).await?;
+                    loop {
+                        let last = rows.len() < BATCH_SIZE;
+                        let typed = (&mut rows as &mut dyn Any).downcast_mut::<Vec<DB::Row>>().expect("游标使用 PostgreSQL 驱动");
+                        for row in std::mem::take(typed) {
+                            yield row;
+                        }
+                        if last {
+                            break;
+                        }
+                        rows = cursor.fetch_native().await?;
+                    }
+                    cursor.close().await?;
+                    return;
+                }
+                transaction.hold_cursor(lease);
+            }
+
+            let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
+            let resumable = transaction.is_some();
+            let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
+            lease.start()?;
+            let mut first_response = None;
+            let result = {
+                let (connection, dirty) = lease.cursor_parts();
+                let query = sqlx::query_with(self.sql.clone(), arguments).persistent(persistent);
+                let mut rows = query.fetch(connection);
+                loop {
+                    match rows.try_next().await {
+                        Ok(Some(row)) => {
+                            if resumable {
+                                *dirty = false;
+                            }
+                            first_response.get_or_insert_with(|| started.elapsed());
+                            yield row;
+                        }
+                        Ok(None) => break Ok(()),
+                        Err(error) => break Err(error),
+                    }
+                }
+            };
+            let result = lease.finish(result).map_err(DatabaseError::driver("read typed cursor"));
+            drop(physical);
+            if let Err(error) = result {
+                connection.retry_lost_connection(generation.as_ref(), &error, &mut false);
+                Err(error)?;
+            }
+            connection.dispatch_observed(sql, bindings, first_response.unwrap_or_else(|| started.elapsed()), role, transaction).await?;
+        })
+    }
+
+    async fn affecting_statement(self) -> DatabaseResult<u64> {
+        self.run(Access::WriteIf(|rows| *rows > 0), 0, |connection, query| {
+            Box::pin(async move {
+                query
+                    .execute(connection)
+                    .await
+                    .map(|result| DB::rows_affected(&result))
+            })
+        })
+        .await
+    }
+
+    async fn run<T: Send>(
+        self,
+        access: Access<T>,
+        preview: T,
+        operation: impl for<'c> Fn(
+            &'c mut DB::Connection,
+            DriverQuery<DB>,
+        ) -> DatabaseFuture<'c, sqlx::Result<T>>
+        + Send
+        + Sync,
+    ) -> DatabaseResult<T> {
+        let caller = self.caller;
+        with_query_caller(caller, self.run_query(access, preview, operation)).await
+    }
+
+    async fn run_query<T: Send>(
+        self,
+        access: Access<T>,
+        preview: T,
+        operation: impl for<'c> Fn(
+            &'c mut DB::Connection,
+            DriverQuery<DB>,
+        ) -> DatabaseFuture<'c, sqlx::Result<T>>
+        + Send
+        + Sync,
+    ) -> DatabaseResult<T> {
+        let connection = self.source.connection().clone();
+        let mut joined;
+        let mut transaction = match self.source {
+            Source::Connection(_) => {
+                joined = transaction::joined(Some(&connection))?;
+                joined.as_mut()
+            }
+            Source::Transaction(transaction) => Some(transaction),
+        };
+        let sql = self.sql.as_str();
+        let bindings = Bindings::Typed(&self.bindings);
+        connection
+            .run_before_executing(sql, bindings, transaction.as_deref_mut())
+            .await?;
+
+        let read = matches!(access, Access::Read) && !self.force_writer;
+        if connection.pretending() {
+            if let Some(transaction) = transaction {
+                transaction
+                    .dispatch_query(sql, bindings, Duration::ZERO)
+                    .await?;
+            } else {
+                connection.preview_query(sql, bindings, read).await?;
+            }
+            return Ok(preview);
+        }
+        let mut arguments = self
+            .arguments
+            .map_err(DatabaseError::driver("bind typed query"))?;
+        let mut retry = (self.replay && transaction.is_none()).then(|| arguments.clone());
+        observability::begin_sql(
+            Connection::model_container(Some(&connection)),
+            connection.get_driver_name(),
+            sql,
+        )
+        .run_boxed(
+            async {
+                let mut replayed = false;
+                let mut elapsed = Duration::ZERO;
+                loop {
+                    let QueryLease {
+                        mut physical,
+                        generation,
+                        role,
+                        ..
+                    } = connection
+                        .acquire_query(read, transaction.as_deref())
+                        .await?;
+                    physical.validate(sql, self.prepared)?;
+                    let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
+                    let lease =
+                        physical
+                            .sqlx_lease::<DB>()
+                            .ok_or(DatabaseError::UnsupportedOperation(
+                                "连接与类型化查询的 SQLx 驱动不匹配",
+                            ))?;
+                    if matches!(access, Access::Write) {
+                        connection.set_record_modification_state(true);
+                    }
+                    let started = Instant::now();
+                    lease.start()?;
+                    let query =
+                        sqlx::query_with(self.sql.clone(), arguments).persistent(persistent);
+                    let result = operation(&mut lease.connection, query).await;
+                    let result = lease
+                        .finish(result)
+                        .map_err(DatabaseError::driver("execute typed query"));
+                    elapsed += started.elapsed();
+                    drop(physical);
+                    match result {
+                        Ok(value) => {
+                            if let Access::WriteIf(modified) = access
+                                && modified(&value)
+                            {
+                                connection.set_record_modification_state(true);
+                            }
+                            connection
+                                .dispatch_observed(
+                                    sql,
+                                    bindings,
+                                    elapsed,
+                                    role,
+                                    transaction.as_deref_mut(),
+                                )
+                                .await?;
+                            return Ok(value);
+                        }
+                        Err(error) => {
+                            if connection.retry_lost_connection(
+                                generation.as_ref(),
+                                &error,
+                                &mut replayed,
+                            ) && let Some(retry_arguments) = retry.take()
+                            {
+                                arguments = retry_arguments;
+                                continue;
+                            }
+                            return Err(error);
+                        }
+                    }
+                }
+            },
+            |result| Outcome::Sql {
+                failed: result.is_err(),
+            },
+        )
+        .await
+    }
+}

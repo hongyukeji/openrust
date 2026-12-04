@@ -138,7 +138,7 @@ pub(super) enum PhysicalConnection {
 pub(super) struct QueryLease<T = QueryPhysical> {
     pub physical: T,
     pub generation: Option<Arc<PoolGeneration>>,
-    role: QueryRole,
+    pub(super) role: QueryRole,
     wait: Duration,
 }
 
@@ -164,7 +164,7 @@ impl<D: Database> Lease<D> {
         }
     }
 
-    fn finish<T>(&mut self, result: Result<T, sqlx::Error>) -> Result<T, sqlx::Error> {
+    pub(super) fn finish<T>(&mut self, result: Result<T, sqlx::Error>) -> Result<T, sqlx::Error> {
         self.dirty = result.as_ref().err().is_some_and(|error| {
             !matches!(error, sqlx::Error::Database(_))
                 || (D::NAME == "MySQL"
@@ -174,12 +174,16 @@ impl<D: Database> Lease<D> {
         result
     }
 
-    fn start(&mut self) -> DatabaseResult<()> {
+    pub(super) fn start(&mut self) -> DatabaseResult<()> {
         if self.dirty {
             return Err(DatabaseError::TransactionInterrupted);
         }
         self.dirty = true;
         Ok(())
+    }
+
+    pub(super) fn cursor_parts(&mut self) -> (&mut D::Connection, &mut bool) {
+        (&mut self.connection, &mut self.dirty)
     }
 
     async fn control(
@@ -751,40 +755,32 @@ impl PhysicalConnection {
                     .unwrap_or_default();
                 (sql.to_owned(), arguments)
             };
-            let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {sql}");
-            lease.start()?;
-            let result = sqlx::query_with(sqlx::AssertSqlSafe(sql.as_str()), arguments)
-                .persistent(false)
-                .execute(&mut *lease.connection)
-                .await;
-            lease
-                .finish(result)
-                .map_err(DatabaseError::driver("declare cursor"))?;
-            Ok::<_, DatabaseError>(())
+            declare_postgres_cursor(lease, name, &sql, arguments).await
         }
         .await;
-        if lease.dirty {
-            return declaration.map(|()| true);
-        }
-        let command = if declaration.is_ok() {
-            TransactionCommand::Commit
-        } else {
-            TransactionCommand::RollBack
-        };
-        if let Err(error) = lease.control("finish cursor savepoint", command).await {
-            lease.dirty = true;
-            return Err(error);
-        }
-        match declaration {
-            Ok(()) => Ok(true),
-            Err(DatabaseError::Driver { source, .. }) if source.as_database_error().is_some() => {
-                Ok(false)
-            }
-            Err(error) => Err(error),
-        }
+        finish_postgres_cursor_declaration(lease, declaration).await
     }
 
-    pub(super) async fn postgres_cursor_command(&mut self, sql: &str) -> DatabaseResult<Vec<Row>> {
+    pub(super) async fn try_declare_native_postgres_cursor(
+        &mut self,
+        name: &str,
+        sql: &str,
+        arguments: sqlx::postgres::PgArguments,
+    ) -> DatabaseResult<bool> {
+        let Self::Postgres(lease, _) = self else {
+            return Ok(false);
+        };
+        lease
+            .control("begin cursor savepoint", TransactionCommand::Begin)
+            .await?;
+        let declaration = declare_postgres_cursor(lease, name, sql, arguments).await;
+        finish_postgres_cursor_declaration(lease, declaration).await
+    }
+
+    pub(super) async fn postgres_cursor_command(
+        &mut self,
+        sql: &str,
+    ) -> DatabaseResult<Vec<sqlx::postgres::PgRow>> {
         let Self::Postgres(lease, _) = self else {
             return Err(DatabaseError::UnsupportedOperation("PostgreSQL 游标"));
         };
@@ -795,10 +791,7 @@ impl PhysicalConnection {
             .await;
         lease
             .finish(result)
-            .map_err(DatabaseError::driver("cursor"))?
-            .into_iter()
-            .map(value::postgres)
-            .collect()
+            .map_err(DatabaseError::driver("cursor"))
     }
 
     pub(super) async fn select<'a>(
@@ -935,6 +928,49 @@ impl PhysicalConnection {
             Self::Postgres(lease, _) => execute(lease, sql).await,
             Self::SqlServer(lease) => Box::pin(lease.raw(sql)).await,
         }
+    }
+}
+
+async fn declare_postgres_cursor(
+    lease: &mut Lease<sqlx::Postgres>,
+    name: &str,
+    sql: &str,
+    arguments: sqlx::postgres::PgArguments,
+) -> DatabaseResult<()> {
+    let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {sql}");
+    lease.start()?;
+    let result = sqlx::query_with(sqlx::AssertSqlSafe(sql.as_str()), arguments)
+        .persistent(false)
+        .execute(&mut *lease.connection)
+        .await;
+    lease
+        .finish(result)
+        .map_err(DatabaseError::driver("declare cursor"))?;
+    Ok(())
+}
+
+async fn finish_postgres_cursor_declaration(
+    lease: &mut Lease<sqlx::Postgres>,
+    declaration: DatabaseResult<()>,
+) -> DatabaseResult<bool> {
+    if lease.dirty {
+        return declaration.map(|()| true);
+    }
+    let command = if declaration.is_ok() {
+        TransactionCommand::Commit
+    } else {
+        TransactionCommand::RollBack
+    };
+    if let Err(error) = lease.control("finish cursor savepoint", command).await {
+        lease.dirty = true;
+        return Err(error);
+    }
+    match declaration {
+        Ok(()) => Ok(true),
+        Err(DatabaseError::Driver { source, .. }) if source.as_database_error().is_some() => {
+            Ok(false)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -1154,7 +1190,7 @@ impl Connection {
         self.query_role.unwrap_or(QueryRole::Write)
     }
 
-    async fn acquire_query(
+    pub(super) async fn acquire_query(
         &self,
         read: bool,
         joined: Option<&Transaction>,
@@ -1377,7 +1413,7 @@ impl Connection {
         }
     }
 
-    async fn preview_query(
+    pub(super) async fn preview_query(
         &self,
         sql: &str,
         bindings: Bindings<'_>,
@@ -1451,7 +1487,7 @@ impl Connection {
         Ok(())
     }
 
-    async fn dispatch_observed(
+    pub(super) async fn dispatch_observed(
         &self,
         sql: &str,
         bindings: Bindings<'_>,

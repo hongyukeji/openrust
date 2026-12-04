@@ -2,7 +2,10 @@ use std::{borrow::Cow, collections::BTreeMap, fmt::Write as _};
 
 use sqlx::Either;
 
-use super::{DatabaseError, DatabaseResult, Value, events::QueryBindings};
+use super::{
+    DatabaseError, DatabaseResult, Value,
+    events::{QueryBindings, TypedQueryBinding},
+};
 
 /// Parameters for a prepared SQL statement.
 #[derive(Clone, Copy, Debug)]
@@ -11,6 +14,8 @@ pub enum Bindings<'a> {
     Positional(&'a [Value]),
     /// Values indexed by the names of their `:name` placeholders.
     Named(&'a [(&'a str, Value)]),
+    /// SQLx 参数的诊断信息。实际编码参数保留在类型化查询中。
+    Typed(&'a [TypedQueryBinding]),
 }
 
 impl<'a> From<&'a [Value]> for Bindings<'a> {
@@ -44,6 +49,9 @@ impl<'a> Bindings<'a> {
                 mysql,
                 false,
             ),
+            Self::Typed(_) => Err(DatabaseError::InvalidQuery(
+                "类型化参数需要通过原有查询执行",
+            )),
         }
     }
 
@@ -57,6 +65,9 @@ impl<'a> Bindings<'a> {
                 true,
             )
             .map(PreparedBindings::postgres),
+            Self::Typed(_) => Err(DatabaseError::InvalidQuery(
+                "类型化参数需要通过原有查询执行",
+            )),
         }
     }
 }
@@ -398,6 +409,7 @@ pub(super) fn render_query(
             mysql,
             false,
         )?,
+        QueryBindings::Typed(_) => return Ok(sql.to_owned()),
     };
     let bindings = prepared
         .values()

@@ -405,6 +405,23 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 在数据库响应前取消取数会中断事务。
 
+### 类型化 SQL 查询 {#typed-sql-queries}
+
+通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。
+
+```rust
+use openrust::database::{DatabaseResult, TypedConnection, sqlx::Postgres};
+
+pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
+    db.query("SELECT $1::text[]")
+        .bind(vec!["read", "write"])
+        .scalar::<Vec<String>>()
+        .await
+}
+```
+
+按驱动语法使用占位符。PostgreSQL 使用 `$1`，SQLite 和 MySQL 使用 `?`。读取遵循连接的读写配置，需要从写库读取时调用 `use_write_connection`。`cursor` 和 `each` 按需读取。PostgreSQL 服务端游标可以在批次之间释放事务连接，其他驱动的流持有连接直到读取完成或流被丢弃。
+
 ### 原生 SQLx 访问 {#native-sqlx-access}
 
 用 `Db::default_connection_for::<DB>()` 获取当前默认连接，或用 `Db::connection_for::<DB>(name)` 获取具名连接。已有连接也可调用 `connection.typed::<DB>()`。驱动类型须与配置的 SQLite、MySQL、MariaDB 或 PostgreSQL 连接匹配。MariaDB 使用 `MySql` 类型。

@@ -811,6 +811,12 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
             .await?
     };
     assert_eq!(transaction.table("native_probe").count("*").await?, 1);
+    let matching = transaction
+        .query::<Postgres>("SELECT tags FROM native_probe WHERE tags && $1")
+        .bind(vec!["http"])
+        .scalar::<Vec<String>>()
+        .await?;
+    assert_eq!(matching, Some(vec!["http".into(), "artisan".into()]));
     transaction.commit().await?;
     Ok(count)
 }
