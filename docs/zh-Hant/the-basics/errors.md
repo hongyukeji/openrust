@@ -34,6 +34,35 @@ async fn queue_report() -> Result<String> {
 }
 ```
 
+### 依錯誤類型設定狀態碼 {#status-by-error-type}
+
+在 `bootstrap/app.rs` 的 `with_exceptions` 中使用 `status::<E>`，為轉換後的應用程式錯誤設定 HTTP 狀態碼。最後註冊的符合項目優先於衍生狀態。由 `Error::new` 或 `abort` 指定的狀態優先權最高。在回應邊界之外，`Error::status()` 仍回傳明確狀態、衍生狀態或預設的 500。
+
+```rust
+use std::{error::Error as StdError, fmt};
+
+use openrust::{Result, foundation::configuration::Exceptions};
+
+#[derive(Debug)]
+struct ReportArchived;
+
+impl fmt::Display for ReportArchived {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("The report has been archived.")
+    }
+}
+
+impl StdError for ReportArchived {}
+
+pub(crate) fn configure_report_errors(exceptions: &mut Exceptions) {
+    exceptions.status::<ReportArchived>(410);
+}
+
+async fn archived_report() -> Result<String> {
+    Err(ReportArchived.into())
+}
+```
+
 ## 傳播領域錯誤
 
 對無須額外上下文的固定錯誤轉換，使用 `?`。例如在回傳 `HttpError` 的控制器或中介軟體中，可直接傳播組態讀取錯誤：

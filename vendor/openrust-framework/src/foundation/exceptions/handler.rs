@@ -118,7 +118,18 @@ impl Handler {
         self.configuration.read().unwrap().clone()
     }
 
+    fn configured_http_error(&self, error: &HttpError) -> Option<HttpError> {
+        let HttpError::Application(error) = error else {
+            return None;
+        };
+        self.configuration()?
+            .application_status(error)
+            .map(Into::into)
+    }
+
     pub(crate) async fn render_http(&self, request: &mut Request, error: &HttpError) -> Response {
+        let configured = self.configured_http_error(error);
+        let error = configured.as_ref().unwrap_or(error);
         if matches!(error, HttpError::DumpAndDie(_)) {
             return error.bare_response();
         }
@@ -138,6 +149,8 @@ impl Handler {
         request: &mut Request,
         error: &HttpError,
     ) -> Response {
+        let configured = self.configured_http_error(error);
+        let error = configured.as_ref().unwrap_or(error);
         if matches!(error, HttpError::DumpAndDie(_)) {
             return error.bare_response();
         }

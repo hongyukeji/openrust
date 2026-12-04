@@ -34,6 +34,35 @@ async fn queue_report() -> Result<String> {
 }
 ```
 
+### Status by error type {#status-by-error-type}
+
+Use `status::<E>` inside `with_exceptions` in `bootstrap/app.rs` to map a converted application error to an HTTP status. The last matching registration takes precedence over a derived status. A status set by `Error::new` or `abort` takes precedence over both. `Error::status()` outside the response boundary still returns the explicit or derived status, or 500.
+
+```rust
+use std::{error::Error as StdError, fmt};
+
+use openrust::{Result, foundation::configuration::Exceptions};
+
+#[derive(Debug)]
+struct ReportArchived;
+
+impl fmt::Display for ReportArchived {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("The report has been archived.")
+    }
+}
+
+impl StdError for ReportArchived {}
+
+pub(crate) fn configure_report_errors(exceptions: &mut Exceptions) {
+    exceptions.status::<ReportArchived>(410);
+}
+
+async fn archived_report() -> Result<String> {
+    Err(ReportArchived.into())
+}
+```
+
 ## Propagating domain errors
 
 Use `?` for fixed error conversions that need no additional context. Controllers and middleware returning `HttpError` can propagate configuration failures directly:

@@ -434,3 +434,9 @@ macOS ARM64／Rust 1.95.0，使用三语教程代码编译实际主程序。Arti
 对照固定 `7837d40d8` 的 `crates/core/src/error.rs`，接通仅状态码、文案表达式、隐式格式捕获和显式格式参数。宏通过 `From` 返回当前处理器所用的错误类型，保留调用位置，兼容根 `Result` 与原有 `HttpError`。真实主程序编译三语教程示例，Artisan 列出对应路由，HTTP 返回 409 和格式化文案，探活 200 且 SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95.0 默认 9 项、inertia＋sanctum 7 项通过。两组严格全目标 Clippy、工作区格式、三语站点与 12 项浏览器检查通过。证据 `target/tmp/lr02-abort-macro/`。
+
+### 根 Error 的应用状态配置
+
+固定 Laravel Rust `7837d40d8` 的 `crates/http/src/errors/mod.rs` 和 `crates/core/src/errors/report.rs` 在应用响应边界解析错误类型。现有 `with_exceptions` 的 `Exceptions::status::<E>` 采用同一优先级。显式状态优先于最后匹配的注册项，注册项优先于派生状态。配置只影响应用异常处理阶段，独立 `Error::status()` 仍使用原始状态。4xx 使用匹配的错误文案，默认跳过报告。
+
+实际主程序编译三语教程并经应用装配注册状态。Artisan 路由清单和真实 HTTP 410 及原文案通过，探活 200、SIGINT 退出 0。macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 10 项通过。校验显式覆盖、覆盖派生状态、最后注册优先、客户端状态不报告及原有异常回归。两组严格全目标 Clippy、格式、三语站点、12 项浏览器检查及三个教程锚点通过。历史 `HttpError` 分支沿用原分类，根 `Error` 进入既有报告和渲染链。显式报告入口另行核对。证据 `target/tmp/lr02-configured-error-status/`。

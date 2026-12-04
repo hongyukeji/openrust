@@ -42,6 +42,7 @@ struct Mapping {
     callback: Arc<Mapper>,
 }
 
+type StatusMatch = fn(&crate::Error) -> Option<&(dyn Error + 'static)>;
 type Matcher = dyn Fn(&Exception<'_>) -> bool + Send + Sync;
 type Context = dyn Fn(&Exception<'_>, &LogContext) -> LogContext + Send + Sync;
 type TypedContext = dyn Fn(&(dyn Error + 'static)) -> LogContext + Send + Sync;
@@ -87,6 +88,7 @@ pub enum ReportThrottle {
 #[derive(Clone, Default)]
 pub struct Exceptions {
     json_policy: Option<Arc<JsonPolicy>>,
+    statuses: Vec<(StatusMatch, crate::http::StatusCode)>,
     mappings: Vec<Mapping>,
     inner_exceptions: Vec<Mapping>,
     reporters: Vec<Arc<Reporter>>,
@@ -111,6 +113,33 @@ pub struct Exceptions {
 }
 
 impl Exceptions {
+    /// 为由原始错误类型转换的应用错误指定 HTTP 状态。
+    #[track_caller]
+    pub fn status<E: Error + Send + Sync + 'static>(
+        &mut self,
+        status: impl crate::http::IntoStatusCode,
+    ) -> &mut Self {
+        self.statuses.push((
+            |error| {
+                error
+                    .downcast_ref::<E>()
+                    .map(|error| error as &(dyn Error + 'static))
+            },
+            status.into_status_code(),
+        ));
+        self
+    }
+
+    pub(crate) fn application_status(&self, error: &crate::Error) -> Option<crate::Error> {
+        if error.has_explicit_status() {
+            return None;
+        }
+        self.statuses.iter().rev().find_map(|(matches, status)| {
+            let cause = matches(error)?;
+            Some(error.with_resolved_status(*status, cause.to_string()))
+        })
+    }
+
     /// 注册异常类型自身的方法；显式元数据替代可选方法反射，不改变实际错误实例。
     pub fn use_exception<E: crate::contracts::debug::ExceptionBehavior>(&mut self) -> &mut Self {
         if self.exception_types.contains(&TypeId::of::<E>()) {

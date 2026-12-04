@@ -33,6 +33,7 @@ struct Details {
     headers: Option<Box<HeaderMap>>,
     location: &'static Location<'static>,
     abort: bool,
+    configured_message: Option<Box<str>>,
 }
 
 #[derive(Clone, Debug)]
@@ -145,7 +146,22 @@ impl Error {
         self.0.abort
     }
 
+    pub(crate) fn has_explicit_status(&self) -> bool {
+        self.0.status.is_some()
+    }
+
+    pub(crate) fn with_resolved_status(&self, status: StatusCode, message: String) -> Self {
+        let mut error = self.clone();
+        let details = Arc::make_mut(&mut error.0);
+        details.status = Some(status);
+        details.configured_message = Some(message.into_boxed_str());
+        error
+    }
+
     pub(crate) fn public_message(&self) -> String {
+        if let Some(message) = &self.0.configured_message {
+            return message.to_string();
+        }
         if self.0.status.is_none()
             && let Some((_, cause)) = self.derived_status()
         {
@@ -190,6 +206,7 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
             headers: None,
             location: Location::caller(),
             abort: false,
+            configured_message: None,
         }))
     }
 }

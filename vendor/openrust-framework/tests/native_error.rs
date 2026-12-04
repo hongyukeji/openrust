@@ -186,6 +186,41 @@ async fn native_error_uses_the_real_http_boundary() {
 }
 
 #[tokio::test]
+async fn registered_status_precedes_derived_status_and_preserves_explicit_status() {
+    let reported = Arc::new(AtomicUsize::new(0));
+    let observer = reported.clone();
+    let application = TestApp::create(|builder| {
+        builder
+            .with_routing(Routing::default().web(|| {
+                Route::get("/error/registered", read)?;
+                Route::get("/error/explicit", customized)?;
+                Ok(())
+            }))
+            .with_exceptions(move |exceptions| {
+                exceptions.status::<Outdated>(503).status::<Outdated>(410);
+                exceptions.report(move |_: &Outdated| {
+                    observer.fetch_add(1, Ordering::Relaxed);
+                    ReportDecision::Continue
+                });
+            })
+    })
+    .unwrap();
+
+    assert_eq!(Error::from(Outdated).status(), 409);
+    MakesHttpRequests::get(application.app(), "/error/registered")
+        .header("accept", "application/json")
+        .await
+        .assert_status(410)
+        .assert_json_path("message", &json!("资源版本已变化"));
+    MakesHttpRequests::get(application.app(), "/error/explicit")
+        .header("accept", "application/json")
+        .await
+        .assert_status(412)
+        .assert_header("retry-after", "60");
+    assert_eq!(reported.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
 async fn debug_response_shows_application_context() {
     let application = TestApp::create(|builder| {
         builder
