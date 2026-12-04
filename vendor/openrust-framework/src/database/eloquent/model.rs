@@ -55,10 +55,9 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     /// 为未限定的列名补上模型表名，保留表达式及其绑定。
     fn qualify_column(&self, column: impl Into<Column>) -> Column {
-        match column.into() {
-            Column::Identifier(name) => Column::Identifier(qualify_column(self.get_table(), &name)),
-            column @ Column::Raw(_) => column,
-        }
+        let mut column = column.into();
+        column.map_identifiers(&|name| *name = qualify_column(self.get_table(), name));
+        column
     }
 
     /// 按原顺序限定多个列，可直接传给查询的 select 入口。

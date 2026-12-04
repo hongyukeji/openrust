@@ -33,6 +33,26 @@ let ids = Db::table("query_scope_items")?
 
 使用 `count("*")`、`min("column")`、`max("column")`、`sum("column")` 或 `avg("column")`。計數傳回無號整數，其他彙總保留驅動程式傳回的值型別。MySQL 的精確小數以文字傳回。空集合加總傳回零。
 
+#### 彙總投影 {#aggregate-projections}
+
+用 `col` 在同一次查詢中選取多個彙總值，再用 `alias` 命名結果欄位。`count_distinct` 統計不同的非空值，`col("*").count()` 統計資料列數。結果資料列保留驅動程式傳回的 SQL 值，包括空集合加總時的 `NULL`。
+
+```rust
+use openrust::{database::query::col, support::facades::Db};
+
+let totals = Db::table("scores")?
+    .select([
+        col("category"),
+        col("*").count().alias("entries"),
+        col("points").count_distinct().alias("different"),
+        col("points").sum().alias("total"),
+    ])
+    .group_by(&["category"])
+    .order_by("category", "asc")
+    .get()
+    .await?;
+```
+
 ## 串流讀取結果 {#streaming-results}
 
 可在 Query Builder 呼叫 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 將傳回的資料列轉換成應用程式型別。閉包回傳 `DatabaseResult`，游標在讀取每一列時執行轉換。

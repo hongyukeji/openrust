@@ -18,7 +18,7 @@ impl Builder<'_> {
                 let name = name.rsplit('.').next().unwrap_or(name);
                 self.grammar.quote(&format!("{name}_distance"))?
             }
-            (None, Column::Raw(_)) => {
+            (None, Column::Raw(_) | Column::Computed(_)) => {
                 return Err(DatabaseError::InvalidQuery(
                     "vector projection alias required",
                 ));

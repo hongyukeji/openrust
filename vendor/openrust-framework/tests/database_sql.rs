@@ -29,6 +29,7 @@ use openrust::{
             ConnectionEstablished, QueryBindings, QueryExecuted, QueryRole, TransactionBeginning,
             TransactionCommitted, TransactionCommitting, TransactionRolledBack,
         },
+        query::col,
     },
     events::{
         Delivery, Dispatcher, EventContext, EventError, EventFuture, EventResult, ListenerResponse,
@@ -347,6 +348,13 @@ async fn interface_probe(connection: &mut dyn ConnectionInterface) -> Result<Val
         )
         .await?;
     assert_eq!(found, id);
+    let count = connection
+        .table("probe", Some("p"))
+        .use_write_connection()
+        .where_null("p.marker")
+        .value(col("p.id").count_distinct().alias("records"))
+        .await?;
+    assert_eq!(count, Value::from(1));
     Ok(id)
 }
 

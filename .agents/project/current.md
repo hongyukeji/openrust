@@ -27,7 +27,7 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 
 LR-03 至 LR-06 按[待办优先级](todo.md#laravel-rust-对齐开发与接续)接手。三语导航已按固定 Rust 章节重排，逐章契约、可运行示例和站点验收继续随实现推进。
 
-LR-03 查询构建器补齐 `scope`、`when`、`when_some` 和 `use_write_connection`。WSL2 已通过三库、主库／副本 TCP、独立 Artisan 和三语示例。接续具名连接的解析时机、聚合投影、事务作用域和 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由)
+LR-03 查询构建器的条件子句、写库选择和结构化聚合投影已在 WSL2 通过三库、TCP、独立 Artisan 和三语示例，聚合投影另通过 Eloquent 作用域消费者。接续具名连接解析、依赖方言的子查询装配、事务作用域和 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
 
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 

@@ -209,19 +209,13 @@ impl Conditions {
                 }
                 Predicate::ValueBetween(_, bounds, _) => {
                     for bound in bounds {
-                        if let Column::Identifier(column) = bound {
-                            qualify(column);
-                        }
+                        bound.map_identifiers(&qualify);
                     }
                 }
                 Predicate::FullText(columns, ..) => columns.iter_mut().for_each(qualify),
-                Predicate::VectorDistance(column, ..) => {
-                    if let Column::Identifier(name) = column {
-                        qualify(name);
-                    }
+                Predicate::VectorDistance(column, ..) | Predicate::NullSafeOperands(column, _) => {
+                    column.map_identifiers(&qualify);
                 }
-                Predicate::NullSafeOperands(Column::Identifier(column), _) => qualify(column),
-                Predicate::NullSafeOperands(Column::Raw(_), _) => {}
                 Predicate::Group(conditions, _) => conditions.qualify_columns(table),
                 Predicate::Raw(_) => {}
             }

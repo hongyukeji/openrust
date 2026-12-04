@@ -33,6 +33,26 @@ let ids = Db::table("query_scope_items")?
 
 Use `count("*")`, `min("column")`, `max("column")`, `sum("column")`, or `avg("column")`. A count is an unsigned integer. Other aggregates preserve the driver's value type. MySQL exact decimals are returned as text. An empty sum returns zero.
 
+#### Aggregate Projections {#aggregate-projections}
+
+Select several aggregates in one query with `col`. Use `alias` to name each result column. `count_distinct` counts different non-null values, and `col("*").count()` counts rows. The returned row preserves the driver's SQL values, including `NULL` for an empty sum.
+
+```rust
+use openrust::{database::query::col, support::facades::Db};
+
+let totals = Db::table("scores")?
+    .select([
+        col("category"),
+        col("*").count().alias("entries"),
+        col("points").count_distinct().alias("different"),
+        col("points").sum().alias("total"),
+    ])
+    .group_by(&["category"])
+    .order_by("category", "asc")
+    .get()
+    .await?;
+```
+
 ## Streaming Results {#streaming-results}
 
 Use `fetch_using(|row| ...)` as the final Query Builder step before `get`, `first`, `sole`, or `cursor` to convert each returned row into an application type. The closure returns a `DatabaseResult`, and a cursor applies it as each row is read.

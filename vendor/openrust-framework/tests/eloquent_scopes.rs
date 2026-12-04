@@ -1214,6 +1214,14 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(projected.len(), 1);
     assert_eq!(projected[0].get_attribute("offset_id"), Some(&10.into()));
+    let aggregate = q();
+    let columns = aggregate.qualify_columns([
+        query::col("id").count_distinct().alias("entries"),
+        query::col("*").count().alias("rows"),
+    ]);
+    let result = aggregate.select(columns).first().await.unwrap().unwrap();
+    assert_eq!(result.get_attribute("entries"), Some(&1.into()));
+    assert_eq!(result.get_attribute("rows"), Some(&1.into()));
     assert_eq!(
         q().order_by("id", "asc").implode("id", "|").await.unwrap(),
         "1"

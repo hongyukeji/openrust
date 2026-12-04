@@ -90,6 +90,24 @@ impl Executor<'_> {
 pub enum Column {
     Identifier(String),
     Raw(Expression),
+    Computed(ComputedColumn),
+}
+
+/// 由查询语法编译的聚合或具名投影。
+#[derive(Clone)]
+pub struct ComputedColumn(Box<ColumnOperation>);
+
+#[derive(Clone)]
+enum ColumnOperation {
+    Aggregate {
+        function: &'static str,
+        distinct: bool,
+        operand: Column,
+    },
+    Alias {
+        name: String,
+        operand: Column,
+    },
 }
 
 /// 以列名创建可用于筛选条件的标识符。
@@ -149,10 +167,82 @@ impl Column {
         self.eq(Value::Null)
     }
 
+    /// 统计非空值。`col("*")` 统计行数。
+    pub fn count(self) -> Self {
+        self.aggregate("count", false)
+    }
+
+    /// 统计互不相同的非空值。
+    pub fn count_distinct(self) -> Self {
+        self.aggregate("count", true)
+    }
+
+    pub fn sum(self) -> Self {
+        self.aggregate("sum", false)
+    }
+
+    pub fn avg(self) -> Self {
+        self.aggregate("avg", false)
+    }
+
+    pub fn min(self) -> Self {
+        self.aggregate("min", false)
+    }
+
+    pub fn max(self) -> Self {
+        self.aggregate("max", false)
+    }
+
+    fn aggregate(self, function: &'static str, distinct: bool) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Aggregate {
+            function,
+            distinct,
+            operand: self,
+        })))
+    }
+
+    /// 为 SELECT 投影设置由当前方言引用的结果名称。
+    pub fn alias(self, name: impl Into<String>) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Alias {
+            name: name.into(),
+            operand: self,
+        })))
+    }
+
+    pub(in crate::database) fn map_identifiers(&mut self, map: &impl Fn(&mut String)) {
+        match self {
+            Self::Identifier(name) => map(name),
+            Self::Raw(_) => {}
+            Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
+                ColumnOperation::Aggregate { operand, .. } if matches!(&*operand, Self::Identifier(name) if name.as_str() == "*") =>
+                    {}
+                ColumnOperation::Aggregate { operand, .. }
+                | ColumnOperation::Alias { operand, .. } => {
+                    operand.map_identifiers(map);
+                }
+            },
+        }
+    }
+
+    fn label(&self) -> &str {
+        match self {
+            Self::Identifier(column) => column,
+            Self::Raw(expression) => &expression.sql,
+            Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Aggregate { function, .. } => function,
+                ColumnOperation::Alias { name, .. } => name,
+            },
+        }
+    }
+
     pub(in crate::database) fn pluck_output(&self) -> Option<&str> {
         match self {
             Self::Identifier(column) => Some(pluck_output(column)),
             Self::Raw(expression) => pluck_alias(&expression.sql),
+            Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Alias { name, .. } => Some(name),
+                ColumnOperation::Aggregate { .. } => None,
+            },
         }
     }
 
@@ -176,6 +266,29 @@ impl Column {
                 sql.push_str(&expression.sql);
                 bindings.extend_from_slice(&expression.bindings);
             }
+            Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Aggregate {
+                    function,
+                    distinct,
+                    operand,
+                } => {
+                    sql.push_str(function);
+                    sql.push('(');
+                    if *distinct {
+                        sql.push_str("distinct ");
+                    }
+                    operand.compile(grammar, sql, bindings, false)?;
+                    sql.push(')');
+                }
+                ColumnOperation::Alias { name, operand } if projection => {
+                    operand.compile(grammar, sql, bindings, false)?;
+                    sql.push_str(" as ");
+                    sql.push_str(&grammar.quote(name)?);
+                }
+                ColumnOperation::Alias { .. } => {
+                    return Err(DatabaseError::InvalidQuery("查询别名只能用于 SELECT 投影"));
+                }
+            },
         }
         Ok(())
     }
@@ -183,7 +296,7 @@ impl Column {
 
 #[derive(Clone)]
 enum Order {
-    Column(String, String),
+    Column(Column, String),
     Raw(Expression),
     InOrderOf(Column, Vec<Value>),
     FullText(Vec<String>, String, super::FullTextOptions),
@@ -395,13 +508,7 @@ impl<'connection> Builder<'connection> {
 
     /// 返回显式选择的列名和原始表达式，顺序与投影一致。
     pub fn get_columns(&self) -> Vec<&str> {
-        self.columns
-            .iter()
-            .map(|column| match column {
-                Column::Identifier(name) => name.as_str(),
-                Column::Raw(expression) => expression.sql.as_str(),
-            })
-            .collect()
+        self.columns.iter().map(Column::label).collect()
     }
 
     pub fn select<C: Into<Column>>(mut self, columns: impl IntoIterator<Item = C>) -> Self {
@@ -586,7 +693,7 @@ impl<'connection> Builder<'connection> {
 
     pub fn order_by(mut self, column: &str, direction: &str) -> Self {
         self.active_orders()
-            .push(Order::Column(column.into(), direction.into()));
+            .push(Order::Column(Column::from(column), direction.into()));
         self
     }
 
@@ -643,8 +750,9 @@ impl<'connection> Builder<'connection> {
         last_id: Option<Value>,
         column: &str,
     ) -> Self {
-        self.orders
-            .retain(|order| !matches!(order, Order::Column(name, _) if name == column));
+        self.orders.retain(
+            |order| !matches!(order, Order::Column(Column::Identifier(name), _) if name == column),
+        );
         let query = match last_id.filter(|value| !matches!(value, Value::Null)) {
             Some(id) => self.r#where(column, "<", id),
             None => self.where_not_null(column),
@@ -658,8 +766,9 @@ impl<'connection> Builder<'connection> {
         last_id: Option<Value>,
         column: &str,
     ) -> Self {
-        self.orders
-            .retain(|order| !matches!(order, Order::Column(name, _) if name == column));
+        self.orders.retain(
+            |order| !matches!(order, Order::Column(Column::Identifier(name), _) if name == column),
+        );
         let query = match last_id.filter(|value| !matches!(value, Value::Null)) {
             Some(id) => self.r#where(column, ">", id),
             None => self.where_not_null(column),
@@ -679,13 +788,18 @@ impl<'connection> Builder<'connection> {
         !self.joins.is_empty() && self.unions.is_empty() && matches!(self.source, Source::Table(_))
     }
 
-    pub(in crate::database) fn order_by_column(self, column: Column, direction: &str) -> Self {
+    pub(in crate::database) fn order_by_column(mut self, column: Column, direction: &str) -> Self {
         match column {
             Column::Identifier(name) => self.order_by(&name, direction),
             Column::Raw(expression) => self.order_by_raw(
                 &format!("{} {direction}", expression.sql),
                 expression.bindings,
             ),
+            column @ Column::Computed(_) => {
+                self.active_orders()
+                    .push(Order::Column(column, direction.into()));
+                self
+            }
         }
     }
 
@@ -1913,7 +2027,7 @@ impl<'connection> Builder<'connection> {
                     if direction != "asc" && direction != "desc" {
                         return Err(DatabaseError::InvalidQuery("order direction"));
                     }
-                    sql.push_str(&self.grammar.column(column)?);
+                    column.compile(&self.grammar, sql, bindings, false)?;
                     sql.push(' ');
                     sql.push_str(&direction);
                 }

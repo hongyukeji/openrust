@@ -17,9 +17,21 @@ WSL2 Linux x86_64／Rust 1.95.0，用隔离 Git 归档、原 `Cargo.lock` 和构
 
 三语文档在 `cargo test --locked --offline -p openrust-framework --test query_clauses_docs` 的隔离应用中逐个运行原样示例，三项 SQLite 用例均通过。`npm --prefix docs run build`、Chrome 两个站点前缀下的 12 组通用检查及 6 组新片段检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-query-clauses/`。
 
-WSL2 工作区 `cargo fmt --all --check`、定向 Rust 格式与 `git diff --check` 通过。全仓 Clippy 首轮在独占 ext4 验收镜像中耗尽空间，见 `workspace-clippy-first.log`。确认构建退出后将专用镜像从 20 GiB 增至 24 GiB，项目所在磁盘剩余约 42 GiB。复跑在根应用的集成测试目标再次因镜像空间终止。持 Cargo 锁清理本批 Clippy 的两个增量目录，镜像回收约 2.1 GiB。定向严格 Clippy 对本次 `openrust-framework` 库、`database_query` 和 `database_sql` 暂时禁用增量后运行，结果继续见 `targeted-clippy.log`。全仓日志见 `image-growth.log`、`workspace-clippy.log` 和 `clippy-cache-cleanup.log`。
+WSL2 工作区 `cargo fmt --all --check`、定向 Rust 格式与 `git diff --check` 通过。全仓 Clippy 首轮在独占 ext4 验收镜像中耗尽空间，见 `workspace-clippy-first.log`。确认构建退出后将专用镜像从 20 GiB 增至 24 GiB，项目所在磁盘剩余约 42 GiB。复跑在根应用的集成测试目标再次因镜像空间终止。持 Cargo 锁清理本批 Clippy 的两个增量目录，镜像回收约 2.1 GiB。定向严格 Clippy 用 `CARGO_INCREMENTAL=0 cargo clippy -p openrust-framework --lib --test database_query --test database_sql --locked --offline -- -D warnings` 通过，见 `targeted-clippy.log`。全仓日志见 `image-growth.log`、`workspace-clippy.log` 和 `clippy-cache-cleanup.log`。
 
 具名连接在现有代码通过 `Db::connection` 或 `DatabaseManager::connection` 明确选定，再用 `Connection::table` 绑定连接及查询语法。固定版 `Builder::connection(name)` 保存名称，执行时解析应用连接，缺失的名称在执行时报告错误。下一批须核对 `get_connection`／`get_grammar`、跨库子查询和事务绑定的现有调用约束，并覆盖具名连接未知名称和作用域隔离。聚合表达式及事务在任务间的作用域继续按 LR-03 核对。macOS 本机及 REL-V01 最终组合验收仍开放。 [上游具名连接用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_query_builder.rs#L1911-L1944)
+
+## LR-03 聚合投影
+
+从 `caf11e463` 接续。固定上游允许在一条 SELECT 中组合 `col` 的计数、去重计数、求和、平均值和极值，并在投影处显式指定结果别名。OpenRust 现有 `Builder::count/sum` 等方法立即执行单个聚合，已有 `select_expression` 可嵌入可信 SQL。新增结构化列仍接受现有 `select`、`add_select` 和模型入口。枚举匹配应用需增加 `Column::Computed` 分支，原有 `Identifier`、`Raw` 与立即执行入口继续可用。 [固定表达式](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/expr.rs#L1087-L1145) · [固定聚合消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_query_builder.rs#L977-L994)
+
+`Column` 支持 `count`、`count_distinct`、`sum`、`avg`、`min`、`max` 与 `alias`。适配现有构建器的统一 `Column` 入参，`alias` 生成的列在 SELECT 投影之外会被 SQL 编译拒绝。编译投影时统一引用标识符、保留表前缀与绑定顺序。模型限定递归应用于表达式的列，`COUNT(*)` 保留星号。聚合投影返回数据库原始值。空结果的计数为零，求和为 SQL `NULL`。
+
+WSL2 Linux x86_64／Rust 1.95.0 通过构建守卫，以固定 `Cargo.lock` 执行 `cargo test --locked --offline -p openrust-framework --test database_query --test database_sql --test eloquent_scopes --test aggregate_projection_docs --no-run`，随后运行选定消费者。SQLite 3.54.1、PostgreSQL 18.7 和 MySQL 8.4.13 均验证重复值、空值、限定列、特殊字符别名、原始操作数的绑定顺序及非法空别名。`database_query` 的默认 SQLite／方言编译回归、Eloquent 作用域消费者、实际 TCP 与独立 Artisan 通过。默认回归中依赖其他数据库变量的分支按既有条件跳过。
+
+三语教程原样提取为 `aggregate_projection_docs` 测试，三个 SQLite 示例均通过。`npm --prefix docs run build`、Chrome 在 `/` 和 `/docs/` 的 6 组聚合锚点和 12 组通用检查通过。WSL2 工作区格式、定向格式及 `git diff --check` 通过。`CARGO_INCREMENTAL=0 cargo clippy -p openrust-framework --lib --test database_query --test database_sql --test eloquent_scopes --locked --offline -- -D warnings` 通过，见 `targeted-clippy.log`。
+
+首次编译的借用错误已修复。第二轮原生镜像仅剩 34 MiB，Eloquent 链接中断。确认构建退出后将专用镜像从 24 GiB 扩至 26 GiB，项目所在磁盘剩余约 40 GiB。单任务重新链接后，测试矩阵和数据库退出均成功。证据目录 `target/tmp/rel-v01-wsl/lr03-aggregate-projections/`，包括 `runtime-first.log`、`runtime-link-retry.log`、`image-growth.log`、`runtime.log`、`docs-build.log` 和 `docs-browser.log`。
 
 ## 历史对齐记录
 

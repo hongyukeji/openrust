@@ -1061,11 +1061,10 @@ impl<'connection, M: Model> Builder<'connection, M> {
     ) -> Vec<query::Column> {
         columns
             .into_iter()
-            .map(|column| match column.into() {
-                query::Column::Identifier(name) => {
-                    query::Column::Identifier(self.qualify_column(&name))
-                }
-                expression @ query::Column::Raw(_) => expression,
+            .map(|column| {
+                let mut column = column.into();
+                column.map_identifiers(&|name| *name = self.qualify_column(name));
+                column
             })
             .collect()
     }

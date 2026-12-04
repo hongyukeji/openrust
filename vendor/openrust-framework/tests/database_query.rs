@@ -6,7 +6,7 @@ use openrust::{
     config::Repository,
     database::{
         Connection, DatabaseError, DatabaseManager, Value,
-        query::{Builder, Column, Expression, FindOr, QueryProperty, ValueOperand},
+        query::{Builder, Column, Expression, FindOr, QueryProperty, ValueOperand, col},
     },
     support::facades::Db,
 };
@@ -20,6 +20,111 @@ fn connection(config: Json) -> Connection {
     DatabaseManager::new(Arc::new(settings), ".")
         .connection(None)
         .unwrap()
+}
+
+#[tokio::test]
+async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
+    let driver = std::env::var("AGGREGATE_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let mut config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    config["prefix"] = "ap_".into();
+    let db = connection(config);
+    db.statement(
+        "create table ap_scores (id bigint primary key, category varchar(8), points bigint)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "insert into ap_scores values (1, 'A', 4), (2, 'A', 4), (3, 'A', null), (4, 'A', 10), (5, 'B', 9)",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let alias = "adjusted.\"` total";
+    let adjusted =
+        Column::from(Expression::new("coalesce(points, ?)").with_bindings(vec![2.into()]));
+    let mut query = db
+        .table("scores as s")
+        .select([
+            col("s.category"),
+            col("*").count().alias("entries"),
+            col("s.points").count().alias("scored"),
+            col("s.points").count_distinct().alias("different"),
+            col("s.points").sum().alias("total"),
+            col("s.points").avg().alias("average"),
+            col("s.points").min().alias("lowest"),
+            col("s.points").max().alias("highest"),
+        ])
+        .add_select([adjusted.sum().alias(alias)])
+        .r#where("s.category", "=", "A")
+        .group_by(&["s.category"]);
+    let statement = query.to_sql().unwrap();
+    let score_column = if driver == "mysql" {
+        "`ap_s`.`points`"
+    } else {
+        "\"ap_s\".\"points\""
+    };
+    assert!(
+        statement.contains(&format!("count(distinct {score_column})")),
+        "{statement}"
+    );
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [Value::from(2), Value::from("A")]
+    );
+    assert_eq!(query.get_columns().last(), Some(&alias));
+    let row = query.first().await.unwrap().unwrap();
+    assert_eq!(row.get("category"), Some(&Value::from("A")));
+    for (name, expected) in [
+        ("entries", 4),
+        ("scored", 3),
+        ("different", 2),
+        ("total", 18),
+        ("average", 6),
+        ("lowest", 4),
+        ("highest", 10),
+        (alias, 20),
+    ] {
+        let value = row.get(name).unwrap();
+        let actual = match value {
+            Value::Integer(value) => *value as f64,
+            Value::Unsigned(value) => *value as f64,
+            Value::Real(value) => *value,
+            Value::Text(value) => value.parse().unwrap(),
+            _ => panic!("{name}: {value:?}"),
+        };
+        assert_eq!(actual, f64::from(expected), "{name}");
+    }
+
+    let empty = db
+        .table("scores")
+        .select([
+            col("points").count_distinct().alias("different"),
+            col("points").sum().alias("total"),
+        ])
+        .r#where("category", "=", "missing")
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        empty.get("different"),
+        Some(Value::Integer(0) | Value::Unsigned(0))
+    ));
+    assert_eq!(empty.get("total"), Some(&Value::Null));
+    assert!(matches!(
+        db.table("scores")
+            .value(col("points").sum().alias(""))
+            .await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    db.statement("drop table ap_scores", &[]).await.unwrap();
 }
 
 #[tokio::test]

@@ -337,7 +337,7 @@ impl Builder<'_> {
         self.orders
             .iter()
             .map(|order| {
-                let Order::Column(name, direction) = order else {
+                let Order::Column(Column::Identifier(name), direction) = order else {
                     return Err(PaginationError::MissingCursorOrder.into());
                 };
                 let ascending = if direction.eq_ignore_ascii_case("asc") {

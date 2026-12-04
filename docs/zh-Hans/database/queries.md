@@ -33,6 +33,26 @@ let ids = Db::table("query_scope_items")?
 
 使用 `count("*")`、`min("column")`、`max("column")`、`sum("column")` 或 `avg("column")`。计数返回无符号整数，其他聚合保留驱动返回的值类型。MySQL 的精确小数以文本返回。空集合求和返回零。
 
+#### 聚合投影 {#aggregate-projections}
+
+用 `col` 在同一次查询中选择多个聚合值，再用 `alias` 命名结果列。`count_distinct` 统计不同的非空值，`col("*").count()` 统计行数。结果行保留驱动返回的 SQL 值，包括空集合求和时的 `NULL`。
+
+```rust
+use openrust::{database::query::col, support::facades::Db};
+
+let totals = Db::table("scores")?
+    .select([
+        col("category"),
+        col("*").count().alias("entries"),
+        col("points").count_distinct().alias("different"),
+        col("points").sum().alias("total"),
+    ])
+    .group_by(&["category"])
+    .order_by("category", "asc")
+    .get()
+    .await?;
+```
+
 ## 流式读取结果 {#streaming-results}
 
 可在 Query Builder 调用 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 将返回行转换为应用类型。闭包返回 `DatabaseResult`，游标在读取每一行时执行转换。

@@ -36,7 +36,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、迁移与驱动装配。先核对 Query Builder、Schema、事务、迁移与种子，再核对模型关系、工厂、类型转换、分页、Redis 和搜索。保留应用模型、Repository、Service 的职责；数据库搜索与 Scout 的接口接缝交 LR-05 合验。
-- [ ] **Query Builder 公开契约**。查询作用域、条件子句和显式写库路由已在 WSL2 通过三库、TCP、Artisan 和三语示例验收。继续核对延迟解析的具名连接以及聚合表达式，安排 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由)
+- [ ] **Query Builder 公开契约**。查询作用域、条件子句、显式写库路由和结构化聚合投影已在 WSL2 通过三库、TCP、Artisan 和三语示例验收。聚合投影另通过 Eloquent 作用域消费者。继续核对延迟解析的具名连接、子查询方言装配和其余表达式，安排 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
 - **验收标准**。公开消费者验证 SQL 与参数、迁移及回滚、事务和锁、模型读写及关联加载、分页边界、索引更新和搜索结果。共享数据库变更覆盖 SQLite、PostgreSQL 18、MySQL 8.4，Redis 路径使用独占 Redis 8；驱动专属行为按对应方言验收。
 
 ### 4. LR-04 核心服务与运行生命周期
