@@ -20,6 +20,16 @@ BuildKit 直连镜像分发和 crates.io 时遇到网络失败，隔离 builder 
 
 在 Parallels Windows 11 ARM64 的原生 PowerShell 5.1.26100.9457 运行 Docker Compose v5.7.1 官方 ARM64 可执行文件，核对发布摘要后执行。实际从包含空格的 Windows 目录复制环境模板并解析 Compose，默认和带空格的自定义相对挂载路径、只读 public 覆盖、镜像和宿主端口覆盖、local profile 和外部服务模式均通过。验证使用 Windows Compose 客户端的配置命令，Linux 容器运行证据来自上面的 macOS Docker Desktop 和 Linux 验收。Windows Docker Desktop 后端及其文件挂载仍待可运行 WSL2 的 Windows 宿主验证。已移除测试 exe 和 Windows 夹具，并恢复虚拟机原先的停止状态。
 
+## REL-V01 配置与依赖预检 {#rel-v01-preflight}
+
+对照源码 `a9641d861e39a6f6789191fbd934f96049519039`，`Cargo.lock` SHA-256 为 `5e7d634553aa2c2927a26b5725d5d328b25e95628a60f85fde77118d78599a26`。这是当前预检快照。最终交付仍需按已关闭的 LR 批次、目标硬件和实际启用的功能另行冻结。
+
+在隔离目录使用 Compose 5.8.1 的 `docker compose --env-file .env -f docker/docker-compose.yml config --format json`。PostgreSQL 示例、MySQL 与历史九扩展组合、外部后端地址三组通过。验证五个服务、端口和容器地址区分、Redis 自定义监听端口及探活、PostgreSQL 18 数据目录、public 只读挂载、健康依赖、init 和 60 秒关停设置。分别缺失数据库名、用户名、密码时，Compose 均明确拒绝解析。验收只使用夹具环境值。顺带校正 Docker 指引，当前 Nginx 限制为 16 MiB，应用普通正文与 multipart 的默认限制分别为 2 MiB 和 16 MiB。 [部署文档](../../../../docs/zh-Hans/getting-started/deployment.md#docker-deployment)
+
+Rust 1.95.0 运行 `cargo tree --locked -p openrust --target x86_64-unknown-linux-gnu --edges normal,build`，分别指定 `standalone` 和历史九扩展加 `standalone`。项目内的独占 Cargo 下载缓存准备后，用 `--offline` 重跑两组，输出逐字节一致。用同目标的 `cargo metadata --locked --filter-platform x86_64-unknown-linux-gnu` 复核这两份图中的包元数据。默认图有 561 个包版本，另一个有 599 个。默认图未启用九个扩展中的任何一个。组合图包含指定九包，内容审核的 `webhooks` 已实际启用。两组依赖声明均未发现高于 1.95.0 的最低版本，且每个包均有许可字段或许可文件声明。实际链接、打包许可和工具链编译仍按目标制品核对。 [历史九扩展及制品证据](../extension-release-licenses.md)
+
+当前 Windows 会话实测 Ubuntu WSL2 为 Linux x86_64，工作区可访问，未安装 Linux Rust 工具链且无 Docker 套接字。Windows Docker Desktop 引擎连接失败，原生 x86_64 隔离主机及非交互 Docker 权限尚待提供。平台验收接续负责冻结最终 feature、数据库、缓存和镜像摘要，待目标主机可用后从 Release 构建、迁移、HTTP、独立 Worker 和多节点故障恢复接续。上述配置解析和 Cargo 声明图在当前 Windows 会话完成。证据、隔离配置和工具输出为 `target/tmp/rel-v01-preflight/`。
+
 ## 原生 Ubuntu x86_64 实机
 
 在 Ubuntu 24.04.3 LTS x86_64 主机上，以 `57bab2532` 的隔离源码和同一批 Docker 配置运行验收。Docker Engine 29.9.3、Compose 5.7.1、Buildx 0.39.0。Rust 1.94.0 原生 release 构建和 `linux/amd64` 运行镜像通过。

@@ -35,4 +35,4 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 默认随完整环境启动，转发至 `app:8000`，等待应用健康后启动。默认对外绑定 `0.0.0.0:8080`；根 `.env` 可设置 `NGINX_HOST` 和 `NGINX_PORT`，Nginx 内部端口始终为 `80`。`APP_URL` 设为实际对外地址。配置文件为 `docker/nginx/default.conf`，支持 WebSocket、流式响应及应用重建后的 DNS 地址刷新。仅运行外部依赖应用时，可在应用就绪后用 `docker compose --env-file .env -f docker/docker-compose.yml up -d --no-deps nginx` 启动代理。
 
-Nginx请求体上限8 MiB，与框架输入限制一致；代理读写超时沿用Nginx默认60秒，流式／WebSocket应及时传送数据或心跳；有明确需求时再调整超时。Compose已传入APP_BUILD_JOBS（默认4）。更新及回滚步骤见[部署文档](../../../docs/zh-Hans/getting-started/deployment.md#更新与回滚)，迁移显式执行一次；镜像回滚不会回滚数据。
+随附的 Nginx 请求体上限为 16 MiB。应用的普通正文和 multipart 上传默认上限分别为 2 MiB 和 16 MiB。提高经代理的应用请求上限时，同步核对 `client_max_body_size`。代理读取和发送超时沿用 Nginx 默认的 60 秒，流式响应与 WebSocket 应及时发送数据或心跳。Compose 传入 `APP_BUILD_JOBS`，默认值为 `4`。每次发布显式执行一次迁移，回滚镜像时核对数据库兼容性。 [更新与回滚](../../../docs/zh-Hans/getting-started/deployment.md#更新与回滚)
