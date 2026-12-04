@@ -792,6 +792,22 @@ fn report_downloads() -> (File, File) {
 }
 ```
 
+#### Composing a File Response {#composing-file-response}
+
+You can pass a file to `Response::new` to set response options before the request opens it. Conditional and range requests still apply.
+
+```rust
+use openrust::http::{File, Response, StatusCode};
+
+async fn export_report() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        File::download("storage/reports/daily.csv"),
+    ))
+    .with_header("cache-control", "private, no-store")
+}
+```
+
 ### Removing a Temporary File After Download {#delete-after-send}
 
 Use `delete_after_send()` for a file created exclusively for one response. A successful GET deletes it after sending the body. If the client disconnects mid-transfer, the file is removed after the body is dropped. HEAD, conditional 304 responses and HTTP errors keep the file. Use a unique, application-controlled path for each export.

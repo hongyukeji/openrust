@@ -792,6 +792,22 @@ fn report_downloads() -> (File, File) {
 }
 ```
 
+#### 组合文件响应 {#composing-file-response}
+
+可将文件交给 `Response::new`，在请求打开文件前配置响应。条件请求和范围请求仍会生效。
+
+```rust
+use openrust::http::{File, Response, StatusCode};
+
+async fn export_report() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        File::download("storage/reports/daily.csv"),
+    ))
+    .with_header("cache-control", "private, no-store")
+}
+```
+
 ### 下载后删除临时文件 {#delete-after-send}
 
 为单次响应专门生成的文件可使用 `delete_after_send()`。GET 成功后删除文件，客户端中途断开时在响应正文释放后删除。HEAD、条件请求的 304 和 HTTP 错误保留文件。每次导出应使用独立且由应用控制的路径。

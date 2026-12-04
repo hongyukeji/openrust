@@ -792,6 +792,22 @@ fn report_downloads() -> (File, File) {
 }
 ```
 
+#### 組合檔案回應 {#composing-file-response}
+
+可將檔案交給 `Response::new`，在請求開啟檔案前設定回應。條件請求與範圍請求仍會生效。
+
+```rust
+use openrust::http::{File, Response, StatusCode};
+
+async fn export_report() -> Response {
+    Response::new((
+        StatusCode::ACCEPTED,
+        File::download("storage/reports/daily.csv"),
+    ))
+    .with_header("cache-control", "private, no-store")
+}
+```
+
 ### 下載後刪除暫存檔案 {#delete-after-send}
 
 為單次回應專門產生的檔案可使用 `delete_after_send()`。GET 成功後刪除檔案，用戶端中途斷線時在回應本文釋放後刪除。HEAD、條件式請求的 304 和 HTTP 錯誤會保留檔案。每次匯出應使用獨立且由應用程式控制的路徑。

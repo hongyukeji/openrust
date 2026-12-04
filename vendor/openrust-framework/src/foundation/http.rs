@@ -110,7 +110,7 @@ impl Kernel {
         request_started_at: i64,
         head: bool,
     ) -> Response {
-        self.prepare_response(request, &mut response, head);
+        self.prepare_response(request, &mut response, head).await;
         let dispatched = match self
             .application
             .container()
@@ -137,7 +137,7 @@ impl Kernel {
         };
         if let Err(error) = dispatched {
             response = self.render_exception(request, error).await;
-            self.prepare_response(request, &mut response, head);
+            self.prepare_response(request, &mut response, head).await;
         }
         if response
             .parts_mut()
@@ -163,7 +163,15 @@ impl Kernel {
         response
     }
 
-    fn prepare_response(&self, request: &Request, response: &mut Response, head: bool) {
+    async fn prepare_response(&self, request: &mut Request, response: &mut Response, head: bool) {
+        if let Err(error) = response.resolve_pending_file().await {
+            let mut rendered = self.render_exception(request, error).await;
+            rendered.preserve_non_file_headers(response);
+            if let Err(error) = rendered.resolve_pending_file().await {
+                rendered = error.bare_response();
+            }
+            *response = rendered;
+        }
         response.prepare_binary_file(request.method(), request.headers());
         if !Response::allows_body(response.status()) {
             drop(response.take_body());

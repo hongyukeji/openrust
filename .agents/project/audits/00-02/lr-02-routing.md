@@ -530,3 +530,11 @@ macOS ARM64／Rust 1.95 隔离验收，默认 37 项，inertia＋sanctum 37 项�
 主程序编译三语构造示例，Artisan 列出路由，HTTP 验证 202 JSON、原始正文、HEAD 和 SIGINT 退出。回归覆盖自定义返回类型、状态覆盖、错误标记、文件、事件流、异常渲染和流作用域。任意 Axum 响应部件组合及请求感知响应的同步适配仍按其契约核对。
 
 macOS ARM64／Rust 1.95 隔离验收，默认 18 项，inertia＋sanctum 19 项，工作区格式、默认及 inertia、sanctum、fortify 组合的严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 4 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-native-response-constructor/`。
+
+## 文件响应的同步组合与延迟打开
+
+对照固定 Laravel Rust `7837d40d8` 的 `http/file.rs` 和 `errors/boundary.rs`。`File` 可经 `IntoResponse` 构造并与状态、响应头组合，文件实际打开延迟到中间件返回之后的 HTTP 内核边界。复用现有文件范围、日期条件、发送后清理和异常渲染。保留占位响应的常规头部与扩展，按实际文件重算传输头部。类型化响应支持带正文的自定义错误状态，禁止正文的状态仍按 HTTP 规则处理。
+
+内核回归覆盖晚于构造才创建的文件、中间件替换正文时取消打开、缺失路径及其响应头、404 文件正文、覆盖非法传输头和范围请求。主程序编译三语示例，Artisan 列出路由，真实 HTTP 验证 202 下载、缓存头、206 范围、缺失 404、HEAD 无正文和正常退出。
+
+macOS ARM64／Rust 1.95 隔离验收，默认 14 项，inertia＋sanctum 14 项，工作区格式、默认及 inertia、sanctum、fortify 组合的严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 1 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-pending-native-file/`。

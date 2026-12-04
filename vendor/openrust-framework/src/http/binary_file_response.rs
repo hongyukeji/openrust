@@ -76,7 +76,12 @@ impl Response {
         };
         let cleanup = self.parts_mut().extensions.remove::<DisposableFilePath>();
         self.content = None;
-        if !self.status().is_success() {
+        let status = self.status();
+        let sends_file = match mode {
+            FileMode::Legacy => status.is_success(),
+            FileMode::Typed => Self::allows_body(status),
+        };
+        if !sends_file {
             return;
         }
 

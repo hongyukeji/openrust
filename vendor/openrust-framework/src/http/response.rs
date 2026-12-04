@@ -223,6 +223,7 @@ impl Response {
         self.content = Some(Box::new(content));
         self.binary_file = None;
         self.parts.extensions.remove::<ResponseKind>();
+        self.parts.extensions.remove::<super::file::PendingFile>();
         self.parts
             .extensions
             .remove::<Arc<crate::view::RenderedView>>();

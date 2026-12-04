@@ -130,3 +130,86 @@ async fn cloned_file_builders_keep_settings_and_header_errors() {
         .unwrap()
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
 }
+
+#[tokio::test]
+async fn native_response_can_compose_a_file_before_the_http_boundary_opens_it() {
+    use openrust::{
+        contracts::http::Middleware,
+        http::{HttpError, HttpFuture, Next, Request, Response},
+        support::facades::App,
+    };
+    use std::sync::Arc;
+
+    struct FileMiddleware;
+
+    impl Middleware for FileMiddleware {
+        fn handle<'a>(
+            &'a self,
+            request: &'a mut Request,
+            next: Next<'a>,
+        ) -> HttpFuture<'a, Result<Response, HttpError>> {
+            Box::pin(async move {
+                let mut response = next.run(request).await;
+                if request.uri().path() == "/api/replaced-file" {
+                    response.set_content("replacement");
+                }
+                Ok(response.with_header("x-file-middleware", "seen"))
+            })
+        }
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_middleware(|middleware| {
+                middleware.append(Arc::new(FileMiddleware));
+            })
+            .with_routing(Routing::default().api(|| {
+                Route::get("/late-file", || async {
+                    let response = Response::new((StatusCode::ACCEPTED, File::new("late.txt")))
+                        .with_header("cache-control", "no-store")
+                        .with_header("content-encoding", "gzip")
+                        .with_header("content-length", "999");
+                    let path = App::base_path("late.txt").unwrap();
+                    tokio::fs::write(path, b"late content").await.unwrap();
+                    response
+                })?;
+                Route::get("/file-error-page", || {
+                    Response::new((StatusCode::NOT_FOUND, File::new("late.txt")))
+                })?;
+                Route::get("/replaced-file", || Response::new(File::new("absent.txt")))?;
+                Route::get("/moved-file", || Response::new(File::new("absent.txt")))?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    app.get("/api/late-file")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::ACCEPTED)
+        .assert_header("cache-control", "no-store")
+        .assert_header_missing("content-encoding")
+        .assert_header("content-length", "12")
+        .assert_content("late content");
+    app.call(request("GET", "/api/late-file", "range", "bytes=0-3"))
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PARTIAL_CONTENT)
+        .assert_header("content-range", "bytes 0-3/12")
+        .assert_content("late");
+    app.get("/api/file-error-page")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::NOT_FOUND)
+        .assert_content("late content");
+    app.get("/api/replaced-file")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("replacement");
+    app.get("/api/moved-file")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::NOT_FOUND)
+        .assert_header("x-file-middleware", "seen");
+}

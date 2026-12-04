@@ -1,14 +1,17 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use http::{
     HeaderMap, HeaderName, HeaderValue,
-    header::{CONTENT_DISPOSITION, CONTENT_TYPE},
+    header::{
+        CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE,
+        TRANSFER_ENCODING,
+    },
 };
 
-use crate::{contracts::support::Responsable, support::facades::App};
+use crate::support::facades::App;
 
 use super::{
-    HttpError, Request, Response,
+    HttpError, IntoResponse, Response, StatusCode,
     binary_file_response::{BinaryFile, FileMode},
     filename_header,
     response::{InvalidResponseHeader, pending_header},
@@ -89,16 +92,33 @@ impl File {
     }
 }
 
-impl Responsable for File {
-    async fn to_response(self, _: &mut Request) -> Result<Response, HttpError> {
+/// 文件响应已构造，等待 HTTP 内核打开文件。
+#[derive(Clone)]
+pub(super) struct PendingFile(Arc<File>);
+
+impl IntoResponse for File {
+    fn into_response(mut self) -> Response {
+        let headers = match std::mem::replace(&mut self.headers, Ok(HeaderMap::new())) {
+            Ok(headers) => headers,
+            Err(error) => return Response::failed_build(error.into_http_error()),
+        };
+        let mut response = Response::empty(StatusCode::OK).with_headers(headers);
+        response
+            .parts_mut()
+            .extensions
+            .insert(PendingFile(Arc::new(self)));
+        response
+    }
+}
+
+impl File {
+    async fn open(self) -> Result<Response, HttpError> {
         let path = if self.path.is_absolute() {
             self.path
         } else {
             App::base_path("")?.join(self.path)
         };
-        let mut headers = self
-            .headers
-            .map_err(InvalidResponseHeader::into_http_error)?;
+        let mut headers = HeaderMap::new();
         let natural_name = if self.download {
             path.file_name().map(|name| name.to_string_lossy())
         } else {
@@ -118,5 +138,52 @@ impl Responsable for File {
             response.delete_binary_file_after_send(path);
         }
         Ok(response)
+    }
+}
+
+const FILE_FRAMING_HEADERS: [HeaderName; 4] = [
+    CONTENT_LENGTH,
+    CONTENT_ENCODING,
+    CONTENT_RANGE,
+    TRANSFER_ENCODING,
+];
+
+impl Response {
+    pub(crate) async fn resolve_pending_file(&mut self) -> Result<(), HttpError> {
+        let Some(PendingFile(file)) = self.parts_mut().extensions.remove::<PendingFile>() else {
+            return Ok(());
+        };
+        let file = Arc::unwrap_or_clone(file);
+        let mut served = file.open().await?;
+        let status = self.status();
+        let placeholder = self.parts_mut();
+        for header in FILE_FRAMING_HEADERS {
+            placeholder.headers.remove(header);
+        }
+        let parts = served.parts_mut();
+        parts.status = status;
+        parts.version = placeholder.version;
+        parts
+            .headers
+            .extend(std::mem::take(&mut placeholder.headers));
+        parts
+            .extensions
+            .extend(std::mem::take(&mut placeholder.extensions));
+        *self = served;
+        Ok(())
+    }
+
+    pub(crate) fn preserve_non_file_headers(&mut self, placeholder: &Response) {
+        let headers = &mut self.parts_mut().headers;
+        for name in placeholder.headers().keys() {
+            if name != CONTENT_TYPE
+                && !FILE_FRAMING_HEADERS.contains(name)
+                && !headers.contains_key(name)
+            {
+                for value in placeholder.headers().get_all(name) {
+                    headers.append(name, value.clone());
+                }
+            }
+        }
     }
 }
