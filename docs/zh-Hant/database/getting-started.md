@@ -423,6 +423,26 @@ pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
 
 對執行時期選定驅動程式的查詢，在具名欄位結構體上衍生 `database::FromRow`，再透過 `select_as` 或 `select_one_as` 讀取。欄位與資料庫欄位名稱不同時，以 `#[db(rename = "column")]` 指定資料庫欄位名稱，以 `#[db(json)]` 將 JSON 欄位解碼為目標型別。
 
+SQL 範本可以繫結 `Uuid`、`Ulid`、`IpAddr`、`Ipv4Addr` 和 `Ipv6Addr`，也可以透過 `scalar` 或 `FromRow` 讀取這些型別。`Uuid` 在 PostgreSQL 使用 `uuid` 欄位，在 MySQL 和 SQLite 使用文字欄位。ULID 和 IP 位址在三種驅動程式上皆使用文字欄位。可空的識別碼和位址以 `Option<T>` 表示。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, query};
+use ulid::Ulid;
+use uuid::Uuid;
+
+pub async fn load_contact_id(
+    connection: &Connection,
+    reference: Ulid,
+) -> DatabaseResult<Option<Uuid>> {
+    query!(
+        connection,
+        "SELECT id FROM neutral_contacts WHERE reference = {reference}"
+    )
+    .scalar::<Uuid>()
+    .await
+}
+```
+
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
 透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。

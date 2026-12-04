@@ -1,9 +1,15 @@
-use std::{borrow::Cow, fmt::Debug};
+use std::{
+    borrow::Cow,
+    fmt::Debug,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+};
 
 use bigdecimal::BigDecimal;
 use serde_json::Value as Json;
 use sqlx::{Database, Encode, Type, types::Json as SqlJson};
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use ulid::Ulid;
+use uuid::Uuid;
 
 use crate::{database::Value, numeric::Decimal};
 
@@ -20,6 +26,7 @@ pub enum QueryValue<'a> {
     Float(Option<f32>),
     Double(Option<f64>),
     Text(Option<&'a str>),
+    OwnedText(Option<String>),
     Bytes(Option<&'a [u8]>),
     Json(Option<Cow<'a, Json>>),
     Decimal(Option<BigDecimal>),
@@ -27,6 +34,7 @@ pub enum QueryValue<'a> {
     Time(Option<Time>),
     DateTime(Option<PrimitiveDateTime>),
     Timestamp(Option<OffsetDateTime>),
+    Uuid(Option<Uuid>),
     #[doc(hidden)]
     Invalid(sqlx::error::BoxDynError),
 }
@@ -74,7 +82,24 @@ copy_parameters!(
     u32 => BigInteger as i64, i64 => BigInteger,
     u64 => Unsigned, f32 => Float, f64 => Double,
     Date => Date, Time => Time, PrimitiveDateTime => DateTime, OffsetDateTime => Timestamp,
+    Uuid => Uuid,
 );
+
+macro_rules! text_parameters {
+    ($($rust:ty),+ $(,)?) => {
+        $(impl QueryParameter for $rust {
+            fn query_value(&self) -> QueryValue<'_> {
+                QueryValue::OwnedText(Some(self.to_string()))
+            }
+
+            fn null_query_value() -> QueryValue<'static> {
+                QueryValue::OwnedText(None)
+            }
+        })+
+    };
+}
+
+text_parameters!(Ulid, IpAddr, Ipv4Addr, Ipv6Addr);
 
 macro_rules! borrowed_parameters {
     ($($rust:ty => $variant:ident using $borrow:expr),+ $(,)?) => {
@@ -211,8 +236,12 @@ fn mysql_timestamp(value: Option<OffsetDateTime>) -> Option<PrimitiveDateTime> {
     })
 }
 
+fn uuid_text(value: Option<Uuid>) -> Option<String> {
+    value.map(|id| id.to_string())
+}
+
 macro_rules! driver_value {
-    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr) => {
+    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr) => {
         match $value {
             QueryValue::Bool(value) => bind_value($query, value, $visible),
             QueryValue::SmallInteger(value) => bind_value($query, value, $visible),
@@ -222,6 +251,7 @@ macro_rules! driver_value {
             QueryValue::Float(value) => bind_value($query, value, $visible),
             QueryValue::Double(value) => bind_value($query, value, $visible),
             QueryValue::Text(value) => bind_value($query, value, $visible),
+            QueryValue::OwnedText(value) => bind_value($query, value, $visible),
             QueryValue::Bytes(value) => bind_value($query, value, $visible),
             QueryValue::Json(value) => bind_value($query, value.map(SqlJson), $visible),
             QueryValue::Decimal(value) => bind_value($query, ($decimal)(value), $visible),
@@ -229,6 +259,7 @@ macro_rules! driver_value {
             QueryValue::Time(value) => bind_value($query, value, $visible),
             QueryValue::DateTime(value) => bind_value($query, value, $visible),
             QueryValue::Timestamp(value) => bind_value($query, ($timestamp)(value), $visible),
+            QueryValue::Uuid(value) => bind_value($query, ($uuid)(value), $visible),
             QueryValue::Invalid(error) => bind_invalid($query, error),
         }
     };
@@ -242,6 +273,7 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             visible,
             bind_signed,
             std::convert::identity,
+            std::convert::identity,
             std::convert::identity
         )
         .into(),
@@ -251,7 +283,8 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             visible,
             bind_value,
             std::convert::identity,
-            mysql_timestamp
+            mysql_timestamp,
+            uuid_text
         )
         .into(),
         AnyQuery::Sqlite(query) => driver_value!(
@@ -260,7 +293,8 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             visible,
             bind_signed,
             |value: Option<BigDecimal>| value.map(|value| value.to_string()),
-            std::convert::identity
+            std::convert::identity,
+            uuid_text
         )
         .into(),
         failure @ AnyQuery::Failed(_) => failure,

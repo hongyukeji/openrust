@@ -115,6 +115,7 @@ impl Expression {
             QueryValue::Float(value) => optional!(value, |value| Value::Real(f64::from(value))),
             QueryValue::Double(value) => optional!(value, Value::Real),
             QueryValue::Text(value) => optional!(value, Value::from),
+            QueryValue::OwnedText(value) => optional!(value, Value::Text),
             QueryValue::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
             QueryValue::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
             QueryValue::Decimal(value) => optional!(value, |value| Value::Text(value.to_string())),
@@ -124,6 +125,7 @@ impl Expression {
                 optional!(value, |time| Value::Text(value::timestamp_text(time)))
             }
             QueryValue::Timestamp(value) => optional!(value, |time| Value::Text(time.to_string())),
+            QueryValue::Uuid(value) => optional!(value, |uuid| Value::Text(uuid.to_string())),
             QueryValue::Invalid(_) => {
                 self.fragment = Fragment::InvalidParameter;
                 return;

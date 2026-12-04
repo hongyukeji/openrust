@@ -148,6 +148,9 @@ pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseR
             .map(|value| Value::Real(f64::from(value))),
         "FLOAT8" => row.try_get::<f64, _>(index).map(Value::Real),
         "BYTEA" => row.try_get::<Vec<u8>, _>(index).map(Value::Bytes),
+        "UUID" => row
+            .try_get::<uuid::Uuid, _>(index)
+            .map(|uuid| Value::Text(uuid.to_string())),
         "TSVECTOR" | "tsvector" => row.try_get_unchecked::<Vec<u8>, _>(index).map(Value::Bytes),
         "JSON" | "JSONB" => row
             .try_get::<sqlx::types::Json<serde_json::Value>, _>(index)

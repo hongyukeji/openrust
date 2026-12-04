@@ -79,6 +79,17 @@
 - 公开编译负例验证拒绝普通动态 SQL、行列表与含歧义的 `?`，宏 crate 4 项通过。三语 `selected_scores` 使用同一实库消费者，VitePress 构建及根路径和 `/docs/` 下共 18 项浏览器检查通过。同一候选通过工作区格式检查、[严格 Clippy 和根应用组合检查](#lr-03-类型化游标首个响应观测)。源码、锁文件和三语页面与隔离输入逐字节核对，日志见 `target/tmp/rel-v01-wsl/lr03-raw-expressions/`。
 - 继续核对中立值和自定义参数、其余构建器表达式及 macOS 本机验收。独立模板编译已复现 UUID、ULID 和 IP 参数或行解码缺失，见 `neutral-identifier-baseline.log`。
 
+## LR-03 中立标识符和 IP 地址
+
+从 `master` 的 `859392c8f93f36effa3e6b086676fd4e3c2f20a7` 接续。固定 Laravel Rust 为模板定义原生 PostgreSQL UUID 和可空参数，ULID 与 IP 地址使用文本。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 有模型属性转换，未提供对应 SQL 模板接口。基线独立消费者报告九项 `QueryParameter` 或 `QueryDecode` 缺失，涵盖模板参数、可空 UUID 及列解码。 [固定值类型](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/neutral/value.rs) · [固定绑定](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/neutral/query.rs) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_neutral.rs)
+
+- `query!` 和中立查询支持 `Uuid`、`Ulid`、`IpAddr`、`Ipv4Addr` 和 `Ipv6Addr`。`Option<T>` 保留对应的绑定类型。现有动态行通过文本表示 PostgreSQL `uuid`，中立行也可读取为 `Uuid`。动态 PostgreSQL 预备查询在服务端推断参数为 `uuid` 时按 UUID 编码，包括来自 `raw!` 的参数。锁文件仅为现有 SQLx 包补充同一版本的 UUID 依赖关系。
+- Artisan 复跑捕获同一条 `SELECT $1` 先绑定文本、再绑定 UUID 时的 PostgreSQL `insufficient data left in message`，见 `runtime-cache-failure.log`。SQLx 0.9 按 SQL 文本查找物理连接的预备语句。类型化 PostgreSQL 查询在发送给驱动的 SQL 注释中附加实际编码类型的签名，应用查询日志仍记录原始 SQL。独立 SQLx 消费者在同一物理连接复现 SQL 文本命中错误，并验证带类型签名的重复查询，见 `native-cache-probe.log`。框架回归覆盖文本、UUID、`i32`、`i64` 交替绑定及流式读取。 [SQLx 预备语句缓存](https://github.com/launchbadge/sqlx/blob/v0.9.0/sqlx-postgres/src/connection/executor.rs#L160)
+- WSL2 Ubuntu 24.04 x86_64 和 Rust／Cargo 1.95.0 的独立消费者通过四项。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 覆盖绑定、`FromRow`、`scalar`、NULL、无效标识符及地址解码，PostgreSQL 另外检查 `pg_typeof`、原生和模拟预备模式下带 UUID 列的 `raw!` 条件，以及独立 Artisan 进程 `db:neutral-identifiers`。Artisan 和其他 PostgreSQL 用例使用各自数据库。
+- 三语 `load_contact_id` 与实库消费者逐字一致。VitePress 构建通过，根路径和 `/docs/` 的 6 项小节检查与 12 项站点浏览器检查通过。仓库根 `cargo fmt --all --check` 通过，生产源码、测试、锁文件及三语页面逐字节核对。日志见 `target/tmp/rel-v01-wsl/lr03-neutral-identifiers/`。
+- `cargo clippy --locked --offline -p openrust-framework --lib --test database_neutral_identifiers -- -D warnings` 和 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation` 通过。候选 `Cargo.lock` SHA-256 为 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。
+- 无列上下文的中立表达式参数仍需核对。独立编译已复现 `database::Json` 派生、应用类型和 JSON 集合直接绑定与解码的缺口，见 `neutral-json-baseline.log`。macOS 本机复验随 LR-03 组合执行。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

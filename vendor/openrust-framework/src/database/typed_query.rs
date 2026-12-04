@@ -1,6 +1,6 @@
 use std::{
     any::Any,
-    fmt,
+    fmt::{self, Write as _},
     ops::Deref as _,
     panic::Location,
     task::Poll,
@@ -55,6 +55,7 @@ pub struct TypedQuery<'a, DB: Database> {
     sql: SqlStr,
     arguments: sqlx::Result<DB::Arguments>,
     bindings: Vec<TypedQueryBinding>,
+    postgres_parameter_types: Vec<DB::TypeInfo>,
     caller: &'static Location<'static>,
     force_writer: bool,
     replay: bool,
@@ -96,6 +97,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             sql: sql.into_sql_str(),
             arguments: Ok(DB::Arguments::default()),
             bindings: Vec::new(),
+            postgres_parameter_types: Vec::new(),
             caller: Location::caller(),
             force_writer: false,
             replay: false,
@@ -126,12 +128,34 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             type_name: std::any::type_name::<T>(),
             value: shown,
         });
-        if let Ok(arguments) = &mut self.arguments
-            && let Err(error) = arguments.add(value)
-        {
-            self.arguments = Err(sqlx::Error::Encode(error));
+        if let Ok(arguments) = &mut self.arguments {
+            let result = if DB::NAME == sqlx::Postgres::NAME {
+                let ty = value.produces().unwrap_or_else(T::type_info);
+                self.postgres_parameter_types.push(ty.clone());
+                arguments.add(ResolvedArgument { value, ty })
+            } else {
+                arguments.add(value)
+            };
+            if let Err(error) = result {
+                self.arguments = Err(sqlx::Error::Encode(error));
+            }
         }
         self
+    }
+
+    fn execution_sql(&self) -> SqlStr {
+        if self.postgres_parameter_types.is_empty() {
+            return self.sql.clone();
+        }
+        // SQLx 通过 SQL 文本命中 PostgreSQL 的物理语句缓存。类型签名用十六进制
+        // 写入尾部注释，避免同一 SQL 的不同二进制参数复用同一预备语句。
+        let mut sql = self.sql.as_str().to_owned();
+        sql.push_str("\n/* parameter types: ");
+        for byte in format!("{:?}", self.postgres_parameter_types).bytes() {
+            write!(sql, "{byte:02x}").expect("写入字符串不会失败");
+        }
+        sql.push_str(" */");
+        sqlx::AssertSqlSafe(sql).into_sql_str()
     }
 
     /// 从写连接执行当前读取。
@@ -144,6 +168,49 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
     pub fn retry_on_lost_connection(mut self) -> Self {
         self.replay = true;
         self
+    }
+}
+
+struct ResolvedArgument<T, I> {
+    value: T,
+    ty: I,
+}
+
+impl<'value, DB, T> Encode<'value, DB> for ResolvedArgument<T, DB::TypeInfo>
+where
+    DB: Database,
+    T: Encode<'value, DB>,
+{
+    fn encode(
+        self,
+        buffer: &mut DB::ArgumentBuffer,
+    ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
+        self.value.encode(buffer)
+    }
+
+    fn encode_by_ref(
+        &self,
+        buffer: &mut DB::ArgumentBuffer,
+    ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
+        self.value.encode_by_ref(buffer)
+    }
+
+    fn produces(&self) -> Option<DB::TypeInfo> {
+        Some(self.ty.clone())
+    }
+
+    fn size_hint(&self) -> usize {
+        self.value.size_hint()
+    }
+}
+
+impl<DB, T> Type<DB> for ResolvedArgument<T, DB::TypeInfo>
+where
+    DB: Database,
+    T: Type<DB>,
+{
+    fn type_info() -> DB::TypeInfo {
+        T::type_info()
     }
 }
 
@@ -455,6 +522,7 @@ where
 
     fn cursor_rows(self) -> DatabaseCursor<'a, DB::Row> {
         Box::pin(async_stream::try_stream! {
+            let execution_sql = self.execution_sql();
             let connection = self.source.connection().clone();
             let mut joined;
             let mut transaction = match self.source {
@@ -517,7 +585,7 @@ where
             let mut observed = false;
             let result = {
                 let (driver_connection, dirty) = lease.cursor_parts();
-                let query = sqlx::query_with(self.sql.clone(), arguments).persistent(persistent);
+                let query = sqlx::query_with(execution_sql, arguments).persistent(persistent);
                 let mut rows = query.fetch(driver_connection);
                 loop {
                     let next = rows.try_next().await;
@@ -591,6 +659,7 @@ where
         + Send
         + Sync,
     ) -> DatabaseResult<T> {
+        let execution_sql = self.execution_sql();
         let connection = self.source.connection().clone();
         let mut joined;
         let mut transaction = match self.source {
@@ -653,7 +722,7 @@ where
                     let started = Instant::now();
                     lease.start()?;
                     let query =
-                        sqlx::query_with(self.sql.clone(), arguments).persistent(persistent);
+                        sqlx::query_with(execution_sql.clone(), arguments).persistent(persistent);
                     let result = operation(&mut lease.connection, query).await;
                     let result = lease
                         .finish(result)

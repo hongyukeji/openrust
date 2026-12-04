@@ -423,6 +423,26 @@ Use `{...ids}` for an `IN` list and `{...records(id, profile.note)}` for rows in
 
 For a query on a runtime-selected driver, derive `database::FromRow` on a named-field struct and read it with `select_as` or `select_one_as`. Use `#[db(rename = "column")]` for a different column name and `#[db(json)]` to decode a JSON column into the field type.
 
+SQL templates can bind `Uuid`, `Ulid`, `IpAddr`, `Ipv4Addr`, and `Ipv6Addr`, and read these types through `scalar` or `FromRow`. Use a PostgreSQL `uuid` column for `Uuid` and a text column on MySQL and SQLite. Use text columns for ULIDs and IP addresses on all three drivers. Use `Option<T>` for nullable identifiers and addresses.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, query};
+use ulid::Ulid;
+use uuid::Uuid;
+
+pub async fn load_contact_id(
+    connection: &Connection,
+    reference: Ulid,
+) -> DatabaseResult<Option<Uuid>> {
+    query!(
+        connection,
+        "SELECT id FROM neutral_contacts WHERE reference = {reference}"
+    )
+    .scalar::<Uuid>()
+    .await
+}
+```
+
 ### Typed SQL queries {#typed-sql-queries}
 
 Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.

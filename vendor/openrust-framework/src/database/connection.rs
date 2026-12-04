@@ -326,6 +326,18 @@ fn bind_postgres<'a, 'b: 'a>(
             query = query.bind(text);
             continue;
         }
+        if kind == Some("UUID") {
+            let uuid = match value {
+                Value::Null => None,
+                Value::Text(value) => Some(
+                    uuid::Uuid::parse_str(value)
+                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL UUID 参数无效"))?,
+                ),
+                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL UUID 参数类型无效")),
+            };
+            query = query.bind(uuid);
+            continue;
+        }
         if kind == Some("NUMERIC") {
             let decimal = match value {
                 Value::Null => None,

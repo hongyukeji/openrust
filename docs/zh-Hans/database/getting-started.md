@@ -423,6 +423,26 @@ pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
 
 对运行时选择驱动的查询，在具名字段结构体上派生 `database::FromRow`，再通过 `select_as` 或 `select_one_as` 读取。列名与字段名不同时用 `#[db(rename = "column")]` 指定列名，用 `#[db(json)]` 将 JSON 列解码为字段类型。
 
+SQL 模板可以绑定 `Uuid`、`Ulid`、`IpAddr`、`Ipv4Addr` 和 `Ipv6Addr`，也可以通过 `scalar` 或 `FromRow` 读取这些类型。`Uuid` 在 PostgreSQL 使用 `uuid` 列，在 MySQL 和 SQLite 使用文本列。ULID 和 IP 地址在三个驱动上均使用文本列。可空的标识符和地址用 `Option<T>` 表示。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, query};
+use ulid::Ulid;
+use uuid::Uuid;
+
+pub async fn load_contact_id(
+    connection: &Connection,
+    reference: Ulid,
+) -> DatabaseResult<Option<Uuid>> {
+    query!(
+        connection,
+        "SELECT id FROM neutral_contacts WHERE reference = {reference}"
+    )
+    .scalar::<Uuid>()
+    .await
+}
+```
+
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
 通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。

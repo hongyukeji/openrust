@@ -1,10 +1,15 @@
-use std::fmt;
+use std::{
+    fmt,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+};
 
 use sqlx::{
     ColumnIndex, Row, TypeInfo as _, ValueRef as _, mysql::MySqlRow, postgres::PgRow,
     sqlite::SqliteRow,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use ulid::Ulid;
+use uuid::Uuid;
 
 use crate::{
     database::{DatabaseError, DatabaseResult, Value, value},
@@ -209,6 +214,20 @@ impl QueryDecode for String {
         }
     }
 }
+
+macro_rules! decode_text {
+    ($($ty:ty),+ $(,)?) => {
+        $(impl QueryDecode for $ty {
+            fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+                String::decode_query_value(value)?
+                    .parse()
+                    .map_err(|_| invalid::<Self>())
+            }
+        })+
+    };
+}
+
+decode_text!(Uuid, Ulid, IpAddr, Ipv4Addr, Ipv6Addr);
 
 impl QueryDecode for Vec<u8> {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {

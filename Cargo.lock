@@ -9216,6 +9216,7 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "url",
+ "uuid 1.29.2",
  "webpki-roots",
 ]
 
@@ -9281,6 +9282,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tracing",
+ "uuid 1.29.2",
 ]
 
 [[package]]
@@ -9318,6 +9320,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tracing",
+ "uuid 1.29.2",
  "whoami",
 ]
 
@@ -9342,6 +9345,7 @@ dependencies = [
  "time",
  "tracing",
  "url",
+ "uuid 1.29.2",
 ]
 
 [[package]]
