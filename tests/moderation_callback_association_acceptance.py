@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import ExitStack, closing, nullcontext
 import hashlib
 import http.server
 import json
@@ -14,7 +14,8 @@ import sqlite3
 import subprocess
 import tempfile
 import threading
-from urllib.parse import urlencode, urlsplit
+import time
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,12 +26,79 @@ DATABASE, HTTP = CALLBACK["DATABASE"], CALLBACK["HTTP"]
 VIDEO = SUBMISSION["VIDEO"]
 REVIEW = "drivers:moderation-review"
 JOB = CALLBACK["JOB"]
+SCOPE = "moderation-callback-scope"
 TENCENT_SEEDS = ("vm-local-test-seed-01", "vm-local-test-seed-02", "vm-local-test-seed-other")
 ALIYUN_SEEDS = ("aliyun_video_seed_01", "aliyun_video_seed_02", "aliyun_video_seed_other")
 ALIYUN_UIDS = ("1234500000000000", "9999900000000000")
 
 
-def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late=False, test_purge=False):
+def redis_fixture(stack, root, binary):
+    topology = VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]
+    if binary is None:
+        _, url, version = stack.enter_context(topology["redis_backend"](True))
+    else:
+        binary = binary.resolve(strict=True)
+        version = subprocess.check_output([str(binary), "--version"], text=True, timeout=10).strip()
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        log = stack.enter_context((root / "redis.log").open("wb"))
+        process = subprocess.Popen(
+            [str(binary), "--bind", "127.0.0.1", "--port", str(port),
+             "--save", "", "--appendonly", "no", "--dir", str(root)],
+            cwd=root, stdout=log, stderr=subprocess.STDOUT,
+        )
+        stack.callback(HTTP["stop"], process)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and process.poll() is None:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1) as connection:
+                    connection.sendall(b"*1\r\n$4\r\nPING\r\n")
+                    with connection.makefile("rb") as response:
+                        if response.readline() == b"+PONG\r\n":
+                            break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise AssertionError("独立 Redis 夹具未就绪")
+        url = f"redis://127.0.0.1:{port}"
+    assert "v=8." in version, version
+    print(version, flush=True)
+    return topology["interruptible_backend"](stack, url)
+
+
+def native_database_query(client, driver, url):
+    endpoint = urlsplit(url)
+    if endpoint.hostname not in {"127.0.0.1", "::1", "localhost"} or not endpoint.port:
+        raise ValueError("原生 SQL 夹具只使用显式端口的隔离环回连接")
+    executable = str(client.resolve(strict=True))
+    host = endpoint.hostname
+    user = unquote(endpoint.username or "")
+    password = unquote(endpoint.password or "")
+    database = unquote(endpoint.path.lstrip("/"))
+    port = str(endpoint.port)
+    if driver == "pgsql":
+        config = parse_qs(endpoint.query)
+        client_env = os.environ | {"PGPASSWORD": password, "PGSSLMODE": config.get("sslmode", ["prefer"])[0]}
+        command = [executable, "-X", "--no-password", "-A", "-t", "-F", "\t",
+                   "-h", host, "-p", port, "-U", user, "-d", database, "-c"]
+    else:
+        client_env = os.environ | {"MYSQL_PWD": password}
+        command = [executable, "--no-defaults", "--protocol=TCP", "--host", host, "--port", port,
+                   "--user", user, "--database", database, "--default-character-set=utf8mb4",
+                   "--batch", "--raw", "--skip-column-names", "--execute"]
+
+    def query(statement):
+        result = subprocess.run([*command, statement], env=client_env, capture_output=True,
+                                text=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
+
+    return query
+
+
+def exercise(binary, driver, url, root, storage_env, storage, mode, *,
+             test_late=False, test_purge=False, recovery=None, sql_client=None):
     version, _, original, _ = VIDEO["versioned_clips"](root, storage)
     tencent, aliyun = mode == "tencent", mode == "aliyun"
     cloud = tencent or aliyun
@@ -113,6 +181,9 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
         "MODERATION_FIXTURE_QUERY_INTERVAL": "300", "MODERATION_FIXTURE_RECOVERY_QUEUE": "database",
         "MODERATION_CALLBACK_FIXTURE_ASSOCIATE": "1",
     }
+    gate, redis_url = recovery or (None, None)
+    if redis_url:
+        env |= {"REDIS_URL": redis_url, "MODERATION_CALLBACK_FIXTURE_QUEUE_RECOVERY": "1"}
     if cloud:
         env |= {
             f"MODERATION_FIXTURE_{mode.upper()}_VIDEO": endpoint,
@@ -135,10 +206,31 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
     def read(review):
         return json.loads(artisan(REVIEW, "find", "app", "tenant", review["id"]))
 
+    recovery_command = ("webhook-client:recover", f"--scope={SCOPE}")
+
     def consume(queue=JOB):
-        artisan("queue:work", "database", f"--queue={queue}", "--once")
+        connection = "database"
+        if gate is not None and queue == JOB:
+            artisan(*recovery_command)
+            connection = "redis"
+        artisan("queue:work", connection, f"--queue={queue}", "--once")
+
+    def assert_retained_intent(receipt):
+        pending = sql(f"SELECT COUNT(*) FROM webhook_dispatch_intents WHERE call_id='{receipt}'")
+        assert pending == "1"
+        route = json.loads(sql(f"SELECT route FROM webhook_dispatch_intents WHERE call_id='{receipt}'"))
+        assert (route["connection"], route["queue"], route["job"]) == ("redis", JOB, JOB)
+
+    def resume_dispatch(receipt):
+        # 独立队列恢复后，让本夹具中已取走的派发租约到期。
+        sql(f"UPDATE webhook_dispatch_intents SET available_at=0 WHERE call_id='{receipt}'")
+        assert "已派发 1 条" in artisan(*recovery_command)
+
+    local_sql = native_database_query(sql_client, driver, url) if sql_client else None
 
     def sql(query):
+        if local_sql is not None:
+            return local_sql(query)
         if driver == "sqlite":
             with closing(sqlite3.connect(db_path)) as connection, connection:
                 rows = connection.execute(query).fetchall()
@@ -315,9 +407,17 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
                             callback("RUNNING" if tencent else 280, "fragment")
                             consume()
                             assert queried() == [] and read(early)["callback_receipt"] is None
-                        callback(finish, "early", previous=cloud)
-                        receipt = sql("SELECT id FROM webhook_calls WHERE processed_at IS NULL")
-                        assert receipt and read(early)["callback_receipt"] is None
+                        with gate.interrupted() if gate is not None else nullcontext():
+                            callback(finish, "early", previous=cloud)
+                            receipt = sql("SELECT id FROM webhook_calls WHERE processed_at IS NULL")
+                            assert receipt and read(early)["callback_receipt"] is None
+                            if gate is not None:
+                                assert_retained_intent(receipt)
+                                assert "可派发 1 条" in artisan(*recovery_command, "--pretend")
+                                assert "1 条待重试" in artisan(*recovery_command, successful=False)
+                                assert_retained_intent(receipt)
+                        if gate is not None:
+                            resume_dispatch(receipt)
                         consume()
                         assert sql("SELECT processing_deferrals FROM webhook_calls WHERE processed_at IS NULL") == "1"
                         assert sql("SELECT COUNT(*) FROM webhook_calls WHERE processing_next_at IS NOT NULL") == "1"
@@ -344,8 +444,16 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
                     supplier.retry_after_headers = ()
                 early_lookups = [] if cloud else [task]
 
-                assert artisan("drivers:moderation-wake-callback", receipt).strip() == "true"
-                assert artisan("drivers:moderation-wake-callback", receipt).strip() == "false"
+                with gate.interrupted() if gate is not None else nullcontext():
+                    assert artisan("drivers:moderation-wake-callback", receipt).strip() == "true"
+                    assert artisan("drivers:moderation-wake-callback", receipt).strip() == "false"
+                    if gate is not None:
+                        assert_retained_intent(receipt)
+                        assert "1 条待重试" in artisan(*recovery_command, successful=False)
+                        assert_retained_intent(receipt)
+                        assert read(early)["callback_receipt"] is None
+                if gate is not None:
+                    resume_dispatch(receipt)
                 consume()
                 associated = read(early)
                 assert associated["callback_receipt"] == receipt
@@ -397,7 +505,8 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
 
                 duplicate = json.loads(artisan(REVIEW, "stage", "app", "tenant", "ambiguous-task", version))
                 accepted_duplicate = json.loads(artisan(REVIEW, "submit", "app", "tenant", duplicate["id"]))
-                assert accepted_duplicate["submission"]["task"] == task
+                submission = accepted_duplicate["submission"]
+                assert submission.get("task") == task, (driver, mode, submission)
                 callback(finish, "ambiguous")
                 consume()
                 assert read(duplicate)["callback_receipt"] is None and queried() == early_lookups + [task]
@@ -415,20 +524,36 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--redis-recovery", action="store_true", help="验证独立 Redis 队列与回调补派")
+    parser.add_argument("--redis-server", type=Path, help="可选的本机 Redis 8 夹具程序")
+    parser.add_argument("--sql-client", type=Path, help="可选的环回数据库 psql 或 mysql 客户端")
     args = parser.parse_args()
     driver, url = DATABASE["database_settings"]()
+    if args.sql_client and driver == "sqlite":
+        parser.error("SQLite 夹具直接读取本地文件")
     mode = os.environ.get("MODERATION_TEST_CALLBACK_PROVIDER", "sightengine")
     if mode not in {"sightengine", "tencent", "aliyun"}:
         parser.error("未知的回调供应商")
     test_late = os.environ.get("MODERATION_TEST_LATE_CALLBACK") == "1"
     test_purge = os.environ.get("MODERATION_TEST_PURGE_CALLBACK") == "1"
+    if args.redis_server and not args.redis_recovery:
+        parser.error("--redis-server 用于 --redis-recovery")
+    if args.redis_recovery and (test_late or test_purge):
+        parser.error("独立队列夹具使用提前回调和关联场景")
     if ((test_late or test_purge) and mode != "sightengine") or (test_late and test_purge):
         parser.error("迟到或清理回调夹具单独使用 Sightengine")
-    with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-callback-association-") as root, \
-            VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True) as (env, storage):
-        exercise(args.binary.resolve(), driver, url, Path(root), env, storage, mode, test_late=test_late, test_purge=test_purge)
+    with ExitStack() as stack:
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(
+            dir=ROOT / "target/tmp", prefix="moderation-callback-association-")))
+        env, storage = stack.enter_context(VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True))
+        recovery = redis_fixture(stack, root, args.redis_server) if args.redis_recovery else None
+        exercise(args.binary.resolve(), driver, url, root, env, storage, mode,
+                 test_late=test_late, test_purge=test_purge, recovery=recovery,
+                 sql_client=args.sql_client)
     provider = {"tencent": "腾讯云", "aliyun": "阿里云", "sightengine": "Sightengine"}[mode]
-    if test_purge:
+    if args.redis_recovery:
+        print(f"{driver}: {provider} 签名接收、Redis 断连、延期唤醒、补派和原任务查单通过")
+    elif test_purge:
         print(f"{driver}: {provider} 实际 HTTP、Artisan、Worker 删除、回调墓碑、到期清理及陈旧任务隔离通过")
     elif test_late:
         print(f"{driver}: {provider} 实际 HTTP、Artisan、Worker 迟到签名回调、诊断去重与终态隔离通过")

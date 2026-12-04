@@ -205,11 +205,19 @@ PostgreSQL 18.7 和 MySQL 8.4.13 随后复验同样六组，12 次执行均退�
 
 在 `58e6cf22beea92f6e2566aa72998a7541be67c65` 核对三个 `ProcessWebhookJob` 实现。`AliyunCallbackProcessor`、`TencentCallbackProcessor` 和 `SightengineCallbackProcessor` 从 `handle_outcome` 返回可持久化的 `Deferred`。普通 `handle` 遇到尚未关联的任务会返回配置错误。实际 `tests/support/driver_extensions/moderation_callbacks.rs` 通过同名数据库队列和 `register_with_database_deferred_processing` 安装三家处理器，回调配置启用 `atomic_database_queue`。三语教程现将三家入口统一链接到对应注册、接收事务、延期限制和主动唤醒说明。复用各自原快照的三库 HTTP、Artisan 和 Worker 证据。 [Sightengine](#sightengine-callback-association) · [腾讯云](#tencent-video-callback) · [阿里云](#aliyun-video-callback)
 
-独立队列的说明按 Webhook Client 的 `register_with_database_recovery_and_deferred_processing`、具名连接和队列以及 `webhook-client:recover --scope` 核对。Webhooks 专项的通用 Redis 消费者已有三库证据。内容审核使用独立队列时，从签名接收经离线唤醒、恢复命令、Worker 关联到原任务查单的组合仍需实测。专项接续负责提供应用及隔离队列，CM-04 的真实供应商回调还需相应账户和公开 HTTPS 入口。 [通用恢复验收](../webhooks/durable-deferred-recovery.md) · [简体中文](../../../../docs/zh-Hans/packages/content-moderation.md#deferred-video-callbacks) · [繁體中文](../../../../docs/zh-Hant/packages/content-moderation.md#deferred-video-callbacks) · [English](../../../../docs/en/packages/content-moderation.md#deferred-video-callbacks)
+独立队列使用 Webhook Client 的 `register_with_database_recovery_and_deferred_processing`、具名连接和队列以及 `webhook-client:recover --scope`。CM-04 的真实供应商回调还需相应账户和公开 HTTPS 入口。 [通用恢复验收](../webhooks/durable-deferred-recovery.md) · [简体中文](../../../../docs/zh-Hans/packages/content-moderation.md#deferred-video-callbacks) · [繁體中文](../../../../docs/zh-Hant/packages/content-moderation.md#deferred-video-callbacks) · [English](../../../../docs/en/packages/content-moderation.md#deferred-video-callbacks)
 
 Windows／Node 24.15.0 执行 `npm --prefix docs run build`，命令入口、版本来源、三语内容和 VitePress 站点构建通过。Chrome 158 在 `/` 和 `/docs/` 分别验证三语从三家章节跳转到公共说明，再打开 Webhook Client 的原子派发、延期和派发恢复锚点，共六组通过。首轮浏览器探针在页面切换完成前读取锚点，等待锚点挂载后复跑通过。此次执行文档验收，Rust 消费者复用各原快照记录。日志位于 `target/tmp/moderation-callback-docs/`。
 
-独立队列消费者准备时发现通用 Webhook HTTP 和路由夹具在被 `runpy.run_path` 导入时会读取调用方的命令行，导致带独立队列选项的上层脚本在运行前退出。公共夹具现在由各 CLI 入口显式读取原有 `binary` 参数。直接运行 Webhook HTTP、路由、发送、限流、拓扑、接收及内容审核回调关联的 `--help` 均通过；同一进程无位置参数导入四个共享入口通过。隔离候选追加了 `--redis-recovery`，保留默认同库队列。真实 Redis 8.10.3 的环回 TCP 启动、断连、恢复和退出夹具已实测，内容审核的签名接收、恢复 Artisan、独立 Worker 关联及原任务确认仍待运行。候选位于 `target/tmp/rel-v01-wsl/moderation-independent-queue/`。 [Redis 软件包来源](https://redis.io/docs/latest/getting-started/installation/install-redis-on-linux/)
+独立队列消费者准备时发现通用 Webhook HTTP 和路由夹具在被 `runpy.run_path` 导入时会读取调用方的命令行，导致带独立队列选项的上层脚本在运行前退出。`33954595a` 令各 CLI 入口显式读取原有 `binary` 参数。直接运行 Webhook HTTP、路由、发送、限流、拓扑、接收及内容审核回调关联的 `--help` 均通过；同一进程无位置参数导入四个共享入口通过。
+
+### 独立 Redis 队列恢复联合验收 {#signed-callback-redis-recovery}
+
+在 `33954595a` 的隔离源码上，经构建守卫使用 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client --test driver_extensions_app --no-run`。验收脚本 `tests/moderation_callback_association_acceptance.py` 提供 `--redis-recovery`，可通过 `--redis-server` 和 `--sql-client` 连接项目内启动的环回夹具。运行环境为 Redis 8.10.3、PostgreSQL 18.7、MySQL 8.4.13、SeaweedFS 4.53 和 Ubuntu FFmpeg 6.1.1。SQLite 使用每轮独立的数据库文件。
+
+Sightengine、腾讯云和阿里云分别搭配 SQLite、PostgreSQL 与 MySQL，最终串行矩阵 9 组全部通过。真实 HTTP 在 Redis 中断时仍保存已验签收件和派发意图。`webhook-client:recover` 报告待重试并保留记录；恢复连接后由 Artisan 补派，再由独立 Worker 延期或关联。提前唤醒可在断连时写入同一意图，恢复后完成关联并按预算确认原任务。三家另在 SQLite 上通过默认同库队列回归。首次 MySQL／Sightengine 的恢复链通过，后续重复送审断言缺少任务 ID；单独复跑及串行矩阵均通过，原因尚未确认。日志保留于 `target/tmp/rel-v01-wsl/moderation-independent-queue/`，最终矩阵见 `final-matrix.log`。
+
+三语教程补录失败派发的保留条件和恢复命令。站点构建通过，Chrome 在 `/` 与 `/docs/` 的 6 组检查均能从回调延期章节进入派发恢复说明。真实供应商回调、跨主机拓扑和 REL-V01 保持开放。
 
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 

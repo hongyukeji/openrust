@@ -40,6 +40,7 @@ pub(super) fn configuration(env: &Environment) -> std::result::Result<Value, Con
             }]
         }));
     }
+    let recover = env.get_utf8("MODERATION_CALLBACK_FIXTURE_QUEUE_RECOVERY")? == Some("1");
     if env.get_utf8("MODERATION_CALLBACK_FIXTURE_ALIYUN")? == Some("1") {
         return Ok(json!({
             "configs": [
@@ -50,7 +51,7 @@ pub(super) fn configuration(env: &Environment) -> std::result::Result<Value, Con
                     "moderation_callback_account_uid": "1234500000000000",
                     "moderation_callback_credential": {"name":"aliyun-video", "revision":"r2"},
                     "moderation_previous_callback_credentials": [{"name":"aliyun-video", "revision":"r1"}],
-                    "atomic_database_queue": true, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
+                    "atomic_database_queue": !recover, "recover_dispatch": recover, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
                 },
                 {
                     "name": "aliyun-other-account", "revision": "callbacks-v1", "scope": SCOPE,
@@ -58,7 +59,7 @@ pub(super) fn configuration(env: &Environment) -> std::result::Result<Value, Con
                     "process_webhook_job": JOB, "webhook_model": "database",
                     "moderation_callback_account_uid": "9999900000000000",
                     "moderation_callback_credential": {"name":"aliyun-other", "revision":"r1"},
-                    "atomic_database_queue": true, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
+                    "atomic_database_queue": !recover, "recover_dispatch": recover, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
                 }
             ]
         }));
@@ -72,14 +73,14 @@ pub(super) fn configuration(env: &Environment) -> std::result::Result<Value, Con
                     "process_webhook_job": JOB, "webhook_model": "database",
                     "moderation_callback_credential": {"name":"tencent-video", "revision":"r2"},
                     "moderation_previous_callback_credentials": [{"name":"tencent-video", "revision":"r1"}],
-                    "atomic_database_queue": true, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
+                    "atomic_database_queue": !recover, "recover_dispatch": recover, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
                 },
                 {
                     "name": "tencent-other-account", "revision": "callbacks-v1", "scope": SCOPE,
                     "signature_validator": "moderation-tencent", "webhook_profile": "process-everything",
                     "process_webhook_job": JOB, "webhook_model": "database",
                     "moderation_callback_credential": {"name":"tencent-other", "revision":"r1"},
-                    "atomic_database_queue": true, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
+                    "atomic_database_queue": !recover, "recover_dispatch": recover, "deduplicate_body_seconds": 60, "max_body_bytes": 4096
                 }
             ]
         }));
@@ -100,14 +101,14 @@ pub(super) fn configuration(env: &Environment) -> std::result::Result<Value, Con
                 "process_webhook_job": JOB, "webhook_model": "database",
                 "moderation_callback_credential": {"name":"sight-callback", "revision":revision},
                 "moderation_previous_callback_credentials": previous,
-                "atomic_database_queue": true, "deduplicate_body_seconds": 60, "max_body_bytes": 2048
+                "atomic_database_queue": !recover, "recover_dispatch": recover, "deduplicate_body_seconds": 60, "max_body_bytes": 2048
             },
             {
                 "name": "other-account", "revision": "callbacks-v1", "scope": SCOPE,
                 "signature_validator": "moderation-sightengine", "webhook_profile": "process-everything",
                 "process_webhook_job": JOB, "webhook_model": "database",
                 "moderation_callback_credential": {"name":"other-callback", "revision":"r1"},
-                "atomic_database_queue": true, "deduplicate_body_seconds": 60, "max_body_bytes": 2048
+                "atomic_database_queue": !recover, "recover_dispatch": recover, "deduplicate_body_seconds": 60, "max_body_bytes": 2048
             }
         ]
     }))
@@ -150,10 +151,13 @@ pub(super) struct CallbackFixtureProvider;
 impl ServiceProvider for CallbackFixtureProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            WebhookRuntime::register_job_dispatcher(app.container(), JOB, |_, _| {
+            let recover = std::env::var_os("MODERATION_CALLBACK_FIXTURE_QUEUE_RECOVERY")
+                .is_some_and(|value| value == "1");
+            let connection_name = if recover { "redis" } else { "database" };
+            WebhookRuntime::register_job_dispatcher(app.container(), JOB, move |_, _| {
                 Ok(Arc::new(
                     QueuedWebhookJob::new(JOB)?
-                        .on_connection("database")
+                        .on_connection(connection_name)
                         .on_queue(JOB)
                         .with_options(JobOptions {
                             timeout: Some(Duration::from_secs(5)),
@@ -234,17 +238,19 @@ impl ServiceProvider for CallbackFixtureProvider {
                             "callbacks-v1",
                         )?)
                     };
-                QueuedWebhookJob::register_with_database_deferred_processing(
-                    &queue,
-                    JOB,
-                    store,
-                    processor,
-                    20,
-                    DeferredProcessingPolicy {
-                        max_deferrals: 4,
-                        max_age_seconds: 90,
-                    },
-                )?;
+                let policy = DeferredProcessingPolicy {
+                    max_deferrals: 4,
+                    max_age_seconds: 90,
+                };
+                if recover {
+                    QueuedWebhookJob::register_with_database_recovery_and_deferred_processing(
+                        &queue, JOB, store, processor, 20, policy,
+                    )?;
+                } else {
+                    QueuedWebhookJob::register_with_database_deferred_processing(
+                        &queue, JOB, store, processor, 20, policy,
+                    )?;
+                }
             } else {
                 QueuedWebhookJob::register(&queue, JOB, store, Arc::new(CallbackFixture))?;
             }

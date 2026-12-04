@@ -33,7 +33,7 @@ LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节�
 
 ## 专项与外部条件
 
-内容审核的三语回调教程已归并三家延期装配。独立队列候选已通过 CLI 预检与 Redis 8.10.3 的启动、断连和恢复夹具。内容审核端到端仍需运行接收、持久派发、恢复 Artisan、Worker 关联和原任务查单。实际供应商回调仍按 CM-04 另验。 [回调装配核对](audits/content-moderation/README.md#signed-callback-wiring)
+Sightengine、腾讯云和阿里云签名回调已在 WSL2 通过 SQLite、PostgreSQL 和 MySQL 配独立 Redis 的 9 组联合验收。覆盖断连接收、延期、补派、Worker 关联及原任务确认，三家默认同库队列的 SQLite 回归和三语浏览器检查也通过。实际供应商回调继续按 CM-04 验收。 [独立队列验收](audits/content-moderation/README.md#signed-callback-redis-recovery)
 
 | 专项 | 接续条件 |
 | --- | --- |

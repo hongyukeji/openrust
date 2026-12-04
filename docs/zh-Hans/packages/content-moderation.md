@@ -140,7 +140,7 @@ Sightengine 语音分段审核须确认原素材和每个片段各有一条音�
 
 阿里云、腾讯云和 Sightengine 的具名处理器均使用 `QueuedWebhookJob::register_with_database_deferred_processing` 注册，派发器使用同一任务名。数据库队列需与 `DatabaseWebhookStore` 使用同一连接。启用 `atomic_database_queue`，使接收记录与首个处理任务共同提交。通过 `DeferredProcessingPolicy` 设置延期次数和最长等待时间。Worker 可在原供应商任务 ID 保存前保留已验签的早到通知。任务关联后，知道接收记录 ID 的应用可调用 `QueuedWebhookJob::wake_deferred` 提前唤醒。Worker 使用延期时保存的队列目的地。 [接收记录与任务共同提交](webhook-client.md#atomic-database-queue) · [Webhook Client 延期处理](webhook-client.md#deferred-processing)
 
-Worker 使用 Redis 等独立队列后端时，Webhook Client 提供 `register_with_database_recovery_and_deferred_processing`。在接收配置设置 `recover_dispatch: true` 和 `atomic_database_queue: false`，显式指定连接和队列，并按接收范围定时运行 `webhook-client:recover`。提前唤醒会更新派发意图，队列可用后由恢复命令派发。 [Webhook Client 派发恢复](webhook-client.md#dispatch-recovery)
+使用 Redis 等独立队列后端时，通过 `register_with_database_recovery_and_deferred_processing` 注册处理器。在接收配置设置 `recover_dispatch: true` 和 `atomic_database_queue: false`，并显式指定连接和队列。Redis 不可用时，接收端仍会保存已验签的接收记录和派发意图。定时运行 `webhook-client:recover --scope=<scope>`，并让 Worker 消费该连接上的队列。提前唤醒会更新同一派发意图。派发失败后，恢复命令可在派发租约到期且仍处于处理期限内时重试。 [Webhook Client 派发恢复](webhook-client.md#dispatch-recovery)
 
 ## 自定义驱动 {#custom-drivers}
 
