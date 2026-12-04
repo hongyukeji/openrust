@@ -100,7 +100,7 @@ struct RequestContext {
 tokio::task_local! {
     static CURRENT: Arc<RequestContext>;
     pub(crate) static SERVER_SHUTDOWN: tokio_util::sync::CancellationToken;
-    static RESOLVING_REQUEST: Arc<tokio::sync::Mutex<Request>>;
+    static RESOLVING_REQUEST: Option<Arc<tokio::sync::Mutex<Request>>>;
 }
 
 /// Keeps the request available to asynchronous dependency resolution and restores
@@ -135,14 +135,14 @@ pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Outp
         destination: request,
         source: slot.clone(),
     };
-    let value = RESOLVING_REQUEST.scope(slot, future).await;
+    let value = RESOLVING_REQUEST.scope(Some(slot), future).await;
     drop(restore);
     value
 }
 
 // 请求借用只在所属任务和应用中有效；不把活动请求存入全局容器。
 pub(crate) fn current_request() -> Option<Arc<tokio::sync::Mutex<Request>>> {
-    with_context(|_| RESOLVING_REQUEST.try_with(Arc::clone).ok()).flatten()
+    with_context(|_| RESOLVING_REQUEST.try_with(Clone::clone).ok().flatten()).flatten()
 }
 
 pub(crate) fn borrow_for_resolution(
@@ -150,8 +150,8 @@ pub(crate) fn borrow_for_resolution(
 ) -> Option<tokio::sync::OwnedMutexGuard<Request>> {
     read_context(container, |context| {
         let lease = RESOLVING_REQUEST
-            .try_with(Arc::clone)
-            .ok()?
+            .try_with(Clone::clone)
+            .ok()??
             .try_lock_owned()
             .ok()?;
         Arc::ptr_eq(
@@ -260,7 +260,8 @@ impl StreamRequestScope {
 
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
         match &self.0 {
-            Some(context) => CURRENT.sync_scope(context.clone(), operation),
+            Some(context) => RESOLVING_REQUEST
+                .sync_scope(None, || CURRENT.sync_scope(context.clone(), operation)),
             None => operation(),
         }
     }

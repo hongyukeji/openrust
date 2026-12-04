@@ -179,3 +179,50 @@ async fn real_http_disconnect_drops_the_body_inside_its_original_scope() {
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }
+
+#[tokio::test]
+async fn another_http_handler_cannot_supply_its_request_to_the_stream() {
+    use std::sync::{OnceLock, Weak};
+
+    let kernel = Arc::new(OnceLock::<Weak<openrust::foundation::http::Kernel>>::new());
+    let transport = Arc::clone(&kernel);
+    let mut fixture = TestApp::create(move |builder| {
+        builder.with_routing(Routing::default().api(move || {
+            Route::get("/inner", || {
+                Streamed::new(stream::once(async { Url::current().unwrap() }))
+            })?;
+            let transport = Arc::clone(&transport);
+            Route::get("/outer", move || {
+                let kernel = transport.get().unwrap().upgrade().unwrap();
+                async move {
+                    let request = http::Request::builder()
+                        .uri("/api/inner")
+                        .header(http::header::HOST, "localhost")
+                        .body(Body::empty())
+                        .unwrap();
+                    let response = kernel.handle_transport(request).await;
+                    assert_eq!(response.status(), http::StatusCode::OK);
+                    let body = axum::body::to_bytes(response.into_body(), 4096)
+                        .await
+                        .unwrap();
+                    assert!(Url::current().unwrap().ends_with("/api/outer"));
+                    String::from_utf8(body.to_vec()).unwrap()
+                }
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let mut inner = fixture.http_kernel();
+    inner.bootstrap().await.unwrap();
+    let inner = Arc::new(inner);
+    assert!(kernel.set(Arc::downgrade(&inner)).is_ok());
+
+    fixture
+        .get("/api/outer")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("/api/inner")
+        .assert_dont_see_html("/api/outer");
+}

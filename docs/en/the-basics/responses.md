@@ -877,6 +877,23 @@ async fn live_progress() -> EventStream {
 }
 ```
 
+Pass a view as an event payload to render it when the event is sent. View fragments and normal HTML escaping apply. A render failure is reported and that event is skipped. The remaining events continue.
+
+```rust
+use openrust::{
+    http::sse::{Event, EventStream},
+    stream, view::view,
+};
+
+async fn notice() -> EventStream {
+    let notice = view("notifications.notice")
+        .with("title", "Ready & waiting")
+        .fragment("message");
+
+    EventStream::new(stream::iter([Event::new("notice", notice)]))
+}
+```
+
 ### Streamed Downloads {#streamed-downloads}
 
 `Response::stream_download` sends byte chunks as a download. With a filename, it builds `Content-Disposition` using the requested disposition and adds a UTF-8 filename when needed. With `None`, the supplied headers determine the disposition.

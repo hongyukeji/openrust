@@ -877,6 +877,23 @@ async fn live_progress() -> EventStream {
 }
 ```
 
+可將視圖當作事件資料，傳送事件時才渲染。渲染遵循視圖片段和 HTML 跳脫規則。渲染失敗時框架會回報例外、略過該事件，並繼續傳送後續事件。
+
+```rust
+use openrust::{
+    http::sse::{Event, EventStream},
+    stream, view::view,
+};
+
+async fn notice() -> EventStream {
+    let notice = view("notifications.notice")
+        .with("title", "Ready & waiting")
+        .fragment("message");
+
+    EventStream::new(stream::iter([Event::new("notice", notice)]))
+}
+```
+
 ### 串流下載 {#streamed-downloads}
 
 `Response::stream_download` 分段傳送下載內容。提供檔名時，框架依指定的處置方式產生 `Content-Disposition`，並視需要附加 UTF-8 檔名。檔名為 `None` 時，由呼叫端提供的回應標頭決定處置方式。

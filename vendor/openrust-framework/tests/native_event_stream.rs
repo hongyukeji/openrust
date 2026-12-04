@@ -7,6 +7,7 @@ use std::{
 };
 
 use openrust::{
+    contracts::foundation::Application as _,
     foundation::configuration::{ReportDecision, Routing},
     http::{
         Html, Json,
@@ -15,6 +16,7 @@ use openrust::{
     stream,
     support::facades::Route,
     testing::TestApp,
+    view::{ViewError, view},
 };
 
 #[tokio::test]
@@ -89,4 +91,48 @@ async fn event_stream_delivers_named_frames_and_skips_invalid_events() {
         .assert_ok()
         .assert_content("event: ready\ndata: go\n\n");
     assert_eq!(failures.load(Ordering::Relaxed), 3);
+}
+
+#[tokio::test]
+async fn event_stream_renders_view_data_lazily_and_skips_missing_views() {
+    let reports = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&reports);
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_exceptions(move |exceptions| {
+                exceptions.report::<ViewError>(move |_| {
+                    observed.fetch_add(1, Ordering::Relaxed);
+                    ReportDecision::Stop
+                });
+            })
+            .with_routing(Routing::default().api(|| {
+                Route::get("/event-views", || {
+                    let content = view("event").with("title", "A & B").fragment("value");
+                    let missing = view("missing");
+                    EventStream::new(stream::iter([
+                        Event::new("refresh", content),
+                        Event::new("missing", missing),
+                        Event::message("still connected"),
+                    ]))
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let directory = app.app().base_path().join("resources/views");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("event.blade.html"),
+        "<p>outside</p>@fragment('value')<em>{{ $title }}</em>@endfragment After",
+    )
+    .unwrap();
+
+    app.get("/api/event-views")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content(
+            "event: refresh\ndata: <em>A &amp; B</em>\n\ndata: still connected\n\nevent: update\ndata: </stream>\n\n",
+        );
+    assert_eq!(reports.load(Ordering::Relaxed), 1);
 }

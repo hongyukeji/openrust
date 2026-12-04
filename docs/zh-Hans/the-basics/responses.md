@@ -877,6 +877,23 @@ async fn live_progress() -> EventStream {
 }
 ```
 
+可以将视图作为事件数据，发送事件时才渲染。渲染遵循视图片段和 HTML 转义规则。渲染失败时框架报告异常、跳过该事件，并继续发送后续事件。
+
+```rust
+use openrust::{
+    http::sse::{Event, EventStream},
+    stream, view::view,
+};
+
+async fn notice() -> EventStream {
+    let notice = view("notifications.notice")
+        .with("title", "Ready & waiting")
+        .fragment("message");
+
+    EventStream::new(stream::iter([Event::new("notice", notice)]))
+}
+```
+
 ### 流式下载 {#streamed-downloads}
 
 `Response::stream_download` 按块发送下载内容。提供文件名时，框架按指定的处置方式生成 `Content-Disposition`，并按需附加 UTF-8 文件名。文件名为 `None` 时，由调用者提供的响应头决定处置方式。

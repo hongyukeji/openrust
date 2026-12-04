@@ -241,10 +241,16 @@ impl Event {
                 ))));
             }
         }
-        let mut data = self
-            .data
-            .0
-            .map_err(|error| -> Arc<dyn Error + Send + Sync> { error })?;
+        let mut data = match self.data {
+            EventData(Data::Text(data)) => data,
+            EventData(Data::Json(result)) => {
+                result.map_err(|error| -> Arc<dyn Error + Send + Sync> { error })?
+            }
+            EventData(Data::View(view)) => view
+                .render()
+                .map(Html::into_string)
+                .map_err(|error| -> Arc<dyn Error + Send + Sync> { Arc::new(error) })?,
+        };
         if data.contains("\r\n") {
             data = data.replace("\r\n", "\n");
         }
@@ -269,13 +275,26 @@ impl<D: Into<EventData>> From<D> for Event {
     }
 }
 
-/// 事件携带的文本、HTML 或 JSON。
+/// 事件携带的文本、HTML、视图或 JSON。视图在发送事件时渲染。
 #[derive(Clone, Debug)]
-pub struct EventData(Result<String, Arc<serde_json::Error>>);
+pub struct EventData(Data);
+
+#[derive(Clone, Debug)]
+enum Data {
+    Text(String),
+    Json(Result<String, Arc<serde_json::Error>>),
+    View(Arc<crate::view::View>),
+}
+
+impl From<crate::view::View> for EventData {
+    fn from(view: crate::view::View) -> Self {
+        Self(Data::View(Arc::new(view)))
+    }
+}
 
 impl From<String> for EventData {
     fn from(text: String) -> Self {
-        Self(Ok(text))
+        Self(Data::Text(text))
     }
 }
 
@@ -293,6 +312,6 @@ impl From<Html> for EventData {
 
 impl<T: Serialize> From<Json<T>> for EventData {
     fn from(Json(value): Json<T>) -> Self {
-        Self(serde_json::to_string(&value).map_err(Arc::new))
+        Self(Data::Json(serde_json::to_string(&value).map_err(Arc::new)))
     }
 }

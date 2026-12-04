@@ -506,3 +506,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项�
 HTTP 内核消费者验证原生未知长度正文及通道生产者解析实例的指针一致、HEAD 不轮询正文，流结束后释放。真实 TCP 消费者读取首块后立即断开，验证正文在原作用域内析构且资源只释放一次。真实主程序验证三语同一示例、Artisan 路由列表、分块、生产者失败导致正文截断、断开返回 `ClientGone` 和 SIGINT 退出 0。
 
 macOS ARM64／Rust 1.95 隔离验收，默认 60 项，inertia＋sanctum 58 项，工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 1 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-stream-response-scope/`。
+
+## SSE 视图事件
+
+对照固定 Laravel Rust `7837d40d8` 的 `http/sse.rs` 与 `view/mod.rs`，`EventData` 接收 `View`，发送时复用已有视图渲染、片段和转义规则。缺失视图由真实异常处理器报告，跳过该帧并继续发送。在嵌套请求消费正文时，轮询正文屏蔽外层可变请求借用，保留当前流的作用域。
+
+实际应用编译三语文档示例，Artisan 列出路由，HTTP 验证命名事件、转义后的模板片段、失败帧跳过、HEAD 无正文、探活和 SIGINT 退出。内核消费者另外验证报告一次，并对嵌套请求检查内、外 URL 分别来自各自请求。
+
+macOS ARM64／Rust 1.95 隔离验收，默认 16 项，inertia＋sanctum 16 项，工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。证据 `target/tmp/lr02-sse-view-data/`。
