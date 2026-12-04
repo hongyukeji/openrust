@@ -559,4 +559,6 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 | 数组会话 | 并发请求两个独立应用。推进其中一个应用的时钟后，该应用仍通过原 Cookie 读到已保存值。 |
 | 文件会话 | 手动固定文件 mtime，测试应用内运行 `session:garbage-collect`。将应用时钟推进到超期后，旧会话文件仍存在。 |
 
-同轮类型化会话用例通过。现有 `time_travel` 有两项通过，一项覆盖 HTTP／Artisan／模型的组合用例在读取语言服务时失败。该夹具替换了 `app` 配置却缺少 `locale`，HTTP 返回 500。初次编译时，新夹具的配置加载回调捕获变量，改用公开接口要求的函数指针后通过编译。原结果保存在 `target/tmp/rel-v01-wsl/session-consumers-corrected.log`。仅在隔离快照为既有夹具补 `locale` 后发起独立正向复验，结果另见 `time-positive.log`。
+同轮类型化会话用例通过。现有 `time_travel` 有两项通过，一项覆盖 HTTP／Artisan／模型的组合用例在读取语言服务时失败。该夹具替换了 `app` 配置却缺少 `locale`，HTTP 返回 500。初次编译时，新夹具的配置加载回调捕获变量，改用公开接口要求的函数指针后通过编译。原结果保存在 `target/tmp/rel-v01-wsl/session-consumers-corrected.log`。
+
+在同一隔离快照的既有夹具中补 `locale: en`，执行 `cargo test --locked --offline -p openrust-framework --test time_travel --test typed_session --no-fail-fast`。时钟三项和类型化会话一项全部通过，确认原 HTTP 500 来自夹具配置。该修正目前保留在临时快照，结果见 `target/tmp/rel-v01-wsl/time-positive.log`。会话存储的三项功能差异仍待修复。
