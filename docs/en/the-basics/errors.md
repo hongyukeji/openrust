@@ -335,6 +335,8 @@ If a custom exception renderer returns a view that fails before the response is 
 
 If the final responder returns a view that fails, the same default error handling applies. The failure is reported without calling the responder again.
 
+A renderer can return `Some((status, File::new("errors/unavailable.html")))` with `openrust::http::File`. The file is opened after the final responder, so the responder can replace it. If the file is missing, the default 404 response is sent and tests can still assert on the original exception. Headers describing the failed file's body are discarded.
+
 ## Exceptions facade {#exceptions-facade}
 
 `Exceptions` resolves the current application’s `dyn ExceptionHandler` binding. HTTP middleware error boundaries, application reporting and Artisan failures resolve that same contract; replacing it also takes effect when a request replaces the handler before failing. Worker reporting already resolves the contract. A missing binding produces an error rather than silently reusing the original concrete handler.

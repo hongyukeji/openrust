@@ -335,6 +335,8 @@ async fn maintenance() -> Result<Response, HttpError> {
 
 最终响应回调返回的视图失败时，也使用同一默认异常处理。处理器报告失败，每个响应回调在本次请求中只执行一次。
 
+使用 `openrust::http::File`，渲染器可以返回 `Some((status, File::new("errors/unavailable.html")))`。文件在最终回调执行后才打开，回调可以替换该文件。文件缺失时返回默认 404，测试仍可断言原始异常。失败文件的正文描述头会丢弃。
+
 ## Exceptions 门面 {#exceptions-facade}
 
 `Exceptions` 解析当前应用的 `dyn ExceptionHandler` 绑定。HTTP 中间件错误边界、应用报告与 Artisan 失败都解析同一契约；请求执行期间替换处理器后再抛错，也使用新处理器。Worker 报告原本已解析此契约。绑定缺失时返回错误，不会悄悄复用最初的具体处理器。

@@ -418,3 +418,88 @@ async fn failed_native_responder_uses_default_response_without_reentering_the_ca
     assert_eq!(responses.load(Ordering::Relaxed), 1);
     assert_eq!(reports.load(Ordering::Relaxed), 1);
 }
+
+#[tokio::test]
+async fn exception_files_keep_the_original_error_and_use_the_served_body_headers() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use openrust::{contracts::foundation::Application as _, http::File};
+
+    let callbacks = Arc::new(AtomicUsize::new(0));
+    let calls = callbacks.clone();
+    let fixture = TestApp::create(|builder| {
+        builder
+            .with_errors(move |errors, _| {
+                errors
+                    .render(|_: &PrivateFailure, request, status| {
+                        let file = match request.path() {
+                            "error/renderer-file" => "exception.html",
+                            "error/renderer-missing-file" => "missing-exception.html",
+                            _ => return None,
+                        };
+                        Some((status, File::new(file)))
+                    })
+                    .respond(move |response, _, request| {
+                        calls.fetch_add(1, Ordering::Relaxed);
+                        let response = match request.path() {
+                            "error/responder-file" => {
+                                Response::new((response.status(), File::new("exception.html")))
+                            }
+                            "error/responder-missing-file" => Response::new((
+                                response.status(),
+                                File::new("missing-exception.html"),
+                            )),
+                            _ => response,
+                        };
+                        response
+                            .with_header("content-encoding", "gzip")
+                            .with_header("content-length", "999")
+                            .with_header("content-range", "bytes 3-4/999")
+                            .with_header("x-file-response", "observed")
+                    });
+            })
+            .with_routing(Routing::default().web(|| {
+                for path in [
+                    "/error/renderer-file",
+                    "/error/renderer-missing-file",
+                    "/error/responder-file",
+                    "/error/responder-missing-file",
+                ] {
+                    Route::get(path, || Error::new(503, PrivateFailure))?;
+                }
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let page = "<h1>File exception page</h1>";
+    std::fs::write(fixture.app().base_path().join("exception.html"), page).unwrap();
+
+    for path in ["/error/renderer-file", "/error/responder-file"] {
+        MakesHttpRequests::get(fixture.app(), path)
+            .header("accept", "text/html")
+            .await
+            .assert_status(503)
+            .assert_content(page)
+            .assert_header("content-type", "text/html")
+            .assert_header("content-length", page.len().to_string().as_str())
+            .assert_header("x-file-response", "observed")
+            .assert_header_missing("content-encoding")
+            .assert_header_missing("content-range")
+            .assert_error::<PrivateFailure>();
+    }
+
+    for path in [
+        "/error/renderer-missing-file",
+        "/error/responder-missing-file",
+    ] {
+        MakesHttpRequests::get(fixture.app(), path)
+            .header("accept", "application/json")
+            .await
+            .assert_status(404)
+            .assert_exact_json(&json!({"message": "Not Found"}))
+            .assert_header_missing("content-encoding")
+            .assert_header_missing("content-range")
+            .assert_error::<PrivateFailure>();
+    }
+    assert_eq!(callbacks.load(Ordering::Relaxed), 4);
+}

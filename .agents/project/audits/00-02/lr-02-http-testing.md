@@ -516,3 +516,9 @@ macOS ARM64／Rust 1.95.0 默认 26 项、Inertia＋Sanctum 30 项通过。实�
 对照固定 `7837d40d8` 的 `ErrorHandler::respond` 和 `ResponseBoundary`。父快照复现最终回调返回缺失视图仅发送空 500。最终回调之后复用异常响应准备，失败视图经默认渲染并按名称和类型报告一次，保留原异常断言和应用错误的自定义响应头。回退不再次进入渲染器或最终回调。有效的最终视图继续以其响应状态交付已渲染 HTML。
 
 macOS ARM64／Rust 1.95.0 默认 27 项、Inertia＋Sanctum 31 项通过。实际主程序在调试及生产模式验证回调只进入一次、命名视图错误只报告一次、JSON 默认 500、原响应头和最终视图成功渲染。两次 GET／HEAD 探活及 SIGINT 退出 0。真实 Artisan 枚举路由并执行公开回归。默认与 Inertia／Sanctum／Fortify／Passport 全目标严格 Clippy、根格式、三语站点、12 项浏览器检查及三个锚点通过。附件打开失败及替换文件正文时的响应头继续核对。证据 `target/tmp/lr02-responder-failure/`。
+
+### 异常附件的正文头与缺失回退
+
+对照固定 `7837d40d8` 的 `ResponseBoundary::call`、`serve_pending_file`、`in_place_of` 及附件渲染测试。父快照实测异常返回的文件缺失后，内核重新进入异常处理，并让新正文携带旧的 content-encoding。现在渲染器或最终回调返回的待发送文件，在最终回调之后使用原有 File 逻辑打开。成功时保留响应状态与自定义非正文头，用文件的实际长度及正文替换占位值。打开失败直接使用应用默认异常渲染，不再次调用应用渲染器与最终回调，并保留原异常供断言。普通路由的延迟文件仍在 HTTP 内核处理。
+
+macOS ARM64／Rust 1.95.0 默认 32 项、Inertia＋Sanctum 36 项通过。实际主程序以调试和生产模式验收两类回调的有效文件 503、正确文件媒体类型与长度、HEAD 无正文、缺失文件的默认 JSON 404、移除旧正文头、请求内单次回调、探活和两次 SIGINT 退出 0。真实 Artisan 枚举附件探针路由并执行原异常断言。默认与 Inertia／Sanctum／Fortify／Passport 全目标严格 Clippy、根格式、三语站点、12 项浏览器检查及三个锚点通过。证据 `target/tmp/lr02-exception-file/`。

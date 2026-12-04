@@ -297,8 +297,15 @@ impl Handler {
                 request,
             )
             .await;
-        self.resolve_exception_response(request, exception, response)
-            .await
+        let mut response = self
+            .resolve_exception_response(request, exception, response)
+            .await;
+        // 最终回调可以替换待发送的文件。打开失败时直接走默认渲染，
+        // 以免内核把它当作新的路由错误再次调用异常回调。
+        if let Err(error) = response.resolve_pending_file().await {
+            return self.render_response_failure(request, error).await;
+        }
+        response
     }
 
     async fn resolve_exception_response(
@@ -321,23 +328,35 @@ impl Handler {
                 })
         };
         if let Some(failed) = render_error {
-            let failed = self.configured_http_error(&failed).unwrap_or(failed);
-            let failed = std::sync::Arc::new(failed);
-            response = super::view_exception::scope(failed.clone(), async {
-                let failure = Exception::Http(&failed);
-                let _ = self.report_with_request(request, &failure).await;
-                let json = self.renders_json(request, &failure);
-                crate::http::request_context::with_page_head(|head| {
-                    head.status = Some(failed.for_rendering().status());
-                });
-                self.render_default(request, &failure, json)
-            })
-            .await;
+            response = self.render_response_failure(request, failed).await;
             if let Some(original) = exception.downcast_ref::<HttpError>() {
                 response = original.with_response_headers(response);
             }
+            return response;
         }
+        self.report_failed_error_view(request, response).await
+    }
 
+    async fn render_response_failure(&self, request: &mut Request, failed: HttpError) -> Response {
+        let failed = std::sync::Arc::new(self.configured_http_error(&failed).unwrap_or(failed));
+        let response = super::view_exception::scope(failed.clone(), async {
+            let failure = Exception::Http(&failed);
+            let _ = self.report_with_request(request, &failure).await;
+            let json = self.renders_json(request, &failure);
+            crate::http::request_context::with_page_head(|head| {
+                head.status = Some(failed.for_rendering().status());
+            });
+            self.render_default(request, &failure, json)
+        })
+        .await;
+        self.report_failed_error_view(request, response).await
+    }
+
+    async fn report_failed_error_view(
+        &self,
+        request: &mut Request,
+        mut response: Response,
+    ) -> Response {
         if let Some(failure) = response
             .parts_mut()
             .extensions

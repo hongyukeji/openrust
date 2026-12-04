@@ -335,6 +335,8 @@ async fn maintenance() -> Result<Response, HttpError> {
 
 最終回應回呼回傳的視圖失敗時，同樣使用預設例外處理。處理器會回報失敗，每個回應回呼在此次請求中只執行一次。
 
+使用 `openrust::http::File`，渲染器可以回傳 `Some((status, File::new("errors/unavailable.html")))`。檔案在最終回呼執行後才開啟，回呼可以替換該檔案。檔案遺失時回傳預設 404，測試仍可斷言原始例外。失敗檔案的本文描述標頭會捨棄。
+
 ## Exceptions 門面 {#exceptions-facade}
 
 `Exceptions` 解析目前應用的 `dyn ExceptionHandler` 綁定。HTTP 中介軟體錯誤邊界、應用報告與 Artisan 失敗都解析同一契約；請求執行期間替換處理器後再拋錯，也使用新處理器。Worker 報告原本已解析此契約。綁定缺失時回傳錯誤，不會悄悄重用最初的具體處理器。
