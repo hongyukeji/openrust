@@ -1,4 +1,4 @@
-use crate::database::{DatabaseError, DatabaseResult, Value};
+use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
 use super::{
     Column, Expression,
@@ -232,16 +232,16 @@ impl Conditions {
 
     pub(super) fn compile(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
-        self.compile_continued(grammar, sql, bindings, false)
+        self.compile_continued(connection, sql, bindings, false)
     }
 
     pub(super) fn compile_continued(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
         has_predicates: bool,
@@ -254,7 +254,7 @@ impl Conditions {
                     Boolean::Or => " or ",
                 });
             }
-            predicate.compile(grammar, sql, bindings)?;
+            predicate.compile(connection, sql, bindings)?;
         }
         if let Some(change) = &self.1 {
             change.apply(bindings, start);
@@ -987,17 +987,18 @@ pub(super) fn operator(value: &str, grammar: &Grammar) -> DatabaseResult<String>
 impl Predicate {
     fn compile(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
+        let grammar = &connection.grammar;
         match self {
-            Self::Subquery(predicate) => predicate.compile(grammar, sql, bindings)?,
+            Self::Subquery(predicate) => predicate.compile(connection, sql, bindings)?,
             Self::NullSafeOperands(left, right) => {
                 if grammar.is_sql_server() {
                     sql.push_str("exists (select ");
                 }
-                left.compile(grammar, sql, bindings, false)?;
+                left.compile(connection, sql, bindings, false)?;
                 if grammar.is_sql_server() {
                     sql.push_str(" intersect select ");
                 } else {
@@ -1026,7 +1027,7 @@ impl Predicate {
                         _ if comparison == "<=>" => false,
                         _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
                     };
-                    return Self::Null(column.clone(), negated).compile(grammar, sql, bindings);
+                    return Self::Null(column.clone(), negated).compile(connection, sql, bindings);
                 }
                 if grammar.is_sql_server() && comparison == "<=>" {
                     let column = grammar.column(column)?;
@@ -1127,7 +1128,7 @@ impl Predicate {
             }
             Self::Group(group, negated) => {
                 sql.push_str(if *negated { "not (" } else { "(" });
-                group.compile(grammar, sql, bindings)?;
+                group.compile(connection, sql, bindings)?;
                 sql.push(')');
             }
             Self::Date(part, column, comparison, value) => {
@@ -1160,9 +1161,9 @@ impl Predicate {
                 } else {
                     " between "
                 });
-                bounds[0].compile(grammar, sql, bindings, false)?;
+                bounds[0].compile(connection, sql, bindings, false)?;
                 sql.push_str(" and ");
-                bounds[1].compile(grammar, sql, bindings, false)?;
+                bounds[1].compile(connection, sql, bindings, false)?;
             }
             Self::Like(column, pattern, case_sensitive, negated) => {
                 let (operator, pattern) = grammar.like(pattern, *case_sensitive);
@@ -1183,7 +1184,7 @@ impl Predicate {
                 bindings.push(value.clone().into());
             }
             Self::VectorDistance(column, values, max_distance) => {
-                sql.push_str(&vector::distance(grammar, column, values, bindings)?);
+                sql.push_str(&vector::distance(connection, column, values, bindings)?);
                 vector::append_max_distance(sql, bindings, *max_distance)?;
             }
             Self::JsonContains(selector, value, negated) => {

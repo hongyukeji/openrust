@@ -1,7 +1,7 @@
 use crate::database::{DatabaseError, DatabaseFuture, DatabaseResult};
 
-use super::{Builder, Column, Expression};
-use crate::database::query::{embeddings, vector};
+use super::{Builder, Column};
+use crate::database::query::{embeddings, grammars::Grammar, vector};
 
 impl Builder<'_> {
     /// Adds the cosine distance to the selected columns.
@@ -13,10 +13,10 @@ impl Builder<'_> {
     ) -> DatabaseResult<Self> {
         let column = column.into();
         let alias = match (alias, &column) {
-            (Some(alias), _) => self.grammar.quote(alias)?,
+            (Some(alias), _) => alias.to_owned(),
             (None, Column::Identifier(name)) => {
                 let name = name.rsplit('.').next().unwrap_or(name);
-                self.grammar.quote(&format!("{name}_distance"))?
+                format!("{name}_distance")
             }
             (None, Column::Raw(_) | Column::Computed(_)) => {
                 return Err(DatabaseError::InvalidQuery(
@@ -24,8 +24,9 @@ impl Builder<'_> {
                 ));
             }
         };
-        let Expression { sql, bindings } = self.vector_distance(&column, vector)?;
-        Ok(self.select_raw(&format!("{sql} as {alias}"), bindings))
+        Grammar::validate_identifier(&alias)?;
+        self.validate_vector(vector)?;
+        Ok(self.add_select([Column::vector_distance(column, vector).alias(alias)]))
     }
 
     /// Filters by an inclusive cosine similarity threshold and optionally orders closest first.
@@ -37,11 +38,10 @@ impl Builder<'_> {
         order: bool,
     ) -> DatabaseResult<Self> {
         let max_distance = vector::similarity_max_distance(min_similarity)?;
-        let distance = self.vector_distance(&column.into(), vector)?;
-        let filter = distance_filter(distance.clone(), max_distance)?;
-        let query = self.where_raw(&filter.sql, filter.bindings);
+        let column = column.into();
+        let query = self.where_vector_distance_less_than(column.clone(), vector, max_distance)?;
         if order {
-            Ok(query.order_by_raw(&format!("{} asc", distance.sql), distance.bindings))
+            Ok(query.order_by(Column::vector_distance(column, vector), "asc"))
         } else {
             Ok(query)
         }
@@ -49,23 +49,31 @@ impl Builder<'_> {
 
     /// Keeps rows whose cosine distance is at most the given value.
     pub fn where_vector_distance_less_than(
-        self,
+        mut self,
         column: impl Into<Column>,
         vector: &[f64],
         max_distance: f64,
     ) -> DatabaseResult<Self> {
-        let filter = distance_filter(self.vector_distance(&column.into(), vector)?, max_distance)?;
-        Ok(self.where_raw(&filter.sql, filter.bindings))
+        self.validate_vector(vector)?;
+        vector::validate_max_distance(max_distance)?;
+        self.predicates =
+            self.predicates
+                .where_vector_distance_less_than(column, vector, max_distance);
+        Ok(self)
     }
 
     pub fn or_where_vector_distance_less_than(
-        self,
+        mut self,
         column: impl Into<Column>,
         vector: &[f64],
         max_distance: f64,
     ) -> DatabaseResult<Self> {
-        let filter = distance_filter(self.vector_distance(&column.into(), vector)?, max_distance)?;
-        Ok(self.or_where_raw(&filter.sql, filter.bindings))
+        self.validate_vector(vector)?;
+        vector::validate_max_distance(max_distance)?;
+        self.predicates =
+            self.predicates
+                .or_where_vector_distance_less_than(column, vector, max_distance);
+        Ok(self)
     }
 
     pub fn order_by_vector_distance(
@@ -73,8 +81,8 @@ impl Builder<'_> {
         column: impl Into<Column>,
         vector: &[f64],
     ) -> DatabaseResult<Self> {
-        let Expression { sql, bindings } = self.vector_distance(&column.into(), vector)?;
-        Ok(self.order_by_raw(&format!("{sql} asc"), bindings))
+        self.validate_vector(vector)?;
+        Ok(self.order_by(Column::vector_distance(column.into(), vector), "asc"))
     }
 
     pub async fn select_vector_distance_text(
@@ -134,10 +142,10 @@ impl Builder<'_> {
         &self,
         text: &'a str,
     ) -> DatabaseFuture<'a, DatabaseResult<Vec<f64>>> {
-        let supported = self.grammar.is_postgres() || self.grammar.is_mariadb();
-        let connection = self.executor.source().clone();
+        let connection = self.get_connection();
         Box::pin(async move {
-            if !supported {
+            let connection = connection?;
+            if !(connection.is_postgres() || connection.is_mariadb()) {
                 return Err(DatabaseError::UnsupportedOperation(
                     "vector distance queries",
                 ));
@@ -146,14 +154,15 @@ impl Builder<'_> {
         })
     }
 
-    fn vector_distance(&self, column: &Column, vector: &[f64]) -> DatabaseResult<Expression> {
-        let mut bindings = Vec::new();
-        let sql = vector::distance(&self.grammar, column, vector, &mut bindings)?;
-        Ok(Expression::new(sql).with_bindings(bindings))
+    fn validate_vector(&self, values: &[f64]) -> DatabaseResult<()> {
+        if !embeddings::valid(values) {
+            return Err(DatabaseError::InvalidQuery(
+                "vector must contain finite values",
+            ));
+        }
+        if let Some(connection) = self.executor.fixed() {
+            connection.grammar.vector_distance("")?;
+        }
+        Ok(())
     }
-}
-
-fn distance_filter(mut distance: Expression, max_distance: f64) -> DatabaseResult<Expression> {
-    vector::append_max_distance(&mut distance.sql, &mut distance.bindings, max_distance)?;
-    Ok(distance)
 }

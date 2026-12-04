@@ -21,12 +21,13 @@ impl Builder<'_> {
             if rows.is_empty() {
                 return Ok(true);
             }
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             let (sql, bindings) = self.compile_insert(rows, false)?;
             match &mut self.executor {
                 Executor::Connection(connection) => connection.insert(&sql, &bindings).await,
-                Executor::Transaction(transaction) => transaction.insert(&sql, &bindings).await,
-                Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+                Executor::Transaction(transaction, _) => transaction.insert(&sql, &bindings).await,
+                Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+                Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
             }
         })
     }
@@ -40,7 +41,7 @@ impl Builder<'_> {
             if rows.is_empty() {
                 return Ok(0);
             }
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             let (sql, bindings) = self.compile_insert(rows, true)?;
             self.affect(&sql, &bindings).await
         })
@@ -58,12 +59,13 @@ impl Builder<'_> {
         if returning.is_empty() || unique_by.is_some_and(<[_]>::is_empty) {
             return Err(DatabaseError::InvalidQuery("insert returning columns"));
         }
-        if self.grammar.is_mysql() || self.grammar.is_sql_server() {
+        self.executor.bind()?;
+        if self.grammar()?.is_mysql() || self.grammar()?.is_sql_server() {
             return Err(DatabaseError::UnsupportedOperation(
                 "insert or ignore returning",
             ));
         }
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         let (mut sql, bindings) = self.compile_insert(rows, false)?;
         sql.push_str(" on conflict");
         if let Some(columns) = unique_by {
@@ -73,16 +75,17 @@ impl Builder<'_> {
         }
         let projection = returning
             .iter()
-            .map(|column| self.grammar.projection(column))
+            .map(|column| self.grammar()?.projection(column))
             .collect::<DatabaseResult<Vec<_>>>()?;
         sql.push_str(" do nothing returning ");
         sql.push_str(&projection.join(", "));
         match &mut self.executor {
             Executor::Connection(connection) => connection.insert_returning(&sql, &bindings).await,
-            Executor::Transaction(transaction) => {
+            Executor::Transaction(transaction, _) => {
                 transaction.insert_returning(&sql, &bindings).await
             }
-            Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
         }
     }
 
@@ -95,18 +98,21 @@ impl Builder<'_> {
 
     /// Uses a named PostgreSQL return column or the driver's native generated ID.
     pub async fn insert_get_id_for(mut self, values: Record, key: &str) -> DatabaseResult<Value> {
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         let (mut sql, bindings) = self.compile_insert(&[values], false)?;
-        if self.grammar.is_postgres() {
+        if self.grammar()?.is_postgres() {
             sql.push_str(" returning ");
-            sql.push_str(&self.grammar.column(key)?);
-        } else if self.grammar.is_sql_server() {
+            sql.push_str(&self.grammar()?.column(key)?);
+        } else if self.grammar()?.is_sql_server() {
             sql.push_str("; select cast(scope_identity() as bigint)");
         }
         match &mut self.executor {
             Executor::Connection(connection) => connection.insert_get_id(&sql, &bindings).await,
-            Executor::Transaction(transaction) => transaction.insert_get_id(&sql, &bindings).await,
-            Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Transaction(transaction, _) => {
+                transaction.insert_get_id(&sql, &bindings).await
+            }
+            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
         }
     }
 
@@ -132,7 +138,7 @@ impl Builder<'_> {
         source: &mut Builder<'_>,
         ignore: bool,
     ) -> DatabaseResult<u64> {
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         let mut sql = self.insert_target(ignore)?;
         let source = self.subquery_expression(source)?;
         if !columns.is_empty() && columns != ["*"] {
@@ -141,7 +147,7 @@ impl Builder<'_> {
         }
         sql.push(' ');
         sql.push_str(&source.sql);
-        if ignore && self.grammar.is_postgres() {
+        if ignore && self.grammar()?.is_postgres() {
             sql.push_str(" on conflict do nothing");
         }
         self.affect(&sql, &source.bindings).await
@@ -205,13 +211,13 @@ impl Builder<'_> {
         if update.is_empty() {
             return Err(DatabaseError::InvalidQuery("upsert update columns"));
         }
-        self.apply_before_query_callbacks()?;
-        if self.grammar.is_sql_server() {
+        self.prepare_execution()?;
+        if self.grammar()?.is_sql_server() {
             return self.sql_server_upsert(rows, unique_by, update).await;
         }
         let (mut sql, mut bindings) = self.compile_insert(rows, false)?;
-        let mysql = self.grammar.is_mysql();
-        let alias = mysql && self.grammar.uses_upsert_alias();
+        let mysql = self.grammar()?.is_mysql();
+        let alias = mysql && self.grammar()?.uses_upsert_alias();
         if mysql {
             if alias {
                 sql.push_str(" as orm_upsert_alias");
@@ -228,7 +234,7 @@ impl Builder<'_> {
                     if !first.contains_key(*column) {
                         return Err(DatabaseError::InvalidQuery("upsert update columns"));
                     }
-                    let column = self.grammar.column(column)?;
+                    let column = self.grammar()?.column(column)?;
                     let value = if !mysql {
                         format!("\"excluded\".{column}")
                     } else if alias {
@@ -240,11 +246,11 @@ impl Builder<'_> {
                 }
                 UpsertUpdate::Value(column, value) => {
                     bindings.push(value.clone());
-                    (self.grammar.column(column)?, "?".into())
+                    (self.grammar()?.column(column)?, "?".into())
                 }
                 UpsertUpdate::Expression(column, expression) => {
                     bindings.extend(expression.bindings.iter().cloned());
-                    (self.grammar.column(column)?, expression.sql.clone())
+                    (self.grammar()?.column(column)?, expression.sql.clone())
                 }
             };
             assignments.push(format!("{column} = {value}"));
@@ -268,13 +274,13 @@ impl Builder<'_> {
         let keys = first.keys().map(String::as_str).collect::<Vec<_>>();
         let columns = self.write_columns(keys.iter().copied())?;
         let (values, mut bindings) = value_parameters(rows, None)?;
-        let table = self.grammar.table(self.source.table_name()?)?;
+        let table = self.grammar()?.table(self.source.table_name()?)?;
         let mut match_columns = Vec::with_capacity(unique_by.len());
         for key in unique_by {
             if !first.contains_key(*key) {
                 return Err(DatabaseError::InvalidQuery("upsert conflict columns"));
             }
-            let column = self.grammar.column(key)?;
+            let column = self.grammar()?.column(key)?;
             match_columns.push(format!("[target].{column} = [source].{column}"));
         }
         let mut assignments = Vec::with_capacity(update.len());
@@ -286,7 +292,7 @@ impl Builder<'_> {
                     }
                     (
                         *column,
-                        format!("[source].{}", self.grammar.column(column)?),
+                        format!("[source].{}", self.grammar()?.column(column)?),
                     )
                 }
                 UpsertUpdate::Value(column, value) => {
@@ -298,12 +304,15 @@ impl Builder<'_> {
                     (*column, expression.sql.clone())
                 }
             };
-            assignments.push(format!("{} = {expression}", self.grammar.column(column)?));
+            assignments.push(format!(
+                "{} = {expression}",
+                self.grammar()?.column(column)?
+            ));
         }
         let inserted = keys
             .iter()
             .map(|column| {
-                self.grammar
+                self.grammar()?
                     .column(column)
                     .map(|column| format!("[source].{column}"))
             })
@@ -358,9 +367,10 @@ impl Builder<'_> {
 
     /// Updates column values using bound data, expressions, or scalar subqueries.
     pub async fn update_with(
-        self,
+        mut self,
         values: BTreeMap<String, UpdateValue<'_, '_>>,
     ) -> DatabaseResult<u64> {
+        self.executor.bind()?;
         let values = values
             .into_iter()
             .map(|(column, value)| {
@@ -383,15 +393,16 @@ impl Builder<'_> {
         mut self,
         values: BTreeMap<String, V>,
     ) -> DatabaseResult<u64> {
-        if !self.grammar.is_postgres() {
+        self.executor.bind()?;
+        if !self.grammar()?.is_postgres() {
             return Err(DatabaseError::UnsupportedOperation("updateFrom"));
         }
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         let target = self.source.table_name()?;
-        let table = self.grammar.table(target)?;
-        let qualifier = self.grammar.table(table_reference(target))?;
+        let table = self.grammar()?.table(target)?;
+        let qualifier = self.grammar()?.table(table_reference(target))?;
         let (assignments, mut bindings) =
-            json::compile_assignments(&self.grammar, values, Some(&qualifier))?;
+            json::compile_assignments(self.grammar()?, values, Some(&qualifier))?;
         if assignments.is_empty() {
             return Err(DatabaseError::InvalidQuery("update assignments"));
         }
@@ -401,7 +412,11 @@ impl Builder<'_> {
         for (index, join) in self.joins.iter().enumerate() {
             sql.push_str(if index == 0 { " from " } else { ", " });
             let start = bindings.len();
-            sql.push_str(&join.source.compile(&self.grammar, None, &mut bindings)?);
+            sql.push_str(
+                &join
+                    .source
+                    .compile(self.executor.compiler()?, None, &mut bindings)?,
+            );
             source_lengths.push(bindings.len() - start);
         }
         let sources_end = bindings.len();
@@ -419,7 +434,7 @@ impl Builder<'_> {
                 sql.push_str(" where ");
             }
             join.clause.0.compile_continued(
-                &self.grammar,
+                self.executor.compiler()?,
                 &mut sql,
                 &mut bindings,
                 has_predicates,
@@ -492,12 +507,12 @@ impl Builder<'_> {
         arithmetic: Record,
         operator: &str,
     ) -> DatabaseResult<u64> {
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         self.validate_write_query()?;
         let table = self.source.table_name()?;
-        let mut sql = format!("update {}", self.grammar.table(table)?);
+        let mut sql = format!("update {}", self.grammar()?.table(table)?);
         let mut bindings = Vec::new();
-        if self.grammar.is_mysql() {
+        if self.grammar()?.is_mysql() {
             self.compile_joins(&mut sql, &mut bindings)?;
         }
         let mut assignments = Vec::new();
@@ -512,24 +527,24 @@ impl Builder<'_> {
             if !column.contains('.') {
                 values.remove(&format!("{}.{column}", table_reference(table)));
             }
-            let target = if self.grammar.is_sql_server() && column.contains('.') {
-                Some(json::write_column(&self.grammar, &column)?)
+            let target = if self.grammar()?.is_sql_server() && column.contains('.') {
+                Some(json::write_column(self.grammar()?, &column)?)
             } else {
                 None
             };
-            let source = self.grammar.column(&column)?;
+            let source = self.grammar()?.column(&column)?;
             let target = target.as_deref().unwrap_or(&source);
             assignments.push(format!("{target} = {source} {operator} ?"));
             bindings.push(value);
         }
-        let (columns, parameters) = json::compile_assignments(&self.grammar, values, None)?;
+        let (columns, parameters) = json::compile_assignments(self.grammar()?, values, None)?;
         assignments.extend(columns);
         bindings.extend(parameters);
         if assignments.is_empty() {
             return Err(DatabaseError::InvalidQuery("update assignments"));
         }
         let assignments = assignments.join(", ");
-        if self.grammar.is_sql_server() {
+        if self.grammar()?.is_sql_server() {
             let sql = self.compile_sql_server_write(table, Some(&assignments), &mut bindings)?;
             return self.affect(&sql, &bindings).await;
         }
@@ -551,11 +566,11 @@ impl Builder<'_> {
         if query.limit.is_none_or(|limit| limit == 0) {
             query = query.limit(chunk);
         }
-        query.apply_before_query_callbacks()?;
+        query.prepare_execution()?;
         if query.limit.is_none_or(|limit| limit == 0) {
             return Err(DatabaseError::InvalidQuery("批量清理须设置正数删除上限"));
         }
-        if query.grammar.is_sql_server()
+        if query.grammar()?.is_sql_server()
             && (!query.joins.is_empty() || query.offset.unwrap_or_default() > 0)
         {
             return Err(DatabaseError::UnsupportedOperation(
@@ -568,17 +583,17 @@ impl Builder<'_> {
     #[track_caller]
     pub fn delete(mut self) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             self.validate_write_query()?;
             let table = self.source.table_name()?;
             let mut bindings = Vec::new();
-            if self.grammar.is_sql_server() {
+            if self.grammar()?.is_sql_server() {
                 let sql = self.compile_sql_server_write(table, None, &mut bindings)?;
                 return self.affect(&sql, &bindings).await;
             }
-            let target = self.grammar.table(table)?;
-            let mut sql = if self.grammar.is_mysql() && !self.joins.is_empty() {
-                let alias = self.grammar.table(table_reference(table))?;
+            let target = self.grammar()?.table(table)?;
+            let mut sql = if self.grammar()?.is_mysql() && !self.joins.is_empty() {
+                let alias = self.grammar()?.table(table_reference(table))?;
                 let mut sql = format!("delete {alias} from {target}");
                 self.compile_joins(&mut sql, &mut bindings)?;
                 sql
@@ -593,31 +608,33 @@ impl Builder<'_> {
     #[track_caller]
     pub fn truncate(mut self) -> impl Future<Output = DatabaseResult<()>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             let table = self.source.table_name()?;
-            let target = self.grammar.table(table)?;
+            let target = self.grammar()?.table(table)?;
             if table_alias(table).is_some() {
                 return Err(DatabaseError::InvalidQuery("truncate table alias"));
             }
-            let native_sql = if self.grammar.is_postgres() {
-                Some(self.grammar.postgres_truncate(&target))
-            } else if self.grammar.is_mysql() || self.grammar.is_sql_server() {
+            let native_sql = if self.grammar()?.is_postgres() {
+                Some(self.grammar()?.postgres_truncate(&target))
+            } else if self.grammar()?.is_mysql() || self.grammar()?.is_sql_server() {
                 Some(format!("truncate table {target}"))
             } else {
                 None
             };
             if let Some(sql) = native_sql {
+                let mysql = self.grammar()?.is_mysql();
                 return match &mut self.executor {
                     Executor::Connection(connection) => {
                         connection.statement(&sql, &[]).await.map(|_| ())
                     }
-                    Executor::Transaction(_) if self.grammar.is_mysql() => Err(
-                        DatabaseError::InvalidQuery("MySQL truncate implicitly commits"),
-                    ),
-                    Executor::Transaction(transaction) => {
+                    Executor::Transaction(..) if mysql => Err(DatabaseError::InvalidQuery(
+                        "MySQL truncate implicitly commits",
+                    )),
+                    Executor::Transaction(transaction, _) => {
                         transaction.statement(&sql, &[]).await.map(|_| ())
                     }
-                    Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+                    Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+                    Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
                 };
             }
 
@@ -627,9 +644,9 @@ impl Builder<'_> {
                     (Some(schema.to_owned()), name)
                 });
             let query = Arc::new(SqliteTruncate {
-                grammar: self.grammar.clone(),
+                grammar: self.grammar()?.clone(),
                 schema,
-                name: format!("{}{name}", self.grammar.table_prefix()),
+                name: format!("{}{name}", self.grammar()?.table_prefix()),
             });
             match &mut self.executor {
                 Executor::Connection(connection) => {
@@ -640,12 +657,13 @@ impl Builder<'_> {
                         )
                         .await
                 }
-                Executor::Transaction(transaction) => {
+                Executor::Transaction(transaction, _) => {
                     transaction
                         .transaction(|transaction| Box::pin(truncate_sqlite(transaction, query)))
                         .await
                 }
-                Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+                Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+                Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
             }
         })
     }
@@ -659,14 +677,14 @@ impl Builder<'_> {
         {
             return Err(DatabaseError::InvalidQuery("write query clauses"));
         }
-        if self.grammar.is_mysql()
+        if self.grammar()?.is_mysql()
             && (self.offset.is_some()
                 || (!self.joins.is_empty() && (self.limit.is_some() || !self.orders.is_empty())))
         {
             return Err(DatabaseError::InvalidQuery("MySQL write pagination"));
         }
-        if !self.grammar.is_mysql()
-            && !self.grammar.is_sql_server()
+        if !self.grammar()?.is_mysql()
+            && !self.grammar()?.is_sql_server()
             && self.offset.is_some()
             && self.limit.is_none()
         {
@@ -683,13 +701,13 @@ impl Builder<'_> {
         assignments: Option<&str>,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<String> {
-        let table_sql = self.grammar.table(table)?;
+        let table_sql = self.grammar()?.table(table)?;
         let top = self.limit.filter(|&limit| {
             limit > 0 && self.offset.unwrap_or_default() == 0 && self.joins.is_empty()
         });
         let ordered_top = top.filter(|_| !self.orders.is_empty());
         let reference = if table_alias(table).is_some() || ordered_top.is_some() {
-            Some(self.grammar.table(table_reference(table))?)
+            Some(self.grammar()?.table(table_reference(table))?)
         } else {
             None
         };
@@ -733,11 +751,11 @@ impl Builder<'_> {
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
-        if !self.grammar.is_mysql() && (!self.joins.is_empty() || self.limit.is_some()) {
+        if !self.grammar()?.is_mysql() && (!self.joins.is_empty() || self.limit.is_some()) {
             let reference = table_reference(table);
-            let reference = self.grammar.table(reference)?;
-            let qualified_table = self.grammar.table(table)?;
-            if self.grammar.is_postgres() {
+            let reference = self.grammar()?.table(reference)?;
+            let qualified_table = self.grammar()?.table(table)?;
+            if self.grammar()?.is_postgres() {
                 // 同一个 CTID 在不同分区中可能出现，写入必须同时匹配物理表。
                 sql.push_str(&format!(
                     " where (\"tableoid\", \"ctid\") in (select {reference}.\"tableoid\", {reference}.\"ctid\" from {qualified_table}"
@@ -755,7 +773,7 @@ impl Builder<'_> {
             sql.push(')');
         } else {
             self.compile_predicates(sql, bindings)?;
-            if self.grammar.is_mysql() && self.joins.is_empty() {
+            if self.grammar()?.is_mysql() && self.joins.is_empty() {
                 self.compile_bound_orders(sql, bindings)?;
                 Grammar::pagination(sql, self.limit, None);
             }
@@ -770,21 +788,22 @@ impl Builder<'_> {
     ) -> DatabaseResult<(String, Vec<Value>)> {
         let first = &rows[0];
         let sql = self.insert_target(ignore)?;
-        let conflict = if ignore && self.grammar.is_postgres() {
+        let conflict = if ignore && self.grammar()?.is_postgres() {
             " on conflict do nothing"
         } else {
             ""
         };
         if first.is_empty() && rows.len() == 1 {
-            let default = if self.grammar.is_mysql() {
+            let default = if self.grammar()?.is_mysql() {
                 " () values ()"
             } else {
                 " default values"
             };
             return Ok((format!("{sql}{default}{conflict}"), Vec::new()));
         }
+        let driver = self.executor.compiler()?.get_driver_name();
         let binary_text = self.binary_text_column.as_deref().and_then(|column| {
-            let expression = match self.get_connection().get_driver_name() {
+            let expression = match driver {
                 "sqlite" => "cast(? as text)",
                 "pgsql" => "convert_from(?, 'UTF8')",
                 _ => return None,
@@ -800,18 +819,18 @@ impl Builder<'_> {
     }
 
     fn insert_target(&self, ignore: bool) -> DatabaseResult<String> {
-        let verb = if !ignore || self.grammar.is_postgres() {
+        let verb = if !ignore || self.grammar()?.is_postgres() {
             "insert into"
-        } else if self.grammar.is_mysql() {
+        } else if self.grammar()?.is_mysql() {
             "insert ignore into"
-        } else if self.grammar.is_sql_server() {
+        } else if self.grammar()?.is_sql_server() {
             return Err(DatabaseError::UnsupportedOperation("insert or ignore"));
         } else {
             "insert or ignore into"
         };
         Ok(format!(
             "{verb} {}",
-            self.grammar.table(self.source.table_name()?)?
+            self.grammar()?.table(self.source.table_name()?)?
         ))
     }
 
@@ -821,7 +840,7 @@ impl Builder<'_> {
     ) -> DatabaseResult<String> {
         columns
             .into_iter()
-            .map(|column| self.grammar.column(column))
+            .map(|column| self.grammar()?.column(column))
             .collect::<DatabaseResult<Vec<_>>>()
             .map(|columns| columns.join(", "))
     }
@@ -829,10 +848,11 @@ impl Builder<'_> {
     async fn affect(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<u64> {
         match &mut self.executor {
             Executor::Connection(connection) => connection.affecting_statement(sql, bindings).await,
-            Executor::Transaction(transaction) => {
+            Executor::Transaction(transaction, _) => {
                 transaction.affecting_statement(sql, bindings).await
             }
-            Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
         }
     }
 }

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use crate::database::{DatabaseError, DatabaseResult, Value};
+use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
-use super::{Builder, Column, Executor, Order, col};
+use super::{Builder, Column, Executor, Order, QueryTarget, col};
 use crate::database::query::{
     Conditions, Expression, JoinClause, ValueOperand,
     conditions::{operator, valid_operator},
@@ -19,21 +19,30 @@ pub(super) enum Source {
 #[derive(Clone)]
 pub(in crate::database::query) struct Subselect {
     query: Arc<Builder<'static>>,
-    database: Option<String>,
 }
 
 impl Subselect {
-    pub(super) fn compile(&self) -> DatabaseResult<(String, Vec<Value>)> {
-        self.query
-            .compile_with_database(None, self.database.as_deref())
+    pub(super) fn compile(&self, outer: &Connection) -> DatabaseResult<(String, Vec<Value>)> {
+        if let Some(inner) = self.query.executor.fixed() {
+            let database = subquery_database(outer, inner)?;
+            return self.query.compile_with_database(None, database.as_deref());
+        }
+        let mut query = self.query.snapshot();
+        if matches!(&query.executor, Executor::Detached(_, true)) {
+            query.executor = Executor::Detached(QueryTarget::Connection(outer.clone()), false);
+        }
+        query.prepare_execution()?;
+        let database = subquery_database(outer, query.executor.compiler()?)?;
+        query.compile_with_database(None, database.as_deref())
     }
 
     pub(super) fn compile_parenthesized(
         &self,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
-        let (statement, parameters) = self.compile()?;
+        let (statement, parameters) = self.compile(connection)?;
         sql.push('(');
         sql.push_str(&statement);
         sql.push(')');
@@ -53,30 +62,31 @@ pub(in crate::database::query) enum SubqueryPredicate {
 impl SubqueryPredicate {
     pub(in crate::database::query) fn compile(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
+        let grammar = &connection.grammar;
         match self {
             Self::Exists(query, negated) => {
                 sql.push_str(if *negated { "not exists " } else { "exists " });
-                query.compile_parenthesized(sql, bindings)?;
+                query.compile_parenthesized(connection, sql, bindings)?;
             }
             Self::In(column, query, negated) => {
                 sql.push_str(&grammar.column(column)?);
                 sql.push_str(if *negated { " not in " } else { " in " });
-                query.compile_parenthesized(sql, bindings)?;
+                query.compile_parenthesized(connection, sql, bindings)?;
             }
             Self::ColumnComparison(column, comparison, query) => {
                 sql.push_str(&grammar.column(column)?);
                 sql.push(' ');
                 sql.push_str(&operator(comparison, grammar)?);
                 sql.push(' ');
-                query.compile_parenthesized(sql, bindings)?;
+                query.compile_parenthesized(connection, sql, bindings)?;
             }
             Self::ValueComparison(query, comparison, operand) => {
                 if matches!(operand, ValueOperand::Value(Value::Null)) {
-                    query.compile_parenthesized(sql, bindings)?;
+                    query.compile_parenthesized(connection, sql, bindings)?;
                     sql.push_str(null_subquery_suffix(comparison)?);
                     return Ok(());
                 }
@@ -84,7 +94,7 @@ impl SubqueryPredicate {
                 if intersect {
                     sql.push_str("exists (select ");
                 }
-                query.compile_parenthesized(sql, bindings)?;
+                query.compile_parenthesized(connection, sql, bindings)?;
                 if intersect {
                     sql.push_str(" intersect select ");
                 } else {
@@ -114,10 +124,11 @@ impl SubqueryPredicate {
 impl Source {
     pub(super) fn compile(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         database: Option<&str>,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<String> {
+        let grammar = &connection.grammar;
         match self {
             Self::Table(table) => match database {
                 Some(database) => grammar.table_in_database(table, database),
@@ -128,18 +139,22 @@ impl Source {
                 Ok(expression.sql.clone())
             }
             Self::Query(query, alias) => {
-                let (sql, parameters) = query.compile()?;
+                let (sql, parameters) = query.compile(connection)?;
                 bindings.extend(parameters);
                 Ok(format!("({sql}) as {}", grammar.table(alias)?))
             }
         }
     }
 
-    pub(super) fn append_bindings(&self, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
+    pub(super) fn append_bindings(
+        &self,
+        connection: &Connection,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
         match self {
             Self::Table(_) => {}
             Self::Raw(expression) => bindings.extend_from_slice(&expression.bindings),
-            Self::Query(query, _) => bindings.extend(query.compile()?.1),
+            Self::Query(query, _) => bindings.extend(query.compile(connection)?.1),
         }
         Ok(())
     }
@@ -172,10 +187,11 @@ pub(super) struct Join {
 impl Join {
     pub(super) fn compile(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
+        let grammar = &connection.grammar;
         let join = match self.kind {
             JoinType::Inner => " inner join ",
             JoinType::Left => " left join ",
@@ -188,16 +204,16 @@ impl Join {
             JoinType::Lateral { left } => {
                 let (operator, condition) = grammar.lateral_join(left)?;
                 sql.push_str(operator);
-                sql.push_str(&self.source.compile(grammar, None, bindings)?);
+                sql.push_str(&self.source.compile(connection, None, bindings)?);
                 sql.push_str(condition);
                 return Ok(());
             }
         };
         sql.push_str(join);
-        sql.push_str(&self.source.compile(grammar, None, bindings)?);
+        sql.push_str(&self.source.compile(connection, None, bindings)?);
         if !self.clause.0.is_empty() {
             sql.push_str(" on ");
-            self.clause.0.compile(grammar, sql, bindings)?;
+            self.clause.0.compile(connection, sql, bindings)?;
         }
         Ok(())
     }
@@ -207,8 +223,7 @@ impl Builder<'_> {
     /// Starts a query to be embedded as SQL in another builder on this connection.
     pub fn subquery(&self, table: &str) -> Builder<'static> {
         Builder::new(
-            Executor::Detached(self.executor.source().clone()),
-            self.grammar.clone(),
+            Executor::Detached(self.executor.target(), self.executor.fixed().is_none()),
             table,
         )
     }
@@ -228,29 +243,20 @@ impl Builder<'_> {
         }
     }
 
-    fn subquery_database(&self, query: &Builder<'_>) -> DatabaseResult<Option<String>> {
-        let outer = self.executor.source();
-        let inner = query.executor.source();
-        if outer.same_query_source(inner) {
-            return Ok(None);
-        }
-        if !self.grammar.is_mysql() || !query.grammar.is_mysql() {
-            return Err(DatabaseError::InvalidQuery("subquery connection"));
-        }
-        let Some((outer_database, inner_database)) =
-            outer.pools.mysql_schemas_for_subquery(&inner.pools)?
-        else {
-            return Err(DatabaseError::InvalidQuery("subquery connection"));
-        };
-        Ok((outer_database != inner_database).then_some(inner_database))
-    }
-
     fn subselect(&self, query: &mut Builder<'_>) -> DatabaseResult<Subselect> {
-        let database = self.subquery_database(query)?;
-        query.apply_before_query_callbacks()?;
+        if query.executor.fixed().is_some() {
+            if self.executor.fixed().is_some() {
+                subquery_database(self.executor.compiler()?, query.executor.compiler()?)?;
+            }
+            query.executor.compiler()?;
+            query.apply_before_query_callbacks()?;
+        }
+        let mut captured = query.snapshot();
+        if matches!(&query.executor, Executor::Deferred(None)) {
+            captured.executor = Executor::Detached(QueryTarget::Deferred(None), true);
+        }
         Ok(Subselect {
-            query: Arc::new(query.snapshot()),
-            database,
+            query: Arc::new(captured),
         })
     }
 
@@ -258,9 +264,8 @@ impl Builder<'_> {
         &self,
         query: &mut Builder<'_>,
     ) -> DatabaseResult<Expression> {
-        let database = self.subquery_database(query)?;
-        query.apply_before_query_callbacks()?;
-        let (sql, bindings) = query.compile_with_database(None, database.as_deref())?;
+        let outer = self.get_connection()?;
+        let (sql, bindings) = self.subselect(query)?.compile(&outer)?;
         Ok(Expression::new(sql).with_bindings(bindings))
     }
 
@@ -512,7 +517,9 @@ impl Builder<'_> {
         alias: &str,
         left: bool,
     ) -> DatabaseResult<Self> {
-        self.grammar.lateral_join(left)?;
+        if let Some(connection) = self.executor.fixed() {
+            connection.grammar.lateral_join(left)?;
+        }
         self.join_sub_with_type(query, alias, JoinType::Lateral { left }, |join| join)
     }
 
@@ -568,7 +575,7 @@ impl Builder<'_> {
         negated: bool,
     ) -> DatabaseResult<Expression> {
         let (operator, count) = related_count_comparison(operator, count)?;
-        let column = self.grammar.column(column)?;
+        let column = self.get_grammar()?.column(column)?;
         let mut bindings = Vec::new();
         let mut branches = Vec::with_capacity(queries.len());
         for (alias, query) in queries {
@@ -671,7 +678,7 @@ impl Builder<'_> {
         let conditions = self.exists_conditions(query, false, negated)?;
         let mut sql = String::new();
         let mut bindings = Vec::new();
-        conditions.compile(&self.grammar, &mut sql, &mut bindings)?;
+        conditions.compile(&self.get_connection()?, &mut sql, &mut bindings)?;
         Ok(Expression::new(sql).with_bindings(bindings))
     }
 
@@ -871,12 +878,14 @@ impl Builder<'_> {
         sql: String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<String> {
-        let mut sql = self.grammar.wrap_union(&sql);
+        let connection = self.executor.compiler()?;
+        let grammar = &connection.grammar;
+        let mut sql = grammar.wrap_union(&sql);
         let start = bindings.len();
         for (all, query) in &self.unions {
-            let (statement, parameters) = query.compile()?;
+            let (statement, parameters) = query.compile(connection)?;
             sql.push_str(if *all { " union all " } else { " union " });
-            sql.push_str(&self.grammar.wrap_union(&statement));
+            sql.push_str(&grammar.wrap_union(&statement));
             bindings.extend(parameters);
         }
         self.change_bindings(7, bindings, start);
@@ -894,6 +903,21 @@ impl Builder<'_> {
             &mut self.union_orders
         }
     }
+}
+
+fn subquery_database(outer: &Connection, inner: &Connection) -> DatabaseResult<Option<String>> {
+    if outer.same_query_source(inner) {
+        return Ok(None);
+    }
+    if !outer.grammar.is_mysql() || !inner.grammar.is_mysql() {
+        return Err(DatabaseError::InvalidQuery("subquery connection"));
+    }
+    let Some((outer_database, inner_database)) =
+        outer.pools.mysql_schemas_for_subquery(&inner.pools)?
+    else {
+        return Err(DatabaseError::InvalidQuery("subquery connection"));
+    };
+    Ok((outer_database != inner_database).then_some(inner_database))
 }
 
 fn related_count_comparison(operator: &str, count: u64) -> DatabaseResult<(&str, i64)> {

@@ -3,7 +3,7 @@ use std::{fmt::Write as _, sync::Arc};
 use futures_util::{StreamExt as _, TryStreamExt as _};
 
 use crate::database::{
-    Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Transaction, Value,
+    Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction, Value,
 };
 use crate::support::Collection;
 
@@ -30,8 +30,16 @@ use subqueries::{Join, Source, Subselect};
 
 enum Executor<'connection> {
     Connection(Connection),
-    Transaction(&'connection mut Transaction),
-    Detached(Connection),
+    Transaction(&'connection mut Transaction, Option<Arc<str>>),
+    Deferred(Option<Arc<str>>),
+    // true 表示作为子查询时沿用外层连接，单独预览时仍可解析自身目标。
+    Detached(QueryTarget, bool),
+}
+
+#[derive(Clone)]
+enum QueryTarget {
+    Connection(Connection),
+    Deferred(Option<Arc<str>>),
 }
 
 /// 使用调用方提供的转换函数读取查询结果。
@@ -78,11 +86,59 @@ where
 }
 
 impl Executor<'_> {
-    fn source(&self) -> &Connection {
+    fn fixed(&self) -> Option<&Connection> {
         match self {
-            Self::Connection(connection) | Self::Detached(connection) => connection,
-            Self::Transaction(transaction) => transaction.query_connection(),
+            Self::Connection(connection)
+            | Self::Detached(QueryTarget::Connection(connection), _) => Some(connection),
+            Self::Transaction(transaction, _) => Some(transaction.query_connection()),
+            Self::Deferred(_) | Self::Detached(QueryTarget::Deferred(_), _) => None,
         }
+    }
+
+    fn target(&self) -> QueryTarget {
+        match self {
+            Self::Connection(connection) => QueryTarget::Connection(connection.clone()),
+            Self::Transaction(transaction, _) => {
+                QueryTarget::Connection(transaction.query_connection().clone())
+            }
+            Self::Deferred(name) => QueryTarget::Deferred(name.clone()),
+            Self::Detached(target, _) => target.clone(),
+        }
+    }
+
+    fn resolve(&self) -> DatabaseResult<Connection> {
+        match self {
+            Self::Deferred(name) | Self::Detached(QueryTarget::Deferred(name), _) => {
+                Db::connection(name.as_deref())
+            }
+            _ => Ok(self.compiler()?.clone()),
+        }
+    }
+
+    fn compiler(&self) -> DatabaseResult<&Connection> {
+        if let Self::Transaction(transaction, Some(name)) = self
+            && transaction.query_connection().get_name() != name.as_ref()
+        {
+            return Err(DatabaseError::InvalidQuery("query transaction connection"));
+        }
+        self.fixed()
+            .ok_or(DatabaseError::InvalidQuery("查询连接尚未解析"))
+    }
+
+    fn bind(&mut self) -> DatabaseResult<()> {
+        match self {
+            Self::Deferred(name) => *self = Self::Connection(Db::connection(name.as_deref())?),
+            Self::Detached(target, _) => {
+                if let QueryTarget::Deferred(name) = target {
+                    *target = QueryTarget::Connection(Db::connection(name.as_deref())?);
+                }
+            }
+            Self::Transaction(..) => {
+                self.compiler()?;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
 
@@ -101,6 +157,7 @@ pub struct ComputedColumn(Box<ColumnOperation>);
 #[derive(Clone)]
 enum ColumnOperation {
     Random(Option<i64>),
+    VectorDistance(Column, Vec<f64>),
     Parenthesized(Expression),
     Subselect {
         select: Subselect,
@@ -183,6 +240,13 @@ impl Column {
         ))))
     }
 
+    fn vector_distance(column: Self, values: &[f64]) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::VectorDistance(
+            column,
+            values.to_vec(),
+        ))))
+    }
+
     fn subselect(select: Subselect, exists: bool) -> Self {
         Self::Computed(ComputedColumn(Box::new(ColumnOperation::Subselect {
             select,
@@ -258,6 +322,7 @@ impl Column {
                 ColumnOperation::Random(_)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Subselect { .. } => {}
+                ColumnOperation::VectorDistance(column, _) => column.map_identifiers(map),
                 ColumnOperation::Aggregate { operand, .. } if matches!(&*operand, Self::Identifier(name) if name.as_str() == "*") =>
                     {}
                 ColumnOperation::Aggregate { operand, .. }
@@ -274,6 +339,7 @@ impl Column {
             Self::Raw(expression) => &expression.sql,
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Random(_) => "random",
+                ColumnOperation::VectorDistance(_, _) => "vector_distance",
                 ColumnOperation::Parenthesized(expression) => &expression.sql,
                 ColumnOperation::Subselect { exists: true, .. } => "exists",
                 ColumnOperation::Subselect { .. } => "subquery",
@@ -290,6 +356,7 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Alias { name, .. } => Some(name),
                 ColumnOperation::Random(_)
+                | ColumnOperation::VectorDistance(_, _)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Subselect { .. }
                 | ColumnOperation::Aggregate { .. } => None,
@@ -299,11 +366,12 @@ impl Column {
 
     pub(super) fn compile(
         &self,
-        grammar: &Grammar,
+        connection: &Connection,
         sql: &mut String,
         bindings: &mut Vec<Value>,
         projection: bool,
     ) -> DatabaseResult<()> {
+        let grammar = &connection.grammar;
         match self {
             Self::Identifier(column) => {
                 let name = if projection {
@@ -319,6 +387,11 @@ impl Column {
             }
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Random(seed) => sql.push_str(&grammar.random(*seed)),
+                ColumnOperation::VectorDistance(column, values) => {
+                    sql.push_str(&super::vector::distance(
+                        connection, column, values, bindings,
+                    )?);
+                }
                 ColumnOperation::Parenthesized(expression) => {
                     sql.push('(');
                     sql.push_str(&expression.sql);
@@ -329,7 +402,7 @@ impl Column {
                     if *exists {
                         sql.push_str("exists ");
                     }
-                    select.compile_parenthesized(sql, bindings)?;
+                    select.compile_parenthesized(connection, sql, bindings)?;
                 }
                 ColumnOperation::Aggregate {
                     function,
@@ -341,11 +414,11 @@ impl Column {
                     if *distinct {
                         sql.push_str("distinct ");
                     }
-                    operand.compile(grammar, sql, bindings, false)?;
+                    operand.compile(connection, sql, bindings, false)?;
                     sql.push(')');
                 }
                 ColumnOperation::Alias { name, operand } if projection => {
-                    operand.compile(grammar, sql, bindings, false)?;
+                    operand.compile(connection, sql, bindings, false)?;
                     sql.push_str(" as ");
                     sql.push_str(&grammar.quote(name)?);
                 }
@@ -389,7 +462,6 @@ type AfterKeyedPluck = dyn Fn(Collection<Value>) -> DatabaseResult<Collection<Va
 /// Builds and executes a query using the grammar of the selected connection.
 pub struct Builder<'connection> {
     executor: Executor<'connection>,
-    grammar: Grammar,
     source: Source,
     joins: Vec<Join>,
     unions: Vec<(bool, Subselect)>,
@@ -419,20 +491,32 @@ pub struct Builder<'connection> {
 }
 
 impl<'connection> Builder<'connection> {
-    pub(crate) fn connection(
-        connection: Connection,
-        grammar: Grammar,
-        table: &str,
-    ) -> Builder<'static> {
-        Builder::new(Executor::Connection(connection), grammar, table)
+    pub(crate) fn on_connection(connection: Connection, table: &str) -> Builder<'static> {
+        Builder::new(Executor::Connection(connection), table)
     }
 
-    pub(crate) fn transaction(
-        transaction: &'connection mut Transaction,
-        grammar: Grammar,
-        table: &str,
-    ) -> Self {
-        Self::new(Executor::Transaction(transaction), grammar, table)
+    pub(crate) fn on_default(table: &str) -> Builder<'static> {
+        Builder::new(Executor::Deferred(None), table)
+    }
+
+    /// 在生成 SQL 或执行查询时，从当前应用解析指定连接。
+    ///
+    /// 通过 `Transaction::table` 创建的查询只能使用该事务的连接。
+    pub fn connection(mut self, name: impl Into<String>) -> Self {
+        let name = Arc::from(name.into());
+        match &mut self.executor {
+            Executor::Transaction(_, selected) => *selected = Some(name),
+            Executor::Detached(target, inherited) => {
+                *target = QueryTarget::Deferred(Some(name));
+                *inherited = false;
+            }
+            _ => self.executor = Executor::Deferred(Some(name)),
+        }
+        self
+    }
+
+    pub(crate) fn transaction(transaction: &'connection mut Transaction, table: &str) -> Self {
+        Self::new(Executor::Transaction(transaction, None), table)
     }
 
     pub(crate) fn in_transaction<'a>(
@@ -442,18 +526,17 @@ impl<'connection> Builder<'connection> {
     where
         'connection: 'a,
     {
-        if !transaction.belongs_to(self.executor.source()) {
+        if !transaction.belongs_to(&self.get_connection()?) {
             return Err(DatabaseError::InvalidQuery("query transaction connection"));
         }
         let mut query: Builder<'a> = self;
-        query.executor = Executor::Transaction(transaction);
+        query.executor = Executor::Transaction(transaction, None);
         Ok(query)
     }
 
-    fn new(executor: Executor<'connection>, grammar: Grammar, table: &str) -> Self {
+    fn new(executor: Executor<'connection>, table: &str) -> Self {
         Self {
             executor,
-            grammar,
             source: Source::Table(table.into()),
             joins: Vec::new(),
             unions: Vec::new(),
@@ -506,13 +589,38 @@ impl<'connection> Builder<'connection> {
         Ok(self)
     }
 
-    pub fn get_connection(&self) -> &Connection {
-        self.executor.source()
+    /// 解析当前连接，保留构造器原有的连接选择。
+    pub fn get_connection(&self) -> DatabaseResult<Connection> {
+        self.executor.resolve()
     }
 
     /// 获取当前连接的查询语法。
-    pub fn get_grammar(&self) -> &Grammar {
-        &self.grammar
+    pub fn get_grammar(&self) -> DatabaseResult<Grammar> {
+        Ok(self.get_connection()?.grammar.clone())
+    }
+
+    fn grammar(&self) -> DatabaseResult<&Grammar> {
+        Ok(&self.executor.compiler()?.grammar)
+    }
+
+    pub(in crate::database) fn bind_connection(&mut self) -> DatabaseResult<Connection> {
+        self.executor.bind()?;
+        Ok(self.executor.compiler()?.clone())
+    }
+
+    fn preview<T>(&self, operation: impl FnOnce(&Self) -> DatabaseResult<T>) -> DatabaseResult<T> {
+        if self.executor.fixed().is_some() {
+            operation(self)
+        } else {
+            let mut query = self.snapshot();
+            query.executor.bind()?;
+            operation(&query)
+        }
+    }
+
+    fn prepare_execution(&mut self) -> DatabaseResult<()> {
+        self.executor.bind()?;
+        self.apply_before_query_callbacks()
     }
 
     /// 创建显式原始 SQL 表达式。
@@ -522,7 +630,7 @@ impl<'connection> Builder<'connection> {
 
     /// 在同一连接或事务上重新构造空查询。
     pub fn new_query(self) -> Self {
-        Self::new(self.executor, self.grammar, "")
+        Self::new(self.executor, "")
     }
 
     /// 为括号内的 WHERE 条件构造查询，并继承外层查询的 FROM 来源。
@@ -990,7 +1098,7 @@ impl<'connection> Builder<'connection> {
             .index_hint
             .as_ref()
             .map(|(kind, name)| (*kind, name.as_str()));
-        self.grammar.table_hints(hint, lock, sql)
+        self.grammar()?.table_hints(hint, lock, sql)
     }
 
     /// Routes a pessimistic locking read through the write connection.
@@ -1032,9 +1140,9 @@ impl<'connection> Builder<'connection> {
     }
     /// 复制查询结构，保留连接的独占借用；回调失败时原查询及事务仍有效。
     fn snapshot(&self) -> Builder<'static> {
+        let inherited = matches!(&self.executor, Executor::Detached(_, true));
         Builder {
-            executor: Executor::Detached(self.executor.source().clone()),
-            grammar: self.grammar.clone(),
+            executor: Executor::Detached(self.executor.target(), inherited),
             source: self.source.clone(),
             joins: self.joins.clone(),
             unions: self.unions.clone(),
@@ -1069,8 +1177,11 @@ impl<'connection> Builder<'connection> {
         let mut query = self.snapshot();
         query.executor = match &mut self.executor {
             Executor::Connection(connection) => Executor::Connection(connection.clone()),
-            Executor::Transaction(transaction) => Executor::Transaction(transaction),
-            Executor::Detached(connection) => Executor::Detached(connection.clone()),
+            Executor::Transaction(transaction, name) => {
+                Executor::Transaction(transaction, name.clone())
+            }
+            Executor::Deferred(name) => Executor::Deferred(name.clone()),
+            Executor::Detached(target, inherited) => Executor::Detached(target.clone(), *inherited),
         };
         query
     }
@@ -1078,8 +1189,9 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) fn clone_connection_query(&self) -> DatabaseResult<Builder<'static>> {
         let executor = match &self.executor {
             Executor::Connection(connection) => Executor::Connection(connection.clone()),
-            Executor::Detached(connection) => Executor::Detached(connection.clone()),
-            Executor::Transaction(_) => {
+            Executor::Deferred(name) => Executor::Deferred(name.clone()),
+            Executor::Detached(target, inherited) => Executor::Detached(target.clone(), *inherited),
+            Executor::Transaction(..) => {
                 return Err(DatabaseError::InvalidQuery(
                     "cannot clone a transaction query",
                 ));
@@ -1107,12 +1219,14 @@ impl<'connection> Builder<'connection> {
     }
     pub fn to_raw_sql(&mut self) -> DatabaseResult<String> {
         self.apply_before_query_callbacks()?;
-        let (sql, bindings) = self.compile(None)?;
-        crate::database::bindings::render_query(
-            &sql,
-            &crate::database::events::QueryBindings::Positional(bindings),
-            !self.executor.source().is_sqlite(),
-        )
+        self.preview(|query| {
+            let (sql, bindings) = query.compile(None)?;
+            crate::database::bindings::render_query(
+                &sql,
+                &crate::database::events::QueryBindings::Positional(bindings),
+                !query.executor.compiler()?.is_sqlite(),
+            )
+        })
     }
 
     /// 向标准输出写入 SQL 模板和绑定值，保留查询用于后续执行。
@@ -1183,7 +1297,8 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn explain(mut self) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            if self.grammar.is_sql_server() {
+            self.executor.bind()?;
+            if self.grammar()?.is_sql_server() {
                 return Err(DatabaseError::UnsupportedOperation("SQL Server EXPLAIN"));
             }
             self.apply_before_query_callbacks()?;
@@ -1244,7 +1359,7 @@ impl<'connection> Builder<'connection> {
             } else {
                 (self.union_offset.unwrap_or(0), self.union_limit.unwrap_or(u64::MAX))
             };
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             while remaining != 0 {
                 let size = count.min(remaining);
                 if self.unions.is_empty() {
@@ -1283,7 +1398,7 @@ impl<'connection> Builder<'connection> {
     }
 
     pub(in crate::database) async fn get_rows(&mut self) -> DatabaseResult<Vec<Row>> {
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         let (sql, bindings) = self.compile(None)?;
         let mut rows = self.execute(&sql, &bindings).await?;
         self.remove_group_rank(&mut rows);
@@ -1296,15 +1411,16 @@ impl<'connection> Builder<'connection> {
         Box::pin(crate::database::events::stream_with_query_caller(
             std::panic::Location::caller(),
             async_stream::try_stream! {
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             let grouped = self.group_limit.is_some();
             let (sql, bindings) = self.compile(None)?;
             let callbacks = self.after_query.clone();
             let mut rows = match &mut self.executor {
                 Executor::Connection(connection) =>
                     connection.cursor_with_mode(&sql, &bindings, self.use_write),
-                Executor::Transaction(transaction) => transaction.cursor(&sql, &bindings),
-                Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery"))?,
+                Executor::Transaction(transaction, _) => transaction.cursor(&sql, &bindings),
+                Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery"))?,
+                Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析"))?,
             };
             while let Some(mut row) = rows.try_next().await? {
                 if grouped {
@@ -1332,9 +1448,9 @@ impl<'connection> Builder<'connection> {
         if !self.unions.is_empty() {
             return Err(DatabaseError::InvalidQuery("group limit with union"));
         }
-        let partition = self.grammar.column(&group.partition)?;
-        let rank = self.grammar.quote("orm_row")?;
-        let alias = self.grammar.quote("orm_table")?;
+        let partition = self.grammar()?.column(&group.partition)?;
+        let rank = self.grammar()?.quote("orm_row")?;
+        let alias = self.grammar()?.quote("orm_table")?;
         let mut window = format!("row_number() over (partition by {partition}");
         let mut window_bindings = Vec::new();
         self.compile_orders(&self.orders, &mut window, &mut window_bindings)?;
@@ -1369,12 +1485,14 @@ impl<'connection> Builder<'connection> {
     where
         'connection: 'a,
     {
-        match transaction {
-            Some(tx) if tx.belongs_to(self.executor.source()) => {
-                Box::pin(async move { self.in_transaction(tx)?.get().await })
+        Box::pin(async move {
+            let mut query = self;
+            let connection = query.bind_connection()?;
+            match transaction {
+                Some(tx) if tx.belongs_to(&connection) => query.in_transaction(tx)?.get().await,
+                _ => query.get().await,
             }
-            _ => Box::pin(self.get()),
-        }
+        })
     }
 
     #[track_caller]
@@ -1626,8 +1744,8 @@ impl<'connection> Builder<'connection> {
     }
 
     async fn exists_query(&mut self) -> DatabaseResult<bool> {
-        self.apply_before_query_callbacks()?;
-        if self.grammar.is_sql_server() {
+        self.prepare_execution()?;
+        if self.grammar()?.is_sql_server() {
             let query = self
                 .snapshot()
                 .select([Expression::new("1 as [exists]")])
@@ -1636,8 +1754,8 @@ impl<'connection> Builder<'connection> {
             return Ok(!self.execute(&sql, &bindings).await?.is_empty());
         }
         let (sql, bindings) = self.compile_select(None, None)?;
-        let alias = self.grammar.column("exists")?;
-        let sql = self.apply_select_timeout(format!("select exists({sql}) as {alias}"));
+        let alias = self.grammar()?.column("exists")?;
+        let sql = self.apply_select_timeout(format!("select exists({sql}) as {alias}"))?;
         let rows = self.execute(&sql, &bindings).await?;
         match first_value(rows)? {
             Value::Integer(value) => Ok(value != 0),
@@ -1798,7 +1916,7 @@ impl<'connection> Builder<'connection> {
             self.orders.clear();
             self.clear_binding_changes(6);
         }
-        self.apply_before_query_callbacks()?;
+        self.prepare_execution()?;
         let (sql, bindings) = self.compile(Some((function, &columns)))?;
         let rows = self.execute(&sql, &bindings).await?;
         Ok(aggregate_value(self.apply_after_query_callbacks(rows)?)?.unwrap_or(Value::Null))
@@ -1819,8 +1937,9 @@ impl<'connection> Builder<'connection> {
                 connection.select_from_write_connection(sql, bindings).await
             }
             Executor::Connection(connection) => connection.select(sql, bindings).await,
-            Executor::Transaction(transaction) => transaction.select(sql, bindings).await,
-            Executor::Detached(_) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Transaction(transaction, _) => transaction.select(sql, bindings).await,
+            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
         }
     }
 
@@ -1828,7 +1947,7 @@ impl<'connection> Builder<'connection> {
         &self,
         aggregate: Option<(&str, &[Column])>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
-        self.compile_with_database(aggregate, None)
+        self.preview(|query| query.compile_with_database(aggregate, None))
     }
 
     fn compile_with_database(
@@ -1837,13 +1956,13 @@ impl<'connection> Builder<'connection> {
         database: Option<&str>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
         let (sql, bindings) = self.compile_select(aggregate, database)?;
-        Ok((self.apply_select_timeout(sql), bindings))
+        Ok((self.apply_select_timeout(sql)?, bindings))
     }
 
-    fn apply_select_timeout(&self, mut sql: String) -> String {
+    fn apply_select_timeout(&self, mut sql: String) -> DatabaseResult<String> {
         let first_statement = sql.trim_start_matches('(');
-        if self.grammar.is_mysql()
-            && !self.grammar.is_mariadb()
+        if self.grammar()?.is_mysql()
+            && !self.grammar()?.is_mariadb()
             && let Some(millis) = self.timeout_millis
             && first_statement.starts_with("select ")
         {
@@ -1853,7 +1972,7 @@ impl<'connection> Builder<'connection> {
                 &format!(" /*+ MAX_EXECUTION_TIME({millis}) */"),
             );
         }
-        sql
+        Ok(sql)
     }
 
     fn compile_select(
@@ -1887,7 +2006,7 @@ impl<'connection> Builder<'connection> {
         let mut sql = String::from("select ");
         let mut bindings = Vec::new();
         self.compile_aggregate(function, columns, &self.distinct, &mut sql, &mut bindings)?;
-        let subquery = self.grammar.table("temp_table")?;
+        let subquery = self.grammar()?.table("temp_table")?;
         sql.push_str(&format!(" from ({inner_sql}) as {subquery}"));
         bindings.extend(inner_bindings);
         Ok((sql, bindings))
@@ -1915,7 +2034,7 @@ impl<'connection> Builder<'connection> {
             _ => columns,
         };
         self.compile_columns(columns, sql, bindings, false)?;
-        let alias = self.grammar.column("aggregate")?;
+        let alias = self.grammar()?.column("aggregate")?;
         sql.push_str(") as ");
         sql.push_str(&alias);
         Ok(())
@@ -1929,7 +2048,7 @@ impl<'connection> Builder<'connection> {
     ) -> DatabaseResult<(String, Vec<Value>)> {
         let mut sql = String::from("select ");
         let mut bindings = Vec::new();
-        let sql_server = self.grammar.is_sql_server();
+        let sql_server = self.grammar()?.is_sql_server();
 
         if let Some((function, columns)) = aggregate {
             self.compile_aggregate(function, columns, &self.distinct, &mut sql, &mut bindings)?;
@@ -1959,7 +2078,7 @@ impl<'connection> Builder<'connection> {
         sql.push_str(
             &self
                 .source
-                .compile(&self.grammar, database, &mut bindings)?,
+                .compile(self.executor.compiler()?, database, &mut bindings)?,
         );
         self.change_bindings(1, &mut bindings, source_start);
         self.compile_table_hints(&mut sql, self.lock.as_ref())?;
@@ -1977,7 +2096,7 @@ impl<'connection> Builder<'connection> {
         if !self.havings.is_empty() {
             sql.push_str(" having ");
             self.havings
-                .compile(&self.grammar, &mut sql, &mut bindings)?;
+                .compile(self.executor.compiler()?, &mut sql, &mut bindings)?;
         }
 
         self.change_bindings(5, &mut bindings, having_start);
@@ -2008,7 +2127,7 @@ impl<'connection> Builder<'connection> {
             Grammar::pagination(&mut sql, self.limit, offset);
         }
         if let Some(lock) = &self.lock {
-            self.grammar.compile_lock(lock, &mut sql);
+            self.grammar()?.compile_lock(lock, &mut sql);
         }
         if !self.unions.is_empty() {
             sql = self.compile_unions(sql, &mut bindings)?;
@@ -2024,7 +2143,7 @@ impl<'connection> Builder<'connection> {
     fn compile_distinct(&self, sql: &mut String, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
         match &self.distinct {
             Distinct::None => {}
-            Distinct::Columns(columns) if self.grammar.is_postgres() => {
+            Distinct::Columns(columns) if self.grammar()?.is_postgres() => {
                 sql.push_str("distinct on (");
                 self.compile_columns(columns, sql, bindings, false)?;
                 sql.push_str(") ");
@@ -2037,7 +2156,7 @@ impl<'connection> Builder<'connection> {
     fn compile_joins(&self, sql: &mut String, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
         let start = bindings.len();
         for join in &self.joins {
-            join.compile(&self.grammar, sql, bindings)?;
+            join.compile(self.executor.compiler()?, sql, bindings)?;
         }
         self.change_bindings(2, bindings, start);
         Ok(())
@@ -2051,7 +2170,8 @@ impl<'connection> Builder<'connection> {
         let start = bindings.len();
         if !self.predicates.is_empty() {
             sql.push_str(" where ");
-            self.predicates.compile(&self.grammar, sql, bindings)?;
+            self.predicates
+                .compile(self.executor.compiler()?, sql, bindings)?;
         }
         self.change_bindings(3, bindings, start);
         Ok(())
@@ -2068,7 +2188,7 @@ impl<'connection> Builder<'connection> {
             if index != 0 {
                 sql.push_str(", ");
             }
-            column.compile(&self.grammar, sql, bindings, projection)?;
+            column.compile(self.executor.compiler()?, sql, bindings, projection)?;
         }
         Ok(())
     }
@@ -2093,7 +2213,7 @@ impl<'connection> Builder<'connection> {
                     if direction != "asc" && direction != "desc" {
                         return Err(DatabaseError::InvalidQuery("order direction"));
                     }
-                    column.compile(&self.grammar, sql, bindings, false)?;
+                    column.compile(self.executor.compiler()?, sql, bindings, false)?;
                     sql.push(' ');
                     sql.push_str(&direction);
                 }
@@ -2102,20 +2222,20 @@ impl<'connection> Builder<'connection> {
                     bindings.extend_from_slice(&expression.bindings);
                 }
                 Order::Expression(expression) => {
-                    expression.compile(&self.grammar, sql, bindings, false)?;
+                    expression.compile(self.executor.compiler()?, sql, bindings, false)?;
                 }
                 Order::InOrderOf(column, values) => {
                     sql.push_str("case");
                     for (rank, value) in values.iter().enumerate() {
                         sql.push_str(" when ");
-                        column.compile(&self.grammar, sql, bindings, false)?;
+                        column.compile(self.executor.compiler()?, sql, bindings, false)?;
                         write!(sql, " = ? then {rank}").expect("writing to String");
                         bindings.push(value.clone());
                     }
                     write!(sql, " else {} end", values.len()).expect("writing to String");
                 }
                 Order::FullText(columns, term, options) => {
-                    sql.push_str(&self.grammar.postgres_full_text_rank(columns, *options)?);
+                    sql.push_str(&self.grammar()?.postgres_full_text_rank(columns, *options)?);
                     bindings.push(Value::from(term.as_str()));
                 }
             }

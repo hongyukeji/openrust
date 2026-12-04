@@ -1321,7 +1321,7 @@ impl Connection {
     }
 
     pub fn table(&self, table: &str) -> super::query::Builder<'static> {
-        super::query::Builder::connection(self.clone(), self.grammar.clone(), table)
+        super::query::Builder::on_connection(self.clone(), table)
     }
 
     pub(crate) fn same_query_source(&self, other: &Self) -> bool {

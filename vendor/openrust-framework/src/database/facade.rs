@@ -36,8 +36,9 @@ impl Db {
         super::events::with_query_caller(std::panic::Location::caller(), future)
     }
 
+    /// 创建查询，在预览或执行时解析当前应用的默认连接。
     pub fn table(table: &str) -> DatabaseResult<super::query::Builder<'static>> {
-        Ok(Self::connection(None)?.table(table))
+        Ok(super::query::Builder::on_default(table))
     }
 
     pub fn raw(sql: impl Into<String>) -> super::query::Expression {

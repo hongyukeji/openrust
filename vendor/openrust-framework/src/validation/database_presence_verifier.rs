@@ -61,7 +61,7 @@ impl DatabasePresenceVerifier {
             return Ok(false);
         };
         let table = self.table(rule)?;
-        if rule.is_typed() && !can_bind(&table, &binding) {
+        if rule.is_typed() && !can_bind(&table, &binding)? {
             return Ok(false);
         }
         let query = equal(table, column, binding);
@@ -85,7 +85,7 @@ impl DatabasePresenceVerifier {
             return Ok(false);
         };
         let table = self.table(&rule.target)?;
-        if rule.target.is_typed() && !can_bind(&table, &value) {
+        if rule.target.is_typed() && !can_bind(&table, &value)? {
             return Ok(true);
         }
         let query = equal(table, column, value);
@@ -111,7 +111,7 @@ impl DatabasePresenceVerifier {
                     exclude_user(query, explicit_column.unwrap_or(&column), id)
                 }
                 RequestExclusion::Model(column, id) => {
-                    Ok(exclude_id(query, explicit_column.unwrap_or(column), id))
+                    exclude_id(query, explicit_column.unwrap_or(column), id)
                 }
             };
         }
@@ -129,11 +129,11 @@ impl DatabasePresenceVerifier {
         };
         if let Some((column, id)) = excluded.filter(|(_, id)| !matches!(id, Binding::Null)) {
             let column = explicit_column.unwrap_or(column);
-            return Ok(if rule.target.is_typed() {
+            return if rule.target.is_typed() {
                 exclude_id(query, column, id)
             } else {
-                query.r#where(column, "<>", id)
-            });
+                Ok(query.r#where(column, "<>", id))
+            };
         }
         Ok(query)
     }
@@ -148,11 +148,15 @@ impl DatabasePresenceVerifier {
     }
 }
 
-fn exclude_id(query: Builder<'static>, column: &str, id: Binding) -> Builder<'static> {
-    if id == Binding::Null || !can_bind(&query, &id) {
-        return query;
+fn exclude_id(
+    query: Builder<'static>,
+    column: &str,
+    id: Binding,
+) -> ValidationResult<Builder<'static>> {
+    if id == Binding::Null || !can_bind(&query, &id)? {
+        return Ok(query);
     }
-    query.where_not(|condition| condition.where_null_safe_equals(column, id))
+    Ok(query.where_not(|condition| condition.where_null_safe_equals(column, id)))
 }
 
 fn exclude_user(
@@ -161,12 +165,15 @@ fn exclude_user(
     id: String,
 ) -> ValidationResult<Builder<'static>> {
     let id = Binding::Text(id);
-    if !can_bind(&query, &id) {
+    if !can_bind(&query, &id)? {
         return Ok(query);
     }
     // 认证标识按文本比较，数字和字符串身份共享同一排除语义。
-    let column = query.get_grammar().column(column).map_err(execution)?;
-    let ty = match query.get_connection().get_driver_name() {
+    let column = query
+        .get_grammar()
+        .and_then(|grammar| grammar.column(column))
+        .map_err(execution)?;
+    let ty = match query.get_connection().map_err(execution)?.get_driver_name() {
         "mysql" | "mariadb" => "char",
         "sqlsrv" => "nvarchar(max)",
         _ => "text",
@@ -175,12 +182,17 @@ fn exclude_user(
     Ok(query.where_not(|condition| condition.where_null_safe_equals_operands(column, id, false)))
 }
 
-fn can_bind(query: &Builder<'_>, value: &Binding) -> bool {
-    match (query.get_connection().get_driver_name(), value) {
-        ("pgsql" | "sqlite", Binding::Unsigned(value)) => i64::try_from(*value).is_ok(),
-        ("pgsql", Binding::Text(value)) => !value.contains('\0'),
-        _ => true,
-    }
+fn can_bind(query: &Builder<'_>, value: &Binding) -> ValidationResult<bool> {
+    Ok(
+        match (
+            query.get_connection().map_err(execution)?.get_driver_name(),
+            value,
+        ) {
+            ("pgsql" | "sqlite", Binding::Unsigned(value)) => i64::try_from(*value).is_ok(),
+            ("pgsql", Binding::Text(value)) => !value.contains('\0'),
+            _ => true,
+        },
+    )
 }
 
 fn equal(query: Builder<'static>, column: &str, value: Binding) -> Builder<'static> {

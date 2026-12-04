@@ -81,11 +81,9 @@ pub trait Model: Sized + Send + Sync + 'static {
         R::make(self)
     }
 
-    /// 定制模型查询的默认行为；通过 fromQuery 构造后沿用公共查询入口。
-    fn new_eloquent_builder(
-        query: crate::database::query::Builder<'static>,
-    ) -> Builder<'static, Self> {
-        Builder::from_query(query)
+    /// 定制框架传入的模型查询构造器。
+    fn new_eloquent_builder(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query
     }
 
     fn global_scopes() -> &'static [(&'static str, &'static dyn Scope<Self>)] {

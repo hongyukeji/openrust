@@ -147,6 +147,17 @@ let total = Db::using_connection("reporting", async {
 
 `openrust::task::spawn` and `openrust::task::spawn_blocking` carry the selected default into the new task. Pass a database manager into a raw Tokio task to use its configured default. A fresh `Application::scope` starts with the configured default. An open transaction continues on its original connection.
 
+#### Choosing a connection at execution {#execution-time-connection}
+
+`Db::table` resolves the application's default connection when the query runs. Chain `connection("reporting")` to select a configured connection. `to_sql()` and `get_bindings()` use the current connection for inspection. You can run the same builder later in another application scope, and it will resolve the connection again. `Connection::table` keeps its explicit connection, and `Transaction::table` keeps its transaction.
+
+```rust
+use openrust::database::Db;
+
+let named = Db::table("execution_routes")?.connection("reporting");
+let marker = named.value("marker").await?;
+```
+
 #### Direct Connection Alias {#direct-connection-alias}
 
 On MySQL and SQLite, `Db::connection(Some("mysql::direct"))` (using your configured connection name) selects the write endpoint for both reads and writes. Query logs and events identify the role as `QueryRole::Direct`. Without a separate direct endpoint, the framework also uses the write endpoint.

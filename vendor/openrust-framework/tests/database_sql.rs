@@ -370,6 +370,13 @@ async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
             .value("p.id")
             .await?;
         assert_eq!(selected, expected);
+        let routed = Db::table("probe")?
+            .connection(name)
+            .use_write_connection()
+            .where_null("marker")
+            .value("id")
+            .await?;
+        assert_eq!(routed, expected);
         Ok(expected)
     })
     .await?;

@@ -215,7 +215,7 @@ impl<'connection> Builder<'connection> {
                 Err(DatabaseError::InvalidQuery("chunkById requires a single query source; wrap the union in a subquery"))?;
             }
 
-            self.apply_before_query_callbacks()?;
+            self.prepare_execution()?;
             if key.qualify_source {
                 key.column = self.qualify_source_column(&key.column);
             }

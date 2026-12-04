@@ -13,7 +13,7 @@ pub(crate) struct UserService {
 
 impl TransactionalService for UserService {
     fn connection(&self) -> DatabaseResult<Connection> {
-        Ok(self.users.query()?.get_query().get_connection().clone())
+        self.users.query()?.get_query().get_connection()
     }
 }
 

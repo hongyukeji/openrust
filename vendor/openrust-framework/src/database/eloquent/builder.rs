@@ -125,12 +125,18 @@ pub struct Builder<'connection, M: Model> {
 
 impl<M: Model> Builder<'static, M> {
     pub(super) fn new(connection: Connection) -> Self {
-        M::new_eloquent_builder(connection.table(M::metadata().table))
+        M::new_eloquent_builder(Self::from_bound_query(
+            connection.table(M::metadata().table),
+            connection,
+        ))
     }
 
     pub(super) fn for_model(model: &M, connection: &Connection) -> Self {
         let table = model.get_table();
-        let mut query = M::new_eloquent_builder(connection.table(table));
+        let mut query = M::new_eloquent_builder(Self::from_bound_query(
+            connection.table(table),
+            connection.clone(),
+        ));
         query.model_table = Some(table);
         query.casts.clone_from(&model.state().casts);
         query
@@ -181,9 +187,14 @@ impl<M: Model> Builder<'static, M> {
     }
 
     /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
-    pub fn from_query(query: query::Builder<'static>) -> Self {
+    pub fn from_query(mut query: query::Builder<'static>) -> DatabaseResult<Self> {
+        let connection = query.bind_connection()?;
+        Ok(Self::from_bound_query(query, connection))
+    }
+
+    fn from_bound_query(query: query::Builder<'static>, connection: Connection) -> Self {
         Self {
-            connection: query.get_connection().clone(),
+            connection,
             query,
             model_table: None,
             pivot: None,
@@ -1825,12 +1836,11 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.query.where_nested(|_| self.predicates)
     }
 
-    #[must_use]
-    pub fn set_query(mut self, mut query: query::Builder<'connection>) -> Self {
-        self.connection = query.get_connection().clone();
+    pub fn set_query(mut self, mut query: query::Builder<'connection>) -> DatabaseResult<Self> {
+        self.connection = query.bind_connection()?;
         self.predicates = query.take_predicates();
         self.query = query;
-        self
+        Ok(self)
     }
 
     pub fn get_eager_loads(&self) -> &EagerLoads<M> {
@@ -1933,11 +1943,11 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub fn get_connection(self) -> DatabaseResult<Connection> {
-        Ok(self.to_base()?.get_connection().clone())
+        self.to_base()?.get_connection()
     }
 
     pub fn get_grammar(self) -> DatabaseResult<query::grammars::Grammar> {
-        Ok(self.to_base()?.get_grammar().clone())
+        self.to_base()?.get_grammar()
     }
 
     pub fn raw(self, sql: impl Into<String>) -> DatabaseResult<query::Expression> {

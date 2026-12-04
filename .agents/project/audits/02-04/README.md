@@ -61,6 +61,18 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 
 三语示例与真实 HTTP／Artisan 消费者一致。VitePress 构建及两种站点前缀下 6 项小节检查和 12 项桌面／移动浏览器检查通过。工作区 `cargo fmt --all --check`、`git diff --check` 和框架库及三个主要测试目标的定向严格 Clippy 通过。测试快照中的变更源码、锁文件及三语站点输入已逐字节核对，日志位于 `target/tmp/rel-v01-wsl/lr03-subquery-composition/`。macOS 本机和 REL-V01 最终组合仍待复验。
 
+## LR-03 查询执行时解析连接
+
+从 `0d8ad97e6ccbcbee69ea1012bc1e528951bd0ea8` 接续。固定 Laravel Rust 的 `Builder::On` 区分默认、具名与显式连接，执行与 SQL 预览解析当时的连接。OpenRust 保留 `Db::table` 的返回类型，创建查询时保存连接选择，开始读写、游标和分页时解析并在该次操作内固定连接。预览调用保留原构造器的选择。查询内部子查询可继承外层连接，显式选库的子查询沿用连接相容性和 MySQL 库名限定。旧版 `DeferredChild` 只覆盖子查询来源，连接选择按固定 Rust 接线。 [固定公开入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder.rs#L199-L219) · [固定执行入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/execute.rs#L1050-L1095)
+
+- 基础构造器的 `get_connection`／`get_grammar` 改为返回可失败的拥有型值，应用 UserService、验证 PresenceVerifier 和模型消费者随之迁移。Eloquent 的 `from_query` 与 `set_query` 同时解析模型与底层查询依赖的连接。`Model::new_eloquent_builder` 接收已装配的模型构造器供定制。
+- 显式事务仍使用原有借用连接。在事务查询上指定不同名称会返回连接错误。仍需按固定 Rust 另行实现隐式事务传播，并继续核对模型默认查询与具名关系内部实现。
+- WSL2 Ubuntu 24.04 x86_64 使用项目最低 Rust／Cargo 1.95.0 和固定 `Cargo.lock`。守卫以 `cargo test --locked --offline -p openrust-framework --test database_query --test database_sql --test eloquent_scopes --test database_seeding --test query_bindings --no-run` 构建独立消费者。`deferred_queries_follow_the_application_and_explicit_connection` 分别在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 实测。主库、具名库和另一应用各有不同表前缀或数据。覆盖跨作用域重用、默认及具名解析、解析失败、子查询继承、游标、写入、分页与显式事务同名／异名分支。
+- TCP HTTP 与独立 Artisan 通过 `db_facade_reads_sqlite_through_real_http_and_artisan`。Query Builder、Eloquent 作用域和绑定的测试目标通过，Query Builder 的外部数据库专项在这次目标执行中按环境跳过。三语数据库与 Eloquent 示例内容、站点构建、根路径和 `/docs` 的 18 项浏览器检查通过。验收记录在 `target/tmp/rel-v01-wsl/lr03-execution-connection/`，macOS 本机复验待执行。
+- `cargo fmt --all --check` 和 `cargo clippy -p openrust-framework --lib --test database_query --test database_sql --test eloquent_scopes --test database_seeding --test query_bindings --locked --offline -- -D warnings` 通过。最终测试夹具的单文件 `rustfmt --check` 通过。
+- `cargo check -p openrust --lib --test webhooks_app --features webhook-client,webhook-server --locked --offline` 通过，编译了根应用 UserService 和启用 Webhook 两个扩展后的批量清理夹具。
+- `cargo test --locked --offline -p openrust-framework --test database_vectors --test validation_database_exclusion --no-run` 构建通过。定向运行 `database_vectors` 的方言与绑定编译、无效输入、嵌套谓词三项通过。`database_rules_use_current_guard_and_share_real_route_binding` 在三库各通过一轮实际 TCP HTTP 验证，覆盖当前守卫、路由模型和无效输入。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

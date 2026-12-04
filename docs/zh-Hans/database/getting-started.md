@@ -147,6 +147,17 @@ let total = Db::using_connection("reporting", async {
 
 `openrust::task::spawn` 和 `openrust::task::spawn_blocking` 会把当前选择带入新任务。原生 Tokio 任务可通过显式传入的数据库管理器使用其配置默认值。新建的 `Application::scope` 从配置中的默认连接开始。已开启的事务继续使用原连接。
 
+#### 执行时选择连接 {#execution-time-connection}
+
+`Db::table` 在查询执行时解析当前应用的默认连接。通过 `connection("reporting")` 可选择已配置的具名连接。`to_sql()` 和 `get_bindings()` 使用当前连接生成诊断信息，同一个构造器随后可在另一应用作用域执行并重新解析连接。`Connection::table` 使用显式连接，`Transaction::table` 使用所绑定的事务。
+
+```rust
+use openrust::database::Db;
+
+let named = Db::table("execution_routes")?.connection("reporting");
+let marker = named.value("marker").await?;
+```
+
 #### 直连别名 {#direct-connection-alias}
 
 对 MySQL 和 SQLite，`Db::connection(Some("mysql::direct"))` 会让读写操作都使用该连接的写端点。将 `mysql` 替换为实际连接名。查询日志和事件记录为 `QueryRole::Direct`。框架 未配置独立直连端点时也回退到写端点。

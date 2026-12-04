@@ -142,15 +142,17 @@ impl Builder<'_> {
     }
 
     pub fn get_raw_bindings(&self) -> DatabaseResult<IndexMap<&'static str, Vec<Value>>> {
-        TYPES
-            .iter()
-            .enumerate()
-            .map(|(kind, name)| {
-                let mut values = self.natural_bindings(kind)?;
-                self.change_bindings(kind, &mut values, 0);
-                Ok((*name, values))
-            })
-            .collect()
+        self.preview(|query| {
+            TYPES
+                .iter()
+                .enumerate()
+                .map(|(kind, name)| {
+                    let mut values = query.compile_natural_bindings(kind)?;
+                    query.change_bindings(kind, &mut values, 0);
+                    Ok((*name, values))
+                })
+                .collect()
+        })
     }
 
     pub fn set_bindings(mut self, values: Vec<Value>, kind: Option<&str>) -> DatabaseResult<Self> {
@@ -161,18 +163,23 @@ impl Builder<'_> {
     }
 
     pub fn add_binding(
-        self,
+        mut self,
         values: impl Into<BindingValues>,
         kind: Option<&str>,
     ) -> DatabaseResult<Self> {
         let kind_index = index(kind)?;
         let mut bindings = self.natural_bindings(kind_index)?;
+        let prefix = bindings.len();
         self.change_bindings(kind_index, &mut bindings, 0);
         match values.into() {
             BindingValues::Value(value) => bindings.push(value),
             BindingValues::Values(values) => bindings.extend(values),
         }
-        self.set_bindings(bindings, kind)
+        self.binding_changes.get_or_insert_default()[kind_index] = Some(Change {
+            values: bindings,
+            prefix,
+        });
+        Ok(self)
     }
 
     pub fn merge_bindings(mut self, query: &Builder<'_>) -> DatabaseResult<Self> {
@@ -216,6 +223,10 @@ impl Builder<'_> {
     }
 
     pub(super) fn natural_bindings(&self, kind: usize) -> DatabaseResult<Vec<Value>> {
+        self.preview(|query| query.compile_natural_bindings(kind))
+    }
+
+    fn compile_natural_bindings(&self, kind: usize) -> DatabaseResult<Vec<Value>> {
         let mut sql = String::new();
         let mut values = Vec::new();
         match kind {
@@ -225,22 +236,25 @@ impl Builder<'_> {
             }
             1 => {
                 self.compile_retained_from(&mut values)?;
-                self.source.append_bindings(&mut values)?;
+                self.source
+                    .append_bindings(self.executor.compiler()?, &mut values)?;
             }
             2 => {
                 for join in &self.joins {
-                    join.compile(&self.grammar, &mut sql, &mut values)?;
+                    join.compile(self.executor.compiler()?, &mut sql, &mut values)?;
                 }
             }
             3 => self
                 .predicates
-                .compile(&self.grammar, &mut sql, &mut values)?,
+                .compile(self.executor.compiler()?, &mut sql, &mut values)?,
             4 => self.compile_columns(&self.groups, &mut sql, &mut values, false)?,
-            5 => self.havings.compile(&self.grammar, &mut sql, &mut values)?,
+            5 => self
+                .havings
+                .compile(self.executor.compiler()?, &mut sql, &mut values)?,
             6 => self.compile_orders(&self.orders, &mut sql, &mut values)?,
             7 => {
                 for (_, query) in &self.unions {
-                    values.extend(query.compile()?.1);
+                    values.extend(query.compile(self.executor.compiler()?)?.1);
                 }
             }
             8 => self.compile_orders(&self.union_orders, &mut sql, &mut values)?,
@@ -294,7 +308,9 @@ impl Builder<'_> {
     pub(super) fn compile_retained_from(&self, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
         let start = bindings.len();
         for retained in &self.retained_from {
-            retained.source.append_bindings(bindings)?;
+            retained
+                .source
+                .append_bindings(self.executor.compiler()?, bindings)?;
             if let Some(change) = &retained.change {
                 change.apply(bindings, start);
             }

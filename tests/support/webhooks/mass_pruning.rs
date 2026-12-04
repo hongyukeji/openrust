@@ -51,7 +51,7 @@ impl<const SOFT_DELETES: bool> MassPrunable for MassEntry<SOFT_DELETES> {
         query = query.order_by("id", "asc");
         if std::env::var_os("FIXTURE_MASS_PRUNE_ZERO_CALLBACK").is_some() {
             let base = query.get_query().before_query(|query| Ok(query.limit(0)));
-            return Ok(Self::new_eloquent_builder(base));
+            return Builder::from_query(base).map(Self::new_eloquent_builder);
         }
         if std::env::var_os("FIXTURE_MASS_PRUNE_ZERO_LIMIT").is_some() {
             return Ok(query.limit(0));

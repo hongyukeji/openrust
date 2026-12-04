@@ -103,8 +103,9 @@ impl Model for Custom {
         Item::metadata()
     }
     state!();
-    fn new_eloquent_builder(query: query::Builder<'static>) -> Builder<'static, Self> {
-        Builder::from_query(query.r#where("tenant", "=", 2))
+    fn new_eloquent_builder(mut query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.r#where("tenant", "=", 2);
+        query
     }
 }
 impl Model for TableKey {
@@ -463,7 +464,8 @@ async fn model_predicates_respect_global_scopes() {
 
     let mut replaced = q()
         .from("parity_scope_items as old_source")
-        .set_query(db.table("parity_scope_items AS replacement"));
+        .set_query(db.table("parity_scope_items AS replacement"))
+        .unwrap();
     assert_eq!(
         replaced.qualify_column("parity_scope_items.id"),
         "replacement.id"
@@ -471,7 +473,8 @@ async fn model_predicates_respect_global_scopes() {
     replaced.where_key(vec![1, 2]);
     assert_eq!(ids(replaced.get().await.unwrap()), [1]);
 
-    let constructed = Builder::<Item>::from_query(db.table("parity_scope_items as initial"));
+    let constructed =
+        Builder::<Item>::from_query(db.table("parity_scope_items as initial")).unwrap();
     assert_eq!(constructed.qualify_column("id"), "initial.id");
     assert_eq!(ids(constructed.get().await.unwrap()), [1]);
 
@@ -1579,6 +1582,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     });
     let values = q()
         .set_query(base)
+        .unwrap()
         .with_casts([(
             "visible",
             openrust::database::eloquent::casts::AttributeCast::Boolean,
@@ -1600,6 +1604,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     });
     let values = q()
         .set_query(base)
+        .unwrap()
         .with_casts([(
             "visible",
             openrust::database::eloquent::casts::AttributeCast::Boolean,
@@ -1618,6 +1623,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .after_pluck(|_| Err(DatabaseError::RecordNotFound));
     assert!(matches!(
         q().set_query(base)
+            .unwrap()
             .after_pluck(|_| panic!("查询层回调失败后不能执行模型层回调"))
             .pluck("id")
             .await,
@@ -1688,7 +1694,8 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
                                 .table("parity_scope_items")
                                 .select_raw("id + ? AS computed_id", vec![70.into()])
                                 .r#where("id", "=", 1),
-                        );
+                        )
+                        .unwrap();
                     let previous = std::mem::replace(builder, replacement);
                     assert!(previous.get_query().get_columns().is_empty());
                     Ok(())
@@ -1865,11 +1872,13 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         ["normalized".into(), "normalized".into(), "explicit".into()]
     );
     let joined_update = || {
-        timed().set_query(
-            db.table("parity_time_items as target")
-                .join("parity_time_items as peer", "peer.id", "=", "target.id")
-                .r#where("target.id", "=", 2),
-        )
+        timed()
+            .set_query(
+                db.table("parity_time_items as target")
+                    .join("parity_time_items as peer", "peer.id", "=", "target.id")
+                    .r#where("target.id", "=", 2),
+            )
+            .unwrap()
     };
     assert_eq!(
         joined_update().model_keys().await.unwrap(),
@@ -1939,7 +1948,13 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         )
         .select(["parity_time_items.id"]);
     assert_eq!(
-        ids(timed().set_query(joined).oldest(None).get().await.unwrap()),
+        ids(timed()
+            .set_query(joined)
+            .unwrap()
+            .oldest(None)
+            .get()
+            .await
+            .unwrap()),
         [1, 2, 3]
     );
     let expression =
@@ -1951,6 +1966,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         ids(TableKey::query_on(&db)
             .set_query(db.table("parity_time_items"))
+            .unwrap()
             .latest(None)
             .get()
             .await
@@ -2084,6 +2100,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
                     )
                     .select(["parity_scope_items.id"])
             )
+            .unwrap()
             .find_sole(1)
             .await,
         Err(DatabaseError::MultipleModelsFound { count: 2, .. })
@@ -2273,7 +2290,9 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     query.r#where("id", "=", 999);
     run(
         "replace_query",
-        query.set_query(db.table("parity_scope_items").r#where("id", "=", 1)),
+        query
+            .set_query(db.table("parity_scope_items").r#where("id", "=", 1))
+            .unwrap(),
         &reference,
     )
     .await;
@@ -2334,6 +2353,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
                     *builder = Item::query_on(&connection)
                         .without_global_scopes()
                         .set_query(connection.table("parity_scope_items").r#where("id", "=", 1))
+                        .unwrap()
                         .set_eager_loads(eager.clone())
                         .with_casts([(
                             "visible",
@@ -2376,6 +2396,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             *builder = Item::query_on(&connection)
                 .without_global_scopes()
                 .set_query(connection.table("parity_scope_items").r#where("id", "=", 1))
+                .unwrap()
                 .with_casts([(
                     "visible",
                     openrust::database::eloquent::casts::AttributeCast::Boolean,
@@ -2430,6 +2451,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
                 *builder = Item::query_on(&connection)
                     .without_global_scopes()
                     .set_query(connection.table("parity_scope_items").r#where("id", "=", 1))
+                    .unwrap()
                     .set_eager_loads(eager.clone())
                     .after_query(|models| {
                         assert_eq!(models.len(), 1);
@@ -2474,7 +2496,8 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .with_global_scope("aliased_source", move |builder: &mut Builder<'_, Item>| {
                 *builder = Item::query_on(&connection)
                     .without_global_scopes()
-                    .set_query(connection.table("parity_scope_items AS scoped_items"));
+                    .set_query(connection.table("parity_scope_items AS scoped_items"))
+                    .unwrap();
                 Ok(())
             })
             .unwrap()
@@ -2969,6 +2992,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         ids(q()
             .without_global_scopes()
             .set_query(explicit_query)
+            .unwrap()
             .scopes(&[("alternative", &[])])
             .unwrap()
             .order_by("id", "asc")

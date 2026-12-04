@@ -269,7 +269,7 @@ async fn copy_without_secret<M: Model>(source: &M) -> DatabaseResult<M> {
 
 软删除使用同一注册表。移除其他作用域时需要保留软删除过滤，可导入 `eloquent::SoftDeletingScope` 并将 `std::any::type_name::<SoftDeletingScope>()` 加入保留名单。`only_trashed()` 或 `without_trashed()` 显式添加的条件不会因移除全部已注册作用域而消失。
 
-`apply_scopes()` 消费模型查询构造器并返回已应用作用域的构造器，重复调用会再次应用当前注册项。`get_query()` 消费模型查询构造器并返回当前底层查询，不自动应用尚未执行的作用域；需要这些约束时调用 `apply_scopes()?.get_query()`。`set_query(query)` 替换底层查询及其旧条件，保留模型作用域与预加载配置。`get_eager_loads()` 借用类型化的 `EagerLoads<M>`，可用 `names()` 读取关系名称；`set_eager_loads(loads)` 替换配置，也可设置为空。覆盖 `Model::new_eloquent_builder(query)` 并用 `Builder::from_query(query)` 构造，可定制公开模型查询使用的构造器。工厂返回框架的类型化 Builder，额外业务方法使用 Rust trait 或包装类型扩展，不使用运行期类名。
+`apply_scopes()` 消费模型查询构造器并返回已应用作用域的构造器，重复调用会再次应用当前注册项。`get_query()` 消费模型查询构造器并返回当前底层查询，不自动应用尚未执行的作用域；需要这些约束时调用 `apply_scopes()?.get_query()`。`set_query(query)?` 替换底层查询及其旧条件，保留模型作用域与预加载配置。`get_eager_loads()` 借用类型化的 `EagerLoads<M>`，可用 `names()` 读取关系名称；`set_eager_loads(loads)` 替换配置，也可设置为空。覆盖 `Model::new_eloquent_builder(query)` 可定制框架传入的类型化构造器。`Builder::from_query(base)?` 从既有底层查询创建模型构造器，并解析用于水合模型的连接。工厂返回框架的类型化 Builder，额外业务方法使用 Rust trait 或包装类型扩展，不使用运行期类名。
 
 ```rust
 use openrust::database::{

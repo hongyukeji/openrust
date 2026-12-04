@@ -843,8 +843,8 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .r#where("i.id", "=", 1);
     let empty = query.for_nested_where();
     assert_eq!(
-        empty.get_connection().get_name(),
-        query.get_connection().get_name()
+        empty.get_connection().unwrap().get_name(),
+        query.get_connection().unwrap().get_name()
     );
     assert!(empty.get_columns().is_empty());
     assert!(empty.get_bindings().unwrap().is_empty());

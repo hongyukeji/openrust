@@ -177,6 +177,7 @@ impl Builder<'_> {
             return Err(PaginationError::MissingCursorOrder.into());
         }
         self = self.select_page_columns(options.columns);
+        self.executor.bind()?;
         let order = self.cursor_order()?;
         let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
         let backwards = cursor
@@ -271,6 +272,7 @@ impl Builder<'_> {
         if columns.is_empty() {
             return Err(DatabaseError::InvalidQuery("分页计数列不能为空"));
         }
+        self.executor.bind()?;
         let mut count = self.snapshot();
         let grouped = !count.groups.is_empty() || !count.havings.is_empty();
         let keep_inner_pagination = !count.unions.is_empty() && !grouped;
@@ -315,7 +317,7 @@ impl Builder<'_> {
             )?;
             sql.push_str(&format!(" from ({inner}) as aggregate_table"));
             bindings.extend(inner_bindings);
-            (count.apply_select_timeout(sql), bindings)
+            (count.apply_select_timeout(sql)?, bindings)
         };
         let rows = self
             .execute_select(&sql, &bindings, count.use_write)
@@ -348,7 +350,7 @@ impl Builder<'_> {
                     return Err(PaginationError::MissingCursorOrder.into());
                 };
                 let (sql_column, output) = selected_cursor_column(&self.columns, name);
-                self.grammar.column(sql_column)?;
+                self.grammar()?.column(sql_column)?;
                 if !outputs.insert(output) {
                     return Err(PaginationError::MissingCursorOrder.into());
                 }

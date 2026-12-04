@@ -351,8 +351,7 @@ impl Transaction {
     }
 
     pub fn table(&mut self, table: &str) -> super::query::Builder<'_> {
-        let grammar = self.connection.grammar.clone();
-        super::query::Builder::transaction(self, grammar, table)
+        super::query::Builder::transaction(self, table)
     }
 
     /// Returns the connection whose transaction this handle borrows.

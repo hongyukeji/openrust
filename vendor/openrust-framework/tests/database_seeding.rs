@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, panic::AssertUnwindSafe, path::Path, sync::Arc, time::Duration};
 
-use futures_util::FutureExt as _;
+use futures_util::{FutureExt as _, TryStreamExt as _};
 use openrust::{
     config::{ConfigError, Environment, Repository},
     contracts::{container::Container as _, foundation::Application as _},
@@ -96,6 +96,161 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Va
             }
         }),
     )]))
+}
+
+#[tokio::test]
+async fn deferred_queries_follow_the_application_and_explicit_connection() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(|root, environment| {
+            let mut settings = settings(root, environment)?;
+            let connections = &mut settings.get_mut("database").unwrap()["connections"];
+            connections["primary"]["prefix"] = "p_".into();
+            connections["reporting"]["prefix"] = "r_".into();
+            Ok(settings)
+        })
+        .create()
+        .unwrap();
+    let other_root = tempfile::tempdir().unwrap();
+    let mut other = Application::configure(other_root.path().to_path_buf())
+        .with_config(|_, _| {
+            Ok(BTreeMap::from([(
+                "database".into(),
+                json!({
+                    "default":"primary", "connections":{"primary":{
+                        "driver":"sqlite","database":":memory:","prefix":"other_"
+                    }}
+                }),
+            )]))
+        })
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    other.boot().await.unwrap();
+
+    let outside = Db::table("execution_routes").unwrap();
+    let mut portable = outside.order_by("marker", "asc");
+    let mut source = portable.subquery("execution_routes").select(["marker"]);
+    let composed = Db::table("execution_routes")
+        .unwrap()
+        .from_sub(&mut source, "sample")
+        .unwrap()
+        .connection("reporting");
+    let mut standalone_source = Db::table("execution_routes").unwrap().select(["marker"]);
+    let composed_standalone = Db::table("execution_routes")
+        .unwrap()
+        .from_sub(&mut standalone_source, "sample")
+        .unwrap()
+        .connection("reporting");
+
+    let manager = app.container().get::<DatabaseManager>("db").unwrap();
+    let primary = manager.connection(Some("primary")).unwrap();
+    let reporting = manager.connection(Some("reporting")).unwrap();
+    let other_manager = other.container().get::<DatabaseManager>("db").unwrap();
+    let other_primary = other_manager.connection(None).unwrap();
+    for (connection, marker) in [(&primary, 11), (&reporting, 22), (&other_primary, 33)] {
+        let prefix = connection.get_table_prefix();
+        connection
+            .statement(
+                &format!("create table {prefix}execution_routes (marker bigint not null)"),
+                &[],
+            )
+            .await
+            .unwrap();
+        connection
+            .table("execution_routes")
+            .insert(&[BTreeMap::from([("marker".into(), marker.into())])])
+            .await
+            .unwrap();
+    }
+
+    app.scope(async {
+        assert!(portable.to_sql()?.contains("p_execution_routes"));
+        let named = Db::table("execution_routes")?.connection("reporting");
+        let marker = named.value("marker").await?;
+        assert_eq!(marker, Value::from(22));
+        assert_eq!(composed.value("sample.marker").await?, Value::from(22));
+        assert_eq!(
+            composed_standalone.value("sample.marker").await?,
+            Value::from(22)
+        );
+
+        let mut unknown = Db::table("execution_routes")?.connection("missing");
+        assert!(matches!(
+            unknown.to_sql(),
+            Err(DatabaseError::UnknownConnection(name)) if name == "missing"
+        ));
+        assert!(matches!(
+            unknown.count("*").await,
+            Err(DatabaseError::UnknownConnection(name)) if name == "missing"
+        ));
+        let fixed = primary.table("execution_routes");
+        assert_eq!(
+            Db::using_connection("reporting", fixed.value("marker")).await?,
+            Value::from(11)
+        );
+        let mut explicit = primary.begin_transaction().await?;
+        Db::using_connection("reporting", async {
+            assert!(portable.to_sql()?.contains("r_execution_routes"));
+            assert_eq!(portable.get_connection()?.get_name(), "reporting");
+            let query = portable.clone_query();
+            let mut rows = query.cursor();
+            assert_eq!(
+                rows.try_next().await?.unwrap().get("marker"),
+                Some(&Value::from(22))
+            );
+            assert!(rows.try_next().await?.is_none());
+            assert_eq!(
+                explicit
+                    .table("execution_routes")
+                    .connection("primary")
+                    .value("marker")
+                    .await?,
+                Value::from(11)
+            );
+            assert!(matches!(
+                explicit
+                    .table("execution_routes")
+                    .connection("reporting")
+                    .count("*")
+                    .await,
+                Err(DatabaseError::InvalidQuery("query transaction connection"))
+            ));
+            let rows = [BTreeMap::from([("marker".into(), 44.into())])];
+            Db::table("execution_routes")?.insert(&rows).await?;
+            Ok(())
+        })
+        .await?;
+        explicit.roll_back(None).await?;
+        assert_eq!(
+            portable.clone_query().value("marker").await?,
+            Value::from(11)
+        );
+        assert_eq!(
+            Db::table("execution_routes")?
+                .connection("reporting")
+                .order_by("marker", "asc")
+                .paginate(1)
+                .await?
+                .total(),
+            2
+        );
+        Ok::<_, DatabaseError>(())
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        other.scope(portable.value("marker")).await.unwrap(),
+        Value::from(33)
+    );
+    for connection in [primary, reporting] {
+        connection
+            .get_schema_builder()
+            .drop_if_exists("execution_routes")
+            .await
+            .unwrap();
+    }
 }
 
 struct ObserveDrop(Option<tokio::sync::oneshot::Sender<String>>);
