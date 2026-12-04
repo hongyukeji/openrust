@@ -89,4 +89,4 @@ async fn travels_five_minutes() -> Result<(), Box<dyn std::error::Error + Send +
 
 `travel_to_for`, `freeze_time_for` and `freeze_second_for` restore the previous clock when the future ends, including on error or cancellation. The fixture's clock is used by `Date::now`, `Date::today`, Eloquent model timestamps and signed URL expiry checks. HTTP requests and Artisan commands dispatched by the fixture share that clock.
 
-Database and file session handlers still check stored session expiry against system time. Array, database and file cache TTLs, independent processes, elapsed-time timers and external services also use their own clocks.
+Database and file session handlers still check stored session expiry against system time. Array sessions measure time since the last write with an elapsed-time clock. Array, database and file cache TTLs, independent processes, elapsed-time timers and external services also use their own clocks.

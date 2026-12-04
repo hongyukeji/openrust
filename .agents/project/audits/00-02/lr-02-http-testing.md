@@ -536,3 +536,15 @@ macOS ARM64／Rust 1.95.0 默认 32 项、Inertia＋Sanctum 36 项通过。实�
 [简体中文](../../../../docs/zh-Hans/testing/mocking.md) · [繁體中文](../../../../docs/zh-Hant/testing/mocking.md) · [English](../../../../docs/en/testing/mocking.md) 已按当前 API 说明启动顺序和适用的时间消费者。
 
 Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入口和版本来源 3 项、三语各 117 个导航章节及 119 份正文、VitePress 渲染均通过。固定上游索引与章节账本的 67 个入口逐项同序，Testing 对应的 15 个三语路径有效。Chrome 158 通过 `docs/tests/check_browser.mjs` 的两种前缀 12 组桌面及移动回归，另核对三语 Testing 锚点实际渲染出的服务注册和会话时钟说明。文档快照位于 `target/tmp/lr02-testing-contract/site/`。
+
+### 会话读取与清理的过期边界
+
+在 OpenRust `d240df080` 与固定 `7837d40d8` 逐个核对存储时钟。上游数据库用应用时钟写入 `last_activity`，读取保留等于截止值，清理只删除小于截止值的记录。OpenRust 的数据库读取也保留等值，但清理使用 `<=`，同一记录在边界仍可读、仍会被清理。用独立 SQLite 3.42.0 将源码中的谓词应用于截止值前、等于及后各一条记录，实际重现这一差异。该验证覆盖查询条件。HTTP 与 Artisan 回归在 macOS 执行。 [上游数据库存储](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/session/database.rs) · [上游 HTTP 回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)
+
+固定上游将数组会话对应的内存存储读、写和清理统一到应用时钟，OpenRust 使用 `Instant`。文件存储在上游按应用时间比较系统文件修改时间，读和清理都使用严格 `>`，写文件仍由操作系统更新 mtime。OpenRust 文件读取使用 `>`，清理使用 `>=`，两者直接读取系统时间。用隔离文件的真实 mtime 执行两个边界谓词，分别保留及删除恰达到有效期的文件。移植时应在进入 `spawn_blocking` 前捕获所属应用时钟，沿用已有安全文件访问、锁与原子写。 [上游文件及内存存储](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/session/store.rs)
+
+恢复顺序先验证数据库 `session:garbage-collect` 和持有原 Cookie 的 HTTP 读取在同一截止值上的一致性，再验证数组的并发应用隔离和文件驱动的 mtime 边界。草拟的三个消费者已用 Rust 1.95.0 `rustfmt --check` 解析，尚未编译或运行。夹具和 SQLite 日志在 `target/tmp/lr02-session-contract/`。Windows 会话未找到授权的 macOS 入口，Docker 引擎当前不可连接。macOS 上由 LR-02 接续运行 Rust 及三库验收。另按固定上游的并发退出用例核对在途请求能否重新保存已删除的会话。 [上游并发退出测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_stores.rs)
+
+实现接缝在 `SessionServiceProvider` 与 `SessionManager`。HTTP 工厂直接构造数据库处理器，设备查询及 Artisan 清理另走 `database_handler()`，文件清理和 HTTP 共享 `file_handler()`。修改时要覆盖这些路径，并核对处理器直接构造与应用管理的默认时钟。现有初始迁移的 `last_activity` 为整数，固定上游数据库用 `Timestamp`。边界用例应先使用当前记录格式验收，精度或列类型变更须按 LR-03 单独核对。
+
+三语测试教程补充数组会话当前使用单调时钟。Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，内容及站点构建通过。Chrome 158 在 `/` 与 `/docs/` 验证三语教程的实际锚点和时钟说明，共六组通过。 [简体中文](../../../../docs/zh-Hans/testing/mocking.md#interacting-with-time) · [繁體中文](../../../../docs/zh-Hant/testing/mocking.md#interacting-with-time) · [English](../../../../docs/en/testing/mocking.md#interacting-with-time)

@@ -89,4 +89,4 @@ async fn travels_five_minutes() -> Result<(), Box<dyn std::error::Error + Send +
 
 `travel_to_for`、`freeze_time_for` 和 `freeze_second_for` 会在 Future 结束后恢复之前的时钟，返回错误或取消也一样。`Date::now`、`Date::today`、Eloquent 模型时间戳和签名 URL 的过期检查都读取测试应用的时钟。由该测试应用发起的 HTTP 请求和 Artisan 命令共用这个时钟。
 
-数据库及文件会话处理器仍按系统时间判断已存会话是否过期。数组、数据库和文件缓存的 TTL，以及独立进程、耗时计时器和外部服务也各自使用自己的时钟。
+数据库及文件会话处理器仍按系统时间判断已存会话是否过期。数组会话用单调时钟计算距上次写入经过的时间。数组、数据库和文件缓存的 TTL，以及独立进程、耗时计时器和外部服务也各自使用自己的时钟。
