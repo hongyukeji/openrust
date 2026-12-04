@@ -266,7 +266,7 @@ impl openrust::contracts::debug::ExceptionHandler for Observed {
     fn render(&self, _: &Request, _: &Exception<'_>) -> Response {
         self.renders
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Response::new(StatusCode::IM_A_TEAPOT, Body::from("custom-render"))
+        Response::new((StatusCode::IM_A_TEAPOT, Body::from("custom-render")))
     }
     fn render_for_console(&self, _: &mut Output, _: &Exception<'_>) {}
 }

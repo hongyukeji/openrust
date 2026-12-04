@@ -50,11 +50,11 @@ impl Model for NoOpToken {
     fn state_mut(&mut self) -> &mut ModelState {
         &mut self.0
     }
-    fn force_delete_in_transaction<'a>(
-        &'a mut self,
-        _: &'a mut openrust::database::Transaction,
-    ) -> impl Future<Output = DatabaseResult<bool>> + Send + 'a {
-        async { Ok(true) }
+    async fn force_delete_in_transaction(
+        &mut self,
+        _: &mut openrust::database::Transaction,
+    ) -> DatabaseResult<bool> {
+        Ok(true)
     }
 }
 impl PersonalAccessTokenModel for NoOpToken {}

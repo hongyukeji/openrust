@@ -148,7 +148,7 @@ impl Asset<'_> {
                 Cow::Borrowed(bytes) => Body::from(Bytes::from_static(bytes)),
                 Cow::Owned(bytes) => Body::from(bytes),
             };
-            Response::new(StatusCode::OK, body)
+            Response::new((StatusCode::OK, body))
         };
         let headers = &mut response.parts_mut().headers;
         headers.insert(

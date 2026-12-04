@@ -127,10 +127,10 @@ fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .call_async::<u32>(&directory.container, ParameterOverrides::new())
             .await?;
         let normal = directory.container.make_async::<u32>().await?;
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(format!("{}:{raw}:{normal}", directory.name)),
-        ))
+        )))
     })
 }
 fn reset(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -149,7 +149,7 @@ fn reset(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         directory
             .container
             .singleton::<u32, _>(|_| Ok(Arc::new(42)))?;
-        Ok(Response::new(StatusCode::OK, Body::from("reset")))
+        Ok(Response::new((StatusCode::OK, Body::from("reset"))))
     })
 }
 fn routes() -> Result<(), RoutingError> {
@@ -167,7 +167,7 @@ fn current(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .offset_get_async::<&'static str>("application.name")
             .await
             .map_err(|_| HttpError::NotFound)?;
-        Ok(Response::new(StatusCode::OK, Body::from(*name)))
+        Ok(Response::new((StatusCode::OK, Body::from(*name))))
     })
 }
 

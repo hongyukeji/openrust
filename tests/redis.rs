@@ -55,7 +55,10 @@ fn cache_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let value = Cache::get("reports/latest").await?;
         let reply = value.as_ref().and_then(Value::as_str).unwrap_or("empty");
         let _: openrust::redis::Value = Redis::command("PING", &[]).await?;
-        Ok(Response::new(StatusCode::OK, Body::from(reply.to_owned())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(reply.to_owned()),
+        )))
     })
 }
 

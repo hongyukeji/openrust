@@ -157,19 +157,19 @@ fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let a = Groups::get_facade_root_async().await?;
         let b = Groups::get_facade_root_async().await?;
         assert!(Arc::ptr_eq(&a, &b));
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(a.0.iter().map(|f| f.name()).collect::<Vec<_>>().join(",")),
-        ))
+        )))
     })
 }
 fn missing(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let group = MissingGroups::get_facade_root_async().await?;
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(format!("empty:{}", group.0.len())),
-        ))
+        )))
     })
 }
 fn routes() -> Result<(), RoutingError> {

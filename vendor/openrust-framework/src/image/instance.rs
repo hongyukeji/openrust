@@ -322,7 +322,7 @@ impl Image {
     pub async fn to_response(&self, _: &mut crate::http::Request) -> Result<crate::http::Response> {
         let rendered = self.render().await?;
         let mut response =
-            crate::http::Response::new(crate::http::StatusCode::OK, crate::http::Body::empty());
+            crate::http::Response::new((crate::http::StatusCode::OK, crate::http::Body::empty()));
         response.set_content(rendered.bytes.clone());
         Ok(response.header(
             ::http::header::CONTENT_TYPE,

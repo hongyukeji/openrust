@@ -153,7 +153,7 @@ fn resolve(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         tokio::task::yield_now().await;
         let service = openrust::resolve::<Message>().await?;
-        Ok(Response::new(StatusCode::OK, Body::from(service.name)))
+        Ok(Response::new((StatusCode::OK, Body::from(service.name))))
     })
 }
 fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -162,10 +162,10 @@ fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         tokio::task::yield_now().await;
         let second = Messages::get_facade_root().unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(format!("{}:{}", first.name, first.sequence)),
-        ))
+        )))
     })
 }
 fn cache(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -193,10 +193,10 @@ fn cache(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             &Messages::get_facade_root().unwrap(),
             &replacement
         ));
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from("cache controls work"),
-        ))
+        )))
     })
 }
 async fn transport(

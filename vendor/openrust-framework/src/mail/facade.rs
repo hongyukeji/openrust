@@ -61,7 +61,7 @@ impl Mail {
             Preview::Html(body) => (body, "text/html; charset=utf-8"),
             Preview::Text(body) => (body, "text/plain; charset=utf-8"),
         };
-        Ok(Response::new(StatusCode::OK, Body::from(body)).header(
+        Ok(Response::new((StatusCode::OK, Body::from(body))).header(
             ::http::header::CONTENT_TYPE,
             HeaderValue::from_static(media_type),
         ))

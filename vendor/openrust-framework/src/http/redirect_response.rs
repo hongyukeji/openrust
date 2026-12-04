@@ -27,7 +27,7 @@ impl RedirectResponse {
             return Err(UrlError::InvalidRedirect);
         }
         let location = redirect_location(target)?;
-        let mut response = Response::new(status, redirect_body(target))
+        let mut response = Response::new((status, redirect_body(target)))
             .with_headers(headers)
             .header(
                 CONTENT_TYPE,

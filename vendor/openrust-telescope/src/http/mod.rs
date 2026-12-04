@@ -143,7 +143,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 ))
                 .map_err(|_| HttpError::InvalidRequest)?,
             );
-        Ok(Response::new(StatusCode::OK, Body::from(html))
+        Ok(Response::new((StatusCode::OK, Body::from(html)))
             .header("content-type".parse().unwrap(), "text/html; charset=utf-8".parse().unwrap())
             .header("cache-control".parse().unwrap(), "no-store".parse().unwrap())
             .header("content-security-policy".parse().unwrap(),format!("default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'").parse().map_err(|_|HttpError::InvalidRequest)?))
@@ -166,7 +166,7 @@ fn mail(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .get(if preview { "html" } else { "raw" })
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let mut response = Response::new(StatusCode::OK, Body::from(content.to_owned()))
+        let mut response = Response::new((StatusCode::OK, Body::from(content.to_owned())))
             .header(
                 "cache-control".parse().unwrap(),
                 "no-store".parse().unwrap(),

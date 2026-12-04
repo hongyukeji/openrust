@@ -29,7 +29,10 @@ struct Respond(Trace);
 impl RespondsToWebhook for Respond {
     fn respond_to_valid_webhook(&self, _: &WebhookRequest, _: &WebhookConfig) -> Result<Response> {
         self.0.lock().unwrap().push("response");
-        Ok(Response::new(StatusCode::ACCEPTED, "accepted".into()))
+        Ok(Response::new((
+            StatusCode::ACCEPTED,
+            openrust::http::Body::from("accepted"),
+        )))
     }
 }
 struct Store(Trace);

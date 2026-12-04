@@ -779,7 +779,7 @@ pub(super) fn file(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             return unavailable();
         };
         Ok(
-            Response::new(StatusCode::OK, Body::from(image.content().to_vec()))
+            Response::new((StatusCode::OK, Body::from(image.content().to_vec())))
                 .header(
                     http::header::CONTENT_TYPE,
                     image.mime().parse().expect("图片媒体类型"),

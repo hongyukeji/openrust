@@ -157,6 +157,22 @@ async fn report_accepted() -> ReportAccepted {
 }
 ```
 
+#### Constructing Responses {#response-construction}
+
+Use `Response::new` to turn any `IntoResponse` value into a response. Wrap a status and a body in a tuple to set the status while converting.
+
+```rust
+use openrust::http::{Body, Json, Response, StatusCode};
+
+async fn report_status() -> Response {
+    Response::new((StatusCode::ACCEPTED, Json(["queued"])))
+}
+
+async fn report_text() -> Response {
+    Response::new((StatusCode::OK, Body::from("ready")))
+}
+```
+
 #### Status and Headers on Views {#view-response-status-and-headers}
 
 Set the HTTP status and headers directly on a `View` and return it from the handler. The methods keep the `View` type, so it can still receive data and render fragments. A header replaces the current value with the same name, including the default HTML content type. An invalid header fails through the application's exception renderer.

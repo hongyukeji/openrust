@@ -125,10 +125,10 @@ impl Facade for ServiceFacade {
 fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let service = ServiceFacade::get_facade_root_async().await?;
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(service.0.to_string()),
-        ))
+        )))
     })
 }
 fn web() -> Result<(), RoutingError> {
@@ -655,7 +655,7 @@ fn concurrent_facade_read(_: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         control.0.1.notify_one();
         let (a, b) = tokio::join!(first, second);
         assert!(Arc::ptr_eq(&a.unwrap(), &b.unwrap()));
-        Ok(Response::new(StatusCode::OK, Body::from("ready")))
+        Ok(Response::new((StatusCode::OK, Body::from("ready"))))
     })
 }
 #[tokio::test]
@@ -812,10 +812,10 @@ fn load_from_event(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         let dispatcher = container.make::<Dispatcher>().unwrap();
         dispatch_signal(&dispatcher).await?;
         let service = container.make::<Service>().unwrap();
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(service.0.to_string()),
-        ))
+        )))
     })
 }
 

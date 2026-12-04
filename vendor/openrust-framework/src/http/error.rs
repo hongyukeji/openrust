@@ -122,7 +122,7 @@ impl HttpError {
             return response;
         }
         if let Self::DumpAndDie(output) = self {
-            return Response::new(self.status(), super::Body::from(output.clone())).header(
+            return Response::new((self.status(), super::Body::from(output.clone()))).header(
                 ::http::header::CONTENT_TYPE,
                 ::http::HeaderValue::from_static("text/plain; charset=utf-8"),
             );

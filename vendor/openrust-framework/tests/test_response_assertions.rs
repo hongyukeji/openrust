@@ -15,10 +15,10 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         } else {
             body
         };
-        let mut response = Response::new(
+        let mut response = Response::new((
             StatusCode::from_u16(status).unwrap(),
             axum::body::Body::from(content.to_owned()),
-        )
+        ))
         .header("x-probe".parse().unwrap(), "present".parse().unwrap());
         let headers = &mut response.parts_mut().headers;
         headers.append("x-probe", "second".parse().unwrap());
@@ -66,7 +66,7 @@ fn app() -> TestApp {
                 }))
             })?;
             Route::get("/empty-json", || async {
-                Ok::<_, HttpError>(Response::new(StatusCode::NO_CONTENT, axum::body::Body::empty())
+                Ok::<_, HttpError>(Response::new((StatusCode::NO_CONTENT, axum::body::Body::empty()))
                     .header(http::header::CONTENT_TYPE, http::HeaderValue::from_static("application/json")))
             })?;
             Route::get("/json-null-error", || async {
@@ -276,10 +276,10 @@ fn fixture_response(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 request.session_mut()?.put(key, value)?;
             }
         }
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             axum::body::Body::from(body["body"].as_str().unwrap().to_owned()),
-        )
+        ))
         .header(
             "content-type".parse().unwrap(),
             body.get("content_type")
@@ -1836,8 +1836,10 @@ fn redirect_errors(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         request
             .session_mut()?
             .flash("errors", serde_json::to_value(errors).unwrap())?;
-        Ok(Response::new(StatusCode::FOUND, axum::body::Body::empty())
-            .header(http::header::LOCATION, previous.parse().unwrap()))
+        Ok(
+            Response::new((StatusCode::FOUND, axum::body::Body::empty()))
+                .header(http::header::LOCATION, previous.parse().unwrap()),
+        )
     })
 }
 

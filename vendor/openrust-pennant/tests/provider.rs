@@ -63,10 +63,10 @@ fn counter(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let one = Feature::value("counter").await?;
         let two = Feature::value("counter").await?;
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(json!([one, two]).to_string()),
-        ))
+        )))
     })
 }
 fn application() -> TestApp {

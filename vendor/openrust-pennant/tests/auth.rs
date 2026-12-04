@@ -99,7 +99,7 @@ fn identity(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let _features = Feature::for_request(request).await?;
         let manager = Feature::manager()?;
         let value = manager.serialize_scope(&manager.default_scope("array")?);
-        Ok(Response::new(StatusCode::OK, Body::from(value)))
+        Ok(Response::new((StatusCode::OK, Body::from(value))))
     })
 }
 #[tokio::test]

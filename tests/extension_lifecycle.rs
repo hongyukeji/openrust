@@ -96,7 +96,7 @@ fn request(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let text = result().map_err(|source| HttpError::Internal {
             source: Box::new(source),
         })?;
-        Ok(Response::new(StatusCode::OK, Body::from(text)))
+        Ok(Response::new((StatusCode::OK, Body::from(text))))
     })
 }
 struct ProbeCommand(CommandDefinition);

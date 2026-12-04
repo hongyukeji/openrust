@@ -95,10 +95,10 @@ fn merchant_eu_callback(
             .map_err(|source| HttpError::Internal {
                 source: Box::new(source),
             })?;
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             http::StatusCode::OK,
             openrust::http::Body::empty(),
-        ))
+        )))
     })
 }
 
@@ -113,10 +113,10 @@ fn customer(
             .await
             .map_err(|_| openrust::http::HttpError::InvalidRequest)?;
         Cashier::forget_drivers().unwrap();
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             http::StatusCode::OK,
             openrust::http::Body::empty(),
-        ))
+        )))
     })
 }
 

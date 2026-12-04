@@ -289,7 +289,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, std::result::Result<Response, H
             .replace("__NONCE__", &nonce)
             .replace("__HORIZON_NAME__", &suffix);
         let html = format!("{head}{urls}{tail}");
-        Ok(Response::new(StatusCode::OK,Body::from(html))
+        Ok(Response::new((StatusCode::OK,Body::from(html)))
             .header(CONTENT_TYPE,HeaderValue::from_static("text/html; charset=utf-8"))
             .header(CACHE_CONTROL,HeaderValue::from_static("no-store"))
             .header(http::header::CONTENT_SECURITY_POLICY,HeaderValue::from_str(&format!("default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")).map_err(|_|HttpError::InvalidRequest)?))

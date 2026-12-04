@@ -213,7 +213,7 @@ fn timing(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     Box::pin(async move {
         let id = request.route("id").unwrap().to_owned();
         if id == "quiet" {
-            return Ok(Response::new(StatusCode::OK, Body::from("quiet")));
+            return Ok(Response::new((StatusCode::OK, Body::from("quiet"))));
         }
         if id == "filtered" {
             Log::channel(Some("filtered"))
@@ -229,7 +229,7 @@ fn timing(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             )
             .await
             .unwrap();
-            return Ok(Response::new(StatusCode::OK, Body::from("filtered")));
+            return Ok(Response::new((StatusCode::OK, Body::from("filtered"))));
         }
         Log::info("before", &LogContext::new()).unwrap();
         if id == "cancel" {
@@ -248,7 +248,7 @@ fn timing(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                     .await
                     .is_err()
             );
-            return Ok(Response::new(StatusCode::OK, Body::from("error handled")));
+            return Ok(Response::new((StatusCode::OK, Body::from("error handled"))));
         }
         Log::log_with_request(request, Level::Info, "first", &LogContext::new())
             .await
@@ -286,7 +286,7 @@ fn timing(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 .await
                 .unwrap();
         }
-        Ok(Response::new(StatusCode::OK, Body::from("ok")))
+        Ok(Response::new((StatusCode::OK, Body::from("ok"))))
     })
 }
 async fn server(

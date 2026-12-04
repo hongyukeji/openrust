@@ -840,7 +840,7 @@ fn inline_download(request: &Request, batch: &Batch, job: &Value) -> HttpResult 
         return invalid_results();
     };
     Ok(
-        Response::new(StatusCode::OK, Body::from(archive.into_inner()))
+        Response::new((StatusCode::OK, Body::from(archive.into_inner())))
             .header(
                 http::header::CONTENT_TYPE,
                 http::HeaderValue::from_static("application/zip"),
@@ -891,7 +891,7 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
         return invalid_results();
     };
     Ok(
-        Response::new(StatusCode::OK, Body::from(image.content().to_vec()))
+        Response::new((StatusCode::OK, Body::from(image.content().to_vec())))
             .header(
                 http::header::CONTENT_TYPE,
                 image.mime().parse().expect("图片媒体类型"),

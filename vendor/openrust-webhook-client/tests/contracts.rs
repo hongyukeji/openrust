@@ -299,10 +299,10 @@ fn external_validator_profile_and_response_contracts_are_constructible_without_p
             _: &WebhookRequest,
             _: &WebhookConfig,
         ) -> Result<openrust::http::Response> {
-            Ok(openrust::http::Response::new(
+            Ok(openrust::http::Response::new((
                 openrust::http::StatusCode::ACCEPTED,
-                "queued".into(),
-            ))
+                openrust::http::Body::from("queued"),
+            )))
         }
     }
     let config = WebhookConfig::new("custom", "").unwrap();

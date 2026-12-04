@@ -93,14 +93,17 @@ fn translate(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         })
         .await??;
         assert_eq!(Lang::get_locale()?, outer);
-        Ok(Response::new(StatusCode::OK, Body::from(body.to_string())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(body.to_string()),
+        )))
     })
 }
 
 fn default_locale(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let locale = Lang::get_locale()?;
-        Ok(Response::new(StatusCode::OK, Body::from(locale)))
+        Ok(Response::new((StatusCode::OK, Body::from(locale))))
     })
 }
 
@@ -120,7 +123,7 @@ fn install_lookup_hooks(_: &mut Request) -> HttpFuture<'_, Result<Response, Http
             let nested = Lang::get("nested.missing", &BTreeMap::new(), None).unwrap();
             Some(format!("{}|{}|{nested}|:Name", missing.key, missing.locale))
         })?;
-        Ok(Response::new(StatusCode::OK, Body::from("installed")))
+        Ok(Response::new((StatusCode::OK, Body::from("installed"))))
     })
 }
 
@@ -176,7 +179,7 @@ fn install_translation_replacements(
             }
             _ => None,
         })?;
-        Ok(Response::new(StatusCode::OK, Body::from("installed")))
+        Ok(Response::new((StatusCode::OK, Body::from("installed"))))
     })
 }
 
@@ -212,7 +215,7 @@ fn register_runtime_lines(_: &mut Request) -> HttpFuture<'_, Result<Response, Ht
             "zh-Hans",
             None,
         )?;
-        Ok(Response::new(StatusCode::OK, Body::from("installed")))
+        Ok(Response::new((StatusCode::OK, Body::from("installed"))))
     })
 }
 
@@ -228,7 +231,7 @@ fn load_external_lines(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             }],
         )
         .await?;
-        Ok(Response::new(StatusCode::OK, Body::from("loaded")))
+        Ok(Response::new((StatusCode::OK, Body::from("loaded"))))
     })
 }
 

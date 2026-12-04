@@ -21,7 +21,7 @@ impl Precognition {
     }
 
     pub(crate) fn success() -> Response {
-        Response::new(StatusCode::NO_CONTENT, Body::empty()).header(
+        Response::new((StatusCode::NO_CONTENT, Body::empty())).header(
             HeaderName::from_static("precognition-success"),
             HeaderValue::from_static("true"),
         )

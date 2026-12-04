@@ -4,7 +4,7 @@ mod handler {
     use openrust::prelude::*;
 
     pub fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-        Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("ready"))) })
+        Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("ready")))) })
     }
 }
 

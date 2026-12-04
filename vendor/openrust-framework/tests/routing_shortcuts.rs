@@ -152,10 +152,10 @@ fn facade_routes() -> Result<(), RoutingError> {
 
 fn not_found(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::NOT_FOUND,
             Body::from("custom missing"),
-        ))
+        )))
     })
 }
 fn api_routes() -> Result<(), RoutingError> {

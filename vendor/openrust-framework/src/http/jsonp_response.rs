@@ -24,7 +24,7 @@ impl Response {
         if !Self::allows_body(status) {
             return Ok(Self::empty(status));
         }
-        Ok(Self::new(status, Body::from(bytes)).header(
+        Ok(Self::new((status, Body::from(bytes))).header(
             CONTENT_TYPE,
             HeaderValue::from_static("text/javascript; charset=utf-8"),
         ))

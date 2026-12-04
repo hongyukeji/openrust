@@ -256,10 +256,10 @@ fn handler(
                 .unwrap()
                 .is_some()
         );
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             openrust::http::StatusCode::OK,
             openrust::http::Body::from("ok"),
-        ))
+        )))
     })
 }
 type FixtureConfig =
@@ -1536,10 +1536,10 @@ fn retry(
         .dispatch()
         .await
         .unwrap();
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             openrust::http::StatusCode::OK,
             openrust::http::Body::from(id.to_string()),
-        ))
+        )))
     })
 }
 #[tokio::test]
@@ -1584,10 +1584,10 @@ fn log_handler(
             &serde_json::Map::new(),
         )
         .unwrap();
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             openrust::http::StatusCode::OK,
             openrust::http::Body::from("ok"),
-        ))
+        )))
     })
 }
 #[tokio::test]

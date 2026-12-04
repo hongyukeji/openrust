@@ -97,7 +97,7 @@ impl Handler for HealthCheck {
                     heading = heading,
                     millis = millis
                 );
-                Response::new(status, Body::from(body)).header(
+                Response::new((status, Body::from(body))).header(
                     CONTENT_TYPE,
                     HeaderValue::from_static("text/html; charset=utf-8"),
                 )

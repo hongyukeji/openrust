@@ -391,7 +391,7 @@ impl View {
                 return Err(error.into_http_error());
             }
 
-            let mut response = Response::new(status, Body::from(html));
+            let mut response = Response::new((status, Body::from(html)));
             response.parts_mut().extensions.insert(Arc::new(original));
             response.parts_mut().headers.insert(
                 CONTENT_TYPE,

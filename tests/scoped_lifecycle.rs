@@ -86,10 +86,10 @@ fn request(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         tokio::task::yield_now().await;
         let b = Sessions::get_facade_root().unwrap();
         assert!(Arc::ptr_eq(&a, &b));
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(format!("{}:{}", a.name, a.id)),
-        ))
+        )))
     })
 }
 fn application(name: &'static str, stats: Arc<Stats>) -> Application {

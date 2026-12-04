@@ -68,7 +68,7 @@ fn fail(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 fn ready_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        let response = Response::new(StatusCode::IM_A_TEAPOT, Body::from("prepared response"))
+        let response = Response::new((StatusCode::IM_A_TEAPOT, Body::from("prepared response")))
             .header(
                 "content-type".parse().unwrap(),
                 "text/plain".parse().unwrap(),
@@ -249,10 +249,10 @@ async fn custom_renderers_precede_fallback_and_debug_sources_are_escaped() {
             exceptions
                 .render::<PrivateSource>(|_, _| None)
                 .render::<PrivateSource>(|_, request| match request.uri().path() {
-                    "/custom" => Some(Response::new(
+                    "/custom" => Some(Response::new((
                         StatusCode::CONFLICT,
                         Body::from("custom-renderer"),
-                    )),
+                    ))),
                     "/no-content" => Some(Response::empty(StatusCode::NO_CONTENT)),
                     _ => None,
                 })
@@ -317,7 +317,10 @@ async fn prepared_responses_keep_their_payload_and_run_exception_hooks() {
                 .render::<HttpResponseException>(|error, request| match request.uri().path() {
                     "/ready-override" => {
                         assert_eq!(error.status(), StatusCode::IM_A_TEAPOT);
-                        Some(Response::new(StatusCode::CONFLICT, Body::from("override")))
+                        Some(Response::new((
+                            StatusCode::CONFLICT,
+                            Body::from("override"),
+                        )))
                     }
                     "/ready-taken" => {
                         let response = error.take_response().unwrap();
@@ -464,7 +467,7 @@ async fn collection_dd_responds_to_the_current_request_only() {
     }
 
     fn alive(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-        Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("ready"))) })
+        Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("ready")))) })
     }
 
     fn debug_routes(_: &Application) -> Result<Router, RoutingError> {

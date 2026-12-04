@@ -40,10 +40,10 @@ fn broken(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             Ok(axum::body::Bytes::from_static(b"partial")),
             Err(std::io::Error::other("测试正文传输失败")),
         ];
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from_stream(futures_util::stream::iter(chunks)),
-        ))
+        )))
     })
 }
 

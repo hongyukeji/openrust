@@ -103,7 +103,7 @@ impl ResponseOutput for Streamed {
             spawn_producer(producer);
         }
 
-        Ok(Response::new(StatusCode::OK, self.body)
+        Ok(Response::new((StatusCode::OK, self.body))
             .with_kind(ResponseKind::Stream)
             .with_header(CONTENT_TYPE, "text/plain; charset=utf-8")
             .with_header("x-accel-buffering", "no")

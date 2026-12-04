@@ -80,7 +80,7 @@ fn commands() -> Result<(), ConsoleError> {
 fn request(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         tokio::task::yield_now().await;
-        Ok(Response::new(StatusCode::OK, Body::from(result())))
+        Ok(Response::new((StatusCode::OK, Body::from(result()))))
     })
 }
 fn application(name: &'static str) -> Application {

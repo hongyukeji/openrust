@@ -224,10 +224,10 @@ impl Drop for Root {
 fn default_locale(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         tokio::task::yield_now().await;
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(Lang::get_locale().unwrap()),
-        ))
+        )))
     })
 }
 fn validate(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

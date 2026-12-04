@@ -120,7 +120,10 @@ impl RespondsToWebhook for Respond {
         if self.1 {
             Err(Error::InvalidConfig("response fixture"))
         } else {
-            Ok(Response::new(StatusCode::ACCEPTED, "accepted".into()))
+            Ok(Response::new((
+                StatusCode::ACCEPTED,
+                openrust::http::Body::from("accepted"),
+            )))
         }
     }
 }

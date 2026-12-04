@@ -168,7 +168,7 @@ async fn prefetch_filters_previous_url_and_route_including_prerender() {
 fn assertions(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         match request.route("kind") {
-            Some("redirect") => Ok(Response::new(StatusCode::FOUND, Body::empty()).header(
+            Some("redirect") => Ok(Response::new((StatusCode::FOUND, Body::empty())).header(
                 http::header::LOCATION,
                 http::HeaderValue::from_static("/destination"),
             )),

@@ -110,7 +110,7 @@ async fn native_responses_websocket_uses_the_named_connection()
                     let rejected = openai.connect_responses_websocket().await.err().unwrap();
                     assert_eq!(rejected, AiError::ProviderInsufficientCredits(429));
                     assert!(!rejected.to_string().contains("private fixture detail"));
-                    Ok::<_, HttpError>(Response::new(StatusCode::NO_CONTENT, Body::empty()))
+                    Ok::<_, HttpError>(Response::new((StatusCode::NO_CONTENT, Body::empty())))
                 })?;
                 Ok(())
             }))

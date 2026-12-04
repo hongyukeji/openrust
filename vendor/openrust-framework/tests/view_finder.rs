@@ -478,7 +478,7 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
         Box::pin(async {
             let factory = ViewFacade::contract()?;
             let html = tokio::task::spawn_blocking(move || render_card(factory.as_ref())).await??;
-            Ok(Response::new(StatusCode::OK, Body::from(html)))
+            Ok(Response::new((StatusCode::OK, Body::from(html))))
         })
     }
 

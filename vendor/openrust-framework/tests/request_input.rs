@@ -546,13 +546,13 @@ fn cache_response(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
             "/cacheable" => {
                 let debug = HeaderName::from_static("x-debug");
                 let remove = HeaderName::from_static("x-remove");
-                Response::new(StatusCode::OK, Body::from("cache me"))
+                Response::new((StatusCode::OK, Body::from("cache me")))
                     .header(debug.clone(), HeaderValue::from_static("one"))
                     .header(remove.clone(), HeaderValue::from_static("two"))
                     .without_headers([debug, remove])
             }
-            "/cache-date" => Response::new(StatusCode::OK, Body::from("date")),
-            "/cache-manual" => Response::new(StatusCode::OK, Body::from("manual")).header(
+            "/cache-date" => Response::new((StatusCode::OK, Body::from("date"))),
+            "/cache-manual" => Response::new((StatusCode::OK, Body::from("manual"))).header(
                 axum::http::header::CACHE_CONTROL,
                 HeaderValue::from_static("private, no-transform, ext=\"a,b\""),
             ),

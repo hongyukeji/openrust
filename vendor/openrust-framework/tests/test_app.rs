@@ -760,7 +760,12 @@ async fn package_manifest_rebuilds_clears_and_uses_linked_providers()
     }
     fn package_routes() -> Result<(), RoutingError> {
         fn endpoint(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-            Box::pin(async { Ok(Response::new(StatusCode::OK, "linked provider".into())) })
+            Box::pin(async {
+                Ok(Response::new((
+                    StatusCode::OK,
+                    openrust::http::Body::from("linked provider"),
+                )))
+            })
         }
         Route::get("/discovered", endpoint)?;
         Ok(())

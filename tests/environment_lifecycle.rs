@@ -158,7 +158,10 @@ impl ServiceProvider for Provider {
 fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let report = Reports::get_facade_root_async().await?;
-        Ok(Response::new(StatusCode::OK, Body::from(report.0.clone())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(report.0.clone()),
+        )))
     })
 }
 fn bad(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -184,7 +187,10 @@ fn read_binding(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .await?;
         let observed = Container::get_instance().offset_get::<&'static str>("binding-event")?;
         assert_eq!(*observed, selected.label());
-        Ok(Response::new(StatusCode::OK, Body::from(selected.label())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(selected.label()),
+        )))
     })
 }
 fn routes() -> Result<(), RoutingError> {

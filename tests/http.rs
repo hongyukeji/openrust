@@ -58,7 +58,10 @@ fn read_parameter(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
             .unwrap()
             .push(("handler", true));
         let value = request.route("name").unwrap();
-        Ok(Response::new(StatusCode::OK, Body::from(value.to_owned())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(value.to_owned()),
+        )))
     })
 }
 
@@ -180,7 +183,7 @@ async fn exception_callbacks_match_sources_and_finalize_custom_and_default_respo
                 .render::<std::io::Error>(move |_, request| {
                     render_events.lock().unwrap().push("render");
                     request.is("api/custom").then(|| {
-                        Response::new(StatusCode::IM_A_TEAPOT, Body::from("custom response"))
+                        Response::new((StatusCode::IM_A_TEAPOT, Body::from("custom response")))
                     })
                 })
                 .respond(move |mut response, _, _| {
@@ -628,7 +631,7 @@ fn show_route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
         let body = ["id", "tab", "path"]
             .map(|name| request.route(name).unwrap_or("-"))
             .join("|");
-        Ok(Response::new(StatusCode::OK, Body::from(body)))
+        Ok(Response::new((StatusCode::OK, Body::from(body))))
     })
 }
 
@@ -637,10 +640,10 @@ fn show_bound_post(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         let tenant = request.route("tenant").unwrap();
         let post = request.route_model::<String>("post").unwrap();
         let tab = request.route("tab").unwrap_or("-");
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(format!("{tenant}|{post}|{tab}")),
-        ))
+        )))
     })
 }
 

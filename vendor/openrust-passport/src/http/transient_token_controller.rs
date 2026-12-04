@@ -19,7 +19,7 @@ impl TransientTokenController {
                 .ok_or(HttpError::InvalidRequest)?;
             let cookie =
                 ApiTokenCookieFactory::make(user.get_auth_identifier(), csrf).map_err(internal)?;
-            Response::new(StatusCode::OK, Body::from("Refreshed.")).with_cookie(&cookie, request)
+            Response::new((StatusCode::OK, Body::from("Refreshed."))).with_cookie(&cookie, request)
         })
     }
 }

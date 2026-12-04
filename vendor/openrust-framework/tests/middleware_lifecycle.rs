@@ -67,7 +67,7 @@ fn routes() -> Result<(), RoutingError> {
 
 fn data(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        Ok(Response::new(StatusCode::OK, Body::from("data")).header(
+        Ok(Response::new((StatusCode::OK, Body::from("data"))).header(
             ::http::header::VARY,
             ::http::HeaderValue::from_static("Accept-Encoding, Origin"),
         ))

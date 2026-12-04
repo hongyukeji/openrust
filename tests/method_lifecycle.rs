@@ -176,7 +176,10 @@ impl ServiceProvider for Deferred {
 fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let report = Reports::get_facade_root_async().await?;
-        Ok(Response::new(StatusCode::OK, Body::from(report.0.clone())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(report.0.clone()),
+        )))
     })
 }
 fn routes() -> Result<(), RoutingError> {

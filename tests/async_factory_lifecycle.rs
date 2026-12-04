@@ -202,7 +202,7 @@ fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let a = Workers::get_facade_root_async().await?;
         let b = Workers::get_facade_root_async().await?;
         assert!(Arc::ptr_eq(&a, &b));
-        Ok(Response::new(StatusCode::OK, Body::from(json(&a))))
+        Ok(Response::new((StatusCode::OK, Body::from(json(&a)))))
     })
 }
 fn stash(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -213,7 +213,7 @@ fn stash(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             Box::pin(Workers::get_facade_root_async());
         tokio::select! {value=&mut pending=>panic!("worker unexpectedly ready: {}",value.unwrap().sequence),_=control.entered.notified()=>{}}
         *control.pending.lock().unwrap() = Some(pending);
-        Ok(Response::new(StatusCode::OK, Body::from("stored")))
+        Ok(Response::new((StatusCode::OK, Body::from("stored"))))
     })
 }
 fn resume(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -229,7 +229,7 @@ fn resume(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         assert_eq!(*control.drops.lock().unwrap(), ["missing"]);
         let worker = Workers::get_facade_root_async().await?;
         assert_eq!(worker.sequence, 2);
-        Ok(Response::new(StatusCode::OK, Body::from(json(&worker))))
+        Ok(Response::new((StatusCode::OK, Body::from(json(&worker)))))
     })
 }
 fn cancel_live(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -244,7 +244,7 @@ fn cancel_live(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         other.make::<Killer>().await?;
         assert_eq!(*control.drops.lock().unwrap(), ["a"]);
         assert_eq!(Labels::get_facade_root()?.0, "a");
-        Ok(Response::new(StatusCode::OK, Body::from("cancelled")))
+        Ok(Response::new((StatusCode::OK, Body::from("cancelled"))))
     })
 }
 struct Killer;

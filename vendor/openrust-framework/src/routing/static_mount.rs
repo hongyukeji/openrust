@@ -105,7 +105,7 @@ impl StaticMount {
                     tokio::fs::File::from_std(file).take(length),
                 ))
             };
-            let mut response = Response::new(StatusCode::OK, body);
+            let mut response = Response::new((StatusCode::OK, body));
             let headers = &mut response.parts_mut().headers;
             headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
             headers.insert(

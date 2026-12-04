@@ -80,7 +80,7 @@ fn routes() -> Result<(), RoutingError> {
 fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         Log::info("provider HTTP probe", &LogContext::new()).unwrap();
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(
                 openrust::support::storage_path("")
@@ -88,7 +88,7 @@ fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     .to_string_lossy()
                     .into_owned(),
             ),
-        ))
+        )))
     })
 }
 struct Emit(CommandDefinition);

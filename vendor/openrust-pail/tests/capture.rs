@@ -213,7 +213,7 @@ fn capture_http(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
         Log::info("other identity", &LogContext::new()).unwrap();
         Artisan::call_silently("capture:log", &[]).await.unwrap();
         Log::info("back to HTTP", &LogContext::new()).unwrap();
-        Ok(Response::new(StatusCode::OK, Body::from("captured")))
+        Ok(Response::new((StatusCode::OK, Body::from("captured"))))
     })
 }
 

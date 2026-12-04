@@ -260,10 +260,10 @@ async fn minimal_applications_without_locale_report_a_configuration_error() {
     let app = Application::configure(root.0.clone())
         .with_exceptions(|exceptions| {
             exceptions.render::<ConfigError>(|error, _| {
-                Some(Response::new(
+                Some(Response::new((
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Body::from(error.to_string()),
-                ))
+                )))
             });
         })
         .with_routing(Routing::default().web(|| {
@@ -916,10 +916,10 @@ async fn callback_source_errors_are_visible_to_registered_exception_renderers() 
         })
         .with_exceptions(|exceptions| {
             exceptions.render::<std::io::Error>(|error, _| {
-                Some(Response::new(
+                Some(Response::new((
                     StatusCode::SERVICE_UNAVAILABLE,
                     Body::from(error.to_string()),
-                ))
+                )))
             });
         })
         .with_routing(Routing::default().web(|| {

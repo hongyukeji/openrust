@@ -18,16 +18,16 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     let tenant = request.route("tenant").unwrap_or("public");
     let id = request.route("id").unwrap_or("unset");
-    let response = Response::new(StatusCode::OK, Body::from(format!("{tenant}:{id}")));
+    let response = Response::new((StatusCode::OK, Body::from(format!("{tenant}:{id}"))));
     Box::pin(async move { Ok(response) })
 }
 
 fn dynamic(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("dynamic"))) })
+    Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("dynamic")))) })
 }
 
 fn literal(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("literal"))) })
+    Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("literal")))) })
 }
 
 fn register() -> Result<(), RoutingError> {

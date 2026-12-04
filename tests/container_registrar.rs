@@ -103,10 +103,10 @@ fn report(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let summary = openrust::resolve::<Summary>().await?;
         let description = openrust::resolve::<dyn Description>().await?;
         assert_eq!(summary.0.0.title(), description.describe());
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(description.describe().to_owned()),
-        ))
+        )))
     })
 }
 

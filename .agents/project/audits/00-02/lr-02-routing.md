@@ -522,3 +522,11 @@ macOS ARM64／Rust 1.95 隔离验收，默认 16 项，inertia＋sanctum 16 项�
 主程序编译三语同一教程消费者，Artisan 列出实际路由。HTTP 验证自定义 JSON 正文、202、缓存头、原生裸状态、HEAD 无正文和 SIGINT 退出。内核复验可转换的 Err 分支、二进制字节、已有验证异常和响应工厂。MySQL 专项明确过滤，本批响应转换未改数据库验证规则。Fortify 账户删除真实 HTTP 回归 10 项单独通过。
 
 macOS ARM64／Rust 1.95 隔离验收，默认 37 项，inertia＋sanctum 37 项，工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 1 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-into-response/`。
+
+## 单参数构造响应和状态元组
+
+对照固定 Laravel Rust `7837d40d8` 的 `http/response.rs` 与 `http/into_response.rs`。`Response::new(value)` 接收实现 `IntoResponse` 的值。`(StatusCode, R)` 先转换响应再更新状态，保留响应头、已缓冲正文和构建错误。原双参数调用迁移成状态与正文元组。按默认和功能组合的 Rust 编译诊断唯一定位 174 个调用（框架 20、其他默认目标 144、可选目标 10），另更新类型内部两个调用及对应三语教程。保持原有 SDK 和传输类型构造不动，对原本靠类型推断得到的正文显式保留 `Body` 类型。可选验收时发现 Sanctum 测试夹具触发的 manual_async_fn 检查，以等价 async 方法修正并复验其删除事务行为。
+
+主程序编译三语构造示例，Artisan 列出路由，HTTP 验证 202 JSON、原始正文、HEAD 和 SIGINT 退出。回归覆盖自定义返回类型、状态覆盖、错误标记、文件、事件流、异常渲染和流作用域。任意 Axum 响应部件组合及请求感知响应的同步适配仍按其契约核对。
+
+macOS ARM64／Rust 1.95 隔离验收，默认 18 项，inertia＋sanctum 19 项，工作区格式、默认及 inertia、sanctum、fortify 组合的严格 all-targets Clippy、站点构建、12 项浏览器检查和三语锚点通过。构建守卫清理 4 次，清理后继续，仅计退出 0 的运行。证据 `target/tmp/lr02-native-response-constructor/`。

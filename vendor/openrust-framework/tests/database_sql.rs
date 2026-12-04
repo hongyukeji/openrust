@@ -374,7 +374,7 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let Value::Integer(id) = id else {
             panic!("expected integer")
         };
-        Ok(Response::new(StatusCode::OK, Body::from(id.to_string())))
+        Ok(Response::new((StatusCode::OK, Body::from(id.to_string()))))
     })
 }
 
@@ -413,7 +413,7 @@ fn model_replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         let Some(Value::Integer(id)) = model.get_key() else {
             panic!("expected integer")
         };
-        Ok(Response::new(StatusCode::OK, Body::from(id.to_string())))
+        Ok(Response::new((StatusCode::OK, Body::from(id.to_string()))))
     })
 }
 
@@ -438,7 +438,7 @@ fn model_reload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .await?;
         assert_eq!(existing.get_attribute("marker"), Some(&"writer".into()));
         assert!(!existing.state().was_recently_created());
-        Ok(Response::new(StatusCode::OK, Body::from("writer")))
+        Ok(Response::new((StatusCode::OK, Body::from("writer"))))
     })
 }
 
@@ -449,7 +449,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
             let Value::Integer(id) = value else {
                 panic!("expected integer")
             };
-            Ok(Response::new(StatusCode::OK, Body::from(id.to_string())))
+            Ok(Response::new((StatusCode::OK, Body::from(id.to_string()))))
         })
     }
     fn dump(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

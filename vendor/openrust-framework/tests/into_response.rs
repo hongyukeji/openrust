@@ -57,3 +57,21 @@ async fn custom_and_native_response_values_are_accepted_by_the_http_router() {
         .assert_status(StatusCode::GONE)
         .assert_content("");
 }
+
+#[test]
+fn response_constructor_accepts_an_application_type_and_a_status_tuple() {
+    let custom = Response::new(ReportAccepted(42));
+    assert_eq!(custom.status(), StatusCode::ACCEPTED);
+    assert_eq!(custom.headers()["cache-control"], "no-store");
+    let overridden = Response::new((StatusCode::CREATED, ReportAccepted(42)));
+    assert_eq!(overridden.status(), StatusCode::CREATED);
+    assert_eq!(overridden.headers()["cache-control"], "no-store");
+    assert_eq!(
+        overridden.get_content().unwrap().as_ref(),
+        br#"{"report":42}"#
+    );
+
+    let invalid = Json(["queued"]).with_header("invalid name", "value");
+    let error = Response::new((StatusCode::OK, invalid));
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}

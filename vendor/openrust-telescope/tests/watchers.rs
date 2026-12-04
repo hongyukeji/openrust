@@ -2135,7 +2135,7 @@ fn response_handler(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 HeaderName::from_static("content-type"),
                 HeaderValue::from_static("text/plain"),
             )),
-            _ => Ok(Response::new(StatusCode::OK, Body::from("opaque"))),
+            _ => Ok(Response::new((StatusCode::OK, Body::from("opaque")))),
         }
     })
 }

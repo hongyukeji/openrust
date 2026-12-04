@@ -545,10 +545,10 @@ async fn sdk_gateway_fallback_billing(
                     } else {
                         StatusCode::BAD_GATEWAY
                     };
-                    Ok::<_, openrust::http::HttpError>(openrust::http::Response::new(
+                    Ok::<_, openrust::http::HttpError>(openrust::http::Response::new((
                         status,
                         Body::empty(),
-                    ))
+                    )))
                 })?;
                 Ok(())
             }))

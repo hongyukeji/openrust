@@ -2465,7 +2465,7 @@ async fn request_urls_use_the_explicit_url_then_request_origin_then_localhost() 
                 .unwrap()
                 .to("/landing", &[], None)
                 .unwrap();
-            Ok(Response::new(StatusCode::OK, Body::from(url)))
+            Ok(Response::new((StatusCode::OK, Body::from(url))))
         })
     }
 

@@ -125,7 +125,7 @@ impl Middleware for PreventRequestsDuringMaintenance {
                     }
                 }
                 if let Some(template) = data.get("template").and_then(Value::as_str) {
-                    return Ok(Response::new(status, Body::from(template.to_owned()))
+                    return Ok(Response::new((status, Body::from(template.to_owned())))
                         .header(
                             CONTENT_TYPE,
                             HeaderValue::from_static("text/html; charset=UTF-8"),
@@ -197,7 +197,7 @@ pub(in crate::foundation::http) fn prerender(
     } else {
         Body::from(template.to_owned())
     };
-    let mut response = Response::new(maintenance_status(data), body)
+    let mut response = Response::new((maintenance_status(data), body))
         .header(
             CONTENT_TYPE,
             HeaderValue::from_static("text/html; charset=UTF-8"),

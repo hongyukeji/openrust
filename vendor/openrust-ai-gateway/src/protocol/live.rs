@@ -227,7 +227,7 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
     attempt.defer_settlement();
     let location = HeaderValue::from_str(&format!("{}{}", entry.sideband_path(), call.id))
         .expect("Live control path contains ASCII");
-    Ok(Response::new(StatusCode::OK, Body::from(created.sdp))
+    Ok(Response::new((StatusCode::OK, Body::from(created.sdp)))
         .header(
             header::CONTENT_TYPE,
             HeaderValue::from_static("application/sdp"),

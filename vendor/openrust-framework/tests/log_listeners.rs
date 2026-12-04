@@ -332,7 +332,7 @@ fn routes() -> Result<(), RoutingError> {
 fn record(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         Log::info("HTTP observed", &LogContext::new()).unwrap();
-        Ok(Response::new(StatusCode::OK, Body::from("observed")))
+        Ok(Response::new((StatusCode::OK, Body::from("observed"))))
     })
 }
 

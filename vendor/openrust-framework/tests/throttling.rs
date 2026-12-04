@@ -44,7 +44,11 @@ impl ServiceProvider for Limits {
                         .unwrap_or_default();
                     Ok(match key.as_str() {
                         "unlimited" => Limit::none().into(),
-                        "response" => Response::new(StatusCode::ACCEPTED, "policy".into()).into(),
+                        "response" => Response::new((
+                            StatusCode::ACCEPTED,
+                            openrust::http::Body::from("policy"),
+                        ))
+                        .into(),
                         "error" => return Err(HttpError::InvalidRequest),
                         "multi" => vec![
                             Limit::per_minute(2).by("same"),
@@ -55,8 +59,11 @@ impl ServiceProvider for Limits {
                             .by(key)
                             .after(|response| response.status() == StatusCode::NO_CONTENT)
                             .response(|_, headers| {
-                                Response::new(StatusCode::TOO_MANY_REQUESTS, "async denial".into())
-                                    .with_headers(headers)
+                                Response::new((
+                                    StatusCode::TOO_MANY_REQUESTS,
+                                    openrust::http::Body::from("async denial"),
+                                ))
+                                .with_headers(headers)
                             })
                             .into(),
                         _ => Limit::per_minute(1).by(key).into(),
@@ -83,8 +90,11 @@ impl ServiceProvider for Limits {
                 Limit::per_minute(1)
                     .after(|response| response.status() == StatusCode::BAD_REQUEST)
                     .response(|_, headers| {
-                        Response::new(StatusCode::TOO_MANY_REQUESTS, "custom denial".into())
-                            .with_headers(headers)
+                        Response::new((
+                            StatusCode::TOO_MANY_REQUESTS,
+                            openrust::http::Body::from("custom denial"),
+                        ))
+                        .with_headers(headers)
                     })
             })?;
             RateLimiter::r#for("infinite", |_| Limit::none())?;

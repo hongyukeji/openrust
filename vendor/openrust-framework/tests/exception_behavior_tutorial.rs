@@ -63,7 +63,12 @@ impl ExceptionBehavior for Failure {
     }
     fn render(&self, _: &Request) -> Option<Response> {
         self.state.renders.fetch_add(1, Ordering::SeqCst);
-        (self.kind == "render").then(|| Response::new(StatusCode::CONFLICT, "own-render".into()))
+        (self.kind == "render").then(|| {
+            Response::new((
+                StatusCode::CONFLICT,
+                openrust::http::Body::from("own-render"),
+            ))
+        })
     }
     fn context(&self) -> LogContext {
         self.state.contexts.fetch_add(1, Ordering::SeqCst);
@@ -137,8 +142,12 @@ async fn type_methods_run_on_the_real_exception_before_global_callbacks_and_keep
                 })
                 .render::<Failure>(|e, _| {
                     e.state.global_render.fetch_add(1, Ordering::SeqCst);
-                    (e.kind == "fallback")
-                        .then(|| Response::new(StatusCode::IM_A_TEAPOT, "global-fallback".into()))
+                    (e.kind == "fallback").then(|| {
+                        Response::new((
+                            StatusCode::IM_A_TEAPOT,
+                            openrust::http::Body::from("global-fallback"),
+                        ))
+                    })
                 })
                 .context(|_| [("scope".into(), "global".into())].into_iter().collect())
                 .use_exception::<Failure>()

@@ -427,7 +427,7 @@ async fn download_video(url: url::Url) -> HttpResult {
     if bytes.is_empty() || bytes.len() > MAX_VIDEO_BYTES {
         return upstream_error();
     }
-    Ok(Response::new(StatusCode::OK, Body::from(bytes.to_vec()))
+    Ok(Response::new((StatusCode::OK, Body::from(bytes.to_vec())))
         .header(
             http::header::CONTENT_TYPE,
             http::HeaderValue::from_static(mime),

@@ -3,7 +3,7 @@ use std::future::Future;
 
 use crate::{
     container::ServiceKey,
-    http::{HttpError, IntoResponse, Request, Response, StatusCode},
+    http::{HttpError, IntoResponse, Request, Response},
 };
 
 /// Builds a response for the request that produced this object.
@@ -21,12 +21,6 @@ impl<T: IntoResponse + Send> Responsable for T {
             Some(error) => Err(error),
             None => Ok(response),
         }
-    }
-}
-
-impl<T: Responsable> Responsable for (StatusCode, T) {
-    async fn to_response(self, request: &mut Request) -> Result<Response, HttpError> {
-        Ok(self.1.to_response(request).await?.with_status(self.0))
     }
 }
 

@@ -76,10 +76,10 @@ fn handler(
             .get()
             .await
             .map_err(|_| openrust::http::HttpError::InvalidRequest)?;
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             http::StatusCode::OK,
             openrust::http::Body::from(records.len().to_string()),
-        ))
+        )))
     })
 }
 fn application() -> openrust::testing::TestApp {
@@ -203,10 +203,10 @@ fn disabled(
                 .map_err(|_| error())?
                 .is_none()
         );
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             http::StatusCode::OK,
             openrust::http::Body::from("disabled"),
-        ))
+        )))
     })
 }
 

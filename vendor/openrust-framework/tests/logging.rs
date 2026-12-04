@@ -741,7 +741,7 @@ fn log_exception(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .report(&Exception::Error(&failure))
             .await
             .unwrap();
-        Ok(Response::new(StatusCode::OK, Body::from("logged")))
+        Ok(Response::new((StatusCode::OK, Body::from("logged"))))
     })
 }
 
@@ -784,7 +784,7 @@ fn record(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         assert!(Arc::ptr_eq(&logger, &shared));
         Log::build(&json!({"driver":"daily", "path":"http.log"}))
             .and_then(|logger| logger.info("daily HTTP", &context))?;
-        Ok(Response::new(StatusCode::OK, Body::from("logged")))
+        Ok(Response::new((StatusCode::OK, Body::from("logged"))))
     })
 }
 

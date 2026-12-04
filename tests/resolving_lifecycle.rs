@@ -115,7 +115,7 @@ fn web() -> Result<(), RoutingError> {
 fn request(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let text = result()?;
-        Ok(Response::new(StatusCode::OK, Body::from(text)))
+        Ok(Response::new((StatusCode::OK, Body::from(text))))
     })
 }
 struct ProbeCommand(CommandDefinition);

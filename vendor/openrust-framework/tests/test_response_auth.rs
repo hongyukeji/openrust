@@ -118,9 +118,9 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let id = AuthIdentifier::from(request.route("id").unwrap());
         let mut guard = Auth::session_guard(request, None)?;
         if guard.login_using_id(&id, false).await?.is_none() {
-            return Ok(Response::new(StatusCode::UNAUTHORIZED, Body::empty()));
+            return Ok(Response::new((StatusCode::UNAUTHORIZED, Body::empty())));
         }
-        Ok(Response::new(StatusCode::NO_CONTENT, Body::empty()))
+        Ok(Response::new((StatusCode::NO_CONTENT, Body::empty())))
     })
 }
 
@@ -134,7 +134,7 @@ fn logout(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         Auth::session_guard(request, None)?
             .logout_and_invalidate()
             .await?;
-        Ok(Response::new(StatusCode::NO_CONTENT, Body::empty()))
+        Ok(Response::new((StatusCode::NO_CONTENT, Body::empty())))
     })
 }
 

@@ -184,23 +184,23 @@ async fn start(
                         return Ok(None);
                     }
                     tokio::task::yield_now().await;
-                    Ok(Some(Response::new(
+                    Ok(Some(Response::new((
                         StatusCode::CONFLICT,
                         Body::from(error.to_string()),
-                    )))
+                    ))))
                 })
             });
             e.render::<HttpError>(|_, request| {
                 (request.route("id") == Some("sync-first"))
-                    .then(|| Response::new(StatusCode::CONFLICT, Body::from("SYNC-FIRST")))
+                    .then(|| Response::new((StatusCode::CONFLICT, Body::from("SYNC-FIRST"))))
             });
             e.render_async::<HttpError>(|error, request| {
                 Box::pin(async move {
                     if request.route("id") == Some("async-response") {
-                        return Err(openrust::http::HttpResponseException::new(Response::new(
+                        return Err(openrust::http::HttpResponseException::new(Response::new((
                             StatusCode::IM_A_TEAPOT,
                             Body::from("PREPARED-ASYNC"),
-                        ))
+                        )))
                         .into());
                     }
                     match request.route("id") {
@@ -230,7 +230,7 @@ async fn start(
             });
             e.render::<HttpError>(|_, request| {
                 (request.route("id") == Some("async-fallback"))
-                    .then(|| Response::new(StatusCode::GONE, Body::from("SYNC-AFTER-NONE")))
+                    .then(|| Response::new((StatusCode::GONE, Body::from("SYNC-AFTER-NONE"))))
             });
             e.map_optional::<HttpError, _>(|error| match error {
                 HttpError::Aborted {

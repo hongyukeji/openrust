@@ -44,12 +44,12 @@ fn error(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 fn stream(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from_stream(futures_util::stream::pending::<
                 Result<&'static str, std::io::Error>,
             >()),
-        ))
+        )))
     })
 }
 fn slow(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

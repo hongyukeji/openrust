@@ -718,7 +718,7 @@ fn html_code_view(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
                 .unwrap_or("")
         );
         Ok(
-            Response::new(StatusCode::OK, openrust::http::Body::from(html)).header(
+            Response::new((StatusCode::OK, openrust::http::Body::from(html))).header(
                 axum::http::header::CONTENT_TYPE,
                 axum::http::HeaderValue::from_static("text/html; charset=utf-8"),
             ),
@@ -736,7 +736,7 @@ fn html_authorization_view(
             params.auth_token
         );
         Ok(
-            Response::new(StatusCode::OK, openrust::http::Body::from(html)).header(
+            Response::new((StatusCode::OK, openrust::http::Body::from(html))).header(
                 axum::http::header::CONTENT_TYPE,
                 axum::http::HeaderValue::from_static("text/html; charset=utf-8"),
             ),

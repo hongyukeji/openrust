@@ -326,10 +326,10 @@ fn probe(
         let container = openrust::container::Container::get_instance();
         let key = container.make::<PrivateKey>()?;
         assert!(!format!("{key:?}").contains("BEGIN"));
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             openrust::http::StatusCode::OK,
             openrust::http::Body::from("key loaded"),
-        ))
+        )))
     })
 }
 struct CustomMiddleware;

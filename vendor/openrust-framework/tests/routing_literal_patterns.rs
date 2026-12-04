@@ -14,7 +14,7 @@ fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         request.route("seed").unwrap_or(""),
         request.route("tenant").unwrap_or("")
     );
-    Box::pin(async move { Ok(Response::new(StatusCode::OK, Body::from(text))) })
+    Box::pin(async move { Ok(Response::new((StatusCode::OK, Body::from(text)))) })
 }
 
 fn method_report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

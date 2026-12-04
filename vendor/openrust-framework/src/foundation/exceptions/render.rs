@@ -115,7 +115,7 @@ pub(super) fn default_response(
             page.unwrap_or_else(|| html(status, message, sources.as_deref())),
         )
     };
-    let mut response = Response::new(status, Body::from(body));
+    let mut response = Response::new((status, Body::from(body)));
     if let Some(failure) = view_failure {
         response.parts_mut().extensions.insert(failure);
     }

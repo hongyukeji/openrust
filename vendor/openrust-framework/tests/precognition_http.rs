@@ -130,7 +130,7 @@ impl Controller {
     fn plain<'a>(&'a self, _: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             self.0.actions.fetch_add(1, Ordering::SeqCst);
-            Ok(Response::new(StatusCode::OK, Body::from("stored")))
+            Ok(Response::new((StatusCode::OK, Body::from("stored"))))
         })
     }
 }
@@ -165,7 +165,7 @@ impl Middleware for Early {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if let Some(vary) = request.headers().get("x-early") {
-                let mut response = Response::new(StatusCode::FORBIDDEN, Body::from("middleware"));
+                let mut response = Response::new((StatusCode::FORBIDDEN, Body::from("middleware")));
                 response.parts_mut().headers.append("vary", vary.clone());
                 response
                     .parts_mut()
@@ -178,7 +178,7 @@ impl Middleware for Early {
     }
 }
 fn plain(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("closure"))) })
+    Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("closure")))) })
 }
 fn precognitive_view() -> openrust::view::View {
     panic!("Precognition must not invoke the View callback")

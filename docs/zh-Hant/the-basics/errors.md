@@ -109,7 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             exceptions
                 .render::<HttpError>(|error, request| {
                     if matches!(error, HttpError::NotFound) && request.uri().path() == "/example" {
-                        Some(Response::new(StatusCode::NOT_FOUND, Body::from("Example not found")))
+                        Some(Response::new((StatusCode::NOT_FOUND, Body::from("Example not found"))))
                     } else {
                         None
                     }
@@ -371,7 +371,7 @@ impl ExceptionBehavior for OrderError {
     }
     fn render(&self, request: &Request) -> Option<Response> {
         request.is("api/orders/render").then(||
-            Response::new(StatusCode::CONFLICT, Body::from("订单校验失败。")))
+            Response::new((StatusCode::CONFLICT, Body::from("订单校验失败。"))))
     }
     fn context(&self) -> LogContext {
         [("order_id".into(), 7.into())].into_iter().collect()

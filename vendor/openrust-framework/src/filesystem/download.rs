@@ -43,10 +43,10 @@ impl OpenedFile {
                 filename_header(disposition, name).map_err(|_| FilesystemError::InvalidPath)?,
             );
         }
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from_stream(ReaderStream::new(self.reader)),
-        )
+        ))
         .with_headers(headers))
     }
 }

@@ -106,12 +106,12 @@ fn handle(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 assert_eq!(buffer.value.load(Ordering::SeqCst), 84);
                 Ok(Response::from("sync"))
             }
-            "/stream" => Ok(Response::new(
+            "/stream" => Ok(Response::new((
                 StatusCode::OK,
                 Body::from_stream(futures_util::stream::pending::<
                     Result<&'static str, std::io::Error>,
                 >()),
-            )),
+            ))),
             _ => Ok(Response::from("ok")),
         }
     })

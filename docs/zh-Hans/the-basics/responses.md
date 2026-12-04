@@ -157,6 +157,22 @@ async fn report_accepted() -> ReportAccepted {
 }
 ```
 
+#### 构造响应 {#response-construction}
+
+使用 `Response::new` 将实现 `IntoResponse` 的值转换成响应。将状态码和正文放在元组中，可以在转换时设置状态码。
+
+```rust
+use openrust::http::{Body, Json, Response, StatusCode};
+
+async fn report_status() -> Response {
+    Response::new((StatusCode::ACCEPTED, Json(["queued"])))
+}
+
+async fn report_text() -> Response {
+    Response::new((StatusCode::OK, Body::from("ready")))
+}
+```
+
 #### 视图的状态码与响应头 {#view-response-status-and-headers}
 
 可在 `View` 上设置 HTTP 状态码和响应头，然后直接从处理器返回。方法保留 `View` 类型，仍可绑定数据和渲染片段。同名响应头会替换已有值，包括默认的 HTML 内容类型。非法响应头由应用异常处理器渲染失败响应。

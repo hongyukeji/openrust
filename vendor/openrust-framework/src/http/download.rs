@@ -143,9 +143,9 @@ impl ResponseOutput for Download {
         headers.entry(CONTENT_DISPOSITION).or_insert(filename);
 
         let response = match self.body {
-            DownloadBody::Ready(body) => Response::new(StatusCode::OK, body),
+            DownloadBody::Ready(body) => Response::new((StatusCode::OK, body)),
             DownloadBody::Stream(source) => {
-                Response::new(StatusCode::OK, report_stream_errors(source))
+                Response::new((StatusCode::OK, report_stream_errors(source)))
                     .with_kind(ResponseKind::Stream)
             }
         };

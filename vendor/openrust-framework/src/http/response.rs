@@ -205,15 +205,13 @@ impl Response {
         self
     }
 
-    pub fn new(status: StatusCode, body: Body) -> Self {
-        let mut response = ::http::Response::new(body);
-        *response.status_mut() = status;
-        let (parts, body) = response.into_parts();
-        Self::from_parts(parts, body)
+    /// 从任意实现同步响应转换的返回值创建响应。
+    pub fn new(response: impl super::IntoResponse) -> Self {
+        response.into_response()
     }
 
     fn buffered(status: StatusCode, content: Bytes) -> Self {
-        let mut response = Self::new(status, Body::from(content.clone()));
+        let mut response = Self::new((status, Body::from(content.clone())));
         response.content = Some(Box::new(content));
         response
     }
@@ -312,7 +310,7 @@ impl Response {
         T: Into<Bytes> + 'static,
         E: Into<Box<dyn std::error::Error + Send + Sync>> + 'static,
     {
-        Self::new(status, Body::from_stream(stream))
+        Self::new((status, Body::from_stream(stream)))
             .with_kind(ResponseKind::Stream)
             .header(
                 HeaderName::from_static("x-accel-buffering"),

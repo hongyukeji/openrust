@@ -108,10 +108,10 @@ async fn http_applies_separate_report_and_render_maps_and_preserves_source_diagn
         Exceptions::renderable::<Original>(|_, _| panic!("渲染不得误匹配映射的 previous")).unwrap();
         Exceptions::renderable::<Mapped>(|e, _| {
             assert!(e.source().unwrap().is::<Original>());
-            Some(Response::new(
+            Some(Response::new((
                 StatusCode::CONFLICT,
                 openrust::http::Body::from("mapped-response"),
-            ))
+            )))
         })
         .unwrap();
     })

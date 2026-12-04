@@ -288,7 +288,7 @@ async fn guide(request: Request) -> Response {
         Some("text/markdown") => ("text/markdown", "# Installation"),
         _ => ("text/html", "<h1>Installation</h1>"),
     };
-    Response::new(StatusCode::OK, Body::from(body))
+    Response::new((StatusCode::OK, Body::from(body)))
         .header(header::CONTENT_TYPE, HeaderValue::from_static(mime))
 }
 ```

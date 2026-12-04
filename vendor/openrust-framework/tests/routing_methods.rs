@@ -15,15 +15,15 @@ fn echo(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         request.parts().method,
         request.route("id").unwrap_or("")
     );
-    Box::pin(async move { Ok(Response::new(StatusCode::OK, Body::from(body))) })
+    Box::pin(async move { Ok(Response::new((StatusCode::OK, Body::from(body)))) })
 }
 
 fn first(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("first"))) })
+    Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("first")))) })
 }
 
 fn last(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("last"))) })
+    Box::pin(async { Ok(Response::new((StatusCode::OK, Body::from("last")))) })
 }
 
 fn router_routes(_: &Application) -> Result<Router, RoutingError> {

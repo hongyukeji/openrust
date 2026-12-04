@@ -83,7 +83,7 @@ fn page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             html
         };
         let html = html.replace("<!-- PULSE_SCRIPTS -->", &pulse.js());
-        let mut response = Response::new(StatusCode::OK, Body::from(html));
+        let mut response = Response::new((StatusCode::OK, Body::from(html)));
         response.parts_mut().headers.insert(
             "content-type",
             ::http::HeaderValue::from_static("text/html; charset=utf-8"),
@@ -304,7 +304,7 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             timings.insert("servers", snapshot.timing);
         }
         cards.insert("query_timing".into(), serde_json::to_value(timings)?);
-        let mut response = Response::new(StatusCode::OK, Body::from(serde_json::to_vec(&cards)?));
+        let mut response = Response::new((StatusCode::OK, Body::from(serde_json::to_vec(&cards)?)));
         response.parts_mut().headers.insert(
             "content-type",
             ::http::HeaderValue::from_static("application/json"),

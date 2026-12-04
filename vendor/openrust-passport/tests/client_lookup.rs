@@ -385,10 +385,10 @@ fn lookup(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .map_err(|e| internal(Box::new(e)))?;
         let id = request.route("id").unwrap();
         let Some(a) = repo.find(id).await.map_err(|e| internal(Box::new(e)))? else {
-            return Ok(Response::new(
+            return Ok(Response::new((
                 StatusCode::NOT_FOUND,
                 openrust::http::Body::from("missing"),
-            ));
+            )));
         };
         let b = repo
             .find(id)

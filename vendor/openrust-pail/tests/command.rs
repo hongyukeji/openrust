@@ -79,7 +79,7 @@ fn routes() -> Result<(), RoutingError> {
 fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         Log::info("HTTP captured 日志", &LogContext::new()).unwrap();
-        Ok(Response::new(StatusCode::OK, Body::from("ok")))
+        Ok(Response::new((StatusCode::OK, Body::from("ok"))))
     })
 }
 fn application(root: PathBuf) -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {

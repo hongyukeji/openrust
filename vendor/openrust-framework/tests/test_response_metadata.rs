@@ -33,19 +33,19 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
     Box::pin(async move {
         let mode = request.route("mode").unwrap();
         if mode == "opaque-location" {
-            return Ok(Response::new(StatusCode::FOUND, Body::empty()).header(
+            return Ok(Response::new((StatusCode::FOUND, Body::empty())).header(
                 http::header::LOCATION,
                 http::HeaderValue::from_bytes(b"/\xff").unwrap(),
             ));
         }
         if mode == "utf8-location" {
-            return Ok(Response::new(StatusCode::FOUND, Body::empty()).header(
+            return Ok(Response::new((StatusCode::FOUND, Body::empty())).header(
                 http::header::LOCATION,
                 http::HeaderValue::from_bytes("/api/target/中文".as_bytes()).unwrap(),
             ));
         }
         if mode == "missing-location" {
-            return Ok(Response::new(StatusCode::FOUND, Body::empty()));
+            return Ok(Response::new((StatusCode::FOUND, Body::empty())));
         }
         let params = [RouteParameter::named("id", "a b")];
         let location = match mode {
@@ -71,7 +71,7 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             ),
             _ => "/api/target/other".into(),
         };
-        Ok(Response::new(StatusCode::FOUND, Body::empty())
+        Ok(Response::new((StatusCode::FOUND, Body::empty()))
             .header(http::header::LOCATION, location.parse().unwrap()))
     })
 }
@@ -1162,7 +1162,7 @@ async fn native_response_accessors_follow_headers_json_and_effective_request_ori
     });
 
     let response = TestResponse::from_base_response(
-        Response::new(StatusCode::OK, Body::from(vec![b'a', 0xff])),
+        Response::new((StatusCode::OK, Body::from(vec![b'a', 0xff]))),
         ResponseCaptureOptions::default(),
     )
     .await

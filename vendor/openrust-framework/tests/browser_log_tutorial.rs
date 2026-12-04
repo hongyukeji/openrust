@@ -71,31 +71,33 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     Ok(http_body::Frame::trailers(trailers)),
                 ];
                 Ok(
-                    Response::new(StatusCode::OK, Body::new(FrameBody(frames.into()))).header(
+                    Response::new((StatusCode::OK, Body::new(FrameBody(frames.into())))).header(
                         http::header::CONTENT_TYPE,
                         http::HeaderValue::from_static("text/html"),
                     ),
                 )
             }
             "js" => Ok(
-                Response::new(StatusCode::OK, Body::from("globalThis.original=true;")).header(
+                Response::new((StatusCode::OK, Body::from("globalThis.original=true;"))).header(
                     http::header::CONTENT_TYPE,
                     http::HeaderValue::from_static("application/javascript"),
                 ),
             ),
-            "encoded" => Ok(Response::new(StatusCode::OK, Body::from("encoded")).header(
-                http::header::CONTENT_ENCODING,
-                http::HeaderValue::from_static("gzip"),
-            )),
+            "encoded" => Ok(
+                Response::new((StatusCode::OK, Body::from("encoded"))).header(
+                    http::header::CONTENT_ENCODING,
+                    http::HeaderValue::from_static("gzip"),
+                ),
+            ),
             "partial" => Ok(
-                Response::new(StatusCode::PARTIAL_CONTENT, Body::from("partial")).header(
+                Response::new((StatusCode::PARTIAL_CONTENT, Body::from("partial"))).header(
                     http::header::CONTENT_RANGE,
                     http::HeaderValue::from_static("bytes 0-6/10"),
                 ),
             ),
             "json" => Response::json(StatusCode::OK, json!({"id":id})),
             "head" => Ok(Response::no_content()),
-            "stream" => Ok(Response::new(
+            "stream" => Ok(Response::new((
                 StatusCode::OK,
                 Body::from_stream(futures_util::stream::once(async move {
                     logger
@@ -103,7 +105,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                         .unwrap();
                     Ok::<_, std::io::Error>(format!("<p>{id}</p>"))
                 })),
-            )
+            ))
             .header(
                 http::header::CONTENT_TYPE,
                 http::HeaderValue::from_static("text/html"),

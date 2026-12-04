@@ -133,7 +133,7 @@ async fn crypt_uses_each_apps_current_and_previous_keys_over_http() {
     fn encrypt(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async {
             match Crypt::encrypt_string("hello") {
-                Ok(value) => Ok(Response::new(StatusCode::OK, Body::from(value))),
+                Ok(value) => Ok(Response::new((StatusCode::OK, Body::from(value)))),
                 Err(EncryptException::MissingKey) => {
                     Ok(Response::empty(StatusCode::SERVICE_UNAVAILABLE))
                 }
@@ -153,7 +153,7 @@ async fn crypt_uses_each_apps_current_and_previous_keys_over_http() {
             .unwrap();
         Box::pin(async move {
             match Crypt::decrypt_string(payload) {
-                Ok(value) => Ok(Response::new(StatusCode::OK, Body::from(value))),
+                Ok(value) => Ok(Response::new((StatusCode::OK, Body::from(value)))),
                 Err(_) => Ok(Response::empty(StatusCode::UNPROCESSABLE_ENTITY)),
             }
         })
@@ -241,7 +241,7 @@ fn seal(encrypter: &Encrypter, status: StatusCode) -> Result<Response, HttpError
         .map_err(|source| HttpError::Internal {
             source: Box::new(source),
         })?;
-    Ok(Response::new(status, Body::from(ciphertext)))
+    Ok(Response::new((status, Body::from(ciphertext))))
 }
 
 async fn seal_request(request: Request) -> Result<Response, HttpError> {
@@ -260,7 +260,7 @@ async fn open_request(request: Request) -> Result<Response, HttpError> {
     let ciphertext = request.header("x-ciphertext")?.unwrap_or_default();
     let result = request.encrypter()?.decrypt_string(ciphertext);
     Ok(match result {
-        Ok(plaintext) => Response::new(StatusCode::OK, Body::from(plaintext)),
+        Ok(plaintext) => Response::new((StatusCode::OK, Body::from(plaintext))),
         Err(_) => Response::empty(StatusCode::BAD_REQUEST),
     })
 }

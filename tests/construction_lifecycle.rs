@@ -220,19 +220,22 @@ fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         assert_eq!(view.sequence(), a.sequence);
         assert!(Arc::ptr_eq(&view, &expected));
         assert!(a.observed.load(Ordering::SeqCst));
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(format!(
                 "{}:{}:{}:{}",
                 a.client.name, a.client.attempt, a.sequence, a.number
             )),
-        ))
+        )))
     })
 }
 fn read_self_built(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let result = Container::get_instance().make_async::<SelfBuilt>().await?;
-        Ok(Response::new(StatusCode::OK, Body::from(result.0.clone())))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(result.0.clone()),
+        )))
     })
 }
 

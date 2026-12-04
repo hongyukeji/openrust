@@ -303,10 +303,10 @@ fn script(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let response = if file.is_file() {
             Response::file(file, Default::default()).await?
         } else {
-            Response::new(
+            Response::new((
                 openrust::http::StatusCode::OK,
                 openrust::http::Body::from(include_str!("../../stubs/starter/passkeys.js")),
-            )
+            ))
         };
         let _ = request;
         Ok(response

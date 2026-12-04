@@ -292,7 +292,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             })
             .with_exceptions(|exceptions| {
                 exceptions.render(|_: &InvalidVerificationLink, _| {
-                    Some(Response::new(StatusCode::FORBIDDEN, Body::from("email-link-mismatch")))
+                    Some(Response::new((StatusCode::FORBIDDEN, Body::from("email-link-mismatch"))))
                 });
             })
             .discover_services(env!("CARGO_CRATE_NAME"))

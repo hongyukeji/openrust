@@ -13,7 +13,10 @@ use std::{
 fn sized(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let size: usize = request.route("size").unwrap().parse().unwrap();
-        Ok(Response::new(StatusCode::OK, Body::from(vec![b'x'; size])))
+        Ok(Response::new((
+            StatusCode::OK,
+            Body::from(vec![b'x'; size]),
+        )))
     })
 }
 static DROPPED: AtomicBool = AtomicBool::new(false);
@@ -31,18 +34,18 @@ fn pending(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             std::future::pending::<()>().await;
             Ok::<_, Infallible>(axum::body::Bytes::new())
         }));
-        Ok(Response::new(StatusCode::OK, body))
+        Ok(Response::new((StatusCode::OK, body)))
     })
 }
 fn delayed(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from_stream(futures_util::stream::once(async {
                 tokio::time::sleep(Duration::from_millis(5200)).await;
                 Ok::<_, Infallible>(axum::body::Bytes::from_static(b"done"))
             })),
-        ))
+        )))
     })
 }
 fn app() -> TestApp {

@@ -129,13 +129,13 @@ async fn closest_timeout_reports_the_error_and_cancels_only_the_handler() {
                     .get("/slow-middleware", || "done")?
                     .middleware(SlowMiddleware);
                 route.get("/slow-stream", || {
-                    Response::new(
+                    Response::new((
                         StatusCode::OK,
                         Body::from_stream(futures_util::stream::once(async {
                             tokio::time::sleep(SLOW).await;
                             Ok::<_, Infallible>("late chunk")
                         })),
-                    )
+                    ))
                 })?;
                 Ok(())
             },

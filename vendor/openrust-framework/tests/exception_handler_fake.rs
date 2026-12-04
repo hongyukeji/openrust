@@ -60,10 +60,10 @@ impl ExceptionHandler for Observed {
         })
     }
     fn render(&self, _: &Request, _: &Exception<'_>) -> Response {
-        Response::new(
+        Response::new((
             StatusCode::IM_A_TEAPOT,
             openrust::http::Body::from("underlying"),
-        )
+        ))
     }
     fn render_for_console(&self, output: &mut Output, _: &Exception<'_>) {
         output.stderr.push_str("underlying\n");
@@ -302,10 +302,10 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         );
     }
     let invalid_body = openrust::testing::TestResponse::from_base_response(
-        Response::new(
+        Response::new((
             StatusCode::INTERNAL_SERVER_ERROR,
             openrust::http::Body::from("invalid"),
-        ),
+        )),
         Default::default(),
     )
     .await

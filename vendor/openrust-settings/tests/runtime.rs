@@ -83,10 +83,10 @@ fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let a = SiteFacade::get_facade_root_async().await.unwrap();
         let b = SiteFacade::get_facade_root_async().await.unwrap();
         assert!(Arc::ptr_eq(&a, &b));
-        Ok(Response::new(
+        Ok(Response::new((
             StatusCode::OK,
             Body::from(a.get().await.name),
-        ))
+        )))
     })
 }
 async fn transport(

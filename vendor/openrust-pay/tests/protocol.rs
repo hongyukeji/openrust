@@ -321,10 +321,10 @@ fn verify_handler(
             .validate(&expected())
             .map_err(|_| openrust::http::HttpError::InvalidRequest)?;
         // This route verifies only. Production acknowledgement also requires committed business work.
-        Ok(openrust::http::Response::new(
+        Ok(openrust::http::Response::new((
             http::StatusCode::NO_CONTENT,
             openrust::http::Body::empty(),
-        ))
+        )))
     })
 }
 #[tokio::test]
