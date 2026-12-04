@@ -562,3 +562,13 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 同轮类型化会话用例通过。现有 `time_travel` 有两项通过，一项覆盖 HTTP／Artisan／模型的组合用例在读取语言服务时失败。该夹具替换了 `app` 配置却缺少 `locale`，HTTP 返回 500。初次编译时，新夹具的配置加载回调捕获变量，改用公开接口要求的函数指针后通过编译。原结果保存在 `target/tmp/rel-v01-wsl/session-consumers-corrected.log`。
 
 在同一隔离快照的既有夹具中补 `locale: en`，执行 `cargo test --locked --offline -p openrust-framework --test time_travel --test typed_session --no-fail-fast`。时钟三项和类型化会话一项全部通过，确认原 HTTP 500 来自夹具配置。该修正目前保留在临时快照，结果见 `target/tmp/rel-v01-wsl/time-positive.log`。会话存储的三项功能差异仍待修复。
+
+#### 会话时钟修复候选
+
+候选基线为 OpenRust `0a1929923247c732e4753d7fca54d7aadd5d8ead`。补丁位于 `target/tmp/rel-v01-wsl/session-candidate/session-clock.patch`，SHA-256 为 `31fe9965c838d6ec253c20dc0d1225d89faf1f9d03db453dd87935e1227c3086`，通过 `git apply --check --whitespace=error`。补丁包含会话实现、三个回归消费者、既有夹具的语言配置和三语测试教程，当前仅用于隔离预验收。
+
+会话 Provider 把同一应用的 `TestClock` 传给数据库、数组及文件处理器。数据库写入、读取、设备索引和清理统一使用该时钟，整数秒记录在恰等于截止值时保留。数组采用应用时钟记录写入及计算有效期。文件处理器先在请求任务中取得时钟，再进入阻塞文件操作，读和清理均以实际 mtime 为基准。普通应用使用系统时钟，文件原子写入和 mtime 来源沿用既有实现。
+
+WSL2 Linux x86_64／Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract --test time_travel --test typed_session --test session_database --no-fail-fast`。八项实际用例通过，包含原来失败的数组隔离、SQLite 读写及 Artisan 等值清理、文件 mtime 的 Artisan 清理，以及时钟和类型化会话回归。MySQL 测试函数因缺少 `TEST_SESSION_MYSQL_URL` 未执行数据库路径，PostgreSQL 未运行。三语候选 `npm --prefix docs run build` 及 Chrome 的 `/` 和 `/docs/` 六组渲染检查通过。日志位于 `target/tmp/rel-v01-wsl/session-candidate.log` 和 `target/tmp/rel-v01-wsl/session-candidate/`。正式合入由 macOS 主线接续，并在相应三库复验。并发退出后旧请求能否重新保存已删除会话另行核对。
+
+同一候选补跑 `cargo test --locked --offline -p openrust-framework --test session_http file_sessions_persist_across_applications_and_prune_expired_files -- --exact`，真实 TCP 文件会话用例通过。覆盖普通进程使用系统时钟、两个应用共享会话目录、加密载荷、轮换和过期清理。日志为 `target/tmp/rel-v01-wsl/session-candidate-tcp.log`。
