@@ -72,4 +72,4 @@
 | Utilities | `time.md` | `digging-deeper/helpers.md#dates-and-intervals` | 部分对应 |
 | Utilities | `lottery.md` | `digging-deeper/helpers.md` | 部分对应 |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 对应页待逐项验收 |
-| Testing | `testing.md` | `testing/getting-started.md` | 对应页待逐项验收 |
+| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。服务替换启动顺序和测试时钟仍有差异。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |

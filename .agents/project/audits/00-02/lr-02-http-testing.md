@@ -522,3 +522,17 @@ macOS ARM64／Rust 1.95.0 默认 27 项、Inertia＋Sanctum 31 项通过。实�
 对照固定 `7837d40d8` 的 `ResponseBoundary::call`、`serve_pending_file`、`in_place_of` 及附件渲染测试。父快照实测异常返回的文件缺失后，内核重新进入异常处理，并让新正文携带旧的 content-encoding。现在渲染器或最终回调返回的待发送文件，在最终回调之后使用原有 File 逻辑打开。成功时保留响应状态与自定义非正文头，用文件的实际长度及正文替换占位值。打开失败直接使用应用默认异常渲染，不再次调用应用渲染器与最终回调，并保留原异常供断言。普通路由的延迟文件仍在 HTTP 内核处理。
 
 macOS ARM64／Rust 1.95.0 默认 32 项、Inertia＋Sanctum 36 项通过。实际主程序以调试和生产模式验收两类回调的有效文件 503、正确文件媒体类型与长度、HEAD 无正文、缺失文件的默认 JSON 404、移除旧正文头、请求内单次回调、探活和两次 SIGINT 退出 0。真实 Artisan 枚举附件探针路由并执行原异常断言。默认与 Inertia／Sanctum／Fortify／Passport 全目标严格 Clippy、根格式、三语站点、12 项浏览器检查及三个锚点通过。证据 `target/tmp/lr02-exception-file/`。
+
+## 测试服务替换与应用时钟
+
+静态核对 OpenRust `253a06576f4eb0db521f105760deb05e08751e2b`、Laravel Rust `7837d40d8508957fd0e48a25d0087c851095fcc9`，并检查旧版 `origin/v0.x` `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的测试模块，未找到可复用的 `swap`／`swap_as`。本次运行环境是 Windows，macOS 消费者回归待执行。以下差异仍开放。 [上游测试接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing.rs#L109-L216) · [上游测试教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/testing.md)
+
+| 公开契约 | 当前调用链与差异 | 下一次消费者验收 |
+| --- | --- | --- |
+| 应用 `swap(T) -> Arc<T>`、`swap_as(Arc<T>) -> &Self` | 上游同步替换具体类型或 trait 绑定，创建应用后即可登记。`TestApp::instance(Arc<T>)` 同时支持这两种类型，但先等待 `boot`，再调用容器 `instance`。本地常规 Provider 登记、发现和 `boot` 均在此之前执行；把 `instance` 直接提前也需要解决 Provider 重新绑定覆盖替身的问题。 | 建议复用类型化容器并先核对启动期覆盖时机。由 HTTP 处理器、Provider 启动及首次运行的 Artisan 命令分别解析具体类型和 trait。核对共享 `Arc`、已有消费者持有原实例、另外一个应用的隔离、缺失绑定、延迟 Provider、真实工厂失败时可用替身启动，以及真实启动错误仍可观察。 [上游容器测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/container.rs#L453-L520) |
+| `now`、`travel`、`travel_to`、`freeze_time`、`freeze_second`、`travel_back` | 上游在 `Application` 上同步控制时钟，`now()` 和日历位移使用 UTC，可接收 Jiff span、duration 或绝对时间。现有 `TestApp` 通过 `Date` 和异步 `Wormhole` 使用配置时区，回调另有作用域恢复语义。现有的纽约 DST、月末、负时间和范围错误用例约束公开行为。添加上游入口前先裁决兼容方案。`time_travel.rs` 已包含双应用实际 HTTP、Artisan 和模型写入，以及回调嵌套、错误和取消的消费者，当前快照未重跑。 | 在 macOS 以 Rust 1.95.0 重跑已登记消费者并核对直接应用入口、UTC 日历位移、时间戳、整秒、回到系统时钟和并发隔离。 [上游时钟测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/time.rs) |
+| 签名 URL、会话及缓存的到期时间 | `UrlGenerator::has_valid_signature` 通过 `current_time` 读取所属应用时钟，Cookie 和会话处理器各有时钟调用链。`DatabaseSessionHandler` 写入 `last_activity`、读取和清理使用的 `cutoff` 仍直接计算系统时间，`FileSessionHandler` 则用系统时间比较文件修改时间。数组、文件和数据库缓存的 TTL 路径可追溯到 `cache::engine::now` 的系统时间。上游测试用应用时间实测签名、会话和缓存的过期边界。 | LR-02 用真实请求验证签名链接和同一 Cookie 在过期前、临界与过期后的行为，并核对两个应用的时钟隔离和会话清理。缓存时钟归 LR-04，分别验证应用控制的 TTL 与外部后端 TTL。 [上游签名测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/signed.rs) · [上游会话测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs) · [上游缓存测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache.rs) |
+
+[简体中文](../../../../docs/zh-Hans/testing/mocking.md) · [繁體中文](../../../../docs/zh-Hant/testing/mocking.md) · [English](../../../../docs/en/testing/mocking.md) 已按当前 API 说明启动顺序和适用的时间消费者。
+
+Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入口和版本来源 3 项、三语各 117 个导航章节及 119 份正文、VitePress 渲染均通过。固定上游索引与章节账本的 67 个入口逐项同序，Testing 对应的 15 个三语路径有效。Chrome 158 通过 `docs/tests/check_browser.mjs` 的两种前缀 12 组桌面及移动回归，另核对三语 Testing 锚点实际渲染出的服务注册和会话时钟说明。文档快照位于 `target/tmp/lr02-testing-contract/site/`。

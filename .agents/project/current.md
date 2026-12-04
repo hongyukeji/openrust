@@ -1,6 +1,6 @@
 # 当前交接
 
-更新于 2026-12-03。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
+更新于 2026-12-04。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
 
 ## 主线接手点
 
@@ -10,7 +10,7 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 
 ### LR-02 HTTP、认证、验证与测试
 
-截至 2026-12-04，本对话按指令在异常附件批次验收后暂停。恢复后按待办推进 LR-02，继续核对测试服务替换、应用级测试时钟及实际消费者。
+2026-12-04 接续 `253a06576`。已核对测试服务替换的启动顺序、应用时钟入口，以及签名 URL、会话和缓存的时钟调用链。当前 Windows 环境完成源码核对与三语测试教程勘误。LR-02 仍需在 macOS 实现并验证启动前服务替换和应用时钟差异；缓存到期时钟接入 LR-04。 [测试服务替换与应用时钟](audits/00-02/lr-02-http-testing.md#测试服务替换与应用时钟)
 
 | 工作项 | 接手点与证据 |
 | --- | --- |

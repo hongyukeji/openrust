@@ -2,7 +2,7 @@
 
 ## Replacing a container instance {#mocking-objects}
 
-Implement the application service trait in your test, then bind the substitute with `TestApp::instance`. This boots the fixture and replaces the binding for later resolutions in that application. Install the substitute before the code under test resolves the service. Other fixtures retain their own bindings.
+Use `TestApp::instance` with an `Arc<T>` for a concrete service or an `Arc<dyn Trait>` for a service contract. The fixture finishes booting before this method replaces the binding. Install the substitute before sending the requests or running the commands that should use it. A service already constructed with the original instance keeps that instance. If a provider needs the substitute in its `boot` method, register it with the test application builder's `with_services` callback. Other fixtures retain their own bindings.
 
 ```rust
 use std::sync::Arc;
@@ -87,4 +87,6 @@ async fn travels_five_minutes() -> Result<(), Box<dyn std::error::Error + Send +
 }
 ```
 
-`travel_to_for`, `freeze_time_for` and `freeze_second_for` restore the previous clock when the future ends, including on error or cancellation. HTTP and Artisan invoked by the fixture use the same clock for `Date::now`, `Date::today` and Eloquent model timestamps. Other fixtures, independent processes, elapsed-time timers and external databases and services continue to use their own clocks.
+`travel_to_for`, `freeze_time_for` and `freeze_second_for` restore the previous clock when the future ends, including on error or cancellation. The fixture's clock is used by `Date::now`, `Date::today`, Eloquent model timestamps and signed URL expiry checks. HTTP requests and Artisan commands dispatched by the fixture share that clock.
+
+Database and file session handlers still check stored session expiry against system time. Array, database and file cache TTLs, independent processes, elapsed-time timers and external services also use their own clocks.

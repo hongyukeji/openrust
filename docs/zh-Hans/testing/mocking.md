@@ -2,7 +2,7 @@
 
 ## 替换容器实例 {#mocking-objects}
 
-在测试里实现应用服务的 trait，再用 `TestApp::instance` 绑定替身。该方法引导测试应用并替换其后续解析使用的绑定。在被测代码解析服务前安装替身。其他测试应用各自保留自己的绑定。
+向 `TestApp::instance` 传入 `Arc<T>` 替换具体服务，或传入 `Arc<dyn Trait>` 替换服务契约。该方法在测试应用完成启动后替换绑定。发送需要使用替身的请求或执行相应命令之前，先安装替身。已经用原实例构造的服务会继续持有该实例。如果 Provider 的 `boot` 方法需要替身，请通过测试应用构建器的 `with_services` 回调注册。其他测试应用各自保留自己的绑定。
 
 ```rust
 use std::sync::Arc;
@@ -87,4 +87,6 @@ async fn travels_five_minutes() -> Result<(), Box<dyn std::error::Error + Send +
 }
 ```
 
-`travel_to_for`、`freeze_time_for` 和 `freeze_second_for` 会在 Future 结束后恢复之前的时钟，返回错误或取消也一样。测试应用调用 HTTP 和 Artisan 时，`Date::now`、`Date::today` 与 Eloquent 模型时间戳共用该时钟。其他测试应用、独立进程、计时器以及外部数据库和服务各自使用自己的时钟。
+`travel_to_for`、`freeze_time_for` 和 `freeze_second_for` 会在 Future 结束后恢复之前的时钟，返回错误或取消也一样。`Date::now`、`Date::today`、Eloquent 模型时间戳和签名 URL 的过期检查都读取测试应用的时钟。由该测试应用发起的 HTTP 请求和 Artisan 命令共用这个时钟。
+
+数据库及文件会话处理器仍按系统时间判断已存会话是否过期。数组、数据库和文件缓存的 TTL，以及独立进程、耗时计时器和外部服务也各自使用自己的时钟。
