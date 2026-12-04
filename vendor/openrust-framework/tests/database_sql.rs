@@ -29,7 +29,7 @@ use openrust::{
             ConnectionEstablished, QueryBindings, QueryExecuted, QueryRole, TransactionBeginning,
             TransactionCommitted, TransactionCommitting, TransactionRolledBack,
         },
-        query::col,
+        query::{col, random},
     },
     events::{
         Delivery, Dispatcher, EventContext, EventError, EventFuture, EventResult, ListenerResponse,
@@ -356,6 +356,13 @@ async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
         let modeled = model.use_write_pdo().value("id").await?;
         assert_eq!(modeled, expected);
         assert_eq!(task.await.unwrap()?, expected);
+        let sampled = Db::table("probe")?
+            .use_write_connection()
+            .where_null("marker")
+            .order_by(random(), "asc")
+            .value("id")
+            .await?;
+        assert_eq!(sampled, expected);
         Ok(expected)
     })
     .await?;

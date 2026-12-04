@@ -397,6 +397,21 @@ pub async fn departments(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 }
 ```
 
+### Random ordering {#random-ordering}
+
+Pass `random()` to `order_by` when the query should choose rows at random. The query compiles the function for its SQL dialect. `in_random_order(Some(seed))` accepts a seed on MySQL and MariaDB. Use a deterministic ordering when paging through results.
+
+```rust
+use openrust::database::{Db, query::random};
+
+let sampled = Db::table("probe")?
+    .use_write_connection()
+    .where_null("marker")
+    .order_by(random(), "asc")
+    .value("id")
+    .await?;
+```
+
 ### Value ranges and explicit ordering {#value-ranges-and-ordering}
 
 Use `where_value_between(value, [lower, upper])` to test a bound value against two columns in each row. The bounds are inclusive. The negated form is `where_value_not_between`, and both forms have an OR variant.

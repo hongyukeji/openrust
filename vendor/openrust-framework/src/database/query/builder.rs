@@ -25,7 +25,7 @@ pub use bindings::{BindingValues, QueryProperty};
 pub(in crate::database) use chunks::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
-use subqueries::{Join, Source};
+use subqueries::{Join, Source, Subselect};
 
 enum Executor<'connection> {
     Connection(Connection),
@@ -93,12 +93,18 @@ pub enum Column {
     Computed(ComputedColumn),
 }
 
-/// 由查询语法编译的聚合或具名投影。
+/// 由执行查询时使用的 SQL 方言编译的表达式。
 #[derive(Clone)]
 pub struct ComputedColumn(Box<ColumnOperation>);
 
 #[derive(Clone)]
 enum ColumnOperation {
+    Random(Option<i64>),
+    Parenthesized(Expression),
+    Subselect {
+        select: Subselect,
+        exists: bool,
+    },
     Aggregate {
         function: &'static str,
         distinct: bool,
@@ -113,6 +119,11 @@ enum ColumnOperation {
 /// 以列名创建可用于筛选条件的标识符。
 pub fn col(name: impl Into<String>) -> Column {
     Column::Identifier(name.into())
+}
+
+/// 创建由查询最终采用的数据库方言编译的随机表达式。
+pub fn random() -> Column {
+    Column::random(None)
 }
 
 /// 从当前应用解析后保留原生数据库类型的参数。
@@ -142,6 +153,18 @@ impl From<&str> for Column {
     }
 }
 
+impl From<String> for Column {
+    fn from(value: String) -> Self {
+        Self::Identifier(value)
+    }
+}
+
+impl From<&String> for Column {
+    fn from(value: &String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
 impl From<Expression> for Column {
     fn from(value: Expression) -> Self {
         Self::Raw(value)
@@ -149,6 +172,23 @@ impl From<Expression> for Column {
 }
 
 impl Column {
+    fn random(seed: Option<i64>) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Random(seed))))
+    }
+
+    fn grouped(expression: Expression) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Parenthesized(
+            expression,
+        ))))
+    }
+
+    fn subselect(select: Subselect, exists: bool) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Subselect {
+            select,
+            exists,
+        })))
+    }
+
     /// 比较列与一个绑定值。
     pub fn eq(self, value: impl IntoQueryValue) -> Conditions {
         let value = value.into_binding();
@@ -214,6 +254,9 @@ impl Column {
             Self::Identifier(name) => map(name),
             Self::Raw(_) => {}
             Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
+                ColumnOperation::Random(_)
+                | ColumnOperation::Parenthesized(_)
+                | ColumnOperation::Subselect { .. } => {}
                 ColumnOperation::Aggregate { operand, .. } if matches!(&*operand, Self::Identifier(name) if name.as_str() == "*") =>
                     {}
                 ColumnOperation::Aggregate { operand, .. }
@@ -229,6 +272,10 @@ impl Column {
             Self::Identifier(column) => column,
             Self::Raw(expression) => &expression.sql,
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Random(_) => "random",
+                ColumnOperation::Parenthesized(expression) => &expression.sql,
+                ColumnOperation::Subselect { exists: true, .. } => "exists",
+                ColumnOperation::Subselect { .. } => "subquery",
                 ColumnOperation::Aggregate { function, .. } => function,
                 ColumnOperation::Alias { name, .. } => name,
             },
@@ -241,7 +288,10 @@ impl Column {
             Self::Raw(expression) => pluck_alias(&expression.sql),
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Alias { name, .. } => Some(name),
-                ColumnOperation::Aggregate { .. } => None,
+                ColumnOperation::Random(_)
+                | ColumnOperation::Parenthesized(_)
+                | ColumnOperation::Subselect { .. }
+                | ColumnOperation::Aggregate { .. } => None,
             },
         }
     }
@@ -267,6 +317,23 @@ impl Column {
                 bindings.extend_from_slice(&expression.bindings);
             }
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Random(seed) => sql.push_str(&grammar.random(*seed)),
+                ColumnOperation::Parenthesized(expression) => {
+                    sql.push('(');
+                    sql.push_str(&expression.sql);
+                    sql.push(')');
+                    bindings.extend_from_slice(&expression.bindings);
+                }
+                ColumnOperation::Subselect { select, exists } => {
+                    let (statement, parameters) = select.compile()?;
+                    if *exists {
+                        sql.push_str("exists ");
+                    }
+                    sql.push('(');
+                    sql.push_str(&statement);
+                    sql.push(')');
+                    bindings.extend(parameters);
+                }
                 ColumnOperation::Aggregate {
                     function,
                     distinct,
@@ -297,6 +364,7 @@ impl Column {
 #[derive(Clone)]
 enum Order {
     Column(Column, String),
+    Expression(Column),
     Raw(Expression),
     InOrderOf(Column, Vec<Value>),
     FullText(Vec<String>, String, super::FullTextOptions),
@@ -553,11 +621,8 @@ impl<'connection> Builder<'connection> {
 
     /// 追加带别名的表达式，保留独立绑定。
     pub fn select_expression(self, expression: Expression, alias: &str) -> DatabaseResult<Self> {
-        let alias = self.grammar.column(alias)?;
-        Ok(self.select_raw(
-            &format!("({}) as {alias}", expression.sql),
-            expression.bindings,
-        ))
+        Grammar::validate_identifier(alias)?;
+        Ok(self.add_select([Column::grouped(expression).alias(alias)]))
     }
 
     pub fn distinct(mut self) -> Self {
@@ -691,9 +756,9 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub fn order_by(mut self, column: &str, direction: &str) -> Self {
+    pub fn order_by(mut self, column: impl Into<Column>, direction: &str) -> Self {
         self.active_orders()
-            .push(Order::Column(Column::from(column), direction.into()));
+            .push(Order::Column(column.into(), direction.into()));
         self
     }
 
@@ -739,9 +804,10 @@ impl<'connection> Builder<'connection> {
         self.reorder().order_by_desc(column)
     }
 
-    pub fn in_random_order(self, seed: Option<i64>) -> Self {
-        let sql = self.grammar.random(seed);
-        self.order_by_raw(&sql, Vec::new())
+    pub fn in_random_order(mut self, seed: Option<i64>) -> Self {
+        self.active_orders()
+            .push(Order::Expression(Column::random(seed)));
+        self
     }
 
     pub fn for_page_before_id(
@@ -2034,6 +2100,9 @@ impl<'connection> Builder<'connection> {
                 Order::Raw(expression) => {
                     sql.push_str(&expression.sql);
                     bindings.extend_from_slice(&expression.bindings);
+                }
+                Order::Expression(expression) => {
+                    expression.compile(&self.grammar, sql, bindings, false)?;
                 }
                 Order::InOrderOf(column, values) => {
                     sql.push_str("case");

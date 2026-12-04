@@ -33,6 +33,20 @@ WSL2 Linux x86_64／Rust 1.95.0 通过构建守卫，以固定 `Cargo.lock` 执�
 
 首次编译的借用错误已修复。第二轮原生镜像仅剩 34 MiB，Eloquent 链接中断。确认构建退出后将专用镜像从 24 GiB 扩至 26 GiB，项目所在磁盘剩余约 40 GiB。单任务重新链接后，测试矩阵和数据库退出均成功。证据目录 `target/tmp/rel-v01-wsl/lr03-aggregate-projections/`，包括 `runtime-first.log`、`runtime-link-retry.log`、`image-growth.log`、`runtime.log`、`docs-build.log` 和 `docs-browser.log`。
 
+## LR-03 投影与排序的方言编译
+
+从本地主分支 `master` 的 `6a069c954579adec14299a24cee44dcdea67163d` 接续。固定 Laravel Rust 将随机函数、别名和标量子查询保存为表达式，在语句编译时使用目标驱动生成 SQL。旧版 `6d1a8192` 未找到同类表达式组装。本地保留现有链式入口，在 `Column` 内复用已有结构化投影。 [固定表达式](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/expr.rs) · [固定 SQL 编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/compile.rs)
+
+- `query::random()` 进入查询构建器的 `order_by(column, direction)` 和结构化投影。`order_by` 接受 `Column` 及既有字符串入参，`in_random_order` 继续保留 MySQL／MariaDB 可选种子的行为。
+- `select_expression`、`select_sub`、`order_by_sub` 和关系存在投影在生成最终 SQL 时引用别名与编译表达式。`get_columns` 对带别名的投影返回别名文本。带点或引号的别名按一个标识符引用。显式子查询连接仍检查原有来源限制和 MySQL 跨数据库规则。子查询的 SQL 编译错误由外层 `to_sql` 或执行入口返回，配置调用仍处理无效别名和连接来源错误。
+- 本批使用已有连接解析方式。`Db::table` 的执行期连接解析、Eloquent 持有的连接与方言访问器、其他子查询形态和隐式事务仍作为后续依赖跟踪。
+
+WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 执行 `cargo test --locked --offline -p openrust-framework --test database_query --test database_sql --test eloquent_scopes --no-run`，再运行对应消费者。新投影与排序用例在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 分别通过，覆盖随机函数、MySQL 种子、字面别名、子查询绑定顺序及回调仅一次。`database_query` 的 38 项默认回归、4 项 Eloquent 作用域、SQLite 的回环 HTTP 和独立 Artisan 通过。SQLite 的 `eloquent_relationships::relationship_keys_and_eager_loading_on_sqlite` 另验收关系存在投影、计数和延迟加载。默认回归中由其他数据库变量控制的分支沿用原有条件。
+
+实际 MySQL 8.4.13 的 `database_query_writes::mysql_qualifies_subqueries_from_another_schema_without_executing_the_inner_connection` 通过。`select_sub` 保留内层库名及前缀，夹具同时验证用外层连接执行跨数据库查询和事务回滚。
+
+三语排序示例与实际 HTTP／Artisan 消费者的代码一致。VitePress 构建、两种站点前缀的 6 项小节检查和 12 项桌面／移动浏览器检查通过。`cargo fmt --all --check`、`git diff --check` 和框架库、`database_query`、`database_sql`、`eloquent_scopes` 的定向严格 Clippy 通过。源文件、锁文件及三语站点输入已按字节核对，日志位于 `target/tmp/rel-v01-wsl/lr03-query-projection-compilation/`。macOS 本机及最终 REL-V01 组合仍待复验。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

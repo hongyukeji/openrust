@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use crate::database::{DatabaseError, DatabaseResult, Value};
 
-use super::{Builder, Executor, Order};
+use super::{Builder, Column, Executor, Order, col};
 use crate::database::query::{Expression, JoinClause, ValueOperand, grammars::Grammar};
 
 #[derive(Clone)]
@@ -8,6 +10,19 @@ pub(super) enum Source {
     Table(String),
     Query(Expression, String),
     Raw(Expression),
+}
+
+#[derive(Clone)]
+pub(super) struct Subselect {
+    query: Arc<Builder<'static>>,
+    database: Option<String>,
+}
+
+impl Subselect {
+    pub(super) fn compile(&self) -> DatabaseResult<(String, Vec<Value>)> {
+        self.query
+            .compile_with_database(None, self.database.as_deref())
+    }
 }
 
 impl Source {
@@ -115,33 +130,46 @@ impl Builder<'_> {
         }
     }
 
+    fn subquery_database(&self, query: &Builder<'_>) -> DatabaseResult<Option<String>> {
+        let outer = self.executor.source();
+        let inner = query.executor.source();
+        if outer.same_query_source(inner) {
+            return Ok(None);
+        }
+        if !self.grammar.is_mysql() || !query.grammar.is_mysql() {
+            return Err(DatabaseError::InvalidQuery("subquery connection"));
+        }
+        let Some((outer_database, inner_database)) =
+            outer.pools.mysql_schemas_for_subquery(&inner.pools)?
+        else {
+            return Err(DatabaseError::InvalidQuery("subquery connection"));
+        };
+        Ok((outer_database != inner_database).then_some(inner_database))
+    }
+
+    fn subselect(&self, query: &mut Builder<'_>) -> DatabaseResult<Subselect> {
+        let database = self.subquery_database(query)?;
+        query.apply_before_query_callbacks()?;
+        Ok(Subselect {
+            query: Arc::new(query.snapshot()),
+            database,
+        })
+    }
+
     pub(super) fn subquery_expression(
         &self,
         query: &mut Builder<'_>,
     ) -> DatabaseResult<Expression> {
-        let outer = self.executor.source();
-        let inner = query.executor.source();
-        let qualification = if outer.same_query_source(inner) {
-            None
-        } else {
-            if !self.grammar.is_mysql() || !query.grammar.is_mysql() {
-                return Err(DatabaseError::InvalidQuery("subquery connection"));
-            }
-            let Some((outer_database, inner_database)) =
-                outer.pools.mysql_schemas_for_subquery(&inner.pools)?
-            else {
-                return Err(DatabaseError::InvalidQuery("subquery connection"));
-            };
-            (outer_database != inner_database).then_some(inner_database)
-        };
+        let database = self.subquery_database(query)?;
         query.apply_before_query_callbacks()?;
-        let (sql, bindings) = query.compile_with_database(None, qualification.as_deref())?;
+        let (sql, bindings) = query.compile_with_database(None, database.as_deref())?;
         Ok(Expression::new(sql).with_bindings(bindings))
     }
 
     pub fn select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
-        let query = self.subquery_expression(query)?;
-        self.select_expression(query, alias)
+        Grammar::validate_identifier(alias)?;
+        let select = self.subselect(query)?;
+        Ok(self.add_select([Column::subselect(select, false).alias(alias)]))
     }
 
     /// 按标量子查询的结果排序。
@@ -150,8 +178,8 @@ impl Builder<'_> {
         if !matches!(direction.as_str(), "asc" | "desc") {
             return Err(DatabaseError::InvalidQuery("order direction"));
         }
-        let query = self.subquery_expression(query)?;
-        Ok(self.order_by_raw(&format!("({}) {direction}", query.sql), query.bindings))
+        let select = self.subselect(query)?;
+        Ok(self.order_by(Column::subselect(select, false), &direction))
     }
 
     /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
@@ -176,12 +204,9 @@ impl Builder<'_> {
         query: &mut Builder<'_>,
         alias: &str,
     ) -> DatabaseResult<Self> {
-        let query = self.subquery_expression(query)?;
-        let alias = self.grammar.quote(alias)?;
-        Ok(self.select_raw(
-            &format!("exists ({}) as {alias}", query.sql),
-            query.bindings,
-        ))
+        Grammar::validate_identifier(alias)?;
+        let select = self.subselect(query)?;
+        Ok(self.add_select([Column::subselect(select, true).alias(alias)]))
     }
 
     pub(in crate::database) fn select_related_aggregate(
@@ -189,10 +214,8 @@ impl Builder<'_> {
         function: &'static str,
         column: &str,
     ) -> DatabaseResult<Self> {
-        let column = if column == "*" {
+        let column = if column == "*" || column.contains('.') {
             column.to_owned()
-        } else if column.contains('.') {
-            self.grammar.column(column)?
         } else {
             let table = self.source.table_name()?;
             let alias = table
@@ -200,11 +223,11 @@ impl Builder<'_> {
                 .windows(4)
                 .position(|part| part.eq_ignore_ascii_case(b" as "));
             let qualifier = alias.map_or(table, |index| &table[index + 4..]);
-            self.grammar.column(&format!("{qualifier}.{column}"))?
+            format!("{qualifier}.{column}")
         };
         Ok(self
             .reorder()
-            .select([Expression::new(format!("{function}({column})"))]))
+            .select([col(column).aggregate(function, false)]))
     }
 
     pub(in crate::database) fn select_default(mut self, column: &str) -> Self {

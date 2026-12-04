@@ -1,4 +1,10 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use futures_util::{StreamExt as _, TryStreamExt as _};
 
@@ -6,7 +12,7 @@ use openrust::{
     config::Repository,
     database::{
         Connection, DatabaseError, DatabaseManager, Value,
-        query::{Builder, Column, Expression, FindOr, QueryProperty, ValueOperand, col},
+        query::{Builder, Column, Expression, FindOr, QueryProperty, ValueOperand, col, random},
     },
     support::facades::Db,
 };
@@ -20,6 +26,87 @@ fn connection(config: Json) -> Connection {
     DatabaseManager::new(Arc::new(settings), ".")
         .connection(None)
         .unwrap()
+}
+
+#[tokio::test]
+async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    db.statement("create table projection_items (id bigint primary key)", &[])
+        .await
+        .unwrap();
+    db.statement("insert into projection_items values (1), (2)", &[])
+        .await
+        .unwrap();
+
+    let callbacks = Arc::new(AtomicUsize::new(0));
+    let seen = callbacks.clone();
+    let mut inner = db
+        .table("projection_items as i")
+        .select(["i.id"])
+        .where_column("i.id", "=", "o.id")
+        .before_query(move |query| {
+            seen.fetch_add(1, Ordering::Relaxed);
+            Ok(query.r#where("i.id", ">", 0))
+        });
+    let alias = "total.\"`";
+    let mut query = db
+        .table("projection_items as o")
+        .select(["o.id"])
+        .select_expression(
+            Expression::new("coalesce(o.id, ?)").with_bindings(vec![7.into()]),
+            alias,
+        )
+        .unwrap()
+        .select_sub(&mut inner, "selected")
+        .unwrap()
+        .order_by_sub(&mut inner, "desc")
+        .unwrap()
+        .order_by(random(), "asc");
+    let sql = query.to_sql().unwrap();
+    let dialect_random = if driver == "mysql" {
+        "RAND()"
+    } else {
+        "RANDOM()"
+    };
+    assert!(sql.ends_with(&format!("{dialect_random} asc")), "{sql}");
+    assert_eq!(query.get_columns(), ["o.id", alias, "selected"]);
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [7.into(), 0.into(), 0.into()]
+    );
+    let rows = query.get().await.unwrap();
+    for (row, id) in rows.iter().zip([2, 1]) {
+        assert_eq!(row.get("id"), Some(&Value::from(id)));
+        assert_eq!(row.get(alias), Some(&Value::from(id)));
+        assert_eq!(row.get("selected"), Some(&Value::from(id)));
+    }
+    assert_eq!(rows.len(), 2);
+    assert_eq!(callbacks.load(Ordering::Relaxed), 1);
+
+    let mut seeded = db.table("projection_items").in_random_order(Some(42));
+    let seeded_sql = seeded.to_sql().unwrap();
+    let expected = if driver == "mysql" {
+        "RAND(42)"
+    } else {
+        "RANDOM()"
+    };
+    assert!(seeded_sql.ends_with(expected), "{seeded_sql}");
+    assert_eq!(seeded.get().await.unwrap().len(), 2);
+    assert!(matches!(
+        db.table("projection_items")
+            .select_expression(Expression::new("1"), ""),
+        Err(DatabaseError::InvalidQuery("identifier"))
+    ));
+    db.statement("drop table projection_items", &[])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

@@ -36,7 +36,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、迁移与驱动装配。先核对 Query Builder、Schema、事务、迁移与种子，再核对模型关系、工厂、类型转换、分页、Redis 和搜索。保留应用模型、Repository、Service 的职责；数据库搜索与 Scout 的接口接缝交 LR-05 合验。
-- [ ] **Query Builder 公开契约**。查询作用域、条件子句、显式写库路由和结构化聚合投影已在 WSL2 通过三库、TCP、Artisan 和三语示例验收。聚合投影另通过 Eloquent 作用域消费者。继续核对执行时的连接解析、子查询方言装配和其余表达式。连接解析须覆盖构建与执行分处不同作用域、Eloquent 的 `get_connection`／`get_grammar` 调用方和显式事务，安排 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
+- [ ] **Query Builder 公开契约**。查询作用域、条件子句、显式写库路由、结构化聚合投影、随机排序和标量子查询投影与排序已在 WSL2 通过三库、HTTP、Artisan 和三语示例验收。继续核对执行时的连接解析、其他子查询形态和其余表达式。连接解析须覆盖构建与执行分处不同作用域、Eloquent 的 `get_connection`／`get_grammar` 调用方和显式事务，安排 macOS 本机复验。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影) · [投影与排序验收](audits/02-04/README.md#lr-03-投影与排序的方言编译)
 - [ ] **连接与事务**。门面的任务级默认连接与框架任务继承已通过 WSL2 三库、HTTP、Artisan 及流式回归，显式事务继续绑定原连接。继续核对查询执行时的连接切换、隐式事务作用域及 macOS 本机复验。 [默认连接验收](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - **验收标准**。公开消费者验证 SQL 与参数、迁移及回滚、事务和锁、模型读写及关联加载、分页边界、索引更新和搜索结果。共享数据库变更覆盖 SQLite、PostgreSQL 18、MySQL 8.4，Redis 路径使用独占 Redis 8；驱动专属行为按对应方言验收。
 

@@ -179,10 +179,15 @@ impl Grammar {
         }
     }
 
-    pub(crate) fn quote(&self, name: &str) -> DatabaseResult<String> {
+    pub(in crate::database::query) fn validate_identifier(name: &str) -> DatabaseResult<()> {
         if name.is_empty() || name.contains('\0') {
             return Err(DatabaseError::InvalidQuery("identifier"));
         }
+        Ok(())
+    }
+
+    pub(crate) fn quote(&self, name: &str) -> DatabaseResult<String> {
+        Self::validate_identifier(name)?;
         let delimiter = match self.dialect {
             Dialect::MySql => '`',
             Dialect::Sqlite | Dialect::Postgres => '"',

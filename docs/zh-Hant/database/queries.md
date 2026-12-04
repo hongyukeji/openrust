@@ -397,6 +397,21 @@ pub async fn departments(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 }
 ```
 
+### 隨機排序 {#random-ordering}
+
+在 `order_by` 中傳入 `random()` 可隨機選取記錄。查詢會依資料庫方言編譯隨機函式。MySQL 和 MariaDB 支援用 `in_random_order(Some(seed))` 指定種子。分頁時請使用可確定資料列順序的排序條件。
+
+```rust
+use openrust::database::{Db, query::random};
+
+let sampled = Db::table("probe")?
+    .use_write_connection()
+    .where_null("marker")
+    .order_by(random(), "asc")
+    .value("id")
+    .await?;
+```
+
 ### 值範圍與指定順序 {#value-ranges-and-ordering}
 
 用 `where_value_between(value, [lower, upper])` 將繫結值與每列的兩個欄位邊界比較，範圍包含端點。取反用 `where_value_not_between`，兩種形式都有 OR 變體。
