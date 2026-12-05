@@ -1013,6 +1013,12 @@ fn write_builders(
             #vis fn quietly(self) -> Self {
                 Self(self.0.quietly())
             }
+
+            /// 将已有模型加入本次工厂创建共享的复用池。
+            #[track_caller]
+            #vis fn recycle<__N: ::openrust::model::Model>(self, models: impl ::openrust::model::IntoModels<__N>) -> Self {
+                Self(self.0.recycle(models))
+            }
         }
 
         impl ::core::future::IntoFuture for #create {

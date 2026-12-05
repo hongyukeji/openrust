@@ -2134,7 +2134,88 @@ async fn exercise_typed_morph_owner_writes(
     ))
     .await?;
     Box::pin(exercise_factory_create_target(video, &reporting)).await?;
+    Box::pin(exercise_factory_recycle(article, video, &reporting)).await?;
     drop_typed_morph_schema(&reporting).await
+}
+
+async fn exercise_factory_recycle(
+    article: &EagerArticle,
+    video: &EagerVideo,
+    reporting: &Connection,
+) -> DatabaseResult<()> {
+    type LabelOwner = MorphTo<EagerMediaLabel>;
+    type ArticleLabels =
+        openrust::database::eloquent::relations::MorphMany<EagerArticle, EagerMediaLabel>;
+
+    let no_new_video = || Factory::<EagerVideo>::new(|| panic!("已有视频应当被复用"));
+    let labels = Factory::<EagerMediaLabel>::new(BTreeMap::new).recycle(video);
+    let before = create!((labels) { media: no_new_video(), rank: 1 }).await?;
+    let labels = Factory::<EagerMediaLabel>::new(BTreeMap::new);
+    let articles = vec![article.clone()];
+    let after = create!((labels) {
+        media: no_new_video(),
+        previous: Factory::<EagerArticle>::new(|| panic!("已有文章应当被复用")),
+        rank: 2,
+    })
+    .recycle(video)
+    .recycle(&articles)
+    .await?;
+    assert_eq!(before.media_id, video.id);
+    assert_eq!(after.media_id, video.id);
+    assert!(matches!(&*after.previous, Some(EagerMedia::Article(owner)) if owner.id == article.id));
+
+    let labels = Factory::<EagerMediaLabel>::new(BTreeMap::new).for_named::<_, LabelOwner>(
+        "media",
+        Factory::<EagerVideo>::new(|| {
+            BTreeMap::from([
+                ("id".into(), 9530_i64.into()),
+                ("caption".into(), "First operation owner".into()),
+            ])
+        }),
+    );
+    let first = labels.create().await?;
+    assert_eq!(first.media_id, 9530);
+    let second = create!((labels) { rank: 3 })
+        .recycle(std::slice::from_ref(video))
+        .await?;
+    assert!(matches!(&*second.media, EagerMedia::Video(owner) if owner.id == video.id));
+
+    let labels = Factory::<EagerMediaLabel>::new(BTreeMap::new)
+        .for_named::<_, LabelOwner>("previous", no_new_video())
+        .count(2);
+    let articles =
+        Factory::<EagerArticle>::new(BTreeMap::new).has_named::<_, ArticleLabels>("labels", labels);
+    let parent =
+        create!((articles) { id: 9531_i64, headline: "Parent with recycled child owners" })
+            .recycle(vec![video.clone()])
+            .await?;
+    let saved = EagerArticle::query()
+        .with(EagerArticle::labels.with(EagerMediaLabel::previous))
+        .find_or_fail(parent.id)
+        .await?;
+    assert_eq!(saved.labels.len(), 2);
+    assert!(saved.labels.iter().all(
+        |label| matches!(&*label.previous, Some(EagerMedia::Video(owner)) if owner.id == video.id)
+    ));
+
+    let labels = Factory::<EagerMediaLabel>::new(BTreeMap::new).connection(Some("reporting"));
+    let foreign = create!((labels) {
+        media: Factory::<EagerVideo>::new(|| BTreeMap::from([("id".into(), 9532_i64.into()), ("caption".into(), "Named source generated owner".into())])),
+    }).recycle(video).await?;
+    assert_eq!(foreign.media_id, 9532);
+    assert!(
+        matches!(&*foreign.media, EagerMedia::Video(owner) if owner.get_connection_name() == Some("reporting"))
+    );
+    assert!(EagerVideo::query_on(reporting).find(9532).await?.is_some());
+    assert!(EagerVideo::query().find(9532).await?.is_none());
+    Ok(())
+}
+
+#[test]
+#[should_panic(expected = "`recycle` 需要从 `EagerVideo::factory()` 开始创建")]
+fn factory_recycle_requires_a_factory_target() {
+    let owner = EagerVideo::from_state(ModelState::default());
+    drop(EagerVideo::create().recycle(&owner));
 }
 
 async fn exercise_factory_create_target(

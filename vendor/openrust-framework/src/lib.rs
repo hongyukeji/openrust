@@ -38,6 +38,7 @@ pub mod mail;
 pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
     pub use crate::database::eloquent::UpdateValue;
+    pub use crate::database::eloquent::factories::IntoModels;
     pub use crate::database::eloquent::relations::{JoinRelation, JoinedCollection};
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,

@@ -4,7 +4,7 @@ use std::{
     any::{Any, TypeId, type_name},
     collections::BTreeMap,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
@@ -107,6 +107,7 @@ struct ResolvedParents<R> {
 struct ResolvedParent<R> {
     child_source: Connection,
     owner_source: Connection,
+    scope: Option<Weak<()>>,
     model: Arc<OnceCell<Arc<R>>>,
 }
 
@@ -118,10 +119,24 @@ impl<R> ResolvedParents<R> {
     }
 
     fn for_connection(&self, child: &Connection, owner: &Connection) -> Arc<OnceCell<Arc<R>>> {
+        let scope = NESTED_FACTORY
+            .try_with(|scope| Arc::downgrade(&scope.identity))
+            .ok();
         let mut owners = self.owners.lock().unwrap();
+        owners.retain(|cached| {
+            cached
+                .scope
+                .as_ref()
+                .is_none_or(|identity| identity.strong_count() != 0)
+        });
         if let Some(cached) = owners.iter().find(|cached| {
             cached.child_source.same_query_source(child)
                 && cached.owner_source.same_query_source(owner)
+                && match (&scope, &cached.scope) {
+                    (Some(scope), Some(cached)) => scope.ptr_eq(cached),
+                    (None, None) => true,
+                    _ => false,
+                }
         }) {
             return Arc::clone(&cached.model);
         }
@@ -129,6 +144,7 @@ impl<R> ResolvedParents<R> {
         owners.push(ResolvedParent {
             child_source: child.clone(),
             owner_source: owner.clone(),
+            scope,
             model: Arc::clone(&model),
         });
         model
@@ -166,9 +182,48 @@ impl FactoryParentSelector {
 }
 
 #[derive(Clone)]
-struct RecycledModel {
+pub(super) struct RecycledModel {
     connection: Connection,
     model: SharedModel,
+}
+
+/// 可供工厂复用的单个模型或同类型模型列表。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不是可复用的模型或模型列表")]
+pub trait IntoModels<M: Model> {
+    #[doc(hidden)]
+    fn __models(self) -> Vec<M>;
+}
+
+impl<M: Model> IntoModels<M> for M {
+    fn __models(self) -> Vec<M> {
+        vec![self]
+    }
+}
+
+impl<M: Model> IntoModels<M> for &M {
+    fn __models(self) -> Vec<M> {
+        vec![M::from_state(self.state().clone())]
+    }
+}
+
+impl<M: Model> IntoModels<M> for Vec<M> {
+    fn __models(self) -> Vec<M> {
+        self
+    }
+}
+
+impl<M: Model> IntoModels<M> for &[M] {
+    fn __models(self) -> Vec<M> {
+        self.iter()
+            .map(|model| M::from_state(model.state().clone()))
+            .collect()
+    }
+}
+
+impl<M: Model> IntoModels<M> for &Vec<M> {
+    fn __models(self) -> Vec<M> {
+        self.as_slice().__models()
+    }
 }
 
 fn recycled_owner<'a, R: Model>(
@@ -426,16 +481,32 @@ macro_rules! conditional_states {
 static EXPAND_RELATIONSHIPS_BY_DEFAULT: AtomicBool = AtomicBool::new(true);
 
 tokio::task_local! {
-    static NESTED_FACTORY_SOURCE: Connection;
+    static NESTED_FACTORY: NestedFactory;
+}
+
+pub(super) type RecycledModels = Arc<[RecycledModel]>;
+
+struct NestedFactory {
+    source: Connection,
+    recycled: RecycledModels,
+    identity: Arc<()>,
 }
 
 pub(super) async fn with_nested_transaction<T: Send + 'static>(
     transaction: &mut Transaction,
+    recycled: RecycledModels,
     work: impl for<'a> FnOnce(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<T>> + Send,
 ) -> DatabaseResult<T> {
-    let source = transaction.get_connection().clone();
+    let identity = NESTED_FACTORY
+        .try_with(|scope| scope.identity.clone())
+        .unwrap_or_default();
+    let scope = NestedFactory {
+        source: transaction.get_connection().clone(),
+        recycled,
+        identity,
+    };
     transaction
-        .scope(|transaction| Box::pin(NESTED_FACTORY_SOURCE.scope(source, work(transaction))))
+        .scope(|transaction| Box::pin(NESTED_FACTORY.scope(scope, work(transaction))))
         .await
 }
 
@@ -553,8 +624,8 @@ impl<M: Model> Factory<M> {
             },
             None => inherited.clone(),
         };
-        if NESTED_FACTORY_SOURCE
-            .try_with(|source| !source.same_query_source(&connection))
+        if NESTED_FACTORY
+            .try_with(|scope| !scope.source.same_query_source(&connection))
             .unwrap_or(false)
         {
             return Err(DatabaseError::InvalidQuery(
@@ -575,8 +646,9 @@ impl<M: Model> Factory<M> {
             ));
         }
         // 让工厂状态、关系写入和生命周期回调在已有写连接上运行。
-        let owner = with_nested_transaction(transaction, |_| {
-            Box::pin(async move { self.resolve_owner(&connection, &[]).await })
+        let pool = self.nested_recycle_pool();
+        let owner = with_nested_transaction(transaction, pool.clone(), |_| {
+            Box::pin(async move { self.resolve_owner_with_pool(&connection, &pool).await })
         })
         .await?;
         Ok(Arc::try_unwrap(owner).unwrap_or_else(|owner| M::from_state(owner.state().clone())))
@@ -588,12 +660,20 @@ impl<M: Model> Factory<M> {
         inherited: &[RecycledModel],
     ) -> DatabaseResult<Arc<M>> {
         let pool = self.recycle_pool(inherited);
-        if let Some(entry) = recycled_owner::<M>(&pool, Some(connection)) {
+        self.resolve_owner_with_pool(connection, &pool).await
+    }
+
+    async fn resolve_owner_with_pool(
+        &self,
+        connection: &Connection,
+        pool: &[RecycledModel],
+    ) -> DatabaseResult<Arc<M>> {
+        if let Some(entry) = recycled_owner::<M>(pool, Some(connection)) {
             return Ok(Arc::clone(&entry.model)
                 .downcast::<M>()
                 .expect("工厂所属模型类型"));
         }
-        self.create_one_prepared(connection, &pool, &std::sync::OnceLock::new(), None, |_| {
+        self.create_one_prepared(connection, pool, &std::sync::OnceLock::new(), None, |_| {
             Attributes::new()
         })
         .await
@@ -602,13 +682,18 @@ impl<M: Model> Factory<M> {
 
     /// Adds a persisted model to the pool used when resolving factory owners.
     #[must_use]
-    pub fn recycle<R: Model>(self, model: R) -> Self {
-        self.recycle_many([model])
+    pub fn recycle<R: Model>(self, models: impl IntoModels<R>) -> Self {
+        self.recycle_many(models.__models())
     }
 
     /// Adds several persisted models of one type to the recycle pool.
     #[must_use]
     pub fn recycle_many<R: Model>(mut self, models: impl IntoIterator<Item = R>) -> Self {
+        self.add_recycled(models);
+        self
+    }
+
+    pub(super) fn add_recycled<R: Model>(&mut self, models: impl IntoIterator<Item = R>) {
         self.recycled.extend(models.into_iter().filter_map(|model| {
             if !model.state().exists() {
                 return None;
@@ -618,7 +703,6 @@ impl<M: Model> Factory<M> {
                 model: Arc::new(model),
             })
         }));
-        self
     }
 
     /// Selects a recycled model of the requested type without accessing the database.
@@ -630,6 +714,13 @@ impl<M: Model> Factory<M> {
 
     fn recycle_pool(&self, inherited: &[RecycledModel]) -> Vec<RecycledModel> {
         inherited.iter().chain(&self.recycled).cloned().collect()
+    }
+
+    pub(super) fn nested_recycle_pool(&self) -> RecycledModels {
+        NESTED_FACTORY
+            .try_with(|scope| self.recycle_pool(&scope.recycled))
+            .unwrap_or_else(|_| self.recycled.clone())
+            .into()
     }
 
     #[must_use]
@@ -1963,15 +2054,13 @@ impl<M: Model> Factory<M> {
     pub(super) async fn make_declared(
         &self,
         connection: &Connection,
+        pool: &[RecycledModel],
         pending: FactoryAttributes<M>,
         attributes: Attributes,
     ) -> DatabaseResult<M> {
-        without_relationship_autoloading(self.make_with_overrides(
-            connection,
-            &self.recycled,
-            pending,
-            attributes,
-        ))
+        without_relationship_autoloading(
+            self.make_with_overrides(connection, pool, pending, attributes),
+        )
         .await
     }
 
@@ -1979,9 +2068,9 @@ impl<M: Model> Factory<M> {
         &self,
         connection: &Connection,
         model: &mut M,
+        pool: &[RecycledModel],
     ) -> DatabaseResult<()> {
-        self.create_children(connection, model, &self.recycled)
-            .await
+        self.create_children(connection, model, pool).await
     }
 
     pub(super) fn after_declared(&self, model: &mut M) -> DatabaseResult<()> {
@@ -2567,8 +2656,8 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     #[must_use]
-    pub fn recycle<R: Model>(self, model: R) -> Self {
-        self.recycle_many([model])
+    pub fn recycle<R: Model>(self, models: impl IntoModels<R>) -> Self {
+        self.recycle_many(models.__models())
     }
 
     #[must_use]

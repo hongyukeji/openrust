@@ -84,30 +84,45 @@ Pass a factory for a `#[model]` type as the target of `create!`. The factory def
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
-    model::{create, model},
+    model::{BelongsTo, create, model},
 };
+
+#[model]
+pub struct Carrier {
+    pub id: i64,
+    pub name: String,
+}
 
 #[model]
 pub struct ScheduledFlight {
     pub id: i64,
     pub name: String,
     pub status: String,
+    pub carrier_id: i64,
+    #[belongs_to]
+    pub carrier: BelongsTo<Carrier>,
 }
 
-pub async fn schedule_flight() -> DatabaseResult<ScheduledFlight> {
+pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFlight> {
     let factory = Factory::<ScheduledFlight>::new(|| {
         Attributes::from([
             ("name".into(), "Scheduled flight".into()),
             ("status".into(), "draft".into()),
         ])
     });
-    create!((factory) { name: "Morning service" })
+    let owner = Factory::<Carrier>::new(|| {
+        Attributes::from([("name".into(), "Default carrier".into())])
+    });
+    create!((factory) { name: "Morning service", carrier: owner })
         .status("confirmed")
+        .recycle(carrier)
         .await
 }
 ```
 
 The factory’s selected connection is used for the model and its relationships. The model, related writes, and factory callbacks run within the creation transaction.
+
+Call `.recycle(carrier)` before awaiting the factory-backed builder to reuse the existing carrier, even when the carrier factory was provided inside `create!`. Pass a model, a model reference, a vector, or a slice. Nested factories use the same recycle pool and select models from their own connection.
 
 ### Factory Extensions {#factory-extensions}
 

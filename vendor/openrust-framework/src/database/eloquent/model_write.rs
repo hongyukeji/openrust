@@ -19,7 +19,7 @@ use crate::database::{
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
-    factories::{Factory, with_nested_transaction},
+    factories::{Factory, IntoModels, RecycledModel, with_nested_transaction},
     persistence,
     relations::{
         BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany, MorphOne,
@@ -838,6 +838,23 @@ impl<M: Model> CreateBuilder<M> {
         self
     }
 
+    /// 让本次工厂创建及嵌套工厂复用同一连接上的已有模型。
+    ///
+    /// # Panics
+    ///
+    /// 从普通模型而非工厂开始创建时会触发 panic。
+    #[track_caller]
+    #[must_use]
+    pub fn recycle<N: Model>(mut self, models: impl IntoModels<N>) -> Self {
+        let Some(factory) = &mut self.factory else {
+            let name = std::any::type_name::<M>();
+            let name = name.rsplit("::").next().unwrap_or(name);
+            panic!("`recycle` 需要从 `{name}::factory()` 开始创建");
+        };
+        factory.add_recycled(models.__models());
+        self
+    }
+
     pub(super) fn in_context(
         mut self,
         context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
@@ -1000,8 +1017,9 @@ impl<M: Model> PreparedCreate<M> {
             if !transaction.belongs_to(&self.model.get_connection()?) {
                 return Err(DatabaseError::InvalidQuery("工厂连接与创建目标连接不一致"));
             }
-            with_nested_transaction(transaction, |transaction| {
-                Box::pin(async move { self.persist_factory(&factory, transaction).await })
+            let pool = factory.nested_recycle_pool();
+            with_nested_transaction(transaction, pool.clone(), |transaction| {
+                Box::pin(async move { self.persist_factory(&factory, &pool, transaction).await })
             })
             .await
         })
@@ -1038,6 +1056,7 @@ impl<M: Model> PreparedCreate<M> {
     async fn persist_factory(
         mut self,
         factory: &Factory<M>,
+        pool: &[RecycledModel],
         transaction: &mut Transaction,
     ) -> DatabaseResult<M> {
         let connection = self.model.get_connection()?;
@@ -1050,7 +1069,7 @@ impl<M: Model> PreparedCreate<M> {
         )
         .await?;
         let mut model = factory
-            .make_declared(&connection, pending, self.attributes)
+            .make_declared(&connection, pool, pending, self.attributes)
             .await?;
         persistence::save_declared(
             &mut model,
@@ -1061,7 +1080,7 @@ impl<M: Model> PreparedCreate<M> {
         )
         .await?;
         factory
-            .create_declared_children(&connection, &mut model)
+            .create_declared_children(&connection, &mut model, pool)
             .await?;
         Self::finish_relations(
             &mut model,

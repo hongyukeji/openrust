@@ -303,6 +303,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 独立 Rust 消费者编译三语工厂创建目标示例、带多态所属赋值的工厂目标，以及普通和多态所属模型工厂示例。Windows 严格 Clippy、应用 `sanctum,webhook-client,webhook-server,content-moderation,telescope` 组合编译、全仓格式、三语构建及 18 项浏览器检查通过。批量工厂入口、创建构建器的后置工厂复用入口、多态中间表字段、macOS 和 REL-V01 仍待处理或验证。证据见 `target/tmp/rel-v01-wsl/lr03-factory-create-target/` 和 `target/tmp/rel-v01-wsl/lr03-factory-create-target-regressions/`。
 
 
+## LR-03 工厂创建构建器复用模型
+
+- 从 `master` 的 `7a2700ce7` 接续。固定 Laravel Rust 的工厂、工厂批次和工厂创建构建器以 `IntoModels` 接收模型、引用、向量和切片。工厂的默认所属模型能在覆盖前或后获得复用候选，同次创建的父子工厂共享候选。普通声明式创建调用 `.recycle()` 会提示从工厂开始。旧版的 `query/factory.rs` 只构造查询，无模型复用契约。OpenRust 复用现有连接匹配、工厂缓存及事务作用域，声明式工厂将所属模型缓存限定在本次创建范围。 [固定构建器复用](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L1094-L1114) · [固定前后置复用回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L405-L460)
+- Rust 1.95.0、WSL2 Ubuntu 24.04 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7、真实 SQLite HTTP POST、PostgreSQL 独立 Artisan 和普通创建的失败契约共 6 项通过。工厂复用覆盖显式嵌套所属模型、前后置调用、普通工厂已有缓存、同次批量子工厂、连接筛选和默认回落创建。另有 21 项查询、模型和工厂消费者回归通过，独立工厂回归沿用 `RUST_MIN_STACK=16777216`。
+- 独立 Rust 消费者编译三语工厂示例、工厂批次切片输入，并拒绝标量复用参数。Windows 严格 Clippy、应用 `sanctum,webhook-client,webhook-server,content-moderation,telescope` 组合编译、全仓格式、三语站点构建及 18 项浏览器检查通过。独立消费者复现批量工厂的类型化 `r#for` 入口缺口，保存于 `pending-typed-factory-parent.log`。该入口、多态中间表字段、macOS 和 REL-V01 仍待处理或验证。证据见 `target/tmp/rel-v01-wsl/lr03-factory-recycle/` 和 `target/tmp/rel-v01-wsl/lr03-factory-recycle-regressions/`。
+
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

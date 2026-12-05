@@ -84,30 +84,45 @@ fn factory_shortcuts() -> openrust::database::DatabaseResult<()> {
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
-    model::{create, model},
+    model::{BelongsTo, create, model},
 };
+
+#[model]
+pub struct Carrier {
+    pub id: i64,
+    pub name: String,
+}
 
 #[model]
 pub struct ScheduledFlight {
     pub id: i64,
     pub name: String,
     pub status: String,
+    pub carrier_id: i64,
+    #[belongs_to]
+    pub carrier: BelongsTo<Carrier>,
 }
 
-pub async fn schedule_flight() -> DatabaseResult<ScheduledFlight> {
+pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFlight> {
     let factory = Factory::<ScheduledFlight>::new(|| {
         Attributes::from([
             ("name".into(), "Scheduled flight".into()),
             ("status".into(), "draft".into()),
         ])
     });
-    create!((factory) { name: "Morning service" })
+    let owner = Factory::<Carrier>::new(|| {
+        Attributes::from([("name".into(), "Default carrier".into())])
+    });
+    create!((factory) { name: "Morning service", carrier: owner })
         .status("confirmed")
+        .recycle(carrier)
         .await
 }
 ```
 
 模型及其關聯寫入使用工廠選定的連線。模型寫入、關聯寫入和工廠回呼都在本次建立的交易中執行。
+
+等待工廠建立建構器前呼叫 `.recycle(carrier)`，可重用既有承運方，即使承運方工廠是在 `create!` 中提供的。參數支援模型、模型參照、向量或切片。巢狀工廠共用重用池，依各自使用的連線選擇模型。
 
 ### 工廠擴充 {#factory-extensions}
 
