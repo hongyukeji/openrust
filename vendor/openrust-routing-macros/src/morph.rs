@@ -113,7 +113,7 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
             }
 
             fn __targets<M: #model::Model>(relation: #framework::relations::MorphTo<M>) -> #framework::relations::MorphTo<M> {
-                relation #(#targets)*
+                relation.__declared() #(#targets)*
             }
 
             fn __from_target(target: &#framework::relations::MorphTarget) -> ::core::option::Option<Self> {

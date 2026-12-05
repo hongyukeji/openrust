@@ -35,6 +35,7 @@ pub struct MorphTo<P: Model> {
     id_column: &'static str,
     relation_name: Option<&'static str>,
     targets: IndexMap<&'static str, Box<dyn Target<P>>>,
+    declared: bool,
     path_aliases: Option<Vec<&'static str>>,
     soft_deletes: SoftDeleteMacros,
     defaults: IndexMap<&'static str, Box<DefaultTarget<P>>>,
@@ -247,6 +248,7 @@ impl<P: Model> MorphTo<P> {
             id_column,
             relation_name: None,
             targets: IndexMap::new(),
+            declared: false,
             path_aliases: None,
             soft_deletes: SoftDeleteMacros::default(),
             defaults: IndexMap::new(),
@@ -1003,6 +1005,30 @@ impl<P: Model> MorphTo<P> {
     /// Associates a model using its mapped alias.
     pub fn associate_mapped<R: Model>(&self, parent: &mut P, related: &R) -> DatabaseResult<()> {
         self.associate(parent, related.get_morph_class()?, related)
+    }
+
+    #[doc(hidden)]
+    pub fn __declared(mut self) -> Self {
+        self.declared = true;
+        self
+    }
+
+    pub(in crate::database::eloquent) fn factory_alias<R: Model>(
+        &self,
+        owner: &R,
+    ) -> DatabaseResult<&'static str> {
+        if self.declared {
+            return self
+                .targets
+                .iter()
+                .find_map(|(&alias, target)| {
+                    (target.model_type() == TypeId::of::<R>()).then_some(alias)
+                })
+                .ok_or(DatabaseError::InvalidQuery("多态关系未声明工厂模型"));
+        }
+        let alias = owner.get_morph_class()?;
+        self.validate_target::<R>(alias)?;
+        Ok(alias)
     }
 
     pub fn associate<R: Model>(

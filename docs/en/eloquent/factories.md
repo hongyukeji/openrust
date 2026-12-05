@@ -77,6 +77,38 @@ For a nested factory such as `Fleet/FlightFactory`, Artisan infers the model in 
 
 Declare the generated modules before compiling. Make the model modules visible within the crate when a generated factory imports them, for example with `pub(crate) mod fleet;` and `pub(crate) mod flight;` in the respective module files. Write the `HasFactory` implementation alongside the generated factory if its module is private to `database`.
 
+### Creating a declared model from a factory {#factory-create-target}
+
+Pass a factory for a `#[model]` type as the target of `create!`. The factory definition and states supply defaults. The explicit setters apply afterward, including relation setters. An explicit owner replaces a factory owner before it is generated. The returned builder also accepts typed setters before you await it.
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
+    model::{create, model},
+};
+
+#[model]
+pub struct ScheduledFlight {
+    pub id: i64,
+    pub name: String,
+    pub status: String,
+}
+
+pub async fn schedule_flight() -> DatabaseResult<ScheduledFlight> {
+    let factory = Factory::<ScheduledFlight>::new(|| {
+        Attributes::from([
+            ("name".into(), "Scheduled flight".into()),
+            ("status".into(), "draft".into()),
+        ])
+    });
+    create!((factory) { name: "Morning service" })
+        .status("confirmed")
+        .await
+}
+```
+
+The factory’s selected connection is used for the model and its relationships. The model, related writes, and factory callbacks run within the creation transaction.
+
 ### Factory Extensions {#factory-extensions}
 
 Define an extension trait for reusable factory methods and import it where you build the factory. Rust resolves the method at compile time. In this example, `scheduled()` adds a state before `count(2)`, and the model chooses its factory through `HasFactory`. The table needs a `status` column.

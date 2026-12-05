@@ -77,6 +77,38 @@ fn factory_shortcuts() -> openrust::database::DatabaseResult<()> {
 
 编译前声明生成的模块。生成的工厂需要导入模型模块时，应让模块在 crate 内可见，例如在相应模块文件中添加 `pub(crate) mod fleet;` 和 `pub(crate) mod flight;`。如果工厂模块只在 `database` 内可见，可以在生成的工厂文件中编写模型的 `HasFactory` 实现。
 
+### 通过工厂创建声明式模型 {#factory-create-target}
+
+可将 `#[model]` 类型的工厂作为 `create!` 的目标。工厂定义和状态先提供默认值，再应用显式字段与关系赋值。显式指定所属模型时，会跳过工厂中尚未生成的默认所属模型。等待构建器前仍可继续调用类型化字段设置器。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
+    model::{create, model},
+};
+
+#[model]
+pub struct ScheduledFlight {
+    pub id: i64,
+    pub name: String,
+    pub status: String,
+}
+
+pub async fn schedule_flight() -> DatabaseResult<ScheduledFlight> {
+    let factory = Factory::<ScheduledFlight>::new(|| {
+        Attributes::from([
+            ("name".into(), "Scheduled flight".into()),
+            ("status".into(), "draft".into()),
+        ])
+    });
+    create!((factory) { name: "Morning service" })
+        .status("confirmed")
+        .await
+}
+```
+
+模型及其关联写入使用工厂选定的连接。模型写入、关联写入和工厂回调都在本次创建的事务内执行。
+
 ### 工厂扩展 {#factory-extensions}
 
 用扩展 trait 定义可复用的工厂方法，在构造工厂的位置导入该 trait。Rust 在编译期解析方法。这个示例先用 `scheduled()` 添加状态，再用 `count(2)` 设置数量，模型通过 `HasFactory` 选择工厂。对应的表需要 `status` 字段。

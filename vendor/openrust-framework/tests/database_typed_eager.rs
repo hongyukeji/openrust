@@ -2133,7 +2133,99 @@ async fn exercise_typed_morph_owner_writes(
         existing_label,
     ))
     .await?;
+    Box::pin(exercise_factory_create_target(video, &reporting)).await?;
     drop_typed_morph_schema(&reporting).await
+}
+
+async fn exercise_factory_create_target(
+    video: &EagerVideo,
+    reporting: &Connection,
+) -> DatabaseResult<()> {
+    type LabelOwner = MorphTo<EagerMediaLabel>;
+    type VideoLabels =
+        openrust::database::eloquent::relations::MorphMany<EagerVideo, EagerMediaLabel>;
+
+    let default_owner = Factory::<EagerArticle>::new(|| panic!("显式关系应跳过工厂所属模型"));
+    let labels =
+        Factory::<EagerMediaLabel>::new(|| BTreeMap::from([("rank".into(), 1_i64.into())]))
+            .state(|values| {
+                assert_eq!(values.get("rank"), Some(&Value::Integer(1)));
+                BTreeMap::from([("rank".into(), 2_i64.into())])
+            })
+            .for_named::<_, LabelOwner>("media", default_owner)
+            .after_making(|label| {
+                assert_eq!(label.rank, Some(4));
+                assert_eq!(label.media_type.name(), "clip");
+                Ok(())
+            })
+            .after_creating(|label| {
+                assert!(matches!(&*label.media, EagerMedia::Video(_)));
+                Ok(())
+            });
+    let label = create!((labels) { media: video, rank: 3_i64 })
+        .rank(4_i64)
+        .await?;
+    let stored = EagerMediaLabel::query()
+        .with(EagerMediaLabel::media)
+        .find_or_fail(label.id)
+        .await?;
+    assert_eq!(stored.rank, Some(4));
+    assert!(matches!(&*stored.media, EagerMedia::Video(owner) if owner.id == video.id));
+
+    let factory = Factory::<EagerMediaLabel>::new(BTreeMap::new)
+        .for_named::<_, LabelOwner>(
+            "media",
+            Factory::<EagerArticle>::new(|| {
+                BTreeMap::from([
+                    ("id".into(), 9482_i64.into()),
+                    ("headline".into(), "Default factory owner".into()),
+                ])
+            }),
+        )
+        .connection(Some("reporting"));
+    let label = create!((factory) { rank: 5_i64 }).await?;
+    assert_eq!(label.get_connection_name(), Some("reporting"));
+    assert!(matches!(&*label.media, EagerMedia::Article(owner) if owner.id == 9482));
+    assert!(EagerArticle::query().find(9482).await?.is_none());
+    assert_eq!(
+        EagerArticle::query_on(reporting)
+            .find_or_fail(9482)
+            .await?
+            .headline,
+        "Default factory owner"
+    );
+
+    let videos = Factory::<EagerVideo>::new(|| {
+        BTreeMap::from([("caption".into(), "Overridden factory caption".into())])
+    })
+    .after_creating(|video| {
+        assert_eq!(video.labels.len(), 1);
+        assert_eq!(video.labels[0].media_id, video.id);
+        Ok(())
+    });
+    let video = create!((videos) {
+        id: 9483_i64,
+        caption: "Explicit factory caption",
+        labels: [EagerMediaLabel { id: 9484_i64 }],
+    })
+    .await?;
+    assert_eq!(video.caption, "Explicit factory caption");
+    assert_eq!(video.labels[0].media_type.name(), "clip");
+
+    let videos = Factory::<EagerVideo>::new(BTreeMap::new)
+        .has_named::<_, VideoLabels>(
+            "labels",
+            Factory::<EagerMediaLabel>::new(|| BTreeMap::from([("id".into(), 9486_i64.into())])),
+        )
+        .after_creating(|_| Err(DatabaseError::InvalidQuery("工厂创建后回调失败")));
+    let failed = create!((videos) { id: 9485_i64, caption: "Rollback factory target" }).await;
+    assert!(matches!(
+        failed,
+        Err(DatabaseError::InvalidQuery("工厂创建后回调失败"))
+    ));
+    assert!(EagerVideo::query().find(9485).await?.is_none());
+    assert!(EagerMediaLabel::query().find(9486).await?.is_none());
+    Ok(())
 }
 
 async fn exercise_morph_factory_owner(

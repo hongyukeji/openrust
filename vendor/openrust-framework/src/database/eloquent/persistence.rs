@@ -249,8 +249,19 @@ pub(super) async fn create_declared<M: Model>(
     let connection = operation_connection(&model, transaction.as_deref())?;
     model.state_mut().connection = Some(connection);
     model.force_fill_async(attributes).await?;
+    save_declared(&mut model, columns, required, transaction, touch).await?;
+    Ok(model)
+}
+
+pub(super) async fn save_declared<M: Model>(
+    model: &mut M,
+    columns: &'static [&'static str],
+    required: &'static [&'static str],
+    transaction: Option<&mut Transaction>,
+    touch: bool,
+) -> DatabaseResult<()> {
     if !save_model(
-        &mut model,
+        model,
         transaction,
         touch,
         WriteMode::CreateDeclared { columns, required },
@@ -259,7 +270,7 @@ pub(super) async fn create_declared<M: Model>(
     {
         return Err(DatabaseError::InvalidQuery("模型创建已被取消"));
     }
-    Ok(model)
+    Ok(())
 }
 
 pub(super) enum BatchWrite {

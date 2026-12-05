@@ -77,6 +77,38 @@ fn factory_shortcuts() -> openrust::database::DatabaseResult<()> {
 
 編譯前宣告產生的模組。產生的工廠需要匯入模型模組時，應讓模組在 crate 內可見，例如在相應的模組檔案新增 `pub(crate) mod fleet;` 和 `pub(crate) mod flight;`。如果工廠模組只在 `database` 內可見，可以在產生的工廠檔案中撰寫模型的 `HasFactory` 實作。
 
+### 透過工廠建立宣告式模型 {#factory-create-target}
+
+可將 `#[model]` 型別的工廠作為 `create!` 的目標。工廠定義和狀態先提供預設值，再套用明確設定的欄位和關聯。明確指定所屬模型時，會略過工廠中尚未產生的預設所屬模型。等待建構器前仍可繼續呼叫型別化欄位設定器。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
+    model::{create, model},
+};
+
+#[model]
+pub struct ScheduledFlight {
+    pub id: i64,
+    pub name: String,
+    pub status: String,
+}
+
+pub async fn schedule_flight() -> DatabaseResult<ScheduledFlight> {
+    let factory = Factory::<ScheduledFlight>::new(|| {
+        Attributes::from([
+            ("name".into(), "Scheduled flight".into()),
+            ("status".into(), "draft".into()),
+        ])
+    });
+    create!((factory) { name: "Morning service" })
+        .status("confirmed")
+        .await
+}
+```
+
+模型及其關聯寫入使用工廠選定的連線。模型寫入、關聯寫入和工廠回呼都在本次建立的交易中執行。
+
 ### 工廠擴充 {#factory-extensions}
 
 用擴充 trait 定義可複用的工廠方法，在建構工廠的位置匯入該 trait。Rust 在編譯期解析方法。這個範例先用 `scheduled()` 新增狀態，再用 `count(2)` 設定數量，模型透過 `HasFactory` 選擇工廠。對應的資料表需要 `status` 欄位。

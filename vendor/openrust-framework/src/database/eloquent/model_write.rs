@@ -19,7 +19,7 @@ use crate::database::{
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
-    factories::Factory,
+    factories::{Factory, with_nested_transaction},
     persistence,
     relations::{
         BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany, MorphOne,
@@ -158,6 +158,7 @@ impl<M: Model> Changes<M> {
 #[doc(hidden)]
 pub struct CreateBuilder<M: Model> {
     pending: Pending<CreateFields<M>>,
+    factory: Option<Box<Factory<M>>>,
     context: Option<CreateContext<M>>,
     relation_column: Option<&'static str>,
     attachments: Vec<CreateAttachment<M>>,
@@ -784,11 +785,23 @@ pub trait CreateTarget: Sized {
     fn __create_target(self) -> <Self::Related as CreateModel>::Builder;
 }
 
+impl<M: CreateModel> CreateTarget for Factory<M> {
+    type Related = M;
+
+    #[track_caller]
+    fn __create_target(self) -> M::Builder {
+        let mut create = M::__create_builder();
+        create.factory = Some(Box::new(self));
+        create.into()
+    }
+}
+
 impl<M: Model> CreateBuilder<M> {
     #[track_caller]
     pub fn __new(columns: &'static [&'static str], required: &'static [&'static str]) -> Self {
         Self {
             pending: Pending::new(Location::caller()),
+            factory: None,
             context: None,
             relation_column: None,
             attachments: Vec::new(),
@@ -913,9 +926,21 @@ impl<M: Model> CreateBuilder<M> {
                 (model, attributes)
             }
         };
-        model.state_mut().connection = Some(model.get_connection()?);
+        let connection = match &self.factory {
+            Some(factory) => {
+                let bound = model.state().connection.as_ref();
+                let connection = factory.resolve_create_connection(bound.or(inherited))?;
+                if bound.is_some_and(|bound| !bound.same_query_source(&connection)) {
+                    return Err(DatabaseError::InvalidQuery("工厂连接与创建目标连接不一致"));
+                }
+                connection
+            }
+            None => model.get_connection()?,
+        };
+        model.state_mut().connection = Some(connection);
         Ok(PreparedCreate {
             model,
+            factory: self.factory,
             attributes,
             parents,
             children,
@@ -928,8 +953,9 @@ impl<M: Model> CreateBuilder<M> {
     }
 }
 
-struct PreparedCreate<M> {
+struct PreparedCreate<M: Model> {
     model: M,
+    factory: Option<Box<Factory<M>>>,
     attributes: Attributes,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
     children: NestedChildren<M>,
@@ -946,12 +972,13 @@ impl<M: Model> PreparedCreate<M> {
         let work = with_query_caller(self.caller, async move {
             let needs_transaction = !self.attachments.is_empty()
                 || !self.parents.is_empty()
-                || !self.children.groups.is_empty();
+                || !self.children.groups.is_empty()
+                || self.factory.is_some();
             if !needs_transaction || transaction.is_some() {
-                return self.persist(transaction).await;
+                return self.persist_scoped(transaction).await;
             }
             let mut transaction = self.model.get_connection()?.begin_transaction().await?;
-            let result = self.persist(Some(&mut transaction)).await;
+            let result = self.persist_scoped(Some(&mut transaction)).await;
             persistence::finish_transaction(&mut transaction, result).await
         });
         if quietly {
@@ -961,17 +988,33 @@ impl<M: Model> PreparedCreate<M> {
         }
     }
 
+    fn persist_scoped(
+        mut self,
+        transaction: Option<&mut Transaction>,
+    ) -> DatabaseFuture<'_, DatabaseResult<M>> {
+        let Some(factory) = self.factory.take() else {
+            return Box::pin(self.persist(transaction));
+        };
+        Box::pin(async move {
+            let transaction = transaction.ok_or(DatabaseError::TransactionClosed)?;
+            if !transaction.belongs_to(&self.model.get_connection()?) {
+                return Err(DatabaseError::InvalidQuery("工厂连接与创建目标连接不一致"));
+            }
+            with_nested_transaction(transaction, |transaction| {
+                Box::pin(async move { self.persist_factory(&factory, transaction).await })
+            })
+            .await
+        })
+    }
+
     async fn persist(mut self, mut transaction: Option<&mut Transaction>) -> DatabaseResult<M> {
-        // 在子模型写入前创建父模型并解析真实外键。
-        let mut holds = Vec::with_capacity(self.parents.len());
-        for (column, parent) in self.parents {
-            let transaction = transaction
-                .as_deref_mut()
-                .ok_or(DatabaseError::TransactionClosed)?;
-            let (key, hold) = parent(&self.model, transaction).await?;
-            self.attributes.insert(column.into(), key);
-            holds.push(hold);
-        }
+        let holds = Self::resolve_parents(
+            self.parents,
+            &self.model,
+            &mut self.attributes,
+            transaction.as_deref_mut(),
+        )
+        .await?;
         let mut model = persistence::create_declared(
             self.model,
             self.attributes,
@@ -981,22 +1024,99 @@ impl<M: Model> PreparedCreate<M> {
             self.attachments.is_empty(),
         )
         .await?;
-        for attach in self.attachments {
+        Self::finish_relations(
+            &mut model,
+            self.attachments,
+            self.children,
+            holds,
+            transaction,
+        )
+        .await?;
+        Ok(model)
+    }
+
+    async fn persist_factory(
+        mut self,
+        factory: &Factory<M>,
+        transaction: &mut Transaction,
+    ) -> DatabaseResult<M> {
+        let connection = self.model.get_connection()?;
+        let pending = factory.prepare_declared(self.model, &connection).await?;
+        let holds = Self::resolve_parents(
+            self.parents,
+            &pending.model,
+            &mut self.attributes,
+            Some(transaction),
+        )
+        .await?;
+        let mut model = factory
+            .make_declared(&connection, pending, self.attributes)
+            .await?;
+        persistence::save_declared(
+            &mut model,
+            self.columns,
+            self.required,
+            Some(transaction),
+            self.attachments.is_empty(),
+        )
+        .await?;
+        factory
+            .create_declared_children(&connection, &mut model)
+            .await?;
+        Self::finish_relations(
+            &mut model,
+            self.attachments,
+            self.children,
+            holds,
+            Some(transaction),
+        )
+        .await?;
+        factory.after_declared(&mut model)?;
+        Ok(model)
+    }
+
+    async fn resolve_parents(
+        parents: IndexMap<&'static str, ResolveParent<M>>,
+        draft: &M,
+        attributes: &mut Attributes,
+        mut transaction: Option<&mut Transaction>,
+    ) -> DatabaseResult<Vec<HoldParent<M>>> {
+        // 在子模型写入前创建父模型并解析真实外键。
+        let mut holds = Vec::with_capacity(parents.len());
+        for (column, parent) in parents {
             let transaction = transaction
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
-            attach(&model, transaction).await?;
+            let (key, hold) = parent(draft, transaction).await?;
+            attributes.insert(column.into(), key);
+            holds.push(hold);
         }
-        for create in self.children.groups {
+        Ok(holds)
+    }
+
+    async fn finish_relations(
+        model: &mut M,
+        attachments: Vec<CreateAttachment<M>>,
+        children: NestedChildren<M>,
+        holds: Vec<HoldParent<M>>,
+        mut transaction: Option<&mut Transaction>,
+    ) -> DatabaseResult<()> {
+        for attach in attachments {
             let transaction = transaction
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
-            create(&mut model, transaction, &self.children.nonempty).await?;
+            attach(model, transaction).await?;
+        }
+        for create in children.groups {
+            let transaction = transaction
+                .as_deref_mut()
+                .ok_or(DatabaseError::TransactionClosed)?;
+            create(model, transaction, &children.nonempty).await?;
         }
         for hold in holds {
-            hold(&mut model)?;
+            hold(model)?;
         }
-        Ok(model)
+        Ok(())
     }
 }
 

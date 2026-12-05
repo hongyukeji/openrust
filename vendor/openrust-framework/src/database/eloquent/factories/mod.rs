@@ -93,8 +93,8 @@ struct PreparedParent<M> {
     resolve: Box<ParentResolver<M>>,
 }
 
-struct FactoryAttributes<M> {
-    model: M,
+pub(super) struct FactoryAttributes<M> {
+    pub(super) model: M,
     values: Attributes,
     parents: Vec<PreparedParent<M>>,
 }
@@ -429,6 +429,16 @@ tokio::task_local! {
     static NESTED_FACTORY_SOURCE: Connection;
 }
 
+pub(super) async fn with_nested_transaction<T: Send + 'static>(
+    transaction: &mut Transaction,
+    work: impl for<'a> FnOnce(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<T>> + Send,
+) -> DatabaseResult<T> {
+    let source = transaction.get_connection().clone();
+    transaction
+        .scope(|transaction| Box::pin(NESTED_FACTORY_SOURCE.scope(source, work(transaction))))
+        .await
+}
+
 /// A model definition with ordered attribute states and relationship callbacks.
 pub struct Factory<M: Model> {
     definition: Box<Definition>,
@@ -522,6 +532,16 @@ impl<M: Model> Factory<M> {
         Db::connection(self.get_connection_name().or(M::metadata().connection))
     }
 
+    pub(super) fn resolve_create_connection(
+        &self,
+        inherited: Option<&Connection>,
+    ) -> DatabaseResult<Connection> {
+        match inherited {
+            Some(connection) => self.resolve_related_connection(connection),
+            None => self.resolve_connection(),
+        }
+    }
+
     fn resolve_related_connection(&self, inherited: &Connection) -> DatabaseResult<Connection> {
         let name = self.get_connection_name().or(M::metadata().connection);
         let connection = match name.filter(|name| *name != inherited.get_name()) {
@@ -555,13 +575,10 @@ impl<M: Model> Factory<M> {
             ));
         }
         // 让工厂状态、关系写入和生命周期回调在已有写连接上运行。
-        let owner = transaction
-            .scope(|_| {
-                Box::pin(NESTED_FACTORY_SOURCE.scope(connection.clone(), async move {
-                    self.resolve_owner(&connection, &[]).await
-                }))
-            })
-            .await?;
+        let owner = with_nested_transaction(transaction, |_| {
+            Box::pin(async move { self.resolve_owner(&connection, &[]).await })
+        })
+        .await?;
         Ok(Arc::try_unwrap(owner).unwrap_or_else(|owner| M::from_state(owner.state().clone())))
     }
 
@@ -1789,9 +1806,19 @@ impl<M: Model> Factory<M> {
         relation: Option<RelationContext<'_>>,
         faker: &std::sync::OnceLock<Arc<Faker>>,
     ) -> DatabaseResult<FactoryAttributes<M>> {
-        let mut attributes = (self.definition)(connection, faker)?;
         let mut model = M::from_state(Default::default());
         model.state_mut().connection = Some(connection.clone());
+        self.prepare_draft(model, connection, relation, faker)
+    }
+
+    fn prepare_draft(
+        &self,
+        model: M,
+        connection: &Connection,
+        relation: Option<RelationContext<'_>>,
+        faker: &std::sync::OnceLock<Arc<Faker>>,
+    ) -> DatabaseResult<FactoryAttributes<M>> {
+        let mut attributes = (self.definition)(connection, faker)?;
         let mut parents = Vec::with_capacity(self.parents.len());
         for parent in &self.parents {
             let parent = parent(&model)?;
@@ -1899,17 +1926,66 @@ impl<M: Model> Factory<M> {
         state: impl FnOnce(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<M> {
         without_relationship_autoloading(async {
-            let mut pending = self.prepare_attributes(connection, context, faker)?;
+            let pending = self.prepare_attributes(connection, context, faker)?;
             let attributes = state(&pending.values);
-            pending.values.extend(attributes);
-            self.resolve_attributes(connection, pool, &mut pending)
-                .await?;
-            let mut model =
-                Self::apply_attributes(connection, pending.model, pending.values).await?;
-            self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
-            Ok(model)
+            self.make_with_overrides(connection, pool, pending, attributes)
+                .await
         })
         .await
+    }
+
+    async fn make_with_overrides(
+        &self,
+        connection: &Connection,
+        pool: &[RecycledModel],
+        mut pending: FactoryAttributes<M>,
+        attributes: Attributes,
+    ) -> DatabaseResult<M> {
+        pending.values.extend(attributes);
+        self.resolve_attributes(connection, pool, &mut pending)
+            .await?;
+        let mut model = Self::apply_attributes(connection, pending.model, pending.values).await?;
+        self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
+        Ok(model)
+    }
+
+    pub(super) async fn prepare_declared(
+        &self,
+        model: M,
+        connection: &Connection,
+    ) -> DatabaseResult<FactoryAttributes<M>> {
+        without_relationship_autoloading(async {
+            self.prepare_draft(model, connection, None, &std::sync::OnceLock::new())
+        })
+        .await
+    }
+
+    pub(super) async fn make_declared(
+        &self,
+        connection: &Connection,
+        pending: FactoryAttributes<M>,
+        attributes: Attributes,
+    ) -> DatabaseResult<M> {
+        without_relationship_autoloading(self.make_with_overrides(
+            connection,
+            &self.recycled,
+            pending,
+            attributes,
+        ))
+        .await
+    }
+
+    pub(super) async fn create_declared_children(
+        &self,
+        connection: &Connection,
+        model: &mut M,
+    ) -> DatabaseResult<()> {
+        self.create_children(connection, model, &self.recycled)
+            .await
+    }
+
+    pub(super) fn after_declared(&self, model: &mut M) -> DatabaseResult<()> {
+        self.run_after_creating(std::slice::from_mut(model), None)
     }
 
     async fn create_one_prepared(

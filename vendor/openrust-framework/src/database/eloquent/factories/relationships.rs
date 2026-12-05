@@ -60,7 +60,7 @@ impl<M: Model, R: Model> FactoryParent<M, R> for BelongsTo<M, R> {
 
 impl<M: Model, R: Model> FactoryParent<M, R> for MorphTo<M> {
     fn associate(&self, model: &mut M, owner: &R) -> DatabaseResult<()> {
-        self.associate_mapped(model, owner)
+        self.associate(model, self.factory_alias(owner)?, owner)
     }
 
     fn factory_foreign_key(&self) -> Option<&str> {
@@ -68,8 +68,6 @@ impl<M: Model, R: Model> FactoryParent<M, R> for MorphTo<M> {
     }
 
     fn factory_morph_type(&self, owner: &R) -> DatabaseResult<Option<(&str, &'static str)>> {
-        let alias = owner.get_morph_class()?;
-        self.validate_target::<R>(alias)?;
-        Ok(Some((self.type_column(), alias)))
+        Ok(Some((self.type_column(), self.factory_alias(owner)?)))
     }
 }
