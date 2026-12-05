@@ -1503,6 +1503,23 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### Looking up linked models by key {#pivot-related-key-lookups}
+
+Use `find_or_fail` when a linked model is required and `find_many` to read all matching links for a list of keys. Results keep the relation's filters and order. An empty key list returns an empty collection. `first_or_fail` also returns a model-not-found error if the relation has no matching row. Use `descriptor()` when you need to call the form that takes a parent model explicitly.
+
+```rust
+pub async fn required_tag(post: &Post, key: i64) -> DatabaseResult<Tag> {
+    post.tags().find_or_fail(key).await
+}
+
+pub async fn selected_tags(
+    post: &Post,
+    keys: &[i64],
+) -> DatabaseResult<openrust::database::eloquent::Collection<Tag>> {
+    post.tags().find_many(keys).await
+}
+```
+
 #### UUID and ULID keys {#pivot-identifier-keys}
 
 Pass a `Uuid` or `Ulid` key directly to `find`, `attach`, `detach`, `update_join_row`, `sync`, or `toggle`. `sync` and `toggle` also accept slices of keys, and their changes contain the related model's key type.

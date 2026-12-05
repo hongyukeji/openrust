@@ -1832,6 +1832,18 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     assert_eq!(roles.get().await?[0].id, 31);
     let admin_key = &admin.id;
     assert_eq!(roles.find(admin_key).await?.unwrap().id, 31);
+    assert_eq!(roles.find_or_fail(admin_key).await?.id, 31);
+    assert_eq!(roles.first_or_fail().await?.id, 31);
+    assert!(matches!(
+        roles.find_or_fail(33_i64).await,
+        Err(DatabaseError::ModelNotFound("filter_roles"))
+    ));
+    let matching = roles.find_many([33_i64, 31, 31]).await?;
+    assert_eq!(
+        matching.iter().map(|role| role.id).collect::<Vec<_>>(),
+        [31]
+    );
+    assert!(roles.find_many(Vec::<i64>::new()).await?.is_empty());
     assert!(roles.exists().await?);
     assert_eq!(roles.sole().await?.id, 31);
     assert_eq!(
@@ -1946,6 +1958,11 @@ async fn exercise_bound_pivot_callback(
             .order_by(FilterRole::id.desc())
             .limit(1)
     });
+    let matching = scoped.find_many([34_i64, 35]).await?;
+    assert_eq!(
+        matching.iter().map(|role| role.id).collect::<Vec<_>>(),
+        [35]
+    );
     assert_eq!(
         scoped
             .get()
@@ -2118,6 +2135,9 @@ async fn exercise_bound_identifier_keys(
     let changes: SyncChanges<Uuid> = uuid_members.sync(wanted).await?;
     assert_eq!(changes.attached, [second_uuid]);
     assert!(changes.detached.is_empty());
+    let matching = uuid_members.find_many(wanted).await?;
+    assert_eq!(matching.len(), 2);
+    assert!(matching.iter().any(|member| member.id == second_uuid));
     assert_eq!(
         uuid_members.toggle(first_uuid).await?.detached,
         [first_uuid]
@@ -6565,6 +6585,11 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
+    async fn missing_related_post() -> DatabaseResult<DeclaredPost> {
+        let author = DeclaredAuthor::query().find_or_fail(1).await?;
+        author.linked_posts().find_or_fail(-1_i64).await
+    }
+
     async fn read_declared_through() -> Result<ResponseJson<Json>, HttpError> {
         Box::pin(exercise_declared_through(&Db::connection(None)?)).await?;
         Ok(ResponseJson(json!({"verified": true})))
@@ -6687,6 +6712,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-column-aggregates", with_column_aggregates)?;
             router.get("/authors/with-memberships", with_memberships)?;
             router.get("/authors/with-declared-models", with_declared_models)?;
+            router.get("/authors/missing-related-post", missing_related_post)?;
             router.post("/declared-owners", write_bound_owner)?;
             router.post("/declared-through", read_declared_through)?;
             router.post("/declared-filter-defaults", write_declared_filter_defaults)?;
@@ -6855,6 +6881,12 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[1]["posts_sum_score"], 7);
     assert_eq!(body[1]["mentor"]["id"], 1);
     assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
+    let response = client
+        .get(format!("{url}/missing-related-post"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 404);
     let response = client
         .post(format!("{base}/api/declared-owners"))
         .send()

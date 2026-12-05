@@ -1505,6 +1505,23 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### 按主鍵查找已關聯的模型 {#pivot-related-key-lookups}
+
+需要取得指定的關聯模型時使用 `find_or_fail`，按一組鍵查找符合條件的關聯模型時使用 `find_many`。結果沿用關聯的篩選和排序，空鍵清單回傳空集合。關聯沒有符合條件的記錄時，`first_or_fail` 也會回傳模型找不到錯誤。需要明確傳入父模型時，可透過 `descriptor()` 呼叫對應方法。
+
+```rust
+pub async fn required_tag(post: &Post, key: i64) -> DatabaseResult<Tag> {
+    post.tags().find_or_fail(key).await
+}
+
+pub async fn selected_tags(
+    post: &Post,
+    keys: &[i64],
+) -> DatabaseResult<openrust::database::eloquent::Collection<Tag>> {
+    post.tags().find_many(keys).await
+}
+```
+
 #### UUID 和 ULID 鍵 {#pivot-identifier-keys}
 
 可將 `Uuid` 或 `Ulid` 鍵直接傳給 `find`、`attach`、`detach`、`update_join_row`、`sync` 或 `toggle`。`sync` 和 `toggle` 也接受鍵切片，回傳的變更使用關聯模型的主鍵型別。

@@ -1505,6 +1505,23 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### 按主键查找已关联的模型 {#pivot-related-key-lookups}
+
+需要取得指定的关联模型时使用 `find_or_fail`，按一组键查找匹配的关联模型时使用 `find_many`。结果沿用关系的筛选和排序，空键列表返回空集合。关系没有匹配记录时，`first_or_fail` 也会返回模型未找到错误。需要显式传入父模型时，可通过 `descriptor()` 调用相应方法。
+
+```rust
+pub async fn required_tag(post: &Post, key: i64) -> DatabaseResult<Tag> {
+    post.tags().find_or_fail(key).await
+}
+
+pub async fn selected_tags(
+    post: &Post,
+    keys: &[i64],
+) -> DatabaseResult<openrust::database::eloquent::Collection<Tag>> {
+    post.tags().find_many(keys).await
+}
+```
+
 #### UUID 和 ULID 键 {#pivot-identifier-keys}
 
 可将 `Uuid` 或 `Ulid` 键直接传给 `find`、`attach`、`detach`、`update_join_row`、`sync` 或 `toggle`。`sync` 和 `toggle` 也接受键切片，返回的变更使用关联模型的主键类型。

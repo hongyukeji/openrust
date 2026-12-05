@@ -442,6 +442,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - `eloquent_factories` 的 3 项、`eloquent_relationships` 的 6 项及 `database_query_template` 的 6 项全部通过。实际驱动覆盖 SQLite、MySQL 和 PostgreSQL，含 MySQL 的二进制与无符号绑定，以及 PostgreSQL 的原生数组和事务内读取。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-identifier-types-regressions/`。
 - 下一批独立编译复现已绑定关系的 `find_or_fail` 与 `find_many` 都落到显式父模型描述器，额外要求父模型参数。固定 Rust 通过关联查询提供两个方法。证据见本批 `bound-lookup-baseline.log`。自定义主键类型及其余直接终结方法继续核对。
 
+## LR-03 绑定多对多主键查找
+
+- 从 `master` 的 `776b1f7b76bd2061a50c8b7d3316e4246e0726c4` 接续。固定 Laravel Rust 通过 `ManyToMany` 对关联 Builder 的解引用提供 `first_or_fail`、`find_or_fail` 和 `find_many`。旧版多对多关系提供中间表加载和写入，未找到这三个同名入口。本地原描述器的 `find_or_fail` 和 `find_many` 要求调用者显式传入父模型。本批在绑定查询上直接提供三个入口，单条查找沿用既有模型未找到错误。批量查找在限定的关联主键列上绑定输入，沿用关系筛选和查询排序，返回本地 `Collection`。空键列表不查询数据库。需要继续传入显式父模型的调用方改用 `descriptor()`。 [固定关联查询装配](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/many_to_many.rs#L532-L538) · [固定查询方法](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/query.rs#L341-L404)
+- 独立消费者及三语示例均用 Rust 1.95.0 编译通过。三语站点、18 项浏览器检查、Windows 严格 Clippy 及 `sanctum,webhook-client,webhook-server,content-moderation,telescope` 组合编译通过。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-lookups/`。
+- 守卫下构建 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`，依产物清单运行 7 项。WSL2 Linux x86_64 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7、实际 TCP HTTP 和独立 Artisan 均通过。覆盖范围内外的主键、重复键、空列表、回调限额、UUID 键列表和真实 HTTP 的 404 响应。
+- `eloquent_factories` 的 3 项、`eloquent_relationships` 的 6 项和 `pagination_on_` 的三库 HTTP 回归全部通过，后者复验显式传入父模型的直接与多态描述器。全仓格式通过。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-lookups-regressions/`。
+- 下一批独立编译复现已绑定关系缺少类型化 `pluck`，且直接 `cursor_paginate` 落到显式父模型描述器。证据见本批 `bound-projections-baseline.log`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

@@ -144,6 +144,14 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         self.related_query().first()
     }
 
+    /// 读取第一个关联模型，范围内没有记录时返回模型未找到错误。
+    #[track_caller]
+    pub fn first_or_fail(
+        &self,
+    ) -> impl Future<Output = DatabaseResult<D::Related>> + Send + use<D> {
+        self.related_query().first_or_fail()
+    }
+
     /// 读取唯一的关联模型，链接为空或匹配多行时返回错误。
     #[track_caller]
     pub fn sole(&self) -> impl Future<Output = DatabaseResult<D::Related>> + Send + use<D> {
@@ -157,6 +165,39 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         key: K,
     ) -> impl Future<Output = DatabaseResult<Option<D::Related>>> + Send + use<D, K> {
         self.related_query().find(key.into())
+    }
+
+    /// 按关联模型主键查找，范围内没有记录时返回模型未找到错误。
+    #[track_caller]
+    pub fn find_or_fail<K: Into<Value>>(
+        &self,
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<D::Related>> + Send + use<D, K> {
+        self.related_query().find_or_fail(key.into())
+    }
+
+    /// 按关联查询顺序返回请求键中符合关系条件的模型。
+    #[track_caller]
+    pub fn find_many<I>(
+        &self,
+        keys: I,
+    ) -> impl Future<Output = DatabaseResult<Collection<D::Related>>> + Send + use<D, I>
+    where
+        I: IntoIterator,
+        I::Item: Into<Value>,
+    {
+        let keys: Vec<Value> = keys.into_iter().map(Into::into).collect();
+        let query = self.related_query();
+        let column = query.qualify_query_column(D::Related::__primary_key());
+        with_query_caller(std::panic::Location::caller(), async move {
+            if keys.is_empty() {
+                return Ok(D::Related::new_collection(Vec::new()));
+            }
+            query
+                .filter(query::Conditions::default().where_in(&column, keys))
+                .get()
+                .await
+        })
     }
 
     /// 判断是否存在关联模型。
