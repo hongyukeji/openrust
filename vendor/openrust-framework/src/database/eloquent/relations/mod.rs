@@ -41,6 +41,8 @@ pub use join_keys::IntoJoinKeys;
 pub use join_relation::{JoinRelation, JoinedCollection};
 pub use joined_query::JoinedQuery;
 pub use many_to_many::ManyToMany;
+#[doc(hidden)]
+pub use many_to_many::ManyToManyValues;
 pub use morph_many::MorphMany;
 pub use morph_map::{MorphMap, MorphMapEntry};
 pub use morph_one::MorphOne;

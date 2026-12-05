@@ -104,12 +104,22 @@ struct RelatedLookup<'a> {
     include_trashed: bool,
 }
 
-/// Keys attached, detached, or updated by a pivot synchronization.
-#[derive(Debug, PartialEq, Default)]
-pub struct SyncChanges {
-    pub attached: Vec<Value>,
-    pub detached: Vec<Value>,
-    pub updated: Vec<Value>,
+/// 同步或切换中间表链接时新增、移除和更新的关联键。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SyncChanges<K = Value> {
+    pub attached: Vec<K>,
+    pub detached: Vec<K>,
+    pub updated: Vec<K>,
+}
+
+impl<K> Default for SyncChanges<K> {
+    fn default() -> Self {
+        Self {
+            attached: Vec::new(),
+            detached: Vec::new(),
+            updated: Vec::new(),
+        }
+    }
 }
 
 /// Keys inserted or removed when toggling intermediate links.
@@ -117,6 +127,15 @@ pub struct SyncChanges {
 pub struct ToggleChanges {
     pub attached: Vec<Value>,
     pub detached: Vec<Value>,
+}
+
+impl From<SyncChanges> for ToggleChanges {
+    fn from(changes: SyncChanges) -> Self {
+        Self {
+            attached: changes.attached,
+            detached: changes.detached,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -127,7 +146,7 @@ enum AttachmentMode {
 }
 
 #[derive(Clone, Copy)]
-enum PivotOperation {
+pub(super) enum PivotOperation {
     Sync { detach: bool },
     Toggle,
 }
@@ -1908,6 +1927,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 parent,
                 keys.iter().cloned().map(|key| (key, values.clone())),
                 PivotOperation::Sync { detach },
+                Ok,
             )
             .await
         })
@@ -1960,22 +1980,21 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                     .cloned()
                     .map(|(key, attributes)| (key, attributes.into())),
                 PivotOperation::Sync { detach },
+                Ok,
             )
             .await
         })
     }
 
-    pub(super) async fn sync_bound_records(
+    pub(super) async fn synchronize_bound_records<K: Send + 'static>(
         &self,
         parent: &P,
         records: Vec<(Value, Values)>,
-    ) -> DatabaseResult<SyncChanges> {
-        self.synchronize(
-            parent,
-            records.into_iter(),
-            PivotOperation::Sync { detach: true },
-        )
-        .await
+        operation: PivotOperation,
+        decode: fn(Value) -> DatabaseResult<K>,
+    ) -> DatabaseResult<SyncChanges<K>> {
+        self.synchronize(parent, records.into_iter(), operation, decode)
+            .await
     }
 
     /// Switches only the requested links in a single transaction.
@@ -2010,14 +2029,6 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         })
     }
 
-    pub(super) async fn toggle_bound_records(
-        &self,
-        parent: &P,
-        records: Vec<(Value, Values)>,
-    ) -> DatabaseResult<ToggleChanges> {
-        self.toggle_records(parent, records.into_iter()).await
-    }
-
     /// Switches links transactionally, rolling back all changes on error.
     #[track_caller]
     pub fn toggle_or_fail(
@@ -2033,21 +2044,18 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         parent: &P,
         records: impl Iterator<Item = (Value, Values)> + Send,
     ) -> DatabaseResult<ToggleChanges> {
-        let changes = self
-            .synchronize(parent, records, PivotOperation::Toggle)
-            .await?;
-        Ok(ToggleChanges {
-            attached: changes.attached,
-            detached: changes.detached,
-        })
+        self.synchronize(parent, records, PivotOperation::Toggle, Ok)
+            .await
+            .map(ToggleChanges::from)
     }
 
-    fn synchronize<'a>(
+    fn synchronize<'a, K: Send + 'static>(
         &'a self,
         parent: &'a P,
         records: impl Iterator<Item = (Value, Values)> + Send + 'a,
         operation: PivotOperation,
-    ) -> DatabaseFuture<'a, DatabaseResult<SyncChanges>> {
+        decode: fn(Value) -> DatabaseResult<K>,
+    ) -> DatabaseFuture<'a, DatabaseResult<SyncChanges<K>>> {
         Box::pin(async move {
             let owner = self.owner(parent)?.clone();
             let desired = records
@@ -2085,7 +2093,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                             timestamps.clone(),
                         );
                         Box::pin(async move {
-                            let mut changes = if let Some(custom) = custom {
+                            let changes = if let Some(custom) = custom {
                                 sync_custom_pivot(
                                     transaction,
                                     CustomSync {
@@ -2113,11 +2121,23 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                 )
                                 .await?
                             };
-                            changes.detached = changes
-                                .detached
-                                .into_iter()
-                                .map(|key| cast_pivot_key::<R>(related_key, key))
-                                .collect::<DatabaseResult<_>>()?;
+                            let changes = SyncChanges {
+                                attached: changes
+                                    .attached
+                                    .into_iter()
+                                    .map(decode)
+                                    .collect::<DatabaseResult<_>>()?,
+                                detached: changes
+                                    .detached
+                                    .into_iter()
+                                    .map(|key| decode(cast_pivot_key::<R>(related_key, key)?))
+                                    .collect::<DatabaseResult<_>>()?,
+                                updated: changes
+                                    .updated
+                                    .into_iter()
+                                    .map(decode)
+                                    .collect::<DatabaseResult<_>>()?,
+                            };
                             if !changes.attached.is_empty()
                                 || !changes.detached.is_empty()
                                 || !changes.updated.is_empty()

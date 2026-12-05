@@ -29,7 +29,8 @@ use openrust::{
     http::{HttpError, Json as ResponseJson},
     model::{
         Column, CreateMany, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, Morph,
-        MorphKey, MorphType, MorphedByMany, create, join_row, joined, model, morph, row, update,
+        MorphKey, MorphType, MorphedByMany, SyncChanges, create, join_row, joined, model, morph,
+        row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -1031,6 +1032,40 @@ struct FilterRole {
     active: bool,
 }
 
+#[model(table = "sync_key_groups")]
+struct SyncKeyGroup {
+    id: i64,
+    #[belongs_to_many(
+        table = "sync_key_text_links",
+        foreign_join_key = "group_id",
+        related_join_key = "member_id"
+    )]
+    text_members: openrust::model::BelongsToMany<TextSyncMember>,
+    #[belongs_to_many(
+        table = "sync_key_small_links",
+        foreign_join_key = "group_id",
+        related_join_key = "member_id"
+    )]
+    small_members: openrust::model::BelongsToMany<SmallSyncMember>,
+    #[belongs_to_many(
+        table = "sync_key_legacy_links",
+        foreign_join_key = "group_id",
+        related_join_key = "member_id"
+    )]
+    legacy_members: openrust::model::BelongsToMany<Author>,
+}
+
+#[model(table = "sync_key_text_members")]
+struct TextSyncMember {
+    #[key]
+    code: String,
+}
+
+#[model(table = "sync_key_small_members")]
+struct SmallSyncMember {
+    id: i16,
+}
+
 #[join_row(table = "filter_memberships")]
 struct FilterMembership {
     role_id: i64,
@@ -1626,6 +1661,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     Box::pin(exercise_typed_morph_columns(connection)).await?;
     Box::pin(exercise_declared_through(connection)).await?;
     Box::pin(exercise_declared_filter_defaults(connection)).await?;
+    Box::pin(exercise_bound_sync_keys(connection)).await?;
 
     connection
         .table("eager_posts")
@@ -1835,15 +1871,16 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
             .await?,
         0
     );
-    let synced = roles.sync((34_i64, FilterMembership::values())).await?;
-    assert_eq!(synced.detached, [31_i64.into()]);
-    assert_eq!(synced.attached, [34_i64.into()]);
-    let toggled = roles.toggle([31_i64, 34]).await?;
-    assert_eq!(toggled.attached, [31_i64.into()]);
-    assert_eq!(toggled.detached, [34_i64.into()]);
+    let synced: SyncChanges<i64> = roles.sync((34_i64, FilterMembership::values())).await?;
+    assert_eq!(synced.detached, [31]);
+    assert_eq!(synced.attached, [34]);
+    let toggled: SyncChanges<i64> = roles.toggle([31_i64, 34]).await?;
+    assert_eq!(toggled.attached, [31]);
+    assert_eq!(toggled.detached, [34]);
+    assert!(toggled.updated.is_empty());
     assert_eq!(roles.first().await?.expect("切换后保留一个角色").id, 31);
     assert_eq!(roles.detach(admin_key).await?, 1);
-    assert_eq!(roles.sync(34_i64).await?.attached, [34_i64.into()]);
+    assert_eq!(roles.sync(34_i64).await?.attached, [34]);
     let role = create!(board.admin_roles() { id: 35, active: false }).await?;
     assert!(role.active);
     assert_eq!(roles.get().await?.len(), 2);
@@ -1868,6 +1905,67 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
         "filter_roles",
         "filter_items",
         "filter_boards",
+    ] {
+        connection.get_schema_builder().drop(table).await?;
+    }
+    Ok(())
+}
+
+async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()> {
+    for statement in [
+        "CREATE TABLE case_sync_key_groups (id BIGINT PRIMARY KEY)",
+        "CREATE TABLE case_sync_key_text_members (code VARCHAR(16) PRIMARY KEY)",
+        "CREATE TABLE case_sync_key_small_members (id BIGINT PRIMARY KEY)",
+        "CREATE TABLE case_sync_key_text_links (group_id BIGINT, member_id VARCHAR(16), PRIMARY KEY (group_id, member_id))",
+        "CREATE TABLE case_sync_key_small_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
+        "CREATE TABLE case_sync_key_legacy_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
+        "INSERT INTO case_sync_key_groups VALUES (1)",
+        "INSERT INTO case_sync_key_text_members VALUES ('0012'), ('0200')",
+        "INSERT INTO case_sync_key_small_members VALUES (7)",
+    ] {
+        connection.statement(statement, &[]).await?;
+    }
+
+    let group = SyncKeyGroup::query().find_or_fail(1).await?;
+    let first = String::from("0200");
+    let second = String::from("0012");
+    let text_members = group.text_members();
+    let changes: SyncChanges<String> = text_members.sync([&first, &second]).await?;
+    assert_eq!(changes.attached, ["0200", "0012"]);
+    let changes: SyncChanges<String> = text_members.toggle(&second).await?;
+    assert_eq!(changes.detached, ["0012"]);
+    assert!(changes.updated.is_empty());
+    assert_eq!(
+        text_members
+            .sync([second.as_str(), first.as_str()])
+            .await?
+            .attached,
+        ["0012"]
+    );
+
+    let small_members = group.small_members();
+    let number = &7_i16;
+    let changes: SyncChanges<i16> = small_members.sync(number).await?;
+    assert_eq!(changes.attached, [7]);
+    assert!(small_members.sync(70_000_i64).await.is_err());
+    let links = || connection.table("sync_key_small_links");
+    assert_eq!(links().count("*").await?, 1);
+    assert_eq!(links().value("member_id").await?, Value::Integer(7));
+
+    let legacy_members = group.legacy_members();
+    let changes: SyncChanges = legacy_members.sync(1_i64).await?;
+    assert_eq!(changes.attached, [Value::Integer(1)]);
+    let changes: openrust::database::eloquent::relations::ToggleChanges =
+        legacy_members.toggle(1_i64).await?;
+    assert_eq!(changes.detached, [Value::Integer(1)]);
+
+    for table in [
+        "sync_key_legacy_links",
+        "sync_key_small_links",
+        "sync_key_text_links",
+        "sync_key_small_members",
+        "sync_key_text_members",
+        "sync_key_groups",
     ] {
         connection.get_schema_builder().drop(table).await?;
     }
@@ -3835,17 +3933,18 @@ async fn exercise_bound_pivot_expressions(
     let synced = links
         .sync([(first, value("weight + ?", 2)), (third, value("20 + ?", 2))])
         .await?;
-    assert_eq!(synced.updated, [Value::Integer(first.id)]);
-    assert_eq!(synced.attached, [Value::Integer(third.id)]);
-    assert_eq!(synced.detached, [Value::Integer(second.id)]);
+    assert_eq!(synced.updated, [first.id]);
+    assert_eq!(synced.attached, [third.id]);
+    assert_eq!(synced.detached, [second.id]);
     assert_eq!(weight(first.id, "expression").await?, Value::Integer(18));
     assert_eq!(weight(third.id, "expression").await?, Value::Integer(22));
 
     let toggled = links
         .toggle([(first, Values::new()), (second, value("20 + ?", 3))])
         .await?;
-    assert_eq!(toggled.attached, [Value::Integer(second.id)]);
-    assert_eq!(toggled.detached, [Value::Integer(first.id)]);
+    assert_eq!(toggled.attached, [second.id]);
+    assert_eq!(toggled.detached, [first.id]);
+    assert!(toggled.updated.is_empty());
     assert_eq!(weight(second.id, "expression").await?, Value::Integer(23));
     assert_eq!(weight(first.id, "shadow").await?, Value::Integer(900));
 
@@ -6291,6 +6390,7 @@ async fn sqlite_typed_eager_through_http() {
     async fn write_declared_filter_defaults() -> Result<ResponseJson<Json>, HttpError> {
         let connection = Db::connection(None)?;
         Box::pin(exercise_declared_filter_defaults(&connection)).await?;
+        Box::pin(exercise_bound_sync_keys(&connection)).await?;
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
         Box::pin(exercise_bound_pivot_expressions(&connection, &author)).await?;
         Ok(ResponseJson(json!({"verified": true})))

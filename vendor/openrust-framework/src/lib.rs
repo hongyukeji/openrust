@@ -40,7 +40,7 @@ pub mod model {
     pub use crate::database::eloquent::UpdateValue;
     pub use crate::database::eloquent::factories::IntoModels;
     pub use crate::database::eloquent::relations::{
-        IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany,
+        IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany, SyncChanges,
     };
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,

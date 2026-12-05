@@ -85,6 +85,27 @@ impl From<&Value> for Value {
     }
 }
 
+macro_rules! integer_values {
+    ($kind:ident, $storage:ty; $($integer:ty),+ $(,)?) => {
+        $(
+            impl From<$integer> for Value {
+                fn from(value: $integer) -> Self {
+                    Self::$kind(<$storage>::from(value))
+                }
+            }
+
+            impl From<&$integer> for Value {
+                fn from(value: &$integer) -> Self {
+                    Self::from(*value)
+                }
+            }
+        )+
+    };
+}
+
+integer_values!(Integer, i64; i8, i16, i32);
+integer_values!(Unsigned, u64; u8, u16, u32, u64);
+
 /// Ordered columns from a query. Repeated column names are preserved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row(Vec<(String, Value)>);

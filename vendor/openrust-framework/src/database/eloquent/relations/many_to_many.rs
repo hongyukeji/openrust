@@ -6,8 +6,8 @@ use crate::{
         Value, Values,
         eloquent::{
             Attributes, Builder, Collection, Column, CreateModel, CreateTarget, EagerLoads,
-            IntoCreate, IntoEager, JoinRow, JoinValues, MassUpdateModel, Model, QueryTable,
-            RelationBuilder,
+            IntoCreate, IntoEager, JoinRow, JoinValues, MassUpdateModel, Model, MorphModel,
+            QueryTable, RelationBuilder,
         },
         events::with_query_caller,
         query,
@@ -20,38 +20,54 @@ use crate::{
 use super::{
     BelongsToMany, ConstrainableRelation, ExistenceRelation, JoinRelation, JoinedQuery,
     NestedRelation, PushContext, Relation, RelationCountQuery, SyncChanges, ToggleChanges,
+    belongs_to_many::PivotOperation,
     child_query::delegate_bound_relation,
     join_keys::{IntoJoinKeys, JoinWriteValues},
 };
 
 /// 由模型方法返回并已绑定父模型的多对多关系。
 #[derive(Clone)]
-pub struct ManyToMany<D>(D);
+pub struct ManyToMany<D>(ManyToManyValues<D>);
+
+/// 为未声明类型化主键的模型保留数据库原始值接口。
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct ManyToManyValues<D> {
+    descriptor: D,
+}
 
 type JoinWriteInput<P> = (P, Vec<(Value, Values)>);
 
 impl<D> ManyToMany<D> {
     #[doc(hidden)]
     pub fn __new(descriptor: D) -> Self {
-        Self(descriptor)
+        Self(ManyToManyValues { descriptor })
     }
 
     /// 借用原关系描述器，以便按显式父模型执行关系操作。
     pub fn descriptor(&self) -> &D {
-        &self.0
+        &self.0.descriptor
     }
 
     /// 取出原关系描述器。
     pub fn into_descriptor(self) -> D {
-        self.0
+        self.0.descriptor
     }
 }
 
 impl<D> Deref for ManyToMany<D> {
+    type Target = ManyToManyValues<D>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<D> Deref for ManyToManyValues<D> {
     type Target = D;
 
     fn deref(&self) -> &D {
-        self.descriptor()
+        &self.descriptor
     }
 }
 
@@ -231,38 +247,6 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         })
     }
 
-    /// 将当前链接同步为指定集合，并应用随输入提供的中间表列值。
-    #[track_caller]
-    pub fn sync<K>(
-        &self,
-        related: impl IntoJoinKeys<D::Related, D::Values, K>,
-    ) -> impl Future<Output = DatabaseResult<SyncChanges>> {
-        let input = self.write_input(related);
-        with_query_caller(std::panic::Location::caller(), async move {
-            let (parent, records) = input?;
-            self.0
-                .join_relation()
-                .sync_bound_records(&parent, records)
-                .await
-        })
-    }
-
-    /// 切换指定链接，插入时应用随输入提供的中间表列值。
-    #[track_caller]
-    pub fn toggle<K>(
-        &self,
-        related: impl IntoJoinKeys<D::Related, D::Values, K>,
-    ) -> impl Future<Output = DatabaseResult<ToggleChanges>> {
-        let input = self.write_input(related);
-        with_query_caller(std::panic::Location::caller(), async move {
-            let (parent, records) = input?;
-            self.0
-                .join_relation()
-                .toggle_bound_records(&parent, records)
-                .await
-        })
-    }
-
     /// 将给定列值写入选中的中间表行。
     #[track_caller]
     pub fn update_join_row<K>(
@@ -285,12 +269,86 @@ impl<D: JoinDescriptor> ManyToMany<D> {
                 .await
         })
     }
+}
+
+type RelatedKey<D> = <<D as NestedRelation>::Related as MorphModel>::Key;
+
+impl<D: JoinDescriptor> ManyToMany<D>
+where
+    D::Related: MorphModel<Key: QueryDecode>,
+{
+    /// 同步链接并返回关联模型主键类型的变更集合。
+    #[track_caller]
+    pub fn sync<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<SyncChanges<RelatedKey<D>>>> {
+        self.0.synchronize(
+            related,
+            PivotOperation::Sync { detach: true },
+            QueryDecode::decode_query_value,
+        )
+    }
+
+    /// 切换链接并返回关联模型主键类型的新增和移除集合。
+    #[track_caller]
+    pub fn toggle<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<SyncChanges<RelatedKey<D>>>> {
+        self.0.synchronize(
+            related,
+            PivotOperation::Toggle,
+            QueryDecode::decode_query_value,
+        )
+    }
+}
+
+impl<D: JoinDescriptor> ManyToManyValues<D> {
+    /// 同步链接，并以数据库原始值返回未声明主键类型的模型键。
+    #[track_caller]
+    pub fn sync<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<SyncChanges>> {
+        self.synchronize(related, PivotOperation::Sync { detach: true }, Ok)
+    }
+
+    /// 切换链接，并以数据库原始值返回未声明主键类型的模型键。
+    #[track_caller]
+    pub fn toggle<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<ToggleChanges>> {
+        let changes = self.synchronize(related, PivotOperation::Toggle, Ok);
+        async move { changes.await.map(ToggleChanges::from) }
+    }
+
+    #[track_caller]
+    fn synchronize<I, K, T: Send + 'static>(
+        &self,
+        related: I,
+        operation: PivotOperation,
+        decode: fn(Value) -> DatabaseResult<T>,
+    ) -> impl Future<Output = DatabaseResult<SyncChanges<T>>> + use<'_, D, I, K, T>
+    where
+        I: IntoJoinKeys<D::Related, D::Values, K>,
+    {
+        let input = self.write_input(related);
+        with_query_caller(std::panic::Location::caller(), async move {
+            let (parent, records) = input?;
+            self.descriptor
+                .join_relation()
+                .synchronize_bound_records(&parent, records, operation, decode)
+                .await
+        })
+    }
 
     fn write_input<K>(
         &self,
         related: impl IntoJoinKeys<D::Related, D::Values, K>,
     ) -> DatabaseResult<JoinWriteInput<D::Parent>> {
-        let relation = self.0.join_relation();
+        let relation = self.descriptor.join_relation();
         let parent = relation.bound_parent()?;
         let mut records = Vec::new();
         related.__push_join_keys(
@@ -304,24 +362,28 @@ impl<D: JoinDescriptor> ManyToMany<D> {
 impl<P: Model, R: Model> ManyToMany<BelongsToMany<P, R>> {
     /// 为中间表启用默认的创建与更新时间戳列。
     pub fn with_timestamps(self) -> Self {
-        Self(self.0.with_timestamps())
+        Self::__new(self.into_descriptor().with_timestamps())
     }
 
     /// 限定中间表列值，并将该值用于此关系新增的链接。
     pub fn with_pivot_value(self, column: &str, value: impl Into<Value>) -> DatabaseResult<Self> {
-        self.0.with_pivot_value(column, value).map(Self)
+        self.into_descriptor()
+            .with_pivot_value(column, value)
+            .map(Self::__new)
     }
 }
 
 impl<P: Model, R: Model, J: JoinRow, const READ: bool> ManyToMany<JoinRelation<P, R, J, READ>> {
     /// 查询关联模型及其类型化中间表行。
     pub fn joined(self) -> JoinedQuery<R, J> {
-        self.0.joined()
+        self.into_descriptor().joined()
     }
 
     /// 为新增的中间表记录设定类型化默认值。
     pub fn with_create_values(self, values: impl Into<JoinValues<J>>) -> DatabaseResult<Self> {
-        self.0.with_create_values(values).map(Self)
+        self.into_descriptor()
+            .with_create_values(values)
+            .map(Self::__new)
     }
 
     /// 创建关联模型，并为本次创建指定中间表列值。
@@ -388,22 +450,28 @@ impl<D: NestedRelation> NestedRelation for ManyToMany<D> {
     }
 
     fn with_nested(self, nested: EagerLoads<Self::Related>) -> Self {
-        Self(self.0.with_nested(nested))
+        Self::__new(self.into_descriptor().with_nested(nested))
     }
 
     fn with_eager_query(self, query: Arc<Builder<'static, Self::Related>>) -> DatabaseResult<Self> {
-        self.0.with_eager_query(query).map(Self)
+        self.into_descriptor()
+            .with_eager_query(query)
+            .map(Self::__new)
     }
 
     fn with_path_columns(self, columns: Vec<String>) -> DatabaseResult<Self> {
-        self.0.with_path_columns(columns).map(Self)
+        self.into_descriptor()
+            .with_path_columns(columns)
+            .map(Self::__new)
     }
 
     fn with_path_constraint(
         self,
         constrain: impl Fn(query::Conditions, &str) -> query::Conditions + Send + Sync + 'static,
     ) -> DatabaseResult<Self> {
-        self.0.with_path_constraint(constrain).map(Self)
+        self.into_descriptor()
+            .with_path_constraint(constrain)
+            .map(Self::__new)
     }
 }
 
@@ -417,10 +485,13 @@ impl<D: NestedRelation + ConstrainableRelation> ConstrainableRelation for ManyTo
         + Sync
         + 'static,
     ) -> Self {
-        Self(self.0.constrain_query(configure))
+        Self::__new(self.into_descriptor().constrain_query(configure))
     }
 
     fn __apply_declared_conditions(self, conditions: query::Conditions) -> Self {
-        Self(self.0.__apply_declared_conditions(conditions))
+        Self::__new(
+            self.into_descriptor()
+                .__apply_declared_conditions(conditions),
+        )
     }
 }

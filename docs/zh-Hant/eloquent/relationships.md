@@ -1495,6 +1495,16 @@ pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
 
 需要明確傳入父模型時，使用 `descriptor()` 或 `into_descriptor()` 存取原關聯描述元。
 
+#### 連結變更中的主鍵 {#pivot-change-keys}
+
+關聯模型由 `#[model]` 宣告時，`sync` 和 `toggle` 使用該模型的主鍵型別傳回 `SyncChanges<K>`。例如，整數主鍵的 `Tag` 在 `attached`、`detached` 和 `updated` 中傳回 `Vec<i64>`。`toggle` 的 `updated` 為空。未宣告型別化主鍵的手寫 `Model` 繼續傳回資料庫 `Value` 鍵。
+
+```rust
+pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrust::model::SyncChanges<i64>> {
+    post.tags().sync(wanted).await
+}
+```
+
 #### 中間表寫入中的 SQL 運算式 {#pivot-write-expressions}
 
 一般 `BelongsToMany` 未宣告中間表列型別時，接受包含繫結值和 SQL 運算式的 `database::Values`。`attach`、`sync`、`toggle` 和 `update_join_row` 由資料庫計算運算式。關聯填入連結鍵，並用既有篩選限定要修改的連結。執行階段的值透過 `with_bindings` 繫結。自訂中間表模型接收常值，並套用模型的轉換和生命週期事件。

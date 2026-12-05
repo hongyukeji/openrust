@@ -1493,6 +1493,16 @@ pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
 
 For code that passes a parent explicitly, access the original descriptor with `descriptor()` or `into_descriptor()`.
 
+#### Primary keys in link changes {#pivot-change-keys}
+
+For a related model declared with `#[model]`, `sync` and `toggle` return `SyncChanges<K>` using that model's primary-key type. For example, an integer-keyed `Tag` returns `Vec<i64>` in `attached`, `detached`, and `updated`. `toggle` leaves `updated` empty. A handwritten `Model` without a typed primary key continues to return database `Value` keys.
+
+```rust
+pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrust::model::SyncChanges<i64>> {
+    post.tags().sync(wanted).await
+}
+```
+
 #### SQL expressions in intermediate-table writes {#pivot-write-expressions}
 
 An ordinary `BelongsToMany` without a join-row type accepts `database::Values` containing bound values and SQL expressions. `attach`, `sync`, `toggle`, and `update_join_row` evaluate expressions in the database. The relation supplies the link keys and applies its filters to existing links. Bind runtime values with `with_bindings`. A custom pivot model accepts literal values and applies its model casts and lifecycle events.
