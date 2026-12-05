@@ -118,6 +118,7 @@ enum Boolean {
 }
 
 type ResolveExpression = dyn Fn(&Connection) -> DatabaseResult<Expression> + Send + Sync;
+type ResolveRelation = dyn Fn(&Connection, &str) -> DatabaseResult<Conditions> + Send + Sync;
 
 #[derive(Clone)]
 enum Predicate {
@@ -147,6 +148,7 @@ enum Predicate {
     Subquery(SubqueryPredicate),
     Raw(Expression),
     DeferredRaw(Arc<ResolveExpression>),
+    DeferredRelation(Arc<ResolveRelation>),
 }
 
 /// Predicates for a parenthesized where group.
@@ -242,7 +244,10 @@ condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign);
 impl Conditions {
     pub(super) fn has_subquery(&self) -> bool {
         self.0.iter().any(|(_, predicate)| match predicate {
-            Predicate::Subquery(_) | Predicate::Raw(_) | Predicate::DeferredRaw(_) => true,
+            Predicate::Subquery(_)
+            | Predicate::Raw(_)
+            | Predicate::DeferredRaw(_)
+            | Predicate::DeferredRelation(_) => true,
             Predicate::Group(conditions, _) => conditions.has_subquery(),
             Predicate::NullSafeOperands(column, value) => {
                 column.has_subquery() || value.has_subquery()
@@ -296,14 +301,29 @@ impl Conditions {
     }
 
     pub(crate) fn qualify_columns(&mut self, table: &str) {
-        let qualify = |column: &mut String| {
+        self.qualify_relation_columns(None, table);
+    }
+
+    pub(in crate::database) fn qualify_relation_columns(
+        &mut self,
+        model_table: Option<&str>,
+        table: &str,
+    ) {
+        self.map_columns(&|column| {
             let name = column
                 .split_once("->")
                 .map_or(column.as_str(), |(name, _)| name);
-            if !name.contains('.') {
+            if let Some((qualifier, _)) = name.rsplit_once('.') {
+                if model_table == Some(qualifier) && qualifier != table {
+                    *column = format!("{table}{}", &column[qualifier.len()..]);
+                }
+            } else {
                 *column = format!("{table}.{column}");
             }
-        };
+        });
+    }
+
+    fn map_columns(&mut self, qualify: &impl Fn(&mut String)) {
         for (_, predicate) in &mut self.0 {
             match predicate {
                 Predicate::Value(column, ..)
@@ -329,23 +349,26 @@ impl Conditions {
                     bounds.iter_mut().for_each(qualify);
                 }
                 Predicate::ValueBetween(value, bounds, _) => {
-                    value.map_identifiers(&qualify);
+                    value.map_identifiers(qualify);
                     for bound in bounds {
-                        bound.map_identifiers(&qualify);
+                        bound.map_identifiers(qualify);
                     }
                 }
                 Predicate::FullText(columns, ..) => columns.iter_mut().for_each(qualify),
                 Predicate::VectorDistance(column, ..)
                 | Predicate::ExpressionComparison(column, ..)
                 | Predicate::JsonExpressionContains(column, ..) => {
-                    column.map_identifiers(&qualify);
+                    column.map_identifiers(qualify);
                 }
                 Predicate::NullSafeOperands(column, value) => {
-                    column.map_identifiers(&qualify);
-                    value.map_identifiers(&qualify);
+                    column.map_identifiers(qualify);
+                    value.map_identifiers(qualify);
                 }
-                Predicate::Group(conditions, _) => conditions.qualify_columns(table),
-                Predicate::Raw(_) | Predicate::DeferredRaw(_) | Predicate::Subquery(_) => {}
+                Predicate::Group(conditions, _) => conditions.map_columns(qualify),
+                Predicate::Raw(_)
+                | Predicate::DeferredRaw(_)
+                | Predicate::DeferredRelation(_)
+                | Predicate::Subquery(_) => {}
             }
         }
     }
@@ -359,15 +382,17 @@ impl Conditions {
     pub(super) fn compile(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
-        self.compile_continued(connection, sql, bindings, false)
+        self.compile_continued(connection, qualifier, sql, bindings, false)
     }
 
     pub(super) fn compile_continued(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
         has_predicates: bool,
@@ -380,7 +405,7 @@ impl Conditions {
                     Boolean::Or => " or ",
                 });
             }
-            predicate.compile(connection, sql, bindings)?;
+            predicate.compile(connection, qualifier, sql, bindings)?;
         }
         if let Some(change) = &self.1 {
             change.apply(bindings, start);
@@ -1109,6 +1134,14 @@ impl Conditions {
     ) {
         self.push(or, Predicate::DeferredRaw(Arc::new(resolve)));
     }
+
+    pub(in crate::database) fn deferred_relation(
+        resolve: impl Fn(&Connection, &str) -> DatabaseResult<Conditions> + Send + Sync + 'static,
+    ) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(false, Predicate::DeferredRelation(Arc::new(resolve)));
+        conditions
+    }
 }
 
 pub(super) fn valid_operator(value: &str) -> bool {
@@ -1149,6 +1182,7 @@ impl Predicate {
     fn compile(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
@@ -1199,7 +1233,8 @@ impl Predicate {
                         _ if comparison == "<=>" => false,
                         _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
                     };
-                    return Self::Null(column.clone(), negated).compile(connection, sql, bindings);
+                    return Self::Null(column.clone(), negated)
+                        .compile(connection, qualifier, sql, bindings);
                 }
                 if grammar.is_sql_server() && comparison == "<=>" {
                     let column = grammar.column(column)?;
@@ -1300,7 +1335,7 @@ impl Predicate {
             }
             Self::Group(group, negated) => {
                 sql.push_str(if *negated { "not (" } else { "(" });
-                group.compile(connection, sql, bindings)?;
+                group.compile(connection, qualifier, sql, bindings)?;
                 sql.push(')');
             }
             Self::Date(part, column, comparison, value) => {
@@ -1393,6 +1428,16 @@ impl Predicate {
             }
             Self::DeferredRaw(resolve) => {
                 resolve(connection)?.append(grammar, sql, bindings)?;
+            }
+            Self::DeferredRelation(resolve) => {
+                let qualifier =
+                    qualifier.ok_or(DatabaseError::InvalidQuery("关系条件需要可引用的查询来源"))?;
+                resolve(connection, qualifier)?.compile(
+                    connection,
+                    Some(qualifier),
+                    sql,
+                    bindings,
+                )?;
             }
         }
         Ok(())

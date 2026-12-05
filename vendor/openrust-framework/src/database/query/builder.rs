@@ -2317,8 +2317,12 @@ impl<'connection> Builder<'connection> {
         let having_start = bindings.len();
         if !self.havings.is_empty() {
             sql.push_str(" having ");
-            self.havings
-                .compile(self.executor.compiler()?, &mut sql, &mut bindings)?;
+            self.havings.compile(
+                self.executor.compiler()?,
+                self.source_qualifier(),
+                &mut sql,
+                &mut bindings,
+            )?;
         }
 
         self.change_bindings(5, &mut bindings, having_start);
@@ -2379,7 +2383,12 @@ impl<'connection> Builder<'connection> {
     fn compile_joins(&self, sql: &mut String, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
         let start = bindings.len();
         for join in &self.joins {
-            join.compile(self.executor.compiler()?, sql, bindings)?;
+            join.compile(
+                self.executor.compiler()?,
+                self.source_qualifier(),
+                sql,
+                bindings,
+            )?;
         }
         self.change_bindings(2, bindings, start);
         Ok(())
@@ -2393,8 +2402,12 @@ impl<'connection> Builder<'connection> {
         let start = bindings.len();
         if !self.predicates.is_empty() {
             sql.push_str(" where ");
-            self.predicates
-                .compile(self.executor.compiler()?, sql, bindings)?;
+            self.predicates.compile(
+                self.executor.compiler()?,
+                self.source_qualifier(),
+                sql,
+                bindings,
+            )?;
         }
         self.change_bindings(3, bindings, start);
         Ok(())

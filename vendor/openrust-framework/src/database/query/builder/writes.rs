@@ -460,6 +460,7 @@ impl Builder<'_> {
             }
             join.clause.0.compile_continued(
                 self.executor.compiler()?,
+                self.source_qualifier(),
                 &mut sql,
                 &mut bindings,
                 has_predicates,

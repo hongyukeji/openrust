@@ -601,6 +601,24 @@ pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
 
 For a to-many relation, the limit and offset apply to each parent. When declarations repeat the same relation, the last declaration with query clauses supplies those clauses, and child loads from every declaration are merged. With `load_missing`, the clauses apply only where that relationship is missing.
 
+### Filtering by relation existence {#typed-relation-existence}
+
+Pass a registered method such as `Author::posts` to `has` or `doesnt_have`. Use `has_where` or `doesnt_have_where` to check which related rows satisfy a condition. A relation method’s `exists()` and `exists_where(condition)` return conditions you can pass to `filter`, combine with `&` or `|`, and negate with `!`.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, Relation};
+
+pub async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .has_where(Author::posts, Post::comments.exists_where(col("id").eq(100)))
+        .get()
+        .await
+}
+```
+
+The nested condition selects authors with at least one post containing comment `100`. For inverse polymorphic relations registered with `morph_to_method`, `has` and `doesnt_have` check the stored type and whether the target row exists. To pass a descriptor instance such as `&author.posts()`, use `where_has` or `where_doesnt_have`.
+
 ### Loading missing relations by method {#typed-load-missing}
 
 On a model or a collection, call `load_missing` with a registered relation method, a tuple, or a nested load. Each level queries only models that lack that relation. Already-loaded parents still take part in the next level, so missing comments and tags can be added to posts that were loaded earlier. A level that is fully loaded issues no query, including when its cached result is empty.

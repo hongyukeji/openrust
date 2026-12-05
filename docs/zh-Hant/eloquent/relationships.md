@@ -601,6 +601,24 @@ pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
 
 多值關聯的限制和偏移量依每個父模型套用。重複宣告同一關聯時，使用最後一個帶約束的宣告提供的查詢條件，並合併各宣告的子關聯。使用 `load_missing` 時，條件只作用於尚未載入該關聯的模型。
 
+### 依關聯是否存在篩選 {#typed-relation-existence}
+
+將 `Author::posts` 這類已登錄的方法傳給 `has` 或 `doesnt_have`。使用 `has_where` 或 `doesnt_have_where` 判斷關聯記錄是否符合條件。關聯方法的 `exists()` 和 `exists_where(condition)` 傳回可交給 `filter` 的條件，也可以用 `&` 或 `|` 組合，用 `!` 反轉。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, Relation};
+
+pub async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .has_where(Author::posts, Post::comments.exists_where(col("id").eq(100)))
+        .get()
+        .await
+}
+```
+
+巢狀條件篩選至少有一篇文章包含留言 `100` 的作者。透過 `morph_to_method` 登錄的反向多型關聯可用 `has` 和 `doesnt_have` 檢查已儲存類型及對應記錄是否存在。若傳入 `&author.posts()` 這類描述符實例，請使用 `where_has` 或 `where_doesnt_have`。
+
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 
 在模型或集合上呼叫 `load_missing`，傳入已註冊的關聯方法、元組或巢狀載入宣告。每一層只查詢尚未載入該關聯的模型。已載入的父關聯仍參與下一層，因此可為先前載入的文章補載缺少的留言與標籤。某一層全部載入時不會送出查詢，已快取的空結果也算已載入。

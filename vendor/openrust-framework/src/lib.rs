@@ -38,7 +38,7 @@ pub mod mail;
 pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
     pub use crate::database::eloquent::{
-        Assignments, Column, Eager, Fill, FillRef, FillValue, IntoEager, Model, Relation,
+        Assignments, Column, Eager, Fill, FillRef, FillValue, IntoEager, IntoHas, Model, Relation,
         update_filled,
     };
     pub use openrust_routing_macros::{Fill, create};

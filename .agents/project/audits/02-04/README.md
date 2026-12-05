@@ -112,6 +112,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 既有关系、API Resource、三库多态及 Telescope 调用方回归共 14 项。三语教程通过 VitePress 构建和 18 项浏览器检查。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合及全仓格式通过。日志见 `target/tmp/rel-v01-wsl/lr03-relation-query/` 及同级回归目录。
 - 继续核对关系的类型化存在条件、聚合、异步别名与变形计数、模型宏生成和按多态目标指定类型化查询。第三方自定义关系如需接受查询模板，需要实现对应的描述器钩子。macOS 本机及 REL-V01 随组合验证。
 
+## LR-03 类型化关系存在条件
+
+- 从 `master` 的 `027e6959c` 接续。独立消费者复现 `has` 拒绝关系方法和 `Relation::exists` 缺失。核对固定 Laravel Rust 的 `IntoHas`、方法值条件和构建器筛选。旧版关系代码提供描述符查询，沿用本版相关子查询、工厂作用域和事务执行。 [固定关系契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/relation.rs#L258)
+- `has`、`has_where`、`doesnt_have` 和 `doesnt_have_where` 接受已注册的关系方法。`exists` 和 `exists_where` 支持多层嵌套及条件组合。编译时使用查询实际的连接、父表别名和表前缀。原先传描述符的 `has`、`doesnt_have` 调用可迁至现有 `where_has`、`where_doesnt_have`。直接反向多态关系可用 `has` 和 `doesnt_have` 检查已登记类型及目标记录。独立编译消费者确认正确调用通过，其他模型的关系方法及未缩窄的多态方法带列条件分别报 E0631 和 E0277。
+- WSL2 Ubuntu 24.04 x86_64／Rust 1.95.0。守卫构建 `database_typed_eager`、`eloquent_relationships`、`api_resources`、`eloquent_morph_aggregates` 和 Telescope `watchers`。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP `GET /api/authors/with-comment`、PostgreSQL 独立 Artisan `db:typed-eager` 共 5 项通过，覆盖条件嵌套、组合及取反、同表别名、运行时默认连接、事务内未提交记录、缺失列错误和多态空类型、未知类型与孤立目标。
+- 既有关系、API Resource、三库多态及 Telescope 回归共 14 项。VitePress 三语构建及 18 项浏览器检查通过。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合编译及全仓格式通过。日志见 `target/tmp/rel-v01-wsl/lr03-relation-exists/` 及同级回归目录。
+- 待继续核对多态方法值条件和 `of::<R>()`、类型化计数及聚合、关系宏与异步别名。macOS 本机与 REL-V01 组合实测仍开放。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

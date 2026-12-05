@@ -268,6 +268,100 @@ async fn authors_with_ranked_posts() -> DatabaseResult<Collection<Author>> {
         .await
 }
 
+async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .has_where(
+            Author::posts,
+            Post::comments.exists_where(col("id").eq(100)),
+        )
+        .get()
+        .await
+}
+
+async fn exercise_existence_conditions(connection: &Connection) -> DatabaseResult<()> {
+    let authors = || Author::query_on(connection).order_by("id", "asc");
+    assert_eq!(
+        authors().has(Author::posts).model_keys().await?,
+        vec![1_i64.into(), 2_i64.into()]
+    );
+    assert_eq!(
+        authors().doesnt_have(Author::posts).model_keys().await?,
+        vec![3_i64.into()]
+    );
+    assert_eq!(
+        authors_with_comment().await?.model_keys(),
+        vec![2_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .doesnt_have_where(Author::posts, col("id").eq(20))
+            .model_keys()
+            .await?,
+        vec![2_i64.into(), 3_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .filter(!Author::posts.exists() | (col("id").eq(1) & Author::posts.exists()))
+            .model_keys()
+            .await?,
+        vec![1_i64.into(), 3_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .has_where(Author::visible_posts, col("id").eq(99))
+            .model_keys()
+            .await?,
+        vec![]
+    );
+    let mentor = || col("eager_authors.id").eq(1) & Author::posts.exists();
+    assert_eq!(
+        authors()
+            .has_where(Author::mentor, mentor())
+            .model_keys()
+            .await?,
+        vec![2_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .filter(Author::mentor.exists_where(mentor()))
+            .from("eager_authors as outer_author")
+            .model_keys()
+            .await?,
+        vec![2_i64.into()]
+    );
+    assert!(
+        authors()
+            .has_where(Author::posts, col("eager_posts.missing_field").eq(1))
+            .get()
+            .await
+            .is_err()
+    );
+
+    connection.statement(
+        "INSERT INTO case_eager_sources VALUES (4, 'unknown', 10), (5, 'post', 999), (6, NULL, 10)",
+        &[],
+    ).await?;
+    let sources = || Source::query_on(connection).order_by("id", "asc");
+    assert_eq!(
+        sources().has(Source::target).model_keys().await?,
+        vec![1_i64.into(), 2_i64.into()]
+    );
+    assert_eq!(
+        sources().doesnt_have(Source::target).model_keys().await?,
+        vec![3_i64.into(), 4_i64.into(), 5_i64.into(), 6_i64.into()]
+    );
+
+    let reporting = || -> DatabaseResult<_> {
+        Ok(Author::query()?.has_where(Author::posts, col("id").eq(200)))
+    };
+    assert!(reporting()?.model_keys().await?.is_empty());
+    assert_eq!(
+        Db::using_connection("reporting", reporting()?.model_keys()).await?,
+        vec![2_i64.into()]
+    );
+    Ok(())
+}
+
 async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<()> {
     seed_query_constraints(connection).await?;
     connection.flush_query_log();
@@ -531,8 +625,9 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
             ("author_id".into(), 2_i64.into()),
         ])])
         .await?;
-    let mut found =
-        Author::query_on(connection).with(Author::posts.query(|posts| posts.order_by("id", "asc")));
+    let mut found = Author::query_on(connection)
+        .with(Author::posts.query(|posts| posts.order_by("id", "asc")))
+        .has_where(Author::posts, col("id").eq(12));
     found.where_key(2);
     let rows = found.get_in_transaction(&mut tx).await?;
     assert_eq!(
@@ -556,6 +651,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
 
     exercise_load_missing(connection).await?;
     exercise_query_constraints(connection).await?;
+    exercise_existence_conditions(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -645,6 +741,12 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn with_comment() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(
+            authors_with_comment().await?.to_array()?
+        )))
+    }
+
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("eager.sqlite")).unwrap();
     store_configuration(
@@ -657,6 +759,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors", index)?;
             router.get("/authors/missing", missing)?;
             router.get("/authors/ranked", ranked)?;
+            router.get("/authors/with-comment", with_comment)?;
             Ok(())
         }))
         .create()
@@ -726,6 +829,16 @@ async fn sqlite_typed_eager_through_http() {
             .len(),
         1
     );
+    let response = client
+        .get(format!("{url}/with-comment"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body.as_array().unwrap().len(), 1);
+    assert_eq!(body[0]["id"], 2);
     server.abort();
 }
 

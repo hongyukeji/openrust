@@ -21,7 +21,8 @@ use crate::{
 
 use super::concerns::queries_relationships::cast_existence;
 use super::{
-    Attributes, Collection, EagerLoads, IntoEager, Model, ModelState, RelationAggregate, Scope,
+    Attributes, Collection, EagerLoads, IntoEager, IntoHas, Model, ModelState, RelationAggregate,
+    Scope,
     casts::{AttributeCast, CastOverrides},
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
     relations::{
@@ -2437,8 +2438,18 @@ impl<M: Model> Builder<'static, M> {
         self
     }
 
-    pub fn has(self, relation: &impl ExistenceRelation<Parent = M>) -> DatabaseResult<Self> {
-        self.where_has(relation)
+    /// 保留已注册关系存在关联行的模型。
+    pub fn has(self, relation: impl IntoHas<M>) -> Self {
+        self.filter(relation.__exists(None))
+    }
+
+    /// 保留至少有一条关联行满足条件的模型。
+    pub fn has_where<R: IntoHas<M, Related: Model>>(
+        self,
+        relation: R,
+        condition: impl Into<query::Conditions>,
+    ) -> Self {
+        self.filter(relation.__exists(Some(condition.into())))
     }
 
     pub fn where_has(self, relation: &impl ExistenceRelation<Parent = M>) -> DatabaseResult<Self> {
@@ -2498,11 +2509,18 @@ impl<M: Model> Builder<'static, M> {
         self.relation_exists(relation, false, true)
     }
 
-    pub fn doesnt_have(
+    /// 保留已注册关系没有关联行的模型。
+    pub fn doesnt_have(self, relation: impl IntoHas<M>) -> Self {
+        self.filter(!relation.__exists(None))
+    }
+
+    /// 保留没有任何关联行满足条件的模型。
+    pub fn doesnt_have_where<R: IntoHas<M, Related: Model>>(
         self,
-        relation: &impl ExistenceRelation<Parent = M>,
-    ) -> DatabaseResult<Self> {
-        self.where_doesnt_have(relation)
+        relation: R,
+        condition: impl Into<query::Conditions>,
+    ) -> Self {
+        self.filter(!relation.__exists(Some(condition.into())))
     }
 
     pub fn or_doesnt_have(

@@ -183,6 +183,7 @@ impl Join {
     pub(super) fn compile(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
@@ -208,7 +209,9 @@ impl Join {
         sql.push_str(&self.source.compile(connection, None, bindings)?);
         if !self.clause.0.is_empty() {
             sql.push_str(" on ");
-            self.clause.0.compile(connection, sql, bindings)?;
+            self.clause
+                .0
+                .compile(connection, qualifier, sql, bindings)?;
         }
         Ok(())
     }
@@ -680,7 +683,12 @@ impl Builder<'_> {
         let conditions = self.exists_conditions(query, false, negated)?;
         let mut sql = String::new();
         let mut bindings = Vec::new();
-        conditions.compile(&self.get_connection()?, &mut sql, &mut bindings)?;
+        conditions.compile(
+            &self.get_connection()?,
+            self.source_qualifier(),
+            &mut sql,
+            &mut bindings,
+        )?;
         Ok(Expression::new(sql).with_bindings(bindings))
     }
 

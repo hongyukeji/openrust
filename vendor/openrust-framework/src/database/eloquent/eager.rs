@@ -3,7 +3,7 @@ use std::{any::Any, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
-    Builder, EagerLoads, Model, NamedRelations, RelatedModels,
+    Builder, EagerLoads, IntoHas, Model, NamedRelations, RelatedModels,
     concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
     named_relations::{Descriptor, load_missing_children},
     relations::{MorphTo, NestedRelation, Relation as LoadedRelation},
@@ -37,6 +37,25 @@ pub trait Relation<M: Model>: Copy + Send + Sync + 'static {
         clauses: impl FnOnce(Builder<'static, Self::Related>) -> Builder<'static, Self::Related>,
     ) -> Eager<M, Self::Related> {
         self.__eager().query(clauses)
+    }
+
+    /// 创建可参与组合和取反的关联存在条件。
+    fn exists(self) -> crate::database::query::Conditions
+    where
+        Self: IntoHas<M>,
+    {
+        self.__exists(None)
+    }
+
+    /// 创建关联模型满足指定条件时才成立的存在条件。
+    fn exists_where(
+        self,
+        condition: impl Into<crate::database::query::Conditions>,
+    ) -> crate::database::query::Conditions
+    where
+        Self: IntoHas<M>,
+    {
+        self.__exists(Some(condition.into()))
     }
 }
 
@@ -201,7 +220,7 @@ impl<M: Model> EagerMethod<M> for MorphTo<M> {
     }
 }
 
-fn relation_from<R: LoadedRelation>(descriptor: &Descriptor) -> R {
+pub(super) fn relation_from<R: LoadedRelation>(descriptor: &Descriptor) -> R {
     *descriptor()
         .downcast::<R>()
         .unwrap_or_else(|_| panic!("模型关系工厂返回的类型应为 {}", std::any::type_name::<R>()))

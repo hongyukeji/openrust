@@ -241,16 +241,27 @@ impl Builder<'_> {
             }
             2 => {
                 for join in &self.joins {
-                    join.compile(self.executor.compiler()?, &mut sql, &mut values)?;
+                    join.compile(
+                        self.executor.compiler()?,
+                        self.source_qualifier(),
+                        &mut sql,
+                        &mut values,
+                    )?;
                 }
             }
-            3 => self
-                .predicates
-                .compile(self.executor.compiler()?, &mut sql, &mut values)?,
+            3 => self.predicates.compile(
+                self.executor.compiler()?,
+                self.source_qualifier(),
+                &mut sql,
+                &mut values,
+            )?,
             4 => self.compile_columns(&self.groups, &mut sql, &mut values, false)?,
-            5 => self
-                .havings
-                .compile(self.executor.compiler()?, &mut sql, &mut values)?,
+            5 => self.havings.compile(
+                self.executor.compiler()?,
+                self.source_qualifier(),
+                &mut sql,
+                &mut values,
+            )?,
             6 => self.compile_orders(&self.orders, &mut sql, &mut values)?,
             7 => {
                 for (_, query) in &self.unions {

@@ -361,7 +361,7 @@ async fn verify_through_and_morph(
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].get_key(), author.get_key());
     let found = Author::query_on(db)
-        .has(&owner)
+        .where_has(&owner)
         .unwrap()
         .get()
         .await
@@ -507,7 +507,7 @@ async fn verify_through_and_morph(
     );
     assert_eq!(
         Author::query_on(db)
-            .has(&COMMENTS_THROUGH)
+            .where_has(&COMMENTS_THROUGH)
             .unwrap()
             .get()
             .await
@@ -711,7 +711,7 @@ async fn verify_through_and_morph(
     assert_eq!(tagged_posts.get_results(author).await.unwrap().len(), 1);
     assert_eq!(
         Author::query_on(db)
-            .has(&author_tags)
+            .where_has(&author_tags)
             .unwrap()
             .get()
             .await
@@ -4770,7 +4770,7 @@ async fn verify_pivot_constraints(
     );
     assert_eq!(
         Author::query_on(db)
-            .has(&alternatives)
+            .where_has(&alternatives)
             .unwrap()
             .get()
             .await
@@ -8225,7 +8225,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     let third = author("No posts").await.unwrap();
     assert_eq!(
         Author::query_on(&db)
-            .has(&MENTEES)
+            .where_has(&MENTEES)
             .unwrap()
             .get()
             .await
@@ -8555,7 +8555,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     );
     assert_eq!(
         Author::query_on(&db)
-            .has(&POSTS.one().latest_of_many(Some("score")))
+            .where_has(&POSTS.one().latest_of_many(Some("score")))
             .unwrap()
             .order_by("id", "asc")
             .get()
