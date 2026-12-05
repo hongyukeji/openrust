@@ -405,6 +405,44 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 `create_many` on a declared model's query accepts `Fill` inputs or create builders. Array-form `create!` can also target different parents for the same related model. The whole batch uses one transaction. If its targets use different connections, the batch fails and rolls back.
 
+#### Creating and attaching many-to-many models {#declared-model-create-pivot}
+
+Use a `BelongsToMany` relation as the target of `create!` to create a related model and attach it to the parent in one transaction. A [typed join row](./relationships.md#typed-join-rows) lets you pass `joined!` values as relation defaults or as values for a single creation.
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsToMany, create, join_row, joined, model}};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
+    pub tags: BelongsToMany<Tag, ArticleTag>,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "article_tag")]
+pub struct ArticleTag {
+    pub tag_id: i64,
+    pub weight: i64,
+}
+
+pub async fn tag(article: &Article) -> DatabaseResult<Tag> {
+    let tags = article.tags().with_create_values(joined!(ArticleTag { weight: 1 }))?;
+    create!((tags) { name: "Rust" }).await
+}
+
+pub async fn featured_tag(article: &Article) -> DatabaseResult<Tag> {
+    article.tags().create_with(joined!(ArticleTag { weight: 10 })).name("Featured").await
+}
+```
+
+The typed relation also accepts `create_many` with `Fill` inputs or create builders. Each new model and its join row are written in the same batch transaction. If an insert or attachment fails, the transaction rolls back both tables.
+
 #### Inserting and upserting typed rows {#declared-model-rows}
 
 Use `row!` to prepare one record or an array of records for a declared model. The macro accepts field shorthands, `None` for nullable fields, and a final `..input` from a `Fill` struct. You can also pass `Fill` inputs directly to `insert` or `upsert`.

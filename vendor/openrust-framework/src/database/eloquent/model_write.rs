@@ -148,6 +148,7 @@ impl<M: Model> Changes<M> {
 pub struct CreateBuilder<M: Model> {
     pending: Pending<M>,
     context: Option<CreateContext<M>>,
+    attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
     quietly: bool,
@@ -162,6 +163,10 @@ pub trait CreateModel: Model {
 }
 
 type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send>;
+
+type CreateAttachment<M> = Box<
+    dyn for<'a> FnOnce(&'a M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>> + Send,
+>;
 
 /// 将查询或关系的写入上下文传给 `create!`。
 #[doc(hidden)]
@@ -178,6 +183,7 @@ impl<M: Model> CreateBuilder<M> {
         Self {
             pending: Pending::new(Location::caller()),
             context: None,
+            attachments: Vec::new(),
             columns,
             required,
             quietly: false,
@@ -213,6 +219,19 @@ impl<M: Model> CreateBuilder<M> {
         self
     }
 
+    pub(super) fn attaching(
+        mut self,
+        attach: impl for<'a> FnOnce(
+            &'a M,
+            &'a mut Transaction,
+        ) -> DatabaseFuture<'a, DatabaseResult<()>>
+        + Send
+        + 'static,
+    ) -> Self {
+        self.attachments.push(Box::new(attach));
+        self
+    }
+
     #[track_caller]
     pub fn __save_attributes(
         attributes: Attributes,
@@ -227,6 +246,7 @@ impl<M: Model> CreateBuilder<M> {
                 columns,
                 required,
                 None,
+                true,
             ),
         ))
     }
@@ -241,6 +261,7 @@ impl<M: Model> CreateBuilder<M> {
         Ok(PreparedCreate {
             model,
             attributes,
+            attachments: self.attachments,
             columns: self.columns,
             required: self.required,
             quietly: self.quietly,
@@ -252,6 +273,7 @@ impl<M: Model> CreateBuilder<M> {
 struct PreparedCreate<M> {
     model: M,
     attributes: Attributes,
+    attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
     quietly: bool,
@@ -260,21 +282,39 @@ struct PreparedCreate<M> {
 
 impl<M: Model> PreparedCreate<M> {
     fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
-        let work = with_query_caller(
-            self.caller,
-            persistence::create_declared(
-                self.model,
-                self.attributes,
-                self.columns,
-                self.required,
-                transaction,
-            ),
-        );
-        if self.quietly {
+        let quietly = self.quietly;
+        let work = with_query_caller(self.caller, async move {
+            if self.attachments.is_empty() || transaction.is_some() {
+                return self.persist(transaction).await;
+            }
+            let mut transaction = self.model.get_connection()?.begin_transaction().await?;
+            let result = self.persist(Some(&mut transaction)).await;
+            persistence::finish_transaction(&mut transaction, result).await
+        });
+        if quietly {
             Box::pin(M::without_events(work))
         } else {
             Box::pin(work)
         }
+    }
+
+    async fn persist(self, mut transaction: Option<&mut Transaction>) -> DatabaseResult<M> {
+        let model = persistence::create_declared(
+            self.model,
+            self.attributes,
+            self.columns,
+            self.required,
+            transaction.as_deref_mut(),
+            self.attachments.is_empty(),
+        )
+        .await?;
+        for attach in self.attachments {
+            let transaction = transaction
+                .as_deref_mut()
+                .ok_or(DatabaseError::TransactionClosed)?;
+            attach(&model, transaction).await?;
+        }
+        Ok(model)
     }
 }
 
@@ -382,6 +422,14 @@ pub fn __create_many<M: Model, V: IntoCreate<M>>(
 }
 
 impl<M: CreateModel> CreateMany<M> {
+    pub(super) fn through(
+        mut self,
+        configure: impl FnMut(CreateBuilder<M>) -> CreateBuilder<M>,
+    ) -> Self {
+        self.creates = self.creates.into_iter().map(configure).collect();
+        self
+    }
+
     pub(super) fn through_query(mut self, query: DatabaseResult<Builder<'static, M>>) -> Self {
         let query = match query {
             Ok(query) => std::sync::Arc::new(query),

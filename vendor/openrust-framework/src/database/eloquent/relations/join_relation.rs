@@ -4,8 +4,9 @@ use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, V
 
 use super::{
     super::{
-        Attributes, Builder, EagerLoads, JoinRow, JoinValues, Joined, MassUpdateModel, Model,
-        RelatedCollection, RelatedModels, join_row::read_join_row,
+        Attributes, Builder, CreateMany, CreateModel, CreateTarget, EagerLoads, IntoCreate,
+        JoinRow, JoinValues, Joined, MassUpdateModel, Model, RelatedCollection, RelatedModels,
+        join_row::read_join_row,
     },
     BelongsToMany, ConstrainableRelation, ExistenceRelation, NestedRelation, Relation,
     RelationCountQuery, SyncChanges, ToggleChanges,
@@ -140,6 +141,14 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
         }
     }
 
+    /// 为新增的中间表记录指定类型化默认值。
+    pub fn with_create_values(self, values: impl Into<JoinValues<J>>) -> DatabaseResult<Self> {
+        let relation = self
+            .relation
+            .with_pivot_defaults(values.into().attributes()?)?;
+        Ok(Self { relation, ..self })
+    }
+
     /// 更新通过类型化中间表选中的关联模型。
     #[track_caller]
     pub fn update(&self) -> R::MassUpdate
@@ -228,6 +237,42 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
             .into_iter()
             .map(|(key, values)| Ok((key, values.into().attributes()?)))
             .collect()
+    }
+}
+
+impl<P: Model, R: CreateModel, J: JoinRow> JoinRelation<P, R, J> {
+    /// 创建关联模型，并在同一事务中写入中间表。
+    #[track_caller]
+    pub fn create(self) -> R::Builder {
+        self.relation.__create_target()
+    }
+
+    /// 为此次创建提供类型化的中间表列值。
+    #[track_caller]
+    pub fn create_with(self, values: impl Into<JoinValues<J>>) -> R::Builder {
+        Arc::new(self.relation)
+            .create_related(R::__create_builder(), values.into().attributes())
+            .into()
+    }
+
+    /// 在一个事务中创建关联模型并写入各自的中间表记录。
+    #[track_caller]
+    pub fn create_many<V: IntoCreate<R>>(
+        self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> CreateMany<R> {
+        let relation = Arc::new(self.relation);
+        super::super::__create_many(creates)
+            .through(|create| relation.create_related(create, Ok(Attributes::new())))
+    }
+}
+
+impl<P: Model, R: CreateModel, J: JoinRow> CreateTarget for JoinRelation<P, R, J> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        self.create()
     }
 }
 

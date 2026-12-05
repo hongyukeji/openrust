@@ -404,6 +404,44 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 声明式模型的查询方法 `create_many` 接受 `Fill` 输入或创建构建器。数组形式的 `create!` 也可以为不同父模型创建同一种关联模型。整批写入共用一个事务，目标连接不一致时整批失败并回滚。
 
+#### 创建并关联多对多模型 {#declared-model-create-pivot}
+
+将 `BelongsToMany` 关系作为 `create!` 的目标，可以在同一事务中创建关联模型并写入中间表。使用[类型化中间表行](./relationships.md#typed-join-rows)时，可以通过 `joined!` 提供关系的默认列值，也可以为单次创建提供列值。
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsToMany, create, join_row, joined, model}};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
+    pub tags: BelongsToMany<Tag, ArticleTag>,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "article_tag")]
+pub struct ArticleTag {
+    pub tag_id: i64,
+    pub weight: i64,
+}
+
+pub async fn tag(article: &Article) -> DatabaseResult<Tag> {
+    let tags = article.tags().with_create_values(joined!(ArticleTag { weight: 1 }))?;
+    create!((tags) { name: "Rust" }).await
+}
+
+pub async fn featured_tag(article: &Article) -> DatabaseResult<Tag> {
+    article.tags().create_with(joined!(ArticleTag { weight: 10 })).name("Featured").await
+}
+```
+
+类型化关系的 `create_many` 接受 `Fill` 输入或创建构建器。每个新模型及其中间表行都在同一批次事务中写入。任一插入或关联操作失败时，两张表的写入都会回滚。
+
 #### 插入和更新类型化记录 {#declared-model-rows}
 
 用 `row!` 为声明式模型准备一条记录或一个记录数组。字段支持同名变量简写和可空字段的 `None`，最后可以用 `..输入` 展开 `Fill` 结构体。也可以把 `Fill` 输入直接交给 `insert` 或 `upsert`。

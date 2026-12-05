@@ -6,8 +6,8 @@ use indexmap::IndexMap;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, JoinColumn, JoinRow, MassUpdateBuilder, MassUpdateModel, Model,
-        ModelState,
+        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, JoinColumn, JoinRow,
+        MassUpdateBuilder, MassUpdateModel, Model, ModelState,
         casts::cast_pivot_key,
         concerns::{
             has_relationships::{LoadedRelations, load_eager_with_transaction},
@@ -126,6 +126,57 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     pub fn __bind_model(mut self, parent: &P) -> Self {
         self.keys.bind_parent(parent);
         self
+    }
+
+    pub(super) fn create_related(
+        self: &Arc<Self>,
+        builder: CreateBuilder<R>,
+        joining: DatabaseResult<Attributes>,
+    ) -> CreateBuilder<R> {
+        let relation = self.clone();
+        let attachment = self.clone();
+        builder
+            .in_context(move |attributes| {
+                let parent = relation.keys.bound_parent()?;
+                relation.owner(&parent)?;
+                let connection = relation.keys.connection(&parent)?;
+                relation
+                    .keys
+                    .configure(R::query_on(&connection))?
+                    .prepare_declared_create(attributes)
+            })
+            .attaching(move |model, transaction| {
+                Box::pin(async move {
+                    attachment
+                        .attach_created(model, joining?, transaction)
+                        .await
+                })
+            })
+    }
+
+    async fn attach_created(
+        &self,
+        model: &R,
+        joining: Attributes,
+        transaction: &mut Transaction,
+    ) -> DatabaseResult<()> {
+        self.validate_pivot_attributes(&joining)?;
+        let parent = self.keys.bound_parent()?;
+        let owner = self.owner(&parent)?;
+        let key = attachment_key(model, self.keys.related)?;
+        let connection = self.keys.connection(&parent)?;
+        if !transaction.belongs_to(&connection) {
+            return Err(DatabaseError::InvalidQuery(
+                "中间表与关联模型必须使用同一写入连接",
+            ));
+        }
+        let rows = self.attachment_rows(owner, std::iter::once(key), joining, &connection)?;
+        let identity = self.pivot.identity(self.timestamp_columns());
+        let (parent_state, related) = self.pivot_touches(&parent, owner, &connection)?;
+        if !insert_pivot_rows(transaction, &connection, identity, self.custom_pivot, &rows).await? {
+            return Err(DatabaseError::InvalidQuery("中间表关联已被取消"));
+        }
+        touch_endpoints::<P, R>(parent_state, related, &connection, transaction).await
     }
 
     /// 更新中间表选中的关联模型。
@@ -554,6 +605,12 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             .defaults
             .insert(column.into(), value.clone());
         Ok(self.where_pivot(column, "=", value))
+    }
+
+    pub(super) fn with_pivot_defaults(mut self, values: Attributes) -> DatabaseResult<Self> {
+        self.validate_pivot_attributes(&values)?;
+        self.pivot_constraints.defaults.extend(values);
+        Ok(self)
     }
 
     query_callers! {
@@ -2364,6 +2421,17 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             }
         }
         Ok(keys.match_models(&dictionary))
+    }
+}
+
+impl<P: Model, R: CreateModel> CreateTarget for BelongsToMany<P, R> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        Arc::new(self)
+            .create_related(R::__create_builder(), Ok(Attributes::new()))
+            .into()
     }
 }
 

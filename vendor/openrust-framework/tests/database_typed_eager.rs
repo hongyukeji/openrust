@@ -894,6 +894,24 @@ struct DeclaredAuthor {
     mentor: openrust::model::BelongsTo<Option<DeclaredAuthor>>,
     #[belongs_to_many(foreign_join_key = "author_id", related_join_key = "post_id")]
     linked_posts: openrust::model::BelongsToMany<DeclaredPost, AuthorPost>,
+    #[belongs_to_many(
+        table = "eager_author_posts",
+        foreign_join_key = "author_id",
+        related_join_key = "post_id"
+    )]
+    raw_linked_posts: openrust::model::BelongsToMany<DeclaredPost>,
+    #[belongs_to_many(
+        table = "eager_created_tag_links",
+        foreign_join_key = "author_id",
+        related_join_key = "tag_id"
+    )]
+    generated_tags: openrust::model::BelongsToMany<GeneratedTag>,
+}
+
+#[model(table = "eager_created_tags")]
+struct GeneratedTag {
+    id: i64,
+    label: String,
 }
 
 #[openrust::model::model(table = "eager_posts")]
@@ -1309,6 +1327,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     assert!(post.save().await?);
     exercise_declared_relation_writes(connection, &author).await?;
     Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
+    Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
 
     connection
         .table("eager_posts")
@@ -1324,6 +1343,154 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     connection
         .table("eager_posts")
         .r#where("id", "=", 9201_i64)
+        .delete()
+        .await?;
+    Ok(())
+}
+
+async fn exercise_declared_many_to_many_creates(
+    connection: &Connection,
+    author: &DeclaredAuthor,
+) -> DatabaseResult<()> {
+    let mut schema = connection.get_schema_builder();
+    schema
+        .create("eager_created_tags", |table| {
+            table.id();
+            table.string("label", 40);
+        })
+        .await?;
+    schema
+        .create("eager_created_tag_links", |table| {
+            table.big_integer("author_id");
+            table.big_integer("tag_id");
+        })
+        .await?;
+    let generated = create!(author.generated_tags() { label: "generated" }).await?;
+    assert!(generated.id > 0);
+    let id = connection
+        .table("eager_created_tag_links")
+        .r#where("author_id", "=", author.id)
+        .value("tag_id")
+        .await?;
+    assert_eq!(id, Value::from(generated.id));
+    schema.drop("eager_created_tag_links").await?;
+    schema.drop("eager_created_tags").await?;
+
+    let explicit = author
+        .linked_posts()
+        .create_with(joined!(AuthorPost {
+            level: "explicit",
+            note: None::<String>,
+            weight: 8,
+        }))
+        .id(9451)
+        .author_id(1)
+        .score(44)
+        .await?;
+    assert_eq!(explicit.id, 9451);
+    assert_eq!(explicit.author_id, 1);
+    assert_eq!(explicit.get_connection_name(), Some(connection.get_name()));
+
+    let filtered = author
+        .raw_linked_posts()
+        .with_timestamps()
+        .with_pivot_value("access_level", "raw")?;
+    let raw = create!((filtered) { id: 9452, author_id: 1 }).await?;
+    assert_eq!(raw.id, 9452);
+
+    let defaults = joined!(AuthorPost {
+        level: "default",
+        note: None::<String>
+    });
+    let first_group = author.linked_posts().with_create_values(defaults.clone())?;
+    let direct = first_group.create().id(9453).author_id(1).await?;
+    assert_eq!(direct.id, 9453);
+    let group = author
+        .linked_posts()
+        .with_create_values(defaults.clone())?
+        .create_many([
+            create!(DeclaredPost {
+                id: 9454,
+                author_id: 1
+            }),
+            create!(DeclaredPost {
+                id: 9455,
+                author_id: 1
+            }),
+        ])
+        .await?;
+    assert_eq!(
+        group.iter().map(|post| post.id).collect::<Vec<_>>(),
+        [9454, 9455]
+    );
+
+    let typed = author.linked_posts().with_create_values(defaults.clone())?;
+    let from_macro = create!((typed) { id: 9456, author_id: 1 }).await?;
+    assert_eq!(from_macro.id, 9456);
+    let joined = author.linked_posts().get(author).await?;
+    let inserted: Vec<_> = joined.iter().filter(|post| post.model.id >= 9451).collect();
+    assert_eq!(inserted.len(), 6);
+    let saved = inserted.iter().find(|post| post.model.id == 9451).unwrap();
+    assert_eq!(saved.join.level, "explicit");
+    assert_eq!(saved.join.note, None);
+    assert_eq!(saved.join.weight, 8);
+    assert_eq!(
+        inserted
+            .iter()
+            .find(|post| post.model.id == 9452)
+            .unwrap()
+            .join
+            .level,
+        "raw"
+    );
+    assert!(
+        inserted
+            .iter()
+            .filter(|post| post.model.id >= 9453)
+            .all(|post| post.join.level == "default" && post.join.weight == 3)
+    );
+
+    let missing = create!(author.linked_posts() { id: 9461, author_id: 1 }).await;
+    assert!(
+        matches!(missing, Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "access_level")
+    );
+    let raw_missing =
+        create!(author.raw_linked_posts().with_timestamps() { id: 9462, author_id: 1 }).await;
+    assert!(matches!(raw_missing, Err(DatabaseError::Driver { .. })));
+    let first = author.linked_posts().with_create_values(defaults)?;
+    let batch = create!([
+        (first) { id: 9463, author_id: 1 },
+        author.linked_posts() { id: 9464, author_id: 1 },
+    ])
+    .await;
+    assert!(
+        matches!(batch, Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "access_level")
+    );
+    assert_eq!(
+        connection
+            .table("eager_posts")
+            .r#where("id", ">=", 9461_i64)
+            .count("*")
+            .await?,
+        0
+    );
+    assert_eq!(
+        connection
+            .table("eager_author_posts")
+            .r#where("post_id", ">=", 9461_i64)
+            .count("*")
+            .await?,
+        0
+    );
+
+    connection
+        .table("eager_author_posts")
+        .r#where("post_id", ">=", 9451_i64)
+        .delete()
+        .await?;
+    connection
+        .table("eager_posts")
+        .r#where("id", ">=", 9451_i64)
         .delete()
         .await?;
     Ok(())
@@ -2810,6 +2977,25 @@ async fn sqlite_typed_eager_through_http() {
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
+        let link = author
+            .linked_posts()
+            .with_create_values(joined!(AuthorPost { level: "http" }))?;
+        let attached = create!((link) { id: 9481, author_id: 1 }).await?;
+        let joined = author.linked_posts().get(&author).await?;
+        assert!(
+            joined
+                .iter()
+                .any(|post| post.model.id == attached.id && post.join.level == "http")
+        );
+        let db = Db::connection(None)?;
+        db.table("eager_author_posts")
+            .r#where("post_id", "=", attached.id)
+            .delete()
+            .await?;
+        db.table("eager_posts")
+            .r#where("id", "=", attached.id)
+            .delete()
+            .await?;
         let created = create!(author.posts() { id: 9480, score: 5 }).await?;
         assert_eq!(created.author_id, author.id);
         Db::connection(None)?

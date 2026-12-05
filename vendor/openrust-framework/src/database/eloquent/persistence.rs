@@ -244,6 +244,7 @@ pub(super) async fn create_declared<M: Model>(
     columns: &'static [&'static str],
     required: &'static [&'static str],
     transaction: Option<&mut Transaction>,
+    touch: bool,
 ) -> DatabaseResult<M> {
     let connection = operation_connection(&model, transaction.as_deref())?;
     model.state_mut().connection = Some(connection);
@@ -251,7 +252,7 @@ pub(super) async fn create_declared<M: Model>(
     if !save_model(
         &mut model,
         transaction,
-        true,
+        touch,
         WriteMode::CreateDeclared { columns, required },
     )
     .await?
@@ -522,7 +523,7 @@ pub(super) async fn save_or_ignore<M: Model>(
     save_model(model, None, true, WriteMode::Ignore(unique_by)).await
 }
 
-async fn finish_transaction<T>(
+pub(super) async fn finish_transaction<T>(
     transaction: &mut Transaction,
     result: DatabaseResult<T>,
 ) -> DatabaseResult<T> {

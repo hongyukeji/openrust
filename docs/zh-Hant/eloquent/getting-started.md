@@ -404,6 +404,44 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 宣告式模型的查詢方法 `create_many` 接受 `Fill` 輸入或建立建構器。陣列形式的 `create!` 也可為不同父模型建立相同型別的關聯模型。整個批次共用同一個交易。目標連線不一致時，整個批次都會失敗並復原。
 
+#### 建立並連結多對多模型 {#declared-model-create-pivot}
+
+將 `BelongsToMany` 關聯作為 `create!` 的目標，可在同一個交易中建立關聯模型並寫入中介表。使用[型別化中間表列](./relationships.md#typed-join-rows)時，可以透過 `joined!` 提供關聯的預設欄位值，也可以為單次建立提供欄位值。
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsToMany, create, join_row, joined, model}};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
+    pub tags: BelongsToMany<Tag, ArticleTag>,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "article_tag")]
+pub struct ArticleTag {
+    pub tag_id: i64,
+    pub weight: i64,
+}
+
+pub async fn tag(article: &Article) -> DatabaseResult<Tag> {
+    let tags = article.tags().with_create_values(joined!(ArticleTag { weight: 1 }))?;
+    create!((tags) { name: "Rust" }).await
+}
+
+pub async fn featured_tag(article: &Article) -> DatabaseResult<Tag> {
+    article.tags().create_with(joined!(ArticleTag { weight: 10 })).name("Featured").await
+}
+```
+
+型別化關聯的 `create_many` 接受 `Fill` 輸入或建立建構器。每個新模型及其中介表資料列都在同一個批次交易中寫入。任一插入或連結作業失敗時，兩張表的寫入都會復原。
+
 #### 插入及更新型別化資料列 {#declared-model-rows}
 
 使用 `row!` 可為宣告式模型準備一筆資料或一個資料列陣列。欄位支援同名變數簡寫和可空欄位的 `None`，最後可用 `..輸入` 展開 `Fill` 結構。你也可以將 `Fill` 輸入直接傳給 `insert` 或 `upsert`。
