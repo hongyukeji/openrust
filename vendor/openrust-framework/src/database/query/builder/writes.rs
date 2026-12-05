@@ -81,10 +81,34 @@ impl Builder<'_> {
             .collect::<DatabaseResult<Vec<_>>>()?;
         sql.push_str(" do nothing returning ");
         sql.push_str(&projection.join(", "));
+        self.run_insert_returning(&sql, &bindings).await
+    }
+
+    pub(in crate::database) async fn insert_returning_row(
+        mut self,
+        values: Record,
+        columns: &[&str],
+    ) -> DatabaseResult<Row> {
+        self.prepare_execution()?;
+        let (mut sql, bindings) = self.compile_insert(&[values], false)?;
+        sql.push_str(" returning ");
+        sql.push_str(&self.write_columns(columns.iter().copied())?);
+        self.run_insert_returning(&sql, &bindings)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or(DatabaseError::RecordNotFound)
+    }
+
+    async fn run_insert_returning(
+        &mut self,
+        sql: &str,
+        bindings: &[Value],
+    ) -> DatabaseResult<Vec<Row>> {
         match &mut self.executor {
-            Executor::Connection(connection) => connection.insert_returning(&sql, &bindings).await,
+            Executor::Connection(connection) => connection.insert_returning(sql, bindings).await,
             Executor::Transaction(transaction, _) => {
-                transaction.insert_returning(&sql, &bindings).await
+                transaction.insert_returning(sql, bindings).await
             }
             Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
             Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),

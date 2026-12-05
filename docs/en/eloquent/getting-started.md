@@ -266,6 +266,35 @@ Eloquent’s lazy methods hydrate each batch and run eager loading before yieldi
 
 `create` applies mass-assignment rules and saves a new model. `set_attribute` updates an individual attribute and `save` writes dirty attributes using the original primary key. A successful write updates the model snapshot. Builder `update` and `delete` return affected-row counts.
 
+### Creating and updating declared models {#declared-model-writes}
+
+A model declared with `#[model]` has field setters on its `create()` and instance `update()` builders. Await the builder to run the write. The create returns the stored model, including its generated key and database defaults.
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model]
+pub struct ReleaseNote {
+    pub id: i64,
+    pub title: String,
+    pub summary: Option<String>,
+    #[default]
+    pub status: String,
+}
+
+pub async fn revise() -> DatabaseResult<ReleaseNote> {
+    let mut note = ReleaseNote::create().title("Initial draft").await?;
+    note.update().title("Revised draft").await?;
+    Ok(note)
+}
+```
+
+Give each required field a value. Mark a column with `#[default]` to let the database supply its default, and use `Option<T>` for nullable columns. You can also use `fill(input)` with a typed `Fill` input or use `create!` for struct-style assignments. A field setter overrides the value from an earlier `fill` call. Use `quietly()` to suppress model events for the write.
+
+An update uses the model's connection. If the update fails, the instance still holds the values you tried to write. Call `refresh()` to reload the stored values.
+
+To pass an attribute map to a declared model, call `<ReleaseNote as Model>::create(attributes)` or `Model::update(&mut note, attributes)`.
+
 ### Updating values and JSON paths {#updating-model-values}
 
 Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.

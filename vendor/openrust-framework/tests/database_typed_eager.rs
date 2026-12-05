@@ -1,13 +1,22 @@
-use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use openrust::{
     config::{ConfigError, Environment},
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseError, DatabaseResult, Db, Value,
+        Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value,
         eloquent::{
-            Collection, ModelMetadata, ModelState, NamedRelations, RelatedCollection,
+            Collection, ModelMetadata, ModelState, NamedRelations, Observer, RelatedCollection,
+            concerns::{ModelEvent, ModelEventResponse},
             relations::{
                 BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo,
                 MorphToMany,
@@ -17,12 +26,215 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
-    model::{Column, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, join_row, joined},
+    model::{
+        Column, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, create, join_row,
+        joined, model,
+    },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
     routing::Router,
 };
+
 use serde_json::{Value as Json, json};
+
+#[model(table = "declared_writes")]
+struct DeclaredWrite {
+    id: i64,
+    #[column("entry_title")]
+    title: String,
+    category: String,
+    description: Option<String>,
+    #[default]
+    status: String,
+}
+
+#[model(table = "declared_writes")]
+struct WrongWriteResult {
+    id: i64,
+    #[column("entry_title")]
+    title: String,
+    category: String,
+    #[default]
+    status: i64,
+}
+
+#[derive(Fill)]
+#[fills(DeclaredWrite)]
+struct WriteInput {
+    title: String,
+    category: String,
+}
+
+#[derive(Default, Clone)]
+struct WriteObserver(Arc<AtomicUsize>);
+
+impl Observer<DeclaredWrite> for WriteObserver {
+    const EVENTS: &'static [ModelEvent] = &[
+        ModelEvent::Creating,
+        ModelEvent::Created,
+        ModelEvent::Updated,
+    ];
+
+    fn creating<'a>(
+        &'a self,
+        model: &'a mut DeclaredWrite,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async move {
+            if model.title == "由观察者补全" {
+                model.set_attribute("category", "observed");
+            } else if model.title == "取消写入" {
+                return Ok(ModelEventResponse::Cancel);
+            }
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+
+    fn created<'a>(
+        &'a self,
+        model: &'a mut DeclaredWrite,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async {
+            assert_eq!(model.status, "draft");
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+
+    fn updated<'a>(
+        &'a self,
+        _: &'a mut DeclaredWrite,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+}
+
+async fn write_schema(connection: &Connection) -> DatabaseResult<()> {
+    connection
+        .get_schema_builder()
+        .create("declared_writes", |table| {
+            table.id();
+            table.string("entry_title", 80).unique();
+            table.string("category", 80);
+            table.string("description", 80).nullable();
+            table.string("status", 80).default("draft");
+        })
+        .await
+}
+
+async fn exercise_generated_writes(
+    connection: &Connection,
+    observer: &WriteObserver,
+) -> DatabaseResult<()> {
+    write_schema(connection).await?;
+    connection.enable_query_log();
+    connection.flush_query_log();
+    let input = WriteInput {
+        title: "表单标题".into(),
+        category: "releases".into(),
+    };
+    drop(DeclaredWrite::create().fill(&input));
+    assert!(matches!(DeclaredWrite::create().await,
+        Err(DatabaseError::MissingModelColumns { columns, .. })
+            if columns == ["entry_title", "category"]));
+    assert!(connection.get_query_log().is_empty());
+    assert!(matches!(
+        DeclaredWrite::create()
+            .title("取消写入")
+            .category("news")
+            .await,
+        Err(DatabaseError::InvalidQuery("模型创建已被取消"))
+    ));
+    assert!(connection.get_query_log().is_empty());
+
+    let mut post = DeclaredWrite::create()
+        .fill(&input)
+        .title("实际标题")
+        .description("初始说明")
+        .await?;
+    assert!(post.id > 0 && post.state().exists() && post.state().was_recently_created());
+    assert_eq!(post.get_connection_name(), Some(connection.get_name()));
+    assert_eq!(post.status, "draft");
+    assert_eq!(post.title, "实际标题");
+    assert_eq!(post.category, input.category);
+    assert_eq!(observer.0.load(Ordering::Relaxed), 1);
+    let supplied = create!(DeclaredWrite {
+        id: 900,
+        title: "宏创建",
+        ..&input
+    })
+    .await?;
+    assert_eq!(supplied.id, 900);
+    assert_eq!(supplied.status, "draft");
+    let observed = DeclaredWrite::create().title("由观察者补全").await?;
+    assert_eq!(observed.category, "observed");
+
+    let mut quiet = DeclaredWrite::create()
+        .title("安静创建")
+        .category("news")
+        .quietly()
+        .await?;
+    quiet.update().title("安静更新").quietly().await?;
+    assert_eq!(observer.0.load(Ordering::Relaxed), 3);
+    post.update().description(None::<String>).await?;
+    assert_eq!(post.description, None);
+    assert_eq!(observer.0.load(Ordering::Relaxed), 4);
+    assert!(post.update().title("宏创建").await.is_err());
+    assert_eq!(post.title, "宏创建");
+    post.refresh().await?;
+    assert_eq!(post.title, "实际标题");
+    assert_eq!(post.description, None);
+
+    assert!(
+        WrongWriteResult::create()
+            .title("错误返回应回滚")
+            .category("news")
+            .await
+            .is_err()
+    );
+    assert!(
+        DeclaredWrite::query()
+            .filter(DeclaredWrite::title.eq("错误返回应回滚"))
+            .first()
+            .await?
+            .is_none()
+    );
+    let result: DatabaseResult<()> = connection
+        .transaction(
+            |_| {
+                Box::pin(async {
+                    DeclaredWrite::create()
+                        .title("事务回滚")
+                        .category("news")
+                        .quietly()
+                        .await?;
+                    Err(DatabaseError::InvalidQuery("回滚验收"))
+                })
+            },
+            1,
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(DatabaseError::InvalidQuery("回滚验收"))
+    ));
+    assert!(
+        DeclaredWrite::query()
+            .filter(DeclaredWrite::title.eq("事务回滚"))
+            .first()
+            .await?
+            .is_none()
+    );
+    connection
+        .get_schema_builder()
+        .drop("declared_writes")
+        .await
+}
 
 #[openrust::model::model(table = "eager_authors")]
 struct DeclaredAuthor {
@@ -1682,8 +1894,14 @@ async fn run(config: Json) -> DatabaseResult<()> {
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    app.scope(async { exercise(&Db::connection(None)?).await })
-        .await
+    let observer = WriteObserver::default();
+    DeclaredWrite::observe(&app, observer.clone())?;
+    app.scope(async {
+        let connection = Db::connection(None)?;
+        exercise(&connection).await?;
+        Box::pin(exercise_generated_writes(&connection, &observer)).await
+    })
+    .await
 }
 
 #[tokio::test]
@@ -1766,6 +1984,15 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
+    async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        let mut post = DeclaredWrite::create()
+            .title("HTTP 创建")
+            .category("web")
+            .await?;
+        post.update().title("HTTP 更新").await?;
+        Ok(ResponseJson(json!(post.to_array()?)))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -1794,6 +2021,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-column-aggregates", with_column_aggregates)?;
             router.get("/authors/with-memberships", with_memberships)?;
             router.get("/authors/with-declared-models", with_declared_models)?;
+            router.post("/declared-writes", write_declared_model)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -1805,6 +2033,7 @@ async fn sqlite_typed_eager_through_http() {
         let connection = Db::connection(None).unwrap();
         seed(&connection).await.unwrap();
         seed_query_constraints(&connection).await.unwrap();
+        write_schema(&connection).await.unwrap();
     })
     .await;
     let mut kernel = Kernel::new(app);
@@ -1957,6 +2186,16 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[1]["posts_sum_score"], 7);
     assert_eq!(body[1]["mentor"]["id"], 1);
     assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
+    let response = client
+        .post(format!("{base}/api/declared-writes"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["entry_title"], "HTTP 更新");
+    assert_eq!(body["status"], "draft");
     server.abort();
 }
 
@@ -1969,12 +2208,16 @@ impl Command for Probe {
 
     fn handle<'a>(
         &'a self,
-        _: &'a Application,
+        app: &'a Application,
         _: &'a Input,
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            exercise(&Db::connection(None)?).await?;
+            let connection = Db::connection(None)?;
+            let observer = WriteObserver::default();
+            DeclaredWrite::observe(app, observer.clone())?;
+            exercise(&connection).await?;
+            Box::pin(exercise_generated_writes(&connection, &observer)).await?;
             output.stdout.push_str("typed eager loading verified\n");
             Ok(0)
         })

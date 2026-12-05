@@ -114,6 +114,7 @@ struct Scalar {
     ty: Type,
     column: LitStr,
     key: bool,
+    default: bool,
 }
 
 fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option<Relation>)> {
@@ -122,6 +123,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
     let mut relation = None;
     let mut column = None;
     let mut key = false;
+    let mut default = false;
     let mut retained = Vec::new();
     for attr in std::mem::take(&mut field.attrs) {
         if let Some(kind) = Kind::of(&attr) {
@@ -145,17 +147,21 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             }
             key = true;
         } else if attr.path().is_ident("default") {
-            if !matches!(attr.meta, Meta::Path(_)) {
+            if default || !matches!(attr.meta, Meta::Path(_)) {
                 return Err(Error::new_spanned(attr, "请使用 `#[default]`"));
             }
+            default = true;
         } else {
             retained.push(attr);
         }
     }
     field.attrs = retained;
     if let Some((kind, options)) = relation {
-        if key || column.is_some() {
-            return Err(Error::new_spanned(&name, "关系字段不能声明列名或主键"));
+        if key || column.is_some() || default {
+            return Err(Error::new_spanned(
+                &name,
+                "关系字段不能声明列名、主键或列默认值",
+            ));
         }
         let Type::Path(path) = ty else {
             return Err(Error::new_spanned(ty, "关系字段需要指定关联模型类型"));
@@ -220,6 +226,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             ty: ty.clone(),
             column,
             key,
+            default,
         }),
         None,
     ))
@@ -417,6 +424,26 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #[allow(non_upper_case_globals)]
         #vis const #field: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::new(#column);
     ));
+    let mut associated_names: HashSet<_> = columns
+        .iter()
+        .map(|column| column.field.unraw().to_string())
+        .chain(
+            relations
+                .iter()
+                .map(|relation| relation.field.unraw().to_string()),
+        )
+        .collect();
+    let aliases = columns.iter().filter_map(|Scalar { field, ty, .. }| {
+        let alias = field.unraw().to_string().to_uppercase();
+        associated_names.insert(alias.clone()).then(|| {
+            let alias = format_ident!("{alias}");
+            quote! {
+                #[doc(hidden)]
+                #[allow(non_upper_case_globals)]
+                #vis const #alias: ::openrust::model::Column<Self, #ty> = Self::#field;
+            }
+        })
+    });
     let decode = columns.iter().map(|Scalar { field, ty, column, .. }| quote!(
         #field: ::openrust::model::__model_column::<#ty>(&state, #table, #column, false).unwrap_or_default(),
     ));
@@ -440,6 +467,19 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let refresh_match = refresh();
     let refresh_all = columns.iter().map(|column| &column.column);
     let row_columns = refresh_all.clone();
+    let required = columns.iter().filter_map(|column| {
+        if column.field == key.field {
+            return (!integer_key).then_some(&column.column);
+        }
+        (!column.default
+            && super::option_inner(&column.ty).is_none()
+            && column.field != "created_at"
+            && column.field != "updated_at")
+            .then_some(&column.column)
+    });
+    let create = format_ident!("{}Create", name);
+    let update = format_ident!("{}Update", name);
+    let builders = write_builders(name, vis, &create, &update, &columns);
     let fillable = columns
         .iter()
         .filter(|column| column.field != key.field)
@@ -474,10 +514,11 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #auto_clone
         #item
         #serialize
+        #builders
 
         impl ::openrust::database::FromRow for #name {
             fn from_row(row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
-                let state = #framework::ModelState::__from_query_row(row, &[#(#row_columns),*])?;
+                let state = #framework::ModelState::__from_query_row(row, Self::__MODEL_COLUMNS)?;
                 <Self as ::openrust::model::Model>::__hydrate(state)
             }
 
@@ -487,10 +528,23 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
 
         impl #name {
+            const __MODEL_COLUMNS: &'static [&'static str] = &[#(#row_columns),*];
+            const __REQUIRED_CREATE_COLUMNS: &'static [&'static str] = &[#(#required),*];
             #(#constants)*
+            #(#aliases)*
             #(#methods)*
             #vis fn query() -> #framework::Builder<'static, Self> {
                 <Self as ::openrust::model::Model>::__declared_query()
+            }
+
+            #[track_caller]
+            #vis fn create() -> #create {
+                #create(#framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS))
+            }
+
+            #[track_caller]
+            #vis fn update(&mut self) -> #update<'_> {
+                #update(#framework::UpdateBuilder::__new(self))
             }
         }
 
@@ -502,6 +556,14 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 &META
             }
             #route
+            #[track_caller]
+            fn __create_from_assignments(
+                attributes: #framework::Attributes,
+            ) -> ::openrust::database::DatabaseFuture<'static, ::openrust::database::DatabaseResult<Self>> {
+                #framework::CreateBuilder::<Self>::__save_attributes(
+                    attributes, Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS
+                )
+            }
             fn from_state(state: #framework::ModelState) -> Self {
                 let mut model = Self { #(#decode)* #(#empty,)* __eloquent_state: state };
                 <Self as ::openrust::model::Model>::__sync_declared_relations(&mut model);
@@ -530,4 +592,73 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
     })
+}
+
+fn write_builders(
+    name: &Ident,
+    vis: &syn::Visibility,
+    create: &Ident,
+    update: &Ident,
+    columns: &[Scalar],
+) -> TokenStream {
+    let framework = quote!(::openrust::database::eloquent);
+    let setters = columns.iter().map(|Scalar { field, ty, .. }| {
+        quote! {
+            #vis fn #field(self, value: impl ::openrust::model::FillValue<#ty>) -> Self {
+                Self(self.0.__set(#name::#field, value))
+            }
+        }
+    });
+    let update_setters = setters.clone();
+    quote! {
+        #[must_use = "创建在等待构建器时执行"]
+        #vis struct #create(#framework::CreateBuilder<#name>);
+
+        #[allow(non_snake_case, clippy::wrong_self_convention)]
+        impl #create {
+            #(#setters)*
+
+            #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
+                Self(self.0.fill(input))
+            }
+
+            #vis fn quietly(self) -> Self {
+                Self(self.0.quietly())
+            }
+        }
+
+        impl ::core::future::IntoFuture for #create {
+            type Output = ::openrust::database::DatabaseResult<#name>;
+            type IntoFuture = ::openrust::database::DatabaseFuture<'static, Self::Output>;
+
+            fn into_future(self) -> Self::IntoFuture {
+                ::core::future::IntoFuture::into_future(self.0)
+            }
+        }
+
+        #[must_use = "更新在等待构建器时执行"]
+        #vis struct #update<'a>(#framework::UpdateBuilder<'a, #name>);
+
+        #[allow(non_snake_case, clippy::wrong_self_convention)]
+        impl #update<'_> {
+            #(#update_setters)*
+
+            #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
+                Self(self.0.fill(input))
+            }
+
+            #vis fn quietly(self) -> Self {
+                Self(self.0.quietly())
+            }
+        }
+
+        impl<'a> ::core::future::IntoFuture for #update<'a> {
+            type Output = ::openrust::database::DatabaseResult<()>;
+            type IntoFuture = ::openrust::database::DatabaseFuture<'a, Self::Output>;
+
+            fn into_future(self) -> Self::IntoFuture {
+                ::core::future::IntoFuture::into_future(self.0)
+            }
+        }
+    }
 }

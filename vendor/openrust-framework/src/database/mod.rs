@@ -157,6 +157,10 @@ pub enum DatabaseError {
         model: &'static str,
         attribute: String,
     },
+    MissingModelColumns {
+        model: &'static str,
+        columns: Vec<&'static str>,
+    },
     ModelNotFound(&'static str),
     MultipleModelsFound {
         table: &'static str,
@@ -306,6 +310,13 @@ impl std::fmt::Display for DatabaseError {
             Self::MassAssignment(name) => write!(formatter, "字段 {name:?} 不允许批量赋值"),
             Self::MissingAttribute { model, attribute } => {
                 write!(formatter, "模型 {model} 未加载属性 {attribute:?}")
+            }
+            Self::MissingModelColumns { model, columns } => {
+                write!(
+                    formatter,
+                    "创建模型 {model} 时缺少必填列 {}",
+                    columns.join("、")
+                )
             }
             Self::ModelNotFound(table) => {
                 write!(formatter, "model for table {table:?} was not found")

@@ -270,7 +270,7 @@ fn configuration(
     Ok(std::collections::BTreeMap::from([
         (
             "app".into(),
-            serde_json::json!({"env":"testing", "debug":false, "host":"127.0.0.1", "port":0}),
+            serde_json::json!({"env":"testing", "debug":false, "locale":"en", "host":"127.0.0.1", "port":0}),
         ),
         (
             "database".into(),

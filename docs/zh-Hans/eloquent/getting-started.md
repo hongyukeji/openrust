@@ -265,6 +265,35 @@ Eloquent 的惰性方法在返回模型前按批水合并预加载。每批在�
 
 `create` 按批量赋值规则保存新模型。`set_attribute` 设置单个属性，`save` 用原主键写入已变更的属性。写入成功后同步模型快照。构造器的 `update` 和 `delete` 返回受影响行数。
 
+### 创建和更新声明式模型 {#declared-model-writes}
+
+用 `#[model]` 声明的模型提供带字段设置方法的 `create()` 和实例 `update()` 构建器。等待构建器时才执行写入。创建会返回数据库中的模型，包括生成的主键和数据库默认值。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model]
+pub struct ReleaseNote {
+    pub id: i64,
+    pub title: String,
+    pub summary: Option<String>,
+    #[default]
+    pub status: String,
+}
+
+pub async fn revise() -> DatabaseResult<ReleaseNote> {
+    let mut note = ReleaseNote::create().title("Initial draft").await?;
+    note.update().title("Revised draft").await?;
+    Ok(note)
+}
+```
+
+为必填字段提供值。用 `#[default]` 标记由数据库提供默认值的列，用 `Option<T>` 表示可空列。也可以用 `fill(input)` 传入实现了 `Fill` 的类型化输入，或用 `create!` 按结构体语法赋值。字段设置方法会覆盖前一次 `fill` 给该字段的值。调用 `quietly()` 可抑制本次写入的模型事件。
+
+更新会沿用模型的连接。如果更新失败，实例仍保留本次尝试写入的值。调用 `refresh()` 可重新读取数据库中的值。
+
+需要传入属性映射时，可以调用 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
+
 ### 更新模型值与 JSON 路径 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 让数据库计算赋值或更新 JSON 路径。查询的 `scalar_subquery()` 可作为单值表达式参与赋值。用箭头分隔嵌套对象的键，用 `[n]` 指定数组元素。SQLite、MySQL 和 PostgreSQL 支持这些 JSON 路径赋值。

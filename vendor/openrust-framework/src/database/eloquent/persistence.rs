@@ -228,6 +228,84 @@ pub(super) async fn save<M: Model>(
 enum InsertMode<'a> {
     Normal,
     Ignore(Option<&'a [&'a str]>),
+    Declared {
+        columns: &'static [&'static str],
+        required: &'static [&'static str],
+    },
+}
+
+pub(super) async fn create_declared<M: Model>(
+    attributes: super::Attributes,
+    columns: &'static [&'static str],
+    required: &'static [&'static str],
+) -> DatabaseResult<M> {
+    let mut model = M::from_state(ModelState::default());
+    let connection = model.get_connection()?;
+    model.state_mut().connection = Some(connection);
+    model.force_fill_async(attributes).await?;
+    if !save_model(
+        &mut model,
+        None,
+        true,
+        InsertMode::Declared { columns, required },
+    )
+    .await?
+    {
+        return Err(DatabaseError::InvalidQuery("模型创建已被取消"));
+    }
+    Ok(model)
+}
+
+async fn insert_declared_row<M: Model>(
+    model: &M,
+    connection: &Connection,
+    mut attributes: super::Attributes,
+    columns: &'static [&'static str],
+) -> DatabaseResult<super::Attributes> {
+    let table_name = model.get_table();
+    let key = M::metadata().primary_key;
+    let incrementing = model.get_incrementing_for_instance();
+    let casts = model.state().casts.clone();
+    let returning = matches!(connection.get_driver_name(), "pgsql" | "sqlite");
+    connection
+        .transaction(
+            move |transaction| {
+                let attributes = std::mem::take(&mut attributes);
+                let casts = casts.clone();
+                Box::pin(async move {
+                    let query = transaction.table(table_name);
+                    let row = if returning {
+                        query.insert_returning_row(attributes, columns).await?
+                    } else {
+                        let pk = if let Some(pk) = attributes.get(key).cloned() {
+                            query.insert(std::slice::from_ref(&attributes)).await?;
+                            pk
+                        } else if incrementing {
+                            query.insert_get_id_for(attributes, key).await?
+                        } else {
+                            return Err(DatabaseError::InvalidQuery("读取新模型需要主键"));
+                        };
+                        transaction
+                            .table(table_name)
+                            .r#where(key, "=", pk)
+                            .select(columns.iter().copied())
+                            .first()
+                            .await?
+                            .ok_or(DatabaseError::ModelNotFound(table_name))?
+                    };
+                    let attributes: super::Attributes = row.into_columns().into_iter().collect();
+                    // 在提交插入前用公开字段类型检验数据库返回值。
+                    M::__hydrate(ModelState::hydrated_attributes(
+                        attributes.clone(),
+                        transaction.get_connection().clone(),
+                        casts,
+                    ))?;
+                    Ok(attributes)
+                })
+            },
+            1,
+        )
+        .await
 }
 
 pub(super) async fn save_or_ignore<M: Model>(
@@ -339,6 +417,20 @@ async fn save_model<M: Model>(
         );
     }
 
+    if let InsertMode::Declared { required, .. } = insert {
+        let columns: Vec<_> = required
+            .iter()
+            .copied()
+            .filter(|column| !attributes.contains_key(*column))
+            .collect();
+        if !columns.is_empty() {
+            return Err(DatabaseError::MissingModelColumns {
+                model: model.get_table(),
+                columns,
+            });
+        }
+    }
+
     if exists && attributes.is_empty() {
         return finish_save(model, &connection, transaction).await;
     }
@@ -373,7 +465,9 @@ async fn save_model<M: Model>(
         transaction.as_deref_mut(),
         persistence_table(model),
     );
-    if let InsertMode::Ignore(unique_by) = insert {
+    if let InsertMode::Declared { columns, .. } = insert {
+        attributes = Box::pin(insert_declared_row(model, &connection, attributes, columns)).await?;
+    } else if let InsertMode::Ignore(unique_by) = insert {
         // 上游在插入前将时间戳合并到实例，忽略冲突时仍保留待保存属性。
         model.state_mut().apply_attributes(attributes.clone());
         if attributes.is_empty() {

@@ -181,7 +181,7 @@ pub(crate) fn create(input: ExprStruct) -> Result<TokenStream> {
             Ok(#assignments.__attributes())
         })();
         async move {
-            <#model as ::openrust::model::Model>::create(#assignments?).await
+            <#model as ::openrust::model::Model>::__create_from_assignments(#assignments?).await
         }
     }})
 }

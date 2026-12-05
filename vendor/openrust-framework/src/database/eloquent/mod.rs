@@ -19,6 +19,7 @@ mod metadata;
 mod model;
 mod model_fields;
 mod model_list;
+mod model_write;
 mod morph_eager;
 mod named_relations;
 mod observer;
@@ -81,6 +82,8 @@ pub use model_fields::{
     __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
 };
 pub use model_list::ModelList;
+#[doc(hidden)]
+pub use model_write::{CreateBuilder, UpdateBuilder};
 pub use morph_eager::MorphEager;
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;

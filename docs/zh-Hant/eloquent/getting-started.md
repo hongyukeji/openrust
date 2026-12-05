@@ -265,6 +265,35 @@ Eloquent 的惰性方法在回傳模型前按批水合並預先載入。每批�
 
 `create` 依批次賦值規則儲存新模型。`set_attribute` 設定單一屬性，`save` 以原主鍵寫入已變更的屬性。寫入成功後同步模型快照。建構器的 `update` 和 `delete` 回傳受影響列數。
 
+### 建立及更新宣告式模型 {#declared-model-writes}
+
+以 `#[model]` 宣告的模型提供帶有欄位設定方法的 `create()` 和實例 `update()` 建構器。等待建構器時才會執行寫入。建立會傳回資料庫中的模型，包括產生的主鍵和資料庫預設值。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model]
+pub struct ReleaseNote {
+    pub id: i64,
+    pub title: String,
+    pub summary: Option<String>,
+    #[default]
+    pub status: String,
+}
+
+pub async fn revise() -> DatabaseResult<ReleaseNote> {
+    let mut note = ReleaseNote::create().title("Initial draft").await?;
+    note.update().title("Revised draft").await?;
+    Ok(note)
+}
+```
+
+為必填欄位提供值。用 `#[default]` 標記由資料庫提供預設值的欄位，用 `Option<T>` 表示可空欄位。也可以用 `fill(input)` 傳入實作了 `Fill` 的型別化輸入，或用 `create!` 依結構體語法賦值。欄位設定方法會覆寫前一次 `fill` 給該欄位的值。呼叫 `quietly()` 可抑制本次寫入的模型事件。
+
+更新會沿用模型的連線。如果更新失敗，實例仍保留本次嘗試寫入的值。呼叫 `refresh()` 可重新讀取資料庫中的值。
+
+需要傳入屬性映射時，可以呼叫 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
+
 ### 更新模型值與 JSON 路徑 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。
