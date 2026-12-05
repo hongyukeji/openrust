@@ -294,6 +294,34 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 需要傳入屬性映射時，可以呼叫 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
 
+#### 使用欄位設定方法批次更新符合條件的資料列 {#declared-model-mass-update}
+
+在宣告式模型的查詢上呼叫 `update()` 開始批次更新。用欄位設定方法賦值，等待建構器即可取得受影響的資料列數。原查詢可繼續使用。排序、每頁筆數、偏移與聯結共同決定要更新的模型主鍵。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model]
+pub struct ScoredNote {
+    pub id: i64,
+    pub status: String,
+    pub score: i64,
+}
+
+pub async fn publish(note_id: i64) -> DatabaseResult<u64> {
+    ScoredNote::query()
+        .filter(ScoredNote::id.eq(note_id))
+        .update()
+        .status("published")
+        .increment(ScoredNote::score, 2)
+        .await
+}
+```
+
+增減由資料庫計算。同一欄位同時有賦值與增減時，從賦值結果開始計算，多次增減依宣告順序執行。空更新傳回 `0`，也不會送出 SQL。批次更新會略過模型水合和模型事件。
+
+手寫模型的 `Model::query()` 仍可使用屬性映射更新。既有整合接收 `Builder<'static, ScoredNote>` 時，呼叫 `ScoredNote::query().into_builder()` 可傳入目前的查詢及其約束。
+
 ### 更新模型值與 JSON 路徑 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。

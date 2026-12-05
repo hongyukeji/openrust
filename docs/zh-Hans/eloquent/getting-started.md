@@ -294,6 +294,34 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 需要传入属性映射时，可以调用 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
 
+#### 用字段设置方法批量更新匹配行 {#declared-model-mass-update}
+
+在声明式模型的查询上调用 `update()` 开始批量更新。用字段设置方法赋值，等待构建器即可取得受影响的行数。原查询可以继续使用。排序、页大小、偏移和联结共同决定要更新的模型主键。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model]
+pub struct ScoredNote {
+    pub id: i64,
+    pub status: String,
+    pub score: i64,
+}
+
+pub async fn publish(note_id: i64) -> DatabaseResult<u64> {
+    ScoredNote::query()
+        .filter(ScoredNote::id.eq(note_id))
+        .update()
+        .status("published")
+        .increment(ScoredNote::score, 2)
+        .await
+}
+```
+
+增减由数据库计算。同一字段同时有赋值与增减时，从赋值结果开始计算，多次增减按声明顺序执行。空更新返回 `0`，也不会发出 SQL。批量更新跳过模型水合和模型事件。
+
+手写模型的 `Model::query()` 仍可使用属性映射更新。已有集成接收 `Builder<'static, ScoredNote>` 时，调用 `ScoredNote::query().into_builder()` 可传入当前查询及其约束。
+
 ### 更新模型值与 JSON 路径 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 让数据库计算赋值或更新 JSON 路径。查询的 `scalar_subquery()` 可作为单值表达式参与赋值。用箭头分隔嵌套对象的键，用 `[n]` 指定数组元素。SQLite、MySQL 和 PostgreSQL 支持这些 JSON 路径赋值。

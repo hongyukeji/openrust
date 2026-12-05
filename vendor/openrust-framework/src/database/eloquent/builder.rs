@@ -103,7 +103,7 @@ type AfterKeyedPluck =
     dyn Fn(ValueCollection<Value>) -> DatabaseResult<ValueCollection<Value>> + Send + Sync;
 
 /// Builds model queries and hydrates results from the selected connection.
-pub struct Builder<'connection, M: Model> {
+pub struct Builder<'connection, M: Model, Mode = ()> {
     query: query::Builder<'connection>,
     model_table: Option<&'static str>,
     pivot: Option<super::relations::custom_pivot::PivotIdentity>,
@@ -121,10 +121,21 @@ pub struct Builder<'connection, M: Model> {
     removed_scopes: Vec<String>,
     scopes: Box<IndexMap<String, super::scope::ScopeEntry<M>>>,
     trashed: Trashed,
-    model: PhantomData<M>,
+    model: PhantomData<fn() -> (M, Mode)>,
 }
 
+#[doc(hidden)]
+pub struct DeclaredQueryMode;
+
+/// 查询由 `#[model]` 声明的模型，支持模型字段的批量写入构建器。
+pub type DeclaredBuilder<M> = Builder<'static, M, DeclaredQueryMode>;
+
 impl<M: Model> Builder<'static, M> {
+    #[doc(hidden)]
+    pub fn __declared_writes(self) -> DeclaredBuilder<M> {
+        self.with_mode()
+    }
+
     pub(super) fn new(connection: Connection) -> Self {
         Self::for_query(connection.table(M::metadata().table))
     }
@@ -147,8 +158,39 @@ impl<M: Model> Builder<'static, M> {
         query
     }
 
+    /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
+    pub fn from_query(mut query: query::Builder<'static>) -> DatabaseResult<Self> {
+        query.bind_connection()?;
+        Ok(Self::from_base_query(query))
+    }
+
+    fn from_base_query(query: query::Builder<'static>) -> Self {
+        let scopes =
+            M::metadata()
+                .deleted_at
+                .map(|_| {
+                    (
+                        std::any::type_name::<super::SoftDeletingScope>().into(),
+                        super::scope::ScopeEntry::Static(
+                            &super::SoftDeletingScope as &'static dyn Scope<M>,
+                        ),
+                    )
+                })
+                .into_iter()
+                .chain(M::global_scopes().iter().map(|(name, scope)| {
+                    ((*name).into(), super::scope::ScopeEntry::Static(*scope))
+                }))
+                .collect();
+        Self {
+            scopes: Box::new(scopes),
+            ..Self::empty(query)
+        }
+    }
+}
+
+impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     fn for_query(query: query::Builder<'static>) -> Self {
-        M::new_eloquent_builder(Self::from_base_query(query))
+        M::new_eloquent_builder(Builder::from_base_query(query)).with_mode()
     }
 
     /// 复制查询及其配置，再在副本上执行已注册的克隆回调。
@@ -204,7 +246,7 @@ impl<M: Model> Builder<'static, M> {
     #[must_use]
     pub fn on_clone(
         mut self,
-        callback: impl Fn(&mut Self) -> DatabaseResult<()> + Send + Sync + 'static,
+        callback: impl Fn(&mut Builder<'static, M>) -> DatabaseResult<()> + Send + Sync + 'static,
     ) -> Self {
         self.on_clone.push(Arc::new(callback));
         self
@@ -212,54 +254,9 @@ impl<M: Model> Builder<'static, M> {
 
     fn run_on_clone_callbacks(&mut self) -> DatabaseResult<()> {
         for callback in self.on_clone.clone() {
-            callback(self)?;
+            self.with_model_builder(|query| callback(query))?;
         }
         Ok(())
-    }
-
-    /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
-    pub fn from_query(mut query: query::Builder<'static>) -> DatabaseResult<Self> {
-        query.bind_connection()?;
-        Ok(Self::from_base_query(query))
-    }
-
-    fn from_base_query(query: query::Builder<'static>) -> Self {
-        Self {
-            query,
-            model_table: None,
-            pivot: None,
-            existence_attributes: HashSet::new(),
-            casts: CastOverrides::default(),
-            predicates: query::Conditions::default(),
-            pending_attributes: Attributes::new(),
-            eager_load: EagerLoads::default(),
-            after_query: Vec::new(),
-            after_pluck: Vec::new(),
-            after_keyed_pluck: Vec::new(),
-            on_clone: Vec::new(),
-            on_delete: None,
-            default_counts: false,
-            removed_scopes: Vec::new(),
-            scopes: Box::new(
-                M::metadata()
-                    .deleted_at
-                    .map(|_| {
-                        (
-                            std::any::type_name::<super::SoftDeletingScope>().into(),
-                            super::scope::ScopeEntry::Static(
-                                &super::SoftDeletingScope as &'static dyn Scope<M>,
-                            ),
-                        )
-                    })
-                    .into_iter()
-                    .chain(M::global_scopes().iter().map(|(name, scope)| {
-                        ((*name).into(), super::scope::ScopeEntry::Static(*scope))
-                    }))
-                    .collect(),
-            ),
-            trashed: Trashed::default(),
-            model: PhantomData,
-        }
     }
     /// Filters by the existence of a registered relation or dot-separated path.
     pub fn where_has_path(self, path: &str) -> DatabaseResult<Self> {
@@ -569,7 +566,87 @@ macro_rules! forward_predicates {
     };
 }
 
-impl<'connection, M: Model> Builder<'connection, M> {
+impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
+    fn empty(query: query::Builder<'connection>) -> Self {
+        Self {
+            query,
+            model_table: None,
+            pivot: None,
+            existence_attributes: HashSet::new(),
+            casts: CastOverrides::default(),
+            predicates: query::Conditions::default(),
+            pending_attributes: Attributes::new(),
+            eager_load: EagerLoads::default(),
+            after_query: Vec::new(),
+            after_pluck: Vec::new(),
+            after_keyed_pluck: Vec::new(),
+            on_clone: Vec::new(),
+            on_delete: None,
+            default_counts: false,
+            removed_scopes: Vec::new(),
+            scopes: Box::default(),
+            trashed: Trashed::default(),
+            model: PhantomData,
+        }
+    }
+
+    pub(super) fn with_mode<Next>(self) -> Builder<'connection, M, Next> {
+        let Self {
+            query,
+            model_table,
+            pivot,
+            existence_attributes,
+            casts,
+            predicates,
+            pending_attributes,
+            eager_load,
+            after_query,
+            after_pluck,
+            after_keyed_pluck,
+            on_clone,
+            on_delete,
+            default_counts,
+            removed_scopes,
+            scopes,
+            trashed,
+            model: _,
+        } = self;
+        Builder {
+            query,
+            model_table,
+            pivot,
+            existence_attributes,
+            casts,
+            predicates,
+            pending_attributes,
+            eager_load,
+            after_query,
+            after_pluck,
+            after_keyed_pluck,
+            on_clone,
+            on_delete,
+            default_counts,
+            removed_scopes,
+            scopes,
+            trashed,
+            model: PhantomData,
+        }
+    }
+
+    /// 交给接受普通 Eloquent 查询的作用域、关系或扩展。
+    pub fn into_builder(self) -> Builder<'connection, M> {
+        self.with_mode()
+    }
+
+    fn with_model_builder<R>(&mut self, f: impl FnOnce(&mut Builder<'connection, M>) -> R) -> R {
+        let placeholder = Self::empty(query::Builder::on_default(M::metadata().table));
+        let mut original = ModelBuilderBorrow {
+            borrowed: mem::replace(self, placeholder).into_builder(),
+            destination: self,
+        };
+        f(&mut original.borrowed)
+    }
+
     pub(super) fn source_connection(&self) -> DatabaseResult<Connection> {
         self.query.get_connection()
     }
@@ -1854,10 +1931,10 @@ impl<'connection, M: Model> Builder<'connection, M> {
 
     fn apply_local_scope(
         &mut self,
-        apply: impl FnOnce(&mut Self) -> DatabaseResult<()>,
+        apply: impl FnOnce(&mut Builder<'connection, M>) -> DatabaseResult<()>,
     ) -> DatabaseResult<&mut Self> {
         let previous = mem::take(&mut self.predicates);
-        if let Err(error) = apply(self) {
+        if let Err(error) = self.with_model_builder(apply) {
             self.predicates = previous;
             return Err(error);
         }
@@ -1877,7 +1954,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
             identifier.into(),
             super::scope::ScopeEntry::Owned(scope.clone()),
         );
-        scope.extend(&mut self)?;
+        self.with_model_builder(|builder| scope.extend(builder))?;
         Ok(self)
     }
 
@@ -1966,7 +2043,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 }
 
-impl<M: Model> Builder<'static, M> {
+impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub(super) fn enable_default_counts(mut self) -> Self {
         self.default_counts = true;
         self
@@ -1974,7 +2051,7 @@ impl<M: Model> Builder<'static, M> {
 
     pub(super) fn apply_default_counts(mut self) -> DatabaseResult<Self> {
         if mem::take(&mut self.default_counts) {
-            return M::with_default_counts(self);
+            return M::with_default_counts(self.into_builder()).map(Builder::with_mode);
         }
         Ok(self)
     }
@@ -1991,7 +2068,7 @@ impl<M: Model> Builder<'static, M> {
             conditions = query::Conditions::default().where_nested(|_| conditions);
             for (name, scope) in *scopes {
                 if self.scopes.contains_key(&name) {
-                    scope.get().apply(&mut self)?;
+                    self.with_model_builder(|builder| scope.get().apply(builder))?;
                     conditions = conditions.where_nested(|_| mem::take(&mut self.predicates));
                 }
             }
@@ -4892,7 +4969,10 @@ impl<M: Model> Builder<'static, M> {
     }
 
     #[track_caller]
-    pub fn update(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<u64>> {
+    fn update_attributes(
+        self,
+        attributes: Attributes,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             let mut attributes = attributes;
             self.add_updated_at(&mut attributes).await?;
@@ -4906,23 +4986,38 @@ impl<M: Model> Builder<'static, M> {
         self,
         values: impl Into<query::Values>,
     ) -> impl Future<Output = DatabaseResult<u64>> + Send {
-        let mut values = values.into();
+        self.update_value_assignments(values.into(), Vec::new())
+    }
+
+    #[track_caller]
+    pub(super) fn update_value_assignments(
+        self,
+        mut values: query::Values,
+        arithmetic: Vec<query::ColumnArithmetic>,
+    ) -> impl Future<Output = DatabaseResult<u64>> + Send {
         with_query_caller(std::panic::Location::caller(), async move {
-            if values.is_empty() {
+            if values.is_empty() && arithmetic.is_empty() {
                 return Ok(0);
             }
-            super::persistence::check_update_columns::<M>(&values, &self.casts)?;
+            super::persistence::check_update_columns::<M>(
+                values
+                    .columns()
+                    .chain(arithmetic.iter().map(|step| step.column)),
+                &self.casts,
+            )?;
             if let Some(column) = M::metadata().updated_at {
                 let qualified = self.qualify_query_column(column);
                 if !values
                     .columns()
                     .any(|name| name == column || name == qualified)
+                    && !arithmetic.iter().any(|step| step.column == column)
                 {
                     values = values.set(column, self.update_timestamp(column).await?);
                 }
             }
-            self.scoped()?
-                .0
+            let (query, connection) = self.scoped()?;
+            let values = values.with_arithmetic(&connection, arithmetic)?;
+            query
                 .model_update_target(M::metadata().primary_key)?
                 .update_values(values)
                 .await
@@ -5092,7 +5187,10 @@ impl<M: Model> Builder<'static, M> {
 
     /// 注册普通删除的替代操作。再次注册时替换此前的回调。
     #[must_use]
-    pub fn on_delete<Fut>(mut self, callback: impl Fn(Self) -> Fut + Send + Sync + 'static) -> Self
+    pub fn on_delete<Fut>(
+        mut self,
+        callback: impl Fn(Builder<'static, M>) -> Fut + Send + Sync + 'static,
+    ) -> Self
     where
         Fut: Future<Output = DatabaseResult<u64>> + Send + 'static,
     {
@@ -5104,12 +5202,14 @@ impl<M: Model> Builder<'static, M> {
     pub fn delete(mut self) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
             if let Some(callback) = self.on_delete.take() {
-                return callback(self).await;
+                return callback(self.into_builder()).await;
             }
             if let Some(column) = M::metadata().deleted_at {
                 let time = timestamp(&self.source_connection()?, M::metadata().date_format)?;
                 let column = self.qualify_query_column(column);
-                return self.update(Attributes::from([(column, time)])).await;
+                return self
+                    .update_attributes(Attributes::from([(column, time)]))
+                    .await;
             }
             self.scoped()?.0.delete().await
         })
@@ -5125,7 +5225,8 @@ impl<M: Model> Builder<'static, M> {
                 self = self.with_trashed();
             }
             let column = self.qualify_query_column(column);
-            self.update(Attributes::from([(column, Value::Null)])).await
+            self.update_attributes(Attributes::from([(column, Value::Null)]))
+                .await
         })
     }
 
@@ -5138,6 +5239,37 @@ impl<M: Model> Builder<'static, M> {
             }
             self.scoped()?.0.delete().await
         })
+    }
+}
+
+impl<M: Model> Builder<'static, M> {
+    #[track_caller]
+    pub fn update(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<u64>> {
+        self.update_attributes(attributes)
+    }
+}
+
+impl<M: super::MassUpdateModel> DeclaredBuilder<M> {
+    /// 设置字段并等待写入当前查询选中的所有模型行。
+    #[track_caller]
+    pub fn update(&self) -> M::MassUpdate {
+        let query = self
+            .query
+            .clone_connection_query()
+            .map(|query| self.snapshot(query).into_builder());
+        M::MassUpdate::from(super::MassUpdateBuilder::new(query))
+    }
+}
+
+struct ModelBuilderBorrow<'a, 'connection, M: Model, Mode: 'static> {
+    borrowed: Builder<'connection, M>,
+    destination: &'a mut Builder<'connection, M, Mode>,
+}
+
+impl<M: Model, Mode: 'static> Drop for ModelBuilderBorrow<'_, '_, M, Mode> {
+    fn drop(&mut self) {
+        let placeholder = Builder::empty(query::Builder::on_default(M::metadata().table));
+        *self.destination = mem::replace(&mut self.borrowed, placeholder).with_mode();
     }
 }
 

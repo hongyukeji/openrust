@@ -479,7 +479,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     });
     let create = format_ident!("{}Create", name);
     let update = format_ident!("{}Update", name);
-    let builders = write_builders(name, vis, &create, &update, &columns);
+    let mass_update = format_ident!("{}MassUpdate", name);
+    let builders = write_builders(name, vis, &create, &update, &mass_update, &columns);
     let fillable = columns
         .iter()
         .filter(|column| column.field != key.field)
@@ -533,8 +534,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #(#constants)*
             #(#aliases)*
             #(#methods)*
-            #vis fn query() -> #framework::Builder<'static, Self> {
-                <Self as ::openrust::model::Model>::__declared_query()
+            #vis fn query() -> #framework::DeclaredBuilder<Self> {
+                <Self as ::openrust::model::Model>::__declared_query().__declared_writes()
             }
 
             #[track_caller]
@@ -599,6 +600,7 @@ fn write_builders(
     vis: &syn::Visibility,
     create: &Ident,
     update: &Ident,
+    mass_update: &Ident,
     columns: &[Scalar],
 ) -> TokenStream {
     let framework = quote!(::openrust::database::eloquent);
@@ -610,6 +612,7 @@ fn write_builders(
         }
     });
     let update_setters = setters.clone();
+    let mass_setters = setters.clone();
     quote! {
         #[must_use = "创建在等待构建器时执行"]
         #vis struct #create(#framework::CreateBuilder<#name>);
@@ -659,6 +662,47 @@ fn write_builders(
             fn into_future(self) -> Self::IntoFuture {
                 ::core::future::IntoFuture::into_future(self.0)
             }
+        }
+
+        #[must_use = "批量更新在等待构建器时执行"]
+        #vis struct #mass_update(#framework::MassUpdateBuilder<#name>);
+
+        #[allow(non_snake_case, clippy::wrong_self_convention)]
+        impl #mass_update {
+            #(#mass_setters)*
+
+            #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
+                Self(self.0.fill(input))
+            }
+
+            #vis fn increment<T>(self, column: ::openrust::model::Column<#name, T>, amount: T) -> Self
+            where T: ::core::ops::Add<Output = T> + ::openrust::model::FillValue<T> {
+                Self(self.0.increment(column, amount))
+            }
+
+            #vis fn decrement<T>(self, column: ::openrust::model::Column<#name, T>, amount: T) -> Self
+            where T: ::core::ops::Sub<Output = T> + ::openrust::model::FillValue<T> {
+                Self(self.0.decrement(column, amount))
+            }
+        }
+
+        impl ::core::convert::From<#framework::MassUpdateBuilder<#name>> for #mass_update {
+            fn from(builder: #framework::MassUpdateBuilder<#name>) -> Self {
+                Self(builder)
+            }
+        }
+
+        impl ::core::future::IntoFuture for #mass_update {
+            type Output = ::openrust::database::DatabaseResult<u64>;
+            type IntoFuture = ::openrust::database::DatabaseFuture<'static, Self::Output>;
+
+            fn into_future(self) -> Self::IntoFuture {
+                ::core::future::IntoFuture::into_future(self.0)
+            }
+        }
+
+        impl #framework::MassUpdateModel for #name {
+            type MassUpdate = #mass_update;
         }
     }
 }

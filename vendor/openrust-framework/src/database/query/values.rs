@@ -1,6 +1,19 @@
 use std::collections::BTreeMap;
 
-use super::ValueOperand;
+use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
+
+use super::{Expression, ValueOperand, col};
+
+pub(in crate::database) enum ArithmeticOperator {
+    Add,
+    Subtract,
+}
+
+pub(in crate::database) struct ColumnArithmetic {
+    pub column: &'static str,
+    pub operator: ArithmeticOperator,
+    pub amount: Value,
+}
 
 /// 按声明顺序保存列赋值。为同一列重新赋值时保留它的位置。
 #[derive(Clone, Default)]
@@ -32,6 +45,53 @@ impl Values {
 
     pub(crate) fn columns(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|(name, _)| name.as_str())
+    }
+
+    pub(in crate::database) fn with_arithmetic(
+        mut self,
+        connection: &Connection,
+        arithmetic: Vec<ColumnArithmetic>,
+    ) -> DatabaseResult<Self> {
+        for step in arithmetic {
+            let mut expression = String::new();
+            let mut bindings = Vec::new();
+            let left = self.0.iter().find(|(name, _)| name == step.column);
+            match left {
+                Some((_, value)) => {
+                    value.compile(connection, None, &mut expression, &mut bindings)?
+                }
+                None => ValueOperand::from(col(step.column)).compile(
+                    connection,
+                    None,
+                    &mut expression,
+                    &mut bindings,
+                )?,
+            }
+            let operator = match step.operator {
+                ArithmeticOperator::Add => '+',
+                ArithmeticOperator::Subtract => '-',
+            };
+            // PostgreSQL 准备语句时无法从两个无类型参数推断算术运算符。
+            let right = if connection.grammar.is_postgres()
+                && matches!(left, Some((_, ValueOperand::Value(_))))
+            {
+                match &step.amount {
+                    Value::Integer(_) | Value::Unsigned(_) => "cast(? as bigint)",
+                    Value::Real(_) => "cast(? as double precision)",
+                    Value::Text(_) => "cast(? as numeric)",
+                    _ => return Err(DatabaseError::InvalidQuery("算术更新需要数值参数")),
+                }
+            } else {
+                "?"
+            };
+            bindings.push(step.amount);
+            self = self.set(
+                step.column,
+                Expression::new(format!("({expression} {operator} {right})"))
+                    .with_bindings(bindings),
+            );
+        }
+        Ok(self)
     }
 }
 

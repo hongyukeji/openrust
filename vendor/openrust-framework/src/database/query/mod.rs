@@ -26,6 +26,7 @@ pub use conditions::{
 pub use expression::Expression;
 pub use join_clause::JoinClause;
 pub use values::Values;
+pub(in crate::database) use values::{ArithmeticOperator, ColumnArithmetic};
 
 /// Named column values for an insert or update.
 pub type Record = std::collections::BTreeMap<String, crate::database::Value>;

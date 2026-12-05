@@ -72,11 +72,11 @@ fn persistence_table<M: Model>(model: &M) -> &'static str {
     model.get_table()
 }
 
-pub(super) fn check_update_columns<M: Model>(
-    values: &Values,
+pub(super) fn check_update_columns<'a, M: Model>(
+    columns: impl IntoIterator<Item = &'a str>,
     overrides: &CastOverrides,
 ) -> DatabaseResult<()> {
-    for column in values.columns() {
+    for column in columns {
         let name = column.split_once("->").map_or(column, |(name, _)| name);
         let name = name.rsplit_once('.').map_or(name, |(_, field)| field);
         if matches!(
@@ -180,7 +180,7 @@ pub(super) async fn update_values<M: Model>(
         model.__sync_declared_relations();
         return Ok(());
     }
-    check_update_columns::<M>(&values, &model.state().casts)?;
+    check_update_columns::<M>(values.columns(), &model.state().casts)?;
     let connection = connection(model)?;
     if let Some(column) = M::metadata().updated_at {
         let qualified = format!("{}.{}", model.get_table(), column);

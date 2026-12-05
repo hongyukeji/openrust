@@ -46,6 +46,8 @@ struct DeclaredWrite {
     description: Option<String>,
     #[default]
     status: String,
+    #[default]
+    score: i64,
 }
 
 #[model(table = "declared_writes")]
@@ -56,6 +58,12 @@ struct WrongWriteResult {
     category: String,
     #[default]
     status: i64,
+}
+
+#[model(table = "declared_writes")]
+struct DecimalWrite {
+    id: i64,
+    amount: Decimal,
 }
 
 #[derive(Fill)]
@@ -123,6 +131,8 @@ async fn write_schema(connection: &Connection) -> DatabaseResult<()> {
             table.string("category", 80);
             table.string("description", 80).nullable();
             table.string("status", 80).default("draft");
+            table.big_integer("score").default(0);
+            table.decimal("amount", 10, 2).default(0);
         })
         .await
 }
@@ -230,10 +240,159 @@ async fn exercise_generated_writes(
             .await?
             .is_none()
     );
+    Box::pin(exercise_generated_mass_update(
+        connection,
+        post.id,
+        supplied.id,
+    ))
+    .await?;
+    assert_eq!(observer.0.load(Ordering::Relaxed), 4);
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_generated_mass_update(
+    connection: &Connection,
+    first: i64,
+    second: i64,
+) -> DatabaseResult<()> {
+    let mut query = DeclaredWrite::query();
+    query.with_scope(
+        &|query: &mut openrust::database::eloquent::Builder<'_, DeclaredWrite>| {
+            query.where_in("id", vec![first.into(), second.into()]);
+            Ok(())
+        },
+    )?;
+    let query = query.order_by(DeclaredWrite::id);
+    connection.flush_query_log();
+    assert_eq!(query.update().await?, 0);
+    assert!(connection.get_query_log().is_empty());
+
+    let update = query
+        .update()
+        .increment(DeclaredWrite::score, 3)
+        .category("batch")
+        .score(8)
+        .decrement(DeclaredWrite::score, 1);
+    assert!(connection.get_query_log().is_empty());
+    assert_eq!(update.await?, 2);
+    assert_eq!(connection.get_query_log().len(), 1);
+    let read = query.clone_query()?.get().await?;
+    assert_eq!(read.len(), 2);
+    assert!(
+        read.iter()
+            .all(|post| post.score == 10 && post.category == "batch")
+    );
+
+    let input = WriteInput {
+        title: "分页标题".into(),
+        category: "分页更新".into(),
+    };
+    let limited = query.clone_query()?.offset(1).limit(1);
+    assert_eq!(
+        limited
+            .update()
+            .fill(&input)
+            .increment(DeclaredWrite::score, 2)
+            .await?,
+        1
+    );
+    assert_eq!(limited.first_or_fail().await?.id, second);
+    let unchanged = DeclaredWrite::query().find_or_fail(first).await?;
+    assert_eq!(unchanged.score, 10);
+    let changed = DeclaredWrite::query().find_or_fail(second).await?;
+    assert_eq!(changed.title, input.title);
+    assert_eq!(changed.category, input.category);
+    assert_eq!(changed.score, 12);
+
+    let joined = DeclaredWrite::query()
+        .join(
+            "declared_writes as matched",
+            "declared_writes.id",
+            "=",
+            "matched.id",
+        )
+        .filter(col("matched.entry_title").eq("分页标题"));
+    assert_eq!(joined.update().decrement(DeclaredWrite::score, 4).await?, 1);
+    assert_eq!(DeclaredWrite::query().find_or_fail(second).await?.score, 8);
+
+    assert!(query.update().title("唯一约束冲突").await.is_err());
+    assert_eq!(
+        DeclaredWrite::query().find_or_fail(first).await?.title,
+        unchanged.title
+    );
+    assert_eq!(
+        DeclaredWrite::query().find_or_fail(second).await?.title,
+        input.title
+    );
+    connection.flush_query_log();
+    assert!(
+        DeclaredWrite::query()
+            .having("score", ">", 0)
+            .update()
+            .category("无效写入")
+            .await
+            .is_err()
+    );
+    assert!(connection.get_query_log().is_empty());
+
+    let query = DeclaredWrite::query().filter(DeclaredWrite::id.eq(first));
+    assert_eq!(
+        query
+            .into_builder()
+            .update([("category".into(), "属性映射".into())].into())
+            .await?,
+        1
+    );
+    assert_eq!(
+        DeclaredWrite::query().find_or_fail(first).await?.category,
+        "属性映射"
+    );
+    let decimal = DecimalWrite::query().filter(DecimalWrite::id.eq(second));
+    let start: Decimal = "8.25".parse().unwrap();
+    let change: Decimal = "3.50".parse().unwrap();
+    assert_eq!(
+        decimal
+            .update()
+            .amount(start)
+            .increment(DecimalWrite::amount, change)
+            .await?,
+        1
+    );
+    let amount = connection
+        .table("declared_writes")
+        .r#where("id", "=", second)
+        .value("amount")
+        .await?;
+    match amount {
+        Value::Text(text) => {
+            assert_eq!(text.parse::<Decimal>().unwrap(), "11.75".parse().unwrap())
+        }
+        Value::Real(amount) => assert_eq!(amount, 11.75),
+        other => panic!("unexpected decimal result {other:?}"),
+    }
+
+    let reporting = Db::connection(Some("reporting"))?;
+    write_schema(&reporting).await?;
+    let deferred = DeclaredWrite::query().filter(DeclaredWrite::id.eq(660));
+    Db::using_connection("reporting", async {
+        DeclaredWrite::create()
+            .id(660)
+            .title("报表节点")
+            .category("隔离写入")
+            .quietly()
+            .await?;
+        assert_eq!(deferred.update().score(9).await?, 1);
+        let report = DeclaredWrite::query().find_or_fail(660).await?;
+        assert_eq!(report.score, 9);
+        assert_eq!(report.get_connection_name(), Some("reporting"));
+        Ok(())
+    })
+    .await?;
+    assert!(DeclaredWrite::query().find(660).await?.is_none());
+    Ok(())
 }
 
 #[openrust::model::model(table = "eager_authors")]
@@ -1990,6 +2149,12 @@ async fn sqlite_typed_eager_through_http() {
             .category("web")
             .await?;
         post.update().title("HTTP 更新").await?;
+        DeclaredWrite::query()
+            .filter(DeclaredWrite::id.eq(post.id))
+            .update()
+            .increment(DeclaredWrite::score, 5)
+            .await?;
+        post.refresh().await?;
         Ok(ResponseJson(json!(post.to_array()?)))
     }
 
@@ -2196,6 +2361,7 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["entry_title"], "HTTP 更新");
     assert_eq!(body["status"], "draft");
+    assert_eq!(body["score"], 5);
     server.abort();
 }
 

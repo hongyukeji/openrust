@@ -295,6 +295,34 @@ An update uses the model's connection. If the update fails, the instance still h
 
 To pass an attribute map to a declared model, call `<ReleaseNote as Model>::create(attributes)` or `Model::update(&mut note, attributes)`.
 
+#### Updating matching rows with field setters {#declared-model-mass-update}
+
+Call `update()` on a declared model's query to build a bulk update. Use the field setters and await the builder to get the affected-row count. The query can be reused. Ordering, limits, offsets, and joins determine which model keys are updated.
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model]
+pub struct ScoredNote {
+    pub id: i64,
+    pub status: String,
+    pub score: i64,
+}
+
+pub async fn publish(note_id: i64) -> DatabaseResult<u64> {
+    ScoredNote::query()
+        .filter(ScoredNote::id.eq(note_id))
+        .update()
+        .status("published")
+        .increment(ScoredNote::score, 2)
+        .await
+}
+```
+
+Calculations run in the database. When a setter and arithmetic target the same field, the calculation starts from the assigned value. Consecutive adjustments run in their declared order. An empty update returns `0` without issuing SQL. Bulk updates skip model hydration and model events.
+
+`Model::query()` on a handwritten model retains its attribute-map update. When an existing integration expects `Builder<'static, ScoredNote>`, call `ScoredNote::query().into_builder()` to pass the current query and its constraints.
+
 ### Updating values and JSON paths {#updating-model-values}
 
 Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.

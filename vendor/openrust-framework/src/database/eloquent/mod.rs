@@ -47,7 +47,7 @@ use crate::database::Value;
 mod searchable;
 
 pub use crate::model_fields;
-pub use builder::{Builder, Key};
+pub use builder::{Builder, DeclaredBuilder, Key};
 pub use collection::{
     BorrowedRelatedModel, Collection, CollectionModel, MorphCollectionModel, RelatedCollectionModel,
 };
@@ -83,7 +83,7 @@ pub use model_fields::{
 };
 pub use model_list::ModelList;
 #[doc(hidden)]
-pub use model_write::{CreateBuilder, UpdateBuilder};
+pub use model_write::{CreateBuilder, MassUpdateBuilder, MassUpdateModel, UpdateBuilder};
 pub use morph_eager::MorphEager;
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;
