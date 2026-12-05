@@ -192,6 +192,55 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 
 `MorphToMany` 在中介資料表讀寫時使用類型欄位。反向查詢時交換中介資料表的兩個鍵參數，繼續使用同一類型別名。可透過 `MorphPivot` 讀取中介資料表欄位。
 
+### 型別化多型別名 {#typed-morph-aliases}
+
+用 `#[morph]` 宣告允許的目標模型。每個變體持有一個模型，所有目標共用同一種主鍵型別。資料庫別名預設使用模型名稱的蛇形寫法，可用 `#[model(morph = "…")]` 指定儲存值。別名重複或鍵型別不相同會導致編譯失敗。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{MorphType, create, model, morph},
+};
+
+#[morph]
+pub enum Subject {
+    Article(Article),
+    Video(Video),
+}
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub headline: String,
+}
+
+#[model(morph = "clip")]
+pub struct Video {
+    pub id: i64,
+    pub caption: String,
+}
+
+#[model]
+pub struct Activity {
+    pub id: i64,
+    pub subject_type: MorphType<Subject>,
+    pub subject_id: i64,
+}
+
+pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
+    create!(Activity {
+        subject_type: MorphType::of::<Video>(),
+        subject_id: video.id,
+    }).await
+}
+
+pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
+    Subject::find(activity.subject_type, activity.subject_id).await
+}
+```
+
+透過 `MorphType::of::<Model>()` 繫結已宣告的別名，透過 `MorphType::parse` 驗證外部輸入。資料庫中的別名超出列舉範圍時，讀取會失敗。`Subject::find` 依型別和主鍵查找，記錄不存在時回傳 `None`。
+
 ### 自訂多型類型 {#custom-polymorphic-types}
 
 使用 `MorphMap::morph_map` 註冊應用程式別名，或使用 `enforce_morph_map` 要求模型解析別名前先註冊。`get_morph_class` 回傳模型的第一個別名。未強制映射時，未註冊的模型使用 Rust 型別名稱。`target_mapped` 為已編譯的目標模型接入所有已註冊的別名，包括合併映射時保留的舊別名。`MorphOne::mapped`、`MorphMany::mapped` 和 `MorphToMany::mapped` 在讀寫中使用模型所屬應用程式的別名。仍可使用明確指定別名的描述符。

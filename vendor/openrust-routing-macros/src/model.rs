@@ -232,7 +232,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
     ))
 }
 
-fn has_derive(attrs: &[Attribute], name: &str) -> bool {
+pub(super) fn has_derive(attrs: &[Attribute], name: &str) -> bool {
     attrs
         .iter()
         .filter(|attr| attr.path().is_ident("derive"))
@@ -337,7 +337,7 @@ impl Relation {
 }
 
 pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStream> {
-    options.validate(&["table", "connection", "route_key"])?;
+    options.validate(&["table", "connection", "route_key", "morph"])?;
     if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
         return Err(Error::new_spanned(&item.generics, "`model` 需要具体结构体"));
     }
@@ -347,6 +347,12 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let name = &item.ident;
     let vis = &item.vis;
     let snake = snake_case(&name.unraw().to_string());
+    let morph = options
+        .literal("morph")?
+        .unwrap_or_else(|| LitStr::new(&snake, name.span()));
+    if morph.value().is_empty() {
+        return Err(Error::new_spanned(morph, "模型的多态别名不能为空"));
+    }
     let table = options
         .literal("table")?
         .unwrap_or_else(|| LitStr::new(&pluralizer::pluralize(&snake, 2, false), name.span()));
@@ -381,6 +387,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         .or_else(|| columns.iter().find(|column| column.field == "id"))
         .ok_or_else(|| Error::new_spanned(name, "模型需要 `id` 列或 `#[key]` 字段"))?;
     let primary = &key.column;
+    let key_ty = &key.ty;
+    let key_field = &key.field;
     let integer_key = matches!(&key.ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64")));
     let route = options
         .literal("route_key")?
@@ -681,6 +689,13 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             fn __create_builder() -> #framework::CreateBuilder<Self> {
                 #framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS)
             }
+        }
+
+        impl #framework::MorphModel for #name {
+            type Key = #key_ty;
+            const __MORPH_NAME: &'static str = #morph;
+
+            fn __morph_key(&self) -> &Self::Key { &self.#key_field }
         }
 
         impl ::openrust::model::Model for #name {

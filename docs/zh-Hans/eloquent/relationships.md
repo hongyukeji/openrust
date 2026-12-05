@@ -192,6 +192,55 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 
 `MorphToMany` 在中间表读写时使用类型字段。反向查询时交换中间表的两个键参数，继续使用同一类型别名。可通过 `MorphPivot` 读取中间表字段。
 
+### 类型化多态别名 {#typed-morph-aliases}
+
+用 `#[morph]` 声明允许的目标模型。每个变体持有一个模型，所有目标共享同一种主键类型。数据库别名默认使用模型名的蛇形写法，可用 `#[model(morph = "…")]` 指定存储值。别名重复或键类型不一致会导致编译失败。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{MorphType, create, model, morph},
+};
+
+#[morph]
+pub enum Subject {
+    Article(Article),
+    Video(Video),
+}
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub headline: String,
+}
+
+#[model(morph = "clip")]
+pub struct Video {
+    pub id: i64,
+    pub caption: String,
+}
+
+#[model]
+pub struct Activity {
+    pub id: i64,
+    pub subject_type: MorphType<Subject>,
+    pub subject_id: i64,
+}
+
+pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
+    create!(Activity {
+        subject_type: MorphType::of::<Video>(),
+        subject_id: video.id,
+    }).await
+}
+
+pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
+    Subject::find(activity.subject_type, activity.subject_id).await
+}
+```
+
+通过 `MorphType::of::<Model>()` 绑定已声明的别名，通过 `MorphType::parse` 校验外部输入。数据库中的别名超出枚举范围时，读取会失败。`Subject::find` 按类型和主键查找，记录不存在时返回 `None`。
+
 ### 自定义多态类型 {#custom-polymorphic-types}
 
 使用 `MorphMap::morph_map` 注册应用别名，或使用 `enforce_morph_map` 要求模型解析别名前先注册。`get_morph_class` 返回模型的首个别名。未强制映射时，未注册模型使用 Rust 类型名。`target_mapped` 为已编译的目标模型接入全部已注册别名，包括合并映射时保留的旧别名。`MorphOne::mapped`、`MorphMany::mapped` 和 `MorphToMany::mapped` 在读写中使用模型所属应用的别名。仍可使用显式别名描述符。

@@ -19,6 +19,7 @@ mod middleware;
 mod model;
 mod model_fill;
 mod model_update;
+mod morph;
 mod policy;
 mod schema;
 mod section;
@@ -122,6 +123,15 @@ pub fn model(args: TokenStream, input: TokenStream) -> TokenStream {
     )
     .unwrap_or_else(Error::into_compile_error)
     .into()
+}
+
+/// 声明多态关系允许的模型枚举。
+#[proc_macro_attribute]
+pub fn morph(args: TokenStream, input: TokenStream) -> TokenStream {
+    let _: syn::parse::Nothing = parse_macro_input!(args);
+    morph::expand(parse_macro_input!(input as syn::ItemEnum))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// 编译嵌入相对于当前包目录的一组资源文件。

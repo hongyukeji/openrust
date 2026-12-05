@@ -21,6 +21,7 @@ mod model_fields;
 mod model_list;
 mod model_write;
 mod morph_eager;
+mod morph_type;
 mod named_relations;
 mod observer;
 mod persistence;
@@ -90,6 +91,9 @@ pub use model_write::{
 };
 pub use model_write::{CreateMany, IntoCreate, IntoParent, IntoRow, UpdateValue};
 pub use morph_eager::MorphEager;
+#[doc(hidden)]
+pub use morph_type::{__distinct_morphs, __find_morph, MorphModel, Variant};
+pub use morph_type::{Morph, MorphType};
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};

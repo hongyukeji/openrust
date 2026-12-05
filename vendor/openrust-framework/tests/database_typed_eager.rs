@@ -27,8 +27,8 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
     model::{
-        Column, CreateMany, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList,
-        create, join_row, joined, model, row, update,
+        Column, CreateMany, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, Morph,
+        MorphType, create, join_row, joined, model, morph, row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -974,6 +974,43 @@ struct NestedPivotLink {
     weight: i64,
 }
 
+#[morph]
+enum EagerMedia {
+    Article(EagerArticle),
+    Video(EagerVideo),
+}
+
+#[model(table = "typed_morph_articles")]
+struct EagerArticle {
+    id: i64,
+    headline: String,
+}
+
+#[model(table = "typed_morph_videos", morph = "clip")]
+struct EagerVideo {
+    id: i64,
+    caption: String,
+}
+
+#[model(table = "typed_morph_labels")]
+struct EagerMediaLabel {
+    id: i64,
+    media_type: MorphType<EagerMedia>,
+    previous_type: Option<MorphType<EagerMedia>>,
+    media_id: i64,
+}
+
+#[morph]
+enum KeyedMedia {
+    Reference(MediaReference),
+}
+
+#[model(table = "typed_morph_refs")]
+struct MediaReference {
+    #[key]
+    code: String,
+}
+
 #[derive(Fill)]
 #[fills(NestedNote)]
 struct OwnerOverride {
@@ -1395,6 +1432,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
     Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
     Box::pin(exercise_nested_owner_creates(connection)).await?;
+    Box::pin(exercise_typed_morph_columns(connection)).await?;
 
     connection
         .table("eager_posts")
@@ -1569,6 +1607,133 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
         let mut schema = source.get_schema_builder();
         schema.drop("nested_create_notes").await?;
         schema.drop("nested_create_owners").await?;
+    }
+    Ok(())
+}
+
+async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult<()> {
+    let mut schema = connection.get_schema_builder();
+    schema
+        .create("typed_morph_articles", |table| {
+            table.id();
+            table.string("headline", 80);
+        })
+        .await?;
+    schema
+        .create("typed_morph_videos", |table| {
+            table.id();
+            table.string("caption", 80);
+        })
+        .await?;
+    schema
+        .create("typed_morph_labels", |table| {
+            table.id();
+            table.string("media_type", 40);
+            table.string("previous_type", 40).nullable();
+            table.big_integer("media_id");
+        })
+        .await?;
+    schema
+        .create("typed_morph_refs", |table| {
+            table.string("code", 40).primary();
+        })
+        .await?;
+
+    let article = create!(EagerArticle {
+        id: 51,
+        headline: "Paper"
+    })
+    .await?;
+    let video = create!(EagerVideo {
+        id: 51,
+        caption: "Intro"
+    })
+    .await?;
+    let article_type = MorphType::<EagerMedia>::of::<EagerArticle>();
+    let video_type = MorphType::<EagerMedia>::of::<EagerVideo>();
+    assert_eq!(article_type.name(), "eager_article");
+    assert_eq!(MorphType::parse("clip"), Some(video_type));
+    assert!(video_type.is::<EagerVideo>());
+    assert_eq!(Value::from(&&video_type), Value::from("clip"));
+    assert_eq!(MorphType::<EagerMedia>::parse("unlisted"), None);
+
+    let label = create!(EagerMediaLabel {
+        media_type: video_type,
+        media_id: video.id
+    })
+    .await?;
+    assert_eq!(label.media_type, video_type);
+    assert_eq!(label.previous_type, None);
+    let stored = connection
+        .table("typed_morph_labels")
+        .r#where("id", "=", label.id)
+        .value("media_type")
+        .await?;
+    assert_eq!(stored, Value::Text("clip".into()));
+    let mut label = EagerMediaLabel::query()
+        .filter(EagerMediaLabel::media_type.eq(video_type))
+        .first_or_fail()
+        .await?;
+    update!(label {
+        media_type: article_type,
+        previous_type: video_type
+    })
+    .await?;
+    let saved = EagerMediaLabel::query()
+        .filter(EagerMediaLabel::previous_type.eq(Some(video_type)))
+        .find_or_fail(label.id)
+        .await?;
+    assert!(saved.media_type.is::<EagerArticle>());
+    assert_eq!(
+        serde_json::to_value(saved.media_type).unwrap(),
+        json!("eager_article")
+    );
+    assert_eq!(
+        serde_json::from_value::<MorphType<EagerMedia>>(json!("clip")).unwrap(),
+        video_type
+    );
+    assert!(serde_json::from_value::<MorphType<EagerMedia>>(json!("unlisted")).is_err());
+
+    let chosen = EagerMedia::find(video_type, saved.media_id).await?.unwrap();
+    assert_eq!(chosen.morph(), video_type);
+    assert_eq!(*chosen.key(), video.id);
+    assert_eq!(
+        serde_json::to_value(chosen).unwrap(),
+        json!({"id": 51, "caption": "Intro"})
+    );
+    assert!(
+        matches!(EagerMedia::find(article_type, article.id).await?, Some(EagerMedia::Article(value)) if value.headline == "Paper")
+    );
+    assert!(EagerMedia::find(video_type, video.id + 1).await?.is_none());
+    let reference = create!(MediaReference { code: "ref-a" }).await?;
+    let selected = KeyedMedia::find(MorphType::of::<MediaReference>(), reference.code.clone())
+        .await?
+        .unwrap();
+    assert_eq!(selected.key(), "ref-a");
+
+    connection
+        .table("typed_morph_labels")
+        .r#where("id", "=", saved.id)
+        .update([(String::from("media_type"), Value::from("unlisted"))].into())
+        .await?;
+    let error = EagerMediaLabel::query()
+        .find_or_fail(saved.id)
+        .await
+        .err()
+        .expect("数据库中的未知多态别名必须导致解码错误");
+    assert!(matches!(
+        error,
+        DatabaseError::Driver { operation: "解码多态类型列", source }
+            if source.to_string().contains("unlisted") && source.to_string().contains("clip")
+    ));
+
+    for table in [
+        "typed_morph_labels",
+        "typed_morph_articles",
+        "typed_morph_videos",
+        "typed_morph_refs",
+    ] {
+        schema.drop(table).await?;
     }
     Ok(())
 }
@@ -3533,6 +3698,7 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(exercise_typed_morph_columns(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_many_to_many_creates(&Db::connection(None)?)).await?;
         let author = DeclaredAuthor::query().find_or_fail(1).await?;

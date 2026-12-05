@@ -192,6 +192,55 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 
 `MorphToMany` adds a type discriminator to intermediate-table reads and writes. For the inverse direction, reverse the two pivot key arguments and use the same alias. The pivot value is available as `MorphPivot`.
 
+### Typed polymorphic aliases {#typed-morph-aliases}
+
+Declare the allowed target models with `#[morph]`. Each variant holds one model, and all targets share a primary-key type. The default database alias is the model name in snake case. Set `#[model(morph = "…")]` to choose the stored alias. The compiler rejects repeated aliases or mixed key types.
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{MorphType, create, model, morph},
+};
+
+#[morph]
+pub enum Subject {
+    Article(Article),
+    Video(Video),
+}
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub headline: String,
+}
+
+#[model(morph = "clip")]
+pub struct Video {
+    pub id: i64,
+    pub caption: String,
+}
+
+#[model]
+pub struct Activity {
+    pub id: i64,
+    pub subject_type: MorphType<Subject>,
+    pub subject_id: i64,
+}
+
+pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
+    create!(Activity {
+        subject_type: MorphType::of::<Video>(),
+        subject_id: video.id,
+    }).await
+}
+
+pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
+    Subject::find(activity.subject_type, activity.subject_id).await
+}
+```
+
+Use `MorphType::of::<Model>()` to bind a declared alias and `MorphType::parse` to validate input from outside the application. A database read fails if the stored alias is outside the enum. `Subject::find` resolves the model by type and primary key and returns `None` when the row is missing.
+
 ### Custom polymorphic types {#custom-polymorphic-types}
 
 Register application aliases with `MorphMap::morph_map` or use `enforce_morph_map` to require registration when resolving model aliases. `get_morph_class` returns the first alias for the model. With a permissive map, an unmapped model uses its Rust type name. `target_mapped` adds all registered aliases for a compiled target, including aliases retained when merging a map. `MorphOne::mapped`, `MorphMany::mapped` and `MorphToMany::mapped` use the model’s application alias for reads and writes. Explicit-alias descriptors remain available.
