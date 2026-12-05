@@ -172,6 +172,20 @@ pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### 统计模型查询的分组数 {#counting-model-groups}
+
+用声明列作为分组依据，在 `having` 中传入聚合条件。声明式模型查询的 `count()` 统计返回的行或分组。统计指定列的非空值时使用 `count_column`。
+
+```rust
+pub async fn busy_warehouse_count() -> DatabaseResult<u64> {
+    InventoryItem::query()
+        .group_by([InventoryItem::warehouse_id])
+        .having(InventoryItem::id.count().ge(2))
+        .count()
+        .await
+}
+```
+
 ### 合并模型查询并读取类型化列 {#combining-model-queries}
 
 用 `Db::union` 合并同一模型的查询并去重，用 `Db::union_all` 保留重复行。各分支保留自己的筛选、排序和限制。合并后追加的子句作用于合并结果。

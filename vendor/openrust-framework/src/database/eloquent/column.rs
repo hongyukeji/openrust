@@ -306,6 +306,12 @@ impl<M, T> From<Column<M, T>> for Expression {
     }
 }
 
+impl<M, T> From<&Column<M, T>> for Expression {
+    fn from(column: &Column<M, T>) -> Self {
+        column.expr()
+    }
+}
+
 /// 声明式模型查询可读取的类型化列或普通查询列。
 pub trait DeclaredProjection<M: Model>: Into<Expression> {
     type Item;

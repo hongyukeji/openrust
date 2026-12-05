@@ -278,7 +278,7 @@ async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
         ])
         .add_select([adjusted.sum().alias(alias)])
         .r#where("s.category", "=", "A")
-        .group_by(&["s.category"]);
+        .group_by(["s.category"]);
     let statement = query.to_sql().unwrap();
     let score_column = if driver == "mysql" {
         "`ap_s`.`points`"
@@ -626,7 +626,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
     let mut grouped = db
         .table("timeout_items")
         .where_raw("sleep(?) = 0", vec![2.into()])
-        .group_by(&["id"])
+        .group_by(["id"])
         .timeout(Some(1))
         .unwrap();
     let mut union_count = db
@@ -1309,7 +1309,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
                 Ok(rows)
             });
         let query = if grouped {
-            query.group_by(&["id"])
+            query.group_by(["id"])
         } else {
             query
         };
@@ -1574,25 +1574,25 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         filtered.get_count_for_pagination(exclude()).await.unwrap(),
         1
     );
-    let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
+    let mut grouped = table().select(["label"]).group_by(["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
     let grouped = table()
         .select(["id"])
         .r#where("id", ">", 0)
-        .group_by(&["id"]);
+        .group_by(["id"]);
     let nested = grouped
         .for_nested_where()
         .r#where("id", "=", 99)
         .having_raw("count(*) >= ?", vec![99.into()])
         .set_bindings(vec![1.into()], Some("having"))
         .unwrap()
-        .having("id", "=", 2);
+        .having_column("id", "=", 2);
     let mut grouped = grouped
-        .having("id", "=", 1)
+        .having_column("id", "=", 1)
         .add_nested_having_query(nested, true)
         .add_nested_having_query(table().r#where("id", "=", 99), false)
-        .having_nested(|query| query.having("id", "<", 3))
-        .or_having_nested(|query| query.having("id", "=", 99))
+        .having_nested(|query| query.having_column("id", "<", 3))
+        .or_having_nested(|query| query.having_column("id", "=", 99))
         .order_by_column("id", "asc");
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 2);
     assert_eq!(grouped.pluck("id").await.unwrap(), [1.into(), 2.into()]);
@@ -1602,7 +1602,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
                 "CASE WHEN id > ? THEN 1 ELSE 0 END AS bucket",
                 vec![1.into()],
             )
-            .group_by(&["bucket"])
+            .group_by(["bucket"])
             .having_raw("count(*) >= ?", vec![1.into()])
     };
     assert_eq!(grouped_with_having().count("*").await.unwrap(), 2);
@@ -1629,7 +1629,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let mut joined_groups = db
         .table("query_sole_items as items")
         .join("query_sole_items as matches", "items.id", "=", "matches.id")
-        .group_by(&["items.id"]);
+        .group_by(["items.id"]);
     assert_eq!(
         joined_groups.get_count_for_pagination("*").await.unwrap(),
         3
@@ -1693,7 +1693,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(rows.len(), if driver == "pgsql" { 2 } else { 3 });
     let mut distinct_groups = table()
         .select_raw("id, CASE WHEN id > 1 THEN 1 ELSE 0 END AS bucket", vec![])
-        .group_by(&["id"])
+        .group_by(["id"])
         .distinct();
     assert_eq!(
         distinct_groups
@@ -2396,7 +2396,7 @@ async fn verify_queries(db: Connection) {
     let group = table()
         .select(["category"])
         .select_raw("sum(score) as total", Vec::new())
-        .group_by(&["category"])
+        .group_by(["category"])
         .having_raw("sum(score) > ?", vec![20.into()])
         .order_by_column("category", "asc")
         .get()

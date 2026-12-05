@@ -154,7 +154,7 @@ impl DatabaseStorage {
             .r#where("type", "=", r#type)
             .r#where("timestamp", ">=", window)
             .r#where("timestamp", "<=", oldest - 1)
-            .group_by(&["key_hash"]);
+            .group_by(["key_hash"]);
         for current in aggregates {
             let mut buckets = self
                 .connection
@@ -173,7 +173,7 @@ impl DatabaseStorage {
                 .r#where("type", "=", r#type)
                 .r#where("aggregate", "=", current.as_str())
                 .r#where("bucket", ">=", oldest)
-                .group_by(&["key_hash"]);
+                .group_by(["key_hash"]);
             tail = tail.union_all(&mut buckets)?;
         }
         let mut grouped = self
@@ -188,7 +188,7 @@ impl DatabaseStorage {
             );
         }
         grouped = grouped
-            .group_by(&["key_hash"])
+            .group_by(["key_hash"])
             .order_by_column(order, direction)
             .limit(limit);
         Ok(self.map_keys(grouped, aggregates)?.get().await?)
@@ -254,13 +254,13 @@ impl DatabaseStorage {
             .where_in("type", types.iter().cloned().map(Sql::Text).collect())
             .r#where("timestamp", ">=", window)
             .r#where("timestamp", "<=", oldest - 1)
-            .group_by(&["key_hash"]);
+            .group_by(["key_hash"]);
         buckets = buckets
             .r#where("period", "=", period)
             .where_in("type", types.iter().cloned().map(Sql::Text).collect())
             .r#where("aggregate", "=", aggregate)
             .r#where("bucket", ">=", oldest)
-            .group_by(&["key_hash"]);
+            .group_by(["key_hash"]);
         tail = tail.union_all(&mut buckets)?;
         let mut grouped = self
             .connection
@@ -274,7 +274,7 @@ impl DatabaseStorage {
             );
         }
         grouped = grouped
-            .group_by(&["key_hash"])
+            .group_by(["key_hash"])
             .order_by_column(order, direction)
             .limit(limit);
         Ok(self.map_keys(grouped, types)?.get().await?)
@@ -300,7 +300,7 @@ impl DatabaseStorage {
             .where_in("type", types.iter().cloned().map(Sql::Text).collect())
             .r#where("timestamp", ">=", window)
             .r#where("timestamp", "<=", oldest - 1)
-            .group_by(&["type"]);
+            .group_by(["type"]);
         let mut buckets = self
             .connection
             .table("pulse_aggregates")
@@ -317,7 +317,7 @@ impl DatabaseStorage {
             .where_in("type", types.iter().cloned().map(Sql::Text).collect())
             .r#where("aggregate", "=", aggregate)
             .r#where("bucket", ">=", oldest)
-            .group_by(&["type"]);
+            .group_by(["type"]);
         tail = tail.union_all(&mut buckets)?;
         let rows = self
             .connection
@@ -332,7 +332,7 @@ impl DatabaseStorage {
                 vec![],
             )
             .from_sub(&mut tail, "child")?
-            .group_by(&["type"])
+            .group_by(["type"])
             .get()
             .await?;
         rows.into_iter()

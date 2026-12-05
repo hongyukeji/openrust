@@ -680,7 +680,7 @@ async fn model_predicates_respect_global_scopes() {
 
     let mut grouped = q()
         .select(["id", "tenant"])
-        .group_by(&["id", "tenant"])
+        .group_by(["id", "tenant"])
         .having_not_null(&["tenant"])
         .having_nested(|query| {
             query

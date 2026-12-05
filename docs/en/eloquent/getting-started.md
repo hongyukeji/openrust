@@ -172,6 +172,20 @@ pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### Counting groups from a model query {#counting-model-groups}
+
+Use a declared column as the grouping key and an aggregate condition in `having`. On a declared model query, `count()` counts the returned rows or groups. Use `count_column` to count non-NULL values in a specific column.
+
+```rust
+pub async fn busy_warehouse_count() -> DatabaseResult<u64> {
+    InventoryItem::query()
+        .group_by([InventoryItem::warehouse_id])
+        .having(InventoryItem::id.count().ge(2))
+        .count()
+        .await
+}
+```
+
 ### Combining model queries and reading a typed column {#combining-model-queries}
 
 Use `Db::union` to combine queries for the same model and remove duplicate rows. Use `Db::union_all` to keep duplicates. Each branch keeps its filters, ordering and limits. Clauses added to the union operate on the combined rows.

@@ -2941,7 +2941,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     }
     let grouped = table()
         .select(["category"])
-        .group_by(&["category"])
+        .group_by(["category"])
         .order_by_column("category", "asc")
         .paginate(1)
         .await?;

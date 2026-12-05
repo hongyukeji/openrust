@@ -149,6 +149,7 @@ enum Predicate {
     JsonContainsKey(String, bool),
     JsonLength(String, String, i64),
     Subquery(SubqueryPredicate),
+    BooleanExpression(Column),
     Raw(Expression),
     DeferredRaw(Arc<ResolveExpression>),
     DeferredRelation(Arc<ResolveRelation>),
@@ -168,6 +169,21 @@ impl From<Expression> for Conditions {
             vec![(Boolean::And, Predicate::Raw(expression.parenthesized()))],
             None,
         )
+    }
+}
+
+impl From<Column> for Conditions {
+    fn from(column: Column) -> Self {
+        Self(
+            vec![(Boolean::And, Predicate::BooleanExpression(column))],
+            None,
+        )
+    }
+}
+
+impl<C: Into<Self>> From<Option<C>> for Conditions {
+    fn from(value: Option<C>) -> Self {
+        value.map_or_else(Self::default, Into::into)
     }
 }
 
@@ -312,6 +328,7 @@ impl Conditions {
                 column.has_subquery() || values.iter().any(ValueOperand::has_subquery)
             }
             Predicate::ExpressionComparison(column, ..)
+            | Predicate::BooleanExpression(column)
             | Predicate::JsonExpressionContains(column, ..)
             | Predicate::VectorDistance(column, ..) => column.has_subquery(),
             Predicate::ValueBetween(value, bounds, _) => {
@@ -416,6 +433,7 @@ impl Conditions {
                 Predicate::FullText(columns, ..) => columns.iter_mut().for_each(qualify),
                 Predicate::VectorDistance(column, ..)
                 | Predicate::ExpressionComparison(column, ..)
+                | Predicate::BooleanExpression(column)
                 | Predicate::JsonExpressionContains(column, ..) => {
                     column.map_identifiers(qualify);
                 }
@@ -1543,6 +1561,11 @@ impl Predicate {
                 let length = grammar.json_length(selector, bindings)?;
                 sql.push_str(&format!("{length} {operator} ?"));
                 bindings.push((*value).into());
+            }
+            Self::BooleanExpression(column) => {
+                sql.push('(');
+                column.compile(connection, qualifier, sql, bindings, false)?;
+                sql.push(')');
             }
             Self::Raw(expression) => {
                 expression.append(grammar, sql, bindings)?;

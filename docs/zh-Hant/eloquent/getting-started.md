@@ -172,6 +172,20 @@ pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### 計算模型查詢的分組數 {#counting-model-groups}
+
+用宣告欄位作為分組依據，在 `having` 中傳入彙總條件。宣告式模型查詢的 `count()` 計算傳回的列或分組。計算指定欄位的非空值時使用 `count_column`。
+
+```rust
+pub async fn busy_warehouse_count() -> DatabaseResult<u64> {
+    InventoryItem::query()
+        .group_by([InventoryItem::warehouse_id])
+        .having(InventoryItem::id.count().ge(2))
+        .count()
+        .await
+}
+```
+
 ### 合併模型查詢並讀取型別化欄位 {#combining-model-queries}
 
 用 `Db::union` 合併同一模型的查詢並移除重複列，用 `Db::union_all` 保留重複列。各分支保留自己的篩選、排序和限制。合併後附加的子句作用於合併結果。

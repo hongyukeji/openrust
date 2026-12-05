@@ -47,7 +47,7 @@ let totals = Db::table("scores")?
         col("points").count_distinct().alias("different"),
         col("points").sum().alias("total"),
     ])
-    .group_by(&["category"])
+    .group_by(["category"])
     .order_by_column("category", "asc")
     .get()
     .await?;
@@ -420,16 +420,21 @@ async fn eligible_user_ids(connection: &Connection) -> DatabaseResult<Vec<Value>
 
 用 `order_by("id")` 遞增排列，或用 `order_by(col("id").desc())` 遞減排列。需要分開傳入方向時使用 `order_by_column(column, direction)`。`reorder()` 清除現有排序。用 `group_by` 和 `having` 篩選分組。`limit` 和 `offset` 選取指定範圍的資料列。`for_page(page, per_page)` 的頁碼從 1 開始。只指定偏移量時，構建器會為 SQLite 和 MySQL 加入各自方言中表示不限資料列數的值。分頁時請指定能穩定決定資料列順序的排序條件。
 
+### 分組與篩選結果 {#grouping-expressions}
+
+將欄位名稱或運算式傳給 `group_by`。用 `having` 篩選分組結果，條件可用 `&` 和 `|` 組合。按欄位名稱、運算符和值篩選時使用 `having_column`。
+
 ```rust
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
 
 pub async fn departments(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let total = col("*").count();
+
     connection
         .table("users")
-        .select(["department"])
-        .select_raw("count(*) as total", Vec::new())
-        .group_by(&["department"])
-        .having("total", ">=", 2)
+        .select([col("department"), total.clone().alias("total")])
+        .group_by([col("department")])
+        .having(total.ge(2))
         .order_by_desc("total")
         .get()
         .await

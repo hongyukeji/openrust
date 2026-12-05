@@ -118,8 +118,8 @@ fn apply<'a>(
             "leftJoinWhere" => query.left_join_where(text(0), text(1), text(2), value(&args[3])),
             "rightJoinWhere" => query.right_join_where(text(0), text(1), text(2), value(&args[3])),
             "where" => query.r#where(text(0), text(1), value(&args[2])),
-            "groupBy" => query.group_by(&columns(0)),
-            "having" => query.having(text(0), text(1), value(&args[2])),
+            "groupBy" => query.group_by(columns(0)),
+            "having" => query.having_column(text(0), text(1), value(&args[2])),
             "orHaving" => query.or_having(text(0), text(1), value(&args[2])),
             "havingNull" => query.having_null(&columns(0)),
             "havingNotNull" => query.having_not_null(&columns(0)),
@@ -167,8 +167,8 @@ async fn query_sources_joins_and_havings_match_fixed_upstream_sql_and_binding_or
             assert_eq!(
                 query.to_sql().unwrap(),
                 db.table("items")
-                    .group_by(&["id"])
-                    .having("id", "=", 7)
+                    .group_by(["id"])
+                    .having_column("id", "=", 7)
                     .to_sql()
                     .unwrap()
             );
@@ -295,7 +295,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
                 Expression::new("count(*) as tally").into(),
                 Expression::new("min(label) as label").into(),
             ])
-            .group_by(&["group_id"])
+            .group_by(["group_id"])
     };
     assert_eq!(
         grouped().having_null(&["group_id"]).get().await.unwrap(),

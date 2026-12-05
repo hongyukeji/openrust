@@ -72,10 +72,10 @@ async fn binding_categories_and_mutation_sequences_match_fixed_upstream() {
         check(
             "nested_having",
             &mut new()
-                .group_by(&["id"])
-                .having("id", ">", 1)
+                .group_by(["id"])
+                .having_column("id", ">", 1)
                 .having_nested(|q| {
-                    q.having("id", "<", 2)
+                    q.having_column("id", "<", 2)
                         .set_bindings(vec![9.into()], Some("having"))
                         .unwrap()
                 }),
@@ -284,7 +284,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
     );
     let having = base()
         .select(["group_id"])
-        .group_by(&["group_id"])
+        .group_by(["group_id"])
         .having_raw("sum(score) > ?", vec![0.into()])
         .set_bindings(vec![50.into()], Some("having"))?
         .get()

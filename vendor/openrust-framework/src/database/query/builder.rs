@@ -241,6 +241,18 @@ impl From<&str> for Column {
     }
 }
 
+impl From<&&str> for Column {
+    fn from(value: &&str) -> Self {
+        Self::from(*value)
+    }
+}
+
+impl From<&Column> for Column {
+    fn from(value: &Column) -> Self {
+        value.clone()
+    }
+}
+
 impl From<String> for Column {
     fn from(value: String) -> Self {
         Self::Identifier(value)
@@ -1034,12 +1046,9 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub fn group_by(mut self, columns: &[&str]) -> Self {
-        self.groups.extend(
-            columns
-                .iter()
-                .map(|column| Column::Identifier((*column).into())),
-        );
+    /// 按列或查询表达式分组。
+    pub fn group_by(mut self, columns: impl IntoIterator<Item = impl Into<Column>>) -> Self {
+        self.groups.extend(columns.into_iter().map(Into::into));
         self
     }
 
@@ -1049,7 +1058,14 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub fn having(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
+    /// 将聚合表达式和组合谓词追加到 HAVING。
+    pub fn having(mut self, condition: impl Into<Conditions>) -> Self {
+        self.havings.nested(false, |_| condition.into(), false);
+        self
+    }
+
+    /// 按列名、比较运算符和值追加 HAVING 条件。
+    pub fn having_column(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
         self.havings.compare(false, column, operator, value.into());
         self
     }
@@ -1285,7 +1301,7 @@ impl<'connection> Builder<'connection> {
                 col(column).alias("orm_relation_key"),
                 aggregate.alias("orm_relation_value"),
             ])
-            .group_by(&[column])
+            .group_by([column])
     }
 
     pub fn limit(mut self, rows: u64) -> Self {
@@ -2107,6 +2123,13 @@ impl<'connection> Builder<'connection> {
 
     async fn exists_query(&mut self) -> DatabaseResult<bool> {
         self.prepare_execution()?;
+        if (!self.groups.is_empty() || !self.havings.is_empty())
+            && self.columns.is_empty()
+            && self.unions.is_empty()
+            && self.group_limit.is_none()
+        {
+            self.select_implicit_group_projection();
+        }
         if self.grammar()?.is_sql_server() {
             let query = self
                 .snapshot()
@@ -2146,11 +2169,14 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) async fn count_selected_rows(mut self) -> DatabaseResult<u64> {
         self.prepare_execution()?;
         let grouped = !self.groups.is_empty() || !self.havings.is_empty();
-        let paged = self.limit.is_some() || self.offset.is_some();
+        let paged = self.get_limit().is_some() || self.get_offset().is_some();
         let distinct = !matches!(self.distinct, Distinct::None);
         self.lock = None;
         if !grouped && !paged && !distinct && self.unions.is_empty() && self.group_limit.is_none() {
-            return self.count("*").await;
+            self = self.reorder();
+            let (sql, bindings) =
+                self.compile_with_database(Some(("count", &["*".into()])), None)?;
+            return self.execute_row_count(&sql, &bindings).await;
         }
 
         if !paged {
@@ -2158,10 +2184,7 @@ impl<'connection> Builder<'connection> {
         }
         if self.columns.is_empty() && self.unions.is_empty() && self.group_limit.is_none() {
             if grouped || !distinct {
-                if grouped && matches!(self.distinct, Distinct::All) {
-                    self.distinct = Distinct::None;
-                }
-                self = self.select_raw("1 as aggregate_row", Vec::new());
+                self.select_implicit_group_projection();
             } else if !self.joins.is_empty() {
                 let columns = format!("{}.*", self.relation_qualifier());
                 self = self.select([columns]);
@@ -2172,7 +2195,19 @@ impl<'connection> Builder<'connection> {
         let sql = self.apply_select_timeout(format!(
             "select count(*) as aggregate from ({inner}) as {table}"
         ))?;
-        let rows = self.execute(&sql, &bindings).await?;
+        self.execute_row_count(&sql, &bindings).await
+    }
+
+    fn select_implicit_group_projection(&mut self) {
+        if matches!(self.distinct, Distinct::All) {
+            self.distinct = Distinct::None;
+        }
+        self.columns
+            .push(Expression::new("1 as aggregate_row").into());
+    }
+
+    async fn execute_row_count(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<u64> {
+        let rows = self.execute(sql, bindings).await?;
         count_value(
             aggregate_value(self.apply_after_query_callbacks(rows)?)?.unwrap_or(Value::Null),
         )

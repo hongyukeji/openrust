@@ -328,8 +328,8 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
 
     assert!(
         Document::query()?
-            .group_by(&["id"])
-            .having("id", ">", 1)
+            .group_by(["id"])
+            .having_column("id", ">", 1)
             .update_values(values! { score: 100 })
             .await
             .is_err()

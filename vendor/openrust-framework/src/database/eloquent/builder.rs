@@ -1713,9 +1713,9 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         Ok(self)
     }
 
-    /// 按列分组。
+    /// 按列或查询表达式分组。
     #[must_use]
-    pub fn group_by(mut self, columns: &[&str]) -> Self {
+    pub fn group_by(mut self, columns: impl IntoIterator<Item = impl Into<query::Column>>) -> Self {
         self.query = self.query.group_by(columns);
         self
     }
@@ -1727,10 +1727,17 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         self
     }
 
-    /// 追加分组过滤条件。
+    /// 将聚合表达式和组合谓词追加到 HAVING。
     #[must_use]
-    pub fn having(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
-        self.query = self.query.having(column, operator, value);
+    pub fn having(mut self, condition: impl Into<query::Conditions>) -> Self {
+        self.query = self.query.having(condition);
+        self
+    }
+
+    /// 按列名、比较运算符和值追加 HAVING 条件。
+    #[must_use]
+    pub fn having_column(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
+        self.query = self.query.having_column(column, operator, value);
         self
     }
 
@@ -2480,6 +2487,15 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub fn count_column(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.to_base()?.count(column).await
+        })
+    }
+
+    /// 统计模型查询返回的行，包括分组、去重和分页的效果。
+    #[track_caller]
+    pub fn count_rows(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M, Mode> {
+        let query = self.snapshot_connection_query();
+        with_query_caller(std::panic::Location::caller(), async move {
+            query?.to_base()?.count_selected_rows().await
         })
     }
 
@@ -5638,9 +5654,10 @@ impl<M: Model> Builder<'static, M> {
 }
 
 impl<M: Model> DeclaredBuilder<M> {
+    /// 统计模型查询返回的行。按指定列计数时使用 `count_column`。
     #[track_caller]
-    pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
-        self.count_column(column)
+    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M> {
+        self.count_rows()
     }
 
     /// 返回第一行的列值。声明列保留空记录与 SQL NULL 的区别。
@@ -5700,10 +5717,7 @@ impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
     /// 统计关系查询返回的记录数，包含筛选、分组和分页的影响。
     #[track_caller]
     pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M, Mode> {
-        let query = self.snapshot_connection_query();
-        with_query_caller(std::panic::Location::caller(), async move {
-            query?.to_base()?.count_selected_rows().await
-        })
+        self.count_rows()
     }
 
     /// 按关系查询顺序读取单列，应用该列的模型访问器或转换。

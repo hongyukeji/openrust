@@ -738,7 +738,7 @@ async fn exercise_generated_mass_update(
     connection.flush_query_log();
     assert!(
         DeclaredWrite::query()
-            .having("score", ">", 0)
+            .having_column("score", ">", 0)
             .update()
             .category("无效写入")
             .await
@@ -1954,7 +1954,7 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     assert_eq!(
         FilterBoard::query()
             .has(FilterBoard::admin_roles)
-            .count("*")
+            .count()
             .await?,
         1
     );
@@ -2386,6 +2386,7 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         Err(DatabaseError::InvalidQuery(_))
     ));
     Box::pin(exercise_model_unions(connection)).await?;
+    Box::pin(exercise_grouped_aggregates(connection)).await?;
     connection
         .get_schema_builder()
         .drop("projection_tracks")
@@ -2487,6 +2488,78 @@ async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
     Ok(())
 }
 
+async fn exercise_grouped_aggregates(connection: &Connection) -> DatabaseResult<()> {
+    use openrust::database::query::{Column as QueryColumn, Conditions};
+
+    let table = || connection.table("projection_tracks");
+    let bucket = Expression::new("coalesce(plays, ?)").with_bindings(vec![Value::from(-1)]);
+    let marker = QueryColumn::from(Expression::new("? + 0").with_bindings(vec![Value::from(91)]));
+    let count = col("*").count();
+    let filtered = table()
+        .select([
+            col("id").min().alias("first_id"),
+            marker.alias("selection_marker"),
+        ])
+        .r#where("id", ">=", 1)
+        .group_by([bucket])
+        .having(count.ge(2) | col("id").min().eq(3))
+        .having(Some(col("id").max().gt(3)))
+        .having(None::<Conditions>)
+        .having(QueryColumn::from(Expression::new("1 = 1")));
+    assert_eq!(
+        filtered.get_bindings()?,
+        [91, 1, -1, 2, 3, 3].map(Value::from)
+    );
+    let rows = filtered.get().await?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        i64::decode_query_value(rows[0].get("first_id").unwrap().clone())?,
+        1
+    );
+
+    let grouped = || {
+        table()
+            .distinct()
+            .group_by(["plays"])
+            .having(col("*").count().ge(1))
+    };
+    let model_groups = || ProjectionTrack::query().set_query(grouped());
+    assert_eq!(model_groups()?.count().await?, 6);
+    assert_eq!(model_groups()?.offset(5).count().await?, 1);
+    assert!(grouped().offset(5).exists().await?);
+    assert!(!grouped().offset(6).exists().await?);
+
+    let columns = [ProjectionTrack::id];
+    let same_number_of_plays = |minimum| {
+        ProjectionTrack::query()
+            .join(
+                "projection_tracks as votes",
+                "projection_tracks.plays",
+                "=",
+                "votes.plays",
+            )
+            .group_by(columns.as_slice())
+            .having(col("votes.id").count().ge(minimum))
+    };
+    let repeated = same_number_of_plays(2);
+    assert_eq!(repeated.count().await?, 2);
+    assert!(repeated.exists().await?);
+    assert!(!same_number_of_plays(3).exists().await?);
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observer = Arc::clone(&calls);
+    let count = ProjectionTrack::query()
+        .before_query(move |query| {
+            observer.fetch_add(1, Ordering::Relaxed);
+            Ok(query.r#where("id", ">", 3))
+        })
+        .count()
+        .await?;
+    assert_eq!(count, 4);
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    Ok(())
+}
+
 async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     use SyncMemberCode::{Active, Archived, Invalid, PendingReview};
 
@@ -2548,7 +2621,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
         query().delete().await,
         Err(DatabaseError::QueryBinding(_))
     ));
-    assert_eq!(EnumSyncMember::query().count("*").await?, 2);
+    assert_eq!(EnumSyncMember::query().count().await?, 2);
     Ok(())
 }
 
@@ -2588,13 +2661,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
         query().filter(code.lt(PendingReview)).sole().await?.code,
         Active
     );
-    assert_eq!(
-        query()
-            .filter(code.between(Active, code))
-            .count("*")
-            .await?,
-        2
-    );
+    assert_eq!(query().filter(code.between(Active, code)).count().await?, 2);
     assert_eq!(
         query().filter(previous.ne(None)).sole().await?.code,
         PendingReview
@@ -2610,7 +2677,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
     assert_eq!(
         query()
             .filter(previous.is_distinct_from(code))
-            .count("*")
+            .count()
             .await?,
         2
     );
@@ -2630,7 +2697,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
     assert_eq!(
         query()
             .filter(previous.lt(None::<SyncMemberCode>))
-            .count("*")
+            .count()
             .await?,
         0
     );
@@ -2644,7 +2711,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
             .code,
         PendingReview
     );
-    assert_eq!(query().filter(code.is_in(source())).count("*").await?, 2);
+    assert_eq!(query().filter(code.is_in(source())).count().await?, 2);
     assert_eq!(
         query()
             .filter(code.is_not_in(source().where_not_null("previous")))
@@ -2654,13 +2721,10 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
         Active
     );
     assert_eq!(
-        query()
-            .filter(code.is_in(keys.as_slice()))
-            .count("*")
-            .await?,
+        query().filter(code.is_in(keys.as_slice())).count().await?,
         2
     );
-    assert_eq!(query().filter(code.is_in([code])).count("*").await?, 2);
+    assert_eq!(query().filter(code.is_in([code])).count().await?, 2);
     assert_eq!(
         query().filter(code.is_not_in([Active])).sole().await?.code,
         PendingReview
@@ -2668,14 +2732,14 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
     assert_eq!(
         query()
             .filter(code.is_in([] as [SyncMemberCode; 0]))
-            .count("*")
+            .count()
             .await?,
         0
     );
     assert_eq!(
         query()
             .filter(code.is_not_in([] as [SyncMemberCode; 0]))
-            .count("*")
+            .count()
             .await?,
         2
     );
@@ -2683,7 +2747,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
         query().filter(code.is_not_in([Invalid])).delete().await,
         Err(DatabaseError::QueryBinding(_))
     ));
-    assert_eq!(query().count("*").await?, 2);
+    assert_eq!(query().count().await?, 2);
     Ok(())
 }
 
@@ -2878,7 +2942,7 @@ async fn exercise_declared_through(connection: &Connection) -> DatabaseResult<()
     assert_eq!(
         ThroughProject::query()
             .has_where(ThroughProject::deployments, production)
-            .count("*")
+            .count()
             .await?,
         2
     );
@@ -2923,7 +2987,7 @@ async fn exercise_declared_through(connection: &Connection) -> DatabaseResult<()
             via: "ThroughEnvironment::deployments"
         })
     ));
-    assert_eq!(ThroughDeployment::query().count("*").await?, 7);
+    assert_eq!(ThroughDeployment::query().count().await?, 7);
 
     for sql in [
         "INSERT INTO case_through_environments VALUES (15, 'sandbox', TRUE, 'project', 1)",
@@ -2941,7 +3005,7 @@ async fn exercise_declared_through(connection: &Connection) -> DatabaseResult<()
     assert_eq!(
         ThroughProject::query()
             .has_where(ThroughProject::latest, ThroughDeployment::id.eq(101))
-            .count("*")
+            .count()
             .await?,
         1
     );
@@ -3991,7 +4055,7 @@ async fn exercise_factory_child_rollback(connection: &Connection) -> DatabaseRes
         assert_eq!(
             EagerMediaLabel::query()
                 .filter(EagerMediaLabel::media_id.eq(id))
-                .count("*")
+                .count()
                 .await?,
             0
         );
@@ -5099,14 +5163,14 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
     assert_eq!(
         LinkedStory::query()
             .where_attached_to(&story.labels(), std::slice::from_ref(&label))?
-            .count("*")
+            .count()
             .await?,
         0
     );
     assert_eq!(
         LinkedClip::query()
             .where_attached_to(&clip.labels(), std::slice::from_ref(&label))?
-            .count("*")
+            .count()
             .await?,
         1
     );
@@ -5804,7 +5868,7 @@ async fn exercise_chained_children(
     let grouped = author
         .posts()
         .filter(DeclaredPost::score.eq(9081_i64))
-        .group_by(&["score"])
+        .group_by(["score"])
         .distinct();
     assert_eq!(grouped.count().await?, 1);
     let empty_score =

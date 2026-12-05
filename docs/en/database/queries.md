@@ -47,7 +47,7 @@ let totals = Db::table("scores")?
         col("points").count_distinct().alias("different"),
         col("points").sum().alias("total"),
     ])
-    .group_by(&["category"])
+    .group_by(["category"])
     .order_by_column("category", "asc")
     .get()
     .await?;
@@ -420,16 +420,21 @@ Use a JSON value or an `Expression` containing trusted SQL with separate binding
 
 Use `order_by("id")` to sort ascending or `order_by(col("id").desc())` to sort descending. If the direction is supplied separately, call `order_by_column(column, direction)`. `reorder()` clears the current sort. Use `group_by` and `having` to filter groups. `limit` and `offset` select a range of rows. `for_page(page, per_page)` takes a one-based page number. When only an offset is supplied, the builder adds the dialect’s unbounded limit for SQLite and MySQL. Include a deterministic sort when selecting pages.
 
+### Grouping and filtering results {#grouping-expressions}
+
+Pass column names or expressions to `group_by`. Use `having` with a condition on the resulting groups, and combine conditions with `&` and `|`. For a column name, operator and value, use `having_column`.
+
 ```rust
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
 
 pub async fn departments(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let total = col("*").count();
+
     connection
         .table("users")
-        .select(["department"])
-        .select_raw("count(*) as total", Vec::new())
-        .group_by(&["department"])
-        .having("total", ">=", 2)
+        .select([col("department"), total.clone().alias("total")])
+        .group_by([col("department")])
+        .having(total.ge(2))
         .order_by_desc("total")
         .get()
         .await
