@@ -640,6 +640,26 @@ pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
 
 `doesnt_have(Source::target.of::<Post>())` keeps rows with a post alias whose target is missing. `doesnt_have_where` also keeps those whose post fails the condition. For a broader complement that includes other aliases and empty types, negate the condition with `!Source::target.of::<Post>().exists()`. A target model missing from the relationship registration produces a query error.
 
+### Preloading by polymorphic target type {#typed-morph-eager}
+
+Use `MorphRelation::morph_with` to add the child relations of a target model, and `query::<Target>` to configure that target’s query. Chain both methods on the returned `MorphEager` or pass separate declarations to `with`.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, MorphRelation};
+
+pub async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .with(Source::target.morph_with(Post::comments).morph_with(Author::posts))
+        .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+The callback runs once when the declaration is built. For each target type, repeated declarations merge child relations and use the last supplied query constraints. `load_missing` loads missing targets and any requested child relations missing from cached targets. The target filters apply when loading missing targets.
+
 ### Loading missing relations by method {#typed-load-missing}
 
 On a model or a collection, call `load_missing` with a registered relation method, a tuple, or a nested load. Each level queries only models that lack that relation. Already-loaded parents still take part in the next level, so missing comments and tags can be added to posts that were loaded earlier. A level that is fully loaded issues no query, including when its cached result is empty.

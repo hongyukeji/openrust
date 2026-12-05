@@ -290,6 +290,211 @@ async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
         .await
 }
 
+async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .filter(col("id").le(3))
+        .with(
+            Source::target
+                .morph_with(Post::comments)
+                .morph_with(Author::posts),
+        )
+        .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
+        .with(Source::target)
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+
+fn morph_target<N: Model>(source: &Source) -> Option<&N> {
+    source
+        .get_relation::<Option<MorphTarget>>("target")?
+        .as_ref()?
+        .downcast_ref::<N>()
+}
+
+async fn exercise_morph_eager(connection: &Connection) -> DatabaseResult<()> {
+    connection.flush_query_log();
+    let mixed = sources_with_relations().await?;
+    assert_eq!(connection.get_query_log().len(), 5);
+    assert!(
+        morph_target::<Author>(&mixed[0])
+            .unwrap()
+            .relation_loaded("posts")
+    );
+    assert!(
+        morph_target::<Post>(&mixed[1])
+            .unwrap()
+            .relation_loaded("comments")
+    );
+    assert!(
+        !morph_target::<Post>(&mixed[1])
+            .unwrap()
+            .relation_loaded("tags")
+    );
+    assert!(
+        mixed[2]
+            .get_relation::<Option<MorphTarget>>("target")
+            .unwrap()
+            .is_none()
+    );
+
+    let ran = std::cell::Cell::new(false);
+    let configured = Source::target
+        .query::<Post>(|posts| posts.filter(col("id").eq(-1)).with(Post::tags))
+        .morph_with(Post::comments)
+        .query::<Post>(|posts| {
+            ran.set(true);
+            posts.filter(col("id").eq(10))
+        })
+        .morph_with(Author::posts);
+    assert!(ran.get());
+    let mut query = Source::query_on(connection).with((configured, Source::target));
+    query.where_key([1, 2, 7]);
+    let selected = query.order_by("id", "asc").get().await?;
+    for index in [0, 2] {
+        assert!(
+            morph_target::<Author>(&selected[index])
+                .unwrap()
+                .relation_loaded("posts")
+        );
+    }
+    let loaded = morph_target::<Post>(&selected[1]).unwrap();
+    assert!(loaded.relation_loaded("comments") && loaded.relation_loaded("tags"));
+
+    let mut cached = Source::query_on(connection)
+        .with(Source::target)
+        .find_or_fail(2)
+        .await?;
+    connection.flush_query_log();
+    cached
+        .load_missing(
+            Source::target
+                .query::<Post>(|posts| posts.filter(col("id").eq(-1)).with(Post::comments)),
+        )
+        .await?;
+    let current = morph_target::<Post>(&cached).unwrap();
+    assert!(current.relation_loaded("comments"));
+    let log = connection.get_query_log();
+    assert_eq!(log.len(), 1);
+    assert!(log[0].query.contains("eager_comments"));
+    let address = std::ptr::from_ref(current).addr();
+    connection.flush_query_log();
+    cached
+        .load_missing(Source::target.morph_with(Post::comments))
+        .await?;
+    assert!(connection.get_query_log().is_empty());
+    assert_eq!(
+        std::ptr::from_ref(morph_target::<Post>(&cached).unwrap()).addr(),
+        address
+    );
+    assert!(
+        cached
+            .load_missing(Source::target.morph_with(
+                Post::tags.query(|tags| { tags.filter(col("eager_tags.nonexistent").eq(1)) })
+            ))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        std::ptr::from_ref(morph_target::<Post>(&cached).unwrap()).addr(),
+        address
+    );
+    assert!(
+        !morph_target::<Post>(&cached)
+            .unwrap()
+            .relation_loaded("tags")
+    );
+
+    let mut fresh = Source::query_on(connection).find_or_fail(2).await?;
+    assert!(
+        fresh
+            .load_missing(Source::target.morph_with(
+                Post::tags.query(|tags| { tags.filter(col("eager_tags.nonexistent").eq(1)) })
+            ))
+            .await
+            .is_err()
+    );
+    assert!(!fresh.relation_loaded("target"));
+    assert!(matches!(
+        fresh
+            .load(Source::target.query::<Comment>(|comments| comments))
+            .await,
+        Err(DatabaseError::InvalidQuery("多态关系未注册指定的目标模型"))
+    ));
+
+    let fresh_author = Source::query_on(connection).find_or_fail(1).await?;
+    let empty = Source::query_on(connection)
+        .with(Source::target)
+        .find_or_fail(3)
+        .await?;
+    let mut partial = Collection::new(vec![fresh_author, cached, empty]);
+    connection.flush_query_log();
+    partial
+        .load_missing(
+            Source::target
+                .morph_with(Author::posts)
+                .morph_with(Post::comments),
+        )
+        .await?;
+    let log = connection.get_query_log();
+    assert_eq!(log.len(), 2);
+    assert!(log[0].query.contains("eager_authors"));
+    assert!(log[1].query.contains("eager_posts"));
+    assert!(
+        morph_target::<Author>(&partial[0])
+            .unwrap()
+            .relation_loaded("posts")
+    );
+    assert_eq!(
+        std::ptr::from_ref(morph_target::<Post>(&partial[1]).unwrap()).addr(),
+        address
+    );
+    assert!(
+        partial[2]
+            .get_relation::<Option<MorphTarget>>("target")
+            .unwrap()
+            .is_none()
+    );
+
+    let reporting = Db::connection(Some("reporting"))?;
+    let loaded = Source::query_on(connection)
+        .with(Source::target.query::<Post>(|_| Post::query_on(&reporting)))
+        .find_or_fail(2)
+        .await?;
+    assert_eq!(
+        morph_target::<Post>(&loaded).unwrap().get_connection_name(),
+        Some("reporting")
+    );
+    let inherited = Source::query()?.with(Source::target.query::<Post>(|posts| posts));
+    let loaded = Db::using_connection("reporting", inherited.find_or_fail(2)).await?;
+    assert_eq!(
+        morph_target::<Post>(&loaded).unwrap().get_connection_name(),
+        Some("reporting")
+    );
+
+    let mut tx = connection.begin_transaction().await?;
+    tx.table("eager_comments")
+        .insert(&[BTreeMap::from([
+            ("id".into(), 9000_i64.into()),
+            ("post_id".into(), 10_i64.into()),
+        ])])
+        .await?;
+    let mut query = Source::query_on(connection).with(Source::target.morph_with(Post::comments));
+    query.where_key(2);
+    let sources = query.get_in_transaction(&mut tx).await?;
+    let comments = morph_target::<Post>(&sources[0])
+        .unwrap()
+        .get_relation::<RelatedCollection<Comment>>("comments")
+        .unwrap();
+    assert!(
+        comments
+            .iter()
+            .any(|comment| comment.get_key() == Some(&9000_i64.into()))
+    );
+    tx.roll_back(None).await?;
+    Ok(())
+}
+
 async fn exercise_morph_methods(connection: &Connection) -> DatabaseResult<()> {
     connection
         .statement(
@@ -757,6 +962,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_query_constraints(connection).await?;
     exercise_existence_conditions(connection).await?;
     exercise_morph_methods(connection).await?;
+    exercise_morph_eager(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -856,6 +1062,12 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
 
+    async fn with_relations() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(
+            sources_with_relations().await?.to_array()?
+        )))
+    }
+
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("eager.sqlite")).unwrap();
     store_configuration(
@@ -870,6 +1082,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/ranked", ranked)?;
             router.get("/authors/with-comment", with_comment)?;
             router.get("/sources/with-post", with_post)?;
+            router.get("/sources/with-relations", with_relations)?;
             Ok(())
         }))
         .create()
@@ -960,6 +1173,17 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(body.as_array().unwrap().len(), 1);
     assert_eq!(body[0]["id"], 2);
+    let response = client
+        .get(format!("{base}/api/sources/with-relations"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body[0]["target"]["posts"].as_array().unwrap().len(), 3);
+    assert_eq!(body[1]["target"]["comments"].as_array().unwrap().len(), 2);
+    assert!(body[2]["target"].is_null());
     server.abort();
 }
 

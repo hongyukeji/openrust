@@ -318,13 +318,33 @@ where
     M: Model,
     R: Relation<Parent = M>,
 {
+    for (index, value) in match_eager(models, name, relation, only_missing, transaction).await? {
+        models[index]
+            .state_mut()
+            .relations
+            .insert_relation::<R>(name.to_owned(), value);
+    }
+    Ok(())
+}
+
+pub(in crate::database::eloquent) async fn match_eager<M, R>(
+    models: &[M],
+    name: &str,
+    relation: &R,
+    only_missing: bool,
+    transaction: Option<&mut Transaction>,
+) -> DatabaseResult<Vec<(usize, R::Output)>>
+where
+    M: Model,
+    R: Relation<Parent = M>,
+{
     let (indexes, parents): (Vec<_>, Vec<_>) = models
         .iter()
         .enumerate()
         .filter(|(_, model)| !only_missing || !model.relation_loaded(name))
         .unzip();
     if parents.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let values = match transaction {
         Some(transaction) => {
@@ -337,13 +357,7 @@ where
     if indexes.len() != values.len() {
         return Err(DatabaseError::InvalidQuery("relation result cardinality"));
     }
-    for (index, value) in indexes.into_iter().zip(values) {
-        models[index]
-            .state_mut()
-            .relations
-            .insert_relation::<R>(name.to_owned(), value);
-    }
-    Ok(())
+    Ok(indexes.into_iter().zip(values).collect())
 }
 
 pub(in crate::database::eloquent) async fn load_on_access<M, R>(

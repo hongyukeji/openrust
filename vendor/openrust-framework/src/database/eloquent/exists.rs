@@ -3,7 +3,7 @@ use std::{marker::PhantomData, sync::Arc};
 use crate::database::query::{self, Conditions};
 
 use super::{
-    Model, NamedRelations,
+    Builder, IntoEager, Model, MorphEager, NamedRelations,
     eager::relation_from,
     named_relations::Descriptor,
     relations::{ExistenceRelation, MorphTarget, MorphTo, NestedRelation, Relation},
@@ -100,6 +100,15 @@ where
 
 /// 已通过 `NamedRelations::morph_to_method` 注册的反向多态关系方法。
 pub trait MorphRelation<M: Model>: Copy + Send + Sync + 'static {
+    /// 为指定目标模型追加预加载关系。
+    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M>;
+
+    /// 为指定目标模型配置查询。回调在声明时执行一次。
+    fn query<N: Model>(
+        self,
+        clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
+    ) -> MorphEager<M>;
+
     /// 将关系限定到目标模型 `N`。
     fn of<N: Model>(self) -> MorphOf<M, N>;
 
@@ -115,6 +124,17 @@ where
     M: Model,
     F: Fn(&M) -> MorphTo<M> + Copy + Send + Sync + 'static,
 {
+    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M> {
+        MorphEager::for_method::<F>().morph_with(relations)
+    }
+
+    fn query<N: Model>(
+        self,
+        clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
+    ) -> MorphEager<M> {
+        MorphEager::for_method::<F>().query(clauses)
+    }
+
     fn of<N: Model>(self) -> MorphOf<M, N> {
         MorphOf {
             descriptor: || NamedRelations::<M>::method_descriptor::<F>().1,

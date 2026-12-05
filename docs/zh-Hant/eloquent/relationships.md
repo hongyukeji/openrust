@@ -640,6 +640,26 @@ pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
 
 `doesnt_have(Source::target.of::<Post>())` 保留類型為文章且目標已缺少的記錄。`doesnt_have_where` 也會保留關聯文章不符合條件的記錄。若也需要比對其他類型及類型為空的記錄，可用 `!Source::target.of::<Post>().exists()` 反轉。指定的目標模型若未在關聯中登錄，查詢會回傳錯誤。
 
+### 依多型目標類型預先載入 {#typed-morph-eager}
+
+使用 `MorphRelation::morph_with` 加入目標模型的子關聯，用 `query::<Target>` 設定該目標的查詢。可以在傳回的 `MorphEager` 上接續呼叫，也可以把各項宣告分別傳給 `with`。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, MorphRelation};
+
+pub async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .with(Source::target.morph_with(Post::comments).morph_with(Author::posts))
+        .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+回呼在建立宣告時執行一次。同一目標類型的重複宣告會合併子關聯，並採用最後提供的查詢約束。`load_missing` 會載入尚未載入的目標，也會為已快取的目標補載指定的子關聯。目標篩選只會套用到本次補載的目標。
+
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 
 在模型或集合上呼叫 `load_missing`，傳入已註冊的關聯方法、元組或巢狀載入宣告。每一層只查詢尚未載入該關聯的模型。已載入的父關聯仍參與下一層，因此可為先前載入的文章補載缺少的留言與標籤。某一層全部載入時不會送出查詢，已快取的空結果也算已載入。

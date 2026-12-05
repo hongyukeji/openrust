@@ -128,6 +128,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 既有关系、API Resource、三库多态及 Telescope 回归共 14 项。VitePress 三语构建及 18 项浏览器检查通过。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合编译及全仓格式通过。日志见 `target/tmp/rel-v01-wsl/lr03-morph-methods/` 及同级回归目录。
 - 多态目标的类型化预加载与查询模板、`#[model]`／`#[morph]` 生成的静态约束、类型化计数及聚合仍在 LR-03 后续范围。macOS 本机及 REL-V01 组合实测仍开放。
 
+## LR-03 按多态目标预加载
+
+- 从 `master` 的 `2ebc43b77` 接续。独立消费者确认反向多态方法缺少 `morph_with` 和 `query`。核对固定 Laravel Rust 的 `MorphRelation`、`MorphEager` 及预加载、重复声明与补载消费者。旧版具名关系加载仅提供路径参考。 [固定多态预加载](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/morph.rs#L813) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_morphs.rs#L348)
+- 公开 `MorphRelation::{morph_with, query}` 和 `MorphEager`。回调在声明时运行，按目标模型合并子关系，查询使用最后提供的约束。手工注册的同一模型多个别名共享该类型的配置，目标匹配仍按各别名的目标键分批。模型和集合的 `load_missing` 保留已加载目标及缓存中的空结果，只为缓存缺失的子关系发出查询，全部成功后更新关联缓存。未注册的目标模型在查询时返回错误。
+- WSL2 Ubuntu 24.04 x86_64／Rust 1.95.0。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP `GET /api/sources/with-relations`、PostgreSQL 独立 Artisan `db:typed-eager` 共 5 项。覆盖目标类型隔离、多别名、混合缓存、零查询补载、选库、事务及错误后缓存保护。独立消费者核对公开类型、错误的父模型及子关系的编译约束。
+- 既有关系、API Resource、三库多态及 Telescope 回归共 14 项。VitePress 三语构建及 18 项浏览器检查通过。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合编译及全仓格式通过。日志见 `target/tmp/rel-v01-wsl/lr03-morph-eager/` 及同级回归目录。
+- `#[model]`／`#[morph]` 生成的 `Variant<N>` 编译约束、类型化关系计数与聚合仍开放。macOS 本机及 REL-V01 组合实测仍开放。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

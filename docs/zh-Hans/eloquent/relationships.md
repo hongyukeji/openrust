@@ -640,6 +640,26 @@ pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
 
 `doesnt_have(Source::target.of::<Post>())` 保留类型为文章且目标已缺失的记录。`doesnt_have_where` 还会保留关联文章不满足条件的记录。如果也需要匹配其他类型和类型为空的记录，可用 `!Source::target.of::<Post>().exists()` 取反。指定的目标模型若未在关系中注册，查询会返回错误。
 
+### 按多态目标类型预加载 {#typed-morph-eager}
+
+使用 `MorphRelation::morph_with` 追加目标模型的子关系，用 `query::<Target>` 配置该目标的查询。可以在返回的 `MorphEager` 上继续链式调用，也可以把各条声明分别传给 `with`。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, MorphRelation};
+
+pub async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .with(Source::target.morph_with(Post::comments).morph_with(Author::posts))
+        .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+回调在构建声明时执行一次。同一目标类型的重复声明会合并子关系，并采用最后提供的查询约束。`load_missing` 会加载尚未加载的目标，也会为已缓存的目标补载指定的子关系。目标筛选只作用于本次补载的目标。
+
 ### 按方法补载缺失关系 {#typed-load-missing}
 
 在模型或集合上调用 `load_missing`，传入已注册的关系方法、元组或嵌套加载声明。每一层只查询尚未加载该关系的模型。已加载的父关系仍参与下一层，所以可以为早前加载的文章补载缺失的评论与标签。某一层全部已加载时不会发出查询，已缓存的空结果也算已加载。

@@ -689,7 +689,7 @@ type LoadMissingModels<M, C> =
     for<'a> fn(&'a mut [M], &'a C) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
 /// 按共享模型实例去重，只返回关系缓存发生变化的模型副本。
-async fn load_missing_models_using<'a, M: Model, C: Sync>(
+pub(super) async fn load_missing_models_using<'a, M: Model, C: Sync>(
     models: impl Iterator<Item = &'a M> + Send,
     context: &C,
     load_children: LoadMissingModels<M, C>,

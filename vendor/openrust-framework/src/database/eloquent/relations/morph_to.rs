@@ -617,6 +617,29 @@ impl<P: Model> MorphTo<P> {
         Ok(self)
     }
 
+    pub(in crate::database::eloquent) fn configure_eager_target<R: Model>(
+        &mut self,
+        query: Option<&Arc<Builder<'static, R>>>,
+        nested: Option<&EagerLoads<R>>,
+    ) -> DatabaseResult<()> {
+        let mut configured = false;
+        for target in self.targets.values_mut() {
+            if let Some(keys) = target.as_any_mut().downcast_mut::<RelationKeys<P, R>>() {
+                configured = true;
+                if let Some(query) = query {
+                    keys.eager_query = Some(query.clone());
+                }
+                if let Some(nested) = nested {
+                    keys.with_nested(nested.clone());
+                }
+            }
+        }
+        if !configured {
+            return Err(DatabaseError::InvalidQuery("多态关系未注册指定的目标模型"));
+        }
+        Ok(())
+    }
+
     /// Adds registered relationship paths to an already registered morph target.
     pub fn morph_with_paths<R: Model>(self, alias: &str, paths: &[&str]) -> DatabaseResult<Self> {
         let loads = NamedRelations::<R>::prepare(paths)?;

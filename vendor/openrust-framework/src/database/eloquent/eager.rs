@@ -3,7 +3,7 @@ use std::{any::Any, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
-    Builder, EagerLoads, IntoHas, Model, NamedRelations, RelatedModels,
+    Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels,
     concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
     named_relations::{Descriptor, load_missing_children},
     relations::{MorphTo, NestedRelation, Relation as LoadedRelation},
@@ -215,8 +215,7 @@ where
 
 impl<M: Model> EagerMethod<M> for MorphTo<M> {
     fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M> {
-        let (name, descriptor) = NamedRelations::<M>::method_descriptor::<F>();
-        loads.with(name, relation_from::<Self>(descriptor.as_ref()))
+        MorphEager::<M>::for_method::<F>().__with(loads)
     }
 }
 
