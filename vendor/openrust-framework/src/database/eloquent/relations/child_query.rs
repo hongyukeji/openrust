@@ -62,6 +62,7 @@ impl<D: NestedRelation> Relation for ChildQuery<D> {
 
 impl<D: NestedRelation + Clone> NestedRelation for ChildQuery<D> {
     type Related = D::Related;
+    const __LIMIT_BOUND_UPDATE_TO_ONE: bool = D::__LIMIT_BOUND_UPDATE_TO_ONE;
 
     fn aggregate_source(&self, parents: &[&Self::Parent]) -> DatabaseResult<RelationCountQuery> {
         self.descriptor().aggregate_source(parents)

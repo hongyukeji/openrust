@@ -4,7 +4,8 @@ use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode,
     Transaction, Value,
     eloquent::{
-        Attributes, Builder, Column, MassUpdateBuilder, MassUpdateModel, Model, RelationBuilder,
+        Attributes, Builder, ChildQuery, Column, MassUpdateBuilder, MassUpdateModel, Model,
+        RelationBuilder,
     },
     query,
 };
@@ -20,8 +21,14 @@ use super::{
 /// Links a parent key to the first related model with a matching foreign key.
 pub struct HasOne<P: Model, R: Model>(
     pub(super) HasMany<P, R>,
-    Option<Box<ConfigureDefault<P, R>>>,
+    Option<Arc<ConfigureDefault<P, R>>>,
 );
+
+impl<P: Model, R: Model> Clone for HasOne<P, R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone(), self.1.clone())
+    }
+}
 
 impl<P: Model, R: Model> HasOne<P, R> {
     pub const fn new(local_key: &'static str, foreign_key: &'static str) -> Self {
@@ -39,6 +46,12 @@ impl<P: Model, R: Model> HasOne<P, R> {
     #[doc(hidden)]
     pub fn __bind_model(self, parent: &P) -> Self {
         Self(self.0.__bind_model(parent), self.1)
+    }
+
+    #[doc(hidden)]
+    pub fn __bound_child_query(self, parent: &P) -> ChildQuery<Self> {
+        let descriptor = self.__bind_model(parent);
+        ChildQuery::with_child_descriptor(descriptor.clone().query(), descriptor)
     }
 
     /// 查询绑定父模型的关联记录。单选聚合在调用方追加筛选前完成。
@@ -97,7 +110,7 @@ impl<P: Model, R: Model> HasOne<P, R> {
     /// Configures an unsaved related model when there is no matching row.
     #[must_use]
     pub fn with_default(mut self, configure: impl Fn(&mut R, &P) + Send + Sync + 'static) -> Self {
-        self.1 = Some(Box::new(configure));
+        self.1 = Some(Arc::new(configure));
         self
     }
 
@@ -529,6 +542,7 @@ impl<P: Model, R: Model> ExistenceRelation for HasOne<P, R> {
 
 impl<P: Model, R: Model> super::NestedRelation for HasOne<P, R> {
     type Related = R;
+    const __LIMIT_BOUND_UPDATE_TO_ONE: bool = true;
 
     fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
         self.0.0.aggregate_source(parents)
@@ -590,6 +604,16 @@ impl<P: Model, R: Model> super::ConstrainableRelation for HasOne<P, R> {
         configure: impl Fn(Builder<'static, R>) -> Builder<'static, R> + Send + Sync + 'static,
     ) -> Self {
         self.0.0.append_constraint(configure);
+        self
+    }
+
+    fn __apply_declared_conditions(mut self, conditions: query::Conditions) -> Self {
+        if let Some(selection) = &mut self.0.0.selection {
+            selection.constrain_declared_candidates(conditions.clone());
+        }
+        self.0
+            .0
+            .append_constraint(move |query| query.with_declared_filter(conditions.clone()));
         self
     }
 }

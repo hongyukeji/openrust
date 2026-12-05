@@ -725,7 +725,9 @@ Create through the query with `create()`, `create!`, or `create_many()`. The rel
 
 Call `count()` directly on a bound child relation or after adding query clauses. It counts the rows returned by the query, including the effects of grouping, limits, and offsets. Use `count_column(column)` to count non-null values in a specific column.
 
-`HasOne` and `MorphOne` also support `query()`, `filter`, `order_by`, `first`, and typed `value`. A ranked relation such as `latest_of_many` picks its row before applying a caller's filter. `value` returns `None` when no row matches and `Some(None)` when a matched nullable column is `NULL`. Use `value_column(column)` on the builder when you need the database `Value`.
+Methods declared as `HasOne` or `MorphOne` return a bound query. Call `first()`, `sole()`, `cursor()`, or typed `value()` directly. `sole()` requires exactly one matching row. Updates through the directly returned query affect at most one row. Call `descriptor()` to use relation APIs that take the parent explicitly.
+
+Use `latest_of_many`, `oldest_of_many`, or `of_many(Review::id, max)` to pick a single row. A typed `filter = ...` in the declaration defines eligible rows before ranking, and a caller's `filter(...)` applies after the pick. `value()` returns `None` when no row matches and `Some(None)` when the matching column is `NULL`. Use `value_column(column)` for the database `Value`.
 
 ```rust
 use openrust::database::DatabaseResult;
@@ -738,6 +740,8 @@ pub struct Book {
     pub reviews: HasMany<Review>,
     #[has_one]
     pub review: HasOne<Option<Review>>,
+    #[has_one(latest_of_many, filter = Review::published.eq(true))]
+    pub latest_published_review: HasOne<Option<Review>>,
 }
 
 #[model]
@@ -754,6 +758,10 @@ pub async fn published_count(book: &Book) -> DatabaseResult<u64> {
 
 pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<String>>> {
     book.review().filter(Review::published.eq(true)).value(Review::summary).await
+}
+
+pub async fn latest_review(book: &Book) -> DatabaseResult<Review> {
+    book.latest_published_review().sole().await
 }
 ```
 

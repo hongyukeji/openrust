@@ -892,6 +892,20 @@ struct DeclaredAuthor {
     posts: openrust::model::HasMany<DeclaredPost>,
     #[has_one(foreign_key = "author_id")]
     favorite: openrust::model::HasOne<Option<DeclaredPost>>,
+    #[has_one(
+        foreign_key = "author_id",
+        latest_of_many,
+        filter = DeclaredPost::score.eq(9081_i64)
+    )]
+    latest_scored_post: openrust::model::HasOne<Option<DeclaredPost>>,
+    #[has_one(
+        foreign_key = "author_id",
+        oldest_of_many = DeclaredPost::score,
+        filter = DeclaredPost::score.eq(9081_i64)
+    )]
+    earliest_scored_post: openrust::model::HasOne<Option<DeclaredPost>>,
+    #[has_one(foreign_key = "author_id", of_many(DeclaredPost::score, max))]
+    highest_scored_post: openrust::model::HasOne<Option<DeclaredPost>>,
     #[belongs_to]
     mentor: openrust::model::BelongsTo<Option<DeclaredAuthor>>,
     #[belongs_to_many(foreign_join_key = "author_id", related_join_key = "post_id")]
@@ -1090,7 +1104,11 @@ struct EagerVideo {
     latest_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
     #[morph_one(EagerMediaLabel::media, oldest_of_many = EagerMediaLabel::rank)]
     first_ranked_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
-    #[morph_one(EagerMediaLabel::media, of_many(EagerMediaLabel::rank, max))]
+    #[morph_one(
+        EagerMediaLabel::media,
+        of_many(EagerMediaLabel::rank, max),
+        filter = !EagerMediaLabel::rank.eq(9096_i64)
+    )]
     highest_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
 }
 
@@ -2397,10 +2415,19 @@ async fn exercise_chained_ranked_child() -> DatabaseResult<()> {
     })
     .await?;
     let older = create!(video.labels() { rank: 9091 }).await?;
+    let excluded = create!(video.labels() { rank: 9096 }).await?;
     let latest = create!(video.labels() { rank: 9092 }).await?;
     let other_type = create!(article.labels() { rank: 9093 }).await?;
     let other_parent = create!(alternate.labels() { rank: 9094 }).await?;
     assert_eq!(video.latest_label().first().await?.unwrap().id, latest.id);
+    assert_eq!(video.latest_label().sole().await?.id, latest.id);
+    assert_eq!(video.highest_label().sole().await?.id, latest.id);
+    assert!(video.latest_label().find(other_type.id).await?.is_none());
+    let streamed: Vec<EagerMediaLabel> = video.latest_label().cursor().try_collect().await?;
+    assert_eq!(
+        streamed.iter().map(|row| row.id).collect::<Vec<_>>(),
+        [latest.id]
+    );
     assert_eq!(video.latest_label().count().await?, 1);
     assert_eq!(
         video.highest_label().value(EagerMediaLabel::rank).await?,
@@ -2417,6 +2444,10 @@ async fn exercise_chained_ranked_child() -> DatabaseResult<()> {
     );
     assert_eq!(skipped.value(EagerMediaLabel::rank).await?, None);
     assert_eq!(update!(skipped { rank: 9999 }).await?, 0);
+    assert_eq!(
+        update!(video.latest_label().limit(0) { rank: 9999 }).await?,
+        0
+    );
     assert_eq!(update!(video.latest_label() { rank: 9095 }).await?, 1);
     let selected = video
         .latest_label()
@@ -2428,7 +2459,12 @@ async fn exercise_chained_ranked_child() -> DatabaseResult<()> {
     );
     assert_eq!(selected.delete().await?, 1);
     assert!(EagerMediaLabel::query().find(latest.id).await?.is_none());
-    for (preserved, rank) in [(older, 9091), (other_type, 9093), (other_parent, 9094)] {
+    for (preserved, rank) in [
+        (older, 9091),
+        (other_type, 9093),
+        (other_parent, 9094),
+        (excluded, 9096),
+    ] {
         assert_eq!(
             EagerMediaLabel::query()
                 .find_or_fail(preserved.id)
@@ -4532,6 +4568,10 @@ async fn exercise_chained_children(
         Some(Some(9081))
     );
     assert!(author.favorite().value(DeclaredPost::id).await?.is_some());
+    assert!(matches!(
+        author.favorite().sole().await,
+        Err(DatabaseError::MultipleModelsFound { .. })
+    ));
     let page = author
         .posts()
         .filter(DeclaredPost::score.eq(9081_i64))
@@ -4571,6 +4611,53 @@ async fn exercise_chained_children(
         .await;
     assert!(failure.is_err());
     assert!(DeclaredPost::query().find(9084).await?.is_none());
+
+    let ineligible = author.favorite().create().id(9086).score(9083).await?;
+    let unscored = author
+        .favorite()
+        .create()
+        .id(9087)
+        .score(None::<i64>)
+        .await?;
+    assert_eq!(author.latest_scored_post().sole().await?.id, batch[0].id);
+    assert_eq!(author.earliest_scored_post().sole().await?.id, created.id);
+    assert_eq!(author.highest_scored_post().sole().await?.id, ineligible.id);
+    assert!(matches!(
+        author
+            .latest_scored_post()
+            .filter(DeclaredPost::id.eq(created.id))
+            .sole()
+            .await,
+        Err(DatabaseError::ModelNotFound(_))
+    ));
+    let ranked = DeclaredAuthor::query()
+        .with((
+            DeclaredAuthor::latest_scored_post,
+            DeclaredAuthor::earliest_scored_post,
+        ))
+        .find_or_fail(author.id)
+        .await?;
+    assert_eq!(ranked.latest_scored_post.as_ref().unwrap().id, batch[0].id);
+    assert_eq!(ranked.earliest_scored_post.as_ref().unwrap().id, created.id);
+    let inserted = author
+        .latest_scored_post()
+        .create()
+        .id(9088)
+        .score(1)
+        .await?;
+    assert_eq!(
+        (inserted.author_id, inserted.score),
+        (author.id, Some(9081))
+    );
+    author
+        .posts()
+        .filter(
+            DeclaredPost::id.eq(ineligible.id)
+                | DeclaredPost::id.eq(unscored.id)
+                | DeclaredPost::id.eq(inserted.id),
+        )
+        .delete()
+        .await?;
 
     let mut selected = selected;
     selected.or_where_key(other.id);

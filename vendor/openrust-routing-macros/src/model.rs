@@ -146,25 +146,24 @@ struct Relation {
     optional: bool,
     inverse: Option<MorphInverse>,
     through: Option<ThroughPaths>,
+    selection: Option<RelationSelection>,
 }
 
 struct MorphInverse {
     method: Path,
-    selection: Option<MorphSelection>,
 }
 
 struct ThroughPaths {
     first: Path,
     second: Path,
-    selection: Option<MorphSelection>,
 }
 
-struct MorphSelection {
+struct RelationSelection {
     column: Option<Path>,
     maximum: bool,
 }
 
-impl MorphSelection {
+impl RelationSelection {
     fn parse(meta: &Meta) -> Result<Option<Self>> {
         let ident = meta.path();
         if ident.is_ident("of_many") {
@@ -204,6 +203,45 @@ impl MorphSelection {
         };
         Ok(Some(Self { column, maximum }))
     }
+
+    fn tokens(
+        &self,
+        related: &Type,
+        model: &TokenStream,
+        descriptors: &TokenStream,
+    ) -> TokenStream {
+        let aggregate = if self.maximum {
+            quote!(Max)
+        } else {
+            quote!(Min)
+        };
+        let column = self.column.as_ref().map_or_else(
+            || quote!(<#related as #model>::__primary_key()),
+            |path| quote!({ let column: ::openrust::model::Column<#related, _> = #path; column.name() }),
+        );
+        quote!(.of_many_by(#column, #descriptors::OneOfManyAggregate::#aggregate))
+    }
+}
+
+fn relation_options(
+    arguments: impl IntoIterator<Item = Meta>,
+    can_select: bool,
+) -> Result<(Options, Option<RelationSelection>)> {
+    let mut selection = None;
+    let mut options = Punctuated::new();
+    for argument in arguments {
+        if let Some(parsed) = RelationSelection::parse(&argument)? {
+            if !can_select || selection.replace(parsed).is_some() {
+                return Err(Error::new_spanned(
+                    argument,
+                    "只有单值子关系可指定一个选行条件",
+                ));
+            }
+        } else {
+            options.push(argument);
+        }
+    }
+    Ok((Options::from_options(options)?, selection))
 }
 
 struct Scalar {
@@ -227,7 +265,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             if relation.is_some() {
                 return Err(Error::new_spanned(attr, "字段只能声明一个关系"));
             }
-            let (options, inverse, through) =
+            let (options, inverse, through, selection) =
                 if matches!(kind, Kind::HasManyThrough | Kind::HasOneThrough) {
                     let arguments =
                         attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
@@ -243,28 +281,13 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                             "请为穿越关系的两跳指定模型方法路径",
                         ));
                     }
-                    let mut selection = None;
-                    let mut options = Punctuated::new();
-                    for argument in arguments {
-                        if let Some(parsed) = MorphSelection::parse(&argument)? {
-                            if kind != Kind::HasOneThrough || selection.replace(parsed).is_some() {
-                                return Err(Error::new_spanned(
-                                    argument,
-                                    "只有单条穿越关系可以指定一个选行条件",
-                                ));
-                            }
-                        } else {
-                            options.push(argument);
-                        }
-                    }
+                    let (options, selection) =
+                        relation_options(arguments, kind == Kind::HasOneThrough)?;
                     (
-                        Options::from_options(options)?,
+                        options,
                         None,
-                        Some(ThroughPaths {
-                            first,
-                            second,
-                            selection,
-                        }),
+                        Some(ThroughPaths { first, second }),
+                        selection,
                     )
                 } else if matches!(
                     kind,
@@ -283,37 +306,27 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                             },
                         ));
                     };
-                    let mut selection = None;
-                    let mut options = Punctuated::new();
-                    for argument in arguments {
-                        if let Some(parsed) = MorphSelection::parse(&argument)? {
-                            if kind != Kind::MorphOne || selection.replace(parsed).is_some() {
-                                return Err(Error::new_spanned(
-                                    argument,
-                                    "只有多态单条关系可以指定一个选行条件",
-                                ));
-                            }
-                        } else {
-                            options.push(argument);
-                        }
-                    }
+                    let (options, selection) = relation_options(arguments, kind == Kind::MorphOne)?;
                     (
-                        Options::from_options(options)?,
-                        Some(MorphInverse {
-                            method: path,
-                            selection,
-                        }),
+                        options,
+                        Some(MorphInverse { method: path }),
                         None,
+                        selection,
                     )
+                } else if kind == Kind::HasOne && !matches!(attr.meta, Meta::Path(_)) {
+                    let arguments =
+                        attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+                    let (options, selection) = relation_options(arguments, true)?;
+                    (options, None, None, selection)
                 } else {
                     let options = match &attr.meta {
                         Meta::Path(_) => Options::default(),
                         _ => attr.parse_args::<Options>()?,
                     };
-                    (options, None, None)
+                    (options, None, None, None)
                 };
             options.validate(kind.options())?;
-            relation = Some((kind, options, inverse, through));
+            relation = Some((kind, options, inverse, through, selection));
         } else if attr.path().is_ident("column") {
             if column.is_some() {
                 return Err(Error::new_spanned(attr, "列名重复声明"));
@@ -334,7 +347,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
         }
     }
     field.attrs = retained;
-    if let Some((kind, options, inverse, through)) = relation {
+    if let Some((kind, options, inverse, through, selection)) = relation {
         if key || column.is_some() || default {
             return Err(Error::new_spanned(
                 &name,
@@ -394,6 +407,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                 optional: super::option_inner(target).is_some(),
                 inverse,
                 through,
+                selection,
             }),
         ));
     }
@@ -448,10 +462,7 @@ impl Relation {
         matches!(
             self.kind,
             Kind::HasMany | Kind::HasOne | Kind::MorphMany | Kind::MorphOne
-        ) && self
-            .inverse
-            .as_ref()
-            .is_none_or(|inverse| inverse.selection.is_none())
+        ) && self.selection.is_none()
     }
 
     fn morph_columns<'a>(&self, columns: &'a [Scalar]) -> Result<(&'a Scalar, &'a Scalar)> {
@@ -498,6 +509,10 @@ impl Relation {
             || quote!(<#related as #model>::__primary_key()),
             |key| quote!(#key),
         );
+        let selection = self
+            .selection
+            .as_ref()
+            .map(|selection| selection.tokens(related, &model, &descriptors));
         let (descriptor, constructor) = match self.kind {
             Kind::HasManyThrough | Kind::HasOneThrough => {
                 let through = self.through.as_ref().expect("穿越关系已检查路径");
@@ -531,14 +546,6 @@ impl Relation {
                     #descriptors::HasManyThrough::<Self, #middle, #related>::__from_methods(#first, #second, #name, #via)
                 });
                 let constructor = if self.kind == Kind::HasOneThrough {
-                    let selection = through.selection.as_ref().map(|selection| {
-                        let aggregate = if selection.maximum { quote!(Max) } else { quote!(Min) };
-                        let column = selection.column.as_ref().map_or_else(
-                            || quote!(<#related as #model>::__primary_key()),
-                            |path| quote!({ let column: ::openrust::model::Column<#related, _> = #path; column.name() }),
-                        );
-                        quote!(.of_many_by(#column, #descriptors::OneOfManyAggregate::#aggregate))
-                    });
                     quote!(#base.one()#selection)
                 } else {
                     base
@@ -553,7 +560,7 @@ impl Relation {
                 let name = self.field.unraw().to_string();
                 (
                     quote!(#descriptors::#kind<#parent_ty, #related>),
-                    quote!(#descriptors::#kind::new(#local, #foreign).__named_factory(#name)),
+                    quote!(#descriptors::#kind::new(#local, #foreign)#selection.__named_factory(#name)),
                 )
             }
             Kind::BelongsTo => {
@@ -670,14 +677,6 @@ impl Relation {
                 } else {
                     format_ident!("many")
                 };
-                let selection = specification.selection.as_ref().map(|selection| {
-                    let aggregate = if selection.maximum { quote!(Max) } else { quote!(Min) };
-                    let column = selection.column.as_ref().map_or_else(
-                        || quote!(<#related as #model>::__primary_key()),
-                        |path| quote!({ let column: ::openrust::model::Column<#related, _> = #path; column.name() }),
-                    );
-                    quote!(.of_many_by(#column, #descriptors::OneOfManyAggregate::#aggregate))
-                });
                 (
                     quote!(#descriptors::#kind<Self, #related>),
                     quote!(#inverse().#mode(Self::#local_field)#selection.__named_factory(#name)),
@@ -866,7 +865,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 quote!(.__declared_morph_to_method(#relation_name, Self::#field, Self::#factory)),
             );
             validate.push(quote!(self.#field.__validate::<Self>()?;));
-        } else if matches!(relation.kind, Kind::HasMany | Kind::MorphMany) {
+        } else if matches!(
+            relation.kind,
+            Kind::HasMany | Kind::HasOne | Kind::MorphMany | Kind::MorphOne
+        ) {
             methods.push(quote! {
                 #vis fn #field(&self) -> #framework::ChildQuery<#descriptor> {
                     Self::#factory().__bound_child_query(self)
@@ -874,6 +876,9 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             });
             registrations
                 .push(quote!(.__child_query_method(#relation_name, Self::#field, Self::#factory)));
+            if relation.kind.is_one() {
+                validate.push(quote!(self.#field.__validate()?;));
+            }
         } else {
             methods.push(quote! {
                 #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }

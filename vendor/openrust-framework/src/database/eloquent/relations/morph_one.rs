@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value,
     eloquent::{
-        Attributes, Builder, Column, CreateModel, CreateTarget, MassUpdateModel, Model,
+        Attributes, Builder, ChildQuery, Column, CreateModel, CreateTarget, MassUpdateModel, Model,
         RelationBuilder,
     },
     query,
@@ -15,6 +15,12 @@ use super::{ExistenceRelation, HasMany, HasOne, OneOfManyAggregate, Relation};
 
 /// Links a parent model to one related record tagged with a morph alias.
 pub struct MorphOne<P: Model, R: Model>(pub(super) HasOne<P, R>);
+
+impl<P: Model, R: Model> Clone for MorphOne<P, R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
 
 impl<P: Model, R: Model> MorphOne<P, R> {
     /// Configures an unsaved model for a missing polymorphic match.
@@ -58,6 +64,12 @@ impl<P: Model, R: Model> MorphOne<P, R> {
     #[doc(hidden)]
     pub fn __bind_model(self, parent: &P) -> Self {
         Self(self.0.__bind_model(parent))
+    }
+
+    #[doc(hidden)]
+    pub fn __bound_child_query(self, parent: &P) -> ChildQuery<Self> {
+        let descriptor = self.__bind_model(parent);
+        ChildQuery::with_child_descriptor(descriptor.clone().query(), descriptor)
     }
 
     /// 查询绑定父模型和多态类型下的关联记录。单选聚合在调用方追加筛选前完成。
@@ -493,6 +505,7 @@ impl<P: Model, R: Model> ExistenceRelation for MorphOne<P, R> {
 
 impl<P: Model, R: Model> super::NestedRelation for MorphOne<P, R> {
     type Related = R;
+    const __LIMIT_BOUND_UPDATE_TO_ONE: bool = true;
 
     fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
         super::NestedRelation::aggregate_source(&self.0, parents)
@@ -551,5 +564,9 @@ impl<P: Model, R: Model> super::ConstrainableRelation for MorphOne<P, R> {
         Self(super::ConstrainableRelation::constrain_query(
             self.0, configure,
         ))
+    }
+
+    fn __apply_declared_conditions(self, conditions: query::Conditions) -> Self {
+        Self(self.0.__apply_declared_conditions(conditions))
     }
 }

@@ -725,7 +725,9 @@ pub async fn only_post(author: &Author) -> DatabaseResult<Post> {
 
 可直接在已绑定的子关系上调用 `count()`，也可在追加查询条件后调用。它统计查询返回的记录数，计入分组、限制和偏移量。使用 `count_column(column)` 统计指定列的非空值。
 
-`HasOne` 和 `MorphOne` 也支持 `query()`、`filter`、`order_by`、`first` 和类型化 `value`。`latest_of_many` 等单选聚合关系先选定记录，再应用调用方筛选。没有匹配记录时，`value` 返回 `None`。匹配记录的可空列为 `NULL` 时返回 `Some(None)`。需要数据库 `Value` 时，在关系构建器上调用 `value_column(column)`。
+声明为 `HasOne` 或 `MorphOne` 的方法返回已绑定的查询，可直接调用 `first()`、`sole()`、`cursor()` 和类型化的 `value()`。`sole()` 要求恰好匹配一条记录。直接在该查询上更新时至多影响一行。需要显式传入父模型的关系 API 可通过 `descriptor()` 调用。
+
+可用 `latest_of_many`、`oldest_of_many` 或 `of_many(Review::id, max)` 选取一条记录。声明中的类型化 `filter = ...` 先限定候选记录，调用时追加的 `filter(...)` 在选行后生效。`value()` 在没有匹配记录时返回 `None`，匹配记录的列值为 `NULL` 时返回 `Some(None)`。需要数据库 `Value` 时使用 `value_column(column)`。
 
 ```rust
 use openrust::database::DatabaseResult;
@@ -738,6 +740,8 @@ pub struct Book {
     pub reviews: HasMany<Review>,
     #[has_one]
     pub review: HasOne<Option<Review>>,
+    #[has_one(latest_of_many, filter = Review::published.eq(true))]
+    pub latest_published_review: HasOne<Option<Review>>,
 }
 
 #[model]
@@ -754,6 +758,10 @@ pub async fn published_count(book: &Book) -> DatabaseResult<u64> {
 
 pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<String>>> {
     book.review().filter(Review::published.eq(true)).value(Review::summary).await
+}
+
+pub async fn latest_review(book: &Book) -> DatabaseResult<Review> {
+    book.latest_published_review().sole().await
 }
 ```
 

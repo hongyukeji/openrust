@@ -62,6 +62,7 @@ type CandidateFilter = dyn Fn(Conditions) -> Conditions + Send + Sync;
 pub(super) struct OneOfMany {
     columns: IndexMap<&'static str, OneOfManyAggregate>,
     filter: Option<Arc<CandidateFilter>>,
+    declared_filter: Conditions,
 }
 
 impl OneOfMany {
@@ -74,6 +75,7 @@ impl OneOfMany {
         Self {
             columns,
             filter: None,
+            declared_filter: Conditions::default(),
         }
     }
 
@@ -101,6 +103,10 @@ impl OneOfMany {
 
     pub fn filter(&mut self, filter: impl Fn(Conditions) -> Conditions + Send + Sync + 'static) {
         self.filter = Some(Arc::new(filter));
+    }
+
+    pub(super) fn constrain_declared_candidates(&mut self, filter: Conditions) {
+        self.declared_filter = std::mem::take(&mut self.declared_filter).where_nested(|_| filter);
     }
 
     pub fn apply<R: Model>(
@@ -136,7 +142,9 @@ impl OneOfMany {
         // Narrow the candidate group by each preceding aggregate before
         // calculating the next one, including the primary key tie breaker.
         for (index, (column, aggregate)) in self.columns.iter().enumerate() {
-            let mut candidates = related.relation_candidate(alias);
+            let mut candidates = related
+                .relation_candidate(alias)
+                .filter(self.declared_filter.clone());
             if let Some(filter) = &self.filter {
                 candidates.where_nested(filter.as_ref());
             }

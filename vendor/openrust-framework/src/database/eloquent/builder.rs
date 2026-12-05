@@ -156,15 +156,19 @@ pub type RelationBuilder<M> = Builder<'static, M, RelationQueryMode>;
 #[doc(hidden)]
 pub struct ChildQueryMode<D>(PhantomData<fn() -> D>);
 
-/// 声明式多值子关系的已绑定模型查询。
+/// 声明式子关系的已绑定模型查询。
 pub type ChildQuery<D> =
     Builder<'static, <D as super::relations::NestedRelation>::Related, ChildQueryMode<D>>;
 
 #[doc(hidden)]
-pub trait BoundRelationMode: 'static {}
+pub trait BoundRelationMode: 'static {
+    const LIMIT_UPDATE_TO_ONE: bool = false;
+}
 
 impl BoundRelationMode for RelationQueryMode {}
-impl<D: 'static> BoundRelationMode for ChildQueryMode<D> {}
+impl<D: super::relations::NestedRelation> BoundRelationMode for ChildQueryMode<D> {
+    const LIMIT_UPDATE_TO_ONE: bool = D::__LIMIT_BOUND_UPDATE_TO_ONE;
+}
 
 impl<D: super::relations::NestedRelation> ChildQuery<D> {
     pub(super) fn unbound_child_descriptor(descriptor: D) -> Self {
@@ -5580,25 +5584,30 @@ impl<M: super::MassUpdateModel> DeclaredBuilder<M> {
     /// 设置字段并等待写入当前查询选中的所有模型行。
     #[track_caller]
     pub fn update(&self) -> M::MassUpdate {
-        self.mass_update()
+        self.mass_update(false)
     }
 }
 
 impl<M: super::MassUpdateModel, Mode: BoundRelationMode> Builder<'static, M, Mode> {
-    /// 设置字段并更新当前关系查询选中的记录。
+    /// 设置字段并更新当前关系查询选中的记录。单值子关系至多更新一行。
     #[track_caller]
     pub fn update(&self) -> M::MassUpdate {
-        self.mass_update()
+        self.mass_update(Mode::LIMIT_UPDATE_TO_ONE)
     }
 }
 
 impl<M: super::MassUpdateModel, Mode: 'static> Builder<'static, M, Mode> {
     #[track_caller]
-    fn mass_update(&self) -> M::MassUpdate {
-        let query = self
-            .query
-            .clone_connection_query()
-            .map(|query| self.snapshot(query).into_builder());
+    fn mass_update(&self, limit_to_one: bool) -> M::MassUpdate {
+        let query = self.query.clone_connection_query().map(|query| {
+            let query = if limit_to_one {
+                let limit = query.get_limit().unwrap_or(1).min(1);
+                query.limit(limit)
+            } else {
+                query
+            };
+            self.snapshot(query).into_builder()
+        });
         M::MassUpdate::from(super::MassUpdateBuilder::new(query))
     }
 }

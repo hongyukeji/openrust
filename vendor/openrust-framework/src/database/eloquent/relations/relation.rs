@@ -101,6 +101,9 @@ pub trait NestedRelation: Relation {
     type Related: Model;
 
     #[doc(hidden)]
+    const __LIMIT_BOUND_UPDATE_TO_ONE: bool = false;
+
+    #[doc(hidden)]
     fn aggregate_source(&self, _parents: &[&Self::Parent]) -> DatabaseResult<RelationCountQuery> {
         Err(DatabaseError::UnsupportedOperation(
             "自定义关系暂不支持按父键聚合",
