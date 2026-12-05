@@ -676,7 +676,9 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 
 ### 查询已绑定的子关系 {#bound-child-query}
 
-可在模型的 `HasMany` 或 `MorphMany` 方法后直接调用 `filter`、`order_by`，也可用 `query()` 取得带关系约束的查询构建器。读取、更新和删除均受父键以及 `MorphMany` 的类型别名约束，使用 `|` 组合筛选条件时也一样。
+声明为 `HasMany` 或 `MorphMany` 的方法返回已经限定父模型的查询。可直接调用 `filter`、`order_by`、`first`、`sole`、`cursor` 或 `paginate`。读取、更新和删除均受父键和 `MorphMany` 类型别名约束，使用 `|` 组合条件时也一样。接受 `RelationBuilder` 的代码可调用 `query()` 转换。需要显式传入父模型的既有关系 API 可通过 `descriptor()` 调用。
+
+允许返回空结果时用 `first()`。要求恰好匹配一条记录时用 `sole()`，零条或多条都会返回错误。
 
 ```rust
 use openrust::database::DatabaseResult;
@@ -706,6 +708,14 @@ pub async fn publish(author: &Author, title: &str) -> DatabaseResult<u64> {
 
 pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
     author.posts().query().create().title(title).published(false).await
+}
+
+pub async fn first_post(author: &Author) -> DatabaseResult<Option<Post>> {
+    author.posts().order_by(Post::id).first().await
+}
+
+pub async fn only_post(author: &Author) -> DatabaseResult<Post> {
+    author.posts().sole().await
 }
 ```
 

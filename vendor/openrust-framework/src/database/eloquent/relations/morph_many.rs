@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, MassUpdateModel, Model,
-        RelationBuilder,
+        Attributes, Builder, ChildQuery, CreateBuilder, CreateModel, CreateTarget, MassUpdateModel,
+        Model, RelationBuilder,
     },
     query,
 };
@@ -19,6 +19,12 @@ use super::{ExistenceRelation, HasMany, MorphOne, Relation};
 
 /// Links a parent model to many related records tagged with a morph alias.
 pub struct MorphMany<P: Model, R: Model>(pub(super) HasMany<P, R>);
+
+impl<P: Model, R: Model> Clone for MorphMany<P, R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
 
 impl<P: Model, R: Model> MorphMany<P, R> {
     #[track_caller]
@@ -114,6 +120,12 @@ impl<P: Model, R: Model> MorphMany<P, R> {
         Self(self.0.__bind_model(parent))
     }
 
+    #[doc(hidden)]
+    pub fn __bound_child_query(self, parent: &P) -> ChildQuery<Self> {
+        let descriptor = self.__bind_model(parent);
+        ChildQuery::with_child_descriptor(descriptor.clone().query(), descriptor)
+    }
+
     /// 查询绑定父模型和多态类型下的子记录。
     #[must_use]
     pub fn query(self) -> RelationBuilder<R> {
@@ -158,7 +170,7 @@ impl<P: Model, R: Model> MorphMany<P, R> {
 
     #[cfg(feature = "sanctum")]
     pub(crate) fn with_exact_morph_alias(mut self, alias: &'static str) -> Self {
-        self.0.0.morph_constraint = Some(Box::new(move |query| {
+        self.0.0.morph_constraint = Some(std::sync::Arc::new(move |query| {
             let driver = query.source_connection()?.get_driver_name();
             Ok(query.require_mysql_morph_alias(alias, driver))
         }));

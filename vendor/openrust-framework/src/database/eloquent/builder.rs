@@ -1,5 +1,5 @@
 use std::{
-    any::TypeId,
+    any::{Any, TypeId},
     collections::{BTreeMap, HashSet},
     marker::PhantomData,
     mem,
@@ -127,6 +127,7 @@ pub struct Builder<'connection, M: Model, Mode = ()> {
     pub(super) pending_attributes: Attributes,
     pub(super) required_relation_attributes: BTreeMap<&'static str, Value>,
     relation_creation: Option<Arc<RelationCreation<M>>>,
+    child_descriptor: Option<Arc<dyn Any + Send + Sync>>,
     eager_load: EagerLoads<M>,
     after_query: Vec<Arc<AfterQuery<M>>>,
     after_pluck: Vec<Arc<AfterPluck>>,
@@ -151,6 +152,50 @@ pub struct RelationQueryMode;
 
 /// 查询已绑定父模型的子关系，支持在查询上创建关联模型。
 pub type RelationBuilder<M> = Builder<'static, M, RelationQueryMode>;
+
+#[doc(hidden)]
+pub struct ChildQueryMode<D>(PhantomData<fn() -> D>);
+
+/// 声明式多值子关系的已绑定模型查询。
+pub type ChildQuery<D> =
+    Builder<'static, <D as super::relations::NestedRelation>::Related, ChildQueryMode<D>>;
+
+#[doc(hidden)]
+pub trait BoundRelationMode: 'static {}
+
+impl BoundRelationMode for RelationQueryMode {}
+impl<D: 'static> BoundRelationMode for ChildQueryMode<D> {}
+
+impl<D: super::relations::NestedRelation> ChildQuery<D> {
+    pub(super) fn unbound_child_descriptor(descriptor: D) -> Self {
+        let empty = Builder::empty(query::Builder::on_default(D::Related::metadata().table));
+        Self::with_child_descriptor(empty, descriptor)
+    }
+
+    pub(super) fn with_child_descriptor(query: RelationBuilder<D::Related>, descriptor: D) -> Self {
+        let mut query = query.with_mode();
+        query.child_descriptor = Some(Arc::new(descriptor));
+        query
+    }
+
+    /// 访问底层关系描述器，用于需要显式父模型的关系操作。
+    pub fn descriptor(&self) -> &D {
+        self.child_descriptor
+            .as_deref()
+            .and_then(|descriptor| descriptor.downcast_ref())
+            .expect("声明式子关系查询持有对应的描述器")
+    }
+
+    /// 将绑定查询交给接受普通关系查询的调用方。
+    pub fn query(self) -> RelationBuilder<D::Related> {
+        self.with_mode()
+    }
+
+    pub(super) fn replace_child_descriptor(mut self, descriptor: D) -> Self {
+        self.child_descriptor = Some(Arc::new(descriptor));
+        self
+    }
+}
 
 impl<M: Model> Builder<'static, M> {
     #[doc(hidden)]
@@ -256,6 +301,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             pending_attributes: self.pending_attributes.clone(),
             required_relation_attributes: self.required_relation_attributes.clone(),
             relation_creation: self.relation_creation.clone(),
+            child_descriptor: self.child_descriptor.clone(),
             eager_load: self.eager_load.clone(),
             after_query: self.after_query.clone(),
             after_pluck: self.after_pluck.clone(),
@@ -625,6 +671,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             pending_attributes: Attributes::new(),
             required_relation_attributes: BTreeMap::new(),
             relation_creation: None,
+            child_descriptor: None,
             eager_load: EagerLoads::default(),
             after_query: Vec::new(),
             after_pluck: Vec::new(),
@@ -650,6 +697,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             pending_attributes,
             required_relation_attributes,
             relation_creation,
+            child_descriptor,
             eager_load,
             after_query,
             after_pluck,
@@ -672,6 +720,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             pending_attributes,
             required_relation_attributes,
             relation_creation,
+            child_descriptor,
             eager_load,
             after_query,
             after_pluck,
@@ -5428,7 +5477,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     fn delete_target(self) -> DatabaseResult<query::Builder<'static>> {
         let bound_relation = self.relation_creation.is_some()
-            || TypeId::of::<Mode>() == TypeId::of::<RelationQueryMode>();
+            || TypeId::of::<Mode>() == TypeId::of::<RelationQueryMode>()
+            || self.child_descriptor.is_some();
         let (query, _) = self.scoped()?;
         if bound_relation {
             return query.model_update_target(M::metadata().primary_key);
@@ -5476,10 +5526,10 @@ impl<M: Model> DeclaredBuilder<M> {
     }
 }
 
-impl<M: Model> RelationBuilder<M> {
+impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
     /// 统计关系查询返回的记录数，包含筛选、分组和分页的影响。
     #[track_caller]
-    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M> {
+    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M, Mode> {
         let query = self.snapshot_connection_query();
         with_query_caller(std::panic::Location::caller(), async move {
             query?.to_base()?.count_selected_rows().await
@@ -5491,7 +5541,7 @@ impl<M: Model> RelationBuilder<M> {
     pub fn value<C: QueryTable<M>, T: QueryDecode>(
         &self,
         column: ModelColumn<C, T>,
-    ) -> impl Future<Output = DatabaseResult<Option<T>>> + use<M, C, T> {
+    ) -> impl Future<Output = DatabaseResult<Option<T>>> + use<M, Mode, C, T> {
         let value = self.project_value(column.into());
         async move { value.await?.map(T::decode_query_value).transpose() }
     }
@@ -5501,7 +5551,7 @@ impl<M: Model> RelationBuilder<M> {
     pub fn value_column<C: Into<query::Column>>(
         &self,
         column: C,
-    ) -> impl Future<Output = DatabaseResult<Value>> + use<M, C> {
+    ) -> impl Future<Output = DatabaseResult<Value>> + use<M, Mode, C> {
         let value = self.project_value(column.into());
         async move { Ok(value.await?.unwrap_or(Value::Null)) }
     }
@@ -5510,7 +5560,7 @@ impl<M: Model> RelationBuilder<M> {
     fn project_value(
         &self,
         mut column: query::Column,
-    ) -> impl Future<Output = DatabaseResult<Option<Value>>> + use<M> {
+    ) -> impl Future<Output = DatabaseResult<Option<Value>>> + use<M, Mode> {
         let query = self.snapshot_connection_query();
         with_query_caller(std::panic::Location::caller(), async move {
             let query = query?;
@@ -5534,7 +5584,7 @@ impl<M: super::MassUpdateModel> DeclaredBuilder<M> {
     }
 }
 
-impl<M: super::MassUpdateModel> RelationBuilder<M> {
+impl<M: super::MassUpdateModel, Mode: BoundRelationMode> Builder<'static, M, Mode> {
     /// 设置字段并更新当前关系查询选中的记录。
     #[track_caller]
     pub fn update(&self) -> M::MassUpdate {
@@ -5564,7 +5614,7 @@ impl<M: super::CreateModel> DeclaredBuilder<M> {
     }
 }
 
-impl<M: super::CreateModel> RelationBuilder<M> {
+impl<M: super::CreateModel, Mode: BoundRelationMode> Builder<'static, M, Mode> {
     /// 创建一个记录，父键和多态类型由关系提供。
     #[track_caller]
     pub fn create(&self) -> M::Builder {

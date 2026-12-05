@@ -42,13 +42,13 @@ pub mod model {
     pub use crate::database::eloquent::relations::{JoinRelation, JoinedCollection, JoinedQuery};
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
-        BelongsToMany, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef, FillValue,
-        HasMany, HasManyThrough, HasOne, HasOneThrough, IntoAggregate, IntoCount, IntoCreate,
-        IntoEager, IntoHas, IntoMorph, IntoMorphParent, IntoParent, IntoRow, JoinColumn,
-        JoinMorphColumns, JoinMorphField, JoinRow, JoinValues, Joined, Model, ModelList, Morph,
-        MorphEager, MorphKey, MorphMany, MorphOf, MorphOne, MorphQuery, MorphRelation, MorphTo,
-        MorphToMany, MorphType, MorphedByMany, Numeric, Ordered, QueryTable, Relation,
-        RelationCount, RelationCountSource, update_filled,
+        BelongsToMany, ChildQuery, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef,
+        FillValue, HasMany, HasManyThrough, HasOne, HasOneThrough, IntoAggregate, IntoCount,
+        IntoCreate, IntoEager, IntoHas, IntoMorph, IntoMorphParent, IntoParent, IntoRow,
+        JoinColumn, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues, Joined, Model,
+        ModelList, Morph, MorphEager, MorphKey, MorphMany, MorphOf, MorphOne, MorphQuery,
+        MorphRelation, MorphTo, MorphToMany, MorphType, MorphedByMany, Numeric, Ordered,
+        QueryTable, Relation, RelationCount, RelationCountSource, update_filled,
     };
     #[doc(hidden)]
     pub use crate::database::eloquent::{Decrement, Increment, Null, Updates};

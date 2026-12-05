@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 
 use crate::database::{
@@ -56,9 +58,10 @@ impl<'a, const N: usize> From<&'a [&'static str; N]> for OneOfManyColumns<'a> {
 
 type CandidateFilter = dyn Fn(Conditions) -> Conditions + Send + Sync;
 
+#[derive(Clone)]
 pub(super) struct OneOfMany {
     columns: IndexMap<&'static str, OneOfManyAggregate>,
-    filter: Option<Box<CandidateFilter>>,
+    filter: Option<Arc<CandidateFilter>>,
 }
 
 impl OneOfMany {
@@ -97,7 +100,7 @@ impl OneOfMany {
     }
 
     pub fn filter(&mut self, filter: impl Fn(Conditions) -> Conditions + Send + Sync + 'static) {
-        self.filter = Some(Box::new(filter));
+        self.filter = Some(Arc::new(filter));
     }
 
     pub fn apply<R: Model>(
@@ -135,7 +138,7 @@ impl OneOfMany {
         for (index, (column, aggregate)) in self.columns.iter().enumerate() {
             let mut candidates = related.relation_candidate(alias);
             if let Some(filter) = &self.filter {
-                candidates.where_nested(filter);
+                candidates.where_nested(filter.as_ref());
             }
             let candidate_column = candidates.qualify_column(column);
             let mut query = group(candidates)?;

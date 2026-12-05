@@ -1676,7 +1676,49 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
         )
         .create_on(connection)
         .await?;
-    assert_eq!(parent.approved_items().sole(&parent).await?.id, 13);
+    assert_eq!(parent.approved_items().sole().await?.id, 13);
+    assert_eq!(
+        parent.approved_items().descriptor().sole(&parent).await?.id,
+        13
+    );
+    assert_eq!(parent.approved_items().first().await?.unwrap().id, 13);
+    assert_eq!(
+        parent
+            .approved_items()
+            .value(FilterItem::name)
+            .await?
+            .as_deref(),
+        Some("factory")
+    );
+    assert!(parent.approved_items().find(10).await?.is_none());
+    let page = board
+        .approved_items()
+        .order_by(FilterItem::id)
+        .paginate(1)
+        .await?;
+    assert_eq!(page.total(), 2);
+    assert_eq!(page.items()[0].id, 10);
+    let streamed: Vec<FilterItem> = board
+        .approved_items()
+        .order_by(FilterItem::id)
+        .cursor()
+        .try_collect()
+        .await?;
+    assert_eq!(
+        streamed.iter().map(|item| item.id).collect::<Vec<_>>(),
+        [10, 11]
+    );
+    assert!(matches!(
+        board.approved_items().sole().await,
+        Err(DatabaseError::MultipleModelsFound { .. })
+    ));
+    let empty = create!(FilterBoard { id: 4 }).await?;
+    assert!(!empty.approved_items().exists().await?);
+    assert!(empty.approved_items().first().await?.is_none());
+    assert!(matches!(
+        empty.approved_items().sole().await,
+        Err(DatabaseError::ModelNotFound(_))
+    ));
     let alternative = create!(board.alternative_items() {
         id: 20, approved: true, review: Some("retained".to_owned()), name: "three"
     })
@@ -2275,6 +2317,23 @@ async fn exercise_chained_morph_children(
         .await?;
     assert_eq!(created.media_id, video.id);
     assert_eq!(created.media_type, video_type);
+    assert!(video.labels().find(other.id).await?.is_none());
+    assert_eq!(
+        video
+            .labels()
+            .filter(EagerMediaLabel::rank.eq(9081_i64))
+            .sole()
+            .await?
+            .id,
+        created.id
+    );
+    let streamed: Vec<EagerMediaLabel> = video.labels().cursor().try_collect().await?;
+    assert!(streamed.iter().any(|label| label.id == created.id));
+    assert!(
+        streamed
+            .iter()
+            .all(|label| label.media_type == video_type && label.media_id == video.id)
+    );
 
     let other_parent = create!(EagerMediaLabel {
         media_type: video_type,
@@ -4107,7 +4166,7 @@ async fn exercise_declared_relation_creates(
     let alternate = DeclaredAuthor::query().find_or_fail(1).await?;
     let constrained = author
         .posts()
-        .constrain(|query| query.with_attributes([("score".into(), 7_i64.into())].into(), true));
+        .with_attributes([("score".into(), 7_i64.into())].into(), true);
     let explicit_fk = create!((constrained) {
         id: 9401,
         author_id: 999,

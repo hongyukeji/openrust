@@ -297,9 +297,9 @@ type Configure<R> =
 pub(super) struct RelationKeys<P, R: Model> {
     pub parent: &'static str,
     pub related: &'static str,
-    configure: Option<Box<Configure<R>>>,
+    configure: Option<Arc<Configure<R>>>,
     pub(super) eager_query: Option<Arc<Builder<'static, R>>>,
-    pub(super) morph_constraint: Option<Box<Configure<R>>>,
+    pub(super) morph_constraint: Option<Arc<Configure<R>>>,
     pub selection: Option<OneOfMany>,
     pub(super) inverse: Option<&'static str>,
     pub(super) nested_morph_inverse: Option<&'static str>,
@@ -307,6 +307,25 @@ pub(super) struct RelationKeys<P, R: Model> {
     pub discriminator: Option<(&'static str, &'static str)>,
     bound_parent: Option<Box<ModelState>>,
     models: PhantomData<fn() -> (P, R)>,
+}
+
+impl<P, R: Model> Clone for RelationKeys<P, R> {
+    fn clone(&self) -> Self {
+        Self {
+            parent: self.parent,
+            related: self.related,
+            configure: self.configure.clone(),
+            eager_query: self.eager_query.clone(),
+            morph_constraint: self.morph_constraint.clone(),
+            selection: self.selection.clone(),
+            inverse: self.inverse,
+            nested_morph_inverse: self.nested_morph_inverse,
+            factory_name: self.factory_name,
+            discriminator: self.discriminator,
+            bound_parent: self.bound_parent.clone(),
+            models: PhantomData,
+        }
+    }
 }
 
 impl<P: Model, R: Model> RelationKeys<P, R> {
@@ -402,7 +421,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         + Sync
         + 'static,
     ) {
-        self.configure = Some(Box::new(configure));
+        self.configure = Some(Arc::new(configure));
     }
 
     pub fn configure(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {

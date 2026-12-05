@@ -2,6 +2,7 @@
 
 mod belongs_to;
 mod belongs_to_many;
+mod child_query;
 pub(super) mod custom_pivot;
 mod default_model;
 mod has_many;

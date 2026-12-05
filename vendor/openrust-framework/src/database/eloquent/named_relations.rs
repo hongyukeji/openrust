@@ -148,9 +148,14 @@ type RouteChild<M> = dyn for<'a> Fn(
     + Send
     + Sync;
 
+struct RegisteredMethod {
+    id: TypeId,
+    descriptor: Arc<Descriptor>,
+}
+
 struct NamedRelation<M: Model> {
     descriptor: Arc<Descriptor>,
-    method: Option<TypeId>,
+    method: Option<RegisteredMethod>,
     route_child: Option<Box<RouteChild<M>>>,
     prepare: Box<Prepare<M>>,
     load_missing: Box<LoadMissing<M>>,
@@ -173,19 +178,33 @@ impl<M: Model> NamedRelations<M> {
         M::named_relations()
             .0
             .into_iter()
-            .find(|(_, entry)| entry.method == Some(method))
-            .map(|(name, entry)| (name, entry.descriptor))
+            .find_map(|(name, entry)| {
+                let registered = entry.method?;
+                (registered.id == method).then_some((name, registered.descriptor))
+            })
             .unwrap_or_else(|| panic!("未注册模型关系方法 {}", std::any::type_name::<F>()))
     }
 
-    fn bind_method<F: 'static>(mut self, name: &'static str) -> Self {
-        let method = TypeId::of::<F>();
+    fn bind_method<F: 'static>(self, name: &'static str) -> Self {
+        let descriptor = self.0[name].descriptor.clone();
+        self.bind_method_descriptor::<F>(name, descriptor)
+    }
+
+    fn bind_method_descriptor<F: 'static>(
+        mut self,
+        name: &'static str,
+        descriptor: Arc<Descriptor>,
+    ) -> Self {
+        let id = TypeId::of::<F>();
         assert!(
-            !self.0.values().any(|entry| entry.method == Some(method)),
+            !self
+                .0
+                .values()
+                .any(|entry| entry.method.as_ref().is_some_and(|method| method.id == id)),
             "模型关系方法 {} 已注册",
             std::any::type_name::<F>()
         );
-        self.0[name].method = Some(method);
+        self.0[name].method = Some(RegisteredMethod { id, descriptor });
         self
     }
 
@@ -205,6 +224,29 @@ impl<M: Model> NamedRelations<M> {
         F: Fn(&M) -> R + Copy + Send + Sync + 'static,
     {
         self.nested(name, factory).bind_method::<F>(name)
+    }
+
+    #[doc(hidden)]
+    pub fn __child_query_method<D, F>(
+        self,
+        name: &'static str,
+        _method: F,
+        factory: impl Fn() -> D + Send + Sync + 'static,
+    ) -> Self
+    where
+        D: NestedRelation<Parent = M> + ExistenceRelation + Clone,
+        D::Output: RelatedModels<Model = D::Related>,
+        F: Fn(&M) -> super::ChildQuery<D> + Copy + Send + Sync + 'static,
+    {
+        // 具名加载和工厂仍使用原始描述器类型，方法项使用对应的查询类型。
+        let factory = Arc::new(factory);
+        let named = factory.clone();
+        let method = Arc::new(move || {
+            Box::new(super::ChildQuery::unbound_child_descriptor(factory()))
+                as Box<dyn Any + Send + Sync>
+        });
+        self.nested(name, move || named())
+            .bind_method_descriptor::<F>(name, method)
     }
 
     /// 注册多态反向关系及对应的模型方法。

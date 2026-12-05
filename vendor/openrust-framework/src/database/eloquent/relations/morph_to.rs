@@ -630,11 +630,11 @@ impl<P: Model> MorphTo<P> {
             .and_then(|target| target.as_any_mut().downcast_mut::<RelationKeys<P, R>>())
             .filter(|keys| keys.related == owner_key)
         {
-            keys.morph_constraint = Some(Box::new(configure));
+            keys.morph_constraint = Some(std::sync::Arc::new(configure));
         } else {
             self.clear_default(alias);
             let mut keys = RelationKeys::<P, R>::new(self.id_column, owner_key);
-            keys.morph_constraint = Some(Box::new(configure));
+            keys.morph_constraint = Some(std::sync::Arc::new(configure));
             self.targets.insert(alias, Box::new(keys));
         }
         self

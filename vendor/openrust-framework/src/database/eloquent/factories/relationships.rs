@@ -3,9 +3,11 @@ use std::{future::Future, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult};
 
 use super::super::{
-    Attributes, Model, Morph, MorphQuery, Variant,
+    Attributes, ChildQuery, Model, Morph, MorphQuery, Variant,
     model_write::hold_created_collection,
-    relations::{BelongsTo, HasMany, HasOne, MorphMany, MorphOne, MorphTo, Relation},
+    relations::{
+        BelongsTo, HasMany, HasOne, MorphMany, MorphOne, MorphTo, NestedRelation, Relation,
+    },
 };
 
 type SaveFactoryChild<P, R> =
@@ -123,6 +125,37 @@ factory_children!(
     MorphOne => true, hold_factory_one;
     MorphMany => false, hold_created_collection;
 );
+
+impl<D, P, R> FactoryChild<P, R> for ChildQuery<D>
+where
+    D: NestedRelation<Parent = P, Related = R> + FactoryChild<P, R> + Clone,
+    P: Model,
+    R: Model,
+{
+    fn attributes(&self, parent: &P) -> DatabaseResult<(Attributes, Attributes)> {
+        self.descriptor().attributes(parent)
+    }
+
+    async fn save(&self, parent: &P, child: &mut R) -> DatabaseResult<bool> {
+        self.descriptor().save(parent, child).await
+    }
+
+    fn __holds_one() -> bool {
+        D::__holds_one()
+    }
+
+    fn __requires_transaction() -> bool {
+        D::__requires_transaction()
+    }
+
+    fn __hold(&self, parent: &mut P, children: Vec<R>) {
+        self.descriptor().__hold(parent, children);
+    }
+
+    fn __prepare(self: Arc<Self>, parent: &P) -> DatabaseResult<PreparedFactoryChild<P, R>> {
+        Arc::new(self.descriptor().clone()).__prepare(parent)
+    }
+}
 
 /// A factory relationship that associates the generated model with an owner.
 pub trait FactoryParent<M: Model, R: Model>: Send + Sync + 'static {

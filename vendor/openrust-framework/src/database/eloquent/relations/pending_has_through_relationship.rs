@@ -1,7 +1,7 @@
-use super::{HasMany, HasManyThrough, HasOne, HasOneThrough, MorphMany, MorphOne};
+use super::{HasMany, HasManyThrough, HasOne, HasOneThrough, MorphMany, MorphOne, NestedRelation};
 use crate::database::{
     DatabaseResult,
-    eloquent::{Builder, Model},
+    eloquent::{Builder, ChildQuery, Model},
 };
 
 /// The keys and cardinality of an existing direct or polymorphic relationship.
@@ -44,6 +44,44 @@ pub trait ThroughRelation: Sized {
 
 /// A through relationship waiting for its second relationship descriptor.
 pub struct PendingHasThroughRelationship<L, const MANY: bool>(L);
+
+impl<P, R, D> ThroughRelation for ChildQuery<D>
+where
+    P: Model,
+    R: Model,
+    D: NestedRelation<Parent = P, Related = R> + ThroughRelation<Parent = P, Related = R> + Clone,
+{
+    type Parent = P;
+    type Related = R;
+    type Pending = D::Pending;
+    type Through<T: Model> = D::Through<T>;
+
+    fn keys(
+        &self,
+    ) -> (
+        &'static str,
+        &'static str,
+        Option<(&'static str, &'static str)>,
+    ) {
+        self.descriptor().keys()
+    }
+
+    fn pending(self) -> Self::Pending {
+        self.descriptor().clone().pending()
+    }
+
+    fn finish<T: Model>(relation: HasManyThrough<T, P, R>) -> Self::Through<T> {
+        D::finish(relation)
+    }
+
+    fn configure_hop(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {
+        self.descriptor().configure_hop(query)
+    }
+
+    fn is_ranked(&self) -> bool {
+        self.descriptor().is_ranked()
+    }
+}
 
 impl<L: ThroughRelation> PendingHasThroughRelationship<L, true> {
     pub fn has<D: ThroughRelation<Parent = L::Related>>(

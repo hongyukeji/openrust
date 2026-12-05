@@ -866,6 +866,14 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 quote!(.__declared_morph_to_method(#relation_name, Self::#field, Self::#factory)),
             );
             validate.push(quote!(self.#field.__validate::<Self>()?;));
+        } else if matches!(relation.kind, Kind::HasMany | Kind::MorphMany) {
+            methods.push(quote! {
+                #vis fn #field(&self) -> #framework::ChildQuery<#descriptor> {
+                    Self::#factory().__bound_child_query(self)
+                }
+            });
+            registrations
+                .push(quote!(.__child_query_method(#relation_name, Self::#field, Self::#factory)));
         } else {
             methods.push(quote! {
                 #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }

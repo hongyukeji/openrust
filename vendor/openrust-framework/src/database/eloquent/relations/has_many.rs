@@ -4,8 +4,8 @@ use std::sync::Arc;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, MassUpdateBuilder,
-        MassUpdateModel, Model, RelationBuilder,
+        Attributes, Builder, ChildQuery, CreateBuilder, CreateModel, CreateTarget,
+        MassUpdateBuilder, MassUpdateModel, Model, RelationBuilder,
     },
     events::with_query_caller,
     query,
@@ -23,6 +23,12 @@ use super::{ExistenceRelation, HasOne, Relation, relation::RelationKeys};
 
 /// Links a parent key to a foreign key on many related models.
 pub struct HasMany<P: Model, R: Model>(pub(super) RelationKeys<P, R>);
+
+impl<P: Model, R: Model> Clone for HasMany<P, R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
 
 impl<P: Model, R: Model> HasMany<P, R> {
     #[track_caller]
@@ -244,6 +250,12 @@ impl<P: Model, R: Model> HasMany<P, R> {
     pub fn __bind_model(mut self, parent: &P) -> Self {
         self.0.bind_parent(parent);
         self
+    }
+
+    #[doc(hidden)]
+    pub fn __bound_child_query(self, parent: &P) -> ChildQuery<Self> {
+        let descriptor = self.__bind_model(parent);
+        ChildQuery::with_child_descriptor(descriptor.clone().query(), descriptor)
     }
 
     /// 查询绑定父模型的子记录，保留关系键和声明约束。

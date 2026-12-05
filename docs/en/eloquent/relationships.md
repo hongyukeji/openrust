@@ -676,7 +676,9 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 
 ### Querying a bound child relation {#bound-child-query}
 
-Call `filter` or `order_by` directly on a model's `HasMany` or `MorphMany` method, or call `query()` to start with the scoped builder. The relation's parent key and, for `MorphMany`, its type alias apply to reads, updates and deletes even when a filter uses `|`.
+Methods declared as `HasMany` or `MorphMany` return a model query already scoped to the parent. Call `filter`, `order_by`, `first`, `sole`, `cursor`, or `paginate` directly. The parent key and the `MorphMany` type alias apply to reads, updates, and deletes, including filters that use `|`. `query()` converts to `RelationBuilder` for callers that take that type. Use `descriptor()` when calling an existing relation API that takes the parent explicitly.
+
+Use `first()` when an empty result is valid and `sole()` when exactly one record must match. `sole()` reports an error for zero or multiple matches.
 
 ```rust
 use openrust::database::DatabaseResult;
@@ -706,6 +708,14 @@ pub async fn publish(author: &Author, title: &str) -> DatabaseResult<u64> {
 
 pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
     author.posts().query().create().title(title).published(false).await
+}
+
+pub async fn first_post(author: &Author) -> DatabaseResult<Option<Post>> {
+    author.posts().order_by(Post::id).first().await
+}
+
+pub async fn only_post(author: &Author) -> DatabaseResult<Post> {
+    author.posts().sole().await
 }
 ```
 
