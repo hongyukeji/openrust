@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::database::{
-    DatabaseError, DatabaseFuture, DatabaseResult, Values,
+    DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Value, Values,
     events::with_query_caller,
     query::{ArithmeticOperator, ColumnArithmetic},
 };
@@ -31,6 +31,111 @@ impl<M: Model> Pending<M> {
         {
             self.assignments = Err(error);
         }
+    }
+}
+
+/// 一个写入字段的值。更新还接受类型化的增减操作。
+#[diagnostic::on_unimplemented(message = "输入类型 `{Self}` 无法更新 `{T}` 列")]
+pub trait UpdateValue<T>: Send {
+    #[doc(hidden)]
+    fn __update<M: Model, U: Updates<M>>(self, column: Column<M, T>, update: U) -> U;
+}
+
+#[doc(hidden)]
+pub trait Updates<M: Model>: Sized {
+    fn __set<T>(self, column: Column<M, T>, value: impl FillValue<T>) -> Self;
+    fn __increment<T: Add<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self;
+    fn __decrement<T: Sub<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self;
+}
+
+impl<T, V: FillValue<T>> UpdateValue<T> for V {
+    fn __update<M: Model, U: Updates<M>>(self, column: Column<M, T>, update: U) -> U {
+        update.__set(column, self)
+    }
+}
+
+#[doc(hidden)]
+pub struct Null;
+
+impl<T> FillValue<Option<T>> for Null {
+    fn fill_value(self) -> DatabaseResult<crate::database::Value> {
+        Ok(crate::database::Value::Null)
+    }
+}
+
+#[doc(hidden)]
+pub struct Increment<T>(pub T);
+
+#[doc(hidden)]
+pub struct Decrement<T>(pub T);
+
+macro_rules! arithmetic_values {
+    ($($number:ty),+ $(,)?) => {$(
+        impl UpdateValue<$number> for Increment<$number> {
+            fn __update<M: Model, U: Updates<M>>(self, column: Column<M, $number>, update: U) -> U {
+                update.__increment(column, self.0)
+            }
+        }
+
+        impl UpdateValue<$number> for Decrement<$number> {
+            fn __update<M: Model, U: Updates<M>>(self, column: Column<M, $number>, update: U) -> U {
+                update.__decrement(column, self.0)
+            }
+        }
+    )+};
+}
+
+arithmetic_values!(
+    i8,
+    i16,
+    i32,
+    i64,
+    u8,
+    u16,
+    u32,
+    u64,
+    f32,
+    f64,
+    crate::numeric::Decimal
+);
+
+struct Changes<M> {
+    pending: Pending<M>,
+    arithmetic: Vec<ColumnArithmetic>,
+}
+
+impl<M: Model> Changes<M> {
+    fn new(caller: &'static Location<'static>) -> Self {
+        Self {
+            pending: Pending::new(caller),
+            arithmetic: Vec::new(),
+        }
+    }
+
+    fn arithmetic<T: FillValue<T>>(
+        &mut self,
+        column: Column<M, T>,
+        operator: ArithmeticOperator,
+        amount: T,
+    ) {
+        self.pending.assign(|_| {
+            let column = column.name();
+            T::__validate_column::<M>(column)?;
+            self.arithmetic.push(ColumnArithmetic {
+                column,
+                operator,
+                amount: amount.fill_value()?,
+            });
+            Ok(())
+        });
     }
 }
 
@@ -111,7 +216,13 @@ impl<M: Model> IntoFuture for CreateBuilder<M> {
 pub struct UpdateBuilder<'a, M: Model> {
     model: &'a mut M,
     pending: Pending<M>,
+    arithmetic: Vec<InstanceArithmetic>,
     quietly: bool,
+}
+
+pub(super) struct InstanceArithmetic {
+    pub(super) sql: ColumnArithmetic,
+    pub(super) apply: Box<dyn FnOnce(Value) -> DatabaseResult<Value> + Send>,
 }
 
 impl<'a, M: Model> UpdateBuilder<'a, M> {
@@ -120,14 +231,9 @@ impl<'a, M: Model> UpdateBuilder<'a, M> {
         Self {
             model,
             pending: Pending::new(Location::caller()),
+            arithmetic: Vec::new(),
             quietly: false,
         }
-    }
-
-    pub fn __set<T>(mut self, column: Column<M, T>, value: impl FillValue<T>) -> Self {
-        self.pending
-            .assign(|assignments| assignments.__set(column, value));
-        self
     }
 
     pub fn fill(mut self, input: impl Fill<M>) -> Self {
@@ -135,9 +241,72 @@ impl<'a, M: Model> UpdateBuilder<'a, M> {
         self
     }
 
+    pub fn increment<T: Add<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self {
+        self.arithmetic(column, ArithmeticOperator::Add, amount, T::add)
+    }
+
+    pub fn decrement<T: Sub<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self {
+        self.arithmetic(column, ArithmeticOperator::Subtract, amount, T::sub)
+    }
+
+    fn arithmetic<T: FillValue<T> + QueryDecode + Clone + 'static>(
+        mut self,
+        column: Column<M, T>,
+        operator: ArithmeticOperator,
+        amount: T,
+        apply: fn(T, T) -> T,
+    ) -> Self {
+        self.pending.assign(|_| {
+            let column = column.name();
+            T::__validate_column::<M>(column)?;
+            let sql = ColumnArithmetic {
+                column,
+                operator,
+                amount: amount.clone().fill_value()?,
+            };
+            let apply =
+                Box::new(move |value| apply(T::decode_query_value(value)?, amount).fill_value());
+            self.arithmetic.push(InstanceArithmetic { sql, apply });
+            Ok(())
+        });
+        self
+    }
+
     pub fn quietly(mut self) -> Self {
         self.quietly = true;
         self
+    }
+}
+
+impl<M: Model> Updates<M> for UpdateBuilder<'_, M> {
+    fn __set<T>(mut self, column: Column<M, T>, value: impl FillValue<T>) -> Self {
+        self.pending
+            .assign(|assignments| assignments.__set(column, value));
+        self
+    }
+
+    fn __increment<T: Add<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self {
+        self.increment(column, amount)
+    }
+
+    fn __decrement<T: Sub<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self {
+        self.decrement(column, amount)
     }
 }
 
@@ -149,6 +318,7 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
         let Self {
             model,
             pending,
+            arithmetic,
             quietly,
         } = self;
         let work = with_query_caller(pending.caller, async move {
@@ -156,8 +326,19 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
             if !model.state().exists() {
                 return Err(DatabaseError::ModelNotFound(model.get_table()));
             }
-            model.force_fill_async(attributes).await?;
-            if !model.save().await? {
+            if attributes.is_empty() && arithmetic.is_empty() {
+                return Ok(());
+            }
+            let saved = if arithmetic.is_empty() {
+                model.force_fill_async(attributes).await?;
+                model.save().await?
+            } else {
+                Box::pin(persistence::update_declared_arithmetic(
+                    model, attributes, arithmetic,
+                ))
+                .await?
+            };
+            if !saved {
                 return Err(DatabaseError::InvalidQuery("模型更新已被取消"));
             }
             Ok(())
@@ -178,65 +359,74 @@ pub trait MassUpdateModel: Model {
 
 #[doc(hidden)]
 pub struct MassUpdateBuilder<M: Model> {
-    query: DatabaseResult<Builder<'static, M>>,
-    pending: Pending<M>,
-    arithmetic: Vec<ColumnArithmetic>,
+    query: DatabaseResult<Option<Builder<'static, M>>>,
+    changes: Changes<M>,
 }
 
 impl<M: Model> MassUpdateBuilder<M> {
     #[track_caller]
     pub(super) fn new(query: DatabaseResult<Builder<'static, M>>) -> Self {
+        Self::for_relation(query.map(Some))
+    }
+
+    #[track_caller]
+    pub(super) fn for_relation(query: DatabaseResult<Option<Builder<'static, M>>>) -> Self {
         Self {
             query,
-            pending: Pending::new(Location::caller()),
-            arithmetic: Vec::new(),
+            changes: Changes::new(Location::caller()),
         }
     }
 
-    pub fn __set<T>(mut self, column: Column<M, T>, value: impl FillValue<T>) -> Self {
-        self.pending
-            .assign(|assignments| assignments.__set(column, value));
-        self
-    }
-
     pub fn fill(mut self, input: impl Fill<M>) -> Self {
-        self.pending.assign(|assignments| input.__fill(assignments));
+        self.changes
+            .pending
+            .assign(|assignments| input.__fill(assignments));
         self
     }
 
     pub fn increment<T: Add<Output = T> + FillValue<T>>(
-        self,
+        mut self,
         column: Column<M, T>,
         amount: T,
     ) -> Self {
-        self.apply_arithmetic(column, ArithmeticOperator::Add, amount)
+        self.changes
+            .arithmetic(column, ArithmeticOperator::Add, amount);
+        self
     }
 
     pub fn decrement<T: Sub<Output = T> + FillValue<T>>(
+        mut self,
+        column: Column<M, T>,
+        amount: T,
+    ) -> Self {
+        self.changes
+            .arithmetic(column, ArithmeticOperator::Subtract, amount);
+        self
+    }
+}
+
+impl<M: Model> Updates<M> for MassUpdateBuilder<M> {
+    fn __set<T>(mut self, column: Column<M, T>, value: impl FillValue<T>) -> Self {
+        self.changes
+            .pending
+            .assign(|assignments| assignments.__set(column, value));
+        self
+    }
+
+    fn __increment<T: Add<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
         self,
         column: Column<M, T>,
         amount: T,
     ) -> Self {
-        self.apply_arithmetic(column, ArithmeticOperator::Subtract, amount)
+        self.increment(column, amount)
     }
 
-    fn apply_arithmetic<T: FillValue<T>>(
-        mut self,
+    fn __decrement<T: Sub<Output = T> + FillValue<T> + QueryDecode + Clone + 'static>(
+        self,
         column: Column<M, T>,
-        operator: ArithmeticOperator,
         amount: T,
     ) -> Self {
-        self.pending.assign(|_| {
-            let column = column.name();
-            T::__validate_column::<M>(column)?;
-            self.arithmetic.push(ColumnArithmetic {
-                column,
-                operator,
-                amount: amount.fill_value()?,
-            });
-            Ok(())
-        });
-        self
+        self.decrement(column, amount)
     }
 }
 
@@ -247,15 +437,20 @@ impl<M: Model> IntoFuture for MassUpdateBuilder<M> {
     fn into_future(self) -> Self::IntoFuture {
         let Self {
             query,
-            pending,
-            arithmetic,
+            changes: Changes {
+                pending,
+                arithmetic,
+            },
         } = self;
         Box::pin(with_query_caller(pending.caller, async move {
             let values = Values::from(pending.assignments?.__attributes());
             if values.is_empty() && arithmetic.is_empty() {
                 return Ok(0);
             }
-            query?.update_value_assignments(values, arithmetic).await
+            match query? {
+                Some(query) => query.update_value_assignments(values, arithmetic).await,
+                None => Ok(0),
+            }
         }))
     }
 }

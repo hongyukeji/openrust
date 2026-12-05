@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, Model},
+    eloquent::{Attributes, Builder, MassUpdateBuilder, MassUpdateModel, Model},
     query,
 };
 
@@ -27,6 +27,25 @@ impl<P: Model, R: Model> HasOne<P, R> {
 
     pub(super) const fn from_many(relation: HasMany<P, R>) -> Self {
         Self(relation, None)
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(self, parent: &P) -> Self {
+        Self(self.0.__bind_model(parent), self.1)
+    }
+
+    /// 更新绑定父模型选中的单个关联模型。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        let query = self.0.bound_update_query().and_then(|query| {
+            query
+                .map(|query| self.0.0.select_one(query).map(|query| query.limit(1)))
+                .transpose()
+        });
+        MassUpdateBuilder::for_relation(query).into()
     }
 
     /// Configures an unsaved related model when there is no matching row.

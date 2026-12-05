@@ -39,7 +39,47 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
     );
     let name = &input.ident;
     let ty = &field.ty;
+    let fill = [quote!(#name), quote!(::core::option::Option<#name>)].into_iter().map(|target| {
+        quote! {
+            impl ::openrust::model::FillValue<#target> for #name
+            where
+                for<'__input> #ty: ::openrust::model::FillValue<#ty>,
+                for<'__input> #name: ::core::marker::Send,
+            {
+                fn fill_value(self) -> ::openrust::database::DatabaseResult<::openrust::database::Value> {
+                    <#ty as ::openrust::model::FillValue<#ty>>::fill_value(self.#member)
+                }
+
+                fn __validate_column<M: ::openrust::model::Model>(column: &str) -> ::openrust::database::DatabaseResult<()> {
+                    <#ty as ::openrust::model::FillValue<#ty>>::__validate_column::<M>(column)
+                }
+            }
+        }
+    });
+    let arithmetic = [
+        (quote!(Increment), quote!(Add), quote!(__increment)),
+        (quote!(Decrement), quote!(Sub), quote!(__decrement)),
+    ]
+    .into_iter()
+    .map(|(operand, operator, setter)| {
+        quote! {
+            impl ::openrust::model::UpdateValue<#name> for ::openrust::model::#operand<#name>
+            where for<'__input> #name: ::core::ops::#operator<Output = #name>
+                + ::openrust::model::FillValue<#name>
+                + ::openrust::database::QueryDecode
+                + ::core::clone::Clone + 'static {
+                fn __update<M: ::openrust::model::Model, U: ::openrust::model::Updates<M>>(
+                    self, column: ::openrust::model::Column<M, #name>, update: U
+                ) -> U {
+                    update.#setter(column, self.0)
+                }
+            }
+        }
+    });
     let forward = quote! {
+        #(#fill)*
+        #(#arithmetic)*
+
         impl ::openrust::validation::TransformText for #name
         where for<'__input> #ty: ::openrust::validation::TransformText {
             fn transform_text(&mut self, transform: ::openrust::validation::TextTransform) {

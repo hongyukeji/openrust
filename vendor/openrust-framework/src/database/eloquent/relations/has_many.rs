@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, Model},
+    eloquent::{Attributes, Builder, MassUpdateBuilder, MassUpdateModel, Model},
     events::with_query_caller,
     query,
 };
@@ -235,6 +235,30 @@ impl<P: Model, R: Model> HasMany<P, R> {
 impl<P: Model, R: Model> HasMany<P, R> {
     pub const fn new(local_key: &'static str, foreign_key: &'static str) -> Self {
         Self(RelationKeys::new(local_key, foreign_key))
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(mut self, parent: &P) -> Self {
+        self.0.bind_parent(parent);
+        self
+    }
+
+    pub(super) fn bound_update_query(&self) -> DatabaseResult<Option<Builder<'static, R>>> {
+        let parent = self.0.bound_parent()?;
+        let keys = super::relation::ParentKeys::new(&[&parent], self.0.parent)?;
+        if keys.bindings.is_empty() {
+            return Ok(None);
+        }
+        self.pagination_query(&parent).map(Some)
+    }
+
+    /// 批量更新绑定父模型的关系结果。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        MassUpdateBuilder::for_relation(self.bound_update_query()).into()
     }
 
     pub const fn one(self) -> HasOne<P, R> {

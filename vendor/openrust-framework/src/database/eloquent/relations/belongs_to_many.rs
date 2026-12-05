@@ -6,7 +6,8 @@ use indexmap::IndexMap;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, JoinColumn, JoinRow, Model, ModelState,
+        Attributes, Builder, JoinColumn, JoinRow, MassUpdateBuilder, MassUpdateModel, Model,
+        ModelState,
         casts::cast_pivot_key,
         concerns::{
             has_relationships::{LoadedRelations, load_eager_with_transaction},
@@ -121,6 +122,28 @@ impl PivotOperation {
 }
 
 impl<P: Model, R: Model> BelongsToMany<P, R> {
+    #[doc(hidden)]
+    pub fn __bind_model(mut self, parent: &P) -> Self {
+        self.keys.bind_parent(parent);
+        self
+    }
+
+    /// 更新中间表选中的关联模型。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        let query = self.keys.bound_parent().and_then(|parent| {
+            let keys = ParentKeys::new(&[&parent], self.keys.parent)?;
+            if keys.bindings.is_empty() {
+                return Ok(None);
+            }
+            self.pagination_query(&parent, &["*"], &[]).map(Some)
+        });
+        MassUpdateBuilder::for_relation(query).into()
+    }
+
     pub const fn new(
         table: &'static str,
         foreign_pivot_key: &'static str,

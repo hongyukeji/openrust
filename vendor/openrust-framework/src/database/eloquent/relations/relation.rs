@@ -256,6 +256,7 @@ pub(super) struct RelationKeys<P, R: Model> {
     pub selection: Option<OneOfMany>,
     pub(super) inverse: Option<&'static str>,
     pub discriminator: Option<(&'static str, &'static str)>,
+    bound_parent: Option<Box<ModelState>>,
     models: PhantomData<fn() -> (P, R)>,
 }
 
@@ -270,6 +271,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             discriminator: None,
             inverse: None,
             selection: None,
+            bound_parent: None,
             models: PhantomData,
         }
     }
@@ -284,8 +286,21 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             selection: self.selection,
             discriminator: self.discriminator,
             inverse: self.inverse,
+            bound_parent: None,
             models: PhantomData,
         }
+    }
+
+    pub(super) fn bind_parent(&mut self, parent: &P) {
+        self.bound_parent = Some(Box::new(Self::parent_snapshot(parent)));
+    }
+
+    pub(super) fn bound_parent(&self) -> DatabaseResult<P> {
+        self.bound_parent
+            .as_deref()
+            .cloned()
+            .map(P::from_state)
+            .ok_or(DatabaseError::InvalidQuery("更新关系前需要绑定父模型"))
     }
 
     pub const fn with_discriminator(mut self, column: &'static str, alias: &'static str) -> Self {
@@ -626,11 +641,15 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         }
     }
 
-    fn inverse_parent(parent: &P) -> Arc<P> {
+    fn parent_snapshot(parent: &P) -> ModelState {
         let mut state = parent.state().clone();
         state.relations.clear();
         state.detached_autoload = None;
-        Arc::new(P::from_state(state))
+        state
+    }
+
+    fn inverse_parent(parent: &P) -> Arc<P> {
+        Arc::new(P::from_state(Self::parent_snapshot(parent)))
     }
 
     pub(super) fn hydrate_inverse(&self, parent: &P, model: &mut R) {

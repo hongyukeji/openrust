@@ -18,6 +18,7 @@ mod join_row;
 mod middleware;
 mod model;
 mod model_fill;
+mod model_update;
 mod policy;
 mod schema;
 mod section;
@@ -319,6 +320,14 @@ pub fn derive_fill(input: TokenStream) -> TokenStream {
 pub fn create(input: TokenStream) -> TokenStream {
     model_fill::create(parse_macro_input!(input as syn::ExprStruct))
         .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 以结构体语法组装声明式模型的更新构建器。
+#[proc_macro]
+pub fn update(input: TokenStream) -> TokenStream {
+    model_update::expand(input.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }
 

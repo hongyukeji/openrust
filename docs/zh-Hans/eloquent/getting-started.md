@@ -322,6 +322,31 @@ pub async fn publish(note_id: i64) -> DatabaseResult<u64> {
 
 手写模型的 `Model::query()` 仍可使用属性映射更新。已有集成接收 `Builder<'static, ScoredNote>` 时，调用 `ScoredNote::query().into_builder()` 可传入当前查询及其约束。
 
+#### 使用 `update!` 更新模型 {#declared-model-update-macro}
+
+`update!` 接受声明式模型实例、声明式模型的查询，或从模型实例取得的关系。使用 `字段: 值` 赋值，同名局部变量可以简写为字段名，使用 `None` 清空可空字段。将 `..输入` 放在末尾可先应用 `Fill` 输入，再由显式字段覆盖同名值。输入和字段表达式先求值，宏随后才借用模型实例。
+
+```rust
+use openrust::{database::DatabaseResult, model::{model, update}};
+
+#[model]
+pub struct Vote {
+    pub id: i64,
+    pub score: i64,
+    pub note: Option<String>,
+}
+
+pub async fn revise(vote: &mut Vote) -> DatabaseResult<()> {
+    update!(vote { score += 2, note: None }).await
+}
+
+pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
+    update!(Vote::query().filter(Vote::id.eq(vote_id)) { note: None }).await
+}
+```
+
+`+=` 和 `-=` 会对数据库中每条匹配记录执行增减。实例也会对内存中的字段值执行增减，并触发模型的保存和更新事件。如果数据库中的原值与实例不同，可调用 `refresh()` 读取实际保存的结果。数据库拒绝写入时，实例保留尝试写入的值。查询和关系更新返回受影响的行数并跳过模型事件。多对多关系更新关联模型的记录。更新中间表请使用[中间表记录接口](./relationships.md#typed-join-rows)。
+
 ### 更新模型值与 JSON 路径 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 让数据库计算赋值或更新 JSON 路径。查询的 `scalar_subquery()` 可作为单值表达式参与赋值。用箭头分隔嵌套对象的键，用 `[n]` 指定数组元素。SQLite、MySQL 和 PostgreSQL 支持这些 JSON 路径赋值。

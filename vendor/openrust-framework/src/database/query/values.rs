@@ -47,6 +47,10 @@ impl Values {
         self.0.iter().map(|(name, _)| name.as_str())
     }
 
+    pub(in crate::database) fn assignments(&self) -> &[(String, ValueOperand)] {
+        &self.0
+    }
+
     pub(in crate::database) fn with_arithmetic(
         mut self,
         connection: &Connection,
@@ -72,7 +76,12 @@ impl Values {
                 ArithmeticOperator::Subtract => '-',
             };
             // PostgreSQL 准备语句时无法从两个无类型参数推断算术运算符。
-            let right = if connection.grammar.is_postgres()
+            let right = if connection.grammar.is_mysql() && matches!(&step.amount, Value::Text(_)) {
+                if matches!(left, Some((_, ValueOperand::Value(Value::Text(_))))) {
+                    expression = format!("cast({expression} as decimal(65, 30))");
+                }
+                "cast(? as decimal(65, 30))"
+            } else if connection.grammar.is_postgres()
                 && matches!(left, Some((_, ValueOperand::Value(_))))
             {
                 match &step.amount {

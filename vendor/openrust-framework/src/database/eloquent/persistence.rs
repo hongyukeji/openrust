@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::database::{Connection, DatabaseError, DatabaseResult, Transaction, Value, Values};
 
 use super::{
@@ -8,6 +10,7 @@ use super::{
         has_relationships::load_eager_with_transaction,
         has_timestamps::timestamp,
     },
+    model_write::InstanceArithmetic,
     soft_deletes, touches,
 };
 
@@ -225,13 +228,14 @@ pub(super) async fn save<M: Model>(
 }
 
 #[derive(Clone, Copy)]
-enum InsertMode<'a> {
+enum WriteMode<'a> {
     Normal,
     Ignore(Option<&'a [&'a str]>),
-    Declared {
+    CreateDeclared {
         columns: &'static [&'static str],
         required: &'static [&'static str],
     },
+    Arithmetic(&'a BTreeMap<&'static str, Value>, &'a Values),
 }
 
 pub(super) async fn create_declared<M: Model>(
@@ -247,13 +251,69 @@ pub(super) async fn create_declared<M: Model>(
         &mut model,
         None,
         true,
-        InsertMode::Declared { columns, required },
+        WriteMode::CreateDeclared { columns, required },
     )
     .await?
     {
         return Err(DatabaseError::InvalidQuery("模型创建已被取消"));
     }
     Ok(model)
+}
+
+pub(super) async fn update_declared_arithmetic<M: Model>(
+    model: &mut M,
+    attributes: super::Attributes,
+    arithmetic: Vec<InstanceArithmetic>,
+) -> DatabaseResult<bool> {
+    check_update_columns::<M>(
+        arithmetic.iter().map(|step| step.sql.column),
+        &model.state().casts,
+    )?;
+    let previous = model.state().original.clone();
+    let connection = connection(model)?;
+    let mut transaction = connection.begin_transaction().await?;
+    let result = async {
+        let explicit: Vec<_> = arithmetic
+            .iter()
+            .map(|step| step.sql.column)
+            .filter(|column| attributes.contains_key(*column))
+            .collect();
+        let changes = model.__declared_column_changes()?;
+        model.state_mut().apply_attributes(changes);
+        model.force_fill_async(attributes).await?;
+
+        let mut computed = BTreeMap::new();
+        let mut expressions = Vec::new();
+        for step in arithmetic {
+            let column = step.sql.column;
+            let current = model.get_attribute(column).cloned().ok_or_else(|| {
+                DatabaseError::MissingAttribute {
+                    model: model.get_table(),
+                    attribute: column.to_owned(),
+                }
+            })?;
+            let value = (step.apply)(current)?;
+            model.set_attribute(column, value.clone());
+            if !explicit.contains(&column) {
+                computed.insert(column, value);
+                expressions.push(step.sql);
+            }
+        }
+        let expressions = Values::new().with_arithmetic(&connection, expressions)?;
+        save_model(
+            model,
+            Some(&mut transaction),
+            true,
+            WriteMode::Arithmetic(&computed, &expressions),
+        )
+        .await
+    }
+    .await;
+    let result = finish_transaction(&mut transaction, result).await;
+    if result.is_err() {
+        model.state_mut().original = previous;
+    }
+    result
 }
 
 async fn insert_declared_row<M: Model>(
@@ -317,7 +377,7 @@ pub(super) async fn save_or_ignore<M: Model>(
             "已存在的模型不能使用 saveOrIgnore",
         ));
     }
-    save_model(model, None, true, InsertMode::Ignore(unique_by)).await
+    save_model(model, None, true, WriteMode::Ignore(unique_by)).await
 }
 
 async fn finish_transaction(
@@ -356,14 +416,14 @@ pub(in crate::database::eloquent) async fn save_with_touch<M: Model>(
     transaction: Option<&mut Transaction>,
     touch: bool,
 ) -> DatabaseResult<bool> {
-    save_model(model, transaction, touch, InsertMode::Normal).await
+    save_model(model, transaction, touch, WriteMode::Normal).await
 }
 
 async fn save_model<M: Model>(
     model: &mut M,
     mut transaction: Option<&mut Transaction>,
     touch: bool,
-    insert: InsertMode<'_>,
+    mode: WriteMode<'_>,
 ) -> DatabaseResult<bool> {
     let metadata = M::metadata();
     let changes = model.__declared_column_changes()?;
@@ -417,7 +477,7 @@ async fn save_model<M: Model>(
         );
     }
 
-    if let InsertMode::Declared { required, .. } = insert {
+    if let WriteMode::CreateDeclared { required, .. } = mode {
         let columns: Vec<_> = required
             .iter()
             .copied()
@@ -465,9 +525,9 @@ async fn save_model<M: Model>(
         transaction.as_deref_mut(),
         persistence_table(model),
     );
-    if let InsertMode::Declared { columns, .. } = insert {
+    if let WriteMode::CreateDeclared { columns, .. } = mode {
         attributes = Box::pin(insert_declared_row(model, &connection, attributes, columns)).await?;
-    } else if let InsertMode::Ignore(unique_by) = insert {
+    } else if let WriteMode::Ignore(unique_by) = mode {
         // 上游在插入前将时间戳合并到实例，忽略冲突时仍保留待保存属性。
         model.state_mut().apply_attributes(attributes.clone());
         if attributes.is_empty() {
@@ -493,9 +553,21 @@ async fn save_model<M: Model>(
             attributes.insert(metadata.primary_key.into(), id);
         }
     } else if exists {
-        scoped_model(model, query)?
-            .update(attributes.clone())
-            .await?;
+        let query = scoped_model(model, query)?;
+        if let WriteMode::Arithmetic(computed, expressions) = mode {
+            let mut values = Values::from(attributes.clone());
+            for (column, operand) in expressions.assignments() {
+                // 事件若改写了值，直接保存事件决定的值。
+                if attributes.contains_key(column)
+                    && attributes.get(column) == computed.get(column.as_str())
+                {
+                    values = values.set(column, operand.clone());
+                }
+            }
+            Box::pin(query.update_values(values)).await?;
+        } else {
+            query.update(attributes.clone()).await?;
+        }
     } else if model.get_incrementing_for_instance() {
         let id = query
             .insert_get_id_for(attributes.clone(), metadata.primary_key)

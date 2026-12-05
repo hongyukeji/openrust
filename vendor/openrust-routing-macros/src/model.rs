@@ -408,7 +408,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         let relation_name = field.unraw().to_string();
         let (factory, descriptor, constructor) = relation.factory(&snake)?;
         methods.push(quote! {
-            #vis fn #field(&self) -> #descriptor { Self::#factory() }
+            #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }
             fn #factory() -> #descriptor { #constructor }
         });
         registrations.push(quote!(.nested_method(#relation_name, Self::#field, Self::#factory)));
@@ -611,8 +611,14 @@ fn write_builders(
             }
         }
     });
-    let update_setters = setters.clone();
-    let mass_setters = setters.clone();
+    let update_setters = columns.iter().map(|Scalar { field, ty, .. }| {
+        quote! {
+            #vis fn #field(self, value: impl ::openrust::model::UpdateValue<#ty>) -> Self {
+                Self(::openrust::model::UpdateValue::__update(value, #name::#field, self.0))
+            }
+        }
+    });
+    let mass_setters = update_setters.clone();
     quote! {
         #[must_use = "创建在等待构建器时执行"]
         #vis struct #create(#framework::CreateBuilder<#name>);
@@ -648,6 +654,18 @@ fn write_builders(
 
             #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
                 Self(self.0.fill(input))
+            }
+
+            #vis fn increment<T>(self, column: ::openrust::model::Column<#name, T>, amount: T) -> Self
+            where T: ::core::ops::Add<Output = T> + ::openrust::model::FillValue<T>
+                + ::openrust::database::QueryDecode + ::core::clone::Clone + 'static {
+                Self(self.0.increment(column, amount))
+            }
+
+            #vis fn decrement<T>(self, column: ::openrust::model::Column<#name, T>, amount: T) -> Self
+            where T: ::core::ops::Sub<Output = T> + ::openrust::model::FillValue<T>
+                + ::openrust::database::QueryDecode + ::core::clone::Clone + 'static {
+                Self(self.0.decrement(column, amount))
             }
 
             #vis fn quietly(self) -> Self {

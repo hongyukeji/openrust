@@ -4,8 +4,8 @@ use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, V
 
 use super::{
     super::{
-        Attributes, Builder, EagerLoads, JoinRow, JoinValues, Joined, Model, RelatedCollection,
-        RelatedModels, join_row::read_join_row,
+        Attributes, Builder, EagerLoads, JoinRow, JoinValues, Joined, MassUpdateModel, Model,
+        RelatedCollection, RelatedModels, join_row::read_join_row,
     },
     BelongsToMany, ConstrainableRelation, ExistenceRelation, NestedRelation, Relation,
     RelationCountQuery, SyncChanges, ToggleChanges,
@@ -130,6 +130,23 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
             accessor,
             row: PhantomData,
         }
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(self, parent: &P) -> Self {
+        Self {
+            relation: self.relation.__bind_model(parent),
+            ..self
+        }
+    }
+
+    /// 更新通过类型化中间表选中的关联模型。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        self.relation.update()
     }
 
     /// 读取此父模型的关联模型及中间表字段。

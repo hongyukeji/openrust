@@ -28,7 +28,7 @@ use openrust::{
     http::{HttpError, Json as ResponseJson},
     model::{
         Column, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, create, join_row,
-        joined, model,
+        joined, model, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -66,6 +66,26 @@ struct DecimalWrite {
     amount: Decimal,
 }
 
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, openrust::Newtype, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
+struct Score(i64);
+
+impl std::ops::Add for Score {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+#[model(table = "declared_writes")]
+struct TypedCounterWrite {
+    id: i64,
+    score: Score,
+}
+
 #[derive(Fill)]
 #[fills(DeclaredWrite)]
 struct WriteInput {
@@ -80,6 +100,7 @@ impl Observer<DeclaredWrite> for WriteObserver {
     const EVENTS: &'static [ModelEvent] = &[
         ModelEvent::Creating,
         ModelEvent::Created,
+        ModelEvent::Updating,
         ModelEvent::Updated,
     ];
 
@@ -106,6 +127,20 @@ impl Observer<DeclaredWrite> for WriteObserver {
         Box::pin(async {
             assert_eq!(model.status, "draft");
             self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+
+    fn updating<'a>(
+        &'a self,
+        model: &'a mut DeclaredWrite,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async {
+            if model.category == "observer-counter" {
+                assert_eq!(model.score, 25);
+                model.score = 90;
+            }
             Ok(ModelEventResponse::Continue)
         })
     }
@@ -247,6 +282,13 @@ async fn exercise_generated_writes(
     ))
     .await?;
     assert_eq!(observer.0.load(Ordering::Relaxed), 4);
+    Box::pin(exercise_update_macro(
+        connection,
+        observer,
+        post.id,
+        supplied.id,
+    ))
+    .await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
@@ -392,6 +434,89 @@ async fn exercise_generated_mass_update(
     })
     .await?;
     assert!(DeclaredWrite::query().find(660).await?.is_none());
+    Ok(())
+}
+
+async fn exercise_update_macro(
+    connection: &Connection,
+    observer: &WriteObserver,
+    first: i64,
+    second: i64,
+) -> DatabaseResult<()> {
+    let query = || DeclaredWrite::query().filter(DeclaredWrite::id.eq(first));
+    let mut post = query().first_or_fail().await?;
+    assert_eq!(post.score, 10);
+    assert_eq!(update!(query() { score: 20 }).await?, 1);
+    let mut evaluation = Vec::new();
+    let input = WriteInput {
+        title: "应被覆盖".into(),
+        category: "字段输入".into(),
+    };
+    let description = Some("简写字段");
+    update!(post {
+        title: { evaluation.push("title"); format!("{}已修改", post.title) },
+        score += { evaluation.push("score"); 3 },
+        description,
+        ..{ evaluation.push("fill"); &input }
+    })
+    .await?;
+    assert_eq!(evaluation, ["fill", "title", "score"]);
+    assert_eq!(post.title, "实际标题已修改");
+    assert_eq!(post.category, input.category);
+    assert_eq!(post.description.as_deref(), description);
+    assert_eq!(post.score, 13);
+    assert_eq!(query().first_or_fail().await?.score, 23);
+    post.refresh().await?;
+
+    update!(post { score += 2, category: "observer-counter", description: None }).await?;
+    assert_eq!(post.description, None);
+    assert_eq!(post.score, 90);
+    assert_eq!(query().first_or_fail().await?.score, 90);
+    assert_eq!(observer.0.load(Ordering::Relaxed), 6);
+
+    assert!(
+        update!(post { title: "分页标题", score -= 4, category: "failure" })
+            .await
+            .is_err()
+    );
+    assert_eq!(post.title, "分页标题");
+    assert_eq!(post.score, 86);
+    assert!(post.is_dirty()?);
+    assert_eq!(query().first_or_fail().await?.score, 90);
+    post.refresh().await?;
+    assert_eq!(post.title, "实际标题已修改");
+
+    let mut typed = TypedCounterWrite::query().find_or_fail(first).await?;
+    update!(typed { score += Score(1) }).await?;
+    typed
+        .update()
+        .increment(TypedCounterWrite::score, Score(1))
+        .await?;
+    assert_eq!(typed.score, Score(92));
+    assert_eq!(
+        TypedCounterWrite::query().find_or_fail(first).await?.score,
+        Score(92)
+    );
+
+    let mut decimal = DecimalWrite::query().find_or_fail(second).await?;
+    let difference: Decimal = "1.25".parse().unwrap();
+    update!(decimal { amount -= difference }).await?;
+    assert_eq!(decimal.amount, "10.50".parse().unwrap());
+    assert_eq!(
+        DecimalWrite::query().find_or_fail(second).await?.amount,
+        decimal.amount
+    );
+
+    connection.flush_query_log();
+    update!(post {}).await?;
+    assert_eq!(update!(query() {}).await?, 0);
+    assert!(connection.get_query_log().is_empty());
+    update!(post { category: "quiet-counter", score -= 2 })
+        .quietly()
+        .await?;
+    assert_eq!(post.score, 88);
+    assert_eq!(query().first_or_fail().await?.score, 90);
+    assert_eq!(observer.0.load(Ordering::Relaxed), 6);
     Ok(())
 }
 
@@ -820,6 +945,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     post.set_attribute("score", Value::Integer(3));
     assert_eq!(post.score, Some(3));
     assert!(post.save().await?);
+    exercise_declared_relation_writes(connection, &author).await?;
 
     connection
         .table("eager_posts")
@@ -837,6 +963,60 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .r#where("id", "=", 9201_i64)
         .delete()
         .await?;
+    Ok(())
+}
+
+async fn exercise_declared_relation_writes(
+    connection: &Connection,
+    author: &DeclaredAuthor,
+) -> DatabaseResult<()> {
+    let before = DeclaredPost::query()
+        .order_by(DeclaredPost::id)
+        .get()
+        .await?;
+    assert_eq!(update!(author.posts() { score: 22 }).await?, 3);
+    assert_eq!(update!(author.favorite() { score: 23 }).await?, 1);
+    assert_eq!(
+        DeclaredPost::query()
+            .filter(DeclaredPost::score.eq(23))
+            .into_builder()
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(DeclaredPost::query().find_or_fail(20).await?.score, None);
+
+    let pivot = || {
+        connection
+            .table("eager_author_posts")
+            .order_by_column("post_id", "asc")
+    };
+    let pivot_before = pivot().get().await?;
+    assert_eq!(update!(author.linked_posts() { score: 24 }).await?, 2);
+    assert_eq!(
+        DeclaredPost::query().find_or_fail(11).await?.score,
+        Some(24)
+    );
+    assert_eq!(
+        DeclaredPost::query().find_or_fail(20).await?.score,
+        Some(24)
+    );
+    assert_eq!(DeclaredPost::query().find_or_fail(21).await?.score, None);
+    assert_eq!(pivot().get().await?, pivot_before);
+
+    assert_eq!(update!(author.mentor() { mentor_id: 3 }).await?, 1);
+    let mentor = DeclaredAuthor::query().find_or_fail(1).await?;
+    assert_eq!(mentor.mentor_id, Some(3));
+    assert_eq!(update!(author.mentor() { mentor_id: None }).await?, 1);
+    let mentor = DeclaredAuthor::query().find_or_fail(1).await?;
+    connection.flush_query_log();
+    assert_eq!(update!(mentor.mentor() { mentor_id: 2 }).await?, 0);
+    assert!(connection.get_query_log().is_empty());
+
+    for post in before.iter() {
+        update!(DeclaredPost::query().filter(DeclaredPost::id.eq(post.id)) { score: post.score })
+            .await?;
+    }
     Ok(())
 }
 
@@ -2148,11 +2328,8 @@ async fn sqlite_typed_eager_through_http() {
             .title("HTTP 创建")
             .category("web")
             .await?;
-        post.update().title("HTTP 更新").await?;
-        DeclaredWrite::query()
-            .filter(DeclaredWrite::id.eq(post.id))
-            .update()
-            .increment(DeclaredWrite::score, 5)
+        update!(post { title: "HTTP 更新", score += 2 }).await?;
+        update!(DeclaredWrite::query().filter(DeclaredWrite::id.eq(post.id)) { score += 3 })
             .await?;
         post.refresh().await?;
         Ok(ResponseJson(json!(post.to_array()?)))

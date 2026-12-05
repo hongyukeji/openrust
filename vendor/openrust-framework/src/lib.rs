@@ -37,6 +37,7 @@ pub mod log;
 pub mod mail;
 pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
+    pub use crate::database::eloquent::UpdateValue;
     pub use crate::database::eloquent::relations::{JoinRelation, JoinedCollection};
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
@@ -45,7 +46,9 @@ pub mod model {
         Model, ModelList, MorphEager, MorphOf, MorphRelation, Numeric, Ordered, QueryTable,
         Relation, RelationCount, RelationCountSource, update_filled,
     };
-    pub use openrust_routing_macros::{Fill, create, join_row, joined, model};
+    #[doc(hidden)]
+    pub use crate::database::eloquent::{Decrement, Increment, Null, Updates};
+    pub use openrust_routing_macros::{Fill, create, join_row, joined, model, update};
 }
 pub mod notifications;
 pub mod numeric;

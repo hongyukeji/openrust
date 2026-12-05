@@ -293,6 +293,10 @@ impl QueryDecode for Decimal {
             Value::Text(text) => text.parse().map_err(|_| invalid::<Self>()),
             Value::Integer(number) => Ok(number.into()),
             Value::Unsigned(number) => Ok(number.into()),
+            // SQLite 的十进制列会把带小数的值存为 REAL。
+            Value::Real(number) if number.is_finite() => {
+                number.to_string().parse().map_err(|_| invalid::<Self>())
+            }
             _ => Err(invalid::<Self>()),
         }
     }

@@ -323,6 +323,31 @@ Calculations run in the database. When a setter and arithmetic target the same f
 
 `Model::query()` on a handwritten model retains its attribute-map update. When an existing integration expects `Builder<'static, ScoredNote>`, call `ScoredNote::query().into_builder()` to pass the current query and its constraints.
 
+#### Writing updates with `update!` {#declared-model-update-macro}
+
+`update!` accepts a declared model instance, a query for a declared model, or a relation obtained from a model instance. Use `field: value` for assignment, a field name alone for a local variable with the same name, and `None` to clear a nullable field. Place `..input` last to apply a `Fill` input before the explicit fields. The input and field expressions are evaluated before the macro borrows the instance.
+
+```rust
+use openrust::{database::DatabaseResult, model::{model, update}};
+
+#[model]
+pub struct Vote {
+    pub id: i64,
+    pub score: i64,
+    pub note: Option<String>,
+}
+
+pub async fn revise(vote: &mut Vote) -> DatabaseResult<()> {
+    update!(vote { score += 2, note: None }).await
+}
+
+pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
+    update!(Vote::query().filter(Vote::id.eq(vote_id)) { note: None }).await
+}
+```
+
+`+=` and `-=` adjust each matched row in the database. An instance also adjusts its in-memory field and runs the model's save and update events. If the field already had a different value in the database, call `refresh()` to read the stored result. If the database rejects the update, the instance keeps the attempted values. Query and relation updates return the affected-row count and skip model events. A many-to-many relation updates the related model rows. Use the [join row API](./relationships.md#typed-join-rows) to write intermediate rows.
+
 ### Updating values and JSON paths {#updating-model-values}
 
 Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.

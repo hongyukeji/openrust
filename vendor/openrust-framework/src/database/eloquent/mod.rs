@@ -82,8 +82,12 @@ pub use model_fields::{
     __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
 };
 pub use model_list::ModelList;
+pub use model_write::UpdateValue;
 #[doc(hidden)]
-pub use model_write::{CreateBuilder, MassUpdateBuilder, MassUpdateModel, UpdateBuilder};
+pub use model_write::{
+    CreateBuilder, Decrement, Increment, MassUpdateBuilder, MassUpdateModel, Null, UpdateBuilder,
+    Updates,
+};
 pub use morph_eager::MorphEager;
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;

@@ -322,6 +322,31 @@ pub async fn publish(note_id: i64) -> DatabaseResult<u64> {
 
 手寫模型的 `Model::query()` 仍可使用屬性映射更新。既有整合接收 `Builder<'static, ScoredNote>` 時，呼叫 `ScoredNote::query().into_builder()` 可傳入目前的查詢及其約束。
 
+#### 使用 `update!` 更新模型 {#declared-model-update-macro}
+
+`update!` 接受宣告式模型實例、宣告式模型的查詢，或從模型實例取得的關聯。使用 `欄位: 值` 賦值，同名區域變數可以簡寫為欄位名稱，使用 `None` 清除可空欄位。將 `..輸入` 放在最後可先套用 `Fill` 輸入，再覆寫明確指定的欄位。輸入和欄位運算式會先求值，巨集接著才借用模型實例。
+
+```rust
+use openrust::{database::DatabaseResult, model::{model, update}};
+
+#[model]
+pub struct Vote {
+    pub id: i64,
+    pub score: i64,
+    pub note: Option<String>,
+}
+
+pub async fn revise(vote: &mut Vote) -> DatabaseResult<()> {
+    update!(vote { score += 2, note: None }).await
+}
+
+pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
+    update!(Vote::query().filter(Vote::id.eq(vote_id)) { note: None }).await
+}
+```
+
+`+=` 和 `-=` 會對資料庫中每筆符合條件的資料列執行增減。實例也會對記憶體中的欄位值執行增減，並觸發模型的儲存和更新事件。如果資料庫中的原始值與實例不同，可呼叫 `refresh()` 讀取實際儲存的結果。資料庫拒絕寫入時，實例會保留嘗試寫入的值。查詢和關聯更新會傳回受影響的資料列數量並略過模型事件。多對多關聯會更新關聯模型的資料列。若要更新中介表，請使用[中介表資料列介面](./relationships.md#typed-join-rows)。
+
 ### 更新模型值與 JSON 路徑 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。

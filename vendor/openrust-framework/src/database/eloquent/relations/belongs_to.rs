@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, Model, touches::TouchedOwners},
+    eloquent::{
+        Attributes, Builder, MassUpdateBuilder, MassUpdateModel, Model, touches::TouchedOwners,
+    },
     query,
 };
 
@@ -29,6 +31,25 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
 
     pub const fn new(foreign_key: &'static str, owner_key: &'static str) -> Self {
         Self(RelationKeys::new(foreign_key, owner_key), None, None)
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(mut self, child: &P) -> Self {
+        self.0.bind_parent(child);
+        self
+    }
+
+    /// 更新绑定子模型的外键所指向的模型。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        let query = self
+            .0
+            .bound_parent()
+            .and_then(|child| self.0.owner_query(&child));
+        MassUpdateBuilder::for_relation(query).into()
     }
 
     /// Processes persisted owners that match the child's foreign key.
