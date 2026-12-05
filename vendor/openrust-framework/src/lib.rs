@@ -37,12 +37,14 @@ pub mod log;
 pub mod mail;
 pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
+    pub use crate::database::eloquent::relations::{JoinRelation, JoinedCollection};
     pub use crate::database::eloquent::{
-        Assignments, Column, CountOperand, Eager, Fill, FillRef, FillValue, IntoAggregate,
-        IntoCount, IntoEager, IntoHas, Model, ModelList, MorphEager, MorphOf, MorphRelation,
-        Numeric, Ordered, QueryTable, Relation, RelationCount, RelationCountSource, update_filled,
+        __decode_join_column, Assignments, Column, CountOperand, Eager, Fill, FillRef, FillValue,
+        IntoAggregate, IntoCount, IntoEager, IntoHas, JoinColumn, JoinRow, JoinValues, Joined,
+        Model, ModelList, MorphEager, MorphOf, MorphRelation, Numeric, Ordered, QueryTable,
+        Relation, RelationCount, RelationCountSource, update_filled,
     };
-    pub use openrust_routing_macros::{Fill, create};
+    pub use openrust_routing_macros::{Fill, create, join_row, joined};
 }
 pub mod notifications;
 pub mod numeric;

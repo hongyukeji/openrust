@@ -1,0 +1,350 @@
+use std::{marker::PhantomData, ops::Deref, sync::Arc};
+
+use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, Value, query};
+
+use super::{
+    super::{
+        Attributes, Builder, EagerLoads, JoinRow, JoinValues, Joined, Model, RelatedCollection,
+        RelatedModels, join_row::read_join_row,
+    },
+    BelongsToMany, ConstrainableRelation, ExistenceRelation, NestedRelation, Relation,
+    RelationCountQuery, SyncChanges, ToggleChanges,
+};
+
+/// 多对多关系的关联模型和各自的类型化中间表行。
+pub struct JoinedCollection<R: Model, J: JoinRow> {
+    models: RelatedCollection<R>,
+    rows: Vec<Joined<Arc<R>, J>>,
+    accessor: &'static str,
+}
+
+impl<R: Model, J: JoinRow> JoinedCollection<R, J> {
+    fn new(models: RelatedCollection<R>, accessor: &'static str) -> DatabaseResult<Self> {
+        let rows = models
+            .iter()
+            .map(|model| {
+                Ok(Joined {
+                    model: model.clone(),
+                    join: read_join_row(model.as_ref(), accessor)?,
+                })
+            })
+            .collect::<DatabaseResult<_>>()?;
+        Ok(Self {
+            models,
+            rows,
+            accessor,
+        })
+    }
+
+    fn with_models(&self, models: RelatedCollection<R>) -> Self {
+        let rows = self
+            .rows
+            .iter()
+            .zip(models.iter())
+            .map(|(row, model)| Joined {
+                model: model.clone(),
+                join: row.join.clone(),
+            })
+            .collect();
+        Self {
+            models,
+            rows,
+            accessor: self.accessor,
+        }
+    }
+
+    /// 使用关联模型的序列化规则，并在 `join` 下输出中间表字段。
+    pub fn to_array(&self) -> DatabaseResult<Vec<serde_json::Value>> {
+        self.rows
+            .iter()
+            .map(|row| {
+                let mut object = row.model.to_array()?;
+                object.remove(self.accessor);
+                let join = serde_json::to_value(&row.join).map_err(|error| {
+                    crate::database::DatabaseError::driver("序列化中间表记录")(
+                        sqlx::Error::Decode(error.into()),
+                    )
+                })?;
+                object.insert("join".into(), join);
+                Ok(serde_json::Value::Object(object))
+            })
+            .collect()
+    }
+}
+
+impl<R: Model, J: JoinRow> Deref for JoinedCollection<R, J> {
+    type Target = [Joined<Arc<R>, J>];
+
+    fn deref(&self) -> &Self::Target {
+        &self.rows
+    }
+}
+
+impl<R: Model, J: JoinRow> IntoIterator for JoinedCollection<R, J> {
+    type Item = Joined<Arc<R>, J>;
+    type IntoIter = std::vec::IntoIter<Self::Item>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.rows.into_iter()
+    }
+}
+
+impl<'a, R: Model, J: JoinRow> IntoIterator for &'a JoinedCollection<R, J> {
+    type Item = &'a Joined<Arc<R>, J>;
+    type IntoIter = std::slice::Iter<'a, Joined<Arc<R>, J>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.rows.iter()
+    }
+}
+
+impl<R: Model, J: JoinRow> RelatedModels for JoinedCollection<R, J> {
+    type Model = R;
+
+    fn models(&self) -> &[Arc<R>] {
+        &self.models
+    }
+
+    fn replace_models(&self, replace: impl FnMut(&Arc<R>) -> Arc<R>) -> DatabaseResult<Self> {
+        Ok(self.with_models(self.models.replace_models(replace)?))
+    }
+}
+
+/// 由 `BelongsToMany::with_join_row` 声明的类型化多对多关系。
+pub struct JoinRelation<P: Model, R: Model, J: JoinRow> {
+    relation: BelongsToMany<P, R>,
+    accessor: &'static str,
+    row: PhantomData<fn() -> J>,
+}
+
+impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
+    pub(super) fn new(relation: BelongsToMany<P, R>, accessor: &'static str) -> Self {
+        Self {
+            relation,
+            accessor,
+            row: PhantomData,
+        }
+    }
+
+    /// 读取此父模型的关联模型及中间表字段。
+    #[track_caller]
+    pub fn get<'a>(
+        &'a self,
+        parent: &'a P,
+    ) -> DatabaseFuture<'a, DatabaseResult<JoinedCollection<R, J>>> {
+        self.get_results(parent)
+    }
+
+    /// 为这些关联键插入具有相同列值的中间表记录。
+    #[track_caller]
+    pub fn attach<'a>(
+        &'a self,
+        parent: &'a P,
+        keys: &'a [Value],
+        values: impl Into<JoinValues<J>>,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        match values.into().attributes() {
+            Ok(values) => self.relation.attach_with(parent, keys, values),
+            Err(error) => Box::pin(async move { Err(error) }),
+        }
+    }
+
+    /// 更新给定关联键的中间表字段。
+    #[track_caller]
+    pub fn update_join_row<'a>(
+        &'a self,
+        parent: &'a P,
+        key: &'a Value,
+        values: impl Into<JoinValues<J>>,
+    ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
+        match values.into().attributes() {
+            Ok(values) => self.relation.update_existing_pivot(parent, key, values),
+            Err(error) => Box::pin(async move { Err(error) }),
+        }
+    }
+
+    /// 在同一事务中同步关联键及其各自的中间表列值。
+    pub async fn sync<V: Into<JoinValues<J>>>(
+        &self,
+        parent: &P,
+        records: impl IntoIterator<Item = (Value, V)>,
+        detach: bool,
+    ) -> DatabaseResult<SyncChanges> {
+        let records = Self::records(records)?;
+        self.relation
+            .sync_with_pivot_attributes(parent, &records, detach)
+            .await
+    }
+
+    /// 切换是否存在关联，插入时使用给定的中间表列值。
+    pub async fn toggle<V: Into<JoinValues<J>>>(
+        &self,
+        parent: &P,
+        records: impl IntoIterator<Item = (Value, V)>,
+    ) -> DatabaseResult<ToggleChanges> {
+        let records = Self::records(records)?;
+        self.relation
+            .toggle_with_pivot_attributes(parent, &records)
+            .await
+    }
+
+    /// 删除指定的中间表链接，传入 `None` 时删除此关系的全部链接。
+    #[track_caller]
+    pub fn detach<'a>(
+        &'a self,
+        parent: &'a P,
+        keys: Option<&'a [Value]>,
+    ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
+        self.relation.detach(parent, keys)
+    }
+
+    fn records<V: Into<JoinValues<J>>>(
+        records: impl IntoIterator<Item = (Value, V)>,
+    ) -> DatabaseResult<Vec<(Value, Attributes)>> {
+        records
+            .into_iter()
+            .map(|(key, values)| Ok((key, values.into().attributes()?)))
+            .collect()
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow> Relation for JoinRelation<P, R, J> {
+    type Parent = P;
+    type Output = JoinedCollection<R, J>;
+
+    fn is_empty_collection(output: &Self::Output) -> bool {
+        output.is_empty()
+    }
+
+    fn serialize(output: &Self::Output) -> DatabaseResult<Option<serde_json::Value>> {
+        output
+            .to_array()
+            .map(|rows| Some(serde_json::Value::Array(rows)))
+    }
+
+    fn queueable_relations(output: &Self::Output) -> Vec<String> {
+        BelongsToMany::<P, R>::queueable_relations(&output.models)
+    }
+
+    fn autoload_output(output: &Self::Output) -> Option<Self::Output> {
+        Some(output.with_models(output.models.clone()))
+    }
+
+    fn attach_autoload(outputs: &mut [Self::Output]) {
+        let mut groups: Vec<_> = outputs.iter().map(|output| output.models.clone()).collect();
+        BelongsToMany::<P, R>::attach_autoload(&mut groups);
+        for (output, models) in outputs.iter_mut().zip(groups) {
+            *output = output.with_models(models);
+        }
+    }
+
+    fn push_loaded<'a>(
+        output: &'a Self::Output,
+        context: &'a mut super::PushContext,
+    ) -> DatabaseFuture<'a, (Option<Self::Output>, DatabaseResult<bool>)> {
+        Box::pin(async move {
+            let (models, result) =
+                BelongsToMany::<P, R>::push_loaded(&output.models, context).await;
+            (models.map(|models| output.with_models(models)), result)
+        })
+    }
+
+    #[track_caller]
+    fn match_results<'a>(
+        &'a self,
+        parents: &'a [&'a P],
+    ) -> DatabaseFuture<'a, DatabaseResult<Vec<Self::Output>>> {
+        let matches = Relation::match_results(&self.relation, parents);
+        Box::pin(async move {
+            matches
+                .await?
+                .into_iter()
+                .map(|models| JoinedCollection::new(models, self.accessor))
+                .collect()
+        })
+    }
+
+    #[track_caller]
+    fn match_results_in_transaction<'a>(
+        &'a self,
+        parents: &'a [&'a P],
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<Vec<Self::Output>>> {
+        let matches = self
+            .relation
+            .match_results_in_transaction(parents, transaction);
+        Box::pin(async move {
+            matches
+                .await?
+                .into_iter()
+                .map(|models| JoinedCollection::new(models, self.accessor))
+                .collect()
+        })
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow> ExistenceRelation for JoinRelation<P, R, J> {
+    fn get_relation_existence_query(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+    ) -> DatabaseResult<query::Builder<'static>> {
+        self.relation
+            .get_relation_existence_query(connection, parent_table)
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow> NestedRelation for JoinRelation<P, R, J> {
+    type Related = R;
+
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<RelationCountQuery> {
+        self.relation.aggregate_source(parents)
+    }
+
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, crate::http::HttpError>> {
+        self.relation.resolve_route_child(parent, binding)
+    }
+
+    fn with_nested(self, nested: EagerLoads<R>) -> Self {
+        Self::new(self.relation.with_nested(nested), self.accessor)
+    }
+
+    fn with_eager_query(self, query: Arc<Builder<'static, R>>) -> DatabaseResult<Self> {
+        Ok(Self::new(
+            self.relation.with_eager_query(query)?,
+            self.accessor,
+        ))
+    }
+
+    fn with_path_columns(self, columns: Vec<String>) -> DatabaseResult<Self> {
+        Ok(Self::new(
+            self.relation.with_path_columns(columns)?,
+            self.accessor,
+        ))
+    }
+
+    fn with_path_constraint(
+        self,
+        constraint: impl Fn(query::Conditions, &str) -> query::Conditions + Send + Sync + 'static,
+    ) -> DatabaseResult<Self> {
+        Ok(Self::new(
+            self.relation.with_path_constraint(constraint)?,
+            self.accessor,
+        ))
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow> ConstrainableRelation for JoinRelation<P, R, J> {
+    type Related = R;
+
+    fn constrain_query(
+        self,
+        configure: impl Fn(Builder<'static, R>) -> Builder<'static, R> + Send + Sync + 'static,
+    ) -> Self {
+        Self::new(self.relation.constrain_query(configure), self.accessor)
+    }
+}

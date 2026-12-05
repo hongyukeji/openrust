@@ -725,7 +725,7 @@ pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
 }
 ```
 
-可在已有的模型、集合或 `ModelList` 上调用对应的 `load_sum`、`load_avg`、`load_min` 或 `load_max`。如需引用中间表列，在其类型上实现 `QueryTable<RelatedModel>` 并提供实际联结的表名。显式描述符和 SQL 别名由对应的 `*_named` 方法提供。
+可在已有的模型、集合或 `ModelList` 上调用对应的 `load_sum`、`load_avg`、`load_min` 或 `load_max`。[类型化中间表行](#typed-join-rows)提供可用于关系筛选和聚合的列常量。显式描述符和 SQL 别名由对应的 `*_named` 方法提供。
 
 ### 按方法补载缺失关系 {#typed-load-missing}
 
@@ -1086,6 +1086,36 @@ pub fn latest_roles<U: Model, R: Model>() -> BelongsToMany<U, R> {
         .order_by_pivot_desc("created_at")
 }
 ```
+
+## 声明类型化中间表行 {#typed-join-rows}
+
+使用 `#[join_row]` 声明多对多链接的字段。`with_join_row` 将这些字段加入关系查询。每个结果通过 `model` 提供关联模型，通过 `join` 提供类型化中间表行。生成的列常量也可用于关系筛选和聚合。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::relations::BelongsToMany};
+use openrust::model::{join_row, joined};
+
+#[join_row(table = "author_post")]
+struct Membership {
+    #[column("access_level")]
+    level: String,
+    note: Option<String>,
+}
+
+async fn add_post(author: &Author) -> DatabaseResult<()> {
+    let posts = BelongsToMany::<Author, Post>::new("author_post", "author_id", "post_id", "id", "id")
+        .with_join_row::<Membership>()?;
+
+    posts.attach(author, &[10_i64.into()], joined!(Membership { level: "member" })).await?;
+    let rows = posts.get(author).await?;
+    for row in &rows {
+        println!("{}", row.join.level);
+    }
+    Ok(())
+}
+```
+
+`#[column("...")]` 映射不同名称的列。写入省略带 `#[default]` 的字段时由数据库填充值。除了可空字段、自动生成的 `id` 和关系时间戳，其他字段在插入时必填。可通过生成的 `values()` 或 `joined!` 为 `attach`、`update_join_row`、`sync` 和 `toggle` 提供值。显式设置的时间戳优先。
 
 ## 定义自定义中间表模型 {#defining-custom-intermediate-table-models}
 

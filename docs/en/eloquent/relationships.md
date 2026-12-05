@@ -725,7 +725,7 @@ pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
 }
 ```
 
-Use the matching `load_sum`, `load_avg`, `load_min`, or `load_max` on a loaded model, collection, or `ModelList`. A typed intermediate table can implement `QueryTable<RelatedModel>` with the joined table name. For an explicit descriptor and SQL alias, use the corresponding `*_named` method.
+Use the matching `load_sum`, `load_avg`, `load_min`, or `load_max` on a loaded model, collection, or `ModelList`. A [typed join row](#typed-join-rows) exposes columns for relationship filters and aggregates. For an explicit descriptor and SQL alias, use the corresponding `*_named` method.
 
 ### Loading missing relations by method {#typed-load-missing}
 
@@ -1086,6 +1086,36 @@ pub fn latest_roles<U: Model, R: Model>() -> BelongsToMany<U, R> {
         .order_by_pivot_desc("created_at")
 }
 ```
+
+## Declaring a typed join row {#typed-join-rows}
+
+Use `#[join_row]` to declare the fields of a many-to-many link. `with_join_row` adds those fields to the relationship query. Each result exposes the related model as `model` and the typed intermediate row as `join`. The generated column constants also work in relation conditions and aggregates.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::relations::BelongsToMany};
+use openrust::model::{join_row, joined};
+
+#[join_row(table = "author_post")]
+struct Membership {
+    #[column("access_level")]
+    level: String,
+    note: Option<String>,
+}
+
+async fn add_post(author: &Author) -> DatabaseResult<()> {
+    let posts = BelongsToMany::<Author, Post>::new("author_post", "author_id", "post_id", "id", "id")
+        .with_join_row::<Membership>()?;
+
+    posts.attach(author, &[10_i64.into()], joined!(Membership { level: "member" })).await?;
+    let rows = posts.get(author).await?;
+    for row in &rows {
+        println!("{}", row.join.level);
+    }
+    Ok(())
+}
+```
+
+`#[column("...")]` maps a field to a differently named column. `#[default]` leaves a value to the database when the write omits it. Other fields are required unless they are optional, generated `id`, or relationship timestamps. The generated `values()` builder and `joined!` can be used with `attach`, `update_join_row`, `sync`, and `toggle`. An explicit timestamp value takes precedence over the generated one.
 
 ## Defining Custom Intermediate Table Models {#defining-custom-intermediate-table-models}
 

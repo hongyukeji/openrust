@@ -1,0 +1,227 @@
+use std::collections::HashSet;
+
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote};
+use syn::{
+    Error, Expr, ExprLit, ExprStruct, Fields, ItemStruct, Lit, LitStr, Member, Meta, Result, Token,
+    ext::IdentExt,
+    parse::{Parse, ParseStream},
+    punctuated::Punctuated,
+};
+
+pub(super) struct Options(Option<LitStr>);
+
+impl Parse for Options {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let mut table = None;
+        for option in Punctuated::<Meta, Token![,]>::parse_terminated(input)? {
+            let Meta::NameValue(option) = option else {
+                return Err(Error::new_spanned(option, "请使用 `table = \"表名\"`"));
+            };
+            if !option.path.is_ident("table") || table.is_some() {
+                return Err(Error::new_spanned(
+                    option.path,
+                    "只可声明一次中间表名 `table`",
+                ));
+            }
+            let Expr::Lit(ExprLit {
+                lit: Lit::Str(name),
+                ..
+            }) = option.value
+            else {
+                return Err(Error::new_spanned(option.value, "中间表名必须是字符串"));
+            };
+            table = Some(name);
+        }
+        Ok(Self(table))
+    }
+}
+
+pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStream> {
+    let name = &item.ident;
+    let vis = &item.vis;
+    if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
+        return Err(Error::new_spanned(
+            &item.generics,
+            "`join_row` 需要具体结构体",
+        ));
+    }
+    let Fields::Named(fields) = &mut item.fields else {
+        return Err(Error::new_spanned(name, "`join_row` 需要具名字段"));
+    };
+    let table = options
+        .0
+        .unwrap_or_else(|| LitStr::new(&snake_case(&name.unraw().to_string()), name.span()));
+    if table.value().split('.').any(|part| !identifier(part)) {
+        return Err(Error::new_spanned(&table, "中间表名必须是 SQL 标识符"));
+    }
+
+    let values = format_ident!("{name}Values");
+    let mut seen = HashSet::new();
+    let mut columns = Vec::new();
+    let mut definitions = Vec::new();
+    let mut setters = Vec::new();
+    let mut raw_fields = Vec::new();
+    let mut pivot_fields = Vec::new();
+    let mut created_at = quote!(None);
+    let mut updated_at = quote!(None);
+
+    for field in &mut fields.named {
+        let ident = field.ident.as_ref().expect("具名字段");
+        let ty = &field.ty;
+        let mut renamed = None;
+        let mut default = false;
+        let mut retained = Vec::new();
+        for attr in std::mem::take(&mut field.attrs) {
+            if attr.path().is_ident("column") {
+                if renamed.is_some() {
+                    return Err(Error::new_spanned(attr, "只可声明一次列名"));
+                }
+                renamed = Some(attr.parse_args::<LitStr>()?);
+            } else if attr.path().is_ident("default") {
+                if default || !matches!(attr.meta, Meta::Path(_)) {
+                    return Err(Error::new_spanned(attr, "请使用单个 `#[default]`"));
+                }
+                default = true;
+            } else if attr.path().is_ident("key") {
+                return Err(Error::new_spanned(attr, "中间表行没有模型主键声明"));
+            } else {
+                retained.push(attr);
+            }
+        }
+        field.attrs = retained;
+        let column =
+            renamed.unwrap_or_else(|| LitStr::new(&ident.unraw().to_string(), ident.span()));
+        let value = column.value();
+        if !identifier(&value) || !seen.insert(value.to_ascii_lowercase()) {
+            return Err(Error::new_spanned(column, "中间表的列名无效或重复"));
+        }
+
+        let timestamp = if ident == "created_at" {
+            created_at = quote!(Some(#column));
+            true
+        } else if ident == "updated_at" {
+            updated_at = quote!(Some(#column));
+            true
+        } else {
+            false
+        };
+        let required = !default && !timestamp && value != "id" && super::option_inner(ty).is_none();
+        let selected = LitStr::new(&format!("orm_join_{value}"), column.span());
+        definitions.push(quote!(::openrust::model::JoinColumn { name: #column, selected: #selected, required: #required }));
+        columns.push(quote!(
+            #[allow(non_upper_case_globals)]
+            #vis const #ident: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::__join_column(#table, #column);
+        ));
+        setters.push(quote!(
+            #vis fn #ident(self, value: impl ::openrust::model::FillValue<#ty>) -> Self {
+                Self(self.0.set(#name::#ident, value))
+            }
+        ));
+        raw_fields.push(quote!(#ident: row.try_get::<#ty>(#selected)?));
+        pivot_fields.push(quote!(#ident: ::openrust::model::__decode_join_column::<#ty>(Self::TABLE, pivot, #column)?));
+    }
+
+    Ok(quote! {
+        #[derive(::core::clone::Clone, ::core::fmt::Debug, ::openrust::validation::__private::serde::Serialize)]
+        #[serde(crate = "::openrust::validation::__private::serde")]
+        #item
+
+        impl ::openrust::model::JoinRow for #name {
+            const TABLE: &'static str = #table;
+            const __COLUMNS: &'static [::openrust::model::JoinColumn] = &[#(#definitions),*];
+            const __CREATED_AT: Option<&'static str> = #created_at;
+            const __UPDATED_AT: Option<&'static str> = #updated_at;
+
+            fn __from_row(row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
+                Ok(Self { #(#raw_fields),* })
+            }
+
+            fn __from_pivot(pivot: &::openrust::database::eloquent::relations::Pivot) -> ::openrust::database::DatabaseResult<Self> {
+                Ok(Self { #(#pivot_fields),* })
+            }
+        }
+
+        impl<N: ::openrust::model::Model> ::openrust::model::QueryTable<N> for #name {
+            fn __aggregate_table() -> Option<&'static str> {
+                Some(#table)
+            }
+        }
+
+        impl #name {
+            #(#columns)*
+
+            #vis fn values() -> #values {
+                #values(::openrust::model::JoinValues::default())
+            }
+        }
+
+        #[derive(Clone, Debug)]
+        #[must_use]
+        #vis struct #values(::openrust::model::JoinValues<#name>);
+
+        impl #values {
+            #(#setters)*
+
+            #[doc(hidden)]
+            #vis fn __with_source(self, source: impl Into<::openrust::model::JoinValues<#name>>) -> Self {
+                Self(self.0.__extend(source))
+            }
+        }
+
+        impl From<#values> for ::openrust::model::JoinValues<#name> {
+            fn from(values: #values) -> Self {
+                values.0
+            }
+        }
+    })
+}
+
+pub(super) fn expand_values(input: ExprStruct) -> Result<TokenStream> {
+    let path = &input.path;
+    let mut values = quote!(#path::values());
+    if let Some(source) = input.rest {
+        values = quote!(#values.__with_source(#source));
+    }
+    let mut seen = HashSet::new();
+    for field in input.fields {
+        let Member::Named(name) = field.member else {
+            return Err(Error::new_spanned(field.member, "`joined!` 需要具名字段"));
+        };
+        if !seen.insert(name.unraw().to_string()) {
+            return Err(Error::new_spanned(name, "中间表字段重复"));
+        }
+        let value = field.expr;
+        values = quote!(#values.#name(#value));
+    }
+    Ok(values)
+}
+
+fn identifier(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+fn snake_case(name: &str) -> String {
+    let mut result = String::new();
+    let mut letters = name.chars().peekable();
+    let mut previous = None;
+    while let Some(letter) = letters.next() {
+        if letter.is_uppercase()
+            && previous.is_some_and(|previous: char| {
+                previous.is_lowercase()
+                    || previous.is_ascii_digit()
+                    || previous.is_uppercase()
+                        && letters.peek().is_some_and(|next| next.is_lowercase())
+            })
+        {
+            result.push('_');
+        }
+        result.extend(letter.to_lowercase());
+        previous = Some(letter);
+    }
+    result
+}

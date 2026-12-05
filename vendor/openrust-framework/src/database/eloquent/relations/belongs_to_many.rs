@@ -6,13 +6,14 @@ use indexmap::IndexMap;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, Model, ModelState,
+        Attributes, Builder, JoinColumn, JoinRow, Model, ModelState,
         casts::cast_pivot_key,
         concerns::{
             has_relationships::{LoadedRelations, load_eager_with_transaction},
             has_timestamps::timestamp,
             queries_relationships::cast_existence,
         },
+        join_row::validate_insert,
         touches::TouchedOwners,
     },
     events::with_query_caller,
@@ -26,7 +27,7 @@ use crate::pagination::{
 use super::super::persistence::is_unique_violation;
 
 use super::{
-    ExistenceRelation, Pivot, Relation,
+    ExistenceRelation, JoinRelation, Pivot, Relation,
     custom_pivot::{CustomPivot, PivotIdentity},
     pivot_constraints::{PivotConstraints, pivot_predicates},
     relation::{ParentKeys, RelationKeys, dictionary_key},
@@ -37,6 +38,7 @@ pub struct BelongsToMany<P: Model, R: Model> {
     keys: RelationKeys<P, R>,
     pivot: PivotKeys,
     pivot_columns: Vec<&'static str>,
+    join_columns: Option<&'static [JoinColumn]>,
     pivot_accessor: &'static str,
     pivot_constraints: PivotConstraints,
     pivot_orders: Vec<(String, String)>,
@@ -135,6 +137,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 morph: None,
             },
             pivot_columns: Vec::new(),
+            join_columns: None,
             pivot_accessor: "pivot",
             pivot_constraints: PivotConstraints::new(),
             pivot_orders: Vec::new(),
@@ -174,6 +177,20 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             }
         }
         self
+    }
+
+    /// 为中间表声明类型化列、必填列和时间戳。
+    pub fn with_join_row<J: JoinRow>(mut self) -> DatabaseResult<JoinRelation<P, R, J>> {
+        if self.pivot.table != J::TABLE || self.custom_pivot.is_some() {
+            return Err(DatabaseError::InvalidQuery("类型化中间表与当前关系不匹配"));
+        }
+        self.join_columns = Some(J::__COLUMNS);
+        self = self.with_pivot(J::__COLUMNS.iter().map(|column| column.name));
+        if J::__CREATED_AT.is_some() || J::__UPDATED_AT.is_some() {
+            self = self.with_timestamp_columns(J::__CREATED_AT, J::__UPDATED_AT)?;
+        }
+        let accessor = self.pivot_accessor;
+        Ok(JoinRelation::new(self, accessor))
     }
 
     #[must_use]
@@ -272,7 +289,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             }
             self.validate_pivot_attributes(&insert)?;
         }
-        Ok(PivotWriteTimestamps { insert, update })
+        Ok(PivotWriteTimestamps {
+            insert,
+            update,
+            join_columns: self.join_columns,
+        })
     }
 
     /// Declares this relationship's table and keys for custom pivot queue restoration.
@@ -977,7 +998,9 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         let identity = pivot.identity(self.timestamp_columns());
         let custom = self.custom_pivot;
         let related_key = self.keys.related;
-        let mut pivot_attributes = self.pivot_write_timestamps(&connection)?.insert;
+        let timestamps = self.pivot_write_timestamps(&connection)?;
+        let join_columns = timestamps.join_columns;
+        let mut pivot_attributes = timestamps.insert;
         pivot_attributes.extend(self.pivot_constraints.defaults.clone());
         pivot_attributes.extend(joining);
         let initial = model.state();
@@ -1005,6 +1028,9 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                         let key = attachment_key(&model, related_key)?;
                         let mut rows = pivot.records(&owner, std::iter::once(key));
                         rows[0].extend(pivot_attributes);
+                        if let Some(columns) = join_columns {
+                            validate_insert(pivot.table, columns, &rows[0])?;
+                        }
                         if !insert_pivot_rows(transaction, &connection, identity, custom, &rows)
                             .await?
                         {
@@ -1093,6 +1119,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             row.extend(timestamps.insert.clone());
             row.extend(self.pivot_constraints.defaults.clone());
             row.extend(attributes.clone());
+            timestamps.validate_insert(self.pivot.table, row)?;
         }
         Ok(rows)
     }
@@ -1284,8 +1311,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             if custom.is_none()
                 && let Some(column) = updated
             {
-                attributes.retain(|name, _| !name.eq_ignore_ascii_case(column));
-                attributes.extend(self.pivot_write_timestamps(&connection)?.update);
+                self.pivot_write_timestamps(&connection)?
+                    .apply_update(&mut attributes, column);
             }
             let (parent_state, related_touch) = self.pivot_touches(parent, owner, &connection)?;
             if transactional
@@ -2635,6 +2662,29 @@ type PivotTimestampColumns = (Option<&'static str>, Option<&'static str>);
 struct PivotWriteTimestamps {
     insert: Attributes,
     update: Attributes,
+    join_columns: Option<&'static [JoinColumn]>,
+}
+
+impl PivotWriteTimestamps {
+    fn validate_insert(&self, table: &'static str, attributes: &Attributes) -> DatabaseResult<()> {
+        match self.join_columns {
+            Some(columns) => validate_insert(table, columns, attributes),
+            None => Ok(()),
+        }
+    }
+
+    fn apply_update(&self, attributes: &mut Attributes, column: &str) {
+        if self.join_columns.is_some() {
+            for (name, value) in &self.update {
+                attributes
+                    .entry(name.clone())
+                    .or_insert_with(|| value.clone());
+            }
+        } else {
+            attributes.retain(|name, _| !name.eq_ignore_ascii_case(column));
+            attributes.extend(self.update.clone());
+        }
+    }
 }
 
 type DesiredPivots = IndexMap<Vec<u8>, (Value, Attributes)>;
@@ -2709,6 +2759,7 @@ async fn sync_custom_pivot(
             row.extend(timestamps.insert.clone());
             row.extend(constraints.defaults.clone());
             row.extend(attributes.clone());
+            timestamps.validate_insert(pivot.table, &row)?;
             if (custom.insert)(transaction, &source, identity, row).await? {
                 changes.attached.push(key.clone());
             }
@@ -2768,6 +2819,7 @@ async fn sync_pivot(
             row.extend(timestamps.insert.clone());
             row.extend(constraints.defaults.clone());
             row.extend(attributes.clone());
+            timestamps.validate_insert(pivot.table, &row)?;
             inserts
                 .entry(row.keys().cloned().collect())
                 .or_default()
@@ -2775,13 +2827,9 @@ async fn sync_pivot(
             changes.attached.push(key.clone());
         } else if matches!(operation, PivotOperation::Sync { .. }) && !attributes.is_empty() {
             let mut attributes = attributes.clone();
-            attributes.retain(|name, _| {
-                !timestamps
-                    .update
-                    .keys()
-                    .any(|column| name.eq_ignore_ascii_case(column))
-            });
-            attributes.extend(timestamps.update.clone());
+            if let Some(column) = timestamps.update.keys().next() {
+                timestamps.apply_update(&mut attributes, column);
+            }
             let query = transaction.table(pivot.table);
             let affected = constraints
                 .apply(pivot.for_owner(query, &owner))

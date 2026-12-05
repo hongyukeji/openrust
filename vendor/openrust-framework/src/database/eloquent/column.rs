@@ -16,6 +16,7 @@ use super::{
 /// 声明模型列的名称和值类型，供类型化条件和数据库规则使用。
 pub struct Column<M, T> {
     name: &'static str,
+    table: Option<&'static str>,
     marker: PhantomData<fn() -> (M, T)>,
 }
 
@@ -23,6 +24,16 @@ impl<M, T> Column<M, T> {
     pub const fn new(name: &'static str) -> Self {
         Self {
             name,
+            table: None,
+            marker: PhantomData,
+        }
+    }
+
+    #[doc(hidden)]
+    pub const fn __join_column(table: &'static str, name: &'static str) -> Self {
+        Self {
+            name,
+            table: Some(table),
             marker: PhantomData,
         }
     }
@@ -33,13 +44,13 @@ impl<M, T> Column<M, T> {
 
     /// 将列与兼容的值比较，并把值作为查询参数绑定。
     pub fn eq(self, value: impl IntoColumnValue<T>) -> Conditions {
-        col(self.name).eq(value.into_binding())
+        Expression::from(self).eq(value.into_binding())
     }
 }
 
 impl<M, T> Column<M, Option<T>> {
     pub fn is_null(self) -> Conditions {
-        col(self.name).is_null()
+        Expression::from(self).is_null()
     }
 }
 
@@ -118,7 +129,10 @@ impl<M, T> Copy for Column<M, T> {}
 
 impl<M, T> From<Column<M, T>> for Expression {
     fn from(column: Column<M, T>) -> Self {
-        col(column.name)
+        match column.table {
+            Some(table) => col(format!("{table}.{}", column.name)),
+            None => col(column.name),
+        }
     }
 }
 

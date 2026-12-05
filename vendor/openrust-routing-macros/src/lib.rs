@@ -14,6 +14,7 @@ mod database_binding;
 mod database_row;
 mod embed;
 mod input_scalar;
+mod join_row;
 mod middleware;
 mod model_fill;
 mod policy;
@@ -89,6 +90,25 @@ fn option_inner(ty: &Type) -> Option<&Type> {
         return Some(inner);
     }
     None
+}
+
+/// 声明多对多关系的中间表列与列值构建器。
+#[proc_macro_attribute]
+pub fn join_row(args: TokenStream, input: TokenStream) -> TokenStream {
+    join_row::expand(
+        parse_macro_input!(args as join_row::Options),
+        parse_macro_input!(input as syn::ItemStruct),
+    )
+    .unwrap_or_else(Error::into_compile_error)
+    .into()
+}
+
+/// 以结构体字段语法构造一次中间表写入的列值。
+#[proc_macro]
+pub fn joined(input: TokenStream) -> TokenStream {
+    join_row::expand_values(parse_macro_input!(input as syn::ExprStruct))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// 编译嵌入相对于当前包目录的一组资源文件。

@@ -725,7 +725,7 @@ pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
 }
 ```
 
-可在已有的模型、集合或 `ModelList` 上呼叫對應的 `load_sum`、`load_avg`、`load_min` 或 `load_max`。若要引用中間表欄位，請在其型別上實作 `QueryTable<RelatedModel>` 並提供實際聯結的表名。明確的描述元和 SQL 別名由對應的 `*_named` 方法提供。
+可在已有的模型、集合或 `ModelList` 上呼叫對應的 `load_sum`、`load_avg`、`load_min` 或 `load_max`。[型別化中間表列](#typed-join-rows)提供可用於關聯篩選和彙總的欄位常數。明確的描述元和 SQL 別名由對應的 `*_named` 方法提供。
 
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 
@@ -1086,6 +1086,36 @@ pub fn latest_roles<U: Model, R: Model>() -> BelongsToMany<U, R> {
         .order_by_pivot_desc("created_at")
 }
 ```
+
+## 宣告型別化中間表列 {#typed-join-rows}
+
+使用 `#[join_row]` 宣告多對多連結的欄位。`with_join_row` 將這些欄位加入關聯查詢。每筆結果透過 `model` 提供關聯模型，透過 `join` 提供型別化中間表列。產生的欄位常數也可用於關聯篩選和彙總。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::relations::BelongsToMany};
+use openrust::model::{join_row, joined};
+
+#[join_row(table = "author_post")]
+struct Membership {
+    #[column("access_level")]
+    level: String,
+    note: Option<String>,
+}
+
+async fn add_post(author: &Author) -> DatabaseResult<()> {
+    let posts = BelongsToMany::<Author, Post>::new("author_post", "author_id", "post_id", "id", "id")
+        .with_join_row::<Membership>()?;
+
+    posts.attach(author, &[10_i64.into()], joined!(Membership { level: "member" })).await?;
+    let rows = posts.get(author).await?;
+    for row in &rows {
+        println!("{}", row.join.level);
+    }
+    Ok(())
+}
+```
+
+`#[column("...")]` 對應不同名稱的欄位。寫入省略標有 `#[default]` 的欄位時，由資料庫填入預設值。除了可空欄位、自動產生的 `id` 和關聯時間戳記，其他欄位在新增時為必填。可透過產生的 `values()` 或 `joined!` 為 `attach`、`update_join_row`、`sync` 和 `toggle` 提供值。明確設定的時間戳記優先。
 
 ## 定義自訂中介資料表模型 {#defining-custom-intermediate-table-models}
 

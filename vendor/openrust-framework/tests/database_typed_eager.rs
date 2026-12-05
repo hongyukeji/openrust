@@ -8,13 +8,16 @@ use openrust::{
         Connection, DatabaseError, DatabaseResult, Db, Value,
         eloquent::{
             Collection, ModelMetadata, ModelState, NamedRelations, RelatedCollection,
-            relations::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo},
+            relations::{
+                BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo,
+                MorphToMany,
+            },
         },
         query::col,
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
-    model::{Column, Model, ModelList, QueryTable},
+    model::{Column, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, join_row, joined},
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
     routing::Router,
@@ -60,6 +63,7 @@ model!(
                 Self::linked_posts,
                 Self::linked_posts_relation,
             )
+            .nested_method("memberships", Self::memberships, Self::memberships_relation)
             .nested_method(
                 "post_comments",
                 Self::post_comments,
@@ -84,12 +88,21 @@ model!(Tag, "eager_tags");
 #[serde(transparent)]
 struct PostId(i64);
 
-struct AuthorPost;
+#[join_row(table = "eager_author_posts")]
+struct AuthorPost {
+    post_id: i64,
+    #[column("access_level")]
+    level: String,
+    note: Option<String>,
+    #[default]
+    weight: i64,
+    created_at: openrust::time::Timestamp,
+    updated_at: openrust::time::Timestamp,
+}
 
-impl QueryTable<Post> for AuthorPost {
-    fn __aggregate_table() -> Option<&'static str> {
-        Some("eager_author_posts")
-    }
+#[join_row]
+struct DefaultJoinRow {
+    id: i64,
 }
 model!(
     Source,
@@ -122,6 +135,14 @@ impl Author {
 
     fn linked_posts_relation() -> BelongsToMany<Self, Post> {
         BelongsToMany::new("eager_author_posts", "author_id", "post_id", "id", "id")
+    }
+
+    fn memberships(&self) -> JoinRelation<Self, Post, AuthorPost> {
+        Self::memberships_relation()
+    }
+
+    fn memberships_relation() -> JoinRelation<Self, Post, AuthorPost> {
+        Self::linked_posts_relation().with_join_row().unwrap()
     }
 
     fn post_comments(&self) -> HasManyThrough<Self, Post, Comment> {
@@ -257,8 +278,8 @@ async fn seed_query_constraints(connection: &Connection) -> DatabaseResult<()> {
     for sql in [
         "INSERT INTO case_eager_posts (id, author_id) VALUES (21, 1), (99, 2)",
         "INSERT INTO case_eager_comments VALUES (102, 20), (103, 21), (104, 11)",
-        "CREATE TABLE case_eager_author_posts (author_id BIGINT NOT NULL, post_id BIGINT NOT NULL)",
-        "INSERT INTO case_eager_author_posts VALUES (1, 10), (1, 21), (2, 11), (2, 20)",
+        "CREATE TABLE case_eager_author_posts (author_id BIGINT NOT NULL, post_id BIGINT NOT NULL, owner_type VARCHAR(40), access_level VARCHAR(20) NOT NULL, note VARCHAR(40), weight BIGINT NOT NULL DEFAULT 3, created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NOT NULL)",
+        "INSERT INTO case_eager_author_posts (author_id, post_id, access_level, created_at, updated_at) VALUES (1, 10, 'member', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), (1, 21, 'owner', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), (2, 11, 'member', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), (2, 20, 'owner', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
     ] {
         connection.statement(sql, &[]).await?;
     }
@@ -329,8 +350,6 @@ async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
 }
 
 async fn authors_with_column_aggregates() -> DatabaseResult<Collection<Author>> {
-    const POST_ID: Column<AuthorPost, i64> = Column::new("post_id");
-
     Author::query()?
         .with_sum(Author::posts, Post::SCORE)
         .with_avg(Author::posts, Post::SCORE)
@@ -341,11 +360,147 @@ async fn authors_with_column_aggregates() -> DatabaseResult<Collection<Author>> 
             Author::visible_posts.query(|posts| posts.order_by("id").limit(1).offset(1)),
             Post::ID,
         )
-        .with_max(Author::linked_posts, POST_ID)
+        .with_max(Author::linked_posts, AuthorPost::post_id)
         .with_count(Author::posts)
         .order_by("id")
         .get()
         .await
+}
+
+async fn authors_with_memberships() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with(Author::memberships.query(|posts| posts.filter(AuthorPost::level.eq("owner"))))
+        .with_count(Author::memberships)
+        .order_by("id")
+        .get()
+        .await
+}
+
+async fn exercise_join_rows(connection: &Connection) -> DatabaseResult<()> {
+    assert_eq!(DefaultJoinRow::TABLE, "default_join_row");
+    let loaded = authors_with_memberships().await?;
+    let memberships = loaded[0]
+        .get_relation::<JoinedCollection<Post, AuthorPost>>("memberships")
+        .unwrap();
+    assert_eq!(memberships.len(), 1);
+    assert_eq!(memberships[0].model.get_key(), Some(&21_i64.into()));
+    assert_eq!(memberships[0].join.level, "owner");
+    assert_eq!(memberships[0].join.note, None);
+    assert_eq!(memberships[0].join.weight, 3);
+    assert_eq!(aggregate_count(&loaded[0], "memberships_count"), 2);
+
+    let row = openrust::database::query!(connection, "SELECT post_id AS orm_join_post_id, access_level AS orm_join_access_level, note AS orm_join_note, weight AS orm_join_weight, created_at AS orm_join_created_at, updated_at AS orm_join_updated_at FROM case_eager_author_posts WHERE author_id = 1 AND post_id = 21")
+        .select_one().await?.unwrap();
+    assert_eq!(AuthorPost::__from_row(&row)?.level, "owner");
+
+    let author = Author::query_on(connection).find_or_fail(3).await?;
+    let memberships = author.memberships();
+    assert!(
+        matches!(memberships.attach(&author, &[10_i64.into()], AuthorPost::values()).await,
+        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "access_level")
+    );
+    let selected_time: openrust::time::Timestamp = "2026-04-03T08:00:00Z".parse().unwrap();
+    let base = AuthorPost::values().level("member").note("first");
+    memberships
+        .attach(
+            &author,
+            &[10_i64.into()],
+            joined!(AuthorPost {
+                updated_at: selected_time,
+                ..base
+            }),
+        )
+        .await?;
+    let rows = memberships.get(&author).await?;
+    assert_eq!(rows[0].join.post_id, 10);
+    assert_eq!(rows[0].join.updated_at, selected_time);
+    assert_eq!(rows[0].join.note.as_deref(), Some("first"));
+    assert_eq!(rows[0].join.weight, 3);
+    assert_ne!(rows[0].join.created_at, selected_time);
+
+    assert!(
+        matches!(memberships.sync(&author, [(11_i64.into(), AuthorPost::values())], true).await,
+        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "access_level")
+    );
+    assert_eq!(memberships.get(&author).await?[0].join.post_id, 10);
+    let updated = "2026-04-03T09:00:00Z"
+        .parse::<openrust::time::Timestamp>()
+        .unwrap();
+    memberships
+        .update_join_row(
+            &author,
+            &10_i64.into(),
+            joined!(AuthorPost {
+                level: "owner",
+                note: None::<String>,
+                updated_at: updated
+            }),
+        )
+        .await?;
+    let rows = memberships.get(&author).await?;
+    assert_eq!(rows[0].join.level, "owner");
+    assert_eq!(rows[0].join.note, None);
+    assert_eq!(rows[0].join.updated_at, updated);
+    let toggled = memberships
+        .toggle(
+            &author,
+            [(11_i64.into(), joined!(AuthorPost { level: "member" }))],
+        )
+        .await?;
+    assert_eq!(toggled.attached, vec![11_i64.into()]);
+    let toggled = memberships
+        .toggle(&author, [(11_i64.into(), AuthorPost::values())])
+        .await?;
+    assert_eq!(toggled.detached, vec![11_i64.into()]);
+    memberships
+        .attach(
+            &author,
+            &[10_i64.into()],
+            joined!(AuthorPost { level: "reader" }),
+        )
+        .await?;
+    let rows = memberships.get(&author).await?;
+    let mut levels = rows
+        .iter()
+        .map(|row| row.join.level.as_str())
+        .collect::<Vec<_>>();
+    levels.sort_unstable();
+    assert_eq!(levels, ["owner", "reader"]);
+    assert_eq!(memberships.detach(&author, None).await?, 2);
+
+    let morph = |kind| {
+        MorphToMany::<Author, Post>::new(
+            "eager_author_posts",
+            "author_id",
+            "post_id",
+            "id",
+            "id",
+            "owner_type",
+            kind,
+        )
+        .with_join_row::<AuthorPost>()
+    };
+    let authored = morph("author")?;
+    let imported = morph("import")?;
+    authored
+        .attach(
+            &author,
+            &[10_i64.into()],
+            joined!(AuthorPost { level: "owner" }),
+        )
+        .await?;
+    imported
+        .attach(
+            &author,
+            &[11_i64.into()],
+            joined!(AuthorPost { level: "reader" }),
+        )
+        .await?;
+    assert_eq!(authored.get(&author).await?[0].join.post_id, 10);
+    assert_eq!(authored.detach(&author, None).await?, 1);
+    assert_eq!(imported.get(&author).await?[0].join.post_id, 11);
+    assert_eq!(imported.detach(&author, None).await?, 1);
+    Ok(())
 }
 
 async fn exercise_column_aggregate_loads(connection: &Connection) -> DatabaseResult<()> {
@@ -1392,6 +1547,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_relation_count(connection).await?;
     exercise_aggregate_loads(connection).await?;
     exercise_column_aggregate_loads(connection).await?;
+    exercise_join_rows(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -1506,6 +1662,12 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn with_memberships() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(
+            authors_with_memberships().await?.to_array()?
+        )))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -1532,6 +1694,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/by-post-count", by_post_count)?;
             router.get("/authors/with-aggregates", with_aggregates)?;
             router.get("/authors/with-column-aggregates", with_column_aggregates)?;
+            router.get("/authors/with-memberships", with_memberships)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -1671,6 +1834,18 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[1]["posts_avg_score"], 3.5);
     assert_eq!(body[1]["linked_posts_max_post_id"], 20);
     assert!(body[2]["posts_min_score"].is_null());
+    let response = client
+        .get(format!("{url}/with-memberships"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body[0]["memberships"][0]["id"], 21);
+    assert_eq!(body[0]["memberships"][0]["join"]["level"], "owner");
+    assert!(body[0]["memberships"][0].get("pivot").is_none());
+    assert_eq!(body[0]["memberships_count"], 2);
     server.abort();
 }
 
