@@ -256,6 +256,7 @@ pub(super) struct RelationKeys<P, R: Model> {
     pub selection: Option<OneOfMany>,
     pub(super) inverse: Option<&'static str>,
     pub(super) nested_morph_inverse: Option<&'static str>,
+    pub(super) factory_name: Option<&'static str>,
     pub discriminator: Option<(&'static str, &'static str)>,
     bound_parent: Option<Box<ModelState>>,
     models: PhantomData<fn() -> (P, R)>,
@@ -272,6 +273,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             discriminator: None,
             inverse: None,
             nested_morph_inverse: None,
+            factory_name: None,
             selection: None,
             bound_parent: None,
             models: PhantomData,
@@ -289,6 +291,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             discriminator: self.discriminator,
             inverse: self.inverse,
             nested_morph_inverse: self.nested_morph_inverse,
+            factory_name: self.factory_name,
             bound_parent: None,
             models: PhantomData,
         }
@@ -657,6 +660,27 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
 
     pub(super) fn hydrate_inverse(&self, parent: &P, model: &mut R) {
         if let Some(name) = self.inverse {
+            self.set_inverse(name, Self::inverse_parent(parent), model);
+        }
+    }
+
+    pub(super) fn creation_inverse(&self) -> Option<&'static str> {
+        self.inverse.or(self.nested_morph_inverse).or_else(|| {
+            if self.discriminator.is_none() {
+                R::__inverse_belongs_to(std::any::TypeId::of::<P>(), self.related)
+            } else {
+                None
+            }
+        })
+    }
+
+    pub(super) fn hydrate_factory_inverse(&self, parent: &P, model: &mut R) {
+        let inverse = if self.factory_name.is_some() {
+            self.creation_inverse()
+        } else {
+            self.inverse
+        };
+        if let Some(name) = inverse {
             self.set_inverse(name, Self::inverse_parent(parent), model);
         }
     }

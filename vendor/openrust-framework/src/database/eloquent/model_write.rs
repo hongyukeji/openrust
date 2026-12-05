@@ -19,7 +19,10 @@ use crate::database::{
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
-    factories::{Factory, IntoModels, RecycledModel, with_nested_transaction},
+    factories::{
+        Factory, FactoryChild, FactoryChildren, IntoModels, RecycledModel, Relationship,
+        current_recycled_models, factory_child_method, with_nested_transaction,
+    },
     persistence,
     relations::{
         BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany, MorphOne,
@@ -193,6 +196,7 @@ type CreateChildGroup<M> = Box<
 
 struct NestedChildren<M> {
     groups: Vec<CreateChildGroup<M>>,
+    factories: Vec<Box<Relationship<M>>>,
     nonempty: HashSet<&'static str>,
 }
 
@@ -200,8 +204,15 @@ impl<M> Default for NestedChildren<M> {
     fn default() -> Self {
         Self {
             groups: Vec::new(),
+            factories: Vec::new(),
             nonempty: HashSet::new(),
         }
+    }
+}
+
+impl<M> NestedChildren<M> {
+    fn is_empty(&self) -> bool {
+        self.groups.is_empty() && self.factories.is_empty()
     }
 }
 
@@ -248,7 +259,7 @@ impl<M: Model> CreateFields<M> {
     }
 
     pub(super) fn into_attributes(self) -> DatabaseResult<Attributes> {
-        if !self.parents.is_empty() || !self.children.groups.is_empty() {
+        if !self.parents.is_empty() || !self.children.is_empty() {
             return Err(DatabaseError::InvalidQuery("嵌套创建需要声明式模型"));
         }
         Ok(self.columns.__attributes())
@@ -644,7 +655,7 @@ trait NestedCollection: 'static {
     ) -> DatabaseResult<()>;
 }
 
-fn hold_created_collection<
+pub(super) fn hold_created_collection<
     M: Model,
     N: Model,
     D: Relation<Parent = M, Output = RelatedCollection<N>>,
@@ -838,6 +849,22 @@ impl<M: Model> CreateBuilder<M> {
         self
     }
 
+    /// 在同一个创建事务中通过关系运行子模型工厂。
+    #[track_caller]
+    #[must_use]
+    pub fn has<N: Model>(
+        mut self,
+        relation: impl FactoryChild<M, N>,
+        children: impl Into<FactoryChildren<N>>,
+    ) -> Self {
+        let operation = factory_child_method(relation, children.into());
+        self.pending.assign(move |fields| {
+            fields.children.factories.push(operation);
+            Ok(())
+        });
+        self
+    }
+
     /// 让本次工厂创建及嵌套工厂复用同一连接上的已有模型。
     ///
     /// # Panics
@@ -989,7 +1016,7 @@ impl<M: Model> PreparedCreate<M> {
         let work = with_query_caller(self.caller, async move {
             let needs_transaction = !self.attachments.is_empty()
                 || !self.parents.is_empty()
-                || !self.children.groups.is_empty()
+                || !self.children.is_empty()
                 || self.factory.is_some();
             if !needs_transaction || transaction.is_some() {
                 return self.persist_scoped(transaction).await;
@@ -1010,7 +1037,22 @@ impl<M: Model> PreparedCreate<M> {
         transaction: Option<&mut Transaction>,
     ) -> DatabaseFuture<'_, DatabaseResult<M>> {
         let Some(factory) = self.factory.take() else {
-            return Box::pin(self.persist(transaction));
+            return if self.children.factories.is_empty() {
+                Box::pin(self.persist(transaction))
+            } else {
+                Box::pin(async move {
+                    let transaction = transaction.ok_or(DatabaseError::TransactionClosed)?;
+                    if !transaction.belongs_to(&self.model.get_connection()?) {
+                        return Err(DatabaseError::InvalidQuery(
+                            "子模型工厂与创建事务连接不一致",
+                        ));
+                    }
+                    with_nested_transaction(transaction, current_recycled_models(), |transaction| {
+                        Box::pin(self.persist(Some(transaction)))
+                    })
+                    .await
+                })
+            };
         };
         Box::pin(async move {
             let transaction = transaction.ok_or(DatabaseError::TransactionClosed)?;
@@ -1131,6 +1173,16 @@ impl<M: Model> PreparedCreate<M> {
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
             create(model, transaction, &children.nonempty).await?;
+        }
+        if !children.factories.is_empty() {
+            let connection = transaction
+                .ok_or(DatabaseError::TransactionClosed)?
+                .get_connection()
+                .clone();
+            let pool = current_recycled_models();
+            for factory in children.factories {
+                factory(&connection, model, &pool).await?;
+            }
         }
         for hold in holds {
             hold(model)?;

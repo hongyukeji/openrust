@@ -1543,6 +1543,9 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
     assert_eq!(linked.owner_id, existing.id);
     assert_eq!(linked.owner.id, existing.id);
 
+    Box::pin(exercise_factory_has_one()).await?;
+    Box::pin(exercise_factory_has_many()).await?;
+
     let overridden = NestedNote::create()
         .title("override by field")
         .owner(NestedOwner::create().name("ignored by field"))
@@ -2145,7 +2148,212 @@ async fn exercise_typed_morph_owner_writes(
     Box::pin(exercise_factory_create_target(video, &reporting)).await?;
     Box::pin(exercise_factory_recycle(article, video, &reporting)).await?;
     Box::pin(exercise_factory_relation_methods(article, video, &remote)).await?;
+    Box::pin(exercise_factory_child_methods(video)).await?;
+    Box::pin(exercise_factory_child_rollback(&reporting)).await?;
     drop_typed_morph_schema(&reporting).await
+}
+
+async fn exercise_factory_has_one() -> DatabaseResult<()> {
+    let owners = Factory::<NestedOwner>::new(|| {
+        BTreeMap::from([("name".into(), "Owner with factory note".into())])
+    });
+    let notes = Factory::<NestedNote>::new(|| {
+        BTreeMap::from([("title".into(), "Note from typed factory".into())])
+    });
+    let featured = owners
+        .has(NestedOwner::featured_note, notes)
+        .create()
+        .await?;
+    assert_eq!(featured.featured_note.owner_id, featured.id);
+    assert_eq!(featured.featured_note.owner.id, featured.id);
+    Ok(())
+}
+
+async fn exercise_factory_has_many() -> DatabaseResult<()> {
+    let owner = create!(NestedOwner {
+        name: "Owner with factory notes"
+    })
+    .has(
+        NestedOwner::notes,
+        Factory::<NestedNote>::new(BTreeMap::new)
+            .count(2)
+            .sequence(|index| {
+                BTreeMap::from([("title".into(), format!("Factory note {index}").into())])
+            }),
+    )
+    .await?;
+    assert_eq!(owner.notes.len(), 2);
+    for note in &*owner.notes {
+        assert_eq!(note.owner_id, owner.id);
+        assert_eq!(note.owner.id, owner.id);
+    }
+    Ok(())
+}
+
+async fn exercise_factory_child_methods(existing: &EagerVideo) -> DatabaseResult<()> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let resolved = calls.clone();
+    let records = Factory::<EagerArticle>::new(|| {
+        BTreeMap::from([("headline".into(), "Factory batch parent".into())])
+    })
+    .count(2)
+    .has(
+        move |article: &EagerArticle| {
+            resolved.fetch_add(1, Ordering::Relaxed);
+            article.labels()
+        },
+        Factory::<EagerMediaLabel>::new(|| BTreeMap::from([("media_id".into(), 777_i64.into())]))
+            .after_making(|label| {
+                label.set_attribute("media_id", 778_i64);
+                Ok(())
+            })
+            .count(2),
+    )
+    .after_creating(|article| {
+        assert_eq!(article.labels.len(), 2);
+        Ok(())
+    })
+    .create()
+    .await?;
+    assert_eq!(records.len(), 2);
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    for article in records.iter() {
+        for label in &*article.labels {
+            assert_eq!(label.media_id, article.id);
+            assert!(matches!(&*label.media, EagerMedia::Article(owner) if owner.id == article.id));
+        }
+        let loaded = EagerArticle::query()
+            .with(EagerArticle::labels)
+            .find_or_fail(article.id)
+            .await?;
+        assert_eq!(loaded.labels.len(), 2);
+    }
+
+    let single = create!(EagerVideo {
+        id: 9620_i64,
+        caption: "Single factory child"
+    })
+    .has(
+        EagerVideo::latest_label,
+        Factory::<EagerMediaLabel>::new(BTreeMap::new),
+    )
+    .await?;
+    assert_eq!(single.latest_label.as_ref().unwrap().media_id, single.id);
+    assert!(
+        matches!(&*single.latest_label.as_ref().unwrap().media, EagerMedia::Video(owner) if owner.id == single.id)
+    );
+
+    let videos = Factory::<EagerVideo>::new(BTreeMap::new);
+    let child = Factory::<EagerMediaLabel>::new(BTreeMap::new).r#for(
+        EagerMediaLabel::previous,
+        Factory::<EagerVideo>::new(|| panic!("后置子工厂应复用已有视频")),
+    );
+    let parent = create!((videos) { id: 9622_i64, caption: "Factory child after overrides" })
+        .has(EagerVideo::labels, child)
+        .recycle(existing)
+        .await?;
+    assert_eq!(parent.labels.len(), 1);
+    assert!(
+        matches!(&*parent.labels[0].previous, Some(EagerMedia::Video(owner)) if owner.id == existing.id)
+    );
+
+    let failure = create!(EagerVideo {
+        id: 9623_i64,
+        caption: "Rollback factory child"
+    })
+    .has(
+        EagerVideo::labels,
+        Factory::<EagerMediaLabel>::new(|| BTreeMap::from([("id".into(), 9624_i64.into())]))
+            .after_creating(|_| Err(DatabaseError::InvalidQuery("子工厂回调失败"))),
+    )
+    .await;
+    assert!(matches!(
+        failure,
+        Err(DatabaseError::InvalidQuery("子工厂回调失败"))
+    ));
+    assert!(EagerVideo::query().find(9623).await?.is_none());
+    assert!(EagerMediaLabel::query().find(9624).await?.is_none());
+    Ok(())
+}
+
+async fn exercise_factory_child_rollback(connection: &Connection) -> DatabaseResult<()> {
+    const CANCELLED: &str = "直接子工厂回调失败";
+
+    let parents =
+        || Factory::<EagerVideo>::new(|| BTreeMap::from([("caption".into(), "Plant".into())]));
+    let single = parents().has(
+        EagerVideo::labels,
+        Factory::<EagerMediaLabel>::new(BTreeMap::new)
+            .after_creating(|_| Err(DatabaseError::InvalidQuery(CANCELLED))),
+    );
+    let mut transaction = connection.begin_transaction().await?;
+    let active = connection.clone();
+    transaction
+        .scope(move |_| {
+            Box::pin(async move {
+                let survivor = create!(EagerVideo {
+                    id: 9630_i64,
+                    caption: "Survivor"
+                })
+                .await?;
+                let failed = single
+                    .create_one_on(&active, BTreeMap::from([("id".into(), 9631_i64.into())]))
+                    .await;
+                assert!(matches!(
+                    failed,
+                    Err(DatabaseError::InvalidQuery(CANCELLED))
+                ));
+                assert!(EagerVideo::query().find(survivor.id).await?.is_some());
+                assert!(EagerVideo::query().find(9631).await?.is_none());
+                Ok(())
+            })
+        })
+        .await?;
+    transaction.commit().await?;
+
+    let sequence = AtomicUsize::new(0);
+    let batch = parents().count(2).has(
+        EagerVideo::labels,
+        Factory::<EagerMediaLabel>::new(BTreeMap::new).after_creating_with_parent(
+            |_, parent: Option<&EagerVideo>| {
+                if parent.expect("子工厂的父模型").id == 9633 {
+                    return Err(DatabaseError::InvalidQuery(CANCELLED));
+                }
+                Ok(())
+            },
+        ),
+    );
+    let failed = batch
+        .create_with_state_on(connection, |_| {
+            let id = 9632 + sequence.fetch_add(1, Ordering::Relaxed) as i64;
+            BTreeMap::from([("id".into(), id.into())])
+        })
+        .await;
+    assert!(matches!(
+        failed,
+        Err(DatabaseError::InvalidQuery(CANCELLED))
+    ));
+    assert!(EagerVideo::query().find(9630).await?.is_some());
+    for id in 9631..=9633_i64 {
+        assert!(EagerVideo::query().find(id).await?.is_none());
+        assert_eq!(
+            EagerMediaLabel::query()
+                .filter(EagerMediaLabel::media_id.eq(id))
+                .count("*")
+                .await?,
+            0
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[should_panic(expected = "单条关系的工厂应生成一条记录，实际设置了 2 条")]
+fn singular_factory_child_requires_one_record() {
+    drop(EagerVideo::create().has(
+        EagerVideo::latest_label,
+        Factory::<EagerMediaLabel>::new(BTreeMap::new).count(2),
+    ));
 }
 
 async fn exercise_factory_relation_methods(

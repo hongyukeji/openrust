@@ -2363,7 +2363,48 @@ fn children_with_parent<P: Model, C: Model>() -> FactoryBatch<C> {
 }
 ```
 
-Use `has` with `HasOne`, `HasMany`, `MorphOne` or `MorphMany`. `has_attached` accepts a `BelongsToMany` or `MorphToMany` descriptor and writes the pivot attributes. Writes are sequential. If a later relationship fails, earlier writes can remain.
+`has` accepts a `HasOne`, `HasMany`, `MorphOne`, or `MorphMany` descriptor. `has_attached` accepts a `BelongsToMany` or `MorphToMany` descriptor and writes the pivot attributes. When a factory uses these descriptors directly, writes are sequential by default. If a later relationship fails, earlier writes can remain.
+
+#### Creating children with relationship methods {#factory-typed-children}
+
+Pass a declared `HasMany`, `HasOne`, `MorphMany`, or `MorphOne` method to `has`. Each parent gets its own child records, and the created models are available through the relationship field. Supply one child for a single-record relationship. A single factory, a factory batch, and a `create!` builder commit their parent and child factory writes together. A failed create inside a transaction rolls back to its savepoint.
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    model::{BelongsTo, HasMany, create, model},
+};
+
+#[model]
+pub struct Dispatch {
+    pub id: i64,
+    pub title: String,
+    #[has_many]
+    pub shipments: HasMany<Shipment>,
+}
+
+#[model]
+pub struct Shipment {
+    pub id: i64,
+    pub dispatch_id: i64,
+    #[belongs_to]
+    pub dispatch: BelongsTo<Dispatch>,
+}
+
+pub async fn dispatch_batch() -> DatabaseResult<Collection<Dispatch>> {
+    Factory::<Dispatch>::new(|| Attributes::from([("title".into(), "Scheduled".into())]))
+        .count(2)
+        .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new).count(3))
+        .create()
+        .await
+}
+
+pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
+    create!(Dispatch { title: "Express" })
+        .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new))
+        .await
+}
+```
 
 #### Using a relationship method to assign an owner {#factory-typed-owners}
 

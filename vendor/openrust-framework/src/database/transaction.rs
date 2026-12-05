@@ -758,6 +758,13 @@ impl Transaction {
         &mut self,
         callback: impl for<'a> FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
     ) -> DatabaseResult<T> {
+        self.scope_work(callback).await
+    }
+
+    pub(super) async fn scope_work<'a, T>(
+        &'a mut self,
+        callback: impl FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
+    ) -> DatabaseResult<T> {
         let connection = self.connection.clone();
         let session = self.session.clone();
         let levels = self.levels.clone();

@@ -169,6 +169,15 @@ impl<P: Model, R: Model> HasOne<P, R> {
         self.0.factory_attributes(parent)
     }
 
+    #[doc(hidden)]
+    pub fn __named_factory(self, name: &'static str) -> Self {
+        Self(self.0.__named_factory(name), self.1)
+    }
+
+    pub(in crate::database::eloquent) fn factory_name(&self) -> Option<&'static str> {
+        self.0.factory_name()
+    }
+
     pub(in crate::database::eloquent) async fn save_factory_child(
         &self,
         parent: &P,

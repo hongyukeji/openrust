@@ -2363,7 +2363,48 @@ fn children_with_parent<P: Model, C: Model>() -> FactoryBatch<C> {
 }
 ```
 
-`has` 接收 `HasOne`、`HasMany`、`MorphOne` 或 `MorphMany`。`has_attached` 接收 `BelongsToMany` 或 `MorphToMany` 描述符，并写入中间表属性。写入按顺序执行。后续关联失败时，之前的写入可能保留。
+`has` 接收 `HasOne`、`HasMany`、`MorphOne` 或 `MorphMany` 描述符。`has_attached` 接收 `BelongsToMany` 或 `MorphToMany` 描述符，并写入中间表属性。工厂直接使用这些描述符时，写入默认按顺序执行，后续关联失败时，之前的写入可能保留。
+
+#### 通过关系方法创建子模型 {#factory-typed-children}
+
+向 `has` 传入声明式 `HasMany`、`HasOne`、`MorphMany` 或 `MorphOne` 的关系方法。每条父记录分别创建子记录，返回模型会回填对应的关系字段。单条关系的工厂须生成一条记录。单条工厂、批量工厂和 `create!` 构建器都会在同一事务中提交父记录和子工厂的写入。在已有事务中创建失败时，会回滚到本次创建的保存点。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    model::{BelongsTo, HasMany, create, model},
+};
+
+#[model]
+pub struct Dispatch {
+    pub id: i64,
+    pub title: String,
+    #[has_many]
+    pub shipments: HasMany<Shipment>,
+}
+
+#[model]
+pub struct Shipment {
+    pub id: i64,
+    pub dispatch_id: i64,
+    #[belongs_to]
+    pub dispatch: BelongsTo<Dispatch>,
+}
+
+pub async fn dispatch_batch() -> DatabaseResult<Collection<Dispatch>> {
+    Factory::<Dispatch>::new(|| Attributes::from([("title".into(), "Scheduled".into())]))
+        .count(2)
+        .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new).count(3))
+        .create()
+        .await
+}
+
+pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
+    create!(Dispatch { title: "Express" })
+        .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new))
+        .await
+}
+```
 
 #### 通过关系方法指定所属模型 {#factory-typed-owners}
 

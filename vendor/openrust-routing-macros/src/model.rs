@@ -413,9 +413,10 @@ impl Relation {
         let (descriptor, constructor) = match self.kind {
             Kind::HasMany | Kind::HasOne => {
                 let foreign = external_key("foreign_key", format!("{parent}_id"))?;
+                let name = self.field.unraw().to_string();
                 (
                     quote!(#descriptors::#kind<#parent_ty, #related>),
-                    quote!(#descriptors::#kind::new(#local, #foreign)),
+                    quote!(#descriptors::#kind::new(#local, #foreign).__named_factory(#name)),
                 )
             }
             Kind::BelongsTo => {
@@ -475,6 +476,7 @@ impl Relation {
                 )
             }
             Kind::MorphOne | Kind::MorphMany => {
+                let name = self.field.unraw().to_string();
                 let specification = self.inverse.as_ref().expect("多态反向关系已检查方法路径");
                 let mut inverse = specification.method.clone();
                 let method = inverse.segments.last_mut().expect("方法路径");
@@ -504,7 +506,7 @@ impl Relation {
                 });
                 (
                     quote!(#descriptors::#kind<Self, #related>),
-                    quote!(#inverse().#mode(Self::#local_field)#selection),
+                    quote!(#inverse().#mode(Self::#local_field)#selection.__named_factory(#name)),
                 )
             }
         };
@@ -1019,6 +1021,16 @@ fn write_builders(
             #[track_caller]
             #vis fn recycle<__N: ::openrust::model::Model>(self, models: impl ::openrust::model::IntoModels<__N>) -> Self {
                 Self(self.0.recycle(models))
+            }
+
+            /// 通过指定关系创建子模型工厂的记录。
+            #[track_caller]
+            #vis fn has<__N: ::openrust::model::Model>(
+                self,
+                relation: impl #framework::factories::FactoryChild<#name, __N>,
+                children: impl ::core::convert::Into<#framework::factories::FactoryChildren<__N>>,
+            ) -> Self {
+                Self(self.0.has(relation, children))
             }
         }
 

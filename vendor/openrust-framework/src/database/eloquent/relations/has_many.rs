@@ -622,23 +622,37 @@ impl<P: Model, R: Model> HasMany<P, R> {
         Ok((defaults, model.state().attributes.clone()))
     }
 
+    #[doc(hidden)]
+    pub fn __named_factory(mut self, name: &'static str) -> Self {
+        self.0.factory_name = Some(name);
+        self
+    }
+
+    pub(in crate::database::eloquent) fn factory_name(&self) -> Option<&'static str> {
+        self.0.factory_name
+    }
+
     pub(in crate::database::eloquent) async fn save_factory_child(
         &self,
         parent: &P,
         model: &mut R,
     ) -> DatabaseResult<bool> {
-        let connection = self.0.connection(parent)?;
-        if model
-            .state()
-            .connection
-            .as_ref()
-            .is_some_and(|current| !current.same_query_source(&connection))
-        {
-            return Err(DatabaseError::InvalidQuery(
-                "mixed relationship connections",
-            ));
+        if self.0.factory_name.is_some() {
+            self.set_parent_attributes(parent, model)?;
+        } else {
+            let connection = self.0.connection(parent)?;
+            if model
+                .state()
+                .connection
+                .as_ref()
+                .is_some_and(|current| !current.same_query_source(&connection))
+            {
+                return Err(DatabaseError::InvalidQuery(
+                    "mixed relationship connections",
+                ));
+            }
         }
-        self.0.hydrate_inverse(parent, model);
+        self.0.hydrate_factory_inverse(parent, model);
         model.save().await
     }
 
@@ -787,13 +801,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         create: CreateBuilder<R>,
         transaction: &'a mut Transaction,
     ) -> DatabaseFuture<'a, DatabaseResult<R>> {
-        self.0.inverse = self.0.inverse.or(self.0.nested_morph_inverse).or_else(|| {
-            if self.0.discriminator.is_none() {
-                R::__inverse_belongs_to(std::any::TypeId::of::<P>(), self.0.related)
-            } else {
-                None
-            }
-        });
+        self.0.inverse = self.0.creation_inverse();
         self.__bind_model(parent)
             .bind_create(create)
             .run_nested(transaction)

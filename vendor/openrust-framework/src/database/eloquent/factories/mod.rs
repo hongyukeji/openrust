@@ -23,6 +23,7 @@ use crate::{
 use super::{
     Attributes, Collection, Model, casts,
     collection::without_relationship_autoloading,
+    persistence,
     relations::{BelongsToMany, Relation},
     soft_deletes,
 };
@@ -53,7 +54,7 @@ impl<'a> RelationContext<'a> {
 }
 type Callback<M> = dyn Fn(&mut M) -> DatabaseResult<()> + Send + Sync;
 type PivotResolver<M> = dyn Fn(&M) -> DatabaseResult<Attributes> + Send + Sync;
-type Relationship<M> = dyn for<'a> Fn(
+pub(super) type Relationship<M> = dyn for<'a> Fn(
         &'a Connection,
         &'a mut M,
         &'a [RecycledModel],
@@ -304,6 +305,77 @@ impl<R: Model> From<FactoryBatch<R>> for FactoryChildren<R> {
     }
 }
 
+#[track_caller]
+pub(super) fn factory_child_method<P: Model, R: Model, D: FactoryChild<P, R>>(
+    relation: D,
+    children: FactoryChildren<R>,
+) -> Box<Relationship<P>> {
+    let relation = Arc::new(relation);
+    factory_child_operation(move |_| Ok(relation.clone()), children)
+}
+
+#[track_caller]
+fn factory_child_operation<P: Model, R: Model, D: FactoryChild<P, R>>(
+    relation: impl Fn(&P) -> DatabaseResult<Arc<D>> + Send + Sync + 'static,
+    children: FactoryChildren<R>,
+) -> Box<Relationship<P>> {
+    let count = match &children {
+        FactoryChildren::Uncounted(_) => 1,
+        FactoryChildren::Counted(batch) => batch.count.load(Ordering::Relaxed),
+    };
+    assert!(
+        !D::__requires_transaction() || !D::__holds_one() || count == 1,
+        "单条关系的工厂应生成一条记录，实际设置了 {count} 条"
+    );
+    let operation = Arc::new((relation, children));
+    Box::new(move |connection, parent, inherited| {
+        let operation = operation.clone();
+        Box::pin(async move {
+            let (relation, children) = &*operation;
+            let relation = relation(parent)?.__prepare(parent)?;
+            let factory = match children {
+                FactoryChildren::Uncounted(factory) => factory,
+                FactoryChildren::Counted(batch) => &batch.factory,
+            };
+            let connection = factory.resolve_related_connection(connection)?;
+            let pool = factory.recycle_pool(inherited);
+            let context = Some(RelationContext {
+                attributes: Some(&relation.attributes),
+                parent,
+            });
+            let mut models = match children {
+                FactoryChildren::Uncounted(factory) => vec![
+                    factory
+                        .make_one_prepared(
+                            &connection,
+                            &pool,
+                            &std::sync::OnceLock::new(),
+                            context,
+                            |_| Attributes::new(),
+                        )
+                        .await?,
+                ],
+                FactoryChildren::Counted(children) => children
+                    .make_with_pool(&connection, &pool, context)
+                    .await?
+                    .into_iter()
+                    .collect(),
+            };
+            for child in &mut models {
+                if !(relation.save)(parent, child).await? {
+                    return Err(DatabaseError::InvalidQuery(
+                        "factory child creation cancelled",
+                    ));
+                }
+                factory.create_children(&connection, child, &pool).await?;
+            }
+            factory.run_after_creating(&mut models, Some(parent))?;
+            (relation.hold)(parent, models);
+            Ok(())
+        })
+    })
+}
+
 /// Selects generated or already persisted models for a factory attachment.
 pub enum FactoryAttachment<R: Model> {
     Generated(Box<FactoryBatch<R>>),
@@ -486,16 +558,22 @@ tokio::task_local! {
 
 pub(super) type RecycledModels = Arc<[RecycledModel]>;
 
+pub(super) fn current_recycled_models() -> RecycledModels {
+    NESTED_FACTORY
+        .try_with(|scope| scope.recycled.clone())
+        .unwrap_or_default()
+}
+
 struct NestedFactory {
     source: Connection,
     recycled: RecycledModels,
     identity: Arc<()>,
 }
 
-pub(super) async fn with_nested_transaction<T: Send + 'static>(
-    transaction: &mut Transaction,
+pub(super) async fn with_nested_transaction<'a, T: Send + 'static>(
+    transaction: &'a mut Transaction,
     recycled: RecycledModels,
-    work: impl for<'a> FnOnce(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<T>> + Send,
+    work: impl FnOnce(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<T>> + Send,
 ) -> DatabaseResult<T> {
     let identity = NESTED_FACTORY
         .try_with(|scope| scope.identity.clone())
@@ -506,7 +584,7 @@ pub(super) async fn with_nested_transaction<T: Send + 'static>(
         identity,
     };
     transaction
-        .scope(|transaction| Box::pin(NESTED_FACTORY.scope(scope, work(transaction))))
+        .scope_work(|transaction| Box::pin(NESTED_FACTORY.scope(scope, work(transaction))))
         .await
 }
 
@@ -521,6 +599,7 @@ pub struct Factory<M: Model> {
     expand_relationships: bool,
     excluded_parents: Vec<FactoryParentSelector>,
     children: Vec<Box<Relationship<M>>>,
+    transactional_children: bool,
     after_making: Vec<Box<Callback<M>>>,
     after_creating: Vec<Box<CreateCallback<M>>>,
 }
@@ -589,6 +668,7 @@ impl<M: Model> Factory<M> {
             expand_relationships: EXPAND_RELATIONSHIPS_BY_DEFAULT.load(Ordering::Relaxed),
             excluded_parents: Vec::new(),
             children: Vec::new(),
+            transactional_children: false,
             after_making: Vec::new(),
             after_creating: Vec::new(),
         }
@@ -949,13 +1029,16 @@ impl<M: Model> Factory<M> {
     }
 
     #[must_use]
+    #[track_caller]
     pub fn has<R: Model>(
-        self,
+        mut self,
         relation: impl FactoryChild<M, R>,
         children: impl Into<FactoryChildren<R>>,
     ) -> Self {
-        let relation = Arc::new(relation);
-        self.has_resolved(move |_| Ok(relation.clone()), children.into())
+        self.transactional_children |= requires_child_transaction(&relation);
+        self.children
+            .push(factory_child_method(relation, children.into()));
+        self
     }
 
     /// Resolves a registered model relationship by name and Rust descriptor type.
@@ -987,61 +1070,14 @@ impl<M: Model> Factory<M> {
         self.has_named::<R, D>(name, children)
     }
 
+    #[track_caller]
     fn has_resolved<R: Model, D: FactoryChild<M, R>>(
         mut self,
         relation: impl Fn(&M) -> DatabaseResult<Arc<D>> + Send + Sync + 'static,
         children: FactoryChildren<R>,
     ) -> Self {
-        let relation = Arc::new((relation, children));
         self.children
-            .push(Box::new(move |connection, parent, inherited| {
-                let relation = Arc::clone(&relation);
-                Box::pin(async move {
-                    let (relation, children) = &*relation;
-                    let relation = relation(parent)?;
-                    let factory = match children {
-                        FactoryChildren::Uncounted(factory) => factory,
-                        FactoryChildren::Counted(batch) => &batch.factory,
-                    };
-                    let connection = factory.resolve_related_connection(connection)?;
-                    let pool = factory.recycle_pool(inherited);
-                    let attributes = relation.attributes(parent)?;
-                    let context = Some(RelationContext {
-                        attributes: Some(&attributes),
-                        parent,
-                    });
-                    let mut single;
-                    let mut batch;
-                    let models = match children {
-                        FactoryChildren::Uncounted(factory) => {
-                            single = factory
-                                .make_one_prepared(
-                                    &connection,
-                                    &pool,
-                                    &std::sync::OnceLock::new(),
-                                    context,
-                                    |_| Attributes::new(),
-                                )
-                                .await?;
-                            std::slice::from_mut(&mut single)
-                        }
-                        FactoryChildren::Counted(children) => {
-                            batch = children.make_with_pool(&connection, &pool, context).await?;
-                            batch.models_mut()
-                        }
-                    };
-                    for child in &mut *models {
-                        if !relation.save(parent, child).await? {
-                            return Err(DatabaseError::InvalidQuery(
-                                "factory child creation cancelled",
-                            ));
-                        }
-                        factory.create_children(&connection, child, &pool).await?;
-                    }
-                    factory.run_after_creating(models, Some(parent))?;
-                    Ok(())
-                })
-            }));
+            .push(factory_child_operation(relation, children));
         self
     }
 
@@ -1785,21 +1821,28 @@ impl<M: Model> Factory<M> {
         M::without_events(self.create_many_on(connection, records)).await
     }
 
-    async fn create_many_prepared(
-        &self,
-        connection: &Connection,
+    fn create_many_prepared<'a>(
+        &'a self,
+        connection: &'a Connection,
         records: FactoryRecords,
         default_count: usize,
-    ) -> DatabaseResult<Collection<M>> {
-        let faker = std::sync::OnceLock::new();
-        let mut models = Vec::new();
-        for attributes in records.into_attributes(default_count) {
-            models.push(
-                self.create_one_prepared(connection, &self.recycled, &faker, None, |_| attributes)
-                    .await?,
-            );
-        }
-        Ok(Collection::new(models).without_relationship_autoloading())
+    ) -> DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
+        self.creating(
+            connection,
+            Box::pin(async move {
+                let faker = std::sync::OnceLock::new();
+                let mut models = Vec::new();
+                for attributes in records.into_attributes(default_count) {
+                    models.push(
+                        self.create_one_unscoped(connection, &self.recycled, &faker, None, |_| {
+                            attributes
+                        })
+                        .await?,
+                    );
+                }
+                Ok(Collection::new(models).without_relationship_autoloading())
+            }),
+        )
     }
 
     pub async fn create_quietly(&self) -> DatabaseResult<M> {
@@ -2108,7 +2151,37 @@ impl<M: Model> Factory<M> {
         self.run_after_creating(std::slice::from_mut(model), None)
     }
 
-    async fn create_one_prepared(
+    fn creating<'a, T: Send + 'static>(
+        &self,
+        connection: &'a Connection,
+        work: DatabaseFuture<'a, DatabaseResult<T>>,
+    ) -> DatabaseFuture<'a, DatabaseResult<T>> {
+        if !self.transactional_children || NESTED_FACTORY.try_with(|_| ()).is_ok() {
+            return work;
+        }
+        let pool = self.nested_recycle_pool();
+        Box::pin(async move {
+            let mut transaction = connection.begin_transaction().await?;
+            let result = with_nested_transaction(&mut transaction, pool, |_| work).await;
+            persistence::finish_transaction(&mut transaction, result).await
+        })
+    }
+
+    fn create_one_prepared<'a>(
+        &'a self,
+        connection: &'a Connection,
+        pool: &'a [RecycledModel],
+        faker: &'a std::sync::OnceLock<Arc<Faker>>,
+        context: Option<RelationContext<'a>>,
+        state: impl FnOnce(&Attributes) -> Attributes + Send + 'a,
+    ) -> DatabaseFuture<'a, DatabaseResult<M>> {
+        self.creating(
+            connection,
+            Box::pin(self.create_one_unscoped(connection, pool, faker, context, state)),
+        )
+    }
+
+    async fn create_one_unscoped(
         &self,
         connection: &Connection,
         pool: &[RecycledModel],
@@ -2179,6 +2252,10 @@ impl<M: Model> Factory<M> {
         }
         Ok(())
     }
+}
+
+fn requires_child_transaction<P: Model, R: Model, D: FactoryChild<P, R>>(_relation: &D) -> bool {
+    D::__requires_transaction()
 }
 
 fn inferred_relation_name<R: Model>(count: isize) -> String {
@@ -2869,12 +2946,12 @@ impl<M: Model> FactoryBatch<M> {
         parent: &P,
         mut state: impl FnMut(&Attributes, &P) -> Attributes + Send,
     ) -> DatabaseResult<Collection<M>> {
-        Box::pin(self.create_with_state_on_prepared(
+        self.create_with_state_on_prepared(
             connection,
             &[],
             Some(RelationContext::parent_only(parent)),
             |attributes| state(attributes, parent),
-        ))
+        )
         .await
     }
 
@@ -2957,7 +3034,8 @@ impl<M: Model> FactoryBatch<M> {
         connection: &Connection,
         state: impl FnMut(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<Collection<M>> {
-        Box::pin(self.create_with_state_on_prepared(connection, &[], None, state)).await
+        self.create_with_state_on_prepared(connection, &[], None, state)
+            .await
     }
 
     /// Inserts the generated batch in one statement after running afterMaking callbacks.
@@ -3061,25 +3139,30 @@ impl<M: Model> FactoryBatch<M> {
             .await
     }
 
-    async fn create_with_state_on_prepared(
-        &self,
-        connection: &Connection,
-        inherited: &[RecycledModel],
-        relation: Option<RelationContext<'_>>,
-        state: impl FnMut(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        let pool = self.factory.recycle_pool(inherited);
-        let mut models = self
-            .make_with_state_on_prepared(connection, &pool, relation, state)
-            .await?;
-        self.store_models(
+    fn create_with_state_on_prepared<'a>(
+        &'a self,
+        connection: &'a Connection,
+        inherited: &'a [RecycledModel],
+        relation: Option<RelationContext<'a>>,
+        state: impl FnMut(&Attributes) -> Attributes + Send + 'a,
+    ) -> DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
+        self.factory.creating(
             connection,
-            &pool,
-            &mut models,
-            relation.map(|context| context.parent),
+            Box::pin(async move {
+                let pool = self.factory.recycle_pool(inherited);
+                let mut models = self
+                    .make_with_state_on_prepared(connection, &pool, relation, state)
+                    .await?;
+                self.store_models(
+                    connection,
+                    &pool,
+                    &mut models,
+                    relation.map(|context| context.parent),
+                )
+                .await?;
+                Ok(models)
+            }),
         )
-        .await?;
-        Ok(models)
     }
 
     async fn store_models(

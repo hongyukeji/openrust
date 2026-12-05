@@ -2363,7 +2363,48 @@ fn children_with_parent<P: Model, C: Model>() -> FactoryBatch<C> {
 }
 ```
 
-`has` 接受 `HasOne`、`HasMany`、`MorphOne` 或 `MorphMany`。`has_attached` 接受 `BelongsToMany` 或 `MorphToMany` 描述元，並寫入中介表屬性。寫入依序執行。後續關聯失敗時，先前的寫入可能保留。
+`has` 接受 `HasOne`、`HasMany`、`MorphOne` 或 `MorphMany` 描述元。`has_attached` 接受 `BelongsToMany` 或 `MorphToMany` 描述元，並寫入中介表屬性。工廠直接使用這些描述元時，預設會依序寫入，後續關聯失敗時，先前的寫入可能保留。
+
+#### 透過關聯方法建立子模型 {#factory-typed-children}
+
+向 `has` 傳入宣告式 `HasMany`、`HasOne`、`MorphMany` 或 `MorphOne` 的關聯方法。每筆父記錄分別建立子記錄，傳回的模型會填入對應的關聯欄位。單筆關聯的工廠須產生一筆記錄。單筆工廠、批次工廠和 `create!` 建構器都會在同一筆交易中提交父記錄與子工廠的寫入。在既有交易中建立失敗時，會回復至這次建立的儲存點。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    model::{BelongsTo, HasMany, create, model},
+};
+
+#[model]
+pub struct Dispatch {
+    pub id: i64,
+    pub title: String,
+    #[has_many]
+    pub shipments: HasMany<Shipment>,
+}
+
+#[model]
+pub struct Shipment {
+    pub id: i64,
+    pub dispatch_id: i64,
+    #[belongs_to]
+    pub dispatch: BelongsTo<Dispatch>,
+}
+
+pub async fn dispatch_batch() -> DatabaseResult<Collection<Dispatch>> {
+    Factory::<Dispatch>::new(|| Attributes::from([("title".into(), "Scheduled".into())]))
+        .count(2)
+        .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new).count(3))
+        .create()
+        .await
+}
+
+pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
+    create!(Dispatch { title: "Express" })
+        .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new))
+        .await
+}
+```
 
 #### 透過關聯方法指定所屬模型 {#factory-typed-owners}
 

@@ -1,11 +1,23 @@
 use std::{future::Future, sync::Arc};
 
-use crate::database::DatabaseResult;
+use crate::database::{DatabaseFuture, DatabaseResult};
 
 use super::super::{
     Attributes, Model, Morph, MorphQuery, Variant,
-    relations::{BelongsTo, HasMany, HasOne, MorphMany, MorphOne, MorphTo},
+    model_write::hold_created_collection,
+    relations::{BelongsTo, HasMany, HasOne, MorphMany, MorphOne, MorphTo, Relation},
 };
+
+type SaveFactoryChild<P, R> =
+    dyn for<'a> Fn(&'a P, &'a mut R) -> DatabaseFuture<'a, DatabaseResult<bool>> + Send;
+type HoldFactoryChildren<P, R> = dyn FnOnce(&mut P, Vec<R>) + Send;
+
+#[doc(hidden)]
+pub struct PreparedFactoryChild<P, R> {
+    pub(super) attributes: (Attributes, Attributes),
+    pub(super) save: Box<SaveFactoryChild<P, R>>,
+    pub(super) hold: Box<HoldFactoryChildren<P, R>>,
+}
 
 /// A factory relationship that saves a generated child of a persisted model.
 pub trait FactoryChild<P: Model, R: Model>: Send + Sync + 'static {
@@ -15,10 +27,76 @@ pub trait FactoryChild<P: Model, R: Model>: Send + Sync + 'static {
     }
 
     fn save(&self, parent: &P, child: &mut R) -> impl Future<Output = DatabaseResult<bool>> + Send;
+
+    #[doc(hidden)]
+    fn __holds_one() -> bool {
+        false
+    }
+
+    #[doc(hidden)]
+    fn __requires_transaction() -> bool {
+        false
+    }
+
+    #[doc(hidden)]
+    fn __hold(&self, _parent: &mut P, _children: Vec<R>) {}
+
+    #[doc(hidden)]
+    fn __prepare(self: Arc<Self>, parent: &P) -> DatabaseResult<PreparedFactoryChild<P, R>> {
+        let attributes = self.attributes(parent)?;
+        let save = self.clone();
+        Ok(PreparedFactoryChild {
+            attributes,
+            save: Box::new(move |parent, child| {
+                let relation = save.clone();
+                Box::pin(async move { relation.save(parent, child).await })
+            }),
+            hold: Box::new(move |parent, children| self.__hold(parent, children)),
+        })
+    }
+}
+
+impl<P, R, F, D> FactoryChild<P, R> for F
+where
+    P: Model,
+    R: Model,
+    F: Fn(&P) -> D + Send + Sync + 'static,
+    D: FactoryChild<P, R>,
+{
+    fn attributes(&self, parent: &P) -> DatabaseResult<(Attributes, Attributes)> {
+        self(parent).attributes(parent)
+    }
+
+    async fn save(&self, parent: &P, child: &mut R) -> DatabaseResult<bool> {
+        self(parent).save(parent, child).await
+    }
+
+    fn __holds_one() -> bool {
+        D::__holds_one()
+    }
+
+    fn __requires_transaction() -> bool {
+        true
+    }
+
+    fn __prepare(self: Arc<Self>, parent: &P) -> DatabaseResult<PreparedFactoryChild<P, R>> {
+        Arc::new(self(parent)).__prepare(parent)
+    }
+}
+
+fn hold_factory_one<P, R, D>(parent: &mut P, name: &str, children: Vec<R>)
+where
+    P: Model,
+    R: Model,
+    D: Relation<Parent = P, Output = Option<Arc<R>>>,
+{
+    if !parent.relation_loaded(name) {
+        parent.set_relation::<D>(name, children.into_iter().next().map(Arc::new));
+    }
 }
 
 macro_rules! factory_children {
-    ($($relation:ident),+ $(,)?) => {
+    ($($relation:ident => $one:literal, $hold:ident);+ $(;)?) => {
         $(impl<P: Model, R: Model> FactoryChild<P, R> for $relation<P, R> {
             fn attributes(&self, parent: &P) -> DatabaseResult<(Attributes, Attributes)> {
                 self.factory_attributes(parent)
@@ -27,11 +105,24 @@ macro_rules! factory_children {
             fn save(&self, parent: &P, child: &mut R) -> impl Future<Output = DatabaseResult<bool>> + Send {
                 self.save_factory_child(parent, child)
             }
+
+            fn __holds_one() -> bool { $one }
+
+            fn __hold(&self, parent: &mut P, children: Vec<R>) {
+                if let Some(name) = self.factory_name() {
+                    $hold::<P, R, Self>(parent, name, children);
+                }
+            }
         })+
     };
 }
 
-factory_children!(HasOne, HasMany, MorphOne, MorphMany);
+factory_children!(
+    HasOne => true, hold_factory_one;
+    HasMany => false, hold_created_collection;
+    MorphOne => true, hold_factory_one;
+    MorphMany => false, hold_created_collection;
+);
 
 /// A factory relationship that associates the generated model with an owner.
 pub trait FactoryParent<M: Model, R: Model>: Send + Sync + 'static {
