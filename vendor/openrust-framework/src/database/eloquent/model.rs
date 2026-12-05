@@ -14,9 +14,9 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, EagerLoads, IntoCount, IntoEager, Key, ModelMetadata,
-    ModelState, NamedScope, RelationAggregate, RelationAggregateQuery, Scope, Touches,
-    VisibilityCondition,
+    Attributes, Builder, Collection, EagerLoads, IntoCount, IntoEager, Key, ModelList,
+    ModelMetadata, ModelState, NamedScope, RelationAggregate, RelationAggregateQuery, Scope,
+    Touches, VisibilityCondition,
     casts::{self, Attribute, AttributeCast, CastableEnum, CastableObject},
     concerns, persistence,
     relations::{ExistenceRelation, Relation},
@@ -1624,11 +1624,7 @@ pub trait Model: Sized + Send + Sync + 'static {
         &mut self,
         relations: impl IntoCount<Self>,
     ) -> impl Future<Output = DatabaseResult<()>> + Send {
-        let loads = relations.__aggregate(EagerLoads::default(), false);
-        with_query_caller(
-            std::panic::Location::caller(),
-            concerns::has_relationships::load_eager(loads, std::slice::from_mut(self)),
-        )
+        std::slice::from_mut(self).load_count(relations)
     }
 
     #[track_caller]
@@ -1636,11 +1632,7 @@ pub trait Model: Sized + Send + Sync + 'static {
         &mut self,
         relations: impl IntoCount<Self>,
     ) -> impl Future<Output = DatabaseResult<()>> + Send {
-        let loads = relations.__aggregate(EagerLoads::default(), true);
-        with_query_caller(
-            std::panic::Location::caller(),
-            concerns::has_relationships::load_eager(loads, std::slice::from_mut(self)),
-        )
+        std::slice::from_mut(self).load_exists(relations)
     }
 
     #[track_caller]

@@ -681,6 +681,8 @@ pub async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
 
 ### 加载关系计数和存在结果 {#typed-relation-projections}
 
+导入 `openrust::model::ModelList` 后，可在 `Vec` 或模型切片上调用 `load`、`load_missing`、`load_count` 和 `load_exists`。对局部切片调用时，只更新其中的模型。
+
 向 `with_count` 和 `with_exists` 传入已注册的关系方法或由这些方法组成的元组。结果写入 `posts_count`、`posts_exists` 等属性。没有匹配记录的父模型得到 `0` 和 `false`。读取这些属性后，仍可通过 `load` 或 `load_missing` 加载关联记录。
 
 已有模型或集合可用 `load_count` 和 `load_exists` 接受相同的关系声明。

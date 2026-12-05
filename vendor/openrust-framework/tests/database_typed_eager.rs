@@ -14,7 +14,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
-    model::Model,
+    model::{Model, ModelList},
     prelude::{MorphRelation as _, Relation as _},
     routing::Router,
 };
@@ -396,6 +396,32 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
         Some(&Value::Bool(false))
     );
     assert!(!collection[1].relation_loaded("posts"));
+
+    let mut selected = Author::query_on(connection)
+        .order_by("id")
+        .get()
+        .await?
+        .into_iter()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        selected.keys(),
+        vec![1_i64.into(), 2_i64.into(), 3_i64.into()]
+    );
+    selected[1..].load_count(Author::posts).await?;
+    selected.load_exists(Author::mentor).await?;
+    assert!(selected[0].get_attribute("posts_count").is_none());
+    assert_eq!(aggregate_count(&selected[1], "posts_count"), 3);
+    assert_eq!(
+        selected[1].get_attribute("mentor_exists"),
+        Some(&Value::Bool(true))
+    );
+    selected[..1].load(Author::posts).await?;
+    selected.load_missing(Author::posts).await?;
+    assert!(
+        selected
+            .iter()
+            .all(|author| author.relation_loaded("posts"))
+    );
 
     let reporting = Db::connection(Some("reporting"))?;
     let loaded = Author::query_on(connection)

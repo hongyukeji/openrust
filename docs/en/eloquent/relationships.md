@@ -685,6 +685,8 @@ Pass a registered relation method or a tuple of them to `with_count` and `with_e
 
 Use `load_count` and `load_exists` with the same declarations on a model or collection you already have.
 
+Import `openrust::model::ModelList` to call `load`, `load_missing`, `load_count`, or `load_exists` on a `Vec` or a model slice. A call on a subslice affects only the models in that slice.
+
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
 use openrust::model::{Model, Relation};

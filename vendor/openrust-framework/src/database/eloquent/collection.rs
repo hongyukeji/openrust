@@ -12,8 +12,8 @@ use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult,
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
 
 use super::{
-    Attributes, Builder, EagerLoads, IntoCount, IntoEager, Model, ModelState, NamedRelations,
-    RelatedBatch, RelatedModels, RelationAggregate, RelationAggregateQuery,
+    Attributes, Builder, EagerLoads, IntoCount, IntoEager, Model, ModelList, ModelState,
+    NamedRelations, RelatedBatch, RelatedModels, RelationAggregate, RelationAggregateQuery,
     concerns::has_relationships,
     relations::{ExistenceRelation, MorphTarget, MorphTo, Relation, relation::dictionary_key},
 };
@@ -974,10 +974,7 @@ impl<M: Model> Collection<M> {
     }
 
     pub fn model_keys(&self) -> Vec<Value> {
-        self.models
-            .iter()
-            .map(|model| model.get_key().cloned().unwrap_or(Value::Null))
-            .collect()
+        self.models.keys()
     }
 
     /// Reports the compiled model type for a nonempty collection.
@@ -1390,11 +1387,7 @@ impl<M: Model> Collection<M> {
         &mut self,
         relations: impl IntoCount<M>,
     ) -> impl std::future::Future<Output = DatabaseResult<()>> + Send {
-        let loads = relations.__aggregate(EagerLoads::default(), false);
-        crate::database::events::with_query_caller(
-            std::panic::Location::caller(),
-            has_relationships::load_eager(loads, &mut self.models),
-        )
+        self.models.load_count(relations)
     }
 
     /// 为集合中的模型加载关系存在结果。
@@ -1403,11 +1396,7 @@ impl<M: Model> Collection<M> {
         &mut self,
         relations: impl IntoCount<M>,
     ) -> impl std::future::Future<Output = DatabaseResult<()>> + Send {
-        let loads = relations.__aggregate(EagerLoads::default(), true);
-        crate::database::events::with_query_caller(
-            std::panic::Location::caller(),
-            has_relationships::load_eager(loads, &mut self.models),
-        )
+        self.models.load_exists(relations)
     }
 
     query_callers! {

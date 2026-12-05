@@ -151,6 +151,11 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 x86_64／Rust 1.95.0。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP `GET /api/authors/with-aggregates` 和 PostgreSQL 独立 Artisan `db:typed-eager` 共 5 项。覆盖跨连接、事务未提交数据、中间表和通过关系、嵌套补载、独立缓存及查询失败。外部 crate 编译正例和错误父模型、反向多态负例验证类型约束。数值聚合两参数调用的编译基线仍为 E0061。
 - 关系、模型事件、API Resource、三库多态和 Telescope 共 18 项既有回归。Windows 严格 Clippy、五扩展应用组合定向检查、三语站点构建、18 项浏览器检查、工作区格式和差异检查通过。证据目录为 `target/tmp/rel-v01-wsl/lr03-relation-projections/`。数值与有序列聚合、上游 `ModelList` 切片入口、模型宏关系字段读取、macOS 本机与 REL-V01 仍在跟踪。
 
+## LR-03 模型切片关系加载
+
+- 从 `master` 的 `ac9ef6951` 接续。固定 Laravel Rust 通过 `ModelList<M>` 为 `[M]` 暴露 `keys` 及批量关系加载，`Vec` 可直接调用。OpenRust 的 `load`、`load_missing`、`load_count`、`load_exists` 复用现有 Eloquent 类型化加载器。`keys` 沿用当前模型的 `Value` 主键表示，未设置的主键返回 `Null`，并保留切片顺序。列聚合和模型宏生成的主键与关系字段继续跟踪。 [固定切片契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/relation.rs#L924)
+- WSL2 Ubuntu 24.04 x86_64／Rust 1.95.0。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP 和 PostgreSQL 独立 Artisan 共 5 项定向用例。三库及 Artisan 消费者核对切片范围、键顺序、计数和存在结果、直接加载与补载。Windows 严格 Clippy、五扩展应用组合检查、工作区格式、三语构建与 18 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr03-model-list/`。macOS 本机与 REL-V01 继续跟踪。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。
