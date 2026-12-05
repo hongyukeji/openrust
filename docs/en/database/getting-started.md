@@ -501,6 +501,32 @@ async fn contact_status(
 }
 ```
 
+#### Reading models with SQL {#sql-model-rows}
+
+A model declared with `#[model]` implements `FromRow` automatically. Select every declared column, using the column name from `#[column]` where one is set. Define nullable columns as `Option<T>`. SQL leaves model relations unloaded.
+
+```rust
+use openrust::{database::{Connection, DatabaseResult, query}, model::model};
+
+#[model(table = "template_model_notes")]
+pub struct TemplateNote {
+    pub id: i64,
+    #[column("note")]
+    pub text: Option<String>,
+}
+
+pub async fn load_model_note(
+    connection: &Connection,
+    id: i64,
+) -> DatabaseResult<Option<TemplateNote>> {
+    query!(connection, "SELECT id, note FROM template_model_notes WHERE id = {id}")
+        .select_one_as::<TemplateNote>()
+        .await
+}
+```
+
+The model keeps the connection that read it. Changing a field and calling `Model::save()` writes to that connection. The same connection is kept when reading through `cursor_as`, from a transaction, or from a typed `RETURNING` result on drivers that support it.
+
 ### Typed SQL queries {#typed-sql-queries}
 
 Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.

@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
+use futures_util::TryStreamExt as _;
 use openrust::{
     config::{ConfigError, Environment, Repository},
     database::{
@@ -7,6 +8,7 @@ use openrust::{
         sqlx::{Postgres, Row as _},
     },
     foundation::Application,
+    model::{Model, model},
 };
 use serde_json::{Value, json};
 
@@ -37,6 +39,138 @@ struct Note {
     id: i64,
     #[db(rename = "note")]
     text: String,
+}
+
+#[model(table = "template_model_notes", connection = "primary")]
+struct TemplateNote {
+    id: i64,
+    #[column("note")]
+    text: Option<String>,
+}
+
+async fn load_model_note(
+    connection: &database::Connection,
+    id: i64,
+) -> DatabaseResult<Option<TemplateNote>> {
+    database::query!(
+        connection,
+        "SELECT id, note FROM template_model_notes WHERE id = {id}"
+    )
+    .select_one_as::<TemplateNote>()
+    .await
+}
+
+async fn exercise_model_rows(connection: &database::Connection) -> DatabaseResult<()> {
+    connection
+        .query("CREATE TABLE template_model_notes (id BIGINT PRIMARY KEY, note TEXT)")
+        .statement()
+        .await?;
+    connection
+        .query("INSERT INTO template_model_notes VALUES (1, NULL)")
+        .insert()
+        .await?;
+
+    let mut note = load_model_note(connection, 1).await?.unwrap();
+    assert_eq!(note.id, 1);
+    assert_eq!(note.text, None);
+    assert!(note.state().exists());
+    assert!(!note.state().was_recently_created());
+    assert_eq!(note.get_connection_name(), Some(connection.get_name()));
+    assert!(load_model_note(connection, 999).await?.is_none());
+    assert!(
+        connection
+            .query("SELECT id FROM template_model_notes")
+            .select_one_as::<TemplateNote>()
+            .await
+            .is_err()
+    );
+    assert!(
+        connection
+            .query("SELECT id, id AS note FROM template_model_notes")
+            .select_one_as::<TemplateNote>()
+            .await
+            .is_err()
+    );
+    let query_all = || connection.query("SELECT note, id, 9 AS extra FROM template_model_notes");
+    let rows = query_all().select_as::<TemplateNote>().await?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get_connection_name(), Some(connection.get_name()));
+    let mut cursor = query_all().cursor_as::<TemplateNote>();
+    let item = cursor.try_next().await?.unwrap();
+    assert_eq!(item.get_connection_name(), Some(connection.get_name()));
+    assert!(cursor.try_next().await?.is_none());
+    drop(cursor);
+
+    note.text = Some("saved on the query connection".into());
+    assert!(note.save().await?);
+    let saved = load_model_note(connection, 1).await?.unwrap();
+    assert_eq!(saved.text, note.text);
+
+    let mut transaction = connection.begin_transaction().await?;
+    database::query!(
+        transaction,
+        "UPDATE template_model_notes SET note = NULL WHERE id = 1"
+    )
+    .update()
+    .await?;
+    let query = database::query!(
+        transaction,
+        "SELECT id, note FROM template_model_notes WHERE id = 1"
+    );
+    let inside = query.select_one_as::<TemplateNote>().await?.unwrap();
+    assert_eq!(inside.text, None);
+    assert_eq!(inside.get_connection_name(), Some(connection.get_name()));
+    transaction.roll_back(None).await?;
+    assert_eq!(
+        load_model_note(connection, 1).await?.unwrap().text,
+        note.text
+    );
+    Ok(())
+}
+
+async fn exercise_model_returning(connection: &database::Connection) -> DatabaseResult<()> {
+    let check_connection = |note: &TemplateNote| {
+        assert_eq!(note.get_connection_name(), Some(connection.get_name()));
+        assert!(note.state().exists());
+    };
+    let one = connection
+        .query("INSERT INTO template_model_notes VALUES (2, NULL) RETURNING id, note")
+        .insert_returning_as::<TemplateNote>()
+        .await?
+        .unwrap();
+    check_connection(&one);
+    let all = connection
+        .query("INSERT INTO template_model_notes VALUES (3, NULL), (4, NULL) RETURNING id, note")
+        .insert_returning_all_as::<TemplateNote>()
+        .await?;
+    assert_eq!(all.len(), 2);
+    all.iter().for_each(check_connection);
+    let one = connection
+        .query("UPDATE template_model_notes SET note = 'a' WHERE id = 2 RETURNING id, note")
+        .update_returning_as::<TemplateNote>()
+        .await?
+        .unwrap();
+    check_connection(&one);
+    assert_eq!(one.text.as_deref(), Some("a"));
+    let all = connection
+        .query("UPDATE template_model_notes SET note = 'b' WHERE id > 2 RETURNING id, note")
+        .update_returning_all_as::<TemplateNote>()
+        .await?;
+    assert_eq!(all.len(), 2);
+    all.iter().for_each(check_connection);
+    let one = connection
+        .query("DELETE FROM template_model_notes WHERE id = 2 RETURNING id, note")
+        .delete_returning_as::<TemplateNote>()
+        .await?
+        .unwrap();
+    check_connection(&one);
+    let all = connection
+        .query("DELETE FROM template_model_notes WHERE id > 2 RETURNING id, note")
+        .delete_returning_all_as::<TemplateNote>()
+        .await?;
+    assert_eq!(all.len(), 2);
+    all.iter().for_each(check_connection);
+    Ok(())
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -198,6 +332,57 @@ fn manager(path: &Path, url: &str) -> DatabaseManager {
         )]))),
         path,
     )
+}
+
+#[tokio::test]
+async fn sqlite_sql_models_save_on_the_query_connection() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(directory.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let primary = Db::connection(None)?;
+        primary
+            .query("CREATE TABLE template_model_notes (id BIGINT PRIMARY KEY, note TEXT)")
+            .statement()
+            .await?;
+        primary
+            .query("INSERT INTO template_model_notes VALUES (1, 'primary')")
+            .insert()
+            .await?;
+        let reporting = Db::connection(Some("reporting"))?;
+        Box::pin(exercise_model_rows(&reporting)).await?;
+        Box::pin(exercise_model_returning(&reporting)).await?;
+        let original = load_model_note(&primary, 1).await?.unwrap();
+        assert_eq!(original.text.as_deref(), Some("primary"));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn postgres_sql_models_read_and_return_with_their_connection() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let connection = manager(directory.path(), &url).connection(None)?;
+    Box::pin(exercise_model_rows(&connection)).await?;
+    Box::pin(exercise_model_returning(&connection)).await
+}
+
+#[tokio::test]
+async fn mysql_sql_models_save_on_the_query_connection() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let connection = manager(directory.path(), &url).connection(None)?;
+    Box::pin(exercise_model_rows(&connection)).await
 }
 
 #[tokio::test]

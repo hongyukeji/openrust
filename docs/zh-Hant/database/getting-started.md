@@ -501,6 +501,32 @@ async fn contact_status(
 }
 ```
 
+#### 使用 SQL 讀取模型 {#sql-model-rows}
+
+以 `#[model]` 宣告的模型會自動實作 `FromRow`。查詢應包含每個已宣告的欄位，設定了 `#[column]` 時使用該欄位名稱。可空欄位宣告為 `Option<T>`。透過 SQL 讀取的模型關聯處於未載入狀態。
+
+```rust
+use openrust::{database::{Connection, DatabaseResult, query}, model::model};
+
+#[model(table = "template_model_notes")]
+pub struct TemplateNote {
+    pub id: i64,
+    #[column("note")]
+    pub text: Option<String>,
+}
+
+pub async fn load_model_note(
+    connection: &Connection,
+    id: i64,
+) -> DatabaseResult<Option<TemplateNote>> {
+    query!(connection, "SELECT id, note FROM template_model_notes WHERE id = {id}")
+        .select_one_as::<TemplateNote>()
+        .await
+}
+```
+
+模型會保留實際讀取它的連線。修改欄位後呼叫 `Model::save()` 會寫入該連線。透過 `cursor_as`、交易或支援該語法的驅動程式傳回的型別化 `RETURNING` 結果讀取模型時，也會保留連線。
+
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
 透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。

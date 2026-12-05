@@ -501,6 +501,32 @@ async fn contact_status(
 }
 ```
 
+#### 使用 SQL 读取模型 {#sql-model-rows}
+
+用 `#[model]` 声明的模型会自动实现 `FromRow`。查询应包含每个已声明的列，设置了 `#[column]` 时使用该列名。可空列声明为 `Option<T>`。通过 SQL 读取的模型关系处于未加载状态。
+
+```rust
+use openrust::{database::{Connection, DatabaseResult, query}, model::model};
+
+#[model(table = "template_model_notes")]
+pub struct TemplateNote {
+    pub id: i64,
+    #[column("note")]
+    pub text: Option<String>,
+}
+
+pub async fn load_model_note(
+    connection: &Connection,
+    id: i64,
+) -> DatabaseResult<Option<TemplateNote>> {
+    query!(connection, "SELECT id, note FROM template_model_notes WHERE id = {id}")
+        .select_one_as::<TemplateNote>()
+        .await
+}
+```
+
+模型保留实际读取它的连接。修改字段后调用 `Model::save()` 会写入该连接。通过 `cursor_as`、事务或支持该语法的驱动返回的类型化 `RETURNING` 结果读取模型时，也会保留连接。
+
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
 通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。

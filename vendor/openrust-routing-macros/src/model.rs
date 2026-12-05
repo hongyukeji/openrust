@@ -439,6 +439,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     };
     let refresh_match = refresh();
     let refresh_all = columns.iter().map(|column| &column.column);
+    let row_columns = refresh_all.clone();
     let fillable = columns
         .iter()
         .filter(|column| column.field != key.field)
@@ -473,6 +474,17 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #auto_clone
         #item
         #serialize
+
+        impl ::openrust::database::FromRow for #name {
+            fn from_row(row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
+                let state = #framework::ModelState::__from_query_row(row, &[#(#row_columns),*])?;
+                <Self as ::openrust::model::Model>::__hydrate(state)
+            }
+
+            fn __read_from(&mut self, connection: &::openrust::database::Connection) {
+                self.__eloquent_state.__read_from(connection);
+            }
+        }
 
         impl #name {
             #(#constants)*

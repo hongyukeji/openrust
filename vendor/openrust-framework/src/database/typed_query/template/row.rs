@@ -12,7 +12,7 @@ use ulid::Ulid;
 use uuid::Uuid;
 
 use crate::{
-    database::{DatabaseError, DatabaseResult, Value, value},
+    database::{Connection, DatabaseError, DatabaseResult, Value, value},
     numeric::Decimal,
 };
 
@@ -127,6 +127,9 @@ pub trait QueryDecode: Sized {
 /// 从 SQL 查询读取的行装配一个应用类型。
 pub trait FromRow: Sized {
     fn from_row(row: &AnyRow) -> DatabaseResult<Self>;
+
+    #[doc(hidden)]
+    fn __read_from(&mut self, _connection: &Connection) {}
 }
 
 impl<T: QueryDecode> FromRow for T {

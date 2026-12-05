@@ -1,4 +1,4 @@
-use crate::database::{Connection, Value};
+use crate::database::{AnyRow, Connection, DatabaseResult, Value};
 
 use super::{
     super::{
@@ -193,12 +193,35 @@ impl ModelState {
         casts: CastOverrides,
     ) -> Self {
         Self {
+            connection: Some(connection),
+            ..Self::from_database_attributes(attributes, casts)
+        }
+    }
+
+    fn from_database_attributes(attributes: Attributes, casts: CastOverrides) -> Self {
+        Self {
             original: attributes.clone(),
             attributes,
-            connection: Some(connection),
             casts,
             exists: true,
             ..Self::default()
         }
+    }
+
+    #[doc(hidden)]
+    pub fn __from_query_row(row: &AnyRow, columns: &[&str]) -> DatabaseResult<Self> {
+        let attributes = columns
+            .iter()
+            .map(|&column| Ok((column.to_owned(), row.try_get::<Value>(column)?)))
+            .collect::<DatabaseResult<_>>()?;
+        Ok(Self::from_database_attributes(
+            attributes,
+            CastOverrides::default(),
+        ))
+    }
+
+    #[doc(hidden)]
+    pub fn __read_from(&mut self, connection: &Connection) {
+        self.connection = Some(connection.clone());
     }
 }

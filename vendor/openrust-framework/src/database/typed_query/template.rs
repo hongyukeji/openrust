@@ -158,6 +158,21 @@ impl<'a> AnyQuery<'a> {
         }
     }
 
+    fn row_mapper<T: FromRow>(&self) -> impl Fn(&AnyRow) -> DatabaseResult<T> + use<T> {
+        let connection = dispatch!(
+            self,
+            query => Some(query.source.connection().clone()),
+            _error => None
+        );
+        move |row| {
+            let mut decoded = T::from_row(row)?;
+            if let Some(connection) = &connection {
+                decoded.__read_from(connection);
+            }
+            Ok(decoded)
+        }
+    }
+
     /// 绑定下一个位置参数，诊断中只记录参数类型。
     pub fn bind(self, value: impl QueryParameter) -> Self {
         parameter::bind(self, value.query_value(), false)
@@ -235,9 +250,10 @@ impl<'a> AnyQuery<'a> {
     }
 
     pub fn cursor_as<T: FromRow + Send + 'a>(self) -> DatabaseCursor<'a, T> {
+        let map = self.row_mapper::<T>();
         Box::pin(
             self.cursor()
-                .and_then(|row| async move { T::from_row(&row) }),
+                .and_then(move |row| std::future::ready(map(&row))),
         )
     }
 
@@ -267,11 +283,13 @@ macro_rules! rows {
                 }
 
                 pub async fn $first_as<T: FromRow>(self) -> DatabaseResult<Option<T>> {
-                    self.$first().await?.as_ref().map(T::from_row).transpose()
+                    let map = self.row_mapper::<T>();
+                    self.$first().await?.as_ref().map(map).transpose()
                 }
 
                 pub async fn $all_as<T: FromRow>(self) -> DatabaseResult<Vec<T>> {
-                    self.$all().await?.iter().map(T::from_row).collect()
+                    let map = self.row_mapper::<T>();
+                    self.$all().await?.iter().map(map).collect()
                 }
             )+
         }
@@ -301,15 +319,13 @@ rows!(
 
 impl AnyQuery<'_> {
     pub async fn select_as<T: FromRow>(self) -> DatabaseResult<Vec<T>> {
-        self.select().await?.iter().map(T::from_row).collect()
+        let map = self.row_mapper::<T>();
+        self.select().await?.iter().map(map).collect()
     }
 
     pub async fn select_one_as<T: FromRow>(self) -> DatabaseResult<Option<T>> {
-        self.select_one()
-            .await?
-            .as_ref()
-            .map(T::from_row)
-            .transpose()
+        let map = self.row_mapper::<T>();
+        self.select_one().await?.as_ref().map(map).transpose()
     }
 }
 
