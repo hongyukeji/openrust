@@ -4,9 +4,9 @@ use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, V
 
 use super::{
     super::{
-        Attributes, Builder, CreateMany, CreateModel, CreateTarget, EagerLoads, IntoCreate,
-        JoinRow, JoinValues, Joined, MassUpdateModel, Model, RelatedCollection, RelatedModels,
-        join_row::read_join_row,
+        Attributes, Builder, CreateBuilder, CreateMany, CreateModel, CreateTarget, EagerLoads,
+        IntoCreate, JoinRow, JoinValues, Joined, MassUpdateModel, Model, RelatedCollection,
+        RelatedModels, join_row::read_join_row,
     },
     BelongsToMany, ConstrainableRelation, ExistenceRelation, NestedRelation, Relation,
     RelationCountQuery, SyncChanges, ToggleChanges,
@@ -139,6 +139,26 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
             relation: self.relation.__bind_model(parent),
             ..self
         }
+    }
+
+    pub(in crate::database::eloquent) fn create_nested<'a>(
+        self,
+        parent: &P,
+        builder: CreateBuilder<R>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<R>> {
+        self.relation.create_nested(parent, builder, transaction)
+    }
+
+    pub(in crate::database::eloquent) fn hold_empty(
+        &self,
+        parent: &mut P,
+        name: &str,
+    ) -> DatabaseResult<()> {
+        let result =
+            JoinedCollection::new(RelatedCollection::from_models(Vec::new()), self.accessor)?;
+        parent.set_relation::<Self>(name, result);
+        Ok(())
     }
 
     /// 为新增的中间表记录指定类型化默认值。

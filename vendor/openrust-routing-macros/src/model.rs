@@ -427,21 +427,19 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     quote!(::openrust::model::IntoParent<#related>),
                 ))
             }
-            Kind::HasOne | Kind::HasMany => {
+            Kind::HasOne | Kind::HasMany | Kind::BelongsToMany => {
                 let related = &relation.related;
                 let input = if relation.kind == Kind::HasOne {
                     quote!(::openrust::model::IntoCreate<#related>)
                 } else {
                     quote!(#framework::IntoChildCreates<#related>)
                 };
-                let kind = format_ident!("{}", relation.kind.slot());
                 Some((
-                    quote!(#framework::CreateChildren<Self, #framework::relations::#kind<Self, #related>>),
+                    quote!(#framework::CreateChildren<Self, #descriptor>),
                     quote!(#framework::CreateChildren),
                     input,
                 ))
             }
-            Kind::BelongsToMany => None,
         };
         if let Some((marker, constructor, input)) = write {
             writable_relations.push((

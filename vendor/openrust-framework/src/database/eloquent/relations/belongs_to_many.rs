@@ -154,6 +154,17 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             })
     }
 
+    pub(in crate::database::eloquent) fn create_nested<'a>(
+        self,
+        parent: &P,
+        builder: CreateBuilder<R>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<R>> {
+        Arc::new(self.__bind_model(parent))
+            .create_related(builder, Ok(Attributes::new()))
+            .run_nested(transaction)
+    }
+
     async fn attach_created(
         &self,
         model: &R,

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::{
+    collections::HashSet,
     fmt,
     future::IntoFuture,
     ops::{Add, Sub},
@@ -14,9 +15,9 @@ use crate::database::{
 };
 
 use super::{
-    Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, Model, ModelState,
-    persistence,
-    relations::{HasMany, HasOne},
+    Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
+    RelatedCollection, persistence,
+    relations::{BelongsToMany, HasMany, HasOne, JoinRelation, Relation},
 };
 
 struct Pending<T> {
@@ -174,9 +175,27 @@ type CreateAttachment<M> = Box<
     dyn for<'a> FnOnce(&'a M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>> + Send,
 >;
 type CreateChildGroup<M> = Box<
-    dyn for<'a> FnOnce(&'a mut M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>>
+    dyn for<'a> FnOnce(
+            &'a mut M,
+            &'a mut Transaction,
+            &'a HashSet<&'static str>,
+        ) -> DatabaseFuture<'a, DatabaseResult<()>>
         + Send,
 >;
+
+struct NestedChildren<M> {
+    groups: Vec<CreateChildGroup<M>>,
+    nonempty: HashSet<&'static str>,
+}
+
+impl<M> Default for NestedChildren<M> {
+    fn default() -> Self {
+        Self {
+            groups: Vec::new(),
+            nonempty: HashSet::new(),
+        }
+    }
+}
 
 type HoldParent<M> = Box<dyn FnOnce(&mut M) -> DatabaseResult<()> + Send>;
 type ResolveParent<M> = Box<
@@ -192,7 +211,7 @@ type ResolveParent<M> = Box<
 pub struct CreateFields<M: Model> {
     columns: Assignments<M>,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
-    children: Vec<CreateChildGroup<M>>,
+    children: NestedChildren<M>,
 }
 
 impl<M: Model> Default for CreateFields<M> {
@@ -200,7 +219,7 @@ impl<M: Model> Default for CreateFields<M> {
         Self {
             columns: Assignments::new(),
             parents: indexmap::IndexMap::new(),
-            children: Vec::new(),
+            children: NestedChildren::default(),
         }
     }
 }
@@ -226,7 +245,7 @@ impl<M: Model> CreateFields<M> {
     }
 
     pub(super) fn into_attributes(self) -> DatabaseResult<Attributes> {
-        if !self.parents.is_empty() || !self.children.is_empty() {
+        if !self.parents.is_empty() || !self.children.groups.is_empty() {
             return Err(DatabaseError::InvalidQuery("嵌套创建需要声明式模型"));
         }
         Ok(self.columns.__attributes())
@@ -339,43 +358,156 @@ impl<M, D> CreateChildren<M, D> {
 impl<M: Model, N: Model, V: IntoCreate<N>> CreateField<M, V> for CreateChildren<M, HasOne<M, N>> {
     fn __assign(self, child: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
         let child = child.__into_create(Location::caller());
-        fields.children.push(Box::new(move |parent, transaction| {
-            Box::pin(async move {
-                let related = (self.relation)().into_create_relation();
-                let child = related.create_nested(parent, child, transaction).await?;
-                if !parent.relation_loaded(self.name) {
-                    parent.set_relation::<HasOne<M, N>>(self.name, Some(Arc::new(child)));
-                }
-                Ok(())
-            })
-        }));
+        fields
+            .children
+            .groups
+            .push(Box::new(move |parent, transaction, _| {
+                Box::pin(async move {
+                    let related = (self.relation)().into_create_relation();
+                    let child = related.create_nested(parent, child, transaction).await?;
+                    if !parent.relation_loaded(self.name) {
+                        parent.set_relation::<HasOne<M, N>>(self.name, Some(Arc::new(child)));
+                    }
+                    Ok(())
+                })
+            }));
         Ok(())
     }
 }
 
-impl<M: Model, N: Model, V: IntoChildCreates<N>> CreateField<M, V>
-    for CreateChildren<M, HasMany<M, N>>
+impl<M: Model, D: NestedCollection<Parent = M>, V: IntoChildCreates<D::Related>> CreateField<M, V>
+    for CreateChildren<M, D>
 {
     fn __assign(self, children: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
         let children = children.__children(Location::caller());
-        fields.children.push(Box::new(move |parent, transaction| {
-            Box::pin(async move {
-                let mut models = parent
-                    .get_relation::<super::RelatedCollection<N>>(self.name)
-                    .map_or_else(Vec::new, |models| models.to_vec());
-                for child in children {
-                    let child = (self.relation)()
-                        .create_nested(parent, child, transaction)
-                        .await?;
-                    models.push(Arc::new(child));
-                }
-                parent.set_relation::<HasMany<M, N>>(
-                    self.name,
-                    super::RelatedCollection::from_models(models),
-                );
-                Ok(())
-            })
-        }));
+        if !children.is_empty() {
+            fields.children.nonempty.insert(self.name);
+        }
+        fields
+            .children
+            .groups
+            .push(Box::new(move |parent, transaction, nonempty| {
+                Box::pin(async move {
+                    let mut models = Vec::with_capacity(children.len());
+                    for child in children {
+                        models.push((self.relation)().write(parent, child, transaction).await?);
+                    }
+                    (self.relation)().hold(parent, self.name, models, nonempty.contains(self.name))
+                })
+            }));
+        Ok(())
+    }
+}
+
+trait NestedCollection: 'static {
+    type Parent: Model;
+    type Related: Model;
+
+    fn write<'a>(
+        self,
+        parent: &Self::Parent,
+        child: CreateBuilder<Self::Related>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<Self::Related>>;
+
+    fn hold(
+        self,
+        parent: &mut Self::Parent,
+        name: &str,
+        models: Vec<Self::Related>,
+        has_rows: bool,
+    ) -> DatabaseResult<()>;
+}
+
+fn hold_created_collection<
+    M: Model,
+    N: Model,
+    D: Relation<Parent = M, Output = RelatedCollection<N>>,
+>(
+    parent: &mut M,
+    name: &str,
+    models: Vec<N>,
+) {
+    let mut collection = parent
+        .get_relation::<RelatedCollection<N>>(name)
+        .map_or_else(Vec::new, |models| models.to_vec());
+    collection.extend(models.into_iter().map(Arc::new));
+    parent.set_relation::<D>(name, RelatedCollection::from_models(collection));
+}
+
+impl<M: Model, N: Model> NestedCollection for HasMany<M, N> {
+    type Parent = M;
+    type Related = N;
+
+    fn write<'a>(
+        self,
+        parent: &M,
+        child: CreateBuilder<N>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<N>> {
+        self.create_nested(parent, child, transaction)
+    }
+
+    fn hold(
+        self,
+        parent: &mut M,
+        name: &str,
+        models: Vec<N>,
+        _has_rows: bool,
+    ) -> DatabaseResult<()> {
+        hold_created_collection::<M, N, Self>(parent, name, models);
+        Ok(())
+    }
+}
+
+impl<M: Model, N: Model> NestedCollection for BelongsToMany<M, N> {
+    type Parent = M;
+    type Related = N;
+
+    fn write<'a>(
+        self,
+        parent: &M,
+        child: CreateBuilder<N>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<N>> {
+        self.create_nested(parent, child, transaction)
+    }
+
+    fn hold(
+        self,
+        parent: &mut M,
+        name: &str,
+        models: Vec<N>,
+        _has_rows: bool,
+    ) -> DatabaseResult<()> {
+        hold_created_collection::<M, N, Self>(parent, name, models);
+        Ok(())
+    }
+}
+
+impl<M: Model, N: Model, J: JoinRow> NestedCollection for JoinRelation<M, N, J> {
+    type Parent = M;
+    type Related = N;
+
+    fn write<'a>(
+        self,
+        parent: &M,
+        child: CreateBuilder<N>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<N>> {
+        self.create_nested(parent, child, transaction)
+    }
+
+    fn hold(
+        self,
+        parent: &mut M,
+        name: &str,
+        _models: Vec<N>,
+        has_rows: bool,
+    ) -> DatabaseResult<()> {
+        if !has_rows {
+            self.hold_empty(parent, name)?;
+        }
         Ok(())
     }
 }
@@ -449,6 +581,7 @@ impl<M: Model> CreateBuilder<M> {
         context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
     ) -> Self {
         self.context = Some(Box::new(context));
+        self.relation_column = None;
         self
     }
 
@@ -457,8 +590,9 @@ impl<M: Model> CreateBuilder<M> {
         column: &'static str,
         context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
     ) -> Self {
+        self = self.in_context(context);
         self.relation_column = Some(column);
-        self.in_context(context)
+        self
     }
 
     pub(super) fn run_nested(
@@ -549,7 +683,7 @@ struct PreparedCreate<M> {
     model: M,
     attributes: Attributes,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
-    children: Vec<CreateChildGroup<M>>,
+    children: NestedChildren<M>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
@@ -563,7 +697,7 @@ impl<M: Model> PreparedCreate<M> {
         let work = with_query_caller(self.caller, async move {
             let needs_transaction = !self.attachments.is_empty()
                 || !self.parents.is_empty()
-                || !self.children.is_empty();
+                || !self.children.groups.is_empty();
             if !needs_transaction || transaction.is_some() {
                 return self.persist(transaction).await;
             }
@@ -604,11 +738,11 @@ impl<M: Model> PreparedCreate<M> {
                 .ok_or(DatabaseError::TransactionClosed)?;
             attach(&model, transaction).await?;
         }
-        for create in self.children {
+        for create in self.children.groups {
             let transaction = transaction
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
-            create(&mut model, transaction).await?;
+            create(&mut model, transaction, &self.children.nonempty).await?;
         }
         for hold in holds {
             hold(&mut model)?;

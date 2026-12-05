@@ -494,12 +494,16 @@ pub async fn register_with_builder() -> DatabaseResult<Writer> {
 
 將 `BelongsToMany` 關聯作為 `create!` 的目標，可在同一個交易中建立關聯模型並寫入中介表。使用[型別化中間表列](./relationships.md#typed-join-rows)時，可以透過 `joined!` 提供關聯的預設欄位值，也可以為單次建立提供欄位值。
 
+也可以直接給多對多欄位傳入巢狀字面值清單。父模型、關聯模型和中介表列在同一個交易中寫入。一般關聯依輸入順序持有新建的關聯模型。建立完成後載入型別化關聯，即可讀取中介表列及資料庫預設值。明確傳入空清單時，傳回的模型已載入空集合。 對於巢狀建立時省略的必填中介表欄位，請設定資料庫預設值並使用 `#[default]` 標記該欄位。
+
 ```rust
 use openrust::{database::DatabaseResult, model::{BelongsToMany, create, join_row, joined, model}};
 
 #[model]
 pub struct Article {
     pub id: i64,
+    #[belongs_to_many(table = "article_labels", foreign_join_key = "article_id", related_join_key = "tag_id")]
+    pub labels: BelongsToMany<Tag>,
     #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
     pub tags: BelongsToMany<Tag, ArticleTag>,
 }
@@ -513,7 +517,15 @@ pub struct Tag {
 #[join_row(table = "article_tag")]
 pub struct ArticleTag {
     pub tag_id: i64,
+    #[default]
     pub weight: i64,
+}
+
+pub async fn article_with_tags() -> DatabaseResult<Article> {
+    create!(Article {
+        labels: [Tag { name: "News" }, Tag { name: "Releases" }],
+        tags: [Tag { name: "Rust" }],
+    }).await
 }
 
 pub async fn tag(article: &Article) -> DatabaseResult<Tag> {

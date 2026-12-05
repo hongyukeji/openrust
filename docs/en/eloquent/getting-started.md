@@ -495,12 +495,16 @@ pub async fn register_with_builder() -> DatabaseResult<Writer> {
 
 Use a `BelongsToMany` relation as the target of `create!` to create a related model and attach it to the parent in one transaction. A [typed join row](./relationships.md#typed-join-rows) lets you pass `joined!` values as relation defaults or as values for a single creation.
 
+You can also pass a list of nested literals directly to a many-to-many field. The parent, related models, and join rows are created in one transaction. A plain relation holds its created models in input order. Load a typed relation after creation to read the join rows and their database defaults. An explicitly empty list is available immediately as an empty collection. Use a database default for any required join column omitted by the nested create, and mark that field `#[default]` in the join row.
+
 ```rust
 use openrust::{database::DatabaseResult, model::{BelongsToMany, create, join_row, joined, model}};
 
 #[model]
 pub struct Article {
     pub id: i64,
+    #[belongs_to_many(table = "article_labels", foreign_join_key = "article_id", related_join_key = "tag_id")]
+    pub labels: BelongsToMany<Tag>,
     #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
     pub tags: BelongsToMany<Tag, ArticleTag>,
 }
@@ -514,7 +518,15 @@ pub struct Tag {
 #[join_row(table = "article_tag")]
 pub struct ArticleTag {
     pub tag_id: i64,
+    #[default]
     pub weight: i64,
+}
+
+pub async fn article_with_tags() -> DatabaseResult<Article> {
+    create!(Article {
+        labels: [Tag { name: "News" }, Tag { name: "Releases" }],
+        tags: [Tag { name: "Rust" }],
+    }).await
 }
 
 pub async fn tag(article: &Article) -> DatabaseResult<Tag> {

@@ -947,6 +947,33 @@ struct NestedReportingNote {
     owner_id: i64,
 }
 
+#[model(table = "nested_pivot_articles")]
+struct NestedPivotArticle {
+    id: i64,
+    title: String,
+    #[belongs_to_many(
+        table = "nested_pivot_links",
+        foreign_join_key = "article_id",
+        related_join_key = "tag_id"
+    )]
+    tags: openrust::model::BelongsToMany<NestedPivotTag>,
+    #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
+    weighted_tags: openrust::model::BelongsToMany<NestedPivotTag, NestedPivotLink>,
+}
+
+#[model(table = "nested_pivot_tags")]
+struct NestedPivotTag {
+    id: i64,
+    name: String,
+}
+
+#[join_row(table = "nested_pivot_weights")]
+struct NestedPivotLink {
+    tag_id: i64,
+    #[default]
+    weight: i64,
+}
+
 #[derive(Fill)]
 #[fills(NestedNote)]
 struct OwnerOverride {
@@ -1710,6 +1737,7 @@ async fn exercise_declared_many_to_many_creates(
     connection: &Connection,
     author: &DeclaredAuthor,
 ) -> DatabaseResult<()> {
+    Box::pin(exercise_nested_many_to_many_creates(connection)).await?;
     let mut schema = connection.get_schema_builder();
     schema
         .create("eager_created_tags", |table| {
@@ -1851,6 +1879,177 @@ async fn exercise_declared_many_to_many_creates(
         .r#where("id", ">=", 9451_i64)
         .delete()
         .await?;
+    Ok(())
+}
+
+async fn exercise_nested_many_to_many_creates(connection: &Connection) -> DatabaseResult<()> {
+    let reporting = Db::connection(Some("reporting"))?;
+    for source in [connection, &reporting] {
+        let mut schema = source.get_schema_builder();
+        schema
+            .create("nested_pivot_articles", |table| {
+                table.id();
+                table.string("title", 60).unique();
+            })
+            .await?;
+        schema
+            .create("nested_pivot_tags", |table| {
+                table.id();
+                table.string("name", 60).unique();
+            })
+            .await?;
+        schema
+            .create("nested_pivot_links", |table| {
+                table.big_integer("article_id");
+                table.big_integer("tag_id");
+            })
+            .await?;
+        schema
+            .create("nested_pivot_weights", |table| {
+                table.big_integer("article_id").unique();
+                table.big_integer("tag_id");
+                table.big_integer("weight").default(7_i64);
+            })
+            .await?;
+    }
+
+    let article = create!(NestedPivotArticle {
+        title: "nested links",
+        tags: [
+            NestedPivotTag { name: "second" },
+            NestedPivotTag { name: "first" }
+        ],
+        weighted_tags: [NestedPivotTag { name: "weighted" }],
+    })
+    .await?;
+    assert_eq!(
+        article
+            .tags
+            .iter()
+            .map(|tag| tag.name.as_str())
+            .collect::<Vec<_>>(),
+        ["second", "first"]
+    );
+    assert!(article.tags.iter().all(|tag| tag.id > 0));
+    let loaded = NestedPivotArticle::query()
+        .with(NestedPivotArticle::tags)
+        .with(NestedPivotArticle::weighted_tags)
+        .find_or_fail(article.id)
+        .await?;
+    assert_eq!(loaded.tags.len(), 2);
+    assert!(
+        article
+            .tags
+            .iter()
+            .all(|tag| loaded.tags.iter().any(|saved| saved.id == tag.id))
+    );
+    assert!(article.weighted_tags.try_loaded().is_none());
+    assert_eq!(loaded.weighted_tags[0].name, "weighted");
+    assert_eq!(
+        loaded.weighted_tags[0].join.tag_id,
+        loaded.weighted_tags[0].id
+    );
+    assert_eq!(loaded.weighted_tags[0].join.weight, 7);
+
+    let fluent = NestedPivotArticle::create()
+        .title("fluent nested links")
+        .tags([NestedPivotTag::create().name("fluent first")])
+        .tags([NestedPivotTag::create().name("fluent second")])
+        .weighted_tags([])
+        .weighted_tags([NestedPivotTag::create().name("fluent weighted")])
+        .weighted_tags([])
+        .await?;
+    assert_eq!(fluent.tags.len(), 2);
+    assert_eq!(fluent.tags[0].name, "fluent first");
+    assert_eq!(fluent.tags[1].name, "fluent second");
+    assert!(fluent.weighted_tags.try_loaded().is_none());
+
+    let empty = create!(NestedPivotArticle {
+        title: "empty links",
+        tags: [],
+        weighted_tags: []
+    })
+    .await?;
+    assert!(empty.tags.is_empty());
+    assert!(empty.weighted_tags.is_empty());
+
+    let named = create!(NestedPivotArticle::query_on(&reporting) {
+        title: "reporting links",
+        tags: [NestedPivotTag { name: "reporting raw" }],
+        weighted_tags: [NestedPivotTag { name: "reporting typed" }],
+    })
+    .await?;
+    assert_eq!(named.tags[0].get_connection_name(), Some("reporting"));
+    let typed = named.weighted_tags().get(&named).await?;
+    assert_eq!(typed[0].join.weight, 7);
+    assert!(
+        NestedPivotTag::query()
+            .filter(NestedPivotTag::name.eq("reporting typed"))
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let tables = [
+        "nested_pivot_articles",
+        "nested_pivot_tags",
+        "nested_pivot_links",
+        "nested_pivot_weights",
+    ];
+    let mut before = Vec::new();
+    for table in tables {
+        before.push(connection.table(table).count("*").await?);
+    }
+    let failed = create!(NestedPivotArticle {
+        title: "rollback single pivot graph",
+        tags: [NestedPivotTag {
+            name: "raw before failed pivot"
+        }],
+        weighted_tags: [
+            NestedPivotTag {
+                name: "first weight"
+            },
+            NestedPivotTag {
+                name: "conflicting weight"
+            }
+        ],
+    })
+    .await;
+    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    let batch = create!([
+        NestedPivotArticle {
+            title: "rollback first pivot graph",
+            tags: [NestedPivotTag {
+                name: "raw in first graph"
+            }],
+            weighted_tags: [NestedPivotTag {
+                name: "first graph weight"
+            }],
+        },
+        NestedPivotArticle {
+            title: "rollback second pivot graph",
+            weighted_tags: [
+                NestedPivotTag {
+                    name: "second graph weight"
+                },
+                NestedPivotTag {
+                    name: "second graph conflict"
+                }
+            ],
+        },
+    ])
+    .await;
+    assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
+    for (table, expected) in tables.into_iter().zip(before) {
+        assert_eq!(connection.table(table).count("*").await?, expected);
+    }
+
+    for source in [connection, &reporting] {
+        let mut schema = source.get_schema_builder();
+        for table in tables.into_iter().rev() {
+            schema.drop(table).await?;
+        }
+    }
     Ok(())
 }
 
@@ -3335,6 +3534,7 @@ async fn sqlite_typed_eager_through_http() {
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
+        Box::pin(exercise_nested_many_to_many_creates(&Db::connection(None)?)).await?;
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
         let link = author
             .linked_posts()

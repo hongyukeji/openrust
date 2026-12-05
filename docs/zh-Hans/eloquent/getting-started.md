@@ -494,12 +494,16 @@ pub async fn register_with_builder() -> DatabaseResult<Writer> {
 
 将 `BelongsToMany` 关系作为 `create!` 的目标，可以在同一事务中创建关联模型并写入中间表。使用[类型化中间表行](./relationships.md#typed-join-rows)时，可以通过 `joined!` 提供关系的默认列值，也可以为单次创建提供列值。
 
+也可以直接给多对多字段传入嵌套字面量列表。父模型、关联模型和中间表行在同一事务中写入。普通关系按输入顺序持有新建的关联模型。创建完成后加载类型化关系，即可读取中间表行及数据库默认值。显式传入空列表时，返回的模型已加载空集合。 对于嵌套创建时省略的必填中间表列，请设置数据库默认值并在中间表行上用 `#[default]` 标记该字段。
+
 ```rust
 use openrust::{database::DatabaseResult, model::{BelongsToMany, create, join_row, joined, model}};
 
 #[model]
 pub struct Article {
     pub id: i64,
+    #[belongs_to_many(table = "article_labels", foreign_join_key = "article_id", related_join_key = "tag_id")]
+    pub labels: BelongsToMany<Tag>,
     #[belongs_to_many(foreign_join_key = "article_id", related_join_key = "tag_id")]
     pub tags: BelongsToMany<Tag, ArticleTag>,
 }
@@ -513,7 +517,15 @@ pub struct Tag {
 #[join_row(table = "article_tag")]
 pub struct ArticleTag {
     pub tag_id: i64,
+    #[default]
     pub weight: i64,
+}
+
+pub async fn article_with_tags() -> DatabaseResult<Article> {
+    create!(Article {
+        labels: [Tag { name: "News" }, Tag { name: "Releases" }],
+        tags: [Tag { name: "Rust" }],
+    }).await
 }
 
 pub async fn tag(article: &Article) -> DatabaseResult<Tag> {
