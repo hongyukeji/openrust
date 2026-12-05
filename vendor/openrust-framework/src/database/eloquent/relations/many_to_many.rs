@@ -13,7 +13,7 @@ use crate::{
         query,
     },
     http::{HttpError, HttpFuture},
-    pagination::{LengthAwarePaginator, Paginator},
+    pagination::{CursorOptions, CursorPaginator, LengthAwarePaginator, Paginator},
     routing::BindingContext,
 };
 
@@ -221,6 +221,15 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         self.related_query().value(column)
     }
 
+    /// 按关系查询顺序读取模型或中间表的一列，并解码为该列的类型。
+    #[track_caller]
+    pub fn pluck<C: QueryTable<D::Related>, T: QueryDecode>(
+        &self,
+        column: Column<C, T>,
+    ) -> impl Future<Output = DatabaseResult<Vec<T>>> + Send + use<D, C, T> {
+        self.related_query().pluck_typed(column)
+    }
+
     /// 返回关联模型及分页总数。
     #[track_caller]
     pub fn paginate(
@@ -238,6 +247,24 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         per_page: u64,
     ) -> impl Future<Output = DatabaseResult<Paginator<D::Related>>> + Send + use<D> {
         self.related_query().simple_paginate(per_page)
+    }
+
+    /// 读取当前请求游标对应的一页关联模型。
+    #[track_caller]
+    pub fn cursor_paginate(
+        &self,
+        per_page: u64,
+    ) -> impl Future<Output = DatabaseResult<CursorPaginator<D::Related>>> + Send + use<D> {
+        self.related_query().cursor_paginate(per_page)
+    }
+
+    /// 按指定游标和分页选项读取关联模型。
+    #[track_caller]
+    pub fn cursor_paginate_with<'a>(
+        &self,
+        options: CursorOptions<'a>,
+    ) -> impl Future<Output = DatabaseResult<CursorPaginator<D::Related>>> + Send + use<'a, D> {
+        self.related_query().cursor_paginate_with(options)
     }
 
     /// 逐行读取关联模型。

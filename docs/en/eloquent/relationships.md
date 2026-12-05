@@ -1520,6 +1520,22 @@ pub async fn selected_tags(
 }
 ```
 
+#### Reading typed columns and cursor pages {#pivot-related-projections}
+
+Use `pluck` for all values in a model or intermediate-table column. Nullable columns keep `None` entries in their original positions. On a chained relation query, `pluck_typed` reads typed values and the existing `pluck` method continues to read raw database values. `cursor_paginate` follows the current request cursor. You can sort by a related model column or a join column. Order by a unique key after any tied sort columns to keep page boundaries stable.
+
+```rust
+pub async fn related_tag_ids(post: &Post) -> DatabaseResult<Vec<i64>> {
+    post.tags().pluck(Tag::id).await
+}
+
+pub async fn tag_page(
+    post: &Post,
+) -> DatabaseResult<openrust::pagination::CursorPaginator<Tag>> {
+    post.tags().order_by(Tag::id.asc()).cursor_paginate(15).await
+}
+```
+
 #### UUID and ULID keys {#pivot-identifier-keys}
 
 Pass a `Uuid` or `Ulid` key directly to `find`, `attach`, `detach`, `update_join_row`, `sync`, or `toggle`. `sync` and `toggle` also accept slices of keys, and their changes contain the related model's key type.

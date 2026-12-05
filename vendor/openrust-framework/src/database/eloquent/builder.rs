@@ -4818,7 +4818,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let cursor_name = options.cursor_name;
         let page = query
             .order_for_pagination(M::metadata().primary_key)
-            .cursor_page_rows(options)
+            .cursor_page_rows(options, true)
             .await?;
         let raw_keys = callbacks.is_empty().then(|| {
             page.rows
@@ -4833,7 +4833,19 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                 })
                 .collect::<Vec<_>>()
         });
-        let mut models = hydration.rows(page.rows)?;
+        let rows = if callbacks.is_empty() && !page.hidden_order_columns.is_empty() {
+            page.rows
+                .into_iter()
+                .map(|row| {
+                    let mut columns = row.into_columns();
+                    columns.retain(|(name, _)| !page.hidden_order_columns.contains(name));
+                    Row::from_columns(columns)
+                })
+                .collect()
+        } else {
+            page.rows
+        };
+        let mut models = hydration.rows(rows)?;
         hydrate(&mut models, &hydration.connection)?;
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         load_eager(hydration.eager, &mut models).await?;
@@ -4857,13 +4869,24 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .into_iter()
             .collect();
         query::validate_cursor_keys(models.iter(), page.size, &page.names, M::get_attribute)?;
-        Ok(CursorPaginator::from_ordered(
+        let paginator = CursorPaginator::from_ordered(
             models,
             page.size,
             Links::current(cursor_name),
             page.cursor,
             |model, next| query::make_cursor(|name| model.get_attribute(name), &page.names, next),
-        )?)
+        )?;
+        if page.hidden_order_columns.is_empty() {
+            return Ok(paginator);
+        }
+        Ok(paginator.map(|mut model| {
+            let state = model.state_mut();
+            for column in &page.hidden_order_columns {
+                state.attributes.remove(column);
+                state.original.remove(column);
+            }
+            model
+        }))
     }
 
     fn hydration_query(self) -> DatabaseResult<HydratedQuery<M>> {
@@ -5548,6 +5571,27 @@ impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
     ) -> impl Future<Output = DatabaseResult<Option<T>>> + use<M, Mode, C, T> {
         let value = self.project_value(column.into());
         async move { value.await?.map(T::decode_query_value).transpose() }
+    }
+
+    /// 按查询顺序解码模型列或中间表列，保留可空列中的空值。
+    #[track_caller]
+    pub fn pluck_typed<C: QueryTable<M>, T: QueryDecode>(
+        &self,
+        column: ModelColumn<C, T>,
+    ) -> impl Future<Output = DatabaseResult<Vec<T>>> + use<M, Mode, C, T> {
+        let query = self.snapshot_connection_query();
+        let mut column: query::Column = column.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            let query = query?;
+            column.map_identifiers(&|name| *name = query.qualify_column(name));
+            query
+                .to_base()?
+                .pluck_projected_column(column)
+                .await?
+                .into_iter()
+                .map(T::decode_query_value)
+                .collect()
+        })
     }
 
     /// 读取第一条记录的指定列，返回数据库原始值。

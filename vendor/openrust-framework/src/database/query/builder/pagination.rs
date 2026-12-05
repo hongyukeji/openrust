@@ -15,6 +15,7 @@ pub(in crate::database) struct CursorPage {
     pub size: u64,
     pub cursor: Option<Cursor>,
     pub names: Vec<String>,
+    pub hidden_order_columns: Vec<String>,
 }
 
 impl Builder<'_> {
@@ -146,7 +147,8 @@ impl Builder<'_> {
                 size,
                 cursor,
                 names,
-            } = self.cursor_page_rows(options).await?;
+                ..
+            } = self.cursor_page_rows(options, false).await?;
 
             // Validate returned cursor columns even when the page has no next link.
             validate_cursor_keys(rows.iter(), size, &names, Row::get)?;
@@ -163,6 +165,7 @@ impl Builder<'_> {
     pub(in crate::database) async fn cursor_page_rows(
         mut self,
         options: CursorOptions<'_>,
+        project_joined_orders: bool,
     ) -> DatabaseResult<CursorPage> {
         let size = page_size(options.per_page)?;
         let cursor = options
@@ -177,6 +180,11 @@ impl Builder<'_> {
             return Err(PaginationError::MissingCursorOrder.into());
         }
         self = self.select_page_columns(options.columns);
+        let hidden_order_columns = if project_joined_orders {
+            self.project_joined_cursor_orders()
+        } else {
+            Vec::new()
+        };
         self.executor.bind()?;
         let order = self.cursor_order()?;
         let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
@@ -203,12 +211,64 @@ impl Builder<'_> {
             }
         }
         let rows = self.limit(size + 1).offset(0).get().await?;
+        if rows.iter().any(|row| {
+            hidden_order_columns.iter().any(|alias| {
+                row.columns()
+                    .iter()
+                    .filter(|(name, _)| name == alias)
+                    .count()
+                    > 1
+            })
+        }) {
+            return Err(PaginationError::MissingCursorOrder.into());
+        }
         Ok(CursorPage {
             rows,
             size,
             cursor,
             names,
+            hidden_order_columns,
         })
+    }
+
+    fn project_joined_cursor_orders(&mut self) -> Vec<String> {
+        if self.joins.is_empty() {
+            return Vec::new();
+        }
+        let mut used: HashSet<_> = self
+            .columns
+            .iter()
+            .filter_map(Column::pluck_output)
+            .map(str::to_owned)
+            .collect();
+        let source = self.relation_qualifier();
+        let mut projections = Vec::new();
+        let mut aliases = Vec::new();
+        for order in &self.orders {
+            let OrderClause::Column(Column::Identifier(column), _) = order else {
+                continue;
+            };
+            let Some((qualifier, _)) = column.rsplit_once('.') else {
+                continue;
+            };
+            let already_aliased = self.columns.iter().any(|selected| {
+                matches!(selected, Column::Identifier(name) if name.split_once(" as ").is_some_and(|(name, _)| name == column))
+            });
+            if qualifier == source || already_aliased {
+                continue;
+            }
+            let alias = (used.len()..)
+                .map(|index| format!("orm_cursor_order_{index}"))
+                .find(|candidate| used.insert(candidate.clone()))
+                .expect("可选择一个未使用的游标投影别名");
+            projections.push(Column::Identifier(format!("{column} as {alias}")));
+            aliases.push(alias);
+        }
+        if !projections.is_empty() && self.columns.is_empty() {
+            self.columns.push(Column::Identifier("*".into()));
+        }
+        self.columns.extend(projections);
+        aliases
     }
 
     pub(in crate::database) fn order_for_pagination(self, column: &str) -> Self {

@@ -1522,6 +1522,22 @@ pub async fn selected_tags(
 }
 ```
 
+#### 讀取型別化欄位與游標分頁 {#pivot-related-projections}
+
+使用 `pluck` 讀取模型欄位或中間表欄位的所有值。可為空值的欄位會在原本的位置保留 `None`。鏈式關聯查詢使用 `pluck_typed` 讀取型別化值，原有 `pluck` 繼續回傳資料庫原始值。`cursor_paginate` 使用目前請求的游標，支援按關聯模型欄位或中間表欄位排序。排序值可能相同時，追加唯一鍵排序以固定分頁邊界。
+
+```rust
+pub async fn related_tag_ids(post: &Post) -> DatabaseResult<Vec<i64>> {
+    post.tags().pluck(Tag::id).await
+}
+
+pub async fn tag_page(
+    post: &Post,
+) -> DatabaseResult<openrust::pagination::CursorPaginator<Tag>> {
+    post.tags().order_by(Tag::id.asc()).cursor_paginate(15).await
+}
+```
+
 #### UUID 和 ULID 鍵 {#pivot-identifier-keys}
 
 可將 `Uuid` 或 `Ulid` 鍵直接傳給 `find`、`attach`、`detach`、`update_join_row`、`sync` 或 `toggle`。`sync` 和 `toggle` 也接受鍵切片，回傳的變更使用關聯模型的主鍵型別。

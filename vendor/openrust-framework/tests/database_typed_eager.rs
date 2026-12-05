@@ -1095,6 +1095,7 @@ struct FilterMembership {
     level: String,
     #[default]
     weight: i64,
+    note: Option<String>,
 }
 
 #[morph]
@@ -1710,9 +1711,9 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
         "CREATE TABLE case_filter_boards (id BIGINT PRIMARY KEY)",
         "CREATE TABLE case_filter_items (id BIGINT PRIMARY KEY, board_id BIGINT NOT NULL, approved BOOLEAN NOT NULL, review VARCHAR(48), name VARCHAR(48) NOT NULL)",
         "CREATE TABLE case_filter_roles (id BIGINT PRIMARY KEY, active BOOLEAN NOT NULL)",
-        "CREATE TABLE case_filter_memberships (board_id BIGINT NOT NULL, role_id BIGINT NOT NULL, level VARCHAR(48) NOT NULL, weight BIGINT DEFAULT 0, PRIMARY KEY (board_id, role_id, level))",
+        "CREATE TABLE case_filter_memberships (board_id BIGINT NOT NULL, role_id BIGINT NOT NULL, level VARCHAR(48) NOT NULL, weight BIGINT DEFAULT 0, note VARCHAR(48), PRIMARY KEY (board_id, role_id, level))",
         "INSERT INTO case_filter_roles VALUES (31, TRUE), (32, TRUE), (33, FALSE), (34, TRUE)",
-        "INSERT INTO case_filter_memberships VALUES (1, 31, 'member', 10), (1, 32, 'member', 11), (1, 33, 'admin', 12)",
+        "INSERT INTO case_filter_memberships (board_id, role_id, level, weight) VALUES (1, 31, 'member', 10), (1, 32, 'member', 11), (1, 33, 'admin', 12)",
     ] {
         connection.statement(sql, &[]).await?;
     }
@@ -1928,6 +1929,7 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     assert_eq!(page.total(), 2);
     assert_eq!(page.items()[0].id, 35);
     assert!(roles.simple_paginate(1).await?.has_more_pages());
+    Box::pin(exercise_bound_pivot_projections(&board)).await?;
     Box::pin(exercise_bound_pivot_callback(connection, &board)).await?;
     let unaffected = connection
         .table("filter_memberships")
@@ -1944,6 +1946,82 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     ] {
         connection.get_schema_builder().drop(table).await?;
     }
+    Ok(())
+}
+
+async fn exercise_bound_pivot_projections(board: &FilterBoard) -> DatabaseResult<()> {
+    use openrust::pagination::CursorOptions;
+
+    let roles = board.admin_roles();
+    roles
+        .update_join_row(
+            35_i64,
+            joined!(FilterMembership {
+                weight: 5,
+                note: Some("selected".to_owned())
+            }),
+        )
+        .await?;
+    let roles = roles.constrain_query(|query| {
+        query
+            .order_by(FilterMembership::weight.desc())
+            .order_by(FilterRole::id.desc())
+    });
+    assert_eq!(roles.pluck(FilterRole::id).await?, [35, 34]);
+    assert_eq!(roles.pluck(FilterMembership::weight).await?, [5, 0]);
+    assert_eq!(
+        roles.pluck(FilterMembership::note).await?,
+        [Some("selected".into()), None]
+    );
+    assert!(
+        roles
+            .filter(FilterRole::id.eq(33))
+            .pluck_typed(FilterRole::id)
+            .await?
+            .is_empty()
+    );
+    assert!(
+        roles
+            .pluck(Column::<FilterRole, String>::new("id"))
+            .await
+            .is_err()
+    );
+
+    let ranked = board
+        .admin_roles()
+        .query()
+        .select(["filter_roles.id as rank"])
+        .order_by(col("rank").desc());
+    assert_eq!(ranked.pluck_typed(FilterMembership::weight).await?, [5, 0]);
+
+    let first = roles.cursor_paginate(1).await?;
+    assert_eq!(first.items()[0].id, 35);
+    assert!(
+        !first.items()[0]
+            .to_array()?
+            .keys()
+            .any(|name| name.starts_with("orm_cursor_order_"))
+    );
+    let second = roles
+        .cursor_paginate_with(CursorOptions {
+            per_page: Some(1),
+            cursor: first.next_cursor(),
+            ..CursorOptions::default()
+        })
+        .await?;
+    assert_eq!(second.items()[0].id, 34);
+    assert!(second.next_cursor().is_none());
+    let back = roles
+        .cursor_paginate_with(CursorOptions {
+            per_page: Some(1),
+            cursor: second.previous_cursor(),
+            ..CursorOptions::default()
+        })
+        .await?;
+    assert_eq!(back.items()[0].id, 35);
+    assert!(roles.cursor_paginate(0).await.is_err());
+    let nullable = board.admin_roles().order_by(FilterMembership::note.asc());
+    assert!(nullable.cursor_paginate(2).await.is_err());
     Ok(())
 }
 

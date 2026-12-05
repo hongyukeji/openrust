@@ -1846,6 +1846,47 @@ impl<'connection> Builder<'connection> {
         })
     }
 
+    pub(in crate::database) async fn pluck_projected_column(
+        self,
+        column: Column,
+    ) -> DatabaseResult<Vec<Value>> {
+        let Column::Identifier(source) = &column else {
+            return Err(DatabaseError::InvalidScalar);
+        };
+        if !self.unions.is_empty() {
+            // 联合的各分支必须保留同形投影，只读取最终结果中对应的列。
+            let output = self
+                .columns
+                .iter()
+                .filter_map(|selected| match selected {
+                    Column::Identifier(name) => name.split_once(" as "),
+                    _ => None,
+                })
+                .find_map(|(name, alias)| (name == source).then_some(alias))
+                .unwrap_or_else(|| pluck_output(source))
+                .to_owned();
+            return projected_values(self.get().await?, &output);
+        }
+        if self.columns.iter().any(|selected| {
+            selected.pluck_output().is_some_and(|output| {
+                self.orders.iter().any(|order| {
+                    matches!(order, OrderClause::Column(Column::Identifier(name), _) if name == output && name != source)
+                })
+            })
+        }) {
+            // 排序表达式的别名仍由原投影提供。
+            let alias = "orm_pluck_value";
+            let query = self.add_select([format!("{source} as {alias}")]);
+            return projected_values(query.get().await?, alias);
+        }
+        self.select([column])
+            .get()
+            .await?
+            .into_iter()
+            .map(Row::scalar)
+            .collect()
+    }
+
     #[track_caller]
     pub fn find(self, id: impl Into<Value>) -> impl Future<Output = DatabaseResult<Option<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
@@ -2636,6 +2677,18 @@ impl<'connection> Builder<'connection> {
 
 fn first_value(rows: Vec<Row>) -> DatabaseResult<Value> {
     rows.into_iter().next().map_or(Ok(Value::Null), Row::scalar)
+}
+
+fn projected_values(rows: Vec<Row>, output: &str) -> DatabaseResult<Vec<Value>> {
+    rows.into_iter()
+        .map(|row| {
+            row.into_columns()
+                .into_iter()
+                .rfind(|(name, _)| name == output)
+                .map(|(_, value)| value)
+                .ok_or(DatabaseError::InvalidQuery("查询结果缺少类型化投影的列"))
+        })
+        .collect()
 }
 
 fn pluck_output(column: &str) -> &str {

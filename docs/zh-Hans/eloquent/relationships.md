@@ -1522,6 +1522,22 @@ pub async fn selected_tags(
 }
 ```
 
+#### 读取类型化列和游标分页 {#pivot-related-projections}
+
+使用 `pluck` 读取模型列或中间表列的所有值。可空列中的 `None` 保留在原来的位置。链式关系查询使用 `pluck_typed` 读取类型化值，原有 `pluck` 继续返回数据库原始值。`cursor_paginate` 使用当前请求的游标，支持按关联模型列或中间表列排序。排序值可能相同时，追加唯一键排序以固定分页边界。
+
+```rust
+pub async fn related_tag_ids(post: &Post) -> DatabaseResult<Vec<i64>> {
+    post.tags().pluck(Tag::id).await
+}
+
+pub async fn tag_page(
+    post: &Post,
+) -> DatabaseResult<openrust::pagination::CursorPaginator<Tag>> {
+    post.tags().order_by(Tag::id.asc()).cursor_paginate(15).await
+}
+```
+
 #### UUID 和 ULID 键 {#pivot-identifier-keys}
 
 可将 `Uuid` 或 `Ulid` 键直接传给 `find`、`attach`、`detach`、`update_join_row`、`sync` 或 `toggle`。`sync` 和 `toggle` 也接受键切片，返回的变更使用关联模型的主键类型。
