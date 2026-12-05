@@ -76,6 +76,16 @@ impl<M, T> Column<M, T> {
     pub fn eq(self, value: impl IntoColumnValue<T>) -> Conditions {
         Expression::from(self).eq(value.into_binding())
     }
+
+    /// 按声明列升序排列。
+    pub fn asc(self) -> crate::database::query::Order {
+        Expression::from(self).asc()
+    }
+
+    /// 按声明列降序排列。
+    pub fn desc(self) -> crate::database::query::Order {
+        Expression::from(self).desc()
+    }
 }
 
 impl<M, T> Column<M, Option<T>> {

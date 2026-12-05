@@ -7,8 +7,8 @@ use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     Values,
     eloquent::{
-        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, JoinColumn, JoinRow,
-        MassUpdateBuilder, MassUpdateModel, Model, ModelState,
+        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, DeclaredBuilder, JoinColumn,
+        JoinRow, MassUpdateBuilder, MassUpdateModel, Model, ModelState,
         casts::cast_pivot_key,
         concerns::{
             has_relationships::{LoadedRelations, load_eager_with_transaction},
@@ -29,7 +29,7 @@ use crate::pagination::{
 use super::super::persistence::is_unique_violation;
 
 use super::{
-    ExistenceRelation, JoinRelation, Pivot, Relation,
+    ExistenceRelation, JoinRelation, JoinedQuery, Pivot, Relation,
     custom_pivot::{CustomPivot, PivotIdentity},
     pivot_constraints::{PivotConstraints, pivot_predicates},
     relation::{ParentKeys, RelationKeys, dictionary_key},
@@ -215,6 +215,48 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             self.pagination_query(&parent, &["*"], &[]).map(Some)
         });
         MassUpdateBuilder::for_relation(query).into()
+    }
+
+    /// 返回已按父键和中间表条件限定的关联模型查询。
+    pub fn query(self) -> DeclaredBuilder<R> {
+        match self
+            .keys
+            .bound_parent()
+            .and_then(|parent| self.pagination_query(&parent, &["*"], &[]))
+        {
+            Ok(query) => query.__declared_writes(),
+            Err(error) => Builder::<R>::failed_relation(error),
+        }
+    }
+
+    pub(super) fn joined_query<J: JoinRow>(self) -> JoinedQuery<R, J> {
+        let result = (|| {
+            let parent = self.keys.bound_parent()?;
+            let relation = self.with_pivot(J::__COLUMNS.iter().map(|column| column.name));
+            let query = relation
+                .pagination_query(&parent, &["*"], &[])?
+                .__declared_writes();
+            let names = relation.pivot_names();
+            let columns: Arc<[String]> = relation.aliased_pivot_columns(&names).into();
+            let projections = columns.clone();
+            let declaring = relation.pivot_parent_snapshot(&parent);
+            let accessor = relation.pivot_accessor;
+            Ok(JoinedQuery::new(
+                query,
+                columns,
+                move |model, connection| {
+                    relation.hydrate_row_pivot(
+                        model,
+                        &projections,
+                        &names,
+                        connection,
+                        declaring.clone(),
+                    )
+                },
+                accessor,
+            ))
+        })();
+        result.unwrap_or_else(JoinedQuery::invalid)
     }
 
     pub const fn new(

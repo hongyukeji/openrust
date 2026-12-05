@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use crate::database::{
     Connection, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Builder, JoinRow, Model},
+    eloquent::{Builder, DeclaredBuilder, JoinRow, Model},
     query,
 };
 
@@ -12,6 +12,11 @@ use super::{BelongsToMany, ExistenceRelation, Relation, pivot_constraints::pivot
 pub struct MorphToMany<P: Model, R: Model>(BelongsToMany<P, R>);
 
 impl<P: Model, R: Model> MorphToMany<P, R> {
+    /// 返回限定了多态类型的关联模型查询。
+    pub fn query(self) -> DeclaredBuilder<R> {
+        self.0.query()
+    }
+
     /// 为带多态类型的中间表声明类型化列。
     pub fn with_join_row<J: JoinRow>(self) -> DatabaseResult<super::JoinRelation<P, R, J>> {
         self.0.with_join_row::<J>()

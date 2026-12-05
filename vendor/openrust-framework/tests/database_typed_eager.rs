@@ -36,6 +36,7 @@ use openrust::{
     routing::Router,
 };
 
+use futures_util::TryStreamExt as _;
 use serde_json::{Value as Json, json};
 
 #[model(table = "declared_writes")]
@@ -1006,6 +1007,8 @@ struct LinkedClip {
 #[model(table = "typed_link_labels")]
 struct LinkedLabel {
     id: i64,
+    #[default]
+    name: String,
     #[morphed_by_many(MediaLink::subject, foreign_join_key = "label_ref")]
     stories: MorphedByMany<LinkedStory, MediaLink>,
     #[morphed_by_many(MediaLink::subject, foreign_join_key = "label_ref")]
@@ -3242,17 +3245,19 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
 
 async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult<()> {
     let mut schema = connection.get_schema_builder();
-    for table in [
-        "typed_link_stories",
-        "typed_link_clips",
-        "typed_link_labels",
-    ] {
+    for table in ["typed_link_stories", "typed_link_clips"] {
         schema
             .create(table, |table| {
                 table.id();
             })
             .await?;
     }
+    schema
+        .create("typed_link_labels", |table| {
+            table.id();
+            table.string("name", 64).default("");
+        })
+        .await?;
     schema
         .create("typed_media_links", |table| {
             table.big_integer("label_ref");
@@ -3319,6 +3324,7 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
             .iter()
             .any(|entry| entry.id == direct.id && entry.join.priority == 7)
     );
+    Box::pin(exercise_joined_queries(&story, &clip, &reverse)).await?;
     story
         .labels()
         .sync(
@@ -3361,6 +3367,120 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
     ] {
         schema.drop(table).await?;
     }
+    Ok(())
+}
+
+async fn exercise_joined_queries(
+    story: &LinkedStory,
+    clip: &LinkedClip,
+    pinned: &LinkedLabel,
+) -> DatabaseResult<()> {
+    let unrelated = create!(LinkedLabel { id: 36_i64 }).await?;
+    let mut selected = story.labels().query().filter(MediaLink::priority.eq(19));
+    selected.or_where_key(unrelated.id);
+    assert_eq!(
+        update!(selected {
+            name: "Pinned story"
+        })
+        .await?,
+        1
+    );
+    assert_eq!(
+        LinkedLabel::query().find_or_fail(pinned.id).await?.name,
+        "Pinned story"
+    );
+    assert!(
+        LinkedLabel::query()
+            .find_or_fail(unrelated.id)
+            .await?
+            .name
+            .is_empty()
+    );
+    assert_eq!(clip.labels().query().count("*").await?, 1);
+    assert_eq!(
+        update!(clip.labels().query().filter(MediaLink::priority.eq(19)) { name: "Other type" })
+            .await?,
+        0
+    );
+
+    let ordered = story
+        .labels()
+        .joined()
+        .query(|query| query.order_by(MediaLink::priority.desc()));
+    let rows = ordered.clone().get().await?;
+    assert_eq!(
+        rows.iter().map(|row| row.join.priority).collect::<Vec<_>>(),
+        [19, 12, 7]
+    );
+    assert_eq!(rows[0].id, pinned.id);
+    assert_eq!(rows[0].join.subject.key(), &story.id);
+    let serialized = serde_json::to_value(&rows[0]).unwrap();
+    assert_eq!(serialized["join"]["priority"], 19);
+    assert!(serialized.get("pivot").is_none());
+    assert_eq!(ordered.first().await?.unwrap().id, pinned.id);
+    assert_eq!(ordered.first_or_fail().await?.id, pinned.id);
+    assert_eq!(ordered.find(pinned.id).await?.unwrap().join.priority, 19);
+    assert!(ordered.find(unrelated.id).await?.is_none());
+    let different_key = ordered.clone().query(|query| {
+        let mut query = query.filter(MediaLink::priority.eq(19));
+        query.or_where_key(pinned.id);
+        query
+    });
+    assert!(different_key.find(unrelated.id).await?.is_none());
+    assert!(matches!(
+        ordered.find_or_fail(unrelated.id).await,
+        Err(DatabaseError::ModelNotFound("typed_link_labels"))
+    ));
+    assert!(matches!(
+        ordered
+            .clone()
+            .query(|mut query| {
+                query.where_key(unrelated.id);
+                query
+            })
+            .first_or_fail()
+            .await,
+        Err(DatabaseError::ModelNotFound("typed_link_labels"))
+    ));
+
+    let page = ordered.paginate(2).await?;
+    assert_eq!(page.total(), 3);
+    assert_eq!(page.items()[0].join.priority, 19);
+    assert_eq!(page.items()[1].join.priority, 12);
+    let page = ordered.simple_paginate(2).await?;
+    assert!(page.has_more_pages());
+    assert_eq!(page.items()[0].id, pinned.id);
+
+    let streamed: Vec<_> = ordered.cursor().try_collect().await?;
+    assert_eq!(
+        streamed.iter().map(|row| row.id).collect::<Vec<_>>(),
+        rows.iter().map(|row| row.id).collect::<Vec<_>>()
+    );
+    let eager = ordered.query(|query| query.with(LinkedLabel::stories));
+    assert!(eager.first_or_fail().await?.model.stories.is_loaded());
+    assert!(matches!(
+        eager.cursor().try_next().await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+
+    let projected = clip
+        .labels()
+        .joined()
+        .query(|query| query.select(["typed_link_labels.id", "typed_link_labels.name"]))
+        .first_or_fail()
+        .await?;
+    assert!(projected.join.subject.morph().is::<LinkedClip>());
+    assert_eq!(projected.join.priority, 5);
+    let unbound = BelongsToMany::<LinkedStory, LinkedLabel>::new(
+        "typed_media_links",
+        "subject_id",
+        "label_ref",
+        "id",
+        "id",
+    )
+    .query();
+    let failure = unbound.get_query().connection("reporting").get().await;
+    assert!(matches!(failure, Err(DatabaseError::RelationQuery(_))));
     Ok(())
 }
 

@@ -4,11 +4,12 @@ use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, V
 
 use super::{
     super::{
-        Attributes, Builder, CreateBuilder, CreateMany, CreateModel, CreateTarget, EagerLoads,
-        IntoCreate, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues, Joined, MassUpdateModel,
-        Model, MorphModel, RelatedCollection, RelatedModels, Variant, join_row::read_join_row,
+        Attributes, Builder, CreateBuilder, CreateMany, CreateModel, CreateTarget, DeclaredBuilder,
+        EagerLoads, IntoCreate, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues, Joined,
+        MassUpdateModel, Model, MorphModel, RelatedCollection, RelatedModels, Variant,
+        join_row::read_join_row,
     },
-    BelongsToMany, ConstrainableRelation, ExistenceRelation, NestedRelation, Relation,
+    BelongsToMany, ConstrainableRelation, ExistenceRelation, JoinedQuery, NestedRelation, Relation,
     RelationCountQuery, SyncChanges, ToggleChanges,
 };
 
@@ -207,6 +208,16 @@ impl<P: Model, R: Model, J: JoinRow, const READ: bool> JoinRelation<P, R, J, REA
 
     pub(in crate::database::eloquent) fn factory_relation(&self) -> &BelongsToMany<P, R> {
         &self.relation
+    }
+
+    /// 返回用于筛选和更新关联模型的查询。
+    pub fn query(self) -> DeclaredBuilder<R> {
+        self.relation.query()
+    }
+
+    /// 查询关联模型及对应的类型化中间表行。
+    pub fn joined(self) -> JoinedQuery<R, J> {
+        self.relation.joined_query()
     }
 
     /// 为新增的中间表记录指定类型化默认值。

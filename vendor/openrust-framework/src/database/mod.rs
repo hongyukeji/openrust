@@ -173,6 +173,7 @@ pub enum DatabaseError {
         relation: String,
     },
     InvalidQuery(&'static str),
+    RelationQuery(std::sync::Arc<DatabaseError>),
     QueryDiagnosticIo(std::io::Error),
     QueryDate(crate::support::DateError),
     DumpAndDie(String),
@@ -274,6 +275,7 @@ impl std::fmt::Display for DatabaseError {
             Self::FakerIo(error) => write!(formatter, "Faker file operation failed: {error}"),
             Self::UnknownFakerFormatter(name) => write!(formatter, "Unknown format {name:?}"),
             Self::InvalidQuery(part) => write!(formatter, "invalid query {part}"),
+            Self::RelationQuery(source) => write!(formatter, "无法构建关联查询：{source}"),
             Self::Embedding(_) => formatter.write_str("could not resolve a text embedding"),
             Self::AttributeEncryption(_) => {
                 formatter.write_str("could not encrypt model attribute")
@@ -398,6 +400,7 @@ impl std::error::Error for DatabaseError {
             Self::SchemaIo(source) => Some(source),
             Self::QueryDiagnosticIo(source) => Some(source),
             Self::QueryDate(source) => Some(source),
+            Self::RelationQuery(source) => Some(source.as_ref()),
             Self::Translation(source) => Some(source.as_ref()),
             Self::MigrationFailed { source, .. } | Self::SeederFailed { source, .. } => {
                 Some(source.as_ref())

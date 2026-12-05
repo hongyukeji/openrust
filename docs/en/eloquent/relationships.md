@@ -1234,6 +1234,7 @@ pub struct Tagging {
 #[model]
 pub struct Tag {
     pub id: i64,
+    pub name: String,
     #[morphed_by_many(Tagging::taggable)]
     pub posts: MorphedByMany<Post>,
 }
@@ -1262,6 +1263,29 @@ pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
 ```
 
 When the relation field includes `Tagging`, load the relation to read `.join.taggable.morph()` and `.join.taggable.key()`. Omitting `Tagging` returns plain related models. Both forms accept `joined!` for extra columns. The relationship supplies the type and key, keeping links with the same key in different model types separate. Use `related_join_key` on the forward relation or `foreign_join_key` on the inverse to override `tag_id`.
+
+### Querying and updating related rows {#joined-relation-query}
+
+Call `query()` on a bound many-to-many relation to filter or update the related models. The query keeps the parent key, the pivot filters, and the morph type for polymorphic links. Use a typed join-row column in `filter` to select links by their intermediate-table fields.
+
+```rust
+use openrust::{model::{Joined, update}, pagination::LengthAwarePaginator};
+
+pub async fn rename_pinned_tags(post: &Post, name: &str) -> DatabaseResult<u64> {
+    let selected = post.tags().query().filter(Tagging::pinned.eq(true));
+    update!(selected { name }).await
+}
+
+pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joined<Tag, Tagging>>> {
+    post.tags()
+        .joined()
+        .query(|query| query.filter(Tagging::pinned.eq(true)).order_by(Tag::id))
+        .paginate(15)
+        .await
+}
+```
+
+Use `joined()` to read the related model together with its typed `join` row. Its `query` callback accepts filters, ordering, limits, and eager loads. Use `get`, `first`, or `find` to read results and `paginate` or `simple_paginate` to read a page. `cursor` streams rows and requires a query without eager loads.
 
 ## Defining Custom Intermediate Table Models {#defining-custom-intermediate-table-models}
 

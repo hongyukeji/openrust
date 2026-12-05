@@ -201,6 +201,20 @@ impl<T> Paginator<T> {
         self.map(transform)
     }
 
+    pub(crate) fn try_map<U, E>(
+        self,
+        map: impl FnMut(T) -> Result<U, E>,
+    ) -> Result<Paginator<U>, E> {
+        Ok(Paginator {
+            items: self.items.into_iter().map(map).collect::<Result<_, _>>()?,
+            keys: self.keys,
+            page: self.page,
+            per_page: self.per_page,
+            links: self.links,
+            more: self.more,
+        })
+    }
+
     pub(crate) fn map_items<U>(self, map: impl FnOnce(Vec<T>) -> Vec<U>) -> Paginator<U> {
         Paginator {
             items: map(self.items),

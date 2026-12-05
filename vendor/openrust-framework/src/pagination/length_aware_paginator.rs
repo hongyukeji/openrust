@@ -111,6 +111,17 @@ impl<T> LengthAwarePaginator<T> {
     pub fn through<U>(self, transform: impl FnMut(T) -> U) -> LengthAwarePaginator<U> {
         self.map(transform)
     }
+
+    pub(crate) fn try_map<U, E>(
+        self,
+        map: impl FnMut(T) -> Result<U, E>,
+    ) -> Result<LengthAwarePaginator<U>, E> {
+        Ok(LengthAwarePaginator {
+            inner: self.inner.try_map(map)?,
+            total: self.total,
+            on_each_side: self.on_each_side,
+        })
+    }
 }
 
 impl<T> std::ops::Deref for LengthAwarePaginator<T> {

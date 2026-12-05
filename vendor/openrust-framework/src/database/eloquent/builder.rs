@@ -140,6 +140,20 @@ impl<M: Model> Builder<'static, M> {
         Self::for_query(connection.table(M::metadata().table))
     }
 
+    pub(super) fn failed_relation(error: DatabaseError) -> DeclaredBuilder<M> {
+        let error = Arc::new(error);
+        let connection_error = error.clone();
+        let base = query::Builder::with_connection_resolver(M::metadata().table, move || {
+            Err(DatabaseError::RelationQuery(connection_error.clone()))
+        });
+        let mut conditions = query::Conditions::default();
+        // 即使调用方切换了连接，原先失败的查询也不能失去关联条件后执行。
+        conditions.deferred_raw(false, move |_| {
+            Err(DatabaseError::RelationQuery(error.clone()))
+        });
+        Self::empty(base.filter(conditions)).__declared_writes()
+    }
+
     pub(super) fn for_model(model: &M, connection: &Connection) -> Self {
         let table = model.get_table();
         Self::with_model_state(model, Self::for_query(connection.table(table)))
@@ -195,9 +209,13 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// 复制查询及其配置，再在副本上执行已注册的克隆回调。
     pub fn clone_query(&self) -> DatabaseResult<Self> {
-        let mut cloned = self.snapshot(self.query.clone_connection_query()?);
+        let mut cloned = self.snapshot_connection_query()?;
         cloned.run_on_clone_callbacks()?;
         Ok(cloned)
+    }
+
+    pub(super) fn snapshot_connection_query(&self) -> DatabaseResult<Self> {
+        Ok(self.snapshot(self.query.clone_connection_query()?))
     }
 
     fn snapshot(&self, query: query::Builder<'static>) -> Self {
@@ -3967,7 +3985,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                 ));
             }
             query
-                .get_collection_using_transaction(Some(transaction), true, None)
+                .get_collection_using_transaction(Some(transaction), true, None, |_, _| Ok(()))
                 .await
         })
     }
@@ -4001,7 +4019,15 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self,
         transaction: Option<&'a mut crate::database::Transaction>,
     ) -> crate::database::DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
-        Box::pin(self.get_collection_using_transaction(transaction, false, None))
+        Box::pin(self.get_collection_using_transaction(transaction, false, None, |_, _| Ok(())))
+    }
+
+    pub(super) async fn get_hydrated(
+        self,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
+    ) -> DatabaseResult<Collection<M>> {
+        self.get_collection_using_transaction(None, false, None, hydrate)
+            .await
     }
 
     async fn get_collection_using_transaction(
@@ -4009,11 +4035,12 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         transaction: Option<&mut crate::database::Transaction>,
         strict: bool,
         fallback_column: Option<query::Column>,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Collection<M>> {
         let mut scoped = self.apply_default_counts()?.apply_scopes()?;
         let callbacks = mem::take(&mut scoped.after_query);
         let models = scoped
-            .get_models_using_transaction(transaction, strict, fallback_column, |_, _| Ok(()))
+            .get_models_using_transaction(transaction, strict, fallback_column, hydrate)
             .await?;
         run_after_query(&callbacks, M::new_collection(models))
     }
@@ -4820,7 +4847,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         limit: u64,
     ) -> DatabaseResult<Collection<M>> {
         self.limit(limit)
-            .get_collection_using_transaction(None, false, Some(column))
+            .get_collection_using_transaction(None, false, Some(column), |_, _| Ok(()))
             .await
     }
 

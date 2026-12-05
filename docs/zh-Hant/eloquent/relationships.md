@@ -1234,6 +1234,7 @@ pub struct Tagging {
 #[model]
 pub struct Tag {
     pub id: i64,
+    pub name: String,
     #[morphed_by_many(Tagging::taggable)]
     pub posts: MorphedByMany<Post>,
 }
@@ -1262,6 +1263,29 @@ pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
 ```
 
 關聯欄位包含 `Tagging` 時，載入關聯後可讀取 `.join.taggable.morph()` 和 `.join.taggable.key()`。省略 `Tagging` 時直接傳回關聯模型。兩種宣告都可用 `joined!` 寫入額外欄位。關聯會自動寫入類型和主鍵，同一主鍵在不同模型類型下的關聯彼此獨立。正向用 `related_join_key`，反向用 `foreign_join_key` 覆寫 `tag_id`。
+
+### 查詢和更新中介表關聯的模型 {#joined-relation-query}
+
+在已繫結的多對多關聯上呼叫 `query()`，即可篩選或更新關聯模型。查詢保留父模型主鍵、中介表條件及多型類型。將型別化中介表欄位傳給 `filter`，可按中介表欄位篩選關聯。
+
+```rust
+use openrust::{model::{Joined, update}, pagination::LengthAwarePaginator};
+
+pub async fn rename_pinned_tags(post: &Post, name: &str) -> DatabaseResult<u64> {
+    let selected = post.tags().query().filter(Tagging::pinned.eq(true));
+    update!(selected { name }).await
+}
+
+pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joined<Tag, Tagging>>> {
+    post.tags()
+        .joined()
+        .query(|query| query.filter(Tagging::pinned.eq(true)).order_by(Tag::id))
+        .paginate(15)
+        .await
+}
+```
+
+用 `joined()` 同時讀取關聯模型和型別化的 `join` 列。它的 `query` 閉包支援篩選、排序、限制及預先載入。用 `get`、`first` 或 `find` 讀取結果，用 `paginate` 或 `simple_paginate` 讀取一頁。`cursor` 逐列讀取，適用於未設定預先載入的查詢。
 
 ## 定義自訂中介資料表模型 {#defining-custom-intermediate-table-models}
 
