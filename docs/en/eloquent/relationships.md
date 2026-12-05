@@ -1574,6 +1574,54 @@ pub async fn create_roles<P: Model, R: Model>(
 }
 ```
 
+### Defaults from declared relationship filters {#declared-relationship-creation-defaults}
+
+An equality in a relationship's `filter = ...` declaration supplies a value for model creation. Equalities joined by AND and positive `IS NULL` can supply values. OR branches, negated conditions, ranges, and filters added to a query at the call site only affect reads and scoped writes. The declared values override explicit creation attributes. The relationship still sets its own parent key and morph type.
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{BelongsToMany, HasMany, create, join_row, model};
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    #[has_many(filter = Comment::approved.eq(true))]
+    pub approved_comments: HasMany<Comment>,
+    #[belongs_to_many(
+        foreign_join_key = "post_id",
+        related_join_key = "editor_id",
+        filter = Editorship::access_level.eq("owner")
+    )]
+    pub owners: BelongsToMany<Editor, Editorship>,
+}
+
+#[model]
+pub struct Comment {
+    pub id: i64,
+    pub post_id: i64,
+    pub body: String,
+    pub approved: bool,
+}
+
+#[model]
+pub struct Editor {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "post_editors")]
+pub struct Editorship {
+    pub editor_id: i64,
+    pub access_level: String,
+}
+
+pub async fn add_comment(post: &Post, id: i64) -> DatabaseResult<Comment> {
+    create!(post.approved_comments() { id, body: "Ready for review" }).await
+}
+```
+
+A typed intermediate-table equality supplies the pivot value when attaching or syncing new links. The declaration also limits which existing links can be updated, detached, or replaced during sync. In this example, creating a comment sets `approved` to `true` and attaching an editor through `owners()` sets the pivot's `access_level` to `owner`.
+
 ### Toggling associations {#toggling-associations}
 
 Use `toggle` to remove existing links and insert missing links for the supplied keys. `toggle_with_pivot_attributes` supplies per-key attributes for inserts. Both `toggle` and `toggle_or_fail` run in one transaction and return attached and detached keys.

@@ -949,6 +949,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let refresh_match = refresh();
     let refresh_all = columns.iter().map(|column| &column.column);
     let row_columns = refresh_all.clone();
+    let declared_columns = refresh_all.clone();
     let required = columns.iter().filter_map(|column| {
         if column.field == key.field {
             return (!integer_key).then_some(&column.column);
@@ -1150,6 +1151,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 match name { #(#refresh_match)* _ => {} }
             }
             fn __refresh_declared_columns(&mut self) { #(self.__refresh_declared_column(#refresh_all);)* }
+            fn __declared_columns() -> &'static [&'static str] { &[#(#declared_columns),*] }
             fn __declared_column_changes(&self) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
                 let mut changes = #framework::Attributes::new();
                 #(#changes)*

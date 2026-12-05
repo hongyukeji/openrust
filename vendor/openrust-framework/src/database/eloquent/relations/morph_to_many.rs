@@ -320,4 +320,8 @@ impl<P: Model, R: Model> super::ConstrainableRelation for MorphToMany<P, R> {
             self.0, configure,
         ))
     }
+
+    fn __apply_declared_conditions(self, conditions: crate::database::query::Conditions) -> Self {
+        Self(self.0.__apply_declared_conditions(conditions))
+    }
 }

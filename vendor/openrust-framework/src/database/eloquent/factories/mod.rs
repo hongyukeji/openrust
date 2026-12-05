@@ -1446,8 +1446,7 @@ impl<M: Model> Factory<M> {
                         FactoryAttachment::Generated(factory) => {
                             let connection =
                                 factory.factory.resolve_related_connection(connection)?;
-                            let attributes =
-                                (relation.factory_defaults(&connection)?, Attributes::new());
+                            let attributes = relation.factory_defaults(&connection)?;
                             generated = factory
                                 .create_with_pool(
                                     &connection,

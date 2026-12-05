@@ -574,4 +574,11 @@ where
     ) -> Self {
         Self::new(self.relation.constrain_query(configure), self.accessor)
     }
+
+    fn __apply_declared_conditions(self, conditions: crate::database::query::Conditions) -> Self {
+        Self::new(
+            self.relation.__apply_declared_conditions(conditions),
+            self.accessor,
+        )
+    }
 }

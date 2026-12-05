@@ -1155,8 +1155,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         let timestamps = self.pivot_write_timestamps(&connection)?;
         let join_columns = timestamps.join_columns;
         let mut pivot_attributes = timestamps.insert;
-        pivot_attributes.extend(self.pivot_constraints.defaults.clone());
-        pivot_attributes.extend(joining);
+        self.pivot_constraints
+            .extend_insert(&mut pivot_attributes, joining);
         let initial = model.state();
         let saved = connection
             .transaction(
@@ -1271,8 +1271,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         let mut rows = self.pivot.records(owner, keys);
         for row in &mut rows {
             row.extend(timestamps.insert.clone());
-            row.extend(self.pivot_constraints.defaults.clone());
-            row.extend(attributes.clone());
+            self.pivot_constraints
+                .extend_insert(row, attributes.clone());
             timestamps.validate_insert(self.pivot.table, row)?;
         }
         Ok(rows)
@@ -1281,11 +1281,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     pub(in crate::database::eloquent) fn factory_defaults(
         &self,
         connection: &Connection,
-    ) -> DatabaseResult<Attributes> {
-        Ok(self
-            .keys
-            .configure(R::query_on(connection))?
-            .pending_attributes)
+    ) -> DatabaseResult<(Attributes, Attributes)> {
+        let query = self.keys.configure(R::query_on(connection))?;
+        let mut required = Attributes::new();
+        query.bind_required_relation_attributes(&mut required);
+        Ok((query.pending_attributes, required))
     }
 
     pub(in crate::database::eloquent) fn related_key(&self) -> &'static str {
@@ -1372,6 +1372,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             .fold(Values::new(), |row, (column, value)| row.set(column, value));
         let row = values
             .assignments()
+            .iter()
+            .fold(row, |row, (column, value)| row.set(column, value.clone()));
+        let row = self
+            .pivot_constraints
+            .required_inserts
             .iter()
             .fold(row, |row, (column, value)| row.set(column, value.clone()));
         let table = self.pivot.table;
@@ -2348,7 +2353,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     fn apply_pivot_query(&self, query: query::Builder<'static>) -> query::Builder<'static> {
         let query = self
             .pivot_constraints
-            .apply(self.pivot.restrict_type(query, true));
+            .apply_read(self.pivot.restrict_type(query, true));
         self.pivot_orders
             .iter()
             .fold(query, |query, (column, direction)| {
@@ -3016,8 +3021,7 @@ async fn sync_custom_pivot(
         } else {
             let mut row = pivot.record(&owner, key);
             row.extend(timestamps.insert.clone());
-            row.extend(constraints.defaults.clone());
-            row.extend(attributes.clone());
+            constraints.extend_insert(&mut row, attributes.clone());
             timestamps.validate_insert(pivot.table, &row)?;
             if (custom.insert)(transaction, &source, identity, row).await? {
                 changes.attached.push(key.clone());
@@ -3076,8 +3080,7 @@ async fn sync_pivot(
         if !current.contains_key(normalized) {
             let mut row = pivot.record(&owner, key);
             row.extend(timestamps.insert.clone());
-            row.extend(constraints.defaults.clone());
-            row.extend(attributes.clone());
+            constraints.extend_insert(&mut row, attributes.clone());
             timestamps.validate_insert(pivot.table, &row)?;
             inserts
                 .entry(row.keys().cloned().collect())
@@ -3145,7 +3148,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             .where_column(&foreign_pivot, "=", &parent);
         let query = self
             .pivot_constraints
-            .apply(self.pivot.restrict_type(query, true));
+            .apply_read(self.pivot.restrict_type(query, true));
         Ok(match target_keys {
             Some(keys) => query.where_in(&target_key, keys),
             None => query,
@@ -3240,5 +3243,47 @@ impl<P: Model, R: Model> super::ConstrainableRelation for BelongsToMany<P, R> {
     ) -> Self {
         self.keys.append_constraint(configure);
         self
+    }
+
+    fn __apply_declared_conditions(mut self, conditions: query::Conditions) -> Self {
+        if conditions.is_empty() {
+            return self;
+        }
+        let pivot = self.pivot;
+        let related_key = self.keys.related;
+        conditions.for_each_equality(|column, value| {
+            if let Some((table, field)) = column.rsplit_once('.')
+                && table == pivot.table
+                && self.validate_pivot_columns(std::iter::once(field)).is_ok()
+            {
+                self.pivot_constraints
+                    .required_inserts
+                    .insert(field.into(), value.clone());
+            }
+        });
+        // 在原始中间表写入中逐行判断筛选条件，保留相同关联键的其他行。
+        let filter = conditions.clone();
+        let writes = query::Conditions::deferred_relation(move |connection, outer| {
+            let alias = "orm_filtered_pivot_related";
+            let mut filter = filter.clone();
+            filter.qualify_relation_columns(Some(R::metadata().table), alias);
+            let mut related = R::query_on(connection)
+                .alias_relation(alias)
+                .filter(filter)
+                .scoped()?
+                .0
+                .where_column(
+                    &format!("{alias}.{related_key}"),
+                    "=",
+                    &format!("{outer}.{}", pivot.related),
+                )
+                .reorder()
+                .select([query::Expression::new("1")]);
+            connection
+                .table(outer)
+                .exists_conditions(&mut related, false, false)
+        });
+        self.pivot_constraints.add_declared_write(writes);
+        self.constrain_query(move |query| query.with_declared_filter(conditions.clone()))
     }
 }

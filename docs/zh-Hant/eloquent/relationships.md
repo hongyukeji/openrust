@@ -1574,6 +1574,54 @@ pub async fn create_roles<P: Model, R: Model>(
 }
 ```
 
+### 關聯宣告篩選的建立預設值 {#declared-relationship-creation-defaults}
+
+關聯透過 `filter = ...` 宣告等值條件時，建立模型會填入對應值。AND 連接的等值條件與肯定的 `IS NULL` 都能提供建立值。OR 分支、反向條件、範圍條件和呼叫時追加的篩選只影響讀取與限定範圍的寫入。宣告值會覆寫呼叫端明確傳入的建立屬性，父鍵與多型類型仍由關聯繫結。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{BelongsToMany, HasMany, create, join_row, model};
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    #[has_many(filter = Comment::approved.eq(true))]
+    pub approved_comments: HasMany<Comment>,
+    #[belongs_to_many(
+        foreign_join_key = "post_id",
+        related_join_key = "editor_id",
+        filter = Editorship::access_level.eq("owner")
+    )]
+    pub owners: BelongsToMany<Editor, Editorship>,
+}
+
+#[model]
+pub struct Comment {
+    pub id: i64,
+    pub post_id: i64,
+    pub body: String,
+    pub approved: bool,
+}
+
+#[model]
+pub struct Editor {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "post_editors")]
+pub struct Editorship {
+    pub editor_id: i64,
+    pub access_level: String,
+}
+
+pub async fn add_comment(post: &Post, id: i64) -> DatabaseResult<Comment> {
+    create!(post.approved_comments() { id, body: "Ready for review" }).await
+}
+```
+
+型別化中介資料表的等值條件會在掛載或同步新增關聯時填入對應欄位。宣告也限定更新、解除關聯和同步所影響的既有資料列。此例建立留言時將 `approved` 設為 `true`，透過 `owners()` 掛載編輯者時將中介資料表的 `access_level` 設為 `owner`。
+
 ### 切換關聯 {#toggling-associations}
 
 用 `toggle` 依指定鍵解除既有關聯、建立缺少的關聯。`toggle_with_pivot_attributes` 可為每個新增關聯傳入屬性。`toggle` 和 `toggle_or_fail` 都在同一交易內執行，回傳新增與解除的鍵。

@@ -244,6 +244,37 @@ condition_expression_operators!(BitAnd, bitand, BitAndAssign, bitand_assign);
 condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign);
 
 impl Conditions {
+    pub(in crate::database) fn for_each_equality(&self, mut visit: impl FnMut(&str, &Value)) {
+        self.visit_equalities(&mut visit);
+    }
+
+    fn visit_equalities(&self, visit: &mut impl FnMut(&str, &Value)) {
+        if self
+            .0
+            .iter()
+            .skip(1)
+            .any(|(boolean, _)| matches!(boolean, Boolean::Or))
+        {
+            return;
+        }
+        for (_, predicate) in &self.0 {
+            match predicate {
+                Predicate::Value(column, operator, value) if operator == "=" => {
+                    visit(column, value)
+                }
+                Predicate::ExpressionComparison(Column::Identifier(column), "=", value)
+                | Predicate::OperandComparison(
+                    Column::Identifier(column),
+                    "=",
+                    ValueOperand::Value(value),
+                ) => visit(column, value),
+                Predicate::Null(column, false) => visit(column, &Value::Null),
+                Predicate::Group(group, false) => group.visit_equalities(visit),
+                _ => {}
+            }
+        }
+    }
+
     pub(super) fn has_subquery(&self) -> bool {
         self.0.iter().any(|(_, predicate)| match predicate {
             Predicate::Subquery(_)
@@ -273,7 +304,7 @@ impl Conditions {
         self
     }
 
-    pub(super) fn is_empty(&self) -> bool {
+    pub(in crate::database) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 

@@ -163,7 +163,6 @@ pub struct CreateBuilder<M: Model> {
     pending: Pending<CreateFields<M>>,
     factory: Option<Box<Factory<M>>>,
     context: Option<CreateContext<M>>,
-    relation_column: Option<&'static str>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
@@ -180,7 +179,8 @@ pub trait CreateModel: Model {
     fn __create_builder() -> CreateBuilder<Self>;
 }
 
-type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send>;
+pub(super) type CreateDraft<M> = (M, Attributes, Vec<&'static str>);
+type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<CreateDraft<M>> + Send>;
 
 type CreateAttachment<M> = Box<
     dyn for<'a> FnOnce(&'a M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>> + Send,
@@ -839,7 +839,6 @@ impl<M: Model> CreateBuilder<M> {
             pending: Pending::new(Location::caller()),
             factory: None,
             context: None,
-            relation_column: None,
             attachments: Vec::new(),
             columns,
             required,
@@ -909,20 +908,9 @@ impl<M: Model> CreateBuilder<M> {
 
     pub(super) fn in_context(
         mut self,
-        context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
+        context: impl FnOnce(Attributes) -> DatabaseResult<CreateDraft<M>> + Send + 'static,
     ) -> Self {
         self.context = Some(Box::new(context));
-        self.relation_column = None;
-        self
-    }
-
-    pub(super) fn in_relation_context(
-        mut self,
-        column: &'static str,
-        context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
-    ) -> Self {
-        self = self.in_context(context);
-        self.relation_column = Some(column);
         self
     }
 
@@ -979,11 +967,8 @@ impl<M: Model> CreateBuilder<M> {
             mut parents,
             children,
         } = self.pending.assignments?;
-        if let Some(column) = self.relation_column {
-            parents.shift_remove(column);
-        }
         let attributes = columns.__attributes();
-        let (mut model, attributes) = match self.context {
+        let (mut model, attributes, protected) = match self.context {
             Some(context) => context(attributes)?,
             None => {
                 let mut model = M::from_state(ModelState::default());
@@ -992,9 +977,12 @@ impl<M: Model> CreateBuilder<M> {
                 {
                     model.state_mut().connection = Some(connection.clone());
                 }
-                (model, attributes)
+                (model, attributes, Vec::new())
             }
         };
+        for column in protected {
+            parents.shift_remove(column);
+        }
         let connection = match &self.factory {
             Some(factory) => {
                 let bound = model.state().connection.as_ref();
@@ -1340,14 +1328,14 @@ impl<M: CreateModel> CreateMany<M> {
         };
         for create in &mut self.creates {
             let query = query.clone();
-            create.relation_column = query.creation_foreign_key().or(create.relation_column);
             let previous = create.context.take();
             create.context = Some(Box::new(move |attributes| {
-                let (draft, attributes) = query.prepare_declared_create(attributes)?;
+                let (draft, attributes, mut protected) =
+                    query.prepare_declared_create(attributes)?;
                 let Some(previous) = previous else {
-                    return Ok((draft, attributes));
+                    return Ok((draft, attributes, protected));
                 };
-                let (mut model, mut attributes) = previous(attributes)?;
+                let (mut model, mut attributes, previous_protected) = previous(attributes)?;
                 if !draft
                     .get_connection()?
                     .same_query_source(&model.get_connection()?)
@@ -1357,8 +1345,10 @@ impl<M: CreateModel> CreateMany<M> {
                     ));
                 }
                 model.state_mut().casts.merge_from(&draft.state().casts);
+                query.bind_required_relation_attributes(&mut attributes);
                 query.apply_creation_relation(&mut model, &mut attributes)?;
-                Ok((model, attributes))
+                protected.extend(previous_protected);
+                Ok((model, attributes, protected))
             }));
         }
         self

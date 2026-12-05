@@ -84,6 +84,11 @@ pub trait Model: Sized + Send + Sync + 'static {
     fn __refresh_declared_columns(&mut self) {}
 
     #[doc(hidden)]
+    fn __declared_columns() -> &'static [&'static str] {
+        &[]
+    }
+
+    #[doc(hidden)]
     fn __declared_column_changes(&self) -> DatabaseResult<Attributes> {
         Ok(Attributes::new())
     }

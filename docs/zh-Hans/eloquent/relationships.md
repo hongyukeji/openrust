@@ -1574,6 +1574,54 @@ pub async fn create_roles<P: Model, R: Model>(
 }
 ```
 
+### 关系声明筛选的创建默认值 {#declared-relationship-creation-defaults}
+
+关系通过 `filter = ...` 声明等值条件时，创建模型会填入对应值。AND 连接的等值条件和肯定的 `IS NULL` 都能提供创建值。OR 分支、取反、范围条件和调用时追加的筛选只影响读取和限定范围的写入。声明值覆盖调用方显式传入的创建属性，父键和多态类型仍由关系绑定。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{BelongsToMany, HasMany, create, join_row, model};
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    #[has_many(filter = Comment::approved.eq(true))]
+    pub approved_comments: HasMany<Comment>,
+    #[belongs_to_many(
+        foreign_join_key = "post_id",
+        related_join_key = "editor_id",
+        filter = Editorship::access_level.eq("owner")
+    )]
+    pub owners: BelongsToMany<Editor, Editorship>,
+}
+
+#[model]
+pub struct Comment {
+    pub id: i64,
+    pub post_id: i64,
+    pub body: String,
+    pub approved: bool,
+}
+
+#[model]
+pub struct Editor {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "post_editors")]
+pub struct Editorship {
+    pub editor_id: i64,
+    pub access_level: String,
+}
+
+pub async fn add_comment(post: &Post, id: i64) -> DatabaseResult<Comment> {
+    create!(post.approved_comments() { id, body: "Ready for review" }).await
+}
+```
+
+类型化中间表的等值条件在挂接或同步新增关联时填入对应列。声明也限定更新、解除关联和同步所影响的已有行。此例创建评论时把 `approved` 设为 `true`，通过 `owners()` 挂接编辑时把中间表的 `access_level` 设为 `owner`。
+
 ### 切换关联 {#toggling-associations}
 
 用 `toggle` 对给定键解除已有关系、建立缺失关系。`toggle_with_pivot_attributes` 可为每个新增关联传入属性。`toggle` 和 `toggle_or_fail` 均在同一事务内执行，返回新增和解除的键。

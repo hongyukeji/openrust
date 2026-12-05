@@ -3,14 +3,18 @@ use crate::database::{eloquent::Attributes, query};
 #[derive(Clone)]
 pub(super) struct PivotConstraints {
     conditions: Option<query::Conditions>,
+    declared_writes: Option<query::Conditions>,
     pub(super) defaults: Attributes,
+    pub(super) required_inserts: Attributes,
 }
 
 impl PivotConstraints {
     pub(super) const fn new() -> Self {
         Self {
             conditions: None,
+            declared_writes: None,
             defaults: Attributes::new(),
+            required_inserts: Attributes::new(),
         }
     }
 
@@ -50,10 +54,29 @@ impl PivotConstraints {
     }
 
     pub(super) fn apply<'a>(&self, query: query::Builder<'a>) -> query::Builder<'a> {
+        let query = self.apply_read(query);
+        match &self.declared_writes {
+            Some(conditions) => query.where_nested(|_| conditions.clone()),
+            None => query,
+        }
+    }
+
+    pub(super) fn apply_read<'a>(&self, query: query::Builder<'a>) -> query::Builder<'a> {
         match &self.conditions {
             Some(conditions) => query.where_nested(|_| conditions.clone()),
             None => query,
         }
+    }
+
+    pub(super) fn add_declared_write(&mut self, predicate: query::Conditions) {
+        let conditions = self.declared_writes.take().unwrap_or_default();
+        self.declared_writes = Some(conditions.where_nested(|_| predicate));
+    }
+
+    pub(super) fn extend_insert(&self, row: &mut Attributes, supplied: Attributes) {
+        row.extend(self.defaults.clone());
+        row.extend(supplied);
+        row.extend(self.required_inserts.clone());
     }
 }
 

@@ -618,7 +618,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
     pub async fn save(&self, parent: &P, model: &mut R) -> DatabaseResult<bool> {
         let connection = self.0.connection(parent)?;
         let query = self.0.configure(R::query_on(&connection))?;
-        self.apply_creation_attributes(parent, model, query.pending_attributes)
+        self.apply_creation_attributes(parent, model, query)
             .await?;
         self.0.hydrate_inverse(parent, model);
         model.save().await
@@ -630,7 +630,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         let connection = self.0.connection(parent)?;
         let query = self.0.configure(R::query_on(&connection))?;
         let mut model = query.make_with_attributes_async(attributes).await?;
-        self.apply_creation_attributes(parent, &mut model, query.pending_attributes)
+        self.apply_creation_attributes(parent, &mut model, query)
             .await?;
         self.0.hydrate_inverse(parent, &mut model);
         Ok(model)
@@ -654,13 +654,13 @@ impl<P: Model, R: Model> HasMany<P, R> {
         parent: &P,
     ) -> DatabaseResult<(Attributes, Attributes)> {
         let connection = self.0.connection(parent)?;
-        let defaults = self
-            .0
-            .configure(R::query_on(&connection))?
-            .pending_attributes;
+        let query = self.0.configure(R::query_on(&connection))?;
         let mut model = R::from_state(Default::default());
         self.set_parent_attributes(parent, &mut model)?;
-        Ok((defaults, model.state().attributes.clone()))
+        let mut required = Attributes::new();
+        query.bind_required_relation_attributes(&mut required);
+        required.extend(model.state().attributes.clone());
+        Ok((query.pending_attributes, required))
     }
 
     #[doc(hidden)]
@@ -701,10 +701,13 @@ impl<P: Model, R: Model> HasMany<P, R> {
         &self,
         parent: &P,
         model: &mut R,
-        attributes: Attributes,
+        query: Builder<'static, R>,
     ) -> DatabaseResult<()> {
+        for (column, value) in query.required_relation_attributes {
+            model.set_attribute_value_async(column, value).await?;
+        }
         self.set_parent_attributes(parent, model)?;
-        for (column, value) in attributes {
+        for (column, value) in query.pending_attributes {
             if model.get_attribute(&column).is_none() {
                 model.set_attribute_value_async(&column, value).await?;
             }
@@ -824,15 +827,18 @@ impl<P: Model, R: Model> HasMany<P, R> {
 
 impl<P: Model, R: Model> HasMany<P, R> {
     fn bind_create(self, create: CreateBuilder<R>) -> CreateBuilder<R> {
-        create.in_relation_context(self.0.related, move |attributes| {
+        create.in_context(move |attributes| {
             let parent = self.0.bound_parent()?;
             let connection = self.0.connection(&parent)?;
             let query = self.0.configure(R::query_on(&connection))?;
-            let (mut model, mut attributes) = query.prepare_declared_create(attributes)?;
+            let (mut model, mut attributes, mut protected) =
+                query.prepare_declared_create(attributes)?;
             self.set_parent_attributes(&parent, &mut model)?;
             attributes.extend(model.state().attributes.clone());
             self.0.hydrate_inverse(&parent, &mut model);
-            Ok((model, attributes))
+            protected.push(self.0.related);
+            protected.extend(self.0.discriminator.map(|(column, _)| column));
+            Ok((model, attributes, protected))
         })
     }
 

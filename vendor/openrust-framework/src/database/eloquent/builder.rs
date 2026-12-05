@@ -125,6 +125,7 @@ pub struct Builder<'connection, M: Model, Mode = ()> {
     pub(super) casts: CastOverrides,
     predicates: query::Conditions,
     pub(super) pending_attributes: Attributes,
+    pub(super) required_relation_attributes: BTreeMap<&'static str, Value>,
     relation_creation: Option<Arc<RelationCreation<M>>>,
     eager_load: EagerLoads<M>,
     after_query: Vec<Arc<AfterQuery<M>>>,
@@ -253,6 +254,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             casts: self.casts.clone(),
             predicates: self.predicates.clone(),
             pending_attributes: self.pending_attributes.clone(),
+            required_relation_attributes: self.required_relation_attributes.clone(),
             relation_creation: self.relation_creation.clone(),
             eager_load: self.eager_load.clone(),
             after_query: self.after_query.clone(),
@@ -621,6 +623,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             casts: CastOverrides::default(),
             predicates: query::Conditions::default(),
             pending_attributes: Attributes::new(),
+            required_relation_attributes: BTreeMap::new(),
             relation_creation: None,
             eager_load: EagerLoads::default(),
             after_query: Vec::new(),
@@ -645,6 +648,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             casts,
             predicates,
             pending_attributes,
+            required_relation_attributes,
             relation_creation,
             eager_load,
             after_query,
@@ -666,6 +670,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             casts,
             predicates,
             pending_attributes,
+            required_relation_attributes,
             relation_creation,
             eager_load,
             after_query,
@@ -3461,12 +3466,46 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub(super) fn creation_attributes(&self, attributes: Attributes) -> Attributes {
         let mut pending = self.pending_attributes.clone();
         pending.extend(attributes);
+        self.bind_required_relation_attributes(&mut pending);
         if let Some(relation) = &self.relation_creation {
             for column in relation.columns() {
                 pending.remove(column);
             }
         }
         pending
+    }
+
+    pub(super) fn with_declared_filter(mut self, conditions: query::Conditions) -> Self {
+        let columns = M::__declared_columns();
+        conditions.for_each_equality(|column, value| {
+            let field = match column.rsplit_once('.') {
+                Some((table, name)) if table == M::metadata().table => name,
+                Some(_) => return,
+                None => column,
+            };
+            if let Some(&name) = columns.iter().find(|name| **name == field) {
+                self.required_relation_attributes
+                    .insert(name, value.clone());
+            }
+        });
+        self.query = self.query.where_nested(|_| conditions);
+        self
+    }
+
+    pub(super) fn bind_required_relation_attributes(&self, attributes: &mut Attributes) {
+        attributes.extend(
+            self.required_relation_attributes
+                .iter()
+                .map(|(key, value)| ((*key).into(), value.clone())),
+        );
+    }
+
+    pub(super) fn protected_creation_columns(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.required_relation_attributes.keys().copied().chain(
+            self.relation_creation
+                .iter()
+                .flat_map(|relation| relation.columns()),
+        )
     }
 
     pub(super) fn with_relation_creation(
@@ -3481,12 +3520,6 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             bind: Box::new(bind),
         }));
         self
-    }
-
-    pub(super) fn creation_foreign_key(&self) -> Option<&'static str> {
-        self.relation_creation
-            .as_ref()
-            .and_then(|relation| relation.foreign_key)
     }
 
     fn bind_created_relation(&self, model: &mut M) -> DatabaseResult<()> {
@@ -3517,11 +3550,15 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub(super) fn prepare_declared_create(
         &self,
         attributes: Attributes,
-    ) -> DatabaseResult<(M, Attributes)> {
+    ) -> DatabaseResult<super::model_write::CreateDraft<M>> {
         let mut model = self.make_with_attributes(Attributes::new())?;
         let mut attributes = self.creation_attributes(attributes);
         self.apply_creation_relation(&mut model, &mut attributes)?;
-        Ok((model, attributes))
+        Ok((
+            model,
+            attributes,
+            self.protected_creation_columns().collect(),
+        ))
     }
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
@@ -5566,14 +5603,9 @@ impl<M: super::CreateModel, Mode: 'static> super::CreateTarget for Builder<'stat
 
     #[track_caller]
     fn __create_target(self) -> M::Builder {
-        let create = M::__create_builder();
-        let foreign_key = self.creation_foreign_key();
-        let prepare = move |attributes| self.prepare_declared_create(attributes);
-        match foreign_key {
-            Some(column) => create.in_relation_context(column, prepare),
-            None => create.in_context(prepare),
-        }
-        .into()
+        M::__create_builder()
+            .in_context(move |attributes| self.prepare_declared_create(attributes))
+            .into()
     }
 }
 

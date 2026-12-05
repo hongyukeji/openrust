@@ -248,18 +248,37 @@ pub trait ConstrainableRelation: ExistenceRelation {
     where
         Self: Sized,
     {
-        self.constrain_query(move |query| filter.apply(query))
+        match filter.conditions() {
+            Some(conditions) => self.__apply_declared_conditions(conditions.clone()),
+            None => self.constrain_query(move |query| filter.apply(query)),
+        }
+    }
+
+    #[doc(hidden)]
+    fn __apply_declared_conditions(self, conditions: query::Conditions) -> Self
+    where
+        Self: Sized,
+    {
+        self.constrain_query(move |query| query.with_declared_filter(conditions.clone()))
     }
 }
 
 #[doc(hidden)]
 pub trait DeclaredRelationFilter<M: Model>: Send + Sync + 'static {
     fn apply(&self, query: Builder<'static, M>) -> Builder<'static, M>;
+
+    fn conditions(&self) -> Option<&query::Conditions> {
+        None
+    }
 }
 
 impl<M: Model> DeclaredRelationFilter<M> for query::Conditions {
     fn apply(&self, query: Builder<'static, M>) -> Builder<'static, M> {
-        query.filter(self.clone())
+        query.with_declared_filter(self.clone())
+    }
+
+    fn conditions(&self) -> Option<&query::Conditions> {
+        Some(self)
     }
 }
 

@@ -976,6 +976,55 @@ struct NestedPivotLink {
     weight: i64,
 }
 
+#[model(table = "filter_boards")]
+struct FilterBoard {
+    id: i64,
+    #[has_many(
+        foreign_key = "board_id",
+        filter = FilterItem::approved.eq(true) & FilterItem::review.is_null()
+    )]
+    approved_items: openrust::model::HasMany<FilterItem>,
+    #[has_many(
+        foreign_key = "board_id",
+        filter = FilterItem::id.eq(20) | FilterItem::approved.eq(false)
+    )]
+    alternative_items: openrust::model::HasMany<FilterItem>,
+    #[has_many(
+        foreign_key = "board_id",
+        filter = FilterItem::approved.eq(true) & !FilterItem::review.is_null()
+    )]
+    reviewed_items: openrust::model::HasMany<FilterItem>,
+    #[belongs_to_many(
+        foreign_join_key = "board_id",
+        related_join_key = "role_id",
+        filter = FilterRole::active.eq(true) & FilterMembership::level.eq("admin")
+    )]
+    admin_roles: openrust::model::BelongsToMany<FilterRole, FilterMembership>,
+}
+
+#[model(table = "filter_items")]
+struct FilterItem {
+    id: i64,
+    board_id: i64,
+    approved: bool,
+    review: Option<String>,
+    name: String,
+}
+
+#[model(table = "filter_roles")]
+struct FilterRole {
+    id: i64,
+    active: bool,
+}
+
+#[join_row(table = "filter_memberships")]
+struct FilterMembership {
+    role_id: i64,
+    level: String,
+    #[default]
+    weight: i64,
+}
+
 #[morph]
 enum LinkedMedia {
     Story(LinkedStory),
@@ -1552,6 +1601,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     Box::pin(exercise_nested_owner_creates(connection)).await?;
     Box::pin(exercise_typed_morph_columns(connection)).await?;
     Box::pin(exercise_declared_through(connection)).await?;
+    Box::pin(exercise_declared_filter_defaults(connection)).await?;
 
     connection
         .table("eager_posts")
@@ -1569,6 +1619,145 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .r#where("id", "=", 9201_i64)
         .delete()
         .await?;
+    Ok(())
+}
+
+async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseResult<()> {
+    for sql in [
+        "CREATE TABLE case_filter_boards (id BIGINT PRIMARY KEY)",
+        "CREATE TABLE case_filter_items (id BIGINT PRIMARY KEY, board_id BIGINT NOT NULL, approved BOOLEAN NOT NULL, review VARCHAR(48), name VARCHAR(48) NOT NULL)",
+        "CREATE TABLE case_filter_roles (id BIGINT PRIMARY KEY, active BOOLEAN NOT NULL)",
+        "CREATE TABLE case_filter_memberships (board_id BIGINT NOT NULL, role_id BIGINT NOT NULL, level VARCHAR(48) NOT NULL, weight BIGINT DEFAULT 0, PRIMARY KEY (board_id, role_id, level))",
+        "INSERT INTO case_filter_roles VALUES (31, TRUE), (32, TRUE), (33, FALSE), (34, TRUE)",
+        "INSERT INTO case_filter_memberships VALUES (1, 31, 'member', 10), (1, 32, 'member', 11), (1, 33, 'admin', 12)",
+    ] {
+        connection.statement(sql, &[]).await?;
+    }
+
+    let board = create!(FilterBoard { id: 1 }).await?;
+    let created = create!(board.approved_items() {
+        id: 10, board_id: 9, approved: false, review: Some("ignored".to_owned()), name: "one"
+    })
+    .await?;
+    assert_eq!(
+        (created.board_id, created.approved, created.review),
+        (1, true, None)
+    );
+    let batch = board
+        .approved_items()
+        .query()
+        .filter(FilterItem::name.eq("read scope"))
+        .create_many([FilterItem::create().id(11).name("two")])
+        .await?;
+    assert_eq!(
+        (batch[0].board_id, batch[0].approved, batch[0].name.as_str()),
+        (1, true, "two")
+    );
+    create!(FilterBoard {
+        id: 2,
+        approved_items: [FilterItem {
+            id: 12,
+            name: "nested",
+            ..
+        }],
+    })
+    .await?;
+    assert!(FilterItem::query().find_or_fail(12).await?.approved);
+    let parent = Factory::<FilterBoard>::new(|| BTreeMap::from([("id".into(), 3_i64.into())]))
+        .has(
+            FilterBoard::approved_items,
+            Factory::<FilterItem>::new(|| {
+                BTreeMap::from([
+                    ("id".into(), 13_i64.into()),
+                    ("name".into(), "factory".into()),
+                    ("approved".into(), false.into()),
+                ])
+            }),
+        )
+        .create_on(connection)
+        .await?;
+    assert_eq!(parent.approved_items().sole(&parent).await?.id, 13);
+    let alternative = create!(board.alternative_items() {
+        id: 20, approved: true, review: Some("retained".to_owned()), name: "three"
+    })
+    .await?;
+    assert!(alternative.approved);
+    assert_eq!(alternative.review.as_deref(), Some("retained"));
+    assert!(matches!(
+        create!(board.alternative_items() { id: 21, name: "missing", .. }).await,
+        Err(DatabaseError::MissingModelColumns { columns, .. }) if columns == ["approved"]
+    ));
+    let mut query = board
+        .approved_items()
+        .query()
+        .filter(FilterItem::id.eq(999));
+    query.or_where("id", "=", 20);
+    assert_eq!(query.count().await?, 0);
+    let unreviewed = create!(board.reviewed_items() { id: 22, name: "pending review", .. }).await?;
+    assert!(unreviewed.approved);
+    assert_eq!(unreviewed.review, None);
+    assert_eq!(board.reviewed_items().count().await?, 1);
+
+    let roles = board.admin_roles();
+    roles
+        .attach(
+            &board,
+            &[31_i64.into()],
+            joined!(FilterMembership { level: "member" }),
+        )
+        .await?;
+    let linked = roles.get(&board).await?;
+    assert_eq!(linked.len(), 1);
+    assert_eq!(
+        (linked[0].join.role_id, linked[0].join.level.as_str()),
+        (31, "admin")
+    );
+    assert_eq!(
+        FilterBoard::query()
+            .has(FilterBoard::admin_roles)
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(
+        roles
+            .detach(&board, Some(&[32_i64.into(), 33_i64.into()]))
+            .await?,
+        0
+    );
+    assert_eq!(
+        roles
+            .update_join_row(
+                &board,
+                &31_i64.into(),
+                joined!(FilterMembership { weight: 3 })
+            )
+            .await?,
+        1
+    );
+    let synced = roles
+        .sync(&board, [(34_i64.into(), FilterMembership::values())], true)
+        .await?;
+    assert_eq!(synced.detached, [31_i64.into()]);
+    assert_eq!(synced.attached, [34_i64.into()]);
+    let role = create!(board.admin_roles() { id: 35, active: false }).await?;
+    assert!(role.active);
+    assert_eq!(roles.get(&board).await?.len(), 2);
+    let unaffected = connection
+        .table("filter_memberships")
+        .where_in("weight", vec![10_i64.into(), 11_i64.into(), 12_i64.into()])
+        .count("*")
+        .await?;
+    assert_eq!(unaffected, 3);
+
+    for table in [
+        "filter_memberships",
+        "filter_roles",
+        "filter_items",
+        "filter_boards",
+    ] {
+        connection.get_schema_builder().drop(table).await?;
+    }
     Ok(())
 }
 
@@ -5678,6 +5867,11 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!({"verified": true})))
     }
 
+    async fn write_declared_filter_defaults() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(exercise_declared_filter_defaults(&Db::connection(None)?)).await?;
+        Ok(ResponseJson(json!({"verified": true})))
+    }
+
     async fn write_bound_owner() -> Result<ResponseJson<Json>, HttpError> {
         Box::pin(exercise_bound_owner()).await?;
         Ok(ResponseJson(json!({"verified": true})))
@@ -5788,6 +5982,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-declared-models", with_declared_models)?;
             router.post("/declared-owners", write_bound_owner)?;
             router.post("/declared-through", read_declared_through)?;
+            router.post("/declared-filter-defaults", write_declared_filter_defaults)?;
             router.post("/declared-writes", write_declared_model)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
@@ -5964,6 +6159,15 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body["verified"], true);
     let response = client
         .post(format!("{base}/api/declared-through"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["verified"], true);
+    let response = client
+        .post(format!("{base}/api/declared-filter-defaults"))
         .send()
         .await
         .unwrap();

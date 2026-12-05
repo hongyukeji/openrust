@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::database::{DatabaseError, DatabaseResult, Values};
 
 use super::super::{
-    Attributes, JoinRow, JoinValues, Model,
+    JoinRow, JoinValues, Model,
     model_write::hold_created_collection,
     relations::{BelongsToMany, JoinRelation, MorphToMany},
 };
@@ -80,8 +80,7 @@ where
                             let factory = children.factory();
                             let connection = factory.resolve_related_connection(connection)?;
                             let pool = factory.recycle_pool(inherited);
-                            let attributes =
-                                (raw.factory_defaults(&connection)?, Attributes::new());
+                            let attributes = raw.factory_defaults(&connection)?;
                             let context = Some(RelationContext {
                                 attributes: Some(&attributes),
                                 parent,
