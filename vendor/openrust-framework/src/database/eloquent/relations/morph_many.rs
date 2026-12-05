@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, Model, RelationBuilder,
+        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, MassUpdateModel, Model,
+        RelationBuilder,
     },
     query,
 };
@@ -129,6 +130,21 @@ impl<P: Model, R: Model> MorphMany<P, R> {
     #[must_use]
     pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
         self.query().order_by(order)
+    }
+
+    /// 统计绑定父模型和多态类型下的子记录。
+    #[track_caller]
+    pub fn count(self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.query().count()
+    }
+
+    /// 批量更新绑定父模型和多态类型下的子记录。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        self.0.update()
     }
 
     pub(in crate::database::eloquent) fn create_nested<'a>(

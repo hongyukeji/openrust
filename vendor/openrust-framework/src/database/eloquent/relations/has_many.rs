@@ -257,7 +257,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
 
     fn bound_query(self) -> DatabaseResult<Builder<'static, R>> {
         let parent = self.0.bound_parent()?;
-        let query = self.pagination_query(&parent)?;
+        let query = self.single_pagination_query(&parent)?;
         Ok(query.with_relation_creation(
             Some(self.0.related),
             self.0.discriminator.map(|(column, _)| column),
@@ -279,6 +279,12 @@ impl<P: Model, R: Model> HasMany<P, R> {
     #[must_use]
     pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
         self.query().order_by(order)
+    }
+
+    /// 统计绑定父模型的子记录。
+    #[track_caller]
+    pub fn count(self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.query().count()
     }
 
     pub(super) fn bound_update_query(&self) -> DatabaseResult<Option<Builder<'static, R>>> {

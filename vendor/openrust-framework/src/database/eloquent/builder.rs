@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 
 use crate::{
     database::{
-        Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Row,
-        Value, events::with_query_caller, query,
+        Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
+        QueryDecode, Row, Value, events::with_query_caller, query,
     },
     pagination::{
         CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
@@ -2363,8 +2363,9 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
+    /// 统计指定列的非空值，`*` 统计匹配的记录。
     #[track_caller]
-    pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
+    pub fn count_column(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.to_base()?.count(column).await
         })
@@ -4775,9 +4776,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         ))
     }
 
-    /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
-    pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
-        let column = column.into();
+    async fn model_value(self, column: query::Column) -> DatabaseResult<Value> {
         let attribute = value_attribute(&column)?;
         self.value_models(column, 1)
             .await?
@@ -5333,7 +5332,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                     .update_attributes(Attributes::from([(column, time)]))
                     .await;
             }
-            self.scoped()?.0.delete().await
+            self.delete_target()?.delete().await
         })
     }
 
@@ -5359,12 +5358,31 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             if matches!(self.trashed, Trashed::Exclude) {
                 self = self.with_trashed();
             }
-            self.scoped()?.0.delete().await
+            self.delete_target()?.delete().await
         })
+    }
+
+    fn delete_target(self) -> DatabaseResult<query::Builder<'static>> {
+        let bound_relation = self.relation_creation.is_some();
+        let (query, _) = self.scoped()?;
+        if bound_relation {
+            return query.model_update_target(M::metadata().primary_key);
+        }
+        Ok(query)
     }
 }
 
 impl<M: Model> Builder<'static, M> {
+    #[track_caller]
+    pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
+        self.count_column(column)
+    }
+
+    /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
+    pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
+        self.model_value(column.into()).await
+    }
+
     #[track_caller]
     pub fn create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
         self.create_attributes(attributes)
@@ -5378,8 +5396,68 @@ impl<M: Model> Builder<'static, M> {
 
 impl<M: Model> DeclaredBuilder<M> {
     #[track_caller]
+    pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
+        self.count_column(column)
+    }
+
+    /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
+    pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
+        self.model_value(column.into()).await
+    }
+
+    #[track_caller]
     pub fn create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
         self.create_attributes(attributes)
+    }
+}
+
+impl<M: Model> RelationBuilder<M> {
+    /// 统计关系查询返回的记录数，包含筛选、分组和分页的影响。
+    #[track_caller]
+    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M> {
+        let query = self.snapshot_connection_query();
+        with_query_caller(std::panic::Location::caller(), async move {
+            query?.to_base()?.count_selected_rows().await
+        })
+    }
+
+    /// 返回第一条记录的类型化列值，可区分空记录和空列值。
+    #[track_caller]
+    pub fn value<C: QueryTable<M>, T: QueryDecode>(
+        &self,
+        column: ModelColumn<C, T>,
+    ) -> impl Future<Output = DatabaseResult<Option<T>>> + use<M, C, T> {
+        let value = self.project_value(column.into());
+        async move { value.await?.map(T::decode_query_value).transpose() }
+    }
+
+    /// 读取第一条记录的指定列，返回数据库原始值。
+    #[track_caller]
+    pub fn value_column<C: Into<query::Column>>(
+        &self,
+        column: C,
+    ) -> impl Future<Output = DatabaseResult<Value>> + use<M, C> {
+        let value = self.project_value(column.into());
+        async move { Ok(value.await?.unwrap_or(Value::Null)) }
+    }
+
+    #[track_caller]
+    fn project_value(
+        &self,
+        mut column: query::Column,
+    ) -> impl Future<Output = DatabaseResult<Option<Value>>> + use<M> {
+        let query = self.snapshot_connection_query();
+        with_query_caller(std::panic::Location::caller(), async move {
+            let query = query?;
+            column.map_identifiers(&|name| *name = query.qualify_column(name));
+            query
+                .to_base()?
+                .select([column])
+                .first()
+                .await?
+                .map(Row::scalar)
+                .transpose()
+        })
     }
 }
 

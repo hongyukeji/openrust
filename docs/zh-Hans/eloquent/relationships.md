@@ -711,6 +711,42 @@ pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
 
 可通过查询上的 `create()`、`create!` 或 `create_many()` 创建记录。外键和多态类型由关系写入，覆盖调用方为这两列提供的值。`filter` 限定查询匹配的记录，其余创建字段由调用方提供。
 
+### 统计绑定关系并读取类型化列 {#bound-relation-terminals}
+
+可直接在已绑定的子关系上调用 `count()`，也可在追加查询条件后调用。它统计查询返回的记录数，计入分组、限制和偏移量。使用 `count_column(column)` 统计指定列的非空值。
+
+`HasOne` 和 `MorphOne` 也支持 `query()`、`filter`、`order_by`、`first` 和类型化 `value`。`latest_of_many` 等单选聚合关系先选定记录，再应用调用方筛选。没有匹配记录时，`value` 返回 `None`。匹配记录的可空列为 `NULL` 时返回 `Some(None)`。需要数据库 `Value` 时，在关系构建器上调用 `value_column(column)`。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, HasOne, model};
+
+#[model]
+pub struct Book {
+    pub id: i64,
+    #[has_many]
+    pub reviews: HasMany<Review>,
+    #[has_one]
+    pub review: HasOne<Option<Review>>,
+}
+
+#[model]
+pub struct Review {
+    pub id: i64,
+    pub book_id: i64,
+    pub published: bool,
+    pub summary: Option<String>,
+}
+
+pub async fn published_count(book: &Book) -> DatabaseResult<u64> {
+    book.reviews().filter(Review::published.eq(true)).count().await
+}
+
+pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<String>>> {
+    book.review().filter(Review::published.eq(true)).value(Review::summary).await
+}
+```
+
 ### 为关系方法添加查询约束 {#typed-relation-query}
 
 在已注册的关系方法或嵌套预加载声明上调用 `query`，筛选关联模型、排序或分页。回调在构建声明时执行一次。查询在加载关系时执行，使用关系解析出的连接。回调也可以返回显式指定连接的查询。

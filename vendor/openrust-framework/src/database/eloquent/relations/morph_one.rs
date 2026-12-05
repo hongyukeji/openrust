@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
 use crate::database::{
-    Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, CreateModel, CreateTarget, Model},
+    Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value,
+    eloquent::{
+        Attributes, Builder, Column, CreateModel, CreateTarget, MassUpdateModel, Model,
+        RelationBuilder,
+    },
     query,
 };
 
@@ -55,6 +58,54 @@ impl<P: Model, R: Model> MorphOne<P, R> {
     #[doc(hidden)]
     pub fn __bind_model(self, parent: &P) -> Self {
         Self(self.0.__bind_model(parent))
+    }
+
+    /// 查询绑定父模型和多态类型下的关联记录。单选聚合在调用方追加筛选前完成。
+    #[must_use]
+    pub fn query(self) -> RelationBuilder<R> {
+        self.0.query()
+    }
+
+    /// 筛选绑定父模型和多态类型下的关联记录。
+    #[must_use]
+    pub fn filter(self, conditions: impl Into<query::Conditions>) -> RelationBuilder<R> {
+        self.query().filter(conditions)
+    }
+
+    /// 对绑定父模型和多态类型下的关联记录排序。
+    #[must_use]
+    pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
+        self.query().order_by(order)
+    }
+
+    /// 取得绑定父模型和多态类型下的首条关联记录。
+    #[track_caller]
+    pub fn first(self) -> impl Future<Output = DatabaseResult<Option<R>>> {
+        self.query().first()
+    }
+
+    /// 取得首条关联记录上的指定列。
+    #[track_caller]
+    pub fn value<T: QueryDecode>(
+        self,
+        column: Column<R, T>,
+    ) -> impl Future<Output = DatabaseResult<Option<T>>> {
+        self.query().value(column)
+    }
+
+    /// 统计绑定父模型和多态类型下的关联记录。
+    #[track_caller]
+    pub fn count(self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.query().count()
+    }
+
+    /// 更新绑定父模型和多态类型下选中的单条关联记录。
+    #[track_caller]
+    pub fn update(&self) -> R::MassUpdate
+    where
+        R: MassUpdateModel,
+    {
+        self.0.update()
     }
 
     pub(in crate::database::eloquent) fn into_create_relation(self) -> HasMany<P, R> {

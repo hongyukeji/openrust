@@ -711,6 +711,42 @@ pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
 
 可透過查詢上的 `create()`、`create!` 或 `create_many()` 建立記錄。外鍵和多型類型由關聯寫入，覆寫呼叫端為這兩欄提供的值。`filter` 限定查詢符合的記錄，其餘建立欄位由呼叫端提供。
 
+### 統計已繫結的關聯及讀取型別化欄位 {#bound-relation-terminals}
+
+可以直接在已繫結的子關聯上呼叫 `count()`，也可以在加入查詢條件後呼叫。它統計查詢傳回的記錄數，計入分組、限制和偏移量。使用 `count_column(column)` 統計指定欄位的非空值。
+
+`HasOne` 和 `MorphOne` 也支援 `query()`、`filter`、`order_by`、`first` 和型別化 `value`。`latest_of_many` 等單選彙總關聯會先選定記錄，再套用呼叫端的篩選條件。沒有相符記錄時，`value` 傳回 `None`。相符記錄的可空欄位為 `NULL` 時傳回 `Some(None)`。需要資料庫 `Value` 時，在關聯建構器上呼叫 `value_column(column)`。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, HasOne, model};
+
+#[model]
+pub struct Book {
+    pub id: i64,
+    #[has_many]
+    pub reviews: HasMany<Review>,
+    #[has_one]
+    pub review: HasOne<Option<Review>>,
+}
+
+#[model]
+pub struct Review {
+    pub id: i64,
+    pub book_id: i64,
+    pub published: bool,
+    pub summary: Option<String>,
+}
+
+pub async fn published_count(book: &Book) -> DatabaseResult<u64> {
+    book.reviews().filter(Review::published.eq(true)).count().await
+}
+
+pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<String>>> {
+    book.review().filter(Review::published.eq(true)).value(Review::summary).await
+}
+```
+
 ### 為關聯方法加入查詢約束 {#typed-relation-query}
 
 在已註冊的關聯方法或巢狀預先載入宣告上呼叫 `query`，篩選關聯模型、排序或分頁。回呼在建立宣告時執行一次。查詢在載入關聯時執行，使用關聯解析出的連線。回呼也可以傳回明確指定連線的查詢。

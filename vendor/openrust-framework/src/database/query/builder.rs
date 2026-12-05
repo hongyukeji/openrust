@@ -2065,6 +2065,43 @@ impl<'connection> Builder<'connection> {
         })
     }
 
+    /// 统计查询返回的记录，包括分组、去重和分页的效果。
+    pub(in crate::database) async fn count_selected_rows(mut self) -> DatabaseResult<u64> {
+        self.prepare_execution()?;
+        let grouped = !self.groups.is_empty() || !self.havings.is_empty();
+        let paged = self.limit.is_some() || self.offset.is_some();
+        let distinct = !matches!(self.distinct, Distinct::None);
+        self.lock = None;
+        if !grouped && !paged && !distinct && self.unions.is_empty() && self.group_limit.is_none() {
+            return self.count("*").await;
+        }
+
+        if !paged {
+            self = self.reorder();
+        }
+        if self.columns.is_empty() && self.unions.is_empty() && self.group_limit.is_none() {
+            if grouped || !distinct {
+                if grouped && matches!(self.distinct, Distinct::All) {
+                    self.distinct = Distinct::None;
+                }
+                self = self.select_raw("1 as aggregate_row", Vec::new());
+            } else if !self.joins.is_empty() {
+                let columns = format!("{}.*", self.relation_qualifier());
+                self = self.select([columns]);
+            }
+        }
+        let (inner, bindings) = self.compile_select(None, None)?;
+        let table = self.grammar()?.table("aggregate_table")?;
+        let sql = self.apply_select_timeout(format!(
+            "select count(*) as aggregate from ({inner}) as {table}"
+        ))?;
+        let rows = self.execute(&sql, &bindings).await?;
+        count_value(
+            aggregate_value(self.apply_after_query_callbacks(rows)?)?.unwrap_or(Value::Null),
+        )
+        .ok_or(DatabaseError::InvalidQuery("count result"))
+    }
+
     #[track_caller]
     pub fn min(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {

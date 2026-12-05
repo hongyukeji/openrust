@@ -20,7 +20,7 @@ use openrust::{
             factories::Factory,
             relations::{
                 BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo,
-                MorphToMany,
+                MorphToMany, Relation as _,
             },
         },
         query::col,
@@ -1892,6 +1892,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     ))
     .await?;
     Box::pin(exercise_chained_morph_children(&article, &video)).await?;
+    Box::pin(exercise_chained_ranked_child()).await?;
 
     connection
         .table("typed_morph_labels")
@@ -1946,6 +1947,8 @@ async fn exercise_chained_morph_children(
             | EagerMediaLabel::id.eq(other_parent.id)
             | EagerMediaLabel::rank.eq(9081_i64),
     );
+    assert_eq!(selected.count().await?, 1);
+    assert_eq!(update!(video.labels() {}).await?, 0);
     assert_eq!(update!(selected { rank: 9082 }).await?, 1);
     assert_eq!(
         EagerMediaLabel::query().find_or_fail(other.id).await?.rank,
@@ -1975,6 +1978,66 @@ async fn exercise_chained_morph_children(
         1
     );
     assert!(EagerMediaLabel::query().find(other.id).await?.is_some());
+    Ok(())
+}
+
+async fn exercise_chained_ranked_child() -> DatabaseResult<()> {
+    let video = create!(EagerVideo {
+        id: 7001,
+        caption: "Ranked source"
+    })
+    .await?;
+    let article = create!(EagerArticle {
+        id: video.id,
+        headline: "Same key, different type"
+    })
+    .await?;
+    let alternate = create!(EagerVideo {
+        id: 7002,
+        caption: "Different parent"
+    })
+    .await?;
+    let older = create!(video.labels() { rank: 9091 }).await?;
+    let latest = create!(video.labels() { rank: 9092 }).await?;
+    let other_type = create!(article.labels() { rank: 9093 }).await?;
+    let other_parent = create!(alternate.labels() { rank: 9094 }).await?;
+    assert_eq!(video.latest_label().first().await?.unwrap().id, latest.id);
+    assert_eq!(video.latest_label().count().await?, 1);
+    assert_eq!(
+        video.highest_label().value(EagerMediaLabel::rank).await?,
+        Some(Some(9092))
+    );
+    assert_eq!(
+        video.labels().count().await?,
+        video.labels().get_results(&video).await?.len() as u64
+    );
+    let skipped = video.latest_label().filter(
+        EagerMediaLabel::id.eq(older.id)
+            | EagerMediaLabel::id.eq(other_type.id)
+            | EagerMediaLabel::id.eq(other_parent.id),
+    );
+    assert_eq!(skipped.value(EagerMediaLabel::rank).await?, None);
+    assert_eq!(update!(skipped { rank: 9999 }).await?, 0);
+    assert_eq!(update!(video.latest_label() { rank: 9095 }).await?, 1);
+    let selected = video
+        .latest_label()
+        .order_by(EagerMediaLabel::id)
+        .filter(EagerMediaLabel::id.eq(latest.id) | EagerMediaLabel::id.eq(other_type.id));
+    assert_eq!(
+        selected.value(EagerMediaLabel::rank).await?,
+        Some(Some(9095))
+    );
+    assert_eq!(selected.delete().await?, 1);
+    assert!(EagerMediaLabel::query().find(latest.id).await?.is_none());
+    for (preserved, rank) in [(older, 9091), (other_type, 9093), (other_parent, 9094)] {
+        assert_eq!(
+            EagerMediaLabel::query()
+                .find_or_fail(preserved.id)
+                .await?
+                .rank,
+            Some(rank)
+        );
+    }
     Ok(())
 }
 
@@ -3880,6 +3943,7 @@ async fn exercise_chained_children(
     let other_id = if author.id == 1 { 2 } else { 1 };
     let other_author = DeclaredAuthor::query().find_or_fail(other_id).await?;
     let other = create!(other_author.posts() { id: 9083, score: 9081 }).await?;
+    let original_count = author.posts().count().await?;
 
     let selected = author.posts().filter(DeclaredPost::score.eq(9081_i64));
     let created = selected
@@ -3896,6 +3960,74 @@ async fn exercise_chained_children(
             .score(Some(9081))])
         .await?;
     assert_eq!(batch[0].author_id, author.id);
+    assert_eq!(author.posts().count().await?, original_count + 2);
+    assert_eq!(selected.count().await?, 2);
+    assert_eq!(
+        author
+            .posts()
+            .filter(DeclaredPost::score.eq(9081_i64))
+            .count_column("score")
+            .await?,
+        2
+    );
+    assert_eq!(
+        author
+            .favorite()
+            .order_by(DeclaredPost::id.desc())
+            .first()
+            .await?
+            .unwrap()
+            .id,
+        batch[0].id
+    );
+    assert_eq!(
+        author
+            .favorite()
+            .filter(DeclaredPost::id.eq(other.id))
+            .value(DeclaredPost::score)
+            .await?,
+        None
+    );
+    assert_eq!(
+        author
+            .favorite()
+            .filter(DeclaredPost::id.eq(created.id))
+            .value(DeclaredPost::score)
+            .await?,
+        Some(Some(9081))
+    );
+    assert!(author.favorite().value(DeclaredPost::id).await?.is_some());
+    let page = author
+        .posts()
+        .filter(DeclaredPost::score.eq(9081_i64))
+        .order_by(DeclaredPost::id)
+        .limit(1)
+        .offset(1);
+    assert_eq!(page.count().await?, 1);
+    assert_eq!(page.offset(2).count().await?, 0);
+    let grouped = author
+        .posts()
+        .filter(DeclaredPost::score.eq(9081_i64))
+        .group_by(&["score"])
+        .distinct();
+    assert_eq!(grouped.count().await?, 1);
+    let empty_score =
+        create!(author.favorite().filter(DeclaredPost::id.eq(other.id)) { id: 9085 }).await?;
+    assert_eq!(empty_score.author_id, author.id);
+    let exactly_empty = author
+        .favorite()
+        .filter(DeclaredPost::id.eq(empty_score.id));
+    assert_eq!(exactly_empty.value(DeclaredPost::score).await?, Some(None));
+    assert_eq!(exactly_empty.value_column("score").await?, Value::Null);
+    assert_eq!(update!(exactly_empty { score: 9086 }).await?, 1);
+    assert_eq!(
+        author
+            .favorite()
+            .filter(DeclaredPost::id.eq(empty_score.id))
+            .delete()
+            .await?,
+        1
+    );
     let failure = selected
         .create_many([
             DeclaredPost::create().id(9084).score(Some(9081)),

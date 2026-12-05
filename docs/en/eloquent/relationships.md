@@ -711,6 +711,42 @@ pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
 
 Create through the query with `create()`, `create!`, or `create_many()`. The relation supplies the foreign key and morph type, overriding values supplied for those columns. `filter` limits the rows a query matches and leaves other creation fields to the caller.
 
+### Counting and reading columns on bound relations {#bound-relation-terminals}
+
+Call `count()` directly on a bound child relation or after adding query clauses. It counts the rows returned by the query, including the effects of grouping, limits, and offsets. Use `count_column(column)` to count non-null values in a specific column.
+
+`HasOne` and `MorphOne` also support `query()`, `filter`, `order_by`, `first`, and typed `value`. A ranked relation such as `latest_of_many` picks its row before applying a caller's filter. `value` returns `None` when no row matches and `Some(None)` when a matched nullable column is `NULL`. Use `value_column(column)` on the builder when you need the database `Value`.
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, HasOne, model};
+
+#[model]
+pub struct Book {
+    pub id: i64,
+    #[has_many]
+    pub reviews: HasMany<Review>,
+    #[has_one]
+    pub review: HasOne<Option<Review>>,
+}
+
+#[model]
+pub struct Review {
+    pub id: i64,
+    pub book_id: i64,
+    pub published: bool,
+    pub summary: Option<String>,
+}
+
+pub async fn published_count(book: &Book) -> DatabaseResult<u64> {
+    book.reviews().filter(Review::published.eq(true)).count().await
+}
+
+pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<String>>> {
+    book.review().filter(Review::published.eq(true)).value(Review::summary).await
+}
+```
+
 ### Constraining a relation method {#typed-relation-query}
 
 Use `query` on a registered relation method or a nested eager-load declaration to filter, sort, or page the related models. The callback runs once when you build the declaration. The query executes when the relation is loaded and uses the relation’s resolved connection unless the callback supplies an explicit one.
