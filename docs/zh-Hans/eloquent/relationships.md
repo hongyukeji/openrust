@@ -199,7 +199,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph},
+    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph, update},
 };
 
 #[morph]
@@ -229,15 +229,26 @@ pub struct Activity {
     pub id: i64,
     pub subject_type: MorphType<Subject>,
     pub subject_id: i64,
+    pub previous_type: Option<MorphType<Subject>>,
+    pub previous_id: Option<i64>,
     #[morph_to]
     pub subject: MorphTo<Subject>,
+    #[morph_to]
+    pub previous: MorphTo<Option<Subject>>,
 }
 
 pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
+    create!(Activity { subject: video }).await
+}
+
+pub async fn record_new_video(caption: String) -> DatabaseResult<Activity> {
     create!(Activity {
-        subject_type: MorphType::of::<Video>(),
-        subject_id: video.id,
+        subject: create!(Video { caption }),
     }).await
+}
+
+pub async fn reassign(activity: &mut Activity, subject: &Subject) -> DatabaseResult<()> {
+    update!((*activity) { subject, previous: None }).await
 }
 
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
@@ -259,6 +270,8 @@ pub async fn publish_article() -> DatabaseResult<Article> {
 通过 `MorphType::of::<Model>()` 绑定已声明的别名，通过 `MorphType::parse` 校验外部输入。数据库中的别名超出枚举范围时，读取会失败。`Subject::find` 按类型和主键查找，记录不存在时返回 `None`。
 
 在 `<字段>_type` 和 `<字段>_id` 两列旁声明 `#[morph_to]`。使用 `with(Activity::subject)` 批量预加载所属模型，或调用 `activity.subject().first()` 读取单条。可选关系使用 `MorphTo<Option<Subject>>`，并将对应两列都声明为可空。必填关系在预加载时发现所属模型缺失会报错。
+
+可传入枚举中列出的模型引用或 `Subject` 值的引用来指定已有所属模型。`create!` 和 `update!` 一起写入别名和主键。创建和实例更新会回填关系，查询批量更新会为符合条件的记录写入两列。给可选关系赋 `None` 会将两列清空。嵌套创建的所属模型和子模型在同一事务中写入。
 
 #### 声明多态子关系 {#declared-morph-children}
 

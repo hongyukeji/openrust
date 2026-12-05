@@ -13,7 +13,7 @@ use crate::database::{
 
 use super::{
     ColumnInput, FillValue, Model,
-    relations::{MorphTarget, MorphTo as MorphDescriptor},
+    relations::{MorphAssignment, MorphTarget, MorphTo as MorphDescriptor},
 };
 
 /// 一个声明式多态关系允许使用的模型、别名及共享主键类型。
@@ -28,6 +28,12 @@ pub trait Morph: Clone + fmt::Debug + Serialize + Send + Sync + Sized + 'static 
 
     #[doc(hidden)]
     fn __from_target(target: &MorphTarget) -> Option<Self>;
+
+    #[doc(hidden)]
+    fn __assignment<M: Model>(
+        &self,
+        relation: &MorphDescriptor<M>,
+    ) -> DatabaseResult<MorphAssignment>;
 
     fn morph(&self) -> MorphType<Self>;
     fn key(&self) -> &Self::Key;

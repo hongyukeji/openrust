@@ -89,9 +89,12 @@ pub use model_list::ModelList;
 pub use model_write::{
     __create_many, __insert_rows, __upsert_rows, CreateBuilder, CreateChildren, CreateFields,
     CreateModel, CreateParent, CreateTarget, Decrement, Increment, IntoChildCreates,
-    MassUpdateBuilder, MassUpdateModel, Null, ParentInput, UpdateBuilder, Updates,
+    MassUpdateBuilder, MassUpdateModel, MorphParent, MorphParentField, Null, ParentInput,
+    UpdateBuilder, Updates,
 };
-pub use model_write::{CreateMany, IntoCreate, IntoParent, IntoRow, UpdateValue};
+pub use model_write::{
+    CreateMany, IntoCreate, IntoMorph, IntoMorphParent, IntoParent, IntoRow, UpdateValue,
+};
 pub use morph_eager::MorphEager;
 #[doc(hidden)]
 pub use morph_field::{AcceptsMorphTarget, MorphMethod, MorphPair, RegisteredMorphTargets};

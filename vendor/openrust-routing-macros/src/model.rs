@@ -593,6 +593,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let mut project = Vec::new();
     let mut validate = Vec::new();
     let mut writable_relations = Vec::new();
+    let mut morph_updates = Vec::new();
     let mut inverse_relations = Vec::new();
     for relation in &relations {
         let field = &relation.field;
@@ -633,7 +634,23 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     input,
                 ))
             }
-            Kind::MorphTo => None,
+            Kind::MorphTo => {
+                let related = &relation.related;
+                let optional = relation.optional;
+                let constructor =
+                    quote!(#framework::MorphParentField::<#name, #related, #optional>);
+                morph_updates.push(quote! {
+                    #[track_caller]
+                    #vis fn #field(self, related: impl ::openrust::model::IntoMorph<#related, #optional>) -> Self {
+                        Self(self.0.__set_morph(#constructor::new(#relation_name, #name::#factory), related))
+                    }
+                });
+                Some((
+                    quote!(#framework::MorphParentField<Self, #related, #optional>),
+                    constructor,
+                    quote!(::openrust::model::IntoMorphParent<#related, #optional>),
+                ))
+            }
         };
         if let Some((marker, constructor, input)) = write {
             writable_relations.push((
@@ -773,7 +790,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         &update,
         &mass_update,
         &columns,
-        relation_setters,
+        (relation_setters, &morph_updates),
     );
     let fillable = columns
         .iter()
@@ -961,9 +978,10 @@ fn write_builders(
     update: &Ident,
     mass_update: &Ident,
     columns: &[Scalar],
-    relation_setters: TokenStream,
+    (relation_setters, morph_updates): (TokenStream, &[TokenStream]),
 ) -> TokenStream {
     let framework = quote!(::openrust::database::eloquent);
+    let morph_enum = format_ident!("__{}MorphEnum", name.unraw());
     let setters = columns.iter().map(|Scalar { field, ty, .. }| {
         quote! {
             #vis fn #field(self, value: impl ::openrust::model::FillValue<#ty>) -> Self {
@@ -1022,12 +1040,20 @@ fn write_builders(
             }
         }
 
+        impl<#morph_enum, const OPTIONAL: bool> ::openrust::model::IntoMorphParent<#morph_enum, OPTIONAL> for #create
+        where #morph_enum: ::openrust::model::Morph + #framework::Variant<#name> {
+            fn __morph_parent(self) -> #framework::MorphParent<#morph_enum> {
+                #framework::MorphParent::__create(self.0)
+            }
+        }
+
         #[must_use = "更新在等待构建器时执行"]
         #vis struct #update<'a>(#framework::UpdateBuilder<'a, #name>);
 
         #[allow(non_snake_case, clippy::wrong_self_convention)]
         impl #update<'_> {
             #(#update_setters)*
+            #(#morph_updates)*
 
             #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
                 Self(self.0.fill(input))
@@ -1065,6 +1091,7 @@ fn write_builders(
         #[allow(non_snake_case, clippy::wrong_self_convention)]
         impl #mass_update {
             #(#mass_setters)*
+            #(#morph_updates)*
 
             #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
                 Self(self.0.fill(input))

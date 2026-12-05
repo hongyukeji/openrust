@@ -49,6 +49,11 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
             }
         }
     });
+    let assignments = variants.iter().map(|(variant, ty)| {
+        quote_spanned! {ty.span()=>
+            Self::#variant(model) => relation.__assignment(<#ty as #framework::MorphModel>::__MORPH_NAME, model),
+        }
+    });
     let searches = variants.iter().map(|(variant, ty)| {
         quote_spanned! {ty.span()=>
             if morph.is::<#ty>() {
@@ -114,6 +119,20 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
             fn __from_target(target: &#framework::relations::MorphTarget) -> ::core::option::Option<Self> {
                 #(#loaded)*
                 ::core::option::Option::None
+            }
+
+            fn __assignment<M: #model::Model>(&self, relation: &#framework::relations::MorphTo<M>) -> ::openrust::database::DatabaseResult<#framework::relations::MorphAssignment> {
+                match self { #(#assignments)* }
+            }
+        }
+
+        impl<const OPTIONAL: bool> #model::IntoMorph<#name, OPTIONAL> for &#name {
+            fn __morph(self) -> Option<#name> { Some(self.clone()) }
+        }
+
+        impl<const OPTIONAL: bool> #model::IntoMorphParent<#name, OPTIONAL> for &#name {
+            fn __morph_parent(self) -> #framework::MorphParent<#name> {
+                #framework::MorphParent::Existing(Some(self.clone()))
             }
         }
 

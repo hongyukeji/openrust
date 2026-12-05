@@ -75,6 +75,47 @@ pub struct MorphTarget {
     model: ErasedModel,
 }
 
+#[doc(hidden)]
+pub struct MorphAssignment {
+    key: Value,
+    target: Option<MorphTarget>,
+    connection: Option<Connection>,
+}
+
+impl MorphAssignment {
+    pub(in crate::database::eloquent) const fn empty() -> Self {
+        Self {
+            key: Value::Null,
+            target: None,
+            connection: None,
+        }
+    }
+
+    pub(in crate::database::eloquent) fn alias(&self) -> Value {
+        self.target
+            .as_ref()
+            .map_or(Value::Null, |target| target.alias.into())
+    }
+
+    pub(in crate::database::eloquent) fn key(&self) -> &Value {
+        &self.key
+    }
+
+    pub(in crate::database::eloquent) fn check_source(
+        &self,
+        source: &Connection,
+    ) -> DatabaseResult<()> {
+        if let Some(owner) = &self.connection
+            && !source.same_query_source(owner)
+        {
+            return Err(DatabaseError::InvalidQuery(
+                "mixed relationship connections",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The alias and owner key of a model for a morph identity query.
 pub struct MorphIdentity {
     pub(in crate::database::eloquent) alias: &'static str,
@@ -180,7 +221,7 @@ impl<P: Model> MorphTo<P> {
         Ok(())
     }
 
-    pub(in crate::database::eloquent) fn id_column(&self) -> &str {
+    pub(in crate::database::eloquent) fn id_column(&self) -> &'static str {
         self.id_column
     }
 
@@ -931,8 +972,32 @@ impl<P: Model> MorphTo<P> {
         Ok(aliases)
     }
 
-    pub(in crate::database::eloquent) fn type_column(&self) -> &str {
+    pub(in crate::database::eloquent) fn type_column(&self) -> &'static str {
         self.type_column
+    }
+
+    pub(in crate::database::eloquent) fn hold_assignment(
+        &self,
+        model: &mut P,
+        name: &str,
+        value: &MorphAssignment,
+    ) {
+        let matches = self.assignment_matches(&model.state().attributes, value);
+        update_association_cache::<Self>(model, Some(name), || {
+            matches.then(|| value.target.clone())
+        });
+    }
+
+    pub(in crate::database::eloquent) fn assignment_matches(
+        &self,
+        attributes: &Attributes,
+        value: &MorphAssignment,
+    ) -> bool {
+        attributes.get(self.type_column) == Some(&value.alias())
+            && matches!(
+                (dictionary_key(attributes.get(self.id_column)), dictionary_key(Some(value.key()))),
+                (Ok(actual), Ok(expected)) if actual == expected
+            )
     }
 
     /// Associates a model using its mapped alias.
@@ -946,6 +1011,24 @@ impl<P: Model> MorphTo<P> {
         alias: &str,
         related: &R,
     ) -> DatabaseResult<()> {
+        let assignment = self.__assignment(alias, related)?;
+        if let Some(source) = &model.state().connection {
+            assignment.check_source(source)?;
+        }
+        let alias = assignment.alias();
+        update_association_cache::<Self>(model, self.relation_name, || Some(assignment.target));
+        model
+            .set_attribute(self.type_column, alias)
+            .set_attribute(self.id_column, assignment.key);
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn __assignment<R: Model>(
+        &self,
+        alias: &str,
+        related: &R,
+    ) -> DatabaseResult<MorphAssignment> {
         let (&alias, target) = self
             .targets
             .get_key_value(alias)
@@ -958,30 +1041,23 @@ impl<P: Model> MorphTo<P> {
                 "morph type does not match model",
             ));
         }
-        if let (Some(parent), Some(owner)) =
-            (&model.state().connection, &related.state().connection)
-            && !parent.same_query_source(owner)
-            && R::metadata().connection.is_none()
-        {
-            return Err(DatabaseError::InvalidQuery(
-                "mixed relationship connections",
-            ));
-        }
         let key = related
             .get_attribute(target.owner_key())
             .filter(|value| !matches!(value, Value::Null))
             .ok_or(DatabaseError::InvalidQuery("relationship owner key"))?;
         dictionary_key(Some(key))?;
-        update_association_cache::<Self>(model, self.relation_name, || {
-            Some(Some(MorphTarget {
+        Ok(MorphAssignment {
+            key: key.clone(),
+            connection: related
+                .state()
+                .connection
+                .clone()
+                .filter(|_| R::metadata().connection.is_none()),
+            target: Some(MorphTarget {
                 alias,
                 model: Arc::new(R::from_state(related.state().clone())),
-            }))
-        });
-        model
-            .set_attribute(self.type_column, alias)
-            .set_attribute(self.id_column, key.clone());
-        Ok(())
+            }),
+        })
     }
 
     pub fn dissociate(&self, model: &mut P) {

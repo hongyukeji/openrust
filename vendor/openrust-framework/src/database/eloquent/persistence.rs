@@ -377,6 +377,7 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
     model: &mut M,
     attributes: super::Attributes,
     arithmetic: Vec<InstanceArithmetic>,
+    hold: impl FnOnce(&mut M) + Send,
 ) -> DatabaseResult<bool> {
     check_update_columns::<M>(
         arithmetic.iter().map(|step| step.sql.column),
@@ -413,6 +414,7 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
             }
         }
         let expressions = Values::new().with_arithmetic(&connection, expressions)?;
+        hold(model);
         save_model(
             model,
             Some(&mut transaction),

@@ -42,10 +42,11 @@ pub mod model {
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef, FillValue,
-        HasMany, HasOne, IntoAggregate, IntoCount, IntoCreate, IntoEager, IntoHas, IntoParent,
-        IntoRow, JoinColumn, JoinRow, JoinValues, Joined, Model, ModelList, Morph, MorphEager,
-        MorphMany, MorphOf, MorphOne, MorphQuery, MorphRelation, MorphTo, MorphType, Numeric,
-        Ordered, QueryTable, Relation, RelationCount, RelationCountSource, update_filled,
+        HasMany, HasOne, IntoAggregate, IntoCount, IntoCreate, IntoEager, IntoHas, IntoMorph,
+        IntoMorphParent, IntoParent, IntoRow, JoinColumn, JoinRow, JoinValues, Joined, Model,
+        ModelList, Morph, MorphEager, MorphMany, MorphOf, MorphOne, MorphQuery, MorphRelation,
+        MorphTo, MorphType, Numeric, Ordered, QueryTable, Relation, RelationCount,
+        RelationCountSource, update_filled,
     };
     #[doc(hidden)]
     pub use crate::database::eloquent::{Decrement, Increment, Null, Updates};

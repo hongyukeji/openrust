@@ -374,7 +374,11 @@ fn assignments_expression(
         let value = field.expr;
         if matches!(&value, syn::Expr::Path(path) if path.qself.is_none() && path.path.is_ident("None"))
         {
-            fields.push(quote!(#assignments.__clear(<#model>::#column);));
+            fields.push(if create {
+                quote!(#assignments.__set(<#model>::#column, ::openrust::model::Null)?;)
+            } else {
+                quote!(#assignments.__clear(<#model>::#column);)
+            });
         } else {
             let local = Ident::new(&format!("__openrust_value_{index}"), Span::mixed_site());
             let value = if create {

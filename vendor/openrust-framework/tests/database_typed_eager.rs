@@ -1631,7 +1631,7 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
     Ok(())
 }
 
-async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult<()> {
+async fn typed_morph_schema(connection: &Connection) -> DatabaseResult<()> {
     let mut schema = connection.get_schema_builder();
     schema
         .create("typed_morph_articles", |table| {
@@ -1659,7 +1659,24 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .create("typed_morph_refs", |table| {
             table.string("code", 40).primary();
         })
-        .await?;
+        .await
+}
+
+async fn drop_typed_morph_schema(connection: &Connection) -> DatabaseResult<()> {
+    let mut schema = connection.get_schema_builder();
+    for table in [
+        "typed_morph_labels",
+        "typed_morph_articles",
+        "typed_morph_videos",
+        "typed_morph_refs",
+    ] {
+        schema.drop(table).await?;
+    }
+    Ok(())
+}
+
+async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult<()> {
+    typed_morph_schema(connection).await?;
 
     let article = create!(EagerArticle {
         id: 51,
@@ -1806,6 +1823,10 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     assert_eq!(selected.key(), "ref-a");
 
     Box::pin(exercise_typed_morph_edges(&article, &video, second.id)).await?;
+    Box::pin(exercise_typed_morph_owner_writes(
+        &article, &video, second.id,
+    ))
+    .await?;
 
     connection
         .table("typed_morph_labels")
@@ -1823,15 +1844,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
             if source.to_string().contains("unlisted") && source.to_string().contains("clip")
     ));
 
-    for table in [
-        "typed_morph_labels",
-        "typed_morph_articles",
-        "typed_morph_videos",
-        "typed_morph_refs",
-    ] {
-        schema.drop(table).await?;
-    }
-    Ok(())
+    drop_typed_morph_schema(connection).await
 }
 
 async fn exercise_typed_morph_edges(
@@ -1938,6 +1951,172 @@ async fn exercise_typed_morph_edges(
     assert!(EagerArticle::query().find(9400).await?.is_none());
     assert!(EagerMediaLabel::query().find(8910).await?.is_none());
     Ok(())
+}
+
+async fn exercise_typed_morph_owner_writes(
+    article: &EagerArticle,
+    video: &EagerVideo,
+    existing_label: i64,
+) -> DatabaseResult<()> {
+    let article_type = MorphType::<EagerMedia>::of::<EagerArticle>();
+    let video_type = MorphType::<EagerMedia>::of::<EagerVideo>();
+    let selected = EagerMedia::Article(article.clone());
+    let mut label = create!(EagerMediaLabel {
+        media: &selected,
+        previous: video
+    })
+    .await?;
+    assert_eq!(
+        (label.media_type, label.media_id),
+        (article_type, article.id)
+    );
+    assert_eq!(
+        (label.previous_type, label.previous_id),
+        (Some(video_type), Some(video.id))
+    );
+    assert!(matches!(&*label.media, EagerMedia::Article(owner) if owner.id == article.id));
+    assert!(matches!(&*label.previous, Some(EagerMedia::Video(owner)) if owner.id == video.id));
+
+    update!(label {
+        media: video,
+        previous: None
+    })
+    .await?;
+    assert_eq!((label.media_type, label.media_id), (video_type, video.id));
+    assert!(matches!(&*label.media, EagerMedia::Video(owner) if owner.id == video.id));
+    assert!(label.previous.is_loaded() && label.previous.is_none());
+    let saved = EagerMediaLabel::query()
+        .with((EagerMediaLabel::media, EagerMediaLabel::previous))
+        .find_or_fail(label.id)
+        .await?;
+    assert!(matches!(&*saved.media, EagerMedia::Video(_)));
+    assert_eq!((saved.previous_type, saved.previous_id), (None, None));
+
+    let count = update!(EagerMediaLabel::query().filter(EagerMediaLabel::id.eq(label.id)) {
+        media: article, previous: video,
+    })
+    .await?;
+    assert_eq!(count, 1);
+    let saved = EagerMediaLabel::query().find_or_fail(label.id).await?;
+    assert_eq!(
+        (saved.media_type, saved.media_id),
+        (article_type, article.id)
+    );
+    assert_eq!(
+        (saved.previous_type, saved.previous_id),
+        (Some(video_type), Some(video.id))
+    );
+
+    let graph = create!(EagerMediaLabel {
+        media: create!(EagerVideo {
+            caption: "Owner from nested create"
+        }),
+        previous: EagerArticle {
+            headline: "Optional owner from nested create"
+        },
+    })
+    .await?;
+    assert!(
+        matches!(&*graph.media, EagerMedia::Video(owner) if owner.id == graph.media_id && owner.caption == "Owner from nested create")
+    );
+    assert!(
+        matches!(&*graph.previous, Some(EagerMedia::Article(owner)) if Some(owner.id) == graph.previous_id)
+    );
+    let saved = EagerMediaLabel::query()
+        .with((EagerMediaLabel::media, EagerMediaLabel::previous))
+        .find_or_fail(graph.id)
+        .await?;
+    assert!(
+        matches!(&*saved.media, EagerMedia::Video(owner) if owner.caption == "Owner from nested create")
+    );
+    assert!(
+        matches!(&*saved.previous, Some(EagerMedia::Article(owner)) if owner.headline == "Optional owner from nested create")
+    );
+
+    let replaced = EagerMediaLabel::create()
+        .media(
+            EagerVideo::create()
+                .id(9450)
+                .caption("Discarded nested owner"),
+        )
+        .media_id(video.id)
+        .previous(None)
+        .await?;
+    assert_eq!(
+        (replaced.media_type, replaced.media_id),
+        (video_type, video.id)
+    );
+    assert!(!replaced.media.is_loaded());
+    assert!(replaced.previous.is_loaded() && replaced.previous.is_none());
+    assert!(EagerVideo::query().find(9450).await?.is_none());
+
+    let bound = create!(article.labels() {
+        media: EagerVideo { id: 9451, caption: "Discarded by bound relationship" },
+        previous: None,
+    })
+    .await?;
+    assert_eq!(
+        (bound.media_type, bound.media_id),
+        (article_type, article.id)
+    );
+    assert!(EagerVideo::query().find(9451).await?.is_none());
+
+    label.update().media(video).media_type(article_type).await?;
+    assert!(!label.media.is_loaded());
+    assert!(
+        matches!(label.media().first().await?, Some(EagerMedia::Article(owner)) if owner.id == article.id)
+    );
+
+    let failure = create!(EagerMediaLabel {
+        id: existing_label,
+        media: EagerArticle {
+            id: 9452,
+            headline: "Rollback nested morph owner"
+        },
+        previous: EagerVideo {
+            id: 9452,
+            caption: "Rollback optional morph owner"
+        },
+    })
+    .await;
+    assert!(matches!(failure, Err(DatabaseError::Driver { .. })));
+    assert!(EagerArticle::query().find(9452).await?.is_none());
+    assert!(EagerVideo::query().find(9452).await?.is_none());
+
+    let reporting = Db::connection(Some("reporting"))?;
+    typed_morph_schema(&reporting).await?;
+    let named = create!(EagerMediaLabel::query_on(&reporting) {
+        media: EagerVideo { id: 9453, caption: "Owner inherits named connection" },
+    })
+    .await?;
+    assert_eq!(named.get_connection_name(), Some("reporting"));
+    assert!(
+        matches!(&*named.media, EagerMedia::Video(owner) if owner.get_connection_name() == Some("reporting"))
+    );
+    assert!(EagerVideo::query().find(9453).await?.is_none());
+    let remote = EagerVideo::query_on(&reporting).find_or_fail(9453).await?;
+    for error in [
+        create!(EagerMediaLabel { media: &remote }).await.err(),
+        update!(label { media: &remote }).await.err(),
+        update!(EagerMediaLabel::query().filter(EagerMediaLabel::id.eq(label.id)) {
+            media: &remote,
+        })
+        .await
+        .err(),
+    ] {
+        assert!(matches!(
+            error,
+            Some(DatabaseError::InvalidQuery(
+                "mixed relationship connections"
+            ))
+        ));
+    }
+    assert_eq!(
+        (label.media_type, label.media_id),
+        (article_type, article.id)
+    );
+    assert!(!label.media.is_loaded());
+    drop_typed_morph_schema(&reporting).await
 }
 
 async fn exercise_nested_child_creates(

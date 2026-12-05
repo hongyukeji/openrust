@@ -199,7 +199,7 @@ Declare the allowed target models with `#[morph]`. Each variant holds one model,
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph},
+    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph, update},
 };
 
 #[morph]
@@ -229,15 +229,26 @@ pub struct Activity {
     pub id: i64,
     pub subject_type: MorphType<Subject>,
     pub subject_id: i64,
+    pub previous_type: Option<MorphType<Subject>>,
+    pub previous_id: Option<i64>,
     #[morph_to]
     pub subject: MorphTo<Subject>,
+    #[morph_to]
+    pub previous: MorphTo<Option<Subject>>,
 }
 
 pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
+    create!(Activity { subject: video }).await
+}
+
+pub async fn record_new_video(caption: String) -> DatabaseResult<Activity> {
     create!(Activity {
-        subject_type: MorphType::of::<Video>(),
-        subject_id: video.id,
+        subject: create!(Video { caption }),
     }).await
+}
+
+pub async fn reassign(activity: &mut Activity, subject: &Subject) -> DatabaseResult<()> {
+    update!((*activity) { subject, previous: None }).await
 }
 
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
@@ -259,6 +270,8 @@ pub async fn publish_article() -> DatabaseResult<Article> {
 Use `MorphType::of::<Model>()` to bind a declared alias and `MorphType::parse` to validate input from outside the application. A database read fails if the stored alias is outside the enum. `Subject::find` resolves the model by type and primary key and returns `None` when the row is missing.
 
 Declare `#[morph_to]` next to its `<field>_type` and `<field>_id` columns. Load several owners with `with(Activity::subject)` or fetch one with `activity.subject().first()`. For optional owners, use `MorphTo<Option<Subject>>` and make both columns optional. A required relationship reports a missing owner during eager loading.
+
+Assign an existing owner by passing a reference to a listed model or to a `Subject` value. `create!` and `update!` write the owner alias and key together. Instance writes populate the relation on the returned or updated model, and query updates write both columns for the matched rows. Assign `None` to clear both columns of an optional relationship. A nested owner is created in the same transaction as the child.
 
 #### Declaring polymorphic children {#declared-morph-children}
 

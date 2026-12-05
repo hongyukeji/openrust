@@ -7,6 +7,8 @@ use std::{
     panic::Location,
 };
 
+use indexmap::IndexMap;
+
 use crate::database::{
     Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value,
     Values,
@@ -16,8 +18,11 @@ use crate::database::{
 
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
-    RelatedCollection, persistence,
-    relations::{BelongsToMany, HasMany, HasOne, JoinRelation, MorphMany, MorphOne, Relation},
+    Morph, MorphModel, MorphType, RelatedCollection, Variant, persistence,
+    relations::{
+        BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany, MorphOne,
+        MorphTo, Relation,
+    },
 };
 
 struct Pending<T> {
@@ -229,11 +234,6 @@ impl<M: Model> CreateFields<M> {
         field.__assign(value, self)
     }
 
-    pub fn __clear<T>(&mut self, column: Column<M, Option<T>>) {
-        self.parents.shift_remove(column.name());
-        self.columns.__clear(column);
-    }
-
     pub fn __fill(&mut self, input: impl Fill<M>) -> DatabaseResult<()> {
         let mut fields = Assignments::new();
         input.__fill(&mut fields)?;
@@ -336,6 +336,184 @@ impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M,
         );
         Ok(())
     }
+}
+
+/// 可用于更新多态所属关系的已存在模型。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不能作为 `{E}` 多态所属模型")]
+pub trait IntoMorph<E: Morph, const OPTIONAL: bool = false>: Send {
+    #[doc(hidden)]
+    fn __morph(self) -> Option<E>;
+}
+
+impl<E: Morph + Variant<N>, N: Model + Clone, const OPTIONAL: bool> IntoMorph<E, OPTIONAL> for &N {
+    fn __morph(self) -> Option<E> {
+        Some(E::from(self.clone()))
+    }
+}
+
+impl<E: Morph> IntoMorph<E, true> for Null {
+    fn __morph(self) -> Option<E> {
+        None
+    }
+}
+
+impl<E: Morph> IntoMorph<E, true> for Option<&E> {
+    fn __morph(self) -> Option<E> {
+        self.cloned()
+    }
+}
+
+/// 可在创建子模型时指定的多态所属模型或其创建构建器。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不能用于创建 `{E}` 多态所属关系")]
+pub trait IntoMorphParent<E: Morph, const OPTIONAL: bool = false>: Send {
+    #[doc(hidden)]
+    fn __morph_parent(self) -> MorphParent<E>;
+}
+
+type ResolveMorph<E> =
+    Box<dyn FnOnce(&mut Transaction) -> DatabaseFuture<'_, DatabaseResult<E>> + Send>;
+
+#[doc(hidden)]
+pub enum MorphParent<E> {
+    Existing(Option<E>),
+    Create(MorphType<E>, ResolveMorph<E>),
+}
+
+impl<E: Morph> MorphParent<E> {
+    pub fn __create<N: MorphModel>(builder: CreateBuilder<N>) -> Self
+    where
+        E: Variant<N>,
+    {
+        Self::Create(
+            MorphType::of::<N>(),
+            Box::new(|transaction| {
+                Box::pin(async move { builder.run_nested(transaction).await.map(E::from) })
+            }),
+        )
+    }
+}
+
+impl<E: Morph + Variant<N>, N: Model + Clone, const OPTIONAL: bool> IntoMorphParent<E, OPTIONAL>
+    for &N
+{
+    fn __morph_parent(self) -> MorphParent<E> {
+        MorphParent::Existing(Some(E::from(self.clone())))
+    }
+}
+
+impl<E: Morph> IntoMorphParent<E, true> for Null {
+    fn __morph_parent(self) -> MorphParent<E> {
+        MorphParent::Existing(None)
+    }
+}
+
+impl<E: Morph> IntoMorphParent<E, true> for Option<&E> {
+    fn __morph_parent(self) -> MorphParent<E> {
+        MorphParent::Existing(self.cloned())
+    }
+}
+
+#[doc(hidden)]
+pub struct MorphParentField<M: Model, E, const OPTIONAL: bool> {
+    name: &'static str,
+    relation: fn() -> MorphTo<M>,
+    enumeration: std::marker::PhantomData<fn() -> E>,
+}
+
+impl<M: Model, E, const OPTIONAL: bool> MorphParentField<M, E, OPTIONAL> {
+    pub const fn new(name: &'static str, relation: fn() -> MorphTo<M>) -> Self {
+        Self {
+            name,
+            relation,
+            enumeration: std::marker::PhantomData,
+        }
+    }
+}
+
+fn morph_assignment<M: Model, E: Morph>(
+    relation: &MorphTo<M>,
+    model: Option<E>,
+) -> DatabaseResult<MorphAssignment> {
+    match model {
+        Some(model) => model.__assignment(relation),
+        None => Ok(MorphAssignment::empty()),
+    }
+}
+
+impl<M: Model, E: Morph, V: IntoMorphParent<E, OPTIONAL>, const OPTIONAL: bool> CreateField<M, V>
+    for MorphParentField<M, E, OPTIONAL>
+{
+    fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        let relation = (self.relation)();
+        let id = relation.id_column();
+        let parent = value.__morph_parent();
+        let alias = match &parent {
+            MorphParent::Existing(model) => model.as_ref().map(Morph::morph).into(),
+            MorphParent::Create(alias, _) => (*alias).into(),
+        };
+        fields
+            .columns
+            .extend(Attributes::from([(relation.type_column().into(), alias)]));
+        fields.columns.remove(id);
+        fields.parents.shift_remove(id);
+        let name = self.name;
+        fields.parents.insert(
+            id,
+            Box::new(move |_, transaction| {
+                Box::pin(async move {
+                    let model = match parent {
+                        MorphParent::Existing(model) => model,
+                        MorphParent::Create(_, create) => Some(create(transaction).await?),
+                    };
+                    let assignment = morph_assignment(&relation, model)?;
+                    assignment.check_source(transaction.get_connection())?;
+                    let key = assignment.key().clone();
+                    let hold: HoldParent<M> = Box::new(move |model| {
+                        relation.hold_assignment(model, name, &assignment);
+                        Ok(())
+                    });
+                    Ok((key, hold))
+                })
+            }),
+        );
+        Ok(())
+    }
+}
+
+struct MorphUpdate<M: Model> {
+    relation: MorphTo<M>,
+    assignment: MorphAssignment,
+}
+
+impl<M: Model> MorphUpdate<M> {
+    fn matches(&self, attributes: &Attributes) -> bool {
+        self.relation
+            .assignment_matches(attributes, &self.assignment)
+    }
+}
+
+fn set_morph_update<M: Model, E: Morph, const OPTIONAL: bool>(
+    pending: &mut Pending<Assignments<M>>,
+    updates: &mut IndexMap<&'static str, MorphUpdate<M>>,
+    field: MorphParentField<M, E, OPTIONAL>,
+    value: impl IntoMorph<E, OPTIONAL>,
+) {
+    pending.assign(|attributes| {
+        let relation = (field.relation)();
+        let assignment = morph_assignment(&relation, value.__morph())?;
+        attributes.extend(Attributes::from([
+            (relation.type_column().into(), assignment.alias()),
+            (relation.id_column().into(), assignment.key().clone()),
+        ]));
+        updates.insert(
+            field.name,
+            MorphUpdate {
+                relation,
+                assignment,
+            },
+        );
+        Ok(())
+    });
 }
 
 #[doc(hidden)]
@@ -1004,6 +1182,7 @@ fn write_rows<M: Model, V: IntoRow<M>>(
 pub struct UpdateBuilder<'a, M: Model> {
     model: &'a mut M,
     pending: Pending<Assignments<M>>,
+    morph_updates: IndexMap<&'static str, MorphUpdate<M>>,
     arithmetic: Vec<InstanceArithmetic>,
     quietly: bool,
 }
@@ -1019,6 +1198,7 @@ impl<'a, M: Model> UpdateBuilder<'a, M> {
         Self {
             model,
             pending: Pending::new(Location::caller()),
+            morph_updates: IndexMap::new(),
             arithmetic: Vec::new(),
             quietly: false,
         }
@@ -1026,6 +1206,15 @@ impl<'a, M: Model> UpdateBuilder<'a, M> {
 
     pub fn fill(mut self, input: impl Fill<M>) -> Self {
         self.pending.assign(|assignments| input.__fill(assignments));
+        self
+    }
+
+    pub fn __set_morph<E: Morph, const OPTIONAL: bool>(
+        mut self,
+        field: MorphParentField<M, E, OPTIONAL>,
+        value: impl IntoMorph<E, OPTIONAL>,
+    ) -> Self {
+        set_morph_update(&mut self.pending, &mut self.morph_updates, field, value);
         self
     }
 
@@ -1106,6 +1295,7 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
         let Self {
             model,
             pending,
+            morph_updates,
             arithmetic,
             quietly,
         } = self;
@@ -1117,16 +1307,34 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
             if attributes.is_empty() && arithmetic.is_empty() {
                 return Ok(());
             }
+            for update in morph_updates
+                .values()
+                .filter(|update| update.matches(&attributes))
+            {
+                update.assignment.check_source(&model.get_connection()?)?;
+            }
+            let hold = |model: &mut M| {
+                for (&name, update) in &morph_updates {
+                    update
+                        .relation
+                        .hold_assignment(model, name, &update.assignment);
+                }
+            };
             let saved = if arithmetic.is_empty() {
-                model.force_fill_async(attributes).await?;
-                model.save().await?
+                async {
+                    model.force_fill_async(attributes).await?;
+                    hold(model);
+                    model.save().await
+                }
+                .await
             } else {
                 Box::pin(persistence::update_declared_arithmetic(
-                    model, attributes, arithmetic,
+                    model, attributes, arithmetic, hold,
                 ))
-                .await?
+                .await
             };
-            if !saved {
+            hold(model);
+            if !saved? {
                 return Err(DatabaseError::InvalidQuery("模型更新已被取消"));
             }
             Ok(())
@@ -1149,6 +1357,7 @@ pub trait MassUpdateModel: Model {
 pub struct MassUpdateBuilder<M: Model> {
     query: DatabaseResult<Option<Builder<'static, M>>>,
     changes: Changes<M>,
+    morph_updates: IndexMap<&'static str, MorphUpdate<M>>,
 }
 
 impl<M: Model> MassUpdateBuilder<M> {
@@ -1162,6 +1371,7 @@ impl<M: Model> MassUpdateBuilder<M> {
         Self {
             query,
             changes: Changes::new(Location::caller()),
+            morph_updates: IndexMap::new(),
         }
     }
 
@@ -1169,6 +1379,20 @@ impl<M: Model> MassUpdateBuilder<M> {
         self.changes
             .pending
             .assign(|assignments| input.__fill(assignments));
+        self
+    }
+
+    pub fn __set_morph<E: Morph, const OPTIONAL: bool>(
+        mut self,
+        field: MorphParentField<M, E, OPTIONAL>,
+        value: impl IntoMorph<E, OPTIONAL>,
+    ) -> Self {
+        set_morph_update(
+            &mut self.changes.pending,
+            &mut self.morph_updates,
+            field,
+            value,
+        );
         self
     }
 
@@ -1229,16 +1453,27 @@ impl<M: Model> IntoFuture for MassUpdateBuilder<M> {
                 pending,
                 arithmetic,
             },
+            morph_updates,
         } = self;
         Box::pin(with_query_caller(pending.caller, async move {
-            let values = Values::from(pending.assignments?.__attributes());
-            if values.is_empty() && arithmetic.is_empty() {
+            let attributes = pending.assignments?.__attributes();
+            if attributes.is_empty() && arithmetic.is_empty() {
                 return Ok(0);
             }
-            match query? {
-                Some(query) => query.update_value_assignments(values, arithmetic).await,
-                None => Ok(0),
+            let Some(mut query) = query? else {
+                return Ok(0);
+            };
+            for update in morph_updates
+                .values()
+                .filter(|update| update.matches(&attributes))
+            {
+                update
+                    .assignment
+                    .check_source(&query.bind_source_connection()?)?;
             }
+            query
+                .update_value_assignments(Values::from(attributes), arithmetic)
+                .await
         }))
     }
 }
