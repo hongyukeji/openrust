@@ -134,6 +134,7 @@ enum Predicate {
     Column(String, String, String),
     Null(String, bool),
     In(String, Vec<Value>, bool),
+    OperandIn(Column, Vec<ValueOperand>),
     Between(String, [Value; 2], bool),
     Group(Conditions, bool),
     Like(String, String, bool, bool),
@@ -307,6 +308,9 @@ impl Conditions {
             | Predicate::OperandComparison(column, _, value) => {
                 column.has_subquery() || value.has_subquery()
             }
+            Predicate::OperandIn(column, values) => {
+                column.has_subquery() || values.iter().any(ValueOperand::has_subquery)
+            }
             Predicate::ExpressionComparison(column, ..)
             | Predicate::JsonExpressionContains(column, ..)
             | Predicate::VectorDistance(column, ..) => column.has_subquery(),
@@ -420,12 +424,18 @@ impl Conditions {
                     column.map_identifiers(qualify);
                     value.map_identifiers(qualify);
                 }
+                Predicate::OperandIn(column, values) => {
+                    column.map_identifiers(qualify);
+                    for value in values {
+                        value.map_identifiers(qualify);
+                    }
+                }
+                Predicate::Subquery(predicate) => predicate.map_columns(qualify),
                 Predicate::Group(conditions, _) => conditions.map_columns(qualify),
                 Predicate::Raw(_)
                 | Predicate::DeferredRaw(_)
                 | Predicate::DeferredRelation(_)
-                | Predicate::BindingFailure(_)
-                | Predicate::Subquery(_) => {}
+                | Predicate::BindingFailure(_) => {}
             }
         }
     }
@@ -1136,11 +1146,23 @@ impl Conditions {
         operator: &'static str,
         value: ValueOperand,
     ) -> Self {
-        if let ValueOperand::Value(value) = value {
-            return Self::compare_expression(column, operator, value);
+        match value {
+            ValueOperand::Value(value)
+                if value != Value::Null || matches!(operator, "=" | "!=") =>
+            {
+                Self::compare_expression(column, operator, value)
+            }
+            value => {
+                let mut conditions = Self::default();
+                conditions.push(false, Predicate::OperandComparison(column, operator, value));
+                conditions
+            }
         }
+    }
+
+    pub(in crate::database) fn in_operands(column: Column, values: Vec<ValueOperand>) -> Self {
         let mut conditions = Self::default();
-        conditions.push(false, Predicate::OperandComparison(column, operator, value));
+        conditions.push(false, Predicate::OperandIn(column, values));
         conditions
     }
 
@@ -1408,6 +1430,18 @@ impl Predicate {
                 }
                 sql.push(')');
                 bindings.extend_from_slice(values);
+            }
+            Self::OperandIn(_, values) if values.is_empty() => sql.push_str("0 = 1"),
+            Self::OperandIn(column, values) => {
+                column.compile(connection, qualifier, sql, bindings, false)?;
+                sql.push_str(" in (");
+                for (index, value) in values.iter().enumerate() {
+                    if index != 0 {
+                        sql.push_str(", ");
+                    }
+                    value.compile(connection, qualifier, sql, bindings)?;
+                }
+                sql.push(')');
             }
             Self::Between(column, bounds, negated) => {
                 sql.push_str(&grammar.column(column)?);

@@ -112,6 +112,39 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 }
 ```
 
+### 比较声明式模型列 {#comparing-declared-model-columns}
+
+`eq`、`ne`、`lt`、`le`、`gt`、`ge` 和 `between` 接受值、兼容列或标量子查询。`is_in` 和 `is_not_in` 接受列表或单列查询。空列表在 `is_in` 中匹配零行，在 `is_not_in` 中匹配所有行。
+
+对可空列使用 `eq(None)` 匹配 NULL，使用 `ne(None)` 匹配有值的行。需要把 NULL 作为一个独立值比较时，使用 `is_distinct_from`。对它取反可让两个 NULL 比较为相等。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Db, eloquent::Collection},
+    model::model,
+};
+
+#[model]
+pub struct InventoryItem {
+    pub id: i64,
+    pub quantity: i64,
+    pub capacity: i64,
+    pub warehouse_id: Option<i64>,
+}
+
+pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
+    let enabled_warehouses = Db::table("warehouses")?
+        .select(["id"])
+        .r#where("enabled", "=", true);
+
+    InventoryItem::query()
+        .filter(InventoryItem::quantity.between(1, InventoryItem::capacity))
+        .filter(InventoryItem::warehouse_id.is_in(enabled_warehouses))
+        .get()
+        .await
+}
+```
+
 ### 查询模型的 JSON 字段 {#querying-json-model-fields}
 
 为模型的 JSON 字段声明类型化 `Column`。用 `path` 读取嵌套键（`notifications->email`）或数组位置（`languages[0]`）。用 `json_contains` 判断是否包含指定内容，用 `json_length` 构造可用于筛选、投影或排序的表达式。这些方法会加上模型表名。

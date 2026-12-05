@@ -60,6 +60,14 @@ pub(in crate::database::query) enum SubqueryPredicate {
 }
 
 impl SubqueryPredicate {
+    pub(in crate::database::query) fn map_columns(&mut self, map: &impl Fn(&mut String)) {
+        match self {
+            Self::In(column, ..) | Self::ColumnComparison(column, ..) => map(column),
+            Self::ValueComparison(_, _, operand) => operand.map_identifiers(map),
+            Self::Exists(..) => {}
+        }
+    }
+
     pub(in crate::database::query) fn compile(
         &self,
         connection: &Connection,

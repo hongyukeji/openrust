@@ -190,13 +190,8 @@ impl<E> From<&&MorphType<E>> for Value {
     }
 }
 
-impl<E> From<Option<MorphType<E>>> for Value {
-    fn from(value: Option<MorphType<E>>) -> Self {
-        value.map_or(Self::Null, Into::into)
-    }
-}
-
 impl<E> ColumnInput<MorphType<E>> for &&MorphType<E> {}
+impl<E> ColumnInput<MorphType<E>> for Option<MorphType<E>> {}
 impl<E> ColumnInput<Option<MorphType<E>>> for &&MorphType<E> {}
 
 impl<E> FillValue<MorphType<E>> for MorphType<E> {

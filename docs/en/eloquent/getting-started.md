@@ -112,6 +112,39 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 }
 ```
 
+### Comparing declared model columns {#comparing-declared-model-columns}
+
+Use `eq`, `ne`, `lt`, `le`, `gt`, `ge`, or `between` with values, compatible columns, or scalar subqueries. Use `is_in` and `is_not_in` with a list or a single-column query. An empty list matches no rows with `is_in` and all rows with `is_not_in`.
+
+For nullable columns, `eq(None)` matches NULL and `ne(None)` matches rows with a value. Use `is_distinct_from` when NULL should compare as a value of its own, or negate it for equality that matches two NULLs.
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Db, eloquent::Collection},
+    model::model,
+};
+
+#[model]
+pub struct InventoryItem {
+    pub id: i64,
+    pub quantity: i64,
+    pub capacity: i64,
+    pub warehouse_id: Option<i64>,
+}
+
+pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
+    let enabled_warehouses = Db::table("warehouses")?
+        .select(["id"])
+        .r#where("enabled", "=", true);
+
+    InventoryItem::query()
+        .filter(InventoryItem::quantity.between(1, InventoryItem::capacity))
+        .filter(InventoryItem::warehouse_id.is_in(enabled_warehouses))
+        .get()
+        .await
+}
+```
+
 ### Querying JSON model fields {#querying-json-model-fields}
 
 Declare a typed `Column` for a JSON model field. Use `path` for a nested key (`notifications->email`) or an array index (`languages[0]`). `json_contains` checks membership, and `json_length` produces an expression for filters, projections, or ordering. These methods qualify the column with the model table.

@@ -1128,6 +1128,7 @@ impl serde::Serialize for SyncMemberCode {
 struct EnumSyncMember {
     #[key]
     code: SyncMemberCode,
+    previous: Option<SyncMemberCode>,
 }
 
 #[join_row(table = "sync_key_enum_links")]
@@ -2175,13 +2176,13 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
         "CREATE TABLE case_sync_key_small_members (id BIGINT PRIMARY KEY)",
         "CREATE TABLE case_sync_key_text_links (group_id BIGINT, member_id VARCHAR(16), PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_newtype_links (group_id BIGINT, member_id VARCHAR(16), weight BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (group_id, member_id))",
-        "CREATE TABLE case_sync_key_enum_members (code VARCHAR(32) PRIMARY KEY)",
+        "CREATE TABLE case_sync_key_enum_members (code VARCHAR(32) PRIMARY KEY, previous VARCHAR(32))",
         "CREATE TABLE case_sync_key_enum_links (group_id BIGINT, member_id VARCHAR(32), weight BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_small_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_legacy_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
         "INSERT INTO case_sync_key_groups VALUES (1)",
         "INSERT INTO case_sync_key_text_members VALUES ('0012'), ('0200'), ('0300')",
-        "INSERT INTO case_sync_key_enum_members VALUES ('enabled'), ('pending_review')",
+        "INSERT INTO case_sync_key_enum_members VALUES ('enabled', NULL), ('pending_review', 'enabled')",
         "INSERT INTO case_sync_key_small_members VALUES (7)",
     ] {
         connection.statement(statement, &[]).await?;
@@ -2253,6 +2254,7 @@ async fn exercise_bound_enum_keys(
     ));
     assert!(members.get().await?.is_empty());
     Box::pin(exercise_direct_enum_queries()).await?;
+    Box::pin(exercise_enum_column_comparisons(connection)).await?;
     members.attach(Active).await?;
     assert!(matches!(
         members.attach([PendingReview, Invalid]).await,
@@ -2362,6 +2364,141 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
         Err(DatabaseError::QueryBinding(_))
     ));
     assert_eq!(EnumSyncMember::query().count("*").await?, 2);
+    Ok(())
+}
+
+async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseResult<()> {
+    use SyncMemberCode::{Active, Archived, Invalid, PendingReview};
+
+    let query = EnumSyncMember::query;
+    let code = EnumSyncMember::code;
+    let previous = EnumSyncMember::previous;
+    let keys = [PendingReview, Active, Active];
+    let found = query()
+        .order_by(code.asc())
+        .find_many_or_fail(keys.as_slice())
+        .await?;
+    assert_eq!(
+        found.iter().map(|member| &member.code).collect::<Vec<_>>(),
+        [&Active, &PendingReview]
+    );
+    assert_eq!(query().find_many([PendingReview]).await?.len(), 1);
+    assert!(query().find_many_values(&[]).await?.is_empty());
+    assert!(matches!(
+        query().find_many_or_fail([Active, Archived]).await,
+        Err(DatabaseError::ModelNotFound(_))
+    ));
+    assert!(matches!(
+        query().find_many([Active, Invalid]).await,
+        Err(DatabaseError::Driver {
+            source: openrust::database::sqlx::Error::Encode(_),
+            ..
+        })
+    ));
+
+    let first_key = &Active;
+    let filtered = query().filter(code.ge(first_key) & code.gt(Active) & code.le(PendingReview));
+    assert_eq!(filtered.sole().await?.code, PendingReview);
+    assert_eq!(
+        query().filter(code.lt(PendingReview)).sole().await?.code,
+        Active
+    );
+    assert_eq!(
+        query()
+            .filter(code.between(Active, code))
+            .count("*")
+            .await?,
+        2
+    );
+    assert_eq!(
+        query().filter(previous.ne(None)).sole().await?.code,
+        PendingReview
+    );
+    assert_eq!(
+        query()
+            .filter(previous.is_not_null() & previous.ne(code))
+            .sole()
+            .await?
+            .code,
+        PendingReview
+    );
+    assert_eq!(
+        query()
+            .filter(previous.is_distinct_from(code))
+            .count("*")
+            .await?,
+        2
+    );
+    assert_eq!(
+        query()
+            .filter(!previous.is_distinct_from(None::<SyncMemberCode>))
+            .sole()
+            .await?
+            .code,
+        Active
+    );
+    let active = &Some(Active);
+    assert_eq!(
+        query().filter(previous.eq(active)).sole().await?.code,
+        PendingReview
+    );
+    assert_eq!(
+        query()
+            .filter(previous.lt(None::<SyncMemberCode>))
+            .count("*")
+            .await?,
+        0
+    );
+
+    let source = || connection.table("sync_key_enum_members").select(["code"]);
+    assert_eq!(
+        query()
+            .filter(code.eq(source().where_not_null("previous")))
+            .sole()
+            .await?
+            .code,
+        PendingReview
+    );
+    assert_eq!(query().filter(code.is_in(source())).count("*").await?, 2);
+    assert_eq!(
+        query()
+            .filter(code.is_not_in(source().where_not_null("previous")))
+            .sole()
+            .await?
+            .code,
+        Active
+    );
+    assert_eq!(
+        query()
+            .filter(code.is_in(keys.as_slice()))
+            .count("*")
+            .await?,
+        2
+    );
+    assert_eq!(query().filter(code.is_in([code])).count("*").await?, 2);
+    assert_eq!(
+        query().filter(code.is_not_in([Active])).sole().await?.code,
+        PendingReview
+    );
+    assert_eq!(
+        query()
+            .filter(code.is_in([] as [SyncMemberCode; 0]))
+            .count("*")
+            .await?,
+        0
+    );
+    assert_eq!(
+        query()
+            .filter(code.is_not_in([] as [SyncMemberCode; 0]))
+            .count("*")
+            .await?,
+        2
+    );
+    assert!(matches!(
+        query().filter(code.is_not_in([Invalid])).delete().await,
+        Err(DatabaseError::QueryBinding(_))
+    ));
+    assert_eq!(query().count("*").await?, 2);
     Ok(())
 }
 

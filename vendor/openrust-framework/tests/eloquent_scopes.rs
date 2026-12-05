@@ -1779,7 +1779,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .get_key(),
         Some(&3.into())
     );
-    let excluded = unscoped().find_many(&[1.into(), 3.into()]).await.unwrap();
+    let excluded = unscoped().find_many([1, 3]).await.unwrap();
     assert_eq!(
         ids(unscoped().except(excluded.iter()).get().await.unwrap()),
         [4, 2]
@@ -2036,19 +2036,19 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         ids(q()
             .order_by_column("id", "asc")
-            .find_many(&[1.into(), 2.into(), 3.into()])
+            .find_many([1, 2, 3])
             .await
             .unwrap()),
         [1]
     );
-    assert!(q().find_many(&[]).await.unwrap().is_empty());
+    assert!(q().find_many_values(&[]).await.unwrap().is_empty());
     assert!(matches!(
-        q().find_many_or_fail(&[1.into(), 2.into()]).await,
+        q().find_many_or_fail([1, 2]).await,
         Err(DatabaseError::ModelNotFound("parity_scope_items"))
     ));
     let projected = q()
         .select(["tenant"])
-        .find_many_or_fail(&[1.into(), 1.into()])
+        .find_many_or_fail([1, 1])
         .await
         .unwrap();
     assert_eq!(projected.len(), 1);
@@ -2058,13 +2058,14 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     for empty_key in [Value::Bool(false), Value::Null] {
         let models = q()
-            .find_many_or_fail(&[1.into(), empty_key, "".into()])
+            .find_many_values_or_fail(&[1.into(), empty_key, "".into()])
             .await
             .unwrap();
         assert_eq!(models.len(), 2);
     }
     assert!(matches!(
-        q().find_many_or_fail(&[false.into(), 0.into()]).await,
+        q().find_many_values_or_fail(&[false.into(), 0.into()])
+            .await,
         Err(DatabaseError::ModelNotFound("parity_scope_items"))
     ));
     db.statement("delete from parity_scope_items where id = 0", &[])

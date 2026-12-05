@@ -117,6 +117,27 @@ impl From<&Value> for Value {
     }
 }
 
+impl<T: TryInto<Value, Error: Into<DatabaseError>>> TryFrom<Option<T>> for Value {
+    type Error = DatabaseError;
+
+    fn try_from(value: Option<T>) -> DatabaseResult<Self> {
+        value.map_or(Ok(Self::Null), |value| value.try_into().map_err(Into::into))
+    }
+}
+
+impl<'a, T> TryFrom<&'a Option<T>> for Value
+where
+    &'a T: TryInto<Value, Error: Into<DatabaseError>>,
+{
+    type Error = DatabaseError;
+
+    fn try_from(value: &'a Option<T>) -> DatabaseResult<Self> {
+        value
+            .as_ref()
+            .map_or(Ok(Self::Null), |value| value.try_into().map_err(Into::into))
+    }
+}
+
 impl From<uuid::Uuid> for Value {
     fn from(value: uuid::Uuid) -> Self {
         Self::from(&value)

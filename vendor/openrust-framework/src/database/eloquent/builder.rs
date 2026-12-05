@@ -90,6 +90,14 @@ fn string_key(value: Value) -> Value {
     }
 }
 
+fn bind_model_keys(
+    keys: impl IntoIterator<Item: TryInto<Value, Error: Into<DatabaseError>>>,
+) -> DatabaseResult<Vec<Value>> {
+    keys.into_iter()
+        .map(|key| key.try_into().map_err(Into::into))
+        .collect()
+}
+
 type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
 type HydratedQuery<M> = (
     query::Builder<'static>,
@@ -1260,13 +1268,15 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         let column = self.qualify_query_column(M::metadata().primary_key);
         let integer =
             M::from_state(ModelState::default()).get_key_type() == super::ModelKeyType::Integer;
+        // 声明式非自增主键按实际绑定值查询，避免把枚举或自定义键转换成整数。
+        let integer_list = integer && (M::__declared_columns().is_empty() || M::get_incrementing());
         let configure = |group: query::Conditions| match value {
             Key::Scalar(value) => group.r#where(
                 &column,
                 if not { "!=" } else { "=" },
                 if integer { value } else { string_key(value) },
             ),
-            Key::Many(values) if integer => {
+            Key::Many(values) if integer_list => {
                 let values = values.into_iter().map(integer_key).collect();
                 if not {
                     group.where_integer_not_in_raw(&column, values)
@@ -5189,26 +5199,33 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     /// 按当前查询的顺序返回主键列表中符合条件的模型。
     #[track_caller]
     pub fn find_many(
-        mut self,
+        self,
+        keys: impl IntoIterator<Item: TryInto<Value, Error: Into<DatabaseError>>>,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        let keys = bind_model_keys(keys);
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.find_bound_keys(keys?).await
+        })
+    }
+
+    /// 查询已转换为数据库值的主键列表。可直接传入 `&[]` 或混合类型的值。
+    #[track_caller]
+    pub fn find_many_values(
+        self,
         keys: &[Value],
     ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
-        with_query_caller(std::panic::Location::caller(), async move {
-            if keys.is_empty() {
-                return Ok(M::new_collection(Vec::new()));
-            }
-            self.where_key(keys.to_vec());
-            self.get().await
-        })
+        self.find_many(keys)
     }
 
     /// 要求结果行数与去重后的主键数一致，允许使用自定义查询投影。
     #[track_caller]
     pub fn find_many_or_fail(
         self,
-        keys: &[Value],
+        keys: impl IntoIterator<Item: TryInto<Value, Error: Into<DatabaseError>>>,
     ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        let keys = bind_model_keys(keys);
         with_query_caller(std::panic::Location::caller(), async move {
-            let models = self.find_many(keys).await?;
+            let keys = keys?;
             let distinct: HashSet<_> = keys
                 .iter()
                 .cloned()
@@ -5219,11 +5236,29 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                     _ => unreachable!("主键应已转换为字符串"),
                 })
                 .collect();
+            let models = self.find_bound_keys(keys).await?;
             if models.len() != distinct.len() {
                 return Err(DatabaseError::ModelNotFound(M::metadata().table));
             }
             Ok(models)
         })
+    }
+
+    /// 要求已转换为数据库值的每个去重主键均存在。
+    #[track_caller]
+    pub fn find_many_values_or_fail(
+        self,
+        keys: &[Value],
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.find_many_or_fail(keys)
+    }
+
+    async fn find_bound_keys(mut self, keys: Vec<Value>) -> DatabaseResult<Collection<M>> {
+        if keys.is_empty() {
+            return Ok(M::new_collection(Vec::new()));
+        }
+        self.where_key(keys);
+        self.get().await
     }
 
     /// 按单个主键或主键列表查询，要求恰有一条符合当前查询条件的记录。

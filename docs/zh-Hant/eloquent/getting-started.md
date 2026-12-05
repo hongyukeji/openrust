@@ -112,6 +112,39 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 }
 ```
 
+### 比較宣告式模型欄位 {#comparing-declared-model-columns}
+
+`eq`、`ne`、`lt`、`le`、`gt`、`ge` 和 `between` 接受值、相容欄位或純量子查詢。`is_in` 和 `is_not_in` 接受清單或單欄查詢。空清單在 `is_in` 中符合零列，在 `is_not_in` 中符合所有列。
+
+對可空欄位使用 `eq(None)` 比對 NULL，使用 `ne(None)` 比對有值的列。需要把 NULL 當成一個獨立值比較時，使用 `is_distinct_from`。對它取反可讓兩個 NULL 比較為相等。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Db, eloquent::Collection},
+    model::model,
+};
+
+#[model]
+pub struct InventoryItem {
+    pub id: i64,
+    pub quantity: i64,
+    pub capacity: i64,
+    pub warehouse_id: Option<i64>,
+}
+
+pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
+    let enabled_warehouses = Db::table("warehouses")?
+        .select(["id"])
+        .r#where("enabled", "=", true);
+
+    InventoryItem::query()
+        .filter(InventoryItem::quantity.between(1, InventoryItem::capacity))
+        .filter(InventoryItem::warehouse_id.is_in(enabled_warehouses))
+        .get()
+        .await
+}
+```
+
 ### 查詢模型的 JSON 欄位 {#querying-json-model-fields}
 
 為模型的 JSON 欄位宣告型別化 `Column`。用 `path` 讀取巢狀鍵（`notifications->email`）或陣列位置（`languages[0]`）。用 `json_contains` 判斷是否包含指定內容，用 `json_length` 建構可用於篩選、投影或排序的運算式。這些方法會加上模型資料表名稱。

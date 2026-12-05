@@ -485,7 +485,9 @@ impl<M: Model, E: Morph, V: IntoMorphParent<E, OPTIONAL>, const OPTIONAL: bool> 
         let id = relation.id_column();
         let parent = value.__morph_parent();
         let alias = match &parent {
-            MorphParent::Existing(model) => model.as_ref().map(Morph::morph).into(),
+            MorphParent::Existing(model) => model
+                .as_ref()
+                .map_or(Value::Null, |value| value.morph().into()),
             MorphParent::Create(alias, _) => (*alias).into(),
         };
         fields

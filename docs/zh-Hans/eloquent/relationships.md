@@ -1646,6 +1646,8 @@ pub async fn replace_colors(
 
 可以将枚举直接传给 `find`、`find_or_fail` 或声明列的 `eq`。这些入口都使用 Serde 重命名后的值。等值条件可以和其他筛选条件组合。枚举无法编码为文本时，查询在执行 SQL 前返回绑定错误。
 
+批量方法 `find_many` 和 `find_many_or_fail` 也接收类型化主键列表，包括借用切片。后者要求每个去重后的主键都有匹配记录。未标注类型的空切片或使用 `.into()` 构造的混合列表可传给 `find_many_values` 或 `find_many_values_or_fail`。
+
 ```rust
 pub async fn find_blue() -> DatabaseResult<PaletteColor> {
     PaletteColor::query().find_or_fail(ColorCode::DeepBlue).await
@@ -1656,6 +1658,12 @@ pub async fn find_warm_white() -> DatabaseResult<Option<PaletteColor>> {
         .filter(PaletteColor::id.eq(&ColorCode::WarmWhite))
         .first()
         .await
+}
+
+pub async fn find_colors(
+    keys: &[ColorCode],
+) -> DatabaseResult<openrust::database::eloquent::Collection<PaletteColor>> {
+    PaletteColor::query().find_many_or_fail(keys).await
 }
 ```
 

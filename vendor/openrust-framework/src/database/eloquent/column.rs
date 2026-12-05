@@ -3,7 +3,10 @@ use std::marker::PhantomData;
 use crate::{
     database::{
         DatabaseError, DatabaseResult, Json, JsonElement, Value,
-        query::{Column as Expression, ColumnBinding, Conditions, col},
+        query::{
+            Builder as QueryBuilder, Column as Expression, ColumnBinding, Conditions, ValueOperand,
+            col,
+        },
     },
     encryption::{Encryptable, Encrypted},
 };
@@ -81,12 +84,87 @@ impl<M, T> Column<M, T> {
         self.name
     }
 
-    /// 将列与兼容的值比较，并把值作为查询参数绑定。
-    pub fn eq(self, value: impl IntoColumnValue<T>) -> Conditions {
-        match value.into_binding() {
-            Ok(value) => Expression::from(self).eq(value),
-            Err(error) => Conditions::failed_binding(error),
-        }
+    /// 匹配与指定值、兼容列或标量子查询相等的行。传入空值时匹配 SQL NULL。
+    pub fn eq<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        self.compare("=", value)
+    }
+
+    /// 匹配不等于指定值的行。传入空值时匹配非 NULL 行。
+    pub fn ne<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        self.compare("!=", value)
+    }
+
+    /// 比较两个值是否不同。两个值都为 NULL 时视为相同。
+    pub fn is_distinct_from<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        value
+            .into_operand()
+            .map_or_else(Conditions::failed_binding, |value| {
+                !Conditions::default().where_null_safe_equals_operands(
+                    Expression::from(self),
+                    value,
+                    false,
+                )
+            })
+    }
+
+    /// 匹配小于指定值的行。
+    pub fn lt<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        self.compare("<", value)
+    }
+
+    /// 匹配小于或等于指定值的行。
+    pub fn le<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        self.compare("<=", value)
+    }
+
+    /// 匹配大于指定值的行。
+    pub fn gt<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        self.compare(">", value)
+    }
+
+    /// 匹配大于或等于指定值的行。
+    pub fn ge<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        self.compare(">=", value)
+    }
+
+    /// 匹配落在两个界限之内的行，包含界限值。
+    pub fn between<L, H>(
+        self,
+        low: impl IntoColumnOperand<T, L>,
+        high: impl IntoColumnOperand<T, H>,
+    ) -> Conditions {
+        let bounds = low
+            .into_operand()
+            .and_then(|low| Ok([low, high.into_operand()?]));
+        bounds.map_or_else(Conditions::failed_binding, |bounds| {
+            Conditions::between_operands(self.into(), bounds)
+        })
+    }
+
+    /// 匹配值列表或单列子查询中的值。空列表不匹配任何行。
+    pub fn is_in<K>(self, values: impl IntoColumnList<T, K>) -> Conditions {
+        let column = self.into();
+        values
+            .into_membership(column)
+            .unwrap_or_else(Conditions::failed_binding)
+    }
+
+    /// 匹配值列表或单列子查询之外的值。空列表匹配所有行。
+    pub fn is_not_in<K>(self, values: impl IntoColumnList<T, K>) -> Conditions {
+        !self.is_in(values)
+    }
+
+    fn compare<K>(self, operator: &'static str, value: impl IntoColumnOperand<T, K>) -> Conditions {
+        value
+            .into_operand()
+            .map_or_else(Conditions::failed_binding, |value| {
+                let expression = Expression::from(self);
+                match (operator, value) {
+                    ("=", ValueOperand::Value(value)) => expression.eq(value),
+                    ("!=", ValueOperand::Value(value)) => expression.ne(value),
+                    (operator, value) => Conditions::compare_operands(expression, operator, value),
+                }
+            })
     }
 
     /// 按声明列升序排列。
@@ -103,6 +181,11 @@ impl<M, T> Column<M, T> {
 impl<M, T> Column<M, Option<T>> {
     pub fn is_null(self) -> Conditions {
         Expression::from(self).is_null()
+    }
+
+    /// 匹配非 NULL 行。
+    pub fn is_not_null(self) -> Conditions {
+        !self.is_null()
     }
 }
 
@@ -193,6 +276,74 @@ pub trait IntoColumnValue<T> {
     fn into_binding(self) -> DatabaseResult<Value>;
 }
 
+#[doc(hidden)]
+pub struct BoundColumnValue;
+
+#[doc(hidden)]
+pub struct ColumnExpression;
+
+/// 可与声明列比较的值、兼容列或标量子查询。
+pub trait IntoColumnOperand<T, Kind> {
+    #[doc(hidden)]
+    fn into_operand(self) -> DatabaseResult<ValueOperand>;
+}
+
+impl<T, V: IntoColumnValue<T>> IntoColumnOperand<T, BoundColumnValue> for V {
+    fn into_operand(self) -> DatabaseResult<ValueOperand> {
+        self.into_binding().map(ValueOperand::Value)
+    }
+}
+
+impl<M, T> IntoColumnOperand<T, ColumnExpression> for Column<M, T> {
+    fn into_operand(self) -> DatabaseResult<ValueOperand> {
+        Ok(ValueOperand::Column(self.into()))
+    }
+}
+
+impl<M, T> IntoColumnOperand<Option<T>, ColumnExpression> for Column<M, T> {
+    fn into_operand(self) -> DatabaseResult<ValueOperand> {
+        Ok(ValueOperand::Column(self.into()))
+    }
+}
+
+impl<M, T> IntoColumnOperand<T, ColumnExpression> for Column<M, Option<T>> {
+    fn into_operand(self) -> DatabaseResult<ValueOperand> {
+        Ok(ValueOperand::Column(self.into()))
+    }
+}
+
+impl<T> IntoColumnOperand<T, ColumnExpression> for QueryBuilder<'_> {
+    fn into_operand(mut self) -> DatabaseResult<ValueOperand> {
+        self.scalar_subquery().map(ValueOperand::Column)
+    }
+}
+
+/// 声明列的成员来源，包括可比较值的迭代器和单列查询。
+pub trait IntoColumnList<T, Kind> {
+    #[doc(hidden)]
+    fn into_membership(self, column: Expression) -> DatabaseResult<Conditions>;
+}
+
+impl<T, K, I: IntoIterator<Item: IntoColumnOperand<T, K>>> IntoColumnList<T, K> for I {
+    fn into_membership(self, column: Expression) -> DatabaseResult<Conditions> {
+        let values = self
+            .into_iter()
+            .map(IntoColumnOperand::into_operand)
+            .collect::<DatabaseResult<_>>()?;
+        Ok(Conditions::in_operands(column, values))
+    }
+}
+
+impl<T> IntoColumnList<T, ColumnExpression> for QueryBuilder<'_> {
+    fn into_membership(mut self, column: Expression) -> DatabaseResult<Conditions> {
+        let Expression::Identifier(name) = column else {
+            return Err(DatabaseError::InvalidQuery("成员子查询需要声明列名"));
+        };
+        let outer = self.subquery("");
+        outer.in_sub_conditions(&name, &mut self, false, false)
+    }
+}
+
 impl<T, V: ColumnInput<T> + TryInto<Value>> IntoColumnValue<T> for V
 where
     V::Error: Into<DatabaseError>,
@@ -218,7 +369,6 @@ pub trait ColumnInput<T> {}
 
 impl<T> ColumnInput<T> for T {}
 impl<T> ColumnInput<Option<T>> for T {}
-impl<T> ColumnInput<T> for Option<T> {}
 impl<T> ColumnInput<T> for &T {}
 impl<T> ColumnInput<Option<T>> for &T {}
 
@@ -226,8 +376,6 @@ macro_rules! numeric_column_inputs {
     ($($column:ty: $($value:ty),*;)*) => {$($(
         impl ColumnInput<$column> for $value {}
         impl ColumnInput<Option<$column>> for $value {}
-        impl ColumnInput<$column> for Option<$value> {}
-        impl ColumnInput<Option<$column>> for Option<$value> {}
     )*)*};
 }
 

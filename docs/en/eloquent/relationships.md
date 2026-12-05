@@ -1644,6 +1644,8 @@ pub async fn replace_colors(
 
 Pass an enum to `find`, `find_or_fail`, or a declared column’s `eq` method. Serde renames apply in each case. The equality condition can be grouped with other filters. If the enum fails to encode as text, the query returns a binding error before executing SQL.
 
+The batch methods `find_many` and `find_many_or_fail` also accept typed key lists, including borrowed slices. The second method requires every distinct key to match. For an untyped empty slice or a mixed list assembled with `.into()`, use `find_many_values` or `find_many_values_or_fail`.
+
 ```rust
 pub async fn find_blue() -> DatabaseResult<PaletteColor> {
     PaletteColor::query().find_or_fail(ColorCode::DeepBlue).await
@@ -1654,6 +1656,12 @@ pub async fn find_warm_white() -> DatabaseResult<Option<PaletteColor>> {
         .filter(PaletteColor::id.eq(&ColorCode::WarmWhite))
         .first()
         .await
+}
+
+pub async fn find_colors(
+    keys: &[ColorCode],
+) -> DatabaseResult<openrust::database::eloquent::Collection<PaletteColor>> {
+    PaletteColor::query().find_many_or_fail(keys).await
 }
 ```
 
