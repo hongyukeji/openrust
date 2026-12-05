@@ -82,6 +82,7 @@ type ResolveExpression = dyn Fn(&Connection) -> DatabaseResult<Expression> + Sen
 #[derive(Clone)]
 enum Predicate {
     Value(String, String, Value),
+    ExpressionComparison(Column, &'static str, Value),
     NullSafeOperands(Column, ValueOperand),
     ExactText(String, String),
     Binary(String, Value, bool),
@@ -99,6 +100,7 @@ enum Predicate {
     BetweenColumns(String, [String; 2], bool),
     ValueBetween(ValueOperand, [Column; 2], bool),
     JsonContains(String, serde_json::Value, bool),
+    JsonExpressionContains(Column, Result<serde_json::Value, Arc<serde_json::Error>>),
     JsonOverlaps(String, JsonOperand, bool),
     JsonContainsKey(String, bool),
     JsonLength(String, String, i64),
@@ -275,7 +277,10 @@ impl Conditions {
                     }
                 }
                 Predicate::FullText(columns, ..) => columns.iter_mut().for_each(qualify),
-                Predicate::VectorDistance(column, ..) | Predicate::NullSafeOperands(column, _) => {
+                Predicate::VectorDistance(column, ..)
+                | Predicate::NullSafeOperands(column, _)
+                | Predicate::ExpressionComparison(column, ..)
+                | Predicate::JsonExpressionContains(column, ..) => {
                     column.map_identifiers(&qualify);
                 }
                 Predicate::Group(conditions, _) => conditions.qualify_columns(table),
@@ -984,6 +989,33 @@ impl Conditions {
         self.push(or, Predicate::JsonContains(selector.into(), value, negated));
     }
 
+    pub(super) fn compare_expression(column: Column, operator: &'static str, value: Value) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(
+            false,
+            Predicate::ExpressionComparison(column, operator, value),
+        );
+        conditions
+    }
+
+    pub(super) fn json_expression_contains(
+        column: Column,
+        value: Result<serde_json::Value, serde_json::Error>,
+    ) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(
+            false,
+            Predicate::JsonExpressionContains(column, value.map_err(Arc::new)),
+        );
+        conditions
+    }
+
+    pub(super) fn invalid_json_expression(message: &'static str) -> Self {
+        let mut conditions = Self::default();
+        conditions.deferred_raw(false, move |_| Err(DatabaseError::InvalidQuery(message)));
+        conditions
+    }
+
     pub(super) fn json_overlaps(
         &mut self,
         or: bool,
@@ -1083,6 +1115,26 @@ impl Predicate {
                 }
                 if grammar.is_sql_server() {
                     sql.push(')');
+                }
+            }
+            Self::ExpressionComparison(column, operator, value) => {
+                let value = if let Some(path) = column.json_path() {
+                    let (expression, binding) = grammar.json_comparison(path, value, bindings)?;
+                    sql.push_str(&expression);
+                    binding
+                } else {
+                    column.compile(connection, sql, bindings, false)?;
+                    value.clone()
+                };
+                if value == Value::Null {
+                    sql.push_str(match *operator {
+                        "=" => " is null",
+                        "!=" => " is not null",
+                        _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
+                    });
+                } else {
+                    sql.push_str(&format!(" {operator} ?"));
+                    bindings.push(value);
                 }
             }
             Self::Value(column, comparison, value) => {
@@ -1258,6 +1310,18 @@ impl Predicate {
                     sql.push_str("not ");
                 }
                 sql.push_str(&grammar.json_contains(selector, value, bindings)?);
+            }
+            Self::JsonExpressionContains(column, value) => {
+                let value = value.as_ref().map_err(|error| {
+                    DatabaseError::driver("JSON containment")(sqlx::Error::Encode(Box::new(
+                        Arc::clone(error),
+                    )))
+                })?;
+                sql.push_str(&grammar.json_expression_contains(
+                    column.json_selector()?,
+                    value,
+                    bindings,
+                )?);
             }
             Self::JsonOverlaps(selector, value, negated) => {
                 if *negated {

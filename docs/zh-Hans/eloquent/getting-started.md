@@ -78,6 +78,28 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 }
 ```
 
+### 查询模型的 JSON 字段 {#querying-json-model-fields}
+
+为模型的 JSON 字段声明类型化 `Column`。用 `path` 读取嵌套键（`notifications->email`）或数组位置（`languages[0]`）。用 `json_contains` 判断是否包含指定内容，用 `json_length` 构造可用于筛选、投影或排序的表达式。这些方法会加上模型表名。
+
+示例的 `Account` 存有支持 `#[derive(serde::Serialize, serde::Deserialize, openrust::database::Json)]` 的偏好结构体和可空的角色数组。用 `Column::new` 将 `Account::PREFERENCES` 声明为 `Column<Account, Preferences>`，将 `Account::ROLES` 声明为 `Column<Account, Option<Vec<String>>>`。
+
+```rust
+use openrust::database::{eloquent::Model, query::Conditions};
+
+fn dark_email_subscribers() -> Conditions {
+    Account::PREFERENCES.path("theme").eq("dark")
+        & Account::PREFERENCES.path("notifications->email").eq(true)
+        & Account::PREFERENCES.path("languages[0]").eq("en")
+        & Account::ROLES.json_contains(["editor", "reviewer"])
+        & Account::ROLES.json_length().gt(1)
+}
+
+let count = Account::query()?.filter(dark_email_subscribers()).count("*").await?;
+```
+
+SQLite 支持检查单个标量或一组标量是否包含在 JSON 字段中。PostgreSQL 和 MySQL 也支持匹配部分 JSON 对象。`json_has_key` 检查键或数组元素是否存在，键值为 JSON null 时也视为存在。比较路径值时使用实际的 JSON 值类型。
+
 ### 模型字段引用（扩展） {#model-field-references}
 
 从已有数据库表自动生成模型字段引用，不需要逐个声明字段。先执行应用迁移，再选择新建或刷新模型：

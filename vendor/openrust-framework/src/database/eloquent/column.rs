@@ -1,9 +1,11 @@
 use std::marker::PhantomData;
 
 use crate::database::{
-    Value,
-    query::{ColumnBinding, Conditions, col},
+    Json, JsonElement, Value,
+    query::{Column as Expression, ColumnBinding, Conditions, col},
 };
+
+use super::Model;
 
 /// 声明模型列的名称和值类型，供类型化条件和数据库规则使用。
 pub struct Column<M, T> {
@@ -32,6 +34,40 @@ impl<M, T> Column<M, T> {
 impl<M, T> Column<M, Option<T>> {
     pub fn is_null(self) -> Conditions {
         col(self.name).is_null()
+    }
+}
+
+/// 声明按 JSON 存储并支持路径查询的模型字段类型。
+#[doc(hidden)]
+pub trait JsonColumnType {}
+
+impl JsonColumnType for serde_json::Value {}
+impl JsonColumnType for serde_json::Map<String, serde_json::Value> {}
+impl<T> JsonColumnType for Json<T> {}
+impl<T: JsonElement> JsonColumnType for Vec<T> {}
+impl<T: JsonColumnType> JsonColumnType for Option<T> {}
+
+impl<M: Model, T: JsonColumnType> Column<M, T> {
+    /// 读取 JSON 路径。用 `->` 分隔键，用 `[n]` 指定数组位置。
+    #[must_use]
+    pub fn path(self, path: impl AsRef<str>) -> Expression {
+        let path = path.as_ref().trim_start_matches("->");
+        col(format!("{}.{}->{path}", M::metadata().table, self.name))
+    }
+
+    /// 判断模型 JSON 列是否包含指定内容。
+    pub fn json_contains(self, value: impl serde::Serialize) -> Conditions {
+        self.qualified().json_contains(value)
+    }
+
+    /// 读取模型 JSON 数组长度。
+    #[must_use]
+    pub fn json_length(self) -> Expression {
+        self.qualified().json_length()
+    }
+
+    fn qualified(self) -> Expression {
+        col(format!("{}.{}", M::metadata().table, self.name))
     }
 }
 

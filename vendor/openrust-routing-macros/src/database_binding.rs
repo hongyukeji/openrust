@@ -40,6 +40,10 @@ pub fn json(input: DeriveInput) -> TokenStream {
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonSerialize
         {}
 
+        impl #implementation ::openrust::database::eloquent::JsonColumnType for #name #types
+        where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonSerialize
+        {}
+
         impl #implementation ::openrust::validation::__private::JsonProjection for #name #types
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonSerialize
         {}

@@ -78,6 +78,28 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 }
 ```
 
+### 查詢模型的 JSON 欄位 {#querying-json-model-fields}
+
+為模型的 JSON 欄位宣告型別化 `Column`。用 `path` 讀取巢狀鍵（`notifications->email`）或陣列位置（`languages[0]`）。用 `json_contains` 判斷是否包含指定內容，用 `json_length` 建構可用於篩選、投影或排序的運算式。這些方法會加上模型資料表名稱。
+
+範例的 `Account` 存有支援 `#[derive(serde::Serialize, serde::Deserialize, openrust::database::Json)]` 的偏好結構體和可空的角色陣列。用 `Column::new` 將 `Account::PREFERENCES` 宣告為 `Column<Account, Preferences>`，將 `Account::ROLES` 宣告為 `Column<Account, Option<Vec<String>>>`。
+
+```rust
+use openrust::database::{eloquent::Model, query::Conditions};
+
+fn dark_email_subscribers() -> Conditions {
+    Account::PREFERENCES.path("theme").eq("dark")
+        & Account::PREFERENCES.path("notifications->email").eq(true)
+        & Account::PREFERENCES.path("languages[0]").eq("en")
+        & Account::ROLES.json_contains(["editor", "reviewer"])
+        & Account::ROLES.json_length().gt(1)
+}
+
+let count = Account::query()?.filter(dark_email_subscribers()).count("*").await?;
+```
+
+SQLite 支援檢查單一純量或一組純量是否包含於 JSON 欄位中。PostgreSQL 和 MySQL 也支援比對部分 JSON 物件。`json_has_key` 檢查鍵或陣列元素是否存在，鍵值為 JSON null 時也視為存在。比較路徑值時使用實際的 JSON 值型別。
+
 ### 模型欄位引用（擴充） {#model-field-references}
 
 從既有資料表自動產生模型欄位引用，不需要逐一宣告欄位。先執行應用遷移，再選擇建立或更新模型：

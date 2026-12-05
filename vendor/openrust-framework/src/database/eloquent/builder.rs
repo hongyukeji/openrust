@@ -649,6 +649,12 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 追加由类型化列或查询表达式组成的条件。
+    pub fn filter(mut self, conditions: impl Into<query::Conditions>) -> Self {
+        self.where_nested(|_| conditions.into());
+        self
+    }
+
     /// 用 OR 追加一组带括号的条件。
     pub fn or_where_nested(
         &mut self,
@@ -1591,7 +1597,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     #[must_use]
-    pub fn order_by(mut self, column: &str, direction: &str) -> Self {
+    pub fn order_by(mut self, column: impl Into<query::Column>, direction: &str) -> Self {
         self.query = self.query.order_by(column, direction);
         self
     }

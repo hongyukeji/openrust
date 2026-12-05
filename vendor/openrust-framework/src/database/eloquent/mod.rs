@@ -45,7 +45,7 @@ pub use collection::{
 pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
 pub use column::Column;
 #[doc(hidden)]
-pub use column::{ColumnInput, IntoColumnValue};
+pub use column::{ColumnInput, IntoColumnValue, JsonColumnType};
 pub(crate) use concerns::has_events::ModelEvents;
 pub use concerns::{
     ModelState,

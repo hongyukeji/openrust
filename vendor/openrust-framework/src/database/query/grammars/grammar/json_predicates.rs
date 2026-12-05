@@ -7,6 +7,81 @@ use crate::database::{DatabaseError, DatabaseResult, Value, query::JsonOperand};
 use super::{Dialect, Grammar};
 
 impl Grammar {
+    pub(in crate::database::query) fn json_read(
+        &self,
+        selector: &str,
+        postgres_jsonb: bool,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<String> {
+        if self.is_postgres() {
+            return if postgres_jsonb {
+                self.postgres_json_document(selector)
+            } else {
+                self.postgres_json_selector(selector)
+            };
+        }
+        let (column, path) = self.json_selector(selector)?;
+        let path = path.ok_or(DatabaseError::InvalidQuery("JSON path is required"))?;
+        bindings.push(path.into());
+        Ok(match self.dialect {
+            Dialect::MySql => format!("json_unquote(json_extract({column}, ?))"),
+            Dialect::Sqlite => format!("json_extract({column}, ?)"),
+            Dialect::SqlServer => format!("json_value({column}, ?)"),
+            Dialect::Postgres => unreachable!(),
+        })
+    }
+
+    pub(in crate::database::query) fn json_comparison(
+        &self,
+        selector: &str,
+        value: &Value,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<(String, Value)> {
+        let postgres_jsonb = self.is_postgres() && !matches!(value, Value::Null | Value::Text(_));
+        let expression = self.json_read(selector, postgres_jsonb, bindings)?;
+        let value = match value {
+            Value::Bool(value) if self.is_mysql() => value.to_string().into(),
+            Value::Bool(value) if postgres_jsonb => Value::Json(JsonValue::from(*value)),
+            Value::Integer(value) if postgres_jsonb => Value::Json(JsonValue::from(*value)),
+            Value::Unsigned(value) if postgres_jsonb => Value::Json(JsonValue::from(*value)),
+            Value::Real(value) if postgres_jsonb && value.is_finite() => {
+                Value::Json(JsonValue::from(*value))
+            }
+            Value::Bytes(_) | Value::Real(_) if postgres_jsonb => {
+                return Err(DatabaseError::InvalidQuery("JSON comparison operand"));
+            }
+            value => value.clone(),
+        };
+        Ok((expression, value))
+    }
+
+    pub(in crate::database::query) fn json_expression_contains(
+        &self,
+        selector: &str,
+        value: &JsonValue,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<String> {
+        if let (Dialect::Sqlite, JsonValue::Array(elements)) = (self.dialect, value) {
+            if elements.is_empty() {
+                let (column, path) = self.json_selector(selector)?;
+                let path_parameter = if path.is_some() { ", ?" } else { "" };
+                bindings.extend(path.map(Value::from));
+                return Ok(format!("json_type({column}{path_parameter}) is 'array'"));
+            }
+            let conditions = elements
+                .iter()
+                .map(|value| self.json_contains(selector, value, bindings))
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            return Ok(format!("({})", conditions.join(" and ")));
+        }
+        let predicate = self.json_contains(selector, value, bindings)?;
+        Ok(match self.dialect {
+            Dialect::Postgres => format!("coalesce({predicate}, false)"),
+            Dialect::MySql => format!("coalesce({predicate}, 0)"),
+            _ => predicate,
+        })
+    }
+
     pub(in crate::database::query) fn json_contains(
         &self,
         selector: &str,

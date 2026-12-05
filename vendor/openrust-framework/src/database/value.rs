@@ -239,7 +239,12 @@ pub(super) fn mysql_value(row: &MySqlRow, index: usize, kind: &str) -> DatabaseR
         "DECIMAL" | "CHAR" | "VARCHAR" | "TINYTEXT" | "TEXT" | "MEDIUMTEXT" | "LONGTEXT"
         | "ENUM" | "SET" => row.try_get_unchecked::<String, _>(index).map(Value::Text),
         "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" | "GEOMETRY" => {
-            row.try_get_unchecked::<Vec<u8>, _>(index).map(Value::Bytes)
+            // MySQL 的 JSON_UNQUOTE 投影带 BINARY 标志，排序规则仍可指明文本。
+            if <String as sqlx::Type<sqlx::MySql>>::compatible(row.columns()[index].type_info()) {
+                row.try_get_unchecked::<String, _>(index).map(Value::Text)
+            } else {
+                row.try_get_unchecked::<Vec<u8>, _>(index).map(Value::Bytes)
+            }
         }
         "JSON" => row
             .try_get_unchecked::<sqlx::types::Json<serde_json::Value>, _>(index)

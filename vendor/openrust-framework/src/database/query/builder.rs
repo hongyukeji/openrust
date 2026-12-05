@@ -173,6 +173,8 @@ pub struct ComputedColumn(Box<ColumnOperation>);
 enum ColumnOperation {
     Random(Option<i64>),
     VectorDistance(Column, Vec<f64>),
+    JsonPath(String),
+    JsonLength(Column),
     Parenthesized(Expression),
     Subselect {
         select: Subselect,
@@ -191,7 +193,12 @@ enum ColumnOperation {
 
 /// 以列名创建可用于筛选条件的标识符。
 pub fn col(name: impl Into<String>) -> Column {
-    Column::Identifier(name.into())
+    let name = name.into();
+    if name.contains("->") {
+        Column::Computed(ComputedColumn(Box::new(ColumnOperation::JsonPath(name))))
+    } else {
+        Column::Identifier(name)
+    }
 }
 
 /// 创建由查询最终采用的数据库方言编译的随机表达式。
@@ -277,6 +284,7 @@ impl Column {
                 Conditions::default().where_null(&name)
             }
             Self::Identifier(name) => Conditions::default().r#where(&name, "=", value),
+            expression if expression.json_path().is_some() => expression.compare("=", value),
             expression => {
                 Conditions::default().where_null_safe_equals_operands(expression, value, false)
             }
@@ -285,6 +293,72 @@ impl Column {
 
     pub fn is_null(self) -> Conditions {
         self.eq(Value::Null)
+    }
+
+    /// 比较列或查询表达式与绑定参数。
+    pub fn ne(self, value: impl IntoQueryValue) -> Conditions {
+        self.compare("!=", value.into_binding())
+    }
+
+    pub fn gt(self, value: impl IntoQueryValue) -> Conditions {
+        self.compare(">", value.into_binding())
+    }
+
+    pub fn ge(self, value: impl IntoQueryValue) -> Conditions {
+        self.compare(">=", value.into_binding())
+    }
+
+    pub fn lt(self, value: impl IntoQueryValue) -> Conditions {
+        self.compare("<", value.into_binding())
+    }
+
+    pub fn le(self, value: impl IntoQueryValue) -> Conditions {
+        self.compare("<=", value.into_binding())
+    }
+
+    fn compare(self, operator: &'static str, value: Value) -> Conditions {
+        match self {
+            Self::Identifier(name) => Conditions::default().r#where(&name, operator, value),
+            expression => Conditions::compare_expression(expression, operator, value),
+        }
+    }
+
+    /// 判断 JSON 列或路径是否包含给定值。
+    pub fn json_contains(self, value: impl serde::Serialize) -> Conditions {
+        Conditions::json_expression_contains(self, serde_json::to_value(value))
+    }
+
+    /// 检查 JSON 路径是否存在，包含值为 JSON null 的键。
+    pub fn json_has_key(self) -> Conditions {
+        match self.json_path() {
+            Some(selector) => Conditions::default().where_json_contains_key(selector),
+            None => Conditions::invalid_json_expression("JSON 键检查需要列路径"),
+        }
+    }
+
+    /// 读取 JSON 数组长度，可用于筛选、投影或排序。
+    #[must_use]
+    pub fn json_length(self) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::JsonLength(self))))
+    }
+
+    pub(super) fn json_path(&self) -> Option<&str> {
+        let Self::Computed(ComputedColumn(operation)) = self else {
+            return None;
+        };
+        match operation.as_ref() {
+            ColumnOperation::JsonPath(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    pub(super) fn json_selector(&self) -> DatabaseResult<&str> {
+        match self {
+            Self::Identifier(name) => Ok(name),
+            expression => expression.json_path().ok_or(DatabaseError::InvalidQuery(
+                "JSON 表达式需要使用列名或列路径",
+            )),
+        }
     }
 
     /// 统计非空值。`col("*")` 统计行数。
@@ -337,7 +411,11 @@ impl Column {
                 ColumnOperation::Random(_)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Subselect { .. } => {}
-                ColumnOperation::VectorDistance(column, _) => column.map_identifiers(map),
+                ColumnOperation::VectorDistance(column, _)
+                | ColumnOperation::JsonLength(column) => {
+                    column.map_identifiers(map);
+                }
+                ColumnOperation::JsonPath(path) => map(path),
                 ColumnOperation::Aggregate { operand, .. } if matches!(&*operand, Self::Identifier(name) if name.as_str() == "*") =>
                     {}
                 ColumnOperation::Aggregate { operand, .. }
@@ -355,6 +433,8 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Random(_) => "random",
                 ColumnOperation::VectorDistance(_, _) => "vector_distance",
+                ColumnOperation::JsonPath(path) => path,
+                ColumnOperation::JsonLength(_) => "json_length",
                 ColumnOperation::Parenthesized(expression) => &expression.sql,
                 ColumnOperation::Subselect { exists: true, .. } => "exists",
                 ColumnOperation::Subselect { .. } => "subquery",
@@ -370,7 +450,9 @@ impl Column {
             Self::Raw(expression) => pluck_alias(&expression.sql),
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Alias { name, .. } => Some(name),
-                ColumnOperation::Random(_)
+                ColumnOperation::JsonPath(_)
+                | ColumnOperation::JsonLength(_)
+                | ColumnOperation::Random(_)
                 | ColumnOperation::VectorDistance(_, _)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Subselect { .. }
@@ -405,6 +487,12 @@ impl Column {
                     sql.push_str(&super::vector::distance(
                         connection, column, values, bindings,
                     )?);
+                }
+                ColumnOperation::JsonPath(path) => {
+                    sql.push_str(&grammar.json_read(path, false, bindings)?);
+                }
+                ColumnOperation::JsonLength(column) => {
+                    sql.push_str(&grammar.json_length(column.json_selector()?, bindings)?);
                 }
                 ColumnOperation::Parenthesized(expression) => {
                     sql.push('(');

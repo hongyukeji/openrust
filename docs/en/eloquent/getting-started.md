@@ -78,6 +78,28 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 }
 ```
 
+### Querying JSON model fields {#querying-json-model-fields}
+
+Declare a typed `Column` for a JSON model field. Use `path` for a nested key (`notifications->email`) or an array index (`languages[0]`). `json_contains` checks membership, and `json_length` produces an expression for filters, projections, or ordering. These methods qualify the column with the model table.
+
+The `Account` example uses a preferences struct with `#[derive(serde::Serialize, serde::Deserialize, openrust::database::Json)]` and a nullable array of roles. Define `Account::PREFERENCES` as `Column<Account, Preferences>` and `Account::ROLES` as `Column<Account, Option<Vec<String>>>` with `Column::new`.
+
+```rust
+use openrust::database::{eloquent::Model, query::Conditions};
+
+fn dark_email_subscribers() -> Conditions {
+    Account::PREFERENCES.path("theme").eq("dark")
+        & Account::PREFERENCES.path("notifications->email").eq(true)
+        & Account::PREFERENCES.path("languages[0]").eq("en")
+        & Account::ROLES.json_contains(["editor", "reviewer"])
+        & Account::ROLES.json_length().gt(1)
+}
+
+let count = Account::query()?.filter(dark_email_subscribers()).count("*").await?;
+```
+
+SQLite supports scalar containment and an array of scalar candidates. PostgreSQL and MySQL also support partial JSON objects. `json_has_key` checks whether a key or array element exists, including a key with JSON null. Use the actual JSON value type in a path comparison.
+
 ### Model Field References (Extension) {#model-field-references}
 
 Generate model field references from an existing database table without declaring each field. Run your application migrations first, then create a model or refresh an existing one:
