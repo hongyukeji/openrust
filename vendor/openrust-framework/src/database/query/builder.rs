@@ -1367,6 +1367,29 @@ impl<'connection> Builder<'connection> {
         }
     }
 
+    pub(in crate::database) fn eager_snapshot(
+        &self,
+        connection: Option<&Connection>,
+    ) -> Builder<'static> {
+        let mut query = self.snapshot();
+        if let Some(connection) = connection {
+            query.executor = Executor::Connection(connection.clone());
+        }
+        query
+    }
+
+    pub(in crate::database) fn specified_eager_connection(
+        &self,
+    ) -> DatabaseResult<Option<Connection>> {
+        match self.executor.target() {
+            QueryTarget::Connection(connection) => Ok(Some(connection)),
+            QueryTarget::Deferred(source @ DeferredConnection::Name(Some(_))) => {
+                source.resolve().map(Some)
+            }
+            QueryTarget::Deferred(_) => Ok(None),
+        }
+    }
+
     /// 复制查询并在原执行上下文中使用副本；事务查询的副本独占借用同一事务。
     pub fn clone_query(&mut self) -> Builder<'_> {
         let mut query = self.snapshot();

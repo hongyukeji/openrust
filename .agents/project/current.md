@@ -35,7 +35,7 @@ LR-03 的随机排序、具名投影、标量子查询投影和排序已在 WSL2
 
 LR-03 同连接普通查询加入事务已通过三库回归和实际 HTTP、独立 Artisan。手动保存点、跨应用提交回调、取消等待，以及 SQLite 和 MySQL 测试事务回归已实测。PostgreSQL 服务端游标已通过两种预备模式、跨批写入、保存点失效和实际 HTTP／Artisan。SQLite 和 MySQL 已实测首行后弃读及首个响应前取消。原生 SQLx 写池与事务访问已通过三库实测，另经 PostgreSQL TCP HTTP 与独立 Artisan。框架类型化 SQL 查询及 macOS 本机验收继续推进。 [事务作用域验收](audits/02-02/README.md#lr-03-事务作用域与普通查询) · [事务游标验收](audits/02-02/README.md#lr-03-postgresql-事务游标) · [原生 SQLx 验收](audits/02-02/README.md#lr-03-原生-sqlx-访问)
 
-LR-03 模型默认查询的执行连接已在 WSL2 通过三库、TCP HTTP、独立 Artisan、Eloquent 作用域、关系和 Sanctum 实测，三语教程通过站点构建与浏览器验收。类型化预加载 `with` 和模型、集合 `load` 已通过三库、真实 HTTP、独立 Artisan 和三语文档。实例和集合 `load_missing` 已通过三库、实际 HTTP 和独立 Artisan，覆盖部分缓存、逐层补载、重复调用零查询及失败保护。继续核对关系宏、约束、聚合、存在条件、异步别名和变形计数。 [模型选库验收](audits/02-04/README.md#lr-03-模型默认查询的执行连接) · [类型化关系预加载验收](audits/02-04/README.md#lr-03-类型化关系预加载) · [类型化关系补载验收](audits/02-04/README.md#lr-03-类型化关系补载)
+LR-03 模型默认查询的执行连接已在 WSL2 通过三库、TCP HTTP、独立 Artisan、Eloquent 作用域、关系和 Sanctum 实测，三语教程通过站点构建与浏览器验收。类型化预加载 `with` 和模型、集合 `load` 已通过三库、真实 HTTP、独立 Artisan 和三语文档。实例和集合 `load_missing` 已通过三库、实际 HTTP 和独立 Artisan，覆盖部分缓存、逐层补载、重复调用零查询及失败保护。类型化关系 `query` 已通过三库、HTTP、Artisan、三语文档，覆盖声明合并、每父分页、连接和事务。继续核对关系宏、聚合、存在条件、异步别名和变形计数。 [模型选库验收](audits/02-04/README.md#lr-03-模型默认查询的执行连接) · [类型化关系预加载验收](audits/02-04/README.md#lr-03-类型化关系预加载) · [类型化关系补载验收](audits/02-04/README.md#lr-03-类型化关系补载) · [类型化关系查询约束验收](audits/02-04/README.md#lr-03-类型化关系查询约束)
 
 LR-03 模型 JSON 列的路径、键存在、包含、长度、排序与投影经过 SQLite、MySQL、PostgreSQL、真实 HTTP、独立 Artisan 和三语验收。模型实例和查询的 `update_values` 已经三库、SQLite TCP HTTP、PostgreSQL 独立 Artisan 和三语教程验收，覆盖仅设偏移量、更新后关系刷新及失败回滚。 [模型 JSON 验收](audits/02-02/README.md#lr-03-模型-json-条件与投影) · [模型值更新验收](audits/02-02/README.md#lr-03-模型值与-json-路径更新)
 

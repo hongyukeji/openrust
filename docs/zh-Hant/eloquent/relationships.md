@@ -580,6 +580,27 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 }
 ```
 
+### 為關聯方法加入查詢約束 {#typed-relation-query}
+
+在已註冊的關聯方法或巢狀預先載入宣告上呼叫 `query`，篩選關聯模型、排序或分頁。回呼在建立宣告時執行一次。查詢在載入關聯時執行，使用關聯解析出的連線。回呼也可以傳回明確指定連線的查詢。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Model, Relation};
+
+pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with(Author::visible_posts.with(Post::tags).query(|posts| {
+            posts.order_by("id", "desc").offset(1).limit(1)
+        }))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+多值關聯的限制和偏移量依每個父模型套用。重複宣告同一關聯時，使用最後一個帶約束的宣告提供的查詢條件，並合併各宣告的子關聯。使用 `load_missing` 時，條件只作用於尚未載入該關聯的模型。
+
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 
 在模型或集合上呼叫 `load_missing`，傳入已註冊的關聯方法、元組或巢狀載入宣告。每一層只查詢尚未載入該關聯的模型。已載入的父關聯仍參與下一層，因此可為先前載入的文章補載缺少的留言與標籤。某一層全部載入時不會送出查詢，已快取的空結果也算已載入。

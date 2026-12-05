@@ -118,6 +118,16 @@ pub trait NestedRelation: Relation {
     fn with_nested(self, nested: super::super::EagerLoads<Self::Related>) -> Self;
 
     #[doc(hidden)]
+    fn with_eager_query(self, _query: Arc<Builder<'static, Self::Related>>) -> DatabaseResult<Self>
+    where
+        Self: Sized,
+    {
+        Err(DatabaseError::UnsupportedOperation(
+            "自定义关系暂不支持类型化查询约束",
+        ))
+    }
+
+    #[doc(hidden)]
     fn with_path_columns(self, _columns: Vec<String>) -> DatabaseResult<Self>
     where
         Self: Sized,
@@ -170,6 +180,7 @@ pub(super) struct RelationKeys<P, R: Model> {
     pub parent: &'static str,
     pub related: &'static str,
     configure: Option<Box<Configure<R>>>,
+    pub(super) eager_query: Option<Arc<Builder<'static, R>>>,
     pub(super) morph_constraint: Option<Box<Configure<R>>>,
     pub selection: Option<OneOfMany>,
     pub(super) inverse: Option<&'static str>,
@@ -183,6 +194,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             parent,
             related,
             configure: None,
+            eager_query: None,
             morph_constraint: None,
             discriminator: None,
             inverse: None,
@@ -196,6 +208,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             parent: self.parent,
             related: self.related,
             configure: self.configure,
+            eager_query: self.eager_query,
             morph_constraint: self.morph_constraint,
             selection: self.selection,
             discriminator: self.discriminator,
@@ -496,6 +509,31 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         Ok(connection)
     }
 
+    pub(super) fn eager_connection(&self, parents: &[&P]) -> DatabaseResult<Connection> {
+        let inherited = self.batch_connection(parents)?;
+        match &self.eager_query {
+            Some(query) => Ok(query.specified_eager_connection()?.unwrap_or(inherited)),
+            None => Ok(inherited),
+        }
+    }
+
+    pub(super) fn eager_query_on(
+        &self,
+        connection: &Connection,
+        projection: Option<&str>,
+    ) -> Builder<'static, R> {
+        match (&self.eager_query, projection) {
+            (Some(query), Some(projection)) => query
+                .eager_snapshot(Some(connection))
+                .with_relation_projection(projection),
+            (Some(query), None) => query.eager_snapshot(Some(connection)),
+            (None, Some(projection)) => {
+                R::query_on(connection).select_relation_columns([projection])
+            }
+            (None, None) => R::query_on(connection),
+        }
+    }
+
     pub(super) fn select_one(
         &self,
         query: Builder<'static, R>,
@@ -548,11 +586,11 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         let keys = ParentKeys::new(parents, self.parent)?;
         let mut dictionary: HashMap<_, Vec<_>> = HashMap::new();
         if !keys.bindings.is_empty() {
-            let connection = self.batch_connection(parents)?;
+            let connection = self.eager_connection(parents)?;
             // Bound the number of SQL parameters for SQLite as well as MySQL.
             for batch in keys.bindings.chunks(500) {
                 let query = self
-                    .select_one(self.configure(prepare(R::query_on(&connection)))?)?
+                    .select_one(self.configure(prepare(self.eager_query_on(&connection, None)))?)?
                     .restrict_relation(self.related, batch);
                 for model in query
                     .get_models_with_transaction(transaction.as_deref_mut())

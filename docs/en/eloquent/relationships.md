@@ -580,6 +580,27 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 }
 ```
 
+### Constraining a relation method {#typed-relation-query}
+
+Use `query` on a registered relation method or a nested eager-load declaration to filter, sort, or page the related models. The callback runs once when you build the declaration. The query executes when the relation is loaded and uses the relation’s resolved connection unless the callback supplies an explicit one.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Model, Relation};
+
+pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with(Author::visible_posts.with(Post::tags).query(|posts| {
+            posts.order_by("id", "desc").offset(1).limit(1)
+        }))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+For a to-many relation, the limit and offset apply to each parent. When declarations repeat the same relation, the last declaration with query clauses supplies those clauses, and child loads from every declaration are merged. With `load_missing`, the clauses apply only where that relationship is missing.
+
 ### Loading missing relations by method {#typed-load-missing}
 
 On a model or a collection, call `load_missing` with a registered relation method, a tuple, or a nested load. Each level queries only models that lack that relation. Already-loaded parents still take part in the next level, so missing comments and tags can be added to posts that were loaded earlier. A level that is fully loaded issues no query, including when its cached result is empty.

@@ -580,6 +580,27 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 }
 ```
 
+### 为关系方法添加查询约束 {#typed-relation-query}
+
+在已注册的关系方法或嵌套预加载声明上调用 `query`，筛选关联模型、排序或分页。回调在构建声明时执行一次。查询在加载关系时执行，使用关系解析出的连接。回调也可以返回显式指定连接的查询。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Model, Relation};
+
+pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with(Author::visible_posts.with(Post::tags).query(|posts| {
+            posts.order_by("id", "desc").offset(1).limit(1)
+        }))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+多值关系的限制和偏移量按每个父模型应用。重复声明同一关系时，使用最后一个带约束的声明提供的查询条件，并合并各声明的子关系。使用 `load_missing` 时，条件只作用于尚未加载该关系的模型。
+
 ### 按方法补载缺失关系 {#typed-load-missing}
 
 在模型或集合上调用 `load_missing`，传入已注册的关系方法、元组或嵌套加载声明。每一层只查询尚未加载该关系的模型。已加载的父关系仍参与下一层，所以可以为早前加载的文章补载缺失的评论与标签。某一层全部已加载时不会发出查询，已缓存的空结果也算已加载。

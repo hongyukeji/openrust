@@ -264,6 +264,15 @@ impl<P: Model, R: Model> super::NestedRelation for MorphToMany<P, R> {
         Self(super::NestedRelation::with_nested(self.0, nested))
     }
 
+    fn with_eager_query(
+        self,
+        query: std::sync::Arc<super::super::Builder<'static, R>>,
+    ) -> DatabaseResult<Self> {
+        Ok(Self(super::NestedRelation::with_eager_query(
+            self.0, query,
+        )?))
+    }
+
     fn with_path_columns(mut self, columns: Vec<String>) -> DatabaseResult<Self> {
         self.0 = super::NestedRelation::with_path_columns(self.0, columns)?;
         Ok(self)

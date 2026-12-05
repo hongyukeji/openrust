@@ -472,6 +472,14 @@ impl<P: Model, R: Model> super::NestedRelation for HasOne<P, R> {
         self
     }
 
+    fn with_eager_query(
+        mut self,
+        query: std::sync::Arc<super::super::Builder<'static, R>>,
+    ) -> DatabaseResult<Self> {
+        self.0.0.eager_query = Some(query);
+        Ok(self)
+    }
+
     fn with_path_columns(mut self, columns: Vec<String>) -> DatabaseResult<Self> {
         self.0
             .0

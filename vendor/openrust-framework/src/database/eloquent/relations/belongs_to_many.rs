@@ -2218,7 +2218,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         let keys = ParentKeys::new(parents, self.keys.parent)?;
         let mut dictionary: HashMap<_, Vec<_>> = HashMap::new();
         if !keys.bindings.is_empty() {
-            let connection = self.keys.batch_connection(parents)?;
+            let connection = self.keys.eager_connection(parents)?;
             let (declaring_inverse, _) = &self.pivot_inverses;
             let mut declaring_models = HashMap::new();
             if declaring_inverse.is_some() {
@@ -2240,8 +2240,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 let mut query = self
                     .keys
                     .configure(
-                        R::query_on(&connection)
-                            .select_relation_columns([related_columns.as_str()]),
+                        self.keys
+                            .eager_query_on(&connection, Some(&related_columns)),
                     )?
                     .apply_default_counts()?
                     .restrict_relation(&parent_column, batch);
@@ -2872,6 +2872,14 @@ impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
     fn with_nested(mut self, nested: super::super::EagerLoads<R>) -> Self {
         self.keys.with_nested(nested);
         self
+    }
+
+    fn with_eager_query(
+        mut self,
+        query: std::sync::Arc<super::super::Builder<'static, R>>,
+    ) -> DatabaseResult<Self> {
+        self.keys.eager_query = Some(query);
+        Ok(self)
     }
 
     fn with_path_columns(mut self, columns: Vec<String>) -> DatabaseResult<Self> {

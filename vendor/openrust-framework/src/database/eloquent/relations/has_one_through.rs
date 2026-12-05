@@ -390,6 +390,14 @@ impl<P: Model, I: Model, R: Model> super::NestedRelation for HasOneThrough<P, I,
         self
     }
 
+    fn with_eager_query(
+        mut self,
+        query: std::sync::Arc<super::super::Builder<'static, R>>,
+    ) -> DatabaseResult<Self> {
+        self.0.keys.eager_query = Some(query);
+        Ok(self)
+    }
+
     fn with_path_columns(mut self, columns: Vec<String>) -> DatabaseResult<Self> {
         self.0 = super::NestedRelation::with_path_columns(self.0, columns)?;
         Ok(self)

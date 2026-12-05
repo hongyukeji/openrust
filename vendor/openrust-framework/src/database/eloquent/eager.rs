@@ -3,7 +3,7 @@ use std::{any::Any, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
-    EagerLoads, Model, NamedRelations, RelatedModels,
+    Builder, EagerLoads, Model, NamedRelations, RelatedModels,
     concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
     named_relations::{Descriptor, load_missing_children},
     relations::{MorphTo, NestedRelation, Relation as LoadedRelation},
@@ -29,6 +29,14 @@ pub trait Relation<M: Model>: Copy + Send + Sync + 'static {
     /// 预加载当前关系，并在关联模型上继续预加载指定关系。
     fn with(self, relations: impl IntoEager<Self::Related>) -> Eager<M, Self::Related> {
         self.__eager().with(relations)
+    }
+
+    /// 在声明关系时设置关联查询，回调只执行一次。
+    fn query(
+        self,
+        clauses: impl FnOnce(Builder<'static, Self::Related>) -> Builder<'static, Self::Related>,
+    ) -> Eager<M, Self::Related> {
+        self.__eager().query(clauses)
     }
 }
 
@@ -60,6 +68,7 @@ pub struct Eager<M: Model, N: Model> {
     name: &'static str,
     descriptor: Arc<Descriptor>,
     load_relation: LoadRelation<M, N>,
+    query: Option<Arc<Builder<'static, N>>>,
     nested: EagerLoads<N>,
 }
 
@@ -74,6 +83,7 @@ impl<M: Model, N: Model> Eager<M, N> {
             name,
             descriptor,
             load_relation: Self::load_relation::<R>,
+            query: None,
             nested: EagerLoads::default(),
         }
     }
@@ -81,6 +91,23 @@ impl<M: Model, N: Model> Eager<M, N> {
     /// 追加子关系。重复声明的子关系会合并。
     pub fn with(mut self, relations: impl IntoEager<N>) -> Self {
         self.nested = relations.__with(self.nested);
+        self
+    }
+
+    /// 设置查询条件、排序和分页。关联查询在执行时解析连接并应用关系键。
+    pub fn query(
+        mut self,
+        clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
+    ) -> Self {
+        let query = self
+            .query
+            .take()
+            .map_or_else(Builder::eager_template, |query| {
+                Arc::try_unwrap(query).unwrap_or_else(|shared| shared.eager_snapshot(None))
+            });
+        let mut configured = clauses(query.with_eager_loads(self.nested));
+        self.nested = configured.take_eager_load();
+        self.query = Some(Arc::new(configured));
         self
     }
 
@@ -96,7 +123,10 @@ impl<M: Model, N: Model> Eager<M, N> {
         R::Output: RelatedModels<Model = N>,
     {
         Box::pin(async move {
-            let relation = relation_from::<R>(&*self.descriptor);
+            let mut relation = relation_from::<R>(&*self.descriptor);
+            if let Some(query) = &self.query {
+                relation = relation.with_eager_query(query.clone())?;
+            }
             let has_children = self.nested.names().next().is_some();
             if only_missing {
                 load_with_transaction(models, name, &relation, true, transaction).await?;
@@ -143,6 +173,7 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
             name: self.name,
             descriptor: self.descriptor.clone(),
             load_relation: self.load_relation,
+            query: later.query.clone().or_else(|| self.query.clone()),
             nested,
         }))
     }

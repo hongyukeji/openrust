@@ -151,8 +151,14 @@ impl<M: Model> Builder<'static, M> {
 
     /// 复制查询及其配置，再在副本上执行已注册的克隆回调。
     pub fn clone_query(&self) -> DatabaseResult<Self> {
-        let mut cloned = Self {
-            query: self.query.clone_connection_query()?,
+        let mut cloned = self.snapshot(self.query.clone_connection_query()?);
+        cloned.run_on_clone_callbacks()?;
+        Ok(cloned)
+    }
+
+    fn snapshot(&self, query: query::Builder<'static>) -> Self {
+        Self {
+            query,
             model_table: self.model_table,
             pivot: self.pivot,
             existence_attributes: self.existence_attributes.clone(),
@@ -170,9 +176,26 @@ impl<M: Model> Builder<'static, M> {
             scopes: self.scopes.clone(),
             trashed: self.trashed,
             model: PhantomData,
-        };
-        cloned.run_on_clone_callbacks()?;
-        Ok(cloned)
+        }
+    }
+
+    pub(super) fn eager_template() -> Self {
+        Self::for_query(query::Builder::on_default(M::metadata().table))
+            .with_only(M::with_default_relations)
+            .enable_default_counts()
+    }
+
+    pub(super) fn eager_snapshot(&self, connection: Option<&Connection>) -> Self {
+        self.snapshot(self.query.eager_snapshot(connection))
+    }
+
+    pub(super) fn specified_eager_connection(&self) -> DatabaseResult<Option<Connection>> {
+        self.query.specified_eager_connection()
+    }
+
+    pub(super) fn with_relation_projection(mut self, projection: &str) -> Self {
+        self.query = self.query.select_default(projection);
+        self
     }
 
     /// 注册克隆回调。回调可调整副本，也可返回数据库错误。

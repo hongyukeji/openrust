@@ -104,6 +104,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 原有关系、API Resource、多态聚合及实际 Telescope 调用方追踪共 14 项通过。三语 VitePress 构建和根路径、`/docs/` 下 18 项浏览器检查通过。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合编译及全仓格式通过。日志位于 `target/tmp/rel-v01-wsl/lr03-load-missing/` 和同级回归目录。
 - 继续推进类型化关系的查询约束、存在条件、聚合、变形计数与异步别名发现。macOS 和 REL-V01 随最终组合验收。
 
+## LR-03 类型化关系查询约束
+
+- 从 `master` 的 `c21844704` 接续。独立消费者复现关系方法及 `Eager` 声明的 `query` 缺失。固定 Laravel Rust 在声明时以 `FnOnce` 配置关联 Builder，重复声明使用最后一组查询约束并累积子关系。复核旧版关系路径后复用当前查询快照、执行连接、匹配键和分组分页。 [固定关系实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/relation.rs#L380) · [固定关系测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_relations.rs#L381)
+- 公开 `Relation::query` 和 `Eager::query`。回调运行一次，保存查询结构与绑定。运行时使用关联模型和父模型解析出的连接，回调返回显式连接时使用该连接。已有关系工厂约束与匹配结构继续应用。下一次同名声明若带查询约束会替换前一次约束，所有声明的子关系保持合并。补载时条件只筛选尚未有结果的父模型。
+- WSL2 Ubuntu 24.04 x86_64、Rust／Cargo 1.95.0。通过守卫构建 `database_typed_eager`、`eloquent_relationships`、`api_resources`、`eloquent_morph_aggregates` 和 Telescope `watchers`。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP `GET /api/authors/ranked` 和 PostgreSQL 独立 Artisan `db:typed-eager` 的 5 项通过。回归覆盖消费型回调、同名声明顺序、普通、联结及穿透关系的每父分页、继承和显式连接、事务内未提交数据、部分补载及失败缓存保护。首轮 SQLite 将未限定的缺失列名当成字符串，故障用例改用带父表限定符的缺失列并在三库复验。
+- 既有关系、API Resource、三库多态及 Telescope 调用方回归共 14 项。三语教程通过 VitePress 构建和 18 项浏览器检查。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合及全仓格式通过。日志见 `target/tmp/rel-v01-wsl/lr03-relation-query/` 及同级回归目录。
+- 继续核对关系的类型化存在条件、聚合、异步别名与变形计数、模型宏生成和按多态目标指定类型化查询。第三方自定义关系如需接受查询模板，需要实现对应的描述器钩子。macOS 本机及 REL-V01 随组合验证。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。
