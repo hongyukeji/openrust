@@ -249,6 +249,27 @@ impl<M: Model> NamedRelations<M> {
             .bind_method_descriptor::<F>(name, method)
     }
 
+    #[doc(hidden)]
+    pub fn __join_query_method<D, F>(
+        self,
+        name: &'static str,
+        _method: F,
+        factory: impl Fn() -> D + Send + Sync + 'static,
+    ) -> Self
+    where
+        D: NestedRelation<Parent = M> + ExistenceRelation,
+        D::Output: RelatedModels<Model = D::Related>,
+        F: Fn(&M) -> super::relations::ManyToMany<D> + Copy + Send + Sync + 'static,
+    {
+        let factory = Arc::new(factory);
+        let named = factory.clone();
+        let method = Arc::new(move || {
+            Box::new(super::relations::ManyToMany::__new(factory())) as Box<dyn Any + Send + Sync>
+        });
+        self.nested(name, move || named())
+            .bind_method_descriptor::<F>(name, method)
+    }
+
     /// 注册多态反向关系及对应的模型方法。
     #[must_use]
     pub fn morph_to_method<F>(

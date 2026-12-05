@@ -1444,6 +1444,8 @@ pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
 
 ### 查詢和更新中介表關聯的模型 {#joined-relation-query}
 
+已繫結的多對多關聯可直接呼叫 `get()`、`first()` 或 `count()` 讀取關聯模型或計數。
+
 在已繫結的多對多關聯上呼叫 `query()`，即可篩選或更新關聯模型。查詢保留父模型主鍵、中介表條件及多型類型。將型別化中介表欄位傳給 `filter`，可按中介表欄位篩選關聯。
 
 ```rust
@@ -1464,6 +1466,21 @@ pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joi
 ```
 
 用 `joined()` 同時讀取關聯模型和型別化的 `join` 列。它的 `query` 閉包支援篩選、排序、限制及預先載入。用 `get`、`first` 或 `find` 讀取結果，用 `paginate` 或 `simple_paginate` 讀取一頁。`cursor` 逐列讀取，適用於未設定預先載入的查詢。
+
+### 透過已繫結的關聯寫入連結 {#bound-many-to-many}
+
+`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法繫結的父模型。傳入關聯模型、鍵或清單。附加、同步或切換連結時，可將輸入與 `joined!` 組成元組來設定中間表欄位。一般 `BelongsToMany` 未宣告中間表列型別時，可傳入包含欄位常值的 `database::Values`。`sync` 刪除目前關聯範圍內未傳入的連結。`update_join_row` 更新既有連結的指定欄位，空值集傳回零且不更新時間戳記。
+
+```rust
+pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
+    let tags = post.tags();
+    tags.attach((tag, joined!(Tagging { pinned: false }))).await?;
+    tags.update_join_row(tag, joined!(Tagging { pinned: true })).await?;
+    tags.count().await
+}
+```
+
+需要明確傳入父模型時，使用 `descriptor()` 或 `into_descriptor()` 存取原關聯描述元。
 
 ## 定義自訂中介資料表模型 {#defining-custom-intermediate-table-models}
 

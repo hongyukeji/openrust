@@ -1444,6 +1444,8 @@ pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
 
 ### 查询和更新中间表关联的模型 {#joined-relation-query}
 
+绑定的多对多关系可直接调用 `get()`、`first()` 或 `count()` 读取关联模型或计数。
+
 在已绑定的多对多关系上调用 `query()`，可以筛选或更新关联模型。查询保留父模型主键、中间表条件以及多态类型。向 `filter` 传入类型化中间表列，可以按中间表字段筛选关联。
 
 ```rust
@@ -1464,6 +1466,21 @@ pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joi
 ```
 
 用 `joined()` 同时读取关联模型和类型化的 `join` 行。它的 `query` 闭包支持筛选、排序、限制和预加载。用 `get`、`first` 或 `find` 读取结果，用 `paginate` 或 `simple_paginate` 读取一页。`cursor` 逐行读取，适用于未配置预加载的查询。
+
+### 通过绑定关系写入链接 {#bound-many-to-many}
+
+`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法绑定的父模型。传入关联模型、键或列表。挂接、同步或切换链接时，可将输入与 `joined!` 组成元组来设置中间表字段。普通 `BelongsToMany` 未声明中间表行类型时，可传入包含列字面值的 `database::Values`。`sync` 删除当前关系范围内未传入的链接。`update_join_row` 更新现有链接的指定列，空值集返回零且不更新时间戳。
+
+```rust
+pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
+    let tags = post.tags();
+    tags.attach((tag, joined!(Tagging { pinned: false }))).await?;
+    tags.update_join_row(tag, joined!(Tagging { pinned: true })).await?;
+    tags.count().await
+}
+```
+
+需要显式传入父模型时，使用 `descriptor()` 或 `into_descriptor()` 访问原关系描述符。
 
 ## 定义自定义中间表模型 {#defining-custom-intermediate-table-models}
 

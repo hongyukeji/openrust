@@ -51,6 +51,25 @@ pub struct BelongsToMany<P: Model, R: Model> {
     touch_related: bool,
 }
 
+impl<P: Model, R: Model> Clone for BelongsToMany<P, R> {
+    fn clone(&self) -> Self {
+        Self {
+            keys: self.keys.clone(),
+            pivot: self.pivot,
+            pivot_columns: self.pivot_columns.clone(),
+            join_columns: self.join_columns,
+            pivot_accessor: self.pivot_accessor,
+            pivot_constraints: self.pivot_constraints.clone(),
+            pivot_orders: self.pivot_orders.clone(),
+            pivot_timestamps: self.pivot_timestamps,
+            custom_pivot: self.custom_pivot,
+            pivot_inverses: self.pivot_inverses.clone(),
+            touch_parent: self.touch_parent,
+            touch_related: self.touch_related,
+        }
+    }
+}
+
 /// Attributes supplied directly or computed when a relation needs to write a model.
 pub struct RelatedValues<'a>(RelatedValueSource<'a>);
 
@@ -219,6 +238,10 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
 
     /// 返回已按父键和中间表条件限定的关联模型查询。
     pub fn query(self) -> DeclaredBuilder<R> {
+        self.bound_query()
+    }
+
+    pub(super) fn bound_query(&self) -> DeclaredBuilder<R> {
         match self
             .keys
             .bound_parent()
@@ -227,6 +250,15 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             Ok(query) => query.__declared_writes(),
             Err(error) => Builder::<R>::failed_relation(error),
         }
+    }
+
+    pub(super) fn bound_parent(&self) -> DatabaseResult<P> {
+        self.keys.bound_parent()
+    }
+
+    pub(super) fn bound_model_key(&self, parent: &P, model: &R) -> DatabaseResult<Value> {
+        self.validate_factory_attachments(parent, std::slice::from_ref(model))?;
+        attachment_key(model, self.keys.related).cloned()
     }
 
     pub(super) fn joined_query<J: JoinRow>(self) -> JoinedQuery<R, J> {
@@ -1180,7 +1212,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                             ));
                         }
                         let key = attachment_key(&model, related_key)?;
-                        let mut rows = pivot.records(&owner, std::iter::once(key));
+                        let mut rows = [pivot.record(&owner, key)];
                         rows[0].extend(pivot_attributes);
                         if let Some(columns) = join_columns {
                             validate_insert(pivot.table, columns, &rows[0])?;
@@ -1267,15 +1299,27 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         attributes: Attributes,
         connection: &Connection,
     ) -> DatabaseResult<Vec<Attributes>> {
+        self.attachment_rows_for(owner, keys.map(|key| (key, &attributes)), connection)
+    }
+
+    fn attachment_rows_for<'a>(
+        &self,
+        owner: &Value,
+        records: impl Iterator<Item = (&'a Value, &'a Attributes)>,
+        connection: &Connection,
+    ) -> DatabaseResult<Vec<Attributes>> {
         let timestamps = self.pivot_write_timestamps(connection)?;
-        let mut rows = self.pivot.records(owner, keys);
-        for row in &mut rows {
-            row.extend(timestamps.insert.clone());
-            self.pivot_constraints
-                .extend_insert(row, attributes.clone());
-            timestamps.validate_insert(self.pivot.table, row)?;
-        }
-        Ok(rows)
+        records
+            .map(|(key, attributes)| {
+                self.validate_pivot_attributes(attributes)?;
+                let mut row = self.pivot.record(owner, key);
+                row.extend(timestamps.insert.clone());
+                self.pivot_constraints
+                    .extend_insert(&mut row, attributes.clone());
+                timestamps.validate_insert(self.pivot.table, &row)?;
+                Ok(row)
+            })
+            .collect()
     }
 
     pub(in crate::database::eloquent) fn factory_defaults(
@@ -1462,50 +1506,147 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let keys = key_map(keys.iter().cloned())?;
             let connection = self.keys.connection(parent)?;
             let rows = self.attachment_rows(owner, keys.values(), attributes, &connection)?;
-            let (parent_state, related_touch) = self.pivot_touches(parent, owner, &connection)?;
-            let custom = self.custom_pivot;
-            if mode != AttachmentMode::Default
-                || custom.is_some()
-                || parent_state.is_some()
-                || related_touch.is_some()
-            {
-                let identity = self.pivot.identity(self.timestamp_columns());
-                let source = connection.clone();
-                let rows = Arc::new(rows);
-                connection
-                    .transaction(
-                        move |transaction| {
-                            let related_touch = related_touch.clone();
-                            let source = source.clone();
-                            let rows = rows.clone();
-                            let parent_state = parent_state.clone();
-                            Box::pin(async move {
-                                if insert_pivot_rows(transaction, &source, identity, custom, &rows)
-                                    .await?
-                                {
-                                    touch_endpoints::<P, R>(
-                                        parent_state,
-                                        related_touch,
-                                        &source,
-                                        transaction,
-                                    )
-                                    .await?;
-                                } else if mode == AttachmentMode::Required {
-                                    return Err(DatabaseError::InvalidQuery(
-                                        "pivot attachment cancelled",
-                                    ));
-                                }
-                                Ok(())
-                            })
-                        },
-                        3,
-                    )
-                    .await?;
-            } else {
-                connection.table(self.pivot.table).insert(&rows).await?;
-            }
-            Ok(())
+            self.write_attachment_rows(parent, owner, &connection, rows, mode)
+                .await
         })
+    }
+
+    pub(super) async fn attach_bound_records(
+        &self,
+        parent: &P,
+        records: Vec<(Value, Attributes)>,
+    ) -> DatabaseResult<()> {
+        let owner = self.owner(parent)?;
+        let records = records
+            .into_iter()
+            .map(|(key, values)| Ok((self.bound_key(key)?, values)))
+            .collect::<DatabaseResult<Vec<_>>>()?;
+        let connection = self.keys.connection(parent)?;
+        let rows = self.attachment_rows_for(
+            owner,
+            records.iter().map(|(key, values)| (key, values)),
+            &connection,
+        )?;
+        self.write_attachment_rows(
+            parent,
+            owner,
+            &connection,
+            rows,
+            AttachmentMode::Transactional,
+        )
+        .await
+    }
+
+    fn bound_key(&self, key: Value) -> DatabaseResult<Value> {
+        let key = cast_pivot_key::<R>(self.keys.related, key)?;
+        dictionary_key(Some(&key))?.ok_or(DatabaseError::InvalidQuery("中间表关联键为空"))?;
+        Ok(key)
+    }
+
+    fn declared_write_scope(&self, parent: &P) -> DatabaseResult<Option<Builder<'static, R>>> {
+        self.keys
+            .has_configuration()
+            .then(|| {
+                self.pagination_query(parent, &[self.keys.related], &[])
+                    .map(Builder::use_write_pdo)
+            })
+            .transpose()
+    }
+
+    pub(super) async fn detach_bound_keys(
+        &self,
+        parent: &P,
+        keys: Vec<Value>,
+    ) -> DatabaseResult<u64> {
+        let keys = self.bound_write_keys(parent, keys).await?;
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        self.detach(parent, Some(&keys)).await
+    }
+
+    async fn bound_write_keys(&self, parent: &P, keys: Vec<Value>) -> DatabaseResult<Vec<Value>> {
+        let mut keys = keys
+            .into_iter()
+            .map(|key| self.bound_key(key))
+            .collect::<DatabaseResult<Vec<_>>>()?;
+        if !keys.is_empty()
+            && let Some(scope) = self.declared_write_scope(parent)?
+        {
+            let column = scope.qualify_column(self.keys.related);
+            let allowed = scope.pluck(column).await?;
+            let allowed = key_map(allowed)?;
+            keys = key_map(keys)?
+                .into_iter()
+                .filter_map(|(key, value)| allowed.contains_key(&key).then_some(value))
+                .collect();
+        }
+        Ok(keys)
+    }
+
+    async fn write_attachment_rows(
+        &self,
+        parent: &P,
+        owner: &Value,
+        connection: &Connection,
+        rows: Vec<Attributes>,
+        mode: AttachmentMode,
+    ) -> DatabaseResult<()> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let (parent_state, related_touch) = self.pivot_touches(parent, owner, connection)?;
+        let custom = self.custom_pivot;
+        if mode != AttachmentMode::Default
+            || custom.is_some()
+            || parent_state.is_some()
+            || related_touch.is_some()
+        {
+            let identity = self.pivot.identity(self.timestamp_columns());
+            let source = connection.clone();
+            let rows = Arc::new(rows);
+            connection
+                .transaction(
+                    move |transaction| {
+                        let related_touch = related_touch.clone();
+                        let source = source.clone();
+                        let rows = rows.clone();
+                        let parent_state = parent_state.clone();
+                        Box::pin(async move {
+                            let mut inserted = false;
+                            for batch in rows.chunk_by(|left, right| left.keys().eq(right.keys())) {
+                                inserted |= insert_pivot_rows(
+                                    transaction,
+                                    &source,
+                                    identity,
+                                    custom,
+                                    batch,
+                                )
+                                .await?;
+                            }
+                            if inserted {
+                                touch_endpoints::<P, R>(
+                                    parent_state,
+                                    related_touch,
+                                    &source,
+                                    transaction,
+                                )
+                                .await?;
+                            } else if mode == AttachmentMode::Required {
+                                return Err(DatabaseError::InvalidQuery(
+                                    "pivot attachment cancelled",
+                                ));
+                            }
+                            Ok(())
+                        })
+                    },
+                    3,
+                )
+                .await?;
+        } else {
+            connection.table(self.pivot.table).insert(&rows).await?;
+        }
+        Ok(())
     }
 
     #[track_caller]
@@ -1517,7 +1658,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
         Box::pin(with_query_caller(
             std::panic::Location::caller(),
-            self.update_pivot(parent, related, attributes, false),
+            self.update_pivot(parent, std::slice::from_ref(related), attributes, false),
         ))
     }
 
@@ -1531,23 +1672,37 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
         Box::pin(with_query_caller(
             std::panic::Location::caller(),
-            self.update_pivot(parent, related, attributes, true),
+            self.update_pivot(parent, std::slice::from_ref(related), attributes, true),
         ))
+    }
+
+    pub(super) async fn update_bound_pivot(
+        &self,
+        parent: &P,
+        keys: Vec<Value>,
+        attributes: Attributes,
+    ) -> DatabaseResult<u64> {
+        if keys.is_empty() || attributes.is_empty() {
+            return Ok(0);
+        }
+        let keys = self.bound_write_keys(parent, keys).await?;
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        self.update_pivot(parent, &keys, attributes, true).await
     }
 
     fn update_pivot<'a>(
         &'a self,
         parent: &'a P,
-        related: &'a Value,
+        related: &'a [Value],
         mut attributes: Attributes,
         transactional: bool,
     ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
         Box::pin(async move {
             self.validate_pivot_attributes(&attributes)?;
             let owner = self.owner(parent)?;
-            if dictionary_key(Some(related))?.is_none() {
-                return Err(DatabaseError::InvalidQuery("pivot key is null"));
-            }
+            let related: Vec<_> = key_map(related.iter().cloned())?.into_values().collect();
             let (_, updated) = self.timestamp_columns();
             if attributes.is_empty() && (updated.is_none() || self.custom_pivot.is_some()) {
                 return Ok(0);
@@ -1587,21 +1742,22 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                             Box::pin(async move {
                                 let query = constraints
                                     .apply(pivot.for_owner(transaction.table(pivot.table), &owner))
-                                    .r#where(pivot.related, "=", related);
+                                    .where_in(pivot.related, related);
                                 let affected = if let Some(custom) = custom {
-                                    match query.lock_for_update().first().await? {
-                                        Some(raw) => u64::from(
+                                    let mut affected = 0;
+                                    for raw in query.lock_for_update().get().await? {
+                                        affected += u64::from(
                                             (custom.update)(
                                                 transaction,
                                                 &source,
                                                 identity,
                                                 raw.into_columns().into_iter().collect(),
-                                                attributes,
+                                                attributes.clone(),
                                             )
                                             .await?,
-                                        ),
-                                        None => 0,
+                                        );
                                     }
+                                    affected
                                 } else {
                                     query.update(attributes).await?
                                 };
@@ -1624,7 +1780,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let query = connection.table(self.pivot.table);
             self.pivot_constraints
                 .apply(self.pivot.for_owner(query, owner))
-                .r#where(self.pivot.related, "=", related.clone())
+                .where_in(self.pivot.related, related)
                 .update(attributes)
                 .await
         })
@@ -2914,10 +3070,6 @@ impl PivotKeys {
             attributes.insert(column.into(), alias.into());
         }
         attributes
-    }
-
-    fn records<'a>(&self, owner: &Value, keys: impl Iterator<Item = &'a Value>) -> Vec<Attributes> {
-        keys.map(|key| self.record(owner, key)).collect()
     }
 }
 

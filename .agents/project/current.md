@@ -27,6 +27,8 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 
 LR-03 至 LR-06 按[待办优先级](todo.md#laravel-rust-对齐开发与接续)接手。三语导航已按固定 Rust 章节重排，逐章契约、可运行示例和站点验收继续随实现推进。
 
+LR-03 绑定多对多直接读取和中间表写入已通过 WSL2 三库、实际 TCP HTTP、独立 Artisan 及三语示例，覆盖普通及正反向多态关系、声明筛选、空更新和批量回滚。接续强类型同步键、表达式列值、自定义查询回调写入范围和剩余的直接查询契约。 [绑定多对多验收](audits/02-04/README.md#lr-03-绑定多对多查询与中间表写入)
+
 LR-03 查询构建器的条件子句、写库选择和结构化聚合投影已在 WSL2 通过三库、TCP、独立 Artisan 和三语示例，聚合投影另通过 Eloquent 作用域消费者。macOS 本机复验随 LR-03 组合执行。 [查询构建器验收](audits/02-04/README.md#lr-03-查询作用域与读写路由) · [聚合投影验收](audits/02-04/README.md#lr-03-聚合投影)
 
 LR-03 的 `Db::using_connection` 和框架任务继承已在 WSL2 用 SQLite、PostgreSQL 和 MySQL 验收，实际 HTTP、Eloquent、Artisan 和流式响应也通过。公开 `Context`、其余任务生命周期和 WSL2 的完整 Worker 失败归 LR-04。 [默认连接验收](audits/02-01/README.md#lr-03-作用域内的默认连接)

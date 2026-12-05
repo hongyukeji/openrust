@@ -1764,14 +1764,21 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     assert_eq!(board.reviewed_items().count().await?, 1);
 
     let roles = board.admin_roles();
+    let admin = FilterRole::query().find_or_fail(31).await?;
     roles
-        .attach(
-            &board,
-            &[31_i64.into()],
-            joined!(FilterMembership { level: "member" }),
-        )
+        .attach((&admin, joined!(FilterMembership { level: "member" })))
         .await?;
-    let linked = roles.get(&board).await?;
+    assert_eq!(roles.count().await?, 1);
+    assert_eq!(roles.get().await?[0].id, 31);
+    let duplicate = roles
+        .attach([
+            (34_i64, joined!(FilterMembership { weight: 4 })),
+            (31_i64, FilterMembership::values()),
+        ])
+        .await;
+    assert!(duplicate.is_err());
+    assert_eq!(roles.count().await?, 1);
+    let linked = board.admin_roles().joined().get().await?;
     assert_eq!(linked.len(), 1);
     assert_eq!(
         (linked[0].join.role_id, linked[0].join.level.as_str()),
@@ -1784,30 +1791,37 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
             .await?,
         1
     );
+    assert_eq!(roles.detach([32_i64, 33]).await?, 0);
     assert_eq!(
         roles
-            .detach(&board, Some(&[32_i64.into(), 33_i64.into()]))
+            .update_join_row([&admin], joined!(FilterMembership { weight: 3 }))
+            .await?,
+        1
+    );
+    assert_eq!(
+        roles
+            .update_join_row(31_i64, FilterMembership::values())
             .await?,
         0
     );
     assert_eq!(
         roles
-            .update_join_row(
-                &board,
-                &31_i64.into(),
-                joined!(FilterMembership { weight: 3 })
-            )
+            .update_join_row(33_i64, joined!(FilterMembership { weight: 99 }))
             .await?,
-        1
+        0
     );
-    let synced = roles
-        .sync(&board, [(34_i64.into(), FilterMembership::values())], true)
-        .await?;
+    let synced = roles.sync((34_i64, FilterMembership::values())).await?;
     assert_eq!(synced.detached, [31_i64.into()]);
     assert_eq!(synced.attached, [34_i64.into()]);
+    let toggled = roles.toggle([31_i64, 34]).await?;
+    assert_eq!(toggled.attached, [31_i64.into()]);
+    assert_eq!(toggled.detached, [34_i64.into()]);
+    assert_eq!(roles.first().await?.expect("切换后保留一个角色").id, 31);
+    assert_eq!(roles.detach(&admin).await?, 1);
+    assert_eq!(roles.sync(34_i64).await?.attached, [34_i64.into()]);
     let role = create!(board.admin_roles() { id: 35, active: false }).await?;
     assert!(role.active);
-    assert_eq!(roles.get(&board).await?.len(), 2);
+    assert_eq!(roles.get().await?.len(), 2);
     let unaffected = connection
         .table("filter_memberships")
         .where_in("weight", vec![10_i64.into(), 11_i64.into(), 12_i64.into()])
@@ -3619,7 +3633,7 @@ async fn exercise_declared_many_to_many_creates(
     let typed = author.linked_posts().with_create_values(defaults.clone())?;
     let from_macro = create!((typed) { id: 9456, author_id: 1 }).await?;
     assert_eq!(from_macro.id, 9456);
-    let joined = author.linked_posts().get(author).await?;
+    let joined = author.linked_posts().joined().get().await?;
     let inserted: Vec<_> = joined.iter().filter(|post| post.model.id >= 9451).collect();
     assert_eq!(inserted.len(), 6);
     let saved = inserted.iter().find(|post| post.model.id == 9451).unwrap();
@@ -3641,6 +3655,35 @@ async fn exercise_declared_many_to_many_creates(
             .filter(|post| post.model.id >= 9453)
             .all(|post| post.join.level == "default" && post.join.weight == 3)
     );
+
+    let raw_links = author
+        .raw_linked_posts()
+        .with_timestamps()
+        .with_pivot_value("access_level", "raw")?;
+    assert_eq!(raw_links.count().await?, 1);
+    assert_eq!(raw_links.detach(&raw).await?, 1);
+    raw_links
+        .attach((
+            &raw,
+            openrust::database::Values::new().set("weight", 11_i64),
+        ))
+        .await?;
+    assert_eq!(raw_links.get().await?[0].id, raw.id);
+    let raw_row = || {
+        connection
+            .table("eager_author_posts")
+            .r#where("post_id", "=", raw.id)
+    };
+    assert_eq!(raw_row().value("weight").await?, Value::Integer(11));
+    let before = raw_row().value("updated_at").await?;
+    assert_ne!(before, Value::Null);
+    assert_eq!(
+        raw_links
+            .update_join_row(&raw, openrust::database::Values::new())
+            .await?,
+        0
+    );
+    assert_eq!(raw_row().value("updated_at").await?, before);
 
     let missing = create!(author.linked_posts() { id: 9461, author_id: 1 }).await;
     assert!(
@@ -3788,7 +3831,7 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
     })
     .await?;
     assert_eq!(named.tags[0].get_connection_name(), Some("reporting"));
-    let typed = named.weighted_tags().get(&named).await?;
+    let typed = named.weighted_tags().joined().get().await?;
     assert_eq!(typed[0].join.weight, 7);
     assert!(
         NestedPivotTag::query()
@@ -3936,8 +3979,9 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
             (&story, joined!(MediaLink { priority: 19 })),
         )
         .await?;
-    assert_eq!(reverse.stories().get(&reverse).await?[0].join.priority, 19);
-    let before_sync = story.labels().get(&story).await?;
+    assert_eq!(reverse.stories().joined().get().await?[0].join.priority, 19);
+    assert_eq!(story.labels().count().await?, 3);
+    let before_sync = story.labels().joined().get().await?;
     assert!(
         before_sync
             .iter()
@@ -3946,15 +3990,13 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
     Box::pin(exercise_joined_queries(&story, &clip, &reverse)).await?;
     story
         .labels()
-        .sync(
-            &story,
-            [(direct.id.into(), joined!(MediaLink { priority: 27 }))],
-            true,
-        )
+        .sync((&direct, joined!(MediaLink { priority: 27 })))
         .await?;
-    assert_eq!(story.labels().get(&story).await?[0].join.priority, 27);
-    assert!(label.stories().get(&label).await?.is_empty());
-    assert_eq!(label.clips().get(&label).await?[0].id, clip.id);
+    assert_eq!(story.labels().joined().get().await?[0].join.priority, 27);
+    assert!(label.stories().get().await?.is_empty());
+    assert_eq!(label.clips().get().await?[0].id, clip.id);
+    assert_eq!(story.labels().detach(&label).await?, 0);
+    assert_eq!(label.clips().count().await?, 1);
     assert_eq!(
         LinkedStory::query()
             .where_attached_to(&story.labels(), std::slice::from_ref(&label))?
@@ -4177,7 +4219,10 @@ async fn exercise_factory_join_has(
     typed.load(NestedPivotArticle::weighted_tags).await?;
     assert_eq!(typed.weighted_tags[0].join.weight, 16);
     assert_eq!(typed.weighted_tags[0].join.tag_id, existing[0].id);
-    assert_eq!(typed.weighted_tags().get(&typed).await?[0].join.weight, 16);
+    assert_eq!(
+        typed.weighted_tags().joined().get().await?[0].join.weight,
+        16
+    );
 
     let mut default = create!(NestedPivotArticle {
         title: "Factory default weight"
@@ -6086,7 +6131,7 @@ async fn sqlite_typed_eager_through_http() {
             .linked_posts()
             .with_create_values(joined!(AuthorPost { level: "http" }))?;
         let attached = create!((link) { id: 9481, author_id: 1 }).await?;
-        let joined = author.linked_posts().get(&author).await?;
+        let joined = author.linked_posts().joined().get().await?;
         assert!(
             joined
                 .iter()

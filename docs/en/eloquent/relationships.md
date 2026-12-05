@@ -1444,7 +1444,7 @@ When the relation field includes `Tagging`, load the relation to read `.join.tag
 
 ### Querying and updating related rows {#joined-relation-query}
 
-Call `query()` on a bound many-to-many relation to filter or update the related models. The query keeps the parent key, the pivot filters, and the morph type for polymorphic links. Use a typed join-row column in `filter` to select links by their intermediate-table fields.
+Call `get()`, `first()`, or `count()` on a bound many-to-many relation to read the related models or count them. Call `query()` to add clauses or update the related models. The query keeps the parent key, the pivot filters, and the morph type for polymorphic links. Use a typed join-row column in `filter` to select links by their intermediate-table fields.
 
 ```rust
 use openrust::{model::{Joined, update}, pagination::LengthAwarePaginator};
@@ -1464,6 +1464,21 @@ pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joi
 ```
 
 Use `joined()` to read the related model together with its typed `join` row. Its `query` callback accepts filters, ordering, limits, and eager loads. Use `get`, `first`, or `find` to read results and `paginate` or `simple_paginate` to read a page. `cursor` streams rows and requires a query without eager loads.
+
+### Writing links through a bound relation {#bound-many-to-many}
+
+`attach`, `detach`, `sync`, `toggle`, and `update_join_row` use the parent from the model method. Pass a related model, a key, or a list. Pair an input with `joined!` to set join-row fields when attaching, synchronizing, or toggling a link. An ordinary `BelongsToMany` without a join-row declaration accepts `database::Values` with literal column values. `sync` removes links omitted from the input within the relation's scope. `update_join_row` applies the supplied columns to existing links. An empty value set returns zero without updating timestamps.
+
+```rust
+pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
+    let tags = post.tags();
+    tags.attach((tag, joined!(Tagging { pinned: false }))).await?;
+    tags.update_join_row(tag, joined!(Tagging { pinned: true })).await?;
+    tags.count().await
+}
+```
+
+For code that passes a parent explicitly, access the original descriptor with `descriptor()` or `into_descriptor()`.
 
 ## Defining Custom Intermediate Table Models {#defining-custom-intermediate-table-models}
 

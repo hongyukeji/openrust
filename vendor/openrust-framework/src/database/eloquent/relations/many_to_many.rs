@@ -1,0 +1,340 @@
+use std::{future::Future, ops::Deref, sync::Arc};
+
+use crate::{
+    database::{
+        Connection, DatabaseFuture, DatabaseResult, Transaction, Value, Values,
+        eloquent::{
+            Attributes, Builder, Collection, CreateModel, CreateTarget, DeclaredBuilder,
+            EagerLoads, IntoCreate, JoinRow, JoinValues, MassUpdateModel, Model,
+        },
+        events::with_query_caller,
+        query,
+    },
+    http::{HttpError, HttpFuture},
+    routing::BindingContext,
+};
+
+use super::{
+    BelongsToMany, ConstrainableRelation, ExistenceRelation, JoinRelation, JoinedQuery,
+    NestedRelation, PushContext, Relation, RelationCountQuery, SyncChanges, ToggleChanges,
+    child_query::delegate_bound_relation,
+    join_keys::{IntoJoinKeys, JoinWriteValues},
+};
+
+/// 由模型方法返回并已绑定父模型的多对多关系。
+#[derive(Clone)]
+pub struct ManyToMany<D>(D);
+
+type JoinWriteInput<P> = (P, Vec<(Value, Attributes)>);
+
+impl<D> ManyToMany<D> {
+    #[doc(hidden)]
+    pub fn __new(descriptor: D) -> Self {
+        Self(descriptor)
+    }
+
+    /// 借用原关系描述器，以便按显式父模型执行关系操作。
+    pub fn descriptor(&self) -> &D {
+        &self.0
+    }
+
+    /// 取出原关系描述器。
+    pub fn into_descriptor(self) -> D {
+        self.0
+    }
+}
+
+impl<D> Deref for ManyToMany<D> {
+    type Target = D;
+
+    fn deref(&self) -> &D {
+        self.descriptor()
+    }
+}
+
+#[doc(hidden)]
+pub trait JoinDescriptor: NestedRelation {
+    type Values: JoinWriteValues;
+
+    fn join_relation(&self) -> &BelongsToMany<Self::Parent, Self::Related>;
+}
+
+impl<P: Model, R: Model> JoinDescriptor for BelongsToMany<P, R> {
+    type Values = Values;
+
+    fn join_relation(&self) -> &Self {
+        self
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> JoinDescriptor
+    for JoinRelation<P, R, J, READ>
+where
+    Self: NestedRelation<Parent = P, Related = R>,
+{
+    type Values = JoinValues<J>;
+
+    fn join_relation(&self) -> &BelongsToMany<P, R> {
+        self.factory_relation()
+    }
+}
+
+impl<D: JoinDescriptor> ManyToMany<D> {
+    /// 返回已限定父模型和中间表条件的关联模型查询。
+    pub fn query(self) -> DeclaredBuilder<D::Related> {
+        self.0.join_relation().bound_query()
+    }
+
+    /// 读取关联模型。使用 `joined()` 同时读取类型化中间表行。
+    #[track_caller]
+    pub fn get(&self) -> impl Future<Output = DatabaseResult<Collection<D::Related>>> {
+        self.0.join_relation().bound_query().get()
+    }
+
+    /// 读取第一个关联模型。
+    #[track_caller]
+    pub fn first(&self) -> impl Future<Output = DatabaseResult<Option<D::Related>>> {
+        self.0.join_relation().bound_query().first()
+    }
+
+    /// 统计此关系的关联模型。
+    #[track_caller]
+    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.0.join_relation().bound_query().count("*")
+    }
+
+    /// 更新此关系选中的关联模型。
+    #[track_caller]
+    pub fn update(&self) -> <D::Related as MassUpdateModel>::MassUpdate
+    where
+        D::Related: MassUpdateModel,
+    {
+        self.0.join_relation().update()
+    }
+
+    /// 新增链接，可为每个关联键提供中间表列值。
+    #[track_caller]
+    pub fn attach<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<()>> {
+        let input = self.write_input(related);
+        with_query_caller(std::panic::Location::caller(), async move {
+            let (parent, records) = input?;
+            self.0
+                .join_relation()
+                .attach_bound_records(&parent, records)
+                .await
+        })
+    }
+
+    /// 删除指定的链接。
+    #[track_caller]
+    pub fn detach<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        let input = self.write_input(related);
+        with_query_caller(std::panic::Location::caller(), async move {
+            let (parent, records) = input?;
+            let keys = records.into_iter().map(|(key, _)| key).collect();
+            self.0
+                .join_relation()
+                .detach_bound_keys(&parent, keys)
+                .await
+        })
+    }
+
+    /// 将当前链接同步为指定集合，并应用随输入提供的中间表列值。
+    #[track_caller]
+    pub fn sync<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<SyncChanges>> {
+        let input = self.write_input(related);
+        with_query_caller(std::panic::Location::caller(), async move {
+            let (parent, records) = input?;
+            self.0
+                .join_relation()
+                .sync_with_pivot_attributes(&parent, &records, true)
+                .await
+        })
+    }
+
+    /// 切换指定链接，插入时应用随输入提供的中间表列值。
+    #[track_caller]
+    pub fn toggle<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> impl Future<Output = DatabaseResult<ToggleChanges>> {
+        let input = self.write_input(related);
+        with_query_caller(std::panic::Location::caller(), async move {
+            let (parent, records) = input?;
+            self.0
+                .join_relation()
+                .toggle_with_pivot_attributes(&parent, &records)
+                .await
+        })
+    }
+
+    /// 将给定列值写入选中的中间表行。
+    #[track_caller]
+    pub fn update_join_row<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+        values: impl Into<D::Values>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        let values = values.into().into_attributes();
+        let input = self.write_input(related);
+        with_query_caller(std::panic::Location::caller(), async move {
+            let values = values?;
+            if values.is_empty() {
+                return Ok(0);
+            }
+            let (parent, records) = input?;
+            let keys = records.into_iter().map(|(key, _)| key).collect();
+            self.0
+                .join_relation()
+                .update_bound_pivot(&parent, keys, values)
+                .await
+        })
+    }
+
+    fn write_input<K>(
+        &self,
+        related: impl IntoJoinKeys<D::Related, D::Values, K>,
+    ) -> DatabaseResult<JoinWriteInput<D::Parent>> {
+        let relation = self.0.join_relation();
+        let parent = relation.bound_parent()?;
+        let mut records = Vec::new();
+        related.__push_join_keys(
+            &|model| relation.bound_model_key(&parent, model),
+            &mut records,
+        )?;
+        Ok((parent, records))
+    }
+}
+
+impl<P: Model, R: Model> ManyToMany<BelongsToMany<P, R>> {
+    /// 为中间表启用默认的创建与更新时间戳列。
+    pub fn with_timestamps(self) -> Self {
+        Self(self.0.with_timestamps())
+    }
+
+    /// 限定中间表列值，并将该值用于此关系新增的链接。
+    pub fn with_pivot_value(self, column: &str, value: impl Into<Value>) -> DatabaseResult<Self> {
+        self.0.with_pivot_value(column, value).map(Self)
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> ManyToMany<JoinRelation<P, R, J, READ>> {
+    /// 查询关联模型及其类型化中间表行。
+    pub fn joined(self) -> JoinedQuery<R, J> {
+        self.0.joined()
+    }
+
+    /// 为新增的中间表记录设定类型化默认值。
+    pub fn with_create_values(self, values: impl Into<JoinValues<J>>) -> DatabaseResult<Self> {
+        self.0.with_create_values(values).map(Self)
+    }
+
+    /// 创建关联模型，并为本次创建指定中间表列值。
+    #[track_caller]
+    pub fn create_with(&self, values: impl Into<JoinValues<J>>) -> R::Builder
+    where
+        R: CreateModel,
+    {
+        Arc::new(self.0.factory_relation().clone())
+            .create_related(R::__create_builder(), values.into().attributes())
+            .into()
+    }
+}
+
+impl<D: JoinDescriptor> ManyToMany<D>
+where
+    D::Related: CreateModel,
+{
+    /// 在同一事务中创建关联模型并写入中间表。
+    #[track_caller]
+    pub fn create(&self) -> <D::Related as CreateModel>::Builder {
+        self.0.join_relation().clone().__create_target()
+    }
+
+    /// 在同一个事务中创建多条关联及对应的中间表记录。
+    #[track_caller]
+    pub fn create_many<V: IntoCreate<D::Related>>(
+        &self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> super::super::CreateMany<D::Related> {
+        let relation = Arc::new(self.0.join_relation().clone());
+        super::super::__create_many(creates)
+            .through(|create| relation.create_related(create, Ok(Attributes::new())))
+    }
+}
+
+impl<D: JoinDescriptor> CreateTarget for ManyToMany<D>
+where
+    D::Related: CreateModel,
+{
+    type Related = D::Related;
+
+    #[track_caller]
+    fn __create_target(self) -> <Self::Related as CreateModel>::Builder {
+        self.create()
+    }
+}
+
+delegate_bound_relation!(ManyToMany);
+
+impl<D: NestedRelation> NestedRelation for ManyToMany<D> {
+    type Related = D::Related;
+
+    fn aggregate_source(&self, parents: &[&Self::Parent]) -> DatabaseResult<RelationCountQuery> {
+        self.0.aggregate_source(parents)
+    }
+
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a Self::Parent,
+        binding: BindingContext<'a>,
+    ) -> HttpFuture<'a, Result<Option<Self::Related>, HttpError>> {
+        self.0.resolve_route_child(parent, binding)
+    }
+
+    fn with_nested(self, nested: EagerLoads<Self::Related>) -> Self {
+        Self(self.0.with_nested(nested))
+    }
+
+    fn with_eager_query(self, query: Arc<Builder<'static, Self::Related>>) -> DatabaseResult<Self> {
+        self.0.with_eager_query(query).map(Self)
+    }
+
+    fn with_path_columns(self, columns: Vec<String>) -> DatabaseResult<Self> {
+        self.0.with_path_columns(columns).map(Self)
+    }
+
+    fn with_path_constraint(
+        self,
+        constrain: impl Fn(query::Conditions, &str) -> query::Conditions + Send + Sync + 'static,
+    ) -> DatabaseResult<Self> {
+        self.0.with_path_constraint(constrain).map(Self)
+    }
+}
+
+impl<D: NestedRelation + ConstrainableRelation> ConstrainableRelation for ManyToMany<D> {
+    type Related = <D as ConstrainableRelation>::Related;
+
+    fn constrain_query(
+        self,
+        configure: impl Fn(Builder<'static, Self::Related>) -> Builder<'static, Self::Related>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self(self.0.constrain_query(configure))
+    }
+
+    fn __apply_declared_conditions(self, conditions: query::Conditions) -> Self {
+        Self(self.0.__apply_declared_conditions(conditions))
+    }
+}

@@ -39,7 +39,9 @@ pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
     pub use crate::database::eloquent::UpdateValue;
     pub use crate::database::eloquent::factories::IntoModels;
-    pub use crate::database::eloquent::relations::{JoinRelation, JoinedCollection, JoinedQuery};
+    pub use crate::database::eloquent::relations::{
+        IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany,
+    };
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, ChildQuery, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef,

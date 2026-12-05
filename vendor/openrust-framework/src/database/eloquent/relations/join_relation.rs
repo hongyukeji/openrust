@@ -125,6 +125,12 @@ pub struct JoinRelation<P: Model, R: Model, J: JoinRow, const READ: bool = true>
     row: PhantomData<fn() -> J>,
 }
 
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> Clone for JoinRelation<P, R, J, READ> {
+    fn clone(&self) -> Self {
+        Self::new(self.relation.clone(), self.accessor)
+    }
+}
+
 impl<P: Model, R: Model, J: JoinRow, const READ: bool> Deref for JoinRelation<P, R, J, READ> {
     type Target = BelongsToMany<P, R>;
 

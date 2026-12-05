@@ -884,6 +884,14 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             if relation.kind.is_one() {
                 validate.push(quote!(self.#field.__validate()?;));
             }
+        } else if relation.kind.is_join() {
+            methods.push(quote! {
+                #vis fn #field(&self) -> #framework::ManyToMany<#descriptor> {
+                    #framework::ManyToMany::__new(Self::#factory().__bind_model(self))
+                }
+            });
+            registrations
+                .push(quote!(.__join_query_method(#relation_name, Self::#field, Self::#factory)));
         } else {
             methods.push(quote! {
                 #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }

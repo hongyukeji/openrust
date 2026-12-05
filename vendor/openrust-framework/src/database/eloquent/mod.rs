@@ -109,6 +109,7 @@ pub use observer::Observer;
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};
 pub use relation_count::{CountOperand, RelationCount, RelationCountSource};
+pub use relations::ManyToMany;
 pub use repository::{EloquentRepository, Repository};
 pub use scope::{NamedScope, Scope};
 pub use serialization::VisibilityCondition;

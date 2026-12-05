@@ -161,6 +161,20 @@ impl<P: Model, R: Model, J: JoinRow> FactoryJoinRelation<P, R> for JoinRelation<
     }
 }
 
+impl<P: Model, R: Model, D: FactoryJoinRelation<P, R>> FactoryJoinRelation<P, R>
+    for super::super::relations::ManyToMany<D>
+{
+    type Values = D::Values;
+
+    fn raw(&self) -> &BelongsToMany<P, R> {
+        self.descriptor().raw()
+    }
+
+    fn hold(&self, parent: &mut P, name: &str, models: Vec<R>) {
+        self.descriptor().hold(parent, name, models);
+    }
+}
+
 trait IntoPivotValues: Clone + Send + Sync + 'static {
     fn pivot_values(self) -> DatabaseResult<Values>;
 }
