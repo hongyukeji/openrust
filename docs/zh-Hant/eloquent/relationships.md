@@ -1642,6 +1642,23 @@ pub async fn replace_colors(
 }
 ```
 
+#### 按列舉主鍵查找模型 {#enum-model-lookups}
+
+可以將列舉直接傳給 `find`、`find_or_fail` 或宣告欄位的 `eq`。這些入口都使用 Serde 重新命名後的值。等值條件可以和其他篩選條件組合。列舉無法編碼為文字時，查詢會在執行 SQL 前回傳繫結錯誤。
+
+```rust
+pub async fn find_blue() -> DatabaseResult<PaletteColor> {
+    PaletteColor::query().find_or_fail(ColorCode::DeepBlue).await
+}
+
+pub async fn find_warm_white() -> DatabaseResult<Option<PaletteColor>> {
+    PaletteColor::query()
+        .filter(PaletteColor::id.eq(&ColorCode::WarmWhite))
+        .first()
+        .await
+}
+```
+
 #### 用查詢回呼限定連結變更範圍 {#pivot-callback-scope}
 
 `constrain_query` 定義 `sync` 和 `toggle` 視為已關聯的鍵，也限定 `detach` 和 `update_join_row` 可修改的既有連結。查詢與變更使用同一個寫入交易。輸入的鍵在查詢範圍內沒有連結時，`sync` 和 `toggle` 仍可嘗試附加。需要區分共用相同關聯鍵的中間表列時，請使用中間表條件。

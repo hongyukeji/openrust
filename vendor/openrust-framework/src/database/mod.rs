@@ -180,6 +180,7 @@ pub enum DatabaseError {
         via: &'static str,
     },
     RelationQuery(std::sync::Arc<DatabaseError>),
+    QueryBinding(std::sync::Arc<DatabaseError>),
     QueryDiagnosticIo(std::io::Error),
     QueryDate(crate::support::DateError),
     DumpAndDie(String),
@@ -288,6 +289,7 @@ impl std::fmt::Display for DatabaseError {
             Self::UnknownFakerFormatter(name) => write!(formatter, "Unknown format {name:?}"),
             Self::InvalidQuery(part) => write!(formatter, "invalid query {part}"),
             Self::RelationQuery(source) => write!(formatter, "无法构建关联查询：{source}"),
+            Self::QueryBinding(source) => write!(formatter, "无法绑定查询条件：{source}"),
             Self::ThroughCreation { relation, via } => {
                 write!(
                     formatter,
@@ -419,6 +421,7 @@ impl std::error::Error for DatabaseError {
             Self::QueryDiagnosticIo(source) => Some(source),
             Self::QueryDate(source) => Some(source),
             Self::RelationQuery(source) => Some(source.as_ref()),
+            Self::QueryBinding(source) => Some(source.as_ref()),
             Self::Translation(source) => Some(source.as_ref()),
             Self::MigrationFailed { source, .. } | Self::SeederFailed { source, .. } => {
                 Some(source.as_ref())

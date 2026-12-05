@@ -3555,6 +3555,12 @@ impl<P: Model, R: Model> super::ConstrainableRelation for BelongsToMany<P, R> {
         if conditions.is_empty() {
             return self;
         }
+        if let Some(error) = conditions.binding_failure() {
+            self.keys
+                .declared_binding_failure
+                .get_or_insert_with(|| error.clone());
+            return self;
+        }
         let pivot = self.pivot;
         let related_key = self.keys.related;
         conditions.for_each_equality(|column, value| {

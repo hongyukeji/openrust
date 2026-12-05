@@ -309,6 +309,7 @@ pub(super) struct RelationKeys<P, R: Model> {
     pub(super) factory_name: Option<&'static str>,
     pub discriminator: Option<(&'static str, &'static str)>,
     bound_parent: Option<Box<ModelState>>,
+    pub(super) declared_binding_failure: Option<Arc<DatabaseError>>,
     models: PhantomData<fn() -> (P, R)>,
 }
 
@@ -326,6 +327,7 @@ impl<P, R: Model> Clone for RelationKeys<P, R> {
             factory_name: self.factory_name,
             discriminator: self.discriminator,
             bound_parent: self.bound_parent.clone(),
+            declared_binding_failure: self.declared_binding_failure.clone(),
             models: PhantomData,
         }
     }
@@ -345,6 +347,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             factory_name: None,
             selection: None,
             bound_parent: None,
+            declared_binding_failure: None,
             models: PhantomData,
         }
     }
@@ -362,6 +365,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             nested_morph_inverse: self.nested_morph_inverse,
             factory_name: self.factory_name,
             bound_parent: None,
+            declared_binding_failure: self.declared_binding_failure,
             models: PhantomData,
         }
     }
@@ -428,6 +432,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
     }
 
     pub fn configure(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {
+        self.validate_declared_bindings()?;
         let query = match &self.configure {
             Some(configure) => configure(query)?,
             None => query,
@@ -442,6 +447,14 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         } else {
             query
         })
+    }
+
+    fn validate_declared_bindings(&self) -> DatabaseResult<()> {
+        self.declared_binding_failure
+            .as_ref()
+            .map_or(Ok(()), |error| {
+                Err(DatabaseError::QueryBinding(error.clone()))
+            })
     }
 
     pub(super) fn owner_query(&self, child: &P) -> DatabaseResult<Option<Builder<'static, R>>> {
@@ -466,6 +479,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
     }
 
     pub fn connection(&self, parent: &P) -> DatabaseResult<Connection> {
+        self.validate_declared_bindings()?;
         let resolve = || {
             let related = R::from_state(Default::default());
             let name = related

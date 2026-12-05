@@ -151,6 +151,7 @@ enum Predicate {
     Raw(Expression),
     DeferredRaw(Arc<ResolveExpression>),
     DeferredRelation(Arc<ResolveRelation>),
+    BindingFailure(Arc<DatabaseError>),
 }
 
 /// Predicates for a parenthesized where group.
@@ -244,6 +245,26 @@ condition_expression_operators!(BitAnd, bitand, BitAndAssign, bitand_assign);
 condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign);
 
 impl Conditions {
+    pub(in crate::database) fn failed_binding(error: DatabaseError) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(false, Predicate::BindingFailure(Arc::new(error)));
+        conditions
+    }
+
+    pub(in crate::database) fn validate_bindings(&self) -> DatabaseResult<()> {
+        self.binding_failure().map_or(Ok(()), |error| {
+            Err(DatabaseError::QueryBinding(error.clone()))
+        })
+    }
+
+    pub(in crate::database) fn binding_failure(&self) -> Option<&Arc<DatabaseError>> {
+        self.0.iter().find_map(|(_, predicate)| match predicate {
+            Predicate::BindingFailure(error) => Some(error),
+            Predicate::Group(group, _) => group.binding_failure(),
+            _ => None,
+        })
+    }
+
     pub(in crate::database) fn for_each_equality(&self, mut visit: impl FnMut(&str, &Value)) {
         self.visit_equalities(&mut visit);
     }
@@ -403,6 +424,7 @@ impl Conditions {
                 Predicate::Raw(_)
                 | Predicate::DeferredRaw(_)
                 | Predicate::DeferredRelation(_)
+                | Predicate::BindingFailure(_)
                 | Predicate::Subquery(_) => {}
             }
         }
@@ -1245,6 +1267,7 @@ impl Predicate {
     ) -> DatabaseResult<()> {
         let grammar = &connection.grammar;
         match self {
+            Self::BindingFailure(error) => return Err(DatabaseError::QueryBinding(error.clone())),
             Self::Subquery(predicate) => predicate.compile(connection, qualifier, sql, bindings)?,
             Self::NullSafeOperands(left, right) => {
                 if grammar.is_sql_server() {

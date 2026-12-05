@@ -1051,6 +1051,12 @@ struct SyncKeyGroup {
     #[belongs_to_many(foreign_join_key = "group_id", related_join_key = "member_id")]
     enum_members: openrust::model::BelongsToMany<EnumSyncMember, EnumSyncLink>,
     #[belongs_to_many(
+        foreign_join_key = "group_id",
+        related_join_key = "member_id",
+        filter = EnumSyncMember::code.eq(SyncMemberCode::Invalid)
+    )]
+    invalid_enum_members: openrust::model::BelongsToMany<EnumSyncMember, EnumSyncLink>,
+    #[belongs_to_many(
         table = "sync_key_small_links",
         foreign_join_key = "group_id",
         related_join_key = "member_id"
@@ -1103,6 +1109,7 @@ enum SyncMemberCode {
     #[serde(rename = "enabled")]
     Active,
     PendingReview,
+    Archived,
     Invalid,
 }
 
@@ -1111,6 +1118,7 @@ impl serde::Serialize for SyncMemberCode {
         match self {
             Self::Active => serializer.serialize_str("enabled"),
             Self::PendingReview => serializer.serialize_str("pending_review"),
+            Self::Archived => serializer.serialize_str("archived"),
             Self::Invalid => serializer.serialize_u8(1),
         }
     }
@@ -2239,6 +2247,12 @@ async fn exercise_bound_enum_keys(
 
     let members = group.enum_members();
     let joined_members = group.enum_members().joined();
+    assert!(matches!(
+        group.invalid_enum_members().attach(PendingReview).await,
+        Err(DatabaseError::QueryBinding(_))
+    ));
+    assert!(members.get().await?.is_empty());
+    Box::pin(exercise_direct_enum_queries()).await?;
     members.attach(Active).await?;
     assert!(matches!(
         members.attach([PendingReview, Invalid]).await,
@@ -2283,6 +2297,71 @@ async fn exercise_bound_enum_keys(
     );
     assert_eq!(members.detach(active).await?, 1);
     assert!(members.get().await?.is_empty());
+    Ok(())
+}
+
+async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
+    use SyncMemberCode::{Active, Archived, Invalid, PendingReview};
+
+    let active = &Active;
+    assert_eq!(
+        EnumSyncMember::query().find_or_fail(active).await?.code,
+        Active
+    );
+    assert_eq!(
+        EnumSyncMember::query()
+            .find(PendingReview)
+            .await?
+            .unwrap()
+            .code,
+        PendingReview
+    );
+    assert!(matches!(
+        EnumSyncMember::query().find_or_fail(Archived).await,
+        Err(DatabaseError::ModelNotFound(_))
+    ));
+    let selected = EnumSyncMember::query()
+        .filter(EnumSyncMember::code.eq(active) | EnumSyncMember::code.eq(PendingReview))
+        .get()
+        .await?;
+    assert_eq!(selected.len(), 2);
+    assert!(matches!(
+        EnumSyncMember::query().find_or_fail(Invalid).await,
+        Err(DatabaseError::Driver {
+            source: openrust::database::sqlx::Error::Encode(_),
+            ..
+        })
+    ));
+    let fallback_calls = Arc::new(AtomicUsize::new(0));
+    let calls = fallback_calls.clone();
+    assert!(
+        EnumSyncMember::query()
+            .find_or(Invalid, move || async move {
+                calls.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            })
+            .await
+            .is_err()
+    );
+    assert_eq!(fallback_calls.load(Ordering::Relaxed), 0);
+    assert!(EnumSyncMember::query().find_or_new(Invalid).await.is_err());
+
+    let invalid_filter = EnumSyncMember::code.eq(Active) | !EnumSyncMember::code.eq(Invalid);
+    let query = || EnumSyncMember::query().filter(invalid_filter.clone());
+    assert!(
+        matches!(query().first().await, Err(DatabaseError::QueryBinding(source)) if matches!(
+            source.as_ref(), DatabaseError::Driver { source: openrust::database::sqlx::Error::Encode(_), .. }
+        ))
+    );
+    assert!(matches!(
+        query().make(BTreeMap::new()),
+        Err(DatabaseError::QueryBinding(_))
+    ));
+    assert!(matches!(
+        query().delete().await,
+        Err(DatabaseError::QueryBinding(_))
+    ));
+    assert_eq!(EnumSyncMember::query().count("*").await?, 2);
     Ok(())
 }
 

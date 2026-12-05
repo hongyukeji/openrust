@@ -83,7 +83,10 @@ impl<M, T> Column<M, T> {
 
     /// 将列与兼容的值比较，并把值作为查询参数绑定。
     pub fn eq(self, value: impl IntoColumnValue<T>) -> Conditions {
-        Expression::from(self).eq(value.into_binding())
+        match value.into_binding() {
+            Ok(value) => Expression::from(self).eq(value),
+            Err(error) => Conditions::failed_binding(error),
+        }
     }
 
     /// 按声明列升序排列。
@@ -187,18 +190,21 @@ impl<M, T> From<Column<M, T>> for Expression {
 
 #[doc(hidden)]
 pub trait IntoColumnValue<T> {
-    fn into_binding(self) -> Value;
+    fn into_binding(self) -> DatabaseResult<Value>;
 }
 
-impl<T, V: ColumnInput<T> + Into<Value>> IntoColumnValue<T> for V {
-    fn into_binding(self) -> Value {
-        self.into()
+impl<T, V: ColumnInput<T> + TryInto<Value>> IntoColumnValue<T> for V
+where
+    V::Error: Into<DatabaseError>,
+{
+    fn into_binding(self) -> DatabaseResult<Value> {
+        self.try_into().map_err(Into::into)
     }
 }
 
 impl<T> IntoColumnValue<T> for ColumnBinding {
-    fn into_binding(self) -> Value {
-        self.0
+    fn into_binding(self) -> DatabaseResult<Value> {
+        Ok(self.0)
     }
 }
 
@@ -213,6 +219,8 @@ pub trait ColumnInput<T> {}
 impl<T> ColumnInput<T> for T {}
 impl<T> ColumnInput<Option<T>> for T {}
 impl<T> ColumnInput<T> for Option<T> {}
+impl<T> ColumnInput<T> for &T {}
+impl<T> ColumnInput<Option<T>> for &T {}
 
 macro_rules! numeric_column_inputs {
     ($($column:ty: $($value:ty),*;)*) => {$($(

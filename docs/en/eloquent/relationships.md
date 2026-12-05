@@ -1640,6 +1640,23 @@ pub async fn replace_colors(
 }
 ```
 
+#### Looking up models by an enum key {#enum-model-lookups}
+
+Pass an enum to `find`, `find_or_fail`, or a declared column’s `eq` method. Serde renames apply in each case. The equality condition can be grouped with other filters. If the enum fails to encode as text, the query returns a binding error before executing SQL.
+
+```rust
+pub async fn find_blue() -> DatabaseResult<PaletteColor> {
+    PaletteColor::query().find_or_fail(ColorCode::DeepBlue).await
+}
+
+pub async fn find_warm_white() -> DatabaseResult<Option<PaletteColor>> {
+    PaletteColor::query()
+        .filter(PaletteColor::id.eq(&ColorCode::WarmWhite))
+        .first()
+        .await
+}
+```
+
 #### Scoping changes with a query callback {#pivot-callback-scope}
 
 `constrain_query` selects which related keys to consider linked for `sync` and `toggle`, and which existing links `detach` and `update_join_row` can change. The selection uses the same write transaction as the changes. `sync` and `toggle` can still attach an input key that has no link in the selection. Use a pivot condition when you need to distinguish intermediate rows that share a related key.

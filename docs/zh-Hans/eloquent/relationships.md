@@ -1642,6 +1642,23 @@ pub async fn replace_colors(
 }
 ```
 
+#### 按枚举主键查找模型 {#enum-model-lookups}
+
+可以将枚举直接传给 `find`、`find_or_fail` 或声明列的 `eq`。这些入口都使用 Serde 重命名后的值。等值条件可以和其他筛选条件组合。枚举无法编码为文本时，查询在执行 SQL 前返回绑定错误。
+
+```rust
+pub async fn find_blue() -> DatabaseResult<PaletteColor> {
+    PaletteColor::query().find_or_fail(ColorCode::DeepBlue).await
+}
+
+pub async fn find_warm_white() -> DatabaseResult<Option<PaletteColor>> {
+    PaletteColor::query()
+        .filter(PaletteColor::id.eq(&ColorCode::WarmWhite))
+        .first()
+        .await
+}
+```
+
 #### 用查询回调限定链接变更范围 {#pivot-callback-scope}
 
 `constrain_query` 定义 `sync` 和 `toggle` 视为已关联的键，也限定 `detach` 和 `update_join_row` 可修改的现有链接。查询与变更使用同一个写入事务。输入的键在查询范围内没有链接时，`sync` 和 `toggle` 仍可尝试挂接。需要区分共享同一关联键的中间表行时，请使用中间表条件。

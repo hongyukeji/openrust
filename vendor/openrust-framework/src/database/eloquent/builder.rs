@@ -3615,6 +3615,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
+        self.predicates.validate_bindings()?;
+        self.query.validate_predicate_bindings()?;
         let connection = self.source_connection()?;
         if self.casts.is_empty() && self.model_table.is_none() {
             return M::new_instance_on(&connection, attributes);
@@ -3763,9 +3765,13 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// 按主键读取模型，未命中时构造一个待保存的模型。
     #[track_caller]
-    pub fn find_or_new(self, key: impl Into<Value>) -> impl Future<Output = DatabaseResult<M>> {
-        let key = key.into();
+    pub fn find_or_new(
+        self,
+        key: impl TryInto<Value, Error: Into<DatabaseError>>,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        let key: DatabaseResult<Value> = key.try_into().map_err(Into::into);
         with_query_caller(std::panic::Location::caller(), async move {
+            let key = key?;
             if let Some(model) = self.clone_query()?.find(key).await? {
                 return Ok(model);
             }
@@ -5146,10 +5152,10 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     #[track_caller]
     pub fn find(
         mut self,
-        key: impl Into<Value>,
+        key: impl TryInto<Value, Error: Into<DatabaseError>>,
     ) -> impl Future<Output = DatabaseResult<Option<M>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.where_key(key);
+            self.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
             self.first().await
         })
     }
@@ -5157,10 +5163,10 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     #[track_caller]
     pub fn find_or_fail(
         mut self,
-        key: impl Into<Value>,
+        key: impl TryInto<Value, Error: Into<DatabaseError>>,
     ) -> impl Future<Output = DatabaseResult<M>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.where_key(key);
+            self.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
             self.first_or_fail().await
         })
     }
@@ -5168,14 +5174,14 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     #[track_caller]
     pub fn find_or<T, Fut>(
         mut self,
-        key: impl Into<Value>,
+        key: impl TryInto<Value, Error: Into<DatabaseError>>,
         callback: impl FnOnce() -> Fut,
     ) -> impl Future<Output = DatabaseResult<crate::database::query::FindOr<T, M>>>
     where
         Fut: Future<Output = DatabaseResult<T>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.where_key(key);
+            self.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
             self.first_or(callback).await
         })
     }

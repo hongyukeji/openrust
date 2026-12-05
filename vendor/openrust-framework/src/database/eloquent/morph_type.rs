@@ -196,8 +196,6 @@ impl<E> From<Option<MorphType<E>>> for Value {
     }
 }
 
-impl<E> ColumnInput<MorphType<E>> for &MorphType<E> {}
-impl<E> ColumnInput<Option<MorphType<E>>> for &MorphType<E> {}
 impl<E> ColumnInput<MorphType<E>> for &&MorphType<E> {}
 impl<E> ColumnInput<Option<MorphType<E>>> for &&MorphType<E> {}
 

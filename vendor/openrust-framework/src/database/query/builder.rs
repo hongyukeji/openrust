@@ -907,6 +907,11 @@ impl<'connection> Builder<'connection> {
         self
     }
 
+    pub(in crate::database) fn validate_predicate_bindings(&self) -> DatabaseResult<()> {
+        self.predicates.validate_bindings()?;
+        self.havings.validate_bindings()
+    }
+
     /// 在同一连接或事务上重新构造空查询。
     pub fn new_query(self) -> Self {
         Self::new(self.executor, "")
