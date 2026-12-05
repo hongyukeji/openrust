@@ -1340,13 +1340,14 @@ impl<M: CreateModel> CreateMany<M> {
         };
         for create in &mut self.creates {
             let query = query.clone();
+            create.relation_column = query.creation_foreign_key().or(create.relation_column);
             let previous = create.context.take();
             create.context = Some(Box::new(move |attributes| {
                 let (draft, attributes) = query.prepare_declared_create(attributes)?;
                 let Some(previous) = previous else {
                     return Ok((draft, attributes));
                 };
-                let (mut model, attributes) = previous(attributes)?;
+                let (mut model, mut attributes) = previous(attributes)?;
                 if !draft
                     .get_connection()?
                     .same_query_source(&model.get_connection()?)
@@ -1356,6 +1357,7 @@ impl<M: CreateModel> CreateMany<M> {
                     ));
                 }
                 model.state_mut().casts.merge_from(&draft.state().casts);
+                query.apply_creation_relation(&mut model, &mut attributes)?;
                 Ok((model, attributes))
             }));
         }

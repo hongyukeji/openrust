@@ -674,6 +674,43 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 }
 ```
 
+### 查询已绑定的子关系 {#bound-child-query}
+
+可在模型的 `HasMany` 或 `MorphMany` 方法后直接调用 `filter`、`order_by`，也可用 `query()` 取得带关系约束的查询构建器。读取、更新和删除均受父键以及 `MorphMany` 的类型别名约束，使用 `|` 组合筛选条件时也一样。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, model, update};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    #[has_many]
+    pub posts: HasMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+    pub published: bool,
+}
+
+pub async fn publish(author: &Author, title: &str) -> DatabaseResult<u64> {
+    update!(author.posts().filter(Post::title.eq(title) & Post::published.eq(false)) {
+        published: true,
+    })
+    .await
+}
+
+pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
+    author.posts().query().create().title(title).published(false).await
+}
+```
+
+可通过查询上的 `create()`、`create!` 或 `create_many()` 创建记录。外键和多态类型由关系写入，覆盖调用方为这两列提供的值。`filter` 限定查询匹配的记录，其余创建字段由调用方提供。
+
 ### 为关系方法添加查询约束 {#typed-relation-query}
 
 在已注册的关系方法或嵌套预加载声明上调用 `query`，筛选关联模型、排序或分页。回调在构建声明时执行一次。查询在加载关系时执行，使用关系解析出的连接。回调也可以返回显式指定连接的查询。

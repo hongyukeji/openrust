@@ -1490,6 +1490,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(post.score, Some(3));
     assert!(post.save().await?);
     exercise_declared_relation_writes(connection, &author).await?;
+    Box::pin(exercise_chained_children(connection, &author)).await?;
     Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
     Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
     Box::pin(exercise_nested_owner_creates(connection)).await?;
@@ -1890,6 +1891,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         &article, &video, second.id,
     ))
     .await?;
+    Box::pin(exercise_chained_morph_children(&article, &video)).await?;
 
     connection
         .table("typed_morph_labels")
@@ -1908,6 +1910,72 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     ));
 
     drop_typed_morph_schema(connection).await
+}
+
+async fn exercise_chained_morph_children(
+    article: &EagerArticle,
+    video: &EagerVideo,
+) -> DatabaseResult<()> {
+    let article_type = MorphType::of::<EagerArticle>();
+    let video_type = MorphType::of::<EagerVideo>();
+    let other = create!(EagerMediaLabel {
+        media_type: article_type,
+        media_id: article.id,
+        rank: 9081
+    })
+    .await?;
+    let created = video
+        .labels()
+        .filter(EagerMediaLabel::rank.eq(9080_i64))
+        .create()
+        .media_id(video.id + 1)
+        .media_type(article_type)
+        .rank(Some(9081))
+        .await?;
+    assert_eq!(created.media_id, video.id);
+    assert_eq!(created.media_type, video_type);
+
+    let other_parent = create!(EagerMediaLabel {
+        media_type: video_type,
+        media_id: video.id + 1,
+        rank: 9081
+    })
+    .await?;
+    let selected = video.labels().filter(
+        EagerMediaLabel::id.eq(other.id)
+            | EagerMediaLabel::id.eq(other_parent.id)
+            | EagerMediaLabel::rank.eq(9081_i64),
+    );
+    assert_eq!(update!(selected { rank: 9082 }).await?, 1);
+    assert_eq!(
+        EagerMediaLabel::query().find_or_fail(other.id).await?.rank,
+        Some(9081)
+    );
+    assert_eq!(
+        EagerMediaLabel::query()
+            .find_or_fail(other_parent.id)
+            .await?
+            .rank,
+        Some(9081)
+    );
+    let ordered = video
+        .labels()
+        .order_by(EagerMediaLabel::rank.desc())
+        .filter(EagerMediaLabel::rank.eq(9082_i64))
+        .get()
+        .await?;
+    assert_eq!(ordered.len(), 1);
+    assert_eq!(ordered[0].id, created.id);
+    assert_eq!(
+        video
+            .labels()
+            .filter(EagerMediaLabel::rank.eq(9082_i64) | EagerMediaLabel::id.eq(other.id))
+            .delete()
+            .await?,
+        1
+    );
+    assert!(EagerMediaLabel::query().find(other.id).await?.is_some());
+    Ok(())
 }
 
 async fn exercise_typed_morph_edges(
@@ -3805,6 +3873,84 @@ async fn exercise_declared_relation_writes(
     Ok(())
 }
 
+async fn exercise_chained_children(
+    connection: &Connection,
+    author: &DeclaredAuthor,
+) -> DatabaseResult<()> {
+    let other_id = if author.id == 1 { 2 } else { 1 };
+    let other_author = DeclaredAuthor::query().find_or_fail(other_id).await?;
+    let other = create!(other_author.posts() { id: 9083, score: 9081 }).await?;
+
+    let selected = author.posts().filter(DeclaredPost::score.eq(9081_i64));
+    let created = selected
+        .create()
+        .id(9081)
+        .author_id(other_author.id)
+        .score(Some(9081))
+        .await?;
+    assert_eq!(created.author_id, author.id);
+    let batch = selected
+        .create_many([DeclaredPost::create()
+            .id(9082)
+            .author(&other_author)
+            .score(Some(9081))])
+        .await?;
+    assert_eq!(batch[0].author_id, author.id);
+    let failure = selected
+        .create_many([
+            DeclaredPost::create().id(9084).score(Some(9081)),
+            DeclaredPost::create().id(other.id).score(Some(9081)),
+        ])
+        .await;
+    assert!(failure.is_err());
+    assert!(DeclaredPost::query().find(9084).await?.is_none());
+
+    let mut selected = selected;
+    selected.or_where_key(other.id);
+    assert_eq!(update!(selected { score: 9082 }).await?, 2);
+    let sorted = author
+        .posts()
+        .order_by(DeclaredPost::id.desc())
+        .filter(DeclaredPost::score.eq(9082_i64))
+        .get()
+        .await?;
+    assert_eq!(
+        sorted.iter().map(|post| post.id).collect::<Vec<_>>(),
+        [9082, 9081]
+    );
+    assert_eq!(
+        DeclaredPost::query().find_or_fail(other.id).await?.score,
+        Some(9081)
+    );
+
+    let unbound = || HasMany::<DeclaredAuthor, DeclaredPost>::new("id", "author_id").query();
+    assert!(matches!(
+        unbound().get().await,
+        Err(DatabaseError::RelationQuery(_))
+    ));
+    assert!(matches!(
+        unbound().create().id(9085).author_id(other_author.id).await,
+        Err(DatabaseError::RelationQuery(_))
+    ));
+    assert!(DeclaredPost::query().find(9085).await?.is_none());
+
+    assert_eq!(
+        author
+            .posts()
+            .filter(DeclaredPost::score.eq(9082_i64) | DeclaredPost::id.eq(other.id))
+            .delete()
+            .await?,
+        2
+    );
+    assert!(DeclaredPost::query().find(other.id).await?.is_some());
+    connection
+        .table("eager_posts")
+        .r#where("id", "=", other.id)
+        .delete()
+        .await?;
+    Ok(())
+}
+
 async fn exercise_join_rows(connection: &Connection) -> DatabaseResult<()> {
     assert_eq!(DefaultJoinRow::TABLE, "default_join_row");
     let loaded = authors_with_memberships().await?;
@@ -5113,6 +5259,7 @@ async fn sqlite_typed_eager_through_http() {
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_many_to_many_creates(&Db::connection(None)?)).await?;
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
+        Box::pin(exercise_chained_children(&Db::connection(None)?, &author)).await?;
         let link = author
             .linked_posts()
             .with_create_values(joined!(AuthorPost { level: "http" }))?;

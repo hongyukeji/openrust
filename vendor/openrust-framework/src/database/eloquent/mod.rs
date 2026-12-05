@@ -49,7 +49,7 @@ use crate::database::Value;
 mod searchable;
 
 pub use crate::model_fields;
-pub use builder::{Builder, DeclaredBuilder, Key};
+pub use builder::{Builder, DeclaredBuilder, Key, RelationBuilder};
 pub use collection::{
     BorrowedRelatedModel, Collection, CollectionModel, MorphCollectionModel, RelatedCollectionModel,
 };

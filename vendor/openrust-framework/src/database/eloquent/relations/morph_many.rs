@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, Model},
+    eloquent::{
+        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, Model, RelationBuilder,
+    },
     query,
 };
 
@@ -109,6 +111,24 @@ impl<P: Model, R: Model> MorphMany<P, R> {
     #[doc(hidden)]
     pub fn __bind_model(self, parent: &P) -> Self {
         Self(self.0.__bind_model(parent))
+    }
+
+    /// 查询绑定父模型和多态类型下的子记录。
+    #[must_use]
+    pub fn query(self) -> RelationBuilder<R> {
+        self.0.query()
+    }
+
+    /// 筛选绑定父模型和多态类型下的子记录。
+    #[must_use]
+    pub fn filter(self, conditions: impl Into<query::Conditions>) -> RelationBuilder<R> {
+        self.query().filter(conditions)
+    }
+
+    /// 对绑定父模型和多态类型下的子记录排序。
+    #[must_use]
+    pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
+        self.query().order_by(order)
     }
 
     pub(in crate::database::eloquent) fn create_nested<'a>(

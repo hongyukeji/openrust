@@ -674,6 +674,43 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 }
 ```
 
+### 查詢已繫結的子關聯 {#bound-child-query}
+
+可在模型的 `HasMany` 或 `MorphMany` 方法後直接呼叫 `filter`、`order_by`，也可用 `query()` 取得帶關聯約束的查詢建構器。讀取、更新和刪除均受父鍵以及 `MorphMany` 的類型別名約束，使用 `|` 組合篩選條件時也是如此。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, model, update};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    #[has_many]
+    pub posts: HasMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+    pub published: bool,
+}
+
+pub async fn publish(author: &Author, title: &str) -> DatabaseResult<u64> {
+    update!(author.posts().filter(Post::title.eq(title) & Post::published.eq(false)) {
+        published: true,
+    })
+    .await
+}
+
+pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
+    author.posts().query().create().title(title).published(false).await
+}
+```
+
+可透過查詢上的 `create()`、`create!` 或 `create_many()` 建立記錄。外鍵和多型類型由關聯寫入，覆寫呼叫端為這兩欄提供的值。`filter` 限定查詢符合的記錄，其餘建立欄位由呼叫端提供。
+
 ### 為關聯方法加入查詢約束 {#typed-relation-query}
 
 在已註冊的關聯方法或巢狀預先載入宣告上呼叫 `query`，篩選關聯模型、排序或分頁。回呼在建立宣告時執行一次。查詢在載入關聯時執行，使用關聯解析出的連線。回呼也可以傳回明確指定連線的查詢。

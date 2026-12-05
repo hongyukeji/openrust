@@ -5,7 +5,7 @@ use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
         Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, MassUpdateBuilder,
-        MassUpdateModel, Model,
+        MassUpdateModel, Model, RelationBuilder,
     },
     events::with_query_caller,
     query,
@@ -244,6 +244,41 @@ impl<P: Model, R: Model> HasMany<P, R> {
     pub fn __bind_model(mut self, parent: &P) -> Self {
         self.0.bind_parent(parent);
         self
+    }
+
+    /// 查询绑定父模型的子记录，保留关系键和声明约束。
+    #[must_use]
+    pub fn query(self) -> RelationBuilder<R> {
+        match self.bound_query() {
+            Ok(query) => query.with_mode(),
+            Err(error) => Builder::failed_relation(error).with_mode(),
+        }
+    }
+
+    fn bound_query(self) -> DatabaseResult<Builder<'static, R>> {
+        let parent = self.0.bound_parent()?;
+        let query = self.pagination_query(&parent)?;
+        Ok(query.with_relation_creation(
+            Some(self.0.related),
+            self.0.discriminator.map(|(column, _)| column),
+            move |model| {
+                self.set_parent_attributes(&parent, model)?;
+                self.0.hydrate_inverse(&parent, model);
+                Ok(())
+            },
+        ))
+    }
+
+    /// 筛选绑定父模型的子记录。
+    #[must_use]
+    pub fn filter(self, conditions: impl Into<query::Conditions>) -> RelationBuilder<R> {
+        self.query().filter(conditions)
+    }
+
+    /// 对绑定父模型的子记录排序。
+    #[must_use]
+    pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
+        self.query().order_by(order)
     }
 
     pub(super) fn bound_update_query(&self) -> DatabaseResult<Option<Builder<'static, R>>> {

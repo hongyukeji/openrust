@@ -674,6 +674,43 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
 }
 ```
 
+### Querying a bound child relation {#bound-child-query}
+
+Call `filter` or `order_by` directly on a model's `HasMany` or `MorphMany` method, or call `query()` to start with the scoped builder. The relation's parent key and, for `MorphMany`, its type alias apply to reads, updates and deletes even when a filter uses `|`.
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, model, update};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    #[has_many]
+    pub posts: HasMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+    pub published: bool,
+}
+
+pub async fn publish(author: &Author, title: &str) -> DatabaseResult<u64> {
+    update!(author.posts().filter(Post::title.eq(title) & Post::published.eq(false)) {
+        published: true,
+    })
+    .await
+}
+
+pub async fn add_draft(author: &Author, title: &str) -> DatabaseResult<Post> {
+    author.posts().query().create().title(title).published(false).await
+}
+```
+
+Create through the query with `create()`, `create!`, or `create_many()`. The relation supplies the foreign key and morph type, overriding values supplied for those columns. `filter` limits the rows a query matches and leaves other creation fields to the caller.
+
 ### Constraining a relation method {#typed-relation-query}
 
 Use `query` on a registered relation method or a nested eager-load declaration to filter, sort, or page the related models. The callback runs once when you build the declaration. The query executes when the relation is loaded and uses the relation’s resolved connection unless the callback supplies an explicit one.

@@ -101,6 +101,19 @@ type OnDelete<M> =
 type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
 type AfterKeyedPluck =
     dyn Fn(ValueCollection<Value>) -> DatabaseResult<ValueCollection<Value>> + Send + Sync;
+type BindRelationModel<M> = dyn Fn(&mut M) -> DatabaseResult<()> + Send + Sync;
+
+struct RelationCreation<M> {
+    foreign_key: Option<&'static str>,
+    discriminator: Option<&'static str>,
+    bind: Box<BindRelationModel<M>>,
+}
+
+impl<M: Model> RelationCreation<M> {
+    fn columns(&self) -> impl Iterator<Item = &'static str> {
+        self.foreign_key.into_iter().chain(self.discriminator)
+    }
+}
 
 /// Builds model queries and hydrates results from the selected connection.
 pub struct Builder<'connection, M: Model, Mode = ()> {
@@ -111,6 +124,7 @@ pub struct Builder<'connection, M: Model, Mode = ()> {
     pub(super) casts: CastOverrides,
     predicates: query::Conditions,
     pub(super) pending_attributes: Attributes,
+    relation_creation: Option<Arc<RelationCreation<M>>>,
     eager_load: EagerLoads<M>,
     after_query: Vec<Arc<AfterQuery<M>>>,
     after_pluck: Vec<Arc<AfterPluck>>,
@@ -130,6 +144,12 @@ pub struct DeclaredQueryMode;
 /// 查询由 `#[model]` 声明的模型，支持模型字段的批量写入构建器。
 pub type DeclaredBuilder<M> = Builder<'static, M, DeclaredQueryMode>;
 
+#[doc(hidden)]
+pub struct RelationQueryMode;
+
+/// 查询已绑定父模型的子关系，支持在查询上创建关联模型。
+pub type RelationBuilder<M> = Builder<'static, M, RelationQueryMode>;
+
 impl<M: Model> Builder<'static, M> {
     #[doc(hidden)]
     pub fn __declared_writes(self) -> DeclaredBuilder<M> {
@@ -147,11 +167,16 @@ impl<M: Model> Builder<'static, M> {
             Err(DatabaseError::RelationQuery(connection_error.clone()))
         });
         let mut conditions = query::Conditions::default();
+        let predicate_error = error.clone();
         // 即使调用方切换了连接，原先失败的查询也不能失去关联条件后执行。
         conditions.deferred_raw(false, move |_| {
-            Err(DatabaseError::RelationQuery(error.clone()))
+            Err(DatabaseError::RelationQuery(predicate_error.clone()))
         });
-        Self::empty(base.filter(conditions)).__declared_writes()
+        Self::empty(base.filter(conditions))
+            .with_relation_creation(None, None, move |_| {
+                Err(DatabaseError::RelationQuery(error.clone()))
+            })
+            .__declared_writes()
     }
 
     pub(super) fn for_model(model: &M, connection: &Connection) -> Self {
@@ -227,6 +252,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             casts: self.casts.clone(),
             predicates: self.predicates.clone(),
             pending_attributes: self.pending_attributes.clone(),
+            relation_creation: self.relation_creation.clone(),
             eager_load: self.eager_load.clone(),
             after_query: self.after_query.clone(),
             after_pluck: self.after_pluck.clone(),
@@ -594,6 +620,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             casts: CastOverrides::default(),
             predicates: query::Conditions::default(),
             pending_attributes: Attributes::new(),
+            relation_creation: None,
             eager_load: EagerLoads::default(),
             after_query: Vec::new(),
             after_pluck: Vec::new(),
@@ -617,6 +644,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             casts,
             predicates,
             pending_attributes,
+            relation_creation,
             eager_load,
             after_query,
             after_pluck,
@@ -637,6 +665,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
             casts,
             predicates,
             pending_attributes,
+            relation_creation,
             eager_load,
             after_query,
             after_pluck,
@@ -3396,23 +3425,75 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// 使用当前查询的连接、模型表、转换规则和待填属性构造模型。
     pub fn new_model_instance(&self, attributes: Attributes) -> DatabaseResult<M> {
-        self.make_with_attributes(self.creation_attributes(attributes))
+        let mut model = self.make_with_attributes(self.creation_attributes(attributes))?;
+        self.bind_created_relation(&mut model)?;
+        Ok(model)
     }
 
     pub(super) fn creation_attributes(&self, attributes: Attributes) -> Attributes {
         let mut pending = self.pending_attributes.clone();
         pending.extend(attributes);
+        if let Some(relation) = &self.relation_creation {
+            for column in relation.columns() {
+                pending.remove(column);
+            }
+        }
         pending
+    }
+
+    pub(super) fn with_relation_creation(
+        mut self,
+        foreign_key: Option<&'static str>,
+        discriminator: Option<&'static str>,
+        bind: impl Fn(&mut M) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) -> Self {
+        self.relation_creation = Some(Arc::new(RelationCreation {
+            foreign_key,
+            discriminator,
+            bind: Box::new(bind),
+        }));
+        self
+    }
+
+    pub(super) fn creation_foreign_key(&self) -> Option<&'static str> {
+        self.relation_creation
+            .as_ref()
+            .and_then(|relation| relation.foreign_key)
+    }
+
+    fn bind_created_relation(&self, model: &mut M) -> DatabaseResult<()> {
+        if let Some(relation) = &self.relation_creation {
+            (relation.bind)(model)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn apply_creation_relation(
+        &self,
+        model: &mut M,
+        attributes: &mut Attributes,
+    ) -> DatabaseResult<()> {
+        self.bind_created_relation(model)?;
+        if let Some(relation) = &self.relation_creation {
+            attributes.extend(relation.columns().filter_map(|column| {
+                model
+                    .state()
+                    .attributes
+                    .get(column)
+                    .map(|value| (column.into(), value.clone()))
+            }));
+        }
+        Ok(())
     }
 
     pub(super) fn prepare_declared_create(
         &self,
         attributes: Attributes,
     ) -> DatabaseResult<(M, Attributes)> {
-        Ok((
-            self.make_with_attributes(Attributes::new())?,
-            self.creation_attributes(attributes),
-        ))
+        let mut model = self.make_with_attributes(Attributes::new())?;
+        let mut attributes = self.creation_attributes(attributes);
+        self.apply_creation_relation(&mut model, &mut attributes)?;
+        Ok((model, attributes))
     }
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
@@ -3430,7 +3511,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+    fn create_attributes(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let mut model = self.make_async(attributes).await?;
             model.save().await?;
@@ -3441,13 +3522,13 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     /// 创建模型并抑制本次操作中的模型事件。
     #[track_caller]
     pub fn create_quietly(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
-        M::without_events(self.create(attributes))
+        M::without_events(self.create_attributes(attributes))
     }
 
     /// 在本次创建操作中跳过批量赋值保护。
     #[track_caller]
     pub fn force_create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
-        super::concerns::guards_attributes::unguarded(self.create(attributes))
+        super::concerns::guards_attributes::unguarded(self.create_attributes(attributes))
     }
 
     /// 跳过批量赋值保护并抑制本次操作中的模型事件。
@@ -3828,6 +3909,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                 .await?;
             }
             model.state_mut().replace_attributes(attributes);
+            self.bind_created_relation(&mut model)?;
             prepared.push(model);
         }
         self.prepare_insert_models(prepared).await
@@ -3907,8 +3989,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     pub async fn make_async(&self, attributes: Attributes) -> DatabaseResult<M> {
-        self.make_with_attributes_async(self.creation_attributes(attributes))
-            .await
+        let mut model = self
+            .make_with_attributes_async(self.creation_attributes(attributes))
+            .await?;
+        self.bind_created_relation(&mut model)?;
+        Ok(model)
     }
 
     pub(super) async fn make_with_attributes_async(
@@ -5281,8 +5366,20 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
 impl<M: Model> Builder<'static, M> {
     #[track_caller]
+    pub fn create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+        self.create_attributes(attributes)
+    }
+
+    #[track_caller]
     pub fn update(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<u64>> {
         self.update_attributes(attributes)
+    }
+}
+
+impl<M: Model> DeclaredBuilder<M> {
+    #[track_caller]
+    pub fn create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+        self.create_attributes(attributes)
     }
 }
 
@@ -5290,6 +5387,21 @@ impl<M: super::MassUpdateModel> DeclaredBuilder<M> {
     /// 设置字段并等待写入当前查询选中的所有模型行。
     #[track_caller]
     pub fn update(&self) -> M::MassUpdate {
+        self.mass_update()
+    }
+}
+
+impl<M: super::MassUpdateModel> RelationBuilder<M> {
+    /// 设置字段并更新当前关系查询选中的记录。
+    #[track_caller]
+    pub fn update(&self) -> M::MassUpdate {
+        self.mass_update()
+    }
+}
+
+impl<M: super::MassUpdateModel, Mode: 'static> Builder<'static, M, Mode> {
+    #[track_caller]
+    fn mass_update(&self) -> M::MassUpdate {
         let query = self
             .query
             .clone_connection_query()
@@ -5302,6 +5414,36 @@ impl<M: super::CreateModel> DeclaredBuilder<M> {
     /// 在查询使用的连接上创建并回读模型，整批共用一个事务。
     #[track_caller]
     pub fn create_many<V: super::IntoCreate<M>>(
+        &self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> super::CreateMany<M> {
+        self.create_many_through(creates)
+    }
+}
+
+impl<M: super::CreateModel> RelationBuilder<M> {
+    /// 创建一个记录，父键和多态类型由关系提供。
+    #[track_caller]
+    pub fn create(&self) -> M::Builder {
+        match self.snapshot_connection_query() {
+            Ok(query) => super::CreateTarget::__create_target(query),
+            Err(error) => M::__create_builder().in_context(move |_| Err(error)).into(),
+        }
+    }
+
+    /// 在同一事务中创建多条记录，父键和多态类型由关系提供。
+    #[track_caller]
+    pub fn create_many<V: super::IntoCreate<M>>(
+        &self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> super::CreateMany<M> {
+        self.create_many_through(creates)
+    }
+}
+
+impl<M: super::CreateModel, Mode: 'static> Builder<'static, M, Mode> {
+    #[track_caller]
+    fn create_many_through<V: super::IntoCreate<M>>(
         &self,
         creates: impl IntoIterator<Item = V>,
     ) -> super::CreateMany<M> {
@@ -5318,9 +5460,14 @@ impl<M: super::CreateModel, Mode: 'static> super::CreateTarget for Builder<'stat
 
     #[track_caller]
     fn __create_target(self) -> M::Builder {
-        M::__create_builder()
-            .in_context(move |attributes| self.prepare_declared_create(attributes))
-            .into()
+        let create = M::__create_builder();
+        let foreign_key = self.creation_foreign_key();
+        let prepare = move |attributes| self.prepare_declared_create(attributes);
+        match foreign_key {
+            Some(column) => create.in_relation_context(column, prepare),
+            None => create.in_context(prepare),
+        }
+        .into()
     }
 }
 
