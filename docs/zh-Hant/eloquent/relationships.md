@@ -199,7 +199,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphType, create, model, morph},
+    model::{MorphTo, MorphType, create, model, morph},
 };
 
 #[morph]
@@ -225,6 +225,8 @@ pub struct Activity {
     pub id: i64,
     pub subject_type: MorphType<Subject>,
     pub subject_id: i64,
+    #[morph_to]
+    pub subject: MorphTo<Subject>,
 }
 
 pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
@@ -235,11 +237,17 @@ pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
 }
 
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
-    Subject::find(activity.subject_type, activity.subject_id).await
+    activity.subject().first().await
+}
+
+pub async fn activity_with_subject(id: i64) -> DatabaseResult<Activity> {
+    Activity::query().with(Activity::subject).find_or_fail(id).await
 }
 ```
 
 透過 `MorphType::of::<Model>()` 繫結已宣告的別名，透過 `MorphType::parse` 驗證外部輸入。資料庫中的別名超出列舉範圍時，讀取會失敗。`Subject::find` 依型別和主鍵查找，記錄不存在時回傳 `None`。
+
+在 `<欄位>_type` 和 `<欄位>_id` 兩欄旁宣告 `#[morph_to]`。使用 `with(Activity::subject)` 批次預先載入所屬模型，或呼叫 `activity.subject().first()` 讀取單筆。選用關聯使用 `MorphTo<Option<Subject>>`，並將對應兩欄都宣告為可空。必填關聯在預先載入時發現所屬模型缺失會報錯。
 
 ### 自訂多型類型 {#custom-polymorphic-types}
 

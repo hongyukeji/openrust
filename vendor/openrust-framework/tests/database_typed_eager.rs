@@ -996,8 +996,15 @@ struct EagerVideo {
 struct EagerMediaLabel {
     id: i64,
     media_type: MorphType<EagerMedia>,
+    #[column("former_type")]
     previous_type: Option<MorphType<EagerMedia>>,
     media_id: i64,
+    #[column("former_id")]
+    previous_id: Option<i64>,
+    #[morph_to]
+    media: openrust::model::MorphTo<EagerMedia>,
+    #[morph_to]
+    previous: openrust::model::MorphTo<Option<EagerMedia>>,
 }
 
 #[morph]
@@ -1629,7 +1636,8 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .create("typed_morph_labels", |table| {
             table.id();
             table.string("media_type", 40);
-            table.string("previous_type", 40).nullable();
+            table.string("former_type", 40).nullable();
+            table.big_integer("former_id").nullable();
             table.big_integer("media_id");
         })
         .await?;
@@ -1664,6 +1672,28 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     .await?;
     assert_eq!(label.media_type, video_type);
     assert_eq!(label.previous_type, None);
+    assert!(!label.media.is_loaded());
+    assert!(
+        matches!(label.media().first().await?, Some(EagerMedia::Video(value)) if value.caption == "Intro")
+    );
+    assert!(label.previous().first().await?.is_none());
+    let first_label = EagerMediaLabel::query()
+        .with((EagerMediaLabel::media, EagerMediaLabel::previous))
+        .find_or_fail(label.id)
+        .await?;
+    assert!(matches!(&*first_label.media, EagerMedia::Video(value) if value.caption == "Intro"));
+    let mut local = first_label.clone();
+    local.media_type = article_type;
+    assert!(
+        matches!(local.media().first().await?, Some(EagerMedia::Article(value)) if value.headline == "Paper")
+    );
+    assert!(
+        first_label.previous.is_loaded()
+            && first_label
+                .previous
+                .try_loaded()
+                .is_some_and(Option::is_none)
+    );
     let stored = connection
         .table("typed_morph_labels")
         .r#where("id", "=", label.id)
@@ -1676,7 +1706,8 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .await?;
     update!(label {
         media_type: article_type,
-        previous_type: video_type
+        previous_type: video_type,
+        previous_id: video.id,
     })
     .await?;
     let saved = EagerMediaLabel::query()
@@ -1684,6 +1715,55 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .find_or_fail(label.id)
         .await?;
     assert!(saved.media_type.is::<EagerArticle>());
+    let saved = EagerMediaLabel::query()
+        .with((EagerMediaLabel::media, EagerMediaLabel::previous))
+        .find_or_fail(saved.id)
+        .await?;
+    assert!(matches!(&*saved.media, EagerMedia::Article(value) if value.headline == "Paper"));
+    assert!(matches!(&*saved.previous, Some(EagerMedia::Video(value)) if value.caption == "Intro"));
+    assert_eq!(
+        serde_json::to_value(&saved).unwrap()["previous"],
+        json!({"id": 51, "caption": "Intro"})
+    );
+    assert!(!saved.without_relations().media.is_loaded());
+    assert!(!saved.without_relations().previous.is_loaded());
+
+    let second = create!(EagerMediaLabel {
+        media_type: video_type,
+        media_id: video.id
+    })
+    .await?;
+    let eager = EagerMediaLabel::query()
+        .with(EagerMediaLabel::media)
+        .order_by_column("id", "asc")
+        .get()
+        .await?;
+    assert!(matches!(&*eager[0].media, EagerMedia::Article(_)));
+    assert!(matches!(&*eager[1].media, EagerMedia::Video(_)));
+    let filtered = EagerMediaLabel::query()
+        .has_where(
+            EagerMediaLabel::media.of::<EagerVideo>(),
+            EagerVideo::caption.eq("Intro"),
+        )
+        .get()
+        .await?;
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].id, second.id);
+    let by_identity = EagerMediaLabel::query()
+        .filter(EagerMediaLabel::media.is(&article))
+        .first_or_fail()
+        .await?;
+    assert_eq!(by_identity.id, saved.id);
+    let missing = create!(EagerMediaLabel {
+        media_type: video_type,
+        media_id: video.id + 1
+    })
+    .await?;
+    assert!(missing.media().first().await?.is_none());
+    assert!(matches!(
+        EagerMediaLabel::query().with(EagerMediaLabel::media).find_or_fail(missing.id).await,
+        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "media"
+    ));
     assert_eq!(
         serde_json::to_value(saved.media_type).unwrap(),
         json!("eager_article")

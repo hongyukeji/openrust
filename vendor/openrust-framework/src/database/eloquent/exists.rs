@@ -8,8 +8,9 @@ use crate::database::{
 use super::{
     Builder, IntoEager, Model, MorphEager, NamedRelations,
     eager::relation_from,
+    morph_field::{AcceptsMorphTarget, MorphMethod, RegisteredMorphTargets},
     named_relations::Descriptor,
-    relations::{ExistenceRelation, MorphTarget, MorphTo, NestedRelation, Relation},
+    relations::{ExistenceRelation, MorphTarget, MorphTo, NestedRelation},
 };
 
 /// 接受属于此模型的关系方法，用于存在性查询。
@@ -32,7 +33,7 @@ pub trait IntoHas<M: Model> {
     }
 }
 
-pub trait HasMethod<M: Model>: Relation<Parent = M> {
+pub trait HasMethod<M: Model> {
     type Related;
 
     fn exists(descriptor: Arc<Descriptor>, condition: Option<Conditions>) -> Conditions;
@@ -96,6 +97,14 @@ impl<M: Model> HasMethod<M> for MorphTo<M> {
     }
 }
 
+impl<M: Model, E: super::Morph> HasMethod<M> for super::MorphQuery<M, E> {
+    type Related = E;
+
+    fn exists(descriptor: Arc<Descriptor>, condition: Option<Conditions>) -> Conditions {
+        <MorphTo<M> as HasMethod<M>>::exists(descriptor, condition)
+    }
+}
+
 impl<M, R, F> IntoHas<M> for F
 where
     M: Model,
@@ -111,43 +120,63 @@ where
 }
 
 /// 已通过 `NamedRelations::morph_to_method` 注册的反向多态关系方法。
-pub trait MorphRelation<M: Model>: Copy + Send + Sync + 'static {
+pub trait MorphRelation<M: Model, Targets = RegisteredMorphTargets>:
+    Copy + Send + Sync + 'static
+{
     /// 为指定目标模型追加预加载关系。
-    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M>;
+    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M>
+    where
+        Targets: AcceptsMorphTarget<N>;
 
     /// 为指定目标模型配置查询。回调在声明时执行一次。
     fn query<N: Model>(
         self,
         clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
-    ) -> MorphEager<M>;
+    ) -> MorphEager<M>
+    where
+        Targets: AcceptsMorphTarget<N>;
 
     /// 将关系限定到目标模型 `N`。
-    fn of<N: Model>(self) -> MorphOf<M, N>;
+    fn of<N: Model>(self) -> MorphOf<M, N>
+    where
+        Targets: AcceptsMorphTarget<N>;
 
     /// 匹配引用此模型的记录，使用注册的类型别名及目标键。
-    fn is<N: Model>(self, model: &N) -> Conditions;
+    fn is<N: Model>(self, model: &N) -> Conditions
+    where
+        Targets: AcceptsMorphTarget<N>;
 
     /// 匹配引用任何已注册类型的现存记录的父模型。
     fn exists(self) -> Conditions;
 }
 
-impl<M, F> MorphRelation<M> for F
+impl<M, F, R> MorphRelation<M, R::Targets> for F
 where
     M: Model,
-    F: Fn(&M) -> MorphTo<M> + Copy + Send + Sync + 'static,
+    R: MorphMethod<M> + HasMethod<M>,
+    F: Fn(&M) -> R + Copy + Send + Sync + 'static,
 {
-    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M> {
+    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M>
+    where
+        R::Targets: AcceptsMorphTarget<N>,
+    {
         MorphEager::for_method::<F>().morph_with(relations)
     }
 
     fn query<N: Model>(
         self,
         clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
-    ) -> MorphEager<M> {
+    ) -> MorphEager<M>
+    where
+        R::Targets: AcceptsMorphTarget<N>,
+    {
         MorphEager::for_method::<F>().query(clauses)
     }
 
-    fn of<N: Model>(self) -> MorphOf<M, N> {
+    fn of<N: Model>(self) -> MorphOf<M, N>
+    where
+        R::Targets: AcceptsMorphTarget<N>,
+    {
         MorphOf {
             descriptor: || NamedRelations::<M>::method_descriptor::<F>().1,
             types: PhantomData,
@@ -155,7 +184,10 @@ where
     }
 
     #[track_caller]
-    fn is<N: Model>(self, model: &N) -> Conditions {
+    fn is<N: Model>(self, model: &N) -> Conditions
+    where
+        R::Targets: AcceptsMorphTarget<N>,
+    {
         let (_, descriptor) = NamedRelations::<M>::method_descriptor::<F>();
         let attributes = model.state().get_attributes().clone();
         Conditions::deferred_relation(move |_, parent| {

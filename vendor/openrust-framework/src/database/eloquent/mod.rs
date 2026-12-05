@@ -21,6 +21,7 @@ mod model_fields;
 mod model_list;
 mod model_write;
 mod morph_eager;
+mod morph_field;
 mod morph_type;
 mod named_relations;
 mod observer;
@@ -91,6 +92,9 @@ pub use model_write::{
 };
 pub use model_write::{CreateMany, IntoCreate, IntoParent, IntoRow, UpdateValue};
 pub use morph_eager::MorphEager;
+#[doc(hidden)]
+pub use morph_field::{AcceptsMorphTarget, MorphMethod, RegisteredMorphTargets};
+pub use morph_field::{MorphQuery, MorphTo};
 #[doc(hidden)]
 pub use morph_type::{__distinct_morphs, __find_morph, MorphModel, Variant};
 pub use morph_type::{Morph, MorphType};

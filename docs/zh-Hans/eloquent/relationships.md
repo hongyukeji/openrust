@@ -199,7 +199,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphType, create, model, morph},
+    model::{MorphTo, MorphType, create, model, morph},
 };
 
 #[morph]
@@ -225,6 +225,8 @@ pub struct Activity {
     pub id: i64,
     pub subject_type: MorphType<Subject>,
     pub subject_id: i64,
+    #[morph_to]
+    pub subject: MorphTo<Subject>,
 }
 
 pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
@@ -235,11 +237,17 @@ pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
 }
 
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
-    Subject::find(activity.subject_type, activity.subject_id).await
+    activity.subject().first().await
+}
+
+pub async fn activity_with_subject(id: i64) -> DatabaseResult<Activity> {
+    Activity::query().with(Activity::subject).find_or_fail(id).await
 }
 ```
 
 通过 `MorphType::of::<Model>()` 绑定已声明的别名，通过 `MorphType::parse` 校验外部输入。数据库中的别名超出枚举范围时，读取会失败。`Subject::find` 按类型和主键查找，记录不存在时返回 `None`。
+
+在 `<字段>_type` 和 `<字段>_id` 两列旁声明 `#[morph_to]`。使用 `with(Activity::subject)` 批量预加载所属模型，或调用 `activity.subject().first()` 读取单条。可选关系使用 `MorphTo<Option<Subject>>`，并将对应两列都声明为可空。必填关系在预加载时发现所属模型缺失会报错。
 
 ### 自定义多态类型 {#custom-polymorphic-types}
 

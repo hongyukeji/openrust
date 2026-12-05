@@ -66,6 +66,7 @@ enum Kind {
     HasOne,
     BelongsTo,
     BelongsToMany,
+    MorphTo,
 }
 
 impl Kind {
@@ -75,6 +76,7 @@ impl Kind {
             "has_one" => Some(Self::HasOne),
             "belongs_to" => Some(Self::BelongsTo),
             "belongs_to_many" => Some(Self::BelongsToMany),
+            "morph_to" => Some(Self::MorphTo),
             _ => None,
         }
     }
@@ -85,6 +87,7 @@ impl Kind {
             Self::HasOne => "HasOne",
             Self::BelongsTo => "BelongsTo",
             Self::BelongsToMany => "BelongsToMany",
+            Self::MorphTo => "MorphTo",
         }
     }
 
@@ -93,11 +96,12 @@ impl Kind {
             Self::HasMany | Self::HasOne => &["foreign_key", "local_key", "filter"],
             Self::BelongsTo => &["foreign_key", "owner_key", "filter"],
             Self::BelongsToMany => &["table", "foreign_join_key", "related_join_key", "filter"],
+            Self::MorphTo => &[],
         }
     }
 
     fn is_one(self) -> bool {
-        matches!(self, Self::HasOne | Self::BelongsTo)
+        matches!(self, Self::HasOne | Self::BelongsTo | Self::MorphTo)
     }
 }
 
@@ -107,6 +111,7 @@ struct Relation {
     options: Options,
     related: Type,
     join: Option<Type>,
+    optional: bool,
 }
 
 struct Scalar {
@@ -213,6 +218,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                 options,
                 related: related.clone(),
                 join,
+                optional: super::option_inner(target).is_some(),
             }),
         ));
     }
@@ -263,7 +269,11 @@ fn related_name(ty: &Type) -> Result<String> {
 }
 
 impl Relation {
-    fn factory(&self, parent: &str) -> Result<(Ident, TokenStream, TokenStream)> {
+    fn factory(
+        &self,
+        parent: &str,
+        columns: &[Scalar],
+    ) -> Result<(Ident, TokenStream, TokenStream)> {
         let related = &self.related;
         let parent_ty = quote!(Self);
         let model = quote!(::openrust::model::Model);
@@ -324,6 +334,41 @@ impl Relation {
                         base,
                     ),
                 }
+            }
+            Kind::MorphTo => {
+                let name = self.field.unraw().to_string();
+                let find = |suffix| {
+                    let expected = format!("{name}_{suffix}");
+                    columns
+                        .iter()
+                        .find(|column| column.field.unraw() == expected)
+                        .ok_or_else(|| {
+                            Error::new_spanned(
+                                &self.field,
+                                format!("多态关系 `{name}` 需要字段 `{expected}`"),
+                            )
+                        })
+                };
+                let ty = find("type")?;
+                let key = find("id")?;
+                let ty_field = &ty.field;
+                let key_field = &key.field;
+                let ty_column = &ty.column;
+                let key_column = &key.column;
+                let mut ty_ty = quote!(::openrust::model::MorphType<#related>);
+                let mut key_ty = quote!(<#related as ::openrust::model::Morph>::Key);
+                if self.optional {
+                    ty_ty = quote!(::core::option::Option<#ty_ty>);
+                    key_ty = quote!(::core::option::Option<#key_ty>);
+                }
+                (
+                    quote!(#descriptors::MorphTo<Self>),
+                    quote!({
+                        let _: ::openrust::model::Column<Self, #ty_ty> = Self::#ty_field;
+                        let _: ::openrust::model::Column<Self, #key_ty> = Self::#key_field;
+                        <#related as ::openrust::model::Morph>::__targets(#descriptors::MorphTo::new(#ty_column, #key_column).named(#name))
+                    }),
+                )
             }
         };
         let constructor = match self.options.0.get("filter") {
@@ -416,7 +461,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     for relation in &relations {
         let field = &relation.field;
         let relation_name = field.unraw().to_string();
-        let (factory, descriptor, constructor) = relation.factory(&snake)?;
+        let (factory, descriptor, constructor) = relation.factory(&snake, &columns)?;
         let write = match relation.kind {
             Kind::BelongsTo => {
                 let related = &relation.related;
@@ -448,6 +493,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     input,
                 ))
             }
+            Kind::MorphTo => None,
         };
         if let Some((marker, constructor, input)) = write {
             writable_relations.push((
@@ -459,18 +505,34 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 input,
             ));
         }
-        methods.push(quote! {
-            #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }
-            fn #factory() -> #descriptor { #constructor }
-        });
-        registrations.push(quote!(.nested_method(#relation_name, Self::#field, Self::#factory)));
+        if relation.kind == Kind::MorphTo {
+            let related = &relation.related;
+            let ty = format_ident!("{relation_name}_type");
+            let key = format_ident!("{relation_name}_id");
+            methods.push(quote! {
+                #vis fn #field(&self) -> #framework::MorphQuery<Self, #related> {
+                    #framework::MorphQuery::__new(self, Self::#factory(), &self.#ty, &self.#key)
+                }
+            });
+            registrations.push(
+                quote!(.__declared_morph_to_method(#relation_name, Self::#field, Self::#factory)),
+            );
+            validate.push(quote!(self.#field.__validate::<Self>()?;));
+        } else {
+            methods.push(quote! {
+                #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }
+            });
+            registrations
+                .push(quote!(.nested_method(#relation_name, Self::#field, Self::#factory)));
+            if relation.kind.is_one() {
+                validate.push(quote!(self.#field.__validate()?;));
+            }
+        }
+        methods.push(quote!(fn #factory() -> #descriptor { #constructor }));
         let slot = format_ident!("{}", relation.kind.slot());
         empty.push(quote!(#field: ::openrust::model::#slot::__unloaded(#relation_name)));
         project
             .push(quote!(self.#field = ::openrust::model::#slot::__project(self, #relation_name);));
-        if relation.kind.is_one() {
-            validate.push(quote!(self.#field.__validate()?;));
-        }
     }
     let constants = columns.iter().map(|Scalar {field, ty, column, ..}| quote!(
         #[allow(non_upper_case_globals)]

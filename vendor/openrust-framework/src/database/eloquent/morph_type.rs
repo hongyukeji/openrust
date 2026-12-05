@@ -11,7 +11,10 @@ use crate::database::{
     DatabaseError, DatabaseResult, QueryDecode, Value, events::with_query_caller,
 };
 
-use super::{ColumnInput, FillValue, Model};
+use super::{
+    ColumnInput, FillValue, Model,
+    relations::{MorphTarget, MorphTo as MorphDescriptor},
+};
 
 /// 一个声明式多态关系允许使用的模型、别名及共享主键类型。
 pub trait Morph: Clone + fmt::Debug + Serialize + Send + Sync + Sized + 'static {
@@ -19,6 +22,12 @@ pub trait Morph: Clone + fmt::Debug + Serialize + Send + Sync + Sized + 'static 
 
     #[doc(hidden)]
     const __NAMES: &'static [&'static str];
+
+    #[doc(hidden)]
+    fn __targets<M: Model>(relation: MorphDescriptor<M>) -> MorphDescriptor<M>;
+
+    #[doc(hidden)]
+    fn __from_target(target: &MorphTarget) -> Option<Self>;
 
     fn morph(&self) -> MorphType<Self>;
     fn key(&self) -> &Self::Key;

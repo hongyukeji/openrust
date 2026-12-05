@@ -39,6 +39,16 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
     let keys = variants.iter().map(|(variant, ty)| {
         quote_spanned!(ty.span()=> Self::#variant(model) => <#ty as #framework::MorphModel>::__morph_key(model),)
     });
+    let targets = variants.iter().map(|(_, ty)| quote_spanned! {ty.span()=>
+        .target::<#ty>(<#ty as #framework::MorphModel>::__MORPH_NAME, <#ty as #model::Model>::__primary_key())
+    });
+    let loaded = variants.iter().map(|(variant, ty)| {
+        quote_spanned! {ty.span()=>
+            if target.alias() == <#ty as #framework::MorphModel>::__MORPH_NAME {
+                return target.downcast_ref::<#ty>().cloned().map(Self::#variant);
+            }
+        }
+    });
     let searches = variants.iter().map(|(variant, ty)| {
         quote_spanned! {ty.span()=>
             if morph.is::<#ty>() {
@@ -95,6 +105,15 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
 
             fn key(&self) -> &Self::Key {
                 match self { #(#keys)* }
+            }
+
+            fn __targets<M: #model::Model>(relation: #framework::relations::MorphTo<M>) -> #framework::relations::MorphTo<M> {
+                relation #(#targets)*
+            }
+
+            fn __from_target(target: &#framework::relations::MorphTarget) -> ::core::option::Option<Self> {
+                #(#loaded)*
+                ::core::option::Option::None
             }
         }
 

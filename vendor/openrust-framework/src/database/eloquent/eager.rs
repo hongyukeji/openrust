@@ -363,7 +363,7 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
     }
 }
 
-trait EagerMethod<M: Model>: LoadedRelation<Parent = M> {
+trait EagerMethod<M: Model> {
     fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M>;
 }
 
@@ -379,6 +379,12 @@ where
 }
 
 impl<M: Model> EagerMethod<M> for MorphTo<M> {
+    fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M> {
+        MorphEager::<M>::for_method::<F>().__with(loads)
+    }
+}
+
+impl<M: Model, E: super::Morph> EagerMethod<M> for super::MorphQuery<M, E> {
     fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M> {
         MorphEager::<M>::for_method::<F>().__with(loads)
     }

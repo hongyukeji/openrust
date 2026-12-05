@@ -221,6 +221,19 @@ impl<M: Model> NamedRelations<M> {
         self.morph_to(name, factory).bind_method::<F>(name)
     }
 
+    #[doc(hidden)]
+    pub fn __declared_morph_to_method<E: super::Morph, F>(
+        self,
+        name: &'static str,
+        _method: F,
+        factory: impl Fn() -> super::relations::MorphTo<M> + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Fn(&M) -> super::MorphQuery<M, E> + Copy + Send + Sync + 'static,
+    {
+        self.morph_to(name, factory).bind_method::<F>(name)
+    }
+
     pub(super) async fn resolve_route_child(
         &self,
         parent: &M,

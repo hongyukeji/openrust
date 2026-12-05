@@ -199,7 +199,7 @@ Declare the allowed target models with `#[morph]`. Each variant holds one model,
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphType, create, model, morph},
+    model::{MorphTo, MorphType, create, model, morph},
 };
 
 #[morph]
@@ -225,6 +225,8 @@ pub struct Activity {
     pub id: i64,
     pub subject_type: MorphType<Subject>,
     pub subject_id: i64,
+    #[morph_to]
+    pub subject: MorphTo<Subject>,
 }
 
 pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
@@ -235,11 +237,17 @@ pub async fn record_video(video: &Video) -> DatabaseResult<Activity> {
 }
 
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
-    Subject::find(activity.subject_type, activity.subject_id).await
+    activity.subject().first().await
+}
+
+pub async fn activity_with_subject(id: i64) -> DatabaseResult<Activity> {
+    Activity::query().with(Activity::subject).find_or_fail(id).await
 }
 ```
 
 Use `MorphType::of::<Model>()` to bind a declared alias and `MorphType::parse` to validate input from outside the application. A database read fails if the stored alias is outside the enum. `Subject::find` resolves the model by type and primary key and returns `None` when the row is missing.
+
+Declare `#[morph_to]` next to its `<field>_type` and `<field>_id` columns. Load several owners with `with(Activity::subject)` or fetch one with `activity.subject().first()`. For optional owners, use `MorphTo<Option<Subject>>` and make both columns optional. A required relationship reports a missing owner during eager loading.
 
 ### Custom polymorphic types {#custom-polymorphic-types}
 
