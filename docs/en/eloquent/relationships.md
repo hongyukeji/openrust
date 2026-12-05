@@ -1503,6 +1503,34 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### UUID and ULID keys {#pivot-identifier-keys}
+
+Pass a `Uuid` or `Ulid` key directly to `find`, `attach`, `detach`, `update_join_row`, `sync`, or `toggle`. `sync` and `toggle` also accept slices of keys, and their changes contain the related model's key type.
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{BelongsToMany, SyncChanges, model},
+    str::Uuid,
+};
+
+#[model]
+pub struct Catalog {
+    pub id: i64,
+    #[belongs_to_many]
+    pub entries: BelongsToMany<Entry>,
+}
+
+#[model]
+pub struct Entry {
+    pub id: Uuid,
+}
+
+pub async fn replace_entries(catalog: &Catalog, wanted: &[Uuid]) -> DatabaseResult<SyncChanges<Uuid>> {
+    catalog.entries().sync(wanted).await
+}
+```
+
 #### Scoping changes with a query callback {#pivot-callback-scope}
 
 `constrain_query` selects which related keys to consider linked for `sync` and `toggle`, and which existing links `detach` and `update_join_row` can change. The selection uses the same write transaction as the changes. `sync` and `toggle` can still attach an input key that has no link in the selection. Use a pivot condition when you need to distinguish intermediate rows that share a related key.

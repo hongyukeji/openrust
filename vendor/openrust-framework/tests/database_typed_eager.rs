@@ -35,6 +35,7 @@ use openrust::{
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
     routing::Router,
+    str::{Ulid, Uuid},
 };
 
 use futures_util::TryStreamExt as _;
@@ -1053,6 +1054,18 @@ struct SyncKeyGroup {
         related_join_key = "member_id"
     )]
     legacy_members: openrust::model::BelongsToMany<Author>,
+    #[belongs_to_many(
+        table = "sync_key_uuid_links",
+        foreign_join_key = "group_id",
+        related_join_key = "member_id"
+    )]
+    uuid_members: openrust::model::BelongsToMany<UuidSyncMember>,
+    #[belongs_to_many(
+        table = "sync_key_ulid_links",
+        foreign_join_key = "group_id",
+        related_join_key = "member_id"
+    )]
+    ulid_members: openrust::model::BelongsToMany<UlidSyncMember>,
 }
 
 #[model(table = "sync_key_text_members")]
@@ -1064,6 +1077,16 @@ struct TextSyncMember {
 #[model(table = "sync_key_small_members")]
 struct SmallSyncMember {
     id: i16,
+}
+
+#[model(table = "sync_key_uuid_members")]
+struct UuidSyncMember {
+    id: Uuid,
+}
+
+#[model(table = "sync_key_ulid_members")]
+struct UlidSyncMember {
+    id: Ulid,
 }
 
 #[join_row(table = "filter_memberships")]
@@ -2035,6 +2058,7 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
         legacy_members.toggle(1_i64).await?;
     assert_eq!(changes.detached, [Value::Integer(1)]);
 
+    Box::pin(exercise_bound_identifier_keys(connection, &group)).await?;
     for table in [
         "sync_key_legacy_links",
         "sync_key_small_links",
@@ -2042,6 +2066,89 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
         "sync_key_small_members",
         "sync_key_text_members",
         "sync_key_groups",
+    ] {
+        connection.get_schema_builder().drop(table).await?;
+    }
+    Ok(())
+}
+
+async fn exercise_bound_identifier_keys(
+    connection: &Connection,
+    group: &SyncKeyGroup,
+) -> DatabaseResult<()> {
+    let uuid_column = if connection.get_driver_name() == "pgsql" {
+        "UUID"
+    } else {
+        "VARCHAR(36)"
+    };
+    for statement in [
+        format!("CREATE TABLE case_sync_key_uuid_members (id {uuid_column} PRIMARY KEY)"),
+        format!("CREATE TABLE case_sync_key_uuid_links (group_id BIGINT, member_id {uuid_column} REFERENCES case_sync_key_uuid_members(id), PRIMARY KEY (group_id, member_id))"),
+        "CREATE TABLE case_sync_key_ulid_members (id VARCHAR(26) PRIMARY KEY)".to_owned(),
+        "CREATE TABLE case_sync_key_ulid_links (group_id BIGINT, member_id VARCHAR(26), PRIMARY KEY (group_id, member_id))".to_owned(),
+    ] {
+        connection.statement(&statement, &[]).await?;
+    }
+
+    let first_uuid = Uuid::from_u128(1);
+    let second_uuid = Uuid::from_u128(2);
+    let first_ulid = Ulid::from(1_u128);
+    let second_ulid = Ulid::from(2_u128);
+    connection
+        .statement(
+            "INSERT INTO case_sync_key_uuid_members VALUES (?), (?)",
+            &[first_uuid.into(), second_uuid.into()],
+        )
+        .await?;
+    connection
+        .statement(
+            "INSERT INTO case_sync_key_ulid_members VALUES (?), (?)",
+            &[first_ulid.into(), second_ulid.into()],
+        )
+        .await?;
+
+    let uuid_members = group.uuid_members();
+    let borrowed_uuid = &first_uuid;
+    uuid_members.attach(borrowed_uuid).await?;
+    assert_eq!(
+        uuid_members.find(borrowed_uuid).await?.unwrap().id,
+        first_uuid
+    );
+    let wanted: &[Uuid] = &[first_uuid, second_uuid];
+    let changes: SyncChanges<Uuid> = uuid_members.sync(wanted).await?;
+    assert_eq!(changes.attached, [second_uuid]);
+    assert!(changes.detached.is_empty());
+    assert_eq!(
+        uuid_members.toggle(first_uuid).await?.detached,
+        [first_uuid]
+    );
+    assert!(uuid_members.find(first_uuid).await?.is_none());
+    assert!(uuid_members.sync("invalid-uuid").await.is_err());
+    assert_eq!(
+        uuid_members.find(second_uuid).await?.unwrap().id,
+        second_uuid
+    );
+
+    let ulid_members = group.ulid_members();
+    ulid_members.attach(first_ulid).await?;
+    let wanted: &[Ulid] = &[second_ulid];
+    let changes: SyncChanges<Ulid> = ulid_members.sync(wanted).await?;
+    assert_eq!(changes.attached, [second_ulid]);
+    assert_eq!(changes.detached, [first_ulid]);
+    let borrowed_ulid = &second_ulid;
+    assert_eq!(
+        ulid_members.find(borrowed_ulid).await?.unwrap().id,
+        second_ulid
+    );
+    assert_eq!(ulid_members.detach(borrowed_ulid).await?, 1);
+    let changes: SyncChanges<Ulid> = ulid_members.toggle([first_ulid, second_ulid]).await?;
+    assert_eq!(changes.attached, [first_ulid, second_ulid]);
+
+    for table in [
+        "sync_key_uuid_links",
+        "sync_key_ulid_links",
+        "sync_key_uuid_members",
+        "sync_key_ulid_members",
     ] {
         connection.get_schema_builder().drop(table).await?;
     }

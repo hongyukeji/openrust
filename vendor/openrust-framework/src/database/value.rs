@@ -85,6 +85,30 @@ impl From<&Value> for Value {
     }
 }
 
+impl From<uuid::Uuid> for Value {
+    fn from(value: uuid::Uuid) -> Self {
+        Self::from(&value)
+    }
+}
+
+impl From<&uuid::Uuid> for Value {
+    fn from(value: &uuid::Uuid) -> Self {
+        Self::Text(value.to_string())
+    }
+}
+
+impl From<ulid::Ulid> for Value {
+    fn from(value: ulid::Ulid) -> Self {
+        Self::from(&value)
+    }
+}
+
+impl From<&ulid::Ulid> for Value {
+    fn from(value: &ulid::Ulid) -> Self {
+        Self::Text(value.to_string())
+    }
+}
+
 macro_rules! integer_values {
     ($kind:ident, $storage:ty; $($integer:ty),+ $(,)?) => {
         $(

@@ -1505,6 +1505,34 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### UUID 和 ULID 鍵 {#pivot-identifier-keys}
+
+可將 `Uuid` 或 `Ulid` 鍵直接傳給 `find`、`attach`、`detach`、`update_join_row`、`sync` 或 `toggle`。`sync` 和 `toggle` 也接受鍵切片，回傳的變更使用關聯模型的主鍵型別。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{BelongsToMany, SyncChanges, model},
+    str::Uuid,
+};
+
+#[model]
+pub struct Catalog {
+    pub id: i64,
+    #[belongs_to_many]
+    pub entries: BelongsToMany<Entry>,
+}
+
+#[model]
+pub struct Entry {
+    pub id: Uuid,
+}
+
+pub async fn replace_entries(catalog: &Catalog, wanted: &[Uuid]) -> DatabaseResult<SyncChanges<Uuid>> {
+    catalog.entries().sync(wanted).await
+}
+```
+
 #### 用查詢回呼限定連結變更範圍 {#pivot-callback-scope}
 
 `constrain_query` 定義 `sync` 和 `toggle` 視為已關聯的鍵，也限定 `detach` 和 `update_join_row` 可修改的既有連結。查詢與變更使用同一個寫入交易。輸入的鍵在查詢範圍內沒有連結時，`sync` 和 `toggle` 仍可嘗試附加。需要區分共用相同關聯鍵的中間表列時，請使用中間表條件。
