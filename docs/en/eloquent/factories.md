@@ -2363,7 +2363,60 @@ fn children_with_parent<P: Model, C: Model>() -> FactoryBatch<C> {
 }
 ```
 
-Use `has` with `HasOne`, `HasMany`, `MorphOne` or `MorphMany`. Use `r#for` to generate a `BelongsTo` or `MorphTo` owner, or `for_existing` to associate an existing model. Each `for` declaration resolves its required owner once per pair of child and owner database connections. Repeated calls on the same builder reuse that owner. A fresh builder resolves its own owner. A `MorphTo` descriptor must include the owner target and its mapped alias. `has_attached` accepts a `BelongsToMany` or `MorphToMany` descriptor and writes the pivot attributes. Writes are sequential. If a later relation fails, earlier writes can remain.
+Use `has` with `HasOne`, `HasMany`, `MorphOne` or `MorphMany`. `has_attached` accepts a `BelongsToMany` or `MorphToMany` descriptor and writes the pivot attributes. Writes are sequential. If a later relationship fails, earlier writes can remain.
+
+#### Using a relationship method to assign an owner {#factory-typed-owners}
+
+Pass a declared `BelongsTo` or `MorphTo` method to `r#for`, with an existing owner by reference or a factory. A batch shares one resolved owner. A `MorphTo` method accepts models listed in its enum and supplies their declared aliases. You can still pass an explicit relationship descriptor. A `MorphTo` descriptor supplies its registered target and mapped alias.
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    model::{MorphTo, MorphType, model, morph},
+};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+}
+
+#[morph]
+pub enum Subject {
+    Article(Article),
+}
+
+#[model]
+pub struct Activity {
+    pub id: i64,
+    pub subject_type: MorphType<Subject>,
+    pub subject_id: i64,
+    #[morph_to]
+    pub subject: MorphTo<Subject>,
+}
+
+pub async fn activity_for(article: &Article) -> DatabaseResult<Collection<Activity>> {
+    Factory::<Activity>::new(Attributes::new)
+        .count(3)
+        .r#for(Activity::subject, article)
+        .create()
+        .await
+}
+
+pub async fn activity_with_article(
+    articles: Factory<Article>,
+) -> DatabaseResult<Collection<Activity>> {
+    Factory::<Activity>::new(Attributes::new)
+        .count(2)
+        .r#for(Activity::subject, articles)
+        .create()
+        .await
+}
+```
+
+When you reuse the same factory builder, the generated owner is shared for each pair of child and owner connections. A fresh builder resolves its own owner.
+
+#### Changing the owner with states or explicit fields
 
 For `BelongsTo` and `MorphTo`, the last `r#for` or `for_existing` targeting a foreign key replaces the definition of that key. A state or explicit operation attribute can then replace it, including with `Value::Null`. In that case the owner is neither created nor associated. A `MorphTo` declaration still supplies its type as a separate default, which a state can also replace.
 

@@ -2363,7 +2363,60 @@ fn children_with_parent<P: Model, C: Model>() -> FactoryBatch<C> {
 }
 ```
 
-`has` 接收 `HasOne`、`HasMany`、`MorphOne` 或 `MorphMany`。用 `r#for` 创建 `BelongsTo` 或 `MorphTo` 的上级模型，用 `for_existing` 关联已有模型。每个 `for` 声明按子模型与上级模型的数据库连接对解析一次所需的上级。同一构建器重复执行时复用该上级，新构建器独立解析。使用 `MorphTo` 时，描述符需要登记目标模型和映射别名。`has_attached` 接收 `BelongsToMany` 或 `MorphToMany`，并写入中间表属性。写入按顺序执行。后续关联失败时，之前的写入可能保留。
+`has` 接收 `HasOne`、`HasMany`、`MorphOne` 或 `MorphMany`。`has_attached` 接收 `BelongsToMany` 或 `MorphToMany` 描述符，并写入中间表属性。写入按顺序执行。后续关联失败时，之前的写入可能保留。
+
+#### 通过关系方法指定所属模型 {#factory-typed-owners}
+
+向 `r#for` 传入声明式 `BelongsTo` 或 `MorphTo` 的关系方法，并提供已有模型的引用或所属模型工厂。同一批记录共享一个所属模型。`MorphTo` 方法接收枚举中声明的模型，写入该模型的声明别名。也可直接传入关系描述符，`MorphTo` 描述符使用其注册的目标模型和映射别名。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    model::{MorphTo, MorphType, model, morph},
+};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+}
+
+#[morph]
+pub enum Subject {
+    Article(Article),
+}
+
+#[model]
+pub struct Activity {
+    pub id: i64,
+    pub subject_type: MorphType<Subject>,
+    pub subject_id: i64,
+    #[morph_to]
+    pub subject: MorphTo<Subject>,
+}
+
+pub async fn activity_for(article: &Article) -> DatabaseResult<Collection<Activity>> {
+    Factory::<Activity>::new(Attributes::new)
+        .count(3)
+        .r#for(Activity::subject, article)
+        .create()
+        .await
+}
+
+pub async fn activity_with_article(
+    articles: Factory<Article>,
+) -> DatabaseResult<Collection<Activity>> {
+    Factory::<Activity>::new(Attributes::new)
+        .count(2)
+        .r#for(Activity::subject, articles)
+        .create()
+        .await
+}
+```
+
+同一工厂构建器按子模型与所属模型的连接组合复用已生成的所属模型。新构建器独立解析。
+
+#### 通过状态或显式字段覆盖所属模型
 
 对 `BelongsTo` 和 `MorphTo`，同一外键以最后一次 `r#for` 或 `for_existing` 声明覆盖工厂定义。随后可以用状态或操作参数覆盖外键，包括传入 `Value::Null`。此时不会创建或关联上级模型。`MorphTo` 仍单独提供类型默认值，状态也可以覆盖类型。
 

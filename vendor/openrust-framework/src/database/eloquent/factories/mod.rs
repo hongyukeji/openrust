@@ -525,6 +525,30 @@ pub struct Factory<M: Model> {
     after_creating: Vec<Box<CreateCallback<M>>>,
 }
 
+/// 工厂关系可关联一个现有模型，或通过工厂为整批记录生成所属模型。
+pub enum FactoryOwner<M: Model> {
+    Existing(M),
+    Generated(Arc<Factory<M>>),
+}
+
+impl<M: Model> From<M> for FactoryOwner<M> {
+    fn from(model: M) -> Self {
+        Self::Existing(model)
+    }
+}
+
+impl<M: Model> From<&M> for FactoryOwner<M> {
+    fn from(model: &M) -> Self {
+        Self::Existing(M::from_state(model.state().clone()))
+    }
+}
+
+impl<M: Model> From<Factory<M>> for FactoryOwner<M> {
+    fn from(factory: Factory<M>) -> Self {
+        Self::Generated(Arc::new(factory))
+    }
+}
+
 impl<M: Model> Factory<M> {
     conditional_states!();
 
@@ -1022,7 +1046,15 @@ impl<M: Model> Factory<M> {
     }
 
     #[must_use]
-    pub fn r#for<R: Model>(self, relation: impl FactoryParent<M, R>, owner: Factory<R>) -> Self {
+    pub fn r#for<R: Model>(
+        self,
+        relation: impl FactoryParent<M, R>,
+        owner: impl Into<FactoryOwner<R>>,
+    ) -> Self {
+        let owner = match owner.into() {
+            FactoryOwner::Existing(owner) => return self.for_existing(relation, owner),
+            FactoryOwner::Generated(owner) => owner,
+        };
         let relation = Arc::new(relation);
         self.for_resolved(move |_| Ok(relation.clone()), owner)
     }
@@ -1037,7 +1069,7 @@ impl<M: Model> Factory<M> {
         let name = name.into();
         self.for_resolved(
             move |model| named_descriptor::<M, D>(model, &name).map(|relation| Arc::new(relation)),
-            owner,
+            Arc::new(owner),
         )
     }
 
@@ -1053,12 +1085,11 @@ impl<M: Model> Factory<M> {
     fn for_resolved<R: Model, D: FactoryParent<M, R>>(
         mut self,
         relation: impl Fn(&M) -> DatabaseResult<Arc<D>> + Send + Sync + 'static,
-        owner: Factory<R>,
+        owner: Arc<Factory<R>>,
     ) -> Self {
-        let owner = Arc::new(owner);
         let resolved = Arc::new(ResolvedParents::<R>::new());
         self.parents.push(Box::new(move |model| {
-            let relation = relation(model)?;
+            let relation = relation(model)?.__prepare(model);
             let mut prototype = R::from_state(Default::default());
             prototype.state_mut().connection = model.state().connection.clone();
             let foreign_key = relation.factory_foreign_key().map(str::to_owned);
@@ -1235,7 +1266,7 @@ impl<M: Model> Factory<M> {
     ) -> Self {
         let owner = Arc::new(owner);
         self.parents.push(Box::new(move |model| {
-            let relation = relation(model)?;
+            let relation = relation(model)?.__prepare(model);
             let foreign_key = relation.factory_foreign_key().map(str::to_owned);
             let morph_type = relation
                 .factory_morph_type(&owner)?
@@ -2272,7 +2303,11 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     #[must_use]
-    pub fn r#for<R: Model>(self, relation: impl FactoryParent<M, R>, owner: Factory<R>) -> Self {
+    pub fn r#for<R: Model>(
+        self,
+        relation: impl FactoryParent<M, R>,
+        owner: impl Into<FactoryOwner<R>>,
+    ) -> Self {
         self.map_factory(|factory| factory.r#for(relation, owner))
     }
 

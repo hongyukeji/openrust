@@ -160,6 +160,10 @@ pub struct MorphQuery<M: Model, E: Morph> {
 }
 
 impl<M: Model, E: Morph> MorphQuery<M, E> {
+    pub(super) fn descriptor(&self) -> &MorphDescriptor<M> {
+        &self.descriptor
+    }
+
     #[doc(hidden)]
     pub fn __new(
         parent: &M,

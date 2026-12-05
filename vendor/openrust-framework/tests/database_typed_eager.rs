@@ -1534,6 +1534,15 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
     assert_eq!(generated.owner.id, generated.owner_id);
     assert_eq!(generated.owner.name, "factory owner");
 
+    let linked = Factory::<NestedNote>::new(|| {
+        BTreeMap::from([("title".into(), "factory with typed owner method".into())])
+    })
+    .r#for(NestedNote::owner, &existing)
+    .create()
+    .await?;
+    assert_eq!(linked.owner_id, existing.id);
+    assert_eq!(linked.owner.id, existing.id);
+
     let overridden = NestedNote::create()
         .title("override by field")
         .owner(NestedOwner::create().name("ignored by field"))
@@ -2135,7 +2144,86 @@ async fn exercise_typed_morph_owner_writes(
     .await?;
     Box::pin(exercise_factory_create_target(video, &reporting)).await?;
     Box::pin(exercise_factory_recycle(article, video, &reporting)).await?;
+    Box::pin(exercise_factory_relation_methods(article, video, &remote)).await?;
     drop_typed_morph_schema(&reporting).await
+}
+
+async fn exercise_factory_relation_methods(
+    article: &EagerArticle,
+    video: &EagerVideo,
+    remote: &EagerVideo,
+) -> DatabaseResult<()> {
+    let source = || Factory::<EagerMediaLabel>::new(BTreeMap::new);
+    let labels = source()
+        .count(3)
+        .r#for(EagerMediaLabel::media, video)
+        .for_existing(EagerMediaLabel::previous, article.clone())
+        .create()
+        .await?;
+    assert_eq!(labels.len(), 3);
+    assert!(labels.iter().all(|label| label.media_id == video.id
+        && label.media_type.name() == "clip"
+        && matches!(&*label.media, EagerMedia::Video(owner) if owner.id == video.id)
+        && matches!(&*label.previous, Some(EagerMedia::Article(owner)) if owner.id == article.id)));
+
+    let owner_count = Arc::new(AtomicUsize::new(0));
+    let counted = owner_count.clone();
+    let videos = Factory::<EagerVideo>::new(|| {
+        BTreeMap::from([("caption".into(), "Owner made once per batch".into())])
+    })
+    .after_creating(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    });
+    let relations = Arc::new(AtomicUsize::new(0));
+    let called = relations.clone();
+    let labels = source()
+        .count(2)
+        .r#for(
+            move |label: &EagerMediaLabel| {
+                called.fetch_add(1, Ordering::Relaxed);
+                label.media()
+            },
+            videos,
+        )
+        .create()
+        .await?;
+    assert_eq!(relations.load(Ordering::Relaxed), 2);
+    assert_eq!(owner_count.load(Ordering::Relaxed), 1);
+    assert_eq!(labels[0].media_id, labels[1].media_id);
+    assert!(
+        matches!(&*labels[1].media, EagerMedia::Video(owner) if owner.caption == "Owner made once per batch")
+    );
+
+    let factory = source().r#for(
+        EagerMediaLabel::media,
+        Factory::<EagerVideo>::new(|| panic!("显式所属模型应跳过默认工厂")),
+    );
+    let overridden = create!((factory) { media: article }).await?;
+    assert!(matches!(&*overridden.media, EagerMedia::Article(owner) if owner.id == article.id));
+
+    let named = source()
+        .count(2)
+        .connection(Some("reporting"))
+        .r#for(EagerMediaLabel::media, remote)
+        .create()
+        .await?;
+    assert_eq!(named.len(), 2);
+    assert!(named.iter().all(
+        |label| label.get_connection_name() == Some("reporting") && label.media_id == remote.id
+    ));
+    let failed = source()
+        .count(2)
+        .r#for(EagerMediaLabel::media, remote)
+        .create()
+        .await;
+    assert!(matches!(
+        failed,
+        Err(DatabaseError::InvalidQuery(
+            "mixed relationship connections"
+        ))
+    ));
+    Ok(())
 }
 
 async fn exercise_factory_recycle(

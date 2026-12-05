@@ -419,10 +419,11 @@ impl Relation {
                 )
             }
             Kind::BelongsTo => {
-                let foreign = external_key("foreign_key", format!("{}_id", self.field.unraw()))?;
+                let name = self.field.unraw().to_string();
+                let foreign = external_key("foreign_key", format!("{name}_id"))?;
                 (
                     quote!(#descriptors::#kind<#parent_ty, #related>),
-                    quote!(#descriptors::#kind::new(#foreign, #owner)),
+                    quote!(#descriptors::#kind::new(#foreign, #owner).named(#name)),
                 )
             }
             Kind::BelongsToMany => {
