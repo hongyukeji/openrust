@@ -1,17 +1,19 @@
 use std::{
+    fmt,
     future::IntoFuture,
     ops::{Add, Sub},
     panic::Location,
 };
 
 use crate::database::{
-    DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Value, Values,
+    DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value, Values,
     events::with_query_caller,
     query::{ArithmeticOperator, ColumnArithmetic},
 };
 
 use super::{
-    Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, Model, persistence,
+    Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, Model, ModelState,
+    persistence,
 };
 
 struct Pending<M> {
@@ -150,6 +152,12 @@ pub struct CreateBuilder<M: Model> {
     quietly: bool,
 }
 
+#[doc(hidden)]
+pub trait CreateModel: Model {
+    #[track_caller]
+    fn __create_builder() -> CreateBuilder<Self>;
+}
+
 impl<M: Model> CreateBuilder<M> {
     #[track_caller]
     pub fn __new(columns: &'static [&'static str], required: &'static [&'static str]) -> Self {
@@ -164,6 +172,11 @@ impl<M: Model> CreateBuilder<M> {
     pub fn __set<T>(mut self, column: Column<M, T>, value: impl FillValue<T>) -> Self {
         self.pending
             .assign(|assignments| assignments.__set(column, value));
+        self
+    }
+
+    pub fn __with_assignments(mut self, assignments: DatabaseResult<Assignments<M>>) -> Self {
+        self.pending.assignments = assignments;
         self
     }
 
@@ -185,8 +198,31 @@ impl<M: Model> CreateBuilder<M> {
     ) -> DatabaseFuture<'static, DatabaseResult<M>> {
         Box::pin(with_query_caller(
             Location::caller(),
-            persistence::create_declared(attributes, columns, required),
+            persistence::create_declared(attributes, columns, required, None),
         ))
+    }
+
+    fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
+        let Self {
+            pending,
+            columns,
+            required,
+            quietly,
+        } = self;
+        let work = with_query_caller(pending.caller, async move {
+            persistence::create_declared(
+                pending.assignments?.__attributes(),
+                columns,
+                required,
+                transaction,
+            )
+            .await
+        });
+        if quietly {
+            Box::pin(M::without_events(work))
+        } else {
+            Box::pin(work)
+        }
     }
 }
 
@@ -195,21 +231,97 @@ impl<M: Model> IntoFuture for CreateBuilder<M> {
     type IntoFuture = DatabaseFuture<'static, Self::Output>;
 
     fn into_future(self) -> Self::IntoFuture {
+        self.run(None)
+    }
+}
+
+/// 可以创建某个声明式模型的输入或构建器。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不能创建 `{M}` 模型")]
+pub trait IntoCreate<M: Model>: Send {
+    #[doc(hidden)]
+    fn __into_create(self, location: &'static Location<'static>) -> CreateBuilder<M>;
+}
+
+impl<M: CreateModel, F: Fill<M>> IntoCreate<M> for F {
+    fn __into_create(self, location: &'static Location<'static>) -> CreateBuilder<M> {
+        let mut create = M::__create_builder().fill(self);
+        create.pending.caller = location;
+        create
+    }
+}
+
+/// 在一个事务中按输入顺序创建并回读多个模型。
+#[must_use = "批量创建在等待构建器时执行"]
+pub struct CreateMany<M: Model> {
+    creates: Vec<CreateBuilder<M>>,
+    quietly: bool,
+}
+
+impl<M: Model> CreateMany<M> {
+    /// 沿用模型的静默保存规则。
+    pub fn quietly(mut self) -> Self {
+        self.quietly = true;
+        self
+    }
+}
+
+impl<M: Model> fmt::Debug for CreateMany<M> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CreateMany")
+            .field("model", &std::any::type_name::<M>())
+            .field("count", &self.creates.len())
+            .field("quietly", &self.quietly)
+            .finish()
+    }
+}
+
+impl<M: Model> IntoFuture for CreateMany<M> {
+    type Output = DatabaseResult<Vec<M>>;
+    type IntoFuture = DatabaseFuture<'static, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
         let Self {
-            pending,
-            columns,
-            required,
+            mut creates,
             quietly,
         } = self;
-        let work = with_query_caller(pending.caller, async move {
-            persistence::create_declared(pending.assignments?.__attributes(), columns, required)
+        let work = async move {
+            let connection = M::from_state(ModelState::default()).get_connection()?;
+            connection
+                .transaction(
+                    move |transaction| {
+                        let creates = std::mem::take(&mut creates);
+                        Box::pin(async move {
+                            let mut models = Vec::with_capacity(creates.len());
+                            for create in creates {
+                                models.push(create.run(Some(transaction)).await?);
+                            }
+                            Ok(models)
+                        })
+                    },
+                    1,
+                )
                 .await
-        });
+        };
         if quietly {
             Box::pin(M::without_events(work))
         } else {
             Box::pin(work)
         }
+    }
+}
+
+#[track_caller]
+pub fn __create_many<M: Model, V: IntoCreate<M>>(
+    creates: impl IntoIterator<Item = V>,
+) -> CreateMany<M> {
+    let location = Location::caller();
+    CreateMany {
+        creates: creates
+            .into_iter()
+            .map(|input| input.__into_create(location))
+            .collect(),
+        quietly: false,
     }
 }
 

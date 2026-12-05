@@ -318,7 +318,7 @@ pub fn derive_fill(input: TokenStream) -> TokenStream {
 /// 使用模型列和填充结构体创建记录。
 #[proc_macro]
 pub fn create(input: TokenStream) -> TokenStream {
-    model_fill::create(parse_macro_input!(input as syn::ExprStruct))
+    model_fill::create(parse_macro_input!(input as syn::Expr))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

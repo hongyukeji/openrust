@@ -620,6 +620,13 @@ pub trait Model: Sized + Send + Sync + 'static {
         Box::pin(Self::create(attributes))
     }
 
+    #[doc(hidden)]
+    fn __create_from_literal(
+        assignments: DatabaseResult<super::Assignments<Self>>,
+    ) -> crate::database::DatabaseFuture<'static, DatabaseResult<Self>> {
+        Box::pin(async move { Self::__create_from_assignments(assignments?.__attributes()).await })
+    }
+
     fn new_instance(attributes: Attributes) -> DatabaseResult<Self> {
         let mut model = Self::from_state(ModelState::default());
         model.fill(attributes)?;

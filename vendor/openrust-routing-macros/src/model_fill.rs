@@ -140,13 +140,38 @@ fn constant(name: &str, span: Span) -> Result<Ident> {
     Ok(ident)
 }
 
-pub(crate) fn create(input: ExprStruct) -> Result<TokenStream> {
-    let (model, assignments) = model_assignments(input)?;
-    Ok(quote! {{
-        let assignments = #assignments;
-        async move {
-            <#model as ::openrust::model::Model>::__create_from_assignments(assignments?).await
+pub(crate) fn create(input: syn::Expr) -> Result<TokenStream> {
+    if let syn::Expr::Array(array) = input {
+        if array.elems.is_empty() {
+            return Err(Error::new_spanned(array, "create! 至少需要一条模型记录"));
         }
+        let creates = array
+            .elems
+            .into_iter()
+            .map(create_literal)
+            .collect::<Result<Vec<_>>>()?;
+        Ok(quote!(::openrust::database::eloquent::__create_many([#(#creates),*])))
+    } else {
+        create_literal(input)
+    }
+}
+
+fn create_literal(input: syn::Expr) -> Result<TokenStream> {
+    let syn::Expr::Struct(input) = input else {
+        return Err(Error::new_spanned(
+            input,
+            "create! 需要声明式模型的结构体字面量",
+        ));
+    };
+    let (model, assignments) = model_assignments(input)?;
+    let constructor = Ident::new("__model_create", Span::mixed_site());
+    Ok(quote! {{
+        let #constructor = {
+            #[allow(unused_imports)]
+            use ::openrust::model::Model as _;
+            <#model>::__create_from_literal
+        };
+        #constructor(#assignments)
     }})
 }
 
@@ -159,7 +184,9 @@ pub(crate) fn row(input: syn::Expr) -> Result<TokenStream> {
             ));
         };
         let (model, assignments) = model_assignments(input)?;
-        Ok(quote!(<#model>::__row_from_assignments(#assignments)))
+        Ok(
+            quote!(<#model>::__row_from_assignments((#assignments).map(::openrust::model::Assignments::__attributes))),
+        )
     };
     if let syn::Expr::Array(array) = input {
         if array.elems.is_empty() {
@@ -214,7 +241,7 @@ fn model_assignments(input: ExprStruct) -> Result<(syn::Path, TokenStream)> {
             let mut #assignments = ::openrust::model::Assignments::<#model>::new();
             #rest
             #(#fields)*
-            Ok(#assignments.__attributes())
+            Ok(#assignments)
         })()
     }};
     Ok((model, expression))

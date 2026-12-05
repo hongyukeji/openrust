@@ -27,8 +27,8 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
     model::{
-        Column, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, create, join_row,
-        joined, model, row, update,
+        Column, CreateMany, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList,
+        create, join_row, joined, model, row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -135,6 +135,9 @@ impl Observer<DeclaredWrite> for WriteObserver {
     ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
         Box::pin(async {
             assert_eq!(model.status, "draft");
+            if model.title == "创建后错误" {
+                return Err(DatabaseError::InvalidQuery("创建后事件失败"));
+            }
             self.0.fetch_add(1, Ordering::Relaxed);
             Ok(ModelEventResponse::Continue)
         })
@@ -299,10 +302,161 @@ async fn exercise_generated_writes(
     ))
     .await?;
     Box::pin(exercise_generated_rows(connection, observer)).await?;
+    Box::pin(exercise_generated_create_many(connection, observer)).await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_generated_create_many(
+    connection: &Connection,
+    observer: &WriteObserver,
+) -> DatabaseResult<()> {
+    let input = WriteInput {
+        title: "展开标题".into(),
+        category: "创建表单".into(),
+    };
+    let before = observer.0.load(Ordering::Relaxed);
+    connection.flush_query_log();
+    let draft: CreateMany<DeclaredWrite> = create!([
+        DeclaredWrite {
+            title: "批量模型一",
+            description: None,
+            ..&input
+        },
+        DeclaredWrite {
+            title: "批量模型二",
+            category: "显式类别",
+            ..&input
+        },
+    ]);
+    assert!(connection.get_query_log().is_empty());
+    let created = draft.await?;
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0].title, "批量模型一");
+    assert_eq!(created[0].category, input.category);
+    assert_eq!(created[0].description, None);
+    assert_eq!(created[1].title, "批量模型二");
+    assert_eq!(created[1].category, "显式类别");
+    assert_ne!(created[0].id, created[1].id);
+    assert!(created.iter().all(|model| model.state().exists()
+        && model.state().was_recently_created()
+        && model.status == "draft"));
+    assert_eq!(observer.0.load(Ordering::Relaxed), before + 2);
+
+    let quiet = create!([
+        DeclaredWrite {
+            title: "批量静默一",
+            ..&input
+        },
+        DeclaredWrite {
+            title: "批量静默二",
+            ..&input
+        },
+    ])
+    .quietly()
+    .await?;
+    assert_eq!(quiet.len(), 2);
+    let single = create!(DeclaredWrite {
+        title: "单条静默",
+        ..&input
+    })
+    .description("追加列")
+    .quietly()
+    .await?;
+    assert_eq!(single.description.as_deref(), Some("追加列"));
+    assert_eq!(observer.0.load(Ordering::Relaxed), before + 2);
+
+    let cancelled = create!([
+        DeclaredWrite {
+            title: "取消前创建",
+            ..&input
+        },
+        DeclaredWrite {
+            title: "取消写入",
+            ..&input
+        },
+    ])
+    .await;
+    assert!(matches!(
+        cancelled,
+        Err(DatabaseError::InvalidQuery("模型创建已被取消"))
+    ));
+    assert!(
+        create!([
+            DeclaredWrite {
+                title: "冲突前创建",
+                ..&input
+            },
+            DeclaredWrite {
+                title: "批量模型一",
+                ..&input
+            },
+        ])
+        .await
+        .is_err()
+    );
+    let event_failure = create!([
+        DeclaredWrite {
+            title: "事件失败前创建",
+            ..&input
+        },
+        DeclaredWrite {
+            title: "创建后错误",
+            ..&input
+        },
+    ])
+    .await;
+    assert!(matches!(
+        event_failure,
+        Err(DatabaseError::InvalidQuery("创建后事件失败"))
+    ));
+    assert!(
+        DeclaredWrite::query()
+            .filter(
+                DeclaredWrite::title.eq("取消前创建")
+                    | DeclaredWrite::title.eq("冲突前创建")
+                    | DeclaredWrite::title.eq("事件失败前创建")
+                    | DeclaredWrite::title.eq("创建后错误")
+            )
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let configured = create!([DeclaredWrite {
+        title: "切换的批量模型",
+        ..&input
+    },]);
+    Db::using_connection("reporting", async {
+        let configured = configured.await?;
+        assert_eq!(configured[0].get_connection_name(), Some("reporting"));
+        assert!(
+            DeclaredWrite::query()
+                .find(configured[0].id)
+                .await?
+                .is_some()
+        );
+        Ok(())
+    })
+    .await?;
+    assert!(
+        DeclaredWrite::query()
+            .filter(DeclaredWrite::title.eq("切换的批量模型"))
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let raw_fill = WriteInput {
+        title: "批量通用输入".into(),
+        category: "其他入口".into(),
+    };
+    let from_fill: Vec<DeclaredWrite> =
+        openrust::database::eloquent::__create_many([raw_fill]).await?;
+    assert_eq!(from_fill[0].title, "批量通用输入");
+    Ok(())
 }
 
 async fn exercise_generated_rows(
@@ -2532,6 +2686,19 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        let entries = create!([
+            DeclaredWrite {
+                title: "HTTP 批量创建一",
+                category: "web"
+            },
+            DeclaredWrite {
+                title: "HTTP 批量创建二",
+                category: "web"
+            },
+        ])
+        .await?;
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|entry| entry.status == "draft"));
         DeclaredWrite::insert([row!(DeclaredWrite {
             title: "HTTP 批量插入",
             category: "web"

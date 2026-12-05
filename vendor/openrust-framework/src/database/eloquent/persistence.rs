@@ -242,14 +242,15 @@ pub(super) async fn create_declared<M: Model>(
     attributes: super::Attributes,
     columns: &'static [&'static str],
     required: &'static [&'static str],
+    transaction: Option<&mut Transaction>,
 ) -> DatabaseResult<M> {
     let mut model = M::from_state(ModelState::default());
-    let connection = model.get_connection()?;
+    let connection = operation_connection(&model, transaction.as_deref())?;
     model.state_mut().connection = Some(connection);
     model.force_fill_async(attributes).await?;
     if !save_model(
         &mut model,
-        None,
+        transaction,
         true,
         WriteMode::CreateDeclared { columns, required },
     )
@@ -430,53 +431,83 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
 async fn insert_declared_row<M: Model>(
     model: &M,
     connection: &Connection,
+    transaction: Option<&mut Transaction>,
     mut attributes: super::Attributes,
     columns: &'static [&'static str],
 ) -> DatabaseResult<super::Attributes> {
     let table_name = model.get_table();
-    let key = M::metadata().primary_key;
     let incrementing = model.get_incrementing_for_instance();
     let casts = model.state().casts.clone();
-    let returning = matches!(connection.get_driver_name(), "pgsql" | "sqlite");
+    if let Some(transaction) = transaction {
+        return read_inserted_row::<M>(
+            transaction,
+            table_name,
+            incrementing,
+            casts,
+            attributes,
+            columns,
+        )
+        .await;
+    }
     connection
         .transaction(
             move |transaction| {
                 let attributes = std::mem::take(&mut attributes);
-                let casts = casts.clone();
-                Box::pin(async move {
-                    let query = transaction.table(table_name);
-                    let row = if returning {
-                        query.insert_returning_row(attributes, columns).await?
-                    } else {
-                        let pk = if let Some(pk) = attributes.get(key).cloned() {
-                            query.insert(std::slice::from_ref(&attributes)).await?;
-                            pk
-                        } else if incrementing {
-                            query.insert_get_id_for(attributes, key).await?
-                        } else {
-                            return Err(DatabaseError::InvalidQuery("读取新模型需要主键"));
-                        };
-                        transaction
-                            .table(table_name)
-                            .r#where(key, "=", pk)
-                            .select(columns.iter().copied())
-                            .first()
-                            .await?
-                            .ok_or(DatabaseError::ModelNotFound(table_name))?
-                    };
-                    let attributes: super::Attributes = row.into_columns().into_iter().collect();
-                    // 在提交插入前用公开字段类型检验数据库返回值。
-                    M::__hydrate(ModelState::hydrated_attributes(
-                        attributes.clone(),
-                        transaction.get_connection().clone(),
-                        casts,
-                    ))?;
-                    Ok(attributes)
-                })
+                Box::pin(read_inserted_row::<M>(
+                    transaction,
+                    table_name,
+                    incrementing,
+                    casts.clone(),
+                    attributes,
+                    columns,
+                ))
             },
             1,
         )
         .await
+}
+
+async fn read_inserted_row<M: Model>(
+    transaction: &mut Transaction,
+    table_name: &'static str,
+    incrementing: bool,
+    casts: CastOverrides,
+    attributes: Attributes,
+    columns: &'static [&'static str],
+) -> DatabaseResult<Attributes> {
+    let key = M::metadata().primary_key;
+    let returning = matches!(
+        transaction.get_connection().get_driver_name(),
+        "pgsql" | "sqlite"
+    );
+    let query = transaction.table(table_name);
+    let row = if returning {
+        query.insert_returning_row(attributes, columns).await?
+    } else {
+        let pk = if let Some(pk) = attributes.get(key).cloned() {
+            query.insert(std::slice::from_ref(&attributes)).await?;
+            pk
+        } else if incrementing {
+            query.insert_get_id_for(attributes, key).await?
+        } else {
+            return Err(DatabaseError::InvalidQuery("读取新模型需要主键"));
+        };
+        transaction
+            .table(table_name)
+            .r#where(key, "=", pk)
+            .select(columns.iter().copied())
+            .first()
+            .await?
+            .ok_or(DatabaseError::ModelNotFound(table_name))?
+    };
+    let attributes: Attributes = row.into_columns().into_iter().collect();
+    // 在提交插入前用公开字段类型检验数据库返回值。
+    M::__hydrate(ModelState::hydrated_attributes(
+        attributes.clone(),
+        transaction.get_connection().clone(),
+        casts,
+    ))?;
+    Ok(attributes)
 }
 
 pub(super) async fn save_or_ignore<M: Model>(
@@ -621,68 +652,77 @@ async fn save_model<M: Model>(
             }
         }
     }
-    let query = table(
-        &connection,
-        transaction.as_deref_mut(),
-        persistence_table(model),
-    );
     if let WriteMode::CreateDeclared { columns, .. } = mode {
-        attributes = Box::pin(insert_declared_row(model, &connection, attributes, columns)).await?;
-    } else if let WriteMode::Ignore(unique_by) = mode {
-        // 上游在插入前将时间戳合并到实例，忽略冲突时仍保留待保存属性。
-        model.state_mut().apply_attributes(attributes.clone());
-        if attributes.is_empty() {
-            model.state_mut().connection = Some(connection.clone());
-            return finish_save(model, &connection, transaction).await;
-        }
-        // 将驱动插入分支置于堆上，避免其 Future 扩大所有普通模型保存的调用栈。
-        let rows = Box::pin(query.insert_or_ignore_returning(
-            std::slice::from_ref(&attributes),
-            &["*"],
-            unique_by,
+        attributes = Box::pin(insert_declared_row(
+            model,
+            &connection,
+            transaction.as_deref_mut(),
+            attributes,
+            columns,
         ))
         .await?;
-        model.state_mut().connection = Some(connection.clone());
-        let Some(row) = rows.first() else {
-            return Ok(false);
-        };
-        if model.get_incrementing_for_instance() {
-            let id = row
-                .get(metadata.primary_key)
-                .cloned()
-                .ok_or(DatabaseError::InvalidQuery("插入结果缺少主键"))?;
-            attributes.insert(metadata.primary_key.into(), id);
-        }
-    } else if exists {
-        let query = scoped_model(model, query)?;
-        if let WriteMode::Arithmetic(computed, expressions) = mode {
-            let mut values = Values::from(attributes.clone());
-            for (column, operand) in expressions.assignments() {
-                // 事件若改写了值，直接保存事件决定的值。
-                if attributes.contains_key(column)
-                    && attributes.get(column) == computed.get(column.as_str())
-                {
-                    values = values.set(column, operand.clone());
-                }
-            }
-            Box::pin(query.update_values(values)).await?;
-        } else {
-            query.update(attributes.clone()).await?;
-        }
-    } else if model.get_incrementing_for_instance() {
-        let id = query
-            .insert_get_id_for(attributes.clone(), metadata.primary_key)
-            .await?;
-        // MySQL reports zero for an explicitly supplied non-generated key.
-        if !matches!(id, Value::Integer(0) | Value::Unsigned(0))
-            || !attributes.contains_key(metadata.primary_key)
-        {
-            attributes.insert(metadata.primary_key.into(), id);
-        }
-    } else if attributes.is_empty() {
-        return finish_save(model, &connection, transaction).await;
     } else {
-        query.insert(std::slice::from_ref(&attributes)).await?;
+        let query = table(
+            &connection,
+            transaction.as_deref_mut(),
+            persistence_table(model),
+        );
+        if let WriteMode::Ignore(unique_by) = mode {
+            // 上游在插入前将时间戳合并到实例，忽略冲突时仍保留待保存属性。
+            model.state_mut().apply_attributes(attributes.clone());
+            if attributes.is_empty() {
+                model.state_mut().connection = Some(connection.clone());
+                return finish_save(model, &connection, transaction).await;
+            }
+            // 将驱动插入分支置于堆上，避免其 Future 扩大所有普通模型保存的调用栈。
+            let rows = Box::pin(query.insert_or_ignore_returning(
+                std::slice::from_ref(&attributes),
+                &["*"],
+                unique_by,
+            ))
+            .await?;
+            model.state_mut().connection = Some(connection.clone());
+            let Some(row) = rows.first() else {
+                return Ok(false);
+            };
+            if model.get_incrementing_for_instance() {
+                let id = row
+                    .get(metadata.primary_key)
+                    .cloned()
+                    .ok_or(DatabaseError::InvalidQuery("插入结果缺少主键"))?;
+                attributes.insert(metadata.primary_key.into(), id);
+            }
+        } else if exists {
+            let query = scoped_model(model, query)?;
+            if let WriteMode::Arithmetic(computed, expressions) = mode {
+                let mut values = Values::from(attributes.clone());
+                for (column, operand) in expressions.assignments() {
+                    // 事件若改写了值，直接保存事件决定的值。
+                    if attributes.contains_key(column)
+                        && attributes.get(column) == computed.get(column.as_str())
+                    {
+                        values = values.set(column, operand.clone());
+                    }
+                }
+                Box::pin(query.update_values(values)).await?;
+            } else {
+                query.update(attributes.clone()).await?;
+            }
+        } else if model.get_incrementing_for_instance() {
+            let id = query
+                .insert_get_id_for(attributes.clone(), metadata.primary_key)
+                .await?;
+            // MySQL reports zero for an explicitly supplied non-generated key.
+            if !matches!(id, Value::Integer(0) | Value::Unsigned(0))
+                || !attributes.contains_key(metadata.primary_key)
+            {
+                attributes.insert(metadata.primary_key.into(), id);
+            }
+        } else if attributes.is_empty() {
+            return finish_save(model, &connection, transaction).await;
+        } else {
+            query.insert(std::slice::from_ref(&attributes)).await?;
+        }
     }
 
     let state = model.state_mut();

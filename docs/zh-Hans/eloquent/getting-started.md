@@ -347,6 +347,31 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` 和 `-=` 会对数据库中每条匹配记录执行增减。实例也会对内存中的字段值执行增减，并触发模型的保存和更新事件。如果数据库中的原值与实例不同，可调用 `refresh()` 读取实际保存的结果。数据库拒绝写入时，实例保留尝试写入的值。查询和关系更新返回受影响的行数并跳过模型事件。多对多关系更新关联模型的记录。更新中间表请使用[中间表记录接口](./relationships.md#typed-join-rows)。
 
+#### 在同一事务中创建多个模型 {#declared-model-create-many}
+
+将非空的声明式模型字面量数组传给 `create!`，可以按输入顺序创建多个模型。每条记录应用模型的字段设置规则和保存事件。结果包含保存后的模型、生成的主键和数据库默认值。任一条记录创建失败时，事务会回滚整个批次。
+
+```rust
+use openrust::{database::DatabaseResult, model::{create, model}};
+
+#[model]
+pub struct Reading {
+    pub id: i64,
+    pub device: String,
+    pub value: i64,
+}
+
+pub async fn create_readings() -> DatabaseResult<Vec<Reading>> {
+    let value = 12;
+    create!([
+        Reading { device: "east", value },
+        Reading { device: "west", value: 9 },
+    ]).await
+}
+```
+
+同一个数组接受一种模型类型。单条和数组形式都可以在 `.await` 前调用 `quietly()` 来抑制模型事件。单条形式还可以调用生成的字段设置方法。当组合器需要 `Future` 时，对构建器调用 `IntoFuture::into_future`。
+
 #### 插入和更新类型化记录 {#declared-model-rows}
 
 用 `row!` 为声明式模型准备一条记录或一个记录数组。字段支持同名变量简写和可空字段的 `None`，最后可以用 `..输入` 展开 `Fill` 结构体。也可以把 `Fill` 输入直接交给 `insert` 或 `upsert`。

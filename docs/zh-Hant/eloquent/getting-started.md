@@ -347,6 +347,31 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` 和 `-=` 會對資料庫中每筆符合條件的資料列執行增減。實例也會對記憶體中的欄位值執行增減，並觸發模型的儲存和更新事件。如果資料庫中的原始值與實例不同，可呼叫 `refresh()` 讀取實際儲存的結果。資料庫拒絕寫入時，實例會保留嘗試寫入的值。查詢和關聯更新會傳回受影響的資料列數量並略過模型事件。多對多關聯會更新關聯模型的資料列。若要更新中介表，請使用[中介表資料列介面](./relationships.md#typed-join-rows)。
 
+#### 在同一個交易中建立多個模型 {#declared-model-create-many}
+
+將非空的宣告式模型字面值陣列傳給 `create!`，即可按輸入順序建立多個模型。每筆資料都會套用模型的欄位設定規則與儲存事件。結果包含儲存後的模型、產生的主鍵及資料庫預設值。任一筆資料建立失敗時，交易會復原整個批次。
+
+```rust
+use openrust::{database::DatabaseResult, model::{create, model}};
+
+#[model]
+pub struct Reading {
+    pub id: i64,
+    pub device: String,
+    pub value: i64,
+}
+
+pub async fn create_readings() -> DatabaseResult<Vec<Reading>> {
+    let value = 12;
+    create!([
+        Reading { device: "east", value },
+        Reading { device: "west", value: 9 },
+    ]).await
+}
+```
+
+同一個陣列接受一種模型型別。單筆和陣列形式都可以在 `.await` 前呼叫 `quietly()` 以抑制模型事件。單筆形式也可呼叫產生的欄位設定方法。組合器需要 `Future` 時，請在建構器上呼叫 `IntoFuture::into_future`。
+
 #### 插入及更新型別化資料列 {#declared-model-rows}
 
 使用 `row!` 可為宣告式模型準備一筆資料或一個資料列陣列。欄位支援同名變數簡寫和可空欄位的 `None`，最後可用 `..輸入` 展開 `Fill` 結構。你也可以將 `Fill` 輸入直接傳給 `insert` 或 `upsert`。

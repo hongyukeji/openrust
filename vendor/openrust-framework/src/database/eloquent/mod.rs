@@ -84,10 +84,10 @@ pub use model_fields::{
 pub use model_list::ModelList;
 #[doc(hidden)]
 pub use model_write::{
-    __insert_rows, __upsert_rows, CreateBuilder, Decrement, Increment, MassUpdateBuilder,
-    MassUpdateModel, Null, UpdateBuilder, Updates,
+    __create_many, __insert_rows, __upsert_rows, CreateBuilder, CreateModel, Decrement, Increment,
+    MassUpdateBuilder, MassUpdateModel, Null, UpdateBuilder, Updates,
 };
-pub use model_write::{IntoRow, UpdateValue};
+pub use model_write::{CreateMany, IntoCreate, IntoRow, UpdateValue};
 pub use morph_eager::MorphEager;
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;

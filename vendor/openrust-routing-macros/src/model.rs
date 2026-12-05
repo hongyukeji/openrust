@@ -551,7 +551,15 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
             #[track_caller]
             #vis fn create() -> #create {
-                #create(#framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS))
+                #create(<Self as #framework::CreateModel>::__create_builder())
+            }
+
+            #[doc(hidden)]
+            #[track_caller]
+            #vis fn __create_from_literal(
+                assignments: ::openrust::database::DatabaseResult<::openrust::model::Assignments<Self>>,
+            ) -> #create {
+                #create(<Self as #framework::CreateModel>::__create_builder().__with_assignments(assignments))
             }
 
             #[doc(hidden)]
@@ -580,6 +588,13 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #[track_caller]
             #vis fn update(&mut self) -> #update<'_> {
                 #update(#framework::UpdateBuilder::__new(self))
+            }
+        }
+
+        impl #framework::CreateModel for #name {
+            #[track_caller]
+            fn __create_builder() -> #framework::CreateBuilder<Self> {
+                #framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS)
             }
         }
 
@@ -676,6 +691,12 @@ fn write_builders(
 
             fn into_future(self) -> Self::IntoFuture {
                 ::core::future::IntoFuture::into_future(self.0)
+            }
+        }
+
+        impl ::openrust::model::IntoCreate<#name> for #create {
+            fn __into_create(self, _location: &'static ::core::panic::Location<'static>) -> #framework::CreateBuilder<#name> {
+                self.0
             }
         }
 

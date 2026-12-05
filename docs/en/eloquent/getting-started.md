@@ -348,6 +348,31 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` and `-=` adjust each matched row in the database. An instance also adjusts its in-memory field and runs the model's save and update events. If the field already had a different value in the database, call `refresh()` to read the stored result. If the database rejects the update, the instance keeps the attempted values. Query and relation updates return the affected-row count and skip model events. A many-to-many relation updates the related model rows. Use the [join row API](./relationships.md#typed-join-rows) to write intermediate rows.
 
+#### Creating several models in one transaction {#declared-model-create-many}
+
+Pass a nonempty array of declared model literals to `create!` to create several models in input order. Each creation applies that model's field setters and save events. The result contains the saved models, including their generated keys and database defaults. If any create fails, the transaction rolls back the batch.
+
+```rust
+use openrust::{database::DatabaseResult, model::{create, model}};
+
+#[model]
+pub struct Reading {
+    pub id: i64,
+    pub device: String,
+    pub value: i64,
+}
+
+pub async fn create_readings() -> DatabaseResult<Vec<Reading>> {
+    let value = 12;
+    create!([
+        Reading { device: "east", value },
+        Reading { device: "west", value: 9 },
+    ]).await
+}
+```
+
+The array accepts one model type. Both single-record and array forms support `quietly()` before `.await` to suppress model events. The single-record form also supports the generated field setters. If a combinator requires a `Future`, call `IntoFuture::into_future` on the builder.
+
 #### Inserting and upserting typed rows {#declared-model-rows}
 
 Use `row!` to prepare one record or an array of records for a declared model. The macro accepts field shorthands, `None` for nullable fields, and a final `..input` from a `Fill` struct. You can also pass `Fill` inputs directly to `insert` or `upsert`.
