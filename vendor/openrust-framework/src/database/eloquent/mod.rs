@@ -52,7 +52,7 @@ pub use collection::{
     BorrowedRelatedModel, Collection, CollectionModel, MorphCollectionModel, RelatedCollectionModel,
 };
 pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
-pub use column::Column;
+pub use column::{Column, Columns};
 #[doc(hidden)]
 pub use column::{ColumnInput, IntoColumnValue, JsonColumnType};
 pub use column_aggregate::{Numeric, Ordered, QueryTable};
@@ -82,12 +82,12 @@ pub use model_fields::{
     __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
 };
 pub use model_list::ModelList;
-pub use model_write::UpdateValue;
 #[doc(hidden)]
 pub use model_write::{
-    CreateBuilder, Decrement, Increment, MassUpdateBuilder, MassUpdateModel, Null, UpdateBuilder,
-    Updates,
+    __insert_rows, __upsert_rows, CreateBuilder, Decrement, Increment, MassUpdateBuilder,
+    MassUpdateModel, Null, UpdateBuilder, Updates,
 };
+pub use model_write::{IntoRow, UpdateValue};
 pub use morph_eager::MorphEager;
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;

@@ -34,6 +34,18 @@ impl Builder<'_> {
         })
     }
 
+    pub(in crate::database) async fn insert_count(
+        mut self,
+        rows: &[Record],
+    ) -> DatabaseResult<u64> {
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        self.prepare_execution()?;
+        let (sql, bindings) = self.compile_insert(rows, false)?;
+        self.affect(&sql, &bindings).await
+    }
+
     #[track_caller]
     pub fn insert_or_ignore(
         mut self,
@@ -193,7 +205,7 @@ impl Builder<'_> {
                     .map(|column| UpsertUpdate::FromInsert(column))
                     .collect::<Vec<_>>()
             });
-            self.upsert_assignments(rows, unique_by, update.as_deref())
+            self.upsert_assignments(rows, unique_by, update.as_deref(), false)
                 .await
         })
     }
@@ -205,7 +217,25 @@ impl Builder<'_> {
         unique_by: &[&str],
         update: &[UpsertUpdate<'_>],
     ) -> DatabaseResult<u64> {
-        self.upsert_assignments(rows, unique_by, Some(update)).await
+        self.upsert_assignments(rows, unique_by, Some(update), false)
+            .await
+    }
+
+    pub(in crate::database) async fn upsert_declared(
+        self,
+        rows: &[Record],
+        unique_by: &[&str],
+        updates: &[&str],
+    ) -> DatabaseResult<u64> {
+        if updates.is_empty() {
+            return Err(DatabaseError::InvalidQuery("批量更新需要指定更新列"));
+        }
+        let updates = updates
+            .iter()
+            .map(|column| UpsertUpdate::FromInsert(column))
+            .collect::<Vec<_>>();
+        self.upsert_assignments(rows, unique_by, Some(&updates), true)
+            .await
     }
 
     async fn upsert_assignments(
@@ -213,6 +243,7 @@ impl Builder<'_> {
         rows: &[Record],
         unique_by: &[&str],
         update: Option<&[UpsertUpdate<'_>]>,
+        use_column_defaults: bool,
     ) -> DatabaseResult<u64> {
         if unique_by.is_empty() || unique_by.iter().any(|column| column.is_empty()) {
             return Err(DatabaseError::InvalidQuery("upsert conflict columns"));
@@ -257,7 +288,7 @@ impl Builder<'_> {
         for assignment in update {
             let (column, value) = match assignment {
                 UpsertUpdate::FromInsert(column) => {
-                    if !first.contains_key(*column) {
+                    if !use_column_defaults && !first.contains_key(*column) {
                         return Err(DatabaseError::InvalidQuery("upsert update columns"));
                     }
                     let column = self.grammar()?.column(column)?;

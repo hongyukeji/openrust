@@ -323,6 +323,14 @@ pub fn create(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// 使用模型列和填充结构体准备一条或多条批量写入记录。
+#[proc_macro]
+pub fn row(input: TokenStream) -> TokenStream {
+    model_fill::row(parse_macro_input!(input as syn::Expr))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 以结构体语法组装声明式模型的更新构建器。
 #[proc_macro]
 pub fn update(input: TokenStream) -> TokenStream {

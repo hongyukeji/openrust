@@ -141,8 +141,44 @@ fn constant(name: &str, span: Span) -> Result<Ident> {
 }
 
 pub(crate) fn create(input: ExprStruct) -> Result<TokenStream> {
+    let (model, assignments) = model_assignments(input)?;
+    Ok(quote! {{
+        let assignments = #assignments;
+        async move {
+            <#model as ::openrust::model::Model>::__create_from_assignments(assignments?).await
+        }
+    }})
+}
+
+pub(crate) fn row(input: syn::Expr) -> Result<TokenStream> {
+    let row = |input| {
+        let syn::Expr::Struct(input) = input else {
+            return Err(Error::new_spanned(
+                input,
+                "row! 需要声明式模型的结构体字面量",
+            ));
+        };
+        let (model, assignments) = model_assignments(input)?;
+        Ok(quote!(<#model>::__row_from_assignments(#assignments)))
+    };
+    if let syn::Expr::Array(array) = input {
+        if array.elems.is_empty() {
+            return Err(Error::new_spanned(array, "row! 至少需要一条模型记录"));
+        }
+        let rows = array
+            .elems
+            .into_iter()
+            .map(row)
+            .collect::<Result<Vec<_>>>()?;
+        Ok(quote!([#(#rows),*]))
+    } else {
+        row(input)
+    }
+}
+
+fn model_assignments(input: ExprStruct) -> Result<(syn::Path, TokenStream)> {
     if input.qself.is_some() {
-        return Err(Error::new_spanned(input.path, "create! 需要具体模型类型"));
+        return Err(Error::new_spanned(input.path, "模型写入需要具体模型类型"));
     }
     let model = input.path;
     let assignments = Ident::new("__openrust_assignments", Span::mixed_site());
@@ -156,7 +192,7 @@ pub(crate) fn create(input: ExprStruct) -> Result<TokenStream> {
     let mut columns = BTreeSet::new();
     for (index, field) in input.fields.into_iter().enumerate() {
         let Member::Named(member) = field.member else {
-            return Err(Error::new_spanned(field, "create! 需要具名模型列"));
+            return Err(Error::new_spanned(field, "模型写入需要具名列"));
         };
         let column = constant(&member.unraw().to_string(), member.span())?;
         if !columns.insert(column.to_string()) {
@@ -172,16 +208,14 @@ pub(crate) fn create(input: ExprStruct) -> Result<TokenStream> {
             fields.push(quote!(#assignments.__set(<#model>::#column, #local)?;));
         }
     }
-    Ok(quote! {{
+    let expression = quote! {{
         #(#values)*
-        let #assignments = (|| -> ::openrust::database::DatabaseResult<_> {
+        (|| -> ::openrust::database::DatabaseResult<_> {
             let mut #assignments = ::openrust::model::Assignments::<#model>::new();
             #rest
             #(#fields)*
             Ok(#assignments.__attributes())
-        })();
-        async move {
-            <#model as ::openrust::model::Model>::__create_from_assignments(#assignments?).await
-        }
-    }})
+        })()
+    }};
+    Ok((model, expression))
 }

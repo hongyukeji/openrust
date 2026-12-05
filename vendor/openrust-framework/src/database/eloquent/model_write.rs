@@ -10,7 +10,9 @@ use crate::database::{
     query::{ArithmeticOperator, ColumnArithmetic},
 };
 
-use super::{Assignments, Attributes, Builder, Column, Fill, FillValue, Model, persistence};
+use super::{
+    Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, Model, persistence,
+};
 
 struct Pending<M> {
     assignments: DatabaseResult<Assignments<M>>,
@@ -209,6 +211,61 @@ impl<M: Model> IntoFuture for CreateBuilder<M> {
             Box::pin(work)
         }
     }
+}
+
+/// 声明式模型的批量记录。可使用 `row!` 或为该模型派生 `Fill` 的输入。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不是 `{M}` 的批量写入记录")]
+pub trait IntoRow<M: Model>: Send {
+    #[doc(hidden)]
+    fn __into_row(self) -> DatabaseResult<Attributes>;
+}
+
+impl<M: Model, F: Fill<M>> IntoRow<M> for F {
+    fn __into_row(self) -> DatabaseResult<Attributes> {
+        let mut assignments = Assignments::new();
+        self.__fill(&mut assignments)?;
+        Ok(assignments.__attributes())
+    }
+}
+
+#[track_caller]
+pub fn __insert_rows<M: Model, V: IntoRow<M>>(
+    rows: impl IntoIterator<Item = V>,
+    required: &'static [&'static str],
+) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+    write_rows::<M, V>(rows, required, persistence::BatchWrite::Insert)
+}
+
+#[track_caller]
+pub fn __upsert_rows<M: Model, V: IntoRow<M>>(
+    rows: impl IntoIterator<Item = V>,
+    unique_by: impl Columns<M>,
+    updates: impl Columns<M>,
+    required: &'static [&'static str],
+) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+    write_rows::<M, V>(
+        rows,
+        required,
+        persistence::BatchWrite::Upsert {
+            unique_by: unique_by.names(),
+            updates: updates.names(),
+        },
+    )
+}
+
+#[track_caller]
+fn write_rows<M: Model, V: IntoRow<M>>(
+    rows: impl IntoIterator<Item = V>,
+    required: &'static [&'static str],
+    write: persistence::BatchWrite,
+) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+    let rows = rows
+        .into_iter()
+        .map(IntoRow::__into_row)
+        .collect::<DatabaseResult<Vec<_>>>();
+    Box::pin(with_query_caller(Location::caller(), async move {
+        persistence::write_declared_rows::<M>(rows?, required, write).await
+    }))
 }
 
 /// 声明式模型的实例更新，等待时将字段写入模型及其连接。

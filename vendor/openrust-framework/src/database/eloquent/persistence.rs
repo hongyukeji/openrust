@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::database::{Connection, DatabaseError, DatabaseResult, Transaction, Value, Values};
 
 use super::{
-    Builder, Key, Model, ModelState, NamedRelations,
+    Attributes, Builder, Key, Model, ModelState, NamedRelations,
     casts::{self, AttributeCast, CastOverrides, EncryptedCast},
     concerns::{
         has_events::{ModelEvent::*, fire_with_transaction},
@@ -260,6 +260,117 @@ pub(super) async fn create_declared<M: Model>(
     Ok(model)
 }
 
+pub(super) enum BatchWrite {
+    Insert,
+    Upsert {
+        unique_by: Vec<&'static str>,
+        updates: Vec<&'static str>,
+    },
+}
+
+impl BatchWrite {
+    async fn run(
+        &self,
+        query: crate::database::query::Builder<'_>,
+        rows: &[Attributes],
+    ) -> DatabaseResult<u64> {
+        match self {
+            Self::Insert => query.insert_count(rows).await,
+            Self::Upsert { unique_by, updates } => {
+                query.upsert_declared(rows, unique_by, updates).await
+            }
+        }
+    }
+}
+
+pub(super) async fn write_declared_rows<M: Model>(
+    rows: Vec<Attributes>,
+    required: &[&'static str],
+    mut write: BatchWrite,
+) -> DatabaseResult<u64> {
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    let draft = M::from_state(ModelState::default());
+    let connection = draft.get_connection()?;
+    let table = draft.get_table();
+    let metadata = M::metadata();
+    let timestamps = [metadata.created_at, metadata.updated_at];
+    let time = timestamps
+        .iter()
+        .any(Option::is_some)
+        .then(|| timestamp(&connection, metadata.date_format))
+        .transpose()?;
+    if let BatchWrite::Upsert { updates, .. } = &mut write
+        && let Some(column) = metadata.updated_at
+        && !updates.contains(&column)
+    {
+        updates.push(column);
+    }
+    let mut prepared = Vec::with_capacity(rows.len());
+    for attributes in rows {
+        let mut model = M::from_state(ModelState::default());
+        model.state_mut().connection = Some(connection.clone());
+        model.force_fill_async(attributes).await?;
+        if model.uses_unique_ids_for_instance() {
+            model.set_unique_ids().await?;
+        }
+        let mut attributes = std::mem::take(&mut model.state_mut().attributes);
+        if let Some(time) = &time {
+            for column in timestamps.into_iter().flatten() {
+                attributes
+                    .entry(column.into())
+                    .or_insert_with(|| time.clone());
+            }
+        }
+        require_declared_columns(table, required, &attributes)?;
+        casts::validate_encrypted_values::<M>(
+            &attributes,
+            &model.state().casts,
+            Some(&connection),
+        )?;
+        prepared.push(attributes);
+    }
+
+    // 不同列形状需要单独写入，以保留每行省略列的数据库默认值。
+    let mut runs =
+        prepared.chunk_by(|left, right| !left.is_empty() && left.keys().eq(right.keys()));
+    let first = runs.next().expect("批量写入已检查至少有一行");
+    let Some(second) = runs.next() else {
+        return write.run(connection.table(table), first).await;
+    };
+    let mut transaction = connection.begin_transaction().await?;
+    let result = async {
+        let mut written = 0;
+        for rows in [first, second].into_iter().chain(runs) {
+            written += write.run(transaction.table(table), rows).await?;
+        }
+        Ok(written)
+    }
+    .await;
+    finish_transaction(&mut transaction, result).await
+}
+
+fn require_declared_columns(
+    table: &'static str,
+    required: &[&'static str],
+    attributes: &Attributes,
+) -> DatabaseResult<()> {
+    let columns: Vec<_> = required
+        .iter()
+        .copied()
+        .filter(|column| !attributes.contains_key(*column))
+        .collect();
+    if columns.is_empty() {
+        Ok(())
+    } else {
+        Err(DatabaseError::MissingModelColumns {
+            model: table,
+            columns,
+        })
+    }
+}
+
 pub(super) async fn update_declared_arithmetic<M: Model>(
     model: &mut M,
     attributes: super::Attributes,
@@ -380,10 +491,10 @@ pub(super) async fn save_or_ignore<M: Model>(
     save_model(model, None, true, WriteMode::Ignore(unique_by)).await
 }
 
-async fn finish_transaction(
+async fn finish_transaction<T>(
     transaction: &mut Transaction,
-    result: DatabaseResult<bool>,
-) -> DatabaseResult<bool> {
+    result: DatabaseResult<T>,
+) -> DatabaseResult<T> {
     match result {
         Ok(saved) => {
             transaction.commit().await?;
@@ -478,17 +589,7 @@ async fn save_model<M: Model>(
     }
 
     if let WriteMode::CreateDeclared { required, .. } = mode {
-        let columns: Vec<_> = required
-            .iter()
-            .copied()
-            .filter(|column| !attributes.contains_key(*column))
-            .collect();
-        if !columns.is_empty() {
-            return Err(DatabaseError::MissingModelColumns {
-                model: model.get_table(),
-                columns,
-            });
-        }
+        require_declared_columns(model.get_table(), required, &attributes)?;
     }
 
     if exists && attributes.is_empty() {

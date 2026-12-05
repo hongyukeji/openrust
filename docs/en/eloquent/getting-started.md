@@ -348,6 +348,40 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` and `-=` adjust each matched row in the database. An instance also adjusts its in-memory field and runs the model's save and update events. If the field already had a different value in the database, call `refresh()` to read the stored result. If the database rejects the update, the instance keeps the attempted values. Query and relation updates return the affected-row count and skip model events. A many-to-many relation updates the related model rows. Use the [join row API](./relationships.md#typed-join-rows) to write intermediate rows.
 
+#### Inserting and upserting typed rows {#declared-model-rows}
+
+Use `row!` to prepare one record or an array of records for a declared model. The macro accepts field shorthands, `None` for nullable fields, and a final `..input` from a `Fill` struct. You can also pass `Fill` inputs directly to `insert` or `upsert`.
+
+```rust
+use openrust::{database::DatabaseResult, model::{model, row}};
+
+#[model]
+pub struct Reading {
+    pub id: i64,
+    pub device: String,
+    pub value: i64,
+}
+
+pub async fn save_readings() -> DatabaseResult<(u64, u64)> {
+    let inserted = Reading::insert(row!([
+        Reading { device: "east", value: 12 },
+        Reading { device: "west", value: 9 },
+    ])).await?;
+
+    let affected = Reading::upsert(
+        [row!(Reading { device: "east", value: 15 })],
+        [Reading::device],
+        (Reading::value,),
+    ).await?;
+
+    Ok((inserted, affected))
+}
+```
+
+Declare a unique index for the conflict columns. MySQL matches conflicts on any unique index and counts a changed conflict row twice. The update list can be an array of columns of the same type or a tuple of up to six columns of different types. If the model has an `updated_at` column, an upsert also updates it on conflict.
+
+Both methods return affected rows and skip individual model saves and events. An empty batch issues no query. Consecutive records that set the same columns share a statement. If the batch needs several statements, they share a transaction so that a later failure rolls back the earlier writes. Omitted insert columns use their database defaults.
+
 ### Updating values and JSON paths {#updating-model-values}
 
 Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.

@@ -20,6 +20,36 @@ pub struct Column<M, T> {
     marker: PhantomData<fn() -> (M, T)>,
 }
 
+/// 批量写入接受的模型列，支持同类型数组或最多六列的异类型元组。
+pub trait Columns<M> {
+    fn names(self) -> Vec<&'static str>;
+}
+
+impl<M, T, const N: usize> Columns<M> for [Column<M, T>; N] {
+    fn names(self) -> Vec<&'static str> {
+        self.into_iter().map(Column::name).collect()
+    }
+}
+
+macro_rules! column_tuples {
+    ($(($($ty:ident $index:tt),+)),+ $(,)?) => {$(
+        impl<M, $($ty),+> Columns<M> for ($(Column<M, $ty>,)+) {
+            fn names(self) -> Vec<&'static str> {
+                vec![$(self.$index.name()),+]
+            }
+        }
+    )+};
+}
+
+column_tuples!(
+    (A 0),
+    (A 0, B 1),
+    (A 0, B 1, C 2),
+    (A 0, B 1, C 2, D 3),
+    (A 0, B 1, C 2, D 3, E 4),
+    (A 0, B 1, C 2, D 3, E 4, F 5),
+);
+
 impl<M, T> Column<M, T> {
     pub const fn new(name: &'static str) -> Self {
         Self {

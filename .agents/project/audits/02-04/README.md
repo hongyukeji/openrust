@@ -203,6 +203,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 继续核对关系字段赋值、链式关系查询写入、更新表达式、多态声明和批量创建。`quietly()` 沿用本地既有模型事件抑制，固定 Rust 在静默更新中仍运行独立的 `updating` 钩子，该钩子契约待接续。独立消费者以 E0432 复现 `row!` 未导出。macOS 本机和 REL-V01 仍待验收。日志位于 `target/tmp/rel-v01-wsl/lr03-update-macro/` 和 `target/tmp/rel-v01-wsl/lr03-update-macro-regressions/`。
 
 
+## LR-03 声明式模型行与批量写入
+
+- 从 `master` 的 `be6d6b432` 接续。该提交的独立消费者以 E0432 记录 `row!` 缺失。旧版 `origin/v0.x` 没有 `row!` 与 `IntoRow`，底层查询构建器已有插入和更新。固定 Rust 对 `row!` 数组、类型化 `IntoRow` 和 `Columns`、相邻同形状记录、时间戳、空批次和失败原子性有明确契约。本批复用既有 `Assignments`、声明式模型填充及各驱动查询构建器。手写模型和原有查询构建器的属性映射写入保持原入口。 [固定模型写入契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/model.rs#L756) · [固定写入分组](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/write.rs#L768)
+- 在 Rust 1.95.0、WSL2 Ubuntu 24.04 x86_64 通过 SQLite、MySQL 8.4.13、PostgreSQL 18.7、真实 SQLite HTTP POST 和 PostgreSQL 独立 Artisan 共 5 项。验收覆盖同形状行单语句、`Fill` 和 `..input`、默认值与显式空值、空批次与缺必填列均无查询、异形状写入失败全批回滚、具名连接在等待时选定、外层事务回滚、冲突更新列及驱动行数、`created_at` 保留和 `updated_at` 更新，以及跳过模型事件。外部 Rust 消费者编译三语示例并拒绝错字段值、异模型记录、异模型列、空宏数组及单行创建构建器。
+- 守卫下用 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_typed_eager --test validation_model_fill --test eloquent_force_fill --no-run` 构建并从产物清单执行二进制。SQL 模板 6 项、类型化填充 1 项、强制填充 5 项回归通过，后者包括真实 MySQL HTTP。最低版本 Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合、工作区格式、三语内容与 18 项浏览器检查通过。
+- 批量模型创建和关系创建的钩子、嵌套关系、回读及异步输入仍开放。SQL Server 原生和 macOS 本机未在本批运行，REL-V01 仍开放。日志见 `target/tmp/rel-v01-wsl/lr03-model-rows/` 及 `target/tmp/rel-v01-wsl/lr03-model-rows-regressions/`。
+
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

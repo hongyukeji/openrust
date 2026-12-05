@@ -347,6 +347,40 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` 和 `-=` 會對資料庫中每筆符合條件的資料列執行增減。實例也會對記憶體中的欄位值執行增減，並觸發模型的儲存和更新事件。如果資料庫中的原始值與實例不同，可呼叫 `refresh()` 讀取實際儲存的結果。資料庫拒絕寫入時，實例會保留嘗試寫入的值。查詢和關聯更新會傳回受影響的資料列數量並略過模型事件。多對多關聯會更新關聯模型的資料列。若要更新中介表，請使用[中介表資料列介面](./relationships.md#typed-join-rows)。
 
+#### 插入及更新型別化資料列 {#declared-model-rows}
+
+使用 `row!` 可為宣告式模型準備一筆資料或一個資料列陣列。欄位支援同名變數簡寫和可空欄位的 `None`，最後可用 `..輸入` 展開 `Fill` 結構。你也可以將 `Fill` 輸入直接傳給 `insert` 或 `upsert`。
+
+```rust
+use openrust::{database::DatabaseResult, model::{model, row}};
+
+#[model]
+pub struct Reading {
+    pub id: i64,
+    pub device: String,
+    pub value: i64,
+}
+
+pub async fn save_readings() -> DatabaseResult<(u64, u64)> {
+    let inserted = Reading::insert(row!([
+        Reading { device: "east", value: 12 },
+        Reading { device: "west", value: 9 },
+    ])).await?;
+
+    let affected = Reading::upsert(
+        [row!(Reading { device: "east", value: 15 })],
+        [Reading::device],
+        (Reading::value,),
+    ).await?;
+
+    Ok((inserted, affected))
+}
+```
+
+請為衝突欄位宣告唯一索引。MySQL 會比對任何唯一索引發生的衝突，有變更的衝突資料列計為兩列。更新欄位可使用同型別欄位陣列，或最多六欄的不同型別元組。模型定義了 `updated_at` 時，`upsert` 也會更新衝突資料列的時間戳記。
+
+這兩種方法都會傳回受影響的資料列數量，並略過逐個模型的儲存及事件。空批次無須執行查詢。連續且設定相同欄位的資料列共用一條陳述式。一個批次需要執行多條陳述式時，它們會在同一個交易內執行，後續失敗會復原先前的寫入。插入時省略的欄位會使用資料庫預設值。
+
 ### 更新模型值與 JSON 路徑 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。

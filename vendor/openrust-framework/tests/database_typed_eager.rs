@@ -28,7 +28,7 @@ use openrust::{
     http::{HttpError, Json as ResponseJson},
     model::{
         Column, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, create, join_row,
-        joined, model, update,
+        joined, model, row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -64,6 +64,15 @@ struct WrongWriteResult {
 struct DecimalWrite {
     id: i64,
     amount: Decimal,
+}
+
+#[model(table = "stamped_writes")]
+struct StampedWrite {
+    id: i64,
+    #[column("entry_label")]
+    label: String,
+    created_at: String,
+    updated_at: String,
 }
 
 #[derive(
@@ -289,10 +298,209 @@ async fn exercise_generated_writes(
         supplied.id,
     ))
     .await?;
+    Box::pin(exercise_generated_rows(connection, observer)).await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_generated_rows(
+    connection: &Connection,
+    observer: &WriteObserver,
+) -> DatabaseResult<()> {
+    let events = observer.0.load(Ordering::Relaxed);
+    connection.flush_query_log();
+    let category = "批量插入";
+    let prepared = row!([
+        DeclaredWrite {
+            title: "同形状一",
+            category
+        },
+        DeclaredWrite {
+            title: "同形状二",
+            category
+        },
+    ]);
+    assert!(connection.get_query_log().is_empty());
+    assert_eq!(DeclaredWrite::insert(prepared).await?, 2);
+    assert_eq!(connection.get_query_log().len(), 1);
+
+    let input = WriteInput {
+        title: "类型化输入".into(),
+        category: "表单".into(),
+    };
+    assert_eq!(DeclaredWrite::insert([&input]).await?, 1);
+    assert_eq!(
+        DeclaredWrite::insert(row!([
+            DeclaredWrite {
+                title: "数据库默认",
+                ..&input
+            },
+            DeclaredWrite {
+                title: "显式状态",
+                status: "queued",
+                description: None,
+                ..&input
+            },
+        ]))
+        .await?,
+        2
+    );
+    let row = |title: &str| DeclaredWrite::query().filter(DeclaredWrite::title.eq(title));
+    assert_eq!(
+        row("类型化输入").first_or_fail().await?.category,
+        input.category
+    );
+    assert_eq!(row("数据库默认").first_or_fail().await?.status, "draft");
+    assert_eq!(row("显式状态").first_or_fail().await?.status, "queued");
+
+    connection.flush_query_log();
+    assert_eq!(
+        DeclaredWrite::insert(Vec::<DeclaredWriteRow>::new()).await?,
+        0
+    );
+    assert!(matches!(
+        DeclaredWrite::insert([row!(DeclaredWrite { title: "缺少分类" })]).await,
+        Err(DatabaseError::MissingModelColumns { columns, .. }) if columns == ["category"]
+    ));
+    assert!(connection.get_query_log().is_empty());
+    assert!(
+        DeclaredWrite::insert(row!([
+            DeclaredWrite {
+                title: "前一组回滚",
+                category
+            },
+            DeclaredWrite {
+                title: "同形状一",
+                category,
+                score: 9
+            },
+        ]))
+        .await
+        .is_err()
+    );
+    assert!(row("前一组回滚").first().await?.is_none());
+
+    let affected = DeclaredWrite::upsert(
+        row!([
+            DeclaredWrite {
+                title: "同形状一",
+                category: "冲突更新",
+                score: 8
+            },
+            DeclaredWrite {
+                title: "UPSERT 新增",
+                category,
+                score: 1
+            },
+        ]),
+        [DeclaredWrite::title],
+        (DeclaredWrite::category, DeclaredWrite::score),
+    )
+    .await?;
+    assert_eq!(
+        affected,
+        if connection.get_driver_name() == "mysql" {
+            3
+        } else {
+            2
+        }
+    );
+    let updated = row("同形状一").first_or_fail().await?;
+    assert_eq!(updated.category, "冲突更新");
+    assert_eq!(updated.score, 8);
+    assert_eq!(row("UPSERT 新增").first_or_fail().await?.score, 1);
+    DeclaredWrite::upsert(
+        [row!(DeclaredWrite {
+            title: "同形状一",
+            category
+        })],
+        [DeclaredWrite::title],
+        (DeclaredWrite::score,),
+    )
+    .await?;
+    let updated = row("同形状一").first_or_fail().await?;
+    assert_eq!(updated.score, 0);
+    assert_eq!(updated.category, "冲突更新");
+    assert_eq!(observer.0.load(Ordering::Relaxed), events);
+
+    let pending = DeclaredWrite::insert([row!(DeclaredWrite {
+        title: "具名连接批量",
+        category
+    })]);
+    Db::using_connection("reporting", async {
+        assert_eq!(pending.await?, 1);
+        let stored = row("具名连接批量").first_or_fail().await?;
+        assert_eq!(stored.get_connection_name(), Some("reporting"));
+        Ok(())
+    })
+    .await?;
+    assert!(row("具名连接批量").first().await?.is_none());
+
+    let result: DatabaseResult<()> = connection
+        .transaction(
+            |_| {
+                Box::pin(async move {
+                    assert_eq!(
+                        DeclaredWrite::insert(row!([
+                            DeclaredWrite {
+                                title: "外层事务一",
+                                category
+                            },
+                            DeclaredWrite {
+                                title: "外层事务二",
+                                category,
+                                score: 9
+                            },
+                        ]))
+                        .await?,
+                        2
+                    );
+                    Err(DatabaseError::InvalidQuery("外层事务回滚"))
+                })
+            },
+            1,
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(DatabaseError::InvalidQuery("外层事务回滚"))
+    ));
+    assert!(row("外层事务一").first().await?.is_none());
+    assert!(row("外层事务二").first().await?.is_none());
+
+    connection
+        .get_schema_builder()
+        .create("stamped_writes", |table| {
+            table.id();
+            table.string("entry_label", 80).unique();
+            table.string("created_at", 80);
+            table.string("updated_at", 80);
+        })
+        .await?;
+    let old = "2000-01-01 00:00:00";
+    StampedWrite::insert([row!(StampedWrite {
+        label: "时间戳",
+        created_at: old,
+        updated_at: old
+    })])
+    .await?;
+    StampedWrite::upsert(
+        [row!(StampedWrite { label: "时间戳" })],
+        [StampedWrite::label],
+        (StampedWrite::label,),
+    )
+    .await?;
+    let stamped = StampedWrite::query().first_or_fail().await?;
+    assert_eq!(stamped.created_at, old);
+    assert_ne!(stamped.updated_at, old);
+    assert!(!stamped.updated_at.is_empty());
+    connection
+        .get_schema_builder()
+        .drop("stamped_writes")
+        .await?;
+    Ok(())
 }
 
 async fn exercise_generated_mass_update(
@@ -2324,6 +2532,25 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        DeclaredWrite::insert([row!(DeclaredWrite {
+            title: "HTTP 批量插入",
+            category: "web"
+        })])
+        .await?;
+        DeclaredWrite::upsert(
+            [row!(DeclaredWrite {
+                title: "HTTP 批量插入",
+                category: "HTTP 冲突更新"
+            })],
+            [DeclaredWrite::title],
+            (DeclaredWrite::category,),
+        )
+        .await?;
+        let imported = DeclaredWrite::query()
+            .filter(DeclaredWrite::title.eq("HTTP 批量插入"))
+            .first_or_fail()
+            .await?;
+        assert_eq!(imported.category, "HTTP 冲突更新");
         let mut post = DeclaredWrite::create()
             .title("HTTP 创建")
             .category("web")

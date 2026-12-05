@@ -478,6 +478,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             .then_some(&column.column)
     });
     let create = format_ident!("{}Create", name);
+    let row = format_ident!("{}Row", name);
     let update = format_ident!("{}Update", name);
     let mass_update = format_ident!("{}MassUpdate", name);
     let builders = write_builders(name, vis, &create, &update, &mass_update, &columns);
@@ -517,6 +518,16 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #serialize
         #builders
 
+        /// 一条可交给声明式模型批量插入或更新的记录。
+        #[must_use = "记录由 insert 或 upsert 写入"]
+        #vis struct #row(::openrust::database::DatabaseResult<#framework::Attributes>);
+
+        impl ::openrust::model::IntoRow<#name> for #row {
+            fn __into_row(self) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
+                self.0
+            }
+        }
+
         impl ::openrust::database::FromRow for #name {
             fn from_row(row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
                 let state = #framework::ModelState::__from_query_row(row, Self::__MODEL_COLUMNS)?;
@@ -541,6 +552,29 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #[track_caller]
             #vis fn create() -> #create {
                 #create(#framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS))
+            }
+
+            #[doc(hidden)]
+            #vis fn __row_from_assignments(attributes: ::openrust::database::DatabaseResult<#framework::Attributes>) -> #row {
+                #row(attributes)
+            }
+
+            /// 批量插入类型化记录，返回数据库插入的行数。
+            #[track_caller]
+            #vis fn insert<V: ::openrust::model::IntoRow<Self>>(
+                rows: impl ::core::iter::IntoIterator<Item = V>,
+            ) -> ::openrust::database::DatabaseFuture<'static, ::openrust::database::DatabaseResult<u64>> {
+                #framework::__insert_rows::<Self, V>(rows, Self::__REQUIRED_CREATE_COLUMNS)
+            }
+
+            /// 插入类型化记录或更新冲突行的指定列，返回数据库影响的行数。
+            #[track_caller]
+            #vis fn upsert<V: ::openrust::model::IntoRow<Self>>(
+                rows: impl ::core::iter::IntoIterator<Item = V>,
+                unique_by: impl ::openrust::model::Columns<Self>,
+                updates: impl ::openrust::model::Columns<Self>,
+            ) -> ::openrust::database::DatabaseFuture<'static, ::openrust::database::DatabaseResult<u64>> {
+                #framework::__upsert_rows::<Self, V>(rows, unique_by, updates, Self::__REQUIRED_CREATE_COLUMNS)
             }
 
             #[track_caller]

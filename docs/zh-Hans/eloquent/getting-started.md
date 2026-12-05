@@ -347,6 +347,40 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` 和 `-=` 会对数据库中每条匹配记录执行增减。实例也会对内存中的字段值执行增减，并触发模型的保存和更新事件。如果数据库中的原值与实例不同，可调用 `refresh()` 读取实际保存的结果。数据库拒绝写入时，实例保留尝试写入的值。查询和关系更新返回受影响的行数并跳过模型事件。多对多关系更新关联模型的记录。更新中间表请使用[中间表记录接口](./relationships.md#typed-join-rows)。
 
+#### 插入和更新类型化记录 {#declared-model-rows}
+
+用 `row!` 为声明式模型准备一条记录或一个记录数组。字段支持同名变量简写和可空字段的 `None`，最后可以用 `..输入` 展开 `Fill` 结构体。也可以把 `Fill` 输入直接交给 `insert` 或 `upsert`。
+
+```rust
+use openrust::{database::DatabaseResult, model::{model, row}};
+
+#[model]
+pub struct Reading {
+    pub id: i64,
+    pub device: String,
+    pub value: i64,
+}
+
+pub async fn save_readings() -> DatabaseResult<(u64, u64)> {
+    let inserted = Reading::insert(row!([
+        Reading { device: "east", value: 12 },
+        Reading { device: "west", value: 9 },
+    ])).await?;
+
+    let affected = Reading::upsert(
+        [row!(Reading { device: "east", value: 15 })],
+        [Reading::device],
+        (Reading::value,),
+    ).await?;
+
+    Ok((inserted, affected))
+}
+```
+
+为冲突列声明唯一索引。MySQL 会匹配任一唯一索引上的冲突，发生变更的冲突行计为两行。更新列可以用同类型的列数组，也可以用最多六列的异类型元组。模型定义了 `updated_at` 时，`upsert` 也会更新冲突行的时间戳。
+
+两种方法均返回受影响的行数，跳过逐个模型的保存和事件。空批次无需执行查询。连续且设置相同列的记录共用一条语句。一个批次需要多条语句时，它们在同一事务内执行，后续失败会回滚较早的写入。插入时省略的列使用数据库默认值。
+
 ### 更新模型值与 JSON 路径 {#updating-model-values}
 
 使用 `update_values` 和 `values!` 让数据库计算赋值或更新 JSON 路径。查询的 `scalar_subquery()` 可作为单值表达式参与赋值。用箭头分隔嵌套对象的键，用 `[n]` 指定数组元素。SQLite、MySQL 和 PostgreSQL 支持这些 JSON 路径赋值。
