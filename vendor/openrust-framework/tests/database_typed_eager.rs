@@ -2385,10 +2385,106 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         query().select_column(plays.max().alias(""))?.first().await,
         Err(DatabaseError::InvalidQuery(_))
     ));
+    Box::pin(exercise_model_unions(connection)).await?;
     connection
         .get_schema_builder()
         .drop("projection_tracks")
         .await
+}
+
+async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
+    let query = ProjectionTrack::query;
+    let id = ProjectionTrack::id;
+    let plays = ProjectionTrack::plays;
+
+    let selected = Db::union([
+        query().filter(plays.ge(5)),
+        query().filter(id.is_in([1, 3, 6])),
+    ])?
+    .order_by(id.asc())
+    .offset(2)
+    .limit(3);
+    assert_eq!(selected.pluck(plays).await?, [Some(0), Some(70), Some(5)]);
+    assert_eq!(selected.value(plays).await?, Some(Some(0)));
+    assert_eq!(
+        selected.pluck("plays").await?,
+        [Value::from(0), Value::from(70), Value::from(5)]
+    );
+
+    assert_eq!(query().filter(id.eq(6)).value(plays).await?, Some(None));
+    assert_eq!(query().filter(id.eq(-1)).value(plays).await?, None);
+    assert_eq!(query().limit(0).value(plays).await?, None);
+    assert_eq!(
+        query().filter(id.eq(1)).value_column(plays).await?,
+        Value::from(5)
+    );
+    assert_eq!(
+        query()
+            .from("projection_tracks as selected")
+            .filter(id.eq(1))
+            .value_column("plays")
+            .await?,
+        Value::from(5)
+    );
+    assert_eq!(
+        query().filter(id.eq(1)).pluck_values(plays).await?,
+        [Value::from(5)]
+    );
+
+    let repeated = Db::union_all([query().filter(id.le(2)), query().filter(id.eq(1))])?;
+    assert_eq!(repeated.order_by(id.asc()).pluck(id).await?, [1, 1, 2]);
+    let limited = Db::union([
+        query().order_by(id.desc()).limit(2),
+        query().order_by(id.asc()).limit(1),
+    ])?;
+    assert_eq!(limited.order_by(id.asc()).pluck(id).await?, [1, 6, 7]);
+
+    let early = query().filter(plays.ge(5)).with_global_scope(
+        "early",
+        |query: &mut openrust::database::eloquent::Builder<'_, ProjectionTrack>| {
+            query.r#where("projection_tracks.id", "<=", 3);
+            Ok(())
+        },
+    )?;
+    let scoped = Db::union([early, query().filter(id.eq(7))])?.filter(id.ge(2));
+    assert_eq!(scoped.order_by(id.asc()).pluck(id).await?, [2, 7]);
+
+    let authors = Db::union([
+        DeclaredAuthor::query()
+            .filter(DeclaredAuthor::id.eq(1))
+            .with(DeclaredAuthor::posts),
+        DeclaredAuthor::query().filter(DeclaredAuthor::id.eq(2)),
+    ])?
+    .order_by(DeclaredAuthor::id.asc())
+    .get()
+    .await?;
+    assert_eq!(
+        authors.iter().map(|author| author.id).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert!(authors.iter().all(|author| author.relation_loaded("posts")));
+
+    let raw = Db::union([
+        connection
+            .table("projection_tracks")
+            .select(["id"])
+            .r#where("id", "=", 1),
+        connection
+            .table("projection_tracks")
+            .select(["id"])
+            .r#where("id", "=", 2),
+    ])?;
+    assert_eq!(
+        raw.order_by_column("id", "asc").pluck("id").await?,
+        [Value::from(1), Value::from(2)]
+    );
+    let empty =
+        std::iter::empty::<openrust::database::eloquent::DeclaredBuilder<ProjectionTrack>>();
+    assert!(matches!(
+        Db::union(empty),
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    Ok(())
 }
 
 async fn exercise_direct_enum_queries() -> DatabaseResult<()> {

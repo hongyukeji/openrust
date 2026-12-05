@@ -12,7 +12,7 @@ use indexmap::IndexMap;
 use crate::{
     database::{
         Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-        QueryDecode, Row, Value, events::with_query_caller, query,
+        QueryDecode, Row, UnionQuery, Value, events::with_query_caller, query,
     },
     pagination::{
         CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
@@ -22,8 +22,9 @@ use crate::{
 
 use super::concerns::queries_relationships::cast_existence;
 use super::{
-    Attributes, Collection, Column as ModelColumn, EagerLoads, IntoAggregate, IntoCount, IntoEager,
-    IntoHas, Model, ModelState, Numeric, Ordered, QueryTable, RelationAggregate, Scope,
+    Attributes, Collection, Column as ModelColumn, DeclaredProjection, EagerLoads, IntoAggregate,
+    IntoCount, IntoEager, IntoHas, Model, ModelState, Numeric, Ordered, QueryTable,
+    RelationAggregate, Scope,
     casts::{AttributeCast, CastOverrides},
     column_aggregate::AggregateProjection,
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
@@ -283,6 +284,29 @@ impl<M: Model> Builder<'static, M> {
             scopes: Box::new(scopes),
             ..Self::empty(query)
         }
+    }
+}
+
+impl<M: Model, Mode: 'static> UnionQuery for Builder<'static, M, Mode> {
+    fn combine(queries: impl IntoIterator<Item = Self>, all: bool) -> DatabaseResult<Self> {
+        let mut queries = queries.into_iter();
+        let first = queries
+            .next()
+            .ok_or(DatabaseError::InvalidQuery("UNION 至少需要一个查询"))?;
+        let mut first = first.apply_default_counts()?.apply_scopes()?;
+        let qualifier = first.table_name();
+        let alias = qualifier.rsplit('.').next().unwrap_or(qualifier).to_owned();
+        let branch = first.snapshot_connection_query()?.into_union_branch();
+        let branches = queries.map(|query| {
+            query
+                .apply_default_counts()?
+                .apply_scopes()
+                .map(Self::into_union_branch)
+        });
+        first.query = branch.combine_union(branches, &alias, all)?;
+        first.predicates = query::Conditions::default();
+        first.scopes.clear();
+        Ok(first)
     }
 }
 
@@ -2215,6 +2239,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         column: impl Into<query::Column>,
     ) -> DatabaseResult<query::Builder<'static>> {
         Ok(self.apply_scopes()?.select([column]).get_query())
+    }
+
+    fn into_union_branch(self) -> query::Builder<'static> {
+        let column = format!("{}.*", self.table_name());
+        self.get_query().select_default(&column)
     }
 
     pub fn get_connection(self) -> DatabaseResult<Connection> {
@@ -4963,7 +4992,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// 按查询顺序读取单列，应用该列的模型访问器或转换。
     #[track_caller]
-    pub fn pluck(
+    pub fn pluck_values(
         self,
         column: impl Into<query::Column>,
     ) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
@@ -5005,7 +5034,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub fn model_keys(self) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         let column =
             query::Column::Identifier(self.qualify_query_column(M::metadata().primary_key));
-        self.pluck(column)
+        self.pluck_values(column)
     }
 
     /// 注册在键控取值及模型转换完成后执行的回调。
@@ -5091,9 +5120,23 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     async fn value_models(
         self,
-        column: query::Column,
+        mut column: query::Column,
         limit: u64,
     ) -> DatabaseResult<Collection<M>> {
+        let declared = M::__declared_columns();
+        if !declared.is_empty() {
+            column.map_identifiers(&|name| *name = self.qualify_column(name));
+            if let query::Column::Identifier(name) = &column {
+                let table = self.table_name();
+                let column_name = name
+                    .strip_prefix(table)
+                    .and_then(|name| name.strip_prefix('.'));
+                if column_name.is_some_and(|name| declared.contains(&name)) {
+                    // 声明式模型水合需要其完整字段，单值结果由访问器从水合模型读取。
+                    column = query::Column::Identifier(format!("{table}.*"));
+                }
+            }
+        }
         self.limit(limit)
             .get_collection_using_transaction(None, false, Some(column), |_, _| Ok(()))
             .await
@@ -5574,6 +5617,15 @@ impl<M: Model> Builder<'static, M> {
         self.model_value(column.into()).await
     }
 
+    /// 按查询顺序读取单列，应用该列的模型访问器或转换。
+    #[track_caller]
+    pub fn pluck(
+        self,
+        column: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
+        self.pluck_values(column)
+    }
+
     #[track_caller]
     pub fn create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
         self.create_attributes(attributes)
@@ -5591,8 +5643,50 @@ impl<M: Model> DeclaredBuilder<M> {
         self.count_column(column)
     }
 
-    /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
-    pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
+    /// 返回第一行的列值。声明列保留空记录与 SQL NULL 的区别。
+    #[track_caller]
+    pub fn value<C: DeclaredProjection<M>>(
+        &self,
+        column: C,
+    ) -> impl Future<Output = DatabaseResult<C::First>> + use<M, C> {
+        let query = self.snapshot_connection_query();
+        let column = column.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            let query = query?;
+            let value = if C::TYPED {
+                query
+                    .project_column_values(column, true)
+                    .await?
+                    .into_iter()
+                    .next()
+            } else {
+                Some(query.model_value(column).await?)
+            };
+            C::decode_first(value)
+        })
+    }
+
+    /// 按查询顺序读取一列。声明列按其 Rust 类型解码。
+    #[track_caller]
+    pub fn pluck<C: DeclaredProjection<M>>(
+        &self,
+        column: C,
+    ) -> impl Future<Output = DatabaseResult<Vec<C::Item>>> + use<M, C> {
+        let query = self.snapshot_connection_query();
+        let column = column.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            let query = query?;
+            let values = if C::TYPED {
+                query.project_column_values(column, false).await?
+            } else {
+                query.pluck_values(column).await?
+            };
+            values.into_iter().map(C::decode).collect()
+        })
+    }
+
+    /// 通过模型读取列的数据库值，并应用访问器和模型转换。
+    pub async fn value_column(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         self.model_value(column.into()).await
     }
 
@@ -5612,6 +5706,15 @@ impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
         })
     }
 
+    /// 按关系查询顺序读取单列，应用该列的模型访问器或转换。
+    #[track_caller]
+    pub fn pluck(
+        self,
+        column: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
+        self.pluck_values(column)
+    }
+
     /// 返回第一条记录的类型化列值，可区分空记录和空列值。
     #[track_caller]
     pub fn value<C: QueryTable<M>, T: QueryDecode>(
@@ -5629,13 +5732,10 @@ impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
         column: ModelColumn<C, T>,
     ) -> impl Future<Output = DatabaseResult<Vec<T>>> + use<M, Mode, C, T> {
         let query = self.snapshot_connection_query();
-        let mut column: query::Column = column.into();
+        let column: query::Column = column.into();
         with_query_caller(std::panic::Location::caller(), async move {
-            let query = query?;
-            column.map_identifiers(&|name| *name = query.qualify_column(name));
-            query
-                .to_base()?
-                .pluck_projected_column(column)
+            query?
+                .project_column_values(column, false)
                 .await?
                 .into_iter()
                 .map(T::decode_query_value)
@@ -5670,6 +5770,20 @@ impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
                 .map(Row::scalar)
                 .transpose()
         })
+    }
+}
+
+impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
+    async fn project_column_values(
+        self,
+        mut column: query::Column,
+        first: bool,
+    ) -> DatabaseResult<Vec<Value>> {
+        column.map_identifiers(&|name| *name = self.qualify_column(name));
+        let query = self.to_base()?;
+        let limit = query.get_limit().unwrap_or(1).min(1);
+        let query = if first { query.limit(limit) } else { query };
+        query.pluck_projected_column(column).await
     }
 }
 

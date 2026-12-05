@@ -3,12 +3,30 @@ use std::future::Future;
 use crate::{container::ServiceKey, support::facades::Facade};
 
 use super::{
-    Bindings, Connection, DatabaseFuture, DatabaseManager, DatabaseResult, QueryLogEntry,
-    RawQueryLogEntry, Row, Transaction, TypedConnection, Value,
+    Bindings, Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
+    QueryLogEntry, RawQueryLogEntry, Row, Transaction, TypedConnection, Value,
 };
 
 /// Executes queries on the current application's database connections.
 pub struct Db;
+
+/// 可在合并后保留查询类型的构造器。
+pub trait UnionQuery: Sized {
+    #[doc(hidden)]
+    fn combine(queries: impl IntoIterator<Item = Self>, all: bool) -> DatabaseResult<Self>;
+}
+
+impl UnionQuery for super::query::Builder<'static> {
+    fn combine(queries: impl IntoIterator<Item = Self>, all: bool) -> DatabaseResult<Self> {
+        let mut queries = queries.into_iter();
+        let first = queries
+            .next()
+            .ok_or(DatabaseError::InvalidQuery("UNION 至少需要一个查询"))?;
+        let alias = first.source_qualifier().unwrap_or("union_rows");
+        let alias = alias.rsplit('.').next().unwrap_or(alias).to_owned();
+        first.combine_union(queries.map(Ok), &alias, all)
+    }
+}
 
 impl Facade for Db {
     type Service = DatabaseManager;
@@ -39,6 +57,16 @@ impl Db {
     /// 创建查询，在预览或执行时解析当前应用的默认连接。
     pub fn table(table: &str) -> DatabaseResult<super::query::Builder<'static>> {
         Ok(super::query::Builder::on_default(table))
+    }
+
+    /// 合并表查询或同一模型的查询，并去重。后续条件应用于合并结果。
+    pub fn union<Q: UnionQuery>(queries: impl IntoIterator<Item = Q>) -> DatabaseResult<Q> {
+        Q::combine(queries, false)
+    }
+
+    /// 合并表查询或同一模型的查询，保留重复记录。
+    pub fn union_all<Q: UnionQuery>(queries: impl IntoIterator<Item = Q>) -> DatabaseResult<Q> {
+        Q::combine(queries, true)
     }
 
     pub fn raw(sql: impl Into<String>) -> super::query::Expression {

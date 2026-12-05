@@ -172,6 +172,25 @@ pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### 合併模型查詢並讀取型別化欄位 {#combining-model-queries}
+
+用 `Db::union` 合併同一模型的查詢並移除重複列，用 `Db::union_all` 保留重複列。各分支保留自己的篩選、排序和限制。合併後附加的子句作用於合併結果。
+
+將宣告欄位傳給 `pluck`，結果會依欄位的 Rust 型別逐筆解碼。將欄位傳給 `value` 會讀取第一筆符合的紀錄。對可空欄位，`Some(None)` 表示符合列的欄位值為 SQL NULL，`None` 表示沒有符合的列。需要沿用模型存取器和型別轉換來讀取資料庫值時，使用 `pluck_values` 或 `value_column`。
+
+```rust
+pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
+    let selected = Db::union([
+        InventoryItem::query().filter(InventoryItem::quantity.lt(5)),
+        InventoryItem::query().filter(InventoryItem::warehouse_id.is_null()),
+    ])?
+    .order_by(InventoryItem::id.asc())
+    .limit(10);
+
+    selected.pluck(InventoryItem::warehouse_id).await
+}
+```
+
 ### 查詢模型的 JSON 欄位 {#querying-json-model-fields}
 
 為模型的 JSON 欄位宣告型別化 `Column`。用 `path` 讀取巢狀鍵（`notifications->email`）或陣列位置（`languages[0]`）。用 `json_contains` 判斷是否包含指定內容，用 `json_length` 建構可用於篩選、投影或排序的運算式。這些方法會加上模型資料表名稱。

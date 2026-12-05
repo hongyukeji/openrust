@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use crate::{
     database::{
-        DatabaseError, DatabaseResult, Json, JsonElement, Value,
+        DatabaseError, DatabaseResult, Json, JsonElement, QueryDecode, Value,
         query::{
             Builder as QueryBuilder, Column as Expression, ColumnBinding, Conditions, ValueOperand,
             col,
@@ -12,7 +12,7 @@ use crate::{
 };
 
 use super::{
-    Model,
+    Model, QueryTable,
     casts::{self, AttributeCast, EncryptedCast, TypedEncryptedCast},
 };
 
@@ -305,6 +305,63 @@ impl<M, T> From<Column<M, T>> for Expression {
         column.expr()
     }
 }
+
+/// 声明式模型查询可读取的类型化列或普通查询列。
+pub trait DeclaredProjection<M: Model>: Into<Expression> {
+    type Item;
+    type First;
+
+    #[doc(hidden)]
+    const TYPED: bool;
+
+    #[doc(hidden)]
+    fn decode(value: Value) -> DatabaseResult<Self::Item>;
+
+    #[doc(hidden)]
+    fn decode_first(value: Option<Value>) -> DatabaseResult<Self::First>;
+}
+
+impl<M: Model, C: QueryTable<M>, T: QueryDecode> DeclaredProjection<M> for Column<C, T> {
+    type Item = T;
+    type First = Option<T>;
+
+    const TYPED: bool = true;
+
+    fn decode(value: Value) -> DatabaseResult<T> {
+        T::decode_query_value(value)
+    }
+
+    fn decode_first(value: Option<Value>) -> DatabaseResult<Option<T>> {
+        value.map(T::decode_query_value).transpose()
+    }
+}
+
+macro_rules! raw_projections {
+    ($($column:ty),+ $(,)?) => {$(
+        impl<M: Model> DeclaredProjection<M> for $column {
+            type Item = Value;
+            type First = Value;
+
+            const TYPED: bool = false;
+
+            fn decode(value: Value) -> DatabaseResult<Value> {
+                Ok(value)
+            }
+
+            fn decode_first(value: Option<Value>) -> DatabaseResult<Value> {
+                Ok(value.unwrap_or(Value::Null))
+            }
+        }
+    )+};
+}
+
+raw_projections!(
+    &str,
+    String,
+    &String,
+    Expression,
+    crate::database::query::Expression
+);
 
 #[doc(hidden)]
 pub trait IntoColumnValue<T> {

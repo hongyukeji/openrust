@@ -103,7 +103,7 @@ impl<T> DatabaseCursorExt<T> for DatabaseCursor<'_, T> {
 pub type DatabaseResult<T> = Result<T, DatabaseError>;
 
 pub use crate::values;
-pub use facade::Db;
+pub use facade::{Db, UnionQuery};
 pub use migrations::{SchemaDumps, SchemaFile};
 pub use native::{NativeConnection, TypedConnection};
 pub use openrust_routing_macros::database_query as query;

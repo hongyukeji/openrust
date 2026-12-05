@@ -876,6 +876,24 @@ impl Builder<'_> {
         self.add_union(query, true)
     }
 
+    pub(in crate::database) fn combine_union(
+        mut self,
+        queries: impl IntoIterator<Item = DatabaseResult<Builder<'static>>>,
+        alias: &str,
+        all: bool,
+    ) -> DatabaseResult<Builder<'static>> {
+        let mut outer = self.for_table(alias);
+        outer.use_write = self.use_write;
+        outer.timeout_millis = self.timeout_millis;
+        outer.after_query = std::mem::take(&mut self.after_query);
+        outer.after_pluck = std::mem::take(&mut self.after_pluck);
+        outer.after_keyed_pluck = std::mem::take(&mut self.after_keyed_pluck);
+        for query in queries {
+            self = self.add_union(&mut query?, all)?;
+        }
+        outer.from_sub(&mut self, alias)
+    }
+
     /// 在同一连接上配置并追加联合查询分支。
     pub fn union_with(
         self,

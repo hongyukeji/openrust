@@ -172,6 +172,25 @@ pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### 合并模型查询并读取类型化列 {#combining-model-queries}
+
+用 `Db::union` 合并同一模型的查询并去重，用 `Db::union_all` 保留重复行。各分支保留自己的筛选、排序和限制。合并后追加的子句作用于合并结果。
+
+将声明列传给 `pluck`，结果会按列的 Rust 类型逐条解码。将列传给 `value` 会读取第一条匹配记录。对可空列，`Some(None)` 表示匹配行的列值为 SQL NULL，`None` 表示没有匹配行。需要沿用模型访问器和转换来读取数据库值时，使用 `pluck_values` 或 `value_column`。
+
+```rust
+pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
+    let selected = Db::union([
+        InventoryItem::query().filter(InventoryItem::quantity.lt(5)),
+        InventoryItem::query().filter(InventoryItem::warehouse_id.is_null()),
+    ])?
+    .order_by(InventoryItem::id.asc())
+    .limit(10);
+
+    selected.pluck(InventoryItem::warehouse_id).await
+}
+```
+
 ### 查询模型的 JSON 字段 {#querying-json-model-fields}
 
 为模型的 JSON 字段声明类型化 `Column`。用 `path` 读取嵌套键（`notifications->email`）或数组位置（`languages[0]`）。用 `json_contains` 判断是否包含指定内容，用 `json_length` 构造可用于筛选、投影或排序的表达式。这些方法会加上模型表名。

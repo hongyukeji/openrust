@@ -172,6 +172,25 @@ pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### Combining model queries and reading a typed column {#combining-model-queries}
+
+Use `Db::union` to combine queries for the same model and remove duplicate rows. Use `Db::union_all` to keep duplicates. Each branch keeps its filters, ordering and limits. Clauses added to the union operate on the combined rows.
+
+Passing a declared column to `pluck` decodes every value as the column's Rust type. Passing the column to `value` reads the first matching row. For an optional column, `Some(None)` represents a row with SQL NULL, and `None` represents no matching row. Use `pluck_values` or `value_column` to read the model's database values with its accessors and casts.
+
+```rust
+pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
+    let selected = Db::union([
+        InventoryItem::query().filter(InventoryItem::quantity.lt(5)),
+        InventoryItem::query().filter(InventoryItem::warehouse_id.is_null()),
+    ])?
+    .order_by(InventoryItem::id.asc())
+    .limit(10);
+
+    selected.pluck(InventoryItem::warehouse_id).await
+}
+```
+
 ### Querying JSON model fields {#querying-json-model-fields}
 
 Declare a typed `Column` for a JSON model field. Use `path` for a nested key (`notifications->email`) or an array index (`languages[0]`). `json_contains` checks membership, and `json_length` produces an expression for filters, projections, or ordering. These methods qualify the column with the model table.

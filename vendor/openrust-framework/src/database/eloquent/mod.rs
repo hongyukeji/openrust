@@ -58,7 +58,7 @@ pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
 pub use column::{
     BoundColumnValue, ColumnExpression, ColumnInput, IntoColumnValue, JsonColumnType,
 };
-pub use column::{Column, Columns, IntoColumnList, IntoColumnOperand};
+pub use column::{Column, Columns, DeclaredProjection, IntoColumnList, IntoColumnOperand};
 pub use column_aggregate::{Numeric, Ordered, QueryTable};
 pub(crate) use concerns::has_events::ModelEvents;
 pub use concerns::{
