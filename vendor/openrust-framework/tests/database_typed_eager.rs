@@ -921,6 +921,14 @@ struct NestedOwner {
     supervisor_id: Option<i64>,
     #[belongs_to]
     supervisor: openrust::model::BelongsTo<Option<NestedOwner>>,
+    #[has_many(foreign_key = "supervisor_id")]
+    trainees: openrust::model::HasMany<NestedOwner>,
+    #[has_one(foreign_key = "owner_id")]
+    featured_note: openrust::model::HasOne<NestedNote>,
+    #[has_many(foreign_key = "owner_id")]
+    notes: openrust::model::HasMany<NestedNote>,
+    #[has_many(foreign_key = "owner_id")]
+    reporting_notes: openrust::model::HasMany<NestedReportingNote>,
 }
 
 #[model(table = "nested_create_notes")]
@@ -930,6 +938,13 @@ struct NestedNote {
     owner_id: i64,
     #[belongs_to]
     owner: openrust::model::BelongsTo<NestedOwner>,
+}
+
+#[model(table = "nested_create_notes", connection = "reporting")]
+struct NestedReportingNote {
+    id: i64,
+    title: String,
+    owner_id: i64,
 }
 
 #[derive(Fill)]
@@ -1522,11 +1537,172 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
             "mixed relationship connections"
         ))
     ));
+    Box::pin(exercise_nested_child_creates(&reporting, &existing)).await?;
     for source in [connection, &reporting] {
         let mut schema = source.get_schema_builder();
         schema.drop("nested_create_notes").await?;
         schema.drop("nested_create_owners").await?;
     }
+    Ok(())
+}
+
+async fn exercise_nested_child_creates(
+    reporting: &Connection,
+    existing: &NestedOwner,
+) -> DatabaseResult<()> {
+    let graph = create!(NestedOwner {
+        name: "owner with new children",
+        supervisor: NestedOwner {
+            name: "graph supervisor",
+            notes: [NestedNote {
+                title: "supervisor graph note"
+            }],
+        },
+        featured_note: NestedNote {
+            title: "featured graph note"
+        },
+        notes: [
+            NestedNote {
+                title: "graph note one",
+                owner_id: existing.id
+            },
+            NestedNote {
+                title: "graph note two"
+            },
+        ],
+    })
+    .await?;
+    let supervisor = graph.supervisor.as_ref().unwrap();
+    assert_eq!(supervisor.name, "graph supervisor");
+    assert_eq!(supervisor.notes[0].owner_id, supervisor.id);
+    assert_eq!(graph.featured_note.owner_id, graph.id);
+    assert_eq!(graph.featured_note.owner.id, graph.id);
+    assert_eq!(
+        graph
+            .notes
+            .iter()
+            .map(|note| note.title.as_str())
+            .collect::<Vec<_>>(),
+        ["graph note one", "graph note two"]
+    );
+    for note in &*graph.notes {
+        assert!(note.id > 0);
+        assert_eq!(note.owner_id, graph.id);
+        assert_eq!(note.owner.id, graph.id);
+        assert!(!note.owner.relation_loaded("notes"));
+        assert_eq!(
+            NestedNote::query().find_or_fail(note.id).await?.owner_id,
+            graph.id
+        );
+    }
+
+    let trainee = create!(graph.trainees() {
+        name: "owner under bound supervisor",
+        notes: [NestedNote { title: "bound child note" }],
+    })
+    .await?;
+    assert_eq!(trainee.supervisor_id, Some(graph.id));
+    assert_eq!(trainee.notes[0].owner_id, trainee.id);
+
+    let fluent = NestedOwner::create()
+        .name("fluent child owner")
+        .notes([NestedNote::create()
+            .title("first fluent note")
+            .owner(NestedOwner::create().name("discarded nested owner"))])
+        .notes([NestedNote::create().title("second fluent note")])
+        .await?;
+    assert_eq!(fluent.notes.len(), 2);
+    assert_eq!(fluent.notes[0].owner_id, fluent.id);
+    assert_eq!(fluent.notes[1].title, "second fluent note");
+    assert!(
+        NestedOwner::query()
+            .filter(NestedOwner::name.eq("discarded nested owner"))
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let named = create!(NestedOwner::query_on(reporting) {
+        name: "reporting child owner",
+        notes: [NestedNote { title: "reporting child note" }],
+    })
+    .await?;
+    assert_eq!(named.notes[0].get_connection_name(), Some("reporting"));
+    assert_eq!(named.notes[0].owner.id, named.id);
+    assert!(
+        NestedNote::query()
+            .filter(NestedNote::title.eq("reporting child note"))
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let empty = create!(NestedOwner {
+        name: "loaded empty children",
+        notes: []
+    })
+    .await?;
+    assert!(empty.notes.is_empty());
+
+    let batch = create!([
+        NestedOwner {
+            name: "rollback complete graph",
+            notes: [NestedNote {
+                title: "rollback first graph note"
+            }],
+        },
+        NestedOwner {
+            name: "rollback failed graph",
+            featured_note: NestedNote {
+                title: "rollback featured note"
+            },
+            notes: [NestedNote {
+                title: "graph note one"
+            }],
+        },
+    ])
+    .await;
+    assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
+
+    let mixed = create!(NestedOwner {
+        name: "rollback cross connection graph",
+        reporting_notes: [NestedReportingNote {
+            title: "cross connection child"
+        }],
+    })
+    .await;
+    assert!(matches!(
+        mixed,
+        Err(DatabaseError::InvalidQuery("model transaction connection"))
+    ));
+    assert!(
+        NestedOwner::query()
+            .filter(
+                NestedOwner::name.eq("rollback complete graph")
+                    | NestedOwner::name.eq("rollback failed graph")
+                    | NestedOwner::name.eq("rollback cross connection graph")
+            )
+            .first()
+            .await?
+            .is_none()
+    );
+    assert!(
+        NestedNote::query()
+            .filter(
+                NestedNote::title.eq("rollback first graph note")
+                    | NestedNote::title.eq("rollback featured note")
+            )
+            .first()
+            .await?
+            .is_none()
+    );
+    assert!(
+        NestedReportingNote::query()
+            .filter(NestedReportingNote::title.eq("cross connection child"))
+            .first()
+            .await?
+            .is_none()
+    );
     Ok(())
 }
 

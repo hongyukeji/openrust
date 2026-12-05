@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::{
     fmt,
     future::IntoFuture,
@@ -15,6 +16,7 @@ use crate::database::{
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, Model, ModelState,
     persistence,
+    relations::{HasMany, HasOne},
 };
 
 struct Pending<T> {
@@ -149,6 +151,7 @@ impl<M: Model> Changes<M> {
 pub struct CreateBuilder<M: Model> {
     pending: Pending<CreateFields<M>>,
     context: Option<CreateContext<M>>,
+    relation_column: Option<&'static str>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
@@ -157,7 +160,9 @@ pub struct CreateBuilder<M: Model> {
 
 #[doc(hidden)]
 pub trait CreateModel: Model {
-    type Builder: From<CreateBuilder<Self>> + IntoFuture<Output = DatabaseResult<Self>>;
+    type Builder: From<CreateBuilder<Self>>
+        + IntoFuture<Output = DatabaseResult<Self>>
+        + IntoCreate<Self>;
 
     #[track_caller]
     fn __create_builder() -> CreateBuilder<Self>;
@@ -167,6 +172,10 @@ type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<(M, Attribu
 
 type CreateAttachment<M> = Box<
     dyn for<'a> FnOnce(&'a M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>> + Send,
+>;
+type CreateChildGroup<M> = Box<
+    dyn for<'a> FnOnce(&'a mut M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>>
+        + Send,
 >;
 
 type HoldParent<M> = Box<dyn FnOnce(&mut M) -> DatabaseResult<()> + Send>;
@@ -183,6 +192,7 @@ type ResolveParent<M> = Box<
 pub struct CreateFields<M: Model> {
     columns: Assignments<M>,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
+    children: Vec<CreateChildGroup<M>>,
 }
 
 impl<M: Model> Default for CreateFields<M> {
@@ -190,6 +200,7 @@ impl<M: Model> Default for CreateFields<M> {
         Self {
             columns: Assignments::new(),
             parents: indexmap::IndexMap::new(),
+            children: Vec::new(),
         }
     }
 }
@@ -215,7 +226,7 @@ impl<M: Model> CreateFields<M> {
     }
 
     pub(super) fn into_attributes(self) -> DatabaseResult<Attributes> {
-        if !self.parents.is_empty() {
+        if !self.parents.is_empty() || !self.children.is_empty() {
             return Err(DatabaseError::InvalidQuery("嵌套创建需要声明式模型"));
         }
         Ok(self.columns.__attributes())
@@ -224,6 +235,7 @@ impl<M: Model> CreateFields<M> {
 
 #[doc(hidden)]
 pub trait CreateField<M: Model, V> {
+    #[track_caller]
     fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()>;
 }
 
@@ -307,6 +319,81 @@ impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M,
     }
 }
 
+#[doc(hidden)]
+pub struct CreateChildren<M, D> {
+    name: &'static str,
+    relation: fn() -> D,
+    model: std::marker::PhantomData<fn() -> M>,
+}
+
+impl<M, D> CreateChildren<M, D> {
+    pub const fn new(name: &'static str, relation: fn() -> D) -> Self {
+        Self {
+            name,
+            relation,
+            model: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<M: Model, N: Model, V: IntoCreate<N>> CreateField<M, V> for CreateChildren<M, HasOne<M, N>> {
+    fn __assign(self, child: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        let child = child.__into_create(Location::caller());
+        fields.children.push(Box::new(move |parent, transaction| {
+            Box::pin(async move {
+                let related = (self.relation)().into_create_relation();
+                let child = related.create_nested(parent, child, transaction).await?;
+                if !parent.relation_loaded(self.name) {
+                    parent.set_relation::<HasOne<M, N>>(self.name, Some(Arc::new(child)));
+                }
+                Ok(())
+            })
+        }));
+        Ok(())
+    }
+}
+
+impl<M: Model, N: Model, V: IntoChildCreates<N>> CreateField<M, V>
+    for CreateChildren<M, HasMany<M, N>>
+{
+    fn __assign(self, children: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        let children = children.__children(Location::caller());
+        fields.children.push(Box::new(move |parent, transaction| {
+            Box::pin(async move {
+                let mut models = parent
+                    .get_relation::<super::RelatedCollection<N>>(self.name)
+                    .map_or_else(Vec::new, |models| models.to_vec());
+                for child in children {
+                    let child = (self.relation)()
+                        .create_nested(parent, child, transaction)
+                        .await?;
+                    models.push(Arc::new(child));
+                }
+                parent.set_relation::<HasMany<M, N>>(
+                    self.name,
+                    super::RelatedCollection::from_models(models),
+                );
+                Ok(())
+            })
+        }));
+        Ok(())
+    }
+}
+
+/// 可以通过同一个关系创建的一组声明式子模型。
+#[doc(hidden)]
+pub trait IntoChildCreates<N: Model> {
+    fn __children(self, location: &'static Location<'static>) -> Vec<CreateBuilder<N>>;
+}
+
+impl<N: CreateModel, V: IntoIterator<Item = N::Builder>> IntoChildCreates<N> for V {
+    fn __children(self, location: &'static Location<'static>) -> Vec<CreateBuilder<N>> {
+        self.into_iter()
+            .map(|child| child.__into_create(location))
+            .collect()
+    }
+}
+
 /// 将查询或关系的写入上下文传给 `create!`。
 #[doc(hidden)]
 pub trait CreateTarget: Sized {
@@ -322,6 +409,7 @@ impl<M: Model> CreateBuilder<M> {
         Self {
             pending: Pending::new(Location::caller()),
             context: None,
+            relation_column: None,
             attachments: Vec::new(),
             columns,
             required,
@@ -345,13 +433,9 @@ impl<M: Model> CreateBuilder<M> {
         self
     }
 
-    pub fn __set_parent<N: Model>(
-        mut self,
-        column: CreateParent<M, N>,
-        parent: impl IntoParent<N>,
-    ) -> Self {
-        self.pending
-            .assign(|fields| column.__assign(parent, fields));
+    #[track_caller]
+    pub fn __set_field<F: CreateField<M, V>, V>(mut self, field: F, value: V) -> Self {
+        self.pending.assign(|fields| field.__assign(value, fields));
         self
     }
 
@@ -366,6 +450,26 @@ impl<M: Model> CreateBuilder<M> {
     ) -> Self {
         self.context = Some(Box::new(context));
         self
+    }
+
+    pub(super) fn in_relation_context(
+        mut self,
+        column: &'static str,
+        context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
+    ) -> Self {
+        self.relation_column = Some(column);
+        self.in_context(context)
+    }
+
+    pub(super) fn run_nested(
+        self,
+        transaction: &mut Transaction,
+    ) -> DatabaseFuture<'_, DatabaseResult<M>> {
+        Box::pin(async move {
+            self.prepare_on(Some(transaction.get_connection()))?
+                .run(Some(transaction))
+                .await
+        })
     }
 
     pub(super) fn attaching(
@@ -405,7 +509,14 @@ impl<M: Model> CreateBuilder<M> {
     }
 
     fn prepare_on(self, inherited: Option<&Connection>) -> DatabaseResult<PreparedCreate<M>> {
-        let CreateFields { columns, parents } = self.pending.assignments?;
+        let CreateFields {
+            columns,
+            mut parents,
+            children,
+        } = self.pending.assignments?;
+        if let Some(column) = self.relation_column {
+            parents.shift_remove(column);
+        }
         let attributes = columns.__attributes();
         let (mut model, attributes) = match self.context {
             Some(context) => context(attributes)?,
@@ -424,6 +535,7 @@ impl<M: Model> CreateBuilder<M> {
             model,
             attributes,
             parents,
+            children,
             attachments: self.attachments,
             columns: self.columns,
             required: self.required,
@@ -437,6 +549,7 @@ struct PreparedCreate<M> {
     model: M,
     attributes: Attributes,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
+    children: Vec<CreateChildGroup<M>>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
@@ -448,7 +561,9 @@ impl<M: Model> PreparedCreate<M> {
     fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
         let quietly = self.quietly;
         let work = with_query_caller(self.caller, async move {
-            let needs_transaction = !self.attachments.is_empty() || !self.parents.is_empty();
+            let needs_transaction = !self.attachments.is_empty()
+                || !self.parents.is_empty()
+                || !self.children.is_empty();
             if !needs_transaction || transaction.is_some() {
                 return self.persist(transaction).await;
             }
@@ -488,6 +603,12 @@ impl<M: Model> PreparedCreate<M> {
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
             attach(&model, transaction).await?;
+        }
+        for create in self.children {
+            let transaction = transaction
+                .as_deref_mut()
+                .ok_or(DatabaseError::TransactionClosed)?;
+            create(&mut model, transaction).await?;
         }
         for hold in holds {
             hold(&mut model)?;

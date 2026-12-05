@@ -29,6 +29,10 @@ impl<P: Model, R: Model> HasOne<P, R> {
         Self(relation, None)
     }
 
+    pub(in crate::database::eloquent) fn into_create_relation(self) -> HasMany<P, R> {
+        self.0
+    }
+
     #[doc(hidden)]
     pub fn __bind_model(self, parent: &P) -> Self {
         Self(self.0.__bind_model(parent), self.1)

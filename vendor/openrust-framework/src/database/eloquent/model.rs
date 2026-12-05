@@ -60,6 +60,11 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[doc(hidden)]
+    fn __inverse_belongs_to(_parent: std::any::TypeId, _foreign: &str) -> Option<&'static str> {
+        None
+    }
+
+    #[doc(hidden)]
     fn __hydrate(state: ModelState) -> DatabaseResult<Self> {
         Ok(Self::from_state(state))
     }

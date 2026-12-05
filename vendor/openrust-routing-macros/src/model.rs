@@ -403,10 +403,56 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let mut empty = Vec::new();
     let mut project = Vec::new();
     let mut validate = Vec::new();
+    let mut writable_relations = Vec::new();
+    let mut inverse_relations = Vec::new();
     for relation in &relations {
         let field = &relation.field;
         let relation_name = field.unraw().to_string();
         let (factory, descriptor, constructor) = relation.factory(&snake)?;
+        let write = match relation.kind {
+            Kind::BelongsTo => {
+                let related = &relation.related;
+                let foreign = relation
+                    .options
+                    .literal("foreign_key")?
+                    .map_or_else(|| format!("{relation_name}_id"), |column| column.value());
+                inverse_relations.push(quote! {
+                    if parent == ::core::any::TypeId::of::<#related>() && foreign == #foreign {
+                        return Some(#relation_name);
+                    }
+                });
+                Some((
+                    quote!(#framework::CreateParent<Self, #related>),
+                    quote!(#framework::CreateParent),
+                    quote!(::openrust::model::IntoParent<#related>),
+                ))
+            }
+            Kind::HasOne | Kind::HasMany => {
+                let related = &relation.related;
+                let input = if relation.kind == Kind::HasOne {
+                    quote!(::openrust::model::IntoCreate<#related>)
+                } else {
+                    quote!(#framework::IntoChildCreates<#related>)
+                };
+                let kind = format_ident!("{}", relation.kind.slot());
+                Some((
+                    quote!(#framework::CreateChildren<Self, #framework::relations::#kind<Self, #related>>),
+                    quote!(#framework::CreateChildren),
+                    input,
+                ))
+            }
+            Kind::BelongsToMany => None,
+        };
+        if let Some((marker, constructor, input)) = write {
+            writable_relations.push((
+                field,
+                relation_name.clone(),
+                factory.clone(),
+                marker,
+                constructor,
+                input,
+            ));
+        }
         methods.push(quote! {
             #vis fn #field(&self) -> #descriptor { Self::#factory().__bind_model(self) }
             fn #factory() -> #descriptor { #constructor }
@@ -447,19 +493,19 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             })
         })
         .collect();
-    let parent_aliases = relations.iter().filter(|relation| relation.kind == Kind::BelongsTo).filter_map(|relation| {
-        let field = relation.field.unraw().to_string();
-        let alias = field.to_uppercase();
-        associated_names.insert(alias.clone()).then(|| {
-            let alias = format_ident!("{alias}");
-            let related = &relation.related;
-            let factory = format_ident!("__relation_{}", relation.field.unraw());
-            quote! {
-                #[doc(hidden)]
-                #vis const #alias: #framework::CreateParent<Self, #related> = #framework::CreateParent::new(#field, Self::#factory);
-            }
-        })
-    });
+    let relation_aliases =
+        writable_relations
+            .iter()
+            .filter_map(|(_, field, factory, marker, constructor, _)| {
+                let alias = field.to_uppercase();
+                associated_names.insert(alias.clone()).then(|| {
+                    let alias = format_ident!("{alias}");
+                    quote! {
+                        #[doc(hidden)]
+                        #vis const #alias: #marker = #constructor::new(#field, Self::#factory);
+                    }
+                })
+            });
     let decode = columns.iter().map(|Scalar { field, ty, column, .. }| quote!(
         #field: ::openrust::model::__model_column::<#ty>(&state, #table, #column, false).unwrap_or_default(),
     ));
@@ -497,14 +543,11 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let row = format_ident!("{}Row", name);
     let update = format_ident!("{}Update", name);
     let mass_update = format_ident!("{}MassUpdate", name);
-    let parent_setters = relations.iter().filter(|relation| relation.kind == Kind::BelongsTo).map(|relation| {
-        let field = &relation.field;
-        let field_name = field.unraw().to_string();
-        let related = &relation.related;
-        let factory = format_ident!("__relation_{}", field.unraw());
+    let relation_setters = writable_relations.iter().map(|(field, field_name, factory, _, constructor, input)| {
         quote! {
-            #vis fn #field(self, parent: impl ::openrust::model::IntoParent<#related>) -> Self {
-                Self(self.0.__set_parent(#framework::CreateParent::new(#field_name, #name::#factory), parent))
+            #[track_caller]
+            #vis fn #field(self, related: impl #input) -> Self {
+                Self(self.0.__set_field(#constructor::new(#field_name, #name::#factory), related))
             }
         }
     }).collect::<TokenStream>();
@@ -515,7 +558,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         &update,
         &mass_update,
         &columns,
-        parent_setters,
+        relation_setters,
     );
     let fillable = columns
         .iter()
@@ -539,6 +582,12 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         .literal("connection")?
         .map(|connection| quote!(.connection(#connection)));
     let route = route.map(|route| quote!(fn get_route_key_name() -> &'static str { #route }));
+    let inverse_lookup = (!inverse_relations.is_empty()).then(|| quote! {
+        fn __inverse_belongs_to(parent: ::core::any::TypeId, foreign: &str) -> Option<&'static str> {
+            #(#inverse_relations)*
+            None
+        }
+    });
     let serialize = (!explicit_serialize).then(|| quote! {
         impl ::openrust::validation::__private::serde::Serialize for #name {
             fn serialize<S: ::openrust::validation::__private::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
@@ -579,7 +628,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             const __REQUIRED_CREATE_COLUMNS: &'static [&'static str] = &[#(#required),*];
             #(#constants)*
             #(#aliases)*
-            #(#parent_aliases)*
+            #(#relation_aliases)*
             #(#methods)*
             #vis fn query() -> #framework::DeclaredBuilder<Self> {
                 <Self as ::openrust::model::Model>::__declared_query().__declared_writes()
@@ -644,6 +693,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 &META
             }
             #route
+            #inverse_lookup
             #[track_caller]
             fn __create_from_assignments(
                 attributes: #framework::Attributes,
@@ -689,7 +739,7 @@ fn write_builders(
     update: &Ident,
     mass_update: &Ident,
     columns: &[Scalar],
-    parent_setters: TokenStream,
+    relation_setters: TokenStream,
 ) -> TokenStream {
     let framework = quote!(::openrust::database::eloquent);
     let setters = columns.iter().map(|Scalar { field, ty, .. }| {
@@ -714,7 +764,7 @@ fn write_builders(
         #[allow(non_snake_case, clippy::wrong_self_convention)]
         impl #create {
             #(#setters)*
-            #parent_setters
+            #relation_setters
 
             #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
                 Self(self.0.fill(input))

@@ -440,6 +440,56 @@ pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
 
 后续设置同一个外键会覆盖所属关系赋值，并跳过原先待执行的所属模型创建。将普通结构体字面量作为标量字段值时，用括号将它括起来。
 
+#### 创建模型及其子记录 {#declared-model-create-child}
+
+为 `HasOne` 字段传入一个嵌套模型字面量，为 `HasMany` 字段传入字面量列表。框架先插入父模型，再用父键填充子记录的外键。返回的父模型按输入顺序加载新建子记录，子记录匹配的 `BelongsTo` 字段也已加载父模型。即使使用 `create!` 批量创建父模型，所有写入也共用一个事务。
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsTo, HasMany, HasOne, create, model}};
+
+#[model]
+pub struct Writer {
+    pub id: i64,
+    pub name: String,
+    #[has_one]
+    pub profile: HasOne<Profile>,
+    #[has_many]
+    pub drafts: HasMany<Draft>,
+}
+
+#[model]
+pub struct Profile {
+    pub id: i64,
+    pub writer_id: i64,
+    pub bio: String,
+}
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub writer_id: i64,
+    pub title: String,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+}
+
+pub async fn register_writer() -> DatabaseResult<Writer> {
+    create!(Writer {
+        name: "Morgan",
+        profile: Profile { bio: "Editor" },
+        drafts: [Draft { title: "First draft" }, Draft { title: "Second draft" }],
+    }).await
+}
+
+pub async fn register_with_builder() -> DatabaseResult<Writer> {
+    Writer::create()
+        .name("Morgan")
+        .profile(Profile::create().bio("Editor"))
+        .drafts([Draft::create().title("First draft")])
+        .await
+}
+```
+
 #### 创建并关联多对多模型 {#declared-model-create-pivot}
 
 将 `BelongsToMany` 关系作为 `create!` 的目标，可以在同一事务中创建关联模型并写入中间表。使用[类型化中间表行](./relationships.md#typed-join-rows)时，可以通过 `joined!` 提供关系的默认列值，也可以为单次创建提供列值。

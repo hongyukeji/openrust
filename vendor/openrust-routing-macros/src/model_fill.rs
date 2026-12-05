@@ -285,6 +285,20 @@ fn create_field_value(value: Expr) -> Result<TokenStream> {
             fields: input.fields.into_iter().collect(),
             rest: input.rest,
         }),
+        Expr::Array(input)
+            if !input.elems.is_empty()
+                && input
+                    .elems
+                    .iter()
+                    .all(|value| matches!(value, Expr::Struct(_))) =>
+        {
+            let children = input
+                .elems
+                .into_iter()
+                .map(create_field_value)
+                .collect::<Result<Vec<_>>>()?;
+            Ok(quote!([#(#children),*]))
+        }
         Expr::Paren(value) => {
             let value = value.expr;
             Ok(quote!(#value))

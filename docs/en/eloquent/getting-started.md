@@ -441,6 +441,56 @@ pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
 
 A later foreign-key setter overrides the owner assignment and skips any pending create for that owner. Parenthesize a struct literal when passing it as an ordinary scalar field value.
 
+#### Creating a model and its children {#declared-model-create-child}
+
+Pass one nested model literal to a `HasOne` field and a list of literals to a `HasMany` field. The parent is inserted first and its key supplies each child’s foreign key. The returned parent holds the new children in input order, and each child’s matching `BelongsTo` field holds the parent. All writes share one transaction, including when `create!` creates a batch of parents.
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsTo, HasMany, HasOne, create, model}};
+
+#[model]
+pub struct Writer {
+    pub id: i64,
+    pub name: String,
+    #[has_one]
+    pub profile: HasOne<Profile>,
+    #[has_many]
+    pub drafts: HasMany<Draft>,
+}
+
+#[model]
+pub struct Profile {
+    pub id: i64,
+    pub writer_id: i64,
+    pub bio: String,
+}
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub writer_id: i64,
+    pub title: String,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+}
+
+pub async fn register_writer() -> DatabaseResult<Writer> {
+    create!(Writer {
+        name: "Morgan",
+        profile: Profile { bio: "Editor" },
+        drafts: [Draft { title: "First draft" }, Draft { title: "Second draft" }],
+    }).await
+}
+
+pub async fn register_with_builder() -> DatabaseResult<Writer> {
+    Writer::create()
+        .name("Morgan")
+        .profile(Profile::create().bio("Editor"))
+        .drafts([Draft::create().title("First draft")])
+        .await
+}
+```
+
 #### Creating and attaching many-to-many models {#declared-model-create-pivot}
 
 Use a `BelongsToMany` relation as the target of `create!` to create a related model and attach it to the parent in one transaction. A [typed join row](./relationships.md#typed-join-rows) lets you pass `joined!` values as relation defaults or as values for a single creation.

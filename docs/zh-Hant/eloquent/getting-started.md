@@ -440,6 +440,56 @@ pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
 
 後續設定同一個外鍵會覆寫所屬關聯賦值，並略過原先待執行的所屬模型建立。將一般結構字面值作為純量欄位值時，請用括號將其括起來。
 
+#### 建立模型及其子記錄 {#declared-model-create-child}
+
+為 `HasOne` 欄位傳入一個巢狀模型字面值，為 `HasMany` 欄位傳入字面值清單。框架先插入父模型，再以父鍵填入子記錄的外鍵。傳回的父模型依輸入順序載入新建子記錄，子記錄相符的 `BelongsTo` 欄位也已載入父模型。即使用 `create!` 批次建立父模型，所有寫入也共用同一個交易。
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsTo, HasMany, HasOne, create, model}};
+
+#[model]
+pub struct Writer {
+    pub id: i64,
+    pub name: String,
+    #[has_one]
+    pub profile: HasOne<Profile>,
+    #[has_many]
+    pub drafts: HasMany<Draft>,
+}
+
+#[model]
+pub struct Profile {
+    pub id: i64,
+    pub writer_id: i64,
+    pub bio: String,
+}
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub writer_id: i64,
+    pub title: String,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+}
+
+pub async fn register_writer() -> DatabaseResult<Writer> {
+    create!(Writer {
+        name: "Morgan",
+        profile: Profile { bio: "Editor" },
+        drafts: [Draft { title: "First draft" }, Draft { title: "Second draft" }],
+    }).await
+}
+
+pub async fn register_with_builder() -> DatabaseResult<Writer> {
+    Writer::create()
+        .name("Morgan")
+        .profile(Profile::create().bio("Editor"))
+        .drafts([Draft::create().title("First draft")])
+        .await
+}
+```
+
 #### 建立並連結多對多模型 {#declared-model-create-pivot}
 
 將 `BelongsToMany` 關聯作為 `create!` 的目標，可在同一個交易中建立關聯模型並寫入中介表。使用[型別化中間表列](./relationships.md#typed-join-rows)時，可以透過 `joined!` 提供關聯的預設欄位值，也可以為單次建立提供欄位值。

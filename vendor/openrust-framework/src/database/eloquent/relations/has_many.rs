@@ -3,7 +3,10 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, MassUpdateBuilder, MassUpdateModel, Model},
+    eloquent::{
+        Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, MassUpdateBuilder,
+        MassUpdateModel, Model,
+    },
     events::with_query_caller,
     query,
 };
@@ -764,25 +767,42 @@ impl<P: Model, R: Model> HasMany<P, R> {
     }
 }
 
-impl<P: Model, R: crate::database::eloquent::CreateModel> crate::database::eloquent::CreateTarget
-    for HasMany<P, R>
-{
+impl<P: Model, R: Model> HasMany<P, R> {
+    fn bind_create(self, create: CreateBuilder<R>) -> CreateBuilder<R> {
+        create.in_relation_context(self.0.related, move |attributes| {
+            let parent = self.0.bound_parent()?;
+            let connection = self.0.connection(&parent)?;
+            let query = self.0.configure(R::query_on(&connection))?;
+            let (mut model, mut attributes) = query.prepare_declared_create(attributes)?;
+            self.set_parent_attributes(&parent, &mut model)?;
+            attributes.extend(model.state().attributes.clone());
+            self.0.hydrate_inverse(&parent, &mut model);
+            Ok((model, attributes))
+        })
+    }
+
+    pub(in crate::database::eloquent) fn create_nested<'a>(
+        mut self,
+        parent: &P,
+        create: CreateBuilder<R>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<R>> {
+        self.0.inverse = self
+            .0
+            .inverse
+            .or_else(|| R::__inverse_belongs_to(std::any::TypeId::of::<P>(), self.0.related));
+        self.__bind_model(parent)
+            .bind_create(create)
+            .run_nested(transaction)
+    }
+}
+
+impl<P: Model, R: CreateModel> CreateTarget for HasMany<P, R> {
     type Related = R;
 
     #[track_caller]
     fn __create_target(self) -> R::Builder {
-        R::__create_builder()
-            .in_context(move |attributes| {
-                let parent = self.0.bound_parent()?;
-                let connection = self.0.connection(&parent)?;
-                let query = self.0.configure(R::query_on(&connection))?;
-                let (mut model, mut attributes) = query.prepare_declared_create(attributes)?;
-                self.set_parent_attributes(&parent, &mut model)?;
-                attributes.extend(model.state().attributes.clone());
-                self.0.hydrate_inverse(&parent, &mut model);
-                Ok((model, attributes))
-            })
-            .into()
+        self.bind_create(R::__create_builder()).into()
     }
 }
 
