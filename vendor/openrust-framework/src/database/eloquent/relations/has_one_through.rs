@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, CreateMany, CreateModel, CreateTarget, IntoCreate, Model,
+        Attributes, Builder, ChildQuery, CreateMany, CreateModel, CreateTarget, IntoCreate, Model,
         RelationBuilder,
     },
     query,
@@ -22,8 +22,14 @@ use super::{
 /// Links a parent to one related model through an intermediate model.
 pub struct HasOneThrough<P: Model, I: Model, R: Model>(
     HasManyThrough<P, I, R>,
-    Option<Box<ConfigureDefault<P, R>>>,
+    Option<Arc<ConfigureDefault<P, R>>>,
 );
+
+impl<P: Model, I: Model, R: Model> Clone for HasOneThrough<P, I, R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone(), self.1.clone())
+    }
+}
 
 impl<P: Model, I: Model, R: CreateModel> HasOneThrough<P, I, R> {
     /// 报告应从哪一个中间模型关系创建记录。
@@ -75,6 +81,12 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         Self(self.0.__bind_model(parent), self.1)
     }
 
+    #[doc(hidden)]
+    pub fn __bound_child_query(self, parent: &P) -> ChildQuery<Self> {
+        let descriptor = self.__bind_model(parent);
+        ChildQuery::with_child_descriptor(descriptor.clone().query(), descriptor)
+    }
+
     /// 从已绑定的父模型经中间表查询目标模型，保留选行条件。
     #[must_use]
     pub fn query(self) -> RelationBuilder<R> {
@@ -108,7 +120,7 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
     /// Configures an unsaved related model when the through relation is missing.
     #[must_use]
     pub fn with_default(mut self, configure: impl Fn(&mut R, &P) + Send + Sync + 'static) -> Self {
-        self.1 = Some(Box::new(configure));
+        self.1 = Some(Arc::new(configure));
         self
     }
 
@@ -497,5 +509,9 @@ impl<P: Model, I: Model, R: Model> super::ConstrainableRelation for HasOneThroug
     ) -> Self {
         self.0.keys.append_constraint(configure);
         self
+    }
+
+    fn __apply_declared_conditions(self, conditions: query::Conditions) -> Self {
+        Self(self.0.__apply_declared_conditions(conditions), self.1)
     }
 }

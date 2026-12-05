@@ -867,7 +867,12 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             validate.push(quote!(self.#field.__validate::<Self>()?;));
         } else if matches!(
             relation.kind,
-            Kind::HasMany | Kind::HasOne | Kind::MorphMany | Kind::MorphOne
+            Kind::HasMany
+                | Kind::HasOne
+                | Kind::MorphMany
+                | Kind::MorphOne
+                | Kind::HasManyThrough
+                | Kind::HasOneThrough
         ) {
             methods.push(quote! {
                 #vis fn #field(&self) -> #framework::ChildQuery<#descriptor> {

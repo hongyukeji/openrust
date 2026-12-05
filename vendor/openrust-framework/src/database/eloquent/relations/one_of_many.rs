@@ -146,7 +146,11 @@ impl OneOfMany {
                 .relation_candidate(alias)
                 .filter(self.declared_filter.clone());
             if let Some(filter) = &self.filter {
-                candidates.where_nested(filter.as_ref());
+                candidates.where_nested(|conditions| {
+                    let mut conditions = filter(conditions);
+                    conditions.qualify_relation_columns(Some(R::metadata().table), alias);
+                    conditions
+                });
             }
             let candidate_column = candidates.qualify_column(column);
             let mut query = group(candidates)?;

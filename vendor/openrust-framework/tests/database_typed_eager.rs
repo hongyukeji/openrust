@@ -1142,7 +1142,12 @@ struct ThroughProject {
     environments: openrust::model::MorphMany<ThroughEnvironment>,
     #[has_many_through(ThroughProject::environments, ThroughEnvironment::deployments)]
     deployments: openrust::model::HasManyThrough<ThroughDeployment>,
-    #[has_one_through(ThroughProject::environments, ThroughEnvironment::deployments, latest_of_many = ThroughDeployment::rank)]
+    #[has_one_through(
+        ThroughProject::environments,
+        ThroughEnvironment::deployments,
+        latest_of_many = ThroughDeployment::rank,
+        filter = !ThroughEnvironment::name.eq("sandbox") & !ThroughDeployment::name.eq("candidate")
+    )]
     latest: openrust::model::HasOneThrough<Option<ThroughDeployment>>,
 }
 
@@ -1843,6 +1848,21 @@ async fn exercise_declared_through(connection: &Connection) -> DatabaseResult<()
     assert_eq!(project.deployments.len(), 2);
     assert_eq!(project.latest.as_ref().unwrap().id, 101);
     assert_eq!(project.deployments().count().await?, 2);
+    assert!(matches!(
+        project.deployments().sole().await,
+        Err(DatabaseError::MultipleModelsFound { .. })
+    ));
+    assert!(project.deployments().find(103).await?.is_none());
+    assert_eq!(project.latest().sole().await?.id, 101);
+    let ordered = || project.deployments().order_by(ThroughDeployment::id);
+    let rows: Vec<ThroughDeployment> = ordered().cursor().try_collect().await?;
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        [100, 101]
+    );
+    let page = ordered().paginate(1).await?;
+    assert_eq!((page.total(), page.items()[0].id), (2, 100));
+    assert_eq!(project.latest().descriptor().sole(&project).await?.id, 101);
     let production = ThroughEnvironment::name.eq("production");
     assert_eq!(
         project
@@ -1903,7 +1923,40 @@ async fn exercise_declared_through(connection: &Connection) -> DatabaseResult<()
             ..
         })
     ));
+    assert!(matches!(
+        project.deployments().create().id(108).await,
+        Err(DatabaseError::ThroughCreation {
+            relation: "deployments",
+            via: "ThroughEnvironment::deployments"
+        })
+    ));
     assert_eq!(ThroughDeployment::query().count("*").await?, 7);
+
+    for sql in [
+        "INSERT INTO case_through_environments VALUES (15, 'sandbox', TRUE, 'project', 1)",
+        "INSERT INTO case_through_deployments VALUES (110, 'candidate', TRUE, 97, 'environment', 11), (111, 'in sandbox', TRUE, 96, 'environment', 15)",
+    ] {
+        connection.statement(sql, &[]).await?;
+    }
+    assert_eq!(project.deployments().count().await?, 4);
+    assert_eq!(project.latest().sole().await?.id, 101);
+    let loaded = ThroughProject::query()
+        .with(ThroughProject::latest)
+        .find_or_fail(project.id)
+        .await?;
+    assert_eq!(loaded.latest.as_ref().unwrap().id, 101);
+    assert_eq!(
+        ThroughProject::query()
+            .has_where(ThroughProject::latest, ThroughDeployment::id.eq(101))
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(update!(project.latest() { name: "published" }).await?, 1);
+    assert_eq!(
+        ThroughDeployment::query().find_or_fail(110).await?.name,
+        "candidate"
+    );
     for table in [
         "through_deployments",
         "through_environments",

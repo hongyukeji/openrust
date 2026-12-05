@@ -803,7 +803,9 @@ pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<St
 
 使用 `#[has_many_through]` 或 `#[has_one_through]` 指定第一跳與第二跳的關聯方法。每一跳都是未宣告選取記錄的 `HasMany`、`HasOne`、`MorphMany` 或 `MorphOne`。穿越關聯會繼承兩跳的鍵、篩選和多型類型。在穿越關聯宣告上使用 `latest_of_many`、`oldest_of_many` 或 `of_many` 選取記錄。
 
-用實例方法查詢兩張關聯表，用模型方法預先載入或統計。即使 `Deployment` 也有 `name` 欄位，`Environment::name` 仍指向中間表。建立部署記錄時使用 `environment.deployments()`。透過專案的穿越關聯建立記錄時，錯誤會指出應使用的中間關聯。
+實例方法會傳回跨兩張關聯表的查詢，可直接呼叫 `sole()`、`cursor()` 或 `paginate()`。用模型方法預先載入或統計。即使 `Deployment` 也有 `name` 欄位，`Environment::name` 仍指向中間表。宣告中的型別化篩選會先限定候選記錄，查詢上追加的篩選在選列後生效。
+
+需要明確傳入父模型的關聯 API 可透過 `descriptor()` 呼叫。建立部署記錄時使用 `environment.deployments()`。透過專案的穿越關聯建立記錄時，錯誤會指出應使用的中間關聯。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Collection};
@@ -816,7 +818,12 @@ pub struct Project {
     pub environments: HasMany<Environment>,
     #[has_many_through(Project::environments, Environment::deployments)]
     pub deployments: HasManyThrough<Deployment>,
-    #[has_one_through(Project::environments, Environment::deployments, latest_of_many)]
+    #[has_one_through(
+        Project::environments,
+        Environment::deployments,
+        latest_of_many,
+        filter = Environment::name.eq("production")
+    )]
     pub latest_deployment: HasOneThrough<Option<Deployment>>,
 }
 
@@ -838,6 +845,10 @@ pub struct Deployment {
 
 pub async fn production(project: &Project) -> DatabaseResult<Collection<Deployment>> {
     project.deployments().filter(Environment::name.eq("production")).get().await
+}
+
+pub async fn latest_production(project: &Project) -> DatabaseResult<Deployment> {
+    project.latest_deployment().sole().await
 }
 ```
 

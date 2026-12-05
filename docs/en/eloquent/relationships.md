@@ -803,7 +803,9 @@ pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<St
 
 Declare `#[has_many_through]` or `#[has_one_through]` with the first and second relationship methods. Each hop is an unranked `HasMany`, `HasOne`, `MorphMany`, or `MorphOne` relation. The through relationship inherits both hops’ keys, filters, and morph types. Put `latest_of_many`, `oldest_of_many`, or `of_many` on the through declaration to rank its related rows.
 
-Use the bound method to query across both tables and the model method to preload or count the relationship. `Environment::name` refers to the intermediate table even if `Deployment` also has a `name` column. To create a deployment, create it through `environment.deployments()`. Creating through the project’s relationship returns an error that identifies the intermediate relationship.
+The bound method returns a query across both tables. Call `sole()`, `cursor()`, or `paginate()` directly. Use the model method to eager-load or count the relationship. `Environment::name` refers to the intermediate table even when `Deployment` has a column with the same name. A typed filter in the declaration limits the ranking candidates. A filter added to the query applies after ranking.
+
+Use `descriptor()` for relation APIs that take the parent explicitly. Create deployments through `environment.deployments()`. Creating through the project's relationship returns an error that identifies the intermediate relationship.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Collection};
@@ -816,7 +818,12 @@ pub struct Project {
     pub environments: HasMany<Environment>,
     #[has_many_through(Project::environments, Environment::deployments)]
     pub deployments: HasManyThrough<Deployment>,
-    #[has_one_through(Project::environments, Environment::deployments, latest_of_many)]
+    #[has_one_through(
+        Project::environments,
+        Environment::deployments,
+        latest_of_many,
+        filter = Environment::name.eq("production")
+    )]
     pub latest_deployment: HasOneThrough<Option<Deployment>>,
 }
 
@@ -838,6 +845,10 @@ pub struct Deployment {
 
 pub async fn production(project: &Project) -> DatabaseResult<Collection<Deployment>> {
     project.deployments().filter(Environment::name.eq("production")).get().await
+}
+
+pub async fn latest_production(project: &Project) -> DatabaseResult<Deployment> {
+    project.latest_deployment().sole().await
 }
 ```
 
