@@ -208,7 +208,7 @@ impl Builder<'_> {
             .into_iter()
             .filter_map(|operand| match operand {
                 ValueOperand::Value(value) => Some(value),
-                ValueOperand::Expression(_) => None,
+                ValueOperand::Expression(_) | ValueOperand::Column(_) => None,
             })
             .collect()
     }

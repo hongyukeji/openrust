@@ -57,6 +57,7 @@ impl From<Expression> for JsonOperand {
 pub enum ValueOperand {
     Value(Value),
     Expression(Expression),
+    Column(Column),
 }
 
 impl<T: Into<Value>> From<T> for ValueOperand {
@@ -68,6 +69,45 @@ impl<T: Into<Value>> From<T> for ValueOperand {
 impl From<Expression> for ValueOperand {
     fn from(expression: Expression) -> Self {
         Self::Expression(expression)
+    }
+}
+
+impl From<Column> for ValueOperand {
+    fn from(column: Column) -> Self {
+        Self::Column(column)
+    }
+}
+
+impl ValueOperand {
+    pub(super) fn compile(
+        &self,
+        connection: &Connection,
+        sql: &mut String,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
+        match self {
+            Self::Value(value) => {
+                sql.push('?');
+                bindings.push(value.clone());
+                Ok(())
+            }
+            Self::Expression(expression) => expression.append(&connection.grammar, sql, bindings),
+            Self::Column(column) => column.compile(connection, sql, bindings, false),
+        }
+    }
+
+    pub(super) fn has_subquery(&self) -> bool {
+        match self {
+            Self::Value(_) => false,
+            Self::Expression(_) => true,
+            Self::Column(column) => column.has_subquery(),
+        }
+    }
+
+    pub(super) fn map_identifiers(&mut self, map: &impl Fn(&mut String)) {
+        if let Self::Column(column) = self {
+            column.map_identifiers(map);
+        }
     }
 }
 
@@ -200,6 +240,23 @@ condition_expression_operators!(BitAnd, bitand, BitAndAssign, bitand_assign);
 condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign);
 
 impl Conditions {
+    pub(super) fn has_subquery(&self) -> bool {
+        self.0.iter().any(|(_, predicate)| match predicate {
+            Predicate::Subquery(_) | Predicate::Raw(_) | Predicate::DeferredRaw(_) => true,
+            Predicate::Group(conditions, _) => conditions.has_subquery(),
+            Predicate::NullSafeOperands(column, value) => {
+                column.has_subquery() || value.has_subquery()
+            }
+            Predicate::ExpressionComparison(column, ..)
+            | Predicate::JsonExpressionContains(column, ..)
+            | Predicate::VectorDistance(column, ..) => column.has_subquery(),
+            Predicate::ValueBetween(value, bounds, _) => {
+                value.has_subquery() || bounds.iter().any(Column::has_subquery)
+            }
+            Predicate::JsonOverlaps(_, JsonOperand::Expression(_), _) => true,
+            _ => false,
+        })
+    }
     pub(super) fn with_binding_change(
         mut self,
         change: Option<super::builder::bindings::Change>,
@@ -271,17 +328,21 @@ impl Conditions {
                     qualify(column);
                     bounds.iter_mut().for_each(qualify);
                 }
-                Predicate::ValueBetween(_, bounds, _) => {
+                Predicate::ValueBetween(value, bounds, _) => {
+                    value.map_identifiers(&qualify);
                     for bound in bounds {
                         bound.map_identifiers(&qualify);
                     }
                 }
                 Predicate::FullText(columns, ..) => columns.iter_mut().for_each(qualify),
                 Predicate::VectorDistance(column, ..)
-                | Predicate::NullSafeOperands(column, _)
                 | Predicate::ExpressionComparison(column, ..)
                 | Predicate::JsonExpressionContains(column, ..) => {
                     column.map_identifiers(&qualify);
+                }
+                Predicate::NullSafeOperands(column, value) => {
+                    column.map_identifiers(&qualify);
+                    value.map_identifiers(&qualify);
                 }
                 Predicate::Group(conditions, _) => conditions.qualify_columns(table),
                 Predicate::Raw(_) | Predicate::DeferredRaw(_) | Predicate::Subquery(_) => {}
@@ -1104,15 +1165,7 @@ impl Predicate {
                 } else {
                     sql.push_str(&format!(" {} ", grammar.null_safe_operator()));
                 }
-                match right {
-                    ValueOperand::Value(value) => {
-                        sql.push('?');
-                        bindings.push(value.clone());
-                    }
-                    ValueOperand::Expression(expression) => {
-                        expression.append(grammar, sql, bindings)?;
-                    }
-                }
+                right.compile(connection, sql, bindings)?;
                 if grammar.is_sql_server() {
                     sql.push(')');
                 }
@@ -1265,15 +1318,7 @@ impl Predicate {
                 ));
             }
             Self::ValueBetween(value, bounds, negated) => {
-                match value {
-                    ValueOperand::Value(value) => {
-                        sql.push('?');
-                        bindings.push(value.clone());
-                    }
-                    ValueOperand::Expression(expression) => {
-                        expression.append(grammar, sql, bindings)?;
-                    }
-                }
+                value.compile(connection, sql, bindings)?;
                 sql.push_str(if *negated {
                     " not between "
                 } else {

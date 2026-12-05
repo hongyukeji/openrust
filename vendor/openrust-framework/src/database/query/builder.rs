@@ -175,6 +175,11 @@ enum ColumnOperation {
     VectorDistance(Column, Vec<f64>),
     JsonPath(String),
     JsonLength(Column),
+    Arithmetic {
+        left: Column,
+        operator: &'static str,
+        right: super::ValueOperand,
+    },
     Parenthesized(Expression),
     Subselect {
         select: Subselect,
@@ -249,6 +254,30 @@ impl From<Expression> for Column {
     fn from(value: Expression) -> Self {
         Self::Raw(value)
     }
+}
+
+macro_rules! column_arithmetic {
+    ($(($trait:ident, $method:ident, $operator:literal)),+ $(,)?) => {$(
+        impl<R: Into<super::ValueOperand>> std::ops::$trait<R> for Column {
+            type Output = Self;
+
+            fn $method(self, right: R) -> Self::Output {
+                Self::Computed(ComputedColumn(Box::new(ColumnOperation::Arithmetic {
+                    left: self,
+                    operator: $operator,
+                    right: right.into(),
+                })))
+            }
+        }
+    )+};
+}
+
+column_arithmetic! {
+    (Add, add, "+"),
+    (Sub, sub, "-"),
+    (Mul, mul, "*"),
+    (Div, div, "/"),
+    (Rem, rem, "%"),
 }
 
 impl Column {
@@ -416,12 +445,38 @@ impl Column {
                     column.map_identifiers(map);
                 }
                 ColumnOperation::JsonPath(path) => map(path),
+                ColumnOperation::Arithmetic { left, right, .. } => {
+                    left.map_identifiers(map);
+                    right.map_identifiers(map);
+                }
                 ColumnOperation::Aggregate { operand, .. } if matches!(&*operand, Self::Identifier(name) if name.as_str() == "*") =>
                     {}
                 ColumnOperation::Aggregate { operand, .. }
                 | ColumnOperation::Alias { operand, .. } => {
                     operand.map_identifiers(map);
                 }
+            },
+        }
+    }
+
+    pub(super) fn has_subquery(&self) -> bool {
+        match self {
+            Self::Identifier(_) => false,
+            Self::Raw(_) => true,
+            Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Subselect { .. } | ColumnOperation::Parenthesized(_) => true,
+                ColumnOperation::VectorDistance(column, _)
+                | ColumnOperation::JsonLength(column)
+                | ColumnOperation::Aggregate {
+                    operand: column, ..
+                }
+                | ColumnOperation::Alias {
+                    operand: column, ..
+                } => column.has_subquery(),
+                ColumnOperation::Arithmetic { left, right, .. } => {
+                    left.has_subquery() || right.has_subquery()
+                }
+                ColumnOperation::Random(_) | ColumnOperation::JsonPath(_) => false,
             },
         }
     }
@@ -435,6 +490,7 @@ impl Column {
                 ColumnOperation::VectorDistance(_, _) => "vector_distance",
                 ColumnOperation::JsonPath(path) => path,
                 ColumnOperation::JsonLength(_) => "json_length",
+                ColumnOperation::Arithmetic { operator, .. } => operator,
                 ColumnOperation::Parenthesized(expression) => &expression.sql,
                 ColumnOperation::Subselect { exists: true, .. } => "exists",
                 ColumnOperation::Subselect { .. } => "subquery",
@@ -452,6 +508,7 @@ impl Column {
                 ColumnOperation::Alias { name, .. } => Some(name),
                 ColumnOperation::JsonPath(_)
                 | ColumnOperation::JsonLength(_)
+                | ColumnOperation::Arithmetic { .. }
                 | ColumnOperation::Random(_)
                 | ColumnOperation::VectorDistance(_, _)
                 | ColumnOperation::Parenthesized(_)
@@ -493,6 +550,19 @@ impl Column {
                 }
                 ColumnOperation::JsonLength(column) => {
                     sql.push_str(&grammar.json_length(column.json_selector()?, bindings)?);
+                }
+                ColumnOperation::Arithmetic {
+                    left,
+                    operator,
+                    right,
+                } => {
+                    sql.push('(');
+                    left.compile(connection, sql, bindings, false)?;
+                    sql.push(' ');
+                    sql.push_str(operator);
+                    sql.push(' ');
+                    right.compile(connection, sql, bindings)?;
+                    sql.push(')');
                 }
                 ColumnOperation::Parenthesized(expression) => {
                     sql.push('(');
@@ -2253,7 +2323,8 @@ impl<'connection> Builder<'connection> {
                 }
             }
         } else {
-            Grammar::pagination(&mut sql, self.limit, offset);
+            self.grammar()?
+                .select_pagination(&mut sql, self.limit, offset);
         }
         if let Some(lock) = &self.lock {
             self.grammar()?.compile_lock(lock, &mut sql);

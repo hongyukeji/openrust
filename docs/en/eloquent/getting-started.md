@@ -232,6 +232,44 @@ Eloquent’s lazy methods hydrate each batch and run eager loading before yieldi
 
 `create` applies mass-assignment rules and saves a new model. `set_attribute` updates an individual attribute and `save` writes dirty attributes using the original primary key. A successful write updates the model snapshot. Builder `update` and `delete` return affected-row counts.
 
+### Updating values and JSON paths {#updating-model-values}
+
+Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.
+
+```rust
+use openrust::database::{Value, query::col, values};
+use openrust::model::Model;
+
+let mut document = Document::find_or_fail(1).await?;
+document.update_values(values! {
+    "preferences->theme": "dark",
+    "preferences->settings->alerts": true,
+    "preferences->settings->note": Value::Null,
+    "preferences->languages[1]": "de",
+    score: (col("score") * 2) + 3,
+}).await?;
+```
+
+An instance update refreshes the model and its loaded relationships. If the write or refresh fails, the transaction rolls back and the model retains its previous state. The model’s update lifecycle hooks and events are skipped. Pass encrypted plaintext through the model’s typed field assignment flow.
+
+#### Updating the rows selected by a query {#updating-selected-model-rows}
+
+A query update returns the affected row count. Joins, conditions, sorting, and pagination determine which model keys are updated. The model’s `updated_at` is set automatically unless you supply it. An empty set of values issues no update.
+
+```rust
+use openrust::database::{query::col, values};
+use openrust::model::Model;
+
+let affected = Document::query()?
+    .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
+    .filter(col("write_tags.label").eq("selected"))
+    .order_by("write_documents.id", "asc")
+    .offset(1)
+    .limit(1)
+    .update_values(values! { score: col("score") + 7 })
+    .await?;
+```
+
 ### Updating counters {#updating-counters}
 
 Use `increment`, `decrement`, `increment_each`, or `decrement_each` to update numeric attributes atomically. The multi-column methods take a map of columns to amounts. They return the affected-row count. On a persisted model, the operation fires `Updating` and `Updated`, and refreshes written attributes from the database. An unpersisted instance applies the update to its scoped query.

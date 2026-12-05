@@ -3,7 +3,9 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::database::{DatabaseError, DatabaseResult, Row, Transaction, Value};
 
 use super::{Builder, Executor};
-use crate::database::query::{Record, UpdateValue, UpsertUpdate, ValueOperand, grammars::Grammar};
+use crate::database::query::{
+    Record, UpdateValue, UpsertUpdate, ValueOperand, Values, col, grammars::Grammar,
+};
 
 mod json;
 
@@ -364,7 +366,24 @@ impl Builder<'_> {
     #[track_caller]
     pub fn update(self, values: Record) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.update_values(values, Record::new(), "+").await
+            self.update_statement(values.into(), Record::new(), "+", false)
+                .await
+        })
+    }
+
+    /// 更新绑定值、计算表达式和 JSON 路径，保持赋值顺序。
+    #[track_caller]
+    pub fn update_values(
+        self,
+        values: impl Into<Values>,
+    ) -> impl Future<Output = DatabaseResult<u64>> + Send {
+        let values = values.into();
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            if values.is_empty() {
+                return Ok(0);
+            }
+            self.update_statement(values, Record::new(), "+", true)
+                .await
         })
     }
 
@@ -386,7 +405,8 @@ impl Builder<'_> {
                 Ok((column, value))
             })
             .collect::<DatabaseResult<BTreeMap<_, _>>>()?;
-        self.update_values(values, Record::new(), "+").await
+        self.update_statement(values.into(), Record::new(), "+", false)
+            .await
     }
 
     /// Updates a PostgreSQL target using joined sources in the FROM clause.
@@ -402,8 +422,12 @@ impl Builder<'_> {
         let target = self.source.table_name()?;
         let table = self.grammar()?.table(target)?;
         let qualifier = self.grammar()?.table(table_reference(target))?;
-        let (assignments, mut bindings) =
-            json::compile_assignments(self.grammar()?, values, Some(&qualifier))?;
+        let (assignments, mut bindings) = json::compile_assignments(
+            self.executor.compiler()?,
+            values.into(),
+            Some(&qualifier),
+            false,
+        )?;
         if assignments.is_empty() {
             return Err(DatabaseError::InvalidQuery("update assignments"));
         }
@@ -495,18 +519,21 @@ impl Builder<'_> {
     }
 
     pub async fn increment_each(self, columns: Record, extra: Record) -> DatabaseResult<u64> {
-        self.update_values(extra, columns, "+").await
+        self.update_statement(extra.into(), columns, "+", false)
+            .await
     }
 
     pub async fn decrement_each(self, columns: Record, extra: Record) -> DatabaseResult<u64> {
-        self.update_values(extra, columns, "-").await
+        self.update_statement(extra.into(), columns, "-", false)
+            .await
     }
 
-    async fn update_values<V: Into<ValueOperand>>(
+    async fn update_statement(
         mut self,
-        mut values: BTreeMap<String, V>,
+        mut values: Values,
         arithmetic: Record,
         operator: &str,
+        ordered: bool,
     ) -> DatabaseResult<u64> {
         self.prepare_execution()?;
         self.validate_write_query()?;
@@ -524,10 +551,11 @@ impl Builder<'_> {
             ) {
                 return Err(DatabaseError::InvalidQuery("increment amount"));
             }
-            values.remove(&column);
-            if !column.contains('.') {
-                values.remove(&format!("{}.{column}", table_reference(table)));
-            }
+            let qualified =
+                (!column.contains('.')).then(|| format!("{}.{column}", table_reference(table)));
+            values
+                .0
+                .retain(|(name, _)| name != &column && qualified.as_ref() != Some(name));
             let target = if self.grammar()?.is_sql_server() && column.contains('.') {
                 Some(json::write_column(self.grammar()?, &column)?)
             } else {
@@ -538,7 +566,8 @@ impl Builder<'_> {
             assignments.push(format!("{target} = {source} {operator} ?"));
             bindings.push(value);
         }
-        let (columns, parameters) = json::compile_assignments(self.grammar()?, values, None)?;
+        let (columns, parameters) =
+            json::compile_assignments(self.executor.compiler()?, values, None, ordered)?;
         assignments.extend(columns);
         bindings.extend(parameters);
         if assignments.is_empty() {
@@ -553,6 +582,42 @@ impl Builder<'_> {
         sql.push_str(&assignments);
         self.compile_write_tail(table, &mut sql, &mut bindings)?;
         self.affect(&sql, &bindings).await
+    }
+
+    /// 将模型查询中的筛选和分页转为主键子查询，写入仅以模型表为目标。
+    pub(in crate::database) fn model_update_target(
+        mut self,
+        primary_key: &str,
+    ) -> DatabaseResult<Self> {
+        self.prepare_execution()?;
+        self.validate_write_clauses()?;
+        let table = self.source.table_name()?.to_owned();
+        if self.joins.is_empty()
+            && self.orders.is_empty()
+            && self.limit.is_none()
+            && self.offset.is_none()
+            && !self.predicates.has_subquery()
+        {
+            return Ok(self);
+        }
+
+        let primary_key = format!("{}.{primary_key}", table_reference(&table));
+        let target = self.for_table(&table);
+        let wrapped = self.subquery("");
+        if self.grammar()?.is_sql_server()
+            && !self.orders.is_empty()
+            && self.limit.is_none()
+            && self.offset.is_none()
+        {
+            self.offset = Some(0);
+        }
+        let mut selected = self.select([col(&primary_key).alias("selected_model_key")]);
+        // 派生表阻止 MySQL 在写入时直接从目标表取键，去重位于分页之外。
+        let mut keys = wrapped
+            .from_sub(&mut selected, "selected_model_rows")?
+            .select(["selected_model_key"])
+            .distinct();
+        target.where_in_sub(&primary_key, &mut keys)
     }
 
     pub(in crate::database) async fn delete_pruning_batch(
@@ -669,7 +734,7 @@ impl Builder<'_> {
         })
     }
 
-    fn validate_write_query(&self) -> DatabaseResult<()> {
+    fn validate_write_clauses(&self) -> DatabaseResult<()> {
         if self.group_limit.is_some()
             || !self.unions.is_empty()
             || !self.groups.is_empty()
@@ -678,6 +743,11 @@ impl Builder<'_> {
         {
             return Err(DatabaseError::InvalidQuery("write query clauses"));
         }
+        Ok(())
+    }
+
+    fn validate_write_query(&self) -> DatabaseResult<()> {
+        self.validate_write_clauses()?;
         if self.grammar()?.is_mysql()
             && (self.offset.is_some()
                 || (!self.joins.is_empty() && (self.limit.is_some() || !self.orders.is_empty())))

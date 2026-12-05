@@ -4755,6 +4755,35 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 更新当前查询选中的模型行，支持 JSON 路径和数据库计算表达式。
+    #[track_caller]
+    pub fn update_values(
+        self,
+        values: impl Into<query::Values>,
+    ) -> impl Future<Output = DatabaseResult<u64>> + Send {
+        let mut values = values.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            if values.is_empty() {
+                return Ok(0);
+            }
+            super::persistence::check_update_columns::<M>(&values, &self.casts)?;
+            if let Some(column) = M::metadata().updated_at {
+                let qualified = self.qualify_query_column(column);
+                if !values
+                    .columns()
+                    .any(|name| name == column || name == qualified)
+                {
+                    values = values.set(column, self.update_timestamp(column).await?);
+                }
+            }
+            self.scoped()?
+                .0
+                .model_update_target(M::metadata().primary_key)?
+                .update_values(values)
+                .await
+        })
+    }
+
     /// Writes multiple rows without hydrating or saving individual models.
     #[track_caller]
     pub fn upsert(
@@ -4895,21 +4924,25 @@ impl<M: Model> Builder<'static, M> {
                 attributes.insert(qualified_column, value);
                 return Ok(());
             }
-            let mut time = timestamp(&self.source_connection()?, M::metadata().date_format)?;
-            if M::attribute(column).is_some_and(|attribute| attribute.set.is_some())
-                || super::casts::cast_for::<M>(column, &self.casts).is_some()
-            {
-                let mut model = self.make_with_attributes(Attributes::new())?;
-                model
-                    .set_attribute_value_async(column, time.clone())
-                    .await?;
-                if let Some(value) = model.state().attributes.get(column) {
-                    time = value.clone();
-                }
-            }
-            attributes.insert(qualified_column, time);
+            attributes.insert(qualified_column, self.update_timestamp(column).await?);
         }
         Ok(())
+    }
+
+    pub(super) async fn update_timestamp(&self, column: &str) -> DatabaseResult<Value> {
+        let mut time = timestamp(&self.source_connection()?, M::metadata().date_format)?;
+        if M::attribute(column).is_some_and(|attribute| attribute.set.is_some())
+            || super::casts::cast_for::<M>(column, &self.casts).is_some()
+        {
+            let mut model = self.make_with_attributes(Attributes::new())?;
+            model
+                .set_attribute_value_async(column, time.clone())
+                .await?;
+            if let Some(value) = model.state().attributes.get(column) {
+                time = value.clone();
+            }
+        }
+        Ok(time)
     }
 
     /// 注册普通删除的替代操作。再次注册时替换此前的回调。

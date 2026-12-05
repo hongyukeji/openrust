@@ -135,7 +135,16 @@
 - WSL2 Ubuntu 24.04 x86_64 与 Rust／Cargo 1.95.0 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP 及 PostgreSQL 独立 Artisan `db:rotate-vaults` 的 5 项验收通过。CBC 和 GCM 均验证旧密钥读取、未修改时保留原密文、明确赋值后轮换及当前密钥下同值赋值无 UPDATE。另覆盖 `NULL`、列表与 JSON 派生、密文绑定、缺少加密声明、无效密文和无效 JSON 类型。编译负例确认列拒绝明文比较且包装拒绝隐式序列化。
 - 既有 `encryption`、`eloquent_encrypted_casts`、`database_neutral_json` 与 `validation_model_fill` 共 12 项回归通过，覆盖 HTTP、Artisan 与三库。三语文档站点根路径和 `/docs/` 的 18 项浏览器验收通过。Windows Rust 1.95.0 的严格 Clippy 与 `sanctum,webhook-client,webhook-server,content-moderation` 应用组合编译通过。日志见 `target/tmp/rel-v01-wsl/lr03-typed-encryption/` 和同级回归目录。
 - `cargo fmt --all --check` 和 `git diff --check` 通过。交付源码与 Windows、WSL2 验收快照逐文件比对一致，`Cargo.lock` SHA-256 保持 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。品牌检查在本批文件中无发现，仓库基线仍有 26 个文件的 44 项记录。
-- Socialite 凭据的类型化接入随可选扩展核对。模型的 `update_values` 实例和批量入口已分别以实际 Rust 编译复现缺失，证据见 `target/tmp/rel-v01-wsl/lr03-model-write-values/baseline.log`。macOS 本机及 REL-V01 仍待组合验收。
+- Socialite 凭据的类型化接入随可选扩展核对。macOS 本机及 REL-V01 仍待组合验收。
+
+## LR-03 模型值与 JSON 路径更新
+
+- 从 `master` 的 `8654e7c32` 接续。固定 Laravel Rust 的模型实例和查询均支持 `update_values`。在改动前以实际 Rust 消费者复现两个入口缺失，编译诊断为 E0599。复核 `origin/v0.x` 后复用当前的更新编译、事务和关系刷新。 [固定模型查询写入](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/update.rs) · [固定模型宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/model.rs) · [固定查询编译](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/compile.rs)
+- 公开 `database::Values`、`values!`、查询构建器的 `scalar_subquery`，以及查询构建器、Eloquent 构建器和模型实例的 `update_values`。有序赋值接受绑定值、列运算、原始表达式、标量子查询与 JSON 路径。同一 JSON 字段按赋值顺序提交，SQLite 保留 JSON null 和数组索引，已有 `update_with` 沿用 JSON 补丁语义。公开枚举 `ValueOperand` 新增 `Column`，下游若穷举匹配须补充该分支。
+- 模型查询在执行前回调应用后按联结、筛选、排序和分页选取主键，批量成功返回数据库影响行数，空赋值跳过 SQL。实例在同一事务中写入并重载已加载关系，成功后替换属性和原始值，刷新失败会回滚并保留调用方状态。两种入口补齐未显式赋值的更新时间戳，跳过模型更新生命周期。加密列通过类型化模型赋值写入。
+- WSL2 Ubuntu 24.04 x86_64、Rust／Cargo 1.95.0。守卫下运行 `cargo test --locked --offline -p openrust-framework --test database_model_write_values --test database_query_writes --test database_model_json --no-run`，随后用隔离数据库运行对应测试二进制。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP 和 PostgreSQL 独立 Artisan `db:update-model-values` 的 5 项验收通过。覆盖联结和同表子查询的更新范围、仅设置偏移量、回调单次执行、PostgreSQL 两种预备模式、关系刷新、空更新、加密列拒绝明文、失败回滚和外层事务。既有 JSON 查询与写入通过 10 项定向回归。
+- Windows Rust 1.95.0 的 `cargo clippy --locked --offline -p openrust-framework --lib --test database_model_write_values -- -D warnings` 和 `cargo check --locked --offline -p openrust --lib --test webhooks_app --features sanctum,webhook-client,webhook-server,content-moderation` 通过。三语教程实际示例通过 VitePress 构建与根路径、`/docs/` 共 18 项浏览器检查。日志见 `target/tmp/rel-v01-wsl/lr03-model-write-values/` 和同级回归目录。
+- 交付源码与 Windows、WSL2 快照逐文件核对，`Cargo.lock` SHA-256 保持 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。全仓格式及差异检查通过。本批改动通过品牌差异检查，仓库基线仍有 26 个文件的 44 项记录。SQL Server、MariaDB 的实际方言复验、macOS 本机和 REL-V01 仍待相应验收。
 
 ## 验收
 

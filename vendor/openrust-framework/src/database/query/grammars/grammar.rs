@@ -570,6 +570,22 @@ impl Grammar {
             write!(sql, " offset {offset}").expect("writing to a String");
         }
     }
+
+    pub(crate) fn select_pagination(
+        &self,
+        sql: &mut String,
+        limit: Option<u64>,
+        offset: Option<u64>,
+    ) {
+        if limit.is_none() && offset.is_some() {
+            match self.dialect {
+                Dialect::MySql => sql.push_str(" limit 18446744073709551615"),
+                Dialect::Sqlite => sql.push_str(" limit -1"),
+                _ => {}
+            }
+        }
+        Self::pagination(sql, limit, offset);
+    }
 }
 
 fn validate_index_name(name: &str) -> DatabaseResult<()> {

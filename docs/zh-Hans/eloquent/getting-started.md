@@ -231,6 +231,44 @@ Eloquent 的惰性方法在返回模型前按批水合并预加载。每批在�
 
 `create` 按批量赋值规则保存新模型。`set_attribute` 设置单个属性，`save` 用原主键写入已变更的属性。写入成功后同步模型快照。构造器的 `update` 和 `delete` 返回受影响行数。
 
+### 更新模型值与 JSON 路径 {#updating-model-values}
+
+使用 `update_values` 和 `values!` 让数据库计算赋值或更新 JSON 路径。查询的 `scalar_subquery()` 可作为单值表达式参与赋值。用箭头分隔嵌套对象的键，用 `[n]` 指定数组元素。SQLite、MySQL 和 PostgreSQL 支持这些 JSON 路径赋值。
+
+```rust
+use openrust::database::{Value, query::col, values};
+use openrust::model::Model;
+
+let mut document = Document::find_or_fail(1).await?;
+document.update_values(values! {
+    "preferences->theme": "dark",
+    "preferences->settings->alerts": true,
+    "preferences->settings->note": Value::Null,
+    "preferences->languages[1]": "de",
+    score: (col("score") * 2) + 3,
+}).await?;
+```
+
+实例更新后会刷新模型和已加载的关联。写入或刷新失败时，事务回滚，模型保留原状态。这条入口跳过模型更新的生命周期钩子和事件。加密明文仍通过模型的类型化字段赋值保存。
+
+#### 更新查询选中的行 {#updating-selected-model-rows}
+
+查询更新返回受影响的行数。联结、筛选、排序和分页决定要更新的模型主键。未显式赋值时，框架会补上模型的 `updated_at`。空赋值集合不执行 UPDATE。
+
+```rust
+use openrust::database::{query::col, values};
+use openrust::model::Model;
+
+let affected = Document::query()?
+    .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
+    .filter(col("write_tags.label").eq("selected"))
+    .order_by("write_documents.id", "asc")
+    .offset(1)
+    .limit(1)
+    .update_values(values! { score: col("score") + 7 })
+    .await?;
+```
+
 ### 更新计数器 {#updating-counters}
 
 使用 `increment`、`decrement`、`increment_each` 或 `decrement_each` 原子更新数值属性。多列方法接收列名与步长的映射，返回受影响的行数。已持久化的模型会触发 `Updating` 和 `Updated`，并回读写入的属性。未持久化的实例将操作应用于带作用域的查询。

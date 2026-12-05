@@ -3,20 +3,27 @@ use std::{collections::BTreeMap, fmt::Write as _};
 use serde_json::{Map, Value as Json};
 
 use crate::database::{
-    DatabaseError, DatabaseResult, Value,
-    query::{ValueOperand, grammars::Grammar},
+    Connection, DatabaseError, DatabaseResult, Value,
+    query::{ValueOperand, Values, grammars::Grammar},
 };
 
-pub(super) fn compile_assignments<V: Into<ValueOperand>>(
-    grammar: &Grammar,
-    values: BTreeMap<String, V>,
+enum Assignment {
+    Column(String, ValueOperand),
+    Json(String),
+}
+
+pub(super) fn compile_assignments(
+    connection: &Connection,
+    values: Values,
     target: Option<&str>,
+    ordered: bool,
 ) -> DatabaseResult<(Vec<String>, Vec<Value>)> {
+    let grammar = &connection.grammar;
+    let mut order = Vec::new();
     let mut assignments = Vec::new();
     let mut bindings = Vec::new();
     let mut json = BTreeMap::<String, Vec<(String, ValueOperand)>>::new();
-    for (column, value) in values {
-        let value = value.into();
+    for (column, value) in values.0 {
         if let Some((field, path)) = column.split_once("->") {
             if grammar.is_sql_server() {
                 return Err(DatabaseError::UnsupportedOperation(
@@ -26,81 +33,105 @@ pub(super) fn compile_assignments<V: Into<ValueOperand>>(
             if field.is_empty() || path.split("->").any(str::is_empty) {
                 return Err(DatabaseError::InvalidQuery("JSON update path"));
             }
-            let field = if grammar.is_postgres() {
+            let field = if ordered || grammar.is_postgres() {
                 unqualified(field)
             } else {
                 field
             };
-            json.entry(field.to_owned())
-                .or_default()
-                .push((path.to_owned(), value));
-        } else {
-            let column = write_column(grammar, &column)?;
-            match value {
-                ValueOperand::Value(value) => {
-                    assignments.push(format!("{column} = ?"));
-                    bindings.push(value);
-                }
-                ValueOperand::Expression(expression) => {
-                    assignments.push(format!("{column} = {}", expression.fragment_sql(grammar)?));
-                    bindings.extend(expression.bindings);
-                }
+            let changes = json.entry(field.to_owned()).or_default();
+            if ordered && changes.is_empty() {
+                order.push(Assignment::Json(field.to_owned()));
             }
+            changes.push((path.to_owned(), value));
+        } else {
+            order.push(Assignment::Column(column, value));
         }
     }
+    if !ordered {
+        order.extend(json.keys().cloned().map(Assignment::Json));
+    }
 
-    for (field, changes) in json {
-        let column = write_column(grammar, &field)?;
-        if grammar.is_mysql() {
-            let literal = if grammar.is_mariadb() {
-                "json_extract(?, '$')"
-            } else {
-                "cast(? as json)"
-            };
-            let mut sql = format!("{column} = json_set({column}");
-            for (path, value) in changes {
-                bindings.push(mysql_path(&path)?.into());
-                sql.push_str(", ?, ");
-                match value {
-                    ValueOperand::Expression(expression) => {
-                        expression.append(grammar, &mut sql, &mut bindings)?;
-                    }
-                    value => {
-                        sql.push_str(literal);
-                        bindings.push(json_value(value)?.to_string().into());
-                    }
-                }
+    for assignment in order {
+        match assignment {
+            Assignment::Column(column, value) => {
+                let column = if ordered {
+                    unqualified(&column)
+                } else {
+                    &column
+                };
+                let column = write_column(grammar, column)?;
+                let mut sql = format!("{column} = ");
+                value.compile(connection, &mut sql, &mut bindings)?;
+                assignments.push(sql);
             }
-            sql.push(')');
-            assignments.push(sql);
-        } else if grammar.is_postgres() {
-            assignments.push(postgres_assignment(
-                grammar,
-                &column,
-                target,
-                changes,
-                &mut bindings,
-            )?);
-        } else {
-            assignments.push(format!(
-                "{column} = json_patch(ifnull({column}, json('{{}}')), json(?))"
-            ));
-            let mut patch = Json::Object(Map::new());
-            for (path, value) in changes {
-                let segments: Vec<_> = path.split("->").flat_map(|key| key.split('.')).collect();
-                set_patch(&mut patch, &segments, json_value(value)?)?;
+            Assignment::Json(field) => {
+                let column = write_column(grammar, &field)?;
+                let changes = json.remove(&field).expect("已登记的 JSON 列");
+                assignments.push(json_assignment(
+                    connection,
+                    &column,
+                    target,
+                    changes,
+                    ordered,
+                    &mut bindings,
+                )?);
             }
-            bindings.push(patch.to_string().into());
         }
     }
     Ok((assignments, bindings))
 }
 
-fn postgres_assignment(
-    grammar: &Grammar,
+fn json_assignment(
+    connection: &Connection,
     column: &str,
     target: Option<&str>,
     changes: Vec<(String, ValueOperand)>,
+    ordered: bool,
+    bindings: &mut Vec<Value>,
+) -> DatabaseResult<String> {
+    let grammar = &connection.grammar;
+    if grammar.is_postgres() {
+        return postgres_assignment(connection, column, target, changes, ordered, bindings);
+    }
+    if grammar.is_mysql() || ordered {
+        let literal = if !grammar.is_mysql() {
+            "json(?)"
+        } else if grammar.is_mariadb() {
+            "json_extract(?, '$')"
+        } else {
+            "cast(? as json)"
+        };
+        let mut sql = format!("{column} = json_set({column}");
+        for (path, value) in changes {
+            bindings.push(mysql_path(&path)?.into());
+            sql.push_str(", ?, ");
+            if matches!(value, ValueOperand::Value(_)) {
+                sql.push_str(literal);
+                bindings.push(json_value(value)?.to_string().into());
+            } else {
+                value.compile(connection, &mut sql, bindings)?;
+            }
+        }
+        sql.push(')');
+        return Ok(sql);
+    }
+
+    let sql = format!("{column} = json_patch(ifnull({column}, json('{{}}')), json(?))");
+    let mut patch = Json::Object(Map::new());
+    for (path, value) in changes {
+        let segments: Vec<_> = path.split("->").flat_map(|key| key.split('.')).collect();
+        set_patch(&mut patch, &segments, json_value(value)?)?;
+    }
+    bindings.push(patch.to_string().into());
+    Ok(sql)
+}
+
+fn postgres_assignment(
+    connection: &Connection,
+    column: &str,
+    target: Option<&str>,
+    changes: Vec<(String, ValueOperand)>,
+    ordered: bool,
     bindings: &mut Vec<Value>,
 ) -> DatabaseResult<String> {
     let mut sql = format!("{column} = {}", "jsonb_set(".repeat(changes.len()));
@@ -116,16 +147,17 @@ fn postgres_assignment(
         write!(sql, ", array[{placeholders}]::text[], ")
             .expect("writing to a String is infallible");
         bindings.extend(path.into_iter().map(Value::from));
-        match value {
-            ValueOperand::Expression(expression) => {
+        if matches!(value, ValueOperand::Value(_)) {
+            sql.push_str("?::jsonb)");
+            bindings.push(Value::Json(json_value(value)?));
+        } else {
+            if ordered {
+                sql.push_str("to_jsonb(");
+            } else {
                 sql.push('(');
-                expression.append(grammar, &mut sql, bindings)?;
-                sql.push_str(")::jsonb)");
             }
-            value => {
-                sql.push_str("?::jsonb)");
-                bindings.push(Value::Json(json_value(value)?));
-            }
+            value.compile(connection, &mut sql, bindings)?;
+            sql.push_str(if ordered { "))" } else { ")::jsonb)" });
         }
     }
     Ok(sql)

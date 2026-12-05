@@ -102,15 +102,7 @@ impl SubqueryPredicate {
                     sql.push_str(&operator(comparison, grammar)?);
                     sql.push(' ');
                 }
-                match operand {
-                    ValueOperand::Value(value) => {
-                        sql.push('?');
-                        bindings.push(value.clone());
-                    }
-                    ValueOperand::Expression(expression) => {
-                        expression.append(grammar, sql, bindings)?;
-                    }
-                }
+                operand.compile(connection, sql, bindings)?;
                 if intersect {
                     sql.push(')');
                 }
@@ -277,6 +269,12 @@ impl Builder<'_> {
         Grammar::validate_identifier(alias)?;
         let select = self.subselect(query)?;
         Ok(self.add_select([Column::subselect(select, false).alias(alias)]))
+    }
+
+    /// 捕获查询作为标量表达式，保留使用时的方言和参数绑定。
+    pub fn scalar_subquery(&mut self) -> DatabaseResult<Column> {
+        let outer = self.subquery("");
+        Ok(Column::subselect(outer.subselect(self)?, false))
     }
 
     /// 按标量子查询的结果排序。
@@ -896,7 +894,7 @@ impl Builder<'_> {
         let order_start = bindings.len();
         self.compile_orders(&self.union_orders, &mut sql, bindings)?;
         self.change_bindings(8, bindings, order_start);
-        Grammar::pagination(&mut sql, self.union_limit, self.union_offset);
+        grammar.select_pagination(&mut sql, self.union_limit, self.union_offset);
         Ok(sql)
     }
 

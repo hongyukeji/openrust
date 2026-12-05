@@ -1,7 +1,8 @@
-use crate::database::{Connection, DatabaseError, DatabaseResult, Transaction, Value};
+use crate::database::{Connection, DatabaseError, DatabaseResult, Transaction, Value, Values};
 
 use super::{
     Builder, Key, Model, ModelState, NamedRelations,
+    casts::{self, AttributeCast, CastOverrides, EncryptedCast},
     concerns::{
         has_events::{ModelEvent::*, fire_with_transaction},
         has_relationships::load_eager_with_transaction,
@@ -69,6 +70,25 @@ fn persisted_key<M: Model>(model: &M) -> DatabaseResult<Value> {
 
 fn persistence_table<M: Model>(model: &M) -> &'static str {
     model.get_table()
+}
+
+pub(super) fn check_update_columns<M: Model>(
+    values: &Values,
+    overrides: &CastOverrides,
+) -> DatabaseResult<()> {
+    for column in values.columns() {
+        let name = column.split_once("->").map_or(column, |(name, _)| name);
+        let name = name.rsplit_once('.').map_or(name, |(_, field)| field);
+        if matches!(
+            casts::cast_for::<M>(name, overrides),
+            Some(AttributeCast::Encrypted(EncryptedCast::Typed(_)))
+        ) {
+            return Err(DatabaseError::InvalidQuery(
+                "类型化加密列须使用模型的整列赋值",
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn scoped_model<'a, M: Model>(
@@ -142,6 +162,54 @@ pub(super) async fn refresh<'a, M: Model>(
     let state = model.state_mut();
     state.original.clone_from(&state.attributes);
     Ok(model)
+}
+
+pub(super) async fn update_values<M: Model>(
+    model: &mut M,
+    mut values: Values,
+) -> DatabaseResult<()> {
+    if !model.state().exists {
+        return Err(DatabaseError::ModelNotFound(model.get_table()));
+    }
+    if values.is_empty() {
+        let mut refreshing = M::from_state(model.state().clone());
+        M::without_events(refresh(&mut refreshing, None)).await?;
+        *model.state_mut() = refreshing.state().clone();
+        return Ok(());
+    }
+    check_update_columns::<M>(&values, &model.state().casts)?;
+    let connection = connection(model)?;
+    if let Some(column) = M::metadata().updated_at {
+        let qualified = format!("{}.{}", model.get_table(), column);
+        if !values
+            .columns()
+            .any(|name| name == column || name == qualified)
+        {
+            let query = Builder::for_model(model, &connection);
+            values = values.set(column, query.update_timestamp(column).await?);
+        }
+    }
+
+    let state = model.state().clone();
+    let saved = connection
+        .transaction(
+            move |transaction| {
+                let mut updating = M::from_state(state.clone());
+                let values = values.clone();
+                Box::pin(async move {
+                    let query = transaction.table(persistence_table(&updating));
+                    scoped_model(&updating, query)?
+                        .update_values(values)
+                        .await?;
+                    M::without_events(refresh(&mut updating, Some(transaction))).await?;
+                    Ok(updating.state().clone())
+                })
+            },
+            1,
+        )
+        .await?;
+    *model.state_mut() = saved;
+    Ok(())
 }
 
 pub(super) async fn save<M: Model>(

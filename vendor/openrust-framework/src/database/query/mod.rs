@@ -7,6 +7,7 @@ mod expression;
 pub mod grammars;
 mod join_clause;
 pub mod processors;
+mod values;
 pub(super) mod vector;
 
 pub(super) use builder::dates::relative_date_methods;
@@ -24,6 +25,7 @@ pub use conditions::{
 };
 pub use expression::Expression;
 pub use join_clause::JoinClause;
+pub use values::Values;
 
 /// Named column values for an insert or update.
 pub type Record = std::collections::BTreeMap<String, crate::database::Value>;

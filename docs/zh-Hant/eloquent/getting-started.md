@@ -231,6 +231,44 @@ Eloquent 的惰性方法在回傳模型前按批水合並預先載入。每批�
 
 `create` 依批次賦值規則儲存新模型。`set_attribute` 設定單一屬性，`save` 以原主鍵寫入已變更的屬性。寫入成功後同步模型快照。建構器的 `update` 和 `delete` 回傳受影響列數。
 
+### 更新模型值與 JSON 路徑 {#updating-model-values}
+
+使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。
+
+```rust
+use openrust::database::{Value, query::col, values};
+use openrust::model::Model;
+
+let mut document = Document::find_or_fail(1).await?;
+document.update_values(values! {
+    "preferences->theme": "dark",
+    "preferences->settings->alerts": true,
+    "preferences->settings->note": Value::Null,
+    "preferences->languages[1]": "de",
+    score: (col("score") * 2) + 3,
+}).await?;
+```
+
+執行個體更新後會重新整理模型與已載入的關聯。寫入或重新整理失敗時，交易會回滾，模型保留原有狀態。這個入口會略過模型更新的生命週期鉤子與事件。加密明文仍透過模型的型別化欄位指定來儲存。
+
+#### 更新查詢選取的列 {#updating-selected-model-rows}
+
+查詢更新會回傳受影響的列數。聯結、篩選、排序與分頁決定要更新的模型主鍵。未明確指定時，框架會補上模型的 `updated_at`。空的指定集合不執行 UPDATE。
+
+```rust
+use openrust::database::{query::col, values};
+use openrust::model::Model;
+
+let affected = Document::query()?
+    .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
+    .filter(col("write_tags.label").eq("selected"))
+    .order_by("write_documents.id", "asc")
+    .offset(1)
+    .limit(1)
+    .update_values(values! { score: col("score") + 7 })
+    .await?;
+```
+
 ### 更新計數器 {#updating-counters}
 
 使用 `increment`、`decrement`、`increment_each` 或 `decrement_each` 原子更新數值屬性。多欄方法接收欄名與步長的映射，回傳受影響的列數。已持久化的模型會觸發 `Updating` 和 `Updated`，並讀回寫入的屬性。未持久化的實例將操作套用至帶有作用域的查詢。

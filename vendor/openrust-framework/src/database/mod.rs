@@ -102,6 +102,7 @@ impl<T> DatabaseCursorExt<T> for DatabaseCursor<'_, T> {
 /// The result of a database operation.
 pub type DatabaseResult<T> = Result<T, DatabaseError>;
 
+pub use crate::values;
 pub use facade::Db;
 pub use migrations::{SchemaDumps, SchemaFile};
 pub use native::{NativeConnection, TypedConnection};
@@ -109,6 +110,7 @@ pub use openrust_routing_macros::database_query as query;
 pub use openrust_routing_macros::database_raw as raw;
 pub use openrust_routing_macros::{FromRow, Json, schema, seeder};
 pub use query::Expression as Raw;
+pub use query::Values;
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use sqlx;

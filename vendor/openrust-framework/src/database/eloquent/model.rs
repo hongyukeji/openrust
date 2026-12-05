@@ -549,6 +549,19 @@ pub trait Model: Sized + Send + Sync + 'static {
         persistence::refresh(self, None)
     }
 
+    /// 更新当前数据库行，再刷新实例和原有的已加载关系。
+    #[track_caller]
+    fn update_values(
+        &mut self,
+        values: impl Into<crate::database::Values>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send {
+        let values = values.into();
+        with_query_caller(
+            std::panic::Location::caller(),
+            persistence::update_values(self, values),
+        )
+    }
+
     /// Reloads this model under a write lock held by the caller's transaction.
     fn refresh_for_update<'a>(
         &'a mut self,

@@ -37,7 +37,7 @@ LR-03 同连接普通查询加入事务已通过三库回归和实际 HTTP、独
 
 LR-03 模型默认查询的执行连接已在 WSL2 通过三库、TCP HTTP、独立 Artisan、Eloquent 作用域、关系和 Sanctum 实测，三语教程通过站点构建与浏览器验收。继续核对显式关系描述器、需异步识别别名的关系操作和变形计数。 [模型选库验收](audits/02-04/README.md#lr-03-模型默认查询的执行连接)
 
-LR-03 模型 JSON 列的路径、键存在、包含、长度、排序与投影经过 SQLite、MySQL、PostgreSQL、真实 HTTP、独立 Artisan 和三语验收。后续模型实例和查询的 `update_values` 缺口已由消费者编译确认。 [模型 JSON 验收](audits/02-02/README.md#lr-03-模型-json-条件与投影)
+LR-03 模型 JSON 列的路径、键存在、包含、长度、排序与投影经过 SQLite、MySQL、PostgreSQL、真实 HTTP、独立 Artisan 和三语验收。模型实例和查询的 `update_values` 已经三库、SQLite TCP HTTP、PostgreSQL 独立 Artisan 和三语教程验收，覆盖仅设偏移量、更新后关系刷新及失败回滚。 [模型 JSON 验收](audits/02-02/README.md#lr-03-模型-json-条件与投影) · [模型值更新验收](audits/02-02/README.md#lr-03-模型值与-json-路径更新)
 
 LR-03 类型化模型列加密已通过三库、SQLite TCP HTTP、PostgreSQL 独立 Artisan 和三语验收，含 CBC／GCM 密钥轮换、当前密钥下同值无写入及无效密文的列错误。Socialite 凭据沿可选扩展核对。 [类型化加密验收](audits/02-02/README.md#lr-03-类型化模型列加密)
 
