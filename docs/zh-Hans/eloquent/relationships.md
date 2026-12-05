@@ -747,6 +747,40 @@ pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<Stri
 }
 ```
 
+### 通过 `BelongsTo` 查询所属模型 {#bound-belongs-to}
+
+已绑定的 `BelongsTo` 方法按当前模型的外键查询所属模型。`first()` 返回首个匹配项。`sole()` 要求恰好匹配一条记录，并分别报告没有记录和匹配多条记录。外键为 `NULL` 时查询结果为空。
+
+可用 `query()`、`filter` 或 `order_by` 继续构建查询。查询上的读取、更新和删除始终受原外键约束，使用 `OR` 条件时也一样。`create()`、`create!` 和 `create_many()` 在同一数据库连接上新建独立的所属模型。要更换发票所属的账户，关联新模型后保存发票。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{BelongsTo, model};
+
+#[model]
+pub struct Account {
+    pub id: i64,
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[model]
+pub struct Invoice {
+    pub id: i64,
+    pub account_id: Option<i64>,
+    #[belongs_to]
+    pub account: BelongsTo<Option<Account>>,
+}
+
+pub async fn account(invoice: &Invoice) -> DatabaseResult<Account> {
+    invoice.account().sole().await
+}
+
+pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<String>> {
+    invoice.account().filter(Account::enabled.eq(true)).value(Account::name).await
+}
+```
+
 ### 为关系方法添加查询约束 {#typed-relation-query}
 
 在已注册的关系方法或嵌套预加载声明上调用 `query`，筛选关联模型、排序或分页。回调在构建声明时执行一次。查询在加载关系时执行，使用关系解析出的连接。回调也可以返回显式指定连接的查询。

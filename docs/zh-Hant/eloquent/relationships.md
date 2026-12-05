@@ -747,6 +747,40 @@ pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<Stri
 }
 ```
 
+### 透過 `BelongsTo` 查詢所屬模型 {#bound-belongs-to}
+
+已繫結的 `BelongsTo` 方法依目前模型的外鍵查詢所屬模型。`first()` 傳回第一筆相符記錄。`sole()` 要求恰好符合一筆記錄，並分別回報沒有記錄和符合多筆記錄。外鍵為 `NULL` 時查詢結果為空。
+
+可用 `query()`、`filter` 或 `order_by` 繼續建構查詢。查詢上的讀取、更新和刪除始終受原外鍵約束，使用 `OR` 條件時也是如此。`create()`、`create!` 和 `create_many()` 在同一資料庫連線上建立獨立的所屬模型。若要變更發票所屬的帳戶，請關聯新模型後儲存發票。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{BelongsTo, model};
+
+#[model]
+pub struct Account {
+    pub id: i64,
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[model]
+pub struct Invoice {
+    pub id: i64,
+    pub account_id: Option<i64>,
+    #[belongs_to]
+    pub account: BelongsTo<Option<Account>>,
+}
+
+pub async fn account(invoice: &Invoice) -> DatabaseResult<Account> {
+    invoice.account().sole().await
+}
+
+pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<String>> {
+    invoice.account().filter(Account::enabled.eq(true)).value(Account::name).await
+}
+```
+
 ### 為關聯方法加入查詢約束 {#typed-relation-query}
 
 在已註冊的關聯方法或巢狀預先載入宣告上呼叫 `query`，篩選關聯模型、排序或分頁。回呼在建立宣告時執行一次。查詢在載入關聯時執行，使用關聯解析出的連線。回呼也可以傳回明確指定連線的查詢。

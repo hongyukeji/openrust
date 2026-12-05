@@ -306,7 +306,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             .as_deref()
             .cloned()
             .map(P::from_state)
-            .ok_or(DatabaseError::InvalidQuery("写入关系前需要绑定父模型"))
+            .ok_or(DatabaseError::InvalidQuery("查询或写入关系前需要绑定模型"))
     }
 
     pub const fn with_discriminator(mut self, column: &'static str, alias: &'static str) -> Self {
@@ -380,10 +380,20 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         if keys.bindings.is_empty() {
             return Ok(None);
         }
+        self.query_owner_keys(child, &keys.bindings).map(Some)
+    }
+
+    pub(super) fn bound_owner_query(&self) -> DatabaseResult<Builder<'static, R>> {
+        let child = self.bound_parent()?;
+        let keys = ParentKeys::new(&[&child], self.parent)?;
+        self.query_owner_keys(&child, &keys.bindings)
+    }
+
+    fn query_owner_keys(&self, child: &P, keys: &[Value]) -> DatabaseResult<Builder<'static, R>> {
         let connection = self.connection(child)?;
         let query = self.configure(R::query_on(&connection))?;
         let owner = query.qualify_column(self.related);
-        Ok(Some(query.restrict_relation(&owner, &keys.bindings)))
+        Ok(query.restrict_relation(&owner, keys))
     }
 
     pub fn connection(&self, parent: &P) -> DatabaseResult<Connection> {

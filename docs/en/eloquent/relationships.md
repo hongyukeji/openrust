@@ -747,6 +747,40 @@ pub async fn published_summary(book: &Book) -> DatabaseResult<Option<Option<Stri
 }
 ```
 
+### Querying an owner through `BelongsTo` {#bound-belongs-to}
+
+Use a bound `BelongsTo` method to query the owner referenced by the current model. `first()` returns the first match if one exists. `sole()` requires exactly one match and reports missing or multiple rows. A `NULL` foreign key yields an empty query.
+
+Use `query()`, `filter`, or `order_by` to keep building the query. Reads, updates, and deletes through this query stay scoped to the original foreign key, including when the query adds `OR` conditions. `create()`, `create!`, and `create_many()` create separate owners on the same database connection. To change the invoice's owner, associate the new model and save the invoice.
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{BelongsTo, model};
+
+#[model]
+pub struct Account {
+    pub id: i64,
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[model]
+pub struct Invoice {
+    pub id: i64,
+    pub account_id: Option<i64>,
+    #[belongs_to]
+    pub account: BelongsTo<Option<Account>>,
+}
+
+pub async fn account(invoice: &Invoice) -> DatabaseResult<Account> {
+    invoice.account().sole().await
+}
+
+pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<String>> {
+    invoice.account().filter(Account::enabled.eq(true)).value(Account::name).await
+}
+```
+
 ### Constraining a relation method {#typed-relation-query}
 
 Use `query` on a registered relation method or a nested eager-load declaration to filter, sort, or page the related models. The callback runs once when you build the declaration. The query executes when the relation is loaded and uses the relation’s resolved connection unless the callback supplies an explicit one.

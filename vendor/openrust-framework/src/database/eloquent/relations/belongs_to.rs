@@ -2,9 +2,11 @@ use futures_util::TryStreamExt as _;
 use std::sync::Arc;
 
 use crate::database::{
-    Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
+    Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode,
+    Transaction, Value,
     eloquent::{
-        Attributes, Builder, MassUpdateBuilder, MassUpdateModel, Model, touches::TouchedOwners,
+        Attributes, Builder, Column, CreateMany, CreateModel, CreateTarget, IntoCreate,
+        MassUpdateBuilder, MassUpdateModel, Model, RelationBuilder, touches::TouchedOwners,
     },
     query,
 };
@@ -24,6 +26,32 @@ pub struct BelongsTo<P: Model, R: Model>(
     Option<&'static str>,
 );
 
+impl<P: Model, R: CreateModel> BelongsTo<P, R> {
+    /// 在所属查询的连接上开始创建模型。调用方可另行将新模型关联到当前记录。
+    #[track_caller]
+    pub fn create(self) -> R::Builder {
+        self.query().create()
+    }
+
+    /// 在所属查询的连接上使用一个事务创建多条记录。
+    #[track_caller]
+    pub fn create_many<V: IntoCreate<R>>(
+        self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> CreateMany<R> {
+        self.query().create_many(creates)
+    }
+}
+
+impl<P: Model, R: CreateModel> CreateTarget for BelongsTo<P, R> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        self.query().__create_target()
+    }
+}
+
 impl<P: Model, R: Model> BelongsTo<P, R> {
     pub(in crate::database::eloquent) fn identity_columns(&self) -> (&'static str, &'static str) {
         (self.0.parent, self.0.related)
@@ -37,6 +65,54 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
     pub fn __bind_model(mut self, child: &P) -> Self {
         self.0.bind_parent(child);
         self
+    }
+
+    /// 根据已绑定模型的外键查询所属模型。
+    #[must_use]
+    pub fn query(self) -> RelationBuilder<R> {
+        self.0.bound_owner_query().map_or_else(
+            |error| Builder::failed_relation(error).with_mode(),
+            Builder::with_mode,
+        )
+    }
+
+    /// 在所属关系约束内追加筛选条件。
+    #[must_use]
+    pub fn filter(self, conditions: impl Into<query::Conditions>) -> RelationBuilder<R> {
+        self.query().filter(conditions)
+    }
+
+    /// 对所属关系的查询结果排序。
+    #[must_use]
+    pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
+        self.query().order_by(order)
+    }
+
+    /// 获取匹配外键的首个所属模型。
+    #[track_caller]
+    pub fn first(self) -> impl Future<Output = DatabaseResult<Option<R>>> {
+        self.query().first()
+    }
+
+    /// 要求外键恰好匹配一个所属模型。
+    #[track_caller]
+    pub fn sole(self) -> impl Future<Output = DatabaseResult<R>> {
+        self.query().sole()
+    }
+
+    /// 统计匹配所属关系的记录。
+    #[track_caller]
+    pub fn count(self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.query().count()
+    }
+
+    /// 读取首个匹配所属模型上的指定列。
+    #[track_caller]
+    pub fn value<T: QueryDecode>(
+        self,
+        column: Column<R, T>,
+    ) -> impl Future<Output = DatabaseResult<Option<T>>> {
+        self.query().value(column)
     }
 
     /// 更新绑定子模型的外键所指向的模型。

@@ -1490,6 +1490,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(post.score, Some(3));
     assert!(post.save().await?);
     exercise_declared_relation_writes(connection, &author).await?;
+    Box::pin(exercise_bound_owner()).await?;
     Box::pin(exercise_chained_children(connection, &author)).await?;
     Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
     Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
@@ -3936,6 +3937,142 @@ async fn exercise_declared_relation_writes(
     Ok(())
 }
 
+async fn exercise_bound_owner() -> DatabaseResult<()> {
+    let owner = create!(DeclaredAuthor { id: 9091 }).await?;
+    let other = create!(DeclaredAuthor { id: 9092 }).await?;
+    let entry = create!(DeclaredPost {
+        id: 9091,
+        author_id: owner.id
+    })
+    .await?;
+    assert_eq!(entry.author().sole().await?.id, owner.id);
+    let from_bound_connection =
+        Db::using_connection("reporting", async { entry.author().sole().await }).await?;
+    assert_eq!(from_bound_connection.id, owner.id);
+    assert_eq!(entry.author().count().await?, 1);
+    assert_eq!(
+        entry.author().value(DeclaredAuthor::mentor_id).await?,
+        Some(None)
+    );
+    assert_eq!(
+        entry
+            .author()
+            .order_by(DeclaredAuthor::id)
+            .first()
+            .await?
+            .unwrap()
+            .id,
+        owner.id
+    );
+
+    let mut scoped = entry.author().filter(DeclaredAuthor::id.eq(owner.id));
+    scoped.or_where_key(other.id);
+    assert_eq!(
+        update!(scoped.order_by(DeclaredAuthor::id).limit(1) { mentor_id: 2 }).await?,
+        1
+    );
+    assert_eq!(
+        entry.author().value(DeclaredAuthor::mentor_id).await?,
+        Some(Some(2))
+    );
+    assert_eq!(
+        DeclaredAuthor::query()
+            .find_or_fail(other.id)
+            .await?
+            .mentor_id,
+        None
+    );
+
+    assert!(matches!(
+        other.mentor().sole().await,
+        Err(DatabaseError::ModelNotFound("eager_authors"))
+    ));
+    let mut missing = other.mentor().filter(DeclaredAuthor::id.eq(owner.id));
+    missing.or_where_key(other.id);
+    assert_eq!(missing.count().await?, 0);
+    assert_eq!(missing.value(DeclaredAuthor::id).await?, None);
+    assert_eq!(update!(missing { mentor_id: 2 }).await?, 0);
+    assert!(matches!(
+        BelongsTo::<DeclaredPost, DeclaredAuthor>::new("author_id", "id")
+            .sole()
+            .await,
+        Err(DatabaseError::RelationQuery(_))
+    ));
+
+    let alias_left = create!(DeclaredAuthor {
+        id: 9093,
+        mentor_id: owner.id
+    })
+    .await?;
+    let alias_right = create!(DeclaredAuthor {
+        id: 9094,
+        mentor_id: owner.id
+    })
+    .await?;
+    let nonunique = || {
+        BelongsTo::<DeclaredPost, DeclaredAuthor>::new("author_id", "mentor_id")
+            .__bind_model(&entry)
+    };
+    assert!(matches!(
+        nonunique().sole().await,
+        Err(DatabaseError::MultipleModelsFound { count: 2, .. })
+    ));
+    assert_eq!(
+        nonunique()
+            .filter(DeclaredAuthor::id.eq(alias_left.id))
+            .sole()
+            .await?
+            .id,
+        alias_left.id
+    );
+
+    let created = entry.author().create().id(9095).await?;
+    assert_eq!(created.id, 9095);
+    let created_by_macro = create!(entry.author() { id: 9096 }).await?;
+    let batch = entry
+        .author()
+        .create_many([DeclaredAuthor::create().id(9097)])
+        .await?;
+    assert_eq!(batch[0].id, 9097);
+    assert_eq!(entry.author().sole().await?.id, owner.id);
+    assert_eq!(
+        entry
+            .author()
+            .query()
+            .order_by(DeclaredAuthor::id)
+            .limit(1)
+            .delete()
+            .await?,
+        1
+    );
+    assert!(entry.author().first().await?.is_none());
+    assert!(DeclaredAuthor::query().find(other.id).await?.is_some());
+    assert_eq!(
+        DeclaredPost::query()
+            .filter(DeclaredPost::id.eq(entry.id))
+            .delete()
+            .await?,
+        1
+    );
+    for id in [
+        other.id,
+        alias_left.id,
+        alias_right.id,
+        created.id,
+        created_by_macro.id,
+        batch[0].id,
+    ] {
+        assert_eq!(
+            DeclaredAuthor::query()
+                .filter(DeclaredAuthor::id.eq(id))
+                .delete()
+                .await?,
+            1
+        );
+    }
+    Ok(())
+}
+
 async fn exercise_chained_children(
     connection: &Connection,
     author: &DeclaredAuthor,
@@ -5386,6 +5523,11 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
+    async fn write_bound_owner() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(exercise_bound_owner()).await?;
+        Ok(ResponseJson(json!({"verified": true})))
+    }
+
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
         Box::pin(exercise_typed_morph_columns(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
@@ -5489,6 +5631,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-column-aggregates", with_column_aggregates)?;
             router.get("/authors/with-memberships", with_memberships)?;
             router.get("/authors/with-declared-models", with_declared_models)?;
+            router.post("/declared-owners", write_bound_owner)?;
             router.post("/declared-writes", write_declared_model)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
@@ -5654,6 +5797,15 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[1]["posts_sum_score"], 7);
     assert_eq!(body[1]["mentor"]["id"], 1);
     assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
+    let response = client
+        .post(format!("{base}/api/declared-owners"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["verified"], true);
     let response = client
         .post(format!("{base}/api/declared-writes"))
         .send()

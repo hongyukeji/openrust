@@ -1,4 +1,5 @@
 use std::{
+    any::TypeId,
     collections::{BTreeMap, HashSet},
     marker::PhantomData,
     mem,
@@ -5363,7 +5364,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     fn delete_target(self) -> DatabaseResult<query::Builder<'static>> {
-        let bound_relation = self.relation_creation.is_some();
+        let bound_relation = self.relation_creation.is_some()
+            || TypeId::of::<Mode>() == TypeId::of::<RelationQueryMode>();
         let (query, _) = self.scoped()?;
         if bound_relation {
             return query.model_update_target(M::metadata().primary_key);
