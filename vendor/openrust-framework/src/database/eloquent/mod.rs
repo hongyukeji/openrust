@@ -82,6 +82,7 @@ pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
 pub use model_fields::{
     __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
+    MorphMany, MorphOne,
 };
 pub use model_list::ModelList;
 #[doc(hidden)]
@@ -93,7 +94,7 @@ pub use model_write::{
 pub use model_write::{CreateMany, IntoCreate, IntoParent, IntoRow, UpdateValue};
 pub use morph_eager::MorphEager;
 #[doc(hidden)]
-pub use morph_field::{AcceptsMorphTarget, MorphMethod, RegisteredMorphTargets};
+pub use morph_field::{AcceptsMorphTarget, MorphMethod, MorphPair, RegisteredMorphTargets};
 pub use morph_field::{MorphQuery, MorphTo};
 #[doc(hidden)]
 pub use morph_type::{__distinct_morphs, __find_morph, MorphModel, Variant};

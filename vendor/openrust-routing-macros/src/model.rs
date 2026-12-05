@@ -67,6 +67,8 @@ enum Kind {
     BelongsTo,
     BelongsToMany,
     MorphTo,
+    MorphOne,
+    MorphMany,
 }
 
 impl Kind {
@@ -77,6 +79,8 @@ impl Kind {
             "belongs_to" => Some(Self::BelongsTo),
             "belongs_to_many" => Some(Self::BelongsToMany),
             "morph_to" => Some(Self::MorphTo),
+            "morph_one" => Some(Self::MorphOne),
+            "morph_many" => Some(Self::MorphMany),
             _ => None,
         }
     }
@@ -88,6 +92,8 @@ impl Kind {
             Self::BelongsTo => "BelongsTo",
             Self::BelongsToMany => "BelongsToMany",
             Self::MorphTo => "MorphTo",
+            Self::MorphOne => "MorphOne",
+            Self::MorphMany => "MorphMany",
         }
     }
 
@@ -97,11 +103,15 @@ impl Kind {
             Self::BelongsTo => &["foreign_key", "owner_key", "filter"],
             Self::BelongsToMany => &["table", "foreign_join_key", "related_join_key", "filter"],
             Self::MorphTo => &[],
+            Self::MorphOne | Self::MorphMany => &["local_key", "filter"],
         }
     }
 
     fn is_one(self) -> bool {
-        matches!(self, Self::HasOne | Self::BelongsTo | Self::MorphTo)
+        matches!(
+            self,
+            Self::HasOne | Self::BelongsTo | Self::MorphTo | Self::MorphOne
+        )
     }
 }
 
@@ -112,6 +122,59 @@ struct Relation {
     related: Type,
     join: Option<Type>,
     optional: bool,
+    inverse: Option<MorphInverse>,
+}
+
+struct MorphInverse {
+    method: Path,
+    selection: Option<MorphSelection>,
+}
+
+struct MorphSelection {
+    column: Option<Path>,
+    maximum: bool,
+}
+
+impl MorphSelection {
+    fn parse(meta: &Meta) -> Result<Option<Self>> {
+        let ident = meta.path();
+        if ident.is_ident("of_many") {
+            let Meta::List(list) = meta else {
+                return Err(Error::new_spanned(
+                    meta,
+                    "请指定 of_many(模型::列, min 或 max)",
+                ));
+            };
+            return list.parse_args_with(|input: ParseStream<'_>| {
+                let column = input.parse()?;
+                input.parse::<Token![,]>()?;
+                let aggregate: Ident = input.parse()?;
+                let maximum = match aggregate.to_string().as_str() {
+                    "min" => false,
+                    "max" => true,
+                    _ => return Err(Error::new_spanned(aggregate, "聚合方式必须是 min 或 max")),
+                };
+                Ok(Some(Self {
+                    column: Some(column),
+                    maximum,
+                }))
+            });
+        }
+        let maximum = match ident.get_ident().map(ToString::to_string).as_deref() {
+            Some("latest_of_many") => true,
+            Some("oldest_of_many") => false,
+            _ => return Ok(None),
+        };
+        let column = match meta {
+            Meta::Path(_) => None,
+            Meta::NameValue(option) => match &option.value {
+                Expr::Path(value) => Some(value.path.clone()),
+                _ => return Err(Error::new_spanned(&option.value, "请指定关联模型的列")),
+            },
+            _ => return Err(Error::new_spanned(meta, "请用 = 指定关联模型的列")),
+        };
+        Ok(Some(Self { column, maximum }))
+    }
 }
 
 struct Scalar {
@@ -135,12 +198,46 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             if relation.is_some() {
                 return Err(Error::new_spanned(attr, "字段只能声明一个关系"));
             }
-            let options = match &attr.meta {
-                Meta::Path(_) => Options::default(),
-                _ => attr.parse_args::<Options>()?,
+            let (options, inverse) = if matches!(kind, Kind::MorphOne | Kind::MorphMany) {
+                let arguments =
+                    attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+                let mut arguments = arguments.into_iter();
+                let Some(Meta::Path(path)) = arguments.next() else {
+                    return Err(Error::new_spanned(
+                        attr,
+                        "多态反向关系需要指定子模型的 morph_to 方法",
+                    ));
+                };
+                let mut selection = None;
+                let mut options = Punctuated::new();
+                for argument in arguments {
+                    if let Some(parsed) = MorphSelection::parse(&argument)? {
+                        if kind != Kind::MorphOne || selection.replace(parsed).is_some() {
+                            return Err(Error::new_spanned(
+                                argument,
+                                "只有多态单条关系可以指定一个选行条件",
+                            ));
+                        }
+                    } else {
+                        options.push(argument);
+                    }
+                }
+                (
+                    Options::from_options(options)?,
+                    Some(MorphInverse {
+                        method: path,
+                        selection,
+                    }),
+                )
+            } else {
+                let options = match &attr.meta {
+                    Meta::Path(_) => Options::default(),
+                    _ => attr.parse_args::<Options>()?,
+                };
+                (options, None)
             };
             options.validate(kind.options())?;
-            relation = Some((kind, options));
+            relation = Some((kind, options, inverse));
         } else if attr.path().is_ident("column") {
             if column.is_some() {
                 return Err(Error::new_spanned(attr, "列名重复声明"));
@@ -161,7 +258,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
         }
     }
     field.attrs = retained;
-    if let Some((kind, options)) = relation {
+    if let Some((kind, options, inverse)) = relation {
         if key || column.is_some() || default {
             return Err(Error::new_spanned(
                 &name,
@@ -219,6 +316,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                 related: related.clone(),
                 join,
                 optional: super::option_inner(target).is_some(),
+                inverse,
             }),
         ));
     }
@@ -269,10 +367,28 @@ fn related_name(ty: &Type) -> Result<String> {
 }
 
 impl Relation {
+    fn morph_columns<'a>(&self, columns: &'a [Scalar]) -> Result<(&'a Scalar, &'a Scalar)> {
+        let name = self.field.unraw().to_string();
+        let find = |suffix| {
+            let expected = format!("{name}_{suffix}");
+            columns
+                .iter()
+                .find(|column| column.field.unraw() == expected)
+                .ok_or_else(|| {
+                    Error::new_spanned(
+                        &self.field,
+                        format!("多态关系 `{name}` 需要字段 `{expected}`"),
+                    )
+                })
+        };
+        Ok((find("type")?, find("id")?))
+    }
+
     fn factory(
         &self,
         parent: &str,
         columns: &[Scalar],
+        primary: &Scalar,
     ) -> Result<(Ident, TokenStream, TokenStream)> {
         let related = &self.related;
         let parent_ty = quote!(Self);
@@ -337,20 +453,7 @@ impl Relation {
             }
             Kind::MorphTo => {
                 let name = self.field.unraw().to_string();
-                let find = |suffix| {
-                    let expected = format!("{name}_{suffix}");
-                    columns
-                        .iter()
-                        .find(|column| column.field.unraw() == expected)
-                        .ok_or_else(|| {
-                            Error::new_spanned(
-                                &self.field,
-                                format!("多态关系 `{name}` 需要字段 `{expected}`"),
-                            )
-                        })
-                };
-                let ty = find("type")?;
-                let key = find("id")?;
+                let (ty, key) = self.morph_columns(columns)?;
                 let ty_field = &ty.field;
                 let key_field = &key.field;
                 let ty_column = &ty.column;
@@ -368,6 +471,39 @@ impl Relation {
                         let _: ::openrust::model::Column<Self, #key_ty> = Self::#key_field;
                         <#related as ::openrust::model::Morph>::__targets(#descriptors::MorphTo::new(#ty_column, #key_column).named(#name))
                     }),
+                )
+            }
+            Kind::MorphOne | Kind::MorphMany => {
+                let specification = self.inverse.as_ref().expect("多态反向关系已检查方法路径");
+                let mut inverse = specification.method.clone();
+                let method = inverse.segments.last_mut().expect("方法路径");
+                method.ident = format_ident!("__morph_pair_{}", method.ident.unraw());
+                let local = match self.options.literal("local_key")? {
+                    Some(name) => columns
+                        .iter()
+                        .find(|column| column.field.unraw() == name.value())
+                        .ok_or_else(|| {
+                            Error::new_spanned(name, "找不到多态反向关系的本地键字段")
+                        })?,
+                    None => primary,
+                };
+                let local_field = &local.field;
+                let mode = if self.kind == Kind::MorphOne {
+                    format_ident!("one")
+                } else {
+                    format_ident!("many")
+                };
+                let selection = specification.selection.as_ref().map(|selection| {
+                    let aggregate = if selection.maximum { quote!(Max) } else { quote!(Min) };
+                    let column = selection.column.as_ref().map_or_else(
+                        || quote!(<#related as #model>::__primary_key()),
+                        |path| quote!({ let column: ::openrust::model::Column<#related, _> = #path; column.name() }),
+                    );
+                    quote!(.of_many_by(#column, #descriptors::OneOfManyAggregate::#aggregate))
+                });
+                (
+                    quote!(#descriptors::#kind<Self, #related>),
+                    quote!(#inverse().#mode(Self::#local_field)#selection),
                 )
             }
         };
@@ -461,7 +597,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     for relation in &relations {
         let field = &relation.field;
         let relation_name = field.unraw().to_string();
-        let (factory, descriptor, constructor) = relation.factory(&snake, &columns)?;
+        let (factory, descriptor, constructor) = relation.factory(&snake, &columns, key)?;
         let write = match relation.kind {
             Kind::BelongsTo => {
                 let related = &relation.related;
@@ -480,9 +616,13 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     quote!(::openrust::model::IntoParent<#related>),
                 ))
             }
-            Kind::HasOne | Kind::HasMany | Kind::BelongsToMany => {
+            Kind::HasOne
+            | Kind::HasMany
+            | Kind::BelongsToMany
+            | Kind::MorphOne
+            | Kind::MorphMany => {
                 let related = &relation.related;
-                let input = if relation.kind == Kind::HasOne {
+                let input = if matches!(relation.kind, Kind::HasOne | Kind::MorphOne) {
                     quote!(::openrust::model::IntoCreate<#related>)
                 } else {
                     quote!(#framework::IntoChildCreates<#related>)
@@ -507,11 +647,18 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
         if relation.kind == Kind::MorphTo {
             let related = &relation.related;
-            let ty = format_ident!("{relation_name}_type");
-            let key = format_ident!("{relation_name}_id");
+            let (ty, id) = relation.morph_columns(&columns)?;
+            let (ty_field, id_field) = (&ty.field, &id.field);
+            let (ty_column, id_column) = (&ty.column, &id.column);
+            let pair = format_ident!("__morph_pair_{relation_name}");
             methods.push(quote! {
                 #vis fn #field(&self) -> #framework::MorphQuery<Self, #related> {
-                    #framework::MorphQuery::__new(self, Self::#factory(), &self.#ty, &self.#key)
+                    #framework::MorphQuery::__new(self, Self::#factory(), &self.#ty_field, &self.#id_field)
+                }
+
+                #[doc(hidden)]
+                #vis const fn #pair() -> #framework::MorphPair<Self, #related> {
+                    #framework::MorphPair::new(#relation_name, #ty_column, #id_column)
                 }
             });
             registrations.push(

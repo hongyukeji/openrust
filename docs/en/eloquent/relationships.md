@@ -199,7 +199,7 @@ Declare the allowed target models with `#[morph]`. Each variant holds one model,
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphTo, MorphType, create, model, morph},
+    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph},
 };
 
 #[morph]
@@ -212,6 +212,10 @@ pub enum Subject {
 pub struct Article {
     pub id: i64,
     pub headline: String,
+    #[morph_many(Activity::subject)]
+    pub activity: MorphMany<Activity>,
+    #[morph_one(Activity::subject, latest_of_many)]
+    pub latest_activity: MorphOne<Option<Activity>>,
 }
 
 #[model(morph = "clip")]
@@ -243,11 +247,24 @@ pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subje
 pub async fn activity_with_subject(id: i64) -> DatabaseResult<Activity> {
     Activity::query().with(Activity::subject).find_or_fail(id).await
 }
+
+pub async fn publish_article() -> DatabaseResult<Article> {
+    create!(Article {
+        headline: "Launch",
+        activity: [Activity {}],
+    }).await
+}
 ```
 
 Use `MorphType::of::<Model>()` to bind a declared alias and `MorphType::parse` to validate input from outside the application. A database read fails if the stored alias is outside the enum. `Subject::find` resolves the model by type and primary key and returns `None` when the row is missing.
 
 Declare `#[morph_to]` next to its `<field>_type` and `<field>_id` columns. Load several owners with `with(Activity::subject)` or fetch one with `activity.subject().first()`. For optional owners, use `MorphTo<Option<Subject>>` and make both columns optional. A required relationship reports a missing owner during eager loading.
+
+#### Declaring polymorphic children {#declared-morph-children}
+
+Use `#[morph_many(Activity::subject)]` or `#[morph_one(Activity::subject)]` on a model listed in `Subject`. The referenced field supplies the type and foreign key columns, including custom database column names. A nested create sets those columns and loads the new children and their inverse owners. A write through the bound relationship also supplies both columns.
+
+`latest_of_many`, `oldest_of_many`, and `of_many(Activity::id, max)` select one child within the parent’s type and key. Use `MorphOne<Option<Activity>>` when the selection may be empty.
 
 ### Custom polymorphic types {#custom-polymorphic-types}
 

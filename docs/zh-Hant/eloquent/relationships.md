@@ -199,7 +199,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphTo, MorphType, create, model, morph},
+    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph},
 };
 
 #[morph]
@@ -212,6 +212,10 @@ pub enum Subject {
 pub struct Article {
     pub id: i64,
     pub headline: String,
+    #[morph_many(Activity::subject)]
+    pub activity: MorphMany<Activity>,
+    #[morph_one(Activity::subject, latest_of_many)]
+    pub latest_activity: MorphOne<Option<Activity>>,
 }
 
 #[model(morph = "clip")]
@@ -243,11 +247,24 @@ pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subje
 pub async fn activity_with_subject(id: i64) -> DatabaseResult<Activity> {
     Activity::query().with(Activity::subject).find_or_fail(id).await
 }
+
+pub async fn publish_article() -> DatabaseResult<Article> {
+    create!(Article {
+        headline: "Launch",
+        activity: [Activity {}],
+    }).await
+}
 ```
 
 透過 `MorphType::of::<Model>()` 繫結已宣告的別名，透過 `MorphType::parse` 驗證外部輸入。資料庫中的別名超出列舉範圍時，讀取會失敗。`Subject::find` 依型別和主鍵查找，記錄不存在時回傳 `None`。
 
 在 `<欄位>_type` 和 `<欄位>_id` 兩欄旁宣告 `#[morph_to]`。使用 `with(Activity::subject)` 批次預先載入所屬模型，或呼叫 `activity.subject().first()` 讀取單筆。選用關聯使用 `MorphTo<Option<Subject>>`，並將對應兩欄都宣告為可空。必填關聯在預先載入時發現所屬模型缺失會報錯。
+
+#### 宣告多型子關聯 {#declared-morph-children}
+
+在 `Subject` 列舉中的模型上使用 `#[morph_many(Activity::subject)]` 或 `#[morph_one(Activity::subject)]`。參照的所屬欄位決定型別欄和外鍵欄，包含透過 `#[column]` 對應的資料庫欄名。巢狀建立會設定兩欄，並載入新建的子模型及其反向所屬模型。透過已繫結的關聯直接寫入也會設定兩欄。
+
+`latest_of_many`、`oldest_of_many` 和 `of_many(Activity::id, max)` 會在父模型的型別和主鍵範圍內選出一筆記錄。如果選取結果可能為空，請使用 `MorphOne<Option<Activity>>`。
 
 ### 自訂多型類型 {#custom-polymorphic-types}
 

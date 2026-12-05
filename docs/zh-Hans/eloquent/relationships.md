@@ -199,7 +199,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 ```rust
 use openrust::{
     database::DatabaseResult,
-    model::{MorphTo, MorphType, create, model, morph},
+    model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph},
 };
 
 #[morph]
@@ -212,6 +212,10 @@ pub enum Subject {
 pub struct Article {
     pub id: i64,
     pub headline: String,
+    #[morph_many(Activity::subject)]
+    pub activity: MorphMany<Activity>,
+    #[morph_one(Activity::subject, latest_of_many)]
+    pub latest_activity: MorphOne<Option<Activity>>,
 }
 
 #[model(morph = "clip")]
@@ -243,11 +247,24 @@ pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subje
 pub async fn activity_with_subject(id: i64) -> DatabaseResult<Activity> {
     Activity::query().with(Activity::subject).find_or_fail(id).await
 }
+
+pub async fn publish_article() -> DatabaseResult<Article> {
+    create!(Article {
+        headline: "Launch",
+        activity: [Activity {}],
+    }).await
+}
 ```
 
 通过 `MorphType::of::<Model>()` 绑定已声明的别名，通过 `MorphType::parse` 校验外部输入。数据库中的别名超出枚举范围时，读取会失败。`Subject::find` 按类型和主键查找，记录不存在时返回 `None`。
 
 在 `<字段>_type` 和 `<字段>_id` 两列旁声明 `#[morph_to]`。使用 `with(Activity::subject)` 批量预加载所属模型，或调用 `activity.subject().first()` 读取单条。可选关系使用 `MorphTo<Option<Subject>>`，并将对应两列都声明为可空。必填关系在预加载时发现所属模型缺失会报错。
+
+#### 声明多态子关系 {#declared-morph-children}
+
+在 `Subject` 枚举列出的模型上使用 `#[morph_many(Activity::subject)]` 或 `#[morph_one(Activity::subject)]`。引用的所属字段决定类型列与外键列，包括通过 `#[column]` 映射的数据库列名。嵌套创建会设置两列，并加载新建子模型及其反向所属模型。通过已绑定的关系直接写入也会设置两列。
+
+`latest_of_many`、`oldest_of_many` 和 `of_many(Activity::id, max)` 在父模型的类型与主键范围内选择一条记录。选择结果可能为空时，使用 `MorphOne<Option<Activity>>`。
 
 ### 自定义多态类型 {#custom-polymorphic-types}
 

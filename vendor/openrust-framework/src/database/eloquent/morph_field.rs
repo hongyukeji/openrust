@@ -3,9 +3,44 @@ use std::{fmt, marker::PhantomData, ops::Deref};
 use crate::database::{DatabaseError, DatabaseResult, events::with_query_caller};
 
 use super::{
-    Model, Morph,
-    relations::{MorphTarget, MorphTo as MorphDescriptor, Relation},
+    Column, Model, Morph, MorphModel, Variant,
+    relations::{MorphMany, MorphOne, MorphTarget, MorphTo as MorphDescriptor, Relation},
 };
+
+#[doc(hidden)]
+pub struct MorphPair<M, E> {
+    name: &'static str,
+    kind: &'static str,
+    key: &'static str,
+    types: PhantomData<fn() -> (M, E)>,
+}
+
+impl<M: Model, E: Morph> MorphPair<M, E> {
+    pub const fn new(name: &'static str, kind: &'static str, key: &'static str) -> Self {
+        Self {
+            name,
+            kind,
+            key,
+            types: PhantomData,
+        }
+    }
+
+    pub fn one<P: MorphModel>(self, local: Column<P, E::Key>) -> MorphOne<P, M>
+    where
+        E: Variant<P>,
+    {
+        MorphOne::new(local.name(), self.key, self.kind, P::__MORPH_NAME)
+            .__with_nested_inverse(self.name)
+    }
+
+    pub fn many<P: MorphModel>(self, local: Column<P, E::Key>) -> MorphMany<P, M>
+    where
+        E: Variant<P>,
+    {
+        MorphMany::new(local.name(), self.key, self.kind, P::__MORPH_NAME)
+            .__with_nested_inverse(self.name)
+    }
+}
 
 /// 由 `#[morph_to]` 声明的多态所属模型。
 pub struct MorphTo<T> {

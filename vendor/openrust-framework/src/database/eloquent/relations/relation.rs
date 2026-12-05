@@ -255,6 +255,7 @@ pub(super) struct RelationKeys<P, R: Model> {
     pub(super) morph_constraint: Option<Box<Configure<R>>>,
     pub selection: Option<OneOfMany>,
     pub(super) inverse: Option<&'static str>,
+    pub(super) nested_morph_inverse: Option<&'static str>,
     pub discriminator: Option<(&'static str, &'static str)>,
     bound_parent: Option<Box<ModelState>>,
     models: PhantomData<fn() -> (P, R)>,
@@ -270,6 +271,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             morph_constraint: None,
             discriminator: None,
             inverse: None,
+            nested_morph_inverse: None,
             selection: None,
             bound_parent: None,
             models: PhantomData,
@@ -286,6 +288,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             selection: self.selection,
             discriminator: self.discriminator,
             inverse: self.inverse,
+            nested_morph_inverse: self.nested_morph_inverse,
             bound_parent: None,
             models: PhantomData,
         }

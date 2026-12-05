@@ -984,12 +984,24 @@ enum EagerMedia {
 struct EagerArticle {
     id: i64,
     headline: String,
+    #[morph_many(EagerMediaLabel::media)]
+    labels: openrust::model::MorphMany<EagerMediaLabel>,
+    #[morph_one(EagerMediaLabel::previous)]
+    prior_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
 }
 
 #[model(table = "typed_morph_videos", morph = "clip")]
 struct EagerVideo {
     id: i64,
     caption: String,
+    #[morph_many(EagerMediaLabel::media)]
+    labels: openrust::model::MorphMany<EagerMediaLabel>,
+    #[morph_one(EagerMediaLabel::media, latest_of_many)]
+    latest_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
+    #[morph_one(EagerMediaLabel::media, oldest_of_many = EagerMediaLabel::rank)]
+    first_ranked_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
+    #[morph_one(EagerMediaLabel::media, of_many(EagerMediaLabel::rank, max))]
+    highest_label: openrust::model::MorphOne<Option<EagerMediaLabel>>,
 }
 
 #[model(table = "typed_morph_labels")]
@@ -999,6 +1011,7 @@ struct EagerMediaLabel {
     #[column("former_type")]
     previous_type: Option<MorphType<EagerMedia>>,
     media_id: i64,
+    rank: Option<i64>,
     #[column("former_id")]
     previous_id: Option<i64>,
     #[morph_to]
@@ -1639,6 +1652,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
             table.string("former_type", 40).nullable();
             table.big_integer("former_id").nullable();
             table.big_integer("media_id");
+            table.big_integer("rank").nullable();
         })
         .await?;
     schema
@@ -1791,6 +1805,8 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .unwrap();
     assert_eq!(selected.key(), "ref-a");
 
+    Box::pin(exercise_typed_morph_edges(&article, &video, second.id)).await?;
+
     connection
         .table("typed_morph_labels")
         .r#where("id", "=", saved.id)
@@ -1815,6 +1831,112 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     ] {
         schema.drop(table).await?;
     }
+    Ok(())
+}
+
+async fn exercise_typed_morph_edges(
+    article: &EagerArticle,
+    video: &EagerVideo,
+    existing_label: i64,
+) -> DatabaseResult<()> {
+    let article_type = MorphType::<EagerMedia>::of::<EagerArticle>();
+    let video_type = MorphType::<EagerMedia>::of::<EagerVideo>();
+    let saved_article = EagerArticle::query()
+        .with(EagerArticle::labels)
+        .find_or_fail(article.id)
+        .await?;
+    let saved_video = EagerVideo::query()
+        .with(EagerVideo::labels)
+        .find_or_fail(video.id)
+        .await?;
+    assert_eq!(article.id, video.id);
+    assert_eq!(saved_article.labels.len(), 1);
+    assert_eq!(saved_article.labels[0].media_type, article_type);
+    assert_eq!(saved_video.labels.len(), 1);
+    assert_eq!(saved_video.labels[0].media_type, video_type);
+
+    let direct = create!(article.labels() { media_type: video_type, media_id: 900 }).await?;
+    assert_eq!(
+        (direct.media_type, direct.media_id),
+        (article_type, article.id)
+    );
+    assert!(!direct.media.is_loaded());
+    let through_one =
+        create!(article.prior_label() { media_type: video_type, media_id: video.id }).await?;
+    assert_eq!(
+        (through_one.previous_type, through_one.previous_id),
+        (Some(article_type), Some(article.id))
+    );
+    assert!(!through_one.previous.is_loaded());
+
+    let graph = create!(EagerArticle {
+        headline: "Nested polymorphic owner",
+        labels: [EagerMediaLabel { id: 8901 }, EagerMediaLabel { id: 8902 }],
+        prior_label: EagerMediaLabel {
+            id: 8903,
+            media_type: video_type,
+            media_id: video.id
+        },
+    })
+    .await?;
+    assert_eq!(
+        graph
+            .labels
+            .iter()
+            .map(|label| label.id)
+            .collect::<Vec<_>>(),
+        [8901, 8902]
+    );
+    for label in &*graph.labels {
+        assert_eq!((label.media_id, label.media_type), (graph.id, article_type));
+        let EagerMedia::Article(owner) = &*label.media else {
+            panic!("子模型应持有多态父模型")
+        };
+        assert_eq!(owner.id, graph.id);
+        assert!(owner.labels.try_loaded().is_none());
+        assert!(owner.prior_label.try_loaded().is_none());
+    }
+    let former = graph.prior_label.as_ref().unwrap();
+    assert!(matches!(&*former.previous, Some(EagerMedia::Article(owner)) if owner.id == graph.id));
+    let persisted = EagerArticle::query()
+        .with((EagerArticle::labels, EagerArticle::prior_label))
+        .find_or_fail(graph.id)
+        .await?;
+    assert_eq!(persisted.labels.len(), 2);
+    assert_eq!(persisted.prior_label.as_ref().unwrap().id, 8903);
+
+    let ranked = EagerVideo::create()
+        .caption("Ranked video")
+        .labels([
+            EagerMediaLabel::create().id(8904).rank(2),
+            EagerMediaLabel::create().id(8905).rank(1),
+        ])
+        .await?;
+    assert!(matches!(&*ranked.labels[0].media, EagerMedia::Video(owner) if owner.id == ranked.id));
+    let persisted = EagerVideo::query()
+        .with((
+            EagerVideo::latest_label,
+            EagerVideo::first_ranked_label,
+            EagerVideo::highest_label,
+        ))
+        .find_or_fail(ranked.id)
+        .await?;
+    assert_eq!(persisted.latest_label.as_ref().unwrap().id, 8905);
+    assert_eq!(persisted.first_ranked_label.as_ref().unwrap().id, 8905);
+    assert_eq!(persisted.highest_label.as_ref().unwrap().id, 8904);
+
+    let failure = create!(EagerArticle {
+        id: 9400,
+        headline: "Rollback polymorphic owner",
+        labels: [
+            EagerMediaLabel { id: 8910 },
+            EagerMediaLabel { id: existing_label }
+        ],
+    })
+    .await;
+    assert!(matches!(failure, Err(DatabaseError::Driver { .. })));
+    assert!(EagerArticle::query().find(9400).await?.is_none());
+    assert!(EagerMediaLabel::query().find(8910).await?.is_none());
     Ok(())
 }
 

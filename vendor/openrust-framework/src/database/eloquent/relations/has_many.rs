@@ -787,10 +787,13 @@ impl<P: Model, R: Model> HasMany<P, R> {
         create: CreateBuilder<R>,
         transaction: &'a mut Transaction,
     ) -> DatabaseFuture<'a, DatabaseResult<R>> {
-        self.0.inverse = self
-            .0
-            .inverse
-            .or_else(|| R::__inverse_belongs_to(std::any::TypeId::of::<P>(), self.0.related));
+        self.0.inverse = self.0.inverse.or(self.0.nested_morph_inverse).or_else(|| {
+            if self.0.discriminator.is_none() {
+                R::__inverse_belongs_to(std::any::TypeId::of::<P>(), self.0.related)
+            } else {
+                None
+            }
+        });
         self.__bind_model(parent)
             .bind_create(create)
             .run_nested(transaction)

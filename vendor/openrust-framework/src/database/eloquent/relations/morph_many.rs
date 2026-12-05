@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, Model},
+    eloquent::{Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, Model},
     query,
 };
 
@@ -96,6 +96,28 @@ impl<P: Model, R: Model> MorphMany<P, R> {
         alias: &'static str,
     ) -> Self {
         Self(HasMany::morph(local_key, id_column, type_column, alias))
+    }
+
+    pub(in crate::database::eloquent) fn __with_nested_inverse(
+        mut self,
+        name: &'static str,
+    ) -> Self {
+        self.0.0.nested_morph_inverse = Some(name);
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(self, parent: &P) -> Self {
+        Self(self.0.__bind_model(parent))
+    }
+
+    pub(in crate::database::eloquent) fn create_nested<'a>(
+        self,
+        parent: &P,
+        create: CreateBuilder<R>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<R>> {
+        self.0.create_nested(parent, create, transaction)
     }
 
     #[cfg(feature = "sanctum")]
@@ -350,6 +372,15 @@ impl<P: Model, R: Model> MorphMany<P, R> {
     pub async fn create(&self, parent: &P, attributes: Attributes) -> DatabaseResult<R> {
         self.0.create(parent, attributes).await
     }
+    }
+}
+
+impl<P: Model, R: CreateModel> CreateTarget for MorphMany<P, R> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        self.0.__create_target()
     }
 }
 

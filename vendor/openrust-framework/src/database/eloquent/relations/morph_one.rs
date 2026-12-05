@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, Model},
+    eloquent::{Attributes, Builder, CreateModel, CreateTarget, Model},
     query,
 };
 
@@ -42,6 +42,23 @@ impl<P: Model, R: Model> MorphOne<P, R> {
         alias: &'static str,
     ) -> Self {
         Self(HasMany::morph(local_key, id_column, type_column, alias).one())
+    }
+
+    pub(in crate::database::eloquent) fn __with_nested_inverse(
+        mut self,
+        name: &'static str,
+    ) -> Self {
+        self.0.0.0.nested_morph_inverse = Some(name);
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(self, parent: &P) -> Self {
+        Self(self.0.__bind_model(parent))
+    }
+
+    pub(in crate::database::eloquent) fn into_create_relation(self) -> HasMany<P, R> {
+        self.0.into_create_relation()
     }
 
     /// Hydrates the named inverse relation from the parent already in memory.
@@ -327,6 +344,15 @@ impl<P: Model, R: Model> MorphOne<P, R> {
     pub async fn create(&self, parent: &P, attributes: Attributes) -> DatabaseResult<R> {
         self.0.create(parent, attributes).await
     }
+    }
+}
+
+impl<P: Model, R: CreateModel> CreateTarget for MorphOne<P, R> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        self.0.__create_target()
     }
 }
 

@@ -17,7 +17,7 @@ use crate::database::{
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
     RelatedCollection, persistence,
-    relations::{BelongsToMany, HasMany, HasOne, JoinRelation, Relation},
+    relations::{BelongsToMany, HasMany, HasOne, JoinRelation, MorphMany, MorphOne, Relation},
 };
 
 struct Pending<T> {
@@ -357,21 +357,42 @@ impl<M, D> CreateChildren<M, D> {
 
 impl<M: Model, N: Model, V: IntoCreate<N>> CreateField<M, V> for CreateChildren<M, HasOne<M, N>> {
     fn __assign(self, child: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        self.queue_one(child, fields, HasOne::into_create_relation);
+        Ok(())
+    }
+}
+
+impl<M: Model, N: Model, V: IntoCreate<N>> CreateField<M, V> for CreateChildren<M, MorphOne<M, N>> {
+    fn __assign(self, child: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        self.queue_one(child, fields, MorphOne::into_create_relation);
+        Ok(())
+    }
+}
+
+impl<M: Model, D> CreateChildren<M, D> {
+    #[track_caller]
+    fn queue_one<N: Model>(
+        self,
+        child: impl IntoCreate<N>,
+        fields: &mut CreateFields<M>,
+        into_relation: fn(D) -> HasMany<M, N>,
+    ) where
+        D: Relation<Parent = M, Output = Option<Arc<N>>>,
+    {
         let child = child.__into_create(Location::caller());
         fields
             .children
             .groups
             .push(Box::new(move |parent, transaction, _| {
                 Box::pin(async move {
-                    let related = (self.relation)().into_create_relation();
+                    let related = into_relation((self.relation)());
                     let child = related.create_nested(parent, child, transaction).await?;
                     if !parent.relation_loaded(self.name) {
-                        parent.set_relation::<HasOne<M, N>>(self.name, Some(Arc::new(child)));
+                        parent.set_relation::<D>(self.name, Some(Arc::new(child)));
                     }
                     Ok(())
                 })
             }));
-        Ok(())
     }
 }
 
@@ -436,6 +457,31 @@ fn hold_created_collection<
 }
 
 impl<M: Model, N: Model> NestedCollection for HasMany<M, N> {
+    type Parent = M;
+    type Related = N;
+
+    fn write<'a>(
+        self,
+        parent: &M,
+        child: CreateBuilder<N>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<N>> {
+        self.create_nested(parent, child, transaction)
+    }
+
+    fn hold(
+        self,
+        parent: &mut M,
+        name: &str,
+        models: Vec<N>,
+        _has_rows: bool,
+    ) -> DatabaseResult<()> {
+        hold_created_collection::<M, N, Self>(parent, name, models);
+        Ok(())
+    }
+}
+
+impl<M: Model, N: Model> NestedCollection for MorphMany<M, N> {
     type Parent = M;
     type Related = N;
 

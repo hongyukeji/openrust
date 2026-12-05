@@ -44,8 +44,8 @@ pub mod model {
         BelongsToMany, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef, FillValue,
         HasMany, HasOne, IntoAggregate, IntoCount, IntoCreate, IntoEager, IntoHas, IntoParent,
         IntoRow, JoinColumn, JoinRow, JoinValues, Joined, Model, ModelList, Morph, MorphEager,
-        MorphOf, MorphQuery, MorphRelation, MorphTo, MorphType, Numeric, Ordered, QueryTable,
-        Relation, RelationCount, RelationCountSource, update_filled,
+        MorphMany, MorphOf, MorphOne, MorphQuery, MorphRelation, MorphTo, MorphType, Numeric,
+        Ordered, QueryTable, Relation, RelationCount, RelationCountSource, update_filled,
     };
     #[doc(hidden)]
     pub use crate::database::eloquent::{Decrement, Increment, Null, Updates};
