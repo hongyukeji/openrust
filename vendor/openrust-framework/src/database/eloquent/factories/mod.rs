@@ -1263,7 +1263,7 @@ impl<M: Model> Factory<M> {
                         && !keys.is_empty()
                         && (parent.relation_loaded(name) || relation.touches_related(parent)?)
                     {
-                        parent.load(name, relation.as_ref()).await?;
+                        parent.load_named(name, relation.as_ref()).await?;
                     }
                     Ok(())
                 })

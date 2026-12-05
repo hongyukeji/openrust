@@ -380,7 +380,7 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/one", || async {
         let account = Account::query()
             .map_err(internal)?
-            .with(
+            .with_named(
                 "directReports",
                 HasMany::<Account, Account>::new("id", "manager_id"),
             )
@@ -495,7 +495,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
     Route::get("/person/include-loaded", || async {
         let person = Account::query()
             .map_err(internal)?
-            .with("directReports", nested_report_relation())
+            .with_named("directReports", nested_report_relation())
             .find_or_fail(1)
             .await
             .map_err(internal)?;
@@ -516,7 +516,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
     Route::get("/person/compound", || async {
         let person = Account::query()
             .map_err(internal)?
-            .with("directReports", nested_report_relation())
+            .with_named("directReports", nested_report_relation())
             .find_or_fail(1)
             .await
             .map_err(internal)?;
@@ -525,7 +525,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
     Route::get("/person/compound-list", || async {
         let mut query = Account::query()
             .map_err(internal)?
-            .with("directReports", nested_report_relation())
+            .with_named("directReports", nested_report_relation())
             .order_by("id", "asc");
         query.r#where("id", "<", 3);
         let people = query.get().await.map_err(internal)?;
@@ -568,7 +568,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
 
 fn nested_report_relation() -> HasMany<Account, Account> {
     HasMany::new("id", "manager_id").constrain(|query| {
-        query.with(
+        query.with_named(
             "directReports",
             HasMany::<Account, Account>::new("id", "manager_id"),
         )
@@ -684,7 +684,7 @@ fn keyed_routes() -> Result<(), RoutingError> {
     Route::get("/keys/related", || async {
         let owner = Account::query()
             .map_err(internal)?
-            .with(
+            .with_named(
                 "directReports",
                 HasMany::<Account, IndexedAccount>::new("id", "manager_id"),
             )
@@ -745,7 +745,7 @@ fn conditional(request: &mut Request) -> HttpFuture<'_, ResourceResult<Plain>> {
         };
         let mut query = Account::query().map_err(internal)?;
         if load {
-            query = query.with(
+            query = query.with_named(
                 "firstReport",
                 HasOne::<Account, Account>::new("id", "manager_id"),
             );
@@ -818,8 +818,8 @@ async fn pivots() -> ResourceResult<Plain> {
     };
     let owner = Account::query()
         .map_err(internal)?
-        .with("members", pivot())
-        .with(
+        .with_named("members", pivot())
+        .with_named(
             "subscribers",
             pivot().r#as("membership").using::<Membership>(),
         )
@@ -981,6 +981,12 @@ async fn request_raw(
 async fn verify(config: Json) {
     let mysql = config.get("url").is_some();
     let mut app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok(std::collections::BTreeMap::from([(
+                "app".into(),
+                json!({"locale":"en"}),
+            )]))
+        })
         .with_routing(Routing::default().api(routes))
         .create()
         .unwrap();
@@ -1677,7 +1683,7 @@ async fn wrapping_server(
     let mut app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(std::collections::BTreeMap::from([
-                ("app".into(), json!({"key":"a".repeat(32)})),
+                ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
                 ("session".into(), json!({"driver":"array"})),
             ]))
         })

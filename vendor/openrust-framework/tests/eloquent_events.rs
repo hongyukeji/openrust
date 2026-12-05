@@ -1088,7 +1088,7 @@ async fn verify_replication(config: Json, id: &str) {
         .unwrap()
         .unwrap();
     source
-        .load(
+        .load_named(
             "children",
             &HasMany::<ReplicaArticle, ReplicaArticle>::new("id", "parent_id"),
         )
@@ -1923,7 +1923,7 @@ async fn verify_push(config: Json, id: &str) {
     );
 
     let morph = MorphTo::<Article>::new("title", "id").target::<Article>("root", "id");
-    root.load("morph", &morph).await.unwrap();
+    root.load_named("morph", &morph).await.unwrap();
     root.set_attribute("title", "renamed");
     assert!(root.push_quietly().await.unwrap());
     let target = root

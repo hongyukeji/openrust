@@ -7,6 +7,7 @@ mod column;
 pub mod concerns;
 mod detached_autoload;
 mod dynamic_relations;
+mod eager;
 pub mod factories;
 mod fields;
 mod fill;
@@ -54,6 +55,7 @@ pub use concerns::{
 };
 pub use dynamic_relations::DynamicRelation;
 pub(crate) use dynamic_relations::RelationResolvers;
+pub use eager::{Eager, IntoEager, Relation};
 #[doc(hidden)]
 pub use fields::FieldModel as __FieldModel;
 pub(crate) use fields::FieldModel;

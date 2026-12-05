@@ -110,7 +110,7 @@ pub async fn authors_with_top_post<Author: Model, Post: Model>(
 ) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     Author::query_on(connection)
-        .with("top_post", posts.one().latest_of_many(&["score", "id"]))
+        .with_named("top_post", posts.one().latest_of_many(&["score", "id"]))
         .order_by("id", "asc")
         .get()
         .await
@@ -131,7 +131,7 @@ use openrust::database::{
 
 pub async fn authors_with_comments(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
-    Author::query_on(connection).with("comments", comments).order_by("id", "asc").get().await
+    Author::query_on(connection).with_named("comments", comments).order_by("id", "asc").get().await
 }
 ```
 
@@ -161,7 +161,7 @@ use openrust::database::{
 pub async fn authors_with_latest_comment(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
     Author::query_on(connection)
-        .with("latest_comment", comments.one().latest_of_many(None))
+        .with_named("latest_comment", comments.one().latest_of_many(None))
         .order_by("id", "asc")
         .get()
         .await
@@ -186,7 +186,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
     let subjects = MorphTo::<Comment>::new("subject_type", "subject_id")
         .target::<Author>("author", "id")
         .target::<Post>("post", "id");
-    Comment::query_on(connection).with("subject", subjects).order_by("id", "asc").get().await
+    Comment::query_on(connection).with_named("subject", subjects).order_by("id", "asc").get().await
 }
 ```
 
@@ -521,7 +521,27 @@ pub async fn load_subject_totals<M: Model, T: Model, R: Model>(
 
 ## 預先載入
 
-將關聯名稱與描述符傳給 `with`。父鍵不超過 500 個時，兩次 SELECT 即可查出作者及文章。載入會保留父模型順序，沒有文章的作者會得到空結果。範例中的 `Author` 和 `Post` 實作了 [Model](./getting-started.md)。
+### 依型別化關聯方法載入 {#typed-eager-loading}
+
+在模型的 `named_relations` 中註冊型別化關聯。例如使用 `nested_method("posts", Self::posts, Self::posts_relation)` 註冊文章關聯，`posts` 是模型方法，`posts_relation` 建立其關聯描述器。反向多型關聯方法使用 `morph_to_method` 註冊。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Model, Relation};
+
+pub async fn authors() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with((Author::posts.with(Post::comments), Author::mentor))
+        .with(Author::posts.with(Post::tags))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+`with` 和 `load` 接受一個關聯方法或最多包含八個方法的元組。匯入 `Relation` 後，可在關聯方法上指定子關聯。重複宣告同一個型別化關聯會合併其子關聯。需要明確提供關聯描述器和快取名稱時，使用 `with_named` 或 `load_named`。
+
+將關聯名稱與描述符傳給 `with_named`。父鍵不超過 500 個時，兩次 SELECT 即可查出作者及文章。載入會保留父模型順序，沒有文章的作者會得到空結果。範例中的 `Author` 和 `Post` 實作了 [Model](./getting-started.md)。
 
 ```rust
 use openrust::database::{
@@ -531,14 +551,14 @@ use openrust::database::{
 
 pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     Author::query_on(connection)
-        .with("posts", HasMany::<Author, Post>::new("id", "author_id"))
+        .with_named("posts", HasMany::<Author, Post>::new("id", "author_id"))
         .order_by("id", "asc")
         .get()
         .await
 }
 ```
 
-使用 `get_relation::<RelatedCollection<Post>>("posts")` 讀取已載入文章。多值關聯對每個父模型呼叫關聯模型的 `new_collection`，用 `keys` 和 `get_by_key` 存取集合鍵。非清單鍵在 JSON 中保留為物件鍵。集合持有 `Arc<T>` 快照，呼叫端可保留已載入的模型。單筆關聯使用 `Option<Arc<T>>`。關聯名稱不存在表示尚未載入。查詢後用 `load` 載入，用 `load_missing` 保留已載入的結果。
+使用 `get_relation::<RelatedCollection<Post>>("posts")` 讀取已載入文章。多值關聯對每個父模型呼叫關聯模型的 `new_collection`，用 `keys` 和 `get_by_key` 存取集合鍵。非清單鍵在 JSON 中保留為物件鍵。集合持有 `Arc<T>` 快照，呼叫端可保留已載入的模型。單筆關聯使用 `Option<Arc<T>>`。關聯名稱不存在表示尚未載入。查詢後使用 `load` 載入已註冊的方法，或使用 `load_named` 載入明確提供的描述器。集合的 `load_missing` 接受名稱和描述器，保留已載入的結果。
 
 透過 `into_iter` 或 `to_base` 消費已啟用自動預載入的集合後，移出的模型共享同批模型快照。首次存取缺少的關聯時批次查詢。查詢完成後，其他模型可透過 `relation_loaded`、`get_relation` 和 JSON 序列化直接看到各自的結果，無需另行載入。明確取消關聯載入，或修改模型屬性、連線後，下次存取會直接查詢該模型。
 
@@ -697,7 +717,7 @@ pub async fn authors_with_matching_posts<Author: Model, Post: Model>(
 ) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id").constrain(|mut query| {
         query.r#where("title", "like", "First%");
-        query.with("author", BelongsTo::<Post, Author>::new("author_id", "id"))
+        query.with_named("author", BelongsTo::<Post, Author>::new("author_id", "id"))
     });
 
     Author::query_on(connection).with_where_has("posts", posts)?.get().await
@@ -846,7 +866,7 @@ use openrust::database::{Connection, DatabaseResult, eloquent::{Model, relations
 pub async fn author_post_count(connection: &Connection, id: i64) -> DatabaseResult<usize> {
     let mut author = Author::query_on(connection).find_or_fail(id).await?;
     let posts = HasMany::<Author, Post>::new("id", "author_id");
-    author.load("posts", &posts).await?;
+    author.load_named("posts", &posts).await?;
     Ok(author.get_relation_or_load("posts", &posts).await?.len())
 }
 ```

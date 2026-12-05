@@ -14,8 +14,8 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, EagerLoads, Key, ModelMetadata, ModelState, NamedScope,
-    RelationAggregate, RelationAggregateQuery, Scope, Touches, VisibilityCondition,
+    Attributes, Builder, Collection, EagerLoads, IntoEager, Key, ModelMetadata, ModelState,
+    NamedScope, RelationAggregate, RelationAggregateQuery, Scope, Touches, VisibilityCondition,
     casts::{self, Attribute, AttributeCast, CastableEnum, CastableObject},
     concerns, persistence,
     relations::{ExistenceRelation, Relation},
@@ -1513,7 +1513,19 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[track_caller]
-    fn load<'a, R: Relation<Parent = Self>>(
+    fn load(
+        &mut self,
+        relations: impl IntoEager<Self>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send {
+        let loads = relations.__with(EagerLoads::default());
+        with_query_caller(
+            std::panic::Location::caller(),
+            concerns::has_relationships::load_eager(loads, std::slice::from_mut(self)),
+        )
+    }
+
+    #[track_caller]
+    fn load_named<'a, R: Relation<Parent = Self>>(
         &'a mut self,
         name: &'a str,
         relation: &'a R,

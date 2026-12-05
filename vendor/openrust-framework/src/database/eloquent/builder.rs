@@ -21,7 +21,7 @@ use crate::{
 
 use super::concerns::queries_relationships::cast_existence;
 use super::{
-    Attributes, Collection, EagerLoads, Model, ModelState, RelationAggregate, Scope,
+    Attributes, Collection, EagerLoads, IntoEager, Model, ModelState, RelationAggregate, Scope,
     casts::{AttributeCast, CastOverrides},
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
     relations::{
@@ -3001,7 +3001,7 @@ impl<M: Model> Builder<'static, M> {
         name: impl Into<String>,
         relation: impl ExistenceRelation<Parent = M>,
     ) -> DatabaseResult<Self> {
-        Ok(self.where_has(&relation)?.with(name, relation))
+        Ok(self.where_has(&relation)?.with_named(name, relation))
     }
 
     pub(super) fn take_existence_attributes(&mut self) -> HashSet<String> {
@@ -3084,7 +3084,18 @@ impl<M: Model> Builder<'static, M> {
     }
 
     #[must_use]
-    pub fn with(mut self, name: impl Into<String>, relation: impl Relation<Parent = M>) -> Self {
+    pub fn with(mut self, relations: impl IntoEager<M>) -> Self {
+        self.eager_load = relations.__with(self.eager_load);
+        self
+    }
+
+    /// 以调用方指定的名称预加载一个关系描述器。
+    #[must_use]
+    pub fn with_named(
+        mut self,
+        name: impl Into<String>,
+        relation: impl Relation<Parent = M>,
+    ) -> Self {
         self.eager_load = self.eager_load.with(name, relation);
         self
     }

@@ -150,7 +150,7 @@ fn page_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let builder = line!() + 1;
         let direct_page = query.paginate(2).await.unwrap();
         assert_eq!(direct_page.total(), 3);
-        let query = PageProbe::query().unwrap().with(
+        let query = PageProbe::query().unwrap().with_named(
             "children",
             HasMany::<PageProbe, PageProbe>::new("id", "owner_id"),
         );
@@ -506,7 +506,7 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
         let cached = parent.get_relation_or_load("children", &children);
         assert_eq!(cached.await.unwrap().len(), 2);
         let load = line!() + 1;
-        parent.load("children", &children).await.unwrap();
+        parent.load_named("children", &children).await.unwrap();
         let load_missing = line!() + 1;
         missing.load_missing_paths(&["children"]).await.unwrap();
         missing.load_missing_paths(&["children"]).await.unwrap();

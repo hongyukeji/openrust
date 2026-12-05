@@ -110,7 +110,7 @@ pub async fn authors_with_top_post<Author: Model, Post: Model>(
 ) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     Author::query_on(connection)
-        .with("top_post", posts.one().latest_of_many(&["score", "id"]))
+        .with_named("top_post", posts.one().latest_of_many(&["score", "id"]))
         .order_by("id", "asc")
         .get()
         .await
@@ -131,7 +131,7 @@ use openrust::database::{
 
 pub async fn authors_with_comments(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
-    Author::query_on(connection).with("comments", comments).order_by("id", "asc").get().await
+    Author::query_on(connection).with_named("comments", comments).order_by("id", "asc").get().await
 }
 ```
 
@@ -161,7 +161,7 @@ use openrust::database::{
 pub async fn authors_with_latest_comment(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
     Author::query_on(connection)
-        .with("latest_comment", comments.one().latest_of_many(None))
+        .with_named("latest_comment", comments.one().latest_of_many(None))
         .order_by("id", "asc")
         .get()
         .await
@@ -186,7 +186,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
     let subjects = MorphTo::<Comment>::new("subject_type", "subject_id")
         .target::<Author>("author", "id")
         .target::<Post>("post", "id");
-    Comment::query_on(connection).with("subject", subjects).order_by("id", "asc").get().await
+    Comment::query_on(connection).with_named("subject", subjects).order_by("id", "asc").get().await
 }
 ```
 
@@ -521,7 +521,27 @@ pub async fn load_subject_totals<M: Model, T: Model, R: Model>(
 
 ## Eager Loading
 
-Pass a name and descriptor to `with`. For up to 500 distinct parent keys, this loads the parents and posts in two SELECTs. It retains parent order and assigns an empty result to authors without posts. The example assumes `Author` and `Post` implement [Model](./getting-started.md).
+### Loading by relation method {#typed-eager-loading}
+
+Register each typed relationship in the model’s `named_relations`. For example, use `nested_method("posts", Self::posts, Self::posts_relation)`, where `posts` is the model method and `posts_relation` constructs its descriptor. Register inverse polymorphic methods with `morph_to_method`.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Model, Relation};
+
+pub async fn authors() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with((Author::posts.with(Post::comments), Author::mentor))
+        .with(Author::posts.with(Post::tags))
+        .order_by("id", "asc")
+        .get()
+        .await
+}
+```
+
+Pass a method or a tuple of up to eight methods to `with` or `load`. Import `Relation` to add nested relationships to a method. Repeating a typed relationship merges its nested loads. To supply a relationship descriptor and a cache name explicitly, use `with_named` or `load_named`.
+
+Pass a name and descriptor to `with_named`. For up to 500 distinct parent keys, this loads the parents and posts in two SELECTs. It retains parent order and assigns an empty result to authors without posts. The example assumes `Author` and `Post` implement [Model](./getting-started.md).
 
 ```rust
 use openrust::database::{
@@ -531,14 +551,14 @@ use openrust::database::{
 
 pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     Author::query_on(connection)
-        .with("posts", HasMany::<Author, Post>::new("id", "author_id"))
+        .with_named("posts", HasMany::<Author, Post>::new("id", "author_id"))
         .order_by("id", "asc")
         .get()
         .await
 }
 ```
 
-To read loaded posts, use `get_relation::<RelatedCollection<Post>>("posts")`. Multi-model relations invoke the related model’s `new_collection` for each parent. The resulting keys are available via `keys` and `get_by_key`, and non-list keys are preserved in JSON objects. The collection holds `Arc<T>` snapshots so callers can retain a loaded model. Singular relations use `Option<Arc<T>>`. An absent relation name indicates the relation has yet to be loaded. Use `load` to load it after retrieval and `load_missing` to preserve values already loaded.
+To read loaded posts, use `get_relation::<RelatedCollection<Post>>("posts")`. Multi-model relations invoke the related model’s `new_collection` for each parent. The resulting keys are available via `keys` and `get_by_key`, and non-list keys are preserved in JSON objects. The collection holds `Arc<T>` snapshots so callers can retain a loaded model. Singular relations use `Option<Arc<T>>`. An absent relation name indicates the relation has yet to be loaded. After retrieval, use `load` for a registered method or `load_named` for an explicit descriptor. The collection’s `load_missing` accepts a name and descriptor and preserves values already loaded.
 
 Consuming an autoload-enabled collection with `into_iter` or `to_base` lets the moved models share a batch of peer snapshots. The first missing access loads the peers together. Once it completes, the other models can read their results through `relation_loaded`, `get_relation`, and JSON serialization without another access or query. Explicitly unsetting the relationship or changing the model’s attributes or connection makes the next access query that model directly.
 
@@ -697,7 +717,7 @@ pub async fn authors_with_matching_posts<Author: Model, Post: Model>(
 ) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id").constrain(|mut query| {
         query.r#where("title", "like", "First%");
-        query.with("author", BelongsTo::<Post, Author>::new("author_id", "id"))
+        query.with_named("author", BelongsTo::<Post, Author>::new("author_id", "id"))
     });
 
     Author::query_on(connection).with_where_has("posts", posts)?.get().await
@@ -846,7 +866,7 @@ use openrust::database::{Connection, DatabaseResult, eloquent::{Model, relations
 pub async fn author_post_count(connection: &Connection, id: i64) -> DatabaseResult<usize> {
     let mut author = Author::query_on(connection).find_or_fail(id).await?;
     let posts = HasMany::<Author, Post>::new("id", "author_id");
-    author.load("posts", &posts).await?;
+    author.load_named("posts", &posts).await?;
     Ok(author.get_relation_or_load("posts", &posts).await?.len())
 }
 ```

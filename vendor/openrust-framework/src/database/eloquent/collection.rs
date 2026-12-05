@@ -12,7 +12,7 @@ use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult,
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
 
 use super::{
-    Attributes, Builder, EagerLoads, Model, ModelState, NamedRelations, RelatedBatch,
+    Attributes, Builder, EagerLoads, IntoEager, Model, ModelState, NamedRelations, RelatedBatch,
     RelatedModels, RelationAggregate, RelationAggregateQuery,
     concerns::has_relationships,
     relations::{ExistenceRelation, MorphTarget, MorphTo, Relation, relation::dictionary_key},
@@ -1380,7 +1380,7 @@ impl<M: Model> Collection<M> {
         let mut refreshed = self
             .fresh_with_loads(|defaults| M::with_default_relations(defaults).without(&[name]))
             .await?;
-        refreshed.load(name, relation).await?;
+        refreshed.load_named(name, relation).await?;
         Ok(refreshed)
     }
 
@@ -1497,7 +1497,7 @@ impl<M: Model> Collection<M> {
         super::NamedRelations::<M>::load_missing_with(&mut self.models, paths).await
     }
 
-    pub async fn load<R: Relation<Parent = M>>(
+    pub async fn load_named<R: Relation<Parent = M>>(
         &mut self,
         name: &str,
         relation: &R,
@@ -1512,6 +1512,19 @@ impl<M: Model> Collection<M> {
     ) -> DatabaseResult<()> {
         has_relationships::load(&mut self.models, name, relation, true).await
     }
+    }
+
+    /// 批量加载指定的关系方法和子关系。
+    #[track_caller]
+    pub fn load(
+        &mut self,
+        relations: impl IntoEager<M>,
+    ) -> impl std::future::Future<Output = DatabaseResult<()>> + Send {
+        let loads = relations.__with(EagerLoads::default());
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            has_relationships::load_eager(loads, &mut self.models),
+        )
     }
 }
 

@@ -117,7 +117,7 @@ async fn morph_aggregate_helpers_preserve_scopes_null_targets_aliases_and_cached
         let id = case["id"].as_i64().unwrap();
         let attribute = case["attribute"].as_str().unwrap();
         let mut activity = Activity::query_on(&db)
-            .with("subject", morph())
+            .with_named("subject", morph())
             .find_or_fail(id)
             .await
             .unwrap();
@@ -173,7 +173,7 @@ async fn morph_aggregate_helpers_preserve_scopes_null_targets_aliases_and_cached
         }
     }
     let mut activity = Activity::query_on(&db)
-        .with("subject", morph())
+        .with_named("subject", morph())
         .find_or_fail(1)
         .await
         .unwrap();

@@ -139,7 +139,7 @@ type LoadMissing<M> = dyn for<'a> Fn(&'a mut [M], &'a str, &'a MissingPath<'a>) 
     + Send
     + Sync;
 
-type Descriptor = dyn Fn() -> Box<dyn Any + Send + Sync> + Send + Sync;
+pub(super) type Descriptor = dyn Fn() -> Box<dyn Any + Send + Sync> + Send + Sync;
 type RouteChild<M> = dyn for<'a> Fn(
         &'a M,
         TypeId,
@@ -149,7 +149,8 @@ type RouteChild<M> = dyn for<'a> Fn(
     + Sync;
 
 struct NamedRelation<M: Model> {
-    descriptor: Box<Descriptor>,
+    descriptor: Arc<Descriptor>,
+    method: Option<TypeId>,
     route_child: Option<Box<RouteChild<M>>>,
     prepare: Box<Prepare<M>>,
     load_missing: Box<LoadMissing<M>>,
@@ -167,6 +168,59 @@ impl<M: Model> Default for NamedRelations<M> {
 }
 
 impl<M: Model> NamedRelations<M> {
+    pub(super) fn method_descriptor<F: 'static>() -> (&'static str, Arc<Descriptor>) {
+        let method = TypeId::of::<F>();
+        M::named_relations()
+            .0
+            .into_iter()
+            .find(|(_, entry)| entry.method == Some(method))
+            .map(|(name, entry)| (name, entry.descriptor))
+            .unwrap_or_else(|| panic!("未注册模型关系方法 {}", std::any::type_name::<F>()))
+    }
+
+    fn bind_method<F: 'static>(mut self, name: &'static str) -> Self {
+        let method = TypeId::of::<F>();
+        assert!(
+            !self.0.values().any(|entry| entry.method == Some(method)),
+            "模型关系方法 {} 已注册",
+            std::any::type_name::<F>()
+        );
+        self.0[name].method = Some(method);
+        self
+    }
+
+    /// 注册具名关系及对应的模型方法，供类型化查询和加载使用。
+    ///
+    /// 直接传入方法项，例如 `Author::posts`，并由 `factory` 返回同一关系的描述器。
+    #[must_use]
+    pub fn nested_method<R, F>(
+        self,
+        name: &'static str,
+        _method: F,
+        factory: impl Fn() -> R + Send + Sync + 'static,
+    ) -> Self
+    where
+        R: NestedRelation<Parent = M> + ExistenceRelation,
+        R::Output: RelatedModels<Model = R::Related>,
+        F: Fn(&M) -> R + Copy + Send + Sync + 'static,
+    {
+        self.nested(name, factory).bind_method::<F>(name)
+    }
+
+    /// 注册多态反向关系及对应的模型方法。
+    #[must_use]
+    pub fn morph_to_method<F>(
+        self,
+        name: &'static str,
+        _method: F,
+        factory: impl Fn() -> super::relations::MorphTo<M> + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Fn(&M) -> super::relations::MorphTo<M> + Copy + Send + Sync + 'static,
+    {
+        self.morph_to(name, factory).bind_method::<F>(name)
+    }
+
     pub(super) async fn resolve_route_child(
         &self,
         parent: &M,
@@ -218,7 +272,8 @@ impl<M: Model> NamedRelations<M> {
         self.0.insert(
             name,
             NamedRelation {
-                descriptor: Box::new(move || Box::new(descriptor())),
+                descriptor: Arc::new(move || Box::new(descriptor())),
+                method: None,
                 route_child: Some(Box::new(move |parent, child, binding| {
                     let relation = binding_factory();
                     Box::pin(async move {
@@ -319,7 +374,8 @@ impl<M: Model> NamedRelations<M> {
         self.0.insert(
             name,
             NamedRelation {
-                descriptor: Box::new(move || Box::new(descriptor())),
+                descriptor: Arc::new(move || Box::new(descriptor())),
+                method: None,
                 route_child: None,
                 prepare: Box::new(move |loads, name, children, columns, constraint, _| {
                     if constraint.is_some() || columns.is_some() {
@@ -378,7 +434,8 @@ impl<M: Model> NamedRelations<M> {
         self.0.insert(
             name,
             NamedRelation {
-                descriptor: Box::new(move || Box::new(descriptor())),
+                descriptor: Arc::new(move || Box::new(descriptor())),
+                method: None,
                 route_child: Some(Box::new(move |parent, child, binding| {
                     let relation = binding_factory();
                     Box::pin(

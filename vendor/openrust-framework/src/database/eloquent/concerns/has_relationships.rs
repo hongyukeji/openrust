@@ -359,7 +359,7 @@ where
 }
 
 pub(in crate::database::eloquent) trait EagerLoad<M: Model>:
-    Send + Sync
+    Any + Send + Sync
 {
     fn load<'a>(
         &'a self,
@@ -367,6 +367,10 @@ pub(in crate::database::eloquent) trait EagerLoad<M: Model>:
         models: &'a mut [M],
         transaction: Option<&'a mut Transaction>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>>;
+
+    fn merge(&self, _later: &dyn EagerLoad<M>) -> Option<Arc<dyn EagerLoad<M>>> {
+        None
+    }
 }
 
 impl<M, R> EagerLoad<M> for R
@@ -441,13 +445,32 @@ impl<M: Model> EagerLoads<M> {
     }
 
     #[must_use]
-    pub fn with(mut self, name: impl Into<String>, relation: impl Relation<Parent = M>) -> Self {
-        self.relations.insert(name.into(), Arc::new(relation));
+    pub fn with(self, name: impl Into<String>, relation: impl Relation<Parent = M>) -> Self {
+        self.with_loader(name, Arc::new(relation))
+    }
+
+    pub(in crate::database::eloquent) fn with_loader(
+        mut self,
+        name: impl Into<String>,
+        loader: Arc<dyn EagerLoad<M>>,
+    ) -> Self {
+        self.insert(name.into(), loader);
         self
     }
 
     pub(in crate::database::eloquent) fn extend(&mut self, other: Self) {
-        self.relations.extend(other.relations);
+        for (name, loader) in other.relations {
+            self.insert(name, loader);
+        }
+    }
+
+    fn insert(&mut self, name: String, loader: Arc<dyn EagerLoad<M>>) {
+        let loader = self
+            .relations
+            .get(&name)
+            .and_then(|existing| existing.merge(loader.as_ref()))
+            .unwrap_or(loader);
+        self.relations.insert(name, loader);
     }
 
     #[must_use]

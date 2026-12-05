@@ -1129,7 +1129,7 @@ fn model_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
         let mut rows = StreamedComment::query()?
             .with_casts([("id", AttributeCast::String)])
             .order_by("pagination_comments.id", "desc")
-            .with(
+            .with_named(
                 "article",
                 openrust::database::eloquent::relations::BelongsTo::<StreamedComment, Article>::new(
                     "article_id",
@@ -1279,7 +1279,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
             let comments =
                 MorphMany::<Article, Comment>::new("id", "article_id", "subject_type", "article")
                     .constrain(|query| {
-                        query.order_by("id", "desc").offset(1).limit(3).with(
+                        query.order_by("id", "desc").offset(1).limit(3).with_named(
                             "article",
                             BelongsTo::<Comment, Article>::new("article_id", "id"),
                         )
@@ -1456,7 +1456,7 @@ fn inverse_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 
             let subject = MorphTo::<Activity>::new("subject_type", "subject_id")
                 .constrain::<Article>("article", "category", |query| {
-                    query.order_by("id", "desc").with(
+                    query.order_by("id", "desc").with_named(
                         "comments",
                         HasMany::<Article, Comment>::new("id", "article_id"),
                     )
@@ -2177,7 +2177,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 
             let owner = Article::query()?.find_or_fail(1).await?;
             let eager = Article::query()?
-                .with(
+                .with_named(
                     "comments",
                     HasMany::<Article, Comment>::new("id", "article_id"),
                 )

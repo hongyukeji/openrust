@@ -449,7 +449,7 @@ async fn verify_through_and_morph(
 
     let baseline = if mysql { select_count(db).await } else { 0 };
     let authors = Author::query_on(db)
-        .with(
+        .with_named(
             "recentComments",
             COMMENTS_THROUGH.constrain(|query| query.with_casts([("id", AttributeCast::String)])),
         )
@@ -523,7 +523,7 @@ async fn verify_through_and_morph(
     };
     let baseline = if mysql { select_count(db).await } else { 0 };
     let comments = Comment::query_on(db)
-        .with("subject", subjects())
+        .with_named("subject", subjects())
         .order_by("id", "asc")
         .get()
         .await
@@ -626,7 +626,7 @@ async fn verify_through_and_morph(
             query
         });
     let counted = Comment::query_on(db)
-        .with("subject", counted_subjects)
+        .with_named("subject", counted_subjects)
         .find_or_fail(visible.get_key().unwrap().clone())
         .await
         .unwrap();
@@ -938,8 +938,8 @@ async fn verify_belongs_to_cache(
 ) {
     let relation = AUTHOR.named("author");
     let mut model = Post::from_state(post.state().clone());
-    model.load("author", &relation).await.unwrap();
-    model.load("comments", &POST_COMMENTS).await.unwrap();
+    model.load_named("author", &relation).await.unwrap();
+    model.load_named("comments", &POST_COMMENTS).await.unwrap();
     let mut edited = Author::from_state(second.state().clone());
     edited.set_attribute("name", "Local owner");
     let baseline = if mysql { select_count(db).await } else { 0 };
@@ -1259,8 +1259,8 @@ async fn verify_morph_association(
     post: &Post,
 ) {
     let ordinary = BelongsTo::<Comment, Post>::new("post_id", "id");
-    profile.load("post", &ordinary).await.unwrap();
-    profile.load("subject", &subject).await.unwrap();
+    profile.load_named("post", &ordinary).await.unwrap();
+    profile.load_named("subject", &subject).await.unwrap();
 
     let mut snapshot = Post::from_state(post.state().clone());
     snapshot.set_attribute("title", "Unpersisted subject title");
@@ -1347,7 +1347,7 @@ async fn verify_morph_defaults(db: &Connection, visible: &Comment, hidden: &Comm
             .unwrap()
     };
 
-    let mut query = Comment::query_on(db).with("subject", defaults());
+    let mut query = Comment::query_on(db).with_named("subject", defaults());
     query.where_in(
         "id",
         vec![
@@ -1432,7 +1432,7 @@ async fn verify_morph_soft_deletes(
             [false, true, true],
         ),
     ] {
-        let mut query = Comment::query_on(db).with("subject", relation);
+        let mut query = Comment::query_on(db).with_named("subject", relation);
         let parents = [visible, hidden, profile];
         query.where_in(
             "id",
@@ -1476,7 +1476,7 @@ async fn verify_morph_with_constraint(db: &Connection, key: &Value) {
         .unwrap()
         .morph_with_count::<Post>("post", "id", "comments", POST_COMMENTS);
     let comment = Comment::query_on(db)
-        .with("subject", morph)
+        .with_named("subject", morph)
         .find_or_fail(key.clone())
         .await
         .unwrap();
@@ -1713,7 +1713,7 @@ fn verify_morph_batches(
                 .target::<Post>("post", "id")
         };
         let mut comments = Comment::query_on(db)
-            .with("subject", subjects())
+            .with_named("subject", subjects())
             .get()
             .await
             .unwrap();
@@ -1772,7 +1772,7 @@ fn verify_morph_batches(
 
         let morph = subjects();
         let mut roots = Comment::query_on(db)
-            .with("subject", subjects())
+            .with_named("subject", subjects())
             .get()
             .await
             .unwrap()
@@ -1863,7 +1863,7 @@ fn verify_morph_batches(
 
         let mut moved_posts = Vec::new();
         for mut root in Comment::query_on(db)
-            .with("subject", subjects())
+            .with_named("subject", subjects())
             .get()
             .await
             .unwrap()
@@ -2050,7 +2050,7 @@ async fn verify_model_reload_relations(db: &Connection, model: &Author) {
     );
     tx.roll_back(None).await.unwrap();
 
-    author.load("unregistered", &POSTS).await.unwrap();
+    author.load_named("unregistered", &POSTS).await.unwrap();
     let prior_name = author.get_raw_original("name").unwrap().clone();
     let key = author.get_key().unwrap().clone();
     db.table("relation_authors")
@@ -2933,7 +2933,7 @@ fn verify_relation_chain(
 ) -> openrust::database::DatabaseFuture<'_, ()> {
     Box::pin(async move {
         let mut authors = Author::query_on(db)
-            .with("posts", POSTS)
+            .with_named("posts", POSTS)
             .order_by("id", "asc")
             .get()
             .await
@@ -2971,7 +2971,7 @@ fn verify_relation_chain(
         assert!(authors.iter().all(|author| author.relation_loaded("posts")));
 
         let mut posts = Post::query_on(db)
-            .with("author", AUTHOR)
+            .with_named("author", AUTHOR)
             .get()
             .await
             .unwrap();
@@ -3010,7 +3010,7 @@ fn verify_lazy_loading_policy(
             assert_eq!(select_count(db).await - baseline, 0);
         }
 
-        strict.load("posts", &posts).await.unwrap();
+        strict.load_named("posts", &posts).await.unwrap();
         let baseline = if mysql { select_count(db).await } else { 0 };
         assert!(
             !strict
@@ -3369,7 +3369,7 @@ fn verify_default_models(
             });
         let baseline = if mysql { select_count(db).await } else { 0 };
         let authors = Author::query_on(db)
-            .with("newest", newest)
+            .with_named("newest", newest)
             .order_by("id", "asc")
             .get()
             .await
@@ -3537,7 +3537,7 @@ fn verify_default_eager_loads(
             })
         };
         let explicit = ordered()
-            .with("posts", narrow())
+            .with_named("posts", narrow())
             .find_or_fail(1)
             .await
             .unwrap();
@@ -3957,7 +3957,7 @@ fn verify_one_through<'a>(
         let latest = || COMMENTS_THROUGH.one().latest_of_many(&["body", "id"]);
         let baseline = if mysql { select_count(db).await } else { 0 };
         let authors = Author::query_on(db)
-            .with("latest_comment", latest())
+            .with_named("latest_comment", latest())
             .order_by("id", "asc")
             .get()
             .await
@@ -4784,7 +4784,7 @@ async fn verify_pivot_constraints(
         .where_pivot_not_between("label", ["a".into(), "f".into()])
         .where_pivot_not_null("label");
     let owners = Author::query_on(db)
-        .with("filtered", hidden)
+        .with_named("filtered", hidden)
         .order_by("id", "asc")
         .get()
         .await
@@ -4904,7 +4904,7 @@ async fn verify_pivot_timestamps(db: &Connection, owner: &Author, first: &Value,
     let posts = relation.get_results(owner).await.unwrap();
     assert_eq!(posts[0].get_key(), Some(second));
     let eager = Author::query_on(db)
-        .with(
+        .with_named(
             "ordered",
             FEATURED_POSTS
                 .with_timestamps()
@@ -7551,7 +7551,7 @@ async fn verify_custom_pivot(config: Json) {
 
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let eager = Author::query_on(&db)
-        .with(
+        .with_named(
             "posts",
             FEATURED_POSTS
                 .using::<Membership>()
@@ -7860,7 +7860,7 @@ async fn verify_collection_factory(db: &Connection, author: &Author, mysql: bool
             .is_some()
     );
 
-    let mut query = Author::query_on(db).with("keyedEager", keyed_posts());
+    let mut query = Author::query_on(db).with_named("keyedEager", keyed_posts());
     query.where_key(author.get_key().unwrap().clone());
     let eager = query.first_or_fail().await.unwrap();
     let cached = eager
@@ -7951,7 +7951,7 @@ async fn verify_collection_factory(db: &Connection, author: &Author, mysql: bool
 
 async fn verify_chaperone(db: &Connection, mysql: bool, parent: &Author, post: &Post) {
     let baseline = if mysql { select_count(db).await } else { 0 };
-    let mut query = Author::query_on(db).with("posts", POSTS.chaperone("author"));
+    let mut query = Author::query_on(db).with_named("posts", POSTS.chaperone("author"));
     query.where_in("id", vec![1.into(), 2.into()]);
     let authors = query.get().await.unwrap();
     let author_relation = AUTHOR;
@@ -8123,14 +8123,14 @@ async fn verify_eager_limits<const N: usize>(db: &Connection, mysql: bool, paren
 
     for offset in [0_usize, 1] {
         let mut query = Author::query_on(db)
-            .with(
+            .with_named(
                 "posts",
                 POSTS.constrain(move |mut query| {
                     query.r#where("title", "like", "rank fixture %");
                     query.order_by("id", "desc").limit(2).offset(offset as u64)
                 }),
             )
-            .with(
+            .with_named(
                 "featured",
                 featured().constrain(move |query| {
                     query
@@ -8139,7 +8139,7 @@ async fn verify_eager_limits<const N: usize>(db: &Connection, mysql: bool, paren
                         .offset(offset as u64)
                 }),
             )
-            .with(
+            .with_named(
                 "comments",
                 COMMENTS_THROUGH.constrain(move |mut query| {
                     query.r#where("relation_comments.body", "like", "rank fixture %");
@@ -8271,7 +8271,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             "posts",
             POSTS.constrain(|mut query| {
                 query.r#where("title", "=", "First post");
-                query.with("author", AUTHOR)
+                query.with_named("author", AUTHOR)
             }),
         )
         .unwrap()
@@ -8311,7 +8311,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         p1.get_key()
     );
     let filtered = Author::query_on(&db)
-        .with("posts", filtered)
+        .with_named("posts", filtered)
         .order_by("id", "asc")
         .get()
         .await
@@ -8349,7 +8349,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         .unwrap();
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let latest = Author::query_on(&db)
-        .with(
+        .with_named(
             "posts",
             POSTS.constrain(|query| query.order_by("score", "desc").limit(1).offset(1)),
         )
@@ -8461,7 +8461,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     extra_first.save().await.unwrap();
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let ranked = Author::query_on(&db)
-        .with("top", POSTS.one().latest_of_many(&["score", "id"]))
+        .with_named("top", POSTS.one().latest_of_many(&["score", "id"]))
         .order_by("id", "asc")
         .get()
         .await
@@ -8594,7 +8594,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     }
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let authors_with_posts = Author::query_on(&db)
-        .with("posts", POSTS)
+        .with_named("posts", POSTS)
         .order_by("id", "asc")
         .get()
         .await
@@ -8614,7 +8614,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     );
 
     let baseline = if mysql { select_count(&db).await } else { 0 };
-    authors.load("posts", &POSTS).await.unwrap();
+    authors.load_named("posts", &POSTS).await.unwrap();
     authors.load_missing("posts", &POSTS).await.unwrap();
     if mysql {
         assert_eq!(select_count(&db).await - baseline, 1);
@@ -8646,14 +8646,14 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     ))
     .await;
 
-    p1.load("author", &AUTHOR).await.unwrap();
+    p1.load_named("author", &AUTHOR).await.unwrap();
     let related = p1.get_relation::<Option<Arc<Author>>>("author").unwrap();
     assert_eq!(related.as_ref().unwrap().get_key(), first.get_key());
     AUTHOR.associate(&mut p1, &second).unwrap();
     assert!(!p1.relation_loaded("author"));
     assert!(p1.save().await.unwrap());
     let found = Post::query_on(&db)
-        .with("author", AUTHOR)
+        .with_named("author", AUTHOR)
         .find_or_fail(p1.get_key().unwrap().clone())
         .await
         .unwrap();
@@ -8687,7 +8687,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         .unwrap();
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let featured = Author::query_on(&db)
-        .with(
+        .with_named(
             "featured",
             FEATURED_POSTS
                 .with_pivot(["label"])
@@ -8759,7 +8759,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             "featured",
             FEATURED_POSTS.constrain(|mut query| {
                 query.r#where("title", "=", "Second post");
-                query.with("author", AUTHOR)
+                query.with_named("author", AUTHOR)
             }),
         )
         .unwrap()
@@ -8816,7 +8816,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     );
     assert_eq!(FEATURED_POSTS.get_results(&first).await.unwrap().len(), 2);
     let limited_pivots = Author::query_on(&db)
-        .with(
+        .with_named(
             "featured",
             FEATURED_POSTS
                 .with_pivot(["label"])
@@ -9176,7 +9176,7 @@ async fn verify_dynamic_relations(config: Json) {
     .unwrap();
     let authors = Author::query_on(&db)
         .order_by("id", "asc")
-        .with(
+        .with_named(
             "selectedPosts",
             DynamicRelation::<Posts>::new("selectedPosts"),
         )
