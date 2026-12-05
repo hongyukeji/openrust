@@ -44,6 +44,21 @@ pub fn json(input: DeriveInput) -> TokenStream {
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonSerialize
         {}
 
+        impl #implementation ::openrust::encryption::Encryptable for #name #types
+        where
+            #(#predicates,)*
+            for<#bound> Self: ::openrust::database::__JsonSerialize + ::openrust::database::__JsonDeserializeOwned
+                + ::core::marker::Send + ::core::marker::Sync + 'static,
+        {
+            fn __to_value(&self) -> ::openrust::database::DatabaseResult<::openrust::database::Value> {
+                ::openrust::encryption::__encrypted_json_value(self)
+            }
+
+            fn __from_value(value: ::openrust::database::Value) -> ::openrust::database::DatabaseResult<Self> {
+                ::openrust::encryption::__encrypted_json_from_value(value)
+            }
+        }
+
         impl #implementation ::openrust::validation::__private::JsonProjection for #name #types
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonSerialize
         {}

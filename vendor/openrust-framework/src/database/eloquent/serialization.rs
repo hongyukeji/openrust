@@ -81,9 +81,9 @@ pub(super) fn attributes<M: Model>(model: &M) -> DatabaseResult<Map<String, Json
     for (name, value) in projected_attributes(model) {
         output.insert(name.clone(), json_value(value?)?);
     }
-    for name in names(options.appends.as_deref(), metadata.appends)
-        .filter(|name| options.includes(metadata, name))
-    {
+    for name in names(options.appends.as_deref(), metadata.appends).filter(|name| {
+        options.includes(metadata, name) && !casts::is_typed_encrypted::<M>(state, name)
+    }) {
         output.insert(
             name.into(),
             json_value(model.mutate_attribute_for_array(name, None)?)?,
@@ -100,7 +100,10 @@ pub(super) fn projected_attributes<M: Model>(
     state
         .attributes
         .keys()
-        .filter(|name| state.serialization().includes(M::metadata(), name))
+        .filter(|name| {
+            state.serialization().includes(M::metadata(), name)
+                && !casts::is_typed_encrypted::<M>(state, name)
+        })
         .filter_map(|name| {
             model.get_attribute_value(name).transpose().map(|value| {
                 (

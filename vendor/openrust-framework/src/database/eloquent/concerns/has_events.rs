@@ -308,6 +308,7 @@ pub(in crate::database::eloquent) async fn retrieved_with_transaction<M: Model>(
 ) -> DatabaseResult<()> {
     let many = models.len() > 1;
     for model in models {
+        super::super::casts::validate_encrypted::<M>(model.state())?;
         fire_with_transaction(
             model,
             connection,

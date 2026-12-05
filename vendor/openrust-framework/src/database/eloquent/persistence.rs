@@ -265,6 +265,11 @@ async fn save_model<M: Model>(
     if exists && attributes.is_empty() {
         return finish_save(model, &connection, transaction).await;
     }
+    super::casts::validate_encrypted_values::<M>(
+        &attributes,
+        &model.state().casts,
+        Some(&connection),
+    )?;
     if let Some(identity) = model.state().pivot_identity {
         for column in identity.columns() {
             if attributes

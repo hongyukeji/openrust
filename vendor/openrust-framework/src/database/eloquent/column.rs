@@ -1,11 +1,17 @@
 use std::marker::PhantomData;
 
-use crate::database::{
-    Json, JsonElement, Value,
-    query::{Column as Expression, ColumnBinding, Conditions, col},
+use crate::{
+    database::{
+        DatabaseError, DatabaseResult, Json, JsonElement, Value,
+        query::{Column as Expression, ColumnBinding, Conditions, col},
+    },
+    encryption::{Encryptable, Encrypted},
 };
 
-use super::Model;
+use super::{
+    Model,
+    casts::{self, AttributeCast, EncryptedCast, TypedEncryptedCast},
+};
 
 /// 声明模型列的名称和值类型，供类型化条件和数据库规则使用。
 pub struct Column<M, T> {
@@ -34,6 +40,37 @@ impl<M, T> Column<M, T> {
 impl<M, T> Column<M, Option<T>> {
     pub fn is_null(self) -> Conditions {
         col(self.name).is_null()
+    }
+}
+
+impl<M: Model, T: Encryptable> Column<M, Encrypted<T>> {
+    /// 用于模型 `casts()` 的加密声明。
+    pub const fn encrypted_cast(self) -> (&'static str, AttributeCast) {
+        (
+            self.name,
+            AttributeCast::Encrypted(EncryptedCast::Typed(TypedEncryptedCast::new::<T>(false))),
+        )
+    }
+
+    /// 显式读取加密列的明文及密钥状态。
+    pub fn read(self, model: &M) -> DatabaseResult<Encrypted<T>> {
+        casts::read_encrypted(model, self.name, false)?
+            .ok_or(DatabaseError::InvalidQuery("非空加密列缺少值"))
+    }
+}
+
+impl<M: Model, T: Encryptable> Column<M, Option<Encrypted<T>>> {
+    /// 用于模型 `casts()` 的可空加密声明。
+    pub const fn encrypted_cast(self) -> (&'static str, AttributeCast) {
+        (
+            self.name,
+            AttributeCast::Encrypted(EncryptedCast::Typed(TypedEncryptedCast::new::<T>(true))),
+        )
+    }
+
+    /// 显式读取可空加密列。
+    pub fn read(self, model: &M) -> DatabaseResult<Option<Encrypted<T>>> {
+        casts::read_encrypted(model, self.name, true)
     }
 }
 

@@ -108,7 +108,7 @@ pub(super) fn decrypt<'a>(
     cipher: Cipher,
     keys: impl Iterator<Item = &'a [u8]>,
     encrypted: &str,
-) -> Result<Vec<u8>, DecryptException> {
+) -> Result<(Vec<u8>, bool), DecryptException> {
     let invalid = DecryptException::InvalidPayload;
     let json = decode_php(encrypted).ok_or(invalid)?;
     let payload: Payload =
@@ -129,7 +129,7 @@ fn decrypt_cbc<'a>(
     iv: &[u8],
     payload: Payload,
     ciphertext: Vec<u8>,
-) -> Result<Vec<u8>, DecryptException> {
+) -> Result<(Vec<u8>, bool), DecryptException> {
     let context = cipher::DecryptionContext::Iv128(
         iv.try_into()
             .map_err(|_| DecryptException::InvalidPayload)?,
@@ -139,20 +139,20 @@ fn decrypt_cbc<'a>(
     }
     let failed = |_| DecryptException::AuthenticationFailed;
     let mut selected = None;
-    for key in keys {
+    for (index, key) in keys.enumerate() {
         let valid = cbc_mac(key, &payload.iv, &payload.value)
             .as_bytes()
             .ct_eq(payload.mac.as_bytes());
         if bool::from(valid) && selected.is_none() {
-            selected = Some(key);
+            selected = Some((index, key));
         }
     }
-    let key = selected.ok_or(DecryptException::AuthenticationFailed)?;
+    let (index, key) = selected.ok_or(DecryptException::AuthenticationFailed)?;
     let key = cipher::UnboundCipherKey::new(algorithm, key).map_err(failed)?;
     let decryptor = cipher::PaddedBlockDecryptingKey::cbc_pkcs7(key).map_err(failed)?;
     let mut buffer = Zeroizing::new(ciphertext);
     let plaintext = decryptor.decrypt(&mut buffer, context).map_err(failed)?;
-    Ok(plaintext.to_vec())
+    Ok((plaintext.to_vec(), index != 0))
 }
 
 fn decrypt_gcm<'a>(
@@ -161,7 +161,7 @@ fn decrypt_gcm<'a>(
     iv: &[u8],
     tag: Option<&str>,
     ciphertext: &[u8],
-) -> Result<Vec<u8>, DecryptException> {
+) -> Result<(Vec<u8>, bool), DecryptException> {
     if iv.len() != algorithm.nonce_len() {
         return Err(DecryptException::InvalidPayload);
     }
@@ -170,7 +170,7 @@ fn decrypt_gcm<'a>(
         .filter(|tag| tag.len() == GCM_TAG)
         .ok_or(DecryptException::AuthenticationFailed)?;
     let mut buffer = Zeroizing::new(ciphertext.to_vec());
-    for key in keys {
+    for (index, key) in keys.enumerate() {
         let nonce = aead::Nonce::try_assume_unique_for_key(iv)
             .map_err(|_| DecryptException::InvalidPayload)?;
         let decryptor = aead::UnboundKey::new(algorithm, key)
@@ -180,7 +180,7 @@ fn decrypt_gcm<'a>(
         if let Ok(plaintext) =
             decryptor.open_in_place_separate_tag(nonce, aead::Aad::empty(), &tag, &mut buffer)
         {
-            return Ok(plaintext.to_vec());
+            return Ok((plaintext.to_vec(), index != 0));
         }
     }
     Err(DecryptException::AuthenticationFailed)

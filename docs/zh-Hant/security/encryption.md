@@ -57,3 +57,67 @@ async fn seal(request: Request) -> Result<Json<String>, HttpError> {
         })
 }
 ```
+
+## 加密模型欄位 {#encrypting-model-columns}
+
+使用文字欄位儲存密文，允許 SQL `NULL` 的欄位以 `Option` 包裝。在模型中宣告欄位，並在 `casts()` 回傳各欄位的 `encrypted_cast()`。`Encrypted<String>` 加密文字。清單、映射和衍生了 `openrust::database::Json` 的結構體加密為 JSON。
+
+```rust
+use openrust::database::eloquent::{ModelMetadata, ModelState, casts::AttributeCast};
+use openrust::encryption::Encrypted;
+use openrust::model::{Column, Model};
+
+struct Vault(ModelState);
+
+impl Vault {
+    const TOKEN: Column<Self, Encrypted<String>> = Column::new("token");
+    const CODES: Column<Self, Option<Encrypted<Vec<String>>>> = Column::new("codes");
+}
+
+impl Model for Vault {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("vaults")
+            .fillable(&["token", "codes"]);
+        &META
+    }
+
+    fn from_state(state: ModelState) -> Self { Self(state) }
+    fn state(&self) -> &ModelState { &self.0 }
+    fn state_mut(&mut self) -> &mut ModelState { &mut self.0 }
+
+    fn casts() -> &'static [(&'static str, AttributeCast)] {
+        const CASTS: &[(&str, AttributeCast)] = &[
+            Vault::TOKEN.encrypted_cast(),
+            Vault::CODES.encrypted_cast(),
+        ];
+        CASTS
+    }
+}
+```
+
+向 `create!` 或 `update_filled` 傳入明文。呼叫欄位的 `read` 可取得 `Encrypted<T>`，解參照即可讀取明文。模型的 `to_array()` 和 JSON 投影會略過這些欄位，包裝型別的除錯輸出也會遮蔽明文。模型查詢選到無法解密的欄位時，錯誤會指出該欄位。
+
+### 使用新金鑰重新加密欄位 {#re-encrypting-columns}
+
+`uses_previous_key()` 可識別由 `APP_PREVIOUS_KEYS` 中的金鑰解密的值。載入模型並重新指定同一明文即可輪替該欄位。使用目前金鑰加密的欄位在指定同值時沿用原密文。可空的加密欄位可用 `is_null()` 篩選。
+
+```rust
+use openrust::encryption::Encrypted;
+use openrust::model::{Fill, Model, update_filled};
+
+#[derive(Fill)]
+#[fills(Vault)]
+struct Rotate {
+    token: String,
+    codes: Option<Vec<String>>,
+}
+
+let mut vault = Vault::find_or_fail(2).await?;
+let token = Vault::TOKEN.read(&vault)?;
+if token.uses_previous_key() {
+    let codes = Vault::CODES.read(&vault)?.map(Encrypted::into_inner);
+    update_filled(&mut vault, Rotate { token: token.into_inner(), codes }).await?;
+}
+```
+
+設定舊金鑰時，應用程式的自訂 `Encrypter` 實作提供 `decrypt_string_with_key_status`，讓型別化欄位判斷實際用於解密的金鑰。

@@ -26,6 +26,7 @@ pub use class_cast::{CastWrite, Castable, CastsAttributes, CastsInboundAttribute
 pub use collection_cast::{
     AsArrayObject, AsCollection, BuildJsonCollection, JsonCollectionCast, MapJsonItem,
 };
+pub(super) use encrypted::TypedEncryptedCast;
 pub use encrypted::{AsEncryptedArrayObject, AsEncryptedCollection, EncryptedCast};
 pub use enum_cast::{CastableEnum, EnumCast};
 pub use enum_collection::{AsEnumArrayObject, AsEnumCollection, EnumCollectionCast};
@@ -89,22 +90,93 @@ pub(super) fn cast_pivot_key<M: Model>(name: &str, value: Value) -> DatabaseResu
 
 pub(super) fn cast_for<M: Model>(name: &str, overrides: &CastOverrides) -> Option<AttributeCast> {
     let metadata = M::metadata();
-    overrides
-        .get(name)
-        .or_else(|| {
-            M::casts()
-                .iter()
-                .find_map(|(column, cast)| (*column == name).then_some(*cast))
-        })
-        .or_else(|| {
-            [
-                metadata.created_at,
-                metadata.updated_at,
-                metadata.deleted_at,
-            ]
-            .contains(&Some(name))
-            .then_some(AttributeCast::DateTime)
-        })
+    let declared = M::casts()
+        .iter()
+        .find_map(|(column, cast)| (*column == name).then_some(*cast));
+    if matches!(
+        declared,
+        Some(AttributeCast::Encrypted(EncryptedCast::Typed(_)))
+    ) {
+        // 同名运行时转换不能使已声明的加密列绕过加密。
+        return declared;
+    }
+    overrides.get(name).or(declared).or_else(|| {
+        [
+            metadata.created_at,
+            metadata.updated_at,
+            metadata.deleted_at,
+        ]
+        .contains(&Some(name))
+        .then_some(AttributeCast::DateTime)
+    })
+}
+
+pub(super) fn is_typed_encrypted<M: Model>(state: &ModelState, name: &str) -> bool {
+    matches!(
+        cast_for::<M>(name, &state.casts),
+        Some(AttributeCast::Encrypted(EncryptedCast::Typed(_)))
+    )
+}
+
+pub(super) fn validate_encrypted<M: Model>(state: &ModelState) -> DatabaseResult<()> {
+    validate_encrypted_values::<M>(&state.attributes, &state.casts, state.connection.as_ref())
+}
+
+pub(super) fn validate_encrypted_values<M: Model>(
+    attributes: &Attributes,
+    casts: &CastOverrides,
+    connection: Option<&Connection>,
+) -> DatabaseResult<()> {
+    let is_typed =
+        |cast: &AttributeCast| matches!(cast, AttributeCast::Encrypted(EncryptedCast::Typed(_)));
+    if !M::casts().iter().any(|(_, cast)| is_typed(cast))
+        && !casts
+            .0
+            .as_ref()
+            .is_some_and(|overrides| overrides.values().any(is_typed))
+    {
+        return Ok(());
+    }
+    for (name, raw) in attributes {
+        if let Some(AttributeCast::Encrypted(cast @ EncryptedCast::Typed(_))) =
+            cast_for::<M>(name, casts)
+        {
+            cast.read(raw, connection)
+                .map_err(|error| encrypted::column_error(name, error))?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_encrypted<M: Model, T: crate::encryption::Encryptable>(
+    name: &str,
+    nullable: Option<bool>,
+    overrides: &CastOverrides,
+) -> DatabaseResult<()> {
+    match cast_for::<M>(name, overrides) {
+        Some(AttributeCast::Encrypted(EncryptedCast::Typed(cast))) => cast.check::<T>(nullable),
+        _ => Err(DatabaseError::InvalidQuery("类型化字段缺少加密列声明")),
+    }
+    .map_err(|error| encrypted::column_error(name, error))
+}
+
+pub(super) fn read_encrypted<M: Model, T: crate::encryption::Encryptable>(
+    model: &M,
+    name: &str,
+    nullable: bool,
+) -> DatabaseResult<Option<crate::encryption::Encrypted<T>>> {
+    let state = model.state();
+    check_encrypted::<M, T>(name, Some(nullable), &state.casts)?;
+    match state.attributes.get(name) {
+        None | Some(Value::Null) if nullable => Ok(None),
+        Some(value) => encrypted::read_typed(value, state.connection.as_ref())
+            .map(Some)
+            .map_err(|error| encrypted::column_error(name, error)),
+        None => Err(DatabaseError::MissingAttribute {
+            model: std::any::type_name::<M>(),
+            attribute: name.into(),
+        }),
+    }
 }
 
 pub(super) use primitive::json_value;
@@ -287,10 +359,19 @@ pub(super) fn read<M: Model>(state: &ModelState, name: &str) -> DatabaseResult<O
     let attributes = &state.attributes;
     let connection = state.connection.as_ref();
     let raw = attributes.get(name);
+    let cast = cast_for::<M>(name, &state.casts);
+    if let Some(AttributeCast::Encrypted(cast @ EncryptedCast::Typed(_))) = cast {
+        return raw
+            .map(|raw| {
+                cast.read(raw, connection)
+                    .map_err(|error| encrypted::column_error(name, error))
+            })
+            .transpose();
+    }
     if let Some(accessor) = M::attribute(name).and_then(|attribute| attribute.get) {
         return accessor(raw, attributes).map(Some);
     }
-    match (raw, cast_for::<M>(name, &state.casts)) {
+    match (raw, cast) {
         (_, Some(AttributeCast::Object(cast))) => cast
             .read(name, attributes, state.value_objects(), connection)
             .map(Some),
@@ -438,10 +519,17 @@ pub(super) fn write<M: Model>(
     connection: Option<&Connection>,
     overrides: &CastOverrides,
 ) -> DatabaseResult<()> {
+    let cast = cast_for::<M>(&name, overrides);
+    if let Some(AttributeCast::Encrypted(EncryptedCast::Typed(cast))) = cast {
+        let value = cast
+            .write(value, attributes.get(&name), connection)
+            .map_err(|error| encrypted::column_error(&name, error))?;
+        attributes.insert(name, value);
+        return Ok(());
+    }
     if let Some(mutator) = M::attribute(&name).and_then(|attribute| attribute.set) {
         attributes.extend(mutator(value, attributes)?);
     } else {
-        let cast = cast_for::<M>(&name, overrides);
         if let Some(AttributeCast::Class(cast)) = cast {
             cast.resolve()?
                 .assignment()

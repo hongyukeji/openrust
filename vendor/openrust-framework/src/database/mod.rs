@@ -173,6 +173,10 @@ pub enum DatabaseError {
     Embedding(Box<dyn std::error::Error + Send + Sync>),
     AttributeEncryption(crate::encryption::EncryptException),
     AttributeDecryption(crate::encryption::DecryptException),
+    EncryptedColumn {
+        column: String,
+        source: Box<DatabaseError>,
+    },
     AttributeHashing(crate::hashing::HashError),
     InvalidSchema(&'static str),
     SchemaIo(std::io::Error),
@@ -270,6 +274,9 @@ impl std::fmt::Display for DatabaseError {
             }
             Self::AttributeDecryption(_) => {
                 formatter.write_str("could not decrypt model attribute")
+            }
+            Self::EncryptedColumn { column, source } => {
+                write!(formatter, "加密列 {column:?} 处理失败（{source}）")
             }
             Self::AttributeHashing(_) => formatter.write_str("could not hash model attribute"),
             Self::UnknownSeeder(name) => write!(formatter, "seeder {name:?} is not registered"),
@@ -394,6 +401,7 @@ impl std::error::Error for DatabaseError {
             Self::Embedding(source) => Some(source.as_ref()),
             Self::AttributeEncryption(source) => Some(source),
             Self::AttributeDecryption(source) => Some(source),
+            Self::EncryptedColumn { source, .. } => Some(source.as_ref()),
             Self::AttributeHashing(source) => Some(source),
             Self::Pagination(source) => Some(source),
             _ => None,

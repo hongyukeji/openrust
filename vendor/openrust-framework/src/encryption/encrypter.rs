@@ -85,6 +85,15 @@ impl Encrypter {
     }
 
     pub fn decrypt_string(&self, encrypted: &str) -> Result<Vec<u8>, DecryptException> {
+        self.decrypt_string_with_key_status(encrypted)
+            .map(|(plaintext, _)| plaintext)
+    }
+
+    /// 返回解密后的字节和是否由旧密钥成功解密。
+    pub(crate) fn decrypt_string_with_key_status(
+        &self,
+        encrypted: &str,
+    ) -> Result<(Vec<u8>, bool), DecryptException> {
         payload::decrypt(self.cipher, self.keys(), encrypted)
     }
 
@@ -112,6 +121,13 @@ impl crate::contracts::encryption::Encrypter for Encrypter {
 
     fn decrypt_string(&self, payload: &str) -> Result<Vec<u8>, DecryptException> {
         self.decrypt_string(payload)
+    }
+
+    fn decrypt_string_with_key_status(
+        &self,
+        payload: &str,
+    ) -> Result<(Vec<u8>, bool), DecryptException> {
+        self.decrypt_string_with_key_status(payload)
     }
 
     fn get_key(&self) -> &[u8] {

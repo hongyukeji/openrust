@@ -1,5 +1,6 @@
 //! Application encryption and key rotation.
 
+mod encrypted;
 mod encrypter;
 mod encryption_service_provider;
 mod facade;
@@ -8,6 +9,10 @@ mod request;
 
 pub(crate) use request::RequestEncrypter;
 
+#[doc(hidden)]
+pub use encrypted::{__encrypted_json_from_value, __encrypted_json_value};
+pub use encrypted::{Encryptable, Encrypted};
+pub(crate) use encrypted::{decode_payload_with, encrypt_model_value, encrypter_for};
 pub use encrypter::Encrypter;
 pub use encryption_service_provider::EncryptionServiceProvider;
 pub(crate) use encryption_service_provider::{configured_cipher, resolve as resolve_encrypter};
@@ -42,6 +47,7 @@ pub enum DecryptException {
     Unavailable(crate::contracts::container::BindingResolutionError),
     AuthenticationFailed,
     Deserialization,
+    KeyStatusUnavailable,
 }
 
 impl Cipher {
@@ -95,6 +101,7 @@ impl std::fmt::Display for DecryptException {
             Self::AuthenticationFailed => "Could not decrypt the data.",
             Self::Deserialization => "The decrypted data is not a serialized PHP string.",
             Self::Unavailable(_) => "The application encrypter is unavailable.",
+            Self::KeyStatusUnavailable => "当前加密服务无法报告命中的密钥。",
         })
     }
 }

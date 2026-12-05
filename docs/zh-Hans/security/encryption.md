@@ -57,3 +57,67 @@ async fn seal(request: Request) -> Result<Json<String>, HttpError> {
         })
 }
 ```
+
+## 加密模型列 {#encrypting-model-columns}
+
+使用文本列存储密文，允许 SQL `NULL` 的字段用 `Option` 包装。在模型中声明列，并在 `casts()` 中返回各列的 `encrypted_cast()`。`Encrypted<String>` 加密文本。列表、映射和派生了 `openrust::database::Json` 的结构体加密为 JSON。
+
+```rust
+use openrust::database::eloquent::{ModelMetadata, ModelState, casts::AttributeCast};
+use openrust::encryption::Encrypted;
+use openrust::model::{Column, Model};
+
+struct Vault(ModelState);
+
+impl Vault {
+    const TOKEN: Column<Self, Encrypted<String>> = Column::new("token");
+    const CODES: Column<Self, Option<Encrypted<Vec<String>>>> = Column::new("codes");
+}
+
+impl Model for Vault {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("vaults")
+            .fillable(&["token", "codes"]);
+        &META
+    }
+
+    fn from_state(state: ModelState) -> Self { Self(state) }
+    fn state(&self) -> &ModelState { &self.0 }
+    fn state_mut(&mut self) -> &mut ModelState { &mut self.0 }
+
+    fn casts() -> &'static [(&'static str, AttributeCast)] {
+        const CASTS: &[(&str, AttributeCast)] = &[
+            Vault::TOKEN.encrypted_cast(),
+            Vault::CODES.encrypted_cast(),
+        ];
+        CASTS
+    }
+}
+```
+
+向 `create!` 或 `update_filled` 传入明文。调用列的 `read` 可取得 `Encrypted<T>`，解引用即可读取明文。模型的 `to_array()` 和 JSON 投影省略这些列，包装类型的调试输出也会脱敏。模型查询选中了无法解密的列时，错误会指出该列。
+
+### 使用新密钥重新加密列 {#re-encrypting-columns}
+
+`uses_previous_key()` 可识别由 `APP_PREVIOUS_KEYS` 中的密钥解密的值。加载模型并重新赋同一明文即可轮换该列。使用当前密钥加密的列在同值赋值时复用原密文。可空的加密列可用 `is_null()` 筛选。
+
+```rust
+use openrust::encryption::Encrypted;
+use openrust::model::{Fill, Model, update_filled};
+
+#[derive(Fill)]
+#[fills(Vault)]
+struct Rotate {
+    token: String,
+    codes: Option<Vec<String>>,
+}
+
+let mut vault = Vault::find_or_fail(2).await?;
+let token = Vault::TOKEN.read(&vault)?;
+if token.uses_previous_key() {
+    let codes = Vault::CODES.read(&vault)?.map(Encrypted::into_inner);
+    update_filled(&mut vault, Rotate { token: token.into_inner(), codes }).await?;
+}
+```
+
+配置旧密钥时，应用的自定义 `Encrypter` 实现提供 `decrypt_string_with_key_status`，以便类型化列判断实际用于解密的密钥。

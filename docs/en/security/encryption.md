@@ -57,3 +57,67 @@ async fn seal(request: Request) -> Result<Json<String>, HttpError> {
         })
 }
 ```
+
+## Encrypting model columns {#encrypting-model-columns}
+
+Store the ciphertext in a text column and wrap the field in `Option` when it accepts SQL `NULL`. Declare the columns and return their `encrypted_cast()` entries from the model’s `casts()` method. `Encrypted<String>` encrypts text. Lists, maps, and structures that derive `openrust::database::Json` encrypt JSON.
+
+```rust
+use openrust::database::eloquent::{ModelMetadata, ModelState, casts::AttributeCast};
+use openrust::encryption::Encrypted;
+use openrust::model::{Column, Model};
+
+struct Vault(ModelState);
+
+impl Vault {
+    const TOKEN: Column<Self, Encrypted<String>> = Column::new("token");
+    const CODES: Column<Self, Option<Encrypted<Vec<String>>>> = Column::new("codes");
+}
+
+impl Model for Vault {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("vaults")
+            .fillable(&["token", "codes"]);
+        &META
+    }
+
+    fn from_state(state: ModelState) -> Self { Self(state) }
+    fn state(&self) -> &ModelState { &self.0 }
+    fn state_mut(&mut self) -> &mut ModelState { &mut self.0 }
+
+    fn casts() -> &'static [(&'static str, AttributeCast)] {
+        const CASTS: &[(&str, AttributeCast)] = &[
+            Vault::TOKEN.encrypted_cast(),
+            Vault::CODES.encrypted_cast(),
+        ];
+        CASTS
+    }
+}
+```
+
+Use `create!` or `update_filled` with a plaintext value. Call `read` on the column to obtain an `Encrypted<T>` that dereferences to the plaintext. A model’s `to_array()` and JSON projection omit these columns. The wrapper redacts debug output. A model query with a selected encrypted column returns an error naming the column when the value cannot be decrypted.
+
+### Re-encrypting columns with a new key {#re-encrypting-columns}
+
+`uses_previous_key()` identifies values decrypted with `APP_PREVIOUS_KEYS`. Load each model and assign the plaintext again to rotate that column. An unchanged assignment keeps the existing ciphertext when it already uses the current key. Nullable encrypted columns support `is_null()` for selecting rows.
+
+```rust
+use openrust::encryption::Encrypted;
+use openrust::model::{Fill, Model, update_filled};
+
+#[derive(Fill)]
+#[fills(Vault)]
+struct Rotate {
+    token: String,
+    codes: Option<Vec<String>>,
+}
+
+let mut vault = Vault::find_or_fail(2).await?;
+let token = Vault::TOKEN.read(&vault)?;
+if token.uses_previous_key() {
+    let codes = Vault::CODES.read(&vault)?.map(Encrypted::into_inner);
+    update_filled(&mut vault, Rotate { token: token.into_inner(), codes }).await?;
+}
+```
+
+With previous keys configured, a custom implementation of the application `Encrypter` contract provides `decrypt_string_with_key_status` so typed columns can identify the key that decrypted a payload.

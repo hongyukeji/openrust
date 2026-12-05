@@ -128,6 +128,15 @@
 - 既有 `database_query` 的 SQLite、MySQL 和 PostgreSQL 3 项 JSON 谓词回归通过。PostgreSQL 回归覆盖原生和模拟预备两种模式，以及 `json` 和 `jsonb` 两种列类型。类型化加密消费者确认 `openrust::encryption::Encrypted` 缺失，编译诊断见当批的 `encrypted-model-baseline.log`。
 - 根工作区 `cargo fmt --all --check` 和 `git diff --check` 通过。Windows 与 WSL2 消费者源码和变更文件逐文件与工作区比对，`Cargo.lock` 保持 SHA-256 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。品牌检查在本批文件中无发现，仓库基线有 26 个文件的 44 项记录。
 
+## LR-03 类型化模型列加密
+
+- 从 `master` 的 `9f6d2b5eb` 接续。固定 Rust 的 `Encrypted<T>` 使用应用密钥，区分实际命中的当前或旧密钥，类型化赋值接受明文，当前密钥下的同值赋值复用已存密文。固定模型宏提供类型化字段装配。当前应用沿用显式 `Column::encrypted_cast` 注册模型转换，复用 `create!`、`Fill`、`update_filled`、SQL 模板和应用加密服务。复核旧版动态 `EncryptedCast`，保留其独立的转换和比较契约。 [固定加密类型](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/crypt/encrypted.rs) · [固定模型测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/models.rs#L2628)
+- 模型通过 `Column::read` 显式取得加密列。保存检查类型化列的密文，查询在水合选中字段时报告列名及错误，部分投影沿用现有模型规则。`to_array` 与 JSON 投影省略类型化加密列。`Encrypted` 的调试输出脱敏。已有 `Encrypter` 自定义实现可继续使用原有解密方法，配置旧密钥并接入类型化列时，通过 `decrypt_string_with_key_status` 提供命中状态。
+- WSL2 Ubuntu 24.04 x86_64 与 Rust／Cargo 1.95.0 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP 及 PostgreSQL 独立 Artisan `db:rotate-vaults` 的 5 项验收通过。CBC 和 GCM 均验证旧密钥读取、未修改时保留原密文、明确赋值后轮换及当前密钥下同值赋值无 UPDATE。另覆盖 `NULL`、列表与 JSON 派生、密文绑定、缺少加密声明、无效密文和无效 JSON 类型。编译负例确认列拒绝明文比较且包装拒绝隐式序列化。
+- 既有 `encryption`、`eloquent_encrypted_casts`、`database_neutral_json` 与 `validation_model_fill` 共 12 项回归通过，覆盖 HTTP、Artisan 与三库。三语文档站点根路径和 `/docs/` 的 18 项浏览器验收通过。Windows Rust 1.95.0 的严格 Clippy 与 `sanctum,webhook-client,webhook-server,content-moderation` 应用组合编译通过。日志见 `target/tmp/rel-v01-wsl/lr03-typed-encryption/` 和同级回归目录。
+- `cargo fmt --all --check` 和 `git diff --check` 通过。交付源码与 Windows、WSL2 验收快照逐文件比对一致，`Cargo.lock` SHA-256 保持 `06e7306569f85b3c0d969c34a771c2aa2dcd2e1e21c0f50619dd37c3a6b2d9ba`。品牌检查在本批文件中无发现，仓库基线仍有 26 个文件的 44 项记录。
+- Socialite 凭据的类型化接入随可选扩展核对。模型的 `update_values` 实例和批量入口已分别以实际 Rust 编译复现缺失，证据见 `target/tmp/rel-v01-wsl/lr03-model-write-values/baseline.log`。macOS 本机及 REL-V01 仍待组合验收。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。候选目录 `/private/tmp/openrust-02-01.mS5Z18` 复用 02-01 独立源码和缓存，仅叠加本批变更。门面导出按本批补丁应用，排除其他模块在同一文件中的工作区修改。

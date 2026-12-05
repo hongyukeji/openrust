@@ -17,6 +17,12 @@ pub(super) fn write(
     if keys.len() > MAX_DEPTH || keys.iter().any(|key| key.is_empty()) {
         return Err(invalid());
     }
+    if matches!(
+        cast,
+        Some(AttributeCast::Encrypted(EncryptedCast::Typed(_)))
+    ) {
+        return Err(DatabaseError::InvalidQuery("类型化加密列须整列更新"));
+    }
     let encrypted = matches!(cast, Some(AttributeCast::Encrypted(_)));
     let codec = super::Json::for_model(connection)?;
     let root = match raw {

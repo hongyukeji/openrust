@@ -2,10 +2,14 @@ use std::marker::PhantomData;
 
 use crate::{
     database::{DatabaseError, DatabaseResult, Value},
+    encryption::{Encryptable, Encrypted},
     validation::Sometimes,
 };
 
-use super::{Attributes, Column, Model};
+use super::{
+    Attributes, Column, Model,
+    casts::{self, CastOverrides},
+};
 
 /// 将结构体中声明的值填入指定模型的类型化列。
 pub trait Fill<M: Model>: Send {
@@ -32,6 +36,11 @@ impl<M: Model, T: FillRef<M> + Sync> Fill<M> for &T {
 )]
 pub trait FillValue<T>: Send {
     fn fill_value(self) -> DatabaseResult<Value>;
+
+    #[doc(hidden)]
+    fn __validate_column<M: Model>(_: &str) -> DatabaseResult<()> {
+        Ok(())
+    }
 }
 
 macro_rules! fill_scalars {
@@ -71,6 +80,41 @@ impl<T, V: FillValue<T>> FillValue<Option<T>> for Option<V> {
     fn fill_value(self) -> DatabaseResult<Value> {
         self.map_or(Ok(Value::Null), FillValue::fill_value)
     }
+
+    fn __validate_column<M: Model>(name: &str) -> DatabaseResult<()> {
+        V::__validate_column::<M>(name)
+    }
+}
+
+macro_rules! encrypted_fills {
+    ($([$($generic:tt)*] $input:ty => $plain:ty, |$value:ident| $convert:expr;)*) => {$(
+        impl<$($generic)*> FillValue<Encrypted<$plain>> for $input {
+            fn fill_value(self) -> DatabaseResult<Value> {
+                let $value = self;
+                $convert
+            }
+
+            fn __validate_column<M: Model>(name: &str) -> DatabaseResult<()> {
+                casts::check_encrypted::<M, $plain>(name, None, &CastOverrides::default())
+            }
+        }
+
+        impl<$($generic)*> FillValue<Option<Encrypted<$plain>>> for $input {
+            fn fill_value(self) -> DatabaseResult<Value> {
+                FillValue::<Encrypted<$plain>>::fill_value(self)
+            }
+
+            fn __validate_column<M: Model>(name: &str) -> DatabaseResult<()> {
+                casts::check_encrypted::<M, $plain>(name, Some(true), &CastOverrides::default())
+            }
+        }
+    )*};
+}
+
+encrypted_fills! {
+    [T: Encryptable] T => T, |value| value.__to_value();
+    [T: Encryptable] &T => T, |value| value.__to_value();
+    [] &str => String, |value| Ok(Value::Text(value.to_owned()));
 }
 
 impl FillValue<String> for &str {
@@ -104,10 +148,15 @@ impl<M: Model> Assignments<M> {
         column: Column<M, T>,
         value: impl FillValue<T>,
     ) -> DatabaseResult<()> {
+        self.set(column, value)
+    }
+
+    fn set<T, V: FillValue<T>>(&mut self, column: Column<M, T>, value: V) -> DatabaseResult<()> {
         let name = column.name();
         if name.is_empty() {
             return Err(DatabaseError::InvalidQuery("填充列名不能为空"));
         }
+        V::__validate_column::<M>(name)?;
         self.attributes.insert(name.to_owned(), value.fill_value()?);
         Ok(())
     }
