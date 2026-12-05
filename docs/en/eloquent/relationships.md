@@ -388,7 +388,7 @@ pub async fn comments_for_subjects(
 
 ## Aggregating Related Models
 
-Use `with_count_named`, `with_exists_named`, `with_sum`, `with_avg`, `with_min`, or `with_max` to select relation attributes in the parent query. The example exposes `posts_count`, `posts_exists`, and `posts_sum_score`. Use a name such as `"posts as published_count"` for an explicit alias. Apply any parent `select` before the aggregate methods. An empty sum is `Null`, and existence is a Boolean.
+Use `with_count_named`, `with_exists_named`, `with_sum_named`, `with_avg_named`, `with_min_named`, or `with_max_named` to select relation attributes in the parent query. The example exposes `posts_count`, `posts_exists`, and `posts_sum_score`. Use a name such as `"posts as published_count"` for an explicit alias. Apply any parent `select` before the aggregate methods. An empty sum is `Null`, and existence is a Boolean.
 
 ```rust
 use openrust::database::{
@@ -401,7 +401,7 @@ pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult
     Author::query_on(connection)
         .with_count_named("posts", &posts)?
         .with_exists_named("posts", &posts)?
-        .with_sum("posts", &posts, "score")?
+        .with_sum_named("posts", &posts, "score")?
         .order_by_column("id", "asc")
         .get()
         .await
@@ -706,6 +706,26 @@ pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
 ```
 
 The framework reads the parents first and groups related rows by their matching keys. `query` filters apply to the aggregate, while sorting, pagination, and child preloads apply when loading the records themselves. Keep the relation's parent key in any explicit parent `select`. To sort the parent query by a count, pass `Author::posts.count().desc()` to `order_by`. For a count in the parent SELECT with a custom alias, use `with_count_named`.
+
+### Aggregating typed relation columns {#typed-relation-column-aggregates}
+
+Use `with_sum`, `with_avg`, `with_min`, and `with_max` with a relation method and a typed column. The results are model attributes such as `posts_sum_score` and `posts_max_published`. A sum is zero when there are no matching values. An average, minimum, or maximum is `Null` in that case. Integer sums are `i64`, averages are `f64`, and decimal sums use the model's decimal serialization. The related records remain available for a separate load.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Column, Model};
+
+pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
+    const SCORE: Column<Post, Option<i64>> = Column::new("score");
+    Author::query()?
+        .with_sum(Author::posts, SCORE)
+        .with_avg(Author::posts, SCORE)
+        .get()
+        .await
+}
+```
+
+Use the matching `load_sum`, `load_avg`, `load_min`, or `load_max` on a loaded model, collection, or `ModelList`. A typed intermediate table can implement `QueryTable<RelatedModel>` with the joined table name. For an explicit descriptor and SQL alias, use the corresponding `*_named` method.
 
 ### Loading missing relations by method {#typed-load-missing}
 

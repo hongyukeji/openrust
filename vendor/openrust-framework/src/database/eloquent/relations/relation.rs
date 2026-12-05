@@ -167,7 +167,7 @@ pub trait ExistenceRelation: Relation {
     ) -> DatabaseResult<query::Builder<'static>>;
 }
 
-/// 关联记录的查询，以及建立批量计数分组所用的两端键。
+/// 关联记录的查询，以及建立批量聚合分组所用的两端键。
 #[doc(hidden)]
 pub struct RelationCountQuery {
     query: query::Builder<'static>,
@@ -191,12 +191,15 @@ impl RelationCountQuery {
     pub(in crate::database::eloquent) async fn get<P: Model>(
         self,
         parents: &[&P],
-        existence: bool,
+        projection: crate::database::eloquent::column_aggregate::AggregateProjection,
         mut transaction: Option<&mut Transaction>,
     ) -> DatabaseResult<Vec<Value>> {
         let keys = ParentKeys::new(parents, self.parent_key)?;
         let mut values = HashMap::new();
-        let mut query = self.query.grouped_relation_count(&self.related_key);
+        let aggregate = projection.expression(self.query.source_qualifier());
+        let mut query = self
+            .query
+            .grouped_relation_aggregate(&self.related_key, aggregate);
         let connection = query.bind_connection()?;
         for batch in keys.bindings.chunks(500) {
             let rows = query
@@ -207,21 +210,14 @@ impl RelationCountQuery {
             for row in rows {
                 let key = dictionary_key(row.get("orm_relation_key"))?
                     .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少分组键"))?;
-                let value = if existence {
-                    Value::Bool(true)
-                } else {
-                    row.get("orm_relation_count")
-                        .cloned()
-                        .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少计数"))?
-                };
-                values.insert(key, value);
+                let value = row
+                    .get("orm_relation_value")
+                    .cloned()
+                    .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少聚合列"))?;
+                values.insert(key, projection.decode(value)?);
             }
         }
-        let missing = if existence {
-            Value::Bool(false)
-        } else {
-            Value::Integer(0)
-        };
+        let missing = projection.decode(Value::Null)?;
         Ok(keys
             .keys
             .iter()

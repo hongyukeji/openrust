@@ -4,7 +4,8 @@ use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
     Attributes, Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels,
-    RelationAggregate, RelationCount,
+    RelationCount,
+    column_aggregate::AggregateProjection,
     concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
     named_relations::{Descriptor, load_missing_children},
     relation_count::RelationCountSource,
@@ -19,6 +20,15 @@ use super::{
 pub trait IntoCount<M: Model> {
     #[doc(hidden)]
     fn __aggregate(self, loads: EagerLoads<M>, existence: bool) -> EagerLoads<M>;
+}
+
+/// 接受需要按关联列求和、平均值或最值的关系方法或查询声明。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不是模型 `{M}` 的可聚合关系")]
+pub trait IntoAggregate<M: Model> {
+    type Related: Model;
+
+    #[doc(hidden)]
+    fn __eager(self) -> Eager<M, Self::Related>;
 }
 
 /// 接受本模型的关系方法、嵌套加载或关系元组。
@@ -109,10 +119,10 @@ type LoadRelation<M, N> = for<'a> fn(
     Option<&'a mut Transaction>,
 ) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
-type LoadCount<M, N> = for<'a> fn(
+type LoadAggregate<M, N> = for<'a> fn(
     &'a Eager<M, N>,
     &'a mut [M],
-    bool,
+    AggregateProjection,
     bool,
     Option<&'a mut Transaction>,
 ) -> DatabaseFuture<'a, DatabaseResult<()>>;
@@ -123,7 +133,7 @@ pub struct Eager<M: Model, N: Model> {
     name: &'static str,
     descriptor: Arc<Descriptor>,
     load_relation: LoadRelation<M, N>,
-    load_count: LoadCount<M, N>,
+    load_aggregate: LoadAggregate<M, N>,
     query: Option<Arc<Builder<'static, N>>>,
     nested: EagerLoads<N>,
 }
@@ -139,7 +149,7 @@ impl<M: Model, N: Model> Eager<M, N> {
             name,
             descriptor,
             load_relation: Self::load_relation::<R>,
-            load_count: Self::load_count::<R>,
+            load_aggregate: Self::load_aggregate::<R>,
             query: None,
             nested: EagerLoads::default(),
         }
@@ -204,10 +214,10 @@ impl<M: Model, N: Model> Eager<M, N> {
         })
     }
 
-    fn load_count<'a, R>(
+    fn load_aggregate<'a, R>(
         &'a self,
         models: &'a mut [M],
-        existence: bool,
+        projection: AggregateProjection,
         only_missing: bool,
         transaction: Option<&'a mut Transaction>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>>
@@ -215,12 +225,7 @@ impl<M: Model, N: Model> Eager<M, N> {
         R: NestedRelation<Parent = M, Related = N>,
     {
         Box::pin(async move {
-            let aggregate = if existence {
-                RelationAggregate::Exists
-            } else {
-                RelationAggregate::Count
-            };
-            let alias = aggregate.alias(self.name)?;
+            let alias = projection.operation.alias(self.name)?;
             let (indexes, parents): (Vec<_>, Vec<_>) = models
                 .iter()
                 .enumerate()
@@ -235,7 +240,7 @@ impl<M: Model, N: Model> Eager<M, N> {
             }
             let values = relation
                 .aggregate_source(&parents)?
-                .get(&parents, existence, transaction)
+                .get(&parents, projection, transaction)
                 .await?;
             for (index, value) in indexes.into_iter().zip(values) {
                 let attributes = Attributes::from([(alias.clone(), value)]);
@@ -246,11 +251,25 @@ impl<M: Model, N: Model> Eager<M, N> {
             Ok(())
         })
     }
+
+    pub(super) fn with_aggregate(
+        self,
+        loads: EagerLoads<M>,
+        projection: AggregateProjection,
+    ) -> EagerLoads<M> {
+        loads.with_aggregate(
+            (self.name, projection.operation, projection.table),
+            Arc::new(Aggregated {
+                eager: self,
+                projection,
+            }),
+        )
+    }
 }
 
 struct Aggregated<M: Model, N: Model> {
     eager: Eager<M, N>,
-    existence: bool,
+    projection: AggregateProjection,
 }
 
 impl<M: Model, N: Model> EagerLoad<M> for Aggregated<M, N> {
@@ -261,10 +280,10 @@ impl<M: Model, N: Model> EagerLoad<M> for Aggregated<M, N> {
         only_missing: bool,
         transaction: Option<&'a mut Transaction>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        (self.eager.load_count)(
+        (self.eager.load_aggregate)(
             &self.eager,
             models,
-            self.existence,
+            self.projection,
             only_missing,
             transaction,
         )
@@ -273,14 +292,29 @@ impl<M: Model, N: Model> EagerLoad<M> for Aggregated<M, N> {
 
 impl<M: Model, N: Model> IntoCount<M> for Eager<M, N> {
     fn __aggregate(self, loads: EagerLoads<M>, existence: bool) -> EagerLoads<M> {
-        loads.with_aggregate(
-            self.name,
-            existence,
-            Arc::new(Aggregated {
-                eager: self,
-                existence,
-            }),
-        )
+        self.with_aggregate(loads, AggregateProjection::count(existence))
+    }
+}
+
+impl<M: Model, N: Model> IntoAggregate<M> for Eager<M, N> {
+    type Related = N;
+
+    fn __eager(self) -> Self {
+        self
+    }
+}
+
+impl<M, R, F> IntoAggregate<M> for F
+where
+    M: Model,
+    R: NestedRelation<Parent = M> + ExistenceRelation,
+    R::Output: RelatedModels<Model = R::Related>,
+    F: Fn(&M) -> R + Copy + Send + Sync + 'static,
+{
+    type Related = R::Related;
+
+    fn __eager(self) -> Eager<M, Self::Related> {
+        Eager::<M, R::Related>::for_method::<F, R>()
     }
 }
 
@@ -321,7 +355,7 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
             name: self.name,
             descriptor: self.descriptor.clone(),
             load_relation: self.load_relation,
-            load_count: self.load_count,
+            load_aggregate: self.load_aggregate,
             query: later.query.clone().or_else(|| self.query.clone()),
             nested,
         }))

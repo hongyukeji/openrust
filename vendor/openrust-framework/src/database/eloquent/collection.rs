@@ -12,8 +12,9 @@ use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult,
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
 
 use super::{
-    Attributes, Builder, EagerLoads, IntoCount, IntoEager, Model, ModelList, ModelState,
-    NamedRelations, RelatedBatch, RelatedModels, RelationAggregate, RelationAggregateQuery,
+    Attributes, Builder, Column, EagerLoads, IntoAggregate, IntoCount, IntoEager, Model, ModelList,
+    ModelState, NamedRelations, Numeric, Ordered, QueryTable, RelatedBatch, RelatedModels,
+    RelationAggregate, RelationAggregateQuery,
     concerns::has_relationships,
     relations::{ExistenceRelation, MorphTarget, MorphTo, Relation, relation::dictionary_key},
 };
@@ -1399,6 +1400,66 @@ impl<M: Model> Collection<M> {
         self.models.load_exists(relations)
     }
 
+    /// 求关联列的总和。
+    #[track_caller]
+    pub fn load_sum<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        self.models.load_sum(relation, column)
+    }
+
+    /// 求关联列的平均值。
+    #[track_caller]
+    pub fn load_avg<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        self.models.load_avg(relation, column)
+    }
+
+    /// 读取关联列的最小值。
+    #[track_caller]
+    pub fn load_min<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        self.models.load_min(relation, column)
+    }
+
+    /// 读取关联列的最大值。
+    #[track_caller]
+    pub fn load_max<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        self.models.load_max(relation, column)
+    }
+
     query_callers! {
     /// Fetches a relationship aggregate and installs it as an original attribute.
     pub async fn load_aggregate(
@@ -1437,7 +1498,7 @@ impl<M: Model> Collection<M> {
             .await
     }
 
-    pub async fn load_sum(
+    pub async fn load_sum_named(
         &mut self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -1447,7 +1508,7 @@ impl<M: Model> Collection<M> {
             .await
     }
 
-    pub async fn load_avg(
+    pub async fn load_avg_named(
         &mut self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -1457,7 +1518,7 @@ impl<M: Model> Collection<M> {
             .await
     }
 
-    pub async fn load_min(
+    pub async fn load_min_named(
         &mut self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -1467,7 +1528,7 @@ impl<M: Model> Collection<M> {
             .await
     }
 
-    pub async fn load_max(
+    pub async fn load_max_named(
         &mut self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,

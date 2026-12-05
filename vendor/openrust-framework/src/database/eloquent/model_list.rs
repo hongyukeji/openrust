@@ -1,7 +1,9 @@
 use crate::database::{DatabaseFuture, DatabaseResult, Value, events::with_query_caller};
 
 use super::{
-    EagerLoads, IntoCount, IntoEager, Model,
+    Column, EagerLoads, IntoAggregate, IntoCount, IntoEager, Model, Numeric, Ordered, QueryTable,
+    RelationAggregate,
+    column_aggregate::AggregateProjection,
     concerns::has_relationships::{load_eager, load_missing_eager},
 };
 
@@ -30,6 +32,50 @@ pub trait ModelList<M: Model> {
         &mut self,
         relations: impl IntoCount<M>,
     ) -> DatabaseFuture<'_, DatabaseResult<()>>;
+
+    /// 求关联列的总和。
+    fn load_sum<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric;
+
+    /// 求关联列的平均值。
+    fn load_avg<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric;
+
+    /// 读取关联列的最小值。
+    fn load_min<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered;
+
+    /// 读取关联列的最大值。
+    fn load_max<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered;
 }
 
 impl<M: Model> ModelList<M> for [M] {
@@ -83,4 +129,97 @@ impl<M: Model> ModelList<M> for [M] {
             load_eager(loads, self),
         ))
     }
+
+    #[track_caller]
+    fn load_sum<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        load_column(
+            self,
+            relation,
+            AggregateProjection::sum::<T>(column.name(), C::__aggregate_table()),
+        )
+    }
+
+    #[track_caller]
+    fn load_avg<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        load_column(
+            self,
+            relation,
+            AggregateProjection::avg(column.name(), C::__aggregate_table()),
+        )
+    }
+
+    #[track_caller]
+    fn load_min<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        load_column(
+            self,
+            relation,
+            AggregateProjection::extreme::<T>(
+                RelationAggregate::Min(column.name()),
+                C::__aggregate_table(),
+            ),
+        )
+    }
+
+    #[track_caller]
+    fn load_max<R, C, T>(
+        &mut self,
+        relation: R,
+        column: Column<C, T>,
+    ) -> DatabaseFuture<'_, DatabaseResult<()>>
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        load_column(
+            self,
+            relation,
+            AggregateProjection::extreme::<T>(
+                RelationAggregate::Max(column.name()),
+                C::__aggregate_table(),
+            ),
+        )
+    }
+}
+
+#[track_caller]
+fn load_column<M: Model>(
+    models: &mut [M],
+    relation: impl IntoAggregate<M>,
+    projection: AggregateProjection,
+) -> DatabaseFuture<'_, DatabaseResult<()>> {
+    let loads = relation
+        .__eager()
+        .with_aggregate(EagerLoads::default(), projection);
+    Box::pin(with_query_caller(
+        std::panic::Location::caller(),
+        load_eager(loads, models),
+    ))
 }

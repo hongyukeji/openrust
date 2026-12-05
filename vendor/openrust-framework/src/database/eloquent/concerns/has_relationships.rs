@@ -457,7 +457,7 @@ async fn load_eager_using<M: Model>(
             .load(&name, models, only_missing, transaction.as_deref_mut())
             .await?;
     }
-    for ((name, _), aggregate) in eager_load.aggregates {
+    for ((name, _, _), aggregate) in eager_load.aggregates {
         aggregate
             .load(name, models, only_missing, transaction.as_deref_mut())
             .await?;
@@ -465,10 +465,16 @@ async fn load_eager_using<M: Model>(
     Ok(())
 }
 
+type AggregateKey = (
+    &'static str,
+    super::super::RelationAggregate<'static>,
+    Option<&'static str>,
+);
+
 /// The typed relationships to eager load for a model query.
 pub struct EagerLoads<M: Model> {
     relations: IndexMap<String, Arc<dyn EagerLoad<M>>>,
-    aggregates: IndexMap<(&'static str, bool), Arc<dyn EagerLoad<M>>>,
+    aggregates: IndexMap<AggregateKey, Arc<dyn EagerLoad<M>>>,
 }
 
 impl<M: Model> Clone for EagerLoads<M> {
@@ -496,11 +502,10 @@ impl<M: Model> EagerLoads<M> {
 
     pub(in crate::database::eloquent) fn with_aggregate(
         mut self,
-        name: &'static str,
-        existence: bool,
+        key: AggregateKey,
         loader: Arc<dyn EagerLoad<M>>,
     ) -> Self {
-        self.aggregates.insert((name, existence), loader);
+        self.aggregates.insert(key, loader);
         self
     }
 

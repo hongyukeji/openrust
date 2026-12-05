@@ -4,6 +4,7 @@ mod builder;
 pub mod casts;
 mod collection;
 mod column;
+mod column_aggregate;
 pub mod concerns;
 mod detached_autoload;
 mod dynamic_relations;
@@ -51,6 +52,7 @@ pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
 pub use column::Column;
 #[doc(hidden)]
 pub use column::{ColumnInput, IntoColumnValue, JsonColumnType};
+pub use column_aggregate::{Numeric, Ordered, QueryTable};
 pub(crate) use concerns::has_events::ModelEvents;
 pub use concerns::{
     ModelState,
@@ -59,7 +61,7 @@ pub use concerns::{
 };
 pub use dynamic_relations::DynamicRelation;
 pub(crate) use dynamic_relations::RelationResolvers;
-pub use eager::{Eager, IntoCount, IntoEager, Relation};
+pub use eager::{Eager, IntoAggregate, IntoCount, IntoEager, Relation};
 pub use exists::{IntoHas, MorphOf, MorphRelation};
 #[doc(hidden)]
 pub use fields::FieldModel as __FieldModel;

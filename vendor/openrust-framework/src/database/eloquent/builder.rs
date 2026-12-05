@@ -21,9 +21,10 @@ use crate::{
 
 use super::concerns::queries_relationships::cast_existence;
 use super::{
-    Attributes, Collection, EagerLoads, IntoCount, IntoEager, IntoHas, Model, ModelState,
-    RelationAggregate, Scope,
+    Attributes, Collection, Column as ModelColumn, EagerLoads, IntoAggregate, IntoCount, IntoEager,
+    IntoHas, Model, ModelState, Numeric, Ordered, QueryTable, RelationAggregate, Scope,
     casts::{AttributeCast, CastOverrides},
+    column_aggregate::AggregateProjection,
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
     relations::{
         BelongsTo, BelongsToMany, ConstrainableRelation, ExistenceRelation, MorphIdentity, MorphTo,
@@ -3109,7 +3110,76 @@ impl<M: Model> Builder<'static, M> {
         self.with_aggregate(name, relation, RelationAggregate::Exists)
     }
 
-    pub fn with_sum(
+    /// 随模型读取关联列的总和。
+    pub fn with_sum<R, C, T>(self, relation: R, column: ModelColumn<C, T>) -> Self
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        self.with_column_aggregate(
+            relation,
+            AggregateProjection::sum::<T>(column.name(), C::__aggregate_table()),
+        )
+    }
+
+    /// 随模型读取关联列的平均值。
+    pub fn with_avg<R, C, T>(self, relation: R, column: ModelColumn<C, T>) -> Self
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        self.with_column_aggregate(
+            relation,
+            AggregateProjection::avg(column.name(), C::__aggregate_table()),
+        )
+    }
+
+    /// 随模型读取关联列的最小值。
+    pub fn with_min<R, C, T>(self, relation: R, column: ModelColumn<C, T>) -> Self
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        self.with_column_aggregate(
+            relation,
+            AggregateProjection::extreme::<T>(
+                RelationAggregate::Min(column.name()),
+                C::__aggregate_table(),
+            ),
+        )
+    }
+
+    /// 随模型读取关联列的最大值。
+    pub fn with_max<R, C, T>(self, relation: R, column: ModelColumn<C, T>) -> Self
+    where
+        R: IntoAggregate<M>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        self.with_column_aggregate(
+            relation,
+            AggregateProjection::extreme::<T>(
+                RelationAggregate::Max(column.name()),
+                C::__aggregate_table(),
+            ),
+        )
+    }
+
+    fn with_column_aggregate(
+        mut self,
+        relation: impl IntoAggregate<M>,
+        projection: AggregateProjection,
+    ) -> Self {
+        self.eager_load = relation
+            .__eager()
+            .with_aggregate(self.eager_load, projection);
+        self
+    }
+
+    pub fn with_sum_named(
         self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -3118,7 +3188,7 @@ impl<M: Model> Builder<'static, M> {
         self.with_aggregate(name, relation, RelationAggregate::Sum(column))
     }
 
-    pub fn with_avg(
+    pub fn with_avg_named(
         self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -3127,7 +3197,7 @@ impl<M: Model> Builder<'static, M> {
         self.with_aggregate(name, relation, RelationAggregate::Avg(column))
     }
 
-    pub fn with_min(
+    pub fn with_min_named(
         self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -3136,7 +3206,7 @@ impl<M: Model> Builder<'static, M> {
         self.with_aggregate(name, relation, RelationAggregate::Min(column))
     }
 
-    pub fn with_max(
+    pub fn with_max_named(
         self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,

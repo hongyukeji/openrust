@@ -388,7 +388,7 @@ pub async fn comments_for_subjects(
 
 ## 聚合关联模型
 
-用 `with_count_named`、`with_exists_named`、`with_sum`、`with_avg`、`with_min` 或 `with_max` 在父模型查询中选出关联属性。示例返回 `posts_count`、`posts_exists` 和 `posts_sum_score`。可用 `"posts as published_count"` 指定别名。先调用父模型的 `select`，再添加聚合。空集合的求和为 `Null`，存在结果为布尔值。
+用 `with_count_named`、`with_exists_named`、`with_sum_named`、`with_avg_named`、`with_min_named` 或 `with_max_named` 在父模型查询中选出关联属性。示例返回 `posts_count`、`posts_exists` 和 `posts_sum_score`。可用 `"posts as published_count"` 指定别名。先调用父模型的 `select`，再添加聚合。空集合的求和为 `Null`，存在结果为布尔值。
 
 ```rust
 use openrust::database::{
@@ -401,7 +401,7 @@ pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult
     Author::query_on(connection)
         .with_count_named("posts", &posts)?
         .with_exists_named("posts", &posts)?
-        .with_sum("posts", &posts, "score")?
+        .with_sum_named("posts", &posts, "score")?
         .order_by_column("id", "asc")
         .get()
         .await
@@ -706,6 +706,26 @@ pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
 ```
 
 框架先读取父模型，再按匹配键分组统计关联记录。`query` 的筛选条件作用于聚合，排序、分页和子关系预加载用于读取关联记录。显式调用父查询的 `select` 时保留关系匹配的父模型键。要按计数给父查询排序，可将 `Author::posts.count().desc()` 传给 `order_by`。要在父查询中选出带自定义别名的计数，使用 `with_count_named`。
+
+### 聚合类型化关系列 {#typed-relation-column-aggregates}
+
+`with_sum`、`with_avg`、`with_min` 和 `with_max` 接受关系方法和类型化列。结果以 `posts_sum_score`、`posts_max_published` 等模型属性读取。没有匹配值时，总和为零，平均值和最值为 `Null`。整数总和为 `i64`，平均值为 `f64`，十进制总和沿用模型的十进制序列化。可继续单独加载关联记录。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Column, Model};
+
+pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
+    const SCORE: Column<Post, Option<i64>> = Column::new("score");
+    Author::query()?
+        .with_sum(Author::posts, SCORE)
+        .with_avg(Author::posts, SCORE)
+        .get()
+        .await
+}
+```
+
+可在已有的模型、集合或 `ModelList` 上调用对应的 `load_sum`、`load_avg`、`load_min` 或 `load_max`。如需引用中间表列，在其类型上实现 `QueryTable<RelatedModel>` 并提供实际联结的表名。显式描述符和 SQL 别名由对应的 `*_named` 方法提供。
 
 ### 按方法补载缺失关系 {#typed-load-missing}
 

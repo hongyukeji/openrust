@@ -236,6 +236,21 @@ macro_rules! decode_text {
 }
 
 decode_text!(Uuid, Ulid, IpAddr, Ipv4Addr, Ipv6Addr);
+decode_text!(jiff::civil::Date, jiff::civil::DateTime, jiff::civil::Time);
+
+impl QueryDecode for jiff::Timestamp {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        let text = String::decode_query_value(value)?;
+        if let Ok(timestamp) = text.parse() {
+            return Ok(timestamp);
+        }
+        let timestamp = decode_datetime(&text)
+            .ok_or_else(invalid::<Self>)?
+            .assume_utc();
+        Self::new(timestamp.unix_timestamp(), timestamp.nanosecond() as i32)
+            .map_err(|_| invalid::<Self>())
+    }
+}
 
 impl QueryDecode for Vec<u8> {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {

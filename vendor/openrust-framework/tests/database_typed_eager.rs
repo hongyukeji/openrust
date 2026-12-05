@@ -14,7 +14,8 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
-    model::{Model, ModelList},
+    model::{Column, Model, ModelList, QueryTable},
+    numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
     routing::Router,
 };
@@ -78,6 +79,18 @@ model!(
 );
 model!(Comment, "eager_comments");
 model!(Tag, "eager_tags");
+
+#[derive(openrust::Newtype, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct PostId(i64);
+
+struct AuthorPost;
+
+impl QueryTable<Post> for AuthorPost {
+    fn __aggregate_table() -> Option<&'static str> {
+        Some("eager_author_posts")
+    }
+}
 model!(
     Source,
     "eager_sources",
@@ -129,6 +142,11 @@ impl Author {
 }
 
 impl Post {
+    const ID: Column<Self, PostId> = Column::new("id");
+    const SCORE: Column<Self, Option<i64>> = Column::new("score");
+    const AMOUNT: Column<Self, Option<Decimal>> = Column::new("amount");
+    const PUBLISHED: Column<Self, Option<openrust::time::civil::Date>> = Column::new("published");
+
     fn comments(&self) -> HasMany<Self, Comment> {
         Self::comments_relation()
     }
@@ -185,12 +203,12 @@ fn configuration(root: &Path, _: &Environment) -> Result<BTreeMap<String, Json>,
 async fn seed(connection: &Connection) -> DatabaseResult<()> {
     for sql in [
         "CREATE TABLE case_eager_authors (id BIGINT PRIMARY KEY, mentor_id BIGINT)",
-        "CREATE TABLE case_eager_posts (id BIGINT PRIMARY KEY, author_id BIGINT NOT NULL)",
+        "CREATE TABLE case_eager_posts (id BIGINT PRIMARY KEY, author_id BIGINT NOT NULL, score BIGINT, amount DECIMAL(10,2), published DATE)",
         "CREATE TABLE case_eager_comments (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL)",
         "CREATE TABLE case_eager_tags (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL)",
         "CREATE TABLE case_eager_sources (id BIGINT PRIMARY KEY, target_type VARCHAR(32), target_id BIGINT)",
         "INSERT INTO case_eager_authors VALUES (1, NULL), (2, 1), (3, NULL)",
-        "INSERT INTO case_eager_posts VALUES (10, 2), (11, 2), (20, 1)",
+        "INSERT INTO case_eager_posts (id, author_id, score, amount, published) VALUES (10, 2, 3, 0.25, '2026-01-01'), (11, 2, 4, 1.5, '2026-01-10'), (20, 1, NULL, NULL, NULL)",
         "INSERT INTO case_eager_comments VALUES (100, 10), (101, 10)",
         "INSERT INTO case_eager_tags VALUES (200, 10)",
         "INSERT INTO case_eager_sources VALUES (1, 'author', 2), (2, 'post', 10), (3, NULL, NULL)",
@@ -237,7 +255,7 @@ fn posts(author: &Author) -> &RelatedCollection<Post> {
 
 async fn seed_query_constraints(connection: &Connection) -> DatabaseResult<()> {
     for sql in [
-        "INSERT INTO case_eager_posts VALUES (21, 1), (99, 2)",
+        "INSERT INTO case_eager_posts (id, author_id) VALUES (21, 1), (99, 2)",
         "INSERT INTO case_eager_comments VALUES (102, 20), (103, 21), (104, 11)",
         "CREATE TABLE case_eager_author_posts (author_id BIGINT NOT NULL, post_id BIGINT NOT NULL)",
         "INSERT INTO case_eager_author_posts VALUES (1, 10), (1, 21), (2, 11), (2, 20)",
@@ -308,6 +326,133 @@ async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
         .order_by("id")
         .get()
         .await
+}
+
+async fn authors_with_column_aggregates() -> DatabaseResult<Collection<Author>> {
+    const POST_ID: Column<AuthorPost, i64> = Column::new("post_id");
+
+    Author::query()?
+        .with_sum(Author::posts, Post::SCORE)
+        .with_avg(Author::posts, Post::SCORE)
+        .with_min(Author::posts, Post::SCORE)
+        .with_sum(Author::posts, Post::AMOUNT)
+        .with_max(Author::posts, Post::PUBLISHED)
+        .with_sum(
+            Author::visible_posts.query(|posts| posts.order_by("id").limit(1).offset(1)),
+            Post::ID,
+        )
+        .with_max(Author::linked_posts, POST_ID)
+        .with_count(Author::posts)
+        .order_by("id")
+        .get()
+        .await
+}
+
+async fn exercise_column_aggregate_loads(connection: &Connection) -> DatabaseResult<()> {
+    let authors = authors_with_column_aggregates().await?;
+    for index in [0, 2] {
+        assert_eq!(
+            authors[index].get_attribute("posts_sum_score"),
+            Some(&Value::Integer(0))
+        );
+        assert_eq!(
+            authors[index].get_attribute("posts_avg_score"),
+            Some(&Value::Null)
+        );
+        assert_eq!(
+            authors[index].get_attribute("posts_min_score"),
+            Some(&Value::Null)
+        );
+    }
+    let author = &authors[1];
+    assert_eq!(
+        author.get_attribute("posts_sum_score"),
+        Some(&Value::Integer(7))
+    );
+    assert_eq!(
+        author.get_attribute("posts_avg_score"),
+        Some(&Value::Real(3.5))
+    );
+    assert_eq!(
+        author.get_attribute("posts_min_score"),
+        Some(&Value::Integer(3))
+    );
+    assert_eq!(
+        author.get_attribute("posts_max_published"),
+        Some(&Value::Text("2026-01-10".into()))
+    );
+    assert_eq!(
+        author.get_attribute("visible_posts_sum_id"),
+        Some(&Value::Integer(21))
+    );
+    assert_eq!(
+        author.get_attribute("linked_posts_max_post_id"),
+        Some(&Value::Integer(20))
+    );
+    assert_eq!(aggregate_count(author, "posts_count"), 3);
+    let Some(Value::Text(amount)) = author.get_attribute("posts_sum_amount") else {
+        panic!("带精度的总和应以文本表示");
+    };
+    assert_eq!(amount.parse::<Decimal>().unwrap(), "1.75".parse().unwrap());
+    assert!(!author.relation_loaded("posts"));
+    assert!(author.get_dirty()?.is_empty());
+
+    let mut author = Author::query_on(connection).find_or_fail(2).await?;
+    author.load_max(Author::visible_posts, Post::ID).await?;
+    assert_eq!(
+        author.get_attribute("visible_posts_max_id"),
+        Some(&Value::Integer(11))
+    );
+    let missing = Column::<Post, i64>::new("missing_field");
+    assert!(author.load_sum(Author::posts, missing).await.is_err());
+    assert!(author.get_attribute("posts_sum_missing_field").is_none());
+    let wrong_type = Column::<Post, i64>::new("amount");
+    assert!(author.load_sum(Author::posts, wrong_type).await.is_err());
+    assert!(author.get_attribute("posts_sum_amount").is_none());
+
+    let reporting = Db::connection(Some("reporting"))?;
+    author
+        .load_sum(
+            Author::posts.query(|_| Post::query_on(&reporting)),
+            Post::ID,
+        )
+        .await?;
+    assert_eq!(
+        author.get_attribute("posts_sum_id"),
+        Some(&Value::Integer(210))
+    );
+    let mut collection = Author::query_on(connection).order_by("id").get().await?;
+    collection.load_avg(Author::posts, Post::SCORE).await?;
+    assert_eq!(
+        collection[1].get_attribute("posts_avg_score"),
+        Some(&Value::Real(3.5))
+    );
+    let mut selected = collection.into_iter().collect::<Vec<_>>();
+    selected[..2].load_min(Author::posts, Post::ID).await?;
+    assert_eq!(
+        selected[1].get_attribute("posts_min_id"),
+        Some(&Value::Integer(10))
+    );
+    assert!(selected[2].get_attribute("posts_min_id").is_none());
+
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .table("eager_posts")
+        .insert(&[BTreeMap::from([
+            ("id".into(), 9100_i64.into()),
+            ("author_id".into(), 2_i64.into()),
+            ("score".into(), 9_i64.into()),
+        ])])
+        .await?;
+    let mut query = Author::query_on(connection).with_sum(Author::posts, Post::SCORE);
+    query.where_key(2);
+    let inside = query.get_in_transaction(&mut transaction).await?;
+    assert_eq!(
+        inside[0].get_attribute("posts_sum_score"),
+        Some(&Value::Integer(16))
+    );
+    transaction.roll_back(None).await?;
+    Ok(())
 }
 
 fn aggregate_count<M: Model>(model: &M, name: &str) -> u64 {
@@ -1246,6 +1391,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_morph_eager(connection).await?;
     exercise_relation_count(connection).await?;
     exercise_aggregate_loads(connection).await?;
+    exercise_column_aggregate_loads(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -1354,6 +1500,12 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn with_column_aggregates() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(
+            authors_with_column_aggregates().await?.to_array()?
+        )))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -1379,6 +1531,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-comment", with_comment)?;
             router.get("/authors/by-post-count", by_post_count)?;
             router.get("/authors/with-aggregates", with_aggregates)?;
+            router.get("/authors/with-column-aggregates", with_column_aggregates)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -1506,6 +1659,18 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[1]["mentor_exists"], true);
     assert_eq!(body[2]["posts_exists"], false);
     assert!(body[1].get("posts").is_none());
+    let response = client
+        .get(format!("{url}/with-column-aggregates"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body[0]["posts_sum_score"], 0);
+    assert_eq!(body[1]["posts_avg_score"], 3.5);
+    assert_eq!(body[1]["linked_posts_max_post_id"], 20);
+    assert!(body[2]["posts_min_score"].is_null());
     server.abort();
 }
 

@@ -40,7 +40,7 @@ impl<'a, M: Model> RelationAggregateQuery<'a, M> {
 }
 
 /// An aggregate to select from a model's related rows.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RelationAggregate<'a> {
     Count,
     Exists,

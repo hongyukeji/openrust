@@ -83,6 +83,24 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
                     .map(#construct)
             }
         }
+
+        impl ::openrust::model::Numeric for #name
+        where for<'__input> #ty: ::openrust::model::Numeric {
+            type Sum = <#ty as ::openrust::model::Numeric>::Sum;
+
+            fn __decode_sum(value: ::openrust::database::Value) -> ::openrust::database::DatabaseResult<Self::Sum> {
+                <#ty as ::openrust::model::Numeric>::__decode_sum(value)
+            }
+        }
+
+        impl ::openrust::model::Ordered for #name
+        where
+            for<'__input> #ty: ::openrust::model::Ordered + ::openrust::database::QueryDecode,
+            for<'__input> #name: ::openrust::database::__JsonSerialize
+                + ::openrust::database::__JsonDeserializeOwned + ::core::marker::Send,
+        {
+            type Value = Self;
+        }
     };
     let projection = scalar_projection(
         input,

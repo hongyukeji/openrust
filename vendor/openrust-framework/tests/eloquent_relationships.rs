@@ -4041,7 +4041,7 @@ fn verify_one_through<'a>(
                     ("id", OneOfManyAggregate::Min),
                 ]);
         let projected = Post::query_on(db)
-            .with_max("latest_comment as chosen_comment_id", &shared_path, "id")
+            .with_max_named("latest_comment as chosen_comment_id", &shared_path, "id")
             .unwrap()
             .find_or_fail(second_post.get_key().unwrap().clone())
             .await
@@ -4584,10 +4584,16 @@ fn verify_collection_reload(
                 .iter()
                 .all(|model| model.get_attribute("collision").is_none())
         );
-        refreshed.load_avg("posts", &POSTS, "score").await.unwrap();
-        refreshed.load_min("posts", &POSTS, "score").await.unwrap();
         refreshed
-            .load_max("posts as top_score", &POSTS, "score")
+            .load_avg_named("posts", &POSTS, "score")
+            .await
+            .unwrap();
+        refreshed
+            .load_min_named("posts", &POSTS, "score")
+            .await
+            .unwrap();
+        refreshed
+            .load_max_named("posts as top_score", &POSTS, "score")
             .await
             .unwrap();
         assert_eq!(refreshed[0].get_attribute("posts_count"), Some(&0.into()));
@@ -4652,11 +4658,20 @@ fn verify_collection_reload(
         );
         single.load_count_named("posts", &POSTS).await.unwrap();
         single.load_exists_named("posts", &POSTS).await.unwrap();
-        single.load_sum("posts", &POSTS, "score").await.unwrap();
-        single.load_avg("posts", &POSTS, "score").await.unwrap();
-        single.load_min("posts", &POSTS, "score").await.unwrap();
         single
-            .load_max("posts as top_score", &POSTS, "score")
+            .load_sum_named("posts", &POSTS, "score")
+            .await
+            .unwrap();
+        single
+            .load_avg_named("posts", &POSTS, "score")
+            .await
+            .unwrap();
+        single
+            .load_min_named("posts", &POSTS, "score")
+            .await
+            .unwrap();
+        single
+            .load_max_named("posts as top_score", &POSTS, "score")
             .await
             .unwrap();
         assert_eq!(
@@ -8392,13 +8407,13 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         .unwrap()
         .with_exists_named("posts", &POSTS)
         .unwrap()
-        .with_sum("posts", &POSTS, "score")
+        .with_sum_named("posts", &POSTS, "score")
         .unwrap()
-        .with_avg("posts", &POSTS, "score")
+        .with_avg_named("posts", &POSTS, "score")
         .unwrap()
-        .with_min("posts", &POSTS, "score")
+        .with_min_named("posts", &POSTS, "score")
         .unwrap()
-        .with_max("posts", &POSTS, "score")
+        .with_max_named("posts", &POSTS, "score")
         .unwrap()
         .order_by_column("id", "asc")
         .get()

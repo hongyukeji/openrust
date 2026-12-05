@@ -388,7 +388,7 @@ pub async fn comments_for_subjects(
 
 ## 聚合關聯模型
 
-用 `with_count_named`、`with_exists_named`、`with_sum`、`with_avg`、`with_min` 或 `with_max` 在父模型查詢中選出關聯屬性。範例回傳 `posts_count`、`posts_exists` 和 `posts_sum_score`。可用 `"posts as published_count"` 指定別名。先呼叫父模型的 `select`，再新增聚合。空集合的總和為 `Null`，存在結果為布林值。
+用 `with_count_named`、`with_exists_named`、`with_sum_named`、`with_avg_named`、`with_min_named` 或 `with_max_named` 在父模型查詢中選出關聯屬性。範例回傳 `posts_count`、`posts_exists` 和 `posts_sum_score`。可用 `"posts as published_count"` 指定別名。先呼叫父模型的 `select`，再新增聚合。空集合的總和為 `Null`，存在結果為布林值。
 
 ```rust
 use openrust::database::{
@@ -401,7 +401,7 @@ pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult
     Author::query_on(connection)
         .with_count_named("posts", &posts)?
         .with_exists_named("posts", &posts)?
-        .with_sum("posts", &posts, "score")?
+        .with_sum_named("posts", &posts, "score")?
         .order_by_column("id", "asc")
         .get()
         .await
@@ -706,6 +706,26 @@ pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
 ```
 
 框架先讀取父模型，再依比對鍵分組統計關聯記錄。`query` 的篩選條件會套用到聚合，排序、分頁及子關聯預先載入則用於讀取關聯記錄。明確呼叫父查詢的 `select` 時保留關聯比對的父模型鍵。若要依計數排序父查詢，可將 `Author::posts.count().desc()` 傳給 `order_by`。若要在父查詢中選出帶自訂別名的計數，使用 `with_count_named`。
+
+### 彙總型別化關聯欄位 {#typed-relation-column-aggregates}
+
+`with_sum`、`with_avg`、`with_min` 和 `with_max` 接受關聯方法和型別化欄位。結果可透過 `posts_sum_score`、`posts_max_published` 等模型屬性讀取。沒有符合的值時，總和為零，平均值和極值為 `Null`。整數總和為 `i64`，平均值為 `f64`，十進位總和沿用模型的十進位序列化。可繼續個別載入關聯記錄。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{Column, Model};
+
+pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
+    const SCORE: Column<Post, Option<i64>> = Column::new("score");
+    Author::query()?
+        .with_sum(Author::posts, SCORE)
+        .with_avg(Author::posts, SCORE)
+        .get()
+        .await
+}
+```
+
+可在已有的模型、集合或 `ModelList` 上呼叫對應的 `load_sum`、`load_avg`、`load_min` 或 `load_max`。若要引用中間表欄位，請在其型別上實作 `QueryTable<RelatedModel>` 並提供實際聯結的表名。明確的描述元和 SQL 別名由對應的 `*_named` 方法提供。
 
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 

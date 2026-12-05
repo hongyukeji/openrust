@@ -14,9 +14,9 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, EagerLoads, IntoCount, IntoEager, Key, ModelList,
-    ModelMetadata, ModelState, NamedScope, RelationAggregate, RelationAggregateQuery, Scope,
-    Touches, VisibilityCondition,
+    Attributes, Builder, Collection, Column as ModelColumn, EagerLoads, IntoAggregate, IntoCount,
+    IntoEager, Key, ModelList, ModelMetadata, ModelState, NamedScope, Numeric, Ordered, QueryTable,
+    RelationAggregate, RelationAggregateQuery, Scope, Touches, VisibilityCondition,
     casts::{self, Attribute, AttributeCast, CastableEnum, CastableObject},
     concerns, persistence,
     relations::{ExistenceRelation, Relation},
@@ -1653,8 +1653,68 @@ pub trait Model: Sized + Send + Sync + 'static {
         self.load_aggregate(name, relation, RelationAggregate::Exists)
     }
 
+    /// 求关联列的总和。
     #[track_caller]
-    fn load_sum<'a>(
+    fn load_sum<R, C, T>(
+        &mut self,
+        relation: R,
+        column: ModelColumn<C, T>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send
+    where
+        R: IntoAggregate<Self>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        std::slice::from_mut(self).load_sum(relation, column)
+    }
+
+    /// 求关联列的平均值。
+    #[track_caller]
+    fn load_avg<R, C, T>(
+        &mut self,
+        relation: R,
+        column: ModelColumn<C, T>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send
+    where
+        R: IntoAggregate<Self>,
+        C: QueryTable<R::Related>,
+        T: Numeric,
+    {
+        std::slice::from_mut(self).load_avg(relation, column)
+    }
+
+    /// 读取关联列的最小值。
+    #[track_caller]
+    fn load_min<R, C, T>(
+        &mut self,
+        relation: R,
+        column: ModelColumn<C, T>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send
+    where
+        R: IntoAggregate<Self>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        std::slice::from_mut(self).load_min(relation, column)
+    }
+
+    /// 读取关联列的最大值。
+    #[track_caller]
+    fn load_max<R, C, T>(
+        &mut self,
+        relation: R,
+        column: ModelColumn<C, T>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send
+    where
+        R: IntoAggregate<Self>,
+        C: QueryTable<R::Related>,
+        T: Ordered,
+    {
+        std::slice::from_mut(self).load_max(relation, column)
+    }
+
+    #[track_caller]
+    fn load_sum_named<'a>(
         &'a mut self,
         name: &'a str,
         relation: &'a impl ExistenceRelation<Parent = Self>,
@@ -1664,7 +1724,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[track_caller]
-    fn load_avg<'a>(
+    fn load_avg_named<'a>(
         &'a mut self,
         name: &'a str,
         relation: &'a impl ExistenceRelation<Parent = Self>,
@@ -1674,7 +1734,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[track_caller]
-    fn load_min<'a>(
+    fn load_min_named<'a>(
         &'a mut self,
         name: &'a str,
         relation: &'a impl ExistenceRelation<Parent = Self>,
@@ -1684,7 +1744,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[track_caller]
-    fn load_max<'a>(
+    fn load_max_named<'a>(
         &'a mut self,
         name: &'a str,
         relation: &'a impl ExistenceRelation<Parent = Self>,

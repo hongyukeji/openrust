@@ -1235,7 +1235,11 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub(in crate::database) fn grouped_relation_count(mut self, column: &str) -> Self {
+    pub(in crate::database) fn grouped_relation_aggregate(
+        mut self,
+        column: &str,
+        aggregate: Column,
+    ) -> Self {
         self.groups.clear();
         self.limit = None;
         self.offset = None;
@@ -1243,9 +1247,7 @@ impl<'connection> Builder<'connection> {
         self.reorder()
             .select([
                 col(column).alias("orm_relation_key"),
-                col("*")
-                    .aggregate("count", false)
-                    .alias("orm_relation_count"),
+                aggregate.alias("orm_relation_value"),
             ])
             .group_by(&[column])
     }
