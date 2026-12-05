@@ -1,10 +1,10 @@
-use std::{marker::PhantomData, ops::Deref, sync::Arc};
+use std::{fmt, marker::PhantomData, ops::Deref, sync::Arc};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::database::{AnyRow, DatabaseError, DatabaseResult, QueryDecode, Value};
 
-use super::{Attributes, Column, FillValue, Model, relations::Pivot};
+use super::{Attributes, Column, FillValue, Model, Morph, MorphType, relations::Pivot};
 
 /// 多对多关系中连接两个模型的行。用 `#[join_row]` 声明列。
 pub trait JoinRow: Clone + Serialize + Send + Sync + 'static {
@@ -29,6 +29,134 @@ pub struct JoinColumn {
     pub name: &'static str,
     pub selected: &'static str,
     pub required: bool,
+}
+
+/// 由中间表的类型列与主键列共同标识的多态模型。
+pub struct MorphKey<E: Morph> {
+    morph: MorphType<E>,
+    key: E::Key,
+}
+
+impl<E: Morph> MorphKey<E> {
+    #[must_use]
+    pub const fn morph(&self) -> MorphType<E> {
+        self.morph
+    }
+
+    #[must_use]
+    pub const fn key(&self) -> &E::Key {
+        &self.key
+    }
+}
+
+impl<E: Morph<Key: QueryDecode>> MorphKey<E> {
+    #[doc(hidden)]
+    pub fn __decode(row: &AnyRow, kind: &str, key: &str) -> DatabaseResult<Self> {
+        Ok(Self {
+            morph: row.try_get(kind)?,
+            key: row.try_get(key)?,
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn __from_pivot(
+        table: &'static str,
+        pivot: &Pivot,
+        kind: &str,
+        key: &str,
+    ) -> DatabaseResult<Self> {
+        Ok(Self {
+            morph: __decode_join_column(table, pivot, kind)?,
+            key: __decode_join_column(table, pivot, key)?,
+        })
+    }
+}
+
+impl<E: Morph<Key: Clone>> Clone for MorphKey<E> {
+    fn clone(&self) -> Self {
+        Self {
+            morph: self.morph,
+            key: self.key.clone(),
+        }
+    }
+}
+
+impl<E: Morph<Key: PartialEq>> PartialEq for MorphKey<E> {
+    fn eq(&self, other: &Self) -> bool {
+        self.morph == other.morph && self.key == other.key
+    }
+}
+
+impl<E: Morph<Key: fmt::Debug>> fmt::Debug for MorphKey<E> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("MorphKey")
+            .field("type", &self.morph)
+            .field("id", &self.key)
+            .finish()
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct MorphKeyJson<T, K> {
+    #[serde(rename = "type")]
+    morph: T,
+    id: K,
+}
+
+impl<E: Morph> Serialize for MorphKey<E> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        MorphKeyJson {
+            morph: self.morph,
+            id: &self.key,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de, E: Morph<Key: Deserialize<'de>>> Deserialize<'de> for MorphKey<E> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let MorphKeyJson { morph, id } = Deserialize::deserialize(deserializer)?;
+        Ok(Self { morph, key: id })
+    }
+}
+
+#[doc(hidden)]
+pub trait JoinMorphField: 'static {
+    type Row: JoinRow;
+    type Enum: Morph;
+    const TYPE: &'static str;
+    const ID: &'static str;
+}
+
+/// 由 `#[join_row]` 公开的多态中间表字段，例如 `Tagging::taggable`。
+pub struct JoinMorphColumns<F>(PhantomData<fn() -> F>);
+
+impl<F> JoinMorphColumns<F> {
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn __new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<F> Clone for JoinMorphColumns<F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<F> Copy for JoinMorphColumns<F> {}
+
+impl<F: JoinMorphField> fmt::Debug for JoinMorphColumns<F> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("JoinMorphColumns")
+            .field("table", &F::Row::TABLE)
+            .field("type_column", &F::TYPE)
+            .field("id_column", &F::ID)
+            .finish()
+    }
 }
 
 /// 关联模型及连接到父模型的中间表行。

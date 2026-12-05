@@ -773,6 +773,31 @@ impl<M: Model, N: Model, J: JoinRow> NestedCollection for JoinRelation<M, N, J> 
     }
 }
 
+impl<M: Model, N: Model, J: JoinRow> NestedCollection for JoinRelation<M, N, J, false> {
+    type Parent = M;
+    type Related = N;
+
+    fn write<'a>(
+        self,
+        parent: &M,
+        child: CreateBuilder<N>,
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<N>> {
+        self.create_nested(parent, child, transaction)
+    }
+
+    fn hold(
+        self,
+        parent: &mut M,
+        name: &str,
+        models: Vec<N>,
+        _has_rows: bool,
+    ) -> DatabaseResult<()> {
+        hold_created_collection::<M, N, Self>(parent, name, models);
+        Ok(())
+    }
+}
+
 /// 可以通过同一个关系创建的一组声明式子模型。
 #[doc(hidden)]
 pub trait IntoChildCreates<N: Model> {

@@ -1211,6 +1211,58 @@ async fn add_post(author: &Author) -> DatabaseResult<()> {
 
 `#[column("...")]` 映射不同名称的列。写入省略带 `#[default]` 的字段时由数据库填充值。除了可空字段、自动生成的 `id` 和关系时间戳，其他字段在插入时必填。可通过生成的 `values()` 或 `joined!` 为 `attach`、`update_join_row`、`sync` 和 `toggle` 提供值。显式设置的时间戳优先。
 
+### 多态多对多关系 {#many-to-many-polymorphic-relationships}
+
+在中间表行上用 `MorphKey<E>` 声明一对列。名为 `taggable` 的字段读取 `taggable_type` 和 `taggable_id`。在枚举中的模型上声明 `#[morph_to_many]`，在另一端声明 `#[morphed_by_many]`。两个属性都指向同一个字段。示例中的 `taggables` 表需要 `tag_id`、`taggable_type`、`taggable_id` 和带默认值的 `pinned` 列。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{Model, MorphKey, MorphToMany, MorphedByMany, create, join_row, joined, model, morph},
+};
+
+#[morph]
+pub enum Taggable { Post(Post), Video(Video) }
+
+#[join_row(table = "taggables")]
+pub struct Tagging {
+    pub taggable: MorphKey<Taggable>,
+    #[default]
+    pub pinned: bool,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    #[morphed_by_many(Tagging::taggable)]
+    pub posts: MorphedByMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    #[morph_to_many(Tagging::taggable)]
+    pub tags: MorphToMany<Tag, Tagging>,
+}
+
+#[model(morph = "clip")]
+pub struct Video {
+    pub id: i64,
+    #[morph_to_many(Tagging::taggable)]
+    pub tags: MorphToMany<Tag>,
+}
+
+pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
+    let mut post = create!(Post { id })
+        .has(Post::tags, (tag, joined!(Tagging { pinned: true })))
+        .await?;
+    post.load(Post::tags).await?;
+    Ok(post)
+}
+```
+
+关系字段包含 `Tagging` 时，加载关系后可读取 `.join.taggable.morph()` 和 `.join.taggable.key()`。省略 `Tagging` 时直接返回关联模型。两种声明都可用 `joined!` 写入附加列。关系会自动写入类型和主键，同一主键在不同模型类型下的关联彼此独立。正向用 `related_join_key`，反向用 `foreign_join_key` 覆盖 `tag_id`。
+
 ## 定义自定义中间表模型 {#defining-custom-intermediate-table-models}
 
 在多对多关系中调用 `using::<Membership>()`，用类型化 Eloquent 模型加载和写入中间行。模型可声明属性转换和批量赋值字段。重命名访问器后，用 `get_relation::<Membership>("membership")` 读取。关系提供表名、连接和原始关联键，多态关系还提供类型判别列。复合键表用 `incrementing(false)`，自增模型需要实际的主键列。

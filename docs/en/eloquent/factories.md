@@ -2448,6 +2448,8 @@ pub fn with_generated_members(projects: Factory<Project>, members: Factory<Membe
 
 If a call supplied only the related type explicitly as `has::<Member>(...)`, let Rust infer the types with `has(...)` or write `has::<Member, _, _>(...)`.
 
+The same `has` inputs work with [polymorphic many-to-many relationships](./relationships.md#many-to-many-polymorphic-relationships). The relation writes the morph type and key. Use `joined!` for extra columns even if the relation returns plain models.
+
 #### Using a relationship method to assign an owner {#factory-typed-owners}
 
 Pass a declared `BelongsTo` or `MorphTo` method to `r#for`, with an existing owner by reference or a factory. A batch shares one resolved owner. A `MorphTo` method accepts models listed in its enum and supplies their declared aliases. You can still pass an explicit relationship descriptor. A `MorphTo` descriptor supplies its registered target and mapped alias.

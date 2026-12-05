@@ -29,7 +29,7 @@ use openrust::{
     http::{HttpError, Json as ResponseJson},
     model::{
         Column, CreateMany, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, Morph,
-        MorphType, create, join_row, joined, model, morph, row, update,
+        MorphKey, MorphType, MorphedByMany, create, join_row, joined, model, morph, row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -973,6 +973,43 @@ struct NestedPivotLink {
     tag_id: i64,
     #[default]
     weight: i64,
+}
+
+#[morph]
+enum LinkedMedia {
+    Story(LinkedStory),
+    Clip(LinkedClip),
+}
+
+#[join_row(table = "typed_media_links")]
+struct MediaLink {
+    subject: MorphKey<LinkedMedia>,
+    #[default]
+    priority: i64,
+    created_at: Option<openrust::time::Timestamp>,
+}
+
+#[model(table = "typed_link_stories", morph = "feature-story")]
+struct LinkedStory {
+    id: i64,
+    #[morph_to_many(MediaLink::subject, related_join_key = "label_ref")]
+    labels: openrust::model::MorphToMany<LinkedLabel, MediaLink>,
+}
+
+#[model(table = "typed_link_clips", morph = "short-clip")]
+struct LinkedClip {
+    id: i64,
+    #[morph_to_many(MediaLink::subject, related_join_key = "label_ref")]
+    labels: openrust::model::MorphToMany<LinkedLabel>,
+}
+
+#[model(table = "typed_link_labels")]
+struct LinkedLabel {
+    id: i64,
+    #[morphed_by_many(MediaLink::subject, foreign_join_key = "label_ref")]
+    stories: MorphedByMany<LinkedStory, MediaLink>,
+    #[morphed_by_many(MediaLink::subject, foreign_join_key = "label_ref")]
+    clips: MorphedByMany<LinkedClip>,
 }
 
 #[morph]
@@ -3030,6 +3067,7 @@ async fn exercise_declared_many_to_many_creates(
 }
 
 async fn exercise_nested_many_to_many_creates(connection: &Connection) -> DatabaseResult<()> {
+    Box::pin(exercise_declared_morph_join(connection)).await?;
     let reporting = Db::connection(Some("reporting"))?;
     for source in [connection, &reporting] {
         let mut schema = source.get_schema_builder();
@@ -3198,6 +3236,130 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
         for table in tables.into_iter().rev() {
             schema.drop(table).await?;
         }
+    }
+    Ok(())
+}
+
+async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult<()> {
+    let mut schema = connection.get_schema_builder();
+    for table in [
+        "typed_link_stories",
+        "typed_link_clips",
+        "typed_link_labels",
+    ] {
+        schema
+            .create(table, |table| {
+                table.id();
+            })
+            .await?;
+    }
+    schema
+        .create("typed_media_links", |table| {
+            table.big_integer("label_ref");
+            table.string("subject_type", 40);
+            table.big_integer("subject_id");
+            table.big_integer("priority").default(7_i64);
+            table.timestamp("created_at", None).nullable();
+            table.unique(&["label_ref", "subject_type", "subject_id"], None);
+        })
+        .await?;
+
+    let label = create!(LinkedLabel { id: 31_i64 }).await?;
+    let mut story = create!(LinkedStory { id: 15_i64 })
+        .has(
+            LinkedStory::labels,
+            (&label, joined!(MediaLink { priority: 12 })),
+        )
+        .await?;
+    let clip = create!(LinkedClip { id: 15_i64 })
+        .has(
+            LinkedClip::labels,
+            ([&label], |_| joined!(MediaLink { priority: 5 })),
+        )
+        .await?;
+    assert_eq!(clip.labels[0].id, label.id);
+    assert!(!story.labels.is_loaded());
+    story.load(LinkedStory::labels).await?;
+    let link = &story.labels[0].join;
+    assert_eq!(link.subject.key(), &story.id);
+    assert!(link.subject.morph().is::<LinkedStory>());
+    assert_eq!(link.priority, 12);
+    assert!(link.created_at.is_some());
+    assert_eq!(
+        serde_json::to_value(&link.subject).unwrap(),
+        json!({"type": "feature-story", "id": 15})
+    );
+    let decoded: MorphKey<LinkedMedia> =
+        serde_json::from_value(json!({"type": "short-clip", "id": 15})).unwrap();
+    assert!(decoded.morph().is::<LinkedClip>());
+    assert_eq!(decoded.key(), &clip.id);
+    assert!(
+        serde_json::from_value::<MorphKey<LinkedMedia>>(json!({"type": "unknown", "id": 15}))
+            .is_err()
+    );
+
+    let inverse = LinkedLabel::query()
+        .with((LinkedLabel::stories, LinkedLabel::clips))
+        .find_or_fail(label.id)
+        .await?;
+    assert_eq!(inverse.stories[0].join.subject, link.subject);
+    assert_eq!(inverse.clips[0].id, clip.id);
+
+    let direct = create!(story.labels() { id: 32_i64 }).await?;
+    let reverse = create!(LinkedLabel { id: 33_i64 })
+        .has(
+            LinkedLabel::stories,
+            (&story, joined!(MediaLink { priority: 19 })),
+        )
+        .await?;
+    assert_eq!(reverse.stories().get(&reverse).await?[0].join.priority, 19);
+    let before_sync = story.labels().get(&story).await?;
+    assert!(
+        before_sync
+            .iter()
+            .any(|entry| entry.id == direct.id && entry.join.priority == 7)
+    );
+    story
+        .labels()
+        .sync(
+            &story,
+            [(direct.id.into(), joined!(MediaLink { priority: 27 }))],
+            true,
+        )
+        .await?;
+    assert_eq!(story.labels().get(&story).await?[0].join.priority, 27);
+    assert!(label.stories().get(&label).await?.is_empty());
+    assert_eq!(label.clips().get(&label).await?[0].id, clip.id);
+    assert_eq!(
+        LinkedStory::query()
+            .where_attached_to(&story.labels(), std::slice::from_ref(&label))?
+            .count("*")
+            .await?,
+        0
+    );
+    assert_eq!(
+        LinkedClip::query()
+            .where_attached_to(&clip.labels(), std::slice::from_ref(&label))?
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(
+        connection
+            .table("typed_media_links")
+            .r#where("subject_type", "=", "short-clip")
+            .value("priority")
+            .await?,
+        Value::Integer(5)
+    );
+
+    for table in [
+        "typed_media_links",
+        "typed_link_labels",
+        "typed_link_clips",
+        "typed_link_stories",
+    ] {
+        schema.drop(table).await?;
     }
     Ok(())
 }

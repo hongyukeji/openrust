@@ -2448,6 +2448,8 @@ pub fn with_generated_members(projects: Factory<Project>, members: Factory<Membe
 
 原先只显式指定关联模型类型的 `has::<Member>(...)` 调用，改用自动推断的 `has(...)` 或 `has::<Member, _, _>(...)`。
 
+[多态多对多关系](./relationships.md#many-to-many-polymorphic-relationships)也接受这些 `has` 输入。关系会写入多态类型和主键。即使关系直接返回模型，也可用 `joined!` 给附加列赋值。
+
 #### 通过关系方法指定所属模型 {#factory-typed-owners}
 
 向 `r#for` 传入声明式 `BelongsTo` 或 `MorphTo` 的关系方法，并提供已有模型的引用或所属模型工厂。同一批记录共享一个所属模型。`MorphTo` 方法接收枚举中声明的模型，写入该模型的声明别名。也可直接传入关系描述符，`MorphTo` 描述符使用其注册的目标模型和映射别名。

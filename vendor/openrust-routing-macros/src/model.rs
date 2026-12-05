@@ -69,6 +69,8 @@ enum Kind {
     MorphTo,
     MorphOne,
     MorphMany,
+    MorphToMany,
+    MorphedByMany,
 }
 
 impl Kind {
@@ -81,6 +83,8 @@ impl Kind {
             "morph_to" => Some(Self::MorphTo),
             "morph_one" => Some(Self::MorphOne),
             "morph_many" => Some(Self::MorphMany),
+            "morph_to_many" => Some(Self::MorphToMany),
+            "morphed_by_many" => Some(Self::MorphedByMany),
             _ => None,
         }
     }
@@ -94,6 +98,8 @@ impl Kind {
             Self::MorphTo => "MorphTo",
             Self::MorphOne => "MorphOne",
             Self::MorphMany => "MorphMany",
+            Self::MorphToMany => "MorphToMany",
+            Self::MorphedByMany => "MorphedByMany",
         }
     }
 
@@ -104,6 +110,8 @@ impl Kind {
             Self::BelongsToMany => &["table", "foreign_join_key", "related_join_key", "filter"],
             Self::MorphTo => &[],
             Self::MorphOne | Self::MorphMany => &["local_key", "filter"],
+            Self::MorphToMany => &["related_join_key", "filter"],
+            Self::MorphedByMany => &["foreign_join_key", "filter"],
         }
     }
 
@@ -111,6 +119,13 @@ impl Kind {
         matches!(
             self,
             Self::HasOne | Self::BelongsTo | Self::MorphTo | Self::MorphOne
+        )
+    }
+
+    fn is_join(self) -> bool {
+        matches!(
+            self,
+            Self::BelongsToMany | Self::MorphToMany | Self::MorphedByMany
         )
     }
 }
@@ -198,14 +213,21 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             if relation.is_some() {
                 return Err(Error::new_spanned(attr, "字段只能声明一个关系"));
             }
-            let (options, inverse) = if matches!(kind, Kind::MorphOne | Kind::MorphMany) {
+            let (options, inverse) = if matches!(
+                kind,
+                Kind::MorphOne | Kind::MorphMany | Kind::MorphToMany | Kind::MorphedByMany
+            ) {
                 let arguments =
                     attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
                 let mut arguments = arguments.into_iter();
                 let Some(Meta::Path(path)) = arguments.next() else {
                     return Err(Error::new_spanned(
                         attr,
-                        "多态反向关系需要指定子模型的 morph_to 方法",
+                        if kind.is_join() {
+                            "多态中间表关系需要指定 `Tagging::taggable` 这样的中间表字段"
+                        } else {
+                            "多态反向关系需要指定子模型的 morph_to 方法"
+                        },
                     ));
                 };
                 let mut selection = None;
@@ -280,13 +302,13 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
         };
         let join = match tail {
             Some(GenericArgument::Type(join))
-                if kind == Kind::BelongsToMany
+                if kind.is_join()
                     && !matches!(join, Type::Tuple(tuple) if tuple.elems.is_empty()) =>
             {
                 Some(join.clone())
             }
             Some(GenericArgument::Type(Type::Tuple(tuple)))
-                if kind == Kind::BelongsToMany && tuple.elems.is_empty() =>
+                if kind.is_join() && tuple.elems.is_empty() =>
             {
                 None
             }
@@ -453,6 +475,42 @@ impl Relation {
                         base,
                     ),
                 }
+            }
+            Kind::MorphToMany | Kind::MorphedByMany => {
+                let name = self.field.unraw().to_string();
+                let path = &self.inverse.as_ref().expect("多态中间表字段已检查").method;
+                let (method, key) = if self.kind == Kind::MorphedByMany {
+                    (
+                        quote!(__morphed_by_many),
+                        external_key("foreign_join_key", format!("{parent}_id"))?,
+                    )
+                } else {
+                    let related_name = related_name(related)?;
+                    (
+                        quote!(__morph_to_many),
+                        external_key("related_join_key", format!("{related_name}_id"))?,
+                    )
+                };
+                let mut row = path.clone();
+                if row.segments.len() < 2 {
+                    return Err(Error::new_spanned(
+                        path,
+                        "请指定中间表字段路径，如 `Tagging::taggable`",
+                    ));
+                }
+                row.segments.pop();
+                row.segments.pop_punct();
+                let join = self
+                    .join
+                    .as_ref()
+                    .map_or_else(|| quote!(#row), |join| quote!(#join));
+                let read = self.join.is_some();
+                let relation =
+                    quote!(#descriptors::JoinRelation<#parent_ty, #related, #join, #read>);
+                (
+                    relation.clone(),
+                    quote!(<#relation>::#method(#path, #name, #key)),
+                )
             }
             Kind::MorphTo => {
                 let name = self.field.unraw().to_string();
@@ -625,7 +683,9 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             | Kind::HasMany
             | Kind::BelongsToMany
             | Kind::MorphOne
-            | Kind::MorphMany => {
+            | Kind::MorphMany
+            | Kind::MorphToMany
+            | Kind::MorphedByMany => {
                 let related = &relation.related;
                 let input = if matches!(relation.kind, Kind::HasOne | Kind::MorphOne) {
                     quote!(::openrust::model::IntoCreate<#related>)

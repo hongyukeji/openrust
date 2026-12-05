@@ -76,13 +76,15 @@ pub use fill::{Assignments, Fill, FillRef, FillValue, update_filled};
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use join_row::__decode_join_column;
-pub use join_row::{JoinColumn, JoinRow, JoinValues, Joined};
+pub use join_row::{
+    JoinColumn, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues, Joined, MorphKey,
+};
 pub use metadata::ModelMetadata;
 pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
 pub use model_fields::{
     __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
-    MorphMany, MorphOne,
+    MorphMany, MorphOne, MorphToMany, MorphedByMany,
 };
 pub use model_list::ModelList;
 #[doc(hidden)]

@@ -150,6 +150,18 @@ impl<P: Model, R: Model, J: JoinRow> FactoryJoinRelation<P, R> for JoinRelation<
     }
 }
 
+impl<P: Model, R: Model, J: JoinRow> FactoryJoinRelation<P, R> for JoinRelation<P, R, J, false> {
+    type Values = JoinValues<J>;
+
+    fn raw(&self) -> &BelongsToMany<P, R> {
+        self.factory_relation()
+    }
+
+    fn hold(&self, parent: &mut P, name: &str, models: Vec<R>) {
+        hold_created_collection::<P, R, Self>(parent, name, models);
+    }
+}
+
 trait IntoPivotValues: Clone + Send + Sync + 'static {
     fn pivot_values(self) -> DatabaseResult<Values>;
 }

@@ -1211,6 +1211,58 @@ async fn add_post(author: &Author) -> DatabaseResult<()> {
 
 `#[column("...")]` maps a field to a differently named column. `#[default]` leaves a value to the database when the write omits it. Other fields are required unless they are optional, generated `id`, or relationship timestamps. The generated `values()` builder and `joined!` can be used with `attach`, `update_join_row`, `sync`, and `toggle`. An explicit timestamp value takes precedence over the generated one.
 
+### Many-to-many polymorphic relationships {#many-to-many-polymorphic-relationships}
+
+Declare the pair of columns on a join row with `MorphKey<E>`. A field named `taggable` reads `taggable_type` and `taggable_id`. Use `#[morph_to_many]` on each model in the enum and `#[morphed_by_many]` on the other side. Both attributes point to the same field. The example expects the `taggables` table to have `tag_id`, `taggable_type`, `taggable_id`, and a `pinned` column with a default.
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{Model, MorphKey, MorphToMany, MorphedByMany, create, join_row, joined, model, morph},
+};
+
+#[morph]
+pub enum Taggable { Post(Post), Video(Video) }
+
+#[join_row(table = "taggables")]
+pub struct Tagging {
+    pub taggable: MorphKey<Taggable>,
+    #[default]
+    pub pinned: bool,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    #[morphed_by_many(Tagging::taggable)]
+    pub posts: MorphedByMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    #[morph_to_many(Tagging::taggable)]
+    pub tags: MorphToMany<Tag, Tagging>,
+}
+
+#[model(morph = "clip")]
+pub struct Video {
+    pub id: i64,
+    #[morph_to_many(Tagging::taggable)]
+    pub tags: MorphToMany<Tag>,
+}
+
+pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
+    let mut post = create!(Post { id })
+        .has(Post::tags, (tag, joined!(Tagging { pinned: true })))
+        .await?;
+    post.load(Post::tags).await?;
+    Ok(post)
+}
+```
+
+When the relation field includes `Tagging`, load the relation to read `.join.taggable.morph()` and `.join.taggable.key()`. Omitting `Tagging` returns plain related models. Both forms accept `joined!` for extra columns. The relationship supplies the type and key, keeping links with the same key in different model types separate. Use `related_join_key` on the forward relation or `foreign_join_key` on the inverse to override `tag_id`.
+
 ## Defining Custom Intermediate Table Models {#defining-custom-intermediate-table-models}
 
 Use `using::<Membership>()` on a many-to-many relationship to load and write intermediate rows as a typed Eloquent model. Declare the model’s casts and fillable attributes as usual. Read the result with `get_relation::<Membership>("membership")` when the accessor is renamed. The relation supplies the table, connection, and original link keys, including the morph type for polymorphic links. Use `incrementing(false)` for a composite-key table. An incrementing pivot requires an actual primary key column.

@@ -1211,6 +1211,58 @@ async fn add_post(author: &Author) -> DatabaseResult<()> {
 
 `#[column("...")]` 對應不同名稱的欄位。寫入省略標有 `#[default]` 的欄位時，由資料庫填入預設值。除了可空欄位、自動產生的 `id` 和關聯時間戳記，其他欄位在新增時為必填。可透過產生的 `values()` 或 `joined!` 為 `attach`、`update_join_row`、`sync` 和 `toggle` 提供值。明確設定的時間戳記優先。
 
+### 多型多對多關聯 {#many-to-many-polymorphic-relationships}
+
+在中介表列上用 `MorphKey<E>` 宣告一對欄位。名為 `taggable` 的欄位會讀取 `taggable_type` 與 `taggable_id`。在列舉中的模型上宣告 `#[morph_to_many]`，在另一端宣告 `#[morphed_by_many]`。兩個屬性都指向同一個欄位。範例中的 `taggables` 表需要 `tag_id`、`taggable_type`、`taggable_id` 和有預設值的 `pinned` 欄位。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{Model, MorphKey, MorphToMany, MorphedByMany, create, join_row, joined, model, morph},
+};
+
+#[morph]
+pub enum Taggable { Post(Post), Video(Video) }
+
+#[join_row(table = "taggables")]
+pub struct Tagging {
+    pub taggable: MorphKey<Taggable>,
+    #[default]
+    pub pinned: bool,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    #[morphed_by_many(Tagging::taggable)]
+    pub posts: MorphedByMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    #[morph_to_many(Tagging::taggable)]
+    pub tags: MorphToMany<Tag, Tagging>,
+}
+
+#[model(morph = "clip")]
+pub struct Video {
+    pub id: i64,
+    #[morph_to_many(Tagging::taggable)]
+    pub tags: MorphToMany<Tag>,
+}
+
+pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
+    let mut post = create!(Post { id })
+        .has(Post::tags, (tag, joined!(Tagging { pinned: true })))
+        .await?;
+    post.load(Post::tags).await?;
+    Ok(post)
+}
+```
+
+關聯欄位包含 `Tagging` 時，載入關聯後可讀取 `.join.taggable.morph()` 和 `.join.taggable.key()`。省略 `Tagging` 時直接傳回關聯模型。兩種宣告都可用 `joined!` 寫入額外欄位。關聯會自動寫入類型和主鍵，同一主鍵在不同模型類型下的關聯彼此獨立。正向用 `related_join_key`，反向用 `foreign_join_key` 覆寫 `tag_id`。
+
 ## 定義自訂中介資料表模型 {#defining-custom-intermediate-table-models}
 
 在多對多關聯呼叫 `using::<Membership>()`，以具型別的 Eloquent 模型載入及寫入中介資料列。模型可宣告屬性轉換與批次賦值欄位。重新命名存取器後，以 `get_relation::<Membership>("membership")` 讀取。關聯提供資料表、連線與原始關聯鍵，多型關聯也提供型別判別欄位。複合鍵資料表使用 `incrementing(false)`，自動遞增模型需要實際的主鍵欄位。

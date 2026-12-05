@@ -5,8 +5,8 @@ use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, V
 use super::{
     super::{
         Attributes, Builder, CreateBuilder, CreateMany, CreateModel, CreateTarget, EagerLoads,
-        IntoCreate, JoinRow, JoinValues, Joined, MassUpdateModel, Model, RelatedCollection,
-        RelatedModels, join_row::read_join_row,
+        IntoCreate, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues, Joined, MassUpdateModel,
+        Model, MorphModel, RelatedCollection, RelatedModels, Variant, join_row::read_join_row,
     },
     BelongsToMany, ConstrainableRelation, ExistenceRelation, NestedRelation, Relation,
     RelationCountQuery, SyncChanges, ToggleChanges,
@@ -118,19 +118,74 @@ impl<R: Model, J: JoinRow> RelatedModels for JoinedCollection<R, J> {
 }
 
 /// 由 `BelongsToMany::with_join_row` 声明的类型化多对多关系。
-pub struct JoinRelation<P: Model, R: Model, J: JoinRow> {
+pub struct JoinRelation<P: Model, R: Model, J: JoinRow, const READ: bool = true> {
     relation: BelongsToMany<P, R>,
     accessor: &'static str,
     row: PhantomData<fn() -> J>,
 }
 
-impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> Deref for JoinRelation<P, R, J, READ> {
+    type Target = BelongsToMany<P, R>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.relation
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> JoinRelation<P, R, J, READ> {
     pub(super) fn new(relation: BelongsToMany<P, R>, accessor: &'static str) -> Self {
         Self {
             relation,
             accessor,
             row: PhantomData,
         }
+    }
+
+    #[doc(hidden)]
+    pub fn __morph_to_many<F: JoinMorphField<Row = J>>(
+        _columns: JoinMorphColumns<F>,
+        name: &'static str,
+        related: &'static str,
+    ) -> Self
+    where
+        P: MorphModel,
+        F::Enum: Variant<P>,
+    {
+        Self::from_morph(name, F::ID, related, F::TYPE, P::__MORPH_NAME)
+    }
+
+    #[doc(hidden)]
+    pub fn __morphed_by_many<F: JoinMorphField<Row = J>>(
+        _columns: JoinMorphColumns<F>,
+        name: &'static str,
+        foreign: &'static str,
+    ) -> Self
+    where
+        R: MorphModel,
+        F::Enum: Variant<R>,
+    {
+        Self::from_morph(name, foreign, F::ID, F::TYPE, R::__MORPH_NAME)
+    }
+
+    fn from_morph(
+        name: &'static str,
+        foreign: &'static str,
+        related: &'static str,
+        kind: &'static str,
+        alias: &'static str,
+    ) -> Self {
+        let relation = BelongsToMany::new(
+            J::TABLE,
+            foreign,
+            related,
+            P::__primary_key(),
+            R::__primary_key(),
+        )
+        .morph(kind, alias)
+        .__named_factory(name)
+        .configure_join_row::<J>(READ)
+        .expect("多态中间表声明不匹配");
+        Self::new(relation, "pivot")
     }
 
     #[doc(hidden)]
@@ -148,17 +203,6 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
         transaction: &'a mut Transaction,
     ) -> DatabaseFuture<'a, DatabaseResult<R>> {
         self.relation.create_nested(parent, builder, transaction)
-    }
-
-    pub(in crate::database::eloquent) fn hold_empty(
-        &self,
-        parent: &mut P,
-        name: &str,
-    ) -> DatabaseResult<()> {
-        let result =
-            JoinedCollection::new(RelatedCollection::from_models(Vec::new()), self.accessor)?;
-        parent.set_relation::<Self>(name, result);
-        Ok(())
     }
 
     pub(in crate::database::eloquent) fn factory_relation(&self) -> &BelongsToMany<P, R> {
@@ -187,7 +231,10 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
     pub fn get<'a>(
         &'a self,
         parent: &'a P,
-    ) -> DatabaseFuture<'a, DatabaseResult<JoinedCollection<R, J>>> {
+    ) -> DatabaseFuture<'a, DatabaseResult<<Self as Relation>::Output>>
+    where
+        Self: Relation<Parent = P>,
+    {
         self.get_results(parent)
     }
 
@@ -264,7 +311,7 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
     }
 }
 
-impl<P: Model, R: CreateModel, J: JoinRow> JoinRelation<P, R, J> {
+impl<P: Model, R: CreateModel, J: JoinRow, const READ: bool> JoinRelation<P, R, J, READ> {
     /// 创建关联模型，并在同一事务中写入中间表。
     #[track_caller]
     pub fn create(self) -> R::Builder {
@@ -291,12 +338,27 @@ impl<P: Model, R: CreateModel, J: JoinRow> JoinRelation<P, R, J> {
     }
 }
 
-impl<P: Model, R: CreateModel, J: JoinRow> CreateTarget for JoinRelation<P, R, J> {
+impl<P: Model, R: CreateModel, J: JoinRow, const READ: bool> CreateTarget
+    for JoinRelation<P, R, J, READ>
+{
     type Related = R;
 
     #[track_caller]
     fn __create_target(self) -> R::Builder {
         self.create()
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
+    pub(in crate::database::eloquent) fn hold_empty(
+        &self,
+        parent: &mut P,
+        name: &str,
+    ) -> DatabaseResult<()> {
+        let result =
+            JoinedCollection::new(RelatedCollection::from_models(Vec::new()), self.accessor)?;
+        parent.set_relation::<Self>(name, result);
+        Ok(())
     }
 }
 
@@ -375,7 +437,61 @@ impl<P: Model, R: Model, J: JoinRow> Relation for JoinRelation<P, R, J> {
     }
 }
 
-impl<P: Model, R: Model, J: JoinRow> ExistenceRelation for JoinRelation<P, R, J> {
+impl<P: Model, R: Model, J: JoinRow> Relation for JoinRelation<P, R, J, false> {
+    type Parent = P;
+    type Output = RelatedCollection<R>;
+
+    fn is_empty_collection(output: &Self::Output) -> bool {
+        output.is_empty()
+    }
+
+    fn serialize(output: &Self::Output) -> DatabaseResult<Option<serde_json::Value>> {
+        BelongsToMany::<P, R>::serialize(output)
+    }
+
+    fn queueable_relations(output: &Self::Output) -> Vec<String> {
+        BelongsToMany::<P, R>::queueable_relations(output)
+    }
+
+    fn autoload_output(output: &Self::Output) -> Option<Self::Output> {
+        BelongsToMany::<P, R>::autoload_output(output)
+    }
+
+    fn attach_autoload(outputs: &mut [Self::Output]) {
+        BelongsToMany::<P, R>::attach_autoload(outputs);
+    }
+
+    fn push_loaded<'a>(
+        output: &'a Self::Output,
+        context: &'a mut super::PushContext,
+    ) -> DatabaseFuture<'a, (Option<Self::Output>, DatabaseResult<bool>)> {
+        BelongsToMany::<P, R>::push_loaded(output, context)
+    }
+
+    #[track_caller]
+    fn match_results<'a>(
+        &'a self,
+        parents: &'a [&'a P],
+    ) -> DatabaseFuture<'a, DatabaseResult<Vec<Self::Output>>> {
+        self.relation.match_results(parents)
+    }
+
+    #[track_caller]
+    fn match_results_in_transaction<'a>(
+        &'a self,
+        parents: &'a [&'a P],
+        transaction: &'a mut Transaction,
+    ) -> DatabaseFuture<'a, DatabaseResult<Vec<Self::Output>>> {
+        self.relation
+            .match_results_in_transaction(parents, transaction)
+    }
+}
+
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> ExistenceRelation
+    for JoinRelation<P, R, J, READ>
+where
+    Self: Relation<Parent = P>,
+{
     fn get_relation_existence_query(
         &self,
         connection: &Connection,
@@ -386,7 +502,11 @@ impl<P: Model, R: Model, J: JoinRow> ExistenceRelation for JoinRelation<P, R, J>
     }
 }
 
-impl<P: Model, R: Model, J: JoinRow> NestedRelation for JoinRelation<P, R, J> {
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> NestedRelation
+    for JoinRelation<P, R, J, READ>
+where
+    Self: Relation<Parent = P>,
+{
     type Related = R;
 
     fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<RelationCountQuery> {
@@ -430,7 +550,11 @@ impl<P: Model, R: Model, J: JoinRow> NestedRelation for JoinRelation<P, R, J> {
     }
 }
 
-impl<P: Model, R: Model, J: JoinRow> ConstrainableRelation for JoinRelation<P, R, J> {
+impl<P: Model, R: Model, J: JoinRow, const READ: bool> ConstrainableRelation
+    for JoinRelation<P, R, J, READ>
+where
+    Self: Relation<Parent = P>,
+{
     type Related = R;
 
     fn constrain_query(

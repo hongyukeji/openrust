@@ -2448,6 +2448,8 @@ pub fn with_generated_members(projects: Factory<Project>, members: Factory<Membe
 
 原先僅明確指定關聯模型型別的 `has::<Member>(...)` 呼叫，請改用自動推斷的 `has(...)` 或 `has::<Member, _, _>(...)`。
 
+[多型多對多關聯](./relationships.md#many-to-many-polymorphic-relationships)也接受這些 `has` 輸入。關聯會寫入多型類型和主鍵。即使關聯直接傳回模型，也可用 `joined!` 指定附加欄位。
+
 #### 透過關聯方法指定所屬模型 {#factory-typed-owners}
 
 向 `r#for` 傳入宣告式 `BelongsTo` 或 `MorphTo` 的關聯方法，並提供既有模型的參照或所屬模型工廠。同一批記錄共用一個所屬模型。`MorphTo` 方法接受列舉裡宣告的模型，並寫入該模型的宣告別名。也可直接傳入關聯描述元，`MorphTo` 描述元使用登錄的目標模型與對應別名。

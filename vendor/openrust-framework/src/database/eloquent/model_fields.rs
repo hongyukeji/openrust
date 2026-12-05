@@ -235,6 +235,8 @@ impl<R: Model, J: ManyFieldRows<R>> Deref for LoadedMany<R, J> {
 pub type HasMany<R> = LoadedMany<R>;
 pub type BelongsToMany<R, J = ()> = LoadedMany<R, J>;
 pub type MorphMany<R> = LoadedMany<R>;
+pub type MorphToMany<R, J = ()> = LoadedMany<R, J>;
+pub type MorphedByMany<R, J = ()> = LoadedMany<R, J>;
 
 #[doc(hidden)]
 pub trait OneFieldRow: Send + Sync + 'static {

@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{
-    Error, Expr, ExprLit, ExprStruct, Fields, ItemStruct, Lit, LitStr, Member, Meta, Result, Token,
+    Error, Expr, ExprLit, ExprStruct, Fields, GenericArgument, ItemStruct, Lit, LitStr, Member,
+    Meta, PathArguments, Result, Token, Type,
     ext::IdentExt,
     parse::{Parse, ParseStream},
     punctuated::Punctuated,
@@ -63,6 +64,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let mut setters = Vec::new();
     let mut raw_fields = Vec::new();
     let mut pivot_fields = Vec::new();
+    let mut morph_markers = Vec::new();
     let mut created_at = quote!(None);
     let mut updated_at = quote!(None);
 
@@ -90,6 +92,54 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
         field.attrs = retained;
+        if super::option_inner(ty).and_then(morph_enum).is_some() {
+            return Err(Error::new_spanned(
+                ty,
+                "中间表的 `MorphKey` 不能放在 `Option` 中",
+            ));
+        }
+        if let Some(enumeration) = morph_enum(ty) {
+            let field = ident.unraw().to_string();
+            if let Some(column) = &renamed
+                && column.value() != field
+            {
+                return Err(Error::new_spanned(
+                    column,
+                    "`MorphKey` 的两列由字段名派生，请更改字段名",
+                ));
+            }
+            let kind = LitStr::new(&format!("{field}_type"), ident.span());
+            let key = LitStr::new(&format!("{field}_id"), ident.span());
+            let [kind_selected, key_selected] = [&kind, &key].map(selected_column);
+            for (column, selected) in [(&kind, &kind_selected), (&key, &key_selected)] {
+                if !identifier(&column.value()) || !seen.insert(column.value().to_ascii_lowercase())
+                {
+                    return Err(Error::new_spanned(ident, "多态中间表的列名无效或重复"));
+                }
+                definitions.push(quote!(::openrust::model::JoinColumn { name: #column, selected: #selected, required: false }));
+            }
+            let marker = format_ident!("__JoinMorph_{name}_{field}");
+            morph_markers.push(quote! {
+                #[doc(hidden)]
+                #[allow(non_camel_case_types)]
+                #vis struct #marker;
+
+                impl ::openrust::model::JoinMorphField for #marker {
+                    type Row = #name;
+                    type Enum = #enumeration;
+                    const TYPE: &'static str = #kind;
+                    const ID: &'static str = #key;
+                }
+            });
+            columns.push(quote! {
+                #[allow(non_upper_case_globals)]
+                #vis const #ident: ::openrust::model::JoinMorphColumns<#marker> = ::openrust::model::JoinMorphColumns::__new();
+            });
+            raw_fields.push(quote!(#ident: <#ty>::__decode(row, #kind_selected, #key_selected)?));
+            pivot_fields
+                .push(quote!(#ident: <#ty>::__from_pivot(Self::TABLE, pivot, #kind, #key)?));
+            continue;
+        }
         let column =
             renamed.unwrap_or_else(|| LitStr::new(&ident.unraw().to_string(), ident.span()));
         let value = column.value();
@@ -107,7 +157,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             false
         };
         let required = !default && !timestamp && value != "id" && super::option_inner(ty).is_none();
-        let selected = LitStr::new(&format!("orm_join_{value}"), column.span());
+        let selected = selected_column(&column);
         definitions.push(quote!(::openrust::model::JoinColumn { name: #column, selected: #selected, required: #required }));
         columns.push(quote!(
             #[allow(non_upper_case_globals)]
@@ -126,6 +176,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #[derive(::core::clone::Clone, ::core::fmt::Debug, ::openrust::validation::__private::serde::Serialize)]
         #[serde(crate = "::openrust::validation::__private::serde")]
         #item
+        #(#morph_markers)*
 
         impl ::openrust::model::JoinRow for #name {
             const TABLE: &'static str = #table;
@@ -175,6 +226,28 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
     })
+}
+
+fn selected_column(column: &LitStr) -> LitStr {
+    LitStr::new(&format!("orm_join_{}", column.value()), column.span())
+}
+
+fn morph_enum(ty: &Type) -> Option<&Type> {
+    let Type::Path(path) = ty else {
+        return None;
+    };
+    let segment = path.path.segments.last()?;
+    if segment.ident != "MorphKey" {
+        return None;
+    }
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    let mut arguments = arguments.args.iter();
+    match (arguments.next(), arguments.next()) {
+        (Some(GenericArgument::Type(enumeration)), None) => Some(enumeration),
+        _ => None,
+    }
 }
 
 pub(super) fn expand_values(input: ExprStruct) -> Result<TokenStream> {

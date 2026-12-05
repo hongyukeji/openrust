@@ -276,17 +276,27 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     }
 
     /// 为中间表声明类型化列、必填列和时间戳。
-    pub fn with_join_row<J: JoinRow>(mut self) -> DatabaseResult<JoinRelation<P, R, J>> {
+    pub fn with_join_row<J: JoinRow>(self) -> DatabaseResult<JoinRelation<P, R, J>> {
+        let relation = self.configure_join_row::<J>(true)?;
+        let accessor = relation.pivot_accessor;
+        Ok(JoinRelation::new(relation, accessor))
+    }
+
+    pub(super) fn configure_join_row<J: JoinRow>(
+        mut self,
+        read_join_row: bool,
+    ) -> DatabaseResult<Self> {
         if self.pivot.table != J::TABLE || self.custom_pivot.is_some() {
             return Err(DatabaseError::InvalidQuery("类型化中间表与当前关系不匹配"));
         }
         self.join_columns = Some(J::__COLUMNS);
-        self = self.with_pivot(J::__COLUMNS.iter().map(|column| column.name));
+        if read_join_row {
+            self = self.with_pivot(J::__COLUMNS.iter().map(|column| column.name));
+        }
         if J::__CREATED_AT.is_some() || J::__UPDATED_AT.is_some() {
             self = self.with_timestamp_columns(J::__CREATED_AT, J::__UPDATED_AT)?;
         }
-        let accessor = self.pivot_accessor;
-        Ok(JoinRelation::new(self, accessor))
+        Ok(self)
     }
 
     #[must_use]
