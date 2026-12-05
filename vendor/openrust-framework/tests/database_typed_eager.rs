@@ -5,7 +5,7 @@ use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseResult, Db,
+        Connection, DatabaseError, DatabaseResult, Db,
         eloquent::{
             Collection, ModelMetadata, ModelState, NamedRelations, RelatedCollection,
             relations::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo},
@@ -15,7 +15,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
     model::Model,
-    prelude::Relation as _,
+    prelude::{MorphRelation as _, Relation as _},
     routing::Router,
 };
 use serde_json::{Value as Json, json};
@@ -154,6 +154,7 @@ impl Source {
     fn target_relation() -> MorphTo<Self> {
         MorphTo::new("target_type", "target_id")
             .target::<Author>("author", "id")
+            .target::<Author>("author_by_mentor", "mentor_id")
             .target::<Post>("post", "id")
     }
 }
@@ -276,6 +277,109 @@ async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
         )
         .get()
         .await
+}
+
+async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .filter(
+            Source::target
+                .of::<Post>()
+                .exists_where(Post::comments.exists_where(col("id").eq(100))),
+        )
+        .get()
+        .await
+}
+
+async fn exercise_morph_methods(connection: &Connection) -> DatabaseResult<()> {
+    connection
+        .statement(
+            "INSERT INTO case_eager_sources VALUES (7, 'author_by_mentor', 1)",
+            &[],
+        )
+        .await?;
+    let sources = || Source::query_on(connection).order_by("id", "asc");
+    let posts = Source::target.of::<Post>();
+    let authors = Source::target.of::<Author>();
+    assert_eq!(
+        sources()
+            .filter(Source::target.exists())
+            .model_keys()
+            .await?,
+        vec![1_i64.into(), 2_i64.into(), 7_i64.into()]
+    );
+    assert_eq!(sources().has(posts).model_keys().await?, vec![2_i64.into()]);
+    assert_eq!(
+        sources()
+            .has_where(posts, col("id").eq(10))
+            .model_keys()
+            .await?,
+        vec![2_i64.into()]
+    );
+    assert_eq!(
+        sources().doesnt_have(posts).model_keys().await?,
+        vec![5_i64.into()]
+    );
+    assert_eq!(
+        sources()
+            .doesnt_have_where(posts, col("id").eq(11))
+            .model_keys()
+            .await?,
+        vec![2_i64.into(), 5_i64.into()]
+    );
+    assert_eq!(
+        sources().filter(!posts.exists()).model_keys().await?,
+        vec![
+            1_i64.into(),
+            3_i64.into(),
+            4_i64.into(),
+            5_i64.into(),
+            6_i64.into(),
+            7_i64.into()
+        ]
+    );
+    assert_eq!(
+        sources()
+            .filter(posts.exists_where(col("id").eq(10)) | authors.exists_where(col("id").eq(2)))
+            .model_keys()
+            .await?,
+        vec![1_i64.into(), 2_i64.into(), 7_i64.into()]
+    );
+    assert_eq!(sources_with_post().await?.model_keys(), vec![2_i64.into()]);
+    let author = Author::query_on(connection).find_or_fail(2).await?;
+    assert_eq!(
+        sources()
+            .filter(Source::target.is(&author))
+            .from("eager_sources as origin_row")
+            .model_keys()
+            .await?,
+        vec![1_i64.into(), 7_i64.into()]
+    );
+    connection
+        .statement(
+            "INSERT INTO case_eager_sources VALUES (8, 'author_by_mentor', NULL)",
+            &[],
+        )
+        .await?;
+    let author = Author::query_on(connection).find_or_fail(1).await?;
+    assert!(
+        sources()
+            .filter(Source::target.is(&author))
+            .model_keys()
+            .await?
+            .is_empty()
+    );
+    assert!(matches!(
+        sources().has(Source::target.of::<Comment>()).get().await,
+        Err(DatabaseError::InvalidQuery("多态关系未注册指定的目标模型"))
+    ));
+    assert!(
+        sources()
+            .has_where(posts, col("eager_posts.missing_field").eq(1))
+            .get()
+            .await
+            .is_err()
+    );
+    Ok(())
 }
 
 async fn exercise_existence_conditions(connection: &Connection) -> DatabaseResult<()> {
@@ -652,6 +756,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_load_missing(connection).await?;
     exercise_query_constraints(connection).await?;
     exercise_existence_conditions(connection).await?;
+    exercise_morph_methods(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -747,6 +852,10 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
+    }
+
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("eager.sqlite")).unwrap();
     store_configuration(
@@ -760,6 +869,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/missing", missing)?;
             router.get("/authors/ranked", ranked)?;
             router.get("/authors/with-comment", with_comment)?;
+            router.get("/sources/with-post", with_post)?;
             Ok(())
         }))
         .create()
@@ -775,7 +885,8 @@ async fn sqlite_typed_eager_through_http() {
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/api/authors", listener.local_addr().unwrap());
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let url = format!("{base}/api/authors");
     let server = tokio::spawn(async move {
         let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
             kernel.clone().handle_transport(request)
@@ -831,6 +942,16 @@ async fn sqlite_typed_eager_through_http() {
     );
     let response = client
         .get(format!("{url}/with-comment"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body.as_array().unwrap().len(), 1);
+    assert_eq!(body[0]["id"], 2);
+    let response = client
+        .get(format!("{base}/api/sources/with-post"))
         .send()
         .await
         .unwrap();

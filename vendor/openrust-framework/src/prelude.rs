@@ -7,7 +7,7 @@ pub use crate::http::{
     Body, HttpError, HttpFuture, IntoResponse, Json, Redirect, RedirectResponse, Request, Response,
     StatusCode,
 };
-pub use crate::model::Relation;
+pub use crate::model::{MorphRelation, Relation};
 pub use crate::routing::{Bound, Params, RouteModel, Router};
 pub use crate::session::Session;
 pub use crate::support::facades::Route;

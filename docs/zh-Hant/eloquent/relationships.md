@@ -619,6 +619,27 @@ pub async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
 
 巢狀條件篩選至少有一篇文章包含留言 `100` 的作者。透過 `morph_to_method` 登錄的反向多型關聯可用 `has` 和 `doesnt_have` 檢查已儲存類型及對應記錄是否存在。若傳入 `&author.posts()` 這類描述符實例，請使用 `where_has` 或 `where_doesnt_have`。
 
+### 依多型目標類型篩選 {#typed-morph-target}
+
+匯入 `MorphRelation` 後可使用透過 `morph_to_method` 登錄的關聯方法。`Source::target.exists()` 檢查任一已登錄類型是否有現存目標，`Source::target.is(&post)` 則以設定中的類型別名及目標鍵比對指定文章。用 `of::<Post>()` 將條件限定到某一目標模型類型。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, MorphRelation, Relation};
+
+pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .filter(
+            Source::target.of::<Post>()
+                .exists_where(Post::comments.exists_where(col("id").eq(100))),
+        )
+        .get()
+        .await
+}
+```
+
+`doesnt_have(Source::target.of::<Post>())` 保留類型為文章且目標已缺少的記錄。`doesnt_have_where` 也會保留關聯文章不符合條件的記錄。若也需要比對其他類型及類型為空的記錄，可用 `!Source::target.of::<Post>().exists()` 反轉。指定的目標模型若未在關聯中登錄，查詢會回傳錯誤。
+
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 
 在模型或集合上呼叫 `load_missing`，傳入已註冊的關聯方法、元組或巢狀載入宣告。每一層只查詢尚未載入該關聯的模型。已載入的父關聯仍參與下一層，因此可為先前載入的文章補載缺少的留言與標籤。某一層全部載入時不會送出查詢，已快取的空結果也算已載入。

@@ -764,6 +764,79 @@ impl<P: Model> MorphTo<P> {
         }
     }
 
+    pub(in crate::database::eloquent) fn typed_existence_condition<R: Model>(
+        &self,
+        connection: &Connection,
+        parent: &str,
+        condition: Option<&query::Conditions>,
+        missing: bool,
+    ) -> DatabaseResult<query::Conditions> {
+        let column = format!("{parent}.{}", self.type_column);
+        let targets = self.typed_targets::<R>()?;
+        let queries = targets
+            .map(|(alias, target)| {
+                let mut related = target.existence_query(connection, parent)?;
+                if let Some(condition) = condition {
+                    let mut condition = condition.clone();
+                    condition.qualify_relation_columns(
+                        Some(R::metadata().table),
+                        related.relation_qualifier(),
+                    );
+                    related = related.where_nested(|_| condition);
+                }
+                Ok((alias, related.select([query::Expression::new("1")])))
+            })
+            .collect::<DatabaseResult<Vec<_>>>()?;
+        let operator = if missing { "<" } else { ">=" };
+        let predicate = connection
+            .table(parent)
+            .morph_count_expression(&column, queries, operator, 1, false, false)?;
+        Ok(query::Conditions::default()
+            .where_nested(|scope| scope.where_not_null(&column) & predicate))
+    }
+
+    pub(in crate::database::eloquent) fn typed_identity_condition<R: Model>(
+        &self,
+        parent: &str,
+        attributes: &Attributes,
+    ) -> DatabaseResult<query::Conditions> {
+        let kind = format!("{parent}.{}", self.type_column);
+        let key = format!("{parent}.{}", self.id_column);
+        let targets = self.typed_targets::<R>()?;
+        Ok(query::Conditions::default().where_nested(|scope| {
+            scope.where_not_null(&key).where_nested(|scope| {
+                targets.fold(scope, |scope, (alias, target)| {
+                    let value = attributes
+                        .get(target.owner_key())
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    scope.or_where_nested(|branch| {
+                        branch
+                            .where_null_safe_equals(&kind, alias)
+                            .where_null_safe_equals(&key, value)
+                    })
+                })
+            })
+        }))
+    }
+
+    fn typed_targets<R: Model>(
+        &self,
+    ) -> DatabaseResult<impl Iterator<Item = (&'static str, &dyn Target<P>)> + '_> {
+        let model = TypeId::of::<R>();
+        let mut targets = self
+            .targets
+            .iter()
+            .filter_map(move |(&alias, target)| {
+                (target.model_type() == model).then_some((alias, &**target))
+            })
+            .peekable();
+        if targets.peek().is_none() {
+            return Err(DatabaseError::InvalidQuery("多态关系未注册指定的目标模型"));
+        }
+        Ok(targets)
+    }
+
     pub(in crate::database::eloquent) async fn discover_path(
         &self,
         connection: &Connection,

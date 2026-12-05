@@ -619,6 +619,27 @@ pub async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
 
 嵌套条件筛选至少有一篇文章包含评论 `100` 的作者。通过 `morph_to_method` 注册的反向多态关系可用 `has` 和 `doesnt_have` 检查已存类型及对应记录是否存在。传入 `&author.posts()` 这样的描述符实例时，使用 `where_has` 或 `where_doesnt_have`。
 
+### 按多态目标类型筛选 {#typed-morph-target}
+
+导入 `MorphRelation` 后可使用通过 `morph_to_method` 注册的关系方法。`Source::target.exists()` 检查任意已注册类型是否有现存目标，`Source::target.is(&post)` 则使用配置中的类型别名和目标键匹配指定文章。用 `of::<Post>()` 把条件限定到某一目标模型类型。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, MorphRelation, Relation};
+
+pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .filter(
+            Source::target.of::<Post>()
+                .exists_where(Post::comments.exists_where(col("id").eq(100))),
+        )
+        .get()
+        .await
+}
+```
+
+`doesnt_have(Source::target.of::<Post>())` 保留类型为文章且目标已缺失的记录。`doesnt_have_where` 还会保留关联文章不满足条件的记录。如果也需要匹配其他类型和类型为空的记录，可用 `!Source::target.of::<Post>().exists()` 取反。指定的目标模型若未在关系中注册，查询会返回错误。
+
 ### 按方法补载缺失关系 {#typed-load-missing}
 
 在模型或集合上调用 `load_missing`，传入已注册的关系方法、元组或嵌套加载声明。每一层只查询尚未加载该关系的模型。已加载的父关系仍参与下一层，所以可以为早前加载的文章补载缺失的评论与标签。某一层全部已加载时不会发出查询，已缓存的空结果也算已加载。

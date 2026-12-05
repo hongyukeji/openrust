@@ -2511,7 +2511,7 @@ impl<M: Model> Builder<'static, M> {
 
     /// 保留已注册关系没有关联行的模型。
     pub fn doesnt_have(self, relation: impl IntoHas<M>) -> Self {
-        self.filter(!relation.__exists(None))
+        self.filter(relation.__missing(None))
     }
 
     /// 保留没有任何关联行满足条件的模型。
@@ -2520,7 +2520,7 @@ impl<M: Model> Builder<'static, M> {
         relation: R,
         condition: impl Into<query::Conditions>,
     ) -> Self {
-        self.filter(!relation.__exists(Some(condition.into())))
+        self.filter(relation.__missing(Some(condition.into())))
     }
 
     pub fn or_doesnt_have(

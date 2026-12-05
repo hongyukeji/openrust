@@ -619,6 +619,27 @@ pub async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
 
 The nested condition selects authors with at least one post containing comment `100`. For inverse polymorphic relations registered with `morph_to_method`, `has` and `doesnt_have` check the stored type and whether the target row exists. To pass a descriptor instance such as `&author.posts()`, use `where_has` or `where_doesnt_have`.
 
+### Filtering by polymorphic target type {#typed-morph-target}
+
+Import `MorphRelation` to use the method registered with `morph_to_method`. `Source::target.exists()` checks for any existing registered target, and `Source::target.is(&post)` compares the stored alias and configured owner key with a particular post. Use `of::<Post>()` to apply conditions to one target model type.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, MorphRelation, Relation};
+
+pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
+    Source::query()?
+        .filter(
+            Source::target.of::<Post>()
+                .exists_where(Post::comments.exists_where(col("id").eq(100))),
+        )
+        .get()
+        .await
+}
+```
+
+`doesnt_have(Source::target.of::<Post>())` keeps rows with a post alias whose target is missing. `doesnt_have_where` also keeps those whose post fails the condition. For a broader complement that includes other aliases and empty types, negate the condition with `!Source::target.of::<Post>().exists()`. A target model missing from the relationship registration produces a query error.
+
 ### Loading missing relations by method {#typed-load-missing}
 
 On a model or a collection, call `load_missing` with a registered relation method, a tuple, or a nested load. Each level queries only models that lack that relation. Already-loaded parents still take part in the next level, so missing comments and tags can be added to posts that were loaded earlier. A level that is fully loaded issues no query, including when its cached result is empty.

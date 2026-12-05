@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{marker::PhantomData, sync::Arc};
 
 use crate::database::query::{self, Conditions};
 
@@ -19,6 +19,14 @@ pub trait IntoHas<M: Model> {
 
     #[doc(hidden)]
     fn __exists(self, condition: Option<Conditions>) -> Conditions;
+
+    #[doc(hidden)]
+    fn __missing(self, condition: Option<Conditions>) -> Conditions
+    where
+        Self: Sized,
+    {
+        !self.__exists(condition)
+    }
 }
 
 pub trait HasMethod<M: Model>: Relation<Parent = M> {
@@ -87,5 +95,92 @@ where
     fn __exists(self, condition: Option<Conditions>) -> Conditions {
         let (_, descriptor) = NamedRelations::<M>::method_descriptor::<F>();
         R::exists(descriptor, condition)
+    }
+}
+
+/// 已通过 `NamedRelations::morph_to_method` 注册的反向多态关系方法。
+pub trait MorphRelation<M: Model>: Copy + Send + Sync + 'static {
+    /// 将关系限定到目标模型 `N`。
+    fn of<N: Model>(self) -> MorphOf<M, N>;
+
+    /// 匹配引用此模型的记录，使用注册的类型别名及目标键。
+    fn is<N: Model>(self, model: &N) -> Conditions;
+
+    /// 匹配引用任何已注册类型的现存记录的父模型。
+    fn exists(self) -> Conditions;
+}
+
+impl<M, F> MorphRelation<M> for F
+where
+    M: Model,
+    F: Fn(&M) -> MorphTo<M> + Copy + Send + Sync + 'static,
+{
+    fn of<N: Model>(self) -> MorphOf<M, N> {
+        MorphOf {
+            descriptor: || NamedRelations::<M>::method_descriptor::<F>().1,
+            types: PhantomData,
+        }
+    }
+
+    #[track_caller]
+    fn is<N: Model>(self, model: &N) -> Conditions {
+        let (_, descriptor) = NamedRelations::<M>::method_descriptor::<F>();
+        let attributes = model.state().get_attributes().clone();
+        Conditions::deferred_relation(move |_, parent| {
+            let relation = relation_from::<MorphTo<M>>(&*descriptor);
+            relation.typed_identity_condition::<N>(parent, &attributes)
+        })
+    }
+
+    #[track_caller]
+    fn exists(self) -> Conditions {
+        self.__exists(None)
+    }
+}
+
+/// 指定了目标模型类型的反向多态关系。
+#[must_use]
+pub struct MorphOf<M, N> {
+    descriptor: fn() -> Arc<Descriptor>,
+    types: PhantomData<fn() -> (M, N)>,
+}
+
+impl<M, N> Copy for MorphOf<M, N> {}
+
+impl<M, N> Clone for MorphOf<M, N> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<M: Model, N: Model> MorphOf<M, N> {
+    /// 匹配类型为 `N` 且目标记录存在的父模型。
+    pub fn exists(self) -> Conditions {
+        self.__exists(None)
+    }
+
+    /// 匹配类型为 `N` 且目标记录满足条件的父模型。
+    pub fn exists_where(self, condition: impl Into<Conditions>) -> Conditions {
+        self.__exists(Some(condition.into()))
+    }
+
+    fn condition(self, condition: Option<Conditions>, missing: bool) -> Conditions {
+        let descriptor = (self.descriptor)();
+        Conditions::deferred_relation(move |connection, parent| {
+            let relation = relation_from::<MorphTo<M>>(&*descriptor);
+            relation.typed_existence_condition::<N>(connection, parent, condition.as_ref(), missing)
+        })
+    }
+}
+
+impl<M: Model, N: Model> IntoHas<M> for MorphOf<M, N> {
+    type Related = N;
+
+    fn __exists(self, condition: Option<Conditions>) -> Conditions {
+        self.condition(condition, false)
+    }
+
+    fn __missing(self, condition: Option<Conditions>) -> Conditions {
+        self.condition(condition, true)
     }
 }
