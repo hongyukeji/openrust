@@ -2,15 +2,18 @@ use std::{future::Future, ops::Deref, sync::Arc};
 
 use crate::{
     database::{
-        Connection, DatabaseFuture, DatabaseResult, Transaction, Value, Values,
+        Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, QueryDecode, Transaction,
+        Value, Values,
         eloquent::{
-            Attributes, Builder, Collection, CreateModel, CreateTarget, DeclaredBuilder,
-            EagerLoads, IntoCreate, JoinRow, JoinValues, MassUpdateModel, Model,
+            Attributes, Builder, Collection, Column, CreateModel, CreateTarget, EagerLoads,
+            IntoCreate, IntoEager, JoinRow, JoinValues, MassUpdateModel, Model, QueryTable,
+            RelationBuilder,
         },
         events::with_query_caller,
         query,
     },
     http::{HttpError, HttpFuture},
+    pagination::{LengthAwarePaginator, Paginator},
     routing::BindingContext,
 };
 
@@ -81,26 +84,109 @@ where
 
 impl<D: JoinDescriptor> ManyToMany<D> {
     /// 返回已限定父模型和中间表条件的关联模型查询。
-    pub fn query(self) -> DeclaredBuilder<D::Related> {
-        self.0.join_relation().bound_query()
+    pub fn query(self) -> RelationBuilder<D::Related> {
+        self.related_query()
+    }
+
+    fn related_query(&self) -> RelationBuilder<D::Related> {
+        self.0.join_relation().bound_query().with_mode()
+    }
+
+    /// 在关联模型查询上追加筛选条件。
+    pub fn filter(&self, conditions: impl Into<query::Conditions>) -> RelationBuilder<D::Related> {
+        self.related_query().filter(conditions)
+    }
+
+    /// 在关联模型查询上追加排序规则。
+    pub fn order_by(&self, order: impl Into<query::Order>) -> RelationBuilder<D::Related> {
+        self.related_query().order_by(order)
+    }
+
+    /// 查询关联模型时同时预加载指定关系。
+    pub fn with(&self, relations: impl IntoEager<D::Related>) -> RelationBuilder<D::Related> {
+        self.related_query().with(relations)
+    }
+
+    /// 限制关联模型查询返回的行数。
+    pub fn limit(&self, limit: u64) -> RelationBuilder<D::Related> {
+        self.related_query().limit(limit)
     }
 
     /// 读取关联模型。使用 `joined()` 同时读取类型化中间表行。
     #[track_caller]
-    pub fn get(&self) -> impl Future<Output = DatabaseResult<Collection<D::Related>>> {
-        self.0.join_relation().bound_query().get()
+    pub fn get(
+        &self,
+    ) -> impl Future<Output = DatabaseResult<Collection<D::Related>>> + Send + use<D> {
+        self.related_query().get()
     }
 
     /// 读取第一个关联模型。
     #[track_caller]
-    pub fn first(&self) -> impl Future<Output = DatabaseResult<Option<D::Related>>> {
-        self.0.join_relation().bound_query().first()
+    pub fn first(
+        &self,
+    ) -> impl Future<Output = DatabaseResult<Option<D::Related>>> + Send + use<D> {
+        self.related_query().first()
+    }
+
+    /// 读取唯一的关联模型，链接为空或匹配多行时返回错误。
+    #[track_caller]
+    pub fn sole(&self) -> impl Future<Output = DatabaseResult<D::Related>> + Send + use<D> {
+        self.related_query().sole()
+    }
+
+    /// 按关联模型的主键查找。
+    #[track_caller]
+    pub fn find<K: Into<Value>>(
+        &self,
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Option<D::Related>>> + Send + use<D, K> {
+        self.related_query().find(key.into())
+    }
+
+    /// 判断是否存在关联模型。
+    #[track_caller]
+    pub fn exists(&self) -> impl Future<Output = DatabaseResult<bool>> + Send + use<D> {
+        self.related_query().exists()
     }
 
     /// 统计此关系的关联模型。
     #[track_caller]
-    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> {
-        self.0.join_relation().bound_query().count("*")
+    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + Send + use<D> {
+        self.related_query().count()
+    }
+
+    /// 读取首个匹配行的类型化模型列或中间表列。
+    #[track_caller]
+    pub fn value<C: QueryTable<D::Related>, T: QueryDecode>(
+        &self,
+        column: Column<C, T>,
+    ) -> impl Future<Output = DatabaseResult<Option<T>>> + Send + use<D, C, T> {
+        self.related_query().value(column)
+    }
+
+    /// 返回关联模型及分页总数。
+    #[track_caller]
+    pub fn paginate(
+        &self,
+        per_page: u64,
+    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<D::Related>>> + Send + use<D>
+    {
+        self.related_query().paginate(per_page)
+    }
+
+    /// 读取一页关联模型及相邻页状态。
+    #[track_caller]
+    pub fn simple_paginate(
+        &self,
+        per_page: u64,
+    ) -> impl Future<Output = DatabaseResult<Paginator<D::Related>>> + Send + use<D> {
+        self.related_query().simple_paginate(per_page)
+    }
+
+    /// 逐行读取关联模型。
+    #[track_caller]
+    pub fn cursor(&self) -> DatabaseCursor<'static, D::Related> {
+        self.related_query().cursor()
     }
 
     /// 更新此关系选中的关联模型。

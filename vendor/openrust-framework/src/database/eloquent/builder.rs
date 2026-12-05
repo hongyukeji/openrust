@@ -150,7 +150,7 @@ pub type DeclaredBuilder<M> = Builder<'static, M, DeclaredQueryMode>;
 #[doc(hidden)]
 pub struct RelationQueryMode;
 
-/// 查询已绑定父模型的子关系，支持在查询上创建关联模型。
+/// 按绑定的父模型查询关联模型。子关系可在此构建器上创建关联模型。
 pub type RelationBuilder<M> = Builder<'static, M, RelationQueryMode>;
 
 #[doc(hidden)]

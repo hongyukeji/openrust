@@ -1467,9 +1467,22 @@ pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joi
 
 用 `joined()` 同時讀取關聯模型和型別化的 `join` 列。它的 `query` 閉包支援篩選、排序、限制及預先載入。用 `get`、`first` 或 `find` 讀取結果，用 `paginate` 或 `simple_paginate` 讀取一頁。`cursor` 逐列讀取，適用於未設定預先載入的查詢。
 
+### 直接查詢關聯模型 {#bound-many-to-many-reads}
+
+需要剛好一筆關聯記錄時，呼叫 `sole()`。沒有符合記錄和符合多筆記錄會傳回不同的錯誤。使用 `find(key)` 按主鍵尋找，使用 `value(column)` 讀取型別化模型欄位或中間表欄位。`paginate`、`simple_paginate` 和 `cursor` 傳回關聯模型。可以直接在關聯上使用 `filter`、`order_by`、`with` 或 `limit` 開始建立查詢。在 `query()` 上使用 `count()` 計算筆數，或用 `count_column(name)` 計算指定欄位的非空值數量。
+
+```rust
+pub async fn pinned_tag(post: &Post, id: i64) -> DatabaseResult<Tag> {
+    post.tags()
+        .filter(Tagging::pinned.eq(true) & Tag::id.eq(id))
+        .sole()
+        .await
+}
+```
+
 ### 透過已繫結的關聯寫入連結 {#bound-many-to-many}
 
-`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法繫結的父模型。傳入關聯模型、鍵或清單。附加、同步或切換連結時，可將輸入與 `joined!` 組成元組來設定中間表欄位。一般 `BelongsToMany` 未宣告中間表列型別時，可傳入包含欄位常值的 `database::Values`。`sync` 刪除目前關聯範圍內未傳入的連結。`update_join_row` 更新既有連結的指定欄位，空值集傳回零且不更新時間戳記。
+`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法繫結的父模型。可傳入關聯模型、鍵、模型或鍵的參照，以及清單。附加、同步或切換連結時，可將輸入與 `joined!` 組成元組來設定中間表欄位。一般 `BelongsToMany` 未宣告中間表列型別時，可傳入包含欄位常值的 `database::Values`。`sync` 刪除目前關聯範圍內未傳入的連結。`update_join_row` 更新既有連結的指定欄位，空值集傳回零且不更新時間戳記。
 
 ```rust
 pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {

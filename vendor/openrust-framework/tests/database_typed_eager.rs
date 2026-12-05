@@ -1770,6 +1770,30 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
         .await?;
     assert_eq!(roles.count().await?, 1);
     assert_eq!(roles.get().await?[0].id, 31);
+    let admin_key = &admin.id;
+    assert_eq!(roles.find(admin_key).await?.unwrap().id, 31);
+    assert!(roles.exists().await?);
+    assert_eq!(roles.sole().await?.id, 31);
+    assert_eq!(
+        roles.value(FilterMembership::level).await?.as_deref(),
+        Some("admin")
+    );
+    assert_eq!(
+        board.admin_roles().query().value(FilterRole::id).await?,
+        Some(31)
+    );
+    assert_eq!(
+        board
+            .admin_roles()
+            .query()
+            .count_column("filter_roles.id")
+            .await?,
+        1
+    );
+    assert!(matches!(
+        roles.filter(FilterRole::id.eq(33)).sole().await,
+        Err(DatabaseError::ModelNotFound(_))
+    ));
     let duplicate = roles
         .attach([
             (34_i64, joined!(FilterMembership { weight: 4 })),
@@ -1817,11 +1841,20 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     assert_eq!(toggled.attached, [31_i64.into()]);
     assert_eq!(toggled.detached, [34_i64.into()]);
     assert_eq!(roles.first().await?.expect("切换后保留一个角色").id, 31);
-    assert_eq!(roles.detach(&admin).await?, 1);
+    assert_eq!(roles.detach(admin_key).await?, 1);
     assert_eq!(roles.sync(34_i64).await?.attached, [34_i64.into()]);
     let role = create!(board.admin_roles() { id: 35, active: false }).await?;
     assert!(role.active);
     assert_eq!(roles.get().await?.len(), 2);
+    assert!(matches!(
+        roles.sole().await,
+        Err(DatabaseError::MultipleModelsFound { .. })
+    ));
+    assert_eq!(roles.limit(1).count().await?, 1);
+    let page = roles.order_by(FilterRole::id.desc()).paginate(1).await?;
+    assert_eq!(page.total(), 2);
+    assert_eq!(page.items()[0].id, 35);
+    assert!(roles.simple_paginate(1).await?.has_more_pages());
     let unaffected = connection
         .table("filter_memberships")
         .where_in("weight", vec![10_i64.into(), 11_i64.into(), 12_i64.into()])
@@ -4057,12 +4090,36 @@ async fn exercise_joined_queries(
             .name
             .is_empty()
     );
-    assert_eq!(clip.labels().query().count("*").await?, 1);
+    assert_eq!(clip.labels().query().count().await?, 1);
     assert_eq!(
-        update!(clip.labels().query().filter(MediaLink::priority.eq(19)) { name: "Other type" })
+        update!(clip.labels().filter(MediaLink::priority.eq(19)) { name: "Other type" }).await?,
+        0
+    );
+    assert_eq!(
+        clip.labels()
+            .filter(MediaLink::priority.eq(19))
+            .count()
             .await?,
         0
     );
+    assert_eq!(
+        story
+            .labels()
+            .filter(MediaLink::priority.eq(19))
+            .sole()
+            .await?
+            .id,
+        pinned.id
+    );
+    let labeled = story
+        .labels()
+        .with(LinkedLabel::stories)
+        .filter(LinkedLabel::id.eq(pinned.id))
+        .sole()
+        .await?;
+    assert!(labeled.stories.is_loaded());
+    let streamed: Vec<_> = clip.labels().cursor().try_collect().await?;
+    assert_eq!(streamed.len(), 1);
 
     let ordered = story
         .labels()

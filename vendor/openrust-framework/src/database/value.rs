@@ -61,6 +61,30 @@ impl From<bool> for Value {
     }
 }
 
+impl From<&i64> for Value {
+    fn from(value: &i64) -> Self {
+        Self::from(*value)
+    }
+}
+
+impl From<&bool> for Value {
+    fn from(value: &bool) -> Self {
+        Self::from(*value)
+    }
+}
+
+impl From<&String> for Value {
+    fn from(value: &String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
+impl From<&Value> for Value {
+    fn from(value: &Value) -> Self {
+        value.clone()
+    }
+}
+
 /// Ordered columns from a query. Repeated column names are preserved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row(Vec<(String, Value)>);

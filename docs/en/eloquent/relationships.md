@@ -1465,9 +1465,22 @@ pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joi
 
 Use `joined()` to read the related model together with its typed `join` row. Its `query` callback accepts filters, ordering, limits, and eager loads. Use `get`, `first`, or `find` to read results and `paginate` or `simple_paginate` to read a page. `cursor` streams rows and requires a query without eager loads.
 
+### Selecting related models directly {#bound-many-to-many-reads}
+
+Call `sole()` when exactly one related model should match. Zero or multiple matches return distinct errors. Use `find(key)` for a primary-key lookup and `value(column)` to read a typed model or join-row column. `paginate`, `simple_paginate`, and `cursor` return related models. You can start a query with `filter`, `order_by`, `with`, or `limit` directly on the relation. On `query()`, use `count()` for the number of rows or `count_column(name)` to count non-null values in a column.
+
+```rust
+pub async fn pinned_tag(post: &Post, id: i64) -> DatabaseResult<Tag> {
+    post.tags()
+        .filter(Tagging::pinned.eq(true) & Tag::id.eq(id))
+        .sole()
+        .await
+}
+```
+
 ### Writing links through a bound relation {#bound-many-to-many}
 
-`attach`, `detach`, `sync`, `toggle`, and `update_join_row` use the parent from the model method. Pass a related model, a key, or a list. Pair an input with `joined!` to set join-row fields when attaching, synchronizing, or toggling a link. An ordinary `BelongsToMany` without a join-row declaration accepts `database::Values` with literal column values. `sync` removes links omitted from the input within the relation's scope. `update_join_row` applies the supplied columns to existing links. An empty value set returns zero without updating timestamps.
+`attach`, `detach`, `sync`, `toggle`, and `update_join_row` use the parent from the model method. Pass a related model, a key, a reference to either, or a list. Pair an input with `joined!` to set join-row fields when attaching, synchronizing, or toggling a link. An ordinary `BelongsToMany` without a join-row declaration accepts `database::Values` with literal column values. `sync` removes links omitted from the input within the relation's scope. `update_join_row` applies the supplied columns to existing links. An empty value set returns zero without updating timestamps.
 
 ```rust
 pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {

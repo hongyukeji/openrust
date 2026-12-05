@@ -1467,9 +1467,22 @@ pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joi
 
 用 `joined()` 同时读取关联模型和类型化的 `join` 行。它的 `query` 闭包支持筛选、排序、限制和预加载。用 `get`、`first` 或 `find` 读取结果，用 `paginate` 或 `simple_paginate` 读取一页。`cursor` 逐行读取，适用于未配置预加载的查询。
 
+### 直接查询关联模型 {#bound-many-to-many-reads}
+
+需要恰好一条关联记录时，调用 `sole()`。零条和多条匹配会返回不同的错误。使用 `find(key)` 按主键查找，使用 `value(column)` 读取类型化模型列或中间表列。`paginate`、`simple_paginate` 和 `cursor` 返回关联模型。可以直接在关系上使用 `filter`、`order_by`、`with` 或 `limit` 开始构造查询。在 `query()` 上使用 `count()` 统计行数，或用 `count_column(name)` 统计某列的非空值数量。
+
+```rust
+pub async fn pinned_tag(post: &Post, id: i64) -> DatabaseResult<Tag> {
+    post.tags()
+        .filter(Tagging::pinned.eq(true) & Tag::id.eq(id))
+        .sole()
+        .await
+}
+```
+
 ### 通过绑定关系写入链接 {#bound-many-to-many}
 
-`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法绑定的父模型。传入关联模型、键或列表。挂接、同步或切换链接时，可将输入与 `joined!` 组成元组来设置中间表字段。普通 `BelongsToMany` 未声明中间表行类型时，可传入包含列字面值的 `database::Values`。`sync` 删除当前关系范围内未传入的链接。`update_join_row` 更新现有链接的指定列，空值集返回零且不更新时间戳。
+`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法绑定的父模型。可传入关联模型、键、模型或键的引用，以及列表。挂接、同步或切换链接时，可将输入与 `joined!` 组成元组来设置中间表字段。普通 `BelongsToMany` 未声明中间表行类型时，可传入包含列字面值的 `database::Values`。`sync` 删除当前关系范围内未传入的链接。`update_join_row` 更新现有链接的指定列，空值集返回零且不更新时间戳。
 
 ```rust
 pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
