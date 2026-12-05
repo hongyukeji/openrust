@@ -408,8 +408,13 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 在 `create!` 中為 `BelongsTo` 欄位提供巢狀模型字面值，框架會先建立所屬模型。傳回的子模型包含外鍵，且已載入所屬模型。整個所屬鏈和子模型共用同一個交易，任一步驟失敗都會復原新寫入的資料列。傳入已有模型的參照即可重用其主鍵。
 
+也可在關聯欄位中傳入 `Factory<Writer>`，讓所屬模型依工廠狀態產生並執行回呼。
+
 ```rust
-use openrust::{database::DatabaseResult, model::{BelongsTo, create, model}};
+use openrust::{
+    database::{DatabaseResult, eloquent::factories::Factory},
+    model::{BelongsTo, create, model},
+};
 
 #[model]
 pub struct Writer {
@@ -435,6 +440,10 @@ pub async fn publish() -> DatabaseResult<Draft> {
 
 pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
     Draft::create().title("Second draft").writer(writer).await
+}
+
+pub async fn draft_with_factory(writer: Factory<Writer>) -> DatabaseResult<Draft> {
+    create!(Draft { title: "Factory draft", writer }).await
 }
 ```
 

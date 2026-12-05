@@ -14,7 +14,8 @@ use tokio::sync::OnceCell;
 use crate::{
     contracts::container::Container as _,
     database::{
-        Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Db, Value,
+        Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Db,
+        Transaction, Value,
     },
     support::{Str, calendar},
 };
@@ -424,6 +425,10 @@ macro_rules! conditional_states {
 
 static EXPAND_RELATIONSHIPS_BY_DEFAULT: AtomicBool = AtomicBool::new(true);
 
+tokio::task_local! {
+    static NESTED_FACTORY_SOURCE: Connection;
+}
+
 /// A model definition with ordered attribute states and relationship callbacks.
 pub struct Factory<M: Model> {
     definition: Box<Definition>,
@@ -519,15 +524,63 @@ impl<M: Model> Factory<M> {
 
     fn resolve_related_connection(&self, inherited: &Connection) -> DatabaseResult<Connection> {
         let name = self.get_connection_name().or(M::metadata().connection);
-        let Some(name) = name.filter(|name| *name != inherited.get_name()) else {
-            return Ok(inherited.clone());
+        let connection = match name.filter(|name| *name != inherited.get_name()) {
+            Some(name) => match Connection::model_container(Some(inherited)) {
+                Some(container) => container
+                    .get::<DatabaseManager>("db")?
+                    .connection(Some(name))?,
+                None => Db::connection(Some(name))?,
+            },
+            None => inherited.clone(),
         };
-        match Connection::model_container(Some(inherited)) {
-            Some(container) => container
-                .get::<DatabaseManager>("db")?
-                .connection(Some(name)),
-            None => Db::connection(Some(name)),
+        if NESTED_FACTORY_SOURCE
+            .try_with(|source| !source.same_query_source(&connection))
+            .unwrap_or(false)
+        {
+            return Err(DatabaseError::InvalidQuery(
+                "嵌套工厂必须使用所属事务的连接",
+            ));
         }
+        Ok(connection)
+    }
+
+    pub(in crate::database::eloquent) async fn create_as_owner(
+        self,
+        transaction: &mut Transaction,
+    ) -> DatabaseResult<M> {
+        let connection = self.resolve_related_connection(transaction.get_connection())?;
+        if !transaction.belongs_to(&connection) {
+            return Err(DatabaseError::InvalidQuery(
+                "嵌套工厂必须使用所属事务的连接",
+            ));
+        }
+        // 让工厂状态、关系写入和生命周期回调在已有写连接上运行。
+        let owner = transaction
+            .scope(|_| {
+                Box::pin(NESTED_FACTORY_SOURCE.scope(connection.clone(), async move {
+                    self.resolve_owner(&connection, &[]).await
+                }))
+            })
+            .await?;
+        Ok(Arc::try_unwrap(owner).unwrap_or_else(|owner| M::from_state(owner.state().clone())))
+    }
+
+    async fn resolve_owner(
+        &self,
+        connection: &Connection,
+        inherited: &[RecycledModel],
+    ) -> DatabaseResult<Arc<M>> {
+        let pool = self.recycle_pool(inherited);
+        if let Some(entry) = recycled_owner::<M>(&pool, Some(connection)) {
+            return Ok(Arc::clone(&entry.model)
+                .downcast::<M>()
+                .expect("工厂所属模型类型"));
+        }
+        self.create_one_prepared(connection, &pool, &std::sync::OnceLock::new(), None, |_| {
+            Attributes::new()
+        })
+        .await
+        .map(Arc::new)
     }
 
     /// Adds a persisted model to the pool used when resolving factory owners.
@@ -917,26 +970,7 @@ impl<M: Model> Factory<M> {
                         let owner_connection = owner.resolve_related_connection(connection)?;
                         let cache = resolved.for_connection(connection, &owner_connection);
                         let owner = cache
-                            .get_or_try_init(|| async {
-                                let pool = owner.recycle_pool(inherited);
-                                if let Some(entry) =
-                                    recycled_owner::<R>(&pool, Some(&owner_connection))
-                                {
-                                    return Ok(Arc::clone(&entry.model)
-                                        .downcast::<R>()
-                                        .expect("factory owner type"));
-                                }
-                                let model = owner
-                                    .create_one_prepared(
-                                        &owner_connection,
-                                        &pool,
-                                        &std::sync::OnceLock::new(),
-                                        None,
-                                        |_| Attributes::new(),
-                                    )
-                                    .await?;
-                                Ok::<_, DatabaseError>(Arc::new(model))
-                            })
+                            .get_or_try_init(|| owner.resolve_owner(&owner_connection, inherited))
                             .await?;
                         relation.associate(model, owner)
                     })
@@ -1019,26 +1053,7 @@ impl<M: Model> Factory<M> {
                 let owner = owner(values);
                 Box::pin(async move {
                     let connection = owner.resolve_related_connection(connection)?;
-                    let pool = owner.recycle_pool(inherited);
-                    let existing = recycled_owner::<R>(&pool, Some(&connection));
-                    let generated;
-                    let related = if let Some(existing) = &existing {
-                        existing
-                            .model
-                            .downcast_ref::<R>()
-                            .expect("factory owner type")
-                    } else {
-                        generated = owner
-                            .create_one_prepared(
-                                &connection,
-                                &pool,
-                                &std::sync::OnceLock::new(),
-                                None,
-                                |_| Attributes::new(),
-                            )
-                            .await?;
-                        &generated
-                    };
+                    let related = owner.resolve_owner(&connection, inherited).await?;
                     related
                         .get_key()
                         .filter(|key| !matches!(key, Value::Null))

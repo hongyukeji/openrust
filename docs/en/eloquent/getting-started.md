@@ -409,8 +409,13 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 Assign a nested model literal to a `BelongsTo` field in `create!` to create the owner first. The returned child holds the owner and its foreign key. The owner chain and the child share a transaction, so a failure rolls back all new rows. Pass an existing owner by reference to reuse its key.
 
+Pass a `Factory<Writer>` in the same field to generate the owner with factory states and callbacks.
+
 ```rust
-use openrust::{database::DatabaseResult, model::{BelongsTo, create, model}};
+use openrust::{
+    database::{DatabaseResult, eloquent::factories::Factory},
+    model::{BelongsTo, create, model},
+};
 
 #[model]
 pub struct Writer {
@@ -436,6 +441,10 @@ pub async fn publish() -> DatabaseResult<Draft> {
 
 pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
     Draft::create().title("Second draft").writer(writer).await
+}
+
+pub async fn draft_with_factory(writer: Factory<Writer>) -> DatabaseResult<Draft> {
+    create!(Draft { title: "Factory draft", writer }).await
 }
 ```
 

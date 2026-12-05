@@ -198,7 +198,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
 
 ```rust
 use openrust::{
-    database::DatabaseResult,
+    database::{DatabaseResult, eloquent::factories::Factory},
     model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph, update},
 };
 
@@ -251,6 +251,11 @@ pub async fn reassign(activity: &mut Activity, subject: &Subject) -> DatabaseRes
     update!((*activity) { subject, previous: None }).await
 }
 
+pub async fn record_fixture() -> DatabaseResult<Activity> {
+    let video = Factory::<Video>::new(|| [("caption".into(), "Demo".into())].into());
+    create!(Activity { subject: video }).await
+}
+
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
     activity.subject().first().await
 }
@@ -272,6 +277,8 @@ pub async fn publish_article() -> DatabaseResult<Article> {
 在 `<字段>_type` 和 `<字段>_id` 两列旁声明 `#[morph_to]`。使用 `with(Activity::subject)` 批量预加载所属模型，或调用 `activity.subject().first()` 读取单条。可选关系使用 `MorphTo<Option<Subject>>`，并将对应两列都声明为可空。必填关系在预加载时发现所属模型缺失会报错。
 
 可传入枚举中列出的模型引用或 `Subject` 值的引用来指定已有所属模型。`create!` 和 `update!` 一起写入别名和主键。创建和实例更新会回填关系，查询批量更新会为符合条件的记录写入两列。给可选关系赋 `None` 会将两列清空。嵌套创建的所属模型和子模型在同一事务中写入。
+
+可传入 `Factory<Video>` 作为所属模型，由工厂按定义和状态生成记录。工厂可以复用同一连接上的已有模型。后续给 `subject_id` 赋值时会跳过工厂。嵌套工厂和子模型在同一连接的事务中写入。
 
 #### 声明多态子关系 {#declared-morph-children}
 

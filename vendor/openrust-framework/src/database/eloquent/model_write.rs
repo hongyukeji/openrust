@@ -18,7 +18,9 @@ use crate::database::{
 
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
-    Morph, MorphModel, MorphType, RelatedCollection, Variant, persistence,
+    Morph, MorphModel, MorphType, RelatedCollection, Variant,
+    factories::Factory,
+    persistence,
     relations::{
         BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany, MorphOne,
         MorphTo, Relation,
@@ -266,7 +268,7 @@ impl<M: Model, T, V: FillValue<T>> CreateField<M, V> for Column<M, T> {
     }
 }
 
-/// 可在创建子模型时指定的所属模型或其创建构建器。
+/// 可在创建子模型时指定的所属模型、创建构建器或工厂。
 #[diagnostic::on_unimplemented(message = "`{Self}` 不能作为 `{N}` 所属模型")]
 pub trait IntoParent<N: Model>: Send {
     #[doc(hidden)]
@@ -277,6 +279,7 @@ pub trait IntoParent<N: Model>: Send {
 pub enum ParentInput<N: Model> {
     Existing(N),
     Create(Box<CreateBuilder<N>>),
+    Factory(Box<Factory<N>>),
 }
 
 impl<N: Model> IntoParent<N> for N {
@@ -288,6 +291,12 @@ impl<N: Model> IntoParent<N> for N {
 impl<N: Model> IntoParent<N> for &N {
     fn __parent(self) -> ParentInput<N> {
         ParentInput::Existing(N::from_state(self.state().clone()))
+    }
+}
+
+impl<N: Model> IntoParent<N> for Factory<N> {
+    fn __parent(self) -> ParentInput<N> {
+        ParentInput::Factory(Box::new(self))
     }
 }
 
@@ -326,6 +335,9 @@ impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M,
                                 .run(Some(transaction))
                                 .await?
                         }
+                        ParentInput::Factory(factory) => {
+                            factory.create_as_owner(transaction).await?
+                        }
                     };
                     let key = relation.association_key(model, &parent)?.clone();
                     let hold: HoldParent<M> =
@@ -363,7 +375,7 @@ impl<E: Morph> IntoMorph<E, true> for Option<&E> {
     }
 }
 
-/// 可在创建子模型时指定的多态所属模型或其创建构建器。
+/// 可在创建子模型时指定的多态所属模型、创建构建器或工厂。
 #[diagnostic::on_unimplemented(message = "`{Self}` 不能用于创建 `{E}` 多态所属关系")]
 pub trait IntoMorphParent<E: Morph, const OPTIONAL: bool = false>: Send {
     #[doc(hidden)]
@@ -398,6 +410,19 @@ impl<E: Morph + Variant<N>, N: Model + Clone, const OPTIONAL: bool> IntoMorphPar
 {
     fn __morph_parent(self) -> MorphParent<E> {
         MorphParent::Existing(Some(E::from(self.clone())))
+    }
+}
+
+impl<E: Morph + Variant<N>, N: MorphModel, const OPTIONAL: bool> IntoMorphParent<E, OPTIONAL>
+    for Factory<N>
+{
+    fn __morph_parent(self) -> MorphParent<E> {
+        MorphParent::Create(
+            MorphType::of::<N>(),
+            Box::new(|transaction| {
+                Box::pin(async move { self.create_as_owner(transaction).await.map(E::from) })
+            }),
+        )
     }
 }
 

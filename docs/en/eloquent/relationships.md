@@ -198,7 +198,7 @@ Declare the allowed target models with `#[morph]`. Each variant holds one model,
 
 ```rust
 use openrust::{
-    database::DatabaseResult,
+    database::{DatabaseResult, eloquent::factories::Factory},
     model::{MorphMany, MorphOne, MorphTo, MorphType, create, model, morph, update},
 };
 
@@ -251,6 +251,11 @@ pub async fn reassign(activity: &mut Activity, subject: &Subject) -> DatabaseRes
     update!((*activity) { subject, previous: None }).await
 }
 
+pub async fn record_fixture() -> DatabaseResult<Activity> {
+    let video = Factory::<Video>::new(|| [("caption".into(), "Demo".into())].into());
+    create!(Activity { subject: video }).await
+}
+
 pub async fn channel_subject(activity: &Activity) -> DatabaseResult<Option<Subject>> {
     activity.subject().first().await
 }
@@ -272,6 +277,8 @@ Use `MorphType::of::<Model>()` to bind a declared alias and `MorphType::parse` t
 Declare `#[morph_to]` next to its `<field>_type` and `<field>_id` columns. Load several owners with `with(Activity::subject)` or fetch one with `activity.subject().first()`. For optional owners, use `MorphTo<Option<Subject>>` and make both columns optional. A required relationship reports a missing owner during eager loading.
 
 Assign an existing owner by passing a reference to a listed model or to a `Subject` value. `create!` and `update!` write the owner alias and key together. Instance writes populate the relation on the returned or updated model, and query updates write both columns for the matched rows. Assign `None` to clear both columns of an optional relationship. A nested owner is created in the same transaction as the child.
+
+Pass a `Factory<Video>` as the owner to generate a record from its definition and states. The factory can reuse a recycled owner from the same connection. If a later assignment sets `subject_id`, the factory is skipped. Nested factory writes share the child’s transaction and use its connection.
 
 #### Declaring polymorphic children {#declared-morph-children}
 

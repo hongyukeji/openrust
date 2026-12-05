@@ -17,6 +17,7 @@ use openrust::{
         eloquent::{
             Collection, ModelMetadata, ModelState, NamedRelations, Observer, RelatedCollection,
             concerns::{ModelEvent, ModelEventResponse},
+            factories::Factory,
             relations::{
                 BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo,
                 MorphToMany,
@@ -1523,6 +1524,16 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
     .await?;
     assert_eq!(reused.owner.id, existing.id);
 
+    let generated = create!(NestedNote {
+        title: "factory owned note",
+        owner: Factory::<NestedOwner>::new(|| {
+            BTreeMap::from([("name".into(), "factory owner".into())])
+        }),
+    })
+    .await?;
+    assert_eq!(generated.owner.id, generated.owner_id);
+    assert_eq!(generated.owner.name, "factory owner");
+
     let overridden = NestedNote::create()
         .title("override by field")
         .owner(NestedOwner::create().name("ignored by field"))
@@ -2116,7 +2127,128 @@ async fn exercise_typed_morph_owner_writes(
         (article_type, article.id)
     );
     assert!(!label.media.is_loaded());
+    Box::pin(exercise_morph_factory_owner(
+        video,
+        &reporting,
+        existing_label,
+    ))
+    .await?;
     drop_typed_morph_schema(&reporting).await
+}
+
+async fn exercise_morph_factory_owner(
+    existing: &EagerVideo,
+    reporting: &Connection,
+    duplicate: i64,
+) -> DatabaseResult<()> {
+    let factory = |caption: &'static str| {
+        Factory::<EagerVideo>::new(move || BTreeMap::from([("caption".into(), caption.into())]))
+    };
+    let ancestor = |id, headline: &'static str| {
+        Factory::<EagerArticle>::new(move || {
+            BTreeMap::from([
+                ("id".into(), Value::from(id)),
+                ("headline".into(), headline.into()),
+            ])
+        })
+    };
+    let created = Arc::new(AtomicUsize::new(0));
+    let creating_count = created.clone();
+    let child = create!(EagerMediaLabel {
+        media: factory("Factory default")
+            .state(|_| BTreeMap::from([("caption".into(), "Factory state".into())]))
+            .parent_attribute("id", ancestor(9461_i64, "Expanded factory owner"))
+            .after_creating(move |owner| {
+                assert!(owner.state().exists());
+                creating_count.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            }),
+        previous: factory("Recycled factory must not be evaluated")
+            .recycle(existing.clone())
+            .after_making(|_| panic!("已复用模型时不会调用工厂")),
+    })
+    .await?;
+    assert_eq!(created.load(Ordering::Relaxed), 1);
+    assert_eq!(child.media_id, 9461);
+    assert_eq!(child.media_type.name(), "clip");
+    assert!(matches!(&*child.media, EagerMedia::Video(owner) if owner.caption == "Factory state"));
+    assert!(matches!(&*child.previous, Some(EagerMedia::Video(owner)) if owner.id == existing.id));
+    assert_eq!(
+        EagerArticle::query().find_or_fail(9461).await?.headline,
+        "Expanded factory owner"
+    );
+    assert!(
+        matches!(child.media().first().await?, Some(EagerMedia::Video(owner)) if owner.id == 9461)
+    );
+
+    let overridden = create!(EagerMediaLabel {
+        media: Factory::<EagerVideo>::new(|| panic!("显式外键应跳过工厂")),
+        media_id: existing.id,
+    })
+    .await?;
+    assert_eq!(overridden.media_type.name(), "clip");
+    assert!(!overridden.media.is_loaded());
+
+    let failed = create!(EagerMediaLabel {
+        id: duplicate,
+        media: factory("Factory owner rolls back")
+            .parent_attribute("id", ancestor(9462_i64, "Factory ancestor rolls back")),
+    })
+    .await;
+    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(EagerVideo::query().find(9462).await?.is_none());
+    assert!(EagerArticle::query().find(9462).await?.is_none());
+
+    let named = create!(EagerMediaLabel::query_on(reporting) {
+        media: factory("Named factory owner")
+            .recycle(existing.clone())
+            .parent_attribute("id", ancestor(9463_i64, "Named factory ancestor")),
+    })
+    .await?;
+    assert_eq!(named.media_id, 9463);
+    assert!(
+        matches!(&*named.media, EagerMedia::Video(owner) if owner.get_connection_name() == Some("reporting"))
+    );
+    assert!(EagerVideo::query().find(9463).await?.is_none());
+    assert!(
+        EagerArticle::query_on(reporting)
+            .find(9463)
+            .await?
+            .is_some()
+    );
+
+    let foreign = create!(EagerMediaLabel {
+        media: Factory::<EagerVideo>::new(|| panic!("跨连接工厂不应开始生成"))
+            .connection(Some("reporting")),
+    })
+    .await;
+    assert!(matches!(
+        foreign,
+        Err(DatabaseError::InvalidQuery(
+            "嵌套工厂必须使用所属事务的连接"
+        ))
+    ));
+
+    let split = create!(EagerMediaLabel {
+        media: factory("Nested cross-connection factory").parent_attribute(
+            "id",
+            ancestor(9464_i64, "Cross-connection ancestor").connection(Some("reporting"))
+        ),
+    })
+    .await;
+    assert!(matches!(
+        split,
+        Err(DatabaseError::InvalidQuery(
+            "嵌套工厂必须使用所属事务的连接"
+        ))
+    ));
+    assert!(
+        EagerArticle::query_on(reporting)
+            .find(9464)
+            .await?
+            .is_none()
+    );
+    Ok(())
 }
 
 async fn exercise_nested_child_creates(

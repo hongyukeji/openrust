@@ -408,8 +408,13 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 在 `create!` 中为 `BelongsTo` 字段提供嵌套模型字面量，框架会先创建所属模型。返回的子模型包含外键，并已加载所属模型。整个所属链和子模型共用一个事务，任一步失败都会回滚新写入的记录。传入已有模型的引用可以复用其主键。
 
+也可在关系字段中传入 `Factory<Writer>`，让所属模型按工厂状态生成并执行回调。
+
 ```rust
-use openrust::{database::DatabaseResult, model::{BelongsTo, create, model}};
+use openrust::{
+    database::{DatabaseResult, eloquent::factories::Factory},
+    model::{BelongsTo, create, model},
+};
 
 #[model]
 pub struct Writer {
@@ -435,6 +440,10 @@ pub async fn publish() -> DatabaseResult<Draft> {
 
 pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
     Draft::create().title("Second draft").writer(writer).await
+}
+
+pub async fn draft_with_factory(writer: Factory<Writer>) -> DatabaseResult<Draft> {
+    create!(Draft { title: "Factory draft", writer }).await
 }
 ```
 
