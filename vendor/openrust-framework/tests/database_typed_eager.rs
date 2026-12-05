@@ -23,7 +23,7 @@ use openrust::{
                 MorphToMany, Relation as _,
             },
         },
-        query::col,
+        query::{Expression, col},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
@@ -1621,6 +1621,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     Box::pin(exercise_chained_children(connection, &author)).await?;
     Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
     Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
+    Box::pin(exercise_bound_pivot_expressions(connection, &author)).await?;
     Box::pin(exercise_nested_owner_creates(connection)).await?;
     Box::pin(exercise_typed_morph_columns(connection)).await?;
     Box::pin(exercise_declared_through(connection)).await?;
@@ -3759,6 +3760,125 @@ async fn exercise_declared_many_to_many_creates(
     connection
         .table("eager_posts")
         .r#where("id", ">=", 9451_i64)
+        .delete()
+        .await?;
+    Ok(())
+}
+
+async fn exercise_bound_pivot_expressions(
+    connection: &Connection,
+    author: &DeclaredAuthor,
+) -> DatabaseResult<()> {
+    let posts = create!([
+        DeclaredPost {
+            id: 9491,
+            author_id: 1
+        },
+        DeclaredPost {
+            id: 9492,
+            author_id: 1
+        },
+        DeclaredPost {
+            id: 9493,
+            author_id: 1
+        },
+    ])
+    .await?;
+    let [first, second, third] = posts.as_slice() else {
+        unreachable!("三条回归记录")
+    };
+    let links = author
+        .raw_linked_posts()
+        .with_timestamps()
+        .with_pivot_value("access_level", "expression")?;
+    let shadow = author
+        .raw_linked_posts()
+        .with_timestamps()
+        .with_pivot_value("access_level", "shadow")?;
+    shadow
+        .attach((first, Values::new().set("weight", 900_i64)))
+        .await?;
+    let value = |sql, amount| {
+        Values::new().set(
+            "weight",
+            Expression::new(sql).with_bindings(vec![Value::Integer(amount)]),
+        )
+    };
+    let weight = |key, level| {
+        connection
+            .table("eager_author_posts")
+            .r#where("post_id", "=", key)
+            .r#where("access_level", "=", level)
+            .value("weight")
+    };
+
+    links
+        .attach([(first, value("10 + ?", 2)), (second, value("10 + ?", 5))])
+        .await?;
+    assert_eq!(links.count().await?, 2);
+    assert_eq!(weight(first.id, "expression").await?, Value::Integer(12));
+    assert_eq!(weight(second.id, "expression").await?, Value::Integer(15));
+    assert_eq!(
+        links
+            .update_join_row([first, second], value("weight + ?", 4))
+            .await?,
+        2
+    );
+    assert_eq!(weight(first.id, "expression").await?, Value::Integer(16));
+    assert_eq!(weight(second.id, "expression").await?, Value::Integer(19));
+
+    let protected = Values::new().set("eager_author_posts.author_id", Expression::new("2"));
+    assert!(matches!(
+        links.update_join_row(first, protected).await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    let synced = links
+        .sync([(first, value("weight + ?", 2)), (third, value("20 + ?", 2))])
+        .await?;
+    assert_eq!(synced.updated, [Value::Integer(first.id)]);
+    assert_eq!(synced.attached, [Value::Integer(third.id)]);
+    assert_eq!(synced.detached, [Value::Integer(second.id)]);
+    assert_eq!(weight(first.id, "expression").await?, Value::Integer(18));
+    assert_eq!(weight(third.id, "expression").await?, Value::Integer(22));
+
+    let toggled = links
+        .toggle([(first, Values::new()), (second, value("20 + ?", 3))])
+        .await?;
+    assert_eq!(toggled.attached, [Value::Integer(second.id)]);
+    assert_eq!(toggled.detached, [Value::Integer(first.id)]);
+    assert_eq!(weight(second.id, "expression").await?, Value::Integer(23));
+    assert_eq!(weight(first.id, "shadow").await?, Value::Integer(900));
+
+    let invalid = value("missing_pivot_column + ?", 1);
+    let bad_attach = invalid.clone().set("note", "different column shape");
+    assert!(
+        links
+            .attach([(first, value("40 + ?", 1)), (third, bad_attach)])
+            .await
+            .is_err()
+    );
+    assert!(links.find(first.id).await?.is_none());
+    assert!(
+        links
+            .sync([(third, value("weight + ?", 1)), (first, invalid.clone())])
+            .await
+            .is_err()
+    );
+    assert_eq!(links.count().await?, 2);
+    assert_eq!(weight(second.id, "expression").await?, Value::Integer(23));
+    assert_eq!(weight(third.id, "expression").await?, Value::Integer(22));
+    assert_eq!(links.detach((second, invalid)).await?, 1);
+    assert_eq!(shadow.count().await?, 1);
+
+    let keys: Vec<_> = posts.iter().map(|post| Value::Integer(post.id)).collect();
+    connection
+        .table("eager_author_posts")
+        .where_in("post_id", keys.clone())
+        .delete()
+        .await?;
+    connection
+        .table("eager_posts")
+        .where_in("id", keys)
         .delete()
         .await?;
     Ok(())
@@ -6169,7 +6289,10 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_filter_defaults() -> Result<ResponseJson<Json>, HttpError> {
-        Box::pin(exercise_declared_filter_defaults(&Db::connection(None)?)).await?;
+        let connection = Db::connection(None)?;
+        Box::pin(exercise_declared_filter_defaults(&connection)).await?;
+        let author = DeclaredAuthor::query().find_or_fail(1).await?;
+        Box::pin(exercise_bound_pivot_expressions(&connection, &author)).await?;
         Ok(ResponseJson(json!({"verified": true})))
     }
 

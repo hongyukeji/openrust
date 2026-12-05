@@ -258,12 +258,22 @@ pub(super) fn validate_insert(
     columns: &[JoinColumn],
     attributes: &Attributes,
 ) -> DatabaseResult<()> {
-    if let Some(column) = columns.iter().find(|column| {
-        column.required
-            && attributes
-                .get(column.name)
-                .is_none_or(|value| *value == Value::Null)
-    }) {
+    validate_insert_fields(table, columns, |name| {
+        attributes
+            .get(name)
+            .is_some_and(|value| *value != Value::Null)
+    })
+}
+
+pub(super) fn validate_insert_fields(
+    table: &'static str,
+    columns: &[JoinColumn],
+    present: impl Fn(&str) -> bool,
+) -> DatabaseResult<()> {
+    if let Some(column) = columns
+        .iter()
+        .find(|column| column.required && !present(column.name))
+    {
         return Err(DatabaseError::MissingAttribute {
             model: table,
             attribute: column.name.to_owned(),

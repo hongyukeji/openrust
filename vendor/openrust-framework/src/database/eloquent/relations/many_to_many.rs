@@ -28,7 +28,7 @@ use super::{
 #[derive(Clone)]
 pub struct ManyToMany<D>(D);
 
-type JoinWriteInput<P> = (P, Vec<(Value, Attributes)>);
+type JoinWriteInput<P> = (P, Vec<(Value, Values)>);
 
 impl<D> ManyToMany<D> {
     #[doc(hidden)]
@@ -242,7 +242,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
             let (parent, records) = input?;
             self.0
                 .join_relation()
-                .sync_with_pivot_attributes(&parent, &records, true)
+                .sync_bound_records(&parent, records)
                 .await
         })
     }
@@ -258,7 +258,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
             let (parent, records) = input?;
             self.0
                 .join_relation()
-                .toggle_with_pivot_attributes(&parent, &records)
+                .toggle_bound_records(&parent, records)
                 .await
         })
     }
@@ -270,7 +270,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         related: impl IntoJoinKeys<D::Related, D::Values, K>,
         values: impl Into<D::Values>,
     ) -> impl Future<Output = DatabaseResult<u64>> {
-        let values = values.into().into_attributes();
+        let values = values.into().into_values();
         let input = self.write_input(related);
         with_query_caller(std::panic::Location::caller(), async move {
             let values = values?;

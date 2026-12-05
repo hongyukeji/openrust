@@ -1482,7 +1482,7 @@ pub async fn pinned_tag(post: &Post, id: i64) -> DatabaseResult<Tag> {
 
 ### 透過已繫結的關聯寫入連結 {#bound-many-to-many}
 
-`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法繫結的父模型。可傳入關聯模型、鍵、模型或鍵的參照，以及清單。附加、同步或切換連結時，可將輸入與 `joined!` 組成元組來設定中間表欄位。一般 `BelongsToMany` 未宣告中間表列型別時，可傳入包含欄位常值的 `database::Values`。`sync` 刪除目前關聯範圍內未傳入的連結。`update_join_row` 更新既有連結的指定欄位，空值集傳回零且不更新時間戳記。
+`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法繫結的父模型。可傳入關聯模型、鍵、模型或鍵的參照，以及清單。附加、同步或切換連結時，可將輸入與 `joined!` 組成元組來設定中間表欄位。`sync` 刪除目前關聯範圍內未傳入的連結。`update_join_row` 更新既有連結的指定欄位，空值集傳回零且不更新時間戳記。
 
 ```rust
 pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
@@ -1494,6 +1494,34 @@ pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
 ```
 
 需要明確傳入父模型時，使用 `descriptor()` 或 `into_descriptor()` 存取原關聯描述元。
+
+#### 中間表寫入中的 SQL 運算式 {#pivot-write-expressions}
+
+一般 `BelongsToMany` 未宣告中間表列型別時，接受包含繫結值和 SQL 運算式的 `database::Values`。`attach`、`sync`、`toggle` 和 `update_join_row` 由資料庫計算運算式。關聯填入連結鍵，並用既有篩選限定要修改的連結。執行階段的值透過 `with_bindings` 繫結。自訂中間表模型接收常值，並套用模型的轉換和生命週期事件。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Value, Values, query::Expression},
+    model::{BelongsToMany, model},
+};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    #[belongs_to_many(table = "project_members", foreign_join_key = "project_id", related_join_key = "member_id")]
+    pub members: BelongsToMany<Member>,
+}
+
+#[model]
+pub struct Member {
+    pub id: i64,
+}
+
+pub async fn raise_weight(project: &Project, member: &Member, points: i64) -> DatabaseResult<u64> {
+    let weight = Expression::new("weight + ?").with_bindings(vec![Value::Integer(points)]);
+    project.members().update_join_row(member, Values::new().set("weight", weight)).await
+}
+```
 
 ## 定義自訂中介資料表模型 {#defining-custom-intermediate-table-models}
 

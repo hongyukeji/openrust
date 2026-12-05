@@ -1480,7 +1480,7 @@ pub async fn pinned_tag(post: &Post, id: i64) -> DatabaseResult<Tag> {
 
 ### Writing links through a bound relation {#bound-many-to-many}
 
-`attach`, `detach`, `sync`, `toggle`, and `update_join_row` use the parent from the model method. Pass a related model, a key, a reference to either, or a list. Pair an input with `joined!` to set join-row fields when attaching, synchronizing, or toggling a link. An ordinary `BelongsToMany` without a join-row declaration accepts `database::Values` with literal column values. `sync` removes links omitted from the input within the relation's scope. `update_join_row` applies the supplied columns to existing links. An empty value set returns zero without updating timestamps.
+`attach`, `detach`, `sync`, `toggle`, and `update_join_row` use the parent from the model method. Pass a related model, a key, a reference to either, or a list. Pair an input with `joined!` to set join-row fields when attaching, synchronizing, or toggling a link. `sync` removes links omitted from the input within the relation's scope. `update_join_row` applies the supplied columns to existing links. An empty value set returns zero without updating timestamps.
 
 ```rust
 pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
@@ -1492,6 +1492,34 @@ pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
 ```
 
 For code that passes a parent explicitly, access the original descriptor with `descriptor()` or `into_descriptor()`.
+
+#### SQL expressions in intermediate-table writes {#pivot-write-expressions}
+
+An ordinary `BelongsToMany` without a join-row type accepts `database::Values` containing bound values and SQL expressions. `attach`, `sync`, `toggle`, and `update_join_row` evaluate expressions in the database. The relation supplies the link keys and applies its filters to existing links. Bind runtime values with `with_bindings`. A custom pivot model accepts literal values and applies its model casts and lifecycle events.
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Value, Values, query::Expression},
+    model::{BelongsToMany, model},
+};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    #[belongs_to_many(table = "project_members", foreign_join_key = "project_id", related_join_key = "member_id")]
+    pub members: BelongsToMany<Member>,
+}
+
+#[model]
+pub struct Member {
+    pub id: i64,
+}
+
+pub async fn raise_weight(project: &Project, member: &Member, points: i64) -> DatabaseResult<u64> {
+    let weight = Expression::new("weight + ?").with_bindings(vec![Value::Integer(points)]);
+    project.members().update_join_row(member, Values::new().set("weight", weight)).await
+}
+```
 
 ## Defining Custom Intermediate Table Models {#defining-custom-intermediate-table-models}
 

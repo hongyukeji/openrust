@@ -29,24 +29,37 @@ impl Builder<'_> {
         })
     }
 
-    pub(in crate::database) async fn insert_values(mut self, row: &Values) -> DatabaseResult<bool> {
+    pub(in crate::database) async fn insert_value_rows(
+        mut self,
+        rows: &[Values],
+    ) -> DatabaseResult<bool> {
+        let Some(first) = rows.first() else {
+            return Ok(true);
+        };
         self.prepare_execution()?;
         let connection = self.executor.compiler()?;
-        let columns = self.write_columns(row.columns())?;
+        let columns = self.write_columns(first.columns())?;
         let mut bindings = Vec::new();
         let mut values = String::new();
-        for (index, (_, operand)) in row.assignments().iter().enumerate() {
-            if index != 0 {
+        for (row_index, row) in rows.iter().enumerate() {
+            if !first.columns().eq(row.columns()) {
+                return Err(DatabaseError::InvalidQuery("批量插入的列不一致"));
+            }
+            if row_index != 0 {
                 values.push_str(", ");
             }
-            operand.compile(connection, None, &mut values, &mut bindings)?;
+            values.push('(');
+            for (index, (_, operand)) in row.assignments().iter().enumerate() {
+                if index != 0 {
+                    values.push_str(", ");
+                }
+                operand.compile(connection, None, &mut values, &mut bindings)?;
+            }
+            values.push(')');
         }
         let target = self.insert_target(false)?;
-        self.execute_insert(
-            &format!("{target} ({columns}) values ({values})"),
-            &bindings,
-        )
-        .await
+        self.execute_insert(&format!("{target} ({columns}) values {values}"), &bindings)
+            .await
     }
 
     async fn execute_insert(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<bool> {

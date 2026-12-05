@@ -28,14 +28,33 @@ impl Values {
     /// 为列或 JSON 路径设置绑定值或 SQL 表达式。
     #[must_use]
     pub fn set(mut self, column: impl Into<String>, value: impl Into<ValueOperand>) -> Self {
-        let column = column.into();
-        let value = value.into();
+        self.assign(column.into(), value.into());
+        self
+    }
+
+    fn assign(&mut self, column: String, value: ValueOperand) {
         if let Some((_, current)) = self.0.iter_mut().find(|(name, _)| *name == column) {
             *current = value;
         } else {
             self.0.push((column, value));
         }
-        self
+    }
+
+    pub(in crate::database) fn extend(&mut self, values: Values) {
+        for (column, value) in values.0 {
+            self.assign(column, value);
+        }
+    }
+
+    pub(in crate::database) fn get(&self, column: &str) -> Option<&ValueOperand> {
+        self.0
+            .iter()
+            .find(|(name, _)| name == column)
+            .map(|(_, value)| value)
+    }
+
+    pub(in crate::database) fn retain_columns(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        self.0.retain(|(column, _)| keep(column));
     }
 
     #[must_use]

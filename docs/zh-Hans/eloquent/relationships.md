@@ -1482,7 +1482,7 @@ pub async fn pinned_tag(post: &Post, id: i64) -> DatabaseResult<Tag> {
 
 ### 通过绑定关系写入链接 {#bound-many-to-many}
 
-`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法绑定的父模型。可传入关联模型、键、模型或键的引用，以及列表。挂接、同步或切换链接时，可将输入与 `joined!` 组成元组来设置中间表字段。普通 `BelongsToMany` 未声明中间表行类型时，可传入包含列字面值的 `database::Values`。`sync` 删除当前关系范围内未传入的链接。`update_join_row` 更新现有链接的指定列，空值集返回零且不更新时间戳。
+`attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 使用模型方法绑定的父模型。可传入关联模型、键、模型或键的引用，以及列表。挂接、同步或切换链接时，可将输入与 `joined!` 组成元组来设置中间表字段。`sync` 删除当前关系范围内未传入的链接。`update_join_row` 更新现有链接的指定列，空值集返回零且不更新时间戳。
 
 ```rust
 pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
@@ -1494,6 +1494,34 @@ pub async fn pin_tag(post: &Post, tag: &Tag) -> DatabaseResult<u64> {
 ```
 
 需要显式传入父模型时，使用 `descriptor()` 或 `into_descriptor()` 访问原关系描述符。
+
+#### 中间表写入中的 SQL 表达式 {#pivot-write-expressions}
+
+普通 `BelongsToMany` 未声明中间表行类型时，接受包含绑定值和 SQL 表达式的 `database::Values`。`attach`、`sync`、`toggle` 和 `update_join_row` 由数据库计算表达式。关系填充链接键，并用现有筛选限定要修改的链接。运行时值通过 `with_bindings` 绑定。自定义中间表模型接收字面值，并应用模型的转换和生命周期事件。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Value, Values, query::Expression},
+    model::{BelongsToMany, model},
+};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    #[belongs_to_many(table = "project_members", foreign_join_key = "project_id", related_join_key = "member_id")]
+    pub members: BelongsToMany<Member>,
+}
+
+#[model]
+pub struct Member {
+    pub id: i64,
+}
+
+pub async fn raise_weight(project: &Project, member: &Member, points: i64) -> DatabaseResult<u64> {
+    let weight = Expression::new("weight + ?").with_bindings(vec![Value::Integer(points)]);
+    project.members().update_join_row(member, Values::new().set("weight", weight)).await
+}
+```
 
 ## 定义自定义中间表模型 {#defining-custom-intermediate-table-models}
 
