@@ -61,6 +61,40 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
     .refreshes(&["title_length"]);
 ```
 
+## 声明类型化模型字段 {#declared-model-fields}
+
+用 `#[model]` 声明数据库列和关系字段的 Rust 类型。默认表名采用复数蛇形命名，可通过 `table` 指定。`#[column("...")]` 用于重命名列，`#[key]` 用于标注非常规主键。返回声明式模型的查询应选出所有声明列，缺列或类型不匹配会返回查询错误。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, model};
+
+#[model]
+struct Author {
+    id: i64,
+    #[has_many]
+    posts: HasMany<Post>,
+}
+
+#[model]
+struct Post {
+    id: i64,
+    author_id: i64,
+    score: Option<i64>,
+}
+
+async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
+    let author = Author::query()
+        .with_count(Author::posts)
+        .with_sum(Author::posts, Post::score)
+        .find_or_fail(id)
+        .await?;
+    Ok((author.posts.count(), author.posts.sum(Post::score)))
+}
+```
+
+将关系方法传给 `with` 或 `with_count`，从同名字段读取结果。关联可能尚未加载时，可先调用 `is_loaded` 或 `try_loaded`。读取聚合结果无需加载关联记录。已加载模型的普通字段可直接修改，再调用 `save()` 持久化。
+
 ## 查询模型
 
 在应用请求或命令中使用 `Flight::query()?` 获取模型查询构造器，使用 `Flight::all().await?` 获取应用作用域后的模型集合，或用 `Flight::find(id).await?` 按主键查找。模型不存在时，`find_or_fail` 返回 `DatabaseError::ModelNotFound`。可用 `query_on` 指定数据库连接。

@@ -54,6 +54,35 @@ pub trait Model: Sized + Send + Sync + 'static {
     fn state(&self) -> &ModelState;
     fn state_mut(&mut self) -> &mut ModelState;
 
+    #[doc(hidden)]
+    fn __primary_key() -> &'static str {
+        Self::metadata().primary_key
+    }
+
+    #[doc(hidden)]
+    fn __hydrate(state: ModelState) -> DatabaseResult<Self> {
+        Ok(Self::from_state(state))
+    }
+
+    #[doc(hidden)]
+    fn __sync_declared_relations(&mut self) {}
+
+    #[doc(hidden)]
+    fn __validate_declared_relations(&self) -> DatabaseResult<()> {
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    fn __refresh_declared_column(&mut self, _name: &str) {}
+
+    #[doc(hidden)]
+    fn __refresh_declared_columns(&mut self) {}
+
+    #[doc(hidden)]
+    fn __declared_column_changes(&self) -> DatabaseResult<Attributes> {
+        Ok(Attributes::new())
+    }
+
     /// 为未限定的列名补上模型表名，保留表达式及其绑定。
     fn qualify_column(&self, column: impl Into<Column>) -> Column {
         let mut column = column.into();
@@ -440,10 +469,15 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     fn query() -> DatabaseResult<Builder<'static, Self>> {
+        Ok(Self::__declared_query())
+    }
+
+    #[doc(hidden)]
+    fn __declared_query() -> Builder<'static, Self> {
         let model = Self::from_state(ModelState::default());
-        Ok(Builder::for_model_source(model, Self::metadata().table)
+        Builder::for_model_source(model, Self::metadata().table)
             .with_only(Self::with_default_relations)
-            .enable_default_counts())
+            .enable_default_counts()
     }
 
     fn query_on(connection: &Connection) -> Builder<'static, Self> {
@@ -1112,6 +1146,7 @@ pub trait Model: Sized + Send + Sync + 'static {
             &state.casts,
         )?;
         state.invalidate_value_objects();
+        self.__refresh_declared_column(column);
         Ok(self)
     }
 
@@ -1166,6 +1201,13 @@ pub trait Model: Sized + Send + Sync + 'static {
                 dirty.insert(name.clone(), value.clone());
             }
         }
+        for (name, value) in self.__declared_column_changes()? {
+            if self.state().original.get(&name) == Some(&value) {
+                dirty.remove(&name);
+            } else {
+                dirty.insert(name, value);
+            }
+        }
         Ok(dirty)
     }
 
@@ -1175,6 +1217,7 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     fn set_attribute(&mut self, column: &str, value: impl Into<Value>) -> &mut Self {
         self.state_mut().set_attribute(column, value);
+        self.__refresh_declared_column(column);
         self
     }
 
@@ -1426,6 +1469,7 @@ pub trait Model: Sized + Send + Sync + 'static {
         if let Some(link) = &mut state.detached_autoload {
             link.invalidate(name);
         }
+        self.__sync_declared_relations();
     }
 
     /// 清除本实例的关系缓存和批量自动加载的关联。
@@ -1433,6 +1477,7 @@ pub trait Model: Sized + Send + Sync + 'static {
         let state = self.state_mut();
         state.relations.clear();
         state.detached_autoload = None;
+        self.__sync_declared_relations();
         self
     }
 

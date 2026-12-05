@@ -247,6 +247,7 @@ impl<M: Model, N: Model> Eager<M, N> {
                 let state = models[index].state_mut();
                 state.apply_attributes(attributes.clone());
                 state.original.extend(attributes);
+                models[index].__sync_declared_relations();
             }
             Ok(())
         })

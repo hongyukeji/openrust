@@ -197,7 +197,7 @@ pub(super) fn expand_values(input: ExprStruct) -> Result<TokenStream> {
     Ok(values)
 }
 
-fn identifier(name: &str) -> bool {
+pub(super) fn identifier(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes
         .next()
@@ -205,7 +205,7 @@ fn identifier(name: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
-fn snake_case(name: &str) -> String {
+pub(super) fn snake_case(name: &str) -> String {
     let mut result = String::new();
     let mut letters = name.chars().peekable();
     let mut previous = None;

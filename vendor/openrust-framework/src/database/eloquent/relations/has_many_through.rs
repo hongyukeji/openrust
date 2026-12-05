@@ -709,11 +709,11 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                         matches.push(key);
                         let mut attributes = columns.into_iter().collect();
                         cast_existence(&mut attributes, &existence);
-                        related.push(R::from_state(ModelState::hydrated_attributes(
+                        related.push(R::__hydrate(ModelState::hydrated_attributes(
                             attributes,
                             connection.clone(),
                             casts.clone(),
-                        )));
+                        ))?);
                     }
                 }
                 super::super::concerns::has_events::retrieved_with_transaction(

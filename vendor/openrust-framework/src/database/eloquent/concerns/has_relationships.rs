@@ -292,6 +292,7 @@ pub(in crate::database::eloquent) fn update_association_cache<R: Relation>(
     } else {
         state.relations.clear();
     }
+    model.__sync_declared_relations();
 }
 
 pub(in crate::database::eloquent) async fn load<M, R>(
@@ -323,6 +324,8 @@ where
             .state_mut()
             .relations
             .insert_relation::<R>(name.to_owned(), value);
+        models[index].__sync_declared_relations();
+        models[index].__validate_declared_relations()?;
     }
     Ok(())
 }
@@ -380,6 +383,8 @@ where
         .state_mut()
         .relations
         .insert_relation::<R>(name.to_owned(), output);
+    model.__sync_declared_relations();
+    model.__validate_declared_relations()?;
     Ok(())
 }
 

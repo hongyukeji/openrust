@@ -61,6 +61,40 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
     .refreshes(&["title_length"]);
 ```
 
+## 宣告型別化模型欄位 {#declared-model-fields}
+
+使用 `#[model]` 宣告資料庫欄位和關聯欄位的 Rust 型別。預設資料表名稱採複數蛇形命名，可透過 `table` 指定。`#[column("...")]` 用於重新命名欄位，`#[key]` 用於標註自訂主鍵。回傳宣告式模型的查詢應選取所有已宣告欄位，缺少欄位或型別不符會回傳查詢錯誤。
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, model};
+
+#[model]
+struct Author {
+    id: i64,
+    #[has_many]
+    posts: HasMany<Post>,
+}
+
+#[model]
+struct Post {
+    id: i64,
+    author_id: i64,
+    score: Option<i64>,
+}
+
+async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
+    let author = Author::query()
+        .with_count(Author::posts)
+        .with_sum(Author::posts, Post::score)
+        .find_or_fail(id)
+        .await?;
+    Ok((author.posts.count(), author.posts.sum(Post::score)))
+}
+```
+
+將關聯方法傳給 `with` 或 `with_count`，從同名欄位讀取結果。關聯可能尚未載入時，可先呼叫 `is_loaded` 或 `try_loaded`。讀取彙總結果無須載入關聯記錄。已載入模型的純量欄位可直接修改，再呼叫 `save()` 儲存。
+
 ## 查詢模型
 
 在應用程式請求或指令中使用 `Flight::query()?` 取得模型查詢建構器，使用 `Flight::all().await?` 取得套用作用域後的模型集合，或用 `Flight::find(id).await?` 依主鍵查找。模型不存在時，`find_or_fail` 回傳 `DatabaseError::ModelNotFound`。可用 `query_on` 指定資料庫連線。

@@ -17,6 +17,7 @@ mod join_row;
 mod mass_prunable;
 mod metadata;
 mod model;
+mod model_fields;
 mod model_list;
 mod morph_eager;
 mod named_relations;
@@ -76,6 +77,9 @@ pub use join_row::{JoinColumn, JoinRow, JoinValues, Joined};
 pub use metadata::ModelMetadata;
 pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
+pub use model_fields::{
+    __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
+};
 pub use model_list::ModelList;
 pub use morph_eager::MorphEager;
 pub use named_relations::{MissingRelation, NamedRelations};

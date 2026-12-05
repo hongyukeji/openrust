@@ -61,6 +61,40 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
     .refreshes(&["title_length"]);
 ```
 
+## Declaring models with typed fields {#declared-model-fields}
+
+Use `#[model]` to declare the Rust types of database columns and relationship fields. The macro uses the plural snake-case table name unless you set `table`. Rename a column with `#[column("...")]`, or mark a nonstandard primary key with `#[key]`. A query that returns declared models needs to select the declared columns. Missing columns and incompatible values surface as query errors.
+
+```rust
+use openrust::database::DatabaseResult;
+use openrust::model::{HasMany, model};
+
+#[model]
+struct Author {
+    id: i64,
+    #[has_many]
+    posts: HasMany<Post>,
+}
+
+#[model]
+struct Post {
+    id: i64,
+    author_id: i64,
+    score: Option<i64>,
+}
+
+async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
+    let author = Author::query()
+        .with_count(Author::posts)
+        .with_sum(Author::posts, Post::score)
+        .find_or_fail(id)
+        .await?;
+    Ok((author.posts.count(), author.posts.sum(Post::score)))
+}
+```
+
+Use the relation method as the argument to `with` or `with_count`, and read the resulting relationship from the field of the same name. Use `is_loaded` or `try_loaded` before reading records that may have been omitted. An aggregate can be read without loading the relation. On a loaded model, edit a scalar field and call `save()` to persist the change.
+
 ## Retrieving Models
 
 In an application request or command, use `Flight::query()?` for a model-aware builder, `Flight::all().await?` for all scoped models, or `Flight::find(id).await?` for one primary key. `find_or_fail` returns `DatabaseError::ModelNotFound` for an absent model. Use `query_on` to select an explicit database connection.

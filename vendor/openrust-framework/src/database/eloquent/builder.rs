@@ -3948,7 +3948,7 @@ impl<M: Model> Builder<'static, M> {
             let mut query = self.apply_default_counts()?;
             let connection = query.bind_source_connection()?;
             let hydration = query.hydration(connection);
-            let mut models = hydration.rows(query.get_query().get().await?);
+            let mut models = hydration.rows(query.get_query().get().await?)?;
             super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
             Ok(models)
         })
@@ -3971,7 +3971,7 @@ impl<M: Model> Builder<'static, M> {
         let mut models = rows
             .into_iter()
             .map(|row| hydration.model(row))
-            .collect::<Vec<_>>();
+            .collect::<DatabaseResult<Vec<_>>>()?;
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         Ok(M::new_collection(models))
     }
@@ -4034,7 +4034,7 @@ impl<M: Model> Builder<'static, M> {
             query
                 .get_with_transaction(transaction.as_deref_mut())
                 .await?,
-        );
+        )?;
         hydrate(&mut models, &hydration.connection)?;
         let source = transaction
             .as_deref_mut()
@@ -4087,7 +4087,7 @@ impl<M: Model> Builder<'static, M> {
             .order_for_pagination(M::metadata().primary_key)
             .length_aware_page_rows(options)
             .await?;
-        let mut models = hydration.rows(rows);
+        let mut models = hydration.rows(rows)?;
         hydrate(&mut models, &hydration.connection)?;
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         load_eager(hydration.eager, &mut models).await?;
@@ -4135,7 +4135,7 @@ impl<M: Model> Builder<'static, M> {
             .order_for_pagination(M::metadata().primary_key)
             .simple_page_rows(options)
             .await?;
-        let mut models = hydration.rows(rows);
+        let mut models = hydration.rows(rows)?;
         hydrate(&mut models, &hydration.connection)?;
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         load_eager(hydration.eager, &mut models).await?;
@@ -4387,10 +4387,12 @@ impl<M: Model> Builder<'static, M> {
             let hydration = &hydration;
             let callbacks = callbacks.as_slice();
             let mut hydrate_batch = |rows| {
-                let mut models = hydration.rows(rows);
-                let prepared = hydrate(&mut models, &hydration.connection);
+                let prepared = hydration.rows(rows).and_then(|mut models| {
+                    hydrate(&mut models, &hydration.connection)?;
+                    Ok(models)
+                });
                 async move {
-                    prepared?;
+                    let mut models = prepared?;
                     super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
                     load_eager(hydration.eager.clone(), &mut models).await?;
                     run_after_query(callbacks, M::new_collection(models))
@@ -4454,7 +4456,7 @@ impl<M: Model> Builder<'static, M> {
             let (query, hydration, callbacks) = self.hydration_query()?;
             let mut rows = query.cursor();
             while let Some(row) = rows.try_next().await? {
-                let mut model = hydration.row(row);
+                let mut model = hydration.row(row)?;
                 hydrate(&mut model, &hydration.connection)?;
                 super::concerns::has_events::retrieved(
                     std::slice::from_mut(&mut model),
@@ -4514,7 +4516,7 @@ impl<M: Model> Builder<'static, M> {
                 })
                 .collect::<Vec<_>>()
         });
-        let mut models = hydration.rows(page.rows);
+        let mut models = hydration.rows(page.rows)?;
         hydrate(&mut models, &hydration.connection)?;
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         load_eager(hydration.eager, &mut models).await?;
@@ -5190,21 +5192,25 @@ impl<M: Model> Hydration<M> {
         {
             return Ok(value);
         }
-        let mut model = self.model(Attributes::from([(name.clone(), value)]));
+        let mut model = M::from_state(self.state(Attributes::from([(name.clone(), value)])));
         super::concerns::has_events::retrieved(std::slice::from_mut(&mut model), &self.connection)
             .await?;
         Ok(model.get_attribute_value(&name)?.unwrap_or(Value::Null))
     }
 
-    fn rows(&self, rows: Vec<Row>) -> Vec<M> {
+    fn rows(&self, rows: Vec<Row>) -> DatabaseResult<Vec<M>> {
         rows.into_iter().map(|row| self.row(row)).collect()
     }
 
-    fn row(&self, row: Row) -> M {
+    fn row(&self, row: Row) -> DatabaseResult<M> {
         self.model(row.into_columns().into_iter().collect())
     }
 
-    fn model(&self, mut attributes: Attributes) -> M {
+    fn model(&self, attributes: Attributes) -> DatabaseResult<M> {
+        M::__hydrate(self.state(attributes))
+    }
+
+    fn state(&self, mut attributes: Attributes) -> ModelState {
         cast_existence(&mut attributes, &self.existence);
         let mut state = ModelState::hydrated_attributes(
             attributes,
@@ -5213,6 +5219,6 @@ impl<M: Model> Hydration<M> {
         );
         state.pivot_identity = self.pivot;
         state.table = self.table;
-        M::from_state(state)
+        state
     }
 }

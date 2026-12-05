@@ -39,12 +39,13 @@ pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
     pub use crate::database::eloquent::relations::{JoinRelation, JoinedCollection};
     pub use crate::database::eloquent::{
-        __decode_join_column, Assignments, Column, CountOperand, Eager, Fill, FillRef, FillValue,
+        __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
+        BelongsToMany, Column, CountOperand, Eager, Fill, FillRef, FillValue, HasMany, HasOne,
         IntoAggregate, IntoCount, IntoEager, IntoHas, JoinColumn, JoinRow, JoinValues, Joined,
         Model, ModelList, MorphEager, MorphOf, MorphRelation, Numeric, Ordered, QueryTable,
         Relation, RelationCount, RelationCountSource, update_filled,
     };
-    pub use openrust_routing_macros::{Fill, create, join_row, joined};
+    pub use openrust_routing_macros::{Fill, create, join_row, joined, model};
 }
 pub mod notifications;
 pub mod numeric;

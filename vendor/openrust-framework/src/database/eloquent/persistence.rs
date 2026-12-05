@@ -157,6 +157,7 @@ pub(super) async fn refresh<'a, M: Model>(
     let paths: Vec<_> = names.iter().map(String::as_str).collect();
     state.attributes = loaded.state().attributes.clone();
     state.invalidate_value_objects();
+    model.__refresh_declared_columns();
     let loads = NamedRelations::<M>::prepare(&paths)?;
     load_eager_with_transaction(loads, std::slice::from_mut(model), transaction).await?;
     let state = model.state_mut();
@@ -175,6 +176,8 @@ pub(super) async fn update_values<M: Model>(
         let mut refreshing = M::from_state(model.state().clone());
         M::without_events(refresh(&mut refreshing, None)).await?;
         *model.state_mut() = refreshing.state().clone();
+        model.__refresh_declared_columns();
+        model.__sync_declared_relations();
         return Ok(());
     }
     check_update_columns::<M>(&values, &model.state().casts)?;
@@ -209,6 +212,8 @@ pub(super) async fn update_values<M: Model>(
         )
         .await?;
     *model.state_mut() = saved;
+    model.__refresh_declared_columns();
+    model.__sync_declared_relations();
     Ok(())
 }
 
@@ -283,6 +288,8 @@ async fn save_model<M: Model>(
     insert: InsertMode<'_>,
 ) -> DatabaseResult<bool> {
     let metadata = M::metadata();
+    let changes = model.__declared_column_changes()?;
+    model.state_mut().apply_attributes(changes);
     let connection = operation_connection(model, transaction.as_deref())?;
     if !fire_with_transaction(model, &connection, Saving, true, transaction.as_deref_mut()).await? {
         return Ok(false);
@@ -308,7 +315,9 @@ async fn save_model<M: Model>(
     let mut attributes = if exists {
         model.get_dirty()?
     } else {
-        model.state().attributes.clone()
+        let mut attributes = model.state().attributes.clone();
+        attributes.extend(model.__declared_column_changes()?);
+        attributes
     };
 
     let (created_at, updated_at) = model
@@ -439,6 +448,7 @@ async fn save_model<M: Model>(
         }
     }
     let persisted = model.state().attributes.clone();
+    model.__refresh_declared_columns();
     let result = async {
         fire_with_transaction(
             model,

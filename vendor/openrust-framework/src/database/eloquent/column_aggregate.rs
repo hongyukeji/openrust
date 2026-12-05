@@ -247,7 +247,7 @@ impl AggregateProjection {
     }
 }
 
-fn encode(value: impl Serialize) -> DatabaseResult<Value> {
+pub(super) fn encode(value: impl Serialize) -> DatabaseResult<Value> {
     use serde_json::Value as Json;
 
     let json = serde_json::to_value(value).map_err(|error| {

@@ -2322,7 +2322,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                             declaring_models.get(&owner).cloned(),
                         )?;
                         owners.push(owner);
-                        models.push(R::from_state(state));
+                        models.push(R::__hydrate(state)?);
                     }
                 }
                 super::super::concerns::has_events::retrieved_with_transaction(

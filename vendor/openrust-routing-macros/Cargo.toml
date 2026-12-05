@@ -11,6 +11,7 @@ publish = false
 proc-macro = true
 
 [dependencies]
+pluralizer = "=0.5.0"
 proc-macro2 = "=1.0.107"
 quote = "=1.0.47"
 regex = "1.12"

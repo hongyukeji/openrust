@@ -1,0 +1,521 @@
+use std::collections::{HashMap, HashSet};
+
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote};
+use syn::{
+    Attribute, Error, Expr, ExprLit, Field, Fields, GenericArgument, Ident, ItemStruct, Lit,
+    LitStr, Meta, Path, PathArguments, Result, Token, Type,
+    ext::IdentExt,
+    parse::{Parse, ParseStream, Parser},
+    punctuated::Punctuated,
+};
+
+use super::join_row::{identifier, snake_case};
+
+#[derive(Default)]
+pub(super) struct Options(HashMap<String, Expr>);
+
+impl Parse for Options {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        Self::from_options(Punctuated::<Meta, Token![,]>::parse_terminated(input)?)
+    }
+}
+
+impl Options {
+    fn from_options(options: Punctuated<Meta, Token![,]>) -> Result<Self> {
+        let mut items = HashMap::new();
+        for option in options {
+            let Meta::NameValue(option) = option else {
+                return Err(Error::new_spanned(option, "请使用 `选项 = 值`"));
+            };
+            let ident = option
+                .path
+                .get_ident()
+                .ok_or_else(|| Error::new_spanned(&option.path, "无效的模型选项"))?;
+            if items.insert(ident.to_string(), option.value).is_some() {
+                return Err(Error::new_spanned(ident, "模型选项重复"));
+            }
+        }
+        Ok(Self(items))
+    }
+
+    fn validate(&self, allowed: &[&str]) -> Result<()> {
+        for (name, value) in &self.0 {
+            if !allowed.contains(&name.as_str()) {
+                return Err(Error::new_spanned(value, format!("不支持选项 `{name}`")));
+            }
+        }
+        Ok(())
+    }
+
+    fn literal(&self, name: &str) -> Result<Option<LitStr>> {
+        match self.0.get(name) {
+            None => Ok(None),
+            Some(Expr::Lit(ExprLit {
+                lit: Lit::Str(value),
+                ..
+            })) => Ok(Some(value.clone())),
+            Some(value) => Err(Error::new_spanned(value, format!("`{name}` 需要字符串"))),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    HasMany,
+    HasOne,
+    BelongsTo,
+    BelongsToMany,
+}
+
+impl Kind {
+    fn of(attr: &Attribute) -> Option<Self> {
+        match attr.path().get_ident()?.to_string().as_str() {
+            "has_many" => Some(Self::HasMany),
+            "has_one" => Some(Self::HasOne),
+            "belongs_to" => Some(Self::BelongsTo),
+            "belongs_to_many" => Some(Self::BelongsToMany),
+            _ => None,
+        }
+    }
+
+    fn slot(self) -> &'static str {
+        match self {
+            Self::HasMany => "HasMany",
+            Self::HasOne => "HasOne",
+            Self::BelongsTo => "BelongsTo",
+            Self::BelongsToMany => "BelongsToMany",
+        }
+    }
+
+    fn options(self) -> &'static [&'static str] {
+        match self {
+            Self::HasMany | Self::HasOne => &["foreign_key", "local_key", "filter"],
+            Self::BelongsTo => &["foreign_key", "owner_key", "filter"],
+            Self::BelongsToMany => &["table", "foreign_join_key", "related_join_key", "filter"],
+        }
+    }
+
+    fn is_one(self) -> bool {
+        matches!(self, Self::HasOne | Self::BelongsTo)
+    }
+}
+
+struct Relation {
+    field: Ident,
+    kind: Kind,
+    options: Options,
+    related: Type,
+    join: Option<Type>,
+}
+
+struct Scalar {
+    field: Ident,
+    ty: Type,
+    column: LitStr,
+    key: bool,
+}
+
+fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option<Relation>)> {
+    let name = field.ident.as_ref().expect("具名字段").clone();
+    let ty = &field.ty;
+    let mut relation = None;
+    let mut column = None;
+    let mut key = false;
+    let mut retained = Vec::new();
+    for attr in std::mem::take(&mut field.attrs) {
+        if let Some(kind) = Kind::of(&attr) {
+            if relation.is_some() {
+                return Err(Error::new_spanned(attr, "字段只能声明一个关系"));
+            }
+            let options = match &attr.meta {
+                Meta::Path(_) => Options::default(),
+                _ => attr.parse_args::<Options>()?,
+            };
+            options.validate(kind.options())?;
+            relation = Some((kind, options));
+        } else if attr.path().is_ident("column") {
+            if column.is_some() {
+                return Err(Error::new_spanned(attr, "列名重复声明"));
+            }
+            column = Some(attr.parse_args::<LitStr>()?);
+        } else if attr.path().is_ident("key") {
+            if key || !matches!(attr.meta, Meta::Path(_)) {
+                return Err(Error::new_spanned(attr, "请使用单个 `#[key]`"));
+            }
+            key = true;
+        } else if attr.path().is_ident("default") {
+            if !matches!(attr.meta, Meta::Path(_)) {
+                return Err(Error::new_spanned(attr, "请使用 `#[default]`"));
+            }
+        } else {
+            retained.push(attr);
+        }
+    }
+    field.attrs = retained;
+    if let Some((kind, options)) = relation {
+        if key || column.is_some() {
+            return Err(Error::new_spanned(&name, "关系字段不能声明列名或主键"));
+        }
+        let Type::Path(path) = ty else {
+            return Err(Error::new_spanned(ty, "关系字段需要指定关联模型类型"));
+        };
+        let segment = path.path.segments.last().expect("类型路径");
+        let PathArguments::AngleBracketed(args) = &segment.arguments else {
+            return Err(Error::new_spanned(segment, "关系字段需要泛型参数"));
+        };
+        let mut args = args.args.iter();
+        let (Some(GenericArgument::Type(target)), tail, None) =
+            (args.next(), args.next(), args.next())
+        else {
+            return Err(Error::new_spanned(segment, "关系字段的泛型参数无效"));
+        };
+        let join = match tail {
+            Some(GenericArgument::Type(join))
+                if kind == Kind::BelongsToMany
+                    && !matches!(join, Type::Tuple(tuple) if tuple.elems.is_empty()) =>
+            {
+                Some(join.clone())
+            }
+            Some(GenericArgument::Type(Type::Tuple(tuple)))
+                if kind == Kind::BelongsToMany && tuple.elems.is_empty() =>
+            {
+                None
+            }
+            None => None,
+            Some(_) => return Err(Error::new_spanned(segment, "此关系字段只接受关联模型类型")),
+        };
+        if segment.ident != kind.slot() {
+            return Err(Error::new_spanned(
+                segment,
+                format!("关系字段类型应为 `{}`", kind.slot()),
+            ));
+        }
+        if serde {
+            field.attrs.push(syn::parse_quote!(#[serde(skip)]));
+        }
+        let related = if kind.is_one() {
+            super::option_inner(target).unwrap_or(target)
+        } else {
+            target
+        };
+        return Ok((
+            None,
+            Some(Relation {
+                field: name,
+                kind,
+                options,
+                related: related.clone(),
+                join,
+            }),
+        ));
+    }
+    let column = column.unwrap_or_else(|| LitStr::new(&name.unraw().to_string(), name.span()));
+    if !identifier(&column.value()) {
+        return Err(Error::new_spanned(&column, "列名必须是 SQL 标识符"));
+    }
+    Ok((
+        Some(Scalar {
+            field: name,
+            ty: ty.clone(),
+            column,
+            key,
+        }),
+        None,
+    ))
+}
+
+fn has_derive(attrs: &[Attribute], name: &str) -> bool {
+    attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("derive"))
+        .any(|attr| {
+            attr.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
+                .is_ok_and(|derives| {
+                    derives
+                        .iter()
+                        .any(|path| path.segments.last().is_some_and(|last| last.ident == name))
+                })
+        })
+}
+
+fn related_name(ty: &Type) -> Result<String> {
+    match ty {
+        Type::Path(path) => Ok(snake_case(
+            &path
+                .path
+                .segments
+                .last()
+                .expect("类型路径")
+                .ident
+                .unraw()
+                .to_string(),
+        )),
+        _ => Err(Error::new_spanned(ty, "关联模型必须为具名类型")),
+    }
+}
+
+impl Relation {
+    fn factory(&self, parent: &str) -> Result<(Ident, TokenStream, TokenStream)> {
+        let related = &self.related;
+        let parent_ty = quote!(Self);
+        let model = quote!(::openrust::model::Model);
+        let descriptors = quote!(::openrust::database::eloquent::relations);
+        let factory = format_ident!("__relation_{}", self.field.unraw());
+        let kind = format_ident!("{}", self.kind.slot());
+        let external_key = |name, default: String| -> Result<LitStr> {
+            Ok(self
+                .options
+                .literal(name)?
+                .unwrap_or_else(|| LitStr::new(&default, self.field.span())))
+        };
+        let local = self.options.literal("local_key")?.map_or_else(
+            || quote!(<Self as #model>::__primary_key()),
+            |key| quote!(#key),
+        );
+        let owner = self.options.literal("owner_key")?.map_or_else(
+            || quote!(<#related as #model>::__primary_key()),
+            |key| quote!(#key),
+        );
+        let (descriptor, constructor) = match self.kind {
+            Kind::HasMany | Kind::HasOne => {
+                let foreign = external_key("foreign_key", format!("{parent}_id"))?;
+                (
+                    quote!(#descriptors::#kind<#parent_ty, #related>),
+                    quote!(#descriptors::#kind::new(#local, #foreign)),
+                )
+            }
+            Kind::BelongsTo => {
+                let foreign = external_key("foreign_key", format!("{}_id", self.field.unraw()))?;
+                (
+                    quote!(#descriptors::#kind<#parent_ty, #related>),
+                    quote!(#descriptors::#kind::new(#foreign, #owner)),
+                )
+            }
+            Kind::BelongsToMany => {
+                let related_name = related_name(related)?;
+                let foreign = external_key("foreign_join_key", format!("{parent}_id"))?;
+                let key = external_key("related_join_key", format!("{related_name}_id"))?;
+                let table = match (self.options.literal("table")?, &self.join) {
+                    (Some(table), _) => quote!(#table),
+                    (None, Some(join)) => quote!(<#join as ::openrust::model::JoinRow>::TABLE),
+                    (None, None) => {
+                        let mut names = [parent, related_name.as_str()];
+                        names.sort_unstable();
+                        let table = names.join("_");
+                        quote!(#table)
+                    }
+                };
+                let base = quote!(#descriptors::BelongsToMany::new(#table, #foreign, #key, #local, #owner));
+                match &self.join {
+                    Some(join) => (
+                        quote!(#descriptors::JoinRelation<#parent_ty, #related, #join>),
+                        quote!(#base.with_join_row::<#join>().expect("中间表关系声明不匹配")),
+                    ),
+                    None => (
+                        quote!(#descriptors::BelongsToMany<#parent_ty, #related>),
+                        base,
+                    ),
+                }
+            }
+        };
+        let constructor = match self.options.0.get("filter") {
+            Some(filter) => {
+                quote!(#descriptors::ConstrainableRelation::constrain_query(#constructor, #filter))
+            }
+            None => constructor,
+        };
+        Ok((factory, descriptor, constructor))
+    }
+}
+
+pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStream> {
+    options.validate(&["table", "connection", "route_key"])?;
+    if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
+        return Err(Error::new_spanned(&item.generics, "`model` 需要具体结构体"));
+    }
+    let Fields::Named(fields) = &mut item.fields else {
+        return Err(Error::new_spanned(&item.ident, "`model` 需要具名字段"));
+    };
+    let name = &item.ident;
+    let vis = &item.vis;
+    let snake = snake_case(&name.unraw().to_string());
+    let table = options
+        .literal("table")?
+        .unwrap_or_else(|| LitStr::new(&pluralizer::pluralize(&snake, 2, false), name.span()));
+    if table.value().split('.').any(|part| !identifier(part)) {
+        return Err(Error::new_spanned(&table, "模型表名必须是 SQL 标识符"));
+    }
+    let explicit_serialize = has_derive(&item.attrs, "Serialize");
+    let serde = explicit_serialize || has_derive(&item.attrs, "Deserialize");
+    let auto_clone = (!has_derive(&item.attrs, "Clone")).then(|| quote!(#[derive(Clone)]));
+    let mut columns = Vec::new();
+    let mut relations = Vec::new();
+    let mut seen = HashSet::new();
+    for field in &mut fields.named {
+        let (scalar, relation) = field_parts(field, serde)?;
+        if let Some(scalar) = scalar {
+            if scalar.field == "__eloquent_state"
+                || !seen.insert(scalar.column.value().to_ascii_lowercase())
+            {
+                return Err(Error::new_spanned(scalar.field, "模型字段已保留或列名重复"));
+            }
+            columns.push(scalar);
+        }
+        relations.extend(relation);
+    }
+    let explicit_keys: Vec<_> = columns.iter().filter(|column| column.key).collect();
+    if explicit_keys.len() > 1 {
+        return Err(Error::new_spanned(name, "模型只能声明一个主键"));
+    }
+    let key = explicit_keys
+        .first()
+        .copied()
+        .or_else(|| columns.iter().find(|column| column.field == "id"))
+        .ok_or_else(|| Error::new_spanned(name, "模型需要 `id` 列或 `#[key]` 字段"))?;
+    let primary = &key.column;
+    let integer_key = matches!(&key.ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64")));
+    let route = options
+        .literal("route_key")?
+        .map(|name| {
+            columns
+                .iter()
+                .find(|column| column.field.unraw() == name.value())
+                .map(|column| &column.column)
+                .ok_or_else(|| Error::new_spanned(name, "找不到路由键字段"))
+        })
+        .transpose()?;
+    let serde_skip = serde.then(|| quote!(#[serde(skip)]));
+    fields.named.push(Field::parse_named.parse2(
+        quote!(#serde_skip __eloquent_state: ::openrust::database::eloquent::ModelState),
+    )?);
+
+    let framework = quote!(::openrust::database::eloquent);
+    let mut methods = Vec::new();
+    let mut registrations = Vec::new();
+    let mut empty = Vec::new();
+    let mut project = Vec::new();
+    let mut validate = Vec::new();
+    for relation in &relations {
+        let field = &relation.field;
+        let relation_name = field.unraw().to_string();
+        let (factory, descriptor, constructor) = relation.factory(&snake)?;
+        methods.push(quote! {
+            #vis fn #field(&self) -> #descriptor { Self::#factory() }
+            fn #factory() -> #descriptor { #constructor }
+        });
+        registrations.push(quote!(.nested_method(#relation_name, Self::#field, Self::#factory)));
+        let slot = format_ident!("{}", relation.kind.slot());
+        empty.push(quote!(#field: ::openrust::model::#slot::__unloaded(#relation_name)));
+        project
+            .push(quote!(self.#field = ::openrust::model::#slot::__project(self, #relation_name);));
+        if relation.kind.is_one() {
+            validate.push(quote!(self.#field.__validate()?;));
+        }
+    }
+    let constants = columns.iter().map(|Scalar {field, ty, column, ..}| quote!(
+        #[allow(non_upper_case_globals)]
+        #vis const #field: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::new(#column);
+    ));
+    let decode = columns.iter().map(|Scalar { field, ty, column, .. }| quote!(
+        #field: ::openrust::model::__model_column::<#ty>(&state, #table, #column, false).unwrap_or_default(),
+    ));
+    let strict = columns.iter().map(
+        |Scalar {
+             field, ty, column, ..
+         }| {
+            quote!(
+                #field: ::openrust::model::__model_column::<#ty>(&state, #table, #column, true)?,
+            )
+        },
+    );
+    let changes = columns.iter().map(|Scalar { field, column, .. }| quote!(
+        ::openrust::model::__declared_column_changes(&self.__eloquent_state, &mut changes, #column, &self.#field)?;
+    ));
+    let refresh = || {
+        columns.iter().map(|Scalar { field, ty, column, .. }| quote!(
+        #column => { self.#field = ::openrust::model::__model_column::<#ty>(&self.__eloquent_state, #table, #column, false).unwrap_or_default(); }
+    ))
+    };
+    let refresh_match = refresh();
+    let refresh_all = columns.iter().map(|column| &column.column);
+    let fillable = columns
+        .iter()
+        .filter(|column| column.field != key.field)
+        .map(|column| &column.column);
+    let timestamp = |name: &str| {
+        columns
+            .iter()
+            .find(|column| column.field == name)
+            .map_or_else(
+                || quote!(None),
+                |column| {
+                    let column = &column.column;
+                    quote!(Some(#column))
+                },
+            )
+    };
+    let created_at = timestamp("created_at");
+    let updated_at = timestamp("updated_at");
+    let connection = options
+        .literal("connection")?
+        .map(|connection| quote!(.connection(#connection)));
+    let route = route.map(|route| quote!(fn get_route_key_name() -> &'static str { #route }));
+    let serialize = (!explicit_serialize).then(|| quote! {
+        impl ::openrust::validation::__private::serde::Serialize for #name {
+            fn serialize<S: ::openrust::validation::__private::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
+                use ::openrust::validation::__private::serde::{Serialize, ser::Error};
+                <Self as ::openrust::model::Model>::to_array(self).map_err(S::Error::custom)?.serialize(serializer)
+            }
+        }
+    });
+    Ok(quote! {
+        #auto_clone
+        #item
+        #serialize
+
+        impl #name {
+            #(#constants)*
+            #(#methods)*
+            #vis fn query() -> #framework::Builder<'static, Self> {
+                <Self as ::openrust::model::Model>::__declared_query()
+            }
+        }
+
+        impl ::openrust::model::Model for #name {
+            fn metadata() -> &'static #framework::ModelMetadata {
+                static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)
+                    .primary_key(#primary).incrementing(#integer_key).timestamps(#created_at, #updated_at)
+                    .fillable(&[#(#fillable),*]) #connection;
+                &META
+            }
+            #route
+            fn from_state(state: #framework::ModelState) -> Self {
+                let mut model = Self { #(#decode)* #(#empty,)* __eloquent_state: state };
+                <Self as ::openrust::model::Model>::__sync_declared_relations(&mut model);
+                model
+            }
+            fn __hydrate(state: #framework::ModelState) -> ::openrust::database::DatabaseResult<Self> {
+                let mut model = Self { #(#strict)* #(#empty,)* __eloquent_state: state };
+                <Self as ::openrust::model::Model>::__sync_declared_relations(&mut model);
+                Ok(model)
+            }
+            fn state(&self) -> &#framework::ModelState { &self.__eloquent_state }
+            fn state_mut(&mut self) -> &mut #framework::ModelState { &mut self.__eloquent_state }
+            fn named_relations() -> #framework::NamedRelations<Self> {
+                #framework::NamedRelations::default() #(#registrations)*
+            }
+            fn __sync_declared_relations(&mut self) { #(#project)* }
+            fn __validate_declared_relations(&self) -> ::openrust::database::DatabaseResult<()> { #(#validate)* Ok(()) }
+            fn __refresh_declared_column(&mut self, name: &str) {
+                match name { #(#refresh_match)* _ => {} }
+            }
+            fn __refresh_declared_columns(&mut self) { #(self.__refresh_declared_column(#refresh_all);)* }
+            fn __declared_column_changes(&self) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
+                let mut changes = #framework::Attributes::new();
+                #(#changes)*
+                Ok(changes)
+            }
+        }
+    })
+}

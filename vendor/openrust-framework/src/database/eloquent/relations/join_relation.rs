@@ -80,6 +80,12 @@ impl<R: Model, J: JoinRow> Deref for JoinedCollection<R, J> {
     }
 }
 
+impl<R: Model, J: JoinRow> Clone for JoinedCollection<R, J> {
+    fn clone(&self) -> Self {
+        self.with_models(self.models.clone())
+    }
+}
+
 impl<R: Model, J: JoinRow> IntoIterator for JoinedCollection<R, J> {
     type Item = Joined<Arc<R>, J>;
     type IntoIter = std::vec::IntoIter<Self::Item>;

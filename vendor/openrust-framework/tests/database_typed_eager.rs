@@ -24,6 +24,29 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 
+#[openrust::model::model(table = "eager_authors")]
+struct DeclaredAuthor {
+    id: i64,
+    mentor_id: Option<i64>,
+    #[has_many(foreign_key = "author_id")]
+    posts: openrust::model::HasMany<DeclaredPost>,
+    #[has_one(foreign_key = "author_id")]
+    favorite: openrust::model::HasOne<Option<DeclaredPost>>,
+    #[belongs_to]
+    mentor: openrust::model::BelongsTo<Option<DeclaredAuthor>>,
+    #[belongs_to_many(foreign_join_key = "author_id", related_join_key = "post_id")]
+    linked_posts: openrust::model::BelongsToMany<DeclaredPost, AuthorPost>,
+}
+
+#[openrust::model::model(table = "eager_posts")]
+struct DeclaredPost {
+    id: i64,
+    author_id: i64,
+    score: Option<i64>,
+    #[belongs_to]
+    author: openrust::model::BelongsTo<DeclaredAuthor>,
+}
+
 macro_rules! model {
     ($name:ident, $table:literal $(, $method:item)*) => {
         struct $name(ModelState);
@@ -374,6 +397,76 @@ async fn authors_with_memberships() -> DatabaseResult<Collection<Author>> {
         .order_by("id")
         .get()
         .await
+}
+
+async fn declared_authors() -> DatabaseResult<Collection<DeclaredAuthor>> {
+    DeclaredAuthor::query()
+        .with((
+            DeclaredAuthor::favorite,
+            DeclaredAuthor::mentor,
+            DeclaredAuthor::linked_posts,
+        ))
+        .with_count(DeclaredAuthor::posts)
+        .with_sum(DeclaredAuthor::posts, DeclaredPost::score)
+        .order_by(DeclaredAuthor::id)
+        .get()
+        .await
+}
+
+async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()> {
+    let result = declared_authors().await?;
+    let author = &result[1];
+    assert_eq!(author.id, 2);
+    assert_eq!(author.mentor.as_ref().map(|mentor| mentor.id), Some(1));
+    assert!(author.favorite.is_some());
+    assert!(result[2].favorite.is_loaded() && result[2].favorite.is_none());
+    assert_eq!(author.linked_posts.len(), 2);
+    assert_eq!(author.posts.count(), 3);
+    assert_eq!(author.posts.sum(DeclaredPost::score), 7);
+    assert!(!author.posts.is_loaded());
+    let mut author = author.clone();
+    author
+        .load(DeclaredAuthor::posts.query(|posts| posts.order_by(DeclaredPost::id)))
+        .await?;
+    assert!(author.posts.is_loaded());
+    assert_eq!(author.posts[0].id, 10);
+    assert_eq!(author.posts[0].score, Some(3));
+    author.unset_relation("posts");
+    assert!(!author.posts.is_loaded());
+    assert!(matches!(DeclaredAuthor::query().select(["id"]).get().await,
+        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "mentor_id"));
+
+    let mut post = DeclaredPost::query()
+        .with(DeclaredPost::author)
+        .find_or_fail(10)
+        .await?;
+    assert_eq!(post.author.id, 2);
+    post.score = Some(9);
+    assert!(post.is_dirty()?);
+    assert!(post.save().await?);
+    let read_back = DeclaredPost::query().find_or_fail(10).await?;
+    assert_eq!(read_back.score, Some(9));
+    post.set_attribute("score", Value::Integer(3));
+    assert_eq!(post.score, Some(3));
+    assert!(post.save().await?);
+
+    connection
+        .table("eager_posts")
+        .insert(&[BTreeMap::from([
+            ("id".into(), 9201_i64.into()),
+            ("author_id".into(), 999_i64.into()),
+        ])])
+        .await?;
+    assert!(
+        matches!(DeclaredPost::query().with(DeclaredPost::author).find_or_fail(9201).await,
+        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "author")
+    );
+    connection
+        .table("eager_posts")
+        .r#where("id", "=", 9201_i64)
+        .delete()
+        .await?;
+    Ok(())
 }
 
 async fn exercise_join_rows(connection: &Connection) -> DatabaseResult<()> {
@@ -1548,6 +1641,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_aggregate_loads(connection).await?;
     exercise_column_aggregate_loads(connection).await?;
     exercise_join_rows(connection).await?;
+    exercise_declared_models(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -1668,6 +1762,10 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn with_declared_models() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -1695,6 +1793,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-aggregates", with_aggregates)?;
             router.get("/authors/with-column-aggregates", with_column_aggregates)?;
             router.get("/authors/with-memberships", with_memberships)?;
+            router.get("/authors/with-declared-models", with_declared_models)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -1846,6 +1945,18 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[0]["memberships"][0]["join"]["level"], "owner");
     assert!(body[0]["memberships"][0].get("pivot").is_none());
     assert_eq!(body[0]["memberships_count"], 2);
+    let response = client
+        .get(format!("{url}/with-declared-models"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body[1]["posts_count"], 3);
+    assert_eq!(body[1]["posts_sum_score"], 7);
+    assert_eq!(body[1]["mentor"]["id"], 1);
+    assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
     server.abort();
 }
 

@@ -6763,6 +6763,7 @@ dependencies = [
 name = "openrust-routing-macros"
 version = "0.0.0"
 dependencies = [
+ "pluralizer",
  "proc-macro2",
  "quote",
  "regex",
