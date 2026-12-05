@@ -2209,6 +2209,14 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .map(Self::get_query)
     }
 
+    /// 应用模型作用域并投影一列或一个聚合表达式，可将查询作为子查询使用。
+    pub fn select_column(
+        self,
+        column: impl Into<query::Column>,
+    ) -> DatabaseResult<query::Builder<'static>> {
+        Ok(self.apply_scopes()?.select([column]).get_query())
+    }
+
     pub fn get_connection(self) -> DatabaseResult<Connection> {
         self.to_base()?.get_connection()
     }

@@ -13,7 +13,7 @@ use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value, Values,
+        Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, QueryDecode, Value, Values,
         eloquent::{
             Collection, ModelMetadata, ModelState, NamedRelations, Observer, RelatedCollection,
             concerns::{ModelEvent, ModelEventResponse},
@@ -1129,6 +1129,12 @@ struct EnumSyncMember {
     #[key]
     code: SyncMemberCode,
     previous: Option<SyncMemberCode>,
+}
+
+#[model(table = "projection_tracks")]
+struct ProjectionTrack {
+    id: i64,
+    plays: Option<i64>,
 }
 
 #[join_row(table = "sync_key_enum_links")]
@@ -2300,6 +2306,89 @@ async fn exercise_bound_enum_keys(
     assert_eq!(members.detach(active).await?, 1);
     assert!(members.get().await?.is_empty());
     Ok(())
+}
+
+async fn exercise_declared_column_projections(connection: &Connection) -> DatabaseResult<()> {
+    connection
+        .statement(
+            "CREATE TABLE case_projection_tracks (id BIGINT PRIMARY KEY, plays BIGINT)",
+            &[],
+        )
+        .await?;
+    connection
+        .statement(
+            "INSERT INTO case_projection_tracks VALUES (1,5), (2,50), (3,0), (4,70), (5,5), (6,NULL), (7,10)",
+            &[],
+        )
+        .await?;
+
+    let query = ProjectionTrack::query;
+    let id = ProjectionTrack::id;
+    let plays = ProjectionTrack::plays;
+    let ids = |condition| async move {
+        let models = query().filter(condition).order_by(id.asc()).get().await?;
+        Ok::<_, DatabaseError>(models.iter().map(|track| track.id).collect::<Vec<_>>())
+    };
+
+    let quiet = query().filter(plays.lt(10));
+    assert_eq!(ids(id.is_in(quiet.select_column(id)?)).await?, [1, 3, 5]);
+    assert_eq!(
+        ids(plays.gt(query().select_column(plays.avg())?)).await?,
+        [2, 4]
+    );
+    assert_eq!(
+        ids(plays.eq(query().select_column(plays.min())?)).await?,
+        [3]
+    );
+    assert_eq!(
+        ids(plays.eq(query().select_column(plays.max())?)).await?,
+        [4]
+    );
+    let quiet_total = query().filter(plays.lt(10)).select_column(plays.sum())?;
+    assert_eq!(ids(plays.eq(quiet_total)).await?, [7]);
+    assert_eq!(
+        ids(plays.lt(query().select_column(id.count())?)).await?,
+        [1, 3, 5]
+    );
+    assert_eq!(
+        ids(plays.lt(query().select_column(plays.count_distinct())?)).await?,
+        [3]
+    );
+
+    let early_total = query()
+        .from("projection_tracks as sample")
+        .with_global_scope(
+            "early",
+            |query: &mut openrust::database::eloquent::Builder<'_, ProjectionTrack>| {
+                query.r#where("sample.id", "<=", 3);
+                Ok(())
+            },
+        )?
+        .select([id.expr()])
+        .select_column(plays.sum().alias("plays_total"))?;
+    assert_eq!(early_total.get_columns(), ["plays_total"]);
+    assert_eq!(ids(plays.gt(early_total)).await?, [4]);
+
+    let row = query()
+        .filter(id.lt(0))
+        .select([plays.count().alias("tracked"), plays.sum().alias("total")])
+        .to_base()?
+        .first()
+        .await?
+        .expect("空集聚合仍返回一行");
+    assert_eq!(
+        i64::decode_query_value(row.get("tracked").unwrap().clone())?,
+        0
+    );
+    assert_eq!(row.get("total"), Some(&Value::Null));
+    assert!(matches!(
+        query().select_column(plays.max().alias(""))?.first().await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    connection
+        .get_schema_builder()
+        .drop("projection_tracks")
+        .await
 }
 
 async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
@@ -6912,6 +7001,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_relation_count(connection).await?;
     exercise_aggregate_loads(connection).await?;
     exercise_column_aggregate_loads(connection).await?;
+    Box::pin(exercise_declared_column_projections(connection)).await?;
     exercise_join_rows(connection).await?;
     exercise_declared_models(connection).await?;
     let mut cached = Author::query_on(connection)
@@ -7058,6 +7148,7 @@ async fn sqlite_typed_eager_through_http() {
         let connection = Db::connection(None)?;
         Box::pin(exercise_declared_filter_defaults(&connection)).await?;
         Box::pin(exercise_bound_sync_keys(&connection)).await?;
+        Box::pin(exercise_declared_column_projections(&connection)).await?;
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
         Box::pin(exercise_bound_pivot_expressions(&connection, &author)).await?;
         Ok(ResponseJson(json!({"verified": true})))

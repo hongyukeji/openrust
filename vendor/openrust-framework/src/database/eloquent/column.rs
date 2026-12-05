@@ -84,6 +84,44 @@ impl<M, T> Column<M, T> {
         self.name
     }
 
+    /// 返回可用于底层查询的限定列表达式。
+    pub fn expr(self) -> Expression {
+        match self.table {
+            Some(table) => col(format!("{table}.{}", self.name)),
+            None => col(self.name),
+        }
+    }
+
+    /// 统计列中的非空值。
+    pub fn count(self) -> Expression {
+        self.expr().count()
+    }
+
+    /// 统计列中不同的非空值。
+    pub fn count_distinct(self) -> Expression {
+        self.expr().count_distinct()
+    }
+
+    /// 对列值求和。
+    pub fn sum(self) -> Expression {
+        self.expr().sum()
+    }
+
+    /// 对列值求平均值。
+    pub fn avg(self) -> Expression {
+        self.expr().avg()
+    }
+
+    /// 返回列中的最小值。
+    pub fn min(self) -> Expression {
+        self.expr().min()
+    }
+
+    /// 返回列中的最大值。
+    pub fn max(self) -> Expression {
+        self.expr().max()
+    }
+
     /// 匹配与指定值、兼容列或标量子查询相等的行。传入空值时匹配 SQL NULL。
     pub fn eq<K>(self, value: impl IntoColumnOperand<T, K>) -> Conditions {
         self.compare("=", value)
@@ -264,10 +302,7 @@ impl<M, T> Copy for Column<M, T> {}
 
 impl<M, T> From<Column<M, T>> for Expression {
     fn from(column: Column<M, T>) -> Self {
-        match column.table {
-            Some(table) => col(format!("{table}.{}", column.name)),
-            None => col(column.name),
-        }
+        column.expr()
     }
 }
 

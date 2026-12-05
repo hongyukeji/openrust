@@ -145,6 +145,33 @@ pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### Selecting a model column or aggregate {#selecting-declared-model-columns}
+
+Use `select_column` to turn a model query into a single-column query for comparisons or membership tests. The query retains its filters and applies its model scopes. Use a declared column directly or build a projection with `count`, `count_distinct`, `sum`, `avg`, `min`, or `max`. Use `expr` when you need the qualified column expression.
+
+```rust
+pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> {
+    let average = InventoryItem::query()
+        .select_column(InventoryItem::quantity.avg())?;
+
+    InventoryItem::query()
+        .filter(InventoryItem::quantity.gt(average))
+        .get()
+        .await
+}
+
+pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
+    let ids = InventoryItem::query()
+        .filter(InventoryItem::quantity.lt(InventoryItem::capacity))
+        .select_column(InventoryItem::id)?;
+
+    InventoryItem::query()
+        .filter(InventoryItem::id.is_in(ids))
+        .get()
+        .await
+}
+```
+
 ### Querying JSON model fields {#querying-json-model-fields}
 
 Declare a typed `Column` for a JSON model field. Use `path` for a nested key (`notifications->email`) or an array index (`languages[0]`). `json_contains` checks membership, and `json_length` produces an expression for filters, projections, or ordering. These methods qualify the column with the model table.

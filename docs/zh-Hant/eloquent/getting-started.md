@@ -145,6 +145,33 @@ pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
 }
 ```
 
+### 選擇模型欄位或彙總運算式 {#selecting-declared-model-columns}
+
+使用 `select_column` 將模型查詢投影為單欄查詢，用於比較或成員判斷。查詢保留篩選條件並套用模型作用域。可以直接選擇宣告欄位，也可以用 `count`、`count_distinct`、`sum`、`avg`、`min` 或 `max` 建立投影。需要包含資料表名稱的欄位運算式時使用 `expr`。
+
+```rust
+pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> {
+    let average = InventoryItem::query()
+        .select_column(InventoryItem::quantity.avg())?;
+
+    InventoryItem::query()
+        .filter(InventoryItem::quantity.gt(average))
+        .get()
+        .await
+}
+
+pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
+    let ids = InventoryItem::query()
+        .filter(InventoryItem::quantity.lt(InventoryItem::capacity))
+        .select_column(InventoryItem::id)?;
+
+    InventoryItem::query()
+        .filter(InventoryItem::id.is_in(ids))
+        .get()
+        .await
+}
+```
+
 ### 查詢模型的 JSON 欄位 {#querying-json-model-fields}
 
 為模型的 JSON 欄位宣告型別化 `Column`。用 `path` 讀取巢狀鍵（`notifications->email`）或陣列位置（`languages[0]`）。用 `json_contains` 判斷是否包含指定內容，用 `json_length` 建構可用於篩選、投影或排序的運算式。這些方法會加上模型資料表名稱。
