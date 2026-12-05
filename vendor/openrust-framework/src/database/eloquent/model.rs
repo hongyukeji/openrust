@@ -1524,6 +1524,19 @@ pub trait Model: Sized + Send + Sync + 'static {
         )
     }
 
+    /// 只补载缺失的关系，继续检查已加载关联模型上的子关系。
+    #[track_caller]
+    fn load_missing(
+        &mut self,
+        relations: impl IntoEager<Self>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send {
+        let loads = relations.__with(EagerLoads::default());
+        with_query_caller(
+            std::panic::Location::caller(),
+            concerns::has_relationships::load_missing_eager(loads, std::slice::from_mut(self)),
+        )
+    }
+
     #[track_caller]
     fn load_named<'a, R: Relation<Parent = Self>>(
         &'a mut self,

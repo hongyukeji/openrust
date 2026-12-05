@@ -255,7 +255,7 @@ fn eager_customer() -> DynamicRelation<CustomerRelation> {
 }
 ```
 
-Use `get_dynamic_relation_or_load` for cached access, or use `DynamicRelation` with `with`, `load`, and `load_missing`. The descriptor type is explicit in Rust. The resolver can select different query constraints for each model instance, so dynamic eager loading can issue one query per parent. A hydrated model resolves against its connection’s application.
+Use `get_dynamic_relation_or_load` for cached access, or use `DynamicRelation` with `with_named`, `load_named`, and `load_missing_named`. The descriptor type is explicit in Rust. The resolver can select different query constraints for each model instance, so dynamic eager loading can issue one query per parent. A hydrated model resolves against its connection’s application.
 
 Use the same descriptor with `where_has`, `where_doesnt_have`, `has_count`, and `with_count` when the registered relation supports existence queries. The resolver receives an unsaved model on the query connection, so its conditions must work without an individual parent row.
 
@@ -558,7 +558,7 @@ pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Colle
 }
 ```
 
-To read loaded posts, use `get_relation::<RelatedCollection<Post>>("posts")`. Multi-model relations invoke the related model’s `new_collection` for each parent. The resulting keys are available via `keys` and `get_by_key`, and non-list keys are preserved in JSON objects. The collection holds `Arc<T>` snapshots so callers can retain a loaded model. Singular relations use `Option<Arc<T>>`. An absent relation name indicates the relation has yet to be loaded. After retrieval, use `load` for a registered method or `load_named` for an explicit descriptor. The collection’s `load_missing` accepts a name and descriptor and preserves values already loaded.
+To read loaded posts, use `get_relation::<RelatedCollection<Post>>("posts")`. Multi-model relations invoke the related model’s `new_collection` for each parent. The resulting keys are available via `keys` and `get_by_key`, and non-list keys are preserved in JSON objects. The collection holds `Arc<T>` snapshots so callers can retain a loaded model. Singular relations use `Option<Arc<T>>`. An absent relation name indicates the relation has yet to be loaded. After retrieval, use `load` for a registered method or `load_named` for an explicit descriptor.
 
 Consuming an autoload-enabled collection with `into_iter` or `to_base` lets the moved models share a batch of peer snapshots. The first missing access loads the peers together. Once it completes, the other models can read their results through `relation_loaded`, `get_relation`, and JSON serialization without another access or query. Explicitly unsetting the relationship or changing the model’s attributes or connection makes the next access query that model directly.
 
@@ -579,6 +579,23 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
     Ok(counts)
 }
 ```
+
+### Loading missing relations by method {#typed-load-missing}
+
+On a model or a collection, call `load_missing` with a registered relation method, a tuple, or a nested load. Each level queries only models that lack that relation. Already-loaded parents still take part in the next level, so missing comments and tags can be added to posts that were loaded earlier. A level that is fully loaded issues no query, including when its cached result is empty.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::Relation;
+
+pub async fn add_post_details(authors: &mut Collection<Author>) -> DatabaseResult<()> {
+    authors
+        .load_missing(Author::posts.with((Post::comments, Post::tags)))
+        .await
+}
+```
+
+Use `load_missing_named` on a collection when you supply an explicit cache name and descriptor. For a registered string path, use `load_missing_paths`.
 
 ### Nested eager loading by path {#nested-eager-loading}
 

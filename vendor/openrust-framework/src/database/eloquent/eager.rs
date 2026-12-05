@@ -3,9 +3,9 @@ use std::{any::Any, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
-    EagerLoads, Model, NamedRelations,
-    concerns::has_relationships::EagerLoad,
-    named_relations::Descriptor,
+    EagerLoads, Model, NamedRelations, RelatedModels,
+    concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
+    named_relations::{Descriptor, load_missing_children},
     relations::{MorphTo, NestedRelation, Relation as LoadedRelation},
 };
 
@@ -36,6 +36,7 @@ impl<M, R, F> Relation<M> for F
 where
     M: Model,
     R: NestedRelation<Parent = M>,
+    R::Output: RelatedModels<Model = R::Related>,
     F: Fn(&M) -> R + Copy + Send + Sync + 'static,
 {
     type Related = R::Related;
@@ -45,31 +46,34 @@ where
     }
 }
 
-type BuildLoader<M, N> = fn(&Descriptor, EagerLoads<N>) -> Box<dyn EagerLoad<M>>;
+type LoadRelation<M, N> = for<'a> fn(
+    &'a Eager<M, N>,
+    &'a str,
+    &'a mut [M],
+    bool,
+    Option<&'a mut Transaction>,
+) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
 /// 一个包含子关系的类型化预加载声明。
 #[must_use]
 pub struct Eager<M: Model, N: Model> {
     name: &'static str,
     descriptor: Arc<Descriptor>,
-    build: BuildLoader<M, N>,
+    load_relation: LoadRelation<M, N>,
     nested: EagerLoads<N>,
 }
 
 impl<M: Model, N: Model> Eager<M, N> {
-    fn for_method<F: 'static, R: NestedRelation<Parent = M, Related = N>>() -> Self {
+    fn for_method<F: 'static, R>() -> Self
+    where
+        R: NestedRelation<Parent = M, Related = N>,
+        R::Output: RelatedModels<Model = N>,
+    {
         let (name, descriptor) = NamedRelations::<M>::method_descriptor::<F>();
         Self {
             name,
             descriptor,
-            build: |descriptor, nested| {
-                let relation = relation_from::<R>(descriptor);
-                if nested.names().next().is_some() {
-                    Box::new(relation.with_nested(nested))
-                } else {
-                    Box::new(relation)
-                }
-            },
+            load_relation: Self::load_relation::<R>,
             nested: EagerLoads::default(),
         }
     }
@@ -78,6 +82,39 @@ impl<M: Model, N: Model> Eager<M, N> {
     pub fn with(mut self, relations: impl IntoEager<N>) -> Self {
         self.nested = relations.__with(self.nested);
         self
+    }
+
+    fn load_relation<'a, R>(
+        &'a self,
+        name: &'a str,
+        models: &'a mut [M],
+        only_missing: bool,
+        transaction: Option<&'a mut Transaction>,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>>
+    where
+        R: NestedRelation<Parent = M, Related = N>,
+        R::Output: RelatedModels<Model = N>,
+    {
+        Box::pin(async move {
+            let relation = relation_from::<R>(&*self.descriptor);
+            let has_children = self.nested.names().next().is_some();
+            if only_missing {
+                load_with_transaction(models, name, &relation, true, transaction).await?;
+                if has_children {
+                    load_missing_children::<R, _>(models, name, &self.nested, |models, nested| {
+                        Box::pin(load_missing_eager(nested.clone(), models))
+                    })
+                    .await?;
+                }
+                return Ok(());
+            }
+            let relation = if has_children {
+                relation.with_nested(self.nested.clone())
+            } else {
+                relation
+            };
+            load_with_transaction(models, name, &relation, false, transaction).await
+        })
     }
 }
 
@@ -92,10 +129,10 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
         &'a self,
         name: &'a str,
         models: &'a mut [M],
+        only_missing: bool,
         transaction: Option<&'a mut Transaction>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        let relation = (self.build)(self.descriptor.as_ref(), self.nested.clone());
-        Box::pin(async move { relation.load(name, models, transaction).await })
+        (self.load_relation)(self, name, models, only_missing, transaction)
     }
 
     fn merge(&self, later: &dyn EagerLoad<M>) -> Option<Arc<dyn EagerLoad<M>>> {
@@ -105,7 +142,7 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
         Some(Arc::new(Self {
             name: self.name,
             descriptor: self.descriptor.clone(),
-            build: self.build,
+            load_relation: self.load_relation,
             nested,
         }))
     }
@@ -115,7 +152,12 @@ trait EagerMethod<M: Model>: LoadedRelation<Parent = M> {
     fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M>;
 }
 
-impl<M: Model, R: NestedRelation<Parent = M>> EagerMethod<M> for R {
+impl<M, R> EagerMethod<M> for R
+where
+    M: Model,
+    R: NestedRelation<Parent = M>,
+    R::Output: RelatedModels<Model = R::Related>,
+{
     fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M> {
         Eager::<M, R::Related>::for_method::<F, R>().__with(loads)
     }

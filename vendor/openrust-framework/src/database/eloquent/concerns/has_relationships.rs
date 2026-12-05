@@ -85,6 +85,17 @@ impl<T: Send + Sync + 'static> LoadedRelation for LoadedValue<T> {
 }
 
 impl LoadedRelations {
+    pub(in crate::database::eloquent) fn shares_values(&self, other: &Self) -> bool {
+        self.values.len() == other.values.len()
+            && self
+                .values
+                .iter()
+                .zip(&other.values)
+                .all(|((name, left), (other_name, right))| {
+                    name == other_name && Arc::ptr_eq(left, right)
+                })
+    }
+
     pub(in crate::database::eloquent) fn get<T: Send + Sync + 'static>(
         &self,
         name: &str,
@@ -296,7 +307,7 @@ where
     load_with_transaction(models, name, relation, only_missing, None).await
 }
 
-async fn load_with_transaction<M, R>(
+pub(in crate::database::eloquent) async fn load_with_transaction<M, R>(
     models: &mut [M],
     name: &str,
     relation: &R,
@@ -365,6 +376,7 @@ pub(in crate::database::eloquent) trait EagerLoad<M: Model>:
         &'a self,
         name: &'a str,
         models: &'a mut [M],
+        only_missing: bool,
         transaction: Option<&'a mut Transaction>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
@@ -382,13 +394,14 @@ where
         &'a self,
         name: &'a str,
         models: &'a mut [M],
+        only_missing: bool,
         transaction: Option<&'a mut Transaction>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(load_with_transaction(
             models,
             name,
             self,
-            false,
+            only_missing,
             transaction,
         ))
     }
@@ -404,6 +417,22 @@ pub(in crate::database::eloquent) async fn load_eager<M: Model>(
 pub(in crate::database::eloquent) async fn load_eager_with_transaction<M: Model>(
     eager_load: EagerLoads<M>,
     models: &mut [M],
+    transaction: Option<&mut Transaction>,
+) -> DatabaseResult<()> {
+    load_eager_using(eager_load, models, false, transaction).await
+}
+
+pub(in crate::database::eloquent) async fn load_missing_eager<M: Model>(
+    eager_load: EagerLoads<M>,
+    models: &mut [M],
+) -> DatabaseResult<()> {
+    load_eager_using(eager_load, models, true, None).await
+}
+
+async fn load_eager_using<M: Model>(
+    eager_load: EagerLoads<M>,
+    models: &mut [M],
+    only_missing: bool,
     mut transaction: Option<&mut Transaction>,
 ) -> DatabaseResult<()> {
     if models.is_empty() {
@@ -411,7 +440,7 @@ pub(in crate::database::eloquent) async fn load_eager_with_transaction<M: Model>
     }
     for (name, relation) in eager_load.relations {
         relation
-            .load(&name, models, transaction.as_deref_mut())
+            .load(&name, models, only_missing, transaction.as_deref_mut())
             .await?;
     }
     Ok(())

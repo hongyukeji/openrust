@@ -1290,7 +1290,9 @@ impl<P: Model, R: Model> Target<P> for RelationKeys<P, R> {
                 .map(|model| std::ptr::from_ref(model).addr())
                 .collect::<Vec<_>>();
             for (target, key) in targets.iter_mut().zip(keys) {
-                **target = replacements[&key].clone();
+                if let Some(replacement) = replacements.get(&key) {
+                    **target = replacement.clone();
+                }
             }
             Ok(())
         })

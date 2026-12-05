@@ -577,7 +577,7 @@ impl<M: Model> Collection<M> {
             .ok_or(DatabaseError::InvalidQuery("model collection index"))?;
         if !model.relation_loaded(name) {
             if self.autoload {
-                self.load_missing(name, relation).await?;
+                self.load_missing_named(name, relation).await?;
             } else {
                 has_relationships::load_on_access(&mut self.models[index], name, relation).await?;
             }
@@ -870,7 +870,7 @@ impl<M: Model> Collection<M> {
         R: Relation<Parent = M>,
         R::Output: RelatedModels,
     {
-        self.load_missing(name, relation).await?;
+        self.load_missing_named(name, relation).await?;
         let results = self
             .models
             .iter()
@@ -893,7 +893,7 @@ impl<M: Model> Collection<M> {
         alias: &str,
     ) -> DatabaseResult<RelatedBatch<'_, T>> {
         relation.validate_target::<T>(alias)?;
-        self.load_missing(name, relation).await?;
+        self.load_missing_named(name, relation).await?;
         let results = self
             .models
             .iter()
@@ -1505,7 +1505,7 @@ impl<M: Model> Collection<M> {
         has_relationships::load(&mut self.models, name, relation, false).await
     }
 
-    pub async fn load_missing<R: Relation<Parent = M>>(
+    pub async fn load_missing_named<R: Relation<Parent = M>>(
         &mut self,
         name: &str,
         relation: &R,
@@ -1524,6 +1524,19 @@ impl<M: Model> Collection<M> {
         crate::database::events::with_query_caller(
             std::panic::Location::caller(),
             has_relationships::load_eager(loads, &mut self.models),
+        )
+    }
+
+    /// 批量补载缺失的关系，并检查已加载关联模型上的子关系。
+    #[track_caller]
+    pub fn load_missing(
+        &mut self,
+        relations: impl IntoEager<M>,
+    ) -> impl std::future::Future<Output = DatabaseResult<()>> + Send {
+        let loads = relations.__with(EagerLoads::default());
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            has_relationships::load_missing_eager(loads, &mut self.models),
         )
     }
 }

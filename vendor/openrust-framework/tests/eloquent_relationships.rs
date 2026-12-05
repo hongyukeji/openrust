@@ -8615,7 +8615,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
 
     let baseline = if mysql { select_count(&db).await } else { 0 };
     authors.load_named("posts", &POSTS).await.unwrap();
-    authors.load_missing("posts", &POSTS).await.unwrap();
+    authors.load_missing_named("posts", &POSTS).await.unwrap();
     if mysql {
         assert_eq!(select_count(&db).await - baseline, 1);
     }

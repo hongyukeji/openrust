@@ -255,7 +255,7 @@ fn eager_customer() -> DynamicRelation<CustomerRelation> {
 }
 ```
 
-使用 `get_dynamic_relation_or_load` 讀取並快取結果，或將 `DynamicRelation` 傳給 `with`、`load` 和 `load_missing`。Rust 需要明確指定描述符型別。解析器可為每個模型實例選擇不同查詢約束，因此動態預先載入可能逐一查詢各父模型。已水合模型依其資料庫連線所屬的應用程式解析。
+使用 `get_dynamic_relation_or_load` 讀取並快取結果，或將 `DynamicRelation` 傳給 `with_named`、`load_named` 和 `load_missing_named`。Rust 需要明確指定描述符型別。解析器可為每個模型實例選擇不同查詢約束，因此動態預先載入可能逐一查詢各父模型。已水合模型依其資料庫連線所屬的應用程式解析。
 
 註冊的關聯支援存在查詢時，可將同一個描述符傳給 `where_has`、`where_doesnt_have`、`has_count` 和 `with_count`。解析器收到的是查詢連線上的未儲存模型，因此查詢條件需在沒有個別父模型記錄時也能建立。
 
@@ -558,7 +558,7 @@ pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Colle
 }
 ```
 
-使用 `get_relation::<RelatedCollection<Post>>("posts")` 讀取已載入文章。多值關聯對每個父模型呼叫關聯模型的 `new_collection`，用 `keys` 和 `get_by_key` 存取集合鍵。非清單鍵在 JSON 中保留為物件鍵。集合持有 `Arc<T>` 快照，呼叫端可保留已載入的模型。單筆關聯使用 `Option<Arc<T>>`。關聯名稱不存在表示尚未載入。查詢後使用 `load` 載入已註冊的方法，或使用 `load_named` 載入明確提供的描述器。集合的 `load_missing` 接受名稱和描述器，保留已載入的結果。
+使用 `get_relation::<RelatedCollection<Post>>("posts")` 讀取已載入文章。多值關聯對每個父模型呼叫關聯模型的 `new_collection`，用 `keys` 和 `get_by_key` 存取集合鍵。非清單鍵在 JSON 中保留為物件鍵。集合持有 `Arc<T>` 快照，呼叫端可保留已載入的模型。單筆關聯使用 `Option<Arc<T>>`。關聯名稱不存在表示尚未載入。查詢後使用 `load` 載入已註冊的方法，或使用 `load_named` 載入明確提供的描述器。
 
 透過 `into_iter` 或 `to_base` 消費已啟用自動預載入的集合後，移出的模型共享同批模型快照。首次存取缺少的關聯時批次查詢。查詢完成後，其他模型可透過 `relation_loaded`、`get_relation` 和 JSON 序列化直接看到各自的結果，無需另行載入。明確取消關聯載入，或修改模型屬性、連線後，下次存取會直接查詢該模型。
 
@@ -579,6 +579,23 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
     Ok(counts)
 }
 ```
+
+### 依方法補載缺少的關聯 {#typed-load-missing}
+
+在模型或集合上呼叫 `load_missing`，傳入已註冊的關聯方法、元組或巢狀載入宣告。每一層只查詢尚未載入該關聯的模型。已載入的父關聯仍參與下一層，因此可為先前載入的文章補載缺少的留言與標籤。某一層全部載入時不會送出查詢，已快取的空結果也算已載入。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::Relation;
+
+pub async fn add_post_details(authors: &mut Collection<Author>) -> DatabaseResult<()> {
+    authors
+        .load_missing(Author::posts.with((Post::comments, Post::tags)))
+        .await
+}
+```
+
+在集合中明確傳入快取名稱和關聯描述器時，使用 `load_missing_named`。依已註冊的字串路徑補載時，使用 `load_missing_paths`。
 
 ### 依路徑巢狀預先載入 {#nested-eager-loading}
 

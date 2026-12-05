@@ -513,8 +513,12 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
         assert!(missing.relation_loaded("children"));
 
         let collection_missing = line!() + 1;
-        list.load_missing("children", &children).await.unwrap();
-        list.load_missing("children", &children).await.unwrap();
+        list.load_missing_named("children", &children)
+            .await
+            .unwrap();
+        list.load_missing_named("children", &children)
+            .await
+            .unwrap();
         let collection_load = line!() + 1;
         list.load_paths(&["owner"]).await.unwrap();
         let owner = list[1]

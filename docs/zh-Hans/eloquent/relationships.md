@@ -255,7 +255,7 @@ fn eager_customer() -> DynamicRelation<CustomerRelation> {
 }
 ```
 
-使用 `get_dynamic_relation_or_load` 读取并缓存结果，或将 `DynamicRelation` 传给 `with`、`load` 和 `load_missing`。Rust 需要显式指定描述符类型。解析器可为每个模型实例选择不同查询约束，因此动态预加载可能逐个父模型查询。已水合模型按其数据库连接所属的应用解析。
+使用 `get_dynamic_relation_or_load` 读取并缓存结果，或将 `DynamicRelation` 传给 `with_named`、`load_named` 和 `load_missing_named`。Rust 需要显式指定描述符类型。解析器可为每个模型实例选择不同查询约束，因此动态预加载可能逐个父模型查询。已水合模型按其数据库连接所属的应用解析。
 
 注册的关系支持存在查询时，可将同一个描述符传给 `where_has`、`where_doesnt_have`、`has_count` 和 `with_count`。解析器收到的是查询连接上的未保存模型，因此查询条件需在没有具体父模型记录时也能构建。
 
@@ -558,7 +558,7 @@ pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Colle
 }
 ```
 
-使用 `get_relation::<RelatedCollection<Post>>("posts")` 读取已加载文章。多值关系对每个父模型调用关联模型的 `new_collection`，用 `keys` 和 `get_by_key` 访问集合键。非列表键在 JSON 中保留为对象键。集合持有 `Arc<T>` 快照，调用方可以保留已加载的模型。单条关系使用 `Option<Arc<T>>`。关系名不存在表示尚未加载。查询后用 `load` 加载已注册的方法，用 `load_named` 加载显式描述器。集合的 `load_missing` 接受名称和描述器，保留已加载的结果。
+使用 `get_relation::<RelatedCollection<Post>>("posts")` 读取已加载文章。多值关系对每个父模型调用关联模型的 `new_collection`，用 `keys` 和 `get_by_key` 访问集合键。非列表键在 JSON 中保留为对象键。集合持有 `Arc<T>` 快照，调用方可以保留已加载的模型。单条关系使用 `Option<Arc<T>>`。关系名不存在表示尚未加载。查询后用 `load` 加载已注册的方法，用 `load_named` 加载显式描述器。
 
 通过 `into_iter` 或 `to_base` 消费已启用自动预加载的集合后，移出的模型共享同批模型快照。首次访问缺失关系时批量查询。查询完成后，其他模型可通过 `relation_loaded`、`get_relation` 和 JSON 序列化直接看到各自的结果，无需另行加载。显式取消关系加载，或修改模型属性、连接后，下次访问会直接查询该模型。
 
@@ -579,6 +579,23 @@ pub async fn moved_author_post_counts<Author: Model, Post: Model>(
     Ok(counts)
 }
 ```
+
+### 按方法补载缺失关系 {#typed-load-missing}
+
+在模型或集合上调用 `load_missing`，传入已注册的关系方法、元组或嵌套加载声明。每一层只查询尚未加载该关系的模型。已加载的父关系仍参与下一层，所以可以为早前加载的文章补载缺失的评论与标签。某一层全部已加载时不会发出查询，已缓存的空结果也算已加载。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::Relation;
+
+pub async fn add_post_details(authors: &mut Collection<Author>) -> DatabaseResult<()> {
+    authors
+        .load_missing(Author::posts.with((Post::comments, Post::tags)))
+        .await
+}
+```
+
+在集合中显式传入缓存名称和关系描述器时，使用 `load_missing_named`。按已注册的字符串路径补载时，使用 `load_missing_paths`。
 
 ### 按路径嵌套预加载 {#nested-eager-loading}
 

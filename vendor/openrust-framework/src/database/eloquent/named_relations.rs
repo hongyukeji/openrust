@@ -311,7 +311,13 @@ impl<M: Model> NamedRelations<M> {
                         if path.children.is_empty() {
                             return Ok(());
                         }
-                        load_missing_children::<M, R>(models, name, &path.children).await
+                        load_missing_children::<R, _>(
+                            models,
+                            name,
+                            &path.children,
+                            NamedRelations::<R::Related>::load_missing_nodes,
+                        )
+                        .await
                     })
                 }),
                 existence: Some(Box::new(
@@ -566,7 +572,7 @@ impl<M: Model> NamedRelations<M> {
 
     fn load_missing_nodes<'a>(
         models: &'a mut [M],
-        paths: &'a MissingPaths<'a>,
+        paths: &'a MissingPaths<'_>,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let registered = M::named_relations();
@@ -679,33 +685,54 @@ fn parse_columns(columns: &str) -> DatabaseResult<Vec<String>> {
     Ok(columns.into_iter().map(str::to_owned).collect())
 }
 
-/// Loads children once per shared model instance and maps each original pointer to its replacement.
-pub(super) async fn load_missing_models<'a, M: Model>(
+type LoadMissingModels<M, C> =
+    for<'a> fn(&'a mut [M], &'a C) -> DatabaseFuture<'a, DatabaseResult<()>>;
+
+/// 按共享模型实例去重，只返回关系缓存发生变化的模型副本。
+async fn load_missing_models_using<'a, M: Model, C: Sync>(
     models: impl Iterator<Item = &'a M> + Send,
-    children: &MissingPaths<'_>,
+    context: &C,
+    load_children: LoadMissingModels<M, C>,
 ) -> DatabaseResult<HashMap<usize, Arc<M>>> {
     let mut positions = IndexMap::new();
     for model in models {
         positions
             .entry(std::ptr::from_ref(model).addr())
-            .or_insert_with(|| M::from_state(model.state().clone()));
+            .or_insert(model);
     }
-    let (keys, mut copies): (Vec<_>, Vec<_>) = positions.into_iter().unzip();
-    NamedRelations::<M>::load_missing_nodes(&mut copies, children).await?;
-    Ok(keys
+    let mut copies: Vec<_> = positions
+        .values()
+        .map(|model| M::from_state(model.state().clone()))
+        .collect();
+    load_children(&mut copies, context).await?;
+    Ok(positions
         .into_iter()
-        .zip(copies.into_iter().map(Arc::new))
+        .zip(copies)
+        .filter(|((_, original), copy)| {
+            !original
+                .state()
+                .relations
+                .shares_values(&copy.state().relations)
+        })
+        .map(|((key, _), copy)| (key, Arc::new(copy)))
         .collect())
 }
 
-async fn load_missing_children<M, R>(
-    models: &mut [M],
-    name: &str,
+pub(super) async fn load_missing_models<'a, M: Model>(
+    models: impl Iterator<Item = &'a M> + Send,
     children: &MissingPaths<'_>,
+) -> DatabaseResult<HashMap<usize, Arc<M>>> {
+    load_missing_models_using(models, children, NamedRelations::<M>::load_missing_nodes).await
+}
+
+pub(super) async fn load_missing_children<R, C: Sync>(
+    models: &mut [R::Parent],
+    name: &str,
+    context: &C,
+    load_children: LoadMissingModels<R::Related, C>,
 ) -> DatabaseResult<()>
 where
-    M: Model,
-    R: NestedRelation<Parent = M>,
+    R: NestedRelation,
     R::Output: RelatedModels<Model = R::Related>,
 {
     let outputs = models
@@ -716,25 +743,45 @@ where
                 .ok_or(DatabaseError::InvalidQuery("relationship output type"))
         })
         .collect::<DatabaseResult<Vec<_>>>()?;
-    let replacements = load_missing_models(
+    let replacements = load_missing_models_using(
         outputs
             .iter()
             .flat_map(|output| output.models())
             .map(Arc::as_ref),
-        children,
+        context,
+        load_children,
     )
     .await?;
+    if replacements.is_empty() {
+        return Ok(());
+    }
     let outputs = outputs
         .into_iter()
         .map(|output| {
-            output.replace_models(|model| replacements[&Arc::as_ptr(model).addr()].clone())
+            if !output
+                .models()
+                .iter()
+                .any(|model| replacements.contains_key(&Arc::as_ptr(model).addr()))
+            {
+                return Ok(None);
+            }
+            output
+                .replace_models(|model| {
+                    replacements
+                        .get(&Arc::as_ptr(model).addr())
+                        .unwrap_or(model)
+                        .clone()
+                })
+                .map(Some)
         })
         .collect::<DatabaseResult<Vec<_>>>()?;
     for (model, output) in models.iter_mut().zip(outputs) {
-        model
-            .state_mut()
-            .relations
-            .insert_relation::<R>(name.to_owned(), output);
+        if let Some(output) = output {
+            model
+                .state_mut()
+                .relations
+                .insert_relation::<R>(name.to_owned(), output);
+        }
     }
     Ok(())
 }

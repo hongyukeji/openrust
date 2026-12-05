@@ -7,7 +7,7 @@ use openrust::{
     database::{
         Connection, DatabaseResult, Db,
         eloquent::{
-            ModelMetadata, ModelState, NamedRelations, RelatedCollection,
+            Collection, ModelMetadata, ModelState, NamedRelations, RelatedCollection,
             relations::{BelongsTo, HasMany, MorphTarget, MorphTo},
         },
     },
@@ -156,7 +156,7 @@ async fn seed(connection: &Connection) -> DatabaseResult<()> {
     Ok(())
 }
 
-async fn authors() -> DatabaseResult<openrust::database::eloquent::Collection<Author>> {
+async fn authors() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .with((Author::posts.with(Post::comments), Author::mentor))
         .with(Author::posts.with(Post::tags))
@@ -164,6 +164,91 @@ async fn authors() -> DatabaseResult<openrust::database::eloquent::Collection<Au
         .order_by("id", "asc")
         .get()
         .await
+}
+
+async fn authors_with_cached_posts() -> DatabaseResult<Collection<Author>> {
+    let mut authors = Author::query()?
+        .order_by("id", "asc")
+        .get()
+        .await?
+        .into_iter()
+        .collect::<Vec<_>>();
+    let favorite = Author::posts_relation().constrain(|mut posts| {
+        posts.where_key(10);
+        posts.with_named(
+            "comments",
+            Post::comments_relation().constrain(|mut comments| {
+                comments.where_key(100);
+                comments
+            }),
+        )
+    });
+    authors[1].load_named("posts", &favorite).await?;
+    Ok(Collection::new(authors))
+}
+
+fn posts(author: &Author) -> &RelatedCollection<Post> {
+    author.get_relation("posts").unwrap()
+}
+
+async fn exercise_load_missing(connection: &Connection) -> DatabaseResult<()> {
+    let mut authors = authors_with_cached_posts().await?;
+    let saved_comment = posts(&authors[1])[0]
+        .get_relation::<RelatedCollection<Comment>>("comments")
+        .unwrap()[0]
+        .clone();
+    connection.flush_query_log();
+    authors
+        .load_missing((
+            Author::posts.with(Post::comments),
+            Author::posts.with(Post::tags),
+        ))
+        .await?;
+    let log = connection.get_query_log();
+    assert_eq!(log.len(), 3);
+    for (entry, table) in log
+        .iter()
+        .zip(["eager_posts", "eager_comments", "eager_tags"])
+    {
+        assert!(entry.query.contains(table), "{}", entry.query);
+    }
+    assert_eq!(posts(&authors[0]).len(), 1);
+    assert!(posts(&authors[2]).is_empty());
+    assert_eq!(posts(&authors[1]).len(), 1);
+    let post = posts(&authors[1])[0].clone();
+    assert_eq!(post.get_key(), Some(&10_i64.into()));
+    let comments = post
+        .get_relation::<RelatedCollection<Comment>>("comments")
+        .unwrap();
+    assert_eq!(comments.len(), 1);
+    assert!(Arc::ptr_eq(&comments[0], &saved_comment));
+    assert_eq!(
+        post.get_relation::<RelatedCollection<Tag>>("tags")
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(posts(&authors[0])[0].relation_loaded("comments"));
+
+    connection.flush_query_log();
+    authors
+        .load_missing(Author::posts.with((Post::comments, Post::tags)))
+        .await?;
+    assert!(connection.get_query_log().is_empty());
+    assert!(Arc::ptr_eq(&posts(&authors[1])[0], &post));
+
+    let mut source = Source::query_on(connection).find_or_fail(3).await?;
+    source.load_missing(Source::target).await?;
+    assert_eq!(
+        source
+            .get_relation::<Option<MorphTarget>>("target")
+            .map(Option::is_none),
+        Some(true)
+    );
+    connection.flush_query_log();
+    source.load_missing(Source::target).await?;
+    assert!(connection.get_query_log().is_empty());
+    Ok(())
 }
 
 async fn exercise(connection: &Connection) -> DatabaseResult<()> {
@@ -182,10 +267,10 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
             .unwrap()
             .is_empty()
     );
-    let posts = fetched[1]
+    let fetched_posts = fetched[1]
         .get_relation::<RelatedCollection<Post>>("posts")
         .unwrap();
-    let post = posts
+    let post = fetched_posts
         .iter()
         .find(|post| post.get_key() == Some(&10_i64.into()))
         .unwrap();
@@ -286,7 +371,21 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
         2
     );
 
+    exercise_load_missing(connection).await?;
+    let mut cached = Author::query_on(connection)
+        .with(Author::posts)
+        .find_or_fail(2)
+        .await?;
+    let original_post = posts(&cached)[0].clone();
     connection.get_schema_builder().drop("eager_tags").await?;
+    assert!(
+        cached
+            .load_missing(Author::posts.with(Post::tags))
+            .await
+            .is_err()
+    );
+    assert!(Arc::ptr_eq(&posts(&cached)[0], &original_post));
+    assert!(!original_post.relation_loaded("tags"));
     assert!(author.load(Author::posts.with(Post::tags)).await.is_err());
     let original = author
         .get_relation::<RelatedCollection<Post>>("posts")
@@ -348,6 +447,14 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(authors().await?.to_array()?)))
     }
 
+    async fn missing() -> Result<ResponseJson<Json>, HttpError> {
+        let mut authors = authors_with_cached_posts().await?;
+        authors
+            .load_missing(Author::posts.with((Post::comments, Post::tags)))
+            .await?;
+        Ok(ResponseJson(json!(authors.to_array()?)))
+    }
+
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("eager.sqlite")).unwrap();
     store_configuration(
@@ -358,6 +465,7 @@ async fn sqlite_typed_eager_through_http() {
         .with_config(configuration)
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.get("/authors", index)?;
+            router.get("/authors/missing", missing)?;
             Ok(())
         }))
         .create()
@@ -376,15 +484,12 @@ async fn sqlite_typed_eager_through_http() {
         });
         axum::serve(listener, router).await.unwrap();
     });
-    let response = reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(5))
         .build()
-        .unwrap()
-        .get(url)
-        .send()
-        .await
         .unwrap();
+    let response = client.get(&url).send().await.unwrap();
     let status = response.status();
     let body: Json = response.json().await.unwrap();
     assert_eq!(status, 200, "{body}");
@@ -397,6 +502,15 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(post["comments"].as_array().unwrap().len(), 2);
     assert_eq!(post["tags"].as_array().unwrap().len(), 1);
     assert_eq!(body[1]["mentor"]["id"], 1);
+    let response = client.get(format!("{url}/missing")).send().await.unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    let restricted = body[1]["posts"].as_array().unwrap();
+    assert_eq!(restricted.len(), 1);
+    assert_eq!(restricted[0]["comments"].as_array().unwrap().len(), 1);
+    assert_eq!(restricted[0]["tags"].as_array().unwrap().len(), 1);
+    assert_eq!(body[0]["posts"].as_array().unwrap().len(), 1);
     server.abort();
 }
 
