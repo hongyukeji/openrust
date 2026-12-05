@@ -1505,6 +1505,21 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### 用查詢回呼限定連結變更範圍 {#pivot-callback-scope}
+
+`constrain_query` 定義 `sync` 和 `toggle` 視為已關聯的鍵，也限定 `detach` 和 `update_join_row` 可修改的既有連結。查詢與變更使用同一個寫入交易。輸入的鍵在查詢範圍內沒有連結時，`sync` 和 `toggle` 仍可嘗試附加。需要區分共用相同關聯鍵的中間表列時，請使用中間表條件。
+
+```rust
+use openrust::database::{eloquent::relations::ConstrainableRelation, query::col};
+
+pub async fn replace_tags_in_range(post: &Post, wanted: &[i64]) -> DatabaseResult<openrust::model::SyncChanges<i64>> {
+    post.tags()
+        .constrain_query(|query| query.filter(col("tags.id").ge(100_i64)))
+        .sync(wanted)
+        .await
+}
+```
+
 #### 中間表寫入中的 SQL 運算式 {#pivot-write-expressions}
 
 一般 `BelongsToMany` 未宣告中間表列型別時，接受包含繫結值和 SQL 運算式的 `database::Values`。`attach`、`sync`、`toggle` 和 `update_join_row` 由資料庫計算運算式。關聯填入連結鍵，並用既有篩選限定要修改的連結。執行階段的值透過 `with_bindings` 繫結。自訂中間表模型接收常值，並套用模型的轉換和生命週期事件。

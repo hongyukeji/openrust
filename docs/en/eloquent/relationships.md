@@ -1503,6 +1503,21 @@ pub async fn replace_tags(post: &Post, wanted: &[i64]) -> DatabaseResult<openrus
 }
 ```
 
+#### Scoping changes with a query callback {#pivot-callback-scope}
+
+`constrain_query` selects which related keys to consider linked for `sync` and `toggle`, and which existing links `detach` and `update_join_row` can change. The selection uses the same write transaction as the changes. `sync` and `toggle` can still attach an input key that has no link in the selection. Use a pivot condition when you need to distinguish intermediate rows that share a related key.
+
+```rust
+use openrust::database::{eloquent::relations::ConstrainableRelation, query::col};
+
+pub async fn replace_tags_in_range(post: &Post, wanted: &[i64]) -> DatabaseResult<openrust::model::SyncChanges<i64>> {
+    post.tags()
+        .constrain_query(|query| query.filter(col("tags.id").ge(100_i64)))
+        .sync(wanted)
+        .await
+}
+```
+
 #### SQL expressions in intermediate-table writes {#pivot-write-expressions}
 
 An ordinary `BelongsToMany` without a join-row type accepts `database::Values` containing bound values and SQL expressions. `attach`, `sync`, `toggle`, and `update_join_row` evaluate expressions in the database. The relation supplies the link keys and applies its filters to existing links. Bind runtime values with `with_bindings`. A custom pivot model accepts literal values and applies its model casts and lifecycle events.

@@ -19,8 +19,8 @@ use openrust::{
             concerns::{ModelEvent, ModelEventResponse},
             factories::Factory,
             relations::{
-                BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo,
-                MorphToMany, Relation as _,
+                BelongsTo, BelongsToMany, ConstrainableRelation, HasMany, HasManyThrough,
+                MorphTarget, MorphTo, MorphToMany, Relation as _,
             },
         },
         query::{Expression, col},
@@ -1893,6 +1893,7 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     assert_eq!(page.total(), 2);
     assert_eq!(page.items()[0].id, 35);
     assert!(roles.simple_paginate(1).await?.has_more_pages());
+    Box::pin(exercise_bound_pivot_callback(connection, &board)).await?;
     let unaffected = connection
         .table("filter_memberships")
         .where_in("weight", vec![10_i64.into(), 11_i64.into(), 12_i64.into()])
@@ -1908,6 +1909,81 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     ] {
         connection.get_schema_builder().drop(table).await?;
     }
+    Ok(())
+}
+
+async fn exercise_bound_pivot_callback(
+    connection: &Connection,
+    board: &FilterBoard,
+) -> DatabaseResult<()> {
+    let roles = board.admin_roles();
+    let scoped = board.admin_roles().constrain_query(|query| {
+        query
+            .filter(col("filter_roles.id").ge(34_i64))
+            .order_by(FilterRole::id.desc())
+            .limit(1)
+    });
+    assert_eq!(
+        scoped
+            .get()
+            .await?
+            .iter()
+            .map(|role| role.id)
+            .collect::<Vec<_>>(),
+        [35]
+    );
+    let change = scoped
+        .sync((35_i64, joined!(FilterMembership { weight: 6 })))
+        .await?;
+    assert_eq!(change.updated, [35]);
+    assert!(change.detached.is_empty());
+    assert_eq!(roles.count().await?, 2);
+    assert_eq!(scoped.detach(34_i64).await?, 0);
+    assert_eq!(
+        scoped
+            .update_join_row(34_i64, joined!(FilterMembership { weight: 98 }))
+            .await?,
+        0
+    );
+    assert!(scoped.toggle([35_i64, 34]).await.is_err());
+    assert_eq!(roles.count().await?, 2);
+
+    let inside = scoped.clone();
+    let rollback = connection
+        .transaction(
+            move |transaction| {
+                let inside = inside.clone();
+                Box::pin(async move {
+                    transaction
+                        .table("filter_roles")
+                        .r#where("id", "=", 35_i64)
+                        .update(BTreeMap::from([("active".into(), false.into())]))
+                        .await?;
+                    let report = inside.sync(34_i64).await?;
+                    assert!(report.detached.is_empty());
+                    assert_eq!(inside.detach(34_i64).await?, 1);
+                    Err::<(), _>(DatabaseError::InvalidQuery("回滚查询回调验收"))
+                })
+            },
+            1,
+        )
+        .await;
+    assert!(matches!(
+        rollback,
+        Err(DatabaseError::InvalidQuery("回滚查询回调验收"))
+    ));
+    assert_eq!(roles.count().await?, 2);
+    assert_eq!(
+        scoped
+            .get()
+            .await?
+            .iter()
+            .map(|role| role.id)
+            .collect::<Vec<_>>(),
+        [35]
+    );
+    assert_eq!(scoped.toggle(35_i64).await?.detached, [35]);
+    assert_eq!(roles.sole().await?.id, 34);
     Ok(())
 }
 

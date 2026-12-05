@@ -428,6 +428,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - `eloquent_factories` 与 `eloquent_relationships` 共 9 项 SQLite／MySQL 回归通过。Windows 最低工具链通过 `sanctum,webhook-client,webhook-server,content-moderation,telescope` 扩展组合编译。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-typed-keys-regressions/` 和本批编译日志。
 - 独立 SQLite 消费者复现下一批写入范围缺口。回调将查询限定为一个链接后，`sync` 仍移除了范围外的另一个链接。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-callback-scope/baseline.log`。
 
+## LR-03 多对多查询回调的写入范围
+
+- 从 `master` 的 `76c0795c7f20ab11a22d1ad1c4c255e7e32cc39e` 接续。固定 Laravel Rust 对有查询回调的多对多关系，以回调筛选出的关联键为现有链接集合。`sync` 与 `toggle` 据此计算变化，`detach` 与 `update_join_row` 只处理输入键和现有链接的交集。旧版 `6d1a8192` 将关联查询和中间表写入分别装配。OpenRust 在写入事务内按关联查询选键，再应用现有所有者、多态类型及中间表条件。区分同键的中间表行时使用中间表条件。`sync` 与 `toggle` 可尝试挂接范围内尚未链接的输入键，写入失败会回滚。 [固定选键和写入](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/many_to_many.rs#L366-L440)
+- Rust 1.95.0、WSL2 Linux x86_64 的 `database_typed_eager` 共 7 项通过，覆盖 SQLite、MySQL 8.4.13、PostgreSQL 18.7、实际 TCP HTTP 和独立 Artisan。实测回调排序与限额、范围外的更新和移除、重复键冲突回滚，以及同一写入事务读取未提交状态。独立 SQLite 消费者复验原始缺口。Windows 严格 Clippy、扩展组合编译、全仓格式、三语示例编译和 18 项浏览器检查通过。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-callback-scope/`。
+- `eloquent_factories` 与 `eloquent_relationships` 的 SQLite／MySQL 回归共 9 项通过，覆盖自定义中间表模型的范围外链接保留、枚举转换、生命周期事件和工厂挂接。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-callback-scope-regressions/`。
+- 下一批独立消费者已复现声明式 UUID 和 ULID 模型的直接及借用关联键无法传入 `attach`、`sync`、`toggle`，UUID 无法传入 `find`。证据见本批 `typed-identifier-baseline.log`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

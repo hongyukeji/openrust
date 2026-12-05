@@ -7712,6 +7712,23 @@ async fn verify_custom_pivot(config: Json) {
             .unwrap(),
         3
     );
+    db.table("relation_featured_posts")
+        .r#where("author_id", "=", 1_i64)
+        .r#where("post_id", "=", 2_i64)
+        .update(Attributes::from([("label".into(), "21".into())]))
+        .await
+        .unwrap();
+    let scoped = relation.clone().constrain(|query| {
+        query.filter(openrust::database::query::col("relation_posts.id").eq(1_i64))
+    });
+    assert!(scoped.sync(&owner, &[]).await.unwrap().detached.is_empty());
+    assert_eq!(
+        db.table("relation_featured_posts")
+            .count("*")
+            .await
+            .unwrap(),
+        2
+    );
     db.statement("CREATE TABLE relation_morph_memberships (subject_type VARCHAR(40), subject_id BIGINT, tag_id BIGINT, label VARCHAR(80), PRIMARY KEY (subject_type, subject_id, tag_id))", &[]).await.unwrap();
     db.statement(
         "INSERT INTO relation_morph_memberships VALUES ('author',1,2,'35')",

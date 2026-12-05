@@ -1,5 +1,9 @@
 use futures_util::TryStreamExt as _;
-use std::{any::TypeId, collections::HashMap, sync::Arc};
+use std::{
+    any::TypeId,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use indexmap::IndexMap;
 
@@ -43,6 +47,7 @@ pub struct BelongsToMany<P: Model, R: Model> {
     join_columns: Option<&'static [JoinColumn]>,
     pivot_accessor: &'static str,
     pivot_constraints: PivotConstraints,
+    callback_write_scope: bool,
     pivot_orders: Vec<(String, String)>,
     pivot_timestamps: Option<PivotTimestampColumns>,
     custom_pivot: Option<CustomPivot>,
@@ -60,6 +65,7 @@ impl<P: Model, R: Model> Clone for BelongsToMany<P, R> {
             join_columns: self.join_columns,
             pivot_accessor: self.pivot_accessor,
             pivot_constraints: self.pivot_constraints.clone(),
+            callback_write_scope: self.callback_write_scope,
             pivot_orders: self.pivot_orders.clone(),
             pivot_timestamps: self.pivot_timestamps,
             custom_pivot: self.custom_pivot,
@@ -335,6 +341,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             join_columns: None,
             pivot_accessor: "pivot",
             pivot_constraints: PivotConstraints::new(),
+            callback_write_scope: false,
             pivot_orders: Vec::new(),
             pivot_timestamps: None,
             custom_pivot: None,
@@ -356,6 +363,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         configure: impl Fn(Builder<'static, R>) -> Builder<'static, R> + Send + Sync + 'static,
     ) -> Self {
         self.keys.constrain(configure);
+        self.callback_write_scope = true;
         self
     }
 
@@ -1484,14 +1492,16 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         Ok(key)
     }
 
-    fn declared_write_scope(&self, parent: &P) -> DatabaseResult<Option<Builder<'static, R>>> {
-        self.keys
-            .has_configuration()
-            .then(|| {
-                self.pagination_query(parent, &[self.keys.related], &[])
-                    .map(Builder::use_write_pdo)
-            })
-            .transpose()
+    fn callback_pivot_query(&self, parent: &P) -> DatabaseResult<Option<query::Builder<'static>>> {
+        if !self.callback_write_scope {
+            return Ok(None);
+        }
+        let scope = self.pagination_query(parent, &[self.keys.related], &[])?;
+        let column = scope.qualify_column(self.keys.related);
+        let (query, _) = scope.scoped()?;
+        Ok(Some(
+            query.add_select([format!("{column} as {PIVOT_SCOPE_KEY}")]),
+        ))
     }
 
     pub(super) async fn detach_bound_keys(
@@ -1499,30 +1509,15 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         parent: &P,
         keys: Vec<Value>,
     ) -> DatabaseResult<u64> {
-        let keys = self.bound_write_keys(parent, keys).await?;
+        let keys = self.normalize_bound_keys(keys)?;
         if keys.is_empty() {
             return Ok(0);
         }
         self.detach(parent, Some(&keys)).await
     }
 
-    async fn bound_write_keys(&self, parent: &P, keys: Vec<Value>) -> DatabaseResult<Vec<Value>> {
-        let mut keys = keys
-            .into_iter()
-            .map(|key| self.bound_key(key))
-            .collect::<DatabaseResult<Vec<_>>>()?;
-        if !keys.is_empty()
-            && let Some(scope) = self.declared_write_scope(parent)?
-        {
-            let column = scope.qualify_column(self.keys.related);
-            let allowed = scope.pluck(column).await?;
-            let allowed = key_map(allowed)?;
-            keys = key_map(keys)?
-                .into_iter()
-                .filter_map(|(key, value)| allowed.contains_key(&key).then_some(value))
-                .collect();
-        }
-        Ok(keys)
+    fn normalize_bound_keys(&self, keys: Vec<Value>) -> DatabaseResult<Vec<Value>> {
+        keys.into_iter().map(|key| self.bound_key(key)).collect()
     }
 
     async fn write_attachment_rows(
@@ -1641,10 +1636,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         if keys.is_empty() || values.is_empty() {
             return Ok(0);
         }
-        let keys = self.bound_write_keys(parent, keys).await?;
-        if keys.is_empty() {
-            return Ok(0);
-        }
+        let keys = self.normalize_bound_keys(keys)?;
         self.update_pivot(parent, &keys, values, true).await
     }
 
@@ -1665,6 +1657,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             }
             let connection = self.keys.connection(parent)?;
             let custom = self.custom_pivot;
+            let callback = self.callback_pivot_query(parent)?.map(Arc::new);
             if custom.is_none()
                 && let Some(column) = updated
             {
@@ -1673,6 +1666,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             }
             let (parent_state, related_touch) = self.pivot_touches(parent, owner, &connection)?;
             if transactional
+                || callback.is_some()
                 || custom.is_some()
                 || parent_state.is_some()
                 || related_touch.is_some()
@@ -1683,9 +1677,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 let related = related.clone();
                 let constraints = self.pivot_constraints.clone();
                 let source = connection.clone();
+                let related_key = self.keys.related;
                 return connection
                     .transaction(
                         move |transaction| {
+                            let callback = callback.clone();
                             let related_touch = related_touch.clone();
                             let (owner, related, constraints, source, values, parent_state) = (
                                 owner.clone(),
@@ -1696,6 +1692,17 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                 parent_state.clone(),
                             );
                             Box::pin(async move {
+                                let related = restrict_pivot_keys::<R>(
+                                    transaction,
+                                    callback.as_deref(),
+                                    related_key,
+                                    Some(related),
+                                )
+                                .await?
+                                .expect("更新始终提供关联键");
+                                if related.is_empty() {
+                                    return Ok(0);
+                                }
                                 let query = constraints
                                     .apply(pivot.for_owner(transaction.table(pivot.table), &owner))
                                     .where_in(pivot.related, related);
@@ -1816,7 +1823,9 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let connection = self.keys.connection(parent)?;
             let (parent_state, related_touch) = self.pivot_touches(parent, owner, &connection)?;
             let custom = self.custom_pivot;
+            let callback = self.callback_pivot_query(parent)?.map(Arc::new);
             if transactional
+                || callback.is_some()
                 || custom.is_some()
                 || parent_state.is_some()
                 || related_touch.is_some()
@@ -1832,9 +1841,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                     })
                     .transpose()?;
                 let source = connection.clone();
+                let related_key = self.keys.related;
                 return connection
                     .transaction(
                         move |transaction| {
+                            let callback = callback.clone();
                             let related_touch = related_touch.clone();
                             let (source, constraints, keys, owner, parent_state) = (
                                 source.clone(),
@@ -1844,6 +1855,16 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                 parent_state.clone(),
                             );
                             Box::pin(async move {
+                                let keys = restrict_pivot_keys::<R>(
+                                    transaction,
+                                    callback.as_deref(),
+                                    related_key,
+                                    keys,
+                                )
+                                .await?;
+                                if keys.as_ref().is_some_and(Vec::is_empty) {
+                                    return Ok(0);
+                                }
                                 let mut query = constraints
                                     .apply(pivot.for_owner(transaction.table(pivot.table), &owner));
                                 if let Some(keys) = keys {
@@ -2075,6 +2096,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let related_key = self.keys.related;
             let constraints = Arc::new(self.pivot_constraints.clone());
             let connection = self.keys.connection(parent)?;
+            let callback = self.callback_pivot_query(parent)?.map(Arc::new);
             let timestamps = Arc::new(self.pivot_write_timestamps(&connection)?);
             let custom = self.custom_pivot;
             let identity = pivot.identity(self.timestamp_columns());
@@ -2083,6 +2105,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             connection
                 .transaction(
                     move |transaction| {
+                        let callback = callback.clone();
                         let related_touch = related_touch.clone();
                         let parent_state = parent_state.clone();
                         let (source, owner, desired, constraints, timestamps) = (
@@ -2093,33 +2116,30 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                             timestamps.clone(),
                         );
                         Box::pin(async move {
+                            let selected = restrict_pivot_keys::<R>(
+                                transaction,
+                                callback.as_deref(),
+                                related_key,
+                                None,
+                            )
+                            .await?;
+                            let selected = selected
+                                .map(|keys| key_map(keys).map(|keys| keys.into_keys().collect()))
+                                .transpose()?;
+                            let sync = PivotSync {
+                                pivot,
+                                owner,
+                                desired,
+                                constraints,
+                                timestamps,
+                                operation,
+                                selected,
+                            };
                             let changes = if let Some(custom) = custom {
-                                sync_custom_pivot(
-                                    transaction,
-                                    CustomSync {
-                                        pivot,
-                                        custom,
-                                        identity,
-                                        source: source.clone(),
-                                        owner: owner.clone(),
-                                        desired: desired.clone(),
-                                        constraints: constraints.clone(),
-                                        timestamps: timestamps.clone(),
-                                        operation,
-                                    },
-                                )
-                                .await?
+                                sync_custom_pivot(transaction, sync, custom, identity, &source)
+                                    .await?
                             } else {
-                                sync_pivot(
-                                    transaction,
-                                    pivot,
-                                    owner.clone(),
-                                    desired.clone(),
-                                    constraints.clone(),
-                                    timestamps.clone(),
-                                    operation,
-                                )
-                                .await?
+                                sync_pivot(transaction, sync).await?
                             };
                             let changes = SyncChanges {
                                 attached: changes
@@ -3189,32 +3209,72 @@ impl PivotWriteTimestamps {
 
 type DesiredPivots = IndexMap<Vec<u8>, (Value, Values)>;
 
-struct CustomSync {
+const PIVOT_SCOPE_KEY: &str = "orm_pivot_scope_key";
+
+async fn restrict_pivot_keys<R: Model>(
+    transaction: &mut Transaction,
+    scope: Option<&query::Builder<'static>>,
+    related: &'static str,
+    requested: Option<Vec<Value>>,
+) -> DatabaseResult<Option<Vec<Value>>> {
+    let Some(scope) = scope else {
+        return Ok(requested);
+    };
+    if requested.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(requested);
+    }
+    let rows = scope
+        .clone_connection_query()?
+        .in_transaction(transaction)?
+        .get()
+        .await?;
+    let keys = rows
+        .into_iter()
+        .map(|row| {
+            let key = row
+                .get(PIVOT_SCOPE_KEY)
+                .cloned()
+                .ok_or(DatabaseError::InvalidQuery("缺少中间表范围关联键"))?;
+            cast_pivot_key::<R>(related, key)
+        })
+        .collect::<DatabaseResult<Vec<_>>>()?;
+    let keys = key_map(keys)?;
+    let selected = if let Some(requested) = requested {
+        key_map(requested)?
+            .into_iter()
+            .filter_map(|(key, value)| keys.contains_key(&key).then_some(value))
+            .collect()
+    } else {
+        keys.into_values().collect()
+    };
+    Ok(Some(selected))
+}
+
+struct PivotSync {
     pivot: PivotKeys,
-    custom: CustomPivot,
-    identity: PivotIdentity,
-    source: Connection,
     owner: Value,
     desired: Arc<DesiredPivots>,
     constraints: Arc<PivotConstraints>,
     timestamps: Arc<PivotWriteTimestamps>,
     operation: PivotOperation,
+    selected: Option<HashSet<Vec<u8>>>,
 }
 
 async fn sync_custom_pivot(
     transaction: &mut Transaction,
-    sync: CustomSync,
+    sync: PivotSync,
+    custom: CustomPivot,
+    identity: PivotIdentity,
+    source: &Connection,
 ) -> DatabaseResult<SyncChanges> {
-    let CustomSync {
+    let PivotSync {
         pivot,
-        custom,
-        identity,
-        source,
         owner,
         desired,
         constraints,
         timestamps,
         operation,
+        selected,
     } = sync;
     let query = constraints.apply(pivot.for_owner(transaction.table(pivot.table), &owner));
     let rows = if matches!(operation, PivotOperation::Toggle) {
@@ -3236,8 +3296,14 @@ async fn sync_custom_pivot(
             .clone();
         let normalized =
             dictionary_key(Some(&key))?.ok_or(DatabaseError::InvalidQuery("pivot key is null"))?;
+        if selected
+            .as_ref()
+            .is_some_and(|keys| !keys.contains(&normalized))
+        {
+            continue;
+        }
         if operation.removes(desired.contains_key(&normalized)) {
-            if (custom.delete)(transaction, &source, identity, raw).await? {
+            if (custom.delete)(transaction, source, identity, raw).await? {
                 changes.detached.push(key);
             }
         } else if matches!(operation, PivotOperation::Sync { .. }) {
@@ -3252,7 +3318,7 @@ async fn sync_custom_pivot(
                 && !values.is_empty()
                 && (custom.update)(
                     transaction,
-                    &source,
+                    source,
                     identity,
                     raw,
                     model_pivot_attributes(values)?,
@@ -3263,13 +3329,7 @@ async fn sync_custom_pivot(
             }
         } else {
             let row = timestamps.insert_row(pivot, &constraints, &owner, key, values.clone())?;
-            if (custom.insert)(
-                transaction,
-                &source,
-                identity,
-                model_pivot_attributes(&row)?,
-            )
-            .await?
+            if (custom.insert)(transaction, source, identity, model_pivot_attributes(&row)?).await?
             {
                 changes.attached.push(key.clone());
             }
@@ -3278,15 +3338,16 @@ async fn sync_custom_pivot(
     Ok(changes)
 }
 
-async fn sync_pivot(
-    transaction: &mut Transaction,
-    pivot: PivotKeys,
-    owner: Value,
-    desired: Arc<DesiredPivots>,
-    constraints: Arc<PivotConstraints>,
-    timestamps: Arc<PivotWriteTimestamps>,
-    operation: PivotOperation,
-) -> DatabaseResult<SyncChanges> {
+async fn sync_pivot(transaction: &mut Transaction, sync: PivotSync) -> DatabaseResult<SyncChanges> {
+    let PivotSync {
+        pivot,
+        owner,
+        desired,
+        constraints,
+        timestamps,
+        operation,
+        selected,
+    } = sync;
     let query = constraints.apply(pivot.for_owner(
         transaction.table(pivot.table).select([pivot.related]),
         &owner,
@@ -3300,11 +3361,14 @@ async fn sync_pivot(
         query
     };
     let current = query.lock_for_update().get().await?;
-    let current = key_map(
+    let mut current = key_map(
         current
             .into_iter()
             .map(|row| row.into_columns().pop().expect("selected pivot key").1),
     )?;
+    if let Some(selected) = selected {
+        current.retain(|key, _| selected.contains(key));
+    }
     let detached: Vec<_> = current
         .iter()
         .filter(|(key, _)| operation.removes(desired.contains_key(*key)))
@@ -3483,6 +3547,7 @@ impl<P: Model, R: Model> super::ConstrainableRelation for BelongsToMany<P, R> {
         configure: impl Fn(Builder<'static, R>) -> Builder<'static, R> + Send + Sync + 'static,
     ) -> Self {
         self.keys.append_constraint(configure);
+        self.callback_write_scope = true;
         self
     }
 
@@ -3525,6 +3590,8 @@ impl<P: Model, R: Model> super::ConstrainableRelation for BelongsToMany<P, R> {
                 .exists_conditions(&mut related, false, false)
         });
         self.pivot_constraints.add_declared_write(writes);
-        self.constrain_query(move |query| query.with_declared_filter(conditions.clone()))
+        self.keys
+            .append_constraint(move |query| query.with_declared_filter(conditions.clone()));
+        self
     }
 }

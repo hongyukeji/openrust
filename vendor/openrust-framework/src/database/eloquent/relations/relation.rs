@@ -427,10 +427,6 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         self.configure = Some(Arc::new(configure));
     }
 
-    pub(super) fn has_configuration(&self) -> bool {
-        self.configure.is_some()
-    }
-
     pub fn configure(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {
         let query = match &self.configure {
             Some(configure) => configure(query)?,
