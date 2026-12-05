@@ -136,6 +136,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 既有关系、API Resource、三库多态及 Telescope 回归共 14 项。VitePress 三语构建及 18 项浏览器检查通过。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 应用组合编译及全仓格式通过。日志见 `target/tmp/rel-v01-wsl/lr03-morph-eager/` 及同级回归目录。
 - `#[model]`／`#[morph]` 生成的 `Variant<N>` 编译约束、类型化关系计数与聚合仍开放。macOS 本机及 REL-V01 组合实测仍开放。
 
+## LR-03 类型化关系计数和排序
+
+- 从 `master` 的 `0d29779a8` 接续。独立消费者确认关系方法缺少 `count_where`。按固定 Laravel Rust 核对 `RelationCount` 的比较、表达式和排序契约。旧版关系路径未提供同类表达式，复用本版相关子查询、计数投影及语法编译。 [固定关系计数契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/aggregate.rs#L24) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_relations.rs#L484)
+- 公开 `Relation::{count, count_where}` 和 `RelationCount`。计数可比较、组合、投影，也可按 `asc` 和 `desc` 排序。查询构建器与模型构建器的 `order_by` 接受列名、排序表达式或计数，直接传计数时默认升序。原两参数形式迁为 `order_by_column(column, direction)`，同步更新框架、扩展和三语文档。名称相同的 Scout 搜索入口保留原契约。普通查询的现有 `scalar_subquery()` 可先转换为比较表达式。
+- WSL2 Ubuntu 24.04 x86_64／Rust 1.95.0。SQLite、MySQL 8.4.13、PostgreSQL 18.7、SQLite TCP HTTP `GET /api/authors/by-post-count`、PostgreSQL 独立 Artisan `db:typed-eager` 共 5 项。覆盖嵌套及同表计数、中间表条件、运行时选库、失败路径和筛选／投影／排序的绑定顺序。外部 crate 编译正例通过，文本计数操作数用例返回 E0277。
+- 既有查询、模型写入、关系、API Resource、三库多态及 Telescope 回归共 26 项，另有 1 项模型显式加载和 2 项模型搜索消费者。修正 SQLite／MySQL 仅给出偏移量时的旧测试预期，保留现有自动添加无上限 `LIMIT` 的方言行为。迁移历史模型与 Sanctum 测试的显式加载入口。VitePress 三语构建及 18 项浏览器检查通过。Windows 严格 Clippy、五扩展应用组合及 14 个涉及包的库、二进制与本批集成测试定向编译通过，另检查了 `sanctum` 测试。全目标检查在 `request_facade_full` 的 Send 推导遇到 E0275，日志见 `target/tmp/rel-v01-wsl/lr03-relation-count/`。格式和差异检查通过。
+- 搜索 HTTP 夹具补齐缺失的应用语言配置，保留已有分页和搜索行为。类型化 `with_count`、`with_exists`、其他关系聚合与模型关系宏仍开放。macOS 本机及 REL-V01 组合实测仍开放。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

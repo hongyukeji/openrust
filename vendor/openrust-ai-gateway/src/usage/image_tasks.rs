@@ -71,8 +71,8 @@ impl UsageStore {
                     .where_null("claim_deadline")
                     .or_where("claim_deadline", "<=", now())
             })
-            .order_by("created_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("created_at", "asc")
+            .order_by_column("id", "asc")
             .limit(limit)
             .get()
             .await
@@ -207,8 +207,8 @@ impl UsageStore {
             .r#where("status", "=", "processing")
             .r#where("claim_deadline", "<=", at)
             .r#where("expires_at", ">", at)
-            .order_by("claim_deadline", "asc")
-            .order_by("id", "asc")
+            .order_by_column("claim_deadline", "asc")
+            .order_by_column("id", "asc")
             .limit(limit)
             .get()
             .await
@@ -260,8 +260,8 @@ impl UsageStore {
             .use_write_pdo()
             .select(["id", "status"])
             .r#where("expires_at", "<=", at)
-            .order_by("expires_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("expires_at", "asc")
+            .order_by_column("id", "asc")
             .limit(limit)
             .get()
             .await

@@ -84,7 +84,7 @@ async fn composed_subqueries_preserve_clause_bindings() {
         .unwrap()
         .union_all(&mut by_id(3))
         .unwrap()
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     let by_clause = query.get_raw_bindings().unwrap();
     assert_eq!(by_clause["from"], [11.into()]);
     assert_eq!(by_clause["join"], [1.into(), 0.into()]);
@@ -196,7 +196,7 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
         .unwrap()
         .order_by_sub(&mut inner, "desc")
         .unwrap()
-        .order_by(random(), "asc");
+        .order_by_column(random(), "asc");
     let sql = query.to_sql().unwrap();
     let dialect_random = if driver == "mysql" {
         "RAND()"
@@ -362,7 +362,7 @@ async fn query_scopes_apply_selected_filters_and_keep_the_transaction() {
         .unwrap();
 
     fn visible(query: Builder<'_>) -> Builder<'_> {
-        query.r#where("id", ">=", 2).order_by("id", "asc")
+        query.r#where("id", ">=", 2).order_by_column("id", "asc")
     }
 
     let query = db
@@ -442,7 +442,7 @@ async fn fetch_using_maps_buffered_and_streamed_query_rows() {
     db.statement("insert into fetch_items values (1), (2)", &[])
         .await
         .unwrap();
-    let query = || db.table("fetch_items").order_by("id", "asc");
+    let query = || db.table("fetch_items").order_by_column("id", "asc");
     let id = |row: openrust::database::Row| match row.get("id") {
         Some(Value::Integer(id)) => Ok(*id),
         _ => Err(DatabaseError::InvalidQuery("expected integer id")),
@@ -474,7 +474,7 @@ async fn fetch_using_maps_buffered_and_streamed_query_rows() {
     let mut transaction = db.begin_transaction().await.unwrap();
     let mut rows = transaction
         .table("fetch_items")
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .fetch_using(|row| match id(row)? {
             2 => Err(DatabaseError::InvalidQuery("mapper rejected row")),
             id => Ok(id),
@@ -512,7 +512,7 @@ async fn dynamic_where_binds_in_order_and_preserves_boolean_precedence() {
             vec!["Ada".into(), 7.into(), Value::Null, 99.into()],
         )
         .unwrap()
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     assert_eq!(
         query.get_bindings().unwrap(),
         [Value::from("Ada"), Value::from(7)]
@@ -742,7 +742,7 @@ async fn merge_wheres_preserves_boolean_order_and_only_where_bindings() {
         .merge_wheres(&incoming)
         .unwrap()
         .r#where("id", ">", 1)
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [1, 2, 3, 1].map(Value::from));
     let rows = query.get().await.unwrap();
     assert_eq!(rows.len(), 2);
@@ -863,7 +863,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     let mut query = query
         .add_nested_where_query(empty, false)
         .add_nested_where_query(group, true)
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     let expected_sql = "select \"i\".\"id\" from \"items\" as \"i\" where \"i\".\"id\" = ? or (\"i\".\"id\" = ? and \"i\".\"name\" = ?) order by \"i\".\"id\" asc";
     assert_eq!(
         query.to_sql().unwrap(),
@@ -892,7 +892,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
             true,
         )
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [3.into(), "third".into()]);
     assert_eq!(
         query.pluck("i.id").await.unwrap(),
@@ -922,7 +922,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .r#where("i.id", "=", 1)
         .where_sub_with("i.id", ">", aggregate, true)
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [1.into(), "third".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
 
@@ -931,7 +931,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     let query = query
         .or_where_sub("i.id", ">", &mut inner)
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [2.into(), "third".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [2.into(), 3.into()]);
 
@@ -940,7 +940,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .r#where("i.id", ">", 1)
         .where_sub_value_with(aggregate, "=", 2, false)
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(
         query.get_bindings().unwrap(),
         [1.into(), "third".into(), 2.into()]
@@ -956,7 +956,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     let query = query
         .where_sub_value(&mut inner, "=", Value::Null, true)
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [2.into(), "second".into()]);
     assert_eq!(
         query.pluck("i.id").await.unwrap(),
@@ -986,7 +986,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .r#where("i.id", "=", 1)
         .where_in_sub_with("i.id", subset, true, false)
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [1.into(), "second".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 2.into()]);
 
@@ -995,7 +995,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     let query = query
         .or_where_not_in_sub("i.id", &mut inner)
         .unwrap()
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [3.into(), "second".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
     let nullify = |id| Expression::new("nullif(i.id, ?)").with_bindings(vec![id]);
@@ -1003,7 +1003,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .table("items as i")
         .r#where("i.id", "=", 1)
         .where_null_safe_equals_operands(nullify(1.into()), nullify(2.into()), true)
-        .order_by("i.id", "asc");
+        .order_by_column("i.id", "asc");
     assert_eq!(
         query.get_bindings().unwrap(),
         [1.into(), 1.into(), 2.into()]
@@ -1125,7 +1125,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
     App::set_facade_application(
         Some(app.app()),
         Date::with_test_now(Some(time), async {
-            let table = || db.table("query_calendar").order_by("id", "asc");
+            let table = || db.table("query_calendar").order_by_column("id", "asc");
             let exact = table().where_today(["starts_on", "ends_on"]).unwrap();
             assert_eq!(
                 exact.get_bindings().unwrap(),
@@ -1177,7 +1177,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 [2.into(), 3.into()]
             );
 
-            let moments = || db.table("query_moments").order_by("id", "asc");
+            let moments = || db.table("query_moments").order_by_column("id", "asc");
             for (query, expected) in [
                 (moments().where_past(["starts_at"]), vec![1.into()]),
                 (
@@ -1260,7 +1260,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         let observed = calls.clone();
         let page = table()
             .r#where("id", ">", minimum)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .after_query(move |rows| {
                 observed.fetch_add(1, Ordering::SeqCst);
                 if let Some(row) = rows.first() {
@@ -1313,7 +1313,11 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         } else {
             query
         };
-        let page = query.order_by("id", "asc").paginate(2).await.unwrap();
+        let page = query
+            .order_by_column("id", "asc")
+            .paginate(2)
+            .await
+            .unwrap();
         assert_eq!(page.total(), if grouped { 2 } else { 1 });
         assert_eq!(page.items().len(), 2);
         assert_eq!(page.items()[0].get("id"), Some(&Value::Integer(2)));
@@ -1376,7 +1380,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(
         table()
             .select(["label", "query_sole_items.id AS SelectedId"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("query_sole_items.id aS SelectedId")
             .await
             .unwrap(),
@@ -1385,7 +1389,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(
         table()
             .select(["label", "id"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .implode("query_sole_items.label", "|")
             .await
             .unwrap(),
@@ -1397,7 +1401,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             "case when id < 3 then '1' else null end as grouping_key",
             vec![],
         )
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck_keyed("query_sole_items.label", "grouping_key")
         .await
         .unwrap();
@@ -1417,7 +1421,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
                 Ok(values)
             })))
             .r#where("id", ">", 1)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .implode("label", "|")
             .await
             .unwrap(),
@@ -1426,7 +1430,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let mapped = table()
         .select(["id", "label"])
         .select_raw("'same' as grouping_key", vec![])
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .after_keyed_pluck(|mut values| {
             assert_eq!(values.count(), 1);
             assert_eq!(values.get("same"), Some(&Value::from("third")));
@@ -1554,7 +1558,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .unwrap(),
         Value::Integer(100)
     );
-    let mut paged = table().order_by("id", "asc").limit(1).offset(2);
+    let mut paged = table().order_by_column("id", "asc").limit(1).offset(2);
     assert_eq!(paged.get_count_for_pagination("*").await.unwrap(), 3);
     assert_eq!(
         paged
@@ -1589,7 +1593,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .add_nested_having_query(table().r#where("id", "=", 99), false)
         .having_nested(|query| query.having("id", "<", 3))
         .or_having_nested(|query| query.having("id", "=", 99))
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 2);
     assert_eq!(grouped.pluck("id").await.unwrap(), [1.into(), 2.into()]);
     let grouped_with_having = || {
@@ -1616,7 +1620,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .order_by_raw("unused_sort_column + ?", vec![99.into()])
         .union_all(&mut union_branch)
         .unwrap()
-        .order_by("id", "desc")
+        .order_by_column("id", "desc")
         .limit(1)
         .max("id")
         .await
@@ -1660,7 +1664,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table()
             .select(["id", "label"])
             .distinct_columns(["label"])
-            .order_by("label", "asc")
+            .order_by_column("label", "asc")
     };
     let mut distinct_labels = distinct_columns();
     assert_eq!(
@@ -1732,12 +1736,12 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     }
     let mut union = table()
         .select(["id"])
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .limit(1)
         .offset(1)
         .union_all(&mut table().select(["id"]).r#where("id", "=", 3))
         .unwrap()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .limit(1)
         .offset(1);
     assert_eq!(union.get_count_for_pagination("*").await.unwrap(), 2);
@@ -1763,7 +1767,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(reset.count("*").await.unwrap(), 3);
     assert_eq!(
         table()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .implode("label", "|")
             .await
             .unwrap(),
@@ -1771,7 +1775,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     assert_eq!(
         table()
-            .order_by("id", "desc")
+            .order_by_column("id", "desc")
             .implode("id", "")
             .await
             .unwrap(),
@@ -2120,9 +2124,14 @@ async fn compiles_dialect_identifiers_and_bindings_in_clause_order() {
             db.table("items").for_page(0, 0).to_sql().unwrap(),
             format!("select * from {items} limit 0 offset 0"),
         );
+        let unlimited = if driver == "sqlite" {
+            "-1"
+        } else {
+            "18446744073709551615"
+        };
         assert_eq!(
             db.table("items").offset(5).to_sql().unwrap(),
-            format!("select * from {items} offset 5"),
+            format!("select * from {items} limit {unlimited} offset 5"),
         );
         let quoted = db.table(&format!("a{delimiter}b")).to_sql().unwrap();
         assert_eq!(
@@ -2148,7 +2157,7 @@ async fn rejects_invalid_operators_and_directions_before_executing_sql() {
     ));
     assert!(matches!(
         db.table("items")
-            .order_by("id", "asc; drop table items")
+            .order_by_column("id", "asc; drop table items")
             .to_sql(),
         Err(DatabaseError::InvalidQuery("order direction"))
     ));
@@ -2189,7 +2198,17 @@ async fn verify_queries(db: Connection) {
         .unwrap();
     assert_eq!(ids, [3.into(), 2.into()]);
     let mut null_safe = table().r#where("note", "<=>", Value::Null);
-    assert!(null_safe.to_sql().unwrap().ends_with("\"note\" is null"));
+    let note = if db.get_driver_name() == "mysql" {
+        "`note`"
+    } else {
+        "\"note\""
+    };
+    assert!(
+        null_safe
+            .to_sql()
+            .unwrap()
+            .ends_with(&format!("{note} is null"))
+    );
     assert!(null_safe.get_bindings().unwrap().is_empty());
     assert_eq!(
         table()
@@ -2379,7 +2398,7 @@ async fn verify_queries(db: Connection) {
         .select_raw("sum(score) as total", Vec::new())
         .group_by(&["category"])
         .having_raw("sum(score) > ?", vec![20.into()])
-        .order_by("category", "asc")
+        .order_by_column("category", "asc")
         .get()
         .await
         .unwrap();
@@ -2390,7 +2409,7 @@ async fn verify_queries(db: Connection) {
 
     assert_eq!(
         table()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .for_page(2, 2)
             .pluck("id")
             .await
@@ -2399,7 +2418,7 @@ async fn verify_queries(db: Connection) {
     );
     assert_eq!(
         table()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .offset(3)
             .limit(10)
             .pluck("id")
@@ -2410,7 +2429,7 @@ async fn verify_queries(db: Connection) {
     assert!(table().limit(0).get().await.unwrap().is_empty());
     assert!(
         table()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .for_page(3, 2)
             .get()
             .await
@@ -2418,13 +2437,10 @@ async fn verify_queries(db: Connection) {
             .is_empty()
     );
 
-    assert!(matches!(
-        table().offset(3).get().await,
-        Err(DatabaseError::Driver {
-            operation: "prepare" | "select",
-            ..
-        })
-    ));
+    assert_eq!(
+        table().order_by("id").offset(3).pluck("id").await.unwrap(),
+        [4.into()]
+    );
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction
         .update(
@@ -2493,7 +2509,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
     let mut visible = table()
         .where_value_between(5, ["lower_bound", "upper_bound"])
         .in_order_of("status", vec!["active".into(), "pending".into()])
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     assert_eq!(
         visible.to_sql().unwrap(),
         "select * from `app_order_ranges` where ? between `lower_bound` and `upper_bound` order by case when `status` = ? then 0 when `status` = ? then 1 else 2 end, `id` asc"
@@ -2509,7 +2525,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
     assert_eq!(
         table()
             .where_value_not_between(5, ["lower_bound", "upper_bound"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2519,7 +2535,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         table()
             .r#where("id", "=", 1)
             .or_where_value_not_between(5, ["lower_bound", "upper_bound"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2529,7 +2545,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         table()
             .r#where("id", "=", 6)
             .or_where_value_between(5, ["lower_bound", "upper_bound"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2548,7 +2564,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
             Expression::new("coalesce(status, ?)").with_bindings(vec!["active".into()]),
             vec!["active".into(), "pending".into()],
         )
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     assert_eq!(
         expressed.get_bindings().unwrap(),
         [
@@ -2654,7 +2670,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
         .table("group_items")
         .from_sub(&mut ranked(), "ranked_items")
         .unwrap()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
         .unwrap();
@@ -2762,7 +2778,11 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
     bindings.extend([expected_path, 0.into()]);
     assert_eq!(query.get_bindings().unwrap(), bindings);
     assert_eq!(
-        query.order_by("id", "asc").pluck("id").await.unwrap(),
+        query
+            .order_by_column("id", "asc")
+            .pluck("id")
+            .await
+            .unwrap(),
         ids(&[1, 3])
     );
 
@@ -2779,7 +2799,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
     assert_eq!(
         table()
             .where_json_doesnt_contain_key(marker)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2789,7 +2809,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         table()
             .where_json_doesnt_contain(tags, json!("de"))
             .or_where_json_contains_key(marker)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2803,7 +2823,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         table()
             .where_json_contains_key(marker)
             .or_where_json_doesnt_contain_key(marker)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2813,7 +2833,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         table()
             .where_json_contains_key(marker)
             .or_where_json_doesnt_contain(tags, json!("en"))
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2870,7 +2890,11 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             ]
         );
         assert_eq!(
-            overlap.order_by("j.id", "asc").pluck("id").await.unwrap(),
+            overlap
+                .order_by_column("j.id", "asc")
+                .pluck("id")
+                .await
+                .unwrap(),
             ids(&[1, 3])
         );
         assert_eq!(
@@ -2901,7 +2925,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             table()
                 .r#where("j.id", "=", 3)
                 .or_where_json_overlaps(tags, json!("de"))
-                .order_by("j.id", "asc")
+                .order_by_column("j.id", "asc")
                 .pluck("id")
                 .await
                 .unwrap(),
@@ -3047,13 +3071,17 @@ async fn json_predicates_run_on_sql_server() {
         ["de".into(), path.clone(), path, 0.into(), 0.into()]
     );
     assert_eq!(
-        query.order_by("j.id", "asc").pluck("j.id").await.unwrap(),
+        query
+            .order_by_column("j.id", "asc")
+            .pluck("j.id")
+            .await
+            .unwrap(),
         [1.into(), 3.into()]
     );
     assert_eq!(
         table()
             .where_json_doesnt_contain(tags, json!("de"))
-            .order_by("j.id", "asc")
+            .order_by_column("j.id", "asc")
             .pluck("j.id")
             .await
             .unwrap(),
@@ -3070,7 +3098,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_doesnt_contain_key(marker)
-            .order_by("j.id", "asc")
+            .order_by_column("j.id", "asc")
             .pluck("j.id")
             .await
             .unwrap(),
@@ -3231,7 +3259,11 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
             [Value::Json(json!(["en", "de"])), 0.into(), 0.into(),]
         );
         assert_eq!(
-            query.order_by("j.id", "asc").pluck("j.id").await.unwrap(),
+            query
+                .order_by_column("j.id", "asc")
+                .pluck("j.id")
+                .await
+                .unwrap(),
             [1.into(), 2.into()]
         );
         assert_eq!(
@@ -3245,7 +3277,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_doesnt_contain_key(marker)
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .pluck("id")
                 .await
                 .unwrap(),
@@ -3375,7 +3407,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
             .join("json_updates as peer", "j.id", "=", "peer.id")
             .r#where("j.id", "=", 1)
             .where_json_contains_key("j.options->profile")
-            .order_by("j.id", "asc")
+            .order_by_column("j.id", "asc")
             .limit(1)
             .update(BTreeMap::from([
                 ("j.options->items[-1]->enabled".into(), true.into()),
@@ -3470,7 +3502,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         );
         assert_eq!(
             db.table("json_updates")
-                .order_by("id", "desc")
+                .order_by_column("id", "desc")
                 .limit(1)
                 .delete()
                 .await
@@ -3522,7 +3554,10 @@ async fn verify_cursor(db: Connection) {
         }))
     ));
     assert!(invalid.next().await.is_none());
-    let mut rows = db.table("cursor_records").order_by("id", "asc").cursor();
+    let mut rows = db
+        .table("cursor_records")
+        .order_by_column("id", "asc")
+        .cursor();
     assert_eq!(
         rows.try_next().await.unwrap().unwrap().get("id"),
         Some(&Value::Integer(1))
@@ -3546,7 +3581,7 @@ async fn verify_cursor(db: Connection) {
         .table("cursor_records")
         .select(["id", "payload"])
         .r#where("id", ">", 1_i64)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .cursor()
         .try_collect()
         .await

@@ -220,7 +220,7 @@ impl DatabaseBatchRepository {
             .connection
             .table(&self.table)
             .use_write_pdo()
-            .order_by("id", "desc")
+            .order_by_column("id", "desc")
             .limit(limit.min(100));
         if let Some(before) = before {
             query = query.r#where("id", "<", before);
@@ -388,7 +388,7 @@ impl DatabaseBatchRepository {
         let mut total = 0;
         loop {
             let count = predicate(self.connection.table(&self.table))
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .limit(1000)
                 .delete()
                 .await

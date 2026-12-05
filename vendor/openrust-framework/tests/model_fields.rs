@@ -99,13 +99,13 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     );
     let named = named
         .select([Person::ID, Person::NAME])
-        .order_by(Person::ORDER, "desc")
+        .order_by_column(Person::ORDER, "desc")
         .get()
         .await
         .unwrap();
     let string = string
         .select(["id", "display_name"])
-        .order_by("order", "desc")
+        .order_by_column("order", "desc")
         .get()
         .await
         .unwrap();
@@ -147,7 +147,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
             &qualified_parent,
         )
         .select([format!("c.{}", Person::NAME).as_str()])
-        .order_by(&qualified_id, "asc")
+        .order_by_column(&qualified_id, "asc")
         .get()
         .await
         .unwrap();

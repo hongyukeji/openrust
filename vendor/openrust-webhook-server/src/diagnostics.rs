@@ -171,7 +171,7 @@ impl DeliveryStore {
                 "webhook_delivery_attempts.started_at",
                 "webhook_delivery_attempts.finished_at",
             ])
-            .order_by("webhook_delivery_attempts.number", "asc")
+            .order_by_column("webhook_delivery_attempts.number", "asc")
             .limit(u64::from(limit) + 1)
             .get()
             .await?

@@ -202,7 +202,7 @@ async fn run(name: &str, query: Builder<'static, Item>, reference: &Json) {
         reference[name]["removed"],
         "{name} 移除顺序"
     );
-    let got = ids(query.order_by("id", "asc").get().await.unwrap());
+    let got = ids(query.order_by_column("id", "asc").get().await.unwrap());
     assert_eq!(json!(got), reference[name]["ids"], "{name}");
 }
 #[tokio::test]
@@ -347,7 +347,7 @@ async fn model_dialect_join_variants() {
             .left_join_lateral(&mut lateral_child(), "c")
             .unwrap()
             .add_select(["c.child_id"])
-            .order_by("parity_scope_items.id", "asc")
+            .order_by_column("parity_scope_items.id", "asc")
             .get()
             .await
             .unwrap();
@@ -564,7 +564,7 @@ async fn model_predicates_respect_global_scopes() {
     let ordered = || {
         q().without_global_scopes()
             .select(["id"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
     };
     assert_eq!(ids(ordered().skip(1).take(1).get().await.unwrap()), [2]);
     assert_eq!(ids(ordered().for_page(2, 1).get().await.unwrap()), [2]);
@@ -614,7 +614,7 @@ async fn model_predicates_respect_global_scopes() {
         .select(["id"])
         .union_all(&mut branch)
         .unwrap()
-        .order_by("id", "asc");
+        .order_by_column("id", "asc");
     assert_eq!(ids(union.get().await.unwrap()), [1, 1]);
 
     let union = q()
@@ -629,7 +629,7 @@ async fn model_predicates_respect_global_scopes() {
             true,
         )
         .unwrap()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .for_page(2, 1);
     assert_eq!(ids(union.get().await.unwrap()), [2]);
 
@@ -640,7 +640,7 @@ async fn model_predicates_respect_global_scopes() {
             join.on("parity_scope_items.id", "=", "c.parent_id")
                 .r#where("c.visible", "=", 1)
         })
-        .order_by("parity_scope_items.id", "asc")
+        .order_by_column("parity_scope_items.id", "asc")
         .get()
         .await
         .unwrap();
@@ -671,7 +671,7 @@ async fn model_predicates_respect_global_scopes() {
             join.on("parity_scope_items.id", "=", "c.parent_id")
                 .r#where("c.visible", "=", 1)
         })
-        .order_by("c.id", "asc")
+        .order_by_column("c.id", "asc")
         .get()
         .await
         .unwrap();
@@ -1226,12 +1226,15 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(result.get_attribute("entries"), Some(&1.into()));
     assert_eq!(result.get_attribute("rows"), Some(&1.into()));
     assert_eq!(
-        q().order_by("id", "asc").implode("id", "|").await.unwrap(),
+        q().order_by_column("id", "asc")
+            .implode("id", "|")
+            .await
+            .unwrap(),
         "1"
     );
     assert_eq!(
         unscoped()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .implode("id", "|")
             .await
             .unwrap(),
@@ -1284,8 +1287,8 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .without_global_scopes()
         .select(["id", "tenant"])
         .distinct_columns(["tenant"])
-        .order_by("tenant", "asc")
-        .order_by("id", "asc")
+        .order_by_column("tenant", "asc")
+        .order_by_column("id", "asc")
         .paginate(2)
         .await
         .unwrap();
@@ -1483,14 +1486,14 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .await
             .unwrap();
     }
-    let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
+    let mut grouped_not = q().without_global_scopes().order_by_column("id", "asc");
     grouped_not.where_not(|conditions| {
         conditions
             .r#where("tenant", "=", 2)
             .or_where("visible", "=", 0)
     });
     assert_eq!(ids(grouped_not.get().await.unwrap()), [1, 4]);
-    let mut scoped_or_not = q().order_by("id", "asc");
+    let mut scoped_or_not = q().order_by_column("id", "asc");
     scoped_or_not
         .r#where("id", "=", 99)
         .or_where_not(|conditions| conditions.r#where("id", "=", 99));
@@ -1499,7 +1502,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(q().get_offset(), None);
     let limited = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .limit(1)
         .offset(2);
     assert_eq!(limited.get_limit(), Some(1));
@@ -1523,7 +1526,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(models[0].get_attribute("offset_id"), Some(&11.into()));
     let base = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .on_clone(|query| {
             query.r#where("id", ">=", 2);
             Ok(())
@@ -1559,7 +1562,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let model = q().find_or_fail(1).await.unwrap();
     let values = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .with_casts([(
             "visible",
             openrust::database::eloquent::casts::AttributeCast::Boolean,
@@ -1632,7 +1635,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let projected = || {
         q().without_global_scopes()
             .select(["tenant", "id", "visible"])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .with_casts([(
                 "visible",
                 openrust::database::eloquent::casts::AttributeCast::Boolean,
@@ -1723,7 +1726,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let keyed = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .with_casts([(
             "visible",
             openrust::database::eloquent::casts::AttributeCast::Boolean,
@@ -1746,7 +1749,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(q().first_where("id", "=", 2).await.unwrap().is_none());
     let grouped = |where_: query::Conditions| where_.r#where("id", "=", 1).or_where("id", "=", 2);
     assert_eq!(
-        q().order_by("id", "desc")
+        q().order_by_column("id", "desc")
             .first_where_nested(grouped)
             .await
             .unwrap()
@@ -1758,7 +1761,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     constrained.r#where("tenant", "=", 1);
     assert_eq!(
         constrained
-            .order_by("id", "desc")
+            .order_by_column("id", "desc")
             .first_where_nested(grouped)
             .await
             .unwrap()
@@ -1766,7 +1769,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .get_key(),
         Some(&1.into())
     );
-    let unscoped = || q().without_global_scopes().order_by("id", "desc");
+    let unscoped = || q().without_global_scopes().order_by_column("id", "desc");
     assert_eq!(
         unscoped()
             .first_where("id", "<", 4)
@@ -1865,7 +1868,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     assert_eq!(
         db.table("parity_time_items")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("updated_on")
             .await
             .unwrap(),
@@ -1991,7 +1994,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     assert_eq!(joined_update().only_trashed().restore().await.unwrap(), 1);
     assert_eq!(
-        ids(timed().order_by("id", "asc").get().await.unwrap()),
+        ids(timed().order_by_column("id", "asc").get().await.unwrap()),
         [1, 2, 3]
     );
     db.statement(
@@ -2032,7 +2035,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     assert_eq!(
         ids(q()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .find_many(&[1.into(), 2.into(), 3.into()])
             .await
             .unwrap()),
@@ -2136,7 +2139,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .await
             .is_err()
     );
-    let mut matching = q().order_by("id", "asc");
+    let mut matching = q().order_by_column("id", "asc");
     matching.r#where("id", "=", 99).or_where("id", ">=", 1);
     assert_eq!(
         matching.to_base().unwrap().pluck("id").await.unwrap(),
@@ -2148,7 +2151,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap()
             .to_base()
             .unwrap()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -2168,7 +2171,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         ids(model
             .new_query_without_scope("tenant")
             .unwrap()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap()),
@@ -2179,7 +2182,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         model.new_model_query().unwrap(),
     ] {
         assert_eq!(
-            ids(query.order_by("id", "asc").get().await.unwrap()),
+            ids(query.order_by_column("id", "asc").get().await.unwrap()),
             [1, 2, 3, 4]
         );
     }
@@ -2298,7 +2301,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     .await;
     let base = q()
         .get_query()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
         .unwrap();
@@ -2320,7 +2323,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .apply_scopes()
         .unwrap()
         .get_query()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
         .unwrap();
@@ -2331,7 +2334,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .apply_scopes()
         .unwrap()
         .get_query()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
         .unwrap();
@@ -2546,7 +2549,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .with_global_scope("page_callback", move |builder: &mut Builder<'_, Item>| {
                 *builder = Item::query_on(&connection)
                     .without_global_scopes()
-                    .order_by("id", "asc")
+                    .order_by_column("id", "asc")
                     .after_query(|models| {
                         let skip = usize::from(
                             models.len() == 3
@@ -2734,7 +2737,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let expanded_batches = || {
         by_id()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .limit(6)
             .after_query(|models| {
                 let mut models = models.into_iter().collect::<Vec<_>>();
@@ -2770,7 +2773,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let related = HasMany::<Item, Child>::new("id", "parent_id").constrain(|query| {
         query
             .without_global_scopes()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .limit(4)
             .after_query(|models| {
                 let mut models = models.into_iter().collect::<Vec<_>>();
@@ -2810,7 +2813,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let page = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .after_query(|models| Ok(Collection::new(models.into_iter().skip(1).collect())))
         .paginate(2)
         .await
@@ -2828,7 +2831,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(page.total(), 0);
     let page = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .after_query(|models| {
             assert_eq!(models.len(), 3);
             Ok(Collection::new(models.into_iter().skip(1).collect()))
@@ -2841,7 +2844,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(!page.has_more_pages());
     let cursor_query = || {
         q().without_global_scopes()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .after_query(|models| {
                 if models[0].get_key() == Some(&1.into()) {
                     return Ok(Collection::new(models.into_iter().rev().collect()));
@@ -2864,7 +2867,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(next.items()[0].get_key(), Some(&3.into()));
     let filtered: Vec<_> = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .after_query(|models| {
             Ok(Collection::new(
                 models
@@ -2880,7 +2883,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(ids(Collection::new(filtered)), [1, 3, 4]);
     let batches: Vec<_> = q()
         .without_global_scopes()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .after_query(|models| Ok(Collection::new(models.into_iter().rev().collect())))
         .lazy(2)
         .try_collect()
@@ -2939,7 +2942,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     assert_eq!(
         json!(ids(Child::query_on(&db)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap())),
@@ -2977,7 +2980,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         ids(alternative
             .scopes(&[("alternative", &[])])
             .unwrap()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap()),
@@ -2995,7 +2998,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap()
             .scopes(&[("alternative", &[])])
             .unwrap()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap()),

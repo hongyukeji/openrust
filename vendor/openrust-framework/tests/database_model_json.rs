@@ -144,7 +144,7 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
             Account::PREFERENCES.path("->theme").alias("theme"),
         ])
         .filter(Account::ROLES.json_length().ge(1))
-        .order_by(Account::ROLES.json_length(), "asc")
+        .order_by_column(Account::ROLES.json_length(), "asc")
         .to_base()?
         .get()
         .await?;

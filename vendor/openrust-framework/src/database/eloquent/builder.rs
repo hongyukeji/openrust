@@ -1621,8 +1621,15 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     #[must_use]
-    pub fn order_by(mut self, column: impl Into<query::Column>, direction: &str) -> Self {
-        self.query = self.query.order_by(column, direction);
+    pub fn order_by(mut self, order: impl Into<query::Order>) -> Self {
+        self.query = self.query.order_by(order);
+        self
+    }
+
+    /// 按列或表达式排序，方向由调用方提供。
+    #[must_use]
+    pub fn order_by_column(mut self, column: impl Into<query::Column>, direction: &str) -> Self {
+        self.query = self.query.order_by_column(column, direction);
         self
     }
 

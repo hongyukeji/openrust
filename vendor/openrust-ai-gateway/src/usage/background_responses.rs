@@ -53,8 +53,8 @@ impl UsageStore {
             .r#where("outcome", "=", outcome)
             .r#where("background_poll_at", "<=", at)
             .where_null("finished_at")
-            .order_by("background_poll_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("background_poll_at", "asc")
+            .order_by_column("id", "asc")
             .limit(limit)
             .get()
             .await

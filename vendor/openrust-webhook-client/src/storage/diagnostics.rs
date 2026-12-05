@@ -120,7 +120,7 @@ impl DatabaseWebhookStore {
                 "started_at",
                 "finished_at",
             ])
-            .order_by("webhook_processing_attempts.generation", "asc")
+            .order_by_column("webhook_processing_attempts.generation", "asc")
             .limit(u64::from(limit) + 1)
             .get()
             .await?;

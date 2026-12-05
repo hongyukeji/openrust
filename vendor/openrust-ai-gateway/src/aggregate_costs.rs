@@ -164,7 +164,7 @@ async fn recorded(
         .r#where("ai_gateway_usage.dispatch_started_at", ">=", window.0)
         .r#where("ai_gateway_usage.dispatch_started_at", "<", window.1);
     let mut rows = billing::adjustments::with_adjustments(with_evidence(query, connection)?)
-        .order_by("ai_gateway_usage.id", "asc")
+        .order_by_column("ai_gateway_usage.id", "asc")
         .cursor();
     let mut attempt_rows = Vec::<Row>::new();
     while let Some(row) = rows.try_next().await? {
@@ -337,7 +337,7 @@ pub(crate) async fn load(
     transaction
         .table(TABLE)
         .r#where("report_id", "=", report_id)
-        .order_by("entry_id", "asc")
+        .order_by_column("entry_id", "asc")
         .select(["result"])
         .get()
         .await?

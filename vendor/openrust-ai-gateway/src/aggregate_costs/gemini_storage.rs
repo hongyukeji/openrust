@@ -283,10 +283,10 @@ pub(super) async fn totals(
         )
         .r#where("ai_gateway_usage.dispatch_started_at", "<", window.1)
         .where_not_null("ai_gateway_usage.resource_id")
-        .order_by("ai_gateway_usage.provider", "asc")
-        .order_by("ai_gateway_usage.resource_id", "asc")
-        .order_by("ai_gateway_usage.dispatch_started_at", "asc")
-        .order_by("ai_gateway_usage.id", "asc");
+        .order_by_column("ai_gateway_usage.provider", "asc")
+        .order_by_column("ai_gateway_usage.resource_id", "asc")
+        .order_by_column("ai_gateway_usage.dispatch_started_at", "asc")
+        .order_by_column("ai_gateway_usage.id", "asc");
     let mut rows = query.cursor();
     let mut current = None::<(String, String)>;
     let mut events = Vec::new();

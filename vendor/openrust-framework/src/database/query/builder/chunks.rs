@@ -5,7 +5,7 @@ use crate::{
     support::{ArrayKey, Collection},
 };
 
-use super::{Builder, Column, Conditions, Order};
+use super::{Builder, Column, Conditions, OrderClause};
 
 pub(in crate::database) struct ChunkKey {
     pub column: String,
@@ -222,10 +222,10 @@ impl<'connection> Builder<'connection> {
             let (direction, operator) = if key.descending { ("desc", "<") } else { ("asc", ">") };
             let unqualified = key.column.rsplit('.').next().expect("column has one component");
             self.orders.retain(|order| {
-                !matches!(order, Order::Column(Column::Identifier(column), _)
+                !matches!(order, OrderClause::Column(Column::Identifier(column), _)
                     if column == &key.column || (key.qualify_source && column == unqualified))
             });
-            self.orders.push(Order::Column(Column::Identifier(key.column.clone()), direction.into()));
+            self.orders.push(OrderClause::Column(Column::Identifier(key.column.clone()), direction.into()));
             let predicates = std::mem::take(&mut self.predicates);
             let base = if predicates.is_empty() {
                 Conditions::default()

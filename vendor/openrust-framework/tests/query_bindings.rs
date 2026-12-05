@@ -272,7 +272,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .r#where("id", "=", 1)
         .union_all(&mut part)?
         .set_bindings(vec![3.into()], Some("union"))?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?;
     assert_eq!(
@@ -296,7 +296,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .where_raw("id > ? and id < ?", vec![0.into()])
         .add_binding(4, None)?
         .r#where("group_id", "=", 1)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?;
     assert_eq!(
@@ -358,7 +358,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .set_bindings(vec![0.into()], None)?
         .order_by_raw("case when id = ? then 0 else 1 end", vec![1.into()])
         .set_bindings(vec![4.into()], Some("order"))?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .group_limit(1, "group_id")
         .get()
         .await?;

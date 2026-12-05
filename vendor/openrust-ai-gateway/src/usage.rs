@@ -501,7 +501,7 @@ impl UsageStore {
             .where_null("dispatch_started_at")
             .where_null("finished_at")
             .where_not_null(required_budget)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .limit(remaining)
             .get()
             .await?;
@@ -915,7 +915,7 @@ impl UsageStore {
         };
         let rows = billing::adjustments::with_adjustments(query)
             .order_by_desc("usage_page.id")
-            .order_by("ai_gateway_charges.direction", "asc")
+            .order_by_column("ai_gateway_charges.direction", "asc")
             .get()
             .await?;
         let mut actual = reconciliation::actual_costs(&rows)?;

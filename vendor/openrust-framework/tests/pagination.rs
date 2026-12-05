@@ -359,7 +359,7 @@ fn multiple_pages(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 fn simple_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let page = Db::table("pagination_articles")?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .simple_paginate(2)
             .await?;
         Response::json(StatusCode::OK, page.map(|row| id(row.get("id"))))
@@ -369,8 +369,8 @@ fn simple_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let mut page = Article::query()?
-            .order_by("rank_number", "asc")
-            .order_by("id", "desc")
+            .order_by_column("rank_number", "asc")
+            .order_by_column("id", "desc")
             .cursor_paginate(2)
             .await?;
         page.with_query_string();
@@ -539,7 +539,7 @@ fn pivot_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 fn keyed_page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mode = request.query(Some("mode"))?.unwrap_or_default();
-        let query = KeyedLabel::query()?.order_by("id", "asc");
+        let query = KeyedLabel::query()?.order_by_column("id", "asc");
         match mode.as_str() {
             Some("simple") => {
                 let mut page = query.simple_paginate(2).await?;
@@ -760,7 +760,7 @@ fn find_related_many(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
         let children =
             HasMany::<Article, Comment>::new("id", "article_id").constrain(|mut query| {
                 query.r#where("id", ">", 0).or_where("article_id", "=", 2);
-                query.order_by("id", "desc")
+                query.order_by_column("id", "desc")
             });
         let keys = [15_i64, 11, 11, 14, 16, 999].map(Value::Integer);
         let direct = children.find_many(&parent, &keys).await?;
@@ -776,12 +776,12 @@ fn find_related_many(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 
         let morph =
             MorphMany::<Article, Comment>::new("id", "article_id", "subject_type", "article")
-                .constrain(|query| query.order_by("id", "asc"));
+                .constrain(|query| query.order_by_column("id", "asc"));
         let polymorphic = morph.find_many(&parent, &keys).await?;
 
         let through_keys = [103_i64, 102, 102, 104, 105].map(Value::Integer);
         let related = REACTIONS
-            .constrain(|query| query.order_by("id", "asc"))
+            .constrain(|query| query.order_by_column("id", "asc"))
             .find_many(&parent, &through_keys)
             .await?;
 
@@ -866,7 +866,7 @@ fn find_strict_related_many(request: &mut Request) -> HttpFuture<'_, Result<Resp
             .await?;
 
         let children = HasMany::<Article, Comment>::new("id", "article_id")
-            .constrain(|query| query.order_by("id", "asc"));
+            .constrain(|query| query.order_by_column("id", "asc"));
         let direct = children
             .find_many_or_fail(
                 &parent,
@@ -919,7 +919,7 @@ fn find_strict_related_many(request: &mut Request) -> HttpFuture<'_, Result<Resp
 fn morph_page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mode = request.query(Some("mode"))?.unwrap_or_default();
-        let query = Activity::query()?.order_by("id", "asc");
+        let query = Activity::query()?.order_by_column("id", "asc");
         let subject = MorphTo::<Activity>::new("subject_type", "subject_id")
             .target::<Article>("article", "id")
             .target::<Label>("label", "id");
@@ -963,7 +963,7 @@ fn pagination_links(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         let locale = request.query(Some("locale"))?.unwrap_or_default();
         let locale = locale.as_str().unwrap_or("en");
         Lang::with_locale(locale, async {
-            let query = Article::query()?.order_by("id", "asc");
+            let query = Article::query()?.order_by_column("id", "asc");
             let view = match mode.as_str() {
                 Some("json") => {
                     let page = query.paginate(2).await?;
@@ -1128,7 +1128,7 @@ fn model_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
     Box::pin(async {
         let mut rows = StreamedComment::query()?
             .with_casts([("id", AttributeCast::String)])
-            .order_by("pagination_comments.id", "desc")
+            .order_by_column("pagination_comments.id", "desc")
             .with_named(
                 "article",
                 openrust::database::eloquent::relations::BelongsTo::<StreamedComment, Article>::new(
@@ -1142,7 +1142,9 @@ fn model_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
         assert_eq!(first.get_attribute("retrieved"), Some(&Value::Bool(true)));
         drop(rows);
 
-        let mut rows = StreamedComment::query()?.order_by("id", "asc").cursor();
+        let mut rows = StreamedComment::query()?
+            .order_by_column("id", "asc")
+            .cursor();
         for expected in [11, 12] {
             assert_eq!(id(rows.try_next().await?.unwrap().get_key()), expected);
         }
@@ -1157,14 +1159,14 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
         async fn stream_relations() -> DatabaseResult<Json> {
             let parent = Article::query()?.find_or_fail(1).await?;
             let direct = HasMany::<Article, StreamedComment>::new("id", "article_id")
-                .constrain(|query| query.order_by("id", "asc"));
+                .constrain(|query| query.order_by_column("id", "asc"));
             let mut rows = direct.cursor(&parent);
             assert_eq!(id(rows.try_next().await?.unwrap().get_key()), 11);
             drop(rows);
 
             let morph =
                 MorphMany::<Article, Comment>::new("id", "article_id", "subject_type", "article")
-                    .constrain(|query| query.order_by("id", "asc"));
+                    .constrain(|query| query.order_by_column("id", "asc"));
             let comments: Vec<_> = morph.cursor(&parent).try_collect().await?;
             let owner = BelongsTo::<Comment, Article>::new("article_id", "id");
             let owners: Vec<_> = owner.cursor(&comments[0]).try_collect().await?;
@@ -1178,7 +1180,10 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
                 })
                 .with_default::<Label>("label", |_, _| {})?
                 .default_for_missing_type("label")?;
-            let activities = Activity::query()?.order_by("id", "asc").get().await?;
+            let activities = Activity::query()?
+                .order_by_column("id", "asc")
+                .get()
+                .await?;
             let mut rows = subject.cursor(&activities[0]);
             let article = rows.try_next().await?.unwrap();
             assert_eq!(article.alias(), "article");
@@ -1210,8 +1215,8 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
                 ))
             ));
 
-            let through =
-                REACTIONS.constrain(|query| query.order_by("pagination_reactions.id", "asc"));
+            let through = REACTIONS
+                .constrain(|query| query.order_by_column("pagination_reactions.id", "asc"));
             let reactions: Vec<_> = through.cursor(&parent).try_collect().await?;
 
             let labels = MorphToMany::<Article, KeyedLabel>::new(
@@ -1279,10 +1284,14 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
             let comments =
                 MorphMany::<Article, Comment>::new("id", "article_id", "subject_type", "article")
                     .constrain(|query| {
-                        query.order_by("id", "desc").offset(1).limit(3).with_named(
-                            "article",
-                            BelongsTo::<Comment, Article>::new("article_id", "id"),
-                        )
+                        query
+                            .order_by_column("id", "desc")
+                            .offset(1)
+                            .limit(3)
+                            .with_named(
+                                "article",
+                                BelongsTo::<Comment, Article>::new("article_id", "id"),
+                            )
                     });
             let mut chunks = Vec::new();
             assert!(
@@ -1384,7 +1393,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
             let mut raw = Vec::new();
             connection
                 .table("pagination_articles")
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .offset(2)
                 .limit(3)
                 .chunk(2, |rows, page| {
@@ -1407,7 +1416,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
             assert!(
                 connection
                     .table("pagination_articles")
-                    .order_by("id", "asc")
+                    .order_by_column("id", "asc")
                     .limit(0)
                     .chunk(2, |_, _| unreachable_future())
                     .await?
@@ -1431,7 +1440,10 @@ fn inverse_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
         async fn verify_batches() -> DatabaseResult<Json> {
             let article_association = BelongsTo::<Activity, Article>::new("subject_id", "id")
                 .with_default(|_, _| panic!("query should not create a default model"));
-            let activities = Activity::query()?.order_by("id", "asc").get().await?;
+            let activities = Activity::query()?
+                .order_by_column("id", "asc")
+                .get()
+                .await?;
             assert!(
                 !article_association
                     .chunk(&activities[0], 1, |models, page| {
@@ -1456,7 +1468,7 @@ fn inverse_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 
             let subject = MorphTo::<Activity>::new("subject_type", "subject_id")
                 .constrain::<Article>("article", "category", |query| {
-                    query.order_by("id", "desc").with_named(
+                    query.order_by_column("id", "desc").with_named(
                         "comments",
                         HasMany::<Article, Comment>::new("id", "article_id"),
                     )
@@ -1576,7 +1588,7 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             db.table("pagination_articles")
                 .select(["id as boundary"])
                 .r#where("id", "<=", 5)
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .offset(1)
                 .limit(3)
                 .chunk_by_id_desc(
@@ -1638,7 +1650,7 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
             let mut ids = Vec::new();
             Article::query()?
-                .order_by("id", "desc")
+                .order_by_column("id", "desc")
                 .limit(5)
                 .chunk_by_id(
                     2,
@@ -1792,7 +1804,10 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
                 .await?;
             assert_eq!(keys, [103]);
 
-            let activities = Activity::query()?.order_by("id", "asc").get().await?;
+            let activities = Activity::query()?
+                .order_by_column("id", "asc")
+                .get()
+                .await?;
             let owner_relation = BelongsTo::<Activity, Article>::new("subject_id", "id");
             let mut keys = Vec::new();
             owner_relation
@@ -1911,7 +1926,7 @@ fn each_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let mut indices = Vec::new();
             assert!(
                 db.table("pagination_articles")
-                    .order_by("id", "asc")
+                    .order_by_column("id", "asc")
                     .limit(5)
                     .each(
                         |row, index| {
@@ -2054,7 +2069,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let db = Db::connection(None)?;
             drop(
                 db.table("missing_batch_table")
-                    .order_by("id", "asc")
+                    .order_by_column("id", "asc")
                     .lazy(2),
             );
             let mut invalid = db.table("pagination_articles").lazy(2);
@@ -2083,7 +2098,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let ordered = || {
                 db.table("pagination_articles")
                     .r#where("id", "<=", 5)
-                    .order_by("id", "desc")
+                    .order_by_column("id", "desc")
                     .limit(2)
             };
             let explicit: Vec<_> = ordered()
@@ -2103,7 +2118,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let offsets = || {
                 db.table("pagination_articles")
                     .r#where("id", "<=", 5)
-                    .order_by("id", "asc")
+                    .order_by_column("id", "asc")
                     .offset(1)
                     .limit(6)
                     .after_query(|mut rows| {
@@ -2207,7 +2222,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             drop(related);
             let expanded = labels.constrain(|query| {
                 query
-                    .order_by("pagination_labels.id", "asc")
+                    .order_by_column("pagination_labels.id", "asc")
                     .after_query(|models| {
                         let mut models = models.into_iter().collect::<Vec<_>>();
                         if let Some(first) = models.first() {
@@ -2285,7 +2300,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             assert_eq!(seen, [1, 2]);
             let mapped = db
                 .table("pagination_articles")
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .limit(3)
                 .chunk_map(|row| ready(Ok(id(row.get("id")))), 2)
                 .await?;
@@ -2323,7 +2338,10 @@ fn singular_relation_pages(_: &mut Request) -> HttpFuture<'_, Result<Response, H
             assert_eq!(id(first.items()[0].get_key()), 11);
             assert!(first.next_cursor().is_none());
 
-            let activities = Activity::query()?.order_by("id", "asc").get().await?;
+            let activities = Activity::query()?
+                .order_by_column("id", "asc")
+                .get()
+                .await?;
             let belongs_to = BelongsTo::<Activity, Article>::new("subject_id", "id")
                 .with_default(|_, _| panic!("paginators must read only persisted owners"));
             assert_eq!(
@@ -2438,7 +2456,10 @@ fn page_defaults(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             let explicit = IndexedArticle::query()?.paginate(1).await?;
             assert_eq!(explicit.per_page(), 1);
 
-            let activities = Activity::query()?.order_by("id", "asc").get().await?;
+            let activities = Activity::query()?
+                .order_by_column("id", "asc")
+                .get()
+                .await?;
             let relation = BelongsTo::<Activity, IndexedArticle>::new("subject_id", "id");
             let related = relation
                 .paginate_with(&activities[0], PageOptions::default())
@@ -2532,7 +2553,10 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .await?;
             assert_eq!(fallback.per_page(), 2);
 
-            let activities = Activity::query()?.order_by("id", "asc").get().await?;
+            let activities = Activity::query()?
+                .order_by_column("id", "asc")
+                .get()
+                .await?;
             let relation = BelongsTo::<Activity, IndexedArticle>::new("subject_id", "id");
             let empty = relation
                 .paginate_with(
@@ -2605,7 +2629,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             let on_results = steps.clone();
             let ordered = db
                 .table("pagination_articles")
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .after_query(move |rows| {
                     on_results.lock().unwrap().push("results");
                     Ok(rows)
@@ -2634,7 +2658,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             let on_results = steps.clone();
             let simple = db
                 .table("pagination_articles")
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .after_query(move |rows| {
                     on_results.lock().unwrap().push("results");
                     Ok(rows)
@@ -2660,7 +2684,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             let on_results = steps.clone();
             let cursor = db
                 .table("pagination_articles")
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .after_query(move |rows| {
                     on_results.lock().unwrap().push("results");
                     Ok(rows)
@@ -2816,19 +2840,19 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         let before = select_count(&mut session).await?;
         session
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .paginate(2)
             .await?;
         let counted = select_count(&mut session).await?;
         session
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .simple_paginate(2)
             .await?;
         let simple = select_count(&mut session).await?;
         session
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .cursor_paginate(2)
             .await?;
         assert_eq!(counted - before, 2);
@@ -2837,7 +2861,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         let before_injected = select_count(&mut session).await?;
         let injected = session
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .paginate_with(PageOptions {
                 per_page: Some(2),
                 page: Some(2),
@@ -2862,7 +2886,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         let before_resolver = select_count(&mut session).await?;
         let supplied = session
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .paginate_with(PageOptions {
                 total_using: Some(&|| Ok(Some(5))),
                 per_page_using: Some(&|total| Ok(Some(total - 3))),
@@ -2918,14 +2942,14 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     let grouped = table()
         .select(["category"])
         .group_by(&["category"])
-        .order_by("category", "asc")
+        .order_by_column("category", "asc")
         .paginate(1)
         .await?;
     assert_eq!(grouped.total(), 2);
     let distinct = table()
         .select(["rank_number"])
         .distinct()
-        .order_by("rank_number", "asc")
+        .order_by_column("rank_number", "asc")
         .paginate(2)
         .await?;
     assert_eq!(distinct.total(), 5);
@@ -2958,8 +2982,8 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             .select(["id", "rank_number as score"])
             .r#where("category", "=", "a")
             .or_where("category", "=", "b")
-            .order_by("score", "asc")
-            .order_by("id", "desc")
+            .order_by_column("score", "asc")
+            .order_by_column("id", "desc")
     };
     let first = seek().cursor_paginate(2).await?;
     assert_eq!(ids(first.items()), vec![2, 1]);
@@ -2985,7 +3009,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert!(back.previous_cursor().is_none());
     assert!(
         table()
-            .order_by("category", "asc")
+            .order_by_column("category", "asc")
             .cursor_paginate_with(CursorOptions {
                 per_page: Some(2),
                 cursor: Some(&cursor),
@@ -3467,7 +3491,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(model["retrieved"], true);
     assert!(model.get("article").is_none());
     let lookahead = StreamedComment::query_on(&connection)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .simple_paginate(2)
         .await;
     assert!(matches!(
@@ -3477,7 +3501,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         ))
     ));
     let cursor_lookahead = StreamedComment::query_on(&connection)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .cursor_paginate(2)
         .await;
     assert!(matches!(
@@ -3487,7 +3511,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         ))
     ));
     let soft_scoped = StreamedComment::query_on(&connection)
-        .order_by("id", "desc")
+        .order_by_column("id", "desc")
         .limit(2);
     let keys: Vec<_> = soft_scoped.cursor().try_collect().await?;
     assert_eq!(
@@ -3902,7 +3926,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         let connection = Db::connection(None)?;
         let mut numbered = connection
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .paginate_with(PageOptions {
                 per_page: Some(1),
                 page_name: "entries",
@@ -3914,7 +3938,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .with_query_string();
         let simple = connection
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .simple_paginate_with(PageOptions {
                 per_page: Some(1),
                 page_name: "entries",
@@ -3923,7 +3947,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .await?;
         let cursor = connection
             .table("pagination_articles")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .cursor_paginate_with(CursorOptions {
                 per_page: Some(1),
                 cursor_name: "position",

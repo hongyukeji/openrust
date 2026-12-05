@@ -37,8 +37,8 @@ impl ModerationStore {
             .r#where("moderation_checks.kind", "=", "video")
             .where_raw(&due, Vec::new())
             .where_raw(&dispatch_due, Vec::new())
-            .order_by("moderation_reviews.deadline_at", "asc")
-            .order_by("moderation_reviews.id", "asc")
+            .order_by_column("moderation_reviews.deadline_at", "asc")
+            .order_by_column("moderation_reviews.id", "asc")
             .limit(u64::from(limit))
             .get()
             .await

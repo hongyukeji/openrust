@@ -527,7 +527,7 @@ impl<M: TokenModel> TokenStore for Typed<M> {
             let mut query = M::query_on(&connection);
             query.r#where("client_id", "=", id);
             query
-                .order_by(key, "asc")
+                .order_by_column(key, "asc")
                 .chunk(1000, |tokens, _| {
                     let connection = connection.clone();
                     async move {

@@ -27,7 +27,7 @@ impl PrunableFailedJobProvider for DatabaseUuidFailedJobProvider {
                     .connection
                     .table(&self.table)
                     .r#where("failed_at", "<", super::timestamp(before))
-                    .order_by("id", "asc")
+                    .order_by_column("id", "asc")
                     .limit(1000)
                     .delete()
                     .await

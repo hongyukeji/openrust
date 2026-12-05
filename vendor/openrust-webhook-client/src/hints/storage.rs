@@ -39,8 +39,8 @@ pub(crate) async fn prune_expired_hints(
     };
     let ids = expired()
         .use_write_pdo()
-        .order_by("expires_at", "asc")
-        .order_by("id", "asc")
+        .order_by_column("expires_at", "asc")
+        .order_by_column("id", "asc")
         .limit(u64::from(limit))
         .pluck("id")
         .await?;

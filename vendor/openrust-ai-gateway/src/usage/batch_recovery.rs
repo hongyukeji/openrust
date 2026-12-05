@@ -24,7 +24,7 @@ pub(super) async fn recover(
         .r#where("started_at", "<=", cutoff)
         .where_not_null(budget_column)
         .where_null("finished_at")
-        .order_by("request_id", "asc")
+        .order_by_column("request_id", "asc")
         .limit(limit)
         .get()
         .await?;
@@ -81,7 +81,7 @@ async fn close_batch(
         .r#where("request_id", "=", request)
         .r#where("outcome", "=", RECOVERING)
         .where_null("finished_at")
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?;
     for row in &rows {

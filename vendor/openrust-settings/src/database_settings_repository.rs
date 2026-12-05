@@ -63,7 +63,7 @@ impl DatabaseSettingsRepository {
         let rows = tx
             .table(&self.table)
             .r#where("group", "=", group)
-            .order_by("name", "asc")
+            .order_by_column("name", "asc")
             .lock_for_update()
             .limit((MAX_PROPERTIES + 2) as u64)
             .get()

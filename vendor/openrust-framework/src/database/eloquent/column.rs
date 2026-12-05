@@ -116,6 +116,12 @@ impl<M, T> Clone for Column<M, T> {
 
 impl<M, T> Copy for Column<M, T> {}
 
+impl<M, T> From<Column<M, T>> for Expression {
+    fn from(column: Column<M, T>) -> Self {
+        col(column.name)
+    }
+}
+
 #[doc(hidden)]
 pub trait IntoColumnValue<T> {
     fn into_binding(self) -> Value;

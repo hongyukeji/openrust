@@ -52,7 +52,7 @@ async fn model_json_stops_at_repeated_models_and_retries_projection_errors() {
     let reference = Arc::new(OnceLock::new());
     let relation = SelfReference(reference.clone());
     let mut model = Article::new_instance(attrs([("title", "Post".into())])).unwrap();
-    model.load("selfReference", &relation).await.unwrap();
+    model.load_named("selfReference", &relation).await.unwrap();
     assert!(model.to_json().is_err());
     let model = Arc::new(model);
     assert!(reference.set(Arc::downgrade(&model)).is_ok());
@@ -713,7 +713,7 @@ async fn verify_collection_projection(db: &Connection, key: &Value) {
     let query = || {
         let mut query = CastRecord::query_on(db);
         query.where_in("id", vec![key.clone(), second.get_key().unwrap().clone()]);
-        query.order_by("id", "asc")
+        query.order_by_column("id", "asc")
     };
     let mut records = query().get().await.unwrap();
     let untouched = query().get().await.unwrap();
@@ -1510,7 +1510,7 @@ async fn verify_query_casts(db: &Connection, key: Value) {
     assert_eq!(created.get_attribute_value("number").unwrap(), expected);
     let mut siblings = query()
         .with_casts([("number", AttributeCast::String)])
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap()

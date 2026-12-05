@@ -272,9 +272,9 @@ async fn database_storage_matches_upstream_aggregation_values_and_window_queries
     let rows = fixture
         .connection
         .table("pulse_aggregates")
-        .order_by("period", "asc")
-        .order_by("aggregate", "asc")
-        .order_by("key", "asc")
+        .order_by_column("period", "asc")
+        .order_by_column("aggregate", "asc")
+        .order_by_column("key", "asc")
         .get()
         .await
         .unwrap();
@@ -284,9 +284,9 @@ async fn database_storage_matches_upstream_aggregation_values_and_window_queries
     let rows = fixture
         .connection
         .table("pulse_aggregates")
-        .order_by("period", "asc")
-        .order_by("aggregate", "asc")
-        .order_by("key", "asc")
+        .order_by_column("period", "asc")
+        .order_by_column("aggregate", "asc")
+        .order_by_column("key", "asc")
         .get()
         .await
         .unwrap();

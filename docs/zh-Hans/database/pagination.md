@@ -279,7 +279,7 @@ use openrust::database::{Db, DatabaseResult};
 
 async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
     let mut page = Db::table(table)?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .paginate(15)
         .await?;
     page.with_query_string();

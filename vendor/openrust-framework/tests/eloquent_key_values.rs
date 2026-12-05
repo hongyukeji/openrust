@@ -320,7 +320,7 @@ async fn single_value_queries_hydrate_accessors_preserve_projection_and_report_c
     );
     assert_eq!(
         ValueItem::query_on(&db)
-            .order_by("id", "desc")
+            .order_by_column("id", "desc")
             .value_or_fail("label")
             .await
             .unwrap(),
@@ -375,7 +375,7 @@ async fn fixture_ids<M: Model>(db: &Connection, case: &serde_json::Value) -> ser
     };
     serde_json::Value::Array(
         query
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap()
@@ -429,7 +429,7 @@ async fn sqlite_key_and_model_value_results_match_181_fixed_php_cases() {
     }
     assert_eq!(reference["values"].as_array().unwrap().len(), 45);
     for case in reference["values"].as_array().unwrap() {
-        let mut query = Item::query_on(&db).order_by("id", "asc");
+        let mut query = Item::query_on(&db).order_by_column("id", "asc");
         if !case["id"].is_null() {
             query.where_key(fixture_value(&case["id"]));
         }

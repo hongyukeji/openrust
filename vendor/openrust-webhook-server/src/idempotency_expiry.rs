@@ -35,8 +35,8 @@ impl DeliveryStore {
             .idempotency_eligible(self.connection.table(table), kind, seconds)
             .use_write_pdo()
             .select(["id"])
-            .order_by(kind.pruned_at(), "asc")
-            .order_by("id", "asc")
+            .order_by_column(kind.pruned_at(), "asc")
+            .order_by_column("id", "asc")
             .limit(u64::from(limit))
             .get()
             .await?;

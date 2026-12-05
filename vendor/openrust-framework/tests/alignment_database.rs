@@ -91,7 +91,7 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
         );
         let rows = connection
             .table("alignment_rows")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .after_query(|mut rows| {
                 rows.reverse();
                 Ok(rows)

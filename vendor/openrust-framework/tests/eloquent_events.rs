@@ -1175,7 +1175,7 @@ async fn verify_replication(config: Json, id: &str) {
     let page = archive_template
         .new_query()
         .unwrap()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .paginate(1)
         .await
         .unwrap();
@@ -1196,7 +1196,7 @@ async fn verify_replication(config: Json, id: &str) {
         archive_template
             .new_query()
             .unwrap()
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .cursor(),
     )
     .await

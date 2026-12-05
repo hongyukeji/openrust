@@ -29,8 +29,8 @@ impl DatabaseWebhookStore {
         Ok(self
             .retention_query(self.connection.table("webhook_calls"), days)?
             .use_write_pdo()
-            .order_by("created_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("created_at", "asc")
+            .order_by_column("id", "asc")
             .limit(u64::from(limit)))
     }
 

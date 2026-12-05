@@ -89,7 +89,7 @@ impl UsageStore {
             query = query.r#where("position", "<", cursor);
         }
         query
-            .order_by("position", "desc")
+            .order_by_column("position", "desc")
             .limit(limit)
             .get()
             .await?

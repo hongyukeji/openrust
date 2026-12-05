@@ -226,7 +226,7 @@ async fn verify_distances(db: &Connection) {
         .select(["id"])
         .where_vector_similar_to("embedding", &vector, 0.7, false)
         .unwrap()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();
@@ -246,7 +246,7 @@ async fn verify_distances(db: &Connection) {
         .r#where("id", "=", 3)
         .or_where_vector_distance_less_than("embedding", &vector, 0.0)
         .unwrap()
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();
@@ -265,7 +265,7 @@ async fn verify_model_queries(db: &Connection) {
                 .where_vector_distance_less_than("embedding", &vector, 0.3)
                 .or_where_vector_distance_less_than("embedding", &orthogonal, 0.0)
         })
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();
@@ -287,7 +287,9 @@ async fn verify_model_queries(db: &Connection) {
         matches!(rows[1].get_attribute("distance"), Some(Value::Real(distance)) if (*distance - 0.2).abs() < 1e-6)
     );
 
-    let mut query = Document::query_on(db).select(["id"]).order_by("id", "asc");
+    let mut query = Document::query_on(db)
+        .select(["id"])
+        .order_by_column("id", "asc");
     query
         .where_vector_distance_less_than("embedding", &vector, 0.3)
         .where_nested(|group| group.or_where_vector_distance_less_than("embedding", &vector, 0.3));

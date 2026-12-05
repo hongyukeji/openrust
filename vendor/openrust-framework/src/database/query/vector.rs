@@ -13,6 +13,7 @@ pub(in crate::database) fn similarity_max_distance(similarity: f64) -> DatabaseR
 
 pub(super) fn distance(
     connection: &Connection,
+    qualifier: Option<&str>,
     column: &Column,
     vector: &[f64],
     bindings: &mut Vec<Value>,
@@ -23,7 +24,7 @@ pub(super) fn distance(
         ));
     }
     let mut sql = String::new();
-    column.compile(connection, &mut sql, bindings, false)?;
+    column.compile(connection, qualifier, &mut sql, bindings, false)?;
     let sql = connection.grammar.vector_distance(&sql)?;
     let vector = serde_json::to_string(vector)
         .map_err(|_| DatabaseError::InvalidQuery("vector parameter"))?;

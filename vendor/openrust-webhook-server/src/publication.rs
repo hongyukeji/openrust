@@ -219,7 +219,7 @@ impl DeliveryStore {
             .r#where("webhook_subscriptions.topic_key", "=", input.topic.key())
             .r#where("webhook_endpoints.state", "<>", "deleted")
             .select(["webhook_endpoints.*"])
-            .order_by("webhook_endpoints.id", "asc")
+            .order_by_column("webhook_endpoints.id", "asc")
             .limit((MAX_ENDPOINTS + 1) as u64)
             .get()
             .await?;

@@ -53,7 +53,7 @@ fn apply<'a>(
             _ => panic!("列必须为字符串或列表"),
         };
         query = match name {
-            "orderBy" => query.order_by(text(0), text(1)),
+            "orderBy" => query.order_by_column(text(0), text(1)),
             "orderByRaw" => query.order_by_raw(text(0), values(1)),
             "reorderDesc" => query.reorder_desc(text(0)),
             "inRandomOrder" => query.in_random_order(args[0].as_i64()),
@@ -355,7 +355,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
     assert_eq!(
         db.table("parity_conditions")
             .where_integer_in_raw("id", vec![-1, 1, 3])
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("id")
             .await
             .unwrap(),
@@ -505,7 +505,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
     loop {
         let ids = db
             .table("parity_pages")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .for_page_before_id(3, Some(before.into()), "id")
             .pluck("id")
             .await
@@ -538,7 +538,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
     );
     assert_eq!(
         db.table("parity_pages")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .reorder_desc("id")
             .value("id")
             .await

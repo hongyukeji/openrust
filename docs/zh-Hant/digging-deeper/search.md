@@ -20,7 +20,7 @@ db.get_schema_builder().create("articles", |table| {
 
 let results = db.table("articles")
     .where_full_text_with(&["title", "body"], "+openrust -draft", FullTextOptions::Boolean)
-    .order_by("id", "asc")
+    .order_by_column("id", "asc")
     .paginate(10)
     .await?;
 ```
@@ -42,7 +42,7 @@ db.get_schema_builder().create("articles", |table| {
 
 let page = db.table("articles")
     .where_full_text(&["title", "body"], "running")
-    .order_by("id", "asc")
+    .order_by_column("id", "asc")
     .paginate(10)
     .await?;
 ```

@@ -30,7 +30,7 @@ pub async fn selected_scores(
         .table("raw_orders")
         .select([col("id"), raw!("score * {factor}").alias("scaled")])
         .filter(raw!("status in ({...states})"))
-        .order_by(raw!("score * {factor}"), "desc")
+        .order_by_column(raw!("score * {factor}"), "desc")
         .get()
         .await
 }

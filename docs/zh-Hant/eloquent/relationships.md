@@ -111,7 +111,7 @@ pub async fn authors_with_top_post<Author: Model, Post: Model>(
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     Author::query_on(connection)
         .with_named("top_post", posts.one().latest_of_many(&["score", "id"]))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -131,7 +131,7 @@ use openrust::database::{
 
 pub async fn authors_with_comments(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
-    Author::query_on(connection).with_named("comments", comments).order_by("id", "asc").get().await
+    Author::query_on(connection).with_named("comments", comments).order_by_column("id", "asc").get().await
 }
 ```
 
@@ -162,7 +162,7 @@ pub async fn authors_with_latest_comment(connection: &Connection) -> DatabaseRes
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
     Author::query_on(connection)
         .with_named("latest_comment", comments.one().latest_of_many(None))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -186,7 +186,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
     let subjects = MorphTo::<Comment>::new("subject_type", "subject_id")
         .target::<Author>("author", "id")
         .target::<Post>("post", "id");
-    Comment::query_on(connection).with_named("subject", subjects).order_by("id", "asc").get().await
+    Comment::query_on(connection).with_named("subject", subjects).order_by_column("id", "asc").get().await
 }
 ```
 
@@ -355,7 +355,7 @@ pub async fn comments_with_existing_subject(connection: &Connection) -> Database
     Comment::query_on(connection)
         .where_has_morph_all(&subjects)
         .await?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -402,7 +402,7 @@ pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult
         .with_count("posts", &posts)?
         .with_exists("posts", &posts)?
         .with_sum("posts", &posts, "score")?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -533,7 +533,7 @@ pub async fn authors() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .with((Author::posts.with(Post::comments), Author::mentor))
         .with(Author::posts.with(Post::tags))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -552,7 +552,7 @@ use openrust::database::{
 pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     Author::query_on(connection)
         .with_named("posts", HasMany::<Author, Post>::new("id", "author_id"))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -591,9 +591,9 @@ use openrust::model::{Model, Relation};
 pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .with(Author::visible_posts.with(Post::tags).query(|posts| {
-            posts.order_by("id", "desc").offset(1).limit(1)
+            posts.order_by_column("id", "desc").offset(1).limit(1)
         }))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -652,13 +652,32 @@ pub async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
     Source::query()?
         .with(Source::target.morph_with(Post::comments).morph_with(Author::posts))
         .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
 ```
 
 回呼在建立宣告時執行一次。同一目標類型的重複宣告會合併子關聯，並採用最後提供的查詢約束。`load_missing` 會載入尚未載入的目標，也會為已快取的目標補載指定的子關聯。目標篩選只會套用到本次補載的目標。
+
+### 依關聯記錄數篩選及排序 {#typed-relation-count}
+
+在已登錄的關聯方法上呼叫 `count()`，即可將關聯記錄數作為運算式。`count_where` 只計算符合條件的記錄。用 `eq`、`ne`、`lt`、`le`、`gt`、`ge` 或 `between` 比較計數，用 `asc()` 或 `desc()` 為 `order_by` 指定方向。直接將計數傳給 `order_by` 時依遞增順序排列。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, Relation};
+
+pub async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .filter(Author::posts.count_where(col("id").lt(50)).ge(2))
+        .order_by(Author::posts.count().desc())
+        .get()
+        .await
+}
+```
+
+資料庫會在父模型查詢中計算這些計數。範例篩選至少有兩篇編號小於 50 的文章的作者，再依作者的文章總數遞減排列。
 
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 
@@ -791,7 +810,7 @@ use openrust::database::{
 pub async fn authors_with_only_mentees(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     Author::query_on(connection)
         .with_only(|relations| relations.with("mentees", HasMany::<Author, Author>::new("id", "mentor_id")))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -835,7 +854,7 @@ use openrust::database::{
 
 pub async fn author_post_counts(connection: &Connection) -> DatabaseResult<Vec<usize>> {
     let mut authors = Author::query_on(connection)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?
         .with_relationship_autoloading();

@@ -136,7 +136,7 @@ Then use IDE completion directly:
 ```rust
 let mut query = User::query()?;
 query.r#where(User::NAME, "=", "Zhang San");
-let users = query.order_by(User::ID, "asc").get().await?;
+let users = query.order_by_column(User::ID, "asc").get().await?;
 ```
 
 The current database columns are the source for the generated collection. `fillable` and `casts` continue to control mass assignment and attribute conversion independently. Commands place an automatically generated field section after the imports and before the model definition, with macro-internal generation metadata, and a compact `openrust::model_fields! { User { TABLE = "users"; NAME = "name"; } }` declaration. Refreshing migrates older marked regions to this layout while preserving model business code. Legacy regions containing ordinary business items, additional macro attributes, or declarations for another model are rejected without changing the file. Keep the generated source in version control: ordinary builds, requests, and deployment do not need a database connection. Do not edit the generated region manually. After migrations add, remove, or rename columns, synchronize again, fix affected references, and rebuild. Without synchronization, the compiler cannot detect external database changes. Dynamic models and string queries remain available. Plain `make:model` neither accesses the database nor generates table or field constants.
@@ -263,7 +263,7 @@ use openrust::model::Model;
 let affected = Document::query()?
     .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
     .filter(col("write_tags.label").eq("selected"))
-    .order_by("write_documents.id", "asc")
+    .order_by_column("write_documents.id", "asc")
     .offset(1)
     .limit(1)
     .update_values(values! { score: col("score") + 7 })

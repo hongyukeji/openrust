@@ -237,7 +237,7 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
         assert_eq!(
             accounts
                 .r#where("a.id", ">", 1)
-                .order_by("a.id", "asc")
+                .order_by_column("a.id", "asc")
                 .limit(1)
                 .update_with(BTreeMap::from([
                     ("credits".into(), UpdateValue::Subquery(&mut credits)),
@@ -445,7 +445,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
             .table("lock_rows")
             .lock(native)
             .r#where("id", ">", 0)
-            .order_by("id", "asc");
+            .order_by_column("id", "asc");
         let sql = query.to_sql().unwrap();
         assert_eq!(
             sql.find(native).unwrap() < sql.find(" where ").unwrap(),
@@ -466,7 +466,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
             reader
                 .table("lock_rows")
                 .lock(native.to_owned())
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .value("id")
                 .await
                 .unwrap(),
@@ -666,7 +666,7 @@ async fn cross_and_straight_join_variants() {
             .cross_join_sub(&mut labels, "b")
             .unwrap()
             .r#where("o.id", ">", 1)
-            .order_by("o.id", "asc");
+            .order_by_column("o.id", "asc");
         assert!(cross.to_sql().unwrap().contains(" cross join (select"));
         assert_eq!(cross.get_bindings().unwrap(), ["blue".into(), 1.into()]);
         assert_eq!(
@@ -957,7 +957,7 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
                 .select(["g.id", "best.item_id"])
                 .select_raw("cast(? as int) as marker", vec![123.into()])
                 .r#where("g.id", ">", 0)
-                .order_by("g.id", "asc")
+                .order_by_column("g.id", "asc")
         };
         let mut items = groups()
             .subquery("lateral_items as i")
@@ -1156,7 +1156,7 @@ async fn sql_server_joined_and_bounded_writes() {
         transaction
             .table("dbo.write_probe as p")
             .r#where("p.id", ">", 1)
-            .order_by("p.id", "desc")
+            .order_by_column("p.id", "desc")
             .limit(1)
             .delete()
             .await
@@ -1611,7 +1611,7 @@ async fn verify(db: Connection, mysql: bool) {
                 .r#where("g.region", "=", "east")
         })
         .r#where("i.stock", ">", 6)
-        .order_by("i.code", "asc");
+        .order_by_column("i.code", "asc");
     assert_eq!(joined.get_bindings().unwrap(), ["east".into(), 6.into()]);
     assert_eq!(
         joined.pluck("i.code").await.unwrap(),
@@ -1626,7 +1626,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         base.join_sub(&mut sub, "s", |join| join.on("i.group_id", "=", "s.id"))
             .unwrap()
-            .order_by("i.code", "asc")
+            .order_by_column("i.code", "asc")
             .pluck("i.code")
             .await
             .unwrap(),
@@ -1653,10 +1653,10 @@ async fn verify(db: Connection, mysql: bool) {
         .select(["code"])
         .r#where("code", "=", "c");
     let union = base
-        .order_by("code", "asc")
+        .order_by_column("code", "asc")
         .union_all(&mut other)
         .unwrap()
-        .order_by("code", "desc");
+        .order_by_column("code", "desc");
     assert_eq!(union.get_bindings().unwrap(), [8.into(), "c".into()]);
     assert_eq!(
         union.limit(2).pluck("code").await.unwrap(),
@@ -1686,7 +1686,7 @@ async fn verify(db: Connection, mysql: bool) {
         assert_eq!(
             base.join_lateral(&mut inner, "top_item")
                 .unwrap()
-                .order_by("g.id", "asc")
+                .order_by_column("g.id", "asc")
                 .pluck("top_item.code")
                 .await
                 .unwrap(),
@@ -1775,7 +1775,7 @@ async fn verify(db: Connection, mysql: bool) {
     );
     assert_eq!(
         items()
-            .order_by("code", "desc")
+            .order_by_column("code", "desc")
             .limit(1)
             .delete()
             .await
@@ -1935,7 +1935,7 @@ async fn verify_upsert_assignments(db: Connection) {
             "a".into(), 9.into(), "b".into(), 5.into(), "customer's stock".into(), 3.into()
         ]
     ));
-    let rows = table().order_by("code", "asc").get().await.unwrap();
+    let rows = table().order_by_column("code", "asc").get().await.unwrap();
     assert_eq!(rows[0].get("stock"), Some(&9.into()));
     assert_eq!(rows[0].get("note"), Some(&"customer's stock".into()));
     assert_eq!(rows[0].get("history"), Some(&7.into()));

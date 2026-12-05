@@ -395,7 +395,7 @@ impl UsageStore {
             None => query,
         };
         query
-            .order_by("id", "desc")
+            .order_by_column("id", "desc")
             .limit(limit)
             .get()
             .await?

@@ -375,7 +375,7 @@ async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
         let sampled = Db::table("probe")?
             .use_write_connection()
             .where_null("marker")
-            .order_by(random(), "asc")
+            .order_by_column(random(), "asc")
             .value("id")
             .await?;
         assert_eq!(sampled, expected);

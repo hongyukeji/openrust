@@ -401,7 +401,7 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/list", || async {
         let accounts = Account::query()
             .map_err(internal)?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .map_err(internal)?;
@@ -507,7 +507,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
     Route::get("/person/auto-page", || async {
         let page = Account::query()
             .map_err(internal)?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .paginate(2)
             .await
             .map_err(internal)?;
@@ -526,7 +526,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
         let mut query = Account::query()
             .map_err(internal)?
             .with_named("directReports", nested_report_relation())
-            .order_by("id", "asc");
+            .order_by_column("id", "asc");
         query.r#where("id", "<", 3);
         let people = query.get().await.map_err(internal)?;
         Ok(PersonResource::collection(people))
@@ -611,7 +611,7 @@ fn resolved_routes() -> Result<(), RoutingError> {
     Route::get("/resolved", || async {
         let models = IndexedAccount::query()
             .map_err(internal)?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .map_err(internal)?;
@@ -628,7 +628,7 @@ fn resolved_routes() -> Result<(), RoutingError> {
     Route::get("/resolved/explicit", || async {
         let models = IndexedAccount::query()
             .map_err(internal)?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .map_err(internal)?;
@@ -668,7 +668,7 @@ fn keyed_routes() -> Result<(), RoutingError> {
     Route::get("/keys/mixed", || async {
         let mut accounts = Account::query()
             .map_err(internal)?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .map_err(internal)?

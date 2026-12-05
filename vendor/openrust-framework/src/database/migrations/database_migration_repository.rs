@@ -89,8 +89,8 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
             self.connection()?
                 .table(&self.table)
                 .use_write_pdo()
-                .order_by("batch", "asc")
-                .order_by("migration", "asc")
+                .order_by_column("batch", "asc")
+                .order_by_column("migration", "asc")
                 .pluck("migration")
                 .await?
                 .iter()
@@ -163,8 +163,8 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .table(&self.table)
                 .use_write_pdo()
                 .select(["migration", "batch"])
-                .order_by("batch", "asc")
-                .order_by("migration", "asc")
+                .order_by_column("batch", "asc")
+                .order_by_column("migration", "asc")
                 .get()
                 .await?
                 .iter()

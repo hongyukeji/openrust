@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
-use super::{Builder, Column, Executor, Order, QueryTarget, col};
+use super::{Builder, Column, Executor, OrderClause, QueryTarget, col};
 use crate::database::query::{
     Conditions, Expression, JoinClause, ValueOperand,
     conditions::{operator, valid_operator},
@@ -63,6 +63,7 @@ impl SubqueryPredicate {
     pub(in crate::database::query) fn compile(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
@@ -102,7 +103,7 @@ impl SubqueryPredicate {
                     sql.push_str(&operator(comparison, grammar)?);
                     sql.push(' ');
                 }
-                operand.compile(connection, sql, bindings)?;
+                operand.compile(connection, qualifier, sql, bindings)?;
                 if intersect {
                     sql.push(')');
                 }
@@ -287,7 +288,7 @@ impl Builder<'_> {
             return Err(DatabaseError::InvalidQuery("order direction"));
         }
         let select = self.subselect(query)?;
-        Ok(self.order_by(Column::subselect(select, false), &direction))
+        Ok(self.order_by_column(Column::subselect(select, false), &direction))
     }
 
     /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
@@ -906,7 +907,7 @@ impl Builder<'_> {
         Ok(sql)
     }
 
-    pub(super) fn active_orders(&mut self) -> &mut Vec<Order> {
+    pub(super) fn active_orders(&mut self) -> &mut Vec<OrderClause> {
         if self.unions.is_empty() {
             &mut self.orders
         } else {

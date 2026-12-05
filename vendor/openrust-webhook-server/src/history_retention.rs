@@ -37,7 +37,7 @@ impl DeliveryStore {
             query = query.r#where("id", ">", after);
         }
         let rows = query
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .limit(u64::from(limit) + 1)
             .select(["id"])
             .get()

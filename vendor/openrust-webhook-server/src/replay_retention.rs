@@ -29,8 +29,8 @@ impl DeliveryStore {
         let rows = self
             .replay_audit_eligible(self.connection.table(REPLAYS), seconds)?
             .use_write_pdo()
-            .order_by("created_at", "asc")
-            .order_by("delivery_id", "asc")
+            .order_by_column("created_at", "asc")
+            .order_by_column("delivery_id", "asc")
             .limit(u64::from(limit))
             .select(["original_id", "delivery_id"])
             .get()

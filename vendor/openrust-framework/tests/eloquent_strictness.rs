@@ -355,7 +355,7 @@ async fn strict_attributes_and_scoped_touches_match_reference_and_isolate_applic
         .await
         .unwrap();
     let mut many: Vec<_> = Item::query_on(&db)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap()

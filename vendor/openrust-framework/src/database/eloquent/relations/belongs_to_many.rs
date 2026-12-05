@@ -2077,7 +2077,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         self.pivot_orders
             .iter()
             .fold(query, |query, (column, direction)| {
-                query.order_by(column, direction)
+                query.order_by_column(column, direction)
             })
     }
 

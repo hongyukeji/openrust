@@ -131,7 +131,7 @@ impl UsageStore {
             query = query.r#where("id", "<", cursor);
         }
         query
-            .order_by("id", "desc")
+            .order_by_column("id", "desc")
             .limit(limit)
             .get()
             .await?

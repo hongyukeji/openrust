@@ -811,7 +811,7 @@ async fn queued_artisan_recorders_filter_by_display_name() {
     if driver == "database" {
         let queued = connection
             .table("jobs")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap();

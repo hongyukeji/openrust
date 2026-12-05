@@ -183,8 +183,8 @@ impl UsageStore {
                     .where_not_null("upstream_id")
                     .or_where("expires_at", "<=", timestamp)
             })
-            .order_by("expires_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("expires_at", "asc")
+            .order_by_column("id", "asc")
             .limit(limit)
             .get()
             .await?

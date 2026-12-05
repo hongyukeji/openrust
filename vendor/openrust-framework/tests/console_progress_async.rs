@@ -199,7 +199,7 @@ async fn queried_non_clone_models_save_through_the_awaited_mutable_callback() {
     .await
     .unwrap();
     let models = Contact::query_on(&db)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();
@@ -233,7 +233,7 @@ async fn queried_non_clone_models_save_through_the_awaited_mutable_callback() {
     assert_eq!(models.all().as_ptr(), original);
     assert!(models.get_by_key("first").is_some());
     let names = Contact::query_on(&db)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();

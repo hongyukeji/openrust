@@ -124,7 +124,7 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     pub fn order_by(mut self, column: &str, direction: &str) -> Self {
-        self.query = self.query.order_by(column, direction);
+        self.query = self.query.order_by_column(column, direction);
         self.relevance = None;
         self
     }
@@ -144,10 +144,10 @@ impl<M: Searchable> SearchBuilder<M> {
             return self
                 .query
                 .order_by_full_text(columns, term, M::full_text_options())
-                .order_by(&key, "desc");
+                .order_by_column(&key, "desc");
         }
         match self.key_order {
-            Some(key) => self.query.order_by(&key, "desc"),
+            Some(key) => self.query.order_by_column(&key, "desc"),
             None => self.query,
         }
     }

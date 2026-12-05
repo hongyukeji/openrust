@@ -248,8 +248,8 @@ impl UsageStore {
             .use_write_pdo()
             .r#where("expires_at", "<=", cutoff)
             .select(["id"])
-            .order_by("expires_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("expires_at", "asc")
+            .order_by_column("id", "asc")
             .limit(limit)
             .get()
             .await?;

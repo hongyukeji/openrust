@@ -14,7 +14,7 @@
 use openrust::{database::query::Builder, support::facades::Db};
 
 fn visible(query: Builder<'_>) -> Builder<'_> {
-    query.r#where("id", ">=", 2).order_by("id", "asc")
+    query.r#where("id", ">=", 2).order_by_column("id", "asc")
 }
 
 let read_from_writer = true;
@@ -48,7 +48,7 @@ let totals = Db::table("scores")?
         col("points").sum().alias("total"),
     ])
     .group_by(&["category"])
-    .order_by("category", "asc")
+    .order_by_column("category", "asc")
     .get()
     .await?;
 ```
@@ -64,7 +64,7 @@ use futures_util::TryStreamExt as _;
 use openrust::database::{Connection, DatabaseResult, Row};
 
 async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
-    let mut rows = db.table("reports").order_by("id", "asc").cursor();
+    let mut rows = db.table("reports").order_by_column("id", "asc").cursor();
     rows.try_next().await
 }
 ```
@@ -115,7 +115,7 @@ pub async fn indexed_items(connection: &Connection, score: i64) -> DatabaseResul
         .table("items")
         .force_index("idx_score")
         .r#where("score", "=", score)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -137,7 +137,7 @@ pub async fn selected_scores(
         .table("raw_orders")
         .select([col("id"), raw!("score * {factor}").alias("scaled")])
         .filter(raw!("status in ({...states})"))
-        .order_by(raw!("score * {factor}"), "desc")
+        .order_by_column(raw!("score * {factor}"), "desc")
         .get()
         .await
 }
@@ -162,7 +162,7 @@ pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseR
     items
         .join_sub(&groups, "regional", |join| join.on("i.group_id", "=", "regional.id"))?
         .select(["i.code", "i.stock"])
-        .order_by("i.code", "asc")
+        .order_by_column("i.code", "asc")
         .get()
         .await
 }
@@ -184,7 +184,7 @@ pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Ro
         .cross_join_sub(&labels, "label")?
         .r#where("p.state", "=", "paid")
         .select(["o.id", "label.code"])
-        .order_by("label.code", "asc")
+        .order_by_column("label.code", "asc")
         .get()
         .await
 }
@@ -210,7 +210,7 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     users
         .left_join_lateral(&posts, "latest")?
         .select(["u.id", "latest.post_id"])
-        .order_by("u.id", "asc")
+        .order_by_column("u.id", "asc")
         .get()
         .await
 }
@@ -258,7 +258,7 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
                 .where_null("archived_at")
                 .or_where("name", "=", "Admin")
         })
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .for_page(1, 20)
         .get()
         .await
@@ -295,7 +295,7 @@ async fn active_customers(
     primary
         .table("customers")
         .where_in_sub("id", &active)?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
 }
@@ -408,7 +408,7 @@ async fn eligible_user_ids(connection: &Connection) -> DatabaseResult<Vec<Value>
     connection
         .table("users")
         .where_json_overlaps("options->languages", json!(["en", "fr"]))
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
 }
@@ -418,7 +418,7 @@ async fn eligible_user_ids(connection: &Connection) -> DatabaseResult<Vec<Value>
 
 ## 排序、分组、限制和偏移
 
-用 `order_by("id", "asc")` 或 `order_by_desc("id")` 排序。`reorder()` 清除已有排序。用 `group_by` 和 `having` 筛选分组。`limit` 和 `offset` 选取指定范围的行。`for_page(page, per_page)` 的页码从 1 开始。SQLite 和 MySQL 执行偏移查询时要求同时指定限制行数。分页时请指定能稳定确定行顺序的排序条件。
+用 `order_by("id")` 升序排列，或用 `order_by(col("id").desc())` 降序排列。需要单独传入方向时使用 `order_by_column(column, direction)`。`reorder()` 清除已有排序。用 `group_by` 和 `having` 筛选分组。`limit` 和 `offset` 选取指定范围的行。`for_page(page, per_page)` 的页码从 1 开始。只指定偏移量时，构建器会为 SQLite 和 MySQL 添加各自方言中表示不限行数的值。分页时请指定能稳定确定行顺序的排序条件。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Row};
@@ -446,7 +446,7 @@ use openrust::database::{Db, query::random};
 let sampled = Db::table("probe")?
     .use_write_connection()
     .where_null("marker")
-    .order_by(random(), "asc")
+    .order_by_column(random(), "asc")
     .value("id")
     .await?;
 ```
@@ -464,7 +464,7 @@ pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Valu
     connection.table("order_ranges")
         .where_value_between(5, ["lower_bound", "upper_bound"])
         .in_order_of("status", vec!["active".into(), "pending".into()])
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .pluck("id")
         .await
 }
@@ -483,7 +483,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
     connection.table("group_items")
         .r#where("active", "=", true)
         .order_by_desc("score")
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .group_limit(1, "category")
         .offset(1)
         .get()
@@ -633,7 +633,7 @@ pub async fn activate_latest(connection: &Connection) -> DatabaseResult<u64> {
     connection
         .table("event_archive")
         .r#where("score", "=", 0)
-        .order_by("id", "desc")
+        .order_by_column("id", "desc")
         .limit(1)
         .update(BTreeMap::from([("score".into(), 1.into())]))
         .await
@@ -701,7 +701,7 @@ pub async fn next_unlocked(
 ) -> DatabaseResult<Option<Row>> {
     transaction
         .table("job_slots")
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .lock(lock_clause)
         .first()
         .await

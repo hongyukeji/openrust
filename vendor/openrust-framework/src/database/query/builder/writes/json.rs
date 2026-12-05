@@ -14,6 +14,7 @@ enum Assignment {
 
 pub(super) fn compile_assignments(
     connection: &Connection,
+    qualifier: Option<&str>,
     values: Values,
     target: Option<&str>,
     ordered: bool,
@@ -61,7 +62,7 @@ pub(super) fn compile_assignments(
                 };
                 let column = write_column(grammar, column)?;
                 let mut sql = format!("{column} = ");
-                value.compile(connection, &mut sql, &mut bindings)?;
+                value.compile(connection, qualifier, &mut sql, &mut bindings)?;
                 assignments.push(sql);
             }
             Assignment::Json(field) => {
@@ -69,6 +70,7 @@ pub(super) fn compile_assignments(
                 let changes = json.remove(&field).expect("已登记的 JSON 列");
                 assignments.push(json_assignment(
                     connection,
+                    qualifier,
                     &column,
                     target,
                     changes,
@@ -83,6 +85,7 @@ pub(super) fn compile_assignments(
 
 fn json_assignment(
     connection: &Connection,
+    qualifier: Option<&str>,
     column: &str,
     target: Option<&str>,
     changes: Vec<(String, ValueOperand)>,
@@ -91,7 +94,9 @@ fn json_assignment(
 ) -> DatabaseResult<String> {
     let grammar = &connection.grammar;
     if grammar.is_postgres() {
-        return postgres_assignment(connection, column, target, changes, ordered, bindings);
+        return postgres_assignment(
+            connection, qualifier, column, target, changes, ordered, bindings,
+        );
     }
     if grammar.is_mysql() || ordered {
         let literal = if !grammar.is_mysql() {
@@ -109,7 +114,7 @@ fn json_assignment(
                 sql.push_str(literal);
                 bindings.push(json_value(value)?.to_string().into());
             } else {
-                value.compile(connection, &mut sql, bindings)?;
+                value.compile(connection, qualifier, &mut sql, bindings)?;
             }
         }
         sql.push(')');
@@ -128,6 +133,7 @@ fn json_assignment(
 
 fn postgres_assignment(
     connection: &Connection,
+    qualifier: Option<&str>,
     column: &str,
     target: Option<&str>,
     changes: Vec<(String, ValueOperand)>,
@@ -156,7 +162,7 @@ fn postgres_assignment(
             } else {
                 sql.push('(');
             }
-            value.compile(connection, &mut sql, bindings)?;
+            value.compile(connection, qualifier, &mut sql, bindings)?;
             sql.push_str(if ordered { "))" } else { ")::jsonb)" });
         }
     }

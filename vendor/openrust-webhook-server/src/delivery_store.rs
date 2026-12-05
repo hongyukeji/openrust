@@ -286,7 +286,7 @@ impl DeliveryStore {
             .r#where("original_id", "=", original_id)
             .select(["delivery_id", "generation"])
             .use_write_pdo()
-            .order_by("generation", "desc")
+            .order_by_column("generation", "desc")
             .first()
             .await?;
         let Some(previous) = previous else {
@@ -482,8 +482,8 @@ impl DeliveryStore {
         candidates
             .r#where("scope_key", "=", self.scope_key.as_str())
             .use_write_pdo()
-            .order_by("available_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("available_at", "asc")
+            .order_by_column("id", "asc")
     }
 
     pub(crate) async fn claim_wake(&self, id: &str) -> Result<WakeClaim> {

@@ -41,14 +41,14 @@ impl DeliveryStore {
         let candidates = self
             .retention_query(artifact, seconds)?
             .use_write_pdo()
-            .order_by(
+            .order_by_column(
                 match artifact {
                     DeliveryRetention::Payloads => "deadline",
                     DeliveryRetention::Attempts => "finished_at",
                 },
                 "asc",
             )
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .limit(u64::from(limit))
             .select(
                 match artifact {
@@ -136,7 +136,7 @@ impl DeliveryStore {
         Ok(self
             .terminal_deliveries(tx.table(DELIVERIES))
             .where_in("id", parents)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .select(["id"])
             .lock_for_update()
             .get()

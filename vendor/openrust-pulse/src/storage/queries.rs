@@ -77,7 +77,7 @@ impl DatabaseStorage {
             .r#where("aggregate", "=", aggregate)
             .r#where("period", "=", period)
             .r#where("bucket", ">=", first)
-            .order_by("bucket", "asc")
+            .order_by_column("bucket", "asc")
             .get()
             .await?;
         let mut padding = IndexMap::new();
@@ -189,7 +189,7 @@ impl DatabaseStorage {
         }
         grouped = grouped
             .group_by(&["key_hash"])
-            .order_by(order, direction)
+            .order_by_column(order, direction)
             .limit(limit);
         Ok(self.map_keys(grouped, aggregates)?.get().await?)
     }
@@ -275,7 +275,7 @@ impl DatabaseStorage {
         }
         grouped = grouped
             .group_by(&["key_hash"])
-            .order_by(order, direction)
+            .order_by_column(order, direction)
             .limit(limit);
         Ok(self.map_keys(grouped, types)?.get().await?)
     }

@@ -96,7 +96,7 @@ impl DatabaseSessionHandler {
             .r#where("user_id", "=", user_id)
             .r#where("last_activity", ">=", cutoff(self.lifetime)?)
             .order_by_desc("last_activity")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .map_err(|_| SessionError::Storage)?;

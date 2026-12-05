@@ -113,8 +113,8 @@ impl DatabaseWebhookStore {
             .where_exists(&mut expired)?
             .use_write_pdo()
             .select(["call_id"])
-            .order_by("available_at", "asc")
-            .order_by("call_id", "asc")
+            .order_by_column("available_at", "asc")
+            .order_by_column("call_id", "asc")
             .limit(u64::from(limit))
             .get()
             .await?;
@@ -194,8 +194,8 @@ impl DatabaseWebhookStore {
         Ok(self
             .due_dispatches(None)?
             .use_write_pdo()
-            .order_by("available_at", "asc")
-            .order_by("call_id", "asc"))
+            .order_by_column("available_at", "asc")
+            .order_by_column("call_id", "asc"))
     }
 
     pub(crate) async fn claim_dispatch(&self, id: &str, generation: u32) -> Result<Option<String>> {
@@ -263,7 +263,7 @@ impl DatabaseWebhookStore {
             .dispatch_intents()
             .where_exists(&mut settled)?
             .use_write_pdo()
-            .order_by("call_id", "asc")
+            .order_by_column("call_id", "asc")
             .limit(u64::from(limit))
             .pluck("call_id")
             .await?;

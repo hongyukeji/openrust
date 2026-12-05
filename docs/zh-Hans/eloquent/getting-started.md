@@ -136,7 +136,7 @@ SQLite 支持检查单个标量或一组标量是否包含在 JSON 字段中。P
 ```rust
 let mut query = User::query()?;
 query.r#where(User::NAME, "=", "张三");
-let users = query.order_by(User::ID, "asc").get().await?;
+let users = query.order_by_column(User::ID, "asc").get().await?;
 ```
 
 数据库当前列结构是生成集合的来源，`fillable` 和 `casts` 仍各自控制批量赋值与属性转换。命令将自动生成字段区放在模型文件的导入之后、类型定义之前，使用宏内部生成元信息和简洁声明 `openrust::model_fields! { User { TABLE = "users"; NAME = "name"; } }`。刷新时自动将旧标记区域迁移到新布局，保留模型业务代码；旧区域混入普通业务项、附加宏属性或其他模型声明时拒绝覆盖；将生成源码一起纳入版本管理，普通构建、请求和部署无需连接数据库。不要手改生成区域；迁移新增、删除或重命名列后，重新运行同步命令、修复受影响引用并构建。没有同步时，编译器不会自动感知外部数据库变更。无需该能力的动态模型和字符串查询保持原用法；普通 `make:model` 不访问数据库，也不生成表名和字段常量。
@@ -262,7 +262,7 @@ use openrust::model::Model;
 let affected = Document::query()?
     .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
     .filter(col("write_tags.label").eq("selected"))
-    .order_by("write_documents.id", "asc")
+    .order_by_column("write_documents.id", "asc")
     .offset(1)
     .limit(1)
     .update_values(values! { score: col("score") + 7 })

@@ -136,7 +136,7 @@ SQLite 支援檢查單一純量或一組純量是否包含於 JSON 欄位中。P
 ```rust
 let mut query = User::query()?;
 query.r#where(User::NAME, "=", "張三");
-let users = query.order_by(User::ID, "asc").get().await?;
+let users = query.order_by_column(User::ID, "asc").get().await?;
 ```
 
 資料庫目前的欄位結構是產生集合的來源，`fillable` 與 `casts` 仍各自控制批量賦值與屬性轉換。命令將自動產生欄位區放在模型檔案的匯入之後、型別定義之前，使用巨集內部產生中繼資料和簡潔宣告 `openrust::model_fields! { User { TABLE = "users"; NAME = "name"; } }`。重新整理時自動將舊標記區域遷移到新配置，保留模型業務程式碼；舊區域混入普通業務項、附加巨集屬性或其他模型宣告時拒絕覆寫；將產生的原始碼一併納入版本管理，一般建置、請求與部署無須連接資料庫。不要手改產生區域；遷移新增、刪除或重新命名欄位後，重新執行同步命令、修正受影響的引用並建置。未同步時，編譯器不會自動感知外部資料庫變更。不需要此能力的動態模型與字串查詢維持原用法；一般 `make:model` 不存取資料庫，也不產生表名與欄位常數。
@@ -262,7 +262,7 @@ use openrust::model::Model;
 let affected = Document::query()?
     .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
     .filter(col("write_tags.label").eq("selected"))
-    .order_by("write_documents.id", "asc")
+    .order_by_column("write_documents.id", "asc")
     .offset(1)
     .limit(1)
     .update_values(values! { score: col("score") + 7 })

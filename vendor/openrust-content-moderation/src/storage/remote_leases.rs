@@ -22,7 +22,7 @@ pub(super) async fn next_capacity_at(
         .table(LEASES)
         .r#where("account_key", "=", account)
         .r#where("expires_at", ">", now)
-        .order_by("expires_at", "asc")
+        .order_by_column("expires_at", "asc")
         .select(["expires_at"])
         .limit(u64::from(maximum))
         .lock_for_update()

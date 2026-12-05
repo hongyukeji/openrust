@@ -169,6 +169,8 @@ pub enum Column {
 #[derive(Clone)]
 pub struct ComputedColumn(Box<ColumnOperation>);
 
+type ResolveCorrelated = dyn Fn(&Connection, &str) -> DatabaseResult<Column> + Send + Sync;
+
 #[derive(Clone)]
 enum ColumnOperation {
     Random(Option<i64>),
@@ -185,6 +187,7 @@ enum ColumnOperation {
         select: Subselect,
         exists: bool,
     },
+    Correlated(Arc<ResolveCorrelated>),
     Aggregate {
         function: &'static str,
         distinct: bool,
@@ -281,6 +284,24 @@ column_arithmetic! {
 }
 
 impl Column {
+    pub(in crate::database) fn correlated(
+        resolve: impl Fn(&Connection, &str) -> DatabaseResult<Column> + Send + Sync + 'static,
+    ) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Correlated(
+            Arc::new(resolve),
+        ))))
+    }
+
+    /// 按此列或表达式升序排列。
+    pub fn asc(self) -> Order {
+        Order(OrderClause::Column(self, "asc".into()))
+    }
+
+    /// 按此列或表达式降序排列。
+    pub fn desc(self) -> Order {
+        Order(OrderClause::Column(self, "desc".into()))
+    }
+
     fn random(seed: Option<i64>) -> Self {
         Self::Computed(ComputedColumn(Box::new(ColumnOperation::Random(seed))))
     }
@@ -439,6 +460,7 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
                 ColumnOperation::Random(_)
                 | ColumnOperation::Parenthesized(_)
+                | ColumnOperation::Correlated(_)
                 | ColumnOperation::Subselect { .. } => {}
                 ColumnOperation::VectorDistance(column, _)
                 | ColumnOperation::JsonLength(column) => {
@@ -464,7 +486,9 @@ impl Column {
             Self::Identifier(_) => false,
             Self::Raw(_) => true,
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
-                ColumnOperation::Subselect { .. } | ColumnOperation::Parenthesized(_) => true,
+                ColumnOperation::Subselect { .. }
+                | ColumnOperation::Parenthesized(_)
+                | ColumnOperation::Correlated(_) => true,
                 ColumnOperation::VectorDistance(column, _)
                 | ColumnOperation::JsonLength(column)
                 | ColumnOperation::Aggregate {
@@ -493,7 +517,7 @@ impl Column {
                 ColumnOperation::Arithmetic { operator, .. } => operator,
                 ColumnOperation::Parenthesized(expression) => &expression.sql,
                 ColumnOperation::Subselect { exists: true, .. } => "exists",
-                ColumnOperation::Subselect { .. } => "subquery",
+                ColumnOperation::Subselect { .. } | ColumnOperation::Correlated(_) => "subquery",
                 ColumnOperation::Aggregate { function, .. } => function,
                 ColumnOperation::Alias { name, .. } => name,
             },
@@ -512,6 +536,7 @@ impl Column {
                 | ColumnOperation::Random(_)
                 | ColumnOperation::VectorDistance(_, _)
                 | ColumnOperation::Parenthesized(_)
+                | ColumnOperation::Correlated(_)
                 | ColumnOperation::Subselect { .. }
                 | ColumnOperation::Aggregate { .. } => None,
             },
@@ -521,6 +546,7 @@ impl Column {
     pub(super) fn compile(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
         projection: bool,
@@ -542,7 +568,7 @@ impl Column {
                 ColumnOperation::Random(seed) => sql.push_str(&grammar.random(*seed)),
                 ColumnOperation::VectorDistance(column, values) => {
                     sql.push_str(&super::vector::distance(
-                        connection, column, values, bindings,
+                        connection, qualifier, column, values, bindings,
                     )?);
                 }
                 ColumnOperation::JsonPath(path) => {
@@ -557,11 +583,11 @@ impl Column {
                     right,
                 } => {
                     sql.push('(');
-                    left.compile(connection, sql, bindings, false)?;
+                    left.compile(connection, qualifier, sql, bindings, false)?;
                     sql.push(' ');
                     sql.push_str(operator);
                     sql.push(' ');
-                    right.compile(connection, sql, bindings)?;
+                    right.compile(connection, qualifier, sql, bindings)?;
                     sql.push(')');
                 }
                 ColumnOperation::Parenthesized(expression) => {
@@ -575,6 +601,18 @@ impl Column {
                     }
                     select.compile_parenthesized(connection, sql, bindings)?;
                 }
+                ColumnOperation::Correlated(resolve) => {
+                    let qualifier = qualifier.ok_or(DatabaseError::InvalidQuery(
+                        "相关查询表达式需要可引用的查询来源",
+                    ))?;
+                    resolve(connection, qualifier)?.compile(
+                        connection,
+                        Some(qualifier),
+                        sql,
+                        bindings,
+                        projection,
+                    )?;
+                }
                 ColumnOperation::Aggregate {
                     function,
                     distinct,
@@ -585,11 +623,11 @@ impl Column {
                     if *distinct {
                         sql.push_str("distinct ");
                     }
-                    operand.compile(connection, sql, bindings, false)?;
+                    operand.compile(connection, qualifier, sql, bindings, false)?;
                     sql.push(')');
                 }
                 ColumnOperation::Alias { name, operand } if projection => {
-                    operand.compile(connection, sql, bindings, false)?;
+                    operand.compile(connection, qualifier, sql, bindings, false)?;
                     sql.push_str(" as ");
                     sql.push_str(&grammar.quote(name)?);
                 }
@@ -602,8 +640,19 @@ impl Column {
     }
 }
 
+/// 列或表达式及其排序方向。
 #[derive(Clone)]
-enum Order {
+#[must_use]
+pub struct Order(OrderClause);
+
+impl<T: Into<Column>> From<T> for Order {
+    fn from(value: T) -> Self {
+        value.into().asc()
+    }
+}
+
+#[derive(Clone)]
+enum OrderClause {
     Column(Column, String),
     Expression(Column),
     Raw(Expression),
@@ -637,7 +686,7 @@ pub struct Builder<'connection> {
     joins: Vec<Join>,
     unions: Vec<(bool, Subselect)>,
     retained_from: Vec<bindings::RetainedSource>,
-    union_orders: Vec<Order>,
+    union_orders: Vec<OrderClause>,
     union_limit: Option<u64>,
     union_offset: Option<u64>,
     lock: Option<QueryLock>,
@@ -647,7 +696,7 @@ pub struct Builder<'connection> {
     predicates: Conditions,
     groups: Vec<Column>,
     havings: Conditions,
-    orders: Vec<Order>,
+    orders: Vec<OrderClause>,
     limit: Option<u64>,
     offset: Option<u64>,
     group_limit: Option<Box<GroupLimit>>,
@@ -1061,14 +1110,21 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub fn order_by(mut self, column: impl Into<Column>, direction: &str) -> Self {
+    /// 按列名升序排列，或追加一个带方向的表达式。
+    pub fn order_by(mut self, order: impl Into<Order>) -> Self {
+        self.active_orders().push(order.into().0);
+        self
+    }
+
+    /// 按列或表达式排序，方向由调用方提供。
+    pub fn order_by_column(mut self, column: impl Into<Column>, direction: &str) -> Self {
         self.active_orders()
-            .push(Order::Column(column.into(), direction.into()));
+            .push(OrderClause::Column(column.into(), direction.into()));
         self
     }
 
     pub fn order_by_desc(self, column: &str) -> Self {
-        self.order_by(column, "desc")
+        self.order_by_column(column, "desc")
     }
 
     pub(crate) fn order_by_full_text(
@@ -1078,7 +1134,7 @@ impl<'connection> Builder<'connection> {
         options: super::FullTextOptions,
     ) -> Self {
         self.active_orders()
-            .push(Order::FullText(columns, term, options));
+            .push(OrderClause::FullText(columns, term, options));
         self
     }
 
@@ -1086,14 +1142,15 @@ impl<'connection> Builder<'connection> {
     pub fn in_order_of(mut self, column: impl Into<Column>, values: Vec<Value>) -> Self {
         if !values.is_empty() {
             self.active_orders()
-                .push(Order::InOrderOf(column.into(), values));
+                .push(OrderClause::InOrderOf(column.into(), values));
         }
         self
     }
 
     pub fn order_by_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
-        self.active_orders()
-            .push(Order::Raw(Expression::new(sql).with_bindings(bindings)));
+        self.active_orders().push(OrderClause::Raw(
+            Expression::new(sql).with_bindings(bindings),
+        ));
         self
     }
 
@@ -1111,7 +1168,7 @@ impl<'connection> Builder<'connection> {
 
     pub fn in_random_order(mut self, seed: Option<i64>) -> Self {
         self.active_orders()
-            .push(Order::Expression(Column::random(seed)));
+            .push(OrderClause::Expression(Column::random(seed)));
         self
     }
 
@@ -1122,7 +1179,7 @@ impl<'connection> Builder<'connection> {
         column: &str,
     ) -> Self {
         self.orders.retain(
-            |order| !matches!(order, Order::Column(Column::Identifier(name), _) if name == column),
+            |order| !matches!(order, OrderClause::Column(Column::Identifier(name), _) if name == column),
         );
         let query = match last_id.filter(|value| !matches!(value, Value::Null)) {
             Some(id) => self.r#where(column, "<", id),
@@ -1138,13 +1195,13 @@ impl<'connection> Builder<'connection> {
         column: &str,
     ) -> Self {
         self.orders.retain(
-            |order| !matches!(order, Order::Column(Column::Identifier(name), _) if name == column),
+            |order| !matches!(order, OrderClause::Column(Column::Identifier(name), _) if name == column),
         );
         let query = match last_id.filter(|value| !matches!(value, Value::Null)) {
             Some(id) => self.r#where(column, ">", id),
             None => self.where_not_null(column),
         };
-        query.order_by(column, "asc").limit(per_page)
+        query.order_by_column(column, "asc").limit(per_page)
     }
 
     pub fn latest(self, column: &str) -> Self {
@@ -1152,22 +1209,11 @@ impl<'connection> Builder<'connection> {
     }
 
     pub fn oldest(self, column: &str) -> Self {
-        self.order_by(column, "asc")
+        self.order_by_column(column, "asc")
     }
 
     pub(in crate::database) fn qualifies_default_timestamp(&self) -> bool {
         !self.joins.is_empty() && self.unions.is_empty() && matches!(self.source, Source::Table(_))
-    }
-
-    pub(in crate::database) fn order_by_column(mut self, column: Column, direction: &str) -> Self {
-        match column {
-            Column::Identifier(name) => self.order_by(&name, direction),
-            column @ (Column::Raw(_) | Column::Computed(_)) => {
-                self.active_orders()
-                    .push(Order::Column(column, direction.into()));
-                self
-            }
-        }
     }
 
     /// Limits the rows returned for each value of the partition column.
@@ -2424,14 +2470,20 @@ impl<'connection> Builder<'connection> {
             if index != 0 {
                 sql.push_str(", ");
             }
-            column.compile(self.executor.compiler()?, sql, bindings, projection)?;
+            column.compile(
+                self.executor.compiler()?,
+                self.source_qualifier(),
+                sql,
+                bindings,
+                projection,
+            )?;
         }
         Ok(())
     }
 
     fn compile_orders(
         &self,
-        orders: &[Order],
+        orders: &[OrderClause],
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
@@ -2444,32 +2496,50 @@ impl<'connection> Builder<'connection> {
                 sql.push_str(", ");
             }
             match order {
-                Order::Column(column, direction) => {
+                OrderClause::Column(column, direction) => {
                     let direction = direction.to_ascii_lowercase();
                     if direction != "asc" && direction != "desc" {
                         return Err(DatabaseError::InvalidQuery("order direction"));
                     }
-                    column.compile(self.executor.compiler()?, sql, bindings, false)?;
+                    column.compile(
+                        self.executor.compiler()?,
+                        self.source_qualifier(),
+                        sql,
+                        bindings,
+                        false,
+                    )?;
                     sql.push(' ');
                     sql.push_str(&direction);
                 }
-                Order::Raw(expression) => {
+                OrderClause::Raw(expression) => {
                     expression.append(self.grammar()?, sql, bindings)?;
                 }
-                Order::Expression(expression) => {
-                    expression.compile(self.executor.compiler()?, sql, bindings, false)?;
+                OrderClause::Expression(expression) => {
+                    expression.compile(
+                        self.executor.compiler()?,
+                        self.source_qualifier(),
+                        sql,
+                        bindings,
+                        false,
+                    )?;
                 }
-                Order::InOrderOf(column, values) => {
+                OrderClause::InOrderOf(column, values) => {
                     sql.push_str("case");
                     for (rank, value) in values.iter().enumerate() {
                         sql.push_str(" when ");
-                        column.compile(self.executor.compiler()?, sql, bindings, false)?;
+                        column.compile(
+                            self.executor.compiler()?,
+                            self.source_qualifier(),
+                            sql,
+                            bindings,
+                            false,
+                        )?;
                         write!(sql, " = ? then {rank}").expect("writing to String");
                         bindings.push(value.clone());
                     }
                     write!(sql, " else {} end", values.len()).expect("writing to String");
                 }
-                Order::FullText(columns, term, options) => {
+                OrderClause::FullText(columns, term, options) => {
                     sql.push_str(&self.grammar()?.postgres_full_text_rank(columns, *options)?);
                     bindings.push(Value::from(term.as_str()));
                 }

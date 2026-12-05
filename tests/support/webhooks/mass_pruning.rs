@@ -48,7 +48,7 @@ impl<const SOFT_DELETES: bool> MassPrunable for MassEntry<SOFT_DELETES> {
             })?;
         query.r#where("eligible", "=", 1_i64);
         query.r#where("kind", "=", i64::from(SOFT_DELETES));
-        query = query.order_by("id", "asc");
+        query = query.order_by_column("id", "asc");
         if std::env::var_os("FIXTURE_MASS_PRUNE_ZERO_CALLBACK").is_some() {
             let base = query.get_query().before_query(|query| Ok(query.limit(0)));
             return Builder::from_query(base).map(Self::new_eloquent_builder);

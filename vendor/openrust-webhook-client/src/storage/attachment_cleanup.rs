@@ -30,8 +30,8 @@ impl DatabaseWebhookStore {
             .cleanup_candidates(self.connection.table("webhook_attachment_staging"))
             .use_write_pdo()
             .select(["id", "disk"])
-            .order_by("created_at", "asc")
-            .order_by("id", "asc")
+            .order_by_column("created_at", "asc")
+            .order_by_column("id", "asc")
             .limit(u64::from(limit))
             .get()
             .await?;

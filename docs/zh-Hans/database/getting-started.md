@@ -381,7 +381,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
                     let query = connection
                         .table("cursor_sources")
                         .r#where("id", ">", minimum)
-                        .order_by("id", "asc");
+                        .order_by_column("id", "asc");
                     let mut rows = query.cursor();
                     while let Some(row) = rows.try_next().await? {
                         let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;

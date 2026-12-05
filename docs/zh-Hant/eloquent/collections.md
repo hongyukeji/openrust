@@ -15,7 +15,7 @@ use openrust::database::{
 };
 
 pub async fn selected_author_keys(connection: &Connection, keys: &[Value]) -> DatabaseResult<Vec<Value>> {
-    let authors = Author::query_on(connection).order_by("id", "asc").get().await?;
+    let authors = Author::query_on(connection).order_by_column("id", "asc").get().await?;
     Ok(authors.only(keys)?.model_keys())
 }
 ```
@@ -76,7 +76,7 @@ use openrust::database::{
 
 pub async fn requery_author_keys(connection: &Connection, keys: &[Value]) -> DatabaseResult<Vec<Value>> {
     let selected = Author::query_on(connection).get().await?.only(keys)?;
-    Ok(selected.to_query()?.order_by("id", "asc").get().await?.model_keys())
+    Ok(selected.to_query()?.order_by_column("id", "asc").get().await?.model_keys())
 }
 ```
 

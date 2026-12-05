@@ -41,7 +41,7 @@ impl Builder<'_> {
         let column = column.into();
         let query = self.where_vector_distance_less_than(column.clone(), vector, max_distance)?;
         if order {
-            Ok(query.order_by(Column::vector_distance(column, vector), "asc"))
+            Ok(query.order_by_column(Column::vector_distance(column, vector), "asc"))
         } else {
             Ok(query)
         }
@@ -82,7 +82,7 @@ impl Builder<'_> {
         vector: &[f64],
     ) -> DatabaseResult<Self> {
         self.validate_vector(vector)?;
-        Ok(self.order_by(Column::vector_distance(column.into(), vector), "asc"))
+        Ok(self.order_by_column(Column::vector_distance(column.into(), vector), "asc"))
     }
 
     pub async fn select_vector_distance_text(

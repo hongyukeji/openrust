@@ -237,14 +237,14 @@ fn directory(request: &mut Request) -> Reply<'_> {
             rooms = rooms.where_like("name", &search, false);
         }
         let users = users
-            .order_by("name", "asc")
-            .order_by("id", "asc")
+            .order_by_column("name", "asc")
+            .order_by_column("id", "asc")
             .limit(50)
             .get()
             .await?;
         let rooms = rooms
-            .order_by("name", "asc")
-            .order_by("id", "asc")
+            .order_by_column("name", "asc")
+            .order_by_column("id", "asc")
             .limit(50)
             .get()
             .await?;
@@ -391,7 +391,7 @@ fn history(request: &mut Request) -> Reply<'_> {
                 parse_id(&before).ok_or(HttpError::InvalidRequest)?,
             );
         }
-        let mut rows = query.order_by("id", "desc").limit(51).get().await?;
+        let mut rows = query.order_by_column("id", "desc").limit(51).get().await?;
         let more = rows.len() > 50;
         rows.truncate(50);
         let next = rows.last().filter(|_| more).map(|row| field(row, "id"));

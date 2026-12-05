@@ -271,7 +271,7 @@ async fn main() {
     let mut query = FieldReferenceProbe::query_on(&db);
     query.r#where(FieldReferenceProbe::NAME, "=", "张三");
     query.where_null(FieldReferenceProbe::PARENT_ID);
-    let users = query.order_by(FieldReferenceProbe::ORDER, "asc").get().await.unwrap();
+    let users = query.order_by(FieldReferenceProbe::ORDER).get().await.unwrap();
     assert_eq!(FieldReferenceProbe::TABLE, "field_reference_probes");
     assert_eq!(FieldReferenceProbe::from_state(Default::default()).get_table(), FieldReferenceProbe::TABLE);
     let mut strings = FieldReferenceProbe::query_on(&db);

@@ -82,6 +82,7 @@ impl ValueOperand {
     pub(super) fn compile(
         &self,
         connection: &Connection,
+        qualifier: Option<&str>,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
@@ -92,7 +93,7 @@ impl ValueOperand {
                 Ok(())
             }
             Self::Expression(expression) => expression.append(&connection.grammar, sql, bindings),
-            Self::Column(column) => column.compile(connection, sql, bindings, false),
+            Self::Column(column) => column.compile(connection, qualifier, sql, bindings, false),
         }
     }
 
@@ -124,6 +125,7 @@ type ResolveRelation = dyn Fn(&Connection, &str) -> DatabaseResult<Conditions> +
 enum Predicate {
     Value(String, String, Value),
     ExpressionComparison(Column, &'static str, Value),
+    OperandComparison(Column, &'static str, ValueOperand),
     NullSafeOperands(Column, ValueOperand),
     ExactText(String, String),
     Binary(String, Value, bool),
@@ -139,7 +141,7 @@ enum Predicate {
     VectorDistance(Column, Vec<f64>, f64),
     Date(DatePart, String, String, String),
     BetweenColumns(String, [String; 2], bool),
-    ValueBetween(ValueOperand, [Column; 2], bool),
+    ValueBetween(ValueOperand, [ValueOperand; 2], bool),
     JsonContains(String, serde_json::Value, bool),
     JsonExpressionContains(Column, Result<serde_json::Value, Arc<serde_json::Error>>),
     JsonOverlaps(String, JsonOperand, bool),
@@ -249,14 +251,15 @@ impl Conditions {
             | Predicate::DeferredRaw(_)
             | Predicate::DeferredRelation(_) => true,
             Predicate::Group(conditions, _) => conditions.has_subquery(),
-            Predicate::NullSafeOperands(column, value) => {
+            Predicate::NullSafeOperands(column, value)
+            | Predicate::OperandComparison(column, _, value) => {
                 column.has_subquery() || value.has_subquery()
             }
             Predicate::ExpressionComparison(column, ..)
             | Predicate::JsonExpressionContains(column, ..)
             | Predicate::VectorDistance(column, ..) => column.has_subquery(),
             Predicate::ValueBetween(value, bounds, _) => {
-                value.has_subquery() || bounds.iter().any(Column::has_subquery)
+                value.has_subquery() || bounds.iter().any(ValueOperand::has_subquery)
             }
             Predicate::JsonOverlaps(_, JsonOperand::Expression(_), _) => true,
             _ => false,
@@ -360,7 +363,8 @@ impl Conditions {
                 | Predicate::JsonExpressionContains(column, ..) => {
                     column.map_identifiers(qualify);
                 }
-                Predicate::NullSafeOperands(column, value) => {
+                Predicate::NullSafeOperands(column, value)
+                | Predicate::OperandComparison(column, _, value) => {
                     column.map_identifiers(qualify);
                     value.map_identifiers(qualify);
                 }
@@ -1062,7 +1066,29 @@ impl Conditions {
         bounds: [Column; 2],
         negated: bool,
     ) {
-        self.push(or, Predicate::ValueBetween(value, bounds, negated));
+        self.push(
+            or,
+            Predicate::ValueBetween(value, bounds.map(ValueOperand::Column), negated),
+        );
+    }
+
+    pub(in crate::database) fn between_operands(value: Column, bounds: [ValueOperand; 2]) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(false, Predicate::ValueBetween(value.into(), bounds, false));
+        conditions
+    }
+
+    pub(in crate::database) fn compare_operands(
+        column: Column,
+        operator: &'static str,
+        value: ValueOperand,
+    ) -> Self {
+        if let ValueOperand::Value(value) = value {
+            return Self::compare_expression(column, operator, value);
+        }
+        let mut conditions = Self::default();
+        conditions.push(false, Predicate::OperandComparison(column, operator, value));
+        conditions
     }
 
     pub(super) fn json_contains(
@@ -1188,18 +1214,18 @@ impl Predicate {
     ) -> DatabaseResult<()> {
         let grammar = &connection.grammar;
         match self {
-            Self::Subquery(predicate) => predicate.compile(connection, sql, bindings)?,
+            Self::Subquery(predicate) => predicate.compile(connection, qualifier, sql, bindings)?,
             Self::NullSafeOperands(left, right) => {
                 if grammar.is_sql_server() {
                     sql.push_str("exists (select ");
                 }
-                left.compile(connection, sql, bindings, false)?;
+                left.compile(connection, qualifier, sql, bindings, false)?;
                 if grammar.is_sql_server() {
                     sql.push_str(" intersect select ");
                 } else {
                     sql.push_str(&format!(" {} ", grammar.null_safe_operator()));
                 }
-                right.compile(connection, sql, bindings)?;
+                right.compile(connection, qualifier, sql, bindings)?;
                 if grammar.is_sql_server() {
                     sql.push(')');
                 }
@@ -1210,7 +1236,7 @@ impl Predicate {
                     sql.push_str(&expression);
                     binding
                 } else {
-                    column.compile(connection, sql, bindings, false)?;
+                    column.compile(connection, qualifier, sql, bindings, false)?;
                     value.clone()
                 };
                 if value == Value::Null {
@@ -1223,6 +1249,11 @@ impl Predicate {
                     sql.push_str(&format!(" {operator} ?"));
                     bindings.push(value);
                 }
+            }
+            Self::OperandComparison(column, operator, value) => {
+                column.compile(connection, qualifier, sql, bindings, false)?;
+                sql.push_str(&format!(" {operator} "));
+                value.compile(connection, qualifier, sql, bindings)?;
             }
             Self::Value(column, comparison, value) => {
                 let operator = operator(comparison, grammar)?;
@@ -1353,15 +1384,15 @@ impl Predicate {
                 ));
             }
             Self::ValueBetween(value, bounds, negated) => {
-                value.compile(connection, sql, bindings)?;
+                value.compile(connection, qualifier, sql, bindings)?;
                 sql.push_str(if *negated {
                     " not between "
                 } else {
                     " between "
                 });
-                bounds[0].compile(connection, sql, bindings, false)?;
+                bounds[0].compile(connection, qualifier, sql, bindings)?;
                 sql.push_str(" and ");
-                bounds[1].compile(connection, sql, bindings, false)?;
+                bounds[1].compile(connection, qualifier, sql, bindings)?;
             }
             Self::Like(column, pattern, case_sensitive, negated) => {
                 let (operator, pattern) = grammar.like(pattern, *case_sensitive);
@@ -1382,7 +1413,9 @@ impl Predicate {
                 bindings.push(value.clone().into());
             }
             Self::VectorDistance(column, values, max_distance) => {
-                sql.push_str(&vector::distance(connection, column, values, bindings)?);
+                sql.push_str(&vector::distance(
+                    connection, qualifier, column, values, bindings,
+                )?);
                 vector::append_max_distance(sql, bindings, *max_distance)?;
             }
             Self::JsonContains(selector, value, negated) => {

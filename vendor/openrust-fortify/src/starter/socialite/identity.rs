@@ -96,7 +96,7 @@ pub(super) async fn for_user<M: Model + Authenticatable>(user: &M) -> AuthResult
         .table(TABLE)
         .use_write_pdo()
         .r#where("owner_hash", "=", owner)
-        .order_by("provider", "asc")
+        .order_by_column("provider", "asc")
         .get()
         .await?
         .iter()

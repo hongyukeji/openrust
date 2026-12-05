@@ -5,7 +5,7 @@ use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseError, DatabaseResult, Db,
+        Connection, DatabaseError, DatabaseResult, Db, Value,
         eloquent::{
             Collection, ModelMetadata, ModelState, NamedRelations, RelatedCollection,
             relations::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, MorphTarget, MorphTo},
@@ -205,14 +205,14 @@ async fn authors() -> DatabaseResult<Collection<Author>> {
         .with((Author::posts.with(Post::comments), Author::mentor))
         .with(Author::posts.with(Post::tags))
         .with(Author::posts)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
 
 async fn authors_with_cached_posts() -> DatabaseResult<Collection<Author>> {
     let mut authors = Author::query()?
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?
         .into_iter()
@@ -252,7 +252,10 @@ async fn authors_with_ranked_posts() -> DatabaseResult<Collection<Author>> {
     let declared = std::cell::Cell::new(false);
     let ranked = Author::visible_posts.with(Post::tags).query(|posts| {
         declared.set(true);
-        let posts = posts.order_by(&sort_column, "desc").offset(1).limit(1);
+        let posts = posts
+            .order_by_column(&sort_column, "desc")
+            .offset(1)
+            .limit(1);
         drop(sort_column);
         posts
     });
@@ -264,7 +267,7 @@ async fn authors_with_ranked_posts() -> DatabaseResult<Collection<Author>> {
         )
         .with(ranked)
         .with(Author::visible_posts)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -277,6 +280,120 @@ async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
         )
         .get()
         .await
+}
+
+async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .filter(Author::posts.count_where(col("id").lt(50)).ge(2))
+        .order_by(Author::posts.count().desc())
+        .get()
+        .await
+}
+
+async fn exercise_relation_count(connection: &Connection) -> DatabaseResult<()> {
+    let authors = || Author::query_on(connection);
+    assert_eq!(
+        authors_by_post_count().await?.model_keys(),
+        vec![2_i64.into(), 1_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .order_by(Author::posts.count())
+            .model_keys()
+            .await?,
+        vec![3_i64.into(), 1_i64.into(), 2_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .filter(
+                Author::posts.count().between(2, 3)
+                    & (Author::posts.count().gt(Author::visible_posts.count())
+                        | Author::posts.count().eq(2))
+            )
+            .order_by("id")
+            .model_keys()
+            .await?,
+        vec![1_i64.into(), 2_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .filter(
+                Author::posts.count().lt(2)
+                    & Author::posts.count().ne(1)
+                    & Author::posts.count().le(0)
+            )
+            .model_keys()
+            .await?,
+        vec![3_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .has_where(Author::posts, Post::comments.count().ge(2))
+            .model_keys()
+            .await?,
+        vec![2_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .filter(
+                Author::mentor
+                    .count_where(col("eager_authors.id").eq(1))
+                    .eq(1)
+            )
+            .from("eager_authors as outer_author")
+            .model_keys()
+            .await?,
+        vec![2_i64.into()]
+    );
+    assert_eq!(
+        authors()
+            .filter(
+                Author::linked_posts
+                    .count_where(col("eager_author_posts.post_id").eq(10))
+                    .eq(1)
+            )
+            .model_keys()
+            .await?,
+        vec![1_i64.into()]
+    );
+
+    let related = Author::posts.count_where(col("id").lt(90));
+    let query = connection
+        .table("eager_authors as counted_author")
+        .select([
+            col("id"),
+            openrust::database::query::Column::from(related).alias("posts_count"),
+        ])
+        .filter(Author::posts.count_where(col("id").gt(9)).ge(1))
+        .order_by(Author::posts.count_where(col("id").gt(20)).desc())
+        .order_by(col("id").desc());
+    assert_eq!(
+        query.get_bindings()?,
+        vec![90_i64.into(), 9_i64.into(), 1_i64.into(), 20_i64.into()]
+    );
+    let rows = query.get().await?;
+    assert_eq!(rows[0].get("id"), Some(&2_i64.into()));
+    assert!(matches!(
+        rows[0].get("posts_count"),
+        Some(Value::Integer(2) | Value::Unsigned(2))
+    ));
+    let deferred = Author::query()?.filter(Author::posts.count_where(col("id").eq(200)).eq(1));
+    assert_eq!(
+        Db::using_connection("reporting", deferred.model_keys()).await?,
+        vec![2_i64.into()]
+    );
+    assert!(
+        authors()
+            .filter(
+                Author::posts
+                    .count_where(col("eager_posts.missing_field").eq(1))
+                    .ge(1)
+            )
+            .get()
+            .await
+            .is_err()
+    );
+    Ok(())
 }
 
 async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
@@ -300,7 +417,7 @@ async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
         )
         .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
         .with(Source::target)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
 }
@@ -350,7 +467,7 @@ async fn exercise_morph_eager(connection: &Connection) -> DatabaseResult<()> {
     assert!(ran.get());
     let mut query = Source::query_on(connection).with((configured, Source::target));
     query.where_key([1, 2, 7]);
-    let selected = query.order_by("id", "asc").get().await?;
+    let selected = query.order_by_column("id", "asc").get().await?;
     for index in [0, 2] {
         assert!(
             morph_target::<Author>(&selected[index])
@@ -502,7 +619,7 @@ async fn exercise_morph_methods(connection: &Connection) -> DatabaseResult<()> {
             &[],
         )
         .await?;
-    let sources = || Source::query_on(connection).order_by("id", "asc");
+    let sources = || Source::query_on(connection).order_by_column("id", "asc");
     let posts = Source::target.of::<Post>();
     let authors = Source::target.of::<Author>();
     assert_eq!(
@@ -588,7 +705,7 @@ async fn exercise_morph_methods(connection: &Connection) -> DatabaseResult<()> {
 }
 
 async fn exercise_existence_conditions(connection: &Connection) -> DatabaseResult<()> {
-    let authors = || Author::query_on(connection).order_by("id", "asc");
+    let authors = || Author::query_on(connection).order_by_column("id", "asc");
     assert_eq!(
         authors().has(Author::posts).model_keys().await?,
         vec![1_i64.into(), 2_i64.into()]
@@ -650,7 +767,7 @@ async fn exercise_existence_conditions(connection: &Connection) -> DatabaseResul
         "INSERT INTO case_eager_sources VALUES (4, 'unknown', 10), (5, 'post', 999), (6, NULL, 10)",
         &[],
     ).await?;
-    let sources = || Source::query_on(connection).order_by("id", "asc");
+    let sources = || Source::query_on(connection).order_by_column("id", "asc");
     assert_eq!(
         sources().has(Source::target).model_keys().await?,
         vec![1_i64.into(), 2_i64.into()]
@@ -692,13 +809,16 @@ async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<(
     );
 
     let mut query = Author::query_on(connection).with((
-        Author::linked_posts.query(|posts| posts.order_by("eager_posts.id", "asc").limit(1)),
-        Author::post_comments
-            .query(|comments| comments.order_by("eager_comments.id", "asc").limit(1)),
+        Author::linked_posts.query(|posts| posts.order_by_column("eager_posts.id", "asc").limit(1)),
+        Author::post_comments.query(|comments| {
+            comments
+                .order_by_column("eager_comments.id", "asc")
+                .limit(1)
+        }),
         Author::mentor.query(|mentor| mentor.filter(col("id").eq(-1))),
     ));
     query.where_key([1, 2]);
-    let related = query.order_by("id", "asc").get().await?;
+    let related = query.order_by_column("id", "asc").get().await?;
     for (index, (post, comment)) in [(10_i64, 102_i64), (11, 100)].into_iter().enumerate() {
         let author = &related[index];
         let posts = author
@@ -724,7 +844,7 @@ async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<(
         .load_missing(Author::posts.query(|posts| {
             posts
                 .filter(col("id").gt(10))
-                .order_by("id", "desc")
+                .order_by_column("id", "desc")
                 .limit(1)
         }))
         .await?;
@@ -737,7 +857,7 @@ async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<(
         .statement("UPDATE case_eager_posts SET id = 200 WHERE id = 11", &[])
         .await?;
     let inherited = Author::query_on(&reporting)
-        .with(Author::posts.query(|posts| posts.order_by("id", "desc").limit(1)))
+        .with(Author::posts.query(|posts| posts.order_by_column("id", "desc").limit(1)))
         .find_or_fail(2)
         .await?;
     assert_eq!(posts(&inherited)[0].get_key(), Some(&200_i64.into()));
@@ -749,7 +869,7 @@ async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<(
         .with(Author::posts.query(|_| {
             Post::query_on(connection)
                 .filter(col("id").lt(50))
-                .order_by("id", "desc")
+                .order_by_column("id", "desc")
                 .limit(1)
         }))
         .find_or_fail(2)
@@ -769,10 +889,6 @@ async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<(
             .is_err()
     );
     assert!(Arc::ptr_eq(&previous, &posts(&author)[0]));
-    connection
-        .get_schema_builder()
-        .drop("eager_author_posts")
-        .await?;
     Ok(())
 }
 
@@ -882,7 +998,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
         .await?;
     assert!(author.relation_loaded("posts") && author.relation_loaded("mentor"));
     let mut collection = Author::query_on(connection)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?;
     connection.flush_query_log();
@@ -909,7 +1025,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
 
     let targets = Source::query_on(connection)
         .with(Source::target)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await?;
     let target = |index: usize| {
@@ -935,7 +1051,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
         ])])
         .await?;
     let mut found = Author::query_on(connection)
-        .with(Author::posts.query(|posts| posts.order_by("id", "asc")))
+        .with(Author::posts.query(|posts| posts.order_by_column("id", "asc")))
         .has_where(Author::posts, col("id").eq(12));
     found.where_key(2);
     let rows = found.get_in_transaction(&mut tx).await?;
@@ -963,6 +1079,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_existence_conditions(connection).await?;
     exercise_morph_methods(connection).await?;
     exercise_morph_eager(connection).await?;
+    exercise_relation_count(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -985,6 +1102,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     assert!(original.iter().all(|post| post.relation_loaded("tags")));
     for table in [
         "eager_sources",
+        "eager_author_posts",
         "eager_comments",
         "eager_posts",
         "eager_authors",
@@ -1058,6 +1176,12 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn by_post_count() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(
+            authors_by_post_count().await?.to_array()?
+        )))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -1081,6 +1205,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/missing", missing)?;
             router.get("/authors/ranked", ranked)?;
             router.get("/authors/with-comment", with_comment)?;
+            router.get("/authors/by-post-count", by_post_count)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -1184,6 +1309,17 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[0]["target"]["posts"].as_array().unwrap().len(), 3);
     assert_eq!(body[1]["target"]["comments"].as_array().unwrap().len(), 2);
     assert!(body[2]["target"].is_null());
+    let response = client
+        .get(format!("{url}/by-post-count"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body.as_array().unwrap().len(), 2);
+    assert_eq!(body[0]["id"], 2);
+    assert_eq!(body[1]["id"], 1);
     server.abort();
 }
 

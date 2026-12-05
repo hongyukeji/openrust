@@ -281,7 +281,7 @@ impl Policy {
             .where_null("revoked_at")
             .r#where("expires_at", ">", now()?)
             .order_by_desc("last_seen")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await?;
         let mut devices = Vec::new();

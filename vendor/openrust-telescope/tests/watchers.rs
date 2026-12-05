@@ -146,7 +146,9 @@ fn page_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 
     Box::pin(async {
         let connection = seed_relationship_source().await;
-        let query = connection.table("query_page_probe").order_by("id", "asc");
+        let query = connection
+            .table("query_page_probe")
+            .order_by_column("id", "asc");
         let builder = line!() + 1;
         let direct_page = query.paginate(2).await.unwrap();
         assert_eq!(direct_page.total(), 3);
@@ -214,7 +216,7 @@ fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let query = connection
             .table("query_page_probe")
             .r#where("owner_id", "=", 1)
-            .order_by("id", "asc");
+            .order_by_column("id", "asc");
         let mut callback_line = 0;
         let builder_line = line!() + 2;
         let completed = query
@@ -494,7 +496,7 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
         let two = line!() + 1;
         let missing = PageProbe::query_on(&connection).find_or_fail(1);
         let mut missing = missing.await.unwrap();
-        let mut list = PageProbe::query_on(&connection).order_by("id", "asc");
+        let mut list = PageProbe::query_on(&connection).order_by_column("id", "asc");
         list.where_in("id", vec![Value::Integer(1), Value::Integer(2)]);
         let three = line!() + 1;
         let mut list = list.get().await.unwrap().with_relationship_autoloading();

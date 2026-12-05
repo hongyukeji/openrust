@@ -187,7 +187,7 @@ async fn record_callback(batch: &Batch, phase: &str, failure: Option<&str>) -> Q
 async fn trace(db: &Connection, batch: &str) -> Vec<(String, Option<String>)> {
     db.table("batch_callbacks")
         .r#where("batch_id", "=", batch)
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap()

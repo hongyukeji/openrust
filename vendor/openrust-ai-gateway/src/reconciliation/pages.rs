@@ -123,7 +123,7 @@ pub(super) async fn import(
         .table(PAGES)
         .select(["payload"])
         .r#where("report_id", "=", id.as_str())
-        .order_by("page_number", "asc")
+        .order_by_column("page_number", "asc")
         .get()
         .await?;
     for row in &parts {
@@ -143,7 +143,7 @@ async fn progress(transaction: &mut Transaction, id: &str, total: i64) -> Databa
         .table(PAGES)
         .r#where("report_id", "=", id)
         .select(["page_number"])
-        .order_by("page_number", "asc")
+        .order_by_column("page_number", "asc")
         .get()
         .await?
         .iter()
@@ -192,7 +192,7 @@ pub(super) async fn pending(
         .table(PAGES)
         .select(["payload", "actor", "imported_at"])
         .r#where("report_id", "=", id.as_str())
-        .order_by("page_number", "asc")
+        .order_by_column("page_number", "asc")
         .first()
         .await?
         .ok_or(DatabaseError::InvalidScalar)?;

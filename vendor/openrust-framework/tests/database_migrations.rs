@@ -547,7 +547,7 @@ async fn failed_migration_leaves_prior_batch_and_retry_is_serialized() {
     assert!(
         matches!(migrator.run(None, &[], RunOptions::default()).await, Err(DatabaseError::MigrationFailed { migration, .. }) if migration == "0002_second")
     );
-    let batch = || db.table("history").order_by("migration", "asc");
+    let batch = || db.table("history").order_by_column("migration", "asc");
     assert_eq!(
         batch().pluck("migration").await.unwrap(),
         ["0001_first".into()]

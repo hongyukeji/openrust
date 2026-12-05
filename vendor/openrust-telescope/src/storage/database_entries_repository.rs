@@ -361,7 +361,7 @@ impl DatabaseEntriesRepository {
             }
             let ids = query
                 .select(["sequence"])
-                .order_by("sequence", "asc")
+                .order_by_column("sequence", "asc")
                 .limit(self.chunk_size as u64)
                 .get()
                 .await?
@@ -386,7 +386,7 @@ impl DatabaseEntriesRepository {
                 .connection
                 .table("telescope_entries")
                 .select(["sequence"])
-                .order_by("sequence", "asc")
+                .order_by_column("sequence", "asc")
                 .limit(self.chunk_size as u64)
                 .get()
                 .await?
@@ -407,7 +407,7 @@ impl DatabaseEntriesRepository {
                 .connection
                 .table("telescope_monitoring")
                 .select(["tag"])
-                .order_by("tag", "asc")
+                .order_by_column("tag", "asc")
                 .limit(self.chunk_size as u64)
                 .get()
                 .await?

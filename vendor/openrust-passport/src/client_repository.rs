@@ -330,7 +330,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                     .map(|model| model.into_iter().map(ClientRecord::new).collect());
             }
             query
-                .order_by("name", "asc")
+                .order_by_column("name", "asc")
                 .get()
                 .await
                 .map(|models| models.into_iter().map(ClientRecord::new).collect())
@@ -364,7 +364,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                     };
                     conditions.or_where("provider", "=", provider)
                 });
-            for model in query.order_by(&created, "desc").get().await? {
+            for model in query.order_by_column(&created, "desc").get().await? {
                 if model.has_grant_type("personal_access")? {
                     return Ok(Some(ClientRecord::new(model)));
                 }

@@ -400,7 +400,7 @@ async fn report_entries(
         .table(EVIDENCE)
         .select(["entry_id", "state", "attempt_id"])
         .r#where("report_id", "=", report_id)
-        .order_by("entry_id", "asc")
+        .order_by_column("entry_id", "asc")
         .get()
         .await?
         .iter()
@@ -424,7 +424,7 @@ async fn stored_entries(
             "amount",
         ])
         .r#where("report_id", "=", report_id)
-        .order_by("entry_id", "asc")
+        .order_by_column("entry_id", "asc")
         .get()
         .await?
         .iter()

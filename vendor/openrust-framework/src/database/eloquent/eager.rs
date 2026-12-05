@@ -3,9 +3,10 @@ use std::{any::Any, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
-    Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels,
+    Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels, RelationCount,
     concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
     named_relations::{Descriptor, load_missing_children},
+    relation_count::RelationCountSource,
     relations::{MorphTo, NestedRelation, Relation as LoadedRelation},
 };
 
@@ -56,6 +57,22 @@ pub trait Relation<M: Model>: Copy + Send + Sync + 'static {
         Self: IntoHas<M>,
     {
         self.__exists(Some(condition.into()))
+    }
+
+    /// 创建可用于比较、投影和排序的关联记录计数。
+    fn count(self) -> RelationCount
+    where
+        Self: RelationCountSource<M>,
+    {
+        self.__count(None)
+    }
+
+    /// 仅计数符合条件的关联记录。
+    fn count_where(self, condition: impl Into<crate::database::query::Conditions>) -> RelationCount
+    where
+        Self: RelationCountSource<M>,
+    {
+        self.__count(Some(condition.into()))
     }
 }
 

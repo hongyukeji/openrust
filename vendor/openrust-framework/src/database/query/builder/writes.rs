@@ -424,6 +424,7 @@ impl Builder<'_> {
         let qualifier = self.grammar()?.table(table_reference(target))?;
         let (assignments, mut bindings) = json::compile_assignments(
             self.executor.compiler()?,
+            self.source_qualifier(),
             values.into(),
             Some(&qualifier),
             false,
@@ -567,8 +568,13 @@ impl Builder<'_> {
             assignments.push(format!("{target} = {source} {operator} ?"));
             bindings.push(value);
         }
-        let (columns, parameters) =
-            json::compile_assignments(self.executor.compiler()?, values, None, ordered)?;
+        let (columns, parameters) = json::compile_assignments(
+            self.executor.compiler()?,
+            self.source_qualifier(),
+            values,
+            None,
+            ordered,
+        )?;
         assignments.extend(columns);
         bindings.extend(parameters);
         if assignments.is_empty() {

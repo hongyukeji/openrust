@@ -274,7 +274,7 @@ async fn verify(config: Json, id: &str) {
         .unwrap();
     assert_eq!(author.get_attribute("name"), Some(&Value::from("made")));
     let related: RelatedCollection<Entry> = HasMany::new("id", "author_id")
-        .constrain(|query| query.order_by("id", "asc"))
+        .constrain(|query| query.order_by_column("id", "asc"))
         .get_results(&author)
         .await
         .unwrap();
@@ -498,7 +498,7 @@ async fn verify(config: Json, id: &str) {
             connection
                 .table("factory_entries")
                 .r#where("author_id", "=", owner.get_key().unwrap().clone())
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .pluck("name")
                 .await
                 .unwrap(),
@@ -739,7 +739,7 @@ async fn verify_child_relation_defaults(connection: &Connection) {
         let rows = connection
             .table("factory_entries")
             .r#where("author_id", "=", owner.get_key().unwrap().clone())
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .get()
             .await
             .unwrap();

@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-use super::{Builder, Column, Conditions, Order, Source, pluck_alias};
+use super::{Builder, Column, Conditions, OrderClause, Source, pluck_alias};
 
 pub(in crate::database) struct CursorPage {
     pub rows: Vec<Row>,
@@ -192,7 +192,7 @@ impl Builder<'_> {
         }
         if backwards {
             for order in &mut self.orders {
-                if let Order::Column(_, direction) = order {
+                if let OrderClause::Column(_, direction) = order {
                     *direction = if direction.eq_ignore_ascii_case("asc") {
                         "desc"
                     } else {
@@ -214,7 +214,7 @@ impl Builder<'_> {
     pub(in crate::database) fn order_for_pagination(self, column: &str) -> Self {
         if self.orders.is_empty() && self.union_orders.is_empty() {
             let qualified = self.qualify_source_column(column);
-            self.order_by(&qualified, "asc")
+            self.order_by_column(&qualified, "asc")
         } else {
             self
         }
@@ -339,7 +339,7 @@ impl Builder<'_> {
         self.orders
             .iter()
             .map(|order| {
-                let Order::Column(Column::Identifier(name), direction) = order else {
+                let OrderClause::Column(Column::Identifier(name), direction) = order else {
                     return Err(PaginationError::MissingCursorOrder.into());
                 };
                 let ascending = if direction.eq_ignore_ascii_case("asc") {

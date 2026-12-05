@@ -1,6 +1,9 @@
 use std::{marker::PhantomData, sync::Arc};
 
-use crate::database::query::{self, Conditions};
+use crate::database::{
+    Connection, DatabaseResult,
+    query::{self, Conditions},
+};
 
 use super::{
     Builder, IntoEager, Model, MorphEager, NamedRelations,
@@ -44,23 +47,32 @@ where
 
     fn exists(descriptor: Arc<Descriptor>, condition: Option<Conditions>) -> Conditions {
         Conditions::deferred_relation(move |connection, parent| {
-            let mut relation = relation_from::<R>(&*descriptor);
-            if let Some(condition) = condition.clone() {
-                relation = relation.with_path_constraint(move |_, qualifier| {
-                    let mut scoped = condition.clone();
-                    scoped.qualify_relation_columns(Some(R::Related::metadata().table), qualifier);
-                    scoped
-                })?;
-            }
-            let mut related = relation
-                .get_relation_existence_query(connection, parent)?
-                .reorder()
-                .select([query::Expression::new("1")]);
+            let mut related =
+                related_query::<R>(descriptor.as_ref(), connection, parent, condition.as_ref())?
+                    .reorder()
+                    .select([query::Expression::new("1")]);
             connection
                 .table(parent)
                 .exists_conditions(&mut related, false, false)
         })
     }
+}
+
+pub(super) fn related_query<R: NestedRelation + ExistenceRelation>(
+    descriptor: &Descriptor,
+    connection: &Connection,
+    parent: &str,
+    condition: Option<&Conditions>,
+) -> DatabaseResult<query::Builder<'static>> {
+    let mut relation = relation_from::<R>(descriptor);
+    if let Some(condition) = condition.cloned() {
+        relation = relation.with_path_constraint(move |_, qualifier| {
+            let mut scoped = condition.clone();
+            scoped.qualify_relation_columns(Some(R::Related::metadata().table), qualifier);
+            scoped
+        })?;
+    }
+    relation.get_relation_existence_query(connection, parent)
 }
 
 impl<M: Model> HasMethod<M> for MorphTo<M> {

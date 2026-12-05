@@ -179,7 +179,7 @@ async fn cache_interactions_preserve_source_time_and_count_on_native_driver() {
         .connection()
         .table("pulse_entries")
         .where_in("type", types.iter().cloned().map(Value::Text).collect())
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();
@@ -643,7 +643,7 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
     }
     let rows = db
         .table("pulse_entries")
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .get()
         .await
         .unwrap();

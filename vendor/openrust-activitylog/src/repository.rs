@@ -155,7 +155,7 @@ impl ActivityRepository {
                         let ids: Vec<Value> = tx
                             .table(table)
                             .r#where("created_at", "<", before.clone())
-                            .order_by("created_at", "asc")
+                            .order_by_column("created_at", "asc")
                             .limit(limit)
                             .get()
                             .await?

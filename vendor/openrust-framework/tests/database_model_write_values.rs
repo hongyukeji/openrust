@@ -257,7 +257,7 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
     let affected = Document::query()?
         .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
         .filter(col("write_tags.label").eq("selected"))
-        .order_by("write_documents.id", "asc").offset(1).limit(1)
+        .order_by_column("write_documents.id", "asc").offset(1).limit(1)
         .update_values(values! { score: col("score") + 7, "preferences->theme": "selected", updated_at: "2001-01-01 00:00:00" }).await?;
     assert_eq!(affected, 1);
     assert_eq!(
@@ -314,7 +314,7 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
         Document::query()?
             .before_query(move |query| {
                 called.fetch_add(1, Ordering::Relaxed);
-                Ok(query.order_by("id", "desc").offset(1).limit(1))
+                Ok(query.order_by_column("id", "desc").offset(1).limit(1))
             })
             .update_values(values! { score: col("score") + 4 })
             .await?,
@@ -340,7 +340,7 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
     );
     assert_eq!(
         Document::query()?
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .offset(2)
             .update_values(values! { "preferences->theme": "after-offset" })
             .await?,

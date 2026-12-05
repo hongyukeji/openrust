@@ -101,8 +101,8 @@ impl DatabaseVerificationAudit {
         let keys = self
             .expired(cutoff)
             .use_write_pdo()
-            .order_by("observed_minute", "asc")
-            .order_by("audit_key", "asc")
+            .order_by_column("observed_minute", "asc")
+            .order_by_column("audit_key", "asc")
             .limit(u64::from(limit))
             .pluck("audit_key")
             .await?;

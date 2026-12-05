@@ -22,8 +22,8 @@ impl ModerationStore {
             .use_write_pdo()
             .r#where("scope_key", "=", self.scope_key.as_str())
             .where_exact_text("review_id", id)
-            .order_by("observed_at", "asc")
-            .order_by("kind", "asc")
+            .order_by_column("observed_at", "asc")
+            .order_by_column("kind", "asc")
             .limit(4)
             .get()
             .await

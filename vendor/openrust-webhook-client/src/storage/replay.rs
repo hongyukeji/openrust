@@ -25,7 +25,7 @@ impl DatabaseWebhookStore {
         self.exhausted(self.connection.table("webhook_calls"))?
             .use_write_pdo()
             .select(FIELDS)
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .limit(u64::from(limit))
             .get()
             .await?

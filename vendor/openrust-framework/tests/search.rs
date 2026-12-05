@@ -212,7 +212,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     let page = db
         .table(table)
         .where_full_text(&["title", "body"], "openrust")
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .paginate_with(PageOptions {
             per_page: Some(1),
             page: Some(2),
@@ -228,7 +228,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     let mut model_query = Article::query_on(&db);
     model_query.where_full_text(&["title", "body"], "openrust");
     let article = model_query
-        .order_by("id", "asc")
+        .order_by_column("id", "asc")
         .first()
         .await
         .unwrap()
@@ -396,13 +396,19 @@ async fn model_search_paginates_through_the_http_entry_point() {
 
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok(BTreeMap::from([(
-                "database".into(),
-                json!({
-                    "default": "test",
-                    "connections": {"test": {"driver":"sqlite","database":":memory:"}}
-                }),
-            )]))
+            Ok(BTreeMap::from([
+                (
+                    "app".into(),
+                    json!({"locale": "en", "fallback_locale": "en"}),
+                ),
+                (
+                    "database".into(),
+                    json!({
+                        "default": "test",
+                        "connections": {"test": {"driver":"sqlite","database":":memory:"}}
+                    }),
+                ),
+            ]))
         })
         .with_routing(Routing::default().web(|| {
             Route::get("/search", endpoint)?;

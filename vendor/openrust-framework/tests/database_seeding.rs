@@ -132,7 +132,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
     other.boot().await.unwrap();
 
     let outside = Db::table("execution_routes").unwrap();
-    let mut portable = outside.order_by("marker", "asc");
+    let mut portable = outside.order_by_column("marker", "asc");
     let mut source = portable.subquery("execution_routes").select(["marker"]);
     let composed = Db::table("execution_routes")
         .unwrap()
@@ -232,7 +232,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
         assert_eq!(
             Db::table("execution_routes")?
                 .connection("reporting")
-                .order_by("marker", "asc")
+                .order_by_column("marker", "asc")
                 .paginate(1)
                 .await?
                 .total(),
@@ -667,7 +667,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
                     let query = connection
                         .table("cursor_sources")
                         .r#where("id", ">", minimum)
-                        .order_by("id", "asc");
+                        .order_by_column("id", "asc");
                     let mut rows = query.cursor();
                     while let Some(row) = rows.try_next().await? {
                         let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;

@@ -423,7 +423,7 @@ async fn verify_existing_attachments(
         .await?;
     let links = connection
         .table("seed_factory_links")
-        .order_by("child_id", "asc")
+        .order_by_column("child_id", "asc")
         .get()
         .await?;
     assert_eq!(links.len(), 3);
@@ -635,7 +635,7 @@ impl Seeder for PolymorphicFactories {
             let rows = connection
                 .table("seed_bulk")
                 .r#where("label", "like", "factory-%")
-                .order_by("label", "asc")
+                .order_by_column("label", "asc")
                 .get()
                 .await?;
             assert_eq!(rows.len(), 3);
@@ -772,7 +772,7 @@ impl Seeder for PolymorphicFactories {
             assert_eq!(rows.len(), 2);
             let rows = connection
                 .table("seed_factory_children")
-                .order_by("id", "asc")
+                .order_by_column("id", "asc")
                 .get()
                 .await?;
             assert_eq!(rows[0].get("generated_name"), Some(&"override-one".into()));
@@ -1472,7 +1472,7 @@ impl Seeder for PolymorphicFactories {
                 .await?;
             let labels = connection
                 .table("seed_factory_links")
-                .order_by("child_id", "asc")
+                .order_by_column("child_id", "asc")
                 .pluck("label")
                 .await?;
             assert_eq!(
@@ -2082,7 +2082,7 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
     let seeded = success(run(&["migrate", "--database=alternate", "--seed"]));
     assert!(seeded.contains("FirstSeeder DONE") && seeded.contains("ParameterSeeder DONE"));
     assert!(!seeded.contains("SilentSeeder"));
-    let rows = || db.table("seed_items").order_by("id", "asc");
+    let rows = || db.table("seed_items").order_by_column("id", "asc");
     assert_eq!(
         rows().pluck("name").await.unwrap(),
         ["first", "second", "silent", "parameter"].map(Value::from)
@@ -3176,7 +3176,7 @@ async fn verify_conditional_factory(db: &Connection) -> DatabaseResult<()> {
     assert_eq!(batch.create_on(db).await?.len(), 2);
     assert_eq!(
         db.table("conditional_factory_probe")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("name")
             .await?,
         ["unless fallback".into(), "batch".into(), "batch".into()]
@@ -3366,7 +3366,7 @@ async fn verify_relation_parent(db: &Connection) -> DatabaseResult<()> {
         .await?;
     assert_eq!(
         db.table("factory_child_probe")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("name")
             .await?,
         [
@@ -3895,7 +3895,7 @@ async fn verify_factory_shortcuts(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(
         connection
             .table("factory_shortcuts")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("label")
             .await?,
         [
@@ -4256,7 +4256,7 @@ async fn verify_attachment_pivot_count(connection: &Connection) -> DatabaseResul
         connection
             .table("expansion_links")
             .r#where("owner_id", "=", owner.get_key().unwrap().clone())
-            .order_by("child_id", "asc")
+            .order_by_column("child_id", "asc")
     };
     assert_eq!(
         labels(&inferred).pluck("label").await?,
@@ -4647,7 +4647,7 @@ async fn verify_sequence_lifecycle(connection: &Connection) -> DatabaseResult<()
     assert_eq!(
         connection
             .table("expansion_links")
-            .order_by("owner_id", "asc")
+            .order_by_column("owner_id", "asc")
             .pluck("label")
             .await?,
         ["first".into(), "second".into()]
@@ -4655,7 +4655,7 @@ async fn verify_sequence_lifecycle(connection: &Connection) -> DatabaseResult<()
     assert_eq!(
         connection
             .table("expansion_children")
-            .order_by("id", "asc")
+            .order_by_column("id", "asc")
             .pluck("label")
             .await?,
         [
