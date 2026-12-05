@@ -373,6 +373,38 @@ pub async fn create_readings() -> DatabaseResult<Vec<Reading>> {
 
 The array accepts one model type. Both single-record and array forms support `quietly()` before `.await` to suppress model events. The single-record form also supports the generated field setters. If a combinator requires a `Future`, call `IntoFuture::into_future` on the builder.
 
+#### Creating models through a query or a relation {#declared-model-create-through}
+
+Use a query or a model's `HasMany` or `HasOne` method as the target of `create!`. Wrap a query or relation variable in parentheses, as in `create!((query) { ... })`. A relation supplies the foreign key from its parent. That key takes precedence over values supplied by fields or `Fill` inputs. A query supplies its connection. Use `with_attributes` to supply explicit defaults, which the input can override.
+
+```rust
+use openrust::{database::DatabaseResult, model::{HasMany, create, model}};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    #[has_many(foreign_key = "author_id")]
+    pub articles: HasMany<Article>,
+}
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+}
+
+pub async fn draft(author: &Author) -> DatabaseResult<Article> {
+    create!(author.articles() { title: "First draft" }).await
+}
+
+pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
+    Article::query().create_many([create!(Article { author_id, title: "Release notes" })]).await
+}
+```
+
+`create_many` on a declared model's query accepts `Fill` inputs or create builders. Array-form `create!` can also target different parents for the same related model. The whole batch uses one transaction. If its targets use different connections, the batch fails and rolls back.
+
 #### Inserting and upserting typed rows {#declared-model-rows}
 
 Use `row!` to prepare one record or an array of records for a declared model. The macro accepts field shorthands, `None` for nullable fields, and a final `..input` from a `Fill` struct. You can also pass `Fill` inputs directly to `insert` or `upsert`.

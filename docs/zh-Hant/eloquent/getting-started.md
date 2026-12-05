@@ -372,6 +372,38 @@ pub async fn create_readings() -> DatabaseResult<Vec<Reading>> {
 
 同一個陣列接受一種模型型別。單筆和陣列形式都可以在 `.await` 前呼叫 `quietly()` 以抑制模型事件。單筆形式也可呼叫產生的欄位設定方法。組合器需要 `Future` 時，請在建構器上呼叫 `IntoFuture::into_future`。
 
+#### 透過查詢或關聯建立模型 {#declared-model-create-through}
+
+`create!` 可以接受查詢，或模型的 `HasMany`、`HasOne` 關聯方法。傳入查詢或關聯變數時用括號包起來，例如 `create!((query) { ... })`。關聯從父模型取得外鍵，優先於欄位或 `Fill` 輸入提供的值。查詢提供寫入連線。使用 `with_attributes` 可以指定預設屬性，輸入可以覆寫這些預設值。
+
+```rust
+use openrust::{database::DatabaseResult, model::{HasMany, create, model}};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    #[has_many(foreign_key = "author_id")]
+    pub articles: HasMany<Article>,
+}
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+}
+
+pub async fn draft(author: &Author) -> DatabaseResult<Article> {
+    create!(author.articles() { title: "First draft" }).await
+}
+
+pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
+    Article::query().create_many([create!(Article { author_id, title: "Release notes" })]).await
+}
+```
+
+宣告式模型的查詢方法 `create_many` 接受 `Fill` 輸入或建立建構器。陣列形式的 `create!` 也可為不同父模型建立相同型別的關聯模型。整個批次共用同一個交易。目標連線不一致時，整個批次都會失敗並復原。
+
 #### 插入及更新型別化資料列 {#declared-model-rows}
 
 使用 `row!` 可為宣告式模型準備一筆資料或一個資料列陣列。欄位支援同名變數簡寫和可空欄位的 `None`，最後可用 `..輸入` 展開 `Fill` 結構。你也可以將 `Fill` 輸入直接傳給 `insert` 或 `upsert`。

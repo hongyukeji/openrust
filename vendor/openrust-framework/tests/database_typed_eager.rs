@@ -1308,6 +1308,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(post.score, Some(3));
     assert!(post.save().await?);
     exercise_declared_relation_writes(connection, &author).await?;
+    Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
 
     connection
         .table("eager_posts")
@@ -1323,6 +1324,128 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     connection
         .table("eager_posts")
         .r#where("id", "=", 9201_i64)
+        .delete()
+        .await?;
+    Ok(())
+}
+
+async fn exercise_declared_relation_creates(
+    connection: &Connection,
+    author: &DeclaredAuthor,
+) -> DatabaseResult<()> {
+    let alternate = DeclaredAuthor::query().find_or_fail(1).await?;
+    let constrained = author
+        .posts()
+        .constrain(|query| query.with_attributes([("score".into(), 7_i64.into())].into(), true));
+    let explicit_fk = create!((constrained) {
+        id: 9401,
+        author_id: 999,
+        ..
+    })
+    .await?;
+    assert_eq!(
+        (explicit_fk.author_id, explicit_fk.score),
+        (author.id, Some(7))
+    );
+    assert_eq!(
+        explicit_fk.get_connection_name(),
+        Some(connection.get_name())
+    );
+
+    let batch = create!([
+        author.posts() { id: 9402, score: None },
+        alternate.favorite() { id: 9403, score: 5 },
+    ])
+    .await?;
+    assert_eq!(
+        (batch[0].id, batch[0].author_id, batch[0].score),
+        (9402, author.id, None)
+    );
+    assert_eq!(
+        (batch[1].id, batch[1].author_id, batch[1].score),
+        (9403, alternate.id, Some(5))
+    );
+
+    let query = DeclaredPost::query()
+        .filter(DeclaredPost::id.eq(99))
+        .with_attributes(
+            [
+                ("author_id".into(), alternate.id.into()),
+                ("score".into(), 3_i64.into()),
+            ]
+            .into(),
+            true,
+        );
+    let via_query = create!(query.clone_query()? { id: 9404, .. }).await?;
+    assert_eq!(
+        (via_query.author_id, via_query.score),
+        (alternate.id, Some(3))
+    );
+    #[derive(Fill)]
+    #[fills(DeclaredPost)]
+    struct SubmittedPost {
+        id: i64,
+    }
+    let input = SubmittedPost { id: 9405 };
+    let from_fill = query.create_many([&input]).await?;
+    assert_eq!(
+        (from_fill[0].id, from_fill[0].author_id, from_fill[0].score),
+        (9405, alternate.id, Some(3))
+    );
+    let bound = query
+        .create_many([create!(author.posts() { id: 9406, score: 12 })])
+        .await?;
+    assert_eq!((bound[0].author_id, bound[0].score), (author.id, Some(12)));
+
+    assert!(
+        create!([
+            author.posts() { id: 9410 },
+            alternate.posts() { id: 9401 },
+        ])
+        .await
+        .is_err()
+    );
+    assert!(DeclaredPost::query().find(9410).await?.is_none());
+
+    let reporting = Db::connection(Some("reporting"))?;
+    let reporting_author = DeclaredAuthor::query_on(&reporting).find_or_fail(2).await?;
+    let named_post = create!(reporting_author.posts() { id: 9414, score: 9 }).await?;
+    assert_eq!(named_post.get_connection_name(), Some("reporting"));
+    assert!(
+        DeclaredPost::query_on(&reporting)
+            .find(9414)
+            .await?
+            .is_some()
+    );
+    assert!(DeclaredPost::query().find(9414).await?.is_none());
+    reporting
+        .table("eager_posts")
+        .r#where("id", "=", 9414_i64)
+        .delete()
+        .await?;
+    assert!(matches!(
+        create!([
+            author.posts() { id: 9411 },
+            DeclaredPost::query_on(&reporting) { id: 9412, author_id: 2 },
+        ])
+        .await,
+        Err(DatabaseError::InvalidQuery("model transaction connection"))
+    ));
+    assert!(DeclaredPost::query().find(9411).await?.is_none());
+    assert!(
+        DeclaredPost::query_on(&reporting)
+            .find(9412)
+            .await?
+            .is_none()
+    );
+
+    let missing_key = DeclaredAuthor::from_state(ModelState::default());
+    connection.flush_query_log();
+    assert!(create!(missing_key.posts() { id: 9413 }).await.is_err());
+    assert!(connection.get_query_log().is_empty());
+    connection
+        .table("eager_posts")
+        .r#where("id", ">=", 9401_i64)
         .delete()
         .await?;
     Ok(())
@@ -2686,6 +2809,14 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        let author = DeclaredAuthor::query().find_or_fail(1).await?;
+        let created = create!(author.posts() { id: 9480, score: 5 }).await?;
+        assert_eq!(created.author_id, author.id);
+        Db::connection(None)?
+            .table("eager_posts")
+            .r#where("id", "=", created.id)
+            .delete()
+            .await?;
         let entries = create!([
             DeclaredWrite {
                 title: "HTTP 批量创建一",

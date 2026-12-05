@@ -764,6 +764,28 @@ impl<P: Model, R: Model> HasMany<P, R> {
     }
 }
 
+impl<P: Model, R: crate::database::eloquent::CreateModel> crate::database::eloquent::CreateTarget
+    for HasMany<P, R>
+{
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        R::__create_builder()
+            .in_context(move |attributes| {
+                let parent = self.0.bound_parent()?;
+                let connection = self.0.connection(&parent)?;
+                let query = self.0.configure(R::query_on(&connection))?;
+                let (mut model, mut attributes) = query.prepare_declared_create(attributes)?;
+                self.set_parent_attributes(&parent, &mut model)?;
+                attributes.extend(model.state().attributes.clone());
+                self.0.hydrate_inverse(&parent, &mut model);
+                Ok((model, attributes))
+            })
+            .into()
+    }
+}
+
 impl<P: Model, R: Model> Relation for HasMany<P, R> {
     type Parent = P;
     type Output = super::super::RelatedCollection<R>;

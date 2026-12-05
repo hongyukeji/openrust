@@ -147,6 +147,7 @@ impl<M: Model> Changes<M> {
 #[doc(hidden)]
 pub struct CreateBuilder<M: Model> {
     pending: Pending<M>,
+    context: Option<CreateContext<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
     quietly: bool,
@@ -154,8 +155,21 @@ pub struct CreateBuilder<M: Model> {
 
 #[doc(hidden)]
 pub trait CreateModel: Model {
+    type Builder: From<CreateBuilder<Self>> + IntoFuture<Output = DatabaseResult<Self>>;
+
     #[track_caller]
     fn __create_builder() -> CreateBuilder<Self>;
+}
+
+type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send>;
+
+/// 将查询或关系的写入上下文传给 `create!`。
+#[doc(hidden)]
+pub trait CreateTarget: Sized {
+    type Related: CreateModel;
+
+    #[track_caller]
+    fn __create_target(self) -> <Self::Related as CreateModel>::Builder;
 }
 
 impl<M: Model> CreateBuilder<M> {
@@ -163,6 +177,7 @@ impl<M: Model> CreateBuilder<M> {
     pub fn __new(columns: &'static [&'static str], required: &'static [&'static str]) -> Self {
         Self {
             pending: Pending::new(Location::caller()),
+            context: None,
             columns,
             required,
             quietly: false,
@@ -190,6 +205,14 @@ impl<M: Model> CreateBuilder<M> {
         self
     }
 
+    pub(super) fn in_context(
+        mut self,
+        context: impl FnOnce(Attributes) -> DatabaseResult<(M, Attributes)> + Send + 'static,
+    ) -> Self {
+        self.context = Some(Box::new(context));
+        self
+    }
+
     #[track_caller]
     pub fn __save_attributes(
         attributes: Attributes,
@@ -198,27 +221,56 @@ impl<M: Model> CreateBuilder<M> {
     ) -> DatabaseFuture<'static, DatabaseResult<M>> {
         Box::pin(with_query_caller(
             Location::caller(),
-            persistence::create_declared(attributes, columns, required, None),
+            persistence::create_declared(
+                M::from_state(ModelState::default()),
+                attributes,
+                columns,
+                required,
+                None,
+            ),
         ))
     }
 
+    fn prepare(self) -> DatabaseResult<PreparedCreate<M>> {
+        let attributes = self.pending.assignments?.__attributes();
+        let (mut model, attributes) = match self.context {
+            Some(context) => context(attributes)?,
+            None => (M::from_state(ModelState::default()), attributes),
+        };
+        model.state_mut().connection = Some(model.get_connection()?);
+        Ok(PreparedCreate {
+            model,
+            attributes,
+            columns: self.columns,
+            required: self.required,
+            quietly: self.quietly,
+            caller: self.pending.caller,
+        })
+    }
+}
+
+struct PreparedCreate<M> {
+    model: M,
+    attributes: Attributes,
+    columns: &'static [&'static str],
+    required: &'static [&'static str],
+    quietly: bool,
+    caller: &'static Location<'static>,
+}
+
+impl<M: Model> PreparedCreate<M> {
     fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
-        let Self {
-            pending,
-            columns,
-            required,
-            quietly,
-        } = self;
-        let work = with_query_caller(pending.caller, async move {
+        let work = with_query_caller(
+            self.caller,
             persistence::create_declared(
-                pending.assignments?.__attributes(),
-                columns,
-                required,
+                self.model,
+                self.attributes,
+                self.columns,
+                self.required,
                 transaction,
-            )
-            .await
-        });
-        if quietly {
+            ),
+        );
+        if self.quietly {
             Box::pin(M::without_events(work))
         } else {
             Box::pin(work)
@@ -231,7 +283,7 @@ impl<M: Model> IntoFuture for CreateBuilder<M> {
     type IntoFuture = DatabaseFuture<'static, Self::Output>;
 
     fn into_future(self) -> Self::IntoFuture {
-        self.run(None)
+        Box::pin(async move { self.prepare()?.run(None).await })
     }
 }
 
@@ -281,20 +333,24 @@ impl<M: Model> IntoFuture for CreateMany<M> {
     type IntoFuture = DatabaseFuture<'static, Self::Output>;
 
     fn into_future(self) -> Self::IntoFuture {
-        let Self {
-            mut creates,
-            quietly,
-        } = self;
+        let Self { creates, quietly } = self;
         let work = async move {
-            let connection = M::from_state(ModelState::default()).get_connection()?;
+            let mut pending = creates.into_iter();
+            let Some(first) = pending.next() else {
+                return Ok(Vec::new());
+            };
+            let first = first.prepare()?;
+            let connection = first.model.get_connection()?;
+            let mut pending = Some((first, pending));
             connection
                 .transaction(
                     move |transaction| {
-                        let creates = std::mem::take(&mut creates);
+                        let (first, creates) = pending.take().expect("创建事务只尝试一次");
                         Box::pin(async move {
-                            let mut models = Vec::with_capacity(creates.len());
+                            let mut models = Vec::with_capacity(creates.len() + 1);
+                            models.push(first.run(Some(transaction)).await?);
                             for create in creates {
-                                models.push(create.run(Some(transaction)).await?);
+                                models.push(create.prepare()?.run(Some(transaction)).await?);
                             }
                             Ok(models)
                         })
@@ -322,6 +378,42 @@ pub fn __create_many<M: Model, V: IntoCreate<M>>(
             .map(|input| input.__into_create(location))
             .collect(),
         quietly: false,
+    }
+}
+
+impl<M: CreateModel> CreateMany<M> {
+    pub(super) fn through_query(mut self, query: DatabaseResult<Builder<'static, M>>) -> Self {
+        let query = match query {
+            Ok(query) => std::sync::Arc::new(query),
+            Err(error) => {
+                if let Some(create) = self.creates.first_mut() {
+                    create.pending.assignments = Err(error);
+                }
+                return self;
+            }
+        };
+        for create in &mut self.creates {
+            let query = query.clone();
+            let previous = create.context.take();
+            create.context = Some(Box::new(move |attributes| {
+                let (draft, attributes) = query.prepare_declared_create(attributes)?;
+                let Some(previous) = previous else {
+                    return Ok((draft, attributes));
+                };
+                let (mut model, attributes) = previous(attributes)?;
+                if !draft
+                    .get_connection()?
+                    .same_query_source(&model.get_connection()?)
+                {
+                    return Err(DatabaseError::InvalidQuery(
+                        "批量创建的连接与关系连接不一致",
+                    ));
+                }
+                model.state_mut().casts.merge_from(&draft.state().casts);
+                Ok((model, attributes))
+            }));
+        }
+        self
     }
 }
 

@@ -3387,6 +3387,16 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         pending
     }
 
+    pub(super) fn prepare_declared_create(
+        &self,
+        attributes: Attributes,
+    ) -> DatabaseResult<(M, Attributes)> {
+        Ok((
+            self.make_with_attributes(Attributes::new())?,
+            self.creation_attributes(attributes),
+        ))
+    }
+
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
         let connection = self.source_connection()?;
         if self.casts.is_empty() && self.model_table.is_none() {
@@ -5258,6 +5268,32 @@ impl<M: super::MassUpdateModel> DeclaredBuilder<M> {
             .clone_connection_query()
             .map(|query| self.snapshot(query).into_builder());
         M::MassUpdate::from(super::MassUpdateBuilder::new(query))
+    }
+}
+
+impl<M: super::CreateModel> DeclaredBuilder<M> {
+    /// 在查询使用的连接上创建并回读模型，整批共用一个事务。
+    #[track_caller]
+    pub fn create_many<V: super::IntoCreate<M>>(
+        &self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> super::CreateMany<M> {
+        let query = self
+            .query
+            .clone_connection_query()
+            .map(|query| self.snapshot(query).into_builder());
+        super::__create_many(creates).through_query(query)
+    }
+}
+
+impl<M: super::CreateModel, Mode: 'static> super::CreateTarget for Builder<'static, M, Mode> {
+    type Related = M;
+
+    #[track_caller]
+    fn __create_target(self) -> M::Builder {
+        M::__create_builder()
+            .in_context(move |attributes| self.prepare_declared_create(attributes))
+            .into()
     }
 }
 

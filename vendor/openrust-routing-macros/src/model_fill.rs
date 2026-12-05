@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::{
-    Data, DeriveInput, Error, ExprStruct, Field, Fields, Ident, LitStr, Member, Path, Result,
+    Data, DeriveInput, Error, Expr, ExprStruct, Field, FieldValue, Fields, Ident, LitStr, Member,
+    Path, Result, Token, braced, bracketed,
     ext::IdentExt,
     parse::{Parse, ParseStream},
     spanned::Spanned,
@@ -140,30 +141,97 @@ fn constant(name: &str, span: Span) -> Result<Ident> {
     Ok(ident)
 }
 
-pub(crate) fn create(input: syn::Expr) -> Result<TokenStream> {
-    if let syn::Expr::Array(array) = input {
-        if array.elems.is_empty() {
-            return Err(Error::new_spanned(array, "create! 至少需要一条模型记录"));
+pub(crate) enum CreateInput {
+    Single(Box<CreateLiteral>),
+    Batch(Vec<CreateLiteral>),
+}
+
+impl Parse for CreateInput {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        if input.peek(syn::token::Bracket) {
+            let content;
+            let brackets = bracketed!(content in input);
+            let creates = content.parse_terminated(CreateLiteral::parse, Token![,])?;
+            if creates.is_empty() {
+                return Err(Error::new(
+                    brackets.span.join(),
+                    "create! 至少需要一条模型记录",
+                ));
+            }
+            Ok(Self::Batch(creates.into_iter().collect()))
+        } else {
+            Ok(Self::Single(Box::new(input.parse()?)))
         }
-        let creates = array
-            .elems
-            .into_iter()
-            .map(create_literal)
-            .collect::<Result<Vec<_>>>()?;
-        Ok(quote!(::openrust::database::eloquent::__create_many([#(#creates),*])))
-    } else {
-        create_literal(input)
     }
 }
 
-fn create_literal(input: syn::Expr) -> Result<TokenStream> {
-    let syn::Expr::Struct(input) = input else {
-        return Err(Error::new_spanned(
-            input,
-            "create! 需要声明式模型的结构体字面量",
-        ));
+pub(crate) struct CreateLiteral {
+    target: Expr,
+    fields: Vec<FieldValue>,
+    rest: Option<Box<Expr>>,
+}
+
+impl Parse for CreateLiteral {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let target = input.call(Expr::parse_without_eager_brace)?;
+        let content;
+        braced!(content in input);
+        let mut fields = Vec::new();
+        let mut rest = None;
+        while !content.is_empty() {
+            if content.peek(Token![..]) {
+                content.parse::<Token![..]>()?;
+                if !content.is_empty() && !content.peek(Token![,]) {
+                    rest = Some(content.parse()?);
+                }
+                if !content.is_empty() {
+                    content.parse::<Token![,]>()?;
+                }
+                if !content.is_empty() {
+                    return Err(content.error("`..输入` 必须放在最后"));
+                }
+                break;
+            }
+            fields.push(content.parse()?);
+            if !content.is_empty() {
+                content.parse::<Token![,]>()?;
+            }
+        }
+        Ok(Self {
+            target,
+            fields,
+            rest,
+        })
+    }
+}
+
+pub(crate) fn create(input: CreateInput) -> Result<TokenStream> {
+    match input {
+        CreateInput::Single(create) => create_literal(*create),
+        CreateInput::Batch(creates) => {
+            let creates = creates
+                .into_iter()
+                .map(create_literal)
+                .collect::<Result<Vec<_>>>()?;
+            Ok(quote!(::openrust::database::eloquent::__create_many([#(#creates),*])))
+        }
+    }
+}
+
+fn create_literal(input: CreateLiteral) -> Result<TokenStream> {
+    let CreateLiteral {
+        target,
+        fields,
+        rest,
+    } = input;
+    let Expr::Path(path) = target else {
+        return create_through(target, fields, rest);
     };
-    let (model, assignments) = model_assignments(input)?;
+    if path.qself.is_some() {
+        return Err(Error::new_spanned(path, "模型写入需要具体模型类型"));
+    }
+    let model = path.path;
+    let assignments = assignments_expression(&model, fields, rest)?;
     let constructor = Ident::new("__model_create", Span::mixed_site());
     Ok(quote! {{
         let #constructor = {
@@ -173,6 +241,36 @@ fn create_literal(input: syn::Expr) -> Result<TokenStream> {
         };
         #constructor(#assignments)
     }})
+}
+
+fn create_through(
+    mut target: Expr,
+    fields: Vec<FieldValue>,
+    rest: Option<Box<Expr>>,
+) -> Result<TokenStream> {
+    // 括号在宏输入中区分变量和模型路径，生成的函数参数已经有边界。
+    while let Expr::Paren(parenthesized) = target {
+        target = *parenthesized.expr;
+    }
+    let rest = rest.map(|value| quote!(.fill(#value)));
+    let mut columns = BTreeSet::new();
+    let setters = fields.into_iter().map(|field| {
+        let Member::Named(member) = field.member else {
+            return Err(Error::new_spanned(field, "模型写入需要具名列"));
+        };
+        if !columns.insert(member.unraw().to_string()) {
+            return Err(Error::new_spanned(member, "同一个模型列只能声明一次"));
+        }
+        let value = field.expr;
+        if matches!(&value, Expr::Path(path) if path.qself.is_none() && path.path.is_ident("None")) {
+            Ok(quote!(.#member(::openrust::model::Null)))
+        } else {
+            Ok(quote!(.#member(#value)))
+        }
+    }).collect::<Result<Vec<_>>>()?;
+    Ok(
+        quote!(::openrust::database::eloquent::CreateTarget::__create_target(#target) #rest #(#setters)*),
+    )
 }
 
 pub(crate) fn row(input: syn::Expr) -> Result<TokenStream> {
@@ -208,16 +306,25 @@ fn model_assignments(input: ExprStruct) -> Result<(syn::Path, TokenStream)> {
         return Err(Error::new_spanned(input.path, "模型写入需要具体模型类型"));
     }
     let model = input.path;
+    let assignments = assignments_expression(&model, input.fields, input.rest)?;
+    Ok((model, assignments))
+}
+
+fn assignments_expression(
+    model: &Path,
+    model_fields: impl IntoIterator<Item = FieldValue>,
+    rest: Option<Box<Expr>>,
+) -> Result<TokenStream> {
     let assignments = Ident::new("__openrust_assignments", Span::mixed_site());
     let mut values = Vec::new();
-    let rest = input.rest.map(|value| {
+    let rest = rest.map(|value| {
         let local = Ident::new("__openrust_fill_input", Span::mixed_site());
         values.push(quote!(let #local = #value;));
         quote!(::openrust::model::Fill::__fill(#local, &mut #assignments)?;)
     });
     let mut fields = Vec::new();
     let mut columns = BTreeSet::new();
-    for (index, field) in input.fields.into_iter().enumerate() {
+    for (index, field) in model_fields.into_iter().enumerate() {
         let Member::Named(member) = field.member else {
             return Err(Error::new_spanned(field, "模型写入需要具名列"));
         };
@@ -244,5 +351,5 @@ fn model_assignments(input: ExprStruct) -> Result<(syn::Path, TokenStream)> {
             Ok(#assignments)
         })()
     }};
-    Ok((model, expression))
+    Ok(expression)
 }

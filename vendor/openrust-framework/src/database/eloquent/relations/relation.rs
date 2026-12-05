@@ -300,7 +300,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             .as_deref()
             .cloned()
             .map(P::from_state)
-            .ok_or(DatabaseError::InvalidQuery("更新关系前需要绑定父模型"))
+            .ok_or(DatabaseError::InvalidQuery("写入关系前需要绑定父模型"))
     }
 
     pub const fn with_discriminator(mut self, column: &'static str, alias: &'static str) -> Self {

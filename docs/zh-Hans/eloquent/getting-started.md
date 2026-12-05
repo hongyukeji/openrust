@@ -372,6 +372,38 @@ pub async fn create_readings() -> DatabaseResult<Vec<Reading>> {
 
 同一个数组接受一种模型类型。单条和数组形式都可以在 `.await` 前调用 `quietly()` 来抑制模型事件。单条形式还可以调用生成的字段设置方法。当组合器需要 `Future` 时，对构建器调用 `IntoFuture::into_future`。
 
+#### 通过查询或关系创建模型 {#declared-model-create-through}
+
+`create!` 可以接受查询，或模型的 `HasMany`、`HasOne` 关系方法。传入查询或关系变量时用括号包起来，例如 `create!((query) { ... })`。关系从父模型取得外键，优先于字段或 `Fill` 输入中提供的值。查询提供写入连接。使用 `with_attributes` 可以指定默认属性，输入可以覆盖这些默认值。
+
+```rust
+use openrust::{database::DatabaseResult, model::{HasMany, create, model}};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    #[has_many(foreign_key = "author_id")]
+    pub articles: HasMany<Article>,
+}
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+}
+
+pub async fn draft(author: &Author) -> DatabaseResult<Article> {
+    create!(author.articles() { title: "First draft" }).await
+}
+
+pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
+    Article::query().create_many([create!(Article { author_id, title: "Release notes" })]).await
+}
+```
+
+声明式模型的查询方法 `create_many` 接受 `Fill` 输入或创建构建器。数组形式的 `create!` 也可以为不同父模型创建同一种关联模型。整批写入共用一个事务，目标连接不一致时整批失败并回滚。
+
 #### 插入和更新类型化记录 {#declared-model-rows}
 
 用 `row!` 为声明式模型准备一条记录或一个记录数组。字段支持同名变量简写和可空字段的 `None`，最后可以用 `..输入` 展开 `Fill` 结构体。也可以把 `Fill` 输入直接交给 `insert` 或 `upsert`。

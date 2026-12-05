@@ -592,6 +592,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
 
         impl #framework::CreateModel for #name {
+            type Builder = #create;
+
             #[track_caller]
             fn __create_builder() -> #framework::CreateBuilder<Self> {
                 #framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS)
@@ -692,6 +694,10 @@ fn write_builders(
             fn into_future(self) -> Self::IntoFuture {
                 ::core::future::IntoFuture::into_future(self.0)
             }
+        }
+
+        impl ::core::convert::From<#framework::CreateBuilder<#name>> for #create {
+            fn from(builder: #framework::CreateBuilder<#name>) -> Self { Self(builder) }
         }
 
         impl ::openrust::model::IntoCreate<#name> for #create {

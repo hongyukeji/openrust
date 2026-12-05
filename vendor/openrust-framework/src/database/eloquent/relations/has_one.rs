@@ -538,3 +538,13 @@ impl<P: Model, R: Model> super::ConstrainableRelation for HasOne<P, R> {
         self
     }
 }
+impl<P: Model, R: crate::database::eloquent::CreateModel> crate::database::eloquent::CreateTarget
+    for HasOne<P, R>
+{
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        crate::database::eloquent::CreateTarget::__create_target(self.0)
+    }
+}

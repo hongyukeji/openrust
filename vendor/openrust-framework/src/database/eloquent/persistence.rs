@@ -239,12 +239,12 @@ enum WriteMode<'a> {
 }
 
 pub(super) async fn create_declared<M: Model>(
+    mut model: M,
     attributes: super::Attributes,
     columns: &'static [&'static str],
     required: &'static [&'static str],
     transaction: Option<&mut Transaction>,
 ) -> DatabaseResult<M> {
-    let mut model = M::from_state(ModelState::default());
     let connection = operation_connection(&model, transaction.as_deref())?;
     model.state_mut().connection = Some(connection);
     model.force_fill_async(attributes).await?;
