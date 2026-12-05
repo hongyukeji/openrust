@@ -68,6 +68,15 @@ impl<M, T> Column<M, T> {
         }
     }
 
+    #[doc(hidden)]
+    pub const fn __model(table: &'static str, name: &'static str) -> Self {
+        Self {
+            name,
+            table: Some(table),
+            marker: PhantomData,
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         self.name
     }

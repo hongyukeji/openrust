@@ -83,8 +83,8 @@ pub use metadata::ModelMetadata;
 pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
 pub use model_fields::{
-    __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasOne,
-    MorphMany, MorphOne, MorphToMany, MorphedByMany,
+    __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasManyThrough,
+    HasOne, HasOneThrough, MorphMany, MorphOne, MorphToMany, MorphedByMany,
 };
 pub use model_list::ModelList;
 #[doc(hidden)]

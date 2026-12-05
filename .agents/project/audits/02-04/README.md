@@ -366,6 +366,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 独立消费者和三语示例使用 Rust 1.95.0 编译。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 组合编译、全仓格式、三语站点及 18 项浏览器检查通过。声明式穿越关系缺口由独立消费者确认，现有低层联结能力可复用，第二跳多态类型、第一跳声明条件及查询创建失败语义仍需接续验收。macOS 与 REL-V01 继续跟踪。证据见 `target/tmp/rel-v01-wsl/lr03-bound-owner/` 及 `target/tmp/rel-v01-wsl/lr03-bound-owner-regressions/`。
 
 
+## LR-03 声明式穿越关系
+
+- 从 `master` 的 `b0c334078a69bd2e96c75a25667aa2510237b8dc` 接续。独立消费者确认两个字段类型和宏入口缺失。固定 Laravel Rust 的声明绑定两条直接或多态子关系，继承两个关系的键和筛选，允许在单条穿越关系上显式选行，并为通过穿越关系创建提供中间关系提示。旧版 `6d1a8192` 中未发现可复用的穿越关系实现；本仓复用已注册的关系描述符和已有穿越联结、模型写入与预加载。声明式类型化列携带模型表名，模型查询使用别名时重新限定列，可区分中间和目标表的同名字段。既有查询闭包与新的条件表达式均可用作声明筛选。 [固定穿越关系教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/model-relationships.md#L285-L354) · [固定宏定义](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/relation.rs#L848-L872)
+- Rust 1.95.0、WSL2 Ubuntu 24.04 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7、TCP HTTP、独立 Artisan 和既有失败契约共 7 项通过。覆盖第一跳禁用记录、多态别名与父键隔离、第二跳筛选、同名列和表别名、选行与查询筛选顺序、存在计数、预加载、更新范围、拒绝单条与批量创建、失败信息指出第二跳。首轮 MySQL 拒绝测试表的物理列名 `rank`，在驱动关键词表核对为保留字后改为显式列映射并复验。
+- 28 项消费者回归通过，含 `eloquent_relationships` 的 SQLite／MySQL 与 `model_fields`，独立旧工厂回归沿用 `RUST_MIN_STACK=16777216`。三语示例与原缺口探针使用 Rust 1.95.0 独立编译，所属关系和已选行关系拒绝作为第二跳。Windows 严格 Clippy、`sanctum,webhook-client,webhook-server,content-moderation,telescope` 组合编译、全仓格式及 18 项三语浏览器检查通过。继续核对关系声明筛选的创建默认值及其他直接终结方法。macOS 和 REL-V01 继续跟踪。证据见 `target/tmp/rel-v01-wsl/lr03-declared-through/` 与 `target/tmp/rel-v01-wsl/lr03-declared-through-regressions/`。
+
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

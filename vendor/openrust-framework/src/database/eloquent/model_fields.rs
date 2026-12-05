@@ -233,6 +233,8 @@ impl<R: Model, J: ManyFieldRows<R>> Deref for LoadedMany<R, J> {
 }
 
 pub type HasMany<R> = LoadedMany<R>;
+/// 通过中间模型加载的多条关联记录。
+pub type HasManyThrough<R> = LoadedMany<R>;
 pub type BelongsToMany<R, J = ()> = LoadedMany<R, J>;
 pub type MorphMany<R> = LoadedMany<R>;
 pub type MorphToMany<R, J = ()> = LoadedMany<R, J>;
@@ -350,5 +352,7 @@ impl<T: OneFieldRow<Model = R>, R: Model> Deref for LoadedOne<T> {
 }
 
 pub type HasOne<R> = LoadedOne<R>;
+/// 通过中间模型加载的单条关联记录。
+pub type HasOneThrough<R> = LoadedOne<R>;
 pub type BelongsTo<R> = LoadedOne<R>;
 pub type MorphOne<R> = LoadedOne<R>;

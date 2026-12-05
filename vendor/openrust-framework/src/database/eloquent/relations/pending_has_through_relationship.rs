@@ -1,5 +1,8 @@
 use super::{HasMany, HasManyThrough, HasOne, HasOneThrough, MorphMany, MorphOne};
-use crate::database::eloquent::Model;
+use crate::database::{
+    DatabaseResult,
+    eloquent::{Builder, Model},
+};
 
 /// The keys and cardinality of an existing direct or polymorphic relationship.
 pub trait ThroughRelation: Sized {
@@ -24,6 +27,19 @@ pub trait ThroughRelation: Sized {
     fn finish<P: Model>(
         relation: HasManyThrough<P, Self::Parent, Self::Related>,
     ) -> Self::Through<P>;
+
+    #[doc(hidden)]
+    fn configure_hop(
+        &self,
+        query: Builder<'static, Self::Related>,
+    ) -> DatabaseResult<Builder<'static, Self::Related>> {
+        Ok(query)
+    }
+
+    #[doc(hidden)]
+    fn is_ranked(&self) -> bool {
+        false
+    }
 }
 
 /// A through relationship waiting for its second relationship descriptor.
@@ -55,7 +71,7 @@ fn combine<L: ThroughRelation, D: ThroughRelation<Parent = L::Related>>(
 }
 
 macro_rules! through_relation {
-    ($relation:ident, $many:literal, $output:ident, $keys:expr, $finish:expr) => {
+    ($relation:ident, $many:literal, $output:ident, [$($field:tt)+], $finish:expr) => {
         impl<P: Model, R: Model> ThroughRelation for $relation<P, R> {
             type Parent = P;
             type Related = R;
@@ -69,7 +85,8 @@ macro_rules! through_relation {
                 &'static str,
                 Option<(&'static str, &'static str)>,
             ) {
-                $keys(self)
+                let keys = &self$($field)+;
+                (keys.parent, keys.related, keys.discriminator)
             }
 
             fn pending(self) -> Self::Pending {
@@ -79,40 +96,37 @@ macro_rules! through_relation {
             fn finish<T: Model>(relation: HasManyThrough<T, P, R>) -> Self::Through<T> {
                 $finish(relation)
             }
+
+            fn configure_hop(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {
+                self$($field)+.configure(query)
+            }
+
+            fn is_ranked(&self) -> bool {
+                self$($field)+.selection.is_some()
+            }
         }
     };
 }
 
-fn keys<P: Model, R: Model>(
-    relation: &HasMany<P, R>,
-) -> (
-    &'static str,
-    &'static str,
-    Option<(&'static str, &'static str)>,
-) {
-    let keys = &relation.0;
-    (keys.parent, keys.related, keys.discriminator)
-}
-
-through_relation!(HasMany, true, HasManyThrough, keys, std::convert::identity);
+through_relation!(HasMany, true, HasManyThrough, [.0], std::convert::identity);
 through_relation!(
     HasOne,
     false,
     HasOneThrough,
-    |relation: &HasOne<P, R>| keys(&relation.0),
+    [.0.0],
     HasManyThrough::one
 );
 through_relation!(
     MorphMany,
     true,
     HasManyThrough,
-    |relation: &MorphMany<P, R>| keys(&relation.0),
+    [.0.0],
     std::convert::identity
 );
 through_relation!(
     MorphOne,
     false,
     HasOneThrough,
-    |relation: &MorphOne<P, R>| keys(&relation.0.0),
+    [.0.0.0],
     HasManyThrough::one
 );

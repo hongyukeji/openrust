@@ -781,6 +781,48 @@ pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<St
 }
 ```
 
+### Declaring through relationships {#declared-through-relations}
+
+Declare `#[has_many_through]` or `#[has_one_through]` with the first and second relationship methods. Each hop is an unranked `HasMany`, `HasOne`, `MorphMany`, or `MorphOne` relation. The through relationship inherits both hops’ keys, filters, and morph types. Put `latest_of_many`, `oldest_of_many`, or `of_many` on the through declaration to rank its related rows.
+
+Use the bound method to query across both tables and the model method to preload or count the relationship. `Environment::name` refers to the intermediate table even if `Deployment` also has a `name` column. To create a deployment, create it through `environment.deployments()`. Creating through the project’s relationship returns an error that identifies the intermediate relationship.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::model::{HasMany, HasManyThrough, HasOneThrough, model};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    #[has_many]
+    pub environments: HasMany<Environment>,
+    #[has_many_through(Project::environments, Environment::deployments)]
+    pub deployments: HasManyThrough<Deployment>,
+    #[has_one_through(Project::environments, Environment::deployments, latest_of_many)]
+    pub latest_deployment: HasOneThrough<Option<Deployment>>,
+}
+
+#[model]
+pub struct Environment {
+    pub id: i64,
+    pub project_id: i64,
+    pub name: String,
+    #[has_many]
+    pub deployments: HasMany<Deployment>,
+}
+
+#[model]
+pub struct Deployment {
+    pub id: i64,
+    pub environment_id: i64,
+    pub name: String,
+}
+
+pub async fn production(project: &Project) -> DatabaseResult<Collection<Deployment>> {
+    project.deployments().filter(Environment::name.eq("production")).get().await
+}
+```
+
 ### Constraining a relation method {#typed-relation-query}
 
 Use `query` on a registered relation method or a nested eager-load declaration to filter, sort, or page the related models. The callback runs once when you build the declaration. The query executes when the relation is loaded and uses the relation’s resolved connection unless the callback supplies an explicit one.

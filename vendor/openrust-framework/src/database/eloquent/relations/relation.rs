@@ -242,6 +242,34 @@ pub trait ConstrainableRelation: ExistenceRelation {
         + Sync
         + 'static,
     ) -> Self;
+
+    #[doc(hidden)]
+    fn __declared_filter(self, filter: impl DeclaredRelationFilter<Self::Related>) -> Self
+    where
+        Self: Sized,
+    {
+        self.constrain_query(move |query| filter.apply(query))
+    }
+}
+
+#[doc(hidden)]
+pub trait DeclaredRelationFilter<M: Model>: Send + Sync + 'static {
+    fn apply(&self, query: Builder<'static, M>) -> Builder<'static, M>;
+}
+
+impl<M: Model> DeclaredRelationFilter<M> for query::Conditions {
+    fn apply(&self, query: Builder<'static, M>) -> Builder<'static, M> {
+        query.filter(self.clone())
+    }
+}
+
+impl<M: Model, F> DeclaredRelationFilter<M> for F
+where
+    F: Fn(Builder<'static, M>) -> Builder<'static, M> + Send + Sync + 'static,
+{
+    fn apply(&self, query: Builder<'static, M>) -> Builder<'static, M> {
+        self(query)
+    }
 }
 
 type Configure<R> =

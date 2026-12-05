@@ -1062,6 +1062,61 @@ struct EagerMediaLabel {
 }
 
 #[morph]
+#[allow(clippy::large_enum_variant)]
+enum ThroughWorkspace {
+    Project(ThroughProject),
+    Other(ThroughOther),
+}
+
+#[model(table = "through_projects", morph = "project")]
+struct ThroughProject {
+    id: i64,
+    #[morph_many(ThroughEnvironment::workspace, filter = ThroughEnvironment::active.eq(true))]
+    environments: openrust::model::MorphMany<ThroughEnvironment>,
+    #[has_many_through(ThroughProject::environments, ThroughEnvironment::deployments)]
+    deployments: openrust::model::HasManyThrough<ThroughDeployment>,
+    #[has_one_through(ThroughProject::environments, ThroughEnvironment::deployments, latest_of_many = ThroughDeployment::rank)]
+    latest: openrust::model::HasOneThrough<Option<ThroughDeployment>>,
+}
+
+#[model(table = "through_others", morph = "other")]
+struct ThroughOther {
+    id: i64,
+}
+
+#[morph]
+enum ThroughHost {
+    Environment(ThroughEnvironment),
+    Other(ThroughOther),
+}
+
+#[model(table = "through_environments", morph = "environment")]
+struct ThroughEnvironment {
+    id: i64,
+    name: String,
+    active: bool,
+    workspace_type: MorphType<ThroughWorkspace>,
+    workspace_id: i64,
+    #[morph_to]
+    workspace: openrust::model::MorphTo<ThroughWorkspace>,
+    #[morph_many(ThroughDeployment::host, filter = ThroughDeployment::visible.eq(true))]
+    deployments: openrust::model::MorphMany<ThroughDeployment>,
+}
+
+#[model(table = "through_deployments")]
+struct ThroughDeployment {
+    id: i64,
+    name: String,
+    visible: bool,
+    #[column("deployment_rank")]
+    rank: i64,
+    host_type: MorphType<ThroughHost>,
+    host_id: i64,
+    #[morph_to]
+    host: openrust::model::MorphTo<ThroughHost>,
+}
+
+#[morph]
 enum KeyedMedia {
     Reference(MediaReference),
 }
@@ -1496,6 +1551,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
     Box::pin(exercise_nested_owner_creates(connection)).await?;
     Box::pin(exercise_typed_morph_columns(connection)).await?;
+    Box::pin(exercise_declared_through(connection)).await?;
 
     connection
         .table("eager_posts")
@@ -1513,6 +1569,100 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .r#where("id", "=", 9201_i64)
         .delete()
         .await?;
+    Ok(())
+}
+
+async fn exercise_declared_through(connection: &Connection) -> DatabaseResult<()> {
+    for sql in [
+        "CREATE TABLE case_through_projects (id BIGINT PRIMARY KEY)",
+        "CREATE TABLE case_through_others (id BIGINT PRIMARY KEY)",
+        "CREATE TABLE case_through_environments (id BIGINT PRIMARY KEY, name VARCHAR(48), active BOOLEAN, workspace_type VARCHAR(40), workspace_id BIGINT)",
+        "CREATE TABLE case_through_deployments (id BIGINT PRIMARY KEY, name VARCHAR(48), visible BOOLEAN, deployment_rank BIGINT, host_type VARCHAR(40), host_id BIGINT)",
+        "INSERT INTO case_through_projects VALUES (1), (2)",
+        "INSERT INTO case_through_others VALUES (1), (10)",
+        "INSERT INTO case_through_environments VALUES (10, 'production', TRUE, 'project', 1), (11, 'test', TRUE, 'project', 1), (12, 'production', FALSE, 'project', 1), (13, 'production', TRUE, 'other', 1), (14, 'production', TRUE, 'project', 2)",
+        "INSERT INTO case_through_deployments VALUES (100, 'stable', TRUE, 10, 'environment', 10), (101, 'beta', TRUE, 12, 'environment', 11), (102, 'disabled environment', TRUE, 98, 'environment', 12), (103, 'different workspace type', TRUE, 98, 'environment', 13), (104, 'different host type', TRUE, 98, 'other', 10), (105, 'hidden', FALSE, 99, 'environment', 10), (106, 'another project', TRUE, 98, 'environment', 14)",
+    ] {
+        connection.statement(sql, &[]).await?;
+    }
+    let project = ThroughProject::query()
+        .with((ThroughProject::deployments, ThroughProject::latest))
+        .with_count(ThroughProject::deployments)
+        .find_or_fail(1)
+        .await?;
+    assert_eq!(project.deployments.count(), 2);
+    assert_eq!(project.deployments.len(), 2);
+    assert_eq!(project.latest.as_ref().unwrap().id, 101);
+    assert_eq!(project.deployments().count().await?, 2);
+    let production = ThroughEnvironment::name.eq("production");
+    assert_eq!(
+        project
+            .deployments()
+            .filter(production.clone())
+            .sole()
+            .await?
+            .id,
+        100
+    );
+    assert!(
+        project
+            .latest()
+            .filter(production.clone())
+            .first()
+            .await?
+            .is_none()
+    );
+    assert_eq!(project.latest().first().await?.unwrap().id, 101);
+    assert_eq!(
+        ThroughProject::query()
+            .has_where(ThroughProject::deployments, production)
+            .count("*")
+            .await?,
+        2
+    );
+    let selected = project
+        .deployments()
+        .filter(ThroughDeployment::id.eq(100_i64) | ThroughDeployment::id.eq(104_i64));
+    assert_eq!(update!(selected { name: "updated" }).await?, 1);
+    assert_eq!(
+        ThroughDeployment::query().find_or_fail(104_i64).await?.name,
+        "different host type"
+    );
+    let aliased = ThroughDeployment::query()
+        .order_by(ThroughDeployment::rank)
+        .from("through_deployments as selected_deployment")
+        .filter(ThroughDeployment::name.eq("updated"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(aliased.id, 100);
+    let failure = create!(project.deployments() { id: 107 }).await;
+    assert!(matches!(
+        failure,
+        Err(DatabaseError::ThroughCreation {
+            relation: "deployments",
+            via: "ThroughEnvironment::deployments"
+        })
+    ));
+    let failure = project
+        .latest()
+        .create_many([ThroughDeployment::create().id(109)])
+        .await;
+    assert!(matches!(
+        failure,
+        Err(DatabaseError::ThroughCreation {
+            relation: "latest",
+            ..
+        })
+    ));
+    assert_eq!(ThroughDeployment::query().count("*").await?, 7);
+    for table in [
+        "through_deployments",
+        "through_environments",
+        "through_others",
+        "through_projects",
+    ] {
+        connection.get_schema_builder().drop(table).await?;
+    }
     Ok(())
 }
 
@@ -5523,6 +5673,11 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
+    async fn read_declared_through() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(exercise_declared_through(&Db::connection(None)?)).await?;
+        Ok(ResponseJson(json!({"verified": true})))
+    }
+
     async fn write_bound_owner() -> Result<ResponseJson<Json>, HttpError> {
         Box::pin(exercise_bound_owner()).await?;
         Ok(ResponseJson(json!({"verified": true})))
@@ -5632,6 +5787,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-memberships", with_memberships)?;
             router.get("/authors/with-declared-models", with_declared_models)?;
             router.post("/declared-owners", write_bound_owner)?;
+            router.post("/declared-through", read_declared_through)?;
             router.post("/declared-writes", write_declared_model)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
@@ -5799,6 +5955,15 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
     let response = client
         .post(format!("{base}/api/declared-owners"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["verified"], true);
+    let response = client
+        .post(format!("{base}/api/declared-through"))
         .send()
         .await
         .unwrap();

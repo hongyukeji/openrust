@@ -173,6 +173,10 @@ pub enum DatabaseError {
         relation: String,
     },
     InvalidQuery(&'static str),
+    ThroughCreation {
+        relation: &'static str,
+        via: &'static str,
+    },
     RelationQuery(std::sync::Arc<DatabaseError>),
     QueryDiagnosticIo(std::io::Error),
     QueryDate(crate::support::DateError),
@@ -276,6 +280,12 @@ impl std::fmt::Display for DatabaseError {
             Self::UnknownFakerFormatter(name) => write!(formatter, "Unknown format {name:?}"),
             Self::InvalidQuery(part) => write!(formatter, "invalid query {part}"),
             Self::RelationQuery(source) => write!(formatter, "无法构建关联查询：{source}"),
+            Self::ThroughCreation { relation, via } => {
+                write!(
+                    formatter,
+                    "无法通过穿越关系 {relation} 创建记录，请使用 {via}"
+                )
+            }
             Self::Embedding(_) => formatter.write_str("could not resolve a text embedding"),
             Self::AttributeEncryption(_) => {
                 formatter.write_str("could not encrypt model attribute")

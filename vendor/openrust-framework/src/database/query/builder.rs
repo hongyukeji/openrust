@@ -711,6 +711,37 @@ pub struct Builder<'connection> {
 }
 
 impl<'connection> Builder<'connection> {
+    pub(in crate::database) fn requalify_model_columns(mut self, model: &str, alias: &str) -> Self {
+        let map = |column: &mut String| {
+            if let Some(rest) = column
+                .strip_prefix(model)
+                .filter(|rest| rest.starts_with('.'))
+            {
+                *column = format!("{alias}{rest}");
+            }
+        };
+        self.predicates.map_columns(&map);
+        self.havings.map_columns(&map);
+        for column in self.columns.iter_mut().chain(&mut self.groups) {
+            column.map_identifiers(&map);
+        }
+        if let Distinct::Columns(columns) = &mut self.distinct {
+            for column in columns {
+                column.map_identifiers(&map);
+            }
+        }
+        for order in self.orders.iter_mut().chain(&mut self.union_orders) {
+            match order {
+                OrderClause::Column(column, _)
+                | OrderClause::Expression(column)
+                | OrderClause::InOrderOf(column, _) => column.map_identifiers(&map),
+                OrderClause::FullText(columns, ..) => columns.iter_mut().for_each(&map),
+                OrderClause::Raw(_) => {}
+            }
+        }
+        self
+    }
+
     pub(crate) fn on_connection(connection: Connection, table: &str) -> Builder<'static> {
         Builder::new(Executor::Connection(connection), table)
     }

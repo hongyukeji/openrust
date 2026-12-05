@@ -64,6 +64,8 @@ impl Options {
 enum Kind {
     HasMany,
     HasOne,
+    HasManyThrough,
+    HasOneThrough,
     BelongsTo,
     BelongsToMany,
     MorphTo,
@@ -78,6 +80,8 @@ impl Kind {
         match attr.path().get_ident()?.to_string().as_str() {
             "has_many" => Some(Self::HasMany),
             "has_one" => Some(Self::HasOne),
+            "has_many_through" => Some(Self::HasManyThrough),
+            "has_one_through" => Some(Self::HasOneThrough),
             "belongs_to" => Some(Self::BelongsTo),
             "belongs_to_many" => Some(Self::BelongsToMany),
             "morph_to" => Some(Self::MorphTo),
@@ -93,6 +97,8 @@ impl Kind {
         match self {
             Self::HasMany => "HasMany",
             Self::HasOne => "HasOne",
+            Self::HasManyThrough => "HasManyThrough",
+            Self::HasOneThrough => "HasOneThrough",
             Self::BelongsTo => "BelongsTo",
             Self::BelongsToMany => "BelongsToMany",
             Self::MorphTo => "MorphTo",
@@ -106,6 +112,7 @@ impl Kind {
     fn options(self) -> &'static [&'static str] {
         match self {
             Self::HasMany | Self::HasOne => &["foreign_key", "local_key", "filter"],
+            Self::HasManyThrough | Self::HasOneThrough => &["filter"],
             Self::BelongsTo => &["foreign_key", "owner_key", "filter"],
             Self::BelongsToMany => &["table", "foreign_join_key", "related_join_key", "filter"],
             Self::MorphTo => &[],
@@ -118,7 +125,7 @@ impl Kind {
     fn is_one(self) -> bool {
         matches!(
             self,
-            Self::HasOne | Self::BelongsTo | Self::MorphTo | Self::MorphOne
+            Self::HasOne | Self::HasOneThrough | Self::BelongsTo | Self::MorphTo | Self::MorphOne
         )
     }
 
@@ -138,10 +145,17 @@ struct Relation {
     join: Option<Type>,
     optional: bool,
     inverse: Option<MorphInverse>,
+    through: Option<ThroughPaths>,
 }
 
 struct MorphInverse {
     method: Path,
+    selection: Option<MorphSelection>,
+}
+
+struct ThroughPaths {
+    first: Path,
+    second: Path,
     selection: Option<MorphSelection>,
 }
 
@@ -213,53 +227,93 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             if relation.is_some() {
                 return Err(Error::new_spanned(attr, "字段只能声明一个关系"));
             }
-            let (options, inverse) = if matches!(
-                kind,
-                Kind::MorphOne | Kind::MorphMany | Kind::MorphToMany | Kind::MorphedByMany
-            ) {
-                let arguments =
-                    attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
-                let mut arguments = arguments.into_iter();
-                let Some(Meta::Path(path)) = arguments.next() else {
-                    return Err(Error::new_spanned(
-                        attr,
-                        if kind.is_join() {
-                            "多态中间表关系需要指定 `Tagging::taggable` 这样的中间表字段"
-                        } else {
-                            "多态反向关系需要指定子模型的 morph_to 方法"
-                        },
-                    ));
-                };
-                let mut selection = None;
-                let mut options = Punctuated::new();
-                for argument in arguments {
-                    if let Some(parsed) = MorphSelection::parse(&argument)? {
-                        if kind != Kind::MorphOne || selection.replace(parsed).is_some() {
-                            return Err(Error::new_spanned(
-                                argument,
-                                "只有多态单条关系可以指定一个选行条件",
-                            ));
-                        }
-                    } else {
-                        options.push(argument);
+            let (options, inverse, through) =
+                if matches!(kind, Kind::HasManyThrough | Kind::HasOneThrough) {
+                    let arguments =
+                        attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+                    let mut arguments = arguments.into_iter();
+                    let (Some(Meta::Path(first)), Some(Meta::Path(second))) =
+                        (arguments.next(), arguments.next())
+                    else {
+                        return Err(Error::new_spanned(attr, "穿越关系需指定两个直接关系方法"));
+                    };
+                    if first.segments.len() < 2 || second.segments.len() < 2 {
+                        return Err(Error::new_spanned(
+                            attr,
+                            "请为穿越关系的两跳指定模型方法路径",
+                        ));
                     }
-                }
-                (
-                    Options::from_options(options)?,
-                    Some(MorphInverse {
-                        method: path,
-                        selection,
-                    }),
-                )
-            } else {
-                let options = match &attr.meta {
-                    Meta::Path(_) => Options::default(),
-                    _ => attr.parse_args::<Options>()?,
+                    let mut selection = None;
+                    let mut options = Punctuated::new();
+                    for argument in arguments {
+                        if let Some(parsed) = MorphSelection::parse(&argument)? {
+                            if kind != Kind::HasOneThrough || selection.replace(parsed).is_some() {
+                                return Err(Error::new_spanned(
+                                    argument,
+                                    "只有单条穿越关系可以指定一个选行条件",
+                                ));
+                            }
+                        } else {
+                            options.push(argument);
+                        }
+                    }
+                    (
+                        Options::from_options(options)?,
+                        None,
+                        Some(ThroughPaths {
+                            first,
+                            second,
+                            selection,
+                        }),
+                    )
+                } else if matches!(
+                    kind,
+                    Kind::MorphOne | Kind::MorphMany | Kind::MorphToMany | Kind::MorphedByMany
+                ) {
+                    let arguments =
+                        attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+                    let mut arguments = arguments.into_iter();
+                    let Some(Meta::Path(path)) = arguments.next() else {
+                        return Err(Error::new_spanned(
+                            attr,
+                            if kind.is_join() {
+                                "多态中间表关系需要指定 `Tagging::taggable` 这样的中间表字段"
+                            } else {
+                                "多态反向关系需要指定子模型的 morph_to 方法"
+                            },
+                        ));
+                    };
+                    let mut selection = None;
+                    let mut options = Punctuated::new();
+                    for argument in arguments {
+                        if let Some(parsed) = MorphSelection::parse(&argument)? {
+                            if kind != Kind::MorphOne || selection.replace(parsed).is_some() {
+                                return Err(Error::new_spanned(
+                                    argument,
+                                    "只有多态单条关系可以指定一个选行条件",
+                                ));
+                            }
+                        } else {
+                            options.push(argument);
+                        }
+                    }
+                    (
+                        Options::from_options(options)?,
+                        Some(MorphInverse {
+                            method: path,
+                            selection,
+                        }),
+                        None,
+                    )
+                } else {
+                    let options = match &attr.meta {
+                        Meta::Path(_) => Options::default(),
+                        _ => attr.parse_args::<Options>()?,
+                    };
+                    (options, None, None)
                 };
-                (options, None)
-            };
             options.validate(kind.options())?;
-            relation = Some((kind, options, inverse));
+            relation = Some((kind, options, inverse, through));
         } else if attr.path().is_ident("column") {
             if column.is_some() {
                 return Err(Error::new_spanned(attr, "列名重复声明"));
@@ -280,7 +334,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
         }
     }
     field.attrs = retained;
-    if let Some((kind, options, inverse)) = relation {
+    if let Some((kind, options, inverse, through)) = relation {
         if key || column.is_some() || default {
             return Err(Error::new_spanned(
                 &name,
@@ -339,6 +393,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                 join,
                 optional: super::option_inner(target).is_some(),
                 inverse,
+                through,
             }),
         ));
     }
@@ -389,6 +444,16 @@ fn related_name(ty: &Type) -> Result<String> {
 }
 
 impl Relation {
+    fn is_through_hop(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::HasMany | Kind::HasOne | Kind::MorphMany | Kind::MorphOne
+        ) && self
+            .inverse
+            .as_ref()
+            .is_none_or(|inverse| inverse.selection.is_none())
+    }
+
     fn morph_columns<'a>(&self, columns: &'a [Scalar]) -> Result<(&'a Scalar, &'a Scalar)> {
         let name = self.field.unraw().to_string();
         let find = |suffix| {
@@ -411,6 +476,7 @@ impl Relation {
         parent: &str,
         columns: &[Scalar],
         primary: &Scalar,
+        relations: &[Relation],
     ) -> Result<(Ident, TokenStream, TokenStream)> {
         let related = &self.related;
         let parent_ty = quote!(Self);
@@ -433,6 +499,55 @@ impl Relation {
             |key| quote!(#key),
         );
         let (descriptor, constructor) = match self.kind {
+            Kind::HasManyThrough | Kind::HasOneThrough => {
+                let through = self.through.as_ref().expect("穿越关系已检查路径");
+                let first = &through.first;
+                let second = &through.second;
+                let first_name = &first.segments.last().expect("方法路径").ident;
+                let local = relations
+                    .iter()
+                    .find(|relation| {
+                        relation.field.unraw() == first_name.unraw() && relation.is_through_hop()
+                    })
+                    .ok_or_else(|| {
+                        Error::new_spanned(
+                            first,
+                            "穿越关系的第一跳必须是当前模型未选行的直接或多态子关系",
+                        )
+                    })?;
+                let middle = &local.related;
+                let name = self.field.unraw().to_string();
+                let via = second
+                    .segments
+                    .iter()
+                    .map(|segment| segment.ident.to_string())
+                    .collect::<Vec<_>>()
+                    .join("::");
+                let mut hop_check = second.clone();
+                let method = &mut hop_check.segments.last_mut().expect("方法路径").ident;
+                *method = format_ident!("__through_hop_{}", method.unraw());
+                let base = quote!({
+                    #hop_check();
+                    #descriptors::HasManyThrough::<Self, #middle, #related>::__from_methods(#first, #second, #name, #via)
+                });
+                let constructor = if self.kind == Kind::HasOneThrough {
+                    let selection = through.selection.as_ref().map(|selection| {
+                        let aggregate = if selection.maximum { quote!(Max) } else { quote!(Min) };
+                        let column = selection.column.as_ref().map_or_else(
+                            || quote!(<#related as #model>::__primary_key()),
+                            |path| quote!({ let column: ::openrust::model::Column<#related, _> = #path; column.name() }),
+                        );
+                        quote!(.of_many_by(#column, #descriptors::OneOfManyAggregate::#aggregate))
+                    });
+                    quote!(#base.one()#selection)
+                } else {
+                    base
+                };
+                (
+                    quote!(#descriptors::#kind<Self, #middle, #related>),
+                    constructor,
+                )
+            }
             Kind::HasMany | Kind::HasOne => {
                 let foreign = external_key("foreign_key", format!("{parent}_id"))?;
                 let name = self.field.unraw().to_string();
@@ -570,8 +685,11 @@ impl Relation {
             }
         };
         let constructor = match self.options.0.get("filter") {
-            Some(filter) => {
+            Some(filter @ Expr::Closure(_)) => {
                 quote!(#descriptors::ConstrainableRelation::constrain_query(#constructor, #filter))
+            }
+            Some(filter) => {
+                quote!(#descriptors::ConstrainableRelation::__declared_filter(#constructor, #filter))
             }
             None => constructor,
         };
@@ -660,8 +778,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     for relation in &relations {
         let field = &relation.field;
         let relation_name = field.unraw().to_string();
-        let (factory, descriptor, constructor) = relation.factory(&snake, &columns, key)?;
+        let (factory, descriptor, constructor) =
+            relation.factory(&snake, &columns, key, &relations)?;
         let write = match relation.kind {
+            Kind::HasManyThrough | Kind::HasOneThrough => None,
             Kind::BelongsTo => {
                 let related = &relation.related;
                 let foreign = relation
@@ -757,6 +877,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
         methods.push(quote!(fn #factory() -> #descriptor { #constructor }));
+        if relation.is_through_hop() {
+            let hop = format_ident!("__through_hop_{}", field.unraw());
+            methods.push(quote!(#[doc(hidden)] #vis fn #hop() {}));
+        }
         let slot = format_ident!("{}", relation.kind.slot());
         empty.push(quote!(#field: ::openrust::model::#slot::__unloaded(#relation_name)));
         project
@@ -764,7 +888,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     }
     let constants = columns.iter().map(|Scalar {field, ty, column, ..}| quote!(
         #[allow(non_upper_case_globals)]
-        #vis const #field: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::new(#column);
+        #vis const #field: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::__model(#table, #column);
     ));
     let mut associated_names: HashSet<_> = columns
         .iter()

@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
-    eloquent::{Attributes, Builder, Model},
+    eloquent::{
+        Attributes, Builder, CreateMany, CreateModel, CreateTarget, IntoCreate, Model,
+        RelationBuilder,
+    },
     query,
 };
 
@@ -22,6 +25,32 @@ pub struct HasOneThrough<P: Model, I: Model, R: Model>(
     Option<Box<ConfigureDefault<P, R>>>,
 );
 
+impl<P: Model, I: Model, R: CreateModel> HasOneThrough<P, I, R> {
+    /// 报告应从哪一个中间模型关系创建记录。
+    #[track_caller]
+    pub fn create(self) -> R::Builder {
+        self.__create_target()
+    }
+
+    /// 穿越关系无法确定新记录的中间外键，批量创建在写入前返回错误。
+    #[track_caller]
+    pub fn create_many<V: IntoCreate<R>>(
+        self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> CreateMany<R> {
+        self.0.create_many(creates)
+    }
+}
+
+impl<P: Model, I: Model, R: CreateModel> CreateTarget for HasOneThrough<P, I, R> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        self.0.__create_target()
+    }
+}
+
 impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
     pub const fn new(
         first_key: &'static str,
@@ -39,6 +68,41 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
 
     pub(super) const fn from_many(relation: HasManyThrough<P, I, R>) -> Self {
         Self(relation, None)
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(self, parent: &P) -> Self {
+        Self(self.0.__bind_model(parent), self.1)
+    }
+
+    /// 从已绑定的父模型经中间表查询目标模型，保留选行条件。
+    #[must_use]
+    pub fn query(self) -> RelationBuilder<R> {
+        self.0.query()
+    }
+
+    /// 为穿越关系的约束查询追加条件。
+    #[must_use]
+    pub fn filter(self, conditions: impl Into<query::Conditions>) -> RelationBuilder<R> {
+        self.query().filter(conditions)
+    }
+
+    /// 对穿越关系中的目标记录排序。
+    #[must_use]
+    pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
+        self.query().order_by(order)
+    }
+
+    /// 取得穿越关系中的首条匹配记录。
+    #[track_caller]
+    pub fn first(self) -> impl Future<Output = DatabaseResult<Option<R>>> {
+        self.query().first()
+    }
+
+    /// 统计穿越关系中的匹配记录。
+    #[track_caller]
+    pub fn count(self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.query().count()
     }
 
     /// Configures an unsaved related model when the through relation is missing.

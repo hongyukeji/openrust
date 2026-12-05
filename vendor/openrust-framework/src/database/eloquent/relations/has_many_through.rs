@@ -1,10 +1,11 @@
 use futures_util::TryStreamExt as _;
-use std::{collections::HashMap, marker::PhantomData, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
     eloquent::{
-        Attributes, Builder, Model, ModelState,
+        Attributes, Builder, CreateMany, CreateModel, CreateTarget, IntoCreate, Model, ModelState,
+        NamedRelations, RelationBuilder,
         concerns::{
             has_relationships::load_eager_with_transaction, queries_relationships::cast_existence,
         },
@@ -18,7 +19,7 @@ use crate::pagination::{
 };
 
 use super::{
-    ExistenceRelation, HasOneThrough, Relation,
+    ExistenceRelation, HasOneThrough, Relation, ThroughRelation,
     one_of_many::OneOfMany,
     relation::{ParentKeys, RelationKeys, dictionary_key},
 };
@@ -27,6 +28,8 @@ struct ThroughLookup<'a> {
     selection: super::lookup::LookupSelection<'a>,
     include_trashed: bool,
 }
+
+type HopScope<M> = dyn Fn(Builder<'static, M>) -> DatabaseResult<Builder<'static, M>> + Send + Sync;
 
 fn owned_model<R: Model>(model: Arc<R>) -> R {
     Arc::try_unwrap(model).unwrap_or_else(|model| R::from_state(model.state().clone()))
@@ -40,7 +43,36 @@ pub struct HasManyThrough<P: Model, I: Model, R: Model> {
     include_trashed_parents: bool,
     intermediate_morph: Option<(&'static str, &'static str)>,
     pub(super) selection: Option<OneOfMany>,
-    intermediate: PhantomData<fn() -> I>,
+    intermediate_scope: Option<Box<HopScope<I>>>,
+    related_scope: Option<Box<HopScope<R>>>,
+    declaration: Option<(&'static str, &'static str)>,
+    ranked_hop: bool,
+}
+
+impl<P: Model, I: Model, R: CreateModel> HasManyThrough<P, I, R> {
+    /// 报告应从哪一个中间模型关系创建记录。
+    #[track_caller]
+    pub fn create(self) -> R::Builder {
+        self.__create_target()
+    }
+
+    /// 穿越关系无法确定新记录的中间外键，批量创建在写入前返回错误。
+    #[track_caller]
+    pub fn create_many<V: IntoCreate<R>>(
+        self,
+        creates: impl IntoIterator<Item = V>,
+    ) -> CreateMany<R> {
+        self.query().create_many(creates)
+    }
+}
+
+impl<P: Model, I: Model, R: CreateModel> CreateTarget for HasManyThrough<P, I, R> {
+    type Related = R;
+
+    #[track_caller]
+    fn __create_target(self) -> R::Builder {
+        self.query().__create_target()
+    }
 }
 
 impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
@@ -57,8 +89,88 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
             include_trashed_parents: false,
             intermediate_morph: None,
             selection: None,
-            intermediate: PhantomData,
+            intermediate_scope: None,
+            related_scope: None,
+            declaration: None,
+            ranked_hop: false,
         }
+    }
+
+    #[doc(hidden)]
+    pub fn __from_methods<L, D, F, G>(
+        _first: F,
+        _second: G,
+        name: &'static str,
+        via: &'static str,
+    ) -> Self
+    where
+        L: ThroughRelation<Parent = P, Related = I> + Relation<Parent = P>,
+        D: ThroughRelation<Parent = I, Related = R> + Relation<Parent = I>,
+        F: Fn(&P) -> L + 'static,
+        G: Fn(&I) -> D + 'static,
+    {
+        let (_, first) = NamedRelations::<P>::method_descriptor::<F>();
+        let (_, second) = NamedRelations::<I>::method_descriptor::<G>();
+        let first = first()
+            .downcast::<L>()
+            .expect("第一跳与已注册关系的类型必须一致");
+        let second = second()
+            .downcast::<D>()
+            .expect("第二跳与已注册关系的类型必须一致");
+        let (local_key, first_key, _) = first.keys();
+        let (second_local_key, second_key, _) = second.keys();
+        let mut relation = Self::new(first_key, second_key, local_key, second_local_key);
+        relation.ranked_hop = first.is_ranked() || second.is_ranked();
+        relation.intermediate_scope = Some(Box::new(move |query| first.configure_hop(query)));
+        relation.related_scope = Some(Box::new(move |query| second.configure_hop(query)));
+        relation.declaration = Some((name, via));
+        relation
+    }
+
+    #[doc(hidden)]
+    pub fn __bind_model(mut self, parent: &P) -> Self {
+        self.keys.bind_parent(parent);
+        self
+    }
+
+    /// 从已绑定的父模型经中间表查询目标模型。
+    #[must_use]
+    pub fn query(self) -> RelationBuilder<R> {
+        let result = self
+            .keys
+            .bound_parent()
+            .and_then(|parent| self.pagination_query(&parent, &["*"]));
+        match result {
+            Ok(query) => {
+                let (relation, via) = self
+                    .declaration
+                    .unwrap_or(("HasManyThrough", I::metadata().table));
+                query
+                    .with_relation_creation(None, None, move |_| {
+                        Err(DatabaseError::ThroughCreation { relation, via })
+                    })
+                    .with_mode()
+            }
+            Err(error) => Builder::failed_relation(error).with_mode(),
+        }
+    }
+
+    /// 为穿越关系的约束查询追加条件。
+    #[must_use]
+    pub fn filter(self, conditions: impl Into<query::Conditions>) -> RelationBuilder<R> {
+        self.query().filter(conditions)
+    }
+
+    /// 对穿越关系中的目标记录排序。
+    #[must_use]
+    pub fn order_by(self, order: impl Into<query::Order>) -> RelationBuilder<R> {
+        self.query().order_by(order)
+    }
+
+    /// 统计穿越关系中的匹配记录。
+    #[track_caller]
+    pub fn count(self) -> impl Future<Output = DatabaseResult<u64>> {
+        self.query().count()
     }
 
     pub(super) fn with_intermediate_morph(
@@ -317,13 +429,24 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 .collect();
             query.select_relation_columns(columns.iter().map(String::as_str))
         };
-        let query = self.keys.configure(query)?;
+        let query = self.configure_related(query)?;
         let join = self.join(&query, None, &connection)?;
         let query = self.select_one(query, &join, &connection)?;
         let keys = ParentKeys::new(&[parent], self.keys.parent)?;
-        Ok(query
+        query
             .restrict_relation(&join.match_key, &keys.bindings)
-            .map_relation_query(|query| join.apply(query)))
+            .try_map_relation_query(|query| join.apply(query))
+    }
+
+    fn configure_related(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {
+        self.keys.configure(self.apply_related_hop(query)?)
+    }
+
+    fn apply_related_hop(&self, query: Builder<'static, R>) -> DatabaseResult<Builder<'static, R>> {
+        match &self.related_scope {
+            Some(scope) => query.require_relation_scope(scope),
+            None => Ok(query),
+        }
     }
 
     fn join(
@@ -332,6 +455,11 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         parent_table: Option<&str>,
         connection: &Connection,
     ) -> DatabaseResult<ThroughJoin> {
+        if self.ranked_hop {
+            return Err(DatabaseError::InvalidQuery(
+                "穿越关系的两跳必须是未排序选行的直接关系",
+            ));
+        }
         let intermediate = I::metadata();
         if intermediate
             .connection
@@ -355,12 +483,29 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         } else {
             format!("{table} as {alias}")
         };
+        let scope = self
+            .intermediate_scope
+            .as_ref()
+            .map(|configure| {
+                let mut query = I::query_on(connection);
+                if self.include_trashed_parents {
+                    query = query.with_trashed();
+                }
+                let query = configure(query)?;
+                let key = query.qualify_column(intermediate.primary_key);
+                Ok::<_, DatabaseError>((
+                    format!("{alias}.{}", intermediate.primary_key),
+                    query.scoped()?.0.select([key]),
+                ))
+            })
+            .transpose()?;
         Ok(ThroughJoin {
             source,
             alias,
             match_key: format!("{alias}.{}", self.first_key),
             intermediate_key: format!("{alias}.{}", self.second_local_key),
             related_key: related.qualify_column(self.keys.related),
+            scope,
             morph: self
                 .intermediate_morph
                 .map(|(column, value)| (format!("{alias}.{column}"), value)),
@@ -382,7 +527,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         };
         selection.apply_grouped(related, Some(outer.alias), |candidates| {
             let join = self.join(&candidates, Some(outer.alias), connection)?;
-            let candidates = candidates.scoped()?.0;
+            let candidates = self.apply_related_hop(candidates)?.scoped()?.0;
             // Correlate through the intermediate key so ranking spans every
             // intermediate row of this parent. Candidate filters see R alone.
             let middle = candidates
@@ -390,7 +535,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 .select([query::Expression::new("1")])
                 .where_column(&join.intermediate_key, "=", &join.related_key)
                 .where_column(&join.match_key, "=", &outer.match_key);
-            candidates.where_exists(&mut join.filter_intermediate(middle))
+            candidates.where_exists(&mut join.filter_intermediate(middle)?)
         })
     }
 
@@ -407,14 +552,14 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
             return Ok(false);
         };
         let connection = self.keys.connection(parent)?;
-        let query = self.keys.configure(R::query_on(&connection))?;
+        let query = self.configure_related(R::query_on(&connection))?;
         let join = self.join(&query, None, &connection)?;
         let query = self.select_one(query, &join, &connection)?;
         let primary = query.qualify_column(R::metadata().primary_key);
         let query = query
             .restrict_relation(&join.match_key, std::slice::from_ref(parent_key))
             .restrict_relation(&primary, std::slice::from_ref(related_key));
-        join.apply(query.scoped()?.0).exists().await
+        join.apply(query.scoped()?.0)?.exists().await
     }
 
     query_callers! {
@@ -675,8 +820,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
             let projection = format!("{}.*", R::metadata().table);
             for batch in keys.bindings.chunks(500) {
                 let query = self
-                    .keys
-                    .configure(self.keys.eager_query_on(&connection, Some(&projection)))?
+                    .configure_related(self.keys.eager_query_on(&connection, Some(&projection)))?
                     .apply_default_counts()?;
                 let query = if lookup.as_ref().is_some_and(|lookup| lookup.include_trashed) {
                     query.with_trashed()
@@ -694,7 +838,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 let casts = query.casts.clone();
                 let match_column = format!("{} as orm_through_key", join.match_key);
                 let rows = join
-                    .apply(query.scoped()?.0)
+                    .apply(query.scoped()?.0)?
                     .add_select([match_column.as_str()])
                     .get_with_transaction(transaction.as_deref_mut())
                     .await?;
@@ -743,22 +887,29 @@ struct ThroughJoin {
     related_key: String,
     deleted_at: Option<String>,
     morph: Option<(String, &'static str)>,
+    scope: Option<(String, query::Builder<'static>)>,
 }
 
 impl ThroughJoin {
-    fn apply(&self, query: query::Builder<'static>) -> query::Builder<'static> {
+    fn apply(&self, query: query::Builder<'static>) -> DatabaseResult<query::Builder<'static>> {
         let query = query.join(&self.source, &self.intermediate_key, "=", &self.related_key);
         self.filter_intermediate(query)
     }
 
-    fn filter_intermediate(&self, mut query: query::Builder<'static>) -> query::Builder<'static> {
+    fn filter_intermediate(
+        &self,
+        mut query: query::Builder<'static>,
+    ) -> DatabaseResult<query::Builder<'static>> {
         if let Some((column, value)) = &self.morph {
             query = query.r#where(column, "=", *value);
         }
-        match &self.deleted_at {
-            Some(column) => query.where_null(column),
-            None => query,
+        if let Some(column) = &self.deleted_at {
+            query = query.where_null(column);
         }
+        if let Some((key, scope)) = &self.scope {
+            query = query.where_in_sub(key, &mut scope.clone_connection_query()?)?;
+        }
+        Ok(query)
     }
 }
 
@@ -840,12 +991,13 @@ impl<P: Model, I: Model, R: Model> ExistenceRelation for HasManyThrough<P, I, R>
         connection: &Connection,
         parent_table: &str,
     ) -> DatabaseResult<query::Builder<'static>> {
-        let related = self.keys.existence_builder(connection, parent_table)?;
+        let related =
+            self.apply_related_hop(self.keys.existence_builder(connection, parent_table)?)?;
         let join = self.join(&related, Some(parent_table), connection)?;
         let related = self.select_one(related, &join, connection)?;
         let parent = format!("{parent_table}.{}", self.keys.parent);
         Ok(join
-            .apply(related.scoped()?.0)
+            .apply(related.scoped()?.0)?
             .where_column(&join.match_key, "=", &parent))
     }
 }
@@ -855,14 +1007,12 @@ impl<P: Model, I: Model, R: Model> super::NestedRelation for HasManyThrough<P, I
 
     fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
         let connection = self.keys.eager_connection(parents)?;
-        let query = self
-            .keys
-            .configure(self.keys.eager_query_on(&connection, None))?;
+        let query = self.configure_related(self.keys.eager_query_on(&connection, None))?;
         let join = self.join(&query, None, &connection)?;
         let query = self.select_one(query, &join, &connection)?;
         let key = join.match_key.clone();
         Ok(super::RelationCountQuery::new(
-            join.apply(query.scoped()?.0),
+            join.apply(query.scoped()?.0)?,
             self.keys.parent,
             key,
         ))

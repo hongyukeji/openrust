@@ -46,6 +46,8 @@ pub use one_of_many::{OneOfManyAggregate, OneOfManyColumns};
 pub use pending_has_through_relationship::{PendingHasThroughRelationship, ThroughRelation};
 pub use pivot::Pivot;
 #[doc(hidden)]
+pub use relation::DeclaredRelationFilter;
+#[doc(hidden)]
 pub use relation::RelationCountQuery;
 pub use relation::{ConstrainableRelation, ExistenceRelation, NestedRelation, Relation};
 

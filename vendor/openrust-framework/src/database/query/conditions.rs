@@ -326,7 +326,7 @@ impl Conditions {
         });
     }
 
-    fn map_columns(&mut self, qualify: &impl Fn(&mut String)) {
+    pub(super) fn map_columns(&mut self, qualify: &impl Fn(&mut String)) {
         for (_, predicate) in &mut self.0 {
             match predicate {
                 Predicate::Value(column, ..)

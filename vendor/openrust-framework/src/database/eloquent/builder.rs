@@ -2026,7 +2026,13 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 取得当前底层查询的所有权，不自动应用尚未执行的全局作用域。
     pub fn get_query(self) -> query::Builder<'connection> {
-        self.query.where_nested(|_| self.predicates)
+        let model_table = M::metadata().table;
+        let alias = (self.table_name() != model_table).then(|| self.table_name().to_owned());
+        let query = self.query.where_nested(|_| self.predicates);
+        match alias {
+            Some(alias) => query.requalify_model_columns(model_table, &alias),
+            None => query,
+        }
     }
 
     pub fn set_query(mut self, mut query: query::Builder<'connection>) -> DatabaseResult<Self> {
@@ -2450,6 +2456,18 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         Ok((query.get_query(), connection))
     }
 
+    pub(super) fn require_relation_scope(
+        mut self,
+        configure: impl FnOnce(Self) -> DatabaseResult<Self>,
+    ) -> DatabaseResult<Self> {
+        let caller = mem::take(&mut self.predicates);
+        let mut scoped = configure(self)?;
+        let mut required = mem::replace(&mut scoped.predicates, caller);
+        required.qualify_relation_columns(Some(M::metadata().table), scoped.table_name());
+        scoped.query = scoped.query.where_nested(|_| required);
+        Ok(scoped)
+    }
+
     #[cfg(feature = "sanctum")]
     pub(crate) fn require_relation_conditions(
         mut self,
@@ -2513,6 +2531,14 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     ) -> Self {
         self.query = configure(self.query);
         self
+    }
+
+    pub(super) fn try_map_relation_query(
+        mut self,
+        configure: impl FnOnce(query::Builder<'static>) -> DatabaseResult<query::Builder<'static>>,
+    ) -> DatabaseResult<Self> {
+        self.query = configure(self.query)?;
+        Ok(self)
     }
 
     pub(super) fn restrict_relation(mut self, column: &str, keys: &[Value]) -> Self {
