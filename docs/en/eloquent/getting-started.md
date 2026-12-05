@@ -405,6 +405,42 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 `create_many` on a declared model's query accepts `Fill` inputs or create builders. Array-form `create!` can also target different parents for the same related model. The whole batch uses one transaction. If its targets use different connections, the batch fails and rolls back.
 
+#### Creating a model with its owner {#declared-model-create-owner}
+
+Assign a nested model literal to a `BelongsTo` field in `create!` to create the owner first. The returned child holds the owner and its foreign key. The owner chain and the child share a transaction, so a failure rolls back all new rows. Pass an existing owner by reference to reuse its key.
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsTo, create, model}};
+
+#[model]
+pub struct Writer {
+    pub id: i64,
+    pub name: String,
+}
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub title: String,
+    pub writer_id: i64,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+}
+
+pub async fn publish() -> DatabaseResult<Draft> {
+    create!(Draft {
+        title: "First draft",
+        writer: Writer { name: "Morgan" },
+    }).await
+}
+
+pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
+    Draft::create().title("Second draft").writer(writer).await
+}
+```
+
+A later foreign-key setter overrides the owner assignment and skips any pending create for that owner. Parenthesize a struct literal when passing it as an ordinary scalar field value.
+
 #### Creating and attaching many-to-many models {#declared-model-create-pivot}
 
 Use a `BelongsToMany` relation as the target of `create!` to create a related model and attach it to the parent in one transaction. A [typed join row](./relationships.md#typed-join-rows) lets you pass `joined!` values as relation defaults or as values for a single creation.

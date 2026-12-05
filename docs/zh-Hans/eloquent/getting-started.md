@@ -404,6 +404,42 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 声明式模型的查询方法 `create_many` 接受 `Fill` 输入或创建构建器。数组形式的 `create!` 也可以为不同父模型创建同一种关联模型。整批写入共用一个事务，目标连接不一致时整批失败并回滚。
 
+#### 创建模型及其所属模型 {#declared-model-create-owner}
+
+在 `create!` 中为 `BelongsTo` 字段提供嵌套模型字面量，框架会先创建所属模型。返回的子模型包含外键，并已加载所属模型。整个所属链和子模型共用一个事务，任一步失败都会回滚新写入的记录。传入已有模型的引用可以复用其主键。
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsTo, create, model}};
+
+#[model]
+pub struct Writer {
+    pub id: i64,
+    pub name: String,
+}
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub title: String,
+    pub writer_id: i64,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+}
+
+pub async fn publish() -> DatabaseResult<Draft> {
+    create!(Draft {
+        title: "First draft",
+        writer: Writer { name: "Morgan" },
+    }).await
+}
+
+pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
+    Draft::create().title("Second draft").writer(writer).await
+}
+```
+
+后续设置同一个外键会覆盖所属关系赋值，并跳过原先待执行的所属模型创建。将普通结构体字面量作为标量字段值时，用括号将它括起来。
+
 #### 创建并关联多对多模型 {#declared-model-create-pivot}
 
 将 `BelongsToMany` 关系作为 `create!` 的目标，可以在同一事务中创建关联模型并写入中间表。使用[类型化中间表行](./relationships.md#typed-join-rows)时，可以通过 `joined!` 提供关系的默认列值，也可以为单次创建提供列值。

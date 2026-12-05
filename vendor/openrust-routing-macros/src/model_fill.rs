@@ -231,7 +231,7 @@ fn create_literal(input: CreateLiteral) -> Result<TokenStream> {
         return Err(Error::new_spanned(path, "模型写入需要具体模型类型"));
     }
     let model = path.path;
-    let assignments = assignments_expression(&model, fields, rest)?;
+    let assignments = assignments_expression(&model, fields, rest, true)?;
     let constructor = Ident::new("__model_create", Span::mixed_site());
     Ok(quote! {{
         let #constructor = {
@@ -265,12 +265,32 @@ fn create_through(
         if matches!(&value, Expr::Path(path) if path.qself.is_none() && path.path.is_ident("None")) {
             Ok(quote!(.#member(::openrust::model::Null)))
         } else {
+            let value = create_field_value(value)?;
             Ok(quote!(.#member(#value)))
         }
     }).collect::<Result<Vec<_>>>()?;
     Ok(
         quote!(::openrust::database::eloquent::CreateTarget::__create_target(#target) #rest #(#setters)*),
     )
+}
+
+fn create_field_value(value: Expr) -> Result<TokenStream> {
+    match value {
+        Expr::Struct(input) => create_literal(CreateLiteral {
+            target: Expr::Path(syn::ExprPath {
+                attrs: input.attrs,
+                qself: input.qself,
+                path: input.path,
+            }),
+            fields: input.fields.into_iter().collect(),
+            rest: input.rest,
+        }),
+        Expr::Paren(value) => {
+            let value = value.expr;
+            Ok(quote!(#value))
+        }
+        other => Ok(quote!(#other)),
+    }
 }
 
 pub(crate) fn row(input: syn::Expr) -> Result<TokenStream> {
@@ -306,7 +326,7 @@ fn model_assignments(input: ExprStruct) -> Result<(syn::Path, TokenStream)> {
         return Err(Error::new_spanned(input.path, "模型写入需要具体模型类型"));
     }
     let model = input.path;
-    let assignments = assignments_expression(&model, input.fields, input.rest)?;
+    let assignments = assignments_expression(&model, input.fields, input.rest, false)?;
     Ok((model, assignments))
 }
 
@@ -314,13 +334,18 @@ fn assignments_expression(
     model: &Path,
     model_fields: impl IntoIterator<Item = FieldValue>,
     rest: Option<Box<Expr>>,
+    create: bool,
 ) -> Result<TokenStream> {
     let assignments = Ident::new("__openrust_assignments", Span::mixed_site());
     let mut values = Vec::new();
     let rest = rest.map(|value| {
         let local = Ident::new("__openrust_fill_input", Span::mixed_site());
         values.push(quote!(let #local = #value;));
-        quote!(::openrust::model::Fill::__fill(#local, &mut #assignments)?;)
+        if create {
+            quote!(#assignments.__fill(#local)?;)
+        } else {
+            quote!(::openrust::model::Fill::__fill(#local, &mut #assignments)?;)
+        }
     });
     let mut fields = Vec::new();
     let mut columns = BTreeSet::new();
@@ -338,14 +363,24 @@ fn assignments_expression(
             fields.push(quote!(#assignments.__clear(<#model>::#column);));
         } else {
             let local = Ident::new(&format!("__openrust_value_{index}"), Span::mixed_site());
+            let value = if create {
+                create_field_value(value)?
+            } else {
+                quote!(#value)
+            };
             values.push(quote!(let #local = #value;));
             fields.push(quote!(#assignments.__set(<#model>::#column, #local)?;));
         }
     }
+    let initial = if create {
+        quote!(::openrust::database::eloquent::CreateFields::<#model>::default())
+    } else {
+        quote!(::openrust::model::Assignments::<#model>::new())
+    };
     let expression = quote! {{
         #(#values)*
         (|| -> ::openrust::database::DatabaseResult<_> {
-            let mut #assignments = ::openrust::model::Assignments::<#model>::new();
+            let mut #assignments = #initial;
             #rest
             #(#fields)*
             Ok(#assignments)

@@ -433,14 +433,30 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 .map(|relation| relation.field.unraw().to_string()),
         )
         .collect();
-    let aliases = columns.iter().filter_map(|Scalar { field, ty, .. }| {
-        let alias = field.unraw().to_string().to_uppercase();
+    let aliases: Vec<_> = columns
+        .iter()
+        .filter_map(|Scalar { field, ty, .. }| {
+            let alias = field.unraw().to_string().to_uppercase();
+            associated_names.insert(alias.clone()).then(|| {
+                let alias = format_ident!("{alias}");
+                quote! {
+                    #[doc(hidden)]
+                    #[allow(non_upper_case_globals)]
+                    #vis const #alias: ::openrust::model::Column<Self, #ty> = Self::#field;
+                }
+            })
+        })
+        .collect();
+    let parent_aliases = relations.iter().filter(|relation| relation.kind == Kind::BelongsTo).filter_map(|relation| {
+        let field = relation.field.unraw().to_string();
+        let alias = field.to_uppercase();
         associated_names.insert(alias.clone()).then(|| {
             let alias = format_ident!("{alias}");
+            let related = &relation.related;
+            let factory = format_ident!("__relation_{}", relation.field.unraw());
             quote! {
                 #[doc(hidden)]
-                #[allow(non_upper_case_globals)]
-                #vis const #alias: ::openrust::model::Column<Self, #ty> = Self::#field;
+                #vis const #alias: #framework::CreateParent<Self, #related> = #framework::CreateParent::new(#field, Self::#factory);
             }
         })
     });
@@ -481,7 +497,26 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let row = format_ident!("{}Row", name);
     let update = format_ident!("{}Update", name);
     let mass_update = format_ident!("{}MassUpdate", name);
-    let builders = write_builders(name, vis, &create, &update, &mass_update, &columns);
+    let parent_setters = relations.iter().filter(|relation| relation.kind == Kind::BelongsTo).map(|relation| {
+        let field = &relation.field;
+        let field_name = field.unraw().to_string();
+        let related = &relation.related;
+        let factory = format_ident!("__relation_{}", field.unraw());
+        quote! {
+            #vis fn #field(self, parent: impl ::openrust::model::IntoParent<#related>) -> Self {
+                Self(self.0.__set_parent(#framework::CreateParent::new(#field_name, #name::#factory), parent))
+            }
+        }
+    }).collect::<TokenStream>();
+    let builders = write_builders(
+        name,
+        vis,
+        &create,
+        &update,
+        &mass_update,
+        &columns,
+        parent_setters,
+    );
     let fillable = columns
         .iter()
         .filter(|column| column.field != key.field)
@@ -544,6 +579,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             const __REQUIRED_CREATE_COLUMNS: &'static [&'static str] = &[#(#required),*];
             #(#constants)*
             #(#aliases)*
+            #(#parent_aliases)*
             #(#methods)*
             #vis fn query() -> #framework::DeclaredBuilder<Self> {
                 <Self as ::openrust::model::Model>::__declared_query().__declared_writes()
@@ -557,7 +593,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #[doc(hidden)]
             #[track_caller]
             #vis fn __create_from_literal(
-                assignments: ::openrust::database::DatabaseResult<::openrust::model::Assignments<Self>>,
+                assignments: ::openrust::database::DatabaseResult<#framework::CreateFields<Self>>,
             ) -> #create {
                 #create(<Self as #framework::CreateModel>::__create_builder().__with_assignments(assignments))
             }
@@ -653,6 +689,7 @@ fn write_builders(
     update: &Ident,
     mass_update: &Ident,
     columns: &[Scalar],
+    parent_setters: TokenStream,
 ) -> TokenStream {
     let framework = quote!(::openrust::database::eloquent);
     let setters = columns.iter().map(|Scalar { field, ty, .. }| {
@@ -677,6 +714,7 @@ fn write_builders(
         #[allow(non_snake_case, clippy::wrong_self_convention)]
         impl #create {
             #(#setters)*
+            #parent_setters
 
             #vis fn fill(self, input: impl ::openrust::model::Fill<#name>) -> Self {
                 Self(self.0.fill(input))
@@ -703,6 +741,12 @@ fn write_builders(
         impl ::openrust::model::IntoCreate<#name> for #create {
             fn __into_create(self, _location: &'static ::core::panic::Location<'static>) -> #framework::CreateBuilder<#name> {
                 self.0
+            }
+        }
+
+        impl ::openrust::model::IntoParent<#name> for #create {
+            fn __parent(self) -> #framework::ParentInput<#name> {
+                #framework::ParentInput::Create(::std::boxed::Box::new(self.0))
             }
         }
 

@@ -914,6 +914,30 @@ struct GeneratedTag {
     label: String,
 }
 
+#[model(table = "nested_create_owners")]
+struct NestedOwner {
+    id: i64,
+    name: String,
+    supervisor_id: Option<i64>,
+    #[belongs_to]
+    supervisor: openrust::model::BelongsTo<Option<NestedOwner>>,
+}
+
+#[model(table = "nested_create_notes")]
+struct NestedNote {
+    id: i64,
+    title: String,
+    owner_id: i64,
+    #[belongs_to]
+    owner: openrust::model::BelongsTo<NestedOwner>,
+}
+
+#[derive(Fill)]
+#[fills(NestedNote)]
+struct OwnerOverride {
+    owner_id: i64,
+}
+
 #[openrust::model::model(table = "eager_posts")]
 struct DeclaredPost {
     id: i64,
@@ -1328,6 +1352,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     exercise_declared_relation_writes(connection, &author).await?;
     Box::pin(exercise_declared_relation_creates(connection, &author)).await?;
     Box::pin(exercise_declared_many_to_many_creates(connection, &author)).await?;
+    Box::pin(exercise_nested_owner_creates(connection)).await?;
 
     connection
         .table("eager_posts")
@@ -1345,6 +1370,163 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .r#where("id", "=", 9201_i64)
         .delete()
         .await?;
+    Ok(())
+}
+
+async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResult<()> {
+    let reporting = Db::connection(Some("reporting"))?;
+    for source in [connection, &reporting] {
+        let mut schema = source.get_schema_builder();
+        schema
+            .create("nested_create_owners", |table| {
+                table.id();
+                table.string("name", 80).unique();
+                table.big_integer("supervisor_id").nullable();
+            })
+            .await?;
+        schema
+            .create("nested_create_notes", |table| {
+                table.id();
+                table.string("title", 80).unique();
+                table.big_integer("owner_id");
+            })
+            .await?;
+    }
+
+    let nested = create!(NestedNote {
+        title: "nested note",
+        owner: NestedOwner {
+            name: "nested owner",
+            supervisor: NestedOwner {
+                name: "nested supervisor"
+            },
+        },
+    })
+    .await?;
+    assert!(nested.owner_id > 0);
+    assert_eq!(nested.owner.id, nested.owner_id);
+    assert_eq!(nested.owner.name, "nested owner");
+    let supervisor = nested.owner.supervisor.as_ref().unwrap();
+    assert_eq!(nested.owner.supervisor_id, Some(supervisor.id));
+    assert_eq!(supervisor.name, "nested supervisor");
+    let saved = NestedNote::query()
+        .with(NestedNote::owner)
+        .find_or_fail(nested.id)
+        .await?;
+    assert_eq!(saved.owner.id, nested.owner_id);
+
+    let existing = NestedOwner::query().find_or_fail(nested.owner_id).await?;
+    let reused = create!(NestedNote {
+        title: "reuse owner",
+        owner: &existing
+    })
+    .await?;
+    assert_eq!(reused.owner.id, existing.id);
+
+    let overridden = NestedNote::create()
+        .title("override by field")
+        .owner(NestedOwner::create().name("ignored by field"))
+        .owner_id(existing.id)
+        .await?;
+    assert_eq!(overridden.owner_id, existing.id);
+    let filled = NestedNote::create()
+        .title("override by fill")
+        .owner(NestedOwner::create().name("ignored by fill"))
+        .fill(OwnerOverride {
+            owner_id: existing.id,
+        })
+        .await?;
+    assert_eq!(filled.owner_id, existing.id);
+    let later = NestedNote::create()
+        .title("prefer parent")
+        .owner_id(existing.id)
+        .owner(NestedOwner::create().name("owner wins"))
+        .await?;
+    assert_eq!(later.owner.name, "owner wins");
+    assert_ne!(later.owner_id, existing.id);
+    assert!(
+        NestedOwner::query()
+            .filter(
+                NestedOwner::name.eq("ignored by field") | NestedOwner::name.eq("ignored by fill")
+            )
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let failed = create!(NestedNote {
+        title: "nested note",
+        owner: NestedOwner {
+            name: "rollback single owner"
+        }
+    })
+    .await;
+    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    let batch = create!([
+        NestedNote {
+            title: "rollback first note",
+            owner: NestedOwner {
+                name: "rollback first owner"
+            }
+        },
+        NestedNote {
+            title: "nested note",
+            owner: NestedOwner {
+                name: "rollback second owner"
+            }
+        },
+    ])
+    .await;
+    assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
+    assert!(
+        NestedNote::query()
+            .filter(NestedNote::title.eq("rollback first note"))
+            .first()
+            .await?
+            .is_none()
+    );
+    assert!(
+        NestedOwner::query()
+            .filter(
+                NestedOwner::name.eq("rollback single owner")
+                    | NestedOwner::name.eq("rollback first owner")
+                    | NestedOwner::name.eq("rollback second owner")
+            )
+            .first()
+            .await?
+            .is_none()
+    );
+    let reporting_note = create!(NestedNote::query_on(&reporting) {
+        title: "reporting note", owner: NestedOwner { name: "reporting owner" },
+    })
+    .await?;
+    assert_eq!(reporting_note.get_connection_name(), Some("reporting"));
+    assert_eq!(
+        reporting_note.owner.get_connection_name(),
+        Some("reporting")
+    );
+    assert!(
+        NestedOwner::query()
+            .filter(NestedOwner::name.eq("reporting owner"))
+            .first()
+            .await?
+            .is_none()
+    );
+    let mixed = NestedNote::create()
+        .title("cross connection")
+        .owner(&**reporting_note.owner)
+        .await;
+    assert!(matches!(
+        mixed,
+        Err(DatabaseError::InvalidQuery(
+            "mixed relationship connections"
+        ))
+    ));
+    for source in [connection, &reporting] {
+        let mut schema = source.get_schema_builder();
+        schema.drop("nested_create_notes").await?;
+        schema.drop("nested_create_owners").await?;
+    }
     Ok(())
 }
 
@@ -2976,6 +3158,7 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
         let link = author
             .linked_posts()

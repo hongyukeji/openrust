@@ -25,7 +25,7 @@ pub struct BelongsTo<P: Model, R: Model>(
 );
 
 impl<P: Model, R: Model> BelongsTo<P, R> {
-    pub(in crate::database::eloquent) fn identity_columns(&self) -> (&str, &str) {
+    pub(in crate::database::eloquent) fn identity_columns(&self) -> (&'static str, &'static str) {
         (self.0.parent, self.0.related)
     }
 
@@ -260,6 +260,19 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
     }
 
     pub fn associate(&self, model: &mut P, related: &R) -> DatabaseResult<()> {
+        let value = self.association_key(model, related)?.clone();
+        update_association_cache::<Self>(model, self.2, || {
+            Some(Some(Arc::new(R::from_state(related.state().clone()))))
+        });
+        model.set_attribute(self.0.parent, value);
+        Ok(())
+    }
+
+    pub(in crate::database::eloquent) fn association_key<'a>(
+        &self,
+        model: &P,
+        related: &'a R,
+    ) -> DatabaseResult<&'a Value> {
         let value = related
             .get_attribute(self.0.related)
             .filter(|value| !matches!(value, Value::Null))
@@ -273,10 +286,21 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
                 "mixed relationship connections",
             ));
         }
-        update_association_cache::<Self>(model, self.2, || {
-            Some(Some(Arc::new(R::from_state(related.state().clone()))))
-        });
-        model.set_attribute(self.0.parent, value.clone());
+        Ok(value)
+    }
+
+    pub(in crate::database::eloquent) fn hold_created_owner(
+        &self,
+        model: &mut P,
+        related: R,
+        name: &'static str,
+    ) -> DatabaseResult<()> {
+        let key = self.association_key(model, &related)?;
+        if super::relation::dictionary_key(model.get_attribute(self.0.parent))?
+            == super::relation::dictionary_key(Some(key))?
+        {
+            model.set_relation::<Self>(name, Some(Arc::new(related)));
+        }
         Ok(())
     }
 

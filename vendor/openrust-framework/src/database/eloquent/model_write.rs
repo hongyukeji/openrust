@@ -6,7 +6,8 @@ use std::{
 };
 
 use crate::database::{
-    DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value, Values,
+    Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value,
+    Values,
     events::with_query_caller,
     query::{ArithmeticOperator, ColumnArithmetic},
 };
@@ -16,20 +17,20 @@ use super::{
     persistence,
 };
 
-struct Pending<M> {
-    assignments: DatabaseResult<Assignments<M>>,
+struct Pending<T> {
+    assignments: DatabaseResult<T>,
     caller: &'static Location<'static>,
 }
 
-impl<M: Model> Pending<M> {
+impl<T: Default> Pending<T> {
     fn new(caller: &'static Location<'static>) -> Self {
         Self {
-            assignments: Ok(Assignments::new()),
+            assignments: Ok(T::default()),
             caller,
         }
     }
 
-    fn assign(&mut self, write: impl FnOnce(&mut Assignments<M>) -> DatabaseResult<()>) {
+    fn assign(&mut self, write: impl FnOnce(&mut T) -> DatabaseResult<()>) {
         if let Ok(assignments) = &mut self.assignments
             && let Err(error) = write(assignments)
         {
@@ -112,7 +113,7 @@ arithmetic_values!(
 );
 
 struct Changes<M> {
-    pending: Pending<M>,
+    pending: Pending<Assignments<M>>,
     arithmetic: Vec<ColumnArithmetic>,
 }
 
@@ -146,7 +147,7 @@ impl<M: Model> Changes<M> {
 /// 声明式模型的创建操作，在等待时解析当前连接并写入。
 #[doc(hidden)]
 pub struct CreateBuilder<M: Model> {
-    pending: Pending<M>,
+    pending: Pending<CreateFields<M>>,
     context: Option<CreateContext<M>>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
@@ -167,6 +168,144 @@ type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<(M, Attribu
 type CreateAttachment<M> = Box<
     dyn for<'a> FnOnce(&'a M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>> + Send,
 >;
+
+type HoldParent<M> = Box<dyn FnOnce(&mut M) -> DatabaseResult<()> + Send>;
+type ResolveParent<M> = Box<
+    dyn for<'a> FnOnce(
+            &'a M,
+            &'a mut Transaction,
+        ) -> DatabaseFuture<'a, DatabaseResult<(Value, HoldParent<M>)>>
+        + Send,
+>;
+
+/// `create!` 的类型化字段和待创建的所属模型。
+#[doc(hidden)]
+pub struct CreateFields<M: Model> {
+    columns: Assignments<M>,
+    parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
+}
+
+impl<M: Model> Default for CreateFields<M> {
+    fn default() -> Self {
+        Self {
+            columns: Assignments::new(),
+            parents: indexmap::IndexMap::new(),
+        }
+    }
+}
+
+impl<M: Model> CreateFields<M> {
+    pub fn __set<F: CreateField<M, V>, V>(&mut self, field: F, value: V) -> DatabaseResult<()> {
+        field.__assign(value, self)
+    }
+
+    pub fn __clear<T>(&mut self, column: Column<M, Option<T>>) {
+        self.parents.shift_remove(column.name());
+        self.columns.__clear(column);
+    }
+
+    pub fn __fill(&mut self, input: impl Fill<M>) -> DatabaseResult<()> {
+        let mut fields = Assignments::new();
+        input.__fill(&mut fields)?;
+        let attributes = fields.__attributes();
+        self.parents
+            .retain(|column, _| !attributes.contains_key(*column));
+        self.columns.extend(attributes);
+        Ok(())
+    }
+
+    pub(super) fn into_attributes(self) -> DatabaseResult<Attributes> {
+        if !self.parents.is_empty() {
+            return Err(DatabaseError::InvalidQuery("嵌套创建需要声明式模型"));
+        }
+        Ok(self.columns.__attributes())
+    }
+}
+
+#[doc(hidden)]
+pub trait CreateField<M: Model, V> {
+    fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()>;
+}
+
+impl<M: Model, T, V: FillValue<T>> CreateField<M, V> for Column<M, T> {
+    fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        fields.columns.__set(self, value)?;
+        fields.parents.shift_remove(self.name());
+        Ok(())
+    }
+}
+
+/// 可在创建子模型时指定的所属模型或其创建构建器。
+#[diagnostic::on_unimplemented(message = "`{Self}` 不能作为 `{N}` 所属模型")]
+pub trait IntoParent<N: Model>: Send {
+    #[doc(hidden)]
+    fn __parent(self) -> ParentInput<N>;
+}
+
+#[doc(hidden)]
+pub enum ParentInput<N: Model> {
+    Existing(N),
+    Create(Box<CreateBuilder<N>>),
+}
+
+impl<N: Model> IntoParent<N> for N {
+    fn __parent(self) -> ParentInput<N> {
+        ParentInput::Existing(self)
+    }
+}
+
+impl<N: Model> IntoParent<N> for &N {
+    fn __parent(self) -> ParentInput<N> {
+        ParentInput::Existing(N::from_state(self.state().clone()))
+    }
+}
+
+#[doc(hidden)]
+pub struct CreateParent<M: Model, N: Model> {
+    name: &'static str,
+    relation: fn() -> super::relations::BelongsTo<M, N>,
+}
+
+impl<M: Model, N: Model> CreateParent<M, N> {
+    pub const fn new(
+        name: &'static str,
+        relation: fn() -> super::relations::BelongsTo<M, N>,
+    ) -> Self {
+        Self { name, relation }
+    }
+}
+
+impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M, N> {
+    fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
+        let relation = (self.relation)();
+        let (column, _) = relation.identity_columns();
+        let parent = value.__parent();
+        let name = self.name;
+        fields.columns.remove(column);
+        fields.parents.shift_remove(column);
+        fields.parents.insert(
+            column,
+            Box::new(move |model, transaction| {
+                Box::pin(async move {
+                    let parent = match parent {
+                        ParentInput::Existing(parent) => parent,
+                        ParentInput::Create(builder) => {
+                            builder
+                                .prepare_on(Some(transaction.get_connection()))?
+                                .run(Some(transaction))
+                                .await?
+                        }
+                    };
+                    let key = relation.association_key(model, &parent)?.clone();
+                    let hold: HoldParent<M> =
+                        Box::new(move |model| relation.hold_created_owner(model, parent, name));
+                    Ok((key, hold))
+                })
+            }),
+        );
+        Ok(())
+    }
+}
 
 /// 将查询或关系的写入上下文传给 `create!`。
 #[doc(hidden)]
@@ -196,13 +335,23 @@ impl<M: Model> CreateBuilder<M> {
         self
     }
 
-    pub fn __with_assignments(mut self, assignments: DatabaseResult<Assignments<M>>) -> Self {
+    pub fn __with_assignments(mut self, assignments: DatabaseResult<CreateFields<M>>) -> Self {
         self.pending.assignments = assignments;
         self
     }
 
     pub fn fill(mut self, input: impl Fill<M>) -> Self {
-        self.pending.assign(|assignments| input.__fill(assignments));
+        self.pending.assign(|assignments| assignments.__fill(input));
+        self
+    }
+
+    pub fn __set_parent<N: Model>(
+        mut self,
+        column: CreateParent<M, N>,
+        parent: impl IntoParent<N>,
+    ) -> Self {
+        self.pending
+            .assign(|fields| column.__assign(parent, fields));
         self
     }
 
@@ -252,15 +401,29 @@ impl<M: Model> CreateBuilder<M> {
     }
 
     fn prepare(self) -> DatabaseResult<PreparedCreate<M>> {
-        let attributes = self.pending.assignments?.__attributes();
+        self.prepare_on(None)
+    }
+
+    fn prepare_on(self, inherited: Option<&Connection>) -> DatabaseResult<PreparedCreate<M>> {
+        let CreateFields { columns, parents } = self.pending.assignments?;
+        let attributes = columns.__attributes();
         let (mut model, attributes) = match self.context {
             Some(context) => context(attributes)?,
-            None => (M::from_state(ModelState::default()), attributes),
+            None => {
+                let mut model = M::from_state(ModelState::default());
+                if let Some(connection) = inherited
+                    && model.resolve_connection_name()?.is_none()
+                {
+                    model.state_mut().connection = Some(connection.clone());
+                }
+                (model, attributes)
+            }
         };
         model.state_mut().connection = Some(model.get_connection()?);
         Ok(PreparedCreate {
             model,
             attributes,
+            parents,
             attachments: self.attachments,
             columns: self.columns,
             required: self.required,
@@ -273,6 +436,7 @@ impl<M: Model> CreateBuilder<M> {
 struct PreparedCreate<M> {
     model: M,
     attributes: Attributes,
+    parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
@@ -284,7 +448,8 @@ impl<M: Model> PreparedCreate<M> {
     fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
         let quietly = self.quietly;
         let work = with_query_caller(self.caller, async move {
-            if self.attachments.is_empty() || transaction.is_some() {
+            let needs_transaction = !self.attachments.is_empty() || !self.parents.is_empty();
+            if !needs_transaction || transaction.is_some() {
                 return self.persist(transaction).await;
             }
             let mut transaction = self.model.get_connection()?.begin_transaction().await?;
@@ -298,8 +463,18 @@ impl<M: Model> PreparedCreate<M> {
         }
     }
 
-    async fn persist(self, mut transaction: Option<&mut Transaction>) -> DatabaseResult<M> {
-        let model = persistence::create_declared(
+    async fn persist(mut self, mut transaction: Option<&mut Transaction>) -> DatabaseResult<M> {
+        // 在子模型写入前创建父模型并解析真实外键。
+        let mut holds = Vec::with_capacity(self.parents.len());
+        for (column, parent) in self.parents {
+            let transaction = transaction
+                .as_deref_mut()
+                .ok_or(DatabaseError::TransactionClosed)?;
+            let (key, hold) = parent(&self.model, transaction).await?;
+            self.attributes.insert(column.into(), key);
+            holds.push(hold);
+        }
+        let mut model = persistence::create_declared(
             self.model,
             self.attributes,
             self.columns,
@@ -313,6 +488,9 @@ impl<M: Model> PreparedCreate<M> {
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
             attach(&model, transaction).await?;
+        }
+        for hold in holds {
+            hold(&mut model)?;
         }
         Ok(model)
     }
@@ -524,7 +702,7 @@ fn write_rows<M: Model, V: IntoRow<M>>(
 #[doc(hidden)]
 pub struct UpdateBuilder<'a, M: Model> {
     model: &'a mut M,
-    pending: Pending<M>,
+    pending: Pending<Assignments<M>>,
     arithmetic: Vec<InstanceArithmetic>,
     quietly: bool,
 }

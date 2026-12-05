@@ -404,6 +404,42 @@ pub async fn publish(author_id: i64) -> DatabaseResult<Vec<Article>> {
 
 宣告式模型的查詢方法 `create_many` 接受 `Fill` 輸入或建立建構器。陣列形式的 `create!` 也可為不同父模型建立相同型別的關聯模型。整個批次共用同一個交易。目標連線不一致時，整個批次都會失敗並復原。
 
+#### 建立模型及其所屬模型 {#declared-model-create-owner}
+
+在 `create!` 中為 `BelongsTo` 欄位提供巢狀模型字面值，框架會先建立所屬模型。傳回的子模型包含外鍵，且已載入所屬模型。整個所屬鏈和子模型共用同一個交易，任一步驟失敗都會復原新寫入的資料列。傳入已有模型的參照即可重用其主鍵。
+
+```rust
+use openrust::{database::DatabaseResult, model::{BelongsTo, create, model}};
+
+#[model]
+pub struct Writer {
+    pub id: i64,
+    pub name: String,
+}
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub title: String,
+    pub writer_id: i64,
+    #[belongs_to]
+    pub writer: BelongsTo<Writer>,
+}
+
+pub async fn publish() -> DatabaseResult<Draft> {
+    create!(Draft {
+        title: "First draft",
+        writer: Writer { name: "Morgan" },
+    }).await
+}
+
+pub async fn draft_for(writer: &Writer) -> DatabaseResult<Draft> {
+    Draft::create().title("Second draft").writer(writer).await
+}
+```
+
+後續設定同一個外鍵會覆寫所屬關聯賦值，並略過原先待執行的所屬模型建立。將一般結構字面值作為純量欄位值時，請用括號將其括起來。
+
 #### 建立並連結多對多模型 {#declared-model-create-pivot}
 
 將 `BelongsToMany` 關聯作為 `create!` 的目標，可在同一個交易中建立關聯模型並寫入中介表。使用[型別化中間表列](./relationships.md#typed-join-rows)時，可以透過 `joined!` 提供關聯的預設欄位值，也可以為單次建立提供欄位值。

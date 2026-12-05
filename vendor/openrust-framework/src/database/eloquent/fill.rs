@@ -187,6 +187,14 @@ impl<M: Model> Assignments<M> {
     pub fn __attributes(self) -> Attributes {
         self.attributes
     }
+
+    pub(super) fn remove(&mut self, column: &str) {
+        self.attributes.remove(column);
+    }
+
+    pub(super) fn extend(&mut self, attributes: Attributes) {
+        self.attributes.extend(attributes);
+    }
 }
 
 impl<M: Model> Default for Assignments<M> {
