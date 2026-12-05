@@ -78,7 +78,9 @@ pub use faker::{Coordinates, CreditCardDetails, Faker, UniqueFaker, fake};
 pub use faker_image::ImageOptions;
 pub use faker_provider::{FakerExtension, FakerProvider};
 
+pub use join_children::{FactoryChildInput, FactoryChildOperation};
 pub use relationships::{FactoryChild, FactoryParent};
+mod join_children;
 
 type Parent<M> = dyn Fn(&M) -> DatabaseResult<PreparedParent<M>> + Send + Sync;
 type ParentResolver<M> = dyn for<'a> Fn(
@@ -227,6 +229,38 @@ impl<M: Model> IntoModels<M> for &Vec<M> {
     }
 }
 
+impl<M: Model> IntoModels<M> for Vec<&M> {
+    fn __models(self) -> Vec<M> {
+        self.as_slice().__models()
+    }
+}
+
+impl<M: Model> IntoModels<M> for &[&M] {
+    fn __models(self) -> Vec<M> {
+        self.iter()
+            .map(|model| M::from_state(model.state().clone()))
+            .collect()
+    }
+}
+
+impl<M: Model, const N: usize> IntoModels<M> for [M; N] {
+    fn __models(self) -> Vec<M> {
+        self.into()
+    }
+}
+
+impl<M: Model, const N: usize> IntoModels<M> for &[M; N] {
+    fn __models(self) -> Vec<M> {
+        self.as_slice().__models()
+    }
+}
+
+impl<M: Model, const N: usize> IntoModels<M> for [&M; N] {
+    fn __models(self) -> Vec<M> {
+        self.as_slice().__models()
+    }
+}
+
 fn recycled_owner<'a, R: Model>(
     pool: &'a [RecycledModel],
     connection: Option<&Connection>,
@@ -305,6 +339,41 @@ impl<R: Model> From<FactoryBatch<R>> for FactoryChildren<R> {
     }
 }
 
+impl<R: Model> FactoryChildren<R> {
+    fn factory(&self) -> &Factory<R> {
+        match self {
+            Self::Uncounted(factory) => factory,
+            Self::Counted(batch) => &batch.factory,
+        }
+    }
+
+    async fn make(
+        &self,
+        connection: &Connection,
+        pool: &[RecycledModel],
+        context: Option<RelationContext<'_>>,
+    ) -> DatabaseResult<Vec<R>> {
+        match self {
+            Self::Uncounted(factory) => Ok(vec![
+                factory
+                    .make_one_prepared(
+                        connection,
+                        pool,
+                        &std::sync::OnceLock::new(),
+                        context,
+                        |_| Attributes::new(),
+                    )
+                    .await?,
+            ]),
+            Self::Counted(batch) => Ok(batch
+                .make_with_pool(connection, pool, context)
+                .await?
+                .into_iter()
+                .collect()),
+        }
+    }
+}
+
 #[track_caller]
 pub(super) fn factory_child_method<P: Model, R: Model, D: FactoryChild<P, R>>(
     relation: D,
@@ -333,34 +402,14 @@ fn factory_child_operation<P: Model, R: Model, D: FactoryChild<P, R>>(
         Box::pin(async move {
             let (relation, children) = &*operation;
             let relation = relation(parent)?.__prepare(parent)?;
-            let factory = match children {
-                FactoryChildren::Uncounted(factory) => factory,
-                FactoryChildren::Counted(batch) => &batch.factory,
-            };
+            let factory = children.factory();
             let connection = factory.resolve_related_connection(connection)?;
             let pool = factory.recycle_pool(inherited);
             let context = Some(RelationContext {
                 attributes: Some(&relation.attributes),
                 parent,
             });
-            let mut models = match children {
-                FactoryChildren::Uncounted(factory) => vec![
-                    factory
-                        .make_one_prepared(
-                            &connection,
-                            &pool,
-                            &std::sync::OnceLock::new(),
-                            context,
-                            |_| Attributes::new(),
-                        )
-                        .await?,
-                ],
-                FactoryChildren::Counted(children) => children
-                    .make_with_pool(&connection, &pool, context)
-                    .await?
-                    .into_iter()
-                    .collect(),
-            };
+            let mut models = children.make(&connection, &pool, context).await?;
             for child in &mut models {
                 if !(relation.save)(parent, child).await? {
                     return Err(DatabaseError::InvalidQuery(
@@ -1030,14 +1079,14 @@ impl<M: Model> Factory<M> {
 
     #[must_use]
     #[track_caller]
-    pub fn has<R: Model>(
+    pub fn has<R: Model, I, K>(
         mut self,
-        relation: impl FactoryChild<M, R>,
-        children: impl Into<FactoryChildren<R>>,
+        relation: impl FactoryChildInput<M, R, I, K>,
+        children: I,
     ) -> Self {
-        self.transactional_children |= requires_child_transaction(&relation);
-        self.children
-            .push(factory_child_method(relation, children.into()));
+        let operation = relation.__operation(children);
+        self.transactional_children |= operation.transactional;
+        self.children.push(operation.work);
         self
     }
 
@@ -2254,10 +2303,6 @@ impl<M: Model> Factory<M> {
     }
 }
 
-fn requires_child_transaction<P: Model, R: Model, D: FactoryChild<P, R>>(_relation: &D) -> bool {
-    D::__requires_transaction()
-}
-
 fn inferred_relation_name<R: Model>(count: isize) -> String {
     let name = type_name::<R>().split('<').next().expect("model type name");
     let basename = name.rsplit("::").next().expect("model type basename");
@@ -2362,10 +2407,10 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     #[must_use]
-    pub fn has<R: Model>(
+    pub fn has<R: Model, I, K>(
         self,
-        relation: impl FactoryChild<M, R>,
-        children: impl Into<FactoryChildren<R>>,
+        relation: impl FactoryChildInput<M, R, I, K>,
+        children: I,
     ) -> Self {
         self.map_factory(|factory| factory.has(relation, children))
     }

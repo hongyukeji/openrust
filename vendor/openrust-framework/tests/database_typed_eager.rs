@@ -13,7 +13,7 @@ use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value,
+        Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value, Values,
         eloquent::{
             Collection, ModelMetadata, ModelState, NamedRelations, Observer, RelatedCollection,
             concerns::{ModelEvent, ModelEventResponse},
@@ -3049,6 +3049,7 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
             .create("nested_pivot_links", |table| {
                 table.big_integer("article_id");
                 table.big_integer("tag_id");
+                table.boolean("featured").default(false);
             })
             .await?;
         schema
@@ -3191,11 +3192,157 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
         assert_eq!(connection.table(table).count("*").await?, expected);
     }
 
+    Box::pin(exercise_factory_join_has(connection, &reporting)).await?;
     for source in [connection, &reporting] {
         let mut schema = source.get_schema_builder();
         for table in tables.into_iter().rev() {
             schema.drop(table).await?;
         }
+    }
+    Ok(())
+}
+
+async fn exercise_factory_join_has(
+    connection: &Connection,
+    reporting: &Connection,
+) -> DatabaseResult<()> {
+    let generated = Factory::<NestedPivotArticle>::new(|| {
+        BTreeMap::from([("title".into(), "Factory article with new tags".into())])
+    })
+    .has(
+        NestedPivotArticle::tags,
+        (
+            Factory::<NestedPivotTag>::new(BTreeMap::new)
+                .count(2)
+                .sequence(|index| {
+                    BTreeMap::from([("name".into(), format!("Factory tag {index}").into())])
+                }),
+            Values::new().set(
+                "featured",
+                openrust::database::query::Expression::new("1 = 1"),
+            ),
+        ),
+    )
+    .create()
+    .await?;
+    assert_eq!(generated.tags[0].name, "Factory tag 0");
+    assert_eq!(generated.tags[1].name, "Factory tag 1");
+    assert_eq!(
+        connection
+            .table("nested_pivot_links")
+            .r#where("article_id", "=", generated.id)
+            .r#where("featured", "=", true)
+            .count("*")
+            .await?,
+        2
+    );
+
+    let existing = [&*generated.tags[1], &*generated.tags[0]];
+    let batch = Factory::<NestedPivotArticle>::new(BTreeMap::new)
+        .count(2)
+        .sequence(|index| {
+            BTreeMap::from([("title".into(), format!("Factory article {index}").into())])
+        })
+        .has(
+            NestedPivotArticle::tags,
+            (existing, |index| Values::new().set("featured", index == 0)),
+        )
+        .create()
+        .await?;
+    assert_eq!(batch.len(), 2);
+    for article in batch.iter() {
+        assert_eq!(
+            article.tags.iter().map(|tag| tag.id).collect::<Vec<_>>(),
+            existing.map(|tag| tag.id)
+        );
+        let featured = connection
+            .table("nested_pivot_links")
+            .r#where("article_id", "=", article.id)
+            .r#where("featured", "=", true)
+            .value("tag_id")
+            .await?;
+        assert_eq!(featured, Value::from(existing[0].id));
+    }
+
+    let mut typed = create!(NestedPivotArticle {
+        title: "Factory typed weights"
+    })
+    .has(
+        NestedPivotArticle::weighted_tags,
+        (existing[0], joined!(NestedPivotLink { weight: 16 })),
+    )
+    .await?;
+    assert!(!typed.weighted_tags.is_loaded());
+    typed.load(NestedPivotArticle::weighted_tags).await?;
+    assert_eq!(typed.weighted_tags[0].join.weight, 16);
+    assert_eq!(typed.weighted_tags[0].join.tag_id, existing[0].id);
+    assert_eq!(typed.weighted_tags().get(&typed).await?[0].join.weight, 16);
+
+    let mut default = create!(NestedPivotArticle {
+        title: "Factory default weight"
+    })
+    .has(
+        NestedPivotArticle::weighted_tags,
+        Factory::<NestedPivotTag>::new(|| {
+            BTreeMap::from([("name".into(), "Factory weighted tag".into())])
+        }),
+    )
+    .await?;
+    default.load(NestedPivotArticle::weighted_tags).await?;
+    assert_eq!(default.weighted_tags[0].join.weight, 7);
+
+    let foreign =
+        create!(NestedPivotTag::query_on(reporting) { name: "Foreign factory tag" }).await?;
+    let denied = create!(NestedPivotArticle {
+        title: "Foreign factory article"
+    })
+    .has(NestedPivotArticle::tags, &foreign)
+    .await;
+    assert!(matches!(
+        denied,
+        Err(DatabaseError::InvalidQuery(
+            "mixed relationship connections"
+        ))
+    ));
+    assert!(
+        NestedPivotArticle::query()
+            .filter(NestedPivotArticle::title.eq("Foreign factory article"))
+            .first()
+            .await?
+            .is_none()
+    );
+
+    let invalid = create!(NestedPivotArticle {
+        title: "Factory duplicate weight"
+    })
+    .has(
+        NestedPivotArticle::weighted_tags,
+        Factory::<NestedPivotTag>::new(BTreeMap::new)
+            .count(2)
+            .sequence(|index| {
+                BTreeMap::from([(
+                    "name".into(),
+                    format!("Rolled back pivot tag {index}").into(),
+                )])
+            }),
+    )
+    .await;
+    assert!(matches!(invalid, Err(DatabaseError::Driver { .. })));
+    assert!(
+        NestedPivotArticle::query()
+            .filter(NestedPivotArticle::title.eq("Factory duplicate weight"))
+            .first()
+            .await?
+            .is_none()
+    );
+    for name in ["Rolled back pivot tag 0", "Rolled back pivot tag 1"] {
+        assert!(
+            NestedPivotTag::query()
+                .filter(NestedPivotTag::name.eq(name))
+                .first()
+                .await?
+                .is_none()
+        );
     }
     Ok(())
 }

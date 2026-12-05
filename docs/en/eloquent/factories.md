@@ -2406,6 +2406,48 @@ pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
 }
 ```
 
+#### Attaching models through relationship methods {#factory-join-children}
+
+With a declared `BelongsToMany` method, `has` can create related records from a factory or attach existing models. It accepts a model reference, an array, a vector, or a slice of models. Pass `(models, values)` to use the same pivot values for every link, or `(models, |index| ...)` to compute values from each model’s zero-based position. The index starts over for every parent. Use `Values` for untyped pivots and `joined!` for a declared join row. The returned untyped relationship field follows the input order. Call `load` before reading the fields of a typed join row. Untyped pivot values can include query expressions. A custom pivot model requires bound values so its model callbacks can read the input.
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Values, eloquent::factories::Factory},
+    model::{BelongsToMany, Model, create, join_row, joined, model},
+};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    pub name: String,
+    #[belongs_to_many]
+    pub members: BelongsToMany<Member>,
+    #[belongs_to_many]
+    pub reviewers: BelongsToMany<Member, ProjectReviewer>,
+}
+
+#[model]
+pub struct Member { pub id: i64 }
+
+#[join_row(table = "project_reviewers")]
+pub struct ProjectReviewer { pub rank: i64 }
+
+pub async fn create_project(members: &[Member], reviewer: &Member) -> DatabaseResult<Project> {
+    let mut project = create!(Project { name: "Atlas" })
+        .has(Project::members, (members, |index| Values::new().set("lead", index == 0)))
+        .has(Project::reviewers, (reviewer, joined!(ProjectReviewer { rank: 1 })))
+        .await?;
+    project.load(Project::reviewers).await?;
+    Ok(project)
+}
+
+pub fn with_generated_members(projects: Factory<Project>, members: Factory<Member>) -> Factory<Project> {
+    projects.has(Project::members, members.count(2))
+}
+```
+
+If a call supplied only the related type explicitly as `has::<Member>(...)`, let Rust infer the types with `has(...)` or write `has::<Member, _, _>(...)`.
+
 #### Using a relationship method to assign an owner {#factory-typed-owners}
 
 Pass a declared `BelongsTo` or `MorphTo` method to `r#for`, with an existing owner by reference or a factory. A batch shares one resolved owner. A `MorphTo` method accepts models listed in its enum and supplies their declared aliases. You can still pass an explicit relationship descriptor. A `MorphTo` descriptor supplies its registered target and mapped alias.

@@ -441,7 +441,8 @@ impl Relation {
                         quote!(#table)
                     }
                 };
-                let base = quote!(#descriptors::BelongsToMany::new(#table, #foreign, #key, #local, #owner));
+                let name = self.field.unraw().to_string();
+                let base = quote!(#descriptors::BelongsToMany::new(#table, #foreign, #key, #local, #owner).__named_factory(#name));
                 match &self.join {
                     Some(join) => (
                         quote!(#descriptors::JoinRelation<#parent_ty, #related, #join>),
@@ -1025,10 +1026,10 @@ fn write_builders(
 
             /// 通过指定关系创建子模型工厂的记录。
             #[track_caller]
-            #vis fn has<__N: ::openrust::model::Model>(
+            #vis fn has<__N: ::openrust::model::Model, __I, __K>(
                 self,
-                relation: impl #framework::factories::FactoryChild<#name, __N>,
-                children: impl ::core::convert::Into<#framework::factories::FactoryChildren<__N>>,
+                relation: impl #framework::factories::FactoryChildInput<#name, __N, __I, __K>,
+                children: __I,
             ) -> Self {
                 Self(self.0.has(relation, children))
             }

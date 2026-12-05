@@ -2406,6 +2406,48 @@ pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
 }
 ```
 
+#### 透過關聯方法連結模型 {#factory-join-children}
+
+將宣告式 `BelongsToMany` 方法傳給 `has`，即可用工廠產生關聯記錄，或連結既有模型。既有模型可透過參考、陣列、向量或切片傳入。用 `(models, values)` 為每筆關聯寫入相同的中介表欄位值，或用 `(models, |index| ...)` 按關聯模型從零起算的位置指定欄位值。每個父模型的位置都從零重新開始。一般中介表使用 `Values`，宣告式中介表使用 `joined!`。傳回模型的一般關聯欄位依照輸入順序排列。讀取型別化中介表欄位前請呼叫 `load`。一般中介表欄位值可以使用查詢運算式。使用自訂中介表模型時須傳入繫結值，供模型回呼讀取。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Values, eloquent::factories::Factory},
+    model::{BelongsToMany, Model, create, join_row, joined, model},
+};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    pub name: String,
+    #[belongs_to_many]
+    pub members: BelongsToMany<Member>,
+    #[belongs_to_many]
+    pub reviewers: BelongsToMany<Member, ProjectReviewer>,
+}
+
+#[model]
+pub struct Member { pub id: i64 }
+
+#[join_row(table = "project_reviewers")]
+pub struct ProjectReviewer { pub rank: i64 }
+
+pub async fn create_project(members: &[Member], reviewer: &Member) -> DatabaseResult<Project> {
+    let mut project = create!(Project { name: "Atlas" })
+        .has(Project::members, (members, |index| Values::new().set("lead", index == 0)))
+        .has(Project::reviewers, (reviewer, joined!(ProjectReviewer { rank: 1 })))
+        .await?;
+    project.load(Project::reviewers).await?;
+    Ok(project)
+}
+
+pub fn with_generated_members(projects: Factory<Project>, members: Factory<Member>) -> Factory<Project> {
+    projects.has(Project::members, members.count(2))
+}
+```
+
+原先僅明確指定關聯模型型別的 `has::<Member>(...)` 呼叫，請改用自動推斷的 `has(...)` 或 `has::<Member, _, _>(...)`。
+
 #### 透過關聯方法指定所屬模型 {#factory-typed-owners}
 
 向 `r#for` 傳入宣告式 `BelongsTo` 或 `MorphTo` 的關聯方法，並提供既有模型的參照或所屬模型工廠。同一批記錄共用一個所屬模型。`MorphTo` 方法接受列舉裡宣告的模型，並寫入該模型的宣告別名。也可直接傳入關聯描述元，`MorphTo` 描述元使用登錄的目標模型與對應別名。

@@ -20,8 +20,8 @@ use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
     factories::{
-        Factory, FactoryChild, FactoryChildren, IntoModels, RecycledModel, Relationship,
-        current_recycled_models, factory_child_method, with_nested_transaction,
+        Factory, FactoryChildInput, IntoModels, RecycledModel, Relationship,
+        current_recycled_models, with_nested_transaction,
     },
     persistence,
     relations::{
@@ -852,14 +852,14 @@ impl<M: Model> CreateBuilder<M> {
     /// 在同一个创建事务中通过关系运行子模型工厂。
     #[track_caller]
     #[must_use]
-    pub fn has<N: Model>(
+    pub fn has<N: Model, I, K>(
         mut self,
-        relation: impl FactoryChild<M, N>,
-        children: impl Into<FactoryChildren<N>>,
+        relation: impl FactoryChildInput<M, N, I, K>,
+        children: I,
     ) -> Self {
-        let operation = factory_child_method(relation, children.into());
+        let operation = relation.__operation(children);
         self.pending.assign(move |fields| {
-            fields.children.factories.push(operation);
+            fields.children.factories.push(operation.work);
             Ok(())
         });
         self

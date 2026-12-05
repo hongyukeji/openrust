@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
+    Values,
     eloquent::{
         Attributes, Builder, CreateBuilder, CreateModel, CreateTarget, JoinColumn, JoinRow,
         MassUpdateBuilder, MassUpdateModel, Model, ModelState,
@@ -18,7 +19,7 @@ use crate::database::{
         touches::TouchedOwners,
     },
     events::with_query_caller,
-    query,
+    query::{self, ValueOperand},
 };
 
 use crate::pagination::{
@@ -126,6 +127,16 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     pub fn __bind_model(mut self, parent: &P) -> Self {
         self.keys.bind_parent(parent);
         self
+    }
+
+    #[doc(hidden)]
+    pub fn __named_factory(mut self, name: &'static str) -> Self {
+        self.keys.factory_name = Some(name);
+        self
+    }
+
+    pub(in crate::database::eloquent) fn factory_name(&self) -> Option<&'static str> {
+        self.keys.factory_name
     }
 
     pub(super) fn create_related(
@@ -1258,6 +1269,93 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         Ok(())
     }
 
+    pub(in crate::database::eloquent) fn attach_factory_model<'a>(
+        &'a self,
+        parent: &'a P,
+        model: &'a R,
+        values: Values,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            let key = attachment_key(model, self.keys.related)?;
+            let attributes: Option<Attributes> = values
+                .assignments()
+                .iter()
+                .map(|(column, value)| match value {
+                    ValueOperand::Value(value) => Some((column.clone(), value.clone())),
+                    _ => None,
+                })
+                .collect();
+            let Some(attributes) = attributes else {
+                return self.attach_factory_expression(parent, key, values).await;
+            };
+            let mode = if self.custom_pivot.is_some() {
+                AttachmentMode::Required
+            } else {
+                AttachmentMode::Default
+            };
+            self.attach_records(parent, std::slice::from_ref(key), attributes, mode)
+                .await
+        })
+    }
+
+    async fn attach_factory_expression(
+        &self,
+        parent: &P,
+        key: &Value,
+        values: Values,
+    ) -> DatabaseResult<()> {
+        if self.custom_pivot.is_some() {
+            return Err(DatabaseError::UnsupportedOperation(
+                "自定义中间表模型的工厂表达式写入",
+            ));
+        }
+        self.validate_pivot_columns(values.columns())?;
+        let connection = self.keys.connection(parent)?;
+        let owner = self.owner(parent)?;
+        let mut attributes = self.pivot.record(owner, key);
+        attributes.extend(self.pivot_write_timestamps(&connection)?.insert);
+        attributes.extend(self.pivot_constraints.defaults.clone());
+        let row = attributes
+            .into_iter()
+            .fold(Values::new(), |row, (column, value)| row.set(column, value));
+        let row = values
+            .assignments()
+            .iter()
+            .fold(row, |row, (column, value)| row.set(column, value.clone()));
+        let table = self.pivot.table;
+        let (parent_state, related_touch) = self.pivot_touches(parent, owner, &connection)?;
+        if parent_state.is_none() && related_touch.is_none() {
+            connection.table(table).insert_values(&row).await?;
+            return Ok(());
+        }
+        let source = connection.clone();
+        connection
+            .transaction(
+                move |transaction| {
+                    let (row, source, parent_state, related_touch) = (
+                        row.clone(),
+                        source.clone(),
+                        parent_state.clone(),
+                        related_touch.clone(),
+                    );
+                    Box::pin(async move {
+                        if transaction.table(table).insert_values(&row).await? {
+                            touch_endpoints::<P, R>(
+                                parent_state,
+                                related_touch,
+                                &source,
+                                transaction,
+                            )
+                            .await?;
+                        }
+                        Ok(())
+                    })
+                },
+                1,
+            )
+            .await
+    }
+
     #[track_caller]
     pub fn attach<'a>(
         &'a self,
@@ -1476,10 +1574,17 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     }
 
     fn validate_pivot_attributes(&self, attributes: &Attributes) -> DatabaseResult<()> {
+        self.validate_pivot_columns(attributes.keys().map(String::as_str))
+    }
+
+    fn validate_pivot_columns<'a>(
+        &self,
+        mut columns: impl Iterator<Item = &'a str>,
+    ) -> DatabaseResult<()> {
         let protected = [self.pivot.foreign, self.pivot.related]
             .into_iter()
             .chain(self.pivot.morph.map(|(column, _)| column));
-        if attributes.keys().any(|column| {
+        if columns.any(|column| {
             protected
                 .clone()
                 .any(|key| column.eq_ignore_ascii_case(key))

@@ -161,6 +161,10 @@ impl<P: Model, R: Model, J: JoinRow> JoinRelation<P, R, J> {
         Ok(())
     }
 
+    pub(in crate::database::eloquent) fn factory_relation(&self) -> &BelongsToMany<P, R> {
+        &self.relation
+    }
+
     /// 为新增的中间表记录指定类型化默认值。
     pub fn with_create_values(self, values: impl Into<JoinValues<J>>) -> DatabaseResult<Self> {
         let relation = self

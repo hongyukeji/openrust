@@ -2406,6 +2406,48 @@ pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
 }
 ```
 
+#### 通过关系方法挂接模型 {#factory-join-children}
+
+向 `has` 传入声明式 `BelongsToMany` 方法，可以通过工厂生成关联记录，也可以挂接已有模型。已有模型可通过引用、数组、向量或切片传入。用 `(models, values)` 为每条关联写入相同的中间表列值，或用 `(models, |index| ...)` 按关联模型从零起算的位置赋值。每个父模型的位置都从零重新开始。普通中间表使用 `Values`，声明式中间表使用 `joined!`。返回模型的普通关系字段按输入顺序排列。读取类型化中间表字段前调用 `load`。普通中间表列值可以使用查询表达式。使用自定义中间表模型时须传入绑定值，供模型回调读取。
+
+```rust
+use openrust::{
+    database::{DatabaseResult, Values, eloquent::factories::Factory},
+    model::{BelongsToMany, Model, create, join_row, joined, model},
+};
+
+#[model]
+pub struct Project {
+    pub id: i64,
+    pub name: String,
+    #[belongs_to_many]
+    pub members: BelongsToMany<Member>,
+    #[belongs_to_many]
+    pub reviewers: BelongsToMany<Member, ProjectReviewer>,
+}
+
+#[model]
+pub struct Member { pub id: i64 }
+
+#[join_row(table = "project_reviewers")]
+pub struct ProjectReviewer { pub rank: i64 }
+
+pub async fn create_project(members: &[Member], reviewer: &Member) -> DatabaseResult<Project> {
+    let mut project = create!(Project { name: "Atlas" })
+        .has(Project::members, (members, |index| Values::new().set("lead", index == 0)))
+        .has(Project::reviewers, (reviewer, joined!(ProjectReviewer { rank: 1 })))
+        .await?;
+    project.load(Project::reviewers).await?;
+    Ok(project)
+}
+
+pub fn with_generated_members(projects: Factory<Project>, members: Factory<Member>) -> Factory<Project> {
+    projects.has(Project::members, members.count(2))
+}
+```
+
+原先只显式指定关联模型类型的 `has::<Member>(...)` 调用，改用自动推断的 `has(...)` 或 `has::<Member, _, _>(...)`。
+
 #### 通过关系方法指定所属模型 {#factory-typed-owners}
 
 向 `r#for` 传入声明式 `BelongsTo` 或 `MorphTo` 的关系方法，并提供已有模型的引用或所属模型工厂。同一批记录共享一个所属模型。`MorphTo` 方法接收枚举中声明的模型，写入该模型的声明别名。也可直接传入关系描述符，`MorphTo` 描述符使用其注册的目标模型和映射别名。

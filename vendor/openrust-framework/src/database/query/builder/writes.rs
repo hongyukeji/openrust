@@ -25,13 +25,37 @@ impl Builder<'_> {
             }
             self.prepare_execution()?;
             let (sql, bindings) = self.compile_insert(rows, false)?;
-            match &mut self.executor {
-                Executor::Connection(connection) => connection.insert(&sql, &bindings).await,
-                Executor::Transaction(transaction, _) => transaction.insert(&sql, &bindings).await,
-                Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
-                Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
-            }
+            self.execute_insert(&sql, &bindings).await
         })
+    }
+
+    pub(in crate::database) async fn insert_values(mut self, row: &Values) -> DatabaseResult<bool> {
+        self.prepare_execution()?;
+        let connection = self.executor.compiler()?;
+        let columns = self.write_columns(row.columns())?;
+        let mut bindings = Vec::new();
+        let mut values = String::new();
+        for (index, (_, operand)) in row.assignments().iter().enumerate() {
+            if index != 0 {
+                values.push_str(", ");
+            }
+            operand.compile(connection, None, &mut values, &mut bindings)?;
+        }
+        let target = self.insert_target(false)?;
+        self.execute_insert(
+            &format!("{target} ({columns}) values ({values})"),
+            &bindings,
+        )
+        .await
+    }
+
+    async fn execute_insert(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<bool> {
+        match &mut self.executor {
+            Executor::Connection(connection) => connection.insert(sql, bindings).await,
+            Executor::Transaction(transaction, _) => transaction.insert(sql, bindings).await,
+            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
+        }
     }
 
     pub(in crate::database) async fn insert_count(
