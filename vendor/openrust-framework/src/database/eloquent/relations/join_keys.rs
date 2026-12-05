@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use crate::database::{
-    DatabaseResult, Value, Values,
+    DatabaseError, DatabaseResult, Value, Values,
     eloquent::{JoinRow, JoinValues, Joined, Model},
 };
 
@@ -85,13 +85,16 @@ impl<R: Model, V, J: JoinRow> IntoJoinKeys<R, V, JoinedKey> for &Joined<R, J> {
     }
 }
 
-impl<R: Model, V, T: Into<Value>> IntoJoinKeys<R, V, ScalarKey> for T {
+impl<R: Model, V, T: TryInto<Value>> IntoJoinKeys<R, V, ScalarKey> for T
+where
+    T::Error: Into<DatabaseError>,
+{
     fn __push_join_keys(
         self,
         _model_key: &impl Fn(&R) -> DatabaseResult<Value>,
         keys: &mut Vec<(Value, Values)>,
     ) -> DatabaseResult<()> {
-        keys.push((self.into(), Values::new()));
+        keys.push((self.try_into().map_err(Into::into)?, Values::new()));
         Ok(())
     }
 }

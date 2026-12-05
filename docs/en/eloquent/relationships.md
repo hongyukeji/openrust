@@ -1600,6 +1600,46 @@ pub async fn replace_topics(
 }
 ```
 
+#### Using an enum key {#pivot-enum-keys}
+
+A key declared with `#[derive(Enum)]` uses its serialized string, including Serde renames. Pass a key or borrowed list to relationship writes and lookups. When an enum serializes to another kind of value, the database operation returns an encoding error.
+
+```rust
+use openrust::{
+    Enum,
+    database::DatabaseResult,
+    model::{BelongsToMany, SyncChanges, model},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Default, Enum, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorCode {
+    #[default]
+    WarmWhite,
+    DeepBlue,
+}
+
+#[model]
+pub struct Palette {
+    pub id: i64,
+    #[belongs_to_many]
+    pub colors: BelongsToMany<PaletteColor>,
+}
+
+#[model]
+pub struct PaletteColor {
+    pub id: ColorCode,
+}
+
+pub async fn replace_colors(
+    palette: &Palette,
+    keys: &[ColorCode],
+) -> DatabaseResult<SyncChanges<ColorCode>> {
+    palette.colors().sync(keys).await
+}
+```
+
 #### Scoping changes with a query callback {#pivot-callback-scope}
 
 `constrain_query` selects which related keys to consider linked for `sync` and `toggle`, and which existing links `detach` and `update_join_row` can change. The selection uses the same write transaction as the changes. `sync` and `toggle` can still attach an input key that has no link in the selection. Use a pivot condition when you need to distinguish intermediate rows that share a related key.

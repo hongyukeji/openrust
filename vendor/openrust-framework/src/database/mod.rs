@@ -115,7 +115,7 @@ pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use sqlx;
 #[doc(hidden)]
-pub use value::__NewtypeValue;
+pub use value::{__NewtypeValue, __enum_value};
 pub use value::{Row, Value};
 
 /// A configuration, connection, or SQL execution failure.
@@ -230,6 +230,12 @@ pub enum DatabaseError {
         operation: &'static str,
         source: tiberius::error::Error,
     },
+}
+
+impl From<std::convert::Infallible> for DatabaseError {
+    fn from(error: std::convert::Infallible) -> Self {
+        match error {}
+    }
 }
 
 impl DatabaseError {

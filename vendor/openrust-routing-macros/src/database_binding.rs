@@ -86,6 +86,26 @@ pub(super) fn enum_binding(input: &DeriveInput) -> TokenStream {
     let bound = bound_lifetime(&input.generics);
 
     quote! {
+        impl #implementation ::core::convert::TryFrom<#name #types> for ::openrust::database::Value
+        where #(#predicates,)* for<#bound> #name #types: ::openrust::database::__JsonSerialize
+        {
+            type Error = ::openrust::database::DatabaseError;
+
+            fn try_from(value: #name #types) -> ::openrust::database::DatabaseResult<Self> {
+                ::openrust::database::__enum_value(value)
+            }
+        }
+
+        impl #implementation ::core::convert::TryFrom<&#name #types> for ::openrust::database::Value
+        where #(#predicates,)* for<#bound> #name #types: ::openrust::database::__JsonSerialize
+        {
+            type Error = ::openrust::database::DatabaseError;
+
+            fn try_from(value: &#name #types) -> ::openrust::database::DatabaseResult<Self> {
+                ::openrust::database::__enum_value(value)
+            }
+        }
+
         impl #implementation ::openrust::database::QueryParameter for #name #types
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonSerialize
         {

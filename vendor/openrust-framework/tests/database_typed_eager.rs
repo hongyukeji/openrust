@@ -1048,6 +1048,8 @@ struct SyncKeyGroup {
         related_join_key = "member_id"
     )]
     newtype_members: openrust::model::BelongsToMany<NewtypeSyncMember>,
+    #[belongs_to_many(foreign_join_key = "group_id", related_join_key = "member_id")]
+    enum_members: openrust::model::BelongsToMany<EnumSyncMember, EnumSyncLink>,
     #[belongs_to_many(
         table = "sync_key_small_links",
         foreign_join_key = "group_id",
@@ -1092,6 +1094,39 @@ struct MembershipCode {
 struct NewtypeSyncMember {
     #[key]
     code: MembershipCode,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, openrust::Enum, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SyncMemberCode {
+    #[default]
+    #[serde(rename = "enabled")]
+    Active,
+    PendingReview,
+    Invalid,
+}
+
+impl serde::Serialize for SyncMemberCode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Active => serializer.serialize_str("enabled"),
+            Self::PendingReview => serializer.serialize_str("pending_review"),
+            Self::Invalid => serializer.serialize_u8(1),
+        }
+    }
+}
+
+#[model(table = "sync_key_enum_members")]
+struct EnumSyncMember {
+    #[key]
+    code: SyncMemberCode,
+}
+
+#[join_row(table = "sync_key_enum_links")]
+struct EnumSyncLink {
+    member_id: SyncMemberCode,
+    #[default]
+    weight: i64,
 }
 
 #[model(table = "sync_key_small_members")]
@@ -2132,10 +2167,13 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
         "CREATE TABLE case_sync_key_small_members (id BIGINT PRIMARY KEY)",
         "CREATE TABLE case_sync_key_text_links (group_id BIGINT, member_id VARCHAR(16), PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_newtype_links (group_id BIGINT, member_id VARCHAR(16), weight BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (group_id, member_id))",
+        "CREATE TABLE case_sync_key_enum_members (code VARCHAR(32) PRIMARY KEY)",
+        "CREATE TABLE case_sync_key_enum_links (group_id BIGINT, member_id VARCHAR(32), weight BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_small_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_legacy_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
         "INSERT INTO case_sync_key_groups VALUES (1)",
         "INSERT INTO case_sync_key_text_members VALUES ('0012'), ('0200'), ('0300')",
+        "INSERT INTO case_sync_key_enum_members VALUES ('enabled'), ('pending_review')",
         "INSERT INTO case_sync_key_small_members VALUES (7)",
     ] {
         connection.statement(statement, &[]).await?;
@@ -2176,17 +2214,75 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
 
     Box::pin(exercise_bound_identifier_keys(connection, &group)).await?;
     Box::pin(exercise_bound_newtype_keys(connection, &group)).await?;
+    Box::pin(exercise_bound_enum_keys(connection, &group)).await?;
     for table in [
         "sync_key_legacy_links",
         "sync_key_small_links",
         "sync_key_text_links",
         "sync_key_newtype_links",
+        "sync_key_enum_links",
+        "sync_key_enum_members",
         "sync_key_small_members",
         "sync_key_text_members",
         "sync_key_groups",
     ] {
         connection.get_schema_builder().drop(table).await?;
     }
+    Ok(())
+}
+
+async fn exercise_bound_enum_keys(
+    connection: &Connection,
+    group: &SyncKeyGroup,
+) -> DatabaseResult<()> {
+    use SyncMemberCode::{Active, Invalid, PendingReview};
+
+    let members = group.enum_members();
+    let joined_members = group.enum_members().joined();
+    members.attach(Active).await?;
+    assert!(matches!(
+        members.attach([PendingReview, Invalid]).await,
+        Err(DatabaseError::Driver {
+            source: openrust::database::sqlx::Error::Encode(_),
+            ..
+        })
+    ));
+    assert!(members.find(PendingReview).await?.is_none());
+    let keys: &[SyncMemberCode] = &[Active, PendingReview];
+    let changes: SyncChanges<SyncMemberCode> = members.sync(keys).await?;
+    assert_eq!(changes.attached, [PendingReview]);
+    assert!(members.sync([Invalid]).await.is_err());
+    assert!(members.find(Invalid).await.is_err());
+    assert!(members.find_many([Active, Invalid]).await.is_err());
+    assert!(joined_members.find(Invalid).await.is_err());
+
+    let active = &Active;
+    assert_eq!(members.find_or_fail(active).await?.code, Active);
+    assert_eq!(members.find_many(keys).await?.len(), 2);
+    assert_eq!(
+        members
+            .update_join_row(active, joined!(EnumSyncLink { weight: 9 }))
+            .await?,
+        1
+    );
+    let link = joined_members.find_or_fail(active).await?;
+    assert_eq!(link.model.code, Active);
+    assert_eq!((link.join.member_id, link.join.weight), (Active, 9));
+    assert_eq!(
+        connection
+            .table("sync_key_enum_links")
+            .r#where("weight", "=", 9_i64)
+            .value("member_id")
+            .await?,
+        Value::Text("enabled".into()),
+    );
+    assert!(members.detach(Invalid).await.is_err());
+    assert_eq!(
+        members.toggle(PendingReview).await?.detached,
+        [PendingReview]
+    );
+    assert_eq!(members.detach(active).await?, 1);
+    assert!(members.get().await?.is_empty());
     Ok(())
 }
 

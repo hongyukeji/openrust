@@ -2,8 +2,8 @@ use std::{future::Future, ops::Deref, sync::Arc};
 
 use crate::{
     database::{
-        Connection, DatabaseCursor, DatabaseFuture, DatabaseResult, QueryDecode, Transaction,
-        Value, Values,
+        Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode,
+        Transaction, Value, Values,
         eloquent::{
             Attributes, Builder, Collection, Column, CreateModel, CreateTarget, EagerLoads,
             IntoCreate, IntoEager, JoinRow, JoinValues, MassUpdateModel, Model, MorphModel,
@@ -160,20 +160,34 @@ impl<D: JoinDescriptor> ManyToMany<D> {
 
     /// 按关联模型的主键查找。
     #[track_caller]
-    pub fn find<K: Into<Value>>(
+    pub fn find<K: TryInto<Value>>(
         &self,
         key: K,
-    ) -> impl Future<Output = DatabaseResult<Option<D::Related>>> + Send + use<D, K> {
-        self.related_query().find(key.into())
+    ) -> impl Future<Output = DatabaseResult<Option<D::Related>>> + Send + use<D, K>
+    where
+        K::Error: Into<DatabaseError>,
+    {
+        let key: DatabaseResult<Value> = key.try_into().map_err(Into::into);
+        let query = self.related_query();
+        with_query_caller(std::panic::Location::caller(), async move {
+            query.find(key?).await
+        })
     }
 
     /// 按关联模型主键查找，范围内没有记录时返回模型未找到错误。
     #[track_caller]
-    pub fn find_or_fail<K: Into<Value>>(
+    pub fn find_or_fail<K: TryInto<Value>>(
         &self,
         key: K,
-    ) -> impl Future<Output = DatabaseResult<D::Related>> + Send + use<D, K> {
-        self.related_query().find_or_fail(key.into())
+    ) -> impl Future<Output = DatabaseResult<D::Related>> + Send + use<D, K>
+    where
+        K::Error: Into<DatabaseError>,
+    {
+        let key: DatabaseResult<Value> = key.try_into().map_err(Into::into);
+        let query = self.related_query();
+        with_query_caller(std::panic::Location::caller(), async move {
+            query.find_or_fail(key?).await
+        })
     }
 
     /// 按关联查询顺序返回请求键中符合关系条件的模型。
@@ -184,12 +198,17 @@ impl<D: JoinDescriptor> ManyToMany<D> {
     ) -> impl Future<Output = DatabaseResult<Collection<D::Related>>> + Send + use<D, I>
     where
         I: IntoIterator,
-        I::Item: Into<Value>,
+        I::Item: TryInto<Value>,
+        <I::Item as TryInto<Value>>::Error: Into<DatabaseError>,
     {
-        let keys: Vec<Value> = keys.into_iter().map(Into::into).collect();
+        let keys: DatabaseResult<Vec<Value>> = keys
+            .into_iter()
+            .map(|key| key.try_into().map_err(Into::into))
+            .collect();
         let query = self.related_query();
         let column = query.qualify_query_column(D::Related::__primary_key());
         with_query_caller(std::panic::Location::caller(), async move {
+            let keys = keys?;
             if keys.is_empty() {
                 return Ok(D::Related::new_collection(Vec::new()));
             }

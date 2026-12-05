@@ -169,19 +169,28 @@ impl<R: Model, J: JoinRow> JoinedQuery<R, J> {
     }
 
     #[track_caller]
-    pub fn find<K: Into<Value>>(
+    pub fn find<K: TryInto<Value>>(
         &self,
         key: K,
-    ) -> impl Future<Output = DatabaseResult<Option<Joined<R, J>>>> + Send + use<R, J, K> {
-        let rows = self.read(Some(key.into()), true);
-        async move { Ok(rows.await?.into_iter().next()) }
+    ) -> impl Future<Output = DatabaseResult<Option<Joined<R, J>>>> + Send + use<R, J, K>
+    where
+        K::Error: Into<DatabaseError>,
+    {
+        let rows: DatabaseResult<_> = key
+            .try_into()
+            .map(|key| self.read(Some(key), true))
+            .map_err(Into::into);
+        async move { Ok(rows?.await?.into_iter().next()) }
     }
 
     #[track_caller]
-    pub fn find_or_fail<K: Into<Value>>(
+    pub fn find_or_fail<K: TryInto<Value>>(
         &self,
         key: K,
-    ) -> impl Future<Output = DatabaseResult<Joined<R, J>>> + Send + use<R, J, K> {
+    ) -> impl Future<Output = DatabaseResult<Joined<R, J>>> + Send + use<R, J, K>
+    where
+        K::Error: Into<DatabaseError>,
+    {
         let row = self.find(key);
         async move {
             row.await?

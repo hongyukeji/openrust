@@ -11,7 +11,10 @@ use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
 use uuid::Uuid;
 
-use crate::{database::Value, numeric::Decimal};
+use crate::{
+    database::{Value, value::enum_text},
+    numeric::Decimal,
+};
 
 use super::{AnyQuery, TypedQuery};
 
@@ -150,12 +153,9 @@ impl QueryParameter for Json {
 
 #[doc(hidden)]
 pub fn __query_enum(value: impl serde::Serialize) -> QueryValue<'static> {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(value)) => QueryValue::OwnedText(Some(value)),
-        Ok(_) => {
-            QueryValue::Invalid("Enum 需要序列化为字符串，其他表示请使用 database::Json".into())
-        }
-        Err(error) => QueryValue::Invalid(error.into()),
+    match enum_text(value) {
+        Ok(text) => QueryValue::OwnedText(Some(text)),
+        Err(error) => QueryValue::Invalid(error),
     }
 }
 

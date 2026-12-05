@@ -1602,6 +1602,46 @@ pub async fn replace_topics(
 }
 ```
 
+#### 使用列舉主鍵 {#pivot-enum-keys}
+
+`#[derive(Enum)]` 主鍵使用列舉序列化後的字串，包含 Serde 重新命名。關聯寫入和查找都可以傳入列舉鍵或借用切片。列舉序列化成其他型別的值時，資料庫操作會回傳編碼錯誤。
+
+```rust
+use openrust::{
+    Enum,
+    database::DatabaseResult,
+    model::{BelongsToMany, SyncChanges, model},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Default, Enum, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorCode {
+    #[default]
+    WarmWhite,
+    DeepBlue,
+}
+
+#[model]
+pub struct Palette {
+    pub id: i64,
+    #[belongs_to_many]
+    pub colors: BelongsToMany<PaletteColor>,
+}
+
+#[model]
+pub struct PaletteColor {
+    pub id: ColorCode,
+}
+
+pub async fn replace_colors(
+    palette: &Palette,
+    keys: &[ColorCode],
+) -> DatabaseResult<SyncChanges<ColorCode>> {
+    palette.colors().sync(keys).await
+}
+```
+
 #### 用查詢回呼限定連結變更範圍 {#pivot-callback-scope}
 
 `constrain_query` 定義 `sync` 和 `toggle` 視為已關聯的鍵，也限定 `detach` 和 `update_join_row` 可修改的既有連結。查詢與變更使用同一個寫入交易。輸入的鍵在查詢範圍內沒有連結時，`sync` 和 `toggle` 仍可嘗試附加。需要區分共用相同關聯鍵的中間表列時，請使用中間表條件。

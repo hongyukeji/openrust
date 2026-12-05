@@ -23,6 +23,20 @@ pub enum Value {
     Json(serde_json::Value),
 }
 
+pub(super) fn enum_text(value: impl serde::Serialize) -> Result<String, sqlx::error::BoxDynError> {
+    match serde_json::to_value(value)? {
+        serde_json::Value::String(text) => Ok(text),
+        _ => Err("Enum 需要序列化为字符串，其他表示请使用 database::Json".into()),
+    }
+}
+
+#[doc(hidden)]
+pub fn __enum_value(value: impl serde::Serialize) -> DatabaseResult<Value> {
+    enum_text(value).map(Value::Text).map_err(|error| {
+        DatabaseError::driver("encode enum query value")(sqlx::Error::Encode(error))
+    })
+}
+
 /// 为派生转换保留依赖借用生命周期的约束，允许无 `Value` 转换的内层类型继续派生 `Newtype`。
 #[doc(hidden)]
 pub trait __NewtypeValue {
