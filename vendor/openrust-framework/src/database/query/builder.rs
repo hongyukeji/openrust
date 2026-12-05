@@ -1235,6 +1235,21 @@ impl<'connection> Builder<'connection> {
         self
     }
 
+    pub(in crate::database) fn grouped_relation_count(mut self, column: &str) -> Self {
+        self.groups.clear();
+        self.limit = None;
+        self.offset = None;
+        self.group_limit = None;
+        self.reorder()
+            .select([
+                col(column).alias("orm_relation_key"),
+                col("*")
+                    .aggregate("count", false)
+                    .alias("orm_relation_count"),
+            ])
+            .group_by(&[column])
+    }
+
     pub fn limit(mut self, rows: u64) -> Self {
         if self.unions.is_empty() {
             self.limit = Some(rows);

@@ -377,6 +377,10 @@ impl<P: Model, I: Model, R: Model> ExistenceRelation for HasOneThrough<P, I, R> 
 impl<P: Model, I: Model, R: Model> super::NestedRelation for HasOneThrough<P, I, R> {
     type Related = R;
 
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
+        super::NestedRelation::aggregate_source(&self.0, parents)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

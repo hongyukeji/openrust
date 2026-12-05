@@ -408,6 +408,10 @@ impl<P: Model, R: Model> ExistenceRelation for MorphOne<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for MorphOne<P, R> {
     type Related = R;
 
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
+        super::NestedRelation::aggregate_source(&self.0, parents)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

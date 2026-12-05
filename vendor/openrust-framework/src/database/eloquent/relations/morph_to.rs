@@ -654,7 +654,7 @@ impl<P: Model> MorphTo<P> {
         name: &'static str,
         relation: impl ExistenceRelation<Parent = R>,
     ) -> Self {
-        let configure = move |query: Builder<'static, R>| query.with_count(name, &relation);
+        let configure = move |query: Builder<'static, R>| query.with_count_named(name, &relation);
         if let Some(keys) = self
             .targets
             .get_mut(alias)

@@ -84,7 +84,7 @@ pub async fn requery_author_keys(connection: &Connection, keys: &[Value]) -> Dat
 
 `fresh` 在原連線上略過父模型作用域，依原順序回傳重新讀取的模型集合，並略過未儲存的模型和已從資料庫移除的記錄。軟刪除的記錄仍可讀取。用 `fresh_with` 傳入型別化關聯，可在新集合中預先載入該關聯。用 `fresh_with_paths` 可同時重新載入多個已註冊關聯，支援點分路徑。指定路徑的首段與預設預先載入同名時，以指定路徑為準，其餘預設預先載入照常執行。
 
-`load_count`、`load_exists`、`load_sum`、`load_avg`、`load_min` 和 `load_max` 為已載入的模型補充聚合屬性。也可以透過 `load_aggregate` 明確傳入 `RelationAggregate`。這些方法依主鍵分批查詢，保留其他屬性的未儲存修改。如果有模型記錄已經消失，載入會在修改集合中的任何模型之前回傳錯誤。
+`load_count` 和 `load_exists` 接受已登錄的關聯方法或元組，為已載入的模型依比對鍵分批統計，並保留其他屬性的未儲存修改。明確傳入具名描述符時，使用 `load_count_named` 或 `load_exists_named`。這兩個介面以及資料列聚合方法和 `load_aggregate` 會重新查詢父模型，父模型記錄消失時回傳錯誤。
 
 ```rust
 use openrust::database::{
@@ -95,7 +95,7 @@ use openrust::database::{
 pub async fn reload_authors(authors: &Collection<Author>) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     let mut authors = authors.fresh_with_paths(&["posts.comments"]).await?;
-    authors.load_count("posts", &posts).await?;
+    authors.load_count_named("posts", &posts).await?;
     Ok(authors)
 }
 ```

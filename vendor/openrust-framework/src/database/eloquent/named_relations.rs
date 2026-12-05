@@ -688,7 +688,7 @@ fn parse_columns(columns: &str) -> DatabaseResult<Vec<String>> {
 type LoadMissingModels<M, C> =
     for<'a> fn(&'a mut [M], &'a C) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
-/// 按共享模型实例去重，只返回关系缓存发生变化的模型副本。
+/// 按共享模型实例去重，只返回子关系或聚合属性发生变化的模型副本。
 pub(super) async fn load_missing_models_using<'a, M: Model, C: Sync>(
     models: impl Iterator<Item = &'a M> + Send,
     context: &C,
@@ -709,10 +709,11 @@ pub(super) async fn load_missing_models_using<'a, M: Model, C: Sync>(
         .into_iter()
         .zip(copies)
         .filter(|((_, original), copy)| {
-            !original
-                .state()
-                .relations
-                .shares_values(&copy.state().relations)
+            original.state().get_attributes() != copy.state().get_attributes()
+                || !original
+                    .state()
+                    .relations
+                    .shares_values(&copy.state().relations)
         })
         .map(|((key, _), copy)| (key, Arc::new(copy)))
         .collect())

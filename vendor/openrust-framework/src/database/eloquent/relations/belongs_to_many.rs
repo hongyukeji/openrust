@@ -2849,6 +2849,25 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
     type Related = R;
 
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
+        let connection = self.keys.eager_connection(parents)?;
+        let query = self
+            .keys
+            .configure(self.keys.eager_query_on(&connection, None))?;
+        let related = query.qualify_column(self.keys.related);
+        let pivot_related = format!("{}.{}", self.pivot.table, self.pivot.related);
+        let pivot_foreign = format!("{}.{}", self.pivot.table, self.pivot.foreign);
+        let query = query
+            .scoped()?
+            .0
+            .join(self.pivot.table, &related, "=", &pivot_related);
+        Ok(super::RelationCountQuery::new(
+            self.apply_pivot_query(query),
+            self.keys.parent,
+            pivot_foreign,
+        ))
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

@@ -3,12 +3,23 @@ use std::{any::Any, sync::Arc};
 use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
 
 use super::{
-    Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels, RelationCount,
+    Attributes, Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels,
+    RelationAggregate, RelationCount,
     concerns::has_relationships::{EagerLoad, load_missing_eager, load_with_transaction},
     named_relations::{Descriptor, load_missing_children},
     relation_count::RelationCountSource,
-    relations::{MorphTo, NestedRelation, Relation as LoadedRelation},
+    relations::{ExistenceRelation, MorphTo, NestedRelation, Relation as LoadedRelation},
 };
+
+/// 接受关系方法、查询声明或关系元组，用于计算计数和存在结果。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不是模型 `{M}` 的可聚合关系",
+    note = "请传入该模型的普通关系方法、查询声明或元组。反向多态关系可用 `has` 检查存在性"
+)]
+pub trait IntoCount<M: Model> {
+    #[doc(hidden)]
+    fn __aggregate(self, loads: EagerLoads<M>, existence: bool) -> EagerLoads<M>;
+}
 
 /// 接受本模型的关系方法、嵌套加载或关系元组。
 #[diagnostic::on_unimplemented(
@@ -98,12 +109,21 @@ type LoadRelation<M, N> = for<'a> fn(
     Option<&'a mut Transaction>,
 ) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
+type LoadCount<M, N> = for<'a> fn(
+    &'a Eager<M, N>,
+    &'a mut [M],
+    bool,
+    bool,
+    Option<&'a mut Transaction>,
+) -> DatabaseFuture<'a, DatabaseResult<()>>;
+
 /// 一个包含子关系的类型化预加载声明。
 #[must_use]
 pub struct Eager<M: Model, N: Model> {
     name: &'static str,
     descriptor: Arc<Descriptor>,
     load_relation: LoadRelation<M, N>,
+    load_count: LoadCount<M, N>,
     query: Option<Arc<Builder<'static, N>>>,
     nested: EagerLoads<N>,
 }
@@ -119,6 +139,7 @@ impl<M: Model, N: Model> Eager<M, N> {
             name,
             descriptor,
             load_relation: Self::load_relation::<R>,
+            load_count: Self::load_count::<R>,
             query: None,
             nested: EagerLoads::default(),
         }
@@ -163,7 +184,7 @@ impl<M: Model, N: Model> Eager<M, N> {
             if let Some(query) = &self.query {
                 relation = relation.with_eager_query(query.clone())?;
             }
-            let has_children = self.nested.names().next().is_some();
+            let has_children = self.nested.has_loads();
             if only_missing {
                 load_with_transaction(models, name, &relation, true, transaction).await?;
                 if has_children {
@@ -181,6 +202,97 @@ impl<M: Model, N: Model> Eager<M, N> {
             };
             load_with_transaction(models, name, &relation, false, transaction).await
         })
+    }
+
+    fn load_count<'a, R>(
+        &'a self,
+        models: &'a mut [M],
+        existence: bool,
+        only_missing: bool,
+        transaction: Option<&'a mut Transaction>,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>>
+    where
+        R: NestedRelation<Parent = M, Related = N>,
+    {
+        Box::pin(async move {
+            let aggregate = if existence {
+                RelationAggregate::Exists
+            } else {
+                RelationAggregate::Count
+            };
+            let alias = aggregate.alias(self.name)?;
+            let (indexes, parents): (Vec<_>, Vec<_>) = models
+                .iter()
+                .enumerate()
+                .filter(|(_, model)| !only_missing || model.get_attribute(&alias).is_none())
+                .unzip();
+            if parents.is_empty() {
+                return Ok(());
+            }
+            let mut relation = relation_from::<R>(self.descriptor.as_ref());
+            if let Some(query) = &self.query {
+                relation = relation.with_eager_query(query.clone())?;
+            }
+            let values = relation
+                .aggregate_source(&parents)?
+                .get(&parents, existence, transaction)
+                .await?;
+            for (index, value) in indexes.into_iter().zip(values) {
+                let attributes = Attributes::from([(alias.clone(), value)]);
+                let state = models[index].state_mut();
+                state.apply_attributes(attributes.clone());
+                state.original.extend(attributes);
+            }
+            Ok(())
+        })
+    }
+}
+
+struct Aggregated<M: Model, N: Model> {
+    eager: Eager<M, N>,
+    existence: bool,
+}
+
+impl<M: Model, N: Model> EagerLoad<M> for Aggregated<M, N> {
+    fn load<'a>(
+        &'a self,
+        _: &'a str,
+        models: &'a mut [M],
+        only_missing: bool,
+        transaction: Option<&'a mut Transaction>,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        (self.eager.load_count)(
+            &self.eager,
+            models,
+            self.existence,
+            only_missing,
+            transaction,
+        )
+    }
+}
+
+impl<M: Model, N: Model> IntoCount<M> for Eager<M, N> {
+    fn __aggregate(self, loads: EagerLoads<M>, existence: bool) -> EagerLoads<M> {
+        loads.with_aggregate(
+            self.name,
+            existence,
+            Arc::new(Aggregated {
+                eager: self,
+                existence,
+            }),
+        )
+    }
+}
+
+impl<M, R, F> IntoCount<M> for F
+where
+    M: Model,
+    R: NestedRelation<Parent = M> + ExistenceRelation,
+    R::Output: RelatedModels<Model = R::Related>,
+    F: Fn(&M) -> R + Copy + Send + Sync + 'static,
+{
+    fn __aggregate(self, loads: EagerLoads<M>, existence: bool) -> EagerLoads<M> {
+        Eager::<M, R::Related>::for_method::<F, R>().__aggregate(loads, existence)
     }
 }
 
@@ -209,6 +321,7 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
             name: self.name,
             descriptor: self.descriptor.clone(),
             load_relation: self.load_relation,
+            load_count: self.load_count,
             query: later.query.clone().or_else(|| self.query.clone()),
             nested,
         }))
@@ -259,6 +372,14 @@ macro_rules! tuple_eager {
             fn __with(self, loads: EagerLoads<M>) -> EagerLoads<M> {
                 let ($($value,)+) = self;
                 $(let loads = $value.__with(loads);)+
+                loads
+            }
+        }
+
+        impl<M: Model, $($item: IntoCount<M>),+> IntoCount<M> for ($($item,)+) {
+            fn __aggregate(self, loads: EagerLoads<M>, existence: bool) -> EagerLoads<M> {
+                let ($($value,)+) = self;
+                $(let loads = $value.__aggregate(loads, existence);)+
                 loads
             }
         }

@@ -101,6 +101,13 @@ pub trait NestedRelation: Relation {
     type Related: Model;
 
     #[doc(hidden)]
+    fn aggregate_source(&self, _parents: &[&Self::Parent]) -> DatabaseResult<RelationCountQuery> {
+        Err(DatabaseError::UnsupportedOperation(
+            "自定义关系暂不支持按父键聚合",
+        ))
+    }
+
+    #[doc(hidden)]
     fn resolve_route_child<'a>(
         &'a self,
         _parent: &'a Self::Parent,
@@ -158,6 +165,74 @@ pub trait ExistenceRelation: Relation {
         connection: &Connection,
         parent_table: &str,
     ) -> DatabaseResult<query::Builder<'static>>;
+}
+
+/// 关联记录的查询，以及建立批量计数分组所用的两端键。
+#[doc(hidden)]
+pub struct RelationCountQuery {
+    query: query::Builder<'static>,
+    parent_key: &'static str,
+    related_key: String,
+}
+
+impl RelationCountQuery {
+    pub fn new(
+        query: query::Builder<'static>,
+        parent_key: &'static str,
+        related_key: String,
+    ) -> Self {
+        Self {
+            query,
+            parent_key,
+            related_key,
+        }
+    }
+
+    pub(in crate::database::eloquent) async fn get<P: Model>(
+        self,
+        parents: &[&P],
+        existence: bool,
+        mut transaction: Option<&mut Transaction>,
+    ) -> DatabaseResult<Vec<Value>> {
+        let keys = ParentKeys::new(parents, self.parent_key)?;
+        let mut values = HashMap::new();
+        let mut query = self.query.grouped_relation_count(&self.related_key);
+        let connection = query.bind_connection()?;
+        for batch in keys.bindings.chunks(500) {
+            let rows = query
+                .eager_snapshot(Some(&connection))
+                .where_in(&self.related_key, batch.to_vec())
+                .get_with_transaction(transaction.as_deref_mut())
+                .await?;
+            for row in rows {
+                let key = dictionary_key(row.get("orm_relation_key"))?
+                    .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少分组键"))?;
+                let value = if existence {
+                    Value::Bool(true)
+                } else {
+                    row.get("orm_relation_count")
+                        .cloned()
+                        .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少计数"))?
+                };
+                values.insert(key, value);
+            }
+        }
+        let missing = if existence {
+            Value::Bool(false)
+        } else {
+            Value::Integer(0)
+        };
+        Ok(keys
+            .keys
+            .iter()
+            .map(|key| {
+                key.as_ref()
+                    .and_then(|key| values.get(key))
+                    .cloned()
+                    .unwrap_or_else(|| missing.clone())
+            })
+            .collect())
+    }
 }
 
 /// A typed relation whose related query accepts additional constraints.
@@ -484,6 +559,17 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         let related = query.qualify_column(self.related);
         let parent = format!("{parent_table}.{}", self.parent);
         Ok(query.scoped()?.0.where_column(&related, "=", &parent))
+    }
+
+    pub fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<RelationCountQuery> {
+        let connection = self.eager_connection(parents)?;
+        let query = self.select_one(self.configure(self.eager_query_on(&connection, None))?)?;
+        let related = query.qualify_column(self.related);
+        Ok(RelationCountQuery::new(
+            query.scoped()?.0,
+            self.parent,
+            related,
+        ))
     }
 
     pub fn batch_connection(&self, parents: &[&P]) -> DatabaseResult<Connection> {

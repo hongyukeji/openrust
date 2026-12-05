@@ -536,7 +536,7 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
         assert_eq!(output.await.unwrap().len(), 2);
         assert!(list.iter().all(|model| model.relation_loaded("autoloaded")));
         let count = line!() + 1;
-        let counted = parent.load_count("children", &children);
+        let counted = parent.load_count_named("children", &children);
         counted.await.unwrap();
         assert!(matches!(
             parent.get_attribute("children_count"),

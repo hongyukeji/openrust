@@ -94,7 +94,7 @@ impl Model for AuthorWithDefaults {
     fn with_default_counts(
         query: Builder<'static, Self>,
     ) -> openrust::database::DatabaseResult<Builder<'static, Self>> {
-        query.with_count("posts", &HasMany::<Self, Post>::new("id", "author_id"))
+        query.with_count_named("posts", &HasMany::<Self, Post>::new("id", "author_id"))
     }
 }
 
@@ -3620,7 +3620,7 @@ fn verify_default_eager_loads(
         let baseline = if mysql { select_count(db).await } else { 0 };
         let mut keyed = source.to_query().unwrap().get().await.unwrap();
         assert!(keyed[0].get_attribute("posts_count").is_none());
-        keyed.load_count("posts", &posts()).await.unwrap();
+        keyed.load_count_named("posts", &posts()).await.unwrap();
         if mysql {
             assert_eq!(select_count(db).await - baseline, 2);
         }
@@ -4019,7 +4019,7 @@ fn verify_one_through<'a>(
             vec![1.into()]
         );
         let has_latest = Author::query_on(db)
-            .with_exists("latest_comment", &latest())
+            .with_exists_named("latest_comment", &latest())
             .unwrap()
             .order_by_column("id", "asc")
             .get()
@@ -4509,7 +4509,7 @@ fn verify_collection_reload(
 
         let mut stale = Collection::new(models);
         assert!(matches!(
-            stale.load_count("posts", &POSTS).await,
+            stale.load_count_named("posts", &POSTS).await,
             Err(openrust::database::DatabaseError::ModelNotFound(
                 "relation_authors"
             ))
@@ -4540,7 +4540,7 @@ fn verify_collection_reload(
         assert!(refreshed.iter().all(|model| model.relation_loaded("posts")));
 
         let baseline = if mysql { select_count(db).await } else { 0 };
-        refreshed.load_count("posts", &POSTS).await.unwrap();
+        refreshed.load_count_named("posts", &POSTS).await.unwrap();
         if mysql {
             assert_eq!(select_count(db).await - baseline, 1);
         }
@@ -4612,12 +4612,17 @@ fn verify_collection_reload(
             refreshed[3].state().get_attributes()
         );
         assert!(refreshed.iter().all(|model| !model.state().is_dirty()));
-        assert!(refreshed.load_count("posts as id", &POSTS).await.is_err());
+        assert!(
+            refreshed
+                .load_count_named("posts as id", &POSTS)
+                .await
+                .is_err()
+        );
 
         let mut modified = ordered().find_or_fail(1).await.unwrap();
         modified.set_attribute("name", "Pending");
         let mut modified = Collection::new(vec![modified]);
-        modified.load_count("posts", &POSTS).await.unwrap();
+        modified.load_count_named("posts", &POSTS).await.unwrap();
         assert_eq!(
             modified[0].state().get_dirty(),
             Attributes::from([("name".into(), "Pending".into())])
@@ -4645,8 +4650,8 @@ fn verify_collection_reload(
             single.state().get_dirty(),
             Attributes::from([("name".into(), "Pending model edit".into())])
         );
-        single.load_count("posts", &POSTS).await.unwrap();
-        single.load_exists("posts", &POSTS).await.unwrap();
+        single.load_count_named("posts", &POSTS).await.unwrap();
+        single.load_exists_named("posts", &POSTS).await.unwrap();
         single.load_sum("posts", &POSTS, "score").await.unwrap();
         single.load_avg("posts", &POSTS, "score").await.unwrap();
         single.load_min("posts", &POSTS, "score").await.unwrap();
@@ -4672,14 +4677,14 @@ fn verify_collection_reload(
         );
         let mut stale_model = Author::from_state(stale[0].state().clone());
         assert!(matches!(
-            stale_model.load_count("posts", &POSTS).await,
+            stale_model.load_count_named("posts", &POSTS).await,
             Err(DatabaseError::ModelNotFound("relation_authors"))
         ));
         assert!(stale_model.get_attribute("posts_count").is_none());
 
         let mut empty = Collection::<Author>::new(Vec::new());
         assert!(empty.fresh().await.unwrap().is_empty());
-        empty.load_count("posts", &POSTS).await.unwrap();
+        empty.load_count_named("posts", &POSTS).await.unwrap();
         let mut unsaved = ordered().make(Attributes::new()).unwrap();
         unsaved.set_attribute("id", 1);
         assert!(
@@ -4697,7 +4702,7 @@ fn verify_collection_reload(
             trashed.model_keys()
         );
         trashed
-            .load_count("comments", &POST_COMMENTS)
+            .load_count_named("comments", &POST_COMMENTS)
             .await
             .unwrap();
         assert!(
@@ -8375,9 +8380,9 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     }
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let aggregates = Author::query_on(&db)
-        .with_count("posts", &POSTS)
+        .with_count_named("posts", &POSTS)
         .unwrap()
-        .with_count(
+        .with_count_named(
             "posts as matching_posts",
             &POSTS.constrain(|mut query| {
                 query.r#where("score", ">", 10);
@@ -8385,7 +8390,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             }),
         )
         .unwrap()
-        .with_exists("posts", &POSTS)
+        .with_exists_named("posts", &POSTS)
         .unwrap()
         .with_sum("posts", &POSTS, "score")
         .unwrap()
@@ -8431,7 +8436,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     assert_eq!(aggregates[2].get_attribute("posts_count"), Some(&0.into()));
     assert_eq!(
         Author::query_on(&db)
-            .with_count("mentees", &MENTEES)
+            .with_count_named("mentees", &MENTEES)
             .unwrap()
             .find_or_fail(1)
             .await
@@ -9130,7 +9135,7 @@ async fn verify_dynamic_relations(config: Json) {
     let counts = Author::query_on(&other)
         .has_count(&named, ">=", 2)
         .unwrap()
-        .with_count("selectedPosts", &named)
+        .with_count_named("selectedPosts", &named)
         .unwrap()
         .get()
         .await

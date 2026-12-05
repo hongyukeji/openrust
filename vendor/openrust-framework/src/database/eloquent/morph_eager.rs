@@ -168,8 +168,7 @@ struct TargetQuery<N: Model> {
 
 impl<M: Model, N: Model> TargetLoad<M> for TargetQuery<N> {
     fn configure(&self, morph: &mut MorphTo<M>, only_missing: bool) -> DatabaseResult<()> {
-        let nested =
-            (!only_missing && self.nested.names().next().is_some()).then_some(&self.nested);
+        let nested = (!only_missing && self.nested.has_loads()).then_some(&self.nested);
         morph.configure_eager_target(self.query.as_ref(), nested)
     }
 
@@ -178,7 +177,7 @@ impl<M: Model, N: Model> TargetLoad<M> for TargetQuery<N> {
         targets: &'a mut LoadedTargets,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
-            if self.nested.names().next().is_none() {
+            if !self.nested.has_loads() {
                 return Ok(());
             }
             let models = targets

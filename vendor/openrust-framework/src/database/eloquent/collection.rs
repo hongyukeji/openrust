@@ -12,8 +12,8 @@ use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult,
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
 
 use super::{
-    Attributes, Builder, EagerLoads, IntoEager, Model, ModelState, NamedRelations, RelatedBatch,
-    RelatedModels, RelationAggregate, RelationAggregateQuery,
+    Attributes, Builder, EagerLoads, IntoCount, IntoEager, Model, ModelState, NamedRelations,
+    RelatedBatch, RelatedModels, RelationAggregate, RelationAggregateQuery,
     concerns::has_relationships,
     relations::{ExistenceRelation, MorphTarget, MorphTo, Relation, relation::dictionary_key},
 };
@@ -1384,6 +1384,32 @@ impl<M: Model> Collection<M> {
         Ok(refreshed)
     }
 
+    /// 为集合中的模型加载关系计数。
+    #[track_caller]
+    pub fn load_count(
+        &mut self,
+        relations: impl IntoCount<M>,
+    ) -> impl std::future::Future<Output = DatabaseResult<()>> + Send {
+        let loads = relations.__aggregate(EagerLoads::default(), false);
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            has_relationships::load_eager(loads, &mut self.models),
+        )
+    }
+
+    /// 为集合中的模型加载关系存在结果。
+    #[track_caller]
+    pub fn load_exists(
+        &mut self,
+        relations: impl IntoCount<M>,
+    ) -> impl std::future::Future<Output = DatabaseResult<()>> + Send {
+        let loads = relations.__aggregate(EagerLoads::default(), true);
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            has_relationships::load_eager(loads, &mut self.models),
+        )
+    }
+
     query_callers! {
     /// Fetches a relationship aggregate and installs it as an original attribute.
     pub async fn load_aggregate(
@@ -1404,7 +1430,7 @@ impl<M: Model> Collection<M> {
         load_aggregates(&mut self.models, aggregates).await
     }
 
-    pub async fn load_count(
+    pub async fn load_count_named(
         &mut self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -1413,7 +1439,7 @@ impl<M: Model> Collection<M> {
             .await
     }
 
-    pub async fn load_exists(
+    pub async fn load_exists_named(
         &mut self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,

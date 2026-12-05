@@ -391,6 +391,10 @@ impl<P: Model, R: Model> ExistenceRelation for BelongsTo<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for BelongsTo<P, R> {
     type Related = R;
 
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
+        self.0.aggregate_source(parents)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

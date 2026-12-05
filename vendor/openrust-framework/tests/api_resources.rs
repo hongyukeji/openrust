@@ -384,7 +384,7 @@ fn routes() -> Result<(), RoutingError> {
                 "directReports",
                 HasMany::<Account, Account>::new("id", "manager_id"),
             )
-            .with_count(
+            .with_count_named(
                 "directReports",
                 &HasMany::<Account, Account>::new("id", "manager_id"),
             )

@@ -252,6 +252,10 @@ impl<P: Model, R: Model> ExistenceRelation for MorphToMany<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for MorphToMany<P, R> {
     type Related = R;
 
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
+        super::NestedRelation::aggregate_source(&self.0, parents)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

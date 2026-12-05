@@ -1227,7 +1227,10 @@ async fn verify_replication(config: Json, id: &str) {
     )
     .await
     .unwrap();
-    refreshed.load_count("children", &children).await.unwrap();
+    refreshed
+        .load_count_named("children", &children)
+        .await
+        .unwrap();
     assert_eq!(
         refreshed[0].get_attribute("children_count"),
         Some(&1.into())
@@ -1259,7 +1262,7 @@ async fn verify_replication(config: Json, id: &str) {
         Err(DatabaseError::InvalidQuery("mixed model collection tables"))
     ));
     assert!(matches!(
-        mixed.load_count("children", &children).await,
+        mixed.load_count_named("children", &children).await,
         Err(DatabaseError::InvalidQuery("mixed model collection tables"))
     ));
     assert_eq!(

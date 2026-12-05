@@ -457,18 +457,25 @@ async fn load_eager_using<M: Model>(
             .load(&name, models, only_missing, transaction.as_deref_mut())
             .await?;
     }
+    for ((name, _), aggregate) in eager_load.aggregates {
+        aggregate
+            .load(name, models, only_missing, transaction.as_deref_mut())
+            .await?;
+    }
     Ok(())
 }
 
 /// The typed relationships to eager load for a model query.
 pub struct EagerLoads<M: Model> {
     relations: IndexMap<String, Arc<dyn EagerLoad<M>>>,
+    aggregates: IndexMap<(&'static str, bool), Arc<dyn EagerLoad<M>>>,
 }
 
 impl<M: Model> Clone for EagerLoads<M> {
     fn clone(&self) -> Self {
         Self {
             relations: self.relations.clone(),
+            aggregates: self.aggregates.clone(),
         }
     }
 }
@@ -477,11 +484,26 @@ impl<M: Model> Default for EagerLoads<M> {
     fn default() -> Self {
         Self {
             relations: IndexMap::new(),
+            aggregates: IndexMap::new(),
         }
     }
 }
 
 impl<M: Model> EagerLoads<M> {
+    pub(in crate::database::eloquent) fn has_loads(&self) -> bool {
+        !self.relations.is_empty() || !self.aggregates.is_empty()
+    }
+
+    pub(in crate::database::eloquent) fn with_aggregate(
+        mut self,
+        name: &'static str,
+        existence: bool,
+        loader: Arc<dyn EagerLoad<M>>,
+    ) -> Self {
+        self.aggregates.insert((name, existence), loader);
+        self
+    }
+
     /// 按注册顺序读取预加载关系名称。
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.relations.keys().map(String::as_str)
@@ -505,6 +527,7 @@ impl<M: Model> EagerLoads<M> {
         for (name, loader) in other.relations {
             self.insert(name, loader);
         }
+        self.aggregates.extend(other.aggregates);
     }
 
     fn insert(&mut self, name: String, loader: Arc<dyn EagerLoad<M>>) {

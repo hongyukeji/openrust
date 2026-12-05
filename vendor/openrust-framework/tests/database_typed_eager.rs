@@ -290,6 +290,145 @@ async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
         .await
 }
 
+async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with_count((
+            Author::posts,
+            Author::mentor,
+            Author::visible_posts.query(|posts| {
+                posts
+                    .filter(col("id").gt(10))
+                    .order_by("id")
+                    .limit(1)
+                    .offset(1)
+                    .with(Post::tags)
+            }),
+        ))
+        .with_exists((Author::posts, Author::mentor))
+        .order_by("id")
+        .get()
+        .await
+}
+
+fn aggregate_count<M: Model>(model: &M, name: &str) -> u64 {
+    match model.get_attribute(name) {
+        Some(Value::Integer(count)) => u64::try_from(*count).unwrap(),
+        Some(Value::Unsigned(count)) => *count,
+        value => panic!("expected {name} to contain a count, got {value:?}"),
+    }
+}
+
+async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()> {
+    connection.flush_query_log();
+    let authors = authors_with_aggregates().await?;
+    let queries = connection.get_query_log();
+    assert_eq!(queries.len(), 6);
+    assert!(
+        queries
+            .iter()
+            .skip(1)
+            .all(|entry| entry.query.contains("group by") && !entry.query.contains("eager_tags"))
+    );
+    for (index, (posts, mentor, visible)) in
+        [(2, 0, 2), (3, 1, 1), (0, 0, 0)].into_iter().enumerate()
+    {
+        let author = &authors[index];
+        assert_eq!(aggregate_count(author, "posts_count"), posts);
+        assert_eq!(aggregate_count(author, "mentor_count"), mentor);
+        assert_eq!(aggregate_count(author, "visible_posts_count"), visible);
+        assert_eq!(
+            author.get_attribute("posts_exists"),
+            Some(&Value::Bool(posts != 0))
+        );
+        assert_eq!(
+            author.get_attribute("mentor_exists"),
+            Some(&Value::Bool(mentor != 0))
+        );
+        assert!(!author.relation_loaded("posts") && !author.relation_loaded("mentor"));
+        assert!(author.get_dirty()?.is_empty());
+    }
+
+    let loaded = Author::query_on(connection)
+        .with_count((Author::post_comments, Author::linked_posts))
+        .with(Author::posts.query(|posts| posts.with_count(Post::comments)))
+        .select(["id"])
+        .find_or_fail(1)
+        .await?;
+    assert_eq!(aggregate_count(&loaded, "post_comments_count"), 2);
+    assert_eq!(aggregate_count(&loaded, "linked_posts_count"), 2);
+    assert!(
+        posts(&loaded)
+            .iter()
+            .all(|post| aggregate_count(post.as_ref(), "comments_count") == 1
+                && !post.relation_loaded("comments"))
+    );
+
+    let mut cached = Author::query_on(connection)
+        .with(Author::posts.query(|posts| posts.order_by("id")))
+        .find_or_fail(2)
+        .await?;
+    connection.flush_query_log();
+    cached
+        .load_missing(Author::posts.query(|posts| posts.with_count(Post::comments)))
+        .await?;
+    assert_eq!(connection.get_query_log().len(), 1);
+    assert_eq!(
+        aggregate_count(posts(&cached)[0].as_ref(), "comments_count"),
+        2
+    );
+    assert!(!posts(&cached)[0].relation_loaded("comments"));
+
+    cached.load_exists(Author::posts).await?;
+    assert_eq!(
+        cached.get_attribute("posts_exists"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(posts(&cached).len(), 3);
+    let mut collection = Author::query_on(connection).order_by("id").get().await?;
+    collection
+        .load_count((Author::posts, Author::mentor))
+        .await?;
+    collection.load_exists(Author::posts).await?;
+    assert_eq!(aggregate_count(&collection[1], "posts_count"), 3);
+    assert_eq!(aggregate_count(&collection[1], "mentor_count"), 1);
+    assert_eq!(
+        collection[2].get_attribute("posts_exists"),
+        Some(&Value::Bool(false))
+    );
+    assert!(!collection[1].relation_loaded("posts"));
+
+    let reporting = Db::connection(Some("reporting"))?;
+    let loaded = Author::query_on(connection)
+        .with_count(Author::posts.query(|_| Post::query_on(&reporting)))
+        .find_or_fail(2)
+        .await?;
+    assert_eq!(aggregate_count(&loaded, "posts_count"), 2);
+    assert!(
+        Author::query_on(connection)
+            .with_count(
+                Author::posts
+                    .query(|posts| { posts.filter(col("eager_posts.missing_field").eq(1)) })
+            )
+            .get()
+            .await
+            .is_err()
+    );
+
+    let mut tx = connection.begin_transaction().await?;
+    tx.table("eager_posts")
+        .insert(&[BTreeMap::from([
+            ("id".into(), 9100_i64.into()),
+            ("author_id".into(), 2_i64.into()),
+        ])])
+        .await?;
+    let mut query = Author::query_on(connection).with_count(Author::posts);
+    query.where_key(2);
+    let inside = query.get_in_transaction(&mut tx).await?;
+    assert_eq!(aggregate_count(&inside[0], "posts_count"), 4);
+    tx.roll_back(None).await?;
+    Ok(())
+}
+
 async fn exercise_relation_count(connection: &Connection) -> DatabaseResult<()> {
     let authors = || Author::query_on(connection);
     assert_eq!(
@@ -1080,6 +1219,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     exercise_morph_methods(connection).await?;
     exercise_morph_eager(connection).await?;
     exercise_relation_count(connection).await?;
+    exercise_aggregate_loads(connection).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -1182,6 +1322,12 @@ async fn sqlite_typed_eager_through_http() {
         )))
     }
 
+    async fn with_aggregates() -> Result<ResponseJson<Json>, HttpError> {
+        Ok(ResponseJson(json!(
+            authors_with_aggregates().await?.to_array()?
+        )))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -1206,6 +1352,7 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/ranked", ranked)?;
             router.get("/authors/with-comment", with_comment)?;
             router.get("/authors/by-post-count", by_post_count)?;
+            router.get("/authors/with-aggregates", with_aggregates)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -1320,6 +1467,19 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body.as_array().unwrap().len(), 2);
     assert_eq!(body[0]["id"], 2);
     assert_eq!(body[1]["id"], 1);
+    let response = client
+        .get(format!("{url}/with-aggregates"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body[0]["visible_posts_count"], 2);
+    assert_eq!(body[1]["posts_count"], 3);
+    assert_eq!(body[1]["mentor_exists"], true);
+    assert_eq!(body[2]["posts_exists"], false);
+    assert!(body[1].get("posts").is_none());
     server.abort();
 }
 

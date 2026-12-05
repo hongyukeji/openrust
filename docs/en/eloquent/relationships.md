@@ -257,7 +257,7 @@ fn eager_customer() -> DynamicRelation<CustomerRelation> {
 
 Use `get_dynamic_relation_or_load` for cached access, or use `DynamicRelation` with `with_named`, `load_named`, and `load_missing_named`. The descriptor type is explicit in Rust. The resolver can select different query constraints for each model instance, so dynamic eager loading can issue one query per parent. A hydrated model resolves against its connection’s application.
 
-Use the same descriptor with `where_has`, `where_doesnt_have`, `has_count`, and `with_count` when the registered relation supports existence queries. The resolver receives an unsaved model on the query connection, so its conditions must work without an individual parent row.
+Use the same descriptor with `where_has`, `where_doesnt_have`, `has_count`, and `with_count_named` when the registered relation supports existence queries. The resolver receives an unsaved model on the query connection, so its conditions must work without an individual parent row.
 
 ```rust
 async fn orders_with_customer(
@@ -388,7 +388,7 @@ pub async fn comments_for_subjects(
 
 ## Aggregating Related Models
 
-Use `with_count`, `with_exists`, `with_sum`, `with_avg`, `with_min`, or `with_max` to select relation attributes in the parent query. The example exposes `posts_count`, `posts_exists`, and `posts_sum_score`. Use a name such as `"posts as published_count"` for an explicit alias. Apply any parent `select` before the aggregate methods. An empty sum is `Null`, and existence is a Boolean.
+Use `with_count_named`, `with_exists_named`, `with_sum`, `with_avg`, `with_min`, or `with_max` to select relation attributes in the parent query. The example exposes `posts_count`, `posts_exists`, and `posts_sum_score`. Use a name such as `"posts as published_count"` for an explicit alias. Apply any parent `select` before the aggregate methods. An empty sum is `Null`, and existence is a Boolean.
 
 ```rust
 use openrust::database::{
@@ -399,8 +399,8 @@ use openrust::database::{
 pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     Author::query_on(connection)
-        .with_count("posts", &posts)?
-        .with_exists("posts", &posts)?
+        .with_count_named("posts", &posts)?
+        .with_exists_named("posts", &posts)?
         .with_sum("posts", &posts, "score")?
         .order_by_column("id", "asc")
         .get()
@@ -433,7 +433,7 @@ Implement `Model::with_default_counts` to add count projections whenever the mod
 
 ```rust
 fn with_default_counts(query: Builder<'static, Self>) -> DatabaseResult<Builder<'static, Self>> {
-    query.with_count("posts", &HasMany::<Self, Post>::new("id", "author_id"))
+    query.with_count_named("posts", &HasMany::<Self, Post>::new("id", "author_id"))
 }
 ```
 
@@ -678,6 +678,32 @@ pub async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
 ```
 
 The database calculates these counts in the parent query. The example requires two posts with IDs below 50 and sorts the matching authors by their total number of posts.
+
+### Loading relation counts and existence results {#typed-relation-projections}
+
+Pass a registered relation method or a tuple of them to `with_count` and `with_exists`. The results appear as attributes such as `posts_count` and `posts_exists`. A parent with no matching rows gets `0` and `false`. Loading these attributes leaves the related records available for a later `load` or `load_missing` call.
+
+Use `load_count` and `load_exists` with the same declarations on a model or collection you already have.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, Relation};
+
+pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with_count((
+            Author::posts,
+            Author::mentor,
+            Author::visible_posts.query(|posts| posts.filter(col("id").gt(10))),
+        ))
+        .with_exists((Author::posts, Author::mentor))
+        .order_by("id")
+        .get()
+        .await
+}
+```
+
+The framework reads the parents first and groups related rows by their matching keys. `query` filters apply to the aggregate, while sorting, pagination, and child preloads apply when loading the records themselves. Keep the relation's parent key in any explicit parent `select`. To sort the parent query by a count, pass `Author::posts.count().desc()` to `order_by`. For a count in the parent SELECT with a custom alias, use `with_count_named`.
 
 ### Loading missing relations by method {#typed-load-missing}
 

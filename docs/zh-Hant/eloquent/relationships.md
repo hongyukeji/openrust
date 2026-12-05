@@ -257,7 +257,7 @@ fn eager_customer() -> DynamicRelation<CustomerRelation> {
 
 使用 `get_dynamic_relation_or_load` 讀取並快取結果，或將 `DynamicRelation` 傳給 `with_named`、`load_named` 和 `load_missing_named`。Rust 需要明確指定描述符型別。解析器可為每個模型實例選擇不同查詢約束，因此動態預先載入可能逐一查詢各父模型。已水合模型依其資料庫連線所屬的應用程式解析。
 
-註冊的關聯支援存在查詢時，可將同一個描述符傳給 `where_has`、`where_doesnt_have`、`has_count` 和 `with_count`。解析器收到的是查詢連線上的未儲存模型，因此查詢條件需在沒有個別父模型記錄時也能建立。
+註冊的關聯支援存在查詢時，可將同一個描述符傳給 `where_has`、`where_doesnt_have`、`has_count` 和 `with_count_named`。解析器收到的是查詢連線上的未儲存模型，因此查詢條件需在沒有個別父模型記錄時也能建立。
 
 ```rust
 async fn orders_with_customer(
@@ -388,7 +388,7 @@ pub async fn comments_for_subjects(
 
 ## 聚合關聯模型
 
-用 `with_count`、`with_exists`、`with_sum`、`with_avg`、`with_min` 或 `with_max` 在父模型查詢中選出關聯屬性。範例回傳 `posts_count`、`posts_exists` 和 `posts_sum_score`。可用 `"posts as published_count"` 指定別名。先呼叫父模型的 `select`，再新增聚合。空集合的總和為 `Null`，存在結果為布林值。
+用 `with_count_named`、`with_exists_named`、`with_sum`、`with_avg`、`with_min` 或 `with_max` 在父模型查詢中選出關聯屬性。範例回傳 `posts_count`、`posts_exists` 和 `posts_sum_score`。可用 `"posts as published_count"` 指定別名。先呼叫父模型的 `select`，再新增聚合。空集合的總和為 `Null`，存在結果為布林值。
 
 ```rust
 use openrust::database::{
@@ -399,8 +399,8 @@ use openrust::database::{
 pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     Author::query_on(connection)
-        .with_count("posts", &posts)?
-        .with_exists("posts", &posts)?
+        .with_count_named("posts", &posts)?
+        .with_exists_named("posts", &posts)?
         .with_sum("posts", &posts, "score")?
         .order_by_column("id", "asc")
         .get()
@@ -433,7 +433,7 @@ pub async fn load_post_totals<P: Model, R: Model>(author: &mut P) -> DatabaseRes
 
 ```rust
 fn with_default_counts(query: Builder<'static, Self>) -> DatabaseResult<Builder<'static, Self>> {
-    query.with_count("posts", &HasMany::<Self, Post>::new("id", "author_id"))
+    query.with_count_named("posts", &HasMany::<Self, Post>::new("id", "author_id"))
 }
 ```
 
@@ -678,6 +678,32 @@ pub async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
 ```
 
 資料庫會在父模型查詢中計算這些計數。範例篩選至少有兩篇編號小於 50 的文章的作者，再依作者的文章總數遞減排列。
+
+### 載入關聯計數和存在結果 {#typed-relation-projections}
+
+將已登錄的關聯方法或由這些方法組成的元組傳給 `with_count` 和 `with_exists`。結果寫入 `posts_count`、`posts_exists` 等屬性。沒有相符記錄的父模型會得到 `0` 和 `false`。讀取這些屬性之後，仍可透過 `load` 或 `load_missing` 載入關聯記錄。
+
+已有模型或集合可用 `load_count` 和 `load_exists` 接受相同的關聯宣告。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Collection, query::col};
+use openrust::model::{Model, Relation};
+
+pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
+    Author::query()?
+        .with_count((
+            Author::posts,
+            Author::mentor,
+            Author::visible_posts.query(|posts| posts.filter(col("id").gt(10))),
+        ))
+        .with_exists((Author::posts, Author::mentor))
+        .order_by("id")
+        .get()
+        .await
+}
+```
+
+框架先讀取父模型，再依比對鍵分組統計關聯記錄。`query` 的篩選條件會套用到聚合，排序、分頁及子關聯預先載入則用於讀取關聯記錄。明確呼叫父查詢的 `select` 時保留關聯比對的父模型鍵。若要依計數排序父查詢，可將 `Author::posts.count().desc()` 傳給 `order_by`。若要在父查詢中選出帶自訂別名的計數，使用 `with_count_named`。
 
 ### 依方法補載缺少的關聯 {#typed-load-missing}
 

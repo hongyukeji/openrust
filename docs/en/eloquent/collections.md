@@ -84,7 +84,7 @@ pub async fn requery_author_keys(connection: &Connection, keys: &[Value]) -> Dat
 
 `fresh` reads existing models again on their original connection, bypassing parent model scopes. It returns a new collection in the original order and omits unsaved models and rows that no longer exist. Soft-deleted rows remain eligible. Use `fresh_with` with a typed relationship to eager load it on the new collection. Use `fresh_with_paths` to reload several registered relationships, including dot-separated paths. Requested roots take precedence over default loads with the same name, and other default loads still apply.
 
-`load_count`, `load_exists`, `load_sum`, `load_avg`, `load_min` and `load_max` fetch aggregate attributes for models already loaded. Use `load_aggregate` to pass the aggregate as a `RelationAggregate` value. The methods batch by primary key and leave unrelated pending changes intact. If a model row has disappeared, the load returns an error before updating any model in the collection.
+`load_count` and `load_exists` accept registered relation methods or tuples for models already loaded. They group matching related rows in batches and leave unrelated pending changes intact. Use `load_count_named` or `load_exists_named` with a named descriptor. Those methods, the column aggregate helpers, and `load_aggregate` requery the parents and return an error if a parent row has disappeared.
 
 ```rust
 use openrust::database::{
@@ -95,7 +95,7 @@ use openrust::database::{
 pub async fn reload_authors(authors: &Collection<Author>) -> DatabaseResult<Collection<Author>> {
     let posts = HasMany::<Author, Post>::new("id", "author_id");
     let mut authors = authors.fresh_with_paths(&["posts.comments"]).await?;
-    authors.load_count("posts", &posts).await?;
+    authors.load_count_named("posts", &posts).await?;
     Ok(authors)
 }
 ```

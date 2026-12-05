@@ -21,8 +21,8 @@ use crate::{
 
 use super::concerns::queries_relationships::cast_existence;
 use super::{
-    Attributes, Collection, EagerLoads, IntoEager, IntoHas, Model, ModelState, RelationAggregate,
-    Scope,
+    Attributes, Collection, EagerLoads, IntoCount, IntoEager, IntoHas, Model, ModelState,
+    RelationAggregate, Scope,
     casts::{AttributeCast, CastOverrides},
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
     relations::{
@@ -3079,7 +3079,20 @@ impl<M: Model> Builder<'static, M> {
         Ok(self)
     }
 
-    pub fn with_count(
+    /// 随模型读取关联记录数，通过关系方法或元组指定关系。
+    pub fn with_count(mut self, relations: impl IntoCount<M>) -> Self {
+        self.eager_load = relations.__aggregate(self.eager_load, false);
+        self
+    }
+
+    /// 随模型读取关系是否存在关联行，通过关系方法或元组指定关系。
+    pub fn with_exists(mut self, relations: impl IntoCount<M>) -> Self {
+        self.eager_load = relations.__aggregate(self.eager_load, true);
+        self
+    }
+
+    /// 用明确命名的关系描述符在父查询中添加计数投影。
+    pub fn with_count_named(
         self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
@@ -3087,7 +3100,8 @@ impl<M: Model> Builder<'static, M> {
         self.with_aggregate(name, relation, RelationAggregate::Count)
     }
 
-    pub fn with_exists(
+    /// 用明确命名的关系描述符在父查询中添加存在投影。
+    pub fn with_exists_named(
         self,
         name: &str,
         relation: &impl ExistenceRelation<Parent = M>,
