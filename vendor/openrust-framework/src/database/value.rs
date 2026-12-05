@@ -23,6 +23,24 @@ pub enum Value {
     Json(serde_json::Value),
 }
 
+/// 为派生转换保留依赖借用生命周期的约束，允许无 `Value` 转换的内层类型继续派生 `Newtype`。
+#[doc(hidden)]
+pub trait __NewtypeValue {
+    fn __into_value(self) -> Value;
+}
+
+impl<T: Into<Value>> __NewtypeValue for (&(), T) {
+    fn __into_value(self) -> Value {
+        self.1.into()
+    }
+}
+
+impl<T: Clone + Into<Value>> __NewtypeValue for (&T,) {
+    fn __into_value(self) -> Value {
+        self.0.clone().into()
+    }
+}
+
 pub(super) fn pluck_array_key(value: Value) -> DatabaseResult<ArrayKey> {
     match value {
         Value::Integer(value) => Ok(value.into()),

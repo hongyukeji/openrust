@@ -1566,6 +1566,42 @@ pub async fn replace_entries(catalog: &Catalog, wanted: &[Uuid]) -> DatabaseResu
 }
 ```
 
+#### 使用新型別主鍵 {#pivot-newtype-keys}
+
+內層欄位可轉換成 `database::Value` 時，`#[derive(Newtype)]` 會轉送該轉換。查找或寫入關聯時可直接傳入新型別主鍵。內層值實作 `Clone` 後可傳入借用鍵。使用借用切片時，主鍵型別也需要實作 `Clone`。同步結果保留宣告的主鍵型別。
+
+```rust
+use openrust::{
+    Newtype,
+    database::DatabaseResult,
+    model::{BelongsToMany, SyncChanges, model},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Default, Newtype, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TopicKey(i64);
+
+#[model]
+pub struct Discussion {
+    pub id: i64,
+    #[belongs_to_many]
+    pub topics: BelongsToMany<Topic>,
+}
+
+#[model]
+pub struct Topic {
+    pub id: TopicKey,
+}
+
+pub async fn replace_topics(
+    discussion: &Discussion,
+    keys: &[TopicKey],
+) -> DatabaseResult<SyncChanges<TopicKey>> {
+    discussion.topics().sync(keys).await
+}
+```
+
 #### 用查詢回呼限定連結變更範圍 {#pivot-callback-scope}
 
 `constrain_query` 定義 `sync` 和 `toggle` 視為已關聯的鍵，也限定 `detach` 和 `update_join_row` 可修改的既有連結。查詢與變更使用同一個寫入交易。輸入的鍵在查詢範圍內沒有連結時，`sync` 和 `toggle` 仍可嘗試附加。需要區分共用相同關聯鍵的中間表列時，請使用中間表條件。

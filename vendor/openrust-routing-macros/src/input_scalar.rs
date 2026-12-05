@@ -124,6 +124,20 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
 
+        impl ::core::convert::From<#name> for ::openrust::database::Value
+        where for<'__input> (&'__input (), #ty): ::openrust::database::__NewtypeValue {
+            fn from(value: #name) -> Self {
+                ::openrust::database::__NewtypeValue::__into_value((&(), value.#member))
+            }
+        }
+
+        impl ::core::convert::From<&#name> for ::openrust::database::Value
+        where for<'__input> (&'__input #ty,): ::openrust::database::__NewtypeValue {
+            fn from(value: &#name) -> Self {
+                ::openrust::database::__NewtypeValue::__into_value((&value.#member,))
+            }
+        }
+
         impl ::openrust::model::Numeric for #name
         where for<'__input> #ty: ::openrust::model::Numeric {
             type Sum = <#ty as ::openrust::model::Numeric>::Sum;

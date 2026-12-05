@@ -23,6 +23,9 @@ enum ContactStatus {
 #[derive(Debug, PartialEq, Newtype)]
 struct ContactId(i64);
 
+#[derive(Debug, PartialEq, Newtype)]
+struct OptionalContactId(Option<i64>);
+
 async fn contact_status(
     connection: &Connection,
     id: &ContactId,
@@ -100,6 +103,17 @@ async fn roundtrip(connection: &Connection) -> DatabaseResult<()> {
     assert_eq!(row.id, id);
     assert_eq!(row.email, email);
     assert_eq!(row.status, Some(ContactStatus::Active));
+
+    let optional = OptionalContactId(Some(42));
+    assert_eq!(
+        query!(
+            connection,
+            "SELECT id FROM neutral_scalar_bindings WHERE id = {optional}"
+        )
+        .scalar::<OptionalContactId>()
+        .await?,
+        Some(optional),
+    );
 
     let none = None::<ContactStatus>;
     query!(
@@ -275,10 +289,12 @@ async fn postgres_scalar_derives_through_artisan() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        String::from_utf8_lossy(&output.stdout)
+        stdout
             .lines()
-            .any(|line| line == "neutral scalar bindings verified")
+            .any(|line| line.ends_with("neutral scalar bindings verified")),
+        "{stdout}"
     );
     assert!(output.stderr.is_empty());
 }

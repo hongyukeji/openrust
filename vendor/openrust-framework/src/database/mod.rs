@@ -114,6 +114,8 @@ pub use query::Values;
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use sqlx;
+#[doc(hidden)]
+pub use value::__NewtypeValue;
 pub use value::{Row, Value};
 
 /// A configuration, connection, or SQL execution failure.

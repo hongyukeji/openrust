@@ -1043,6 +1043,12 @@ struct SyncKeyGroup {
     )]
     text_members: openrust::model::BelongsToMany<TextSyncMember>,
     #[belongs_to_many(
+        table = "sync_key_newtype_links",
+        foreign_join_key = "group_id",
+        related_join_key = "member_id"
+    )]
+    newtype_members: openrust::model::BelongsToMany<NewtypeSyncMember>,
+    #[belongs_to_many(
         table = "sync_key_small_links",
         foreign_join_key = "group_id",
         related_join_key = "member_id"
@@ -1072,6 +1078,20 @@ struct SyncKeyGroup {
 struct TextSyncMember {
     #[key]
     code: String,
+}
+
+#[derive(
+    Clone, Debug, Default, PartialEq, openrust::Newtype, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
+struct MembershipCode {
+    value: String,
+}
+
+#[model(table = "sync_key_text_members")]
+struct NewtypeSyncMember {
+    #[key]
+    code: MembershipCode,
 }
 
 #[model(table = "sync_key_small_members")]
@@ -2111,10 +2131,11 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
         "CREATE TABLE case_sync_key_text_members (code VARCHAR(16) PRIMARY KEY)",
         "CREATE TABLE case_sync_key_small_members (id BIGINT PRIMARY KEY)",
         "CREATE TABLE case_sync_key_text_links (group_id BIGINT, member_id VARCHAR(16), PRIMARY KEY (group_id, member_id))",
+        "CREATE TABLE case_sync_key_newtype_links (group_id BIGINT, member_id VARCHAR(16), weight BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_small_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
         "CREATE TABLE case_sync_key_legacy_links (group_id BIGINT, member_id BIGINT, PRIMARY KEY (group_id, member_id))",
         "INSERT INTO case_sync_key_groups VALUES (1)",
-        "INSERT INTO case_sync_key_text_members VALUES ('0012'), ('0200')",
+        "INSERT INTO case_sync_key_text_members VALUES ('0012'), ('0200'), ('0300')",
         "INSERT INTO case_sync_key_small_members VALUES (7)",
     ] {
         connection.statement(statement, &[]).await?;
@@ -2154,16 +2175,64 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(changes.detached, [Value::Integer(1)]);
 
     Box::pin(exercise_bound_identifier_keys(connection, &group)).await?;
+    Box::pin(exercise_bound_newtype_keys(connection, &group)).await?;
     for table in [
         "sync_key_legacy_links",
         "sync_key_small_links",
         "sync_key_text_links",
+        "sync_key_newtype_links",
         "sync_key_small_members",
         "sync_key_text_members",
         "sync_key_groups",
     ] {
         connection.get_schema_builder().drop(table).await?;
     }
+    Ok(())
+}
+
+async fn exercise_bound_newtype_keys(
+    connection: &Connection,
+    group: &SyncKeyGroup,
+) -> DatabaseResult<()> {
+    let members = group.newtype_members();
+    let first = MembershipCode {
+        value: "0012".into(),
+    };
+    let second = MembershipCode {
+        value: "0200".into(),
+    };
+    let third = MembershipCode {
+        value: "0300".into(),
+    };
+
+    let wanted: &[MembershipCode] = &[first.clone(), second.clone()];
+    let changes: SyncChanges<MembershipCode> = members.sync(wanted).await?;
+    assert_eq!(changes.attached, wanted);
+    let reference = &first;
+    assert_eq!(members.find_or_fail(reference).await?.code, first);
+    let existing = members.find_many(wanted).await?;
+    assert_eq!(existing.len(), 2);
+    assert!(existing.iter().any(|member| member.code == second));
+    let values = Values::new().set("weight", 4_i64);
+    assert_eq!(members.update_join_row(reference, values).await?, 1);
+    assert_eq!(
+        connection
+            .table("sync_key_newtype_links")
+            .r#where("member_id", "=", reference)
+            .value("weight")
+            .await?,
+        Value::Integer(4),
+    );
+    assert!(
+        members
+            .attach([third.clone(), first.clone()])
+            .await
+            .is_err()
+    );
+    assert!(members.find(third).await?.is_none());
+    assert_eq!(members.toggle(second.clone()).await?.detached, [second]);
+    assert_eq!(members.detach(reference).await?, 1);
+    assert!(members.get().await?.is_empty());
     Ok(())
 }
 

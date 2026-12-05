@@ -457,6 +457,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - `eloquent_factories` 的 3 项、`eloquent_relationships` 的 6 项及 `pagination_on_` 的三库 HTTP 回归通过，复验已有原始查询、模型查询和显式多对多游标。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-projections-regressions/`。
 - 下一批消费者已复现使用 `#[derive(Newtype)]` 的声明式主键切片无法直接传给 `sync`。证据见本批 `bound-newtype-key-baseline.log`。剩余直接查询契约和其他自定义模型键继续核对。
 
+## LR-03 声明式 Newtype 关联键
+
+- 从 `master` 的 `fb7bf1b4a3beb6c73fcda65af9481bd71a64f2b3` 接续。固定 Laravel Rust 的模型宏为具体主键及借用生成关联键输入。旧版多对多写入基于数据库值。本批让 `#[derive(Newtype)]` 按内层类型转发 `database::Value` 转换，复用绑定关系写入和查询已有的键转换，两种输入所有权都保留 `SyncChanges<K>` 的具体主键类型。现有 `QueryParameter` 和 `QueryDecode` 实现继续适用于没有 `Value` 转换的内层类型。派生的转发依据内层字段，已为同一包装类型手写等价 `From` 转换的调用方可删除重复实现。 [固定 Laravel Rust 主键输入](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/model.rs#L473-L489)
+- 原 `Newtype` 切片编译探针和三个语言的实际示例均用 Rust 1.95.0 编译通过。三语站点和 18 项浏览器检查通过。Windows 最低工具链严格 Clippy 覆盖模型、验证和 SQL 标量派生，实际应用以 `sanctum,webhook-client,webhook-server,content-moderation,telescope` 组合编译通过。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-newtype-key/`。
+- 守卫下执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`，按产物清单运行 7 项。WSL2 Linux x86_64 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7、TCP HTTP 及独立 Artisan 均通过。实测内层字符串的前导零保留、拥有与借用键、借用切片、同步结果、主键查找、中间表更新、解除挂接、切换及重复键冲突导致的整批挂接回滚。全仓格式通过。
+- `eloquent_factories` 的 3 项、`eloquent_relationships` 的 6 项和 `database_scalar_derives` 的 4 项通过。标量回归在三库及独立 PostgreSQL Artisan 实测 `Newtype<Option<i64>>` 仍可通过类型化 SQL 绑定并解码。首轮串行 Artisan 回归中，子进程以 0 退出，`libtest` 将测试名前缀和成功标记写在同一行。改为检查行尾标记并保留子进程退出和标准错误校验后，串行回归全部通过。证据见 `target/tmp/rel-v01-wsl/lr03-bound-join-newtype-key-regressions/`。
+- 下批已复现带字符串序列化值的声明式 `#[derive(Enum)]` 主键切片仍无法传入绑定 `sync`。证据见本批 `bound-enum-key-baseline.log`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

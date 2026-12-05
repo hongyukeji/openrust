@@ -1564,6 +1564,42 @@ pub async fn replace_entries(catalog: &Catalog, wanted: &[Uuid]) -> DatabaseResu
 }
 ```
 
+#### Using a newtype key {#pivot-newtype-keys}
+
+When the inner field converts to `database::Value`, `#[derive(Newtype)]` forwards that conversion. You can pass the newtype directly to a related-key lookup or write. Borrowed keys work when the inner value implements `Clone`. For a borrowed slice, derive `Clone` on the key type as well. The change list retains the declared key type.
+
+```rust
+use openrust::{
+    Newtype,
+    database::DatabaseResult,
+    model::{BelongsToMany, SyncChanges, model},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Default, Newtype, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TopicKey(i64);
+
+#[model]
+pub struct Discussion {
+    pub id: i64,
+    #[belongs_to_many]
+    pub topics: BelongsToMany<Topic>,
+}
+
+#[model]
+pub struct Topic {
+    pub id: TopicKey,
+}
+
+pub async fn replace_topics(
+    discussion: &Discussion,
+    keys: &[TopicKey],
+) -> DatabaseResult<SyncChanges<TopicKey>> {
+    discussion.topics().sync(keys).await
+}
+```
+
 #### Scoping changes with a query callback {#pivot-callback-scope}
 
 `constrain_query` selects which related keys to consider linked for `sync` and `toggle`, and which existing links `detach` and `update_join_row` can change. The selection uses the same write transaction as the changes. `sync` and `toggle` can still attach an input key that has no link in the selection. Use a pivot condition when you need to distinguish intermediate rows that share a related key.
