@@ -224,7 +224,7 @@ async fn native_worker_records_job_attempts_failures_and_flushes_each_scoped_buf
         connection
             .table("pulse_entries")
             .r#where("type", "=", "worker_custom")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         6
@@ -233,7 +233,7 @@ async fn native_worker_records_job_attempts_failures_and_flushes_each_scoped_buf
         connection
             .table("pulse_entries")
             .r#where("type", "=", "exception")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         8
@@ -242,7 +242,7 @@ async fn native_worker_records_job_attempts_failures_and_flushes_each_scoped_buf
         connection
             .table("pulse_entries")
             .r#where("type", "=", "slow_job")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         6
@@ -252,7 +252,7 @@ async fn native_worker_records_job_attempts_failures_and_flushes_each_scoped_buf
             .table("pulse_entries")
             .r#where("type", "=", "slow_job")
             .r#where("value", ">=", 40)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         6
@@ -347,7 +347,7 @@ async fn embedded_worker_timeout_clears_unsettled_slow_job_attempt() {
         connection
             .table("pulse_entries")
             .r#where("type", "=", "slow_job")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -381,7 +381,7 @@ async fn embedded_worker_timeout_clears_unsettled_slow_job_attempt() {
         connection
             .table("pulse_entries")
             .r#where("type", "=", "slow_job")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -403,7 +403,11 @@ async fn queue_ingest_persists_a_replayed_batch_only_once() {
     let transport = queue.connection(Some(driver)).unwrap();
     assert_eq!(transport.size(Some("pulse")).await.unwrap(), 1);
     assert_eq!(
-        connection.table("pulse_entries").count("*").await.unwrap(),
+        connection
+            .table("pulse_entries")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     let now = SystemTime::now()
@@ -448,20 +452,24 @@ async fn queue_ingest_persists_a_replayed_batch_only_once() {
     assert_eq!(
         connection
             .table("pulse_ingest_batches")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
     );
     assert_eq!(
-        connection.table("pulse_entries").count("*").await.unwrap(),
+        connection
+            .table("pulse_entries")
+            .count_column("*")
+            .await
+            .unwrap(),
         2
     );
     assert_eq!(
         connection
             .table("pulse_aggregates")
             .r#where("value", ">", 1)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0

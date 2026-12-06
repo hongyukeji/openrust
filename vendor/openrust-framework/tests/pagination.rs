@@ -3297,7 +3297,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         ("pagination_labels", 5),
         ("pagination_memberships", 5),
     ] {
-        assert_eq!(connection.table(table).count("*").await?, count);
+        assert_eq!(connection.table(table).count_column("*").await?, count);
     }
 
     let batch = request(address, "/api/relation-many").await;

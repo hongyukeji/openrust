@@ -169,6 +169,14 @@ impl Source {
             Self::Query(_, _) | Self::Raw(_) => Err(DatabaseError::InvalidQuery("write target")),
         }
     }
+
+    pub(super) fn qualifier(&self) -> Option<&str> {
+        match self {
+            Self::Table(table) => Some(super::writes::table_alias(table).unwrap_or(table)),
+            Self::Query(_, alias) => Some(alias),
+            Self::Raw(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -243,11 +251,7 @@ impl Builder<'_> {
     }
 
     pub(in crate::database) fn source_qualifier(&self) -> Option<&str> {
-        match &self.source {
-            Source::Table(table) => Some(super::writes::table_alias(table).unwrap_or(table)),
-            Source::Query(_, alias) => Some(alias),
-            Source::Raw(_) => None,
-        }
+        self.source.qualifier()
     }
 
     fn subselect(&self, query: &mut Builder<'_>) -> DatabaseResult<Subselect> {

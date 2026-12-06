@@ -60,11 +60,14 @@ async fn deletion_requires_proof_then_atomically_removes_user_and_all_tokens() {
             .await
             .unwrap();
         let connection = db.connection(None).unwrap();
-        assert_eq!(connection.table("users").count("*").await.unwrap(), 0);
+        assert_eq!(
+            connection.table("users").count_column("*").await.unwrap(),
+            0
+        );
         assert_eq!(
             connection
                 .table("personal_access_tokens")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -72,7 +75,7 @@ async fn deletion_requires_proof_then_atomically_removes_user_and_all_tokens() {
         assert_eq!(
             connection
                 .table("user_resource_cleanups")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -129,7 +132,7 @@ async fn deletion_rejects_noop_action_and_rolls_back_credential_revocation() {
             db.connection(None)
                 .unwrap()
                 .table("personal_access_tokens")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -390,7 +393,7 @@ async fn deletion_revokes_database_device_index_before_post_middleware_can_resto
             connection
                 .table("user_browser_sessions")
                 .where_null("revoked_at")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -398,7 +401,7 @@ async fn deletion_revokes_database_device_index_before_post_middleware_can_resto
         assert!(
             connection
                 .table("user_browser_sessions")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
                 > 0
@@ -484,12 +487,12 @@ async fn deletion_foreign_dependency_refusal_rolls_back_tokens_and_preserves_pho
         let conn = db.connection(None).unwrap();
         assert_eq!(
             conn.table("user_resource_cleanups")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
         );
-        assert_eq!(conn.table("jobs").count("*").await.unwrap(), 0);
+        assert_eq!(conn.table("jobs").count_column("*").await.unwrap(), 0);
         assert!(
             openrust::support::facades::Storage::disk(Some("public"))
                 .unwrap()
@@ -766,7 +769,7 @@ async fn disabled_passkeys_still_purge_installed_credentials_on_account_deletion
         assert_eq!(
             db.table("passkeys")
                 .r#where("user_id", "=", 1_i64)
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -774,7 +777,7 @@ async fn disabled_passkeys_still_purge_installed_credentials_on_account_deletion
         assert_eq!(
             db.table("passkeys")
                 .r#where("user_id", "=", 2_i64)
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1

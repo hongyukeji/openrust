@@ -443,7 +443,11 @@ async fn check_windows_atomicity_and_retention(connection: &Connection, now: i64
     });
     assert!(storage.store(&[metric(now, "rollback", 1)]).await.is_err());
     assert_eq!(
-        connection.table("pulse_entries").count("*").await.unwrap(),
+        connection
+            .table("pulse_entries")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     reject.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -455,7 +459,11 @@ async fn check_windows_atomicity_and_retention(connection: &Connection, now: i64
         .await
         .unwrap();
     assert_eq!(
-        connection.table("pulse_entries").count("*").await.unwrap(),
+        connection
+            .table("pulse_entries")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
@@ -530,7 +538,11 @@ async fn check_php_preaggregation(connection: &Connection, now: i64) {
             .is_err()
     );
     assert_eq!(
-        connection.table("pulse_entries").count("*").await.unwrap(),
+        connection
+            .table("pulse_entries")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     storage.store(&items).await.unwrap();

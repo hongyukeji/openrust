@@ -153,7 +153,7 @@ async fn reusable_database_contract(url: Option<String>) {
                 assert_eq!(
                     Db::connection(None)?
                         .table("parallel_marker")
-                        .count("*")
+                        .count_column("*")
                         .await?,
                     1
                 );

@@ -90,7 +90,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("payment_notifications")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .unwrap(),
                     0
@@ -121,7 +121,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("artisan_pay_orders")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .unwrap(),
                     0
@@ -129,7 +129,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("payment_notifications")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .unwrap(),
                     0
@@ -191,7 +191,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("artisan_pay_orders")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .unwrap(),
                     1
@@ -226,7 +226,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("artisan_pay_orders")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .unwrap(),
                     1
@@ -234,7 +234,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("payment_notifications")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .unwrap(),
                     0

@@ -529,7 +529,7 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
         .table("articles")
         .where_full_text(&["title", "body"], "runs");
     assert!(!query.to_sql().unwrap().contains("order by"));
-    assert_eq!(query.count("*").await.unwrap(), 3);
+    assert_eq!(query.count_column("*").await.unwrap(), 3);
     let get_ids = |page| {
         let db = &db;
         async move {
@@ -569,7 +569,7 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
         assert_eq!(
             db.table("articles")
                 .where_full_text_with(&["title", "body"], term, options(mode))
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             expected
@@ -592,7 +592,7 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     assert_eq!(
         db.table("articles")
             .where_full_text_with(&["body"], "running", simple)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         3
@@ -600,7 +600,7 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     assert_eq!(
         db.table("articles")
             .where_full_text_with(&["body"], "runs", simple)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -683,7 +683,7 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
     async fn count(db: &Connection, term: &str) -> DatabaseResult<u64> {
         db.table("articles")
             .where_full_text(&["title", "body"], term)
-            .count("*")
+            .count_column("*")
             .await
     }
 
@@ -704,7 +704,7 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
         update
             .table("articles")
             .where_full_text(&["title", "body"], "archives")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -742,7 +742,7 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
             delete
                 .table("articles")
                 .where_full_text(&["title", "body"], "archives")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -771,7 +771,7 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
                     writer
                         .table("articles")
                         .r#where("id", "=", 2)
-                        .count("*")
+                        .count_column("*")
                         .await?,
                     1
                 );

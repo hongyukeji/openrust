@@ -96,7 +96,7 @@ async fn schema_and_query_over_mariadb() {
         db.table(&table)
             .where_json_contains("document->nested->present", json!(true))
             .where_json_contains("document->enabled", json!(true))
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

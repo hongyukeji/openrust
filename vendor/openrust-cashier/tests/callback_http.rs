@@ -108,7 +108,7 @@ async fn signed_http_webhooks_rollback_retry_duplicate_and_preserve_current_subs
         assert_eq!(
             db.connection
                 .table("callback_business")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -117,7 +117,7 @@ async fn signed_http_webhooks_rollback_retry_duplicate_and_preserve_current_subs
         assert_eq!(
             db.connection
                 .table("callback_business")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -128,7 +128,7 @@ async fn signed_http_webhooks_rollback_retry_duplicate_and_preserve_current_subs
         assert_eq!(
             db.connection
                 .table("callback_business")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1

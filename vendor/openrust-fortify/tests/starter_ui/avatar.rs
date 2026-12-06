@@ -511,7 +511,7 @@ async fn avatar_cancelled_model_save_rolls_back_reference_and_compensates_new_fi
         assert_eq!(
             db.table("user_resource_cleanups")
                 .r#where("status", "=", "processing")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1

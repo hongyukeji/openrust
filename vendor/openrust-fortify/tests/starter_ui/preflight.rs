@@ -141,7 +141,7 @@ async fn disabling_registration_closes_web_and_token_entry_points_in_both_profil
                 .unwrap()
                 .connection(None)
                 .unwrap();
-            assert_eq!(db.table("users").count("*").await.unwrap(), 0);
+            assert_eq!(db.table("users").count_column("*").await.unwrap(), 0);
         })
         .await;
         assert!(server.mailer.sent().unwrap().is_empty());

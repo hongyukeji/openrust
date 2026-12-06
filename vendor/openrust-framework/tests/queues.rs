@@ -355,7 +355,10 @@ async fn verify_database(db_config: Value) {
             .await
             .unwrap();
         assert!(matches!(result, DispatchResult::Queued(_)));
-        assert_eq!(transaction.table(&table).count("*").await.unwrap(), 1);
+        assert_eq!(
+            transaction.table(&table).count_column("*").await.unwrap(),
+            1
+        );
         transaction.roll_back(None).await.unwrap();
         assert_eq!(
             manager.connection(None).unwrap().size(None).await.unwrap(),
@@ -369,7 +372,10 @@ async fn verify_database(db_config: Value) {
             .await
             .unwrap();
         assert_eq!(result, DispatchResult::Deferred);
-        assert_eq!(transaction.table(&table).count("*").await.unwrap(), 0);
+        assert_eq!(
+            transaction.table(&table).count_column("*").await.unwrap(),
+            0
+        );
         transaction.roll_back(None).await.unwrap();
         assert_eq!(
             manager.connection(None).unwrap().size(None).await.unwrap(),
@@ -392,7 +398,10 @@ async fn verify_database(db_config: Value) {
         .await
         .unwrap();
     assert!(matches!(inserted, DispatchResult::Queued(_)));
-    assert_eq!(transaction.table(&table).count("*").await.unwrap(), 1);
+    assert_eq!(
+        transaction.table(&table).count_column("*").await.unwrap(),
+        1
+    );
     transaction.roll_back(None).await.unwrap();
     assert_eq!(queue.size(None).await.unwrap(), 0);
 
@@ -410,7 +419,10 @@ async fn verify_database(db_config: Value) {
         .await
         .unwrap();
     assert!(matches!(inserted, DispatchResult::Queued(_)));
-    assert_eq!(transaction.table(&table).count("*").await.unwrap(), 1);
+    assert_eq!(
+        transaction.table(&table).count_column("*").await.unwrap(),
+        1
+    );
     transaction.roll_back(None).await.unwrap();
     assert_eq!(queue.size(None).await.unwrap(), 0);
     let mut transaction = db.begin_transaction().await.unwrap();
@@ -427,7 +439,10 @@ async fn verify_database(db_config: Value) {
         .await
         .unwrap();
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(transaction.table(&table).count("*").await.unwrap(), 0);
+    assert_eq!(
+        transaction.table(&table).count_column("*").await.unwrap(),
+        0
+    );
     transaction.commit().await.unwrap();
     assert_eq!(queue.size(None).await.unwrap(), 1);
     queue

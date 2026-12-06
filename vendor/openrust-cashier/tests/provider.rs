@@ -407,7 +407,7 @@ async fn named_http_factory_is_exercised_via_artisan_and_real_http_without_chang
     assert_eq!(
         db.connection
             .table("cashier_events")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

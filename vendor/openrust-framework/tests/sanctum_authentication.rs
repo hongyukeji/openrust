@@ -612,7 +612,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
             model_events.take(),
             [ModelEvent::Saving, ModelEvent::Creating]
         );
-        assert_eq!(db.table(token_table).count("*").await.unwrap(), 1);
+        assert_eq!(db.table(token_table).count_column("*").await.unwrap(), 1);
     }
     if KEY != 0 {
         let (key, secret) = read.plain_text_token.split_once('|').unwrap();
@@ -984,7 +984,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
                 "=",
                 SqlValue::from(purge_hidden.access_token.id.clone())
             )
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1029,7 +1029,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
                 "=",
                 SqlValue::from(purge_hidden.access_token.id)
             )
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0

@@ -52,7 +52,7 @@ impl DatabasePresenceVerifier {
             let query = self.table(rule)?.where_in(column, bindings).distinct();
             return rule
                 .apply(query, request_filters)
-                .count(column)
+                .count_column(column)
                 .await
                 .map(|count| count >= expected)
                 .map_err(execution);
@@ -66,7 +66,7 @@ impl DatabasePresenceVerifier {
         }
         let query = equal(table, column, binding);
         rule.apply(query, request_filters)
-            .count("*")
+            .count_column("*")
             .await
             .map(|count| count > 0)
             .map_err(execution)
@@ -92,7 +92,7 @@ impl DatabasePresenceVerifier {
         let query = Self::exclude(query, rule, data, request_exclusion)?;
         rule.target
             .apply(query, request_filters)
-            .count("*")
+            .count_column("*")
             .await
             .map(|count| count == 0)
             .map_err(execution)

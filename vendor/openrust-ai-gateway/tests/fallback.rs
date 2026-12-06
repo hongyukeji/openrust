@@ -577,8 +577,8 @@ async fn sdk_gateway_fallback_billing(
         rows[0]["context"]["request_id"],
         rows[2]["context"]["request_id"]
     );
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 8);
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 4);
+    assert_eq!(db.table("ai_gateway_charges").count_column("*").await?, 8);
     for (pair, backup_outcome) in rows
         .as_chunks::<2>()
         .0
@@ -876,7 +876,7 @@ async fn account_model_grants_and_credential_rejection_filter_targets() -> TestR
         db.table("ai_gateway_usage")
             .r#where("provider", "=", "deepseek")
             .r#where("outcome", "=", "upstream_error")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -884,7 +884,7 @@ async fn account_model_grants_and_credential_rejection_filter_targets() -> TestR
         db.table("ai_gateway_usage")
             .r#where("provider", "=", "openai")
             .r#where("outcome", "=", "completed")
-            .count("*")
+            .count_column("*")
             .await?,
         3
     );

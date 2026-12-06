@@ -218,7 +218,7 @@ async fn database_driver_bulk_races_persistence_and_native_migration() {
             .connection
             .table("features")
             .r#where("name", "=", "fallback-table")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -240,7 +240,7 @@ async fn database_driver_bulk_races_persistence_and_native_migration() {
             .connection
             .table("features")
             .r#where("name", "=", "race")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

@@ -475,7 +475,7 @@ async fn verify(config: Json, id: &str) {
 
     let entries_before = connection
         .table("factory_entries")
-        .count("*")
+        .count_column("*")
         .await
         .unwrap();
     let titles = ["first entry", "second entry", "third entry"];
@@ -518,7 +518,7 @@ async fn verify(config: Json, id: &str) {
     assert_eq!(
         connection
             .table("factory_entries")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         entries_before + 6,
@@ -678,7 +678,7 @@ async fn verify_recycled_children(connection: &Connection) {
 
     let before = connection
         .table("factory_authors")
-        .count("*")
+        .count_column("*")
         .await
         .unwrap();
     entries()
@@ -690,7 +690,7 @@ async fn verify_recycled_children(connection: &Connection) {
     assert_eq!(
         connection
             .table("factory_authors")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         before + 1
@@ -765,7 +765,7 @@ async fn verify_child_relation_defaults(connection: &Connection) {
 async fn verify_final_state(connection: &Connection) {
     let named = |name: &str| Attributes::from([("name".into(), name.into())]);
     let author_rows = || connection.table("factory_authors");
-    let before = author_rows().count("*").await.unwrap();
+    let before = author_rows().count_column("*").await.unwrap();
     let draft = authors()
         .state(move |_| named("configured"))
         .make_with_state_on(connection, |attributes| {
@@ -789,7 +789,7 @@ async fn verify_final_state(connection: &Connection) {
     assert!(made.iter().all(|entry| {
         !entry.state().exists() && entry.get_attribute("author_id") == Some(&100.into())
     }));
-    assert_eq!(author_rows().count("*").await.unwrap(), before);
+    assert_eq!(author_rows().count_column("*").await.unwrap(), before);
 
     let phases = Arc::new(Mutex::new(Vec::new()));
     let observe = |phase| {
@@ -837,7 +837,7 @@ async fn verify_final_state(connection: &Connection) {
         .await
         .unwrap();
     assert_eq!(quiet_one.get_attribute("name"), Some(&"one quiet".into()));
-    assert_eq!(author_rows().count("*").await.unwrap(), before + 5);
+    assert_eq!(author_rows().count_column("*").await.unwrap(), before + 5);
 }
 
 #[tokio::test]

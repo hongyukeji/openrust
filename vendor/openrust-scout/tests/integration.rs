@@ -631,9 +631,9 @@ async fn native_queue_reloads_latest_models_deletes_tombstones_and_import_comman
     let mut transaction = f.db.begin_transaction().await.unwrap();
     let mut first = f.article(1, "Rust", "published");
     first.save_in_transaction(&mut transaction).await.unwrap();
-    assert_eq!(f.db.table("jobs").count("*").await.unwrap(), 0);
+    assert_eq!(f.db.table("jobs").count_column("*").await.unwrap(), 0);
     transaction.commit().await.unwrap();
-    assert_eq!(f.db.table("jobs").count("*").await.unwrap(), 1);
+    assert_eq!(f.db.table("jobs").count_column("*").await.unwrap(), 1);
     assert!(engine.take().is_empty());
     // Queue updates restore the current model instead of indexing stale serialized fields.
     f.db.table("scout_articles")
@@ -658,7 +658,7 @@ async fn native_queue_reloads_latest_models_deletes_tombstones_and_import_comman
         .await
         .assert_successful();
     assert!(engine.take().is_empty());
-    assert_eq!(f.db.table("jobs").count("*").await.unwrap(), 1);
+    assert_eq!(f.db.table("jobs").count_column("*").await.unwrap(), 1);
     f.db.table("scout_articles")
         .r#where("id", "=", 1_i64)
         .update([("title".into(), "Retried Rust".into())].into())
@@ -680,10 +680,16 @@ async fn native_queue_reloads_latest_models_deletes_tombstones_and_import_comman
     assert_eq!(actions.len(), 1);
     assert_eq!(actions[0].ids, vec![1]);
     assert_eq!(actions[0].titles, vec!["Retried Rust"]);
-    assert_eq!(f.db.table("jobs").count("*").await.unwrap(), 0);
+    assert_eq!(f.db.table("jobs").count_column("*").await.unwrap(), 0);
     assert_eq!(actions[0].kind, "update");
     first.force_delete().await.unwrap();
-    assert_eq!(f.db.table("scout_articles").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("scout_articles")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     f.app
         .artisan([
             "queue:work",
@@ -721,13 +727,25 @@ async fn native_queue_reloads_latest_models_deletes_tombstones_and_import_comman
         vec![2, 2, 1]
     );
     assert_eq!(actions[0].kind, "flush");
-    assert_eq!(f.db.table("scout_articles").count("*").await.unwrap(), 5);
+    assert_eq!(
+        f.db.table("scout_articles")
+            .count_column("*")
+            .await
+            .unwrap(),
+        5
+    );
     f.app
         .artisan(["scout:flush", "Article"])
         .await
         .assert_successful();
     assert_eq!(engine.take()[0].kind, "flush");
-    assert_eq!(f.db.table("scout_articles").count("*").await.unwrap(), 5);
+    assert_eq!(
+        f.db.table("scout_articles")
+            .count_column("*")
+            .await
+            .unwrap(),
+        5
+    );
     f.app
         .artisan(["scout:import", "missing"])
         .await

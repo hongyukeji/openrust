@@ -355,7 +355,7 @@ async fn insert_report(
             && transaction
                 .table(EVIDENCE)
                 .r#where("report_id", "=", id.as_str())
-                .count("*")
+                .count_column("*")
                 .await?
                 != entries.len() as u64
         {

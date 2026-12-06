@@ -1221,7 +1221,7 @@ mod acceptance {
         let count = |name: &'static str| async move {
             db.table("failed_jobs")
                 .r#where("uuid", "=", name)
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
         };
@@ -2927,7 +2927,7 @@ mod acceptance {
         assert_eq!(lines.last().unwrap()["jobs_processed"], 2);
         assert!(root.join("sqs-probe.pid").exists());
         assert!(root.join("sqs-failure.failed").exists());
-        assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
         let large = Payload::new(
             "hard-timeout-probe",
             json!({"body":"x".repeat(1024 * 1024)}),
@@ -3071,7 +3071,7 @@ mod acceptance {
         assert_eq!(lines.last().unwrap()["jobs_processed"], 2);
         assert!(root.join("beanstalk-probe.pid").exists());
         assert!(root.join("beanstalk-failure.failed").exists());
-        assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
         assert_eq!(queue.size(Some(&tube)).await.unwrap(), 0);
 
         let retry = Payload::new("hard-timeout-probe", "callback-retry").unwrap();
@@ -3210,7 +3210,7 @@ mod acceptance {
                 let destination = std::env::var("TEST_SQS_URL").unwrap();
                 verify_external_chain(&root.0, &manager, "sqs", &destination).await;
                 verify_sqs_chain_recovery(&root.0, &manager).await;
-                assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
+                assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
                 eprintln!("SQS process acceptance passed with MySQL failure storage");
             }
             return;
@@ -3233,7 +3233,7 @@ mod acceptance {
         }
         if std::env::var_os("TEST_FAIL_EXCEPTION_ONLY").is_some() {
             verify_fail_on_exception(&root.0, &manager).await;
-            assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 2);
+            assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 2);
             eprintln!("FailOnException process acceptance passed on {backend}");
             return;
         }
@@ -3245,7 +3245,7 @@ mod acceptance {
         if std::env::var_os("TEST_UNIQUE_ONLY").is_some() {
             if backend != "sqlite" {
                 verify_unique_jobs(&root.0, &manager).await;
-                assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 2);
+                assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 2);
                 eprintln!("Unique job process acceptance passed on {backend}");
             }
             return;
@@ -3379,16 +3379,16 @@ mod acceptance {
         .await
         .unwrap();
         verify_clear(&root.0, &*queue, redis.as_deref()).await;
-        assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 4);
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 4);
         assert!(!root.0.join("cpu.failed").exists());
         assert!(root.0.join("blocking.failed").is_file());
         assert!(root.0.join("external.failed").is_file());
         assert!(!root.0.join("continue.failed").exists());
         verify_failed_handler(&root.0, &app, &manager, &*queue).await;
-        assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 6);
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 6);
         if backend != "sqlite" && std::env::var_os("TEST_REDIS_PORT").is_some() {
             verify_unique_jobs(&root.0, &manager).await;
-            assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 8);
+            assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 8);
             db.statement("delete from failed_jobs where queue = 'unique-probe'", &[])
                 .await
                 .unwrap();

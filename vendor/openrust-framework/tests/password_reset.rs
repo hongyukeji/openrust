@@ -240,7 +240,10 @@ async fn database_reset_tokens(configured: serde_json::Value) {
     assert!(!store.recently_created_token(&user).await.unwrap());
     store.delete_expired().await.unwrap();
     assert_eq!(
-        db.table("password_reset_tokens").count("*").await.unwrap(),
+        db.table("password_reset_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
 }

@@ -141,7 +141,7 @@ async fn find_user(id: i64) -> DatabaseResult<Option<Row>> {
 use openrust::database::Db;
 
 let total = Db::using_connection("reporting", async {
-    Db::table("reports")?.count("*").await
+    Db::table("reports")?.count().await
 }).await?;
 ```
 

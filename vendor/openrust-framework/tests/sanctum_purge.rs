@@ -210,7 +210,10 @@ async fn account_purge_removes_soft_deleted_tokens_and_preserves_force_events_ro
         );
         tx.roll_back(None).await.unwrap();
         assert_eq!(
-            conn.table("purge_soft_tokens").count("*").await.unwrap(),
+            conn.table("purge_soft_tokens")
+                .count_column("*")
+                .await
+                .unwrap(),
             107
         );
         events.cancel.store(false, Ordering::SeqCst);
@@ -224,7 +227,13 @@ async fn account_purge_removes_soft_deleted_tokens_and_preserves_force_events_ro
             105
         );
         tx.commit().await.unwrap();
-        assert_eq!(conn.table("purge_soft_tokens").count("*").await.unwrap(), 2);
+        assert_eq!(
+            conn.table("purge_soft_tokens")
+                .count_column("*")
+                .await
+                .unwrap(),
+            2
+        );
         assert!(
             tokens
                 .find_token(&neighbour.plain_text_token)

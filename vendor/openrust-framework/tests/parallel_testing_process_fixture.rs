@@ -80,7 +80,7 @@ async fn scenario(fail: bool) {
                 let token = token.as_str().unwrap();
                 let row = serde_json::json!({"event":"database", "token":token,
                     "database": Db::connection(None)?.get_database_name(),
-                    "existed":existed, "count":Db::connection(None)?.table("parallel_cli_marker").count("*").await?});
+                    "existed":existed, "count":Db::connection(None)?.table("parallel_cli_marker").count_column("*").await?});
                 let mut file = std::fs::OpenOptions::new().create(true).append(true)
                     .open(PathBuf::from(root).join(format!("{token}.jsonl")))?;
                 writeln!(file, "{row}")?;

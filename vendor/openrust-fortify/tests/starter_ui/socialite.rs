@@ -373,7 +373,7 @@ async fn socialite_web_creates_verified_account_enforces_state_and_never_links_m
             .unwrap()
             .connection(None)
             .unwrap();
-        assert_eq!(db.table("users").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
         let rows = db.table("user_social_identities").get().await.unwrap();
         assert_eq!(rows.len(), 1);
         let data = match rows[0].get("payload").unwrap() {
@@ -411,11 +411,17 @@ async fn socialite_web_creates_verified_account_enforces_state_and_never_links_m
                 .is_err()
         );
         assert_eq!(
-            db.table("user_social_identities").count("*").await.unwrap(),
+            db.table("user_social_identities")
+                .count_column("*")
+                .await
+                .unwrap(),
             1
         );
         assert_eq!(
-            db.table("socialite_migrations").count("*").await.unwrap(),
+            db.table("socialite_migrations")
+                .count_column("*")
+                .await
+                .unwrap(),
             2
         );
         let password = db
@@ -578,7 +584,10 @@ async fn socialite_binding_requires_explicit_confirmation_and_unlink_invalidates
             .connection(None)
             .unwrap();
         assert_eq!(
-            db.table("user_social_identities").count("*").await.unwrap(),
+            db.table("user_social_identities")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
     })
@@ -756,7 +765,10 @@ async fn socialite_api_links_only_after_preview_and_explicit_confirm_for_the_sam
             .connection(None)
             .unwrap();
         assert_eq!(
-            db.table("user_social_identities").count("*").await.unwrap(),
+            db.table("user_social_identities")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
     })
@@ -942,7 +954,10 @@ async fn disabled_providers_do_not_leave_installed_identity_rows_after_user_dele
             .connection(None)
             .unwrap();
         assert_eq!(
-            db.table("user_social_identities").count("*").await.unwrap(),
+            db.table("user_social_identities")
+                .count_column("*")
+                .await
+                .unwrap(),
             1
         );
     })
@@ -973,10 +988,13 @@ async fn disabled_providers_do_not_leave_installed_identity_rows_after_user_dele
             .connection(None)
             .unwrap();
         assert_eq!(
-            db.table("user_social_identities").count("*").await.unwrap(),
+            db.table("user_social_identities")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
-        assert_eq!(db.table("users").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("users").count_column("*").await.unwrap(), 0);
     })
     .await;
 }

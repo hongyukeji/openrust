@@ -321,7 +321,7 @@ pub(crate) async fn save(
     if transaction
         .table(TABLE)
         .r#where("report_id", "=", report_id)
-        .count("*")
+        .count_column("*")
         .await?
         != compared.len() as u64
     {

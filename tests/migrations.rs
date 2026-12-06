@@ -234,12 +234,15 @@ async fn verify_sanctum(root: &Root, mysql: Option<&str>, db: &Connection, path:
     );
     assert!(run(&["migrate", "--path", path]).contains("Nothing to migrate"));
     assert_eq!(
-        db.table("personal_access_tokens").count("*").await.unwrap(),
+        db.table("personal_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     assert!(run(&["migrate:rollback", "--path", path, "--step=1"]).contains("DONE"));
     assert!(!schema.has_table("personal_access_tokens").await.unwrap());
-    assert_eq!(ledger().count("*").await.unwrap(), 0);
+    assert_eq!(ledger().count_column("*").await.unwrap(), 0);
     assert!(run(&["migrate", "--path", path]).contains("DONE"));
     assert_eq!(
         ledger().pluck("migration").await.unwrap(),
@@ -247,7 +250,10 @@ async fn verify_sanctum(root: &Root, mysql: Option<&str>, db: &Connection, path:
     );
     assert!(schema.has_table("personal_access_tokens").await.unwrap());
     assert_eq!(
-        db.table("personal_access_tokens").count("*").await.unwrap(),
+        db.table("personal_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert!(run(&["migrate:rollback", "--path", path, "--step=1"]).contains("DONE"));
@@ -279,18 +285,27 @@ async fn verify_sanctum(root: &Root, mysql: Option<&str>, db: &Connection, path:
     }
     assert!(run(&["sanctum:prune-expired"]).contains("[24 hours]"));
     assert_eq!(
-        db.table("personal_access_tokens").count("*").await.unwrap(),
+        db.table("personal_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         4
     );
     std::fs::write(root.0.join(".env"), "SANCTUM_EXPIRATION=60\n").unwrap();
     assert!(run(&["sanctum:prune-expired"]).contains("[24 hours]"));
     assert_eq!(
-        db.table("personal_access_tokens").count("*").await.unwrap(),
+        db.table("personal_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         3
     );
     assert!(run(&["sanctum:prune-expired", "--hours=0"]).contains("[0 hours]"));
     assert_eq!(
-        db.table("personal_access_tokens").count("*").await.unwrap(),
+        db.table("personal_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     std::fs::remove_file(root.0.join(".env")).unwrap();
@@ -439,7 +454,7 @@ async fn verify(mysql: Option<&str>) {
     assert!(preview.contains("create table") && preview.contains("users"));
     assert!(preview.contains("job_batches"));
     assert!(!schema.has_table("users").await.unwrap());
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 0);
     assert!(success(run(&["migrate:status", "--pending"])).contains("Pending"));
     let pending = run(&["migrate:status", "--pending=17"]);
     assert_eq!(pending.status.code(), Some(17));
@@ -460,7 +475,7 @@ async fn verify(mysql: Option<&str>) {
         .contains("DONE")
     );
     assert!(success(run(&["migrate:status"])).contains("[1] Ran"));
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 1);
     assert!(schema.has_table("users").await.unwrap());
     assert!(schema.has_table("sessions").await.unwrap());
     schema
@@ -474,7 +489,7 @@ async fn verify(mysql: Option<&str>) {
     assert!(String::from_utf8_lossy(&failed.stderr).contains("create_cache_table"));
     let graceful = success(run(&["migrate", "--graceful"]));
     assert!(graceful.contains("WARN") && graceful.contains("create_cache_table"));
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 1);
     assert!(schema.has_table("users").await.unwrap());
     assert!(!schema.has_table("jobs").await.unwrap());
     schema.drop("cache").await.unwrap();
@@ -495,7 +510,7 @@ async fn verify(mysql: Option<&str>) {
     );
     assert!(!schema.has_table("cache").await.unwrap());
     assert!(schema.has_table("users").await.unwrap());
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 1);
     assert!(success(run(&["migrate"])).contains("create_cache_table DONE"));
     verify_batches(db.clone()).await;
     assert!(success(run(&["migrate"])).contains("Nothing to migrate"));
@@ -551,7 +566,7 @@ async fn verify(mysql: Option<&str>) {
     assert!(schema.has_table("users").await.unwrap());
     assert!(success(run(&["migrate:rollback", "--step=1"])).contains("DONE"));
     assert!(!schema.has_table("users").await.unwrap());
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 0);
 
     success(run(&["migrate:refresh"]));
     assert!(schema.has_table("users").await.unwrap());
@@ -561,7 +576,7 @@ async fn verify(mysql: Option<&str>) {
     )
     .await
     .unwrap();
-    let before = db.table("migrations").count("*").await.unwrap();
+    let before = db.table("migrations").count_column("*").await.unwrap();
     let output = success(run(&["migrate:refresh", "--step=1"]));
     assert_eq!(
         output
@@ -571,11 +586,14 @@ async fn verify(mysql: Option<&str>) {
         2
     );
     assert!(!output.contains("create_users_table DONE"));
-    assert_eq!(db.table("users").count("*").await.unwrap(), 1);
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), before);
+    assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
+    assert_eq!(
+        db.table("migrations").count_column("*").await.unwrap(),
+        before
+    );
     let output = success(run(&["migrate:refresh", "--step=0"]));
     assert!(output.contains("create_users_table DONE"));
-    assert_eq!(db.table("users").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("users").count_column("*").await.unwrap(), 0);
     if mysql.is_none() {
         db.unprepared(
             "create table extra (id integer); create view extra_view as select id from extra",
@@ -590,7 +608,7 @@ async fn verify(mysql: Option<&str>) {
     success(run(&["migrate:reset"]));
     assert!(!schema.has_table("users").await.unwrap());
     assert!(!schema.has_table("jobs").await.unwrap());
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 0);
 }
 
 async fn verify_batches(db: Connection) {
@@ -788,18 +806,18 @@ async fn forward_only_migration_blocks_entire_rollback_selection() {
             "{result:?}"
         );
         assert!(result.stderr.contains("仅支持向前执行"), "{result:?}");
-        assert_eq!(db.table("inventory").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("inventory").count_column("*").await.unwrap(), 1);
         assert!(schema().has_table("cache").await.unwrap());
         assert!(schema().has_table("cache_locks").await.unwrap());
-        assert_eq!(db.table("migrations").count("*").await.unwrap(), 2);
+        assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 2);
     }
 
     app.artisan(["migrate:rollback", "--force", "--path", CACHE])
         .await
         .assert_successful();
     assert!(!schema().has_table("cache").await.unwrap());
-    assert_eq!(db.table("inventory").count("*").await.unwrap(), 1);
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("inventory").count_column("*").await.unwrap(), 1);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 1);
 }
 
 #[tokio::test]
@@ -881,7 +899,7 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
             .unwrap()
             .contains("Command isolation lock")
     );
-    assert_eq!(db.table("migrations").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("migrations").count_column("*").await.unwrap(), 0);
 
     let mut gate = db.begin_transaction().await.unwrap();
     // The empty InnoDB ledger range prevents the first process from recording a migration.
@@ -930,7 +948,7 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
         .unwrap();
     success(output);
     assert!(redis.get(&key).await.unwrap().is_none());
-    assert!(db.table("migrations").count("*").await.unwrap() > 0);
+    assert!(db.table("migrations").count_column("*").await.unwrap() > 0);
     let failed = run(&["migrate", "--isolated", "--database=missing"]);
     assert_eq!(failed.status.code(), Some(1));
     assert!(redis.get(&key).await.unwrap().is_none());
@@ -943,7 +961,7 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
         .output()
         .unwrap();
     assert!(success(database_cache).contains("Nothing to migrate."));
-    assert_eq!(db.table("cache_locks").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("cache_locks").count_column("*").await.unwrap(), 0);
 }
 
 #[tokio::test]
@@ -1082,7 +1100,14 @@ async fn sqlite_artisan_dumps_and_restores_schema_and_migration_history() {
                 .contains("snapshot path is a SQLite database file")
         );
     }
-    assert_eq!(database.table("snapshot_rows").count("*").await.unwrap(), 1);
+    assert_eq!(
+        database
+            .table("snapshot_rows")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
 
     let target = Root::new();
     success(target.run("local", None, &["migrate:install"]));
@@ -1096,17 +1121,42 @@ async fn sqlite_artisan_dumps_and_restores_schema_and_migration_history() {
     let restored = target.connection(None);
     let mut schema = restored.get_schema_builder();
     assert!(!schema.has_table("partial_snapshot").await.unwrap());
-    assert_eq!(restored.table("migrations").count("*").await.unwrap(), 0);
+    assert_eq!(
+        restored
+            .table("migrations")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     let path = snapshot.to_str().unwrap();
     let options = ["migrate", "--schema-path", path, "--path", migration];
     let output = success(target.run("local", None, &options));
     assert!(output.contains("Loading stored database schemas."));
     assert!(output.contains("Nothing to migrate."));
     assert!(schema.has_view("snapshot_view").await.unwrap());
-    assert_eq!(restored.table("migrations").count("*").await.unwrap(), 1);
-    assert_eq!(restored.table("snapshot_rows").count("*").await.unwrap(), 0);
     assert_eq!(
-        restored.table("snapshot_bounds").count("*").await.unwrap(),
+        restored
+            .table("migrations")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        restored
+            .table("snapshot_rows")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        restored
+            .table("snapshot_bounds")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     restored
@@ -1142,7 +1192,14 @@ async fn sqlite_artisan_dumps_and_restores_schema_and_migration_history() {
     ));
     assert!(fresh.contains("Loading stored database schemas."));
     assert!(schema.has_view("snapshot_view").await.unwrap());
-    assert_eq!(restored.table("snapshot_rows").count("*").await.unwrap(), 0);
+    assert_eq!(
+        restored
+            .table("snapshot_rows")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
 
     let memory = success(
         target
@@ -1272,7 +1329,10 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
     assert!(!output.contains(&format!("{name} DONE")));
     assert!(schema.has_table("snapshot_rows").await.unwrap());
     assert!(schema.has_view("snapshot_view").await.unwrap());
-    assert_eq!(db.table("snapshot_rows").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("snapshot_rows").count_column("*").await.unwrap(),
+        0
+    );
     db.statement(
         "insert into snapshot_rows (label) values ('trigger restored')",
         &[],
@@ -1286,7 +1346,7 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
     assert_eq!(db.scalar("select count(*) from information_schema.routines where routine_schema = database() and routine_name = 'snapshot_ready'", &[])
         .await
         .unwrap(), 1.into());
-    assert!(db.table("migrations").count("*").await.unwrap() > 1);
+    assert!(db.table("migrations").count_column("*").await.unwrap() > 1);
     let output = success(run(&["migrate"]));
     assert!(output.contains("Nothing to migrate."));
     assert!(!output.contains("Loading stored database schemas."));
@@ -1300,7 +1360,10 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
     assert!(output.contains("Loading stored database schemas."));
     assert!(!output.contains(&format!("{name} DONE")));
     assert!(schema.has_view("snapshot_view").await.unwrap());
-    assert_eq!(db.table("snapshot_rows").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("snapshot_rows").count_column("*").await.unwrap(),
+        0
+    );
 
     let (endpoint, _) = url.rsplit_once('/').unwrap();
     let missing_name = "openrust-refresh-missing";
@@ -1325,8 +1388,11 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
     assert!(output.contains("Loading stored database schemas."));
     assert!(!output.contains(&format!("{name} DONE")));
     assert!(schema.has_view("snapshot_view").await.unwrap());
-    assert_eq!(db.table("snapshot_rows").count("*").await.unwrap(), 0);
-    assert!(db.table("migrations").count("*").await.unwrap() > 1);
+    assert_eq!(
+        db.table("snapshot_rows").count_column("*").await.unwrap(),
+        0
+    );
+    assert!(db.table("migrations").count_column("*").await.unwrap() > 1);
 }
 
 #[tokio::test]
@@ -1390,13 +1456,13 @@ async fn mysql_artisan_creates_only_confirmed_missing_databases() {
             .await
             .unwrap()
     );
-    let recorded = created.table("migrations").count("*").await.unwrap();
+    let recorded = created.table("migrations").count_column("*").await.unwrap();
     assert!(recorded > 0);
     assert!(
         success(run("local", &["migrate", "--no-interaction"])).contains("Nothing to migrate.")
     );
     assert_eq!(
-        created.table("migrations").count("*").await.unwrap(),
+        created.table("migrations").count_column("*").await.unwrap(),
         recorded
     );
 
@@ -1432,7 +1498,14 @@ async fn mysql_artisan_creates_only_confirmed_missing_databases() {
             .await
             .unwrap()
     );
-    assert!(fresh_db.table("migrations").count("*").await.unwrap() > 0);
+    assert!(
+        fresh_db
+            .table("migrations")
+            .count_column("*")
+            .await
+            .unwrap()
+            > 0
+    );
 
     let existing_name = "openrust-fresh-no-ledger";
     let existing_url = format!("{endpoint}/{existing_name}");

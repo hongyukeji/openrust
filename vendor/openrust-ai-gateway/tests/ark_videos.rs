@@ -303,7 +303,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         db.table("ai_gateway_usage")
             .r#where("resource_id", "=", completed_id)
             .where_not_null("finished_at")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -322,8 +322,13 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             250000
         );
     }
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
-    assert_eq!(db.table("ai_gateway_ark_video_tasks").count("*").await?, 2);
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_ark_video_tasks")
+            .count_column("*")
+            .await?,
+        2
+    );
     for (name, flag, reserved, booked) in [
         ("team", None, "0", "1"),
         ("ark", Some("--account"), "0.8", "0"),
@@ -343,17 +348,17 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             .r#where("outcome", "=", "completed")
             .r#where("input_tokens", "=", 0_i64)
             .r#where("output_tokens", "=", 250000_i64)
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 4);
+    assert_eq!(db.table("ai_gateway_charges").count_column("*").await?, 4);
     assert_eq!(
         db.table("ai_gateway_charges")
             .r#where("direction", "=", "receivable")
             .r#where("state", "=", "priced")
             .r#where("amount", "=", "1")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -361,7 +366,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         db.table("ai_gateway_charges")
             .r#where("direction", "=", "cost")
             .r#where("state", "=", "awaiting_usage")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );

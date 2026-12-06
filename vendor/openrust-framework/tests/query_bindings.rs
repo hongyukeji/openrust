@@ -262,7 +262,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         base()
             .where_raw("note = ?", vec![])
             .add_binding(payload, None)?
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -321,7 +321,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
             .set_bindings(vec![2.into()], None)?
             .order_by_raw("case when id = ? then 0 else 1 end", vec![1.into()])
             .set_bindings(vec![4.into()], Some("order"))?
-            .count("*")
+            .count_column("*")
             .await?,
         2
     );
@@ -376,7 +376,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
             .await?,
         1
     );
-    assert_eq!(base().count("*").await?, 3);
+    assert_eq!(base().count_column("*").await?, 3);
     if db.get_driver_name() == "pgsql" {
         let mut source = base().select(["id"]).r#where("id", "=", 1);
         let changed = base()

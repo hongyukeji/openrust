@@ -661,13 +661,16 @@ async fn mysql_real_session_consent_pkce_confidential_and_single_use_code() {
     let data = json_body(response).await;
     assert_eq!(status, 200, "{data}");
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         2
     );
     assert_eq!(
         f.db.table("oauth_auth_codes")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -694,11 +697,17 @@ async fn mysql_concurrent_exchange_has_one_winner_and_failure_rolls_back() {
         "{statuses:?}"
     );
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     f.cleanup().await;
@@ -786,7 +795,13 @@ async fn mysql_rejects_bad_redirect_pkce_consent_csrf_and_cross_session() {
     assert!(location.starts_with(CALLBACK));
     assert!(location.contains("error=access_denied"));
     assert!(!location.contains("evil.test"));
-    assert_eq!(f.db.table("oauth_auth_codes").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("oauth_auth_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     f.cleanup().await;
 }
 
@@ -822,13 +837,16 @@ async fn mysql_code_bindings_revocation_and_database_failure_never_issue_tokens(
     assert_eq!(failed.status(), 500);
     assert_eq!(json_body(failed).await["error"], "server_error");
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
         f.db.table("oauth_auth_codes")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -995,7 +1013,7 @@ async fn mysql_expired_envelope_and_other_application_reject_even_matching_rows_
         other
             .db
             .table("oauth_access_tokens")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -1014,7 +1032,10 @@ async fn mysql_expired_envelope_and_other_application_reject_even_matching_rows_
     assert_eq!(data["error"], "invalid_grant");
     assert_eq!(data["hint"], "Authorization code has expired");
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     let success = f.token(&f.public, &code, Some(VERIFIER), None).await;
@@ -1049,7 +1070,13 @@ async fn mysql_consent_rechecks_changed_redirect_and_revoked_client() {
         .await;
     assert_eq!(response.status(), 401);
     assert!(response.headers().get("location").is_none());
-    assert_eq!(f.db.table("oauth_auth_codes").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("oauth_auth_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     let view = f.authorize(&b, &f.confidential, false).await;
     f.db.table("oauth_clients")
         .r#where("id", "=", f.confidential.clone())
@@ -1066,7 +1093,13 @@ async fn mysql_consent_rechecks_changed_redirect_and_revoked_client() {
         .await;
     assert_eq!(response.status(), 401);
     assert!(response.headers().get("location").is_none());
-    assert_eq!(f.db.table("oauth_auth_codes").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("oauth_auth_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     f.cleanup().await;
 }
 
@@ -1133,17 +1166,23 @@ async fn mysql_selected_token_model_event_veto_rolls_back_and_retry_uses_same_co
     assert_eq!(response.status(), 500);
     assert_eq!(json_body(response).await["error"], "server_error");
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
         f.db.table("oauth_auth_codes")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1359,7 +1398,7 @@ async fn mysql_refresh_rotates_credentials_and_guard_uses_real_user_and_scopes()
     assert_eq!(
         f.db.table("oauth_access_tokens")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1386,7 +1425,7 @@ async fn mysql_refresh_competition_and_event_failure_leave_atomic_database_state
     assert_eq!(
         f.db.table("oauth_refresh_tokens")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1399,17 +1438,23 @@ async fn mysql_refresh_competition_and_event_failure_leave_atomic_database_state
         "{statuses:?}"
     );
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         2
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         2
     );
     assert_eq!(
         f.db.table("oauth_access_tokens")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1417,7 +1462,7 @@ async fn mysql_refresh_competition_and_event_failure_leave_atomic_database_state
     assert_eq!(
         f.db.table("oauth_refresh_tokens")
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1482,7 +1527,7 @@ async fn mysql_refresh_rejects_wrong_client_expiry_corruption_and_other_applicat
         other
             .db
             .table("oauth_access_tokens")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -1775,9 +1820,18 @@ async fn mysql_purge_preserves_active_and_unbounded_refreshes_and_honors_flags()
     let (status, output) = f.purge(&["--revoked"]).await;
     assert_eq!(status, 0, "{}", output.stderr);
     assert!(output.stdout.contains("Purged revoked items."));
-    assert_eq!(f.db.table("oauth_auth_codes").count("*").await.unwrap(), 0);
     assert_eq!(
-        f.db.table("oauth_device_codes").count("*").await.unwrap(),
+        f.db.table("oauth_auth_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("oauth_device_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     f.passport
@@ -1786,7 +1840,7 @@ async fn mysql_purge_preserves_active_and_unbounded_refreshes_and_honors_flags()
     assert_eq!(
         f.db.table("oauth_access_tokens")
             .r#where("id", "=", "active-refresh")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1794,7 +1848,7 @@ async fn mysql_purge_preserves_active_and_unbounded_refreshes_and_honors_flags()
     assert_eq!(
         f.db.table("oauth_access_tokens")
             .r#where("id", "=", "revoked-future")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -1802,7 +1856,7 @@ async fn mysql_purge_preserves_active_and_unbounded_refreshes_and_honors_flags()
     assert_eq!(
         f.db.table("oauth_access_tokens")
             .r#where("id", "=", "expired")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1810,18 +1864,27 @@ async fn mysql_purge_preserves_active_and_unbounded_refreshes_and_honors_flags()
     let (status, output) = f.purge(&["--expired", "--hours=0"]).await;
     assert_eq!(status, 0, "{}", output.stderr);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         3
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         2
     );
     let (status, output) = f.purge(&[]).await;
     assert_eq!(status, 0, "{}", output.stderr);
     assert!(output.stdout.contains("1 week"));
     assert_eq!(
-        f.db.table("oauth_device_codes").count("*").await.unwrap(),
+        f.db.table("oauth_device_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     let (status, output) = f.purge(&["--expired", "--hours=960"]).await;
@@ -2021,8 +2084,17 @@ async fn mysql_selected_tables_support_refresh_resource_and_purge_in_application
         200
     );
     assert_eq!(f.purge(&["--revoked"]).await.0, 0);
-    assert_eq!(f.db.table("custom_access").count("*").await.unwrap(), 1);
-    assert_eq!(f.db.table("custom_refresh").count("*").await.unwrap(), 1);
+    assert_eq!(
+        f.db.table("custom_access").count_column("*").await.unwrap(),
+        1
+    );
+    assert_eq!(
+        f.db.table("custom_refresh")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     f.db.get_schema_builder()
         .rename("custom_access", "oauth_access_tokens")
         .await

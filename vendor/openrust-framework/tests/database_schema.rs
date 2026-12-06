@@ -362,7 +362,10 @@ async fn postgres_unique_constraints_support_null_semantics_and_existing_indexes
             .await
             .is_err()
     );
-    assert_eq!(db.table("tenant.accounts").count("*").await.unwrap(), 2);
+    assert_eq!(
+        db.table("tenant.accounts").count_column("*").await.unwrap(),
+        2
+    );
     schema
         .table("tenant.accounts", |table| {
             table.drop_unique_columns(&["reference"])
@@ -695,7 +698,13 @@ async fn postgres_foreign_keys_support_validation_timing_and_qualified_targets()
         )
         .await;
     assert!(failed.is_err());
-    assert_eq!(db.table("children.records").count("*").await.unwrap(), 2);
+    assert_eq!(
+        db.table("children.records")
+            .count_column("*")
+            .await
+            .unwrap(),
+        2
+    );
     schema
         .table("children.records", |table| {
             table.drop_foreign_columns(&["parent_id"])
@@ -1553,7 +1562,13 @@ async fn verify_foreign_key_scope(db: Connection, mysql: bool) {
     session.enable_foreign_key_constraints().await.unwrap();
     assert!(session.statement(cannot_insert, &[6.into()]).await.is_err());
     session.close().await.unwrap();
-    assert_eq!(db.table("fk_scope_children").count("*").await.unwrap(), 2);
+    assert_eq!(
+        db.table("fk_scope_children")
+            .count_column("*")
+            .await
+            .unwrap(),
+        2
+    );
     db.unprepared(
         "DROP TABLE fk_scope_marker; DROP TABLE fk_scope_children; DROP TABLE fk_scope_parents",
     )
@@ -1867,7 +1882,13 @@ async fn mysql_configures_ulid_and_foreign_ulid_lengths() {
     )
     .await
     .unwrap();
-    assert_eq!(db.table("ulid_import_entries").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("ulid_import_entries")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
 }
 
 async fn verify_generated_columns(db: Connection, mysql: bool) {
@@ -2544,7 +2565,7 @@ async fn mysql_blueprints_apply_table_options_and_column_collation() {
     assert_eq!(
         db.table("explicit_table_options")
             .r#where("name", "=", "ABC")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2563,7 +2584,7 @@ async fn mysql_blueprints_apply_table_options_and_column_collation() {
     assert_eq!(
         db.table("explicit_table_options")
             .r#where("name", "=", "ABC")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -2637,7 +2658,7 @@ async fn sqlite_uses_column_collation_through_rebuild() {
     assert_eq!(
         db.table("local_table_options")
             .r#where("name", "=", "ABC")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2651,7 +2672,7 @@ async fn sqlite_uses_column_collation_through_rebuild() {
     assert_eq!(
         db.table("local_table_options")
             .r#where("name", "=", "ABC")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -2724,7 +2745,10 @@ async fn sqlite_rebuild_preserves_inline_constraints_and_can_drop_foreign_keys()
     )
     .await
     .unwrap();
-    assert_eq!(db.table("inline_children").count("*").await.unwrap(), 1);
+    assert_eq!(
+        db.table("inline_children").count_column("*").await.unwrap(),
+        1
+    );
     db.delete("DELETE FROM inline_parents WHERE id = 1", &[])
         .await
         .unwrap();
@@ -2777,7 +2801,10 @@ async fn sqlite_rebuild_preserves_inline_constraints_and_can_drop_foreign_keys()
             .await
             .is_err()
     );
-    assert_eq!(db.table("inline_children").count("*").await.unwrap(), 2);
+    assert_eq!(
+        db.table("inline_children").count_column("*").await.unwrap(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -2807,7 +2834,10 @@ async fn sqlite_can_drop_an_inline_primary_key_without_retaining_a_sequence() {
             .await
             .is_err()
     );
-    assert_eq!(db.table("inline_counter").count("*").await.unwrap(), 2);
+    assert_eq!(
+        db.table("inline_counter").count_column("*").await.unwrap(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -2855,7 +2885,7 @@ async fn mysql_adds_auto_increment_and_compound_primary_key_to_existing_rows() {
         schema.get_column_listing(unkeyed).await.unwrap(),
         ["id", "tenant_id", "payload"]
     );
-    assert_eq!(db.table(unkeyed).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(unkeyed).count_column("*").await.unwrap(), 2);
     assert_eq!(
         db.table(unkeyed)
             .insert_get_id(BTreeMap::from([
@@ -2893,7 +2923,7 @@ async fn mysql_adds_auto_increment_and_compound_primary_key_to_existing_rows() {
         schema.get_indexes(keyed).await.unwrap()[0].columns,
         [Some("legacy_id".into())]
     );
-    assert_eq!(db.table(keyed).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(keyed).count_column("*").await.unwrap(), 2);
 
     let conflicting = schema
         .table(keyed, |table| {
@@ -2929,7 +2959,7 @@ async fn mysql_adds_auto_increment_and_compound_primary_key_to_existing_rows() {
     );
     let id = schema.get_column(keyed, "id").await.unwrap().unwrap();
     assert!(id.auto_increment && id.primary);
-    assert_eq!(db.table(keyed).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(keyed).count_column("*").await.unwrap(), 2);
     for name in [unkeyed, keyed] {
         schema.drop(name).await.unwrap();
     }
@@ -3021,7 +3051,7 @@ async fn mysql_replaces_primary_keys_in_one_alter_statement() {
     assert_eq!(indexes.len(), 1);
     assert!(indexes[0].primary);
     assert_eq!(indexes[0].columns, [Some("id".into())]);
-    assert_eq!(db.table(repeated).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(repeated).count_column("*").await.unwrap(), 2);
     schema
         .table(repeated, |table| table.drop_primary())
         .await
@@ -3136,7 +3166,7 @@ async fn mysql_changes_columns_with_fluent_index_changes_and_foreign_keys() {
             .unwrap()
     );
     assert!(schema.get_foreign_keys(child).await.unwrap().is_empty());
-    assert_eq!(db.table(child).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(child).count_column("*").await.unwrap(), 2);
     for name in [child, parent] {
         schema.drop(name).await.unwrap();
     }
@@ -4161,7 +4191,13 @@ mod model_foreign_keys {
                 .unwrap(),
             ["id", "external_photo", "external_album"]
         );
-        assert_eq!(db.table("model_attachments").count("*").await.unwrap(), 1);
+        assert_eq!(
+            db.table("model_attachments")
+                .count_column("*")
+                .await
+                .unwrap(),
+            1
+        );
         for table in [
             "model_attachments",
             "team_people",
@@ -5222,7 +5258,13 @@ async fn mysql_applies_schema_callbacks_only_when_column_and_index_conditions_ma
             .await
             .is_err()
     );
-    assert_eq!(db.table("conditional_items").count("*").await.unwrap(), 1);
+    assert_eq!(
+        db.table("conditional_items")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     schema.drop("conditional_items").await.unwrap();
     schema.drop("conditional_owners").await.unwrap();
 }

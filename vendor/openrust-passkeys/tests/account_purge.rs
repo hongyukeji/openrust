@@ -243,7 +243,13 @@ async fn transactional_passkey_purge_respects_models_ownership_and_rollback() {
                 .is_err()
         );
         tx.roll_back(None).await.unwrap();
-        assert_eq!(conn.table("purge_passkeys").count("*").await.unwrap(), 107);
+        assert_eq!(
+            conn.table("purge_passkeys")
+                .count_column("*")
+                .await
+                .unwrap(),
+            107
+        );
         events.cancel.store(false, Ordering::SeqCst);
         events.events.lock().unwrap().clear();
         let mut tx = conn.begin_transaction().await.unwrap();
@@ -254,7 +260,13 @@ async fn transactional_passkey_purge_respects_models_ownership_and_rollback() {
             105
         );
         tx.commit().await.unwrap();
-        assert_eq!(conn.table("purge_passkeys").count("*").await.unwrap(), 2);
+        assert_eq!(
+            conn.table("purge_passkeys")
+                .count_column("*")
+                .await
+                .unwrap(),
+            2
+        );
         for event in [
             ModelEvent::ForceDeleting,
             ModelEvent::Deleting,

@@ -2486,7 +2486,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     #[track_caller]
     pub fn count_column(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.to_base()?.count(column).await
+            self.to_base()?.count_column(column).await
         })
     }
 

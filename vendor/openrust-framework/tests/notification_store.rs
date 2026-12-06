@@ -106,7 +106,7 @@ async fn probe() {
             route
                 .unread_notifications()
                 .unwrap()
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -115,7 +115,7 @@ async fn probe() {
             route
                 .read_notifications()
                 .unwrap()
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -139,7 +139,7 @@ async fn probe() {
             route
                 .read_notifications()
                 .unwrap()
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -148,7 +148,7 @@ async fn probe() {
             route
                 .unread_notifications()
                 .unwrap()
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -194,7 +194,7 @@ async fn probe() {
             foreign
                 .unread_notifications()
                 .unwrap()
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0

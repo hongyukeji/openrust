@@ -311,7 +311,7 @@ impl super::CountableFailedJobProvider for DatabaseUuidFailedJobProvider {
             if let Some(queue) = queue.filter(|value| !value.is_empty() && *value != "0") {
                 query = query.r#where("queue", "=", queue)
             }
-            query.count("*").await.map_err(backend)
+            query.count_column("*").await.map_err(backend)
         })
     }
 }

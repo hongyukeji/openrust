@@ -56,7 +56,7 @@ async fn durable_billing_reconciles_out_of_order_events_in_one_business_transact
         assert_eq!(
             db.connection
                 .table("billing_business")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0

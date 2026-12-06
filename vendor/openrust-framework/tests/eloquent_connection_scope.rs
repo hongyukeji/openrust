@@ -79,7 +79,7 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, ConfigE
 
 pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
     let query = M::query()?;
-    Db::using_connection("reporting", query.count("*")).await
+    Db::using_connection("reporting", query.count_column("*")).await
 }
 
 #[tokio::test]

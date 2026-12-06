@@ -306,7 +306,7 @@ async fn deployment_profiles_publish_and_apply_only_enabled_storage()
             );
         }
         assert_eq!(
-            db.table("migrations").count("*").await?,
+            db.table("migrations").count_column("*").await?,
             expected.len() as u64
         );
         app.artisan(["migrate:rollback", "--force"])
@@ -367,6 +367,6 @@ async fn cached_configuration_keeps_the_migration_selection()
             .await?
     );
     assert!(!db.get_schema_builder().has_table("ai_gateway_keys").await?);
-    assert_eq!(db.table("migrations").count("*").await?, 1);
+    assert_eq!(db.table("migrations").count_column("*").await?, 1);
     Ok(())
 }

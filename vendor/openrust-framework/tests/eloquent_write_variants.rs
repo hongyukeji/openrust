@@ -114,7 +114,7 @@ fn attributes(label: &str, alt: &str) -> Attributes {
 async fn count(db: &Connection, table: &str, label: &str) -> u64 {
     db.table(table)
         .r#where("label", "=", label)
-        .count("*")
+        .count_column("*")
         .await
         .unwrap()
 }

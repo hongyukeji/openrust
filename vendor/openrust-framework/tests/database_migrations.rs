@@ -262,13 +262,22 @@ async fn assert_migration_transaction_rollback(
         "{failed_up:?}"
     );
     assert!(!schema.has_table("migration_atomic_probe").await.unwrap());
-    assert_eq!(db.table("transaction_history").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("transaction_history")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     migrator
         .run(None, &atomic, RunOptions::default())
         .await
         .unwrap();
     assert_eq!(
-        db.table("migration_atomic_probe").count("*").await.unwrap(),
+        db.table("migration_atomic_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
 
@@ -279,10 +288,19 @@ async fn assert_migration_transaction_rollback(
         Err(DatabaseError::MigrationFailed { .. })
     ));
     assert_eq!(
-        db.table("migration_atomic_probe").count("*").await.unwrap(),
+        db.table("migration_atomic_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
-    assert_eq!(db.table("transaction_history").count("*").await.unwrap(), 1);
+    assert_eq!(
+        db.table("transaction_history")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     migrator
         .rollback(None, &atomic, RollbackOptions::default())
         .await
@@ -295,12 +313,18 @@ async fn assert_migration_transaction_rollback(
     ));
     assert_eq!(
         db.table("migration_autocommit_probe")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
     );
-    assert_eq!(db.table("transaction_history").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("transaction_history")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     schema.drop("migration_autocommit_probe").await.unwrap();
     schema.drop("transaction_history").await.unwrap();
 }
@@ -803,7 +827,7 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
                     DatabaseRefreshed::NAME => {
                         let e = event.downcast_ref::<DatabaseRefreshed>().unwrap();
                         let db = Db::connection(None).unwrap();
-                        assert_eq!(db.table("history").count("*").await.unwrap(), 2);
+                        assert_eq!(db.table("history").count_column("*").await.unwrap(), 2);
                         format!(
                             "refresh:{}:{}",
                             e.database.as_deref().unwrap_or("default"),
@@ -818,7 +842,14 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
                     }
                     SchemaLoaded::NAME => {
                         let e = event.downcast_ref::<SchemaLoaded>().unwrap();
-                        assert_eq!(e.connection.table("history").count("*").await.unwrap(), 2);
+                        assert_eq!(
+                            e.connection
+                                .table("history")
+                                .count_column("*")
+                                .await
+                                .unwrap(),
+                            2
+                        );
                         assert!(e.path.is_file());
                         format!("load:{}", e.connection_name)
                     }

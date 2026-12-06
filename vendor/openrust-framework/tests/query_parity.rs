@@ -267,7 +267,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
     assert_eq!(
         db.table("parity_items")
             .join_where("parity_groups", "parity_groups.flag", "=", Value::Null)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -275,7 +275,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
     assert_eq!(
         db.table("parity_items")
             .left_join_where("parity_groups", "parity_groups.flag", "=", "missing")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -283,7 +283,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
     assert_eq!(
         db.table("parity_items")
             .right_join_where("parity_groups", "parity_items.id", "=", 999)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -329,7 +329,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
             .await
             .is_err()
     );
-    assert_eq!(db.table("parity_items").count("*").await.unwrap(), 4);
+    assert_eq!(db.table("parity_items").count_column("*").await.unwrap(), 4);
 }
 
 #[tokio::test]
@@ -364,7 +364,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
     assert_eq!(
         db.table("parity_conditions")
             .where_integer_not_in_raw("id", vec![])
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         3
@@ -373,7 +373,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         db.table("parity_conditions")
             .where_row_values(&["id", "other_id"], ">", vec![1.into(), 2.into()])
             .unwrap()
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -382,7 +382,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         db.table("parity_conditions")
             .r#where("id", "=", 1)
             .or_where_all(&["id", "other_id"], "=", 2)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -391,7 +391,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         db.table("parity_conditions")
             .r#where("id", "=", 1)
             .or_where_any(&["id", "other_id"], "=", 4)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -400,7 +400,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         db.table("parity_conditions")
             .r#where("id", "=", 1)
             .or_where_none(&["id", "other_id"], "=", 2)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -427,7 +427,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         assert_eq!(
             db.table("parity_conditions")
                 .where_binary("label", "UPPER")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -435,7 +435,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         assert_eq!(
             db.table("parity_conditions")
                 .where_not_binary("label", "UPPER")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             2
@@ -443,7 +443,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         assert_eq!(
             db.table("parity_conditions")
                 .where_binary("label", "x' OR 1=1 --")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -457,7 +457,13 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
                 .is_err()
         );
     }
-    assert_eq!(db.table("parity_conditions").count("*").await.unwrap(), 3);
+    assert_eq!(
+        db.table("parity_conditions")
+            .count_column("*")
+            .await
+            .unwrap(),
+        3
+    );
 }
 
 #[tokio::test]

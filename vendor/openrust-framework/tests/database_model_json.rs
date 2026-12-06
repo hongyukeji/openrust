@@ -95,21 +95,21 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
     assert_eq!(
         accounts()
             .filter(dark_email_subscribers())
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
     assert_eq!(
         accounts()
             .filter(Account::ROLES.json_length().eq(2))
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
     assert_eq!(
         accounts()
             .filter(!Account::PREFERENCES.path("languages").json_contains("en"))
-            .count("*")
+            .count_column("*")
             .await?,
         2
     );
@@ -120,21 +120,21 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
                     .path("languages")
                     .json_contains(Vec::<String>::new())
             )
-            .count("*")
+            .count_column("*")
             .await?,
         3
     );
     assert_eq!(
         accounts()
             .filter(Account::PREFERENCES.path("marker").json_has_key())
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
     assert_eq!(
         accounts()
             .filter(!Account::PREFERENCES.path("languages[1]").json_has_key())
-            .count("*")
+            .count_column("*")
             .await?,
         3
     );
@@ -169,7 +169,7 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
     assert_eq!(
         table()
             .filter(col("preferences->theme").eq("dark"))
-            .count("*")
+            .count_column("*")
             .await?,
         2
     );
@@ -184,18 +184,18 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
     }
     let object = accounts()
         .filter(Account::PREFERENCES.json_contains(json!({"theme":"dark"})))
-        .count("*")
+        .count_column("*")
         .await;
     if sqlite {
         assert!(matches!(object, Err(DatabaseError::InvalidQuery(_))));
         let nested = accounts()
             .filter(Account::ROLES.json_contains(json!([["editor"]])))
-            .count("*")
+            .count_column("*")
             .await;
         assert!(matches!(nested, Err(DatabaseError::InvalidQuery(_))));
         let legacy = table()
             .where_json_contains("roles", json!(["editor"]))
-            .count("*")
+            .count_column("*")
             .await;
         assert!(matches!(legacy, Err(DatabaseError::InvalidQuery(_))));
     } else {
@@ -203,7 +203,7 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
     }
     let invalid = table()
         .filter(col("preferences->theme\0bad").eq("dark"))
-        .count("*")
+        .count_column("*")
         .await;
     assert!(matches!(invalid, Err(DatabaseError::InvalidQuery(_))));
     query!(connection, "DROP TABLE probe_model_json_accounts")
@@ -334,7 +334,7 @@ async fn sqlite_model_json_through_http() {
     async fn matches() -> Result<String, HttpError> {
         let count = Account::query()?
             .filter(dark_email_subscribers())
-            .count("*")
+            .count_column("*")
             .await?;
         Ok(count.to_string())
     }

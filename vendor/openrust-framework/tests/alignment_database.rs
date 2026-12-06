@@ -131,7 +131,11 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
         );
         tx.roll_back(None).await.unwrap();
         assert_eq!(
-            connection.table("alignment_rows").count("*").await.unwrap(),
+            connection
+                .table("alignment_rows")
+                .count_column("*")
+                .await
+                .unwrap(),
             2
         );
         let mut query = connection

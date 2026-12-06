@@ -233,7 +233,7 @@ async fn exercise(connection: &Connection, cipher: Cipher) -> DatabaseResult<()>
         create!(Vault { id: 3, token: "another", undeclared: "unconfigured" }).await,
         Err(DatabaseError::EncryptedColumn { column, .. }) if column == "undeclared"
     ));
-    assert_eq!(Vault::query()?.count("*").await?, 2);
+    assert_eq!(Vault::query()?.count_column("*").await?, 2);
     vault.set_attribute("token", "plaintext");
     assert!(
         matches!(vault.save().await, Err(DatabaseError::EncryptedColumn { column, .. }) if column == "token")
@@ -256,7 +256,7 @@ async fn exercise(connection: &Connection, cipher: Cipher) -> DatabaseResult<()>
     let without_codes = Vault::query()?
         .filter(Vault::ID.eq(1))
         .filter(!Vault::CODES.is_null())
-        .count("*")
+        .count_column("*")
         .await?;
     assert_eq!(without_codes, 1);
     query!(connection, "DROP TABLE typed_vaults")

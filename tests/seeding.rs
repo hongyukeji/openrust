@@ -367,7 +367,13 @@ async fn verify_parent_attributes(connection: &Connection) -> DatabaseResult<()>
         )
         .await?;
     assert_eq!(explicit.get_attribute("owner_id"), Some(&99_i64.into()));
-    assert_eq!(connection.table("seed_factory_owners").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("seed_factory_owners")
+            .count_column("*")
+            .await?,
+        0
+    );
 
     let generated = factory().count(2).create_on(connection).await?;
     assert_ne!(
@@ -435,7 +441,10 @@ async fn verify_existing_attachments(
     }
     assert_eq!(links[1].get("label"), Some(&"existing-second".into()));
     assert_eq!(
-        connection.table("seed_factory_children").count("*").await?,
+        connection
+            .table("seed_factory_children")
+            .count_column("*")
+            .await?,
         3
     );
     let invalid = owners().has_attached_named::<_, MorphToMany<FactoryOwner, FactoryChild>>(
@@ -508,7 +517,13 @@ impl Seeder for PolymorphicFactories {
                     .all(|model| model.get_connection_name() == Some("sqlite"))
             );
             drop(deferred);
-            assert_eq!(sqlite.table("seed_factory_owners").count("*").await?, 3);
+            assert_eq!(
+                sqlite
+                    .table("seed_factory_owners")
+                    .count_column("*")
+                    .await?,
+                3
+            );
             assert_eq!(connection.table("seed_factory_owners").delete().await?, 1);
             let counted = counted.connection(None);
             assert_eq!(counted.get_connection_name(), None);
@@ -600,7 +615,7 @@ impl Seeder for PolymorphicFactories {
                 .await?
                 .unwrap();
             assert_eq!(row.get("created_at"), Some(&"2001-01-01 00:00:00".into()));
-            assert_eq!(connection.table("seed_bulk").count("*").await?, 4);
+            assert_eq!(connection.table("seed_bulk").count_column("*").await?, 4);
             let bulk_factory = || {
                 Factory::<BulkSeed>::new(|| {
                     Attributes::from([
@@ -657,7 +672,7 @@ impl Seeder for PolymorphicFactories {
                     .await
                     .is_err()
             );
-            assert_eq!(connection.table("seed_bulk").count("*").await?, 7);
+            assert_eq!(connection.table("seed_bulk").count_column("*").await?, 7);
             let quiet = || {
                 Factory::<FactoryChild>::new(|| {
                     Attributes::from([("generated_name".into(), "quiet-fixture".into())])
@@ -684,7 +699,10 @@ impl Seeder for PolymorphicFactories {
             assert_eq!(expanded[0]["owner_type"], "seed-owner".into());
             assert_eq!(expanded[0]["owner_id"], expanded[1]["owner_id"]);
             assert_eq!(
-                connection.table("seed_factory_children").count("*").await?,
+                connection
+                    .table("seed_factory_children")
+                    .count_column("*")
+                    .await?,
                 0
             );
             assert_eq!(connection.table("seed_factory_owners").delete().await?, 1);
@@ -866,7 +884,10 @@ impl Seeder for PolymorphicFactories {
             let single_factory = Factory::<FactoryChild>::new(Attributes::new);
             let deferred_one = single_factory.lazy(overrides("deferred-one"));
             assert_eq!(
-                connection.table("seed_factory_children").count("*").await?,
+                connection
+                    .table("seed_factory_children")
+                    .count_column("*")
+                    .await?,
                 0
             );
             let created = deferred().await?;
@@ -975,7 +996,7 @@ impl Seeder for PolymorphicFactories {
                 connection
                     .table("seed_factory_children")
                     .r#where("generated_name", "=", "many-before-error")
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 1
             );
@@ -983,7 +1004,7 @@ impl Seeder for PolymorphicFactories {
                 connection
                     .table("seed_factory_children")
                     .r#where("generated_name", "=", "many-after-error")
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 0
             );
@@ -1428,7 +1449,10 @@ impl Seeder for PolymorphicFactories {
                     Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
                 ));
                 assert_eq!(
-                    connection.table("seed_factory_children").count("*").await?,
+                    connection
+                        .table("seed_factory_children")
+                        .count_column("*")
+                        .await?,
                     0
                 );
             }
@@ -1534,7 +1558,13 @@ impl Seeder for PolymorphicFactories {
                     Err(DatabaseError::InvalidQuery(_))
                 ));
             }
-            assert_eq!(connection.table("seed_factory_owners").count("*").await?, 0);
+            assert_eq!(
+                connection
+                    .table("seed_factory_owners")
+                    .count_column("*")
+                    .await?,
+                0
+            );
             let parented = children()
                 .for_named::<_, MorphTo<FactoryChild>>("owner", owners())
                 .count(2);
@@ -1800,7 +1830,10 @@ async fn verify_parent_creation(connection: &Connection) -> DatabaseResult<()> {
     let lazy_one = single.lazy_with_parent(&parent, Attributes::new());
     let lazy_batch = batch.lazy_with_parent(&parent, Attributes::new());
     assert_eq!(
-        connection.table("seed_factory_children").count("*").await?,
+        connection
+            .table("seed_factory_children")
+            .count_column("*")
+            .await?,
         4
     );
     assert_eq!(calls.load(Ordering::Relaxed), 4);
@@ -1812,7 +1845,7 @@ async fn verify_parent_creation(connection: &Connection) -> DatabaseResult<()> {
         connection
             .table("seed_factory_children")
             .where_null("owner_id")
-            .count("*")
+            .count_column("*")
             .await?,
         9
     );
@@ -2102,7 +2135,7 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
         &["db:seed", "--database=alternate", "--no-interaction"],
     );
     assert_eq!(refused.status.code(), Some(1));
-    assert_eq!(rows().count("*").await.unwrap(), 4);
+    assert_eq!(rows().count_column("*").await.unwrap(), 4);
     success(root.fixture(
         "production",
         mysql,
@@ -2114,7 +2147,7 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
             "--force",
         ],
     ));
-    assert_eq!(rows().count("*").await.unwrap(), 5);
+    assert_eq!(rows().count_column("*").await.unwrap(), 5);
 
     for (name, expected) in [
         ("UnknownSeeder", "not registered"),
@@ -2195,14 +2228,35 @@ async fn mysql_seed_fixtures_isolate_tables_and_cleanup_owned_databases() {
     success(first.fixture("local", Some(&url), &migrate));
     success(second.fixture("local", Some(&url), &migrate));
     first_db.table("seed_items").delete().await.unwrap();
-    assert_eq!(first_db.table("seed_items").count("*").await.unwrap(), 0);
-    assert!(second_db.table("seed_items").count("*").await.unwrap() > 0);
+    assert_eq!(
+        first_db
+            .table("seed_items")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(
+        second_db
+            .table("seed_items")
+            .count_column("*")
+            .await
+            .unwrap()
+            > 0
+    );
     success(first.fixture(
         "local",
         Some(&url),
         &["db:seed", "--database=alternate", "--class=FirstSeeder"],
     ));
-    assert_eq!(first_db.table("seed_items").count("*").await.unwrap(), 1);
+    assert_eq!(
+        first_db
+            .table("seed_items")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     drop(second_db);
     second.close().await;
     assert!(
@@ -2213,7 +2267,14 @@ async fn mysql_seed_fixtures_isolate_tables_and_cleanup_owned_databases() {
             .await
             .unwrap()
     );
-    assert_eq!(first_db.table("seed_items").count("*").await.unwrap(), 1);
+    assert_eq!(
+        first_db
+            .table("seed_items")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     first.close().await;
 }
 
@@ -2252,15 +2313,24 @@ async fn artisan_seeder_persists_polymorphic_factory_relationships_on_mysql() {
             "--force",
         ],
     ));
-    assert_eq!(db.table("seed_factory_owners").count("*").await.unwrap(), 3);
     assert_eq!(
-        db.table("seed_factory_children").count("*").await.unwrap(),
+        db.table("seed_factory_owners")
+            .count_column("*")
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        db.table("seed_factory_children")
+            .count_column("*")
+            .await
+            .unwrap(),
         9
     );
     assert_eq!(
         db.table("seed_factory_children")
             .r#where("owner_type", "=", "seed-owner")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         7
@@ -2292,7 +2362,7 @@ async fn artisan_seeder_persists_polymorphic_factory_relationships_on_mysql() {
     assert_eq!(
         db.table("seed_factory_children")
             .r#where("generated_at", "=", "1969-12-31T23:59:59+00:00")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -3378,7 +3448,7 @@ async fn verify_relation_parent(db: &Connection) -> DatabaseResult<()> {
         ]
         .map(Value::from)
     );
-    assert_eq!(db.table("factory_parent_links").count("*").await?, 2);
+    assert_eq!(db.table("factory_parent_links").count_column("*").await?, 2);
     for table in [
         "factory_parent_links",
         "factory_child_probe",
@@ -3458,7 +3528,13 @@ async fn verify_expansion(connection: &Connection) -> DatabaseResult<()> {
             .iter()
             .all(|row| row["owner_id"] == Value::Null)
     );
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
 
     Factory::<ExpansionOwner>::dont_expand_relationships_by_default();
     let overridden = factory()
@@ -3479,7 +3555,13 @@ async fn verify_expansion(connection: &Connection) -> DatabaseResult<()> {
         .create_on(connection)
         .await?;
     assert_eq!(explicit.get_attribute("owner_id"), Some(&stored_key));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
 
     let suppressed = enabled
         .without_parents(vec![])
@@ -3503,8 +3585,20 @@ async fn verify_expansion(connection: &Connection) -> DatabaseResult<()> {
             .get_attribute("owner_id"),
         Some(&Value::Null)
     );
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 3);
-    assert_eq!(connection.table("expansion_children").count("*").await?, 4);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        3
+    );
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        4
+    );
     schema.drop("expansion_children").await?;
     schema.drop("expansion_owners").await?;
     Ok(())
@@ -3591,7 +3685,13 @@ async fn verify_deferred_factory_owner(connection: &Connection) -> DatabaseResul
         .await?;
     assert_eq!(morph_preview["owner_id"], Value::Null);
     assert_eq!(morph_preview["owner_type"], morph_class.into());
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        0
+    );
 
     let records = children()
         .parent_attribute("owner_id", owners().connection(Some("missing")))
@@ -3613,7 +3713,13 @@ async fn verify_deferred_factory_owner(connection: &Connection) -> DatabaseResul
     assert_ne!(*generated_key, 98_i64.into());
     assert_eq!(Some(generated_key), records[2].get_attribute("owner_id"));
     assert!(records[1].relation_loaded("owner"));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
 
     let owner = ExpansionOwner::query_on(connection)
         .find_or_fail(generated_key.clone())
@@ -3625,7 +3731,13 @@ async fn verify_deferred_factory_owner(connection: &Connection) -> DatabaseResul
         .await?;
     assert_eq!(replaced.get_attribute("owner_id"), Some(&Value::Null));
     assert!(!replaced.relation_loaded("owner"));
-    assert_eq!(connection.table("expansion_children").count("*").await?, 4);
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        4
+    );
     schema.drop("expansion_children").await?;
     schema.drop("expansion_owners").await?;
     Ok(())
@@ -3672,7 +3784,13 @@ async fn verify_factory_parent_cache(
     let raw = raw?;
     let model = model?;
     assert_eq!(Some(&raw["owner_id"]), model.get_attribute("owner_id"));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
 
     let batch = factory.count(2);
     assert!(
@@ -3699,7 +3817,13 @@ async fn verify_factory_parent_cache(
         independent_result[0]["owner_id"],
         independent_result[1]["owner_id"]
     );
-    assert_eq!(independent.table("expansion_owners").count("*").await?, 2);
+    assert_eq!(
+        independent
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        2
+    );
     assert_eq!(
         batch.raw_on(connection).await?[0]["owner_id"],
         raw["owner_id"]
@@ -3762,8 +3886,20 @@ async fn verify_factory_parent_cache(
             .iter()
             .all(|row| row["owner_id"] == remote_key)
     );
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
-    assert_eq!(independent.table("expansion_owners").count("*").await?, 2);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
+    assert_eq!(
+        independent
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        2
+    );
     independent_schema.drop("expansion_owners").await?;
     schema.drop("expansion_owners").await?;
     Ok(())
@@ -3890,7 +4026,13 @@ async fn verify_factory_shortcuts(connection: &Connection) -> DatabaseResult<()>
             .await?
             .is_empty()
     );
-    assert_eq!(connection.table("factory_shortcuts").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("factory_shortcuts")
+            .count_column("*")
+            .await?,
+        0
+    );
     assert_eq!(batch.create_on(connection).await?.len(), 2);
     assert_eq!(
         connection
@@ -3970,12 +4112,24 @@ async fn verify_factory_raw_overrides(connection: &Connection) -> DatabaseResult
     assert_eq!(rows[0]["position"], "0".into());
     assert_eq!(rows[1]["position"], "1".into());
     assert!(rows.iter().all(|row| row["owner_id"] == Value::Null));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        0
+    );
 
     let rows = batch.raw_with_on(connection, overrides).await?;
     assert_eq!(rows[0]["owner_id"], rows[1]["owner_id"]);
     assert!(rows.iter().all(|row| row["label"] == "temporary".into()));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
     assert_eq!(batch.raw_on(connection).await?[0].get("label"), None);
     let empty = Factory::<ExpansionChild>::new(|| panic!("empty batch evaluated definition"))
         .count(0)
@@ -4043,7 +4197,13 @@ async fn verify_raw_parent_context(connection: &Connection) -> DatabaseResult<()
         })
         .await?;
     assert_eq!(attributes["owner_id"], Value::Null);
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
 
     let batch = factory.count(2);
     let mut calls = 0;
@@ -4057,11 +4217,23 @@ async fn verify_raw_parent_context(connection: &Connection) -> DatabaseResult<()
         .await?;
     assert_eq!(calls, 2);
     assert!(rows.iter().all(|row| row["owner_id"] == key));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
     let without_parent = batch.raw_on(connection).await?;
     assert_eq!(without_parent[0]["context_key"], Value::Null);
     assert_ne!(without_parent[0]["owner_id"], key);
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 2);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        2
+    );
     schema.drop("expansion_owners").await?;
     Ok(())
 }
@@ -4145,13 +4317,25 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
             .iter()
             .all(|model| model.get_attribute("context_key") == Some(&key))
     );
-    assert_eq!(connection.table("expansion_children").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        0
+    );
 
     Factory::<ExpansionChild>::new(|| panic!("empty batch evaluated definition"))
         .count(0)
         .insert_with_parent_on(connection, &parent, overrides())
         .await?;
-    assert_eq!(connection.table("expansion_children").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        0
+    );
     single
         .insert_with_parent_on(connection, &parent, overrides())
         .await?;
@@ -4159,7 +4343,7 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
         .insert_with_parent_on(connection, &parent, overrides())
         .await?;
     let rows = connection.table("expansion_children");
-    assert_eq!(rows.count("*").await?, 3);
+    assert_eq!(rows.count_column("*").await?, 3);
     let rows = ExpansionChild::query_on(connection).get().await?;
     assert!(rows.iter().all(|model| {
         matches!(
@@ -4168,7 +4352,13 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
         ) && model.get_attribute("owner_id") == Some(&Value::Null)
             && model.get_attribute("label") == Some(&"made".into())
     }));
-    assert_eq!(connection.table("expansion_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("expansion_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
     let without_parent = single.make_one_on(connection, overrides()).await?;
     assert_eq!(
         without_parent.get_attribute("context_key"),
@@ -4269,7 +4459,13 @@ async fn verify_attachment_pivot_count(connection: &Connection) -> DatabaseResul
     assert!(labels(&empty).pluck("label").await?.is_empty());
     assert_eq!(labels(&default).pluck("label").await?, [Value::Null]);
     assert_eq!(labels(&shared).pluck("label").await?, ["shared".into()]);
-    assert_eq!(connection.table("expansion_children").count("*").await?, 7);
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        7
+    );
     schema.drop("expansion_links").await?;
     schema.drop("expansion_children").await?;
     schema.drop("expansion_owners").await?;
@@ -4469,7 +4665,10 @@ async fn verify_default_application_seeder(root: &Root, mysql: Option<&str>) {
     let duplicate = run(&["db:seed", "--database", database, "--force"]);
     assert_eq!(duplicate.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&duplicate.stderr).contains("DatabaseSeeder"));
-    assert_eq!(connection.table("users").count("*").await.unwrap(), 1);
+    assert_eq!(
+        connection.table("users").count_column("*").await.unwrap(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -4719,7 +4918,13 @@ async fn verify_factory_many_count(connection: &Connection) -> DatabaseResult<()
     );
     assert_eq!(batch.make_on(connection).await?.len(), 1);
     assert_eq!(batch.raw_on(connection).await?.len(), 1);
-    assert_eq!(connection.table("expansion_children").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        0
+    );
 
     let explicit = factory();
     assert!(
@@ -4749,7 +4954,13 @@ async fn verify_factory_many_count(connection: &Connection) -> DatabaseResult<()
             .is_err()
     );
     assert_eq!(failed.raw_on(connection).await?.len(), 1);
-    assert_eq!(connection.table("expansion_children").count("*").await?, 4);
+    assert_eq!(
+        connection
+            .table("expansion_children")
+            .count_column("*")
+            .await?,
+        4
+    );
     schema.drop("expansion_children").await?;
     Ok(())
 }
@@ -4869,7 +5080,7 @@ async fn verify_factory_insert_projection(connection: &Connection) -> DatabaseRe
     assert_eq!(
         connection
             .table("factory_insert_projection")
-            .count("*")
+            .count_column("*")
             .await?,
         0
     );
@@ -5477,7 +5688,13 @@ async fn verify_deferred_factory_attributes(connection: &Connection) -> Database
         )
         .await?;
     assert_eq!(preview["derived_name"], "preview-derived".into());
-    assert_eq!(connection.table("seed_factory_owners").count("*").await?, 0);
+    assert_eq!(
+        connection
+            .table("seed_factory_owners")
+            .count_column("*")
+            .await?,
+        0
+    );
     let made = factory
         .create_one_on(
             connection,
@@ -5512,10 +5729,19 @@ async fn verify_deferred_factory_attributes(connection: &Connection) -> Database
             .all(|model| model.get_attribute("derived_name") == Some(&"override".into()))
     );
     assert_eq!(
-        connection.table("seed_factory_children").count("*").await?,
+        connection
+            .table("seed_factory_children")
+            .count_column("*")
+            .await?,
         3
     );
-    assert_eq!(connection.table("seed_factory_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("seed_factory_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
 
     let disabled = Factory::<FactoryChild>::new(Attributes::new)
         .attribute("computed", |_| Ok("kept".into()))
@@ -5537,10 +5763,19 @@ async fn verify_deferred_factory_attributes(connection: &Connection) -> Database
         Err(DatabaseError::InvalidQuery("probe failed"))
     ));
     assert_eq!(
-        connection.table("seed_factory_children").count("*").await?,
+        connection
+            .table("seed_factory_children")
+            .count_column("*")
+            .await?,
         3
     );
-    assert_eq!(connection.table("seed_factory_owners").count("*").await?, 1);
+    assert_eq!(
+        connection
+            .table("seed_factory_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
     schema.drop("seed_factory_children").await?;
     schema.drop("seed_factory_owners").await?;
     Ok(())
@@ -5601,9 +5836,18 @@ async fn verify_factory_relation_cache(connection: &Connection) -> DatabaseResul
         .raw_on(connection)
         .await?;
     assert_eq!(raw["owner_id"], Value::Null);
-    assert_eq!(connection.table("seed_factory_owners").count("*").await?, 1);
     assert_eq!(
-        connection.table("seed_factory_children").count("*").await?,
+        connection
+            .table("seed_factory_owners")
+            .count_column("*")
+            .await?,
+        1
+    );
+    assert_eq!(
+        connection
+            .table("seed_factory_children")
+            .count_column("*")
+            .await?,
         0
     );
 
@@ -5649,9 +5893,18 @@ async fn verify_factory_relation_cache(connection: &Connection) -> DatabaseResul
     let relation = Children::new("id", "owner_id");
     let children = owner.get_relation_or_load("children", &relation).await?;
     assert_eq!(children.len(), 2);
-    assert_eq!(connection.table("seed_factory_owners").count("*").await?, 2);
     assert_eq!(
-        connection.table("seed_factory_children").count("*").await?,
+        connection
+            .table("seed_factory_owners")
+            .count_column("*")
+            .await?,
+        2
+    );
+    assert_eq!(
+        connection
+            .table("seed_factory_children")
+            .count_column("*")
+            .await?,
         2
     );
     schema.drop("seed_factory_children").await?;
@@ -5784,7 +6037,7 @@ async fn verify_factory_pivot_touch(db: &Connection) -> DatabaseResult<()> {
         .create_on(db)
         .await?;
     assert!(owner.relation_loaded("members"));
-    assert_eq!(db.table("factory_touch_pivot").count("*").await?, 2);
+    assert_eq!(db.table("factory_touch_pivot").count_column("*").await?, 2);
     assert_eq!(
         db.scalar(
             "SELECT updated_at FROM factory_touch_members WHERE id = ?",
@@ -5816,7 +6069,7 @@ async fn verify_factory_pivot_touch(db: &Connection) -> DatabaseResult<()> {
         pivot.get_attribute_value("meta")?,
         Some(Value::Json(json!({"shared": true})))
     );
-    let before = db.table("factory_touch_members").count("*").await?;
+    let before = db.table("factory_touch_members").count_column("*").await?;
     let generated = Factory::<PivotOwner>::new(Attributes::new)
         .has_attached_named::<PivotMember, PivotMembers>(
             "members",
@@ -5849,10 +6102,10 @@ async fn verify_factory_pivot_touch(db: &Connection) -> DatabaseResult<()> {
         Some(Value::Json(json!({"foo": ["bar", 2]})))
     );
     assert_eq!(
-        db.table("factory_touch_members").count("*").await?,
+        db.table("factory_touch_members").count_column("*").await?,
         before + 2
     );
-    assert_eq!(db.table("factory_touch_pivot").count("*").await?, 5);
+    assert_eq!(db.table("factory_touch_pivot").count_column("*").await?, 5);
     Ok(())
 }
 

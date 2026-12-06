@@ -198,7 +198,7 @@ async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
         let users = connection
             .table("request_fixture_sessions")
             .where_not_null("user_id")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap();
         assert_eq!(users, 0);

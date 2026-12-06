@@ -268,7 +268,7 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
     connection
         .table("users")
         .r#where("active", "=", Value::Bool(true))
-        .count("*")
+        .count()
         .await
 }
 ```
@@ -423,6 +423,8 @@ async fn eligible_user_ids(connection: &Connection) -> DatabaseResult<Vec<Value>
 ### 分組與篩選結果 {#grouping-expressions}
 
 將欄位名稱或運算式傳給 `group_by`。用 `having` 篩選分組結果，條件可用 `&` 和 `|` 組合。按欄位名稱、運算符和值篩選時使用 `having_column`。
+
+`count()` 計算查詢傳回的資料列數或群組數，套用去重、聯集查詢、限制和位移。它借用建構器，呼叫後可繼續使用同一查詢。若要用 SQL 聚合計算非空評分，請呼叫 `count_column("rating")`。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Row, query::col};

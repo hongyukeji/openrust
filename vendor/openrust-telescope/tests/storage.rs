@@ -386,7 +386,7 @@ async fn monitored_tags_lazy_cache_termination_prune_and_cascade_clear() {
     assert_eq!(
         f.connection
             .table("telescope_entries_tags")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -396,7 +396,7 @@ async fn monitored_tags_lazy_cache_termination_prune_and_cascade_clear() {
     assert_eq!(
         f.connection
             .table("telescope_entries")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -417,7 +417,7 @@ async fn invalid_batch_is_rejected_before_writing_and_monitor_load_recovers_afte
     assert_eq!(
         f.connection
             .table("telescope_entries")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0

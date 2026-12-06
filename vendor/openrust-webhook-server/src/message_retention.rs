@@ -111,7 +111,7 @@ impl DeliveryStore {
             .r#where("scope_key", "=", self.scope_key.as_str())
             .where_in("id", ids.clone())
             .where_not_null("payload_pruned_at")
-            .count("*")
+            .count_column("*")
             .await?;
         if retired != expected {
             return Ok(false);

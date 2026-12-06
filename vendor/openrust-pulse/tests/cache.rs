@@ -738,8 +738,17 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
                     .into(),
             ];
             assert!(storage.store(&batch).await.is_err());
-            assert_eq!(db.table("pulse_entries").count("*").await.unwrap(), 1);
-            assert_eq!(db.table("pulse_aggregates").count("*").await.unwrap(), 4);
+            assert_eq!(
+                db.table("pulse_entries").count_column("*").await.unwrap(),
+                1
+            );
+            assert_eq!(
+                db.table("pulse_aggregates")
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                4
+            );
         }
         other => panic!("{other}"),
     }

@@ -484,7 +484,7 @@ impl openrust_webhook_client::jobs::ProcessWebhookJob for FixtureJob {
                 .table("failed_jobs")
                 .use_write_pdo()
                 .r#where("payload", "like", format!("%{}%", call.id()))
-                .count("*")
+                .count_column("*")
                 .await?;
             let record = json!({
                 "id": call.id(), "scope": call.scope(), "profile": call.name(),

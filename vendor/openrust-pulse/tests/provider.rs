@@ -177,7 +177,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
                 .table("pulse_entries")
                 .r#where("type", "=", kind)
                 .r#where("key", "=", "42")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -270,7 +270,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
                 .table("pulse_entries")
                 .r#where("type", "=", kind)
                 .r#where("key", "=", "42")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             3
@@ -282,7 +282,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
                 .table("pulse_entries")
                 .r#where("type", "=", kind)
                 .r#where("key", "=", "0")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             count
@@ -391,7 +391,7 @@ async fn request_recorders_apply_dashboard_path_filters_to_native_metrics() {
                 .table("pulse_entries")
                 .r#where("type", "=", kind)
                 .r#where("key", "=", "42")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             2
@@ -1062,7 +1062,7 @@ async fn scoped_buffers_share_filters_but_never_measure_pulse_own_storage() {
         storage
             .connection()
             .table("pulse_entries")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2271,7 +2271,7 @@ async fn native_recorders_capture_real_client_sql_cache_and_typed_errors_without
         connection
             .table("pulse_entries")
             .r#where("type", "=", "slow_query")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2581,7 +2581,7 @@ async fn compiled_custom_recorders_register_native_event_listeners_in_each_appli
             .connection()
             .table("pulse_entries")
             .r#where("type", "=", "custom_probe")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2

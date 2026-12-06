@@ -163,7 +163,13 @@ async fn mysql_all_five_selected_models_issue_refresh_revoke_purge_and_stay_appl
         )
         .await
         .unwrap();
-    assert_eq!(f.db.table("custom_clients").count("*").await.unwrap(), 4);
+    assert_eq!(
+        f.db.table("custom_clients")
+            .count_column("*")
+            .await
+            .unwrap(),
+        4
+    );
     let data = f.issued().await;
     use openrust_passport::ClientModel as _;
     let public = f.public.clone();
@@ -241,9 +247,21 @@ async fn mysql_all_five_selected_models_issue_refresh_revoke_purge_and_stay_appl
         400
     );
     assert_eq!(f.purge(&["--revoked"]).await.0, 0);
-    assert_eq!(f.db.table("custom_codes").count("*").await.unwrap(), 0);
-    assert_eq!(f.db.table("custom_devices").count("*").await.unwrap(), 0);
-    assert_eq!(f.db.table("custom_access").count("*").await.unwrap(), 2);
+    assert_eq!(
+        f.db.table("custom_codes").count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("custom_devices")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("custom_access").count_column("*").await.unwrap(),
+        2
+    );
     assert_eq!(
         f.resource_token("/resource", refreshed["access_token"].as_str().unwrap())
             .await
@@ -283,7 +301,10 @@ async fn mysql_selected_auth_and_device_model_events_cancel_real_transactions_an
         )
         .await;
     assert_eq!(denied.status(), 500);
-    assert_eq!(f.db.table("custom_codes").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("custom_codes").count_column("*").await.unwrap(),
+        0
+    );
     gate.store(false, Ordering::Relaxed);
     let view = f.authorize(&b, &f.public, true).await;
     let code = f.approve(&b, &view).await;
@@ -294,8 +315,17 @@ async fn mysql_selected_auth_and_device_model_events_cancel_real_transactions_an
             .status(),
         500
     );
-    assert_eq!(f.db.table("custom_access").count("*").await.unwrap(), 0);
-    assert_eq!(f.db.table("custom_refresh").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("custom_access").count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("custom_refresh")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     gate.store(false, Ordering::Relaxed);
     assert_eq!(
         f.token(&f.public, &code, Some(VERIFIER), None)
@@ -316,7 +346,13 @@ async fn mysql_selected_auth_and_device_model_events_cancel_real_transactions_an
         .status(),
         500
     );
-    assert_eq!(f.db.table("custom_devices").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.db.table("custom_devices")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     gate.store(false, Ordering::Relaxed);
     let codes = f.device_code(&device, "read").await;
     let view = f
@@ -330,7 +366,10 @@ async fn mysql_selected_auth_and_device_model_events_cancel_real_transactions_an
             .status(),
         500
     );
-    assert_eq!(f.db.table("custom_access").count("*").await.unwrap(), 1);
+    assert_eq!(
+        f.db.table("custom_access").count_column("*").await.unwrap(),
+        1
+    );
     gate.store(false, Ordering::Relaxed);
     assert_eq!(
         f.device_poll(&device, codes["device_code"].as_str().unwrap())
@@ -499,10 +538,26 @@ async fn mysql_custom_grant_storage_failure_and_cross_connection_transaction_are
         .status(),
         500
     );
-    assert_eq!(foreign.table("custom_codes").count("*").await.unwrap(), 0);
-    assert_eq!(f.db.table("oauth_auth_codes").count("*").await.unwrap(), 0);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        foreign
+            .table("custom_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("oauth_auth_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.passport

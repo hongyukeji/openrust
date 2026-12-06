@@ -79,7 +79,7 @@ impl TestApp {
             self.database_on(connection)
                 .await?
                 .table(table)
-                .count("*")
+                .count_column("*")
                 .await?,
             expected,
             "row count for {table}"

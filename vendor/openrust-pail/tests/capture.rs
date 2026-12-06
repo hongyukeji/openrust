@@ -692,7 +692,14 @@ async fn worker_acceptance(root: &Root) {
         assert_eq!(origin["queue"], "pail");
         assert_eq!(origin["job"], "capture-probe");
     }
-    assert_eq!(database.table("failed_jobs").count("*").await.unwrap(), 1);
+    assert_eq!(
+        database
+            .table("failed_jobs")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     assert_eq!(
         manager.connection(None).unwrap().size(None).await.unwrap(),
         0

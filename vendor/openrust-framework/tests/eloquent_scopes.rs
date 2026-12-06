@@ -305,7 +305,7 @@ async fn model_query_forwards_insert_operations() {
             .unwrap(),
         0
     );
-    assert_eq!(q().count("*").await.unwrap(), 1);
+    assert_eq!(q().count_column("*").await.unwrap(), 1);
     let mut inserted = q().without_global_scopes();
     inserted.r#where("tenant", "=", 11);
     assert!(inserted.exists().await.unwrap());
@@ -363,7 +363,7 @@ async fn model_dialect_join_variants() {
         "c.parent_id",
     );
     if matches!(db.get_driver_name(), "mysql" | "mariadb") {
-        assert_eq!(straight.count("*").await.unwrap(), 2);
+        assert_eq!(straight.count_column("*").await.unwrap(), 2);
         let joined = unscoped().straight_join_with("parity_scope_children as c", |join| {
             join.on("parity_scope_items.id", "=", "c.parent_id")
                 .r#where("c.visible", "=", 1)
@@ -382,7 +382,7 @@ async fn model_dialect_join_variants() {
         assert_eq!(ids(joined.get().await.unwrap()), [1]);
         let joined =
             unscoped().straight_join_where("parity_scope_children as c", "c.visible", "=", 1);
-        assert_eq!(joined.count("*").await.unwrap(), 2);
+        assert_eq!(joined.count_column("*").await.unwrap(), 2);
     } else {
         assert!(matches!(
             straight.to_sql(),
@@ -904,7 +904,7 @@ async fn model_predicates_respect_global_scopes() {
             false,
         )
         .unwrap();
-    assert_eq!(scalar.count("*").await.unwrap(), 2);
+    assert_eq!(scalar.count_column("*").await.unwrap(), 2);
 
     let mut alternatives = q().select(["id"]);
     alternatives
@@ -1195,7 +1195,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .await,
         Err(DatabaseError::RecordNotFound)
     ));
-    assert_eq!(q().count("*").await.unwrap(), 1);
+    assert_eq!(q().count_column("*").await.unwrap(), 1);
     assert_eq!(q().min("id").await.unwrap(), Value::from(1));
     let unscoped = || q().without_global_scopes();
     assert_eq!(
@@ -1254,7 +1254,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         unscoped()
             .distinct_columns(["tenant"])
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2

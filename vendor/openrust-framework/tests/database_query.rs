@@ -29,6 +29,101 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn query_count_uses_returned_rows_and_keeps_the_original_executor() {
+    let driver = std::env::var("ROW_COUNT_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    for statement in [
+        "create table count_authors (id bigint primary key)",
+        "create table count_books (id bigint primary key, author_id bigint not null, rating bigint)",
+        "insert into count_authors values (1)",
+        "insert into count_books values (2, 1, null), (3, 1, 5)",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+
+    let query = || {
+        db.table("count_authors as a")
+            .join("count_books as b", "a.id", "=", "b.author_id")
+            .distinct()
+    };
+    let unpaged = query();
+    assert_eq!(unpaged.count().await.unwrap(), 2);
+    assert_eq!(unpaged.count().await.unwrap(), 2);
+    assert_eq!(unpaged.get().await.unwrap().len(), 2);
+    for columns in [
+        ["a.*", "b.*"],
+        ["a.id", "b.id"],
+        ["a.id as shared", "b.id as shared"],
+    ] {
+        assert_eq!(query().select(columns).count().await.unwrap(), 2);
+    }
+    let page = query().order_by("b.id").limit(1).offset(1);
+    assert_eq!(page.count().await.unwrap(), 1);
+    let pending = query().count();
+    assert_eq!(pending.await.unwrap(), 2);
+
+    let observed = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&observed);
+    let books = db.table("count_books").before_query(move |query| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        Ok(query)
+    });
+    assert_eq!(books.count().await.unwrap(), 2);
+    assert_eq!(books.count().await.unwrap(), 2);
+    assert_eq!(observed.load(Ordering::Relaxed), 2);
+    assert_eq!(books.count_column("rating").await.unwrap(), 1);
+    assert_eq!(db.table("count_books").limit(0).count().await.unwrap(), 0);
+    assert_eq!(
+        db.table("count_books")
+            .group_by(["author_id"])
+            .having(col("*").count().ge(2))
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+    for (minimum, expected) in [(2, 1), (3, 0)] {
+        assert_eq!(
+            db.table("count_books")
+                .having(col("*").count().ge(minimum))
+                .count()
+                .await
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            db.table("count_books")
+                .having(col("*").count().ge(minimum))
+                .exists()
+                .await
+                .unwrap(),
+            expected != 0
+        );
+    }
+
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .statement("insert into count_books values (4, 1, 3)", &[])
+        .await
+        .unwrap();
+    let joined = transaction
+        .table("count_authors as a")
+        .join("count_books as b", "a.id", "=", "b.author_id")
+        .distinct();
+    assert_eq!(joined.count().await.unwrap(), 3);
+    assert_eq!(joined.count().await.unwrap(), 3);
+    drop(joined);
+    transaction.roll_back(None).await.unwrap();
+    assert_eq!(db.table("count_books").count().await.unwrap(), 2);
+}
+
+#[tokio::test]
 async fn composed_subqueries_preserve_clause_bindings() {
     let driver = std::env::var("COMPOSED_SUBQUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let config = match driver.as_str() {
@@ -389,7 +484,13 @@ async fn query_scopes_apply_selected_filters_and_keep_the_transaction() {
     assert_eq!(query.get_bindings().unwrap(), [2, 4, 3].map(Value::from));
     assert_eq!(query.pluck("id").await.unwrap(), [Value::from(4)]);
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(db.table("query_scope_items").count("*").await.unwrap(), 3);
+    assert_eq!(
+        db.table("query_scope_items")
+            .count_column("*")
+            .await
+            .unwrap(),
+        3
+    );
     db.statement("drop table query_scope_items", &[])
         .await
         .unwrap();
@@ -705,11 +806,18 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .await
         .unwrap();
     assert_eq!(
-        transaction.table("timeout_items").count("*").await.unwrap(),
+        transaction
+            .table("timeout_items")
+            .count_column("*")
+            .await
+            .unwrap(),
         2
     );
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(db.table("timeout_items").count("*").await.unwrap(), 1);
+    assert_eq!(
+        db.table("timeout_items").count_column("*").await.unwrap(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -1018,7 +1126,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     assert_eq!(query.get_bindings().unwrap(), [2.into(), Value::Null]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [2.into()]);
     tx.roll_back(None).await.unwrap();
-    assert_eq!(db.table("items").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("items").count_column("*").await.unwrap(), 0);
 }
 
 #[tokio::test]
@@ -1340,7 +1448,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
                 let replacement = replacement.clone();
                 move |_| Ok(replacement.clone())
             })
-            .count("*")
+            .count_column("*")
             .await;
         let mut paged = table().after_query(move |_| Ok(replacement.clone()));
         let paged = paged.get_count_for_pagination("*").await;
@@ -1605,7 +1713,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .group_by(["bucket"])
             .having_raw("count(*) >= ?", vec![1.into()])
     };
-    assert_eq!(grouped_with_having().count("*").await.unwrap(), 2);
+    assert_eq!(grouped_with_having().count_column("*").await.unwrap(), 2);
     let skip_bucket = Expression::new("nullif(bucket, ?)").with_bindings(vec![0.into()]);
     assert_eq!(
         grouped_with_having()
@@ -1671,12 +1779,12 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         distinct_labels.get_count_for_pagination("*").await.unwrap(),
         2
     );
-    assert_eq!(distinct_columns().count("*").await.unwrap(), 2);
+    assert_eq!(distinct_columns().count_column("*").await.unwrap(), 2);
     assert_eq!(
         distinct_columns()
             .clone_without(&[openrust::database::query::QueryProperty::Distinct])
             .unwrap()
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         3
@@ -1688,7 +1796,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
                 Expression::new("CASE WHEN id > ? THEN 1 ELSE 0 END").with_bindings(vec![1.into()])
             ])
     };
-    assert_eq!(distinct_bucket().count("*").await.unwrap(), 2);
+    assert_eq!(distinct_bucket().count_column("*").await.unwrap(), 2);
     let rows = distinct_bucket().get().await.unwrap();
     assert_eq!(rows.len(), if driver == "pgsql" { 2 } else { 3 });
     let mut distinct_groups = table()
@@ -1764,7 +1872,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .from("query_sole_items");
     assert!(reset.get_columns().is_empty());
     assert_eq!(reset.get_limit(), None);
-    assert_eq!(reset.count("*").await.unwrap(), 3);
+    assert_eq!(reset.count_column("*").await.unwrap(), 3);
     assert_eq!(
         table()
             .order_by_column("id", "asc")
@@ -1889,7 +1997,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         clause_removed
             .clone_without_bindings(&["where"])
             .unwrap()
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         3
@@ -2071,7 +2179,13 @@ async fn postgres_transaction_pool_binds_without_named_statements() {
         )
         .await;
     assert!(failed.is_err());
-    assert_eq!(pool.table("pooled_bindings").count("*").await.unwrap(), 9);
+    assert_eq!(
+        pool.table("pooled_bindings")
+            .count_column("*")
+            .await
+            .unwrap(),
+        9
+    );
     assert!(matches!(
         pool.scalar("select $2::int", &[1.into()]).await,
         Err(DatabaseError::InvalidBindings { .. })
@@ -2213,7 +2327,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .r#where("note", "!=", Value::Null)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2221,19 +2335,23 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .r#where("note", "<=>", Value::Null)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
     );
     assert_eq!(
-        table().where_in("id", Vec::new()).count("*").await.unwrap(),
+        table()
+            .where_in("id", Vec::new())
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
         table()
             .where_not_in("id", Vec::new())
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -2241,7 +2359,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_nested(|query| query)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -2249,7 +2367,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_not(|query| query.where_between("score", [5.into(), 20.into()]))
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2257,7 +2375,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_column("id", "<", "score")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -2270,7 +2388,10 @@ async fn verify_queries(db: Connection) {
             .unwrap(),
         20.into()
     );
-    assert_eq!(table().distinct().count("category").await.unwrap(), 2);
+    assert_eq!(
+        table().distinct().count_column("category").await.unwrap(),
+        2
+    );
     assert_eq!(
         table().r#where("id", "=", 50).sum("score").await.unwrap(),
         0.into()
@@ -2291,7 +2412,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .r#where("note", "=", "x' OR 1=1 --")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -2307,7 +2428,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_any(&["category", "note"], "=", "west")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2315,7 +2436,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_all(&["category", "note"], "!=", Value::Null)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2323,7 +2444,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_none(&["category", "note"], "=", "west")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2331,7 +2452,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_like("category", "W%", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2339,7 +2460,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_like("category", "W%", true)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -2347,7 +2468,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_not_like("category", "_ast", true)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2369,7 +2490,7 @@ async fn verify_queries(db: Connection) {
         table()
             .where_date("created_at", "=", date)
             .where_time("created_at", "=", time)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2379,7 +2500,7 @@ async fn verify_queries(db: Connection) {
             .where_year("created_at", "=", 2026)
             .where_month("created_at", "=", 3)
             .where_day("created_at", "=", 9)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2387,7 +2508,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_between_columns("id", ["id", "score"])
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -2658,7 +2779,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
         assert_eq!(ids.len(), 2);
         assert!(ids.contains(&&2.into()) && ids.contains(&&5.into()));
     }
-    assert_eq!(ranked().count("*").await.unwrap(), 2);
+    assert_eq!(ranked().count_column("*").await.unwrap(), 2);
     assert!(
         !db.table("group_items")
             .group_limit(0, "category")
@@ -2712,7 +2833,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
 
     let grouped = db.table("group_items").group_limit(1, "category");
     assert!(grouped.delete().await.is_err());
-    assert_eq!(db.table("group_items").count("*").await.unwrap(), 7);
+    assert_eq!(db.table("group_items").count_column("*").await.unwrap(), 7);
 }
 
 async fn verify_json_predicates(db: Connection, mysql: bool) {
@@ -3107,7 +3228,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains_key("j.document->settings->Marker")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -3115,7 +3236,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains_key("j.document->groups[0][00]")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -3123,7 +3244,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains_key("j.document->groups[0][1]")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -3131,7 +3252,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains_key("j.document->dotted.key->O'Reilly")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -3319,7 +3440,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains_key("j.document->groups[9]")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -3327,7 +3448,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains_key("j.document->groups[999999999999999999999]")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -3565,7 +3686,7 @@ async fn verify_cursor(db: Connection) {
     drop(rows);
     let count = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        db.table("cursor_records").count("*"),
+        db.table("cursor_records").count_column("*"),
     )
     .await
     .unwrap()
@@ -3594,7 +3715,10 @@ async fn verify_cursor(db: Connection) {
     );
     assert_eq!(rows[2].get("payload"), Some(&"draft".into()));
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(db.table("cursor_records").count("*").await.unwrap(), 3);
+    assert_eq!(
+        db.table("cursor_records").count_column("*").await.unwrap(),
+        3
+    );
 
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction
@@ -3607,7 +3731,7 @@ async fn verify_cursor(db: Connection) {
     assert_eq!(
         transaction
             .table("cursor_records")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         4
@@ -3636,7 +3760,10 @@ async fn verify_cursor(db: Connection) {
         Err(DatabaseError::TransactionInterrupted)
     ));
     drop(transaction);
-    assert_eq!(db.table("cursor_records").count("*").await.unwrap(), 4);
+    assert_eq!(
+        db.table("cursor_records").count_column("*").await.unwrap(),
+        4
+    );
 
     db.statement("DROP TABLE cursor_records", &[])
         .await
@@ -3835,7 +3962,7 @@ async fn integer_strings_bind_to_postgres_integer_columns_in_both_prepare_modes(
         }
         assert_eq!(
             db.table("postgres_integer_strings")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             3
@@ -3909,7 +4036,7 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
         assert_eq!(
             db.table("postgres_json_bindings")
                 .r#where("text_value", "=", Value::Json(second.clone()))
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -3986,7 +4113,7 @@ async fn timestamp_bindings_run_on_postgres_in_both_prepare_modes() {
             db.table("queue_timestamp_bindings")
                 .r#where("failed_at", "=", stamp)
         };
-        assert_eq!(query().count("*").await.unwrap(), 1);
+        assert_eq!(query().count_column("*").await.unwrap(), 1);
         assert_eq!(
             query().first().await.unwrap().unwrap().get("failed_at"),
             Some(&Value::from(stamp))
@@ -4064,7 +4191,7 @@ async fn postgres_abandoned_transaction_does_not_poison_the_pool() {
     drop(transaction);
     assert_eq!(
         db.table("queue_transaction_probe")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -4074,7 +4201,7 @@ async fn postgres_abandoned_transaction_does_not_poison_the_pool() {
         .unwrap();
     assert_eq!(
         db.table("queue_transaction_probe")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

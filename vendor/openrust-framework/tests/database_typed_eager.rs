@@ -2004,7 +2004,7 @@ async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseR
     let unaffected = connection
         .table("filter_memberships")
         .where_in("weight", vec![10_i64.into(), 11_i64.into(), 12_i64.into()])
-        .count("*")
+        .count_column("*")
         .await?;
     assert_eq!(unaffected, 3);
 
@@ -2217,7 +2217,7 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(changes.attached, [7]);
     assert!(small_members.sync(70_000_i64).await.is_err());
     let links = || connection.table("sync_key_small_links");
-    assert_eq!(links().count("*").await?, 1);
+    assert_eq!(links().count_column("*").await?, 1);
     assert_eq!(links().value("member_id").await?, Value::Integer(7));
 
     let legacy_members = group.legacy_members();
@@ -2528,6 +2528,11 @@ async fn exercise_grouped_aggregates(connection: &Connection) -> DatabaseResult<
     assert_eq!(model_groups()?.offset(5).count().await?, 1);
     assert!(grouped().offset(5).exists().await?);
     assert!(!grouped().offset(6).exists().await?);
+    let facade_groups = openrust::support::facades::Db::table("projection_tracks")?
+        .group_by(["plays"])
+        .having(col("*").count().ge(1));
+    assert_eq!(facade_groups.count().await?, 6);
+    assert_eq!(facade_groups.count().await?, 6);
 
     let columns = [ProjectionTrack::id];
     let same_number_of_plays = |minimum| {
@@ -4748,7 +4753,7 @@ async fn exercise_declared_many_to_many_creates(
         connection
             .table("eager_posts")
             .r#where("id", ">=", 9461_i64)
-            .count("*")
+            .count_column("*")
             .await?,
         0
     );
@@ -4756,7 +4761,7 @@ async fn exercise_declared_many_to_many_creates(
         connection
             .table("eager_author_posts")
             .r#where("post_id", ">=", 9461_i64)
-            .count("*")
+            .count_column("*")
             .await?,
         0
     );
@@ -5012,7 +5017,7 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
     ];
     let mut before = Vec::new();
     for table in tables {
-        before.push(connection.table(table).count("*").await?);
+        before.push(connection.table(table).count_column("*").await?);
     }
     let failed = create!(NestedPivotArticle {
         title: "rollback single pivot graph",
@@ -5055,7 +5060,7 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
     .await;
     assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
     for (table, expected) in tables.into_iter().zip(before) {
-        assert_eq!(connection.table(table).count("*").await?, expected);
+        assert_eq!(connection.table(table).count_column("*").await?, expected);
     }
 
     Box::pin(exercise_factory_join_has(connection, &reporting)).await?;
@@ -5362,7 +5367,7 @@ async fn exercise_factory_join_has(
             .table("nested_pivot_links")
             .r#where("article_id", "=", generated.id)
             .r#where("featured", "=", true)
-            .count("*")
+            .count_column("*")
             .await?,
         2
     );
@@ -5616,7 +5621,7 @@ async fn exercise_declared_relation_writes(
         DeclaredPost::query()
             .filter(DeclaredPost::score.eq(23))
             .into_builder()
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );

@@ -213,7 +213,7 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
         let indexes = schema.get_indexes("users").await.unwrap();
         schema.table("users", |table| table.comment("User's table \\ archive")).await.unwrap();
         db.statement("comment on column users.email is 'Owner''s email \\ address'", &[]).await.unwrap();
-        assert_eq!(db.table("users").count("*").await.unwrap(),1);
+        assert_eq!(db.table("users").count_column("*").await.unwrap(),1);
         let mut after = schema.get_columns("users").await.unwrap();
         for col in &mut before { col.comment=None; }
         for col in &mut after { col.comment=None; }
@@ -333,7 +333,7 @@ async fn builtin_migrations_run_on_mysql_and_sqlite() {
                     assert!(schema.get_columns("users").await.unwrap().iter().all(|c| c.comment.is_none()));
                 }
                 db.table("users").insert(&[BTreeMap::from([("name".into(), "reader".into()), ("email".into(), "reader@example.test".into()), ("password".into(), "hash".into())])]).await.unwrap();
-                assert_eq!(db.table("users").count("*").await.unwrap(), 1);
+                assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
                 let result = openrust::localization::Lang::with_locale("de", schema.create("invalid_catalog", |table| -> openrust::database::DatabaseResult<()> {
                     table.id();
                     table.comment(__("schema.tables.users", &Default::default())?);

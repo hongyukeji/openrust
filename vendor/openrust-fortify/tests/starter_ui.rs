@@ -1714,7 +1714,7 @@ async fn compiled_user_messages_preserve_overrides_and_artisan_prunes_challenges
         assert_eq!(
             db.table("user_auth_challenges")
                 .use_write_pdo()
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0

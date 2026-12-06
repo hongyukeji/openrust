@@ -320,7 +320,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     };
     let payload: Value = serde_json::from_str(payload)?;
     assert_eq!(payload["name"], "ai.media.generate");
-    assert_eq!(db.table("jobs").count("*").await?, 8);
+    assert_eq!(db.table("jobs").count_column("*").await?, 8);
 
     let child = std::process::Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "media_worker_process_fixture"])
@@ -411,7 +411,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     );
     received?;
     assert!(exited??.success());
-    assert_eq!(db.table("jobs").count("*").await?, 0);
+    assert_eq!(db.table("jobs").count_column("*").await?, 0);
     assert_eq!(
         std::fs::read(database.with_extension("embeddings-completed"))?,
         b"ok"
@@ -424,7 +424,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         std::fs::read(database.with_extension("embeddings-failed"))?,
         b"ok"
     );
-    assert_eq!(db.table("failed_jobs").count("*").await?, 2);
+    assert_eq!(db.table("failed_jobs").count_column("*").await?, 2);
     let failed = db
         .table("failed_jobs")
         .order_by_desc("id")

@@ -297,7 +297,7 @@ async fn fixed_php_account_controllers_match_native_mysql_effect_and_event_order
                 server
                     .database
                     .table("fortify_named_resets")
-                    .count("*")
+                    .count_column("*")
                     .await
                     .unwrap()
             ),

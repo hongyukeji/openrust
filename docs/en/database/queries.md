@@ -268,7 +268,7 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
     connection
         .table("users")
         .r#where("active", "=", Value::Bool(true))
-        .count("*")
+        .count()
         .await
 }
 ```
@@ -423,6 +423,8 @@ Use `order_by("id")` to sort ascending or `order_by(col("id").desc())` to sort d
 ### Grouping and filtering results {#grouping-expressions}
 
 Pass column names or expressions to `group_by`. Use `having` with a condition on the resulting groups, and combine conditions with `&` and `|`. For a column name, operator and value, use `having_column`.
+
+`count()` counts the rows or groups the query would return, including the effects of `distinct`, unions, limits and offsets. It borrows the builder so it can be used again. Call `count_column("rating")` for the SQL aggregate that ignores NULL ratings.
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Row, query::col};

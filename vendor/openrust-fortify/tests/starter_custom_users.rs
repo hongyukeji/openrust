@@ -456,7 +456,7 @@ async fn verify<const K: u8>(mut database: Json) {
         assert_eq!(
             connection
                 .table("personal_access_tokens")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -464,7 +464,7 @@ async fn verify<const K: u8>(mut database: Json) {
         assert_eq!(
             connection
                 .table("user_auth_challenges")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0

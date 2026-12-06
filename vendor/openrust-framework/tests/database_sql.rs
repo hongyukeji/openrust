@@ -781,7 +781,7 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
                     )
                     .await?;
                 }
-                Db::table("cursor_probe")?.count("*").await
+                Db::table("cursor_probe")?.count_column("*").await
             })
         },
         1,
@@ -810,7 +810,10 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
             .fetch_one(&mut *native)
             .await?
     };
-    assert_eq!(transaction.table("native_probe").count("*").await?, 1);
+    assert_eq!(
+        transaction.table("native_probe").count_column("*").await?,
+        1
+    );
     let matching = transaction
         .query::<Postgres>("SELECT tags FROM native_probe WHERE tags && $1")
         .bind(vec!["http"])
@@ -828,7 +831,7 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
         transaction
             .table("native_probe")
             .filter(openrust::database::raw!("cardinality(tags) > {minimum}"))
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -1514,7 +1517,14 @@ async fn mysql_read_write_routing_recovers_after_a_server_disconnect() {
         .unwrap();
     assert_eq!(row.get("incremented"), Some(&32.into()));
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(split.table("rust_split_probe").count("*").await.unwrap(), 0);
+    assert_eq!(
+        split
+            .table("rust_split_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     assert_eq!(
         split.scalar("SELECT CONNECTION_ID()", &[]).await.unwrap(),
         writer_id

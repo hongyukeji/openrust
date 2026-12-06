@@ -209,10 +209,10 @@ impl openrust::console::Command for Stats {
             use openrust::{console::ConsoleError, database::Value};
             let read=async {
                 let connection=Db::connection(None)?;
-                let private=connection.table("telescope_entries").r#where("content","like","%PRIVATE-%").count("*").await?;
-                let control=connection.table("telescope_entries").r#where("type","=","mail").r#where("content","like","%CONTROL-MAIL%").count("*").await?;
-                let mail=connection.table("telescope_entries").r#where("type","=","mail").count("*").await?;
-                let failed=connection.table("failed_jobs").count("*").await?;
+                let private=connection.table("telescope_entries").r#where("content","like","%PRIVATE-%").count_column("*").await?;
+                let control=connection.table("telescope_entries").r#where("type","=","mail").r#where("content","like","%CONTROL-MAIL%").count_column("*").await?;
+                let mail=connection.table("telescope_entries").r#where("type","=","mail").count_column("*").await?;
+                let failed=connection.table("failed_jobs").count_column("*").await?;
                 let rows=connection.table("jobs").get().await?;
                 let mut payloads=Vec::new();
                 for row in &rows {if let Some(Value::Text(payload))=row.get("payload") { payloads.push(serde_json::from_str::<serde_json::Value>(payload).map_err(|_|openrust::database::DatabaseError::InvalidQuery("验收作业JSON"))?); }}

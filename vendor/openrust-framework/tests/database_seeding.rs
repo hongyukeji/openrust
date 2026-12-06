@@ -184,7 +184,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
             Err(DatabaseError::UnknownConnection(name)) if name == "missing"
         ));
         assert!(matches!(
-            unknown.count("*").await,
+            unknown.count_column("*").await,
             Err(DatabaseError::UnknownConnection(name)) if name == "missing"
         ));
         let fixed = primary.table("execution_routes");
@@ -215,7 +215,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
                 explicit
                     .table("execution_routes")
                     .connection("reporting")
-                    .count("*")
+                    .count_column("*")
                     .await,
                 Err(DatabaseError::InvalidQuery("query transaction connection"))
             ));
@@ -290,7 +290,7 @@ async fn tasks_restore_scoped_database_defaults_across_application_boundaries() 
     let (release, wait) = tokio::sync::oneshot::channel::<()>();
     let handle = app.scope(async {
         let total = Db::using_connection("reporting", async {
-            Db::table("reports")?.count("*").await
+            Db::table("reports")?.count_column("*").await
         }).await?;
         assert_eq!(total, 1);
         Db::using_connection(String::from("reporting"), async {
@@ -380,7 +380,7 @@ async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
                         .await?;
                     let visible = tokio::time::timeout(
                         Duration::from_secs(5),
-                        Db::table("joining_probe")?.count("*"),
+                        Db::table("joining_probe")?.count_column("*"),
                     )
                     .await
                     .expect("事务内的普通查询应能取得当前会话")?;
@@ -394,7 +394,7 @@ async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
                             Box::pin(async move {
                                 assert_eq!(nested.transaction_level(), 2);
                                 Db::statement("insert into joining_probe values (2)", &[]).await?;
-                                assert_eq!(Db::table("joining_probe")?.count("*").await?, 2);
+                                assert_eq!(Db::table("joining_probe")?.count_column("*").await?, 2);
                                 Err::<(), _>(DatabaseError::InvalidQuery("discard savepoint"))
                             })
                         },
@@ -405,11 +405,11 @@ async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
                         nested,
                         Err(DatabaseError::InvalidQuery("discard savepoint"))
                     ));
-                    assert_eq!(Db::table("joining_probe")?.count("*").await?, 1);
+                    assert_eq!(Db::table("joining_probe")?.count_column("*").await?, 1);
 
                     let (raw, builder) = tokio::join!(
                         Db::scalar("select count(*) from joining_probe", &[]),
-                        Db::table("joining_probe")?.count("*"),
+                        Db::table("joining_probe")?.count_column("*"),
                     );
                     assert_eq!(raw?, Value::from(1));
                     assert_eq!(builder?, 1);
@@ -423,8 +423,8 @@ async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
             result,
             Err(DatabaseError::InvalidQuery("discard transaction"))
         ));
-        assert_eq!(primary.table("joining_probe").count("*").await?, 0);
-        assert_eq!(reporting.table("joining_probe").count("*").await?, 1);
+        assert_eq!(primary.table("joining_probe").count_column("*").await?, 0);
+        assert_eq!(reporting.table("joining_probe").count_column("*").await?, 1);
         for connection in [primary, reporting] {
             connection
                 .get_schema_builder()
@@ -464,10 +464,11 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
                 let other = other.clone();
                 Box::pin(async move {
                     Db::statement("insert into joining_branches values (1)", &[]).await?;
-                    let rejected =
-                        task::spawn(async { Db::table("joining_branches")?.count("*").await })
-                            .await
-                            .unwrap();
+                    let rejected = task::spawn(async {
+                        Db::table("joining_branches")?.count_column("*").await
+                    })
+                    .await
+                    .unwrap();
                     assert!(matches!(rejected, Err(DatabaseError::TransactionOtherTask)));
                     let immediate = Arc::new(std::sync::atomic::AtomicBool::new(false));
                     let observed = immediate.clone();
@@ -482,14 +483,14 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
                     let cursor_query = Db::table("joining_branches")?;
                     let mut cursor = cursor_query.cursor();
                     assert!(cursor.try_next().await?.is_some());
-                    let count = Db::table("joining_branches")?.count("*").await;
+                    let count = Db::table("joining_branches")?.count_column("*").await;
                     if transaction.get_connection().get_driver_name() == "pgsql" {
                         assert_eq!(count?, 1);
                         assert!(cursor.try_next().await?.is_none());
                     } else {
                         assert!(matches!(count, Err(DatabaseError::TransactionCursorActive)));
                         drop(cursor);
-                        assert_eq!(Db::table("joining_branches")?.count("*").await?, 1);
+                        assert_eq!(Db::table("joining_branches")?.count_column("*").await?, 1);
                     }
 
                     let open = Arc::new(tokio::sync::Notify::new());
@@ -515,8 +516,14 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
                             tokio::time::timeout(Duration::from_secs(5), open.notified())
                                 .await
                                 .unwrap();
-                            let ordinary = Db::table("joining_branches").unwrap().count("*").await;
-                            let explicit = transaction.table("joining_branches").count("*").await;
+                            let ordinary = Db::table("joining_branches")
+                                .unwrap()
+                                .count_column("*")
+                                .await;
+                            let explicit = transaction
+                                .table("joining_branches")
+                                .count_column("*")
+                                .await;
                             release.notify_one();
                             (ordinary, explicit)
                         },
@@ -533,9 +540,9 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
                         nested,
                         Err(DatabaseError::InvalidQuery("discard nested branch"))
                     ));
-                    assert_eq!(Db::table("joining_branches")?.count("*").await?, 1);
+                    assert_eq!(Db::table("joining_branches")?.count_column("*").await?, 1);
                     Db::after_commit(move || async move {
-                        assert_eq!(Db::table("joining_branches")?.count("*").await?, 1);
+                        assert_eq!(Db::table("joining_branches")?.count_column("*").await?, 1);
                         committed.store(true, std::sync::atomic::Ordering::Release);
                         Ok(())
                     })
@@ -594,14 +601,14 @@ async fn dropped_savepoints_and_canceled_commit_waits_preserve_database_state() 
                 Db::statement("insert into joining_cancel values (1)", &[]).await?;
                 let savepoint = connection.begin_transaction().await?;
                 Db::statement("insert into joining_cancel values (2)", &[]).await?;
-                assert_eq!(Db::table("joining_cancel")?.count("*").await?, 2);
+                assert_eq!(Db::table("joining_cancel")?.count_column("*").await?, 2);
                 drop(savepoint);
-                assert_eq!(Db::table("joining_cancel")?.count("*").await?, 1);
-                assert_eq!(outside.table("joining_cancel").count("*").await?, 0);
+                assert_eq!(Db::table("joining_cancel")?.count_column("*").await?, 1);
+                assert_eq!(outside.table("joining_cancel").count_column("*").await?, 0);
                 Db::after_commit(move || async move {
                     started.notify_one();
                     release.notified().await;
-                    published.send(Db::table("joining_cancel")?.count("*").await?).unwrap();
+                    published.send(Db::table("joining_cancel")?.count_column("*").await?).unwrap();
                     Ok(())
                 }).await?;
                 Ok(())
@@ -614,7 +621,7 @@ async fn dropped_savepoints_and_canceled_commit_waits_preserve_database_state() 
         drop(pending);
         release.notify_one();
         assert_eq!(tokio::time::timeout(Duration::from_secs(5), finished).await.unwrap().unwrap(), 1);
-        assert_eq!(outside.table("joining_cancel").count("*").await?, 1);
+        assert_eq!(outside.table("joining_cancel").count_column("*").await?, 1);
         Ok::<_, DatabaseError>(())
     }).await.unwrap();
 }
@@ -766,7 +773,10 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
         )
         .await?;
     copy_rows(&connection, 0).await?;
-    assert_eq!(connection.table("cursor_copies").count("*").await?, 2101);
+    assert_eq!(
+        connection.table("cursor_copies").count_column("*").await?,
+        2101
+    );
 
     connection.enable_query_log();
     let snapshot = connection
@@ -815,7 +825,10 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
         snapshot,
         Err(DatabaseError::InvalidQuery("discard cursor writes"))
     ));
-    assert_eq!(connection.table("cursor_sources").count("*").await?, 2101);
+    assert_eq!(
+        connection.table("cursor_sources").count_column("*").await?,
+        2101
+    );
     connection.disable_query_log();
 
     let deleted = connection.cursor("WITH removed AS (DELETE FROM cursor_copies WHERE id <= $1 RETURNING id) SELECT id FROM removed ORDER BY id", &[2.into()])
@@ -831,7 +844,13 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
             .await?
             .is_empty()
     );
-    assert_eq!(connection.table("cursor_selected").count("*").await?, 2099);
+    assert_eq!(
+        connection
+            .table("cursor_selected")
+            .count_column("*")
+            .await?,
+        2099
+    );
 
     const SELECT: &str = "SELECT id FROM cursor_sources ORDER BY id";
     for _ in 0..3 {
@@ -962,7 +981,10 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
                     drop(outside);
                     drop(native);
 
-                    let count = connection.table("native_access_probe").count("*").await?;
+                    let count = connection
+                        .table("native_access_probe")
+                        .count_column("*")
+                        .await?;
                     assert_eq!(count, 1);
                     Ok(())
                 })
@@ -971,7 +993,13 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
         let rollback = transaction.roll_back(None).await;
         check?;
         rollback?;
-        assert_eq!(connection.table("native_access_probe").count("*").await?, 0);
+        assert_eq!(
+            connection
+                .table("native_access_probe")
+                .count_column("*")
+                .await?,
+            0
+        );
         write_native_tags(vec!["committed".into()]).await.unwrap();
         let mut outside = named.acquire().await?;
         let tags: Vec<String> = sqlx::query_scalar("SELECT tags FROM native_access_probe")

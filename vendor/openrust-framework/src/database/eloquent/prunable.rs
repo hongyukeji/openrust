@@ -62,7 +62,10 @@ pub(super) fn count<M: Prunable>(_: &Application) -> ConsoleFuture<'_, Result<u6
             .and_then(Builder::scoped)
             .map_err(ConsoleError::from_source)?
             .0;
-        query.count("*").await.map_err(ConsoleError::from_source)
+        query
+            .count_column("*")
+            .await
+            .map_err(ConsoleError::from_source)
     })
 }
 

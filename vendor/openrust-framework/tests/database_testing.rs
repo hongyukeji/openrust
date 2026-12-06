@@ -408,7 +408,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
         })
     })
     .await?;
-    assert_eq!(external.table("items").count("*").await?, 1);
+    assert_eq!(external.table("items").count_column("*").await?, 1);
     test.assert_database_missing("items", &[("name", "http".into())])
         .await?;
 
@@ -429,7 +429,10 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
             .execute(&mut *native)
             .await?;
     }
-    assert_eq!(native_transaction.table("items").count("*").await?, 2);
+    assert_eq!(
+        native_transaction.table("items").count_column("*").await?,
+        2
+    );
     native_transaction.roll_back(None).await?;
     test.assert_database_missing("items", &[("name", "raw sqlx".into())])
         .await?;
@@ -457,7 +460,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
         .await
         .unwrap_err();
     assert_eq!(error.to_string(), "callback failed");
-    assert_eq!(external.table("items").count("*").await?, 1);
+    assert_eq!(external.table("items").count_column("*").await?, 1);
 
     let interrupted = test
         .database_transaction(|test| {
@@ -469,14 +472,14 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
                     .insert(&[Record::from([("name".into(), "abandoned".into())])])
                     .await?;
                 drop(abandoned);
-                assert!(db.table("items").count("*").await.is_err());
+                assert!(db.table("items").count_column("*").await.is_err());
                 Ok(())
             })
         })
         .await
         .unwrap_err();
     assert!(interrupted.to_string().contains("transaction"));
-    assert_eq!(external.table("items").count("*").await?, 1);
+    assert_eq!(external.table("items").count_column("*").await?, 1);
 
     {
         let (written, ready) = tokio::sync::oneshot::channel();
@@ -495,7 +498,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
             result = ready => result?,
         }
     }
-    assert_eq!(external.table("items").count("*").await?, 1);
+    assert_eq!(external.table("items").count_column("*").await?, 1);
     Ok(())
 }
 
@@ -550,7 +553,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     assert!(
         tokio::time::timeout(
             std::time::Duration::from_secs(3),
-            first_db.table("items").count("*"),
+            first_db.table("items").count_column("*"),
         )
         .await?
         .is_err()
@@ -940,7 +943,8 @@ async fn mysql_database_migrations_rebuilds_and_rolls_back_the_owned_schema()
                     .await?
                     .assert_status(StatusCode::NO_CONTENT);
                 assert_eq!(
-                    tokio::spawn(async move { db.table("items").count("*").await }).await??,
+                    tokio::spawn(async move { db.table("items").count_column("*").await })
+                        .await??,
                     2
                 );
 
@@ -1408,7 +1412,7 @@ async fn mysql_refresh_rolls_back_every_selected_connection()
                 manager
                     .connection(Some("reports::read"))?
                     .table("items")
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 2
             );
@@ -1416,8 +1420,8 @@ async fn mysql_refresh_rolls_back_every_selected_connection()
         })
     })
     .await?;
-    assert_eq!(primary.table("items").count("*").await?, 1);
-    assert_eq!(reports.table("items").count("*").await?, 1);
+    assert_eq!(primary.table("items").count_column("*").await?, 1);
+    assert_eq!(reports.table("items").count_column("*").await?, 1);
 
     app.database_transaction_on::<()>(&["primary", "primary::read"], |_| {
         Box::pin(async { panic!("duplicate connection selection must not run the callback") })
@@ -1440,8 +1444,8 @@ async fn mysql_refresh_rolls_back_every_selected_connection()
         .await
         .unwrap_err();
     assert!(failure.to_string().contains("transaction"));
-    assert_eq!(primary.table("items").count("*").await?, 1);
-    assert_eq!(reports.table("items").count("*").await?, 1);
+    assert_eq!(primary.table("items").count_column("*").await?, 1);
+    assert_eq!(reports.table("items").count_column("*").await?, 1);
 
     app.database_transaction_on(&["reports"], |app| {
         Box::pin(async {
@@ -1455,8 +1459,8 @@ async fn mysql_refresh_rolls_back_every_selected_connection()
         })
     })
     .await?;
-    assert_eq!(primary.table("items").count("*").await?, 2);
-    assert_eq!(reports.table("items").count("*").await?, 1);
+    assert_eq!(primary.table("items").count_column("*").await?, 2);
+    assert_eq!(reports.table("items").count_column("*").await?, 1);
     app.close().await?;
     Ok(())
 }
@@ -1601,7 +1605,7 @@ async fn mysql_refresh_database_prepares_once_and_retries_after_interruption()
                     test.database()
                         .await?
                         .table("refresh_probe")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .is_err()
                 );

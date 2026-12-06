@@ -133,7 +133,11 @@ async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
                 .is_err()
         );
         assert_eq!(
-            table().r#where("code", "=", "d").count("*").await.unwrap(),
+            table()
+                .r#where("code", "=", "d")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
 
@@ -148,7 +152,11 @@ async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
         assert!(db.has_modified_records());
         transaction.roll_back(None).await.unwrap();
         assert_eq!(
-            table().r#where("code", "=", "e").count("*").await.unwrap(),
+            table()
+                .r#where("code", "=", "e")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
         assert!(matches!(
@@ -689,7 +697,7 @@ async fn cross_and_straight_join_variants() {
                     .unwrap()
                     .contains(" straight_join `app_join_labels` as `app_b` on ")
             );
-            assert_eq!(straight.count("*").await.unwrap(), 3);
+            assert_eq!(straight.count_column("*").await.unwrap(), 3);
             assert_eq!(
                 straight_sub.get_bindings().unwrap(),
                 ["blue".into(), 1.into(), 4.into()]
@@ -699,7 +707,7 @@ async fn cross_and_straight_join_variants() {
                 orders()
                     .straight_join_where("join_labels as b", "b.code", "=", "red")
                     .r#where("o.id", "=", 1)
-                    .count("*")
+                    .count_column("*")
                     .await
                     .unwrap(),
                 1
@@ -860,7 +868,7 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
     assert_eq!(
         db.table("update_probe.orders")
             .r#where("score", "=", 0)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         3
@@ -1024,7 +1032,7 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
         assert_eq!(
             db.table("lateral_items")
                 .r#where("id", "=", 32)
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -1167,13 +1175,13 @@ async fn sql_server_joined_and_bounded_writes() {
         transaction
             .table("dbo.write_probe")
             .r#where("id", "=", 5)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
     );
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(table().count("*").await.unwrap(), 5);
+    assert_eq!(table().count_column("*").await.unwrap(), 5);
 
     assert_eq!(joined().delete().await.unwrap(), 2);
     assert_eq!(
@@ -1272,16 +1280,19 @@ async fn sql_server_truncate_and_json_write_boundary() {
         blocked, DatabaseError::SqlServer { source: tiberius::error::Error::Server(error), .. }
             if error.code() == 4712
     ));
-    assert_eq!(db.table(events).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(events).count_column("*").await.unwrap(), 2);
     db.statement("DROP TABLE truncate_probe.app_children", &[])
         .await
         .unwrap();
 
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction.table(events).truncate().await.unwrap();
-    assert_eq!(transaction.table(events).count("*").await.unwrap(), 0);
+    assert_eq!(
+        transaction.table(events).count_column("*").await.unwrap(),
+        0
+    );
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(db.table(events).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(events).count_column("*").await.unwrap(), 2);
     assert_eq!(
         db.table(events).insert_get_id(insert()).await.unwrap(),
         53.into()
@@ -1297,7 +1308,7 @@ async fn sql_server_truncate_and_json_write_boundary() {
         db.get_query_log()[0].query,
         "truncate table [truncate_probe].[app_events]"
     );
-    assert_eq!(db.table(events).count("*").await.unwrap(), 0);
+    assert_eq!(db.table(events).count_column("*").await.unwrap(), 0);
     assert_eq!(db.table("dbo.events").value("id").await.unwrap(), 71.into());
     assert_eq!(
         db.table(events).insert_get_id(insert()).await.unwrap(),
@@ -1362,13 +1373,19 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
             .as_deref(),
         Some("0A000"),
     );
-    assert_eq!(db.table(parents).count("*").await.unwrap(), 2);
-    assert_eq!(db.table(children).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(parents).count_column("*").await.unwrap(), 2);
+    assert_eq!(db.table(children).count_column("*").await.unwrap(), 2);
 
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction.table(parents).truncate().await.unwrap();
-    assert_eq!(transaction.table(parents).count("*").await.unwrap(), 0);
-    assert_eq!(transaction.table(children).count("*").await.unwrap(), 0);
+    assert_eq!(
+        transaction.table(parents).count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(
+        transaction.table(children).count_column("*").await.unwrap(),
+        0
+    );
     assert_eq!(
         transaction
             .table(parents)
@@ -1378,8 +1395,8 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
         11.into(),
     );
     transaction.roll_back(None).await.unwrap();
-    assert_eq!(db.table(parents).count("*").await.unwrap(), 2);
-    assert_eq!(db.table(children).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(parents).count_column("*").await.unwrap(), 2);
+    assert_eq!(db.table(children).count_column("*").await.unwrap(), 2);
     assert_eq!(
         db.table(parents)
             .insert_get_id(record([("label", "next".into())]))
@@ -1394,8 +1411,8 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
         db.get_query_log()[0].query,
         r#"truncate table "truncate_probe"."app_parents" restart identity cascade"#,
     );
-    assert_eq!(db.table(parents).count("*").await.unwrap(), 0);
-    assert_eq!(db.table(children).count("*").await.unwrap(), 0);
+    assert_eq!(db.table(parents).count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table(children).count_column("*").await.unwrap(), 0);
     assert_eq!(
         db.table("public.parents").value("id").await.unwrap(),
         71.into()
@@ -1793,10 +1810,10 @@ async fn verify(db: Connection, mysql: bool) {
         ));
     } else {
         tx.table("q_items").truncate().await.unwrap();
-        assert_eq!(tx.table("q_items").count("*").await.unwrap(), 0);
+        assert_eq!(tx.table("q_items").count_column("*").await.unwrap(), 0);
     }
     tx.roll_back(None).await.unwrap();
-    assert_eq!(items().count("*").await.unwrap(), 1);
+    assert_eq!(items().count_column("*").await.unwrap(), 1);
     if !mysql {
         let mut tx = db.begin_transaction().await.unwrap();
         tx.unprepared("CREATE TEMP TABLE app_q_items (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT); INSERT INTO app_q_items VALUES (10, 'temporary')").await.unwrap();
@@ -2175,7 +2192,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
     tx.roll_back(None).await.unwrap();
     assert_eq!(
         db.table("q_cross_catalog_archive")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -2210,7 +2227,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         db.table("q_cross_catalog")
             .where_in_sub("column_name", &mut source)
             .unwrap()
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2

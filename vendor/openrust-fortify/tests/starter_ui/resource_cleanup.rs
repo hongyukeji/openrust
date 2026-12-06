@@ -90,12 +90,15 @@ async fn resource_cleanup_queue_and_ledger_rollback_together_and_committed_worke
             .await
             .unwrap();
         assert_eq!(
-            tx.table("user_resource_cleanups").count("*").await.unwrap(),
+            tx.table("user_resource_cleanups")
+                .count_column("*")
+                .await
+                .unwrap(),
             1
         );
-        assert_eq!(tx.table("jobs").count("*").await.unwrap(), 1);
+        assert_eq!(tx.table("jobs").count_column("*").await.unwrap(), 1);
         tx.roll_back(None).await.unwrap();
-        assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
         assert!(
             cleanup
                 .status(&db, &ticket.id, &ticket.receipt)
@@ -145,7 +148,7 @@ async fn resource_cleanup_queue_and_ledger_rollback_together_and_committed_worke
                 .status,
             "completed"
         );
-        assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
         queue
             .dispatch(
                 payload,
@@ -159,8 +162,8 @@ async fn resource_cleanup_queue_and_ledger_rollback_together_and_committed_worke
             .await
             .unwrap();
         assert_eq!(worker().await, 0);
-        assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
-        assert_eq!(db.table("users").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+        assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
     })
     .await;
 }
@@ -209,12 +212,15 @@ async fn resource_cleanup_rejects_nontransactional_queue_and_unowned_paths_witho
             );
             tx.roll_back(None).await.unwrap();
         }
-        assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
         assert_eq!(
-            db.table("user_resource_cleanups").count("*").await.unwrap(),
+            db.table("user_resource_cleanups")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
-        assert_eq!(db.table("users").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
     })
     .await;
 }
@@ -344,7 +350,10 @@ async fn resource_cleanup_storage_failure_remains_trackable_and_redelivery_recov
             0
         );
         assert_eq!(
-            db.table("user_resource_cleanups").count("*").await.unwrap(),
+            db.table("user_resource_cleanups")
+                .count_column("*")
+                .await
+                .unwrap(),
             0
         );
         assert_eq!(
@@ -418,7 +427,7 @@ async fn avatar_reservation_attached_in_user_transaction_survives_cancellation_a
             .unwrap();
         assert_eq!(worker().await, 0);
         assert!(disk.exists(&path).await.unwrap());
-        assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
     })
     .await;
 }
@@ -501,7 +510,7 @@ async fn avatar_reservation_rolled_back_attachment_and_late_write_are_reclaimed_
             .unwrap();
         assert_eq!(worker().await, 0);
         assert!(!disk.exists(&path).await.unwrap());
-        assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
     })
     .await;
 }

@@ -151,7 +151,7 @@ impl DatabaseEntriesRepository {
                     .table("telescope_entries")
                     .where_exact_text("type", "exception")
                     .where_exact_text("family_hash", hash)
-                    .count("*")
+                    .count_column("*")
                     .await?;
                 self.connection
                     .table("telescope_entries")

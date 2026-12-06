@@ -2632,7 +2632,7 @@ async fn markdown_mailable_selects_theme_for_immediate_and_queued_delivery() {
         .await;
         assert_eq!(connection_queue.size(Some("mail-theme")).await.unwrap(), 0);
     }
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
 
     let api = format!("http://127.0.0.1:{http}/api/v1");
     let listing: Json = reqwest::get(format!("{api}/messages"))
@@ -3350,8 +3350,11 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
     .await;
     assert_eq!(queue.size(Some("mail")).await.unwrap(), 0);
     assert_eq!(queue.size(Some("database")).await.unwrap(), 0);
-    assert_eq!(db.table("notifications").count("*").await.unwrap(), 1);
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("notifications").count_column("*").await.unwrap(),
+        1
+    );
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     assert_eq!(
         db.table("notifications")
             .value("notifiable_id")
@@ -3477,7 +3480,10 @@ async fn http_on_demand_notification_broadcasts_from_an_artisan_worker() {
     );
     let sent = mailer.sent().unwrap();
     assert_eq!(sent[0].message.recipients(), ["ondemand@example.test"]);
-    assert_eq!(db.table("notifications").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("notifications").count_column("*").await.unwrap(),
+        0
+    );
     assert_eq!(
         queue.size(Some("broadcast-notifications")).await.unwrap(),
         1
@@ -3498,7 +3504,7 @@ async fn http_on_demand_notification_broadcasts_from_an_artisan_worker() {
         queue.size(Some("broadcast-notifications")).await.unwrap(),
         0
     );
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     let log = std::fs::read_to_string(log_path).unwrap();
     for expected in [
         "payment.notification",
@@ -3601,7 +3607,10 @@ async fn artisan_checks_live_notification_guard_after_http_dispatch() {
     };
     let payload: Payload = serde_json::from_str(&payload).unwrap();
     assert_eq!(payload.options().max_tries, Some(2));
-    assert_eq!(db.table("notifications").count("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("notifications").count_column("*").await.unwrap(),
+        0
+    );
 
     std::fs::remove_file(&deny).unwrap();
     std::fs::write(&allow, b"enabled").unwrap();
@@ -3617,12 +3626,15 @@ async fn artisan_checks_live_notification_guard_after_http_dispatch() {
     )
     .await;
     assert_eq!(queue.size(Some("guarded")).await.unwrap(), 0);
-    assert_eq!(db.table("notifications").count("*").await.unwrap(), 1);
+    assert_eq!(
+        db.table("notifications").count_column("*").await.unwrap(),
+        1
+    );
     assert_eq!(
         db.table("notifications").value("id").await.unwrap(),
         Value::Text(ALLOW_NOTICE.into())
     );
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
 
     drop_delivery_tables(&db).await;
     server.abort();
@@ -3843,7 +3855,7 @@ async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_p
         )
         .await;
     }
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     drop_delivery_tables(&db).await;
     provider.abort();
     let records = records.lock().unwrap();
@@ -4244,8 +4256,8 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
         )
         .await;
     }
-    assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     drop_delivery_tables(&db).await;
     provider.abort();
     assert_eq!(
@@ -4360,7 +4372,7 @@ async fn notification_envelope_and_attachment_sources_survive_queue_delivery() {
         )
         .await;
     }
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     let api = format!("http://127.0.0.1:{mailpit}/api/v1");
     let listing: Json = reqwest::get(format!("{api}/messages"))
         .await
@@ -4687,7 +4699,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         db.table("jobs").value("attempts").await.unwrap(),
         Value::Unsigned(1)
     );
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     std::fs::write(&marker, b"enabled").unwrap();
     artisan(
         &root.0,
@@ -4704,7 +4716,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         db.table("jobs").value("attempts").await.unwrap(),
         Value::Unsigned(2)
     );
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     available.store(true, Ordering::Relaxed);
     for connection in ["database", "redis"] {
         artisan(
@@ -4720,7 +4732,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         )
         .await;
     }
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     assert_eq!(downloads.load(Ordering::Relaxed), 3);
     let api = format!("http://127.0.0.1:{mailpit}/api/v1");
     let listing: Json = reqwest::get(format!("{api}/messages"))
@@ -4924,7 +4936,7 @@ async fn artisan_worker_records_a_failed_smtp_delivery_after_retry() {
             Value::Integer(1)
         }
     );
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     artisan(
         &root.0,
         &[
@@ -4936,7 +4948,7 @@ async fn artisan_worker_records_a_failed_smtp_delivery_after_retry() {
         ],
     )
     .await;
-    assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
     let failure = db.table("failed_jobs").value("exception").await.unwrap();
     let Value::Text(failure) = failure else {
         panic!("missing failed job");
@@ -5390,7 +5402,7 @@ async fn real_artisan_worker_preserves_bcp47_mail_and_notification_locales() {
         )
         .await
         .unwrap();
-    assert_eq!(db.table("jobs").count("*").await.unwrap(), 55);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 55);
     let serialized = db.table("jobs").pluck("payload").await.unwrap();
     let payloads = serialized
         .iter()
@@ -5413,9 +5425,12 @@ async fn real_artisan_worker_preserves_bcp47_mail_and_notification_locales() {
         ],
     )
     .await;
-    assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
-    assert_eq!(db.table("notifications").count("*").await.unwrap(), 18);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(
+        db.table("notifications").count_column("*").await.unwrap(),
+        18
+    );
     let records: Vec<Json> = std::fs::read_to_string(records)
         .unwrap()
         .lines()

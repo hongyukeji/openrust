@@ -38,7 +38,7 @@ impl DatabaseWebhookStore {
         Ok(self
             .retention_query(self.connection.table("webhook_calls"), days)?
             .use_write_pdo()
-            .count("*")
+            .count_column("*")
             .await?)
     }
 

@@ -115,7 +115,10 @@ async fn browser_devices_list_and_persistent_revocation_reject_stale_session_wri
             .connection(None)
             .unwrap();
         assert_eq!(
-            db.table("user_browser_sessions").count("*").await.unwrap(),
+            db.table("user_browser_sessions")
+                .count_column("*")
+                .await
+                .unwrap(),
             1,
             "注册响应轮换会话ID后须登记最终设备"
         );
@@ -381,7 +384,10 @@ async fn browser_devices_prune_expired_records_is_idempotent_and_preserves_activ
             );
             assert!(output.stdout.contains(&expected.to_string()));
             assert_eq!(
-                db.table("user_browser_sessions").count("*").await.unwrap(),
+                db.table("user_browser_sessions")
+                    .count_column("*")
+                    .await
+                    .unwrap(),
                 1
             );
         }
@@ -489,7 +495,10 @@ async fn browser_devices_revocation_after_confirmation_claim_prevents_a_delayed_
             .connection(None)
             .unwrap();
         assert_eq!(
-            db.table("personal_access_tokens").count("*").await.unwrap(),
+            db.table("personal_access_tokens")
+                .count_column("*")
+                .await
+                .unwrap(),
             0,
             "已领取的确认状态不能越过设备撤销点签发PAT"
         );

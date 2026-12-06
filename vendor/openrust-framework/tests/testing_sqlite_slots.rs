@@ -105,7 +105,14 @@ async fn observe_slot(
     let app = fixture(root, migrations).create().unwrap();
     __with_application(app, "test_sqlite_slot", async |app| {
         let database = connection(&app);
-        assert_eq!(database.table("slot_items").count("*").await.unwrap(), 1);
+        assert_eq!(
+            database
+                .table("slot_items")
+                .count_column("*")
+                .await
+                .unwrap(),
+            1
+        );
         let schema = database
             .get_schema_builder()
             .has_table("slot_schema_version")
@@ -213,7 +220,14 @@ async fn simultaneous_applications_hold_different_slots() {
         let app = fixture(root.path(), MIGRATIONS).create().unwrap();
         __with_application(app, "parallel_sqlite_slot", async move |app| {
             let database = connection(&app);
-            assert_eq!(database.table("slot_items").count("*").await.unwrap(), 1);
+            assert_eq!(
+                database
+                    .table("slot_items")
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                1
+            );
             barrier.wait().await;
             PathBuf::from(database.get_database_name())
         })
@@ -248,7 +262,14 @@ async fn preserves_an_already_resolved_private_connection() {
         .unwrap();
     let path = __with_application(app, "resolved_sqlite", async |app| {
         let database = connection(&app);
-        assert_eq!(database.table("slot_items").count("*").await.unwrap(), 1);
+        assert_eq!(
+            database
+                .table("slot_items")
+                .count_column("*")
+                .await
+                .unwrap(),
+            1
+        );
         PathBuf::from(database.get_database_name())
     })
     .await;

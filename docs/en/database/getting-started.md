@@ -141,7 +141,7 @@ Use `Db::using_connection` when queries, models, and transactions started in a f
 use openrust::database::Db;
 
 let total = Db::using_connection("reporting", async {
-    Db::table("reports")?.count("*").await
+    Db::table("reports")?.count().await
 }).await?;
 ```
 

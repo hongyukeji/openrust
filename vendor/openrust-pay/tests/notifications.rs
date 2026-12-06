@@ -118,7 +118,7 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
     assert_eq!(
         connection
             .table("payment_notifications")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -207,7 +207,7 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
     assert_eq!(
         connection
             .table("payment_notifications")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

@@ -1163,7 +1163,7 @@ async fn mysql_revocation_crosses_chunk_boundary_without_skipping_tokens() {
         let query = db
             .table("oauth_access_tokens")
             .r#where("revoked", "=", false);
-        assert_eq!(query.count("*").await.unwrap(), 0);
+        assert_eq!(query.count_column("*").await.unwrap(), 0);
     })
     .await;
     cleanup(&manager).await;

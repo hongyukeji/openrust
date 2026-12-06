@@ -42,7 +42,7 @@ pub(super) fn count<M: MassPrunable>(
             .scoped()
             .map_err(ConsoleError::from_source)?
             .0
-            .count("*")
+            .count_column("*")
             .await
             .map_err(ConsoleError::from_source)
     })

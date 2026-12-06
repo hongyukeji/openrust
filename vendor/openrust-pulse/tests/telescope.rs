@@ -142,7 +142,7 @@ async fn vapor_check_runs_one_beat_and_flushes_telescope_before_exit() {
     assert_eq!(
         entries()
             .r#where("content", "like", "%pulse loop probe%")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -150,7 +150,7 @@ async fn vapor_check_runs_one_beat_and_flushes_telescope_before_exit() {
     assert_eq!(
         entries()
             .r#where("content", "like", "%pulse loop probe vapor%")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -187,7 +187,7 @@ async fn long_running_check_stores_telescope_each_iteration_and_exits_on_shared_
                 .table("telescope_entries")
                 .r#where("type", "=", "log")
                 .r#where("content", "like", "%pulse loop probe%")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
                 > 0

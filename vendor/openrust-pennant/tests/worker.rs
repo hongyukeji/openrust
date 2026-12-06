@@ -113,5 +113,5 @@ async fn native_worker_isolates_feature_values_across_success_and_failed_jobs() 
         *values.lock().unwrap(),
         vec![json!(0), json!(1), json!(2), json!(3)]
     );
-    assert_eq!(connection.table("jobs").count("*").await.unwrap(), 0);
+    assert_eq!(connection.table("jobs").count_column("*").await.unwrap(), 0);
 }

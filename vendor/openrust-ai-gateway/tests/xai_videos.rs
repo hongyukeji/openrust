@@ -223,7 +223,10 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             }
         }
         let usage = || db.table("ai_gateway_usage").r#where("request_id", "=", id);
-        assert_eq!(usage().where_null("finished_at").count("*").await?, 1);
+        assert_eq!(
+            usage().where_null("finished_at").count_column("*").await?,
+            1
+        );
         for (arguments, expected) in [
             (vec!["ai:gateway:budget:show", "team"], hold),
             (vec!["ai:gateway:budget:show", "video", "--account"], "0.1"),
@@ -249,7 +252,13 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                         .assert_successful();
                 }
             }
-            assert_eq!(usage().where_not_null("finished_at").count("*").await?, 1);
+            assert_eq!(
+                usage()
+                    .where_not_null("finished_at")
+                    .count_column("*")
+                    .await?,
+                1
+            );
         }
         for (token, path, expected) in [
             (
@@ -383,7 +392,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         };
         assert_eq!(error["error"]["message"], message);
     }
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 4);
     upstream.await??;
     Ok(())
 }

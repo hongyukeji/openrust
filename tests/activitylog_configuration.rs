@@ -216,7 +216,11 @@ async fn native_artisan_discovers_activitylog_publishes_migrates_and_caches_conf
     assert!(String::from_utf8_lossy(&cached.stdout).contains("clean_after_days"));
     run(&["activitylog:clean", "--days=365"], true);
     assert_eq!(
-        connection.table("activity_log").count("*").await.unwrap(),
+        connection
+            .table("activity_log")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     run(&["migrate:status"], true);

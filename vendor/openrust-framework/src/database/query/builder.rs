@@ -17,6 +17,7 @@ pub(super) mod bindings;
 mod chunks;
 pub(in crate::database) mod dates;
 pub(in crate::database) mod pagination;
+mod row_count;
 mod subqueries;
 mod vectors;
 mod writes;
@@ -2157,8 +2158,30 @@ impl<'connection> Builder<'connection> {
         })
     }
 
+    /// 统计查询返回的行或分组，包含去重、分页与 UNION 的影响。
     #[track_caller]
-    pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
+    pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<'connection> {
+        let (query, transaction) = match &self.executor {
+            Executor::Transaction(transaction, name) => (
+                Ok(self.snapshot()),
+                Some((transaction.query_view(), name.clone())),
+            ),
+            _ => (self.clone_connection_query(), None),
+        };
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            let mut view;
+            let mut query = query?;
+            if let Some((transaction, name)) = transaction {
+                view = transaction;
+                query.executor = Executor::Transaction(&mut view, name);
+            }
+            query.count_result_rows(false).await
+        })
+    }
+
+    /// 对指定列执行 SQL COUNT，忽略列值为 NULL 的行。
+    #[track_caller]
+    pub fn count_column(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             count_value(self.aggregate("count", column).await?)
                 .ok_or(DatabaseError::InvalidQuery("count result"))
@@ -2166,7 +2189,11 @@ impl<'connection> Builder<'connection> {
     }
 
     /// 统计查询返回的记录，包括分组、去重和分页的效果。
-    pub(in crate::database) async fn count_selected_rows(mut self) -> DatabaseResult<u64> {
+    pub(in crate::database) async fn count_selected_rows(self) -> DatabaseResult<u64> {
+        self.count_result_rows(true).await
+    }
+
+    async fn count_result_rows(mut self, model_projection: bool) -> DatabaseResult<u64> {
         self.prepare_execution()?;
         let grouped = !self.groups.is_empty() || !self.havings.is_empty();
         let paged = self.get_limit().is_some() || self.get_offset().is_some();
@@ -2185,10 +2212,17 @@ impl<'connection> Builder<'connection> {
         if self.columns.is_empty() && self.unions.is_empty() && self.group_limit.is_none() {
             if grouped || !distinct {
                 self.select_implicit_group_projection();
-            } else if !self.joins.is_empty() {
+            } else if model_projection && !self.joins.is_empty() {
                 let columns = format!("{}.*", self.relation_qualifier());
                 self = self.select([columns]);
             }
+        }
+        if !model_projection
+            && self.grammar()?.is_mysql()
+            && self.unions.is_empty()
+            && self.group_limit.is_none()
+        {
+            self.normalize_mysql_count_projection().await?;
         }
         let (inner, bindings) = self.compile_select(None, None)?;
         let table = self.grammar()?.table("aggregate_table")?;
@@ -2202,8 +2236,12 @@ impl<'connection> Builder<'connection> {
         if matches!(self.distinct, Distinct::All) {
             self.distinct = Distinct::None;
         }
-        self.columns
-            .push(Expression::new("1 as aggregate_row").into());
+        let expression = if self.groups.is_empty() && !self.havings.is_empty() {
+            "count(*) as aggregate_row"
+        } else {
+            "1 as aggregate_row"
+        };
+        self.columns.push(Expression::new(expression).into());
     }
 
     async fn execute_row_count(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<u64> {

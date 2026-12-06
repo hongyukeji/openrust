@@ -16,7 +16,14 @@ async fn defaults_false_zero_null_empty_and_reset_are_distinct() {
     let f = Fixture::new().await;
     let s = f.site().await;
     assert_eq!(s.get().await.name, "Default");
-    assert_eq!(f.connection.table(&f.table).count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.connection
+            .table(&f.table)
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     s.fill(json!({"name":"","enabled":false,"count":0,"description":null}))
         .await
         .unwrap();
@@ -62,7 +69,14 @@ async fn invalid_edits_are_atomic_and_do_not_leak_values() {
         assert_eq!(s.get().await.name, "Default");
     }
     s.save().await.unwrap();
-    assert_eq!(f.connection.table(&f.table).count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.connection
+            .table(&f.table)
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     assert!(!format!("{s:?}").contains("Default"));
     f.close().await;
 }

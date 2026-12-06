@@ -459,7 +459,7 @@ impl JobHandler for Handler {
                     if db
                         .table("receipts")
                         .r#where("name", "=", "allow")
-                        .count("*")
+                        .count_column("*")
                         .await
                         .map_err(execution)?
                         == 0 =>
@@ -471,7 +471,7 @@ impl JobHandler for Handler {
                     while db
                         .table("receipts")
                         .r#where("name", "=", release.as_str())
-                        .count("*")
+                        .count_column("*")
                         .await
                         .map_err(execution)?
                         == 0
@@ -1837,7 +1837,7 @@ async fn verify_model_restoration(
     .await;
     assert_eq!(json_lines(&output)[1]["status"], "failed");
     assert_eq!(queue.size(Some("missing-model")).await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
     for _ in 0..2 {
         assert!(matches!(
             manager
@@ -1848,7 +1848,7 @@ async fn verify_model_restoration(
         ));
         run(root, &["queue:work", "--queue=missing-model", "--once"]).await;
         assert_eq!(queue.size(Some("missing-model")).await.unwrap(), 0);
-        assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
     }
     run(root, &["queue:flush"]).await;
     schema.drop_if_exists("queued_models").await.unwrap();
@@ -1982,7 +1982,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         request(address, "missing-chain").await;
         run(&root.0, &["queue:work", "--queue=missing-chain", "--once"]).await;
         assert_eq!(queue.size(Some("missing-chain")).await.unwrap(), 0);
-        assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     }
     #[cfg(windows)]
     if std::env::var_os("TEST_WORKER_CTRL_C_ONLY").is_some() {
@@ -2008,7 +2008,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "flaky")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2063,13 +2063,13 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
             .any(|row| row["job"] == "terminal" && row["status"] == "failed")
     );
     assert_eq!(queue.size(None).await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 2);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 2);
     assert_eq!(rows.last().unwrap()["reason"], "timed_out");
     assert_eq!(rows.last().unwrap()["exit_code"], 1);
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "late")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -2096,20 +2096,20 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     .await
     .unwrap();
     run(&root.0, &["queue:retry", terminal]).await;
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
     run(&root.0, &["queue:work", "--once"]).await;
     assert_eq!(queue.size(None).await.unwrap(), 0);
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "terminal")
             .r#where("value", "=", 1_i64)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
     );
     run(&root.0, &["queue:flush"]).await;
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
 
     #[cfg(unix)]
     {
@@ -2122,7 +2122,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
             while db
                 .table("receipts")
                 .r#where("name", "=", "slow")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
                 == 0
@@ -2151,7 +2151,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         assert_eq!(
             db.table("receipts")
                 .r#where("name", "=", "slow_done")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -2248,7 +2248,7 @@ async fn verify_worker_control(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -2385,7 +2385,7 @@ async fn verify_worker_control(
         db.table("receipts")
             .r#where("name", "=", QueuePaused::NAME)
             .r#where("value", "=", 3)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -2540,7 +2540,7 @@ async fn verify_worker_lifecycle(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -2641,7 +2641,7 @@ async fn verify_job_pop_events(
     let processed = || async {
         db.table("receipts")
             .r#where("name", "=", "control_default")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -2801,7 +2801,7 @@ async fn verify_job_attempt_events(
     let count = || async {
         db.table("receipts")
             .r#where("name", "=", "control_default")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -2844,7 +2844,7 @@ async fn verify_worker_signals(
             while db
                 .table("receipts")
                 .r#where("name", "=", name)
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
                 == 0
@@ -2903,7 +2903,7 @@ async fn verify_worker_signals(
     let starts = || async {
         db.table("receipts")
             .r#where("name", "=", WorkerStarting::NAME)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -2936,7 +2936,7 @@ async fn verify_worker_signals(
             db.table("receipts")
                 .r#where("name", "=", WorkerInterrupted::NAME)
                 .r#where("value", "=", i64::from(signal.as_raw()))
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1,
@@ -2961,7 +2961,7 @@ async fn verify_job_interruption(
             while db
                 .table("receipts")
                 .r#where("name", "=", "interrupt_gate")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
                 == 0
@@ -3006,7 +3006,7 @@ async fn verify_job_interruption(
     let alarm = rustix::process::Signal::ALARM.as_raw();
     #[cfg(not(unix))]
     let alarm = 14;
-    let before = db.table("failed_jobs").count("*").await.unwrap();
+    let before = db.table("failed_jobs").count_column("*").await.unwrap();
     for kind in ["interrupt_timeout", "interrupt_error"] {
         request(address, kind).await;
         let out = run(root, &["queue:work", "--json", "--once", "--tries=2"]).await;
@@ -3027,7 +3027,7 @@ async fn verify_job_interruption(
         assert_eq!(json_lines(&out)[1]["status"], "failed");
     }
     assert_eq!(
-        db.table("failed_jobs").count("*").await.unwrap(),
+        db.table("failed_jobs").count_column("*").await.unwrap(),
         before + 2
     );
 }
@@ -3186,7 +3186,7 @@ async fn verify_job_rate_limits(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -3258,7 +3258,7 @@ async fn verify_crash_exception_count(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -3277,7 +3277,7 @@ async fn verify_crash_exception_count(
         .unwrap();
         worker
     };
-    let failed_before = db.table("failed_jobs").count("*").await.unwrap();
+    let failed_before = db.table("failed_jobs").count_column("*").await.unwrap();
     request(address, "crash_twice").await;
     for attempts in 1..=2 {
         let mut worker = start("crash_twice", attempts, "0").await;
@@ -3343,7 +3343,7 @@ async fn verify_crash_exception_count(
         assert_eq!(count(kind).await, 2);
     }
     assert_eq!(
-        db.table("failed_jobs").count("*").await.unwrap(),
+        db.table("failed_jobs").count_column("*").await.unwrap(),
         failed_before + 2
     );
     assert_eq!(queue.size(Some("crashes")).await.unwrap(), 0);
@@ -3362,7 +3362,7 @@ async fn verify_stop_retry_policy(
         "--once",
         "--tries=0",
     ];
-    let failed_before = db.table("failed_jobs").count("*").await.unwrap();
+    let failed_before = db.table("failed_jobs").count_column("*").await.unwrap();
     for kind in ["policy_type", "policy_predicate"] {
         request(address, kind).await;
         let out = run(root, &args).await;
@@ -3407,7 +3407,7 @@ async fn verify_stop_retry_policy(
     );
     assert_eq!(json_lines(&out).last().unwrap()["attempts"], 2, "{out}");
     assert_eq!(
-        db.table("failed_jobs").count("*").await.unwrap(),
+        db.table("failed_jobs").count_column("*").await.unwrap(),
         failed_before + 2
     );
     assert_eq!(queue.size(Some("policy")).await.unwrap(), 0);
@@ -3431,7 +3431,7 @@ async fn verify_max_exceptions(
     let old_payload: Payload = serde_json::from_value(old_payload).unwrap();
     assert_eq!(old_payload.options().max_exceptions, None);
 
-    let failed_before = db.table("failed_jobs").count("*").await.unwrap();
+    let failed_before = db.table("failed_jobs").count_column("*").await.unwrap();
     let args = [
         "queue:work",
         "--json",
@@ -3456,7 +3456,7 @@ async fn verify_max_exceptions(
         assert_eq!(history, &["success", "released_after_exception", "failed"]);
     }
     assert_eq!(
-        db.table("failed_jobs").count("*").await.unwrap(),
+        db.table("failed_jobs").count_column("*").await.unwrap(),
         failed_before + 2
     );
 
@@ -3467,7 +3467,7 @@ async fn verify_max_exceptions(
     assert_eq!(row["status"], "failed", "{output}");
     assert_eq!(row["attempts"], 1);
     assert_eq!(
-        db.table("failed_jobs").count("*").await.unwrap(),
+        db.table("failed_jobs").count_column("*").await.unwrap(),
         failed_before + 3
     );
     assert_eq!(queue.size(Some("exceptions")).await.unwrap(), 0);
@@ -3489,7 +3489,7 @@ async fn verify_job_overlap(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -3612,7 +3612,7 @@ async fn verify_conditional_middleware(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -3682,7 +3682,7 @@ async fn verify_exception_throttle(
     limiter: &str,
 ) {
     let name = |kind| format!("throttle_{limiter}_{kind}");
-    let failed_before = db.table("failed_jobs").count("*").await.unwrap();
+    let failed_before = db.table("failed_jobs").count_column("*").await.unwrap();
     let queue_name = format!("throttle-{limiter}");
     let queue_arg = format!("--queue={queue_name}");
     let args = [
@@ -3724,7 +3724,7 @@ async fn verify_exception_throttle(
         async move {
             db.table("receipts")
                 .r#where("name", "=", job)
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap()
         }
@@ -3733,7 +3733,7 @@ async fn verify_exception_throttle(
     assert_eq!(count("success").await, 1);
     assert_eq!(count("blocked").await, 0);
     assert_eq!(
-        db.table("failed_jobs").count("*").await.unwrap(),
+        db.table("failed_jobs").count_column("*").await.unwrap(),
         failed_before + 1
     );
     assert_eq!(queue.size(Some(&queue_name)).await.unwrap(), 5);
@@ -4059,7 +4059,7 @@ async fn verify_windows_ctrl_c(
     let count = |name: &'static str| async move {
         db.table("receipts")
             .r#where("name", "=", name)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap()
     };
@@ -4102,7 +4102,7 @@ async fn verify_windows_ctrl_c(
         db.table("receipts")
             .r#where("name", "=", WorkerInterrupted::NAME)
             .r#where("value", "=", 2)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

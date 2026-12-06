@@ -263,7 +263,7 @@ impl JobHandler for Probe {
                 && db
                     .table("receipts")
                     .r#where("name", "=", "allow")
-                    .count("*")
+                    .count_column("*")
                     .await
                     .unwrap()
                     == 0
@@ -975,7 +975,7 @@ async fn exercise(mysql: Option<&str>) {
     let batches = openrust::bus::DatabaseBatchRepository::new(db.clone(), "job_batches").unwrap();
     request(address, "sync", 500).await;
     request(address, "missing-callback", 500).await;
-    assert_eq!(db.table("job_batches").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("job_batches").count_column("*").await.unwrap(), 0);
     let missing = request(address, "missing-model", 200).await.unwrap();
     let missing_id = missing["id"].as_str().unwrap();
     let once = ["queue:work", "database", "--queue=chain", "--once"];
@@ -983,8 +983,8 @@ async fn exercise(mysql: Option<&str>) {
     let completed = batches.find(missing_id).await.unwrap().unwrap();
     assert_eq!(completed.pending_jobs, 1);
     assert_eq!(completed.failed_jobs, 0);
-    assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     for table in ["batch_callbacks", "job_batches"] {
         let column = if table == "job_batches" {
             "id"
@@ -1024,7 +1024,7 @@ async fn exercise(mysql: Option<&str>) {
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "summary")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1032,7 +1032,7 @@ async fn exercise(mysql: Option<&str>) {
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "detail")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -1154,7 +1154,7 @@ async fn exercise(mysql: Option<&str>) {
             )
             .await;
             assert!(locked.contains("command is already running"), "{locked}");
-            assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
             assert!(lock.release().await.unwrap());
 
             let reject_retry = if mysql.is_some() {
@@ -1164,11 +1164,11 @@ async fn exercise(mysql: Option<&str>) {
             };
             db.unprepared(reject_retry).await.unwrap();
             artisan_status(&root.0, &["queue:retry-batch", id, "--isolated"], 1).await;
-            assert_eq!(db.table("cache_locks").count("*").await.unwrap(), 0);
+            assert_eq!(db.table("cache_locks").count_column("*").await.unwrap(), 0);
             assert_eq!(
                 db.table("failed_jobs")
                     .r#where("uuid", "=", batch.failed_job_ids[0].as_str())
-                    .count("*")
+                    .count_column("*")
                     .await
                     .unwrap(),
                 1
@@ -1198,10 +1198,10 @@ async fn exercise(mysql: Option<&str>) {
                     .sum::<usize>(),
                 1
             );
-            assert_eq!(db.table("jobs").count("*").await.unwrap(), 1);
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
             let repeat = artisan(&root.0, &retry).await;
             assert!(repeat.contains("no longer available to retry"), "{repeat}");
-            assert_eq!(db.table("jobs").count("*").await.unwrap(), 1);
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
             artisan(
                 &root.0,
                 &["queue:work", "database", "--queue=batch", "--once"],
@@ -1221,7 +1221,7 @@ async fn exercise(mysql: Option<&str>) {
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "skipped")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -1229,7 +1229,7 @@ async fn exercise(mysql: Option<&str>) {
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "after")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1242,8 +1242,8 @@ async fn exercise(mysql: Option<&str>) {
     };
     db.unprepared(reject_second).await.unwrap();
     request(address, "rollback", 500).await;
-    assert_eq!(db.table("jobs").count("*").await.unwrap(), 0);
-    assert_eq!(db.table("job_batches").count("*").await.unwrap(), 3);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("job_batches").count_column("*").await.unwrap(), 3);
     verify_pruning(&root.0, &db).await;
     let explicit = request(address, "cancel-explicit", 200).await.unwrap();
     let id = explicit["id"].as_str().unwrap();
@@ -1358,7 +1358,7 @@ async fn exercise(mysql: Option<&str>) {
         .await
         .unwrap();
     artisan(&root.0, &["queue:prune-failed", "--hours=24"]).await;
-    assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     server.abort();
 }
 
@@ -1371,9 +1371,12 @@ async fn verify_external_batch(
 ) {
     let queue = manager.connection(Some(driver)).unwrap();
     if driver == "sqs" && std::env::var_os("TEST_SQS_BATCH_REJECT_SECOND").is_some() {
-        let before = db.table("job_batches").count("*").await.unwrap();
+        let before = db.table("job_batches").count_column("*").await.unwrap();
         request(address, driver, 500).await;
-        assert_eq!(db.table("job_batches").count("*").await.unwrap(), before);
+        assert_eq!(
+            db.table("job_batches").count_column("*").await.unwrap(),
+            before
+        );
         assert_eq!(queue.size(None).await.unwrap(), 2);
         artisan(base, &["queue:work", driver, "--stop-when-empty"]).await;
         return;
@@ -1406,7 +1409,7 @@ async fn verify_external_batch(
 async fn chain_receipt(db: &Connection, name: &str) -> u64 {
     db.table("receipts")
         .r#where("name", "=", name)
-        .count("*")
+        .count_column("*")
         .await
         .unwrap()
 }
@@ -1490,7 +1493,7 @@ async fn verify_chain_database_handoff(
     assert_eq!(
         db.table("jobs")
             .r#where("queue", "=", "chain")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1686,7 +1689,7 @@ async fn verify_chained_batches(
         assert_eq!(
             db.table("job_batches")
                 .r#where("name", "=", name.as_str())
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -2084,7 +2087,7 @@ async fn verify_database_append(base: &Path, db: &Connection, address: std::net:
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "loaded")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -2099,7 +2102,10 @@ async fn verify_database_cross_batch(
 ) {
     let batch = request(address, "database-cross", 200).await.unwrap();
     let id = batch["id"].as_str().unwrap();
-    assert_eq!(destination.table("jobs").count("*").await.unwrap(), 2);
+    assert_eq!(
+        destination.table("jobs").count_column("*").await.unwrap(),
+        2
+    );
     request(address, &format!("append/{id}/cross-extra"), 200).await;
     artisan(
         base,
@@ -2132,9 +2138,12 @@ async fn verify_redis_batch(
         .set("queues:redis-batch", b"reject publication")
         .await
         .unwrap();
-    let before = db.table("job_batches").count("*").await.unwrap();
+    let before = db.table("job_batches").count_column("*").await.unwrap();
     request(address, "redis-batch", 500).await;
-    assert_eq!(db.table("job_batches").count("*").await.unwrap(), before);
+    assert_eq!(
+        db.table("job_batches").count_column("*").await.unwrap(),
+        before
+    );
     redis.command("DEL", &[ready.as_bytes()]).await.unwrap();
     let batch = request(address, "redis-batch", 200).await.unwrap();
     let id = batch["id"].as_str().unwrap();

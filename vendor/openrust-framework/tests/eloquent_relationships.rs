@@ -5607,7 +5607,7 @@ async fn verify_related_touch(db: &Connection) {
         db.table("relation_featured_posts")
             .r#where("author_id", "=", 1)
             .r#where("post_id", "=", 4)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -6771,7 +6771,7 @@ async fn create_or_first_reads_the_writer_when_replica_has_no_rows() {
     let db = connect(
         json!({"driver":"sqlite","database":write,"read":{"database":read},"sticky":false}),
     );
-    assert!(db.table("relation_posts").count("*").await.is_err());
+    assert!(db.table("relation_posts").count_column("*").await.is_err());
     Box::pin(verify_create_or_first(&db, false, true)).await;
 }
 
@@ -6789,7 +6789,7 @@ async fn verify_pivot_or_fail(db: &Connection, owner: &Author) {
         1
     );
     let custom = FEATURED_POSTS.using::<Membership>().with_pivot(["label"]);
-    let count_events = || db.table("relation_membership_events").count("*");
+    let count_events = || db.table("relation_membership_events").count_column("*");
     let baseline = count_events().await.unwrap();
     assert!(custom.detach_or_fail(owner, Some(&keys)).await.is_err());
     assert!(
@@ -7185,7 +7185,7 @@ async fn verify_counter_events(
     );
     assert_eq!(
         db.table("relation_counter_events")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -7449,7 +7449,7 @@ async fn verify_default_pivot_events(
 
     let committed_events = db
         .table("relation_membership_events")
-        .count("*")
+        .count_column("*")
         .await
         .unwrap();
     let scoped = relation().where_pivot_with(|q| q.r#where("label", "=", 8));
@@ -7464,7 +7464,7 @@ async fn verify_default_pivot_events(
     assert_eq!(drain(), [Deleting, Deleted, Saving, Creating, Created]);
     assert_eq!(
         db.table("relation_membership_events")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         committed_events
@@ -7551,7 +7551,7 @@ async fn verify_custom_pivot(config: Json) {
     );
     assert_eq!(
         db.table("relation_membership_events")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -7700,14 +7700,14 @@ async fn verify_custom_pivot(config: Json) {
     assert_eq!(relation.detach(&owner, Some(&[2.into()])).await.unwrap(), 0);
     assert_eq!(
         db.table("relation_featured_posts")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
     );
     assert_eq!(
         db.table("relation_membership_events")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         3
@@ -7724,7 +7724,7 @@ async fn verify_custom_pivot(config: Json) {
     assert!(scoped.sync(&owner, &[]).await.unwrap().detached.is_empty());
     assert_eq!(
         db.table("relation_featured_posts")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
@@ -7775,7 +7775,7 @@ async fn verify_custom_pivot(config: Json) {
     );
     assert_eq!(
         db.table("relation_morph_memberships")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -7786,7 +7786,7 @@ async fn verify_custom_pivot(config: Json) {
     assert_eq!(result.detached, vec![2.into()]);
     assert_eq!(
         db.table("relation_morph_memberships")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -7811,7 +7811,7 @@ async fn verify_custom_pivot(config: Json) {
         db.table("relation_featured_posts")
             .r#where("author_id", "=", 1)
             .r#where("post_id", "=", 2)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

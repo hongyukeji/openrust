@@ -85,7 +85,7 @@ fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> App
         })
         .with_routing(Routing::default().routes(|router: &mut Router| {
             router.get("/items", || async {
-                Ok::<_, HttpError>(Json(Db::connection(None)?.table("slot_items").count("*").await?))
+                Ok::<_, HttpError>(Json(Db::connection(None)?.table("slot_items").count_column("*").await?))
             })?;
             Ok(())
         }))
@@ -236,7 +236,14 @@ async fn simultaneous_and_externally_busy_slots_are_not_reassigned() {
         let app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
         __with_application(app, "parallel_mysql_slot", async move |app| {
             let database = connection(&app);
-            assert_eq!(database.table("slot_items").count("*").await.unwrap(), 1);
+            assert_eq!(
+                database
+                    .table("slot_items")
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                1
+            );
             barrier.wait().await;
             database.get_database_name().to_owned()
         })

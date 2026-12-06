@@ -293,7 +293,10 @@ async fn mysql_password_rejects_invalid_credentials_parameters_and_clients() {
         500
     );
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.cleanup().await;
@@ -370,8 +373,16 @@ async fn mysql_password_native_model_hook_public_clients_basic_and_veto_rollback
     );
     f.passport.use_token_model::<SelectedToken>();
     f.veto.store(true, Ordering::Relaxed);
-    let before = f.db.table("oauth_access_tokens").count("*").await.unwrap();
-    let refresh_before = f.db.table("oauth_refresh_tokens").count("*").await.unwrap();
+    let before =
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap();
+    let refresh_before =
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap();
     assert_eq!(
         f.password_request(&client, "77", "password", None)
             .await
@@ -379,11 +390,17 @@ async fn mysql_password_native_model_hook_public_clients_basic_and_veto_rollback
         500
     );
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         before
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         refresh_before
     );
     f.cleanup().await;
@@ -425,14 +442,26 @@ async fn mysql_implicit_consent_fragment_scope_subject_resource_and_single_consu
             .status(),
         401
     );
-    assert_eq!(f.db.table("oauth_auth_codes").count("*").await.unwrap(), 0);
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_auth_codes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(f.implicit_decide(&browser, &view, true).await.status(), 400);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     assert_eq!(
@@ -498,7 +527,10 @@ async fn mysql_implicit_errors_use_validated_fragment_and_never_untrusted_redire
         .await;
     assert_eq!(json_body(response).await["error"], "unsupported_grant_type");
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.cleanup().await;
@@ -539,7 +571,10 @@ async fn mysql_implicit_csrf_nonce_disable_mutated_client_and_rollback() {
     f.veto.store(true, Ordering::Relaxed);
     assert_eq!(f.implicit_decide(&browser, &view, true).await.status(), 500);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.veto.store(false, Ordering::Relaxed);
@@ -555,7 +590,10 @@ async fn mysql_implicit_csrf_nonce_disable_mutated_client_and_rollback() {
         .unwrap();
     assert_eq!(f.implicit_decide(&browser, &view, true).await.status(), 401);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.cleanup().await;
@@ -610,14 +648,21 @@ async fn mysql_optional_scopes_defaults_client_restrictions_and_storage_failure(
         .drop_if_exists("users")
         .await
         .unwrap();
-    let before = f.db.table("oauth_access_tokens").count("*").await.unwrap();
+    let before =
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap();
     let response = f
         .password_request(&password, "alice@test", "password", None)
         .await;
     assert_eq!(response.status(), 500);
     assert_eq!(json_body(response).await["error"], "server_error");
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         before
     );
     f.cleanup().await;
@@ -643,7 +688,10 @@ async fn mysql_implicit_competing_consent_and_changed_redirect_cannot_issue_twic
     assert_eq!(statuses.iter().filter(|s| **s == 302).count(), 1);
     assert_eq!(statuses.iter().filter(|s| **s == 400).count(), 1);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     let view = json_body(
@@ -663,7 +711,10 @@ async fn mysql_implicit_competing_consent_and_changed_redirect_cannot_issue_twic
     assert_eq!(response.status(), 401);
     assert!(!response.headers().contains_key("location"));
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     f.cleanup().await;

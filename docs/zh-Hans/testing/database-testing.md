@@ -16,7 +16,7 @@ use openrust::{Application, support::facades::{Db, Schema}};
 #[openrust::test]
 async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     assert!(Schema::has_table("users").await?);
-    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 0);
+    assert_eq!(Db::connection(None)?.table("users").count().await?, 0);
     Ok(())
 }
 ```
@@ -70,7 +70,7 @@ fn application_with_author() -> Application {
 
 #[openrust::test(app = application_with_author)]
 async fn starts_with_an_author(app: Application) -> ProviderResult {
-    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    assert_eq!(Db::connection(None)?.table("users").count().await?, 1);
     MakesHttpRequests::get(&app, "/up").await.assert_ok();
     Ok(())
 }
@@ -78,7 +78,7 @@ async fn starts_with_an_author(app: Application) -> ProviderResult {
 #[openrust::test]
 async fn seeds_an_author_on_demand(app: Application) -> ProviderResult {
     app.seed(add_author).await?;
-    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    assert_eq!(Db::connection(None)?.table("users").count().await?, 1);
     Ok(())
 }
 ```
@@ -114,7 +114,7 @@ fn application_with_baseline() -> Application {
 #[openrust::test(app = application_with_baseline)]
 async fn starts_from_seeded_baseline(app: Application) -> ProviderResult {
     app.seed(baseline_author).await?;
-    assert_eq!(Db::connection(None)?.table("users").count("*").await?, 1);
+    assert_eq!(Db::connection(None)?.table("users").count().await?, 1);
     MakesHttpRequests::get(&app, "/up").await.assert_ok();
     Ok(())
 }

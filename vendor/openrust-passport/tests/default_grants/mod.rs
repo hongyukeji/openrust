@@ -186,7 +186,10 @@ async fn mysql_machine_issuance_scopes_subject_and_resource_boundaries() {
             .unwrap();
     assert_eq!(row.get("user_id"), Some(&Value::Null));
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     for (path, status) in [
@@ -356,7 +359,10 @@ async fn mysql_personal_access_uses_provider_subject_name_lifetime_and_camel_res
         200
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     let id = token["accessTokenId"].as_str().unwrap().to_owned();
@@ -443,7 +449,10 @@ async fn mysql_personal_provider_fallback_invalid_scope_and_atomic_veto() {
         .await;
     assert_eq!(response.status(), 500);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.veto.store(false, Ordering::Relaxed);
@@ -542,7 +551,10 @@ async fn mysql_typed_token_events_preserve_payload_order_after_commit_and_rollba
     fail.store(true, Ordering::Relaxed);
     assert_eq!(f.machine_token(&machine, Some("read")).await.status(), 500);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     assert_eq!(committed.lock().unwrap().len(), 1);
@@ -721,7 +733,10 @@ async fn mysql_cookie_fresh_user_scopes_csrf_bearer_priority_and_expiry() {
         401
     );
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.cleanup().await;

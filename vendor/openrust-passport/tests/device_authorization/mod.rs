@@ -348,14 +348,17 @@ async fn mysql_device_atomic_competition_and_token_save_veto_preserve_code() {
     let code = data["device_code"].as_str().unwrap();
     assert_eq!(f.device_poll(&client, code).await.status(), 500);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
         f.db.table("oauth_device_codes")
             .r#where("id", "=", code)
             .r#where("revoked", "=", false)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -368,11 +371,17 @@ async fn mysql_device_atomic_competition_and_token_save_veto_preserve_code() {
         "{statuses:?}"
     );
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     assert_eq!(
-        f.db.table("oauth_refresh_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_refresh_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         1
     );
     f.cleanup().await;
@@ -407,7 +416,10 @@ async fn mysql_device_session_nonce_cross_session_and_runtime_revocation() {
         .unwrap();
     assert_eq!(f.device_decide(&a, &view, true).await.status(), 400);
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     f.cleanup().await;
@@ -602,7 +614,10 @@ async fn mysql_device_unique_code_retries_are_bounded_and_model_cancellation_fai
         assert_eq!(response.status(), expected_status);
         assert_eq!(attempts.load(Ordering::Relaxed), expected_attempts);
         assert_eq!(
-            f.db.table("oauth_device_codes").count("*").await.unwrap(),
+            f.db.table("oauth_device_codes")
+                .count_column("*")
+                .await
+                .unwrap(),
             if expected_status == 200 { 2 } else { 1 }
         );
         f.cleanup().await;
@@ -692,14 +707,17 @@ async fn mysql_device_database_errors_and_other_application_never_issue_credenti
         .await
         .unwrap();
     assert_eq!(
-        f.db.table("oauth_access_tokens").count("*").await.unwrap(),
+        f.db.table("oauth_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
         other
             .db
             .table("oauth_access_tokens")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -774,7 +792,7 @@ async fn mysql_device_real_chromium_browser_approval() {
     assert_eq!(
         f.db.table("oauth_device_codes")
             .r#where("revoked", "=", true)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1

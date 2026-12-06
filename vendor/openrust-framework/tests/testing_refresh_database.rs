@@ -126,14 +126,14 @@ fn configure(root: &Path) -> ApplicationBuilder {
                     .statement("INSERT INTO test_records (id) VALUES (?)", &[1_i64.into()])
                     .await?;
                 Ok::<_, openrust::http::HttpError>(Json(
-                    connection.table("test_records").count("*").await?,
+                    connection.table("test_records").count_column("*").await?,
                 ))
             })?;
             router.get("/records", || async {
                 Ok::<_, openrust::http::HttpError>(Json(
                     Db::connection(None)?
                         .table("test_records")
-                        .count("*")
+                        .count_column("*")
                         .await?,
                 ))
             })?;
@@ -155,7 +155,7 @@ async fn migrates_before_http_and_rolls_back_an_application_test() {
     let mut app = configure(root.path()).refresh_database().create().unwrap();
     app.boot().await.unwrap();
     let conn = connection(&app);
-    assert_eq!(conn.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(conn.table("migrations").count_column("*").await.unwrap(), 1);
     let result = __with_application(app, "rollback", async |app| {
         app.post("/records").await.assert_ok().assert_json_exact(1);
         MakesHttpRequests::get(&app, "/records")
@@ -172,8 +172,11 @@ async fn migrates_before_http_and_rolls_back_an_application_test() {
     })
     .await;
     assert_eq!(result, Err("测试逻辑失败"));
-    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
-    assert_eq!(conn.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(
+        conn.table("test_records").count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(conn.table("migrations").count_column("*").await.unwrap(), 1);
 
     let kernel = Kernel::new(configure(root.path()).refresh_database().create().unwrap());
     assert_eq!(served_records(kernel).await, "0");
@@ -285,7 +288,7 @@ async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
             assert_eq!(
                 Db::connection(None)?
                     .table("test_records")
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 1
             );
@@ -337,7 +340,10 @@ async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
         assert!(error.to_string().contains("只能访问当前测试事务"));
     })
     .await;
-    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
+    assert_eq!(
+        conn.table("test_records").count_column("*").await.unwrap(),
+        0
+    );
     assert!(!root.path().join("existing.sqlite").exists());
 }
 
@@ -376,8 +382,11 @@ async fn failed_seed_rolls_back_before_the_test_body_runs() {
     .await
     .unwrap_err();
     assert!(error.to_string().contains("测试播种失败"));
-    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
-    assert_eq!(conn.table("migrations").count("*").await.unwrap(), 1);
+    assert_eq!(
+        conn.table("test_records").count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(conn.table("migrations").count_column("*").await.unwrap(), 1);
 }
 #[openrust::database::seeder]
 async fn compiled_child() -> openrust::support::ProviderResult {
@@ -471,7 +480,7 @@ async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
                     Ok::<_, openrust::http::HttpError>(Json(
                         Db::connection(None)?
                             .table("test_records")
-                            .count("*")
+                            .count_column("*")
                             .await?,
                     ))
                 })?;
@@ -542,7 +551,10 @@ async fn seed_once_commits_rows_and_deduplicates_test_seed_calls() {
         .unwrap();
     app.boot().await.unwrap();
     let conn = connection(&app);
-    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 1);
+    assert_eq!(
+        conn.table("test_records").count_column("*").await.unwrap(),
+        1
+    );
     __with_application(app, "seed_once_deduplicates", async |app| {
         app.seed(test_only_extra).await.unwrap();
         app.seed(compiled_default).await.unwrap();
@@ -551,11 +563,14 @@ async fn seed_once_commits_rows_and_deduplicates_test_seed_calls() {
             .assert_json_exact(2);
     })
     .await;
-    assert_eq!(conn.table("test_records").count("*").await.unwrap(), 1);
+    assert_eq!(
+        conn.table("test_records").count_column("*").await.unwrap(),
+        1
+    );
     assert_eq!(
         conn.table("test_records")
             .r#where("id", "=", 42_i64)
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -616,7 +631,7 @@ async fn failed_baseline_seeder_rolls_back_before_application_boot_finishes() {
     assert_eq!(
         connection(&app)
             .table("test_records")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0
@@ -639,7 +654,10 @@ async fn cancelled_seed_cannot_leave_an_open_savepoint_in_use() {
             () = inserted.notified() => {}
         };
         assert!(matches!(
-            connection(&app).table("test_records").count("*").await,
+            connection(&app)
+                .table("test_records")
+                .count_column("*")
+                .await,
             Err(DatabaseError::TransactionInterrupted)
         ));
     }))
@@ -766,7 +784,7 @@ async fn managed_mysql_app_refreshes_and_keeps_only_the_committed_seed_baseline(
                     Ok::<_, openrust::http::HttpError>(Json(
                         Db::connection(None)?
                             .table("test_records")
-                            .count("*")
+                            .count_column("*")
                             .await?,
                     ))
                 })?;
@@ -1026,7 +1044,7 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
                     Ok::<_, openrust::http::HttpError>(Json(
                         Db::connection(None)?
                             .table("test_records")
-                            .count("*")
+                            .count_column("*")
                             .await?,
                     ))
                 })?;
@@ -1199,7 +1217,7 @@ fn package_application(root: &Path, url: Option<&str>) -> Application {
                 Ok::<_, openrust::http::HttpError>(Json(
                     Db::connection(None)?
                         .table("package_test_records")
-                        .count("*")
+                        .count_column("*")
                         .await?,
                 ))
             })?;
@@ -1231,7 +1249,14 @@ async fn refresh_waits_for_provider_boot_migrations_before_baseline_seeding() {
         __with_application(app, "boot_registered_migrations", async |app| {
             let connection = connection(&app);
             assert_eq!(connection.get_driver_name(), expected_driver);
-            assert_eq!(connection.table("migrations").count("*").await.unwrap(), 2);
+            assert_eq!(
+                connection
+                    .table("migrations")
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                2
+            );
             MakesHttpRequests::get(&app, "/package/records")
                 .await
                 .assert_ok()

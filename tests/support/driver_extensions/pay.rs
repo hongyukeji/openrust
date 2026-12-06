@@ -247,12 +247,12 @@ impl Command for Probe {
             let database = Db::connection(None).map_err(ConsoleError::from_source)?;
             let orders = database
                 .table("pay_fixture_orders")
-                .count("*")
+                .count_column("*")
                 .await
                 .map_err(ConsoleError::from_source)?;
             let notifications = database
                 .table("payment_notifications")
-                .count("*")
+                .count_column("*")
                 .await
                 .map_err(ConsoleError::from_source)?;
             let result = json!({"payment":qr,"orders":orders,"notifications":notifications});

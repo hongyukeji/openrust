@@ -419,6 +419,17 @@ impl Transaction {
         &self.connection
     }
 
+    /// 借用活动事务的查询执行权，保留调用者对事务层级和回滚的所有权。
+    pub(super) fn query_view(&self) -> Self {
+        Self {
+            connection: self.connection.clone(),
+            session: self.session.clone(),
+            levels: self.levels.clone(),
+            floor: self.levels.len(),
+            sqlite_schema_session: None,
+        }
+    }
+
     /// 核对事务的实际查询来源，包含相同名称下不同作用域的连接。
     pub fn belongs_to(&self, connection: &Connection) -> bool {
         self.connection.same_query_source(connection)

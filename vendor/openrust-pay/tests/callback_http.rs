@@ -158,7 +158,7 @@ async fn signed_http_callbacks_acknowledge_only_committed_business_and_recover_d
         assert_eq!(
             connection
                 .table("callback_business")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -166,7 +166,7 @@ async fn signed_http_callbacks_acknowledge_only_committed_business_and_recover_d
         assert_eq!(
             connection
                 .table("payment_notifications")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             0
@@ -186,7 +186,7 @@ async fn signed_http_callbacks_acknowledge_only_committed_business_and_recover_d
         assert_eq!(
             connection
                 .table("callback_business")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1
@@ -194,7 +194,7 @@ async fn signed_http_callbacks_acknowledge_only_committed_business_and_recover_d
         assert_eq!(
             connection
                 .table("payment_notifications")
-                .count("*")
+                .count_column("*")
                 .await
                 .unwrap(),
             1

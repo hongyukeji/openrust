@@ -921,7 +921,14 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
             .to_string()
             .contains("Rejected")
     );
-    assert_eq!(database.table("job_batches").count("*").await.unwrap(), 0);
+    assert_eq!(
+        database
+            .table("job_batches")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     let observed = seen.0.lock().unwrap();
     assert_eq!(
         observed

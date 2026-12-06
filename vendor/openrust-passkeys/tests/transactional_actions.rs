@@ -329,7 +329,14 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].get_key().await, record.get_key().await);
         tx.roll_back(None).await.unwrap();
-        assert_eq!(connection.table("tx_passkeys").count("*").await.unwrap(), 0);
+        assert_eq!(
+            connection
+                .table("tx_passkeys")
+                .count_column("*")
+                .await
+                .unwrap(),
+            0
+        );
         let mut tx = connection.begin_transaction().await.unwrap();
         user.refresh_for_update(&mut tx).await.unwrap();
         let record = store
@@ -455,7 +462,14 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
                 .is_err()
         );
         tx.roll_back(None).await.unwrap();
-        assert_eq!(connection.table("tx_passkeys").count("*").await.unwrap(), 1);
+        assert_eq!(
+            connection
+                .table("tx_passkeys")
+                .count_column("*")
+                .await
+                .unwrap(),
+            1
+        );
         observer.cancel_save.store(false, Ordering::SeqCst);
         service.use_passkey_model::<NoOpSave>();
         let fresh = authenticator::Authenticator::new(14);
@@ -544,7 +558,14 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(connection.table("tx_passkeys").count("*").await.unwrap(), 0);
+        assert_eq!(
+            connection
+                .table("tx_passkeys")
+                .count_column("*")
+                .await
+                .unwrap(),
+            0
+        );
         let native = authenticator::Authenticator::new(13);
         let options = GenerateRegistrationOptions(service.clone())
             .call(&user)

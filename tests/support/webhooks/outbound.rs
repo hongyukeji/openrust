@@ -299,7 +299,7 @@ impl Listener for RecordDeliveryEvent {
                 .table("jobs")
                 .r#where("queue", "=", "webhook-outgoing")
                 .r#where("payload", "like", format!("%{}%", payload.delivery_id))
-                .count("*")
+                .count_column("*")
                 .await
                 .map_err(event_error)?;
             let body = payload.body().map_err(event_error)?;

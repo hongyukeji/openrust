@@ -226,7 +226,14 @@ async fn persistence_atomicity_identity_concurrency_pagination_and_retention() {
             .await
             .is_err()
     );
-    assert_eq!(f.connection.table("business").count("*").await.unwrap(), 0);
+    assert_eq!(
+        f.connection
+            .table("business")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
     assert_eq!(logger.query().get().await.unwrap().len(), 1);
     let signal = Arc::new(tokio::sync::Notify::new());
     let ready = signal.clone();
@@ -432,7 +439,11 @@ async fn fluent_entries_reset_causers_anonymous_status_and_explicit_timestamp() 
     assert!(!status.disabled());
     assert!(entry.log("after suppression").await.unwrap().is_some());
     assert_eq!(
-        f.connection.table("activity_log").count("*").await.unwrap(),
+        f.connection
+            .table("activity_log")
+            .count_column("*")
+            .await
+            .unwrap(),
         4
     );
     f.close().await;

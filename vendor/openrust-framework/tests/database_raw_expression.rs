@@ -62,7 +62,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
     let query = connection
         .table("raw_orders")
         .filter((conditions | raw!("score = 9")) & !raw!("status = {excluded}"));
-    assert_eq!(query.count("*").await?, 2);
+    assert_eq!(query.count_column("*").await?, 2);
 
     let none: [&str; 0] = [];
     let mut invalid = connection
@@ -192,7 +192,13 @@ async fn postgres_raw_keeps_native_json_operators_between_bound_expressions() ->
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].get("gift"), Some(&Value::Bool(true)));
         assert_eq!(rows[0].get("scaled"), Some(&Value::Integer(30)));
-        assert_eq!(db.table("raw_json").filter(operator()).count("*").await?, 1);
+        assert_eq!(
+            db.table("raw_json")
+                .filter(operator())
+                .count_column("*")
+                .await?,
+            1
+        );
         db.get_schema_builder().drop("raw_json").await?;
     }
     Ok(())

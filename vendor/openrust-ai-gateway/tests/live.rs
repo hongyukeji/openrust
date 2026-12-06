@@ -96,13 +96,16 @@ async fn live_provider_rejections_settle_without_pending_calls()
         let body = response.json::<Value>()?;
         assert_eq!(body["error"]["code"], "upstream_error");
         assert!(!body.to_string().contains("private upstream details"));
-        assert_eq!(db.table("ai_gateway_live_calls").count("*").await?, 0);
+        assert_eq!(
+            db.table("ai_gateway_live_calls").count_column("*").await?,
+            0
+        );
         assert_eq!(
             db.table("ai_gateway_usage")
                 .r#where("status", "=", i64::from(upstream_status))
                 .r#where("outcome", "=", "upstream_error")
                 .where_not_null("finished_at")
-                .count("*")
+                .count_column("*")
                 .await?,
             settled
         );

@@ -825,6 +825,25 @@ impl PhysicalConnection {
         )
     }
 
+    pub(super) async fn mysql_projection_names(
+        &mut self,
+        sql: &str,
+        bindings: &[Value],
+    ) -> DatabaseResult<Vec<String>> {
+        let Self::Mysql(lease) = self else {
+            return Err(DatabaseError::InvalidQuery("需要 MySQL 投影元数据"));
+        };
+        let prepared = Bindings::from(bindings).prepare(sql, true)?;
+        let sql = prepared.sql.as_ref();
+        let values = prepared.values();
+        let statement = prepare_query!(lease, sql, values);
+        Ok(statement
+            .columns()
+            .iter()
+            .map(|column| sqlx::Column::name(column).to_owned())
+            .collect())
+    }
+
     pub(super) async fn select_one<'a>(
         &mut self,
         sql: &str,

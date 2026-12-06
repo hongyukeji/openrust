@@ -1121,7 +1121,7 @@ async fn verify_replication(config: Json, id: &str) {
     assert_eq!(
         db.table("replica_articles")
             .r#where("title", "=", "new title")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         1
@@ -1267,12 +1267,18 @@ async fn verify_replication(config: Json, id: &str) {
     ));
     assert_eq!(
         db.table("replica_articles_archive")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         2
     );
-    assert_eq!(db.table("replica_articles").count("*").await.unwrap(), 3);
+    assert_eq!(
+        db.table("replica_articles")
+            .count_column("*")
+            .await
+            .unwrap(),
+        3
+    );
     let archived_key = || [("id".into(), 100.into())].into();
     let found = archive_template
         .new_query()
@@ -1399,7 +1405,7 @@ async fn verify_replication(config: Json, id: &str) {
     assert_eq!(
         db.table("replica_articles_archive")
             .r#where("title", "=", "draft only")
-            .count("*")
+            .count_column("*")
             .await
             .unwrap(),
         0

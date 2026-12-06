@@ -93,7 +93,7 @@ async fn sql_server_tds_bindings_transactions_and_schema() {
         .unwrap();
     transaction.roll_back(None).await.unwrap();
     transaction.commit().await.unwrap();
-    assert_eq!(db.table(&table).count("*").await.unwrap(), 2);
+    assert_eq!(db.table(&table).count_column("*").await.unwrap(), 2);
     db.table(&table)
         .upsert(&[record("first", 5)], &["name"], Some(&["score"]))
         .await
@@ -833,7 +833,7 @@ async fn sql_server_keeps_original_error_when_server_already_rolled_back() {
             .await,
         Err(DatabaseError::TransactionClosed)
     ));
-    assert_eq!(db.table(table).count("*").await.unwrap(), 0);
+    assert_eq!(db.table(table).count_column("*").await.unwrap(), 0);
 
     let failure = db
         .transaction(

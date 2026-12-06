@@ -136,10 +136,15 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        0
+    );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         76
     );
@@ -174,11 +179,16 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     }
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         76
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        0
+    );
     assert_eq!(initialize_calls.load(Ordering::Relaxed), 0);
     app.app().container().instance(environment)?;
     for locale in ["ja", "zh-Hant", "sv"] {
@@ -194,11 +204,16 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     }
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         77
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        0
+    );
     assert_eq!(initialize_calls.load(Ordering::Relaxed), 0);
     app.app().container().instance(factory)?;
     let recovered = app.artisan(initialize).await;
@@ -209,11 +224,16 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         76
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 1);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        1
+    );
     assert_eq!(initialize_calls.load(Ordering::Relaxed), 1);
 
     let input = files.path().join("manual.json");
@@ -260,7 +280,12 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         rejected.stderr.trim(),
         "同じ請求書の改訂番号に異なるデータが含まれています。"
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        2
+    );
 
     if db.get_driver_name() == "sqlite" {
         let mut report = json!({
@@ -278,7 +303,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         ];
         let mut counts = Vec::new();
         for table in tables {
-            counts.push(db.table(table).count("*").await?);
+            counts.push(db.table(table).count_column("*").await?);
         }
         for (table, expected) in [
             (tables[0], "請求書を保存できませんでした。"),
@@ -306,7 +331,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             assert_eq!(rejected.stderr.trim(), expected, "{table}");
             for (tracked, before) in tables.into_iter().zip(counts.iter()) {
                 assert_eq!(
-                    db.table(tracked).count("*").await?,
+                    db.table(tracked).count_column("*").await?,
                     *before,
                     "{table}: {tracked}"
                 );
@@ -314,7 +339,11 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         }
         app.artisan(command).await.assert_successful();
         for (table, before) in tables.into_iter().zip(counts.iter()) {
-            assert_eq!(db.table(table).count("*").await?, *before + 1, "{table}");
+            assert_eq!(
+                db.table(table).count_column("*").await?,
+                *before + 1,
+                "{table}"
+            );
         }
 
         for (table, expected) in [
@@ -340,7 +369,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             assert_eq!(
                 db.table(table)
                     .r#where("report_id", "=", id)
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 0
             );
@@ -446,10 +475,15 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        0
+    );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -482,11 +516,16 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     let corrected: Value = serde_json::from_str(&corrected.stdout)?;
     assert_ne!(corrected["report_id"], imported["report_id"]);
     assert_eq!(corrected["totals"][0]["reported"], "0.137001");
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        2
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 7);
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         0
     );
@@ -496,14 +535,24 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             .status,
         0
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        2
+    );
     let restarted = app
         .artisan(run.into_iter().chain(["--revision=3", "--restart"]))
         .await;
     restarted.assert_successful();
     let restarted: Value = serde_json::from_str(&restarted.stdout)?;
     assert_eq!(restarted["totals"][0]["reported"], "0.3");
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        3
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 11);
     let cycle = app.artisan(run.into_iter().chain(["--revision=4"])).await;
     assert_ne!(cycle.status, 0);
@@ -511,10 +560,15 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         cycle.stderr.trim(),
         "The OpenAI organization cost report pagination cursor is invalid."
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        3
+    );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -524,10 +578,15 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         foreign.stderr.trim(),
         "The OpenAI organization cost report contains an invalid time bucket, project, or amount."
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        3
+    );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -537,10 +596,15 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         serde_json::from_str::<Value>(&recovered.stdout)?["totals"][0]["reported"],
         "0.7"
     );
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 4);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        4
+    );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         0
     );
@@ -556,7 +620,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(calls.load(Ordering::SeqCst), 16);
         assert_eq!(
             db.table("ai_gateway_cost_pull_checkpoints")
-                .count("*")
+                .count_column("*")
                 .await?,
             1
         );
@@ -568,10 +632,15 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         true
     );
     assert_eq!(calls.load(Ordering::SeqCst), 17);
-    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 4);
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .count_column("*")
+            .await?,
+        4
+    );
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
-            .count("*")
+            .count_column("*")
             .await?,
         0
     );
@@ -600,7 +669,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         db.table("ai_gateway_cost_reports")
             .r#where("starts_at", "=", expected as i64)
             .r#where("complete", "=", false)
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -862,7 +931,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
             Some(&amount.map_or(DbValue::Null, |amount| DbValue::Text(amount.into())))
         );
     }
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    assert_eq!(db.table("ai_gateway_charges").count_column("*").await?, 2);
     let budget = app.artisan(["ai:gateway:budget:show", "voice"]).await;
     budget.assert_successful();
     let budget: Value = serde_json::from_str(&budget.stdout)?;
@@ -970,7 +1039,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         budget
     );
     if db.get_driver_name() == "sqlite" {
-        let before = db.table("ai_gateway_usage").count("*").await?;
+        let before = db.table("ai_gateway_usage").count_column("*").await?;
         db.unprepared(concat!(
             "CREATE TRIGGER reject_realtime_admission BEFORE INSERT ON ai_gateway_usage ",
             "BEGIN SELECT RAISE(ABORT, 'private storage diagnostic'); END"
@@ -1003,7 +1072,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
             }
             _ => panic!("用量登记失败应返回 503"),
         }
-        assert_eq!(db.table("ai_gateway_usage").count("*").await?, before);
+        assert_eq!(
+            db.table("ai_gateway_usage").count_column("*").await?,
+            before
+        );
         assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
         let after_storage_failure = app.artisan(["ai:gateway:budget:show", "voice"]).await;
         after_storage_failure.assert_successful();
@@ -1024,7 +1096,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
                 WebSocketConfig::default(),
             )
             .await?;
-        let charges = db.table("ai_gateway_charges").count("*").await?;
+        let charges = db.table("ai_gateway_charges").count_column("*").await?;
         db.unprepared(concat!(
             "CREATE TRIGGER reject_realtime_usage BEFORE UPDATE ON ai_gateway_usage ",
             "BEGIN SELECT RAISE(ABORT, 'private storage diagnostic'); END"
@@ -1055,7 +1127,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
             Some(Ok(WebSocketMessage::Close(_)))
         ));
         db.unprepared("DROP TRIGGER reject_realtime_usage").await?;
-        assert_eq!(db.table("ai_gateway_charges").count("*").await?, charges);
+        assert_eq!(
+            db.table("ai_gateway_charges").count_column("*").await?,
+            charges
+        );
         assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 4);
     }
     server.abort();
@@ -4210,9 +4285,12 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         );
     }
     assert!(!directory.exists());
-    assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_image_tasks").count_column("*").await?,
+        0
+    );
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
+    assert_eq!(db.table("ai_gateway_charges").count_column("*").await?, 2);
     let expired = send(
         &mut app,
         "/v1/images/generations/async",
@@ -4260,9 +4338,12 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             "0"
         );
     }
-    assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_image_tasks").count_column("*").await?,
+        0
+    );
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
+    assert_eq!(db.table("ai_gateway_charges").count_column("*").await?, 2);
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
         assert_eq!(
@@ -4270,7 +4351,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
                 .r#where("direction", "=", direction)
                 .r#where("state", "=", "priced")
                 .r#where("amount", "=", amount)
-                .count("*")
+                .count_column("*")
                 .await?,
             1
         );
@@ -4314,7 +4395,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             "0"
         );
     }
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     let interrupted = send(
         &mut app,
@@ -4356,7 +4437,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         db.table("ai_gateway_usage")
             .where_not_null("dispatch_started_at")
             .where_null("finished_at")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -4402,7 +4483,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     assert!(!directory.exists());
     run_image_worker(&env_file, &database).await?;
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 2);
     let request_id = id.strip_prefix("imgtask_").unwrap();
     assert_eq!(
         db.table("ai_gateway_usage")
@@ -4563,7 +4644,7 @@ async fn recover_after_checkpoint_process_exit(
         format!("{:x}", Sha256::digest(image.body()))
     );
     assert_eq!(hits.load(Ordering::SeqCst), 3);
-    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 3);
+    assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 3);
     Ok(())
 }
 
@@ -4874,14 +4955,14 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         .await?
         .connection(None)?;
     // 上游四次产图，只有两次成功交付。
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 8);
+    assert_eq!(db.table("ai_gateway_charges").count_column("*").await?, 8);
     for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
         assert_eq!(
             db.table("ai_gateway_charges")
                 .r#where("direction", "=", direction)
                 .r#where("state", "=", "priced")
                 .r#where("amount", "=", amount)
-                .count("*")
+                .count_column("*")
                 .await?,
             if direction == "cost" { 4 } else { 2 }
         );
@@ -4891,7 +4972,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             .r#where("direction", "=", "receivable")
             .r#where("state", "=", "not_billable")
             .r#where("amount", "=", "0")
-            .count("*")
+            .count_column("*")
             .await?,
         2
     );
@@ -5531,7 +5612,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     assert_eq!(
         db.table("ai_gateway_usage")
             .where_null("finished_at")
-            .count("*")
+            .count_column("*")
             .await?,
         1
     );
@@ -5543,7 +5624,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(
             db.table("ai_gateway_usage")
                 .where_null("finished_at")
-                .count("*")
+                .count_column("*")
                 .await?,
             1
         );
@@ -5557,11 +5638,11 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                     .status(),
                 StatusCode::BAD_GATEWAY
             );
-            assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+            assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
             assert_eq!(
                 db.table("ai_gateway_usage")
                     .where_null("finished_at")
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 1
             );
@@ -5632,7 +5713,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(
                 db.table("ai_gateway_usage")
                     .where_null("finished_at")
-                    .count("*")
+                    .count_column("*")
                     .await?,
                 u64::from(missing == 1 || unavailable == 1 || pending == 1)
             );
@@ -5672,11 +5753,11 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         };
         assert_eq!(response["id"], id);
         assert_eq!(response["status"], status);
-        assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+        assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
         assert_eq!(
             db.table("ai_gateway_usage")
                 .where_null("finished_at")
-                .count("*")
+                .count_column("*")
                 .await?,
             u64::from(status == "in_progress")
         );
@@ -5847,7 +5928,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(balance["booked_within_limit"], "0.05");
         verify_paginated_invoice(&mut app, &invoice, dispatch).await?;
         verify_billing_period(&mut app, &db, attempt).await?;
-        let settlements = db.table("ai_gateway_budget_settlements").count("*").await?;
+        let settlements = db
+            .table("ai_gateway_budget_settlements")
+            .count_column("*")
+            .await?;
         let unknown = "0".repeat(26);
         let oversized = format!("--reference={}", "x".repeat(129));
         let reconcile = "ai:gateway:budget:reconcile";
@@ -6001,7 +6085,9 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "対応するゲートウェイの料金記録が見つかりませんでした。"
         );
         assert_eq!(
-            db.table("ai_gateway_budget_settlements").count("*").await?,
+            db.table("ai_gateway_budget_settlements")
+                .count_column("*")
+                .await?,
             settlements
         );
         return Ok(());
@@ -6096,7 +6182,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 );
             }
         }
-        assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+        assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
         let request = |item: Value| {
             json!({"model":"public-responses",
             "previous_response_id":id,"input":[item]})
@@ -6151,7 +6237,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 assert_eq!(
                     db.table("ai_gateway_usage")
                         .r#where("outcome", "=", "background_pending")
-                        .count("*")
+                        .count_column("*")
                         .await?,
                     0
                 );
@@ -6159,7 +6245,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                     .table("ai_gateway_usage")
                     .r#where("outcome", "=", "invalid_upstream_response")
                     .where_null("resource_id")
-                    .count("*")
+                    .count_column("*")
                     .await?
                     == 1
                 {
@@ -6441,7 +6527,9 @@ async fn verify_billing_period(
         assert_eq!(result.stderr.trim(), message, "{field}");
     }
     assert_eq!(
-        db.table("ai_gateway_charge_adjustments").count("*").await?,
+        db.table("ai_gateway_charge_adjustments")
+            .count_column("*")
+            .await?,
         5
     );
     Ok(())
@@ -8205,7 +8293,7 @@ async fn storage_profiles_gate_runtime_before_querying_disabled_tables() -> Test
         let response = send(&mut app, "/v1/usage", Some(&token), None).await?;
         assert_eq!(response.status().is_success(), records, "{profile}");
         if records {
-            assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+            assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
         }
         let billing = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
         billing.assert_exit_code(i32::from(!billing_enabled));
@@ -8232,7 +8320,7 @@ async fn storage_profiles_gate_runtime_before_querying_disabled_tables() -> Test
             "{profile}"
         );
         if profile == "full" {
-            assert_eq!(db.table("migrations").count("*").await?, 21);
+            assert_eq!(db.table("migrations").count_column("*").await?, 21);
         }
         app.artisan(["migrate:rollback", "--force"])
             .await
