@@ -1716,7 +1716,67 @@ async fn declared_authors() -> DatabaseResult<Collection<DeclaredAuthor>> {
         .await
 }
 
+mod static_model_reads {
+    use openrust::database::{DatabaseError, DatabaseResult, query::col};
+
+    use super::DeclaredAuthor;
+
+    pub async fn exercise() -> DatabaseResult<()> {
+        let mut ids: Vec<_> = DeclaredAuthor::all()
+            .await?
+            .into_iter()
+            .map(|author| author.id)
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(ids, [1, 2, 3]);
+        assert_eq!(
+            DeclaredAuthor::find(1_i32).await?.map(|author| author.id),
+            Some(1)
+        );
+        assert!(DeclaredAuthor::find(-1).await?.is_none());
+        assert!(matches!(
+            missing().await,
+            Err(DatabaseError::ModelNotFound("eager_authors"))
+        ));
+        assert_eq!(DeclaredAuthor::find_or_fail(&2_i64).await?.id, 2);
+        let keys = [2_i64, 2, -1];
+        let batch: Vec<DeclaredAuthor> = DeclaredAuthor::find_many(keys.as_slice()).await?;
+        assert_eq!(
+            batch.iter().map(|author| author.id).collect::<Vec<_>>(),
+            [2]
+        );
+        assert!(
+            DeclaredAuthor::find_many(std::iter::empty::<i64>())
+                .await?
+                .is_empty()
+        );
+        let condition = DeclaredAuthor::id.ge(2) & DeclaredAuthor::id.lt(3);
+        assert_eq!(
+            DeclaredAuthor::first_where(condition)
+                .await?
+                .map(|author| author.id),
+            Some(2)
+        );
+        assert!(
+            DeclaredAuthor::first_where(DeclaredAuthor::id.eq(-1))
+                .await?
+                .is_none()
+        );
+        assert!(
+            DeclaredAuthor::first_where(col("eager_authors.missing_static_model_column").eq(1))
+                .await
+                .is_err()
+        );
+        Ok(())
+    }
+
+    pub async fn missing() -> DatabaseResult<DeclaredAuthor> {
+        DeclaredAuthor::find_or_fail(-1).await
+    }
+}
+
 async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()> {
+    static_model_reads::exercise().await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -7471,6 +7531,7 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn with_declared_models() -> Result<ResponseJson<Json>, HttpError> {
+        static_model_reads::exercise().await?;
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
@@ -7602,6 +7663,10 @@ async fn sqlite_typed_eager_through_http() {
             router.get("/authors/with-column-aggregates", with_column_aggregates)?;
             router.get("/authors/with-memberships", with_memberships)?;
             router.get("/authors/with-declared-models", with_declared_models)?;
+            router.get(
+                "/authors/missing-declared-model",
+                static_model_reads::missing,
+            )?;
             router.get("/authors/missing-related-post", missing_related_post)?;
             router.post("/declared-owners", write_bound_owner)?;
             router.post("/declared-through", read_declared_through)?;
@@ -7771,6 +7836,12 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[1]["posts_sum_score"], 7);
     assert_eq!(body[1]["mentor"]["id"], 1);
     assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
+    let response = client
+        .get(format!("{url}/missing-declared-model"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 404);
     let response = client
         .get(format!("{url}/missing-related-post"))
         .send()

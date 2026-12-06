@@ -792,6 +792,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         first,
         typed_scalars,
         model_reads,
+        static_reads,
     ) = app
         .scope(async {
             let db = Db::connection(None)?;
@@ -823,6 +824,12 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                     model_reader.find(1_i64),
                     model_writer.find_many([1_i64, 99]),
                     model_writer.sole(),
+                ),
+                (
+                    RoutedCursor::all(),
+                    RoutedCursor::find_or_fail(1),
+                    RoutedCursor::find_many([1_i64, 99]),
+                    RoutedCursor::first_where(RoutedCursor::score.eq(11)),
                 ),
             ))
         })
@@ -876,6 +883,24 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         [22]
     );
     assert_eq!(sole.await?.score, 22);
+    let (all, found, batch, first) = static_reads;
+    assert_eq!(
+        all.await?
+            .iter()
+            .map(|model| model.score)
+            .collect::<Vec<_>>(),
+        [11]
+    );
+    assert_eq!(found.await?.score, 11);
+    assert_eq!(
+        batch
+            .await?
+            .iter()
+            .map(|model| model.score)
+            .collect::<Vec<_>>(),
+        [11]
+    );
+    assert_eq!(first.await?.map(|model| model.score), Some(11));
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),

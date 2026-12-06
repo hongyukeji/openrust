@@ -99,7 +99,25 @@ async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
 
 ## 查詢模型
 
-在應用程式請求或指令中使用 `Flight::query()?` 取得模型查詢建構器，使用 `Flight::all().await?` 取得套用作用域後的模型集合，或用 `Flight::find(id).await?` 依主鍵查找。模型不存在時，`find_or_fail` 回傳 `DatabaseError::ModelNotFound`。可用 `query_on` 指定資料庫連線。
+在 `#[model]` 宣告的模型上，呼叫 `query()` 開始查詢，呼叫 `all().await?` 將符合模型作用域的紀錄讀入 `Vec`，也可以用 `find(id).await?` 查找單一主鍵，或用 `find_many(keys).await?` 查找多個主鍵。模型不存在時，`find_or_fail` 回傳 `DatabaseError::ModelNotFound`。這些方法可以直接透過模型呼叫。手寫 `Model` 時，匯入 `Model` trait 後使用 `Flight::query()?` 或 `Flight::query_on(connection)`。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model(table = "flights")]
+pub struct ScheduledFlight {
+    pub id: i64,
+    pub active: bool,
+}
+
+pub async fn selected_flights(ids: &[i64]) -> DatabaseResult<Vec<ScheduledFlight>> {
+    ScheduledFlight::find_many(ids).await
+}
+
+pub async fn first_active_flight() -> DatabaseResult<Option<ScheduledFlight>> {
+    ScheduledFlight::first_where(ScheduledFlight::active.eq(true)).await
+}
+```
 
 ### 重複使用模型查詢 {#reusing-a-model-query}
 

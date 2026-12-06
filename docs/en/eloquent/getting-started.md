@@ -99,7 +99,25 @@ Use the relation method as the argument to `with` or `with_count`, and read the 
 
 ## Retrieving Models
 
-In an application request or command, use `Flight::query()?` for a model-aware builder, `Flight::all().await?` for all scoped models, or `Flight::find(id).await?` for one primary key. `find_or_fail` returns `DatabaseError::ModelNotFound` for an absent model. Use `query_on` to select an explicit database connection.
+On a model declared with `#[model]`, call `query()` to start a query. Call `all().await?` to read all scoped models as a `Vec`, `find(id).await?` to look up one key, or `find_many(keys).await?` to read the matches for several keys. `find_or_fail` returns `DatabaseError::ModelNotFound` for an absent model. These methods are available on the model itself. For a manual `Model` implementation, use `Flight::query()?` or `Flight::query_on(connection)` with the `Model` trait in scope.
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model(table = "flights")]
+pub struct ScheduledFlight {
+    pub id: i64,
+    pub active: bool,
+}
+
+pub async fn selected_flights(ids: &[i64]) -> DatabaseResult<Vec<ScheduledFlight>> {
+    ScheduledFlight::find_many(ids).await
+}
+
+pub async fn first_active_flight() -> DatabaseResult<Option<ScheduledFlight>> {
+    ScheduledFlight::first_where(ScheduledFlight::active.eq(true)).await
+}
+```
 
 ### Reusing a model query {#reusing-a-model-query}
 

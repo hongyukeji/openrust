@@ -1081,6 +1081,61 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 <Self as ::openrust::model::Model>::__declared_query().__declared_writes()
             }
 
+            /// 查询所有符合模型作用域的记录。
+            #[track_caller]
+            #vis fn all() -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<::std::vec::Vec<Self>>
+            > + ::core::marker::Send {
+                Self::query().get()
+            }
+
+            /// 按声明的主键类型查找模型。
+            #[track_caller]
+            #vis fn find<K: ::openrust::model::IntoColumnOperand<#key_ty, Kind>, Kind>(
+                key: K,
+            ) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<::core::option::Option<Self>>
+            > + ::core::marker::Send + use<K, Kind> {
+                Self::query().find(key)
+            }
+
+            /// 按主键查找模型，缺失时返回错误。
+            #[track_caller]
+            #vis fn find_or_fail<K: ::openrust::model::IntoColumnOperand<#key_ty, Kind>, Kind>(
+                key: K,
+            ) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<Self>
+            > + ::core::marker::Send + use<K, Kind> {
+                Self::query().find_or_fail(key)
+            }
+
+            /// 按查询顺序返回指定主键匹配的模型。
+            #[track_caller]
+            #vis fn find_many<K>(
+                keys: K,
+            ) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<::std::vec::Vec<Self>>
+            > + ::core::marker::Send + use<K>
+            where
+                K: ::core::iter::IntoIterator<Item:
+                    ::core::borrow::Borrow<#key_ty>
+                    + ::core::convert::TryInto<::openrust::database::Value, Error:
+                        ::core::convert::Into<::openrust::database::DatabaseError>>
+                >,
+            {
+                Self::query().find_many(keys)
+            }
+
+            /// 使用结构化条件查询首条匹配记录。
+            #[track_caller]
+            #vis fn first_where<C: ::openrust::database::query::IntoCondition>(
+                condition: C,
+            ) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<::core::option::Option<Self>>
+            > + ::core::marker::Send + use<C> {
+                Self::query().filter(condition).first()
+            }
+
             #[track_caller]
             #vis fn create() -> #create {
                 #create(<Self as #framework::CreateModel>::__create_builder())

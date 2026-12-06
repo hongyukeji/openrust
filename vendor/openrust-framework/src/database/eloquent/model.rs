@@ -540,6 +540,7 @@ pub trait Model: Sized + Send + Sync + 'static {
         Ok(Self::query()?.use_write_pdo())
     }
 
+    /// 通过通用模型接口读取带自定义集合键的模型集合。
     fn all() -> impl Future<Output = DatabaseResult<Collection<Self>>> + Send {
         async { Self::query()?.get_collection().await }
     }
