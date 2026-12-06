@@ -364,6 +364,28 @@ pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseRes
 }
 ```
 
+### 组合条件与检查子查询是否有结果 {#composable-existence-conditions}
+
+`exists(query)` 检查子查询是否至少返回一行。用 `!exists(query)` 匹配没有结果的情况。`all` 和 `any` 分别用 AND 和 OR 组合条件，并跳过 `None`。没有条件时，`all` 匹配所有行，`any` 匹配不到任何行。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::{all, any, col, exists}};
+
+pub async fn customers_to_review(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let orders = connection
+        .table("orders")
+        .filter(col("orders.customer_id").eq(col("customers.id")));
+    connection
+        .table("customers")
+        .filter(all([
+            col("active").eq(true),
+            any([exists(orders), col("requires_review").eq(true)]),
+        ]))
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨库子查询 {#mysql-cross-schema-subqueries}
 
 两个 MySQL 连接配置的服务端点一致时，可以组合它们的查询构建器。框架会给子查询尚未限定的主表加上库名，保留已指定库名的表。额外的 JOIN 表或预先构造的派生查询需显式指定库名。

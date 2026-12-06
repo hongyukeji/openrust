@@ -429,6 +429,142 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
 }
 
 #[tokio::test]
+async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
+    use openrust::database::query::{Condition, IntoCondition, all, any, exists};
+
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    for statement in [
+        "create table condition_accounts (id bigint primary key, active boolean not null)",
+        "create table condition_orders (id bigint primary key, account_id bigint, score bigint)",
+        "insert into condition_accounts values (1,true),(2,true),(3,false),(4,true)",
+        "insert into condition_orders values (11,1,20),(12,1,22),(21,2,4),(31,3,21)",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+    let accounts = || db.table("condition_accounts as a").order_by("a.id");
+    let orders = |builder: Builder<'static>, minimum| {
+        builder.filter(col("o.account_id").eq(col("a.id")) & col("o.score").gt(minimum))
+    };
+    let scored = |minimum| orders(db.table("condition_orders as o"), minimum);
+    let alternatives = Db::any([Some(exists(scored(10))), None, Some(col("a.id").eq(4))]);
+    let result = accounts().filter(Db::all([
+        Some(col("a.active").eq(true)),
+        Some(alternatives),
+    ]));
+    assert_eq!(
+        result.get_bindings().unwrap(),
+        [true.into(), 10.into(), 4.into()]
+    );
+    assert_eq!(result.pluck("a.id").await.unwrap(), [1.into(), 4.into()]);
+    let mut without_orders = accounts().filter(!Db::exists(scored(10)));
+    assert!(
+        without_orders
+            .to_sql()
+            .unwrap()
+            .contains(" not exists (select ")
+    );
+    assert_eq!(
+        without_orders.pluck("a.id").await.unwrap(),
+        [2.into(), 4.into()]
+    );
+
+    let mut empty_any = accounts().filter(any([None::<Condition>]));
+    assert!(empty_any.to_sql().unwrap().contains("where 0 = 1"));
+    assert!(empty_any.get_bindings().unwrap().is_empty());
+    assert_eq!(empty_any.count().await.unwrap(), 0);
+    let mut empty_all = accounts().filter(all(std::iter::empty::<Condition>()));
+    assert!(empty_all.to_sql().unwrap().contains("where 1 = 1"));
+    assert_eq!(empty_all.count().await.unwrap(), 4);
+    let mut omitted = accounts().filter(None::<Condition>);
+    assert!(!omitted.to_sql().unwrap().contains("where"));
+
+    struct Minimum(Option<i64>);
+    impl IntoCondition for Minimum {
+        fn into_condition(self) -> Option<Condition> {
+            self.0.map(|id| col("a.id").ge(id))
+        }
+    }
+    assert_eq!(
+        accounts()
+            .filter(Some(Minimum(Some(3))))
+            .pluck("a.id")
+            .await
+            .unwrap(),
+        [3.into(), 4.into()]
+    );
+    assert_eq!(
+        accounts()
+            .filter(all([Minimum(None), Minimum(Some(4))]))
+            .pluck("a.id")
+            .await
+            .unwrap(),
+        [4.into()]
+    );
+
+    let mut combined = col("a.id").eq(1);
+    combined |= Expression::new("a.id = ?").with_bindings(vec![3.into()]);
+    combined &= col("a.active");
+    assert_eq!(
+        accounts().filter(combined).pluck("a.id").await.unwrap(),
+        [1.into()]
+    );
+    let counts = db
+        .table("condition_orders")
+        .select(["account_id"])
+        .group_by(["account_id"])
+        .having(any([Some(col("*").count().gt(1)), None]))
+        .having(None::<Condition>);
+    assert_eq!(counts.pluck("account_id").await.unwrap(), [1.into()]);
+
+    let unrelated = connection(json!({"driver":"sqlite","database":":memory:"}));
+    assert!(matches!(
+        accounts()
+            .filter(exists(unrelated.table("outside")))
+            .get()
+            .await,
+        Err(DatabaseError::InvalidQuery("subquery connection"))
+    ));
+    let rejected = scored(10).before_query(|_| Err(DatabaseError::InvalidQuery("exists callback")));
+    assert!(matches!(
+        accounts().filter(exists(rejected)).get().await,
+        Err(DatabaseError::InvalidQuery("exists callback"))
+    ));
+
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.statement("insert into condition_orders values (41,4,25)", &[])
+        .await
+        .unwrap();
+    let deferred = orders(Db::table("condition_orders as o").unwrap(), 10);
+    let pending = tx
+        .table("condition_accounts as a")
+        .filter(all([exists(deferred), col("a.active").eq(true)]))
+        .order_by("a.id");
+    assert_eq!(pending.pluck("a.id").await.unwrap(), [1.into(), 4.into()]);
+    tx.roll_back(None).await.unwrap();
+    assert_eq!(
+        accounts()
+            .filter(all([exists(scored(10)), col("a.active").eq(true)]))
+            .pluck("a.id")
+            .await
+            .unwrap(),
+        [1.into()]
+    );
+    db.statement("drop table condition_orders", &[])
+        .await
+        .unwrap();
+    db.statement("drop table condition_accounts", &[])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries() {
     use openrust::database::query::{IntoList, expr};
 

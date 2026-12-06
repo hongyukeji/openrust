@@ -1065,8 +1065,10 @@ impl<'connection> Builder<'connection> {
     }
 
     /// 加入由类型化条件或 SQL 表达式组成的筛选条件。
-    pub fn filter(mut self, conditions: impl Into<Conditions>) -> Self {
-        self.predicates = self.predicates.append_local_scope(conditions.into());
+    pub fn filter(mut self, conditions: impl super::IntoCondition) -> Self {
+        if let Some(conditions) = conditions.into_condition() {
+            self.predicates = self.predicates.append_local_scope(conditions);
+        }
         self
     }
 
@@ -1221,8 +1223,10 @@ impl<'connection> Builder<'connection> {
     }
 
     /// 将聚合表达式和组合谓词追加到 HAVING。
-    pub fn having(mut self, condition: impl Into<Conditions>) -> Self {
-        self.havings.nested(false, |_| condition.into(), false);
+    pub fn having(mut self, condition: impl super::IntoCondition) -> Self {
+        if let Some(condition) = condition.into_condition() {
+            self.havings.nested(false, |_| condition, false);
+        }
         self
     }
 

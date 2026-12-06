@@ -88,6 +88,25 @@ impl Db {
         super::query::expr(value)
     }
 
+    /// 创建子查询的存在条件。
+    pub fn exists(query: impl super::query::IntoExists) -> super::query::Condition {
+        super::query::exists(query)
+    }
+
+    /// 创建任一条件成立的谓词。
+    pub fn any(
+        conditions: impl IntoIterator<Item: super::query::IntoCondition>,
+    ) -> super::query::Condition {
+        super::query::any(conditions)
+    }
+
+    /// 创建全部条件成立的谓词。
+    pub fn all(
+        conditions: impl IntoIterator<Item: super::query::IntoCondition>,
+    ) -> super::query::Condition {
+        super::query::all(conditions)
+    }
+
     pub fn connection(name: Option<&str>) -> DatabaseResult<Connection> {
         Self::get_facade_root()?.connection(name)
     }

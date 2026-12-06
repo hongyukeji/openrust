@@ -442,6 +442,7 @@ pub(super) async fn register(app: &Application) -> ProviderResult {
             || std::env::var_os("FIXTURE_SEND_ENDPOINTS").is_some()
             || std::env::var_os("FIXTURE_SEND_LIMITS").is_some()
             || std::env::var_os("FIXTURE_SEND_FANOUT").is_some()
+            || std::env::var_os("FIXTURE_SEND_HISTORY").is_some()
             || std::env::var_os("FIXTURE_SEND_RETENTION").is_some())
             && std::env::var_os("FIXTURE_REPLAY_UNREGISTERED").is_none()
         {

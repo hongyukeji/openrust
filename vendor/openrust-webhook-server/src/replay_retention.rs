@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use openrust::database::{Value, query::Builder};
+use openrust::database::{
+    Value,
+    query::{Builder, all, exists},
+};
 
 use crate::{
     DeliveryStore, Error, Result,
@@ -27,7 +30,7 @@ impl DeliveryStore {
         }
         let seconds = i64::from(days) * 86_400;
         let rows = self
-            .replay_audit_eligible(self.connection.table(REPLAYS), seconds)?
+            .replay_audit_eligible(self.connection.table(REPLAYS), seconds)
             .use_write_pdo()
             .order_by_column("created_at", "asc")
             .order_by_column("delivery_id", "asc")
@@ -71,7 +74,7 @@ impl DeliveryStore {
                     return Ok(0);
                 }
                 Ok(self
-                    .replay_audit_eligible(tx.table(REPLAYS), seconds)?
+                    .replay_audit_eligible(tx.table(REPLAYS), seconds)
                     .where_in("delivery_id", audit_ids)
                     .delete()
                     .await?)
@@ -86,7 +89,7 @@ impl DeliveryStore {
         })
     }
 
-    fn replay_audit_eligible<'a>(&self, query: Builder<'a>, seconds: i64) -> Result<Builder<'a>> {
+    fn replay_audit_eligible<'a>(&self, query: Builder<'a>, seconds: i64) -> Builder<'a> {
         let parent = |column: &str| {
             self.terminal_deliveries(self.connection.table(DELIVERIES))
                 .where_column("id", "=", column)
@@ -97,9 +100,11 @@ impl DeliveryStore {
                 )
                 .select(["id"])
         };
-        Ok(query
+        query
             .r#where("scope_key", "=", self.scope_key.as_str())
-            .where_exists(&mut parent("webhook_delivery_replays.original_id"))?
-            .where_exists(&mut parent("webhook_delivery_replays.delivery_id"))?)
+            .filter(all([
+                exists(parent("webhook_delivery_replays.original_id")),
+                exists(parent("webhook_delivery_replays.delivery_id")),
+            ]))
     }
 }

@@ -2420,6 +2420,19 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
             .await?,
         [2.into(), 4.into(), 7.into()]
     );
+    let high = query().filter(plays.ge(70));
+    assert_eq!(
+        query()
+            .filter(Db::all([
+                Some(Db::exists(high)),
+                None,
+                Some(Db::any([id.eq(1), id.eq(4)]))
+            ]))
+            .order_by(id.asc())
+            .model_keys()
+            .await?,
+        [1.into(), 4.into()]
+    );
     assert!(matches!(
         query().select_column(plays.max().alias(""))?.first().await,
         Err(DatabaseError::InvalidQuery(_))

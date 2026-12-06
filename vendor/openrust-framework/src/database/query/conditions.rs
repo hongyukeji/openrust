@@ -255,7 +255,7 @@ impl ValueOperand {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Boolean {
     And,
     Or,
@@ -272,6 +272,7 @@ enum Membership {
 
 #[derive(Clone)]
 enum Predicate {
+    Truth(bool),
     Value(String, String, Value),
     ExpressionComparison(Column, &'static str, Value),
     OperandComparison(Column, &'static str, ValueOperand),
@@ -312,6 +313,102 @@ pub struct Conditions(
     Option<Box<super::builder::bindings::Change>>,
 );
 
+/// 可用于查询筛选或条件组合的条件、布尔表达式及其可选形式。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不能用作查询条件",
+    label = "应传入条件或布尔表达式"
+)]
+pub trait IntoCondition {
+    /// 返回要加入的条件，可返回 `None` 省略该条件。
+    fn into_condition(self) -> Option<Conditions>;
+}
+
+impl<C: Into<Conditions>> IntoCondition for C {
+    fn into_condition(self) -> Option<Conditions> {
+        let conditions = self.into();
+        (!conditions.is_empty()).then_some(conditions)
+    }
+}
+
+/// 可在外层条件中检查是否返回行的查询。
+pub trait IntoExists {
+    #[doc(hidden)]
+    fn into_exists(self) -> Conditions;
+}
+
+impl IntoExists for Builder<'_> {
+    fn into_exists(self) -> Conditions {
+        Conditions::subquery(
+            false,
+            SubqueryPredicate::Exists(self.into_subselect(), false),
+        )
+    }
+}
+
+impl<M: crate::database::eloquent::Model, Mode: 'static> IntoExists
+    for crate::database::eloquent::Builder<'static, M, Mode>
+{
+    fn into_exists(self) -> Conditions {
+        Conditions::subquery(false, SubqueryPredicate::Exists(self.into(), false))
+    }
+}
+
+/// 匹配子查询返回至少一行的记录。
+pub fn exists(query: impl IntoExists) -> Conditions {
+    query.into_exists()
+}
+
+/// 匹配满足任一条件的记录。没有条件时匹配不到记录。
+pub fn any(conditions: impl IntoIterator<Item: IntoCondition>) -> Conditions {
+    combine_conditions(conditions, Boolean::Or)
+}
+
+/// 匹配满足全部条件的记录。没有条件时匹配所有记录。
+pub fn all(conditions: impl IntoIterator<Item: IntoCondition>) -> Conditions {
+    combine_conditions(conditions, Boolean::And)
+}
+
+fn combine_conditions(
+    conditions: impl IntoIterator<Item: IntoCondition>,
+    connective: Boolean,
+) -> Conditions {
+    let mut conditions = conditions
+        .into_iter()
+        .filter_map(IntoCondition::into_condition)
+        .filter(|condition| !condition.is_empty())
+        .peekable();
+    let Some(first) = conditions.next() else {
+        return Conditions(
+            vec![(Boolean::And, Predicate::Truth(connective == Boolean::And))],
+            None,
+        );
+    };
+    if conditions.peek().is_none() {
+        return first;
+    }
+    let mut output = Conditions::default();
+    for mut condition in std::iter::once(first).chain(conditions) {
+        let next = if output.is_empty() {
+            Boolean::And
+        } else {
+            connective
+        };
+        if condition.1.is_none()
+            && condition
+                .0
+                .iter()
+                .skip(1)
+                .all(|(operator, _)| *operator == connective)
+        {
+            condition.0[0].0 = next;
+            output.0.append(&mut condition.0);
+        } else {
+            output.0.push((next, Predicate::Group(condition, false)));
+        }
+    }
+    output
+}
+
 impl From<Expression> for Conditions {
     fn from(expression: Expression) -> Self {
         Self(
@@ -330,29 +427,11 @@ impl From<Column> for Conditions {
     }
 }
 
-impl<C: Into<Self>> From<Option<C>> for Conditions {
+impl<C: IntoCondition> From<Option<C>> for Conditions {
     fn from(value: Option<C>) -> Self {
-        value.map_or_else(Self::default, Into::into)
-    }
-}
-
-impl std::ops::BitAnd for Conditions {
-    type Output = Self;
-
-    fn bitand(self, other: Self) -> Self {
-        Self::default()
-            .where_nested(|_| self)
-            .where_nested(|_| other)
-    }
-}
-
-impl std::ops::BitOr for Conditions {
-    type Output = Self;
-
-    fn bitor(self, other: Self) -> Self {
-        Self::default()
-            .where_nested(|_| self)
-            .or_where_nested(|_| other)
+        value
+            .and_then(IntoCondition::into_condition)
+            .unwrap_or_default()
     }
 }
 
@@ -361,10 +440,17 @@ impl std::ops::Not for Conditions {
 
     fn not(mut self) -> Self {
         if self.1.is_none()
-            && let [(Boolean::And, Predicate::Membership(_, _, negated))] = self.0.as_mut_slice()
+            && let [(Boolean::And, predicate)] = self.0.as_mut_slice()
         {
-            *negated = !*negated;
-            return self;
+            match predicate {
+                Predicate::Membership(_, _, negated)
+                | Predicate::Subquery(SubqueryPredicate::Exists(_, negated))
+                | Predicate::Truth(negated) => {
+                    *negated = !*negated;
+                    return self;
+                }
+                _ => {}
+            }
         }
         Self::default().where_not(|_| self)
     }
@@ -379,42 +465,35 @@ impl std::ops::Not for Expression {
 }
 
 macro_rules! condition_expression_operators {
-    ($operation:ident, $binary:ident, $assignment:ident, $assign:ident) => {
-        impl std::ops::$operation for Expression {
+    ($operation:ident, $binary:ident, $assignment:ident, $assign:ident, $nested:ident) => {
+        impl<C: Into<Conditions>> std::ops::$operation<C> for Conditions {
             type Output = Conditions;
 
-            fn $binary(self, other: Expression) -> Conditions {
-                std::ops::$operation::$binary(Conditions::from(self), Conditions::from(other))
+            fn $binary(self, other: C) -> Conditions {
+                Self::default()
+                    .where_nested(|_| self)
+                    .$nested(|_| other.into())
             }
         }
 
-        impl std::ops::$operation<Conditions> for Expression {
+        impl<C: Into<Conditions>> std::ops::$operation<C> for Expression {
             type Output = Conditions;
 
-            fn $binary(self, other: Conditions) -> Conditions {
+            fn $binary(self, other: C) -> Conditions {
                 std::ops::$operation::$binary(Conditions::from(self), other)
             }
         }
 
-        impl std::ops::$operation<Expression> for Conditions {
-            type Output = Conditions;
-
-            fn $binary(self, other: Expression) -> Conditions {
-                std::ops::$operation::$binary(self, Conditions::from(other))
-            }
-        }
-
-        impl std::ops::$assignment<Expression> for Conditions {
-            fn $assign(&mut self, other: Expression) {
-                *self =
-                    std::ops::$operation::$binary(std::mem::take(self), Conditions::from(other));
+        impl<C: Into<Conditions>> std::ops::$assignment<C> for Conditions {
+            fn $assign(&mut self, other: C) {
+                *self = std::ops::$operation::$binary(std::mem::take(self), other);
             }
         }
     };
 }
 
-condition_expression_operators!(BitAnd, bitand, BitAndAssign, bitand_assign);
-condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign);
+condition_expression_operators!(BitAnd, bitand, BitAndAssign, bitand_assign, where_nested);
+condition_expression_operators!(BitOr, bitor, BitOrAssign, bitor_assign, or_where_nested);
 
 impl Conditions {
     pub(in crate::database) fn failed_binding(error: DatabaseError) -> Self {
@@ -516,10 +595,11 @@ impl Conditions {
         }
         let mut combined = Self::default();
         for mut conditions in [self, scope] {
-            if conditions
-                .0
-                .iter()
-                .any(|(boolean, _)| matches!(boolean, Boolean::Or))
+            if conditions.1.is_some()
+                || conditions
+                    .0
+                    .iter()
+                    .any(|(boolean, _)| matches!(boolean, Boolean::Or))
             {
                 let boolean = conditions.0[0].0;
                 combined
@@ -608,7 +688,8 @@ impl Conditions {
                 }
                 Predicate::Subquery(predicate) => predicate.map_columns(qualify),
                 Predicate::Group(conditions, _) => conditions.map_columns(qualify),
-                Predicate::Raw(_)
+                Predicate::Truth(_)
+                | Predicate::Raw(_)
                 | Predicate::DeferredRaw(_)
                 | Predicate::DeferredRelation(_)
                 | Predicate::BindingFailure(_) => {}
@@ -1477,6 +1558,7 @@ impl Predicate {
     ) -> DatabaseResult<()> {
         let grammar = &connection.grammar;
         match self {
+            Self::Truth(value) => sql.push_str(if *value { "1 = 1" } else { "0 = 1" }),
             Self::BindingFailure(error) => return Err(DatabaseError::QueryBinding(error.clone())),
             Self::Subquery(predicate) => predicate.compile(connection, qualifier, sql, bindings)?,
             Self::NullSafeOperands(left, right) => {

@@ -364,6 +364,28 @@ pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseRes
 }
 ```
 
+### Combining conditions and checking for matching rows {#composable-existence-conditions}
+
+`exists(query)` checks whether a subquery returns at least one row. Use `!exists(query)` to match when it returns none. `all` and `any` group conditions with AND and OR. They skip `None` entries. With no conditions, `all` matches every row and `any` matches no rows.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::{all, any, col, exists}};
+
+pub async fn customers_to_review(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let orders = connection
+        .table("orders")
+        .filter(col("orders.customer_id").eq(col("customers.id")));
+    connection
+        .table("customers")
+        .filter(all([
+            col("active").eq(true),
+            any([exists(orders), col("requires_review").eq(true)]),
+        ]))
+        .get()
+        .await
+}
+```
+
 ### MySQL Subqueries Across Schemas {#mysql-cross-schema-subqueries}
 
 Builders for two MySQL schemas can be combined when their configured server endpoints match. The builder prefixes the inner query’s unqualified primary table with its schema. Tables that already include a schema retain it. Qualify any additional joined tables or prebuilt derived sources explicitly.

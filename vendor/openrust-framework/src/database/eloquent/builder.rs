@@ -890,8 +890,10 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
     }
 
     /// 追加由类型化列或查询表达式组成的条件。
-    pub fn filter(mut self, conditions: impl Into<query::Conditions>) -> Self {
-        self.where_nested(|_| conditions.into());
+    pub fn filter(mut self, conditions: impl query::IntoCondition) -> Self {
+        if let Some(conditions) = conditions.into_condition() {
+            self.where_nested(|_| conditions);
+        }
         self
     }
 
@@ -1770,7 +1772,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 将聚合表达式和组合谓词追加到 HAVING。
     #[must_use]
-    pub fn having(mut self, condition: impl Into<query::Conditions>) -> Self {
+    pub fn having(mut self, condition: impl query::IntoCondition) -> Self {
         self.query = self.query.having(condition);
         self
     }

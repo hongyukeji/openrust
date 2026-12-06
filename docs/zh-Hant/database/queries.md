@@ -364,6 +364,28 @@ pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseRes
 }
 ```
 
+### 組合條件與檢查子查詢是否有結果 {#composable-existence-conditions}
+
+`exists(query)` 檢查子查詢是否至少傳回一列。用 `!exists(query)` 比對沒有結果的情況。`all` 與 `any` 分別用 AND 和 OR 組合條件，並略過 `None`。沒有條件時，`all` 比對全部資料列，`any` 不會比對任何資料列。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::{all, any, col, exists}};
+
+pub async fn customers_to_review(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let orders = connection
+        .table("orders")
+        .filter(col("orders.customer_id").eq(col("customers.id")));
+    connection
+        .table("customers")
+        .filter(all([
+            col("active").eq(true),
+            any([exists(orders), col("requires_review").eq(true)]),
+        ]))
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨資料庫子查詢 {#mysql-cross-schema-subqueries}
 
 兩個 MySQL 連線設定的服務端點一致時，可以組合它們的查詢建構器。框架會為子查詢尚未限定的主資料表加上資料庫名稱，並保留已指定資料庫名稱的資料表。額外的 JOIN 資料表或預先建構的衍生查詢需明確指定資料庫名稱。
