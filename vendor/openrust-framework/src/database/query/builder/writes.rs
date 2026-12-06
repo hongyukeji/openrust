@@ -3,11 +3,12 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::database::{DatabaseError, DatabaseResult, Row, Transaction, Value};
 
 use super::{Builder, Executor};
-use crate::database::query::{
-    Record, UpdateValue, UpsertUpdate, ValueOperand, Values, col, grammars::Grammar,
-};
+use crate::database::query::{Record, UpdateValue, ValueOperand, Values, col, grammars::Grammar};
 
 mod json;
+mod upsert;
+
+pub use upsert::{IntoUpdates, IntoUpsertRows, UpsertRows};
 
 impl Builder<'_> {
     /// 将指定插入列中的字节参数按数据库的文本列规则写入。
@@ -37,29 +38,45 @@ impl Builder<'_> {
             return Ok(true);
         };
         self.prepare_execution()?;
-        let connection = self.executor.compiler()?;
+        if rows.iter().any(|row| !first.columns().eq(row.columns())) {
+            return Err(DatabaseError::InvalidQuery("批量插入的列不一致"));
+        }
+        let (values, bindings) = self.compile_value_rows(rows)?;
         let columns = self.write_columns(first.columns())?;
+        let target = self.insert_target(false)?;
+        self.execute_insert(&format!("{target} ({columns}) values {values}"), &bindings)
+            .await
+    }
+
+    fn compile_value_rows(&self, rows: &[Values]) -> DatabaseResult<(String, Vec<Value>)> {
+        let first = &rows[0];
+        let connection = self.executor.compiler()?;
         let mut bindings = Vec::new();
         let mut values = String::new();
         for (row_index, row) in rows.iter().enumerate() {
-            if !first.columns().eq(row.columns()) {
+            if first.assignments().len() != row.assignments().len() {
                 return Err(DatabaseError::InvalidQuery("批量插入的列不一致"));
             }
             if row_index != 0 {
                 values.push_str(", ");
             }
             values.push('(');
-            for (index, (_, operand)) in row.assignments().iter().enumerate() {
+            for (index, column) in first.columns().enumerate() {
                 if index != 0 {
                     values.push_str(", ");
                 }
+                let (name, operand) = &row.assignments()[index];
+                let operand = if name == column {
+                    operand
+                } else {
+                    row.get(column)
+                        .ok_or(DatabaseError::InvalidQuery("批量插入的列不一致"))?
+                };
                 operand.compile(connection, None, &mut values, &mut bindings)?;
             }
             values.push(')');
         }
-        let target = self.insert_target(false)?;
-        self.execute_insert(&format!("{target} ({columns}) values {values}"), &bindings)
-            .await
+        Ok((values, bindings))
     }
 
     /// 插入包含绑定值或 SQL 表达式的记录。
@@ -235,201 +252,6 @@ impl Builder<'_> {
             sql.push_str(" on conflict do nothing");
         }
         self.affect(&sql, &source.bindings).await
-    }
-
-    #[track_caller]
-    pub fn upsert(
-        self,
-        rows: &[Record],
-        unique_by: &[&str],
-        update: Option<&[&str]>,
-    ) -> impl Future<Output = DatabaseResult<u64>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let update = update.map(|columns| {
-                columns
-                    .iter()
-                    .map(|column| UpsertUpdate::FromInsert(column))
-                    .collect::<Vec<_>>()
-            });
-            self.upsert_assignments(rows, unique_by, update.as_deref(), false)
-                .await
-        })
-    }
-
-    /// Inserts rows or applies the supplied assignments to rows that conflict.
-    pub async fn upsert_with(
-        self,
-        rows: &[Record],
-        unique_by: &[&str],
-        update: &[UpsertUpdate<'_>],
-    ) -> DatabaseResult<u64> {
-        self.upsert_assignments(rows, unique_by, Some(update), false)
-            .await
-    }
-
-    pub(in crate::database) async fn upsert_declared(
-        self,
-        rows: &[Record],
-        unique_by: &[&str],
-        updates: &[&str],
-    ) -> DatabaseResult<u64> {
-        if updates.is_empty() {
-            return Err(DatabaseError::InvalidQuery("批量更新需要指定更新列"));
-        }
-        let updates = updates
-            .iter()
-            .map(|column| UpsertUpdate::FromInsert(column))
-            .collect::<Vec<_>>();
-        self.upsert_assignments(rows, unique_by, Some(&updates), true)
-            .await
-    }
-
-    async fn upsert_assignments(
-        mut self,
-        rows: &[Record],
-        unique_by: &[&str],
-        update: Option<&[UpsertUpdate<'_>]>,
-        use_column_defaults: bool,
-    ) -> DatabaseResult<u64> {
-        if unique_by.is_empty() || unique_by.iter().any(|column| column.is_empty()) {
-            return Err(DatabaseError::InvalidQuery("upsert conflict columns"));
-        }
-        let Some(first) = rows.first() else {
-            return Ok(0);
-        };
-        if update.is_some_and(<[UpsertUpdate<'_>]>::is_empty) {
-            return self.insert(rows).await.map(u64::from);
-        }
-        let default_update;
-        let update = match update {
-            Some(update) => update,
-            None => {
-                default_update = first
-                    .keys()
-                    .map(|column| UpsertUpdate::FromInsert(column))
-                    .collect::<Vec<_>>();
-                &default_update
-            }
-        };
-        if update.is_empty() {
-            return Err(DatabaseError::InvalidQuery("upsert update columns"));
-        }
-        self.prepare_execution()?;
-        if self.grammar()?.is_sql_server() {
-            return self.sql_server_upsert(rows, unique_by, update).await;
-        }
-        let (mut sql, mut bindings) = self.compile_insert(rows, false)?;
-        let mysql = self.grammar()?.is_mysql();
-        let alias = mysql && self.grammar()?.uses_upsert_alias();
-        if mysql {
-            if alias {
-                sql.push_str(" as orm_upsert_alias");
-            }
-            sql.push_str(" on duplicate key update ");
-        } else {
-            let conflict = self.write_columns(unique_by.iter().copied())?;
-            sql.push_str(&format!(" on conflict ({conflict}) do update set "));
-        }
-        let mut assignments = Vec::with_capacity(update.len());
-        for assignment in update {
-            let (column, value) = match assignment {
-                UpsertUpdate::FromInsert(column) => {
-                    if !use_column_defaults && !first.contains_key(*column) {
-                        return Err(DatabaseError::InvalidQuery("upsert update columns"));
-                    }
-                    let column = self.grammar()?.column(column)?;
-                    let value = if !mysql {
-                        format!("\"excluded\".{column}")
-                    } else if alias {
-                        format!("`orm_upsert_alias`.{column}")
-                    } else {
-                        format!("values({column})")
-                    };
-                    (column, value)
-                }
-                UpsertUpdate::Value(column, value) => {
-                    bindings.push(value.clone());
-                    (self.grammar()?.column(column)?, "?".into())
-                }
-                UpsertUpdate::Expression(column, expression) => {
-                    let grammar = self.grammar()?;
-                    let sql = expression.fragment_sql(grammar)?.into_owned();
-                    bindings.extend(expression.bindings.iter().cloned());
-                    (grammar.column(column)?, sql)
-                }
-            };
-            assignments.push(format!("{column} = {value}"));
-        }
-        sql.push_str(&assignments.join(", "));
-        self.affect(&sql, &bindings).await
-    }
-
-    async fn sql_server_upsert(
-        mut self,
-        rows: &[Record],
-        unique_by: &[&str],
-        update: &[UpsertUpdate<'_>],
-    ) -> DatabaseResult<u64> {
-        if !self.joins.is_empty() {
-            return Err(DatabaseError::UnsupportedOperation(
-                "SQL Server joined upsert",
-            ));
-        }
-        let first = &rows[0];
-        let keys = first.keys().map(String::as_str).collect::<Vec<_>>();
-        let columns = self.write_columns(keys.iter().copied())?;
-        let (values, mut bindings) = value_parameters(rows, None)?;
-        let table = self.grammar()?.table(self.source.table_name()?)?;
-        let mut match_columns = Vec::with_capacity(unique_by.len());
-        for key in unique_by {
-            if !first.contains_key(*key) {
-                return Err(DatabaseError::InvalidQuery("upsert conflict columns"));
-            }
-            let column = self.grammar()?.column(key)?;
-            match_columns.push(format!("[target].{column} = [source].{column}"));
-        }
-        let mut assignments = Vec::with_capacity(update.len());
-        for assignment in update {
-            let (column, expression) = match assignment {
-                UpsertUpdate::FromInsert(column) => {
-                    if !first.contains_key(*column) {
-                        return Err(DatabaseError::InvalidQuery("upsert update columns"));
-                    }
-                    (
-                        *column,
-                        format!("[source].{}", self.grammar()?.column(column)?),
-                    )
-                }
-                UpsertUpdate::Value(column, value) => {
-                    bindings.push(value.clone());
-                    (*column, "?".into())
-                }
-                UpsertUpdate::Expression(column, expression) => {
-                    let sql = expression.fragment_sql(self.grammar()?)?.into_owned();
-                    bindings.extend(expression.bindings.iter().cloned());
-                    (*column, sql)
-                }
-            };
-            assignments.push(format!(
-                "{} = {expression}",
-                self.grammar()?.column(column)?
-            ));
-        }
-        let inserted = keys
-            .iter()
-            .map(|column| {
-                self.grammar()?
-                    .column(column)
-                    .map(|column| format!("[source].{column}"))
-            })
-            .collect::<DatabaseResult<Vec<_>>>()?;
-        let sql = format!(
-            "merge into {table} with (holdlock) as [target] using (values {values}) as [source] ({columns}) on {} when matched then update set {} when not matched then insert ({columns}) values ({});",
-            match_columns.join(" and "),
-            assignments.join(", "),
-            inserted.join(", ")
-        );
-        self.affect(&sql, &bindings).await
     }
 
     pub async fn update_or_insert(

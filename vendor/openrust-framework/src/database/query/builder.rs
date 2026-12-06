@@ -22,6 +22,8 @@ mod subqueries;
 mod vectors;
 mod writes;
 
+pub use writes::{IntoUpdates, IntoUpsertRows, UpsertRows};
+
 pub use bindings::{BindingValues, QueryProperty};
 pub(in crate::database) use chunks::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
@@ -176,6 +178,7 @@ type ResolveCorrelated = dyn Fn(&Connection, &str) -> DatabaseResult<Column> + S
 #[derive(Clone)]
 enum ColumnOperation {
     Bound(Value),
+    Excluded(String),
     TemporalValue(TemporalValue),
     DatePart(DatePart, Column),
     ClockOperand(Column),
@@ -217,6 +220,13 @@ pub fn col(name: impl Into<String>) -> Column {
     } else {
         Column::Identifier(name)
     }
+}
+
+/// 引用 upsert 冲突时尝试插入的行中的列。
+pub fn excluded(column: impl Into<String>) -> Column {
+    Column::Computed(ComputedColumn(Box::new(ColumnOperation::Excluded(
+        column.into(),
+    ))))
 }
 
 /// 创建由查询最终采用的数据库方言编译的随机表达式。
@@ -308,6 +318,15 @@ column_arithmetic! {
 }
 
 impl Column {
+    pub(super) fn incoming_name(&self) -> Option<&str> {
+        if let Self::Computed(ComputedColumn(operation)) = self
+            && let ColumnOperation::Excluded(name) = operation.as_ref()
+        {
+            return Some(name);
+        }
+        None
+    }
+
     pub(super) fn search_relevance(search: super::Search) -> Self {
         Self::Computed(ComputedColumn(Box::new(ColumnOperation::SearchRelevance(
             search,
@@ -625,6 +644,7 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
                 ColumnOperation::Random(_)
                 | ColumnOperation::Bound(_)
+                | ColumnOperation::Excluded(_)
                 | ColumnOperation::VectorLiteral(_)
                 | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::Parenthesized(_)
@@ -684,6 +704,7 @@ impl Column {
                 }
                 ColumnOperation::SearchRelevance(search) => search.has_subquery(),
                 ColumnOperation::Bound(_)
+                | ColumnOperation::Excluded(_)
                 | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::VectorLiteral(_)
                 | ColumnOperation::Random(_)
@@ -709,6 +730,7 @@ impl Column {
             Self::Raw(expression) => &expression.sql,
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Bound(_) => "value",
+                ColumnOperation::Excluded(column) => column,
                 ColumnOperation::TemporalValue(_) => "temporal_value",
                 ColumnOperation::DatePart(part, _) => part.name(),
                 ColumnOperation::ClockOperand(operand) => operand.label(),
@@ -737,6 +759,7 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Alias { name, .. } => Some(name),
                 ColumnOperation::Bound(_)
+                | ColumnOperation::Excluded(_)
                 | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::DatePart(..)
                 | ColumnOperation::ClockOperand(_)
@@ -825,6 +848,9 @@ impl Column {
                 ColumnOperation::Bound(value) => {
                     sql.push_str(grammar.bound_expression(value));
                     bindings.push(value.clone());
+                }
+                ColumnOperation::Excluded(column) => {
+                    sql.push_str(&grammar.upsert_incoming_column(column)?);
                 }
                 ColumnOperation::TemporalValue(value) => {
                     grammar.bind_temporal(*value, sql, bindings)

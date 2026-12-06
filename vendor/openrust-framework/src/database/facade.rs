@@ -93,6 +93,11 @@ impl Db {
         super::query::vector(embedding)
     }
 
+    /// 引用 upsert 冲突时尝试插入的行中的列。
+    pub fn excluded(column: impl Into<String>) -> super::query::Expr {
+        super::query::excluded(column)
+    }
+
     /// 创建全文检索条件和相关度排序表达式。
     pub fn search(
         columns: impl IntoIterator<Item: Into<super::query::Column>>,

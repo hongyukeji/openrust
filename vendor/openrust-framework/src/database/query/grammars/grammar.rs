@@ -603,8 +603,24 @@ impl Grammar {
         self.dialect == Dialect::MySql
     }
 
-    pub(crate) fn uses_upsert_alias(&self) -> bool {
-        self.upsert_alias
+    pub(in crate::database::query) fn upsert_row_alias(&self) -> Option<&'static str> {
+        self.upsert_alias.then_some("orm_upsert_alias")
+    }
+
+    pub(in crate::database::query) fn upsert_incoming_column(
+        &self,
+        column: &str,
+    ) -> DatabaseResult<String> {
+        let column = self.quote(column)?;
+        let qualifier = match self.dialect {
+            Dialect::Postgres | Dialect::Sqlite => "excluded",
+            Dialect::SqlServer => "source",
+            Dialect::MySql => match self.upsert_row_alias() {
+                Some(alias) => alias,
+                None => return Ok(format!("values({column})")),
+            },
+        };
+        Ok(format!("{}.{column}", self.quote(qualifier)?))
     }
 
     pub(in crate::database::query) fn compile_lock(&self, lock: &QueryLock, sql: &mut String) {

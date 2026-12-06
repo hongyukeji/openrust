@@ -735,26 +735,46 @@ pub async fn register_item(connection: &Connection, code: &str) -> DatabaseResul
 
 ### Upsert
 
-`upsert` 接收记录、冲突列和需要更新的列。SQLite 使用传入的冲突列。MySQL 通过表上的唯一键判断冲突。
+向 `upsert` 传入单条 `Values` 记录、数组或向量，再指定冲突列和冲突时要复制的列。PostgreSQL 和 SQLite 使用指定的冲突目标。MySQL 和 MariaDB 通过表上的唯一键判断冲突。返回值为驱动报告的受影响行数，MySQL 和 MariaDB 可能将每条发生变更的记录计为两行。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, query::Record};
+use openrust::database::{Connection, DatabaseResult, values};
 
 pub async fn save_stock(connection: &Connection, code: &str, stock: i64) -> DatabaseResult<u64> {
     let mut transaction = connection.begin_transaction().await?;
-    let row = Record::from([("code".into(), code.into()), ("stock".into(), stock.into())]);
     let affected = transaction
         .table("items")
-        .upsert(&[row], &["code"], Some(&["stock"]))
+        .upsert(values! { code: code, stock: stock }, ["code"], ["stock"])
         .await?;
     transaction.commit().await?;
     Ok(affected)
 }
 ```
 
+#### 在冲突表达式中引用待插入行 {#upsert-incoming-values}
+
+把 `values!` 作为第三个参数即可计算冲突行的新值。`excluded("stock")` 引用待插入行中的值。现有行的列应加上表名，以区分两者。没有冲突时按插入值和表默认值写入。
+
+至少传入一个冲突列和一项更新赋值。同一批次的记录必须提供相同的列。没有记录时，可以传入空的 `Vec<Values>` 提前返回。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, excluded, query::col, values};
+
+pub async fn receive_stock(connection: &Connection, code: &str, units: i64) -> DatabaseResult<u64> {
+    connection
+        .table("items")
+        .upsert(
+            values! { code: code, stock: units },
+            ["code"],
+            values! { stock: col("items.stock") + excluded("stock") },
+        )
+        .await
+}
+```
+
 #### 冲突时赋值 {#upsert-conflict-assignments}
 
-需要在冲突时同时使用插入值和指定值时，调用 `upsert_with`。`UpsertUpdate::FromInsert` 复制待插入记录里的指定列，`UpsertUpdate::Value` 绑定固定值，`UpsertUpdate::Expression` 接收可信 SQL 和独立绑定。没有冲突的记录按插入值和表默认值写入。
+传入借用的 `Record` 切片时，`upsert` 接受 `None` 以复制所有已提供的列，或接受 `Some(&[...])` 以复制指定列。也可以用 `upsert_with` 为这种记录格式指定冲突赋值。`UpsertUpdate::FromInsert` 复制待插入记录里的指定列，`UpsertUpdate::Value` 绑定固定值，`UpsertUpdate::Expression` 接收可信 SQL 和独立绑定。
 
 ```rust
 use openrust::database::{

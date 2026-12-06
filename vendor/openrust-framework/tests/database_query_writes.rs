@@ -3,9 +3,10 @@ use std::{collections::BTreeMap, sync::Arc};
 use openrust::{
     config::Repository,
     database::{
-        Connection, DatabaseError, DatabaseManager, Value,
+        Connection, DatabaseError, DatabaseManager, Db, QueryDecode, Value, Values,
         events::{QueryBindings, QueryRole},
-        query::{Expression, Record, UpdateValue, UpsertUpdate, ValueOperand},
+        query::{Expression, Record, UpdateValue, UpsertUpdate, ValueOperand, col, excluded},
+        values,
     },
 };
 use serde_json::{Value as Json, json};
@@ -2019,6 +2020,276 @@ async fn verify_upsert_assignments(db: Connection) {
 #[tokio::test]
 async fn sqlite_upsert_applies_mixed_assignments_only_on_conflict() {
     verify_upsert_assignments(connection(json!({"driver":"sqlite","database":":memory:"}))).await;
+}
+
+#[tokio::test]
+async fn upsert_values_preserves_native_conflict_semantics_through_http() {
+    let driver = std::env::var("TEST_UPSERT_VALUES_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let root = tempfile::tempdir().unwrap();
+    let config = if driver == "sqlite" {
+        let database = root.path().join("stock.sqlite");
+        std::fs::File::create(&database).unwrap();
+        json!({"driver":"sqlite", "database": database, "prefix":"verify_"})
+    } else {
+        let url = std::env::var("TEST_UPSERT_VALUES_URL").unwrap();
+        let alias =
+            driver == "mysql" && std::env::var_os("TEST_UPSERT_WITH_VALUES_FUNCTION").is_none();
+        json!({"driver": driver, "url":url, "prefix":"verify_", "use_upsert_alias": alias})
+    };
+    let db = connection(config.clone());
+    db.unprepared("create table verify_q_stock_receipts (sku varchar(40) primary key, quantity integer not null, note varchar(40) not null default 'pending')")
+        .await
+        .unwrap();
+    let table = || db.table("q_stock_receipts");
+    assert_eq!(
+        table()
+            .upsert(Vec::<Values>::new(), ["sku"], ["quantity"])
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        table()
+            .upsert(
+                values! { sku: "a", quantity: Expression::new("2 + 3"), note: "first" },
+                [col("sku")],
+                values! { quantity: excluded("quantity") },
+            )
+            .await
+            .unwrap(),
+        1
+    );
+    db.enable_query_log();
+    let changed = table()
+        .upsert(
+            [
+                values! { sku: "a", quantity: 4, note: "restock" },
+                values! { note: "new", quantity: 7, sku: "b" },
+            ],
+            ["sku"],
+            values! {
+                quantity: col("q_stock_receipts.quantity") + excluded("quantity") + 2,
+                note: "adjusted",
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        changed,
+        if matches!(driver.as_str(), "mysql" | "mariadb") {
+            3
+        } else {
+            2
+        }
+    );
+    let log = db.get_query_log();
+    assert!(
+        matches!(&log[0].bindings, QueryBindings::Positional(values) if values == &[
+            "a".into(), 4.into(), "restock".into(), "b".into(), 7.into(), "new".into(), 2.into(), "adjusted".into(),
+        ])
+    );
+    assert_eq!(
+        table()
+            .r#where("sku", "=", "a")
+            .value("quantity")
+            .await
+            .unwrap(),
+        11.into()
+    );
+    assert_eq!(
+        table()
+            .r#where("sku", "=", "b")
+            .value("note")
+            .await
+            .unwrap(),
+        "new".into()
+    );
+    table()
+        .upsert(
+            vec![values! { sku: "b", quantity: 9, note: "copy" }],
+            ["sku"],
+            ["quantity", "note"],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        table()
+            .r#where("sku", "=", "b")
+            .value("quantity")
+            .await
+            .unwrap(),
+        9.into()
+    );
+    let incoming = values! { sku: "a", quantity: 20 };
+    assert!(matches!(
+        table()
+            .upsert(incoming.clone(), ["sku"], Values::new())
+            .await,
+        Err(DatabaseError::InvalidQuery("upsert update columns"))
+    ));
+    assert!(matches!(
+        table()
+            .upsert(incoming.clone(), [] as [&str; 0], ["quantity"])
+            .await,
+        Err(DatabaseError::InvalidQuery("upsert conflict columns"))
+    ));
+    assert!(matches!(
+        table()
+            .upsert(
+                [incoming.clone(), values! { sku: "c", another: 5 }],
+                ["sku"],
+                ["quantity"]
+            )
+            .await,
+        Err(DatabaseError::InvalidQuery("批量插入的列不一致"))
+    ));
+    assert_eq!(table().count().await.unwrap(), 2);
+
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.table("q_stock_receipts")
+        .upsert(
+            incoming,
+            ["sku"],
+            values! {
+                quantity: Db::excluded("quantity"),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        tx.table("q_stock_receipts")
+            .r#where("sku", "=", "a")
+            .value("quantity")
+            .await
+            .unwrap(),
+        20.into()
+    );
+    tx.roll_back(None).await.unwrap();
+
+    let response = receive_stock_over_http(root.path(), config).await;
+    assert_eq!(response, 14);
+    assert_eq!(
+        table()
+            .r#where("sku", "=", "a")
+            .value("quantity")
+            .await
+            .unwrap(),
+        14.into()
+    );
+    db.unprepared("drop table verify_q_stock_receipts")
+        .await
+        .unwrap();
+}
+
+async fn receive_stock_over_http(root: &std::path::Path, connection: Json) -> i64 {
+    use openrust::{
+        contracts::http::Kernel as _,
+        foundation::{Application, configuration::Routing, http::Kernel},
+        http::{HttpError, Json as ResponseJson},
+        routing::Router,
+    };
+
+    async fn receive() -> Result<ResponseJson<i64>, HttpError> {
+        Db::table("q_stock_receipts")?
+            .upsert(
+                values! { sku: "a", quantity: 3 },
+                ["sku"],
+                values! { quantity: col("q_stock_receipts.quantity") + Db::excluded("quantity") },
+            )
+            .await?;
+        let quantity = Db::table("q_stock_receipts")?
+            .r#where("sku", "=", "a")
+            .value("quantity")
+            .await?;
+        Ok(ResponseJson(i64::decode_query_value(quantity)?))
+    }
+
+    let settings = json!({
+        "app": {"env":"testing", "locale":"en", "debug":true},
+        "database":{"default":"inventory", "connections":{"inventory": connection}},
+    });
+    std::fs::write(root.join("inventory.json"), settings.to_string()).unwrap();
+    let mut app = Application::configure(root.into())
+        .with_config(|root, _| {
+            let settings = std::fs::read(root.join("inventory.json")).unwrap();
+            Ok(serde_json::from_slice(&settings).unwrap())
+        })
+        .with_routing(Routing::default().api(|router: &mut Router| {
+            router.post("/stock-receipts", receive)?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://{}/api/stock-receipts",
+        listener.local_addr().unwrap()
+    );
+    let server = tokio::spawn(async move {
+        let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            kernel.clone().handle_transport(request)
+        });
+        axum::serve(listener, router).await.unwrap();
+    });
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap()
+        .post(url)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = response.text().await.unwrap();
+    server.abort();
+    assert!(status.is_success(), "{status}: {body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+#[tokio::test]
+async fn sql_server_upsert_values_uses_target_and_source_in_merge() {
+    let db = connection(json!({"url":"sqlsrv://sa:fixture@localhost/unused", "prefix":"verify_"}));
+    let statements = db
+        .pretend(|connection| {
+            Box::pin(async move {
+                connection
+                    .table("stock")
+                    .upsert(
+                        values! { sku: "a", quantity: 7 },
+                        ["sku"],
+                        values! { quantity: col("stock.quantity") + excluded("quantity") + 1 },
+                    )
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+    assert_eq!(statements.len(), 1);
+    let statement = &statements[0];
+    assert!(
+        statement
+            .query
+            .contains("merge into [verify_stock] with (holdlock) as [verify_target]")
+    );
+    assert!(
+        statement
+            .query
+            .contains("[verify_target].[sku] = [source].[sku]")
+    );
+    assert!(
+        statement
+            .query
+            .contains("[verify_target].[quantity] + [source].[quantity]")
+    );
+    assert!(
+        matches!(&statement.bindings, QueryBindings::Positional(values) if values == &["a".into(), 7.into(), 1.into()])
+    );
 }
 
 #[tokio::test]

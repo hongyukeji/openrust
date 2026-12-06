@@ -735,26 +735,46 @@ pub async fn register_item(connection: &Connection, code: &str) -> DatabaseResul
 
 ### Upsert
 
-`upsert` 接受資料、衝突欄位和要更新的欄位。SQLite 使用傳入的衝突欄位。MySQL 透過資料表上的唯一鍵判斷衝突。
+將單筆 `Values` 資料列、陣列或向量傳給 `upsert`，再指定衝突欄位和發生衝突時要複製的欄位。PostgreSQL 和 SQLite 使用指定的衝突目標。MySQL 和 MariaDB 透過資料表上的唯一鍵判斷衝突。傳回值為驅動程式回報的受影響資料列數，MySQL 和 MariaDB 可能將每筆變更的資料計為兩列。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, query::Record};
+use openrust::database::{Connection, DatabaseResult, values};
 
 pub async fn save_stock(connection: &Connection, code: &str, stock: i64) -> DatabaseResult<u64> {
     let mut transaction = connection.begin_transaction().await?;
-    let row = Record::from([("code".into(), code.into()), ("stock".into(), stock.into())]);
     let affected = transaction
         .table("items")
-        .upsert(&[row], &["code"], Some(&["stock"]))
+        .upsert(values! { code: code, stock: stock }, ["code"], ["stock"])
         .await?;
     transaction.commit().await?;
     Ok(affected)
 }
 ```
 
+#### 在衝突運算式中參照待插入的資料列 {#upsert-incoming-values}
+
+將 `values!` 當作第三個引數，即可計算發生衝突時的新值。`excluded("stock")` 參照待插入資料列的值。現有資料列的欄位應加上資料表名稱來區分來源。未發生衝突時使用插入值和資料表預設值寫入。
+
+至少傳入一個衝突欄位和一項更新賦值。同一批次的資料列必須提供相同的欄位。沒有資料列時，可以傳入空的 `Vec<Values>` 提早傳回。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, excluded, query::col, values};
+
+pub async fn receive_stock(connection: &Connection, code: &str, units: i64) -> DatabaseResult<u64> {
+    connection
+        .table("items")
+        .upsert(
+            values! { code: code, stock: units },
+            ["code"],
+            values! { stock: col("items.stock") + excluded("stock") },
+        )
+        .await
+}
+```
+
 #### 衝突時賦值 {#upsert-conflict-assignments}
 
-需要在衝突時同時使用插入值和指定值時，呼叫 `upsert_with`。`UpsertUpdate::FromInsert` 複製待插入資料列中的指定欄位，`UpsertUpdate::Value` 繫結固定值，`UpsertUpdate::Expression` 接收可信 SQL 和獨立繫結值。沒有衝突的資料列依插入值和資料表預設值寫入。
+傳入借用的 `Record` 切片時，`upsert` 接受 `None` 以複製所有已提供的欄位，或接受 `Some(&[...])` 以複製指定欄位。也可以用 `upsert_with` 為這種資料列格式指定衝突賦值。`UpsertUpdate::FromInsert` 複製待插入資料列中的指定欄位，`UpsertUpdate::Value` 繫結固定值，`UpsertUpdate::Expression` 接收可信 SQL 和獨立繫結值。
 
 ```rust
 use openrust::database::{

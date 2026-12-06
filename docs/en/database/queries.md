@@ -735,26 +735,46 @@ pub async fn register_item(connection: &Connection, code: &str) -> DatabaseResul
 
 ### Upserts
 
-Use `upsert` with a batch, its conflict columns and the columns to update. SQLite uses the supplied conflict columns. MySQL detects conflicts using the table's unique keys.
+Pass one `Values` row, an array, or a vector to `upsert`, followed by the conflict columns and the columns to copy when a row already exists. PostgreSQL and SQLite match the supplied conflict target. MySQL and MariaDB detect conflicts using the table’s unique keys. The result is the driver’s affected-row count, which can count each changed row twice on MySQL and MariaDB.
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, query::Record};
+use openrust::database::{Connection, DatabaseResult, values};
 
 pub async fn save_stock(connection: &Connection, code: &str, stock: i64) -> DatabaseResult<u64> {
     let mut transaction = connection.begin_transaction().await?;
-    let row = Record::from([("code".into(), code.into()), ("stock".into(), stock.into())]);
     let affected = transaction
         .table("items")
-        .upsert(&[row], &["code"], Some(&["stock"]))
+        .upsert(values! { code: code, stock: stock }, ["code"], ["stock"])
         .await?;
     transaction.commit().await?;
     Ok(affected)
 }
 ```
 
+#### Use the incoming row in a conflict expression {#upsert-incoming-values}
+
+Pass `values!` as the third argument to compute values for a conflicting row. `excluded("stock")` references the attempted insert. Qualify existing columns with the table name to distinguish them from incoming values. A row inserted without a conflict uses the insert values and table defaults.
+
+Pass at least one conflict column and one update assignment. All rows in a batch must supply the same columns. To leave early when there are no rows, pass an empty `Vec<Values>`.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, excluded, query::col, values};
+
+pub async fn receive_stock(connection: &Connection, code: &str, units: i64) -> DatabaseResult<u64> {
+    connection
+        .table("items")
+        .upsert(
+            values! { code: code, stock: units },
+            ["code"],
+            values! { stock: col("items.stock") + excluded("stock") },
+        )
+        .await
+}
+```
+
 #### Assignments on Conflict {#upsert-conflict-assignments}
 
-Use `upsert_with` when an update on conflict copies some values from the attempted insert and supplies other values directly. `UpsertUpdate::FromInsert` copies the named insert column, `UpsertUpdate::Value` binds a fixed value, and `UpsertUpdate::Expression` accepts trusted SQL with separate bindings. A row inserted without a conflict uses the insert values and table defaults.
+For a borrowed slice of `Record`, `upsert` accepts `None` to copy every supplied column or `Some(&[...])` to copy specific columns. `upsert_with` accepts assignments for this row format. `UpsertUpdate::FromInsert` copies the named insert column, `UpsertUpdate::Value` binds a fixed value, and `UpsertUpdate::Expression` accepts trusted SQL with separate bindings.
 
 ```rust
 use openrust::database::{
