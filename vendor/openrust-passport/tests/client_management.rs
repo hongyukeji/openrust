@@ -94,7 +94,7 @@ fn configuration(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, Co
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"testing","name":"Default client","url":"https://app.test/base","host":"127.0.0.1","port":0}),
+            json!({"env":"testing","locale":"en","name":"Default client","url":"https://app.test/base","host":"127.0.0.1","port":0}),
         ),
         (
             "database".into(),

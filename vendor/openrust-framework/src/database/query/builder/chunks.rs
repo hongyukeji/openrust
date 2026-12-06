@@ -1,11 +1,13 @@
 use futures_util::{Stream, TryStreamExt as _};
 
 use crate::{
-    database::{DatabaseCursor, DatabaseError, DatabaseResult, Row, Value},
+    database::{Connection, DatabaseCursor, DatabaseError, DatabaseResult, FromRow, Row, Value},
     support::{ArrayKey, Collection},
 };
 
-use super::{Builder, Column, Conditions, OrderClause};
+use super::{
+    Builder, Column, ColumnOperation, Conditions, Order, OrderClause, SourceKind, Subselect,
+};
 
 pub(in crate::database) struct ChunkKey {
     pub column: String,
@@ -16,6 +18,198 @@ pub(in crate::database) struct ChunkKey {
 }
 
 impl<'connection> Builder<'connection> {
+    /// 按需读取有序查询的非空偏移页，保留原有的偏移量和总行数上限。
+    #[track_caller]
+    pub fn chunk<T: FromRow + Send + 'static>(&self, size: u64) -> DatabaseCursor<'static, Vec<T>> {
+        let query = self.native_page_query();
+        let stream = async_stream::try_stream! {
+            let mut query = query?;
+            if query.active_orders().is_empty() {
+                Err(DatabaseError::InvalidQuery("chunk 需要 order_by，以避免页面重叠"))?;
+            }
+            if size == 0 {
+                Err(DatabaseError::InvalidQuery("chunk 的批大小至少为 1"))?;
+            }
+            let (offset, mut remaining) = if query.unions.is_empty() {
+                (query.offset, query.limit)
+            } else {
+                (query.union_offset, query.union_limit)
+            };
+            let mut offset = offset.unwrap_or(0);
+            loop {
+                let page_size = remaining.map_or(size, |limit| size.min(limit));
+                if page_size == 0 {
+                    break;
+                }
+                let page = query.clone_connection_query()?.limit(page_size).offset(offset);
+                let rows = page.into_query().select_as::<T>().await?;
+                let length = rows.len() as u64;
+                if length == 0 {
+                    break;
+                }
+                yield rows;
+                remaining = remaining.map(|limit| limit - length);
+                if length < page_size || remaining == Some(0) {
+                    break;
+                }
+                offset = offset.checked_add(page_size).ok_or(DatabaseError::InvalidQuery("chunk 的偏移量溢出"))?;
+            }
+        };
+        Box::pin(crate::database::events::stream_with_query_caller(
+            std::panic::Location::caller(),
+            stream,
+        ))
+    }
+
+    fn native_page_query(&self) -> DatabaseResult<Builder<'static>> {
+        let mut query = self.clone_connection_query()?;
+        query.prepare_execution()?;
+        Ok(query)
+    }
+
+    /// 按整数键读取非空页。首批使用原偏移量，之后从上一批的边界继续。
+    #[track_caller]
+    pub fn chunk_by_id<T: FromRow + Send + 'static>(
+        &self,
+        size: u64,
+        key: impl Into<Order>,
+    ) -> DatabaseCursor<'static, Vec<T>> {
+        let query = self.native_page_query();
+        let key = key.into();
+        let stream = async_stream::try_stream! {
+            let mut query = query?;
+            if size == 0 {
+                Err(DatabaseError::InvalidQuery("chunk_by_id 的批大小至少为 1"))?;
+            }
+            let OrderClause::Column(Column::Identifier(key), direction) = key.0 else {
+                Err(DatabaseError::InvalidQuery("chunk_by_id 需要整数键的列名"))?;
+                return;
+            };
+            if key.split('.').any(|part| part.is_empty() || part == "*")
+                || super::writes::table_alias(&key).is_some()
+            {
+                Err(DatabaseError::InvalidQuery("chunk_by_id 需要整数键的列名"))?;
+            }
+            if !query.unions.is_empty() {
+                Err(DatabaseError::InvalidQuery("chunk_by_id 需要单一查询来源，联合查询可用 from_sub 包装"))?;
+            }
+            let read_key = query.native_page_key(&key).await?;
+            let operator = if direction == "desc" { "<" } else { ">" };
+            query = query.reorder().order_by_column(&key, &direction).group_predicates();
+            let mut remaining = query.limit;
+            let mut offset = query.offset.take();
+            let mut after = None;
+            loop {
+                let page_size = remaining.map_or(size, |limit| size.min(limit));
+                if page_size == 0 {
+                    break;
+                }
+                let mut page = query.clone_connection_query()?.limit(page_size);
+                page.offset = offset.take();
+                if let Some(after) = after {
+                    page = page.filter(Conditions::default().r#where(&key, operator, after));
+                }
+                let page = page.into_query();
+                let decode = page.row_mapper::<T>();
+                let rows = page.select().await?;
+                let length = rows.len() as u64;
+                let Some(last) = rows.last() else { break };
+                after = Some(match &read_key {
+                    NativePageKey::Name(name) => last.try_get::<i64>(name.as_str())?,
+                    NativePageKey::Position(position) => last.try_get::<i64>(*position)?,
+                });
+                yield rows.iter().map(decode).collect::<DatabaseResult<Vec<_>>>()?;
+                remaining = remaining.map(|limit| limit - length);
+                if length < page_size || remaining == Some(0) {
+                    break;
+                }
+            }
+        };
+        Box::pin(crate::database::events::stream_with_query_caller(
+            std::panic::Location::caller(),
+            stream,
+        ))
+    }
+
+    /// 按需读取整数键分页，每次输出一个解码后的结果。
+    #[track_caller]
+    pub fn lazy_by_id<T: FromRow + Send + 'static>(
+        &self,
+        size: u64,
+        key: impl Into<Order>,
+    ) -> DatabaseCursor<'static, T> {
+        flatten_batches(self.chunk_by_id(size, key), |rows| rows)
+    }
+
+    async fn native_page_key(&self, key: &str) -> DatabaseResult<NativePageKey> {
+        let name = key.rsplit('.').next().unwrap_or(key);
+        let explicitly_aliased = self.columns.iter().find_map(|column| {
+            let (source, output) = named_projection(column)?;
+            (source == key && output != name).then_some(output)
+        });
+        if let Some(alias) = explicitly_aliased {
+            return Ok(NativePageKey::Name(alias.into()));
+        }
+        if key.contains('.') && !self.joins.is_empty() {
+            let columns = self.page_projection(&self.get_connection()?).await?;
+            return columns
+                .iter()
+                .position(|(source, _)| source == key)
+                .or_else(|| columns.iter().position(|(source, _)| source == name))
+                .map(NativePageKey::Position)
+                .ok_or(DatabaseError::InvalidQuery(
+                    "chunk_by_id 的限定键必须出现在查询投影中",
+                ));
+        }
+        let output = self.columns.iter().find_map(|column| {
+            let (source, output) = named_projection(column)?;
+            (source == key
+                || source == name
+                || (key == name && source.rsplit('.').next() == Some(name)))
+            .then_some(output)
+        });
+        Ok(NativePageKey::Name(output.unwrap_or(name).into()))
+    }
+
+    // 限定列在联结的两侧可同名，按实际投影顺序定位，保留交给 FromRow 的原投影。
+    fn page_projection<'a>(
+        &'a self,
+        connection: &'a Connection,
+    ) -> futures_util::future::BoxFuture<'a, DatabaseResult<Vec<(String, String)>>> {
+        Box::pin(async move {
+            let sources =
+                || std::iter::once(&self.source).chain(self.joins.iter().map(|join| &join.source));
+            let mut projection = Vec::new();
+            if self.columns.is_empty() {
+                for source in sources() {
+                    projection.extend(page_source_columns(source, connection).await?);
+                }
+                return Ok(projection);
+            }
+            for column in &self.columns {
+                if let Some((source, output)) = named_projection(column) {
+                    if source == "*" || source.ends_with(".*") {
+                        let qualifier = source.strip_suffix(".*");
+                        for table in sources()
+                            .filter(|table| qualifier.is_none() || table.qualifier() == qualifier)
+                        {
+                            projection.extend(page_source_columns(table, connection).await?);
+                        }
+                    } else {
+                        projection.push((source.into(), output.into()));
+                    }
+                } else if matches!(column, Column::Raw(_)) {
+                    return Err(DatabaseError::InvalidQuery(
+                        "含原始 SQL 投影时无法定位 chunk_by_id 的限定键，请先为来源定义投影",
+                    ));
+                } else {
+                    projection.push((String::new(), column.label().into()));
+                }
+            }
+            Ok(projection)
+        })
+    }
+
     /// Streams rows from successive offset batches as the caller polls the stream.
     #[track_caller]
     pub fn lazy(mut self, chunk_size: u64) -> DatabaseCursor<'connection, Row> {
@@ -32,7 +226,7 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn lazy_by_id(
+    pub fn lazy_by_id_column(
         self,
         chunk_size: u64,
         column: Option<&str>,
@@ -131,7 +325,7 @@ impl<'connection> Builder<'connection> {
 
     /// Processes successive batches ordered by a unique, projected key.
     #[track_caller]
-    pub fn chunk_by_id<Fut>(
+    pub fn chunk_by_id_with<Fut>(
         self,
         count: u64,
         callback: impl FnMut(Vec<Row>, u64) -> Fut,
@@ -266,6 +460,70 @@ impl<'connection> Builder<'connection> {
             }
         })
     }
+}
+
+enum NativePageKey {
+    Name(String),
+    Position(usize),
+}
+
+fn named_projection(column: &Column) -> Option<(&str, &str)> {
+    match column {
+        Column::Identifier(column) => {
+            if let Some(alias) = super::writes::table_alias(column) {
+                Some((&column[..column.len() - alias.len() - 4], alias))
+            } else {
+                Some((column, column.rsplit('.').next().unwrap_or(column)))
+            }
+        }
+        Column::Computed(operation) => match operation.0.as_ref() {
+            ColumnOperation::Alias { name, operand } => Some((
+                named_projection(operand).map_or("", |(source, _)| source),
+                name,
+            )),
+            _ => None,
+        },
+        Column::Raw(_) => None,
+    }
+}
+
+async fn page_source_columns(
+    source: &SourceKind,
+    connection: &Connection,
+) -> DatabaseResult<Vec<(String, String)>> {
+    let qualifier = source.qualifier().ok_or(DatabaseError::InvalidQuery(
+        "chunk_by_id 的通配投影需要具名查询来源",
+    ))?;
+    let names = match source {
+        SourceKind::Table(table) => {
+            let table = super::writes::table_alias(table).map_or(table.as_str(), |alias| {
+                &table[..table.len() - alias.len() - 4]
+            });
+            connection
+                .get_schema_builder()
+                .get_columns(table)
+                .await?
+                .into_iter()
+                .map(|column| column.name)
+                .collect::<Vec<_>>()
+        }
+        SourceKind::Query(Subselect::Query(query), _) => query
+            .page_projection(connection)
+            .await?
+            .into_iter()
+            .map(|(_, output)| output)
+            .collect(),
+        SourceKind::Query(Subselect::Failed(error), _) => {
+            return Err(DatabaseError::Subquery(error.clone()));
+        }
+        SourceKind::Raw(_) | SourceKind::Failed(_) => {
+            return Err(DatabaseError::InvalidQuery("chunk_by_id 需要具名查询来源"));
+        }
+    };
+    Ok(names
+        .into_iter()
+        .map(|name| (format!("{qualifier}.{name}"), name))
+        .collect())
 }
 
 fn query_chunk_key(column: Option<&str>, alias: Option<&str>, descending: bool) -> ChunkKey {

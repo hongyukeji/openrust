@@ -528,7 +528,7 @@ impl<M: TokenModel> TokenStore for Typed<M> {
             query.r#where("client_id", "=", id);
             query
                 .order_by_column(key, "asc")
-                .chunk(1000, |tokens, _| {
+                .chunk_with(1000, |tokens, _| {
                     let connection = connection.clone();
                     async move {
                         let ids = tokens

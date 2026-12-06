@@ -73,27 +73,31 @@ async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
 
 ### 分批讀取結果 {#chunking-results}
 
-在已排序的查詢上呼叫 `chunk(count, callback)`。非同步回呼收到非空批次和從 1 開始的頁碼。回傳 `Ok(false)` 提前停止，回傳 `Err` 傳遞錯誤。既有偏移量用於跳過開頭的列，既有限制用於控制總列數。分批透過偏移量翻頁，走訪期間修改比對條件涉及的列可能導致漏讀或重複讀取。
+在已排序的查詢上呼叫 `chunk::<T>(size)`。讀取串流的下一頁時，才查詢並解碼一個非空批次。偏移量跳過開頭的列，限制控制總列數。如果處理過程會改變哪些列符合查詢條件，請依鍵分批。
 
-用 `chunk_by_id(count, callback, column, alias)` 或 `chunk_by_id_desc` 依唯一且非空的鍵逐批讀取。將 `column` 設為 `None` 時使用 `id`。SQL 投影名稱與欄位名稱不同時，用 `alias` 指定投影名稱。偏移量只用於首批，限制控制所有批次的總列數。處理期間保持分批鍵穩定。回呼可在檢查分批鍵前停止。用 `from_sub` 包裝聯集查詢，使鍵值條件套用到所有分支。
+用 `chunk_by_id::<T>(size, key)` 逐批讀取，或用 `lazy_by_id::<T>(size, key)` 逐列讀取。投影須包含唯一且非空的整數鍵。傳欄位名稱依升序，傳 `col("id").desc()` 依降序。依鍵分批會取代原排序，偏移量只用於首批。用 `from_sub` 包裝聯集查詢，可讓邊界條件套用到所有分支。聯結查詢使用原始 SQL 投影時，給選出的分頁鍵明確指定別名，例如投影 `orders.id as page_id`，並用 `orders.id` 作為分頁鍵。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult};
+use openrust::{
+    database::{Connection, DatabaseResult, query::col},
+    stream::TryStreamExt as _,
+};
 
-async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
-    db.table("reports")
-        .select(["id as batch_id"])
-        .chunk_by_id_desc(200, |rows, page| async move {
-            println!("{}: {}", page, rows.len());
-            Ok(true)
-        }, None, Some("batch_id"))
-        .await
+pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
+    let mut pages = db.table("reports")
+        .select(["id"])
+        .chunk_by_id::<i64>(200, col("id").desc());
+
+    while let Some(ids) = pages.try_next().await? {
+        println!("{}", ids.len());
+    }
+    Ok(())
 }
 ```
 
-用 `each(callback, count)` 逐筆處理偏移量分批結果，每批索引從零開始。`each_by_id(callback, count, column, alias)` 依鍵升序分批讀取，索引跨批遞進。回呼回傳 `Ok(false)` 可立即停止，回傳 `Err` 可傳遞錯誤。
+資料表查詢和模型查詢的型別化串流會在輪詢時回報資料庫或解碼錯誤，隨後結束。支援 SQLite、PostgreSQL、MySQL 和 MariaDB 的 SQLx 驅動程式。丟棄串流會停止後續查詢。
 
-用 `lazy(count)`、`lazy_by_id(count, column, alias)` 或 `lazy_by_id_desc` 將逐批讀取的列作為非同步串流使用。讀取串流時會檢查參數並回傳資料庫錯誤。丟棄串流後即停止擷取後續批次。依鍵讀取的滿批需要投影邊界鍵，最後一批不足批量時可直接結束。`chunk_map(callback, count)` 非同步映射每筆紀錄，回傳重新編號的結果集合。
+使用非同步回呼時，可呼叫 `chunk_with(count, callback)`、`chunk_by_id_with(count, callback, column, alias)` 或 `chunk_by_id_desc`。回呼頁碼從 1 開始，回傳 `Ok(false)` 會停止。`each` 和 `each_by_id` 逐列處理。`lazy`、`lazy_by_id_column` 和 `lazy_by_id_desc` 串流回傳一般列或裝配完成的模型。`chunk_map` 非同步映射各列並回傳一個集合。
 
 ## SELECT 陳述式
 

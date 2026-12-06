@@ -73,27 +73,31 @@ async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
 
 ### 分批读取结果 {#chunking-results}
 
-在已排序的查询上调用 `chunk(count, callback)`。异步回调收到非空批次和从 1 开始的页码。返回 `Ok(false)` 提前停止，返回 `Err` 传播错误。现有偏移量用于跳过开头的行，现有限制用于控制总行数。分批通过偏移量翻页，遍历期间修改匹配条件所涉及的行可能导致漏读或重复读取。
+在已排序的查询上调用 `chunk::<T>(size)`。读取流的下一页时，才查询并解码一个非空批次。偏移量跳过开头的行，限制控制总行数。如果处理过程会改变哪些行符合查询条件，请使用按键分批。
 
-用 `chunk_by_id(count, callback, column, alias)` 或 `chunk_by_id_desc` 按唯一且非空的键逐批读取。将 `column` 设为 `None` 时使用 `id`。SQL 投影名与列名不同时，用 `alias` 指定投影名。偏移量仅用于首批，限制控制所有批次的总行数。处理期间保持分批键稳定。回调可在检查分批键前停止。用 `from_sub` 包装联合查询，使键值条件作用于全部分支。
+用 `chunk_by_id::<T>(size, key)` 逐批读取，或用 `lazy_by_id::<T>(size, key)` 逐行读取。投影须包含唯一且非空的整数键。传列名按升序，传 `col("id").desc()` 按降序。按键分批会替换原排序，偏移量仅用于首批。用 `from_sub` 包装联合查询，可让边界条件作用于所有分支。联结查询使用原始 SQL 投影时，给选出的分页键显式指定别名，例如投影 `orders.id as page_id`，并用 `orders.id` 作为分页键。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult};
+use openrust::{
+    database::{Connection, DatabaseResult, query::col},
+    stream::TryStreamExt as _,
+};
 
-async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
-    db.table("reports")
-        .select(["id as batch_id"])
-        .chunk_by_id_desc(200, |rows, page| async move {
-            println!("{}: {}", page, rows.len());
-            Ok(true)
-        }, None, Some("batch_id"))
-        .await
+pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
+    let mut pages = db.table("reports")
+        .select(["id"])
+        .chunk_by_id::<i64>(200, col("id").desc());
+
+    while let Some(ids) = pages.try_next().await? {
+        println!("{}", ids.len());
+    }
+    Ok(())
 }
 ```
 
-用 `each(callback, count)` 逐条处理偏移量分批结果，每批索引从零开始。`each_by_id(callback, count, column, alias)` 按键升序分批读取，索引跨批递进。回调返回 `Ok(false)` 可立即停止，返回 `Err` 可传播错误。
+表查询和模型查询的类型化流在轮询时报告数据库或解码错误，随后结束。支持 SQLite、PostgreSQL、MySQL 和 MariaDB 的 SQLx 驱动。丢弃流会停止后续查询。
 
-用 `lazy(count)`、`lazy_by_id(count, column, alias)` 或 `lazy_by_id_desc` 将逐批读取的行作为异步流消费。读取流时会检查参数并返回数据库错误。丢弃流后即停止获取后续批次。按键读取的满批需要投影边界键，最后一批不足批量时可直接结束。`chunk_map(callback, count)` 异步映射每条记录，返回重新编号的结果集合。
+使用异步回调时，可调用 `chunk_with(count, callback)`、`chunk_by_id_with(count, callback, column, alias)` 或 `chunk_by_id_desc`。回调页码从 1 开始，返回 `Ok(false)` 会停止。`each` 和 `each_by_id` 逐行处理。`lazy`、`lazy_by_id_column` 和 `lazy_by_id_desc` 流式返回普通行或装配后的模型。`chunk_map` 异步映射各行并返回一个集合。
 
 ## SELECT 语句
 

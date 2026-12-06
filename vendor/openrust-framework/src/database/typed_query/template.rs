@@ -178,7 +178,9 @@ impl<'a> AnyQuery<'a> {
         query
     }
 
-    fn row_mapper<T: FromRow>(&self) -> impl Fn(&AnyRow) -> DatabaseResult<T> + use<T> {
+    pub(in crate::database) fn row_mapper<T: FromRow>(
+        &self,
+    ) -> impl Fn(&AnyRow) -> DatabaseResult<T> + use<T> {
         let connection = dispatch!(
             self,
             query => Some(query.source.connection().clone()),

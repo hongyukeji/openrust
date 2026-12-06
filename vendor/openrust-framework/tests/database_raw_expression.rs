@@ -21,6 +21,11 @@ struct RawOrder {
     status: String,
 }
 
+#[derive(openrust::database::FromRow)]
+struct PageLabel {
+    title: String,
+}
+
 fn manager(root: &Path, connection: serde_json::Value) -> DatabaseManager {
     DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
@@ -56,6 +61,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
             &[],
         )
         .await?;
+    verify_native_chunks(connection).await?;
     let states = ["open", "paid", "value with ' and --"];
     let rows = selected_scores(connection, 3, &states).await?;
     assert_eq!(
@@ -199,6 +205,136 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         Value::Integer(9)
     );
     connection.get_schema_builder().drop("raw_orders").await?;
+    Ok(())
+}
+
+async fn verify_native_chunks(connection: &Connection) -> DatabaseResult<()> {
+    let items = || connection.table("raw_orders").select(["id"]);
+    connection.enable_query_log();
+    let log_len = connection.get_query_log().len();
+    let mut pages = items()
+        .order_by(col("score").desc())
+        .offset(1)
+        .limit(2)
+        .chunk::<i64>(1);
+    assert_eq!(connection.get_query_log().len(), log_len);
+    assert_eq!(pages.try_next().await?, Some(vec![3]));
+    assert_eq!(connection.get_query_log().len(), log_len + 1);
+    assert_eq!(pages.try_next().await?, Some(vec![1]));
+    assert_eq!(pages.try_next().await?, None);
+    assert_eq!(connection.get_query_log().len(), log_len + 2);
+
+    for mut invalid in [
+        items().chunk::<i64>(1),
+        items().order_by("id").chunk(0),
+        items().chunk_by_id(1, openrust::database::query::random()),
+    ] {
+        assert!(matches!(
+            invalid.try_next().await,
+            Err(DatabaseError::InvalidQuery(_))
+        ));
+        assert_eq!(invalid.try_next().await?, None);
+    }
+    assert_eq!(connection.get_query_log().len(), log_len + 2);
+    let mut undecodable = items()
+        .select(["id", "score"])
+        .order_by("id")
+        .chunk::<i64>(2);
+    assert!(matches!(
+        undecodable.try_next().await,
+        Err(DatabaseError::InvalidScalar)
+    ));
+    assert_eq!(undecodable.try_next().await?, None);
+    assert_eq!(
+        items()
+            .offset(1)
+            .limit(2)
+            .chunk_by_id::<i64>(1, "id")
+            .try_collect::<Vec<_>>()
+            .await?,
+        [vec![2], vec![3]]
+    );
+    let scoped = RawOrder::query_on(connection)
+        .select([RawOrder::id.expr()])
+        .with_global_scope("high_score", |builder: &mut Builder<'_, RawOrder>| {
+            builder.r#where("score", ">", 5);
+            Ok(())
+        })?;
+    assert_eq!(
+        scoped
+            .lazy_by_id::<i64>(1, col("id").desc())
+            .try_collect::<Vec<_>>()
+            .await?,
+        [3, 2]
+    );
+    assert_eq!(
+        scoped.order_by("id").chunk::<i64>(5).try_next().await?,
+        Some(vec![2, 3])
+    );
+
+    connection.unprepared("create table raw_page_labels (id bigint primary key, order_id bigint not null, title varchar(32) not null)").await?;
+    connection.unprepared("insert into raw_page_labels values (50, 1, 'first'), (80, 2, 'second'), (70, 3, 'third')").await?;
+    let joined = || {
+        connection.table("raw_orders as orders").join_columns(
+            "raw_page_labels as labels",
+            "labels.order_id",
+            "=",
+            "orders.id",
+        )
+    };
+    let labels = joined()
+        .select(["labels.*", "orders.*"])
+        .lazy_by_id::<PageLabel>(1, col("orders.id").desc())
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        labels
+            .iter()
+            .map(|label| label.title.as_str())
+            .collect::<Vec<_>>(),
+        ["third", "second", "first"]
+    );
+    let raw_projection = joined()
+        .select([col("orders.id").alias("page_id")])
+        .select_raw("labels.title", Vec::new())
+        .lazy_by_id::<PageLabel>(2, "orders.id")
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        raw_projection
+            .iter()
+            .map(|label| label.title.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second", "third"]
+    );
+    let mut missing = joined()
+        .select(["labels.*"])
+        .chunk_by_id::<PageLabel>(1, "orders.id");
+    assert!(matches!(
+        missing.try_next().await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    assert!(missing.try_next().await?.is_none());
+
+    let mut keys = items()
+        .select(["id as boundary"])
+        .filter(col("id").eq(2) | col("id").eq(3))
+        .r#where("status", "!=", "processed")
+        .lazy_by_id::<i64>(1, "id");
+    assert_eq!(keys.try_next().await?, Some(2));
+    connection
+        .table("raw_orders")
+        .filter(col("id").eq(2))
+        .update(BTreeMap::from([("status".into(), "processed".into())]))
+        .await?;
+    assert_eq!(keys.try_next().await?, Some(3));
+    assert_eq!(keys.try_next().await?, None);
+    connection
+        .table("raw_orders")
+        .filter(col("id").eq(2))
+        .update(BTreeMap::from([("status".into(), "open".into())]))
+        .await?;
+    connection.unprepared("drop table raw_page_labels").await?;
     Ok(())
 }
 
@@ -383,7 +519,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let (reader, writer, switched, db, invalid) = app
+    let (reader, writer, switched, db, invalid, mut pages) = app
         .scope(async {
             let db = Db::connection(None)?;
             db.enable_query_log();
@@ -394,6 +530,10 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                 select()?.into_query().use_write_connection(),
                 db,
                 select()?.connection("missing").into_query(),
+                select()?
+                    .use_write_connection()
+                    .limit(1)
+                    .chunk_by_id::<i64>(1, "score"),
             ))
         })
         .await?;
@@ -407,6 +547,12 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     assert_eq!(log[1].read_write_type, QueryRole::Write);
     assert_eq!(log[2].read_write_type, QueryRole::Write);
     assert!(matches!(&log[0].bindings, QueryBindings::Positional(values) if values.is_empty()));
+    assert_eq!(pages.try_next().await?, Some(vec![22]));
+    assert_eq!(pages.try_next().await?, None);
+    assert_eq!(
+        db.get_query_log().last().unwrap().read_write_type,
+        QueryRole::Write
+    );
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),

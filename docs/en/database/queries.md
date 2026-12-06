@@ -73,27 +73,31 @@ Inside a transaction, exhaust the cursor before issuing another statement or com
 
 ### Chunking Results {#chunking-results}
 
-Call `chunk(count, callback)` on an ordered query. The async callback receives a nonempty batch and a page number starting at 1. Return `Ok(false)` to stop or propagate an error with `Err`. An existing offset skips rows at the start and a limit caps the total. These pages use offsets, so changing which rows match while iterating can skip or repeat rows.
+Call `chunk::<T>(size)` on an ordered query to fetch and decode one nonempty page whenever you poll for the next page. The offset skips rows at the start and the limit caps the total. Use keyset pagination if processing changes which rows match.
 
-Use `chunk_by_id(count, callback, column, alias)` or `chunk_by_id_desc` to fetch each next batch by comparing a unique, non-null key. Set `column` to `None` for `id`, and `alias` to the name used in the SQL projection if it differs from the column. The first batch honors the offset and the limit caps all batches. Keep the key stable while processing. The callback can stop before the key is checked. Wrap a union in `from_sub` to apply the key filter to all arms.
+Use `chunk_by_id::<T>(size, key)` for pages or `lazy_by_id::<T>(size, key)` for individual rows. Select a unique, non-null integer key. A column name uses ascending order. `col("id").desc()` uses descending order. Keyset pagination replaces the original ordering and applies an offset to the first page only. Wrap a union in `from_sub` to apply the boundary to all branches. When a join uses a raw SQL projection, give the selected paging key an explicit alias, such as `orders.id as page_id`, and pass `orders.id` as the key.
 
 ```rust
-use openrust::database::{Connection, DatabaseResult};
+use openrust::{
+    database::{Connection, DatabaseResult, query::col},
+    stream::TryStreamExt as _,
+};
 
-async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
-    db.table("reports")
-        .select(["id as batch_id"])
-        .chunk_by_id_desc(200, |rows, page| async move {
-            println!("{}: {}", page, rows.len());
-            Ok(true)
-        }, None, Some("batch_id"))
-        .await
+pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
+    let mut pages = db.table("reports")
+        .select(["id"])
+        .chunk_by_id::<i64>(200, col("id").desc());
+
+    while let Some(ids) = pages.try_next().await? {
+        println!("{}", ids.len());
+    }
+    Ok(())
 }
 ```
 
-Use `each(callback, count)` to process one row at a time from offset batches. The index starts at zero in every batch. `each_by_id(callback, count, column, alias)` uses ascending keyset batches and passes the index across the entire scan. Return `Ok(false)` to stop immediately or `Err` to propagate a failure.
+On table and model queries, the typed streams report database and decoding errors when polled and then end. They use the SQLx drivers for SQLite, PostgreSQL, MySQL, and MariaDB. Drop the stream to stop fetching.
 
-Use `lazy(count)`, `lazy_by_id(count, column, alias)` or `lazy_by_id_desc` to consume rows from successive batches as an async stream. Query validation and database errors surface when polling. Dropping the stream stops future fetches. A full keyset batch needs a projected boundary key. A short final batch can finish without it. `chunk_map(callback, count)` maps the rows asynchronously and returns one reindexed collection of results.
+Use `chunk_with(count, callback)`, `chunk_by_id_with(count, callback, column, alias)`, or `chunk_by_id_desc` for async callbacks. The page number starts at 1, and `Ok(false)` stops processing. `each` and `each_by_id` visit individual rows. `lazy`, `lazy_by_id_column`, and `lazy_by_id_desc` stream ordinary rows or hydrated models. `chunk_map` maps rows asynchronously into one collection.
 
 ## Select Statements
 

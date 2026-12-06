@@ -261,7 +261,7 @@ impl SessionHandler for DatabaseSessionHandler {
                 .select(["id", "payload"])
                 .r#where("user_id", "=", user_id.clone())
                 .r#where("id", "!=", except)
-                .chunk_by_id(
+                .chunk_by_id_with(
                     32,
                     |rows, _| async move {
                         for row in rows {

@@ -284,6 +284,8 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/model-cursor", model_cursor_page)?;
     Route::get("/relationship-cursor", relationship_cursor_page)?;
     Route::get("/relationship-chunk", relationship_chunk_page)?;
+    Route::get("/native-chunk", native_chunk_page)?;
+    Route::get("/native-chunk-error", native_chunk_error_page)?;
     Route::get("/inverse-chunk", inverse_chunk_page)?;
     Route::get("/chunk-by-id", chunk_by_id_page)?;
     Route::get("/each-batch", each_batch_page)?;
@@ -1274,6 +1276,40 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
     })
 }
 
+fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        use openrust::database::query::col;
+
+        let offset = Db::table("pagination_articles")?
+            .select(["id"])
+            .order_by("id")
+            .offset(1)
+            .limit(3)
+            .chunk::<i64>(2)
+            .try_collect::<Vec<_>>()
+            .await?;
+        let model = Article::query()?
+            .select(["id"])
+            .filter(col("id").lt(6))
+            .limit(3)
+            .lazy_by_id::<i64>(2, col("id").desc())
+            .try_collect::<Vec<_>>()
+            .await?;
+        Response::json(StatusCode::OK, json!({"offset": offset, "model": model}))
+    })
+}
+
+fn native_chunk_error_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Db::table("pagination_articles")?
+            .select(["id"])
+            .chunk::<i64>(2)
+            .try_next()
+            .await?;
+        Response::json(StatusCode::OK, json!(page))
+    })
+}
+
 fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         use openrust::database::DatabaseError;
@@ -1396,7 +1432,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
                 .order_by_column("id", "asc")
                 .offset(2)
                 .limit(3)
-                .chunk(2, |rows, page| {
+                .chunk_with(2, |rows, page| {
                     raw.push(json!([
                         page,
                         rows.iter().map(|row| id(row.get("id"))).collect::<Vec<_>>()
@@ -1407,7 +1443,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
             assert!(matches!(
                 connection
                     .table("pagination_articles")
-                    .chunk(2, |_, _| unreachable_future())
+                    .chunk_with(2, |_, _| unreachable_future())
                     .await,
                 Err(DatabaseError::InvalidQuery(
                     "chunk requires an order by clause"
@@ -1418,7 +1454,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
                     .table("pagination_articles")
                     .order_by_column("id", "asc")
                     .limit(0)
-                    .chunk(2, |_, _| unreachable_future())
+                    .chunk_with(2, |_, _| unreachable_future())
                     .await?
             );
             Ok(json!({"comments": chunks, "reactions": reactions, "pivots": pivots, "raw": raw}))
@@ -1615,7 +1651,7 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             let mut callbacks = 0;
             assert!(matches!(
                 missing()
-                    .chunk_by_id(
+                    .chunk_by_id_with(
                         10,
                         |rows, page| {
                             assert_eq!((rows.len(), page), (1, 1));
@@ -1633,12 +1669,12 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             assert_eq!(callbacks, 1);
             assert!(
                 !missing()
-                    .chunk_by_id(10, |_, _| ready(Ok(false)), None, None)
+                    .chunk_by_id_with(10, |_, _| ready(Ok(false)), None, None)
                     .await?
             );
             assert!(matches!(
                 missing()
-                    .chunk_by_id(
+                    .chunk_by_id_with(
                         10,
                         |_, _| ready(Err(DatabaseError::InvalidQuery("callback failed"))),
                         None,
@@ -1652,7 +1688,7 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             Article::query()?
                 .order_by_column("id", "desc")
                 .limit(5)
-                .chunk_by_id(
+                .chunk_by_id_with(
                     2,
                     |models, page| {
                         ids.push(json!([
@@ -1730,7 +1766,7 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             db.table("pagination_articles")
                 .r#where("id", "=", 1)
                 .or_where("id", "=", 4)
-                .chunk_by_id(
+                .chunk_by_id_with(
                     1,
                     |rows, _| {
                         matches.push(id(rows[0].get("id")));
@@ -2079,7 +2115,9 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                     "chunk requires an order by clause"
                 ))
             ));
-            let mut invalid = db.table("pagination_articles").lazy_by_id(0, None, None);
+            let mut invalid = db
+                .table("pagination_articles")
+                .lazy_by_id_column(0, None, None);
             assert!(matches!(
                 invalid.try_next().await,
                 Err(DatabaseError::InvalidQuery("chunk size must be positive"))
@@ -2102,11 +2140,11 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                     .limit(2)
             };
             let explicit: Vec<_> = ordered()
-                .lazy_by_id(2, Some("pagination_articles.id"), Some("id"))
+                .lazy_by_id_column(2, Some("pagination_articles.id"), Some("id"))
                 .try_collect()
                 .await?;
             let unqualified: Vec<_> = ordered()
-                .lazy_by_id(2, Some("id"), None)
+                .lazy_by_id_column(2, Some("id"), None)
                 .try_collect()
                 .await?;
             for (rows, expected) in [(explicit, [5, 4]), (unqualified, [1, 2])] {
@@ -2154,7 +2192,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                         }
                         Ok(rows)
                     })
-                    .lazy_by_id(2, None, None)
+                    .lazy_by_id_column(2, None, None)
                     .try_collect()
                     .await?;
                 assert_eq!(
@@ -2165,11 +2203,11 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let missing = || db.table("pagination_articles").select(["category"]);
             let short: Vec<_> = missing()
                 .limit(1)
-                .lazy_by_id(2, None, None)
+                .lazy_by_id_column(2, None, None)
                 .try_collect()
                 .await?;
             assert_eq!(short.len(), 1);
-            let mut full = missing().limit(2).lazy_by_id(2, None, None);
+            let mut full = missing().limit(2).lazy_by_id_column(2, None, None);
             assert!(full.try_next().await?.is_some());
             assert!(full.try_next().await?.is_some());
             assert!(matches!(
@@ -2197,7 +2235,7 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                     HasMany::<Article, Comment>::new("id", "article_id"),
                 )
                 .limit(1)
-                .lazy_by_id(2, None, None)
+                .lazy_by_id_column(2, None, None)
                 .try_next()
                 .await?
                 .unwrap();
@@ -3429,6 +3467,14 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         json!([[1, ["red", "blue"]], [2, ["green"]]])
     );
     assert_eq!(chunks["raw"], json!([[1, [3, 4]], [2, [5]]]));
+    assert_eq!(
+        request(address, "/api/native-chunk").await,
+        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3]})
+    );
+    let invalid = reqwest::get(format!("http://{address}/api/native-chunk-error"))
+        .await
+        .unwrap();
+    assert_eq!(invalid.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         request(address, "/api/inverse-chunk").await,
         json!([[1, 2], [2, 1]])

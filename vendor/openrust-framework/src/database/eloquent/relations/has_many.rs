@@ -119,7 +119,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.0
                 .select_one(self.pagination_query(parent)?)?
-                .chunk(count, callback)
+                .chunk_with(count, callback)
                 .await
         })
     }

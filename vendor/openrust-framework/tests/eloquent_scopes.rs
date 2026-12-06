@@ -2587,7 +2587,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let mut short_chunks = Vec::new();
     assert!(
         shortened_pages()
-            .chunk(2, |models, page| {
+            .chunk_with(2, |models, page| {
                 short_chunks.push((page, ids(models)));
                 std::future::ready(Ok(true))
             })
@@ -2616,7 +2616,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(
         !by_id()
             .after_query(|models| Ok(Collection::new(models.into_iter().rev().collect())))
-            .chunk_by_id(
+            .chunk_by_id_with(
                 2,
                 |models, _| {
                     id_chunks.push(ids(models));
@@ -2631,7 +2631,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(id_chunks, [vec![2, 1], vec![3, 2], vec![4, 3], vec![4]]);
     let filtered = by_id()
         .after_query(|models| Ok(Collection::new(models.into_iter().skip(1).collect())))
-        .lazy_by_id(2, None, None)
+        .lazy_by_id_column(2, None, None)
         .try_collect::<Vec<_>>()
         .await
         .unwrap();
@@ -2650,7 +2650,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         })
     };
     let models = mutated_key()
-        .lazy_by_id(2, None, None)
+        .lazy_by_id_column(2, None, None)
         .try_collect::<Vec<_>>()
         .await
         .unwrap();
@@ -2677,13 +2677,13 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     };
     assert!(
         !missing_key()
-            .chunk_by_id(2, |_, _| std::future::ready(Ok(false)), None, None)
+            .chunk_by_id_with(2, |_, _| std::future::ready(Ok(false)), None, None)
             .await
             .unwrap()
     );
     assert!(matches!(
         missing_key()
-            .chunk_by_id(2, |_, _| std::future::ready(Ok(true)), None, None)
+            .chunk_by_id_with(2, |_, _| std::future::ready(Ok(true)), None, None)
             .await,
         Err(DatabaseError::InvalidQuery(
             "chunkById key is missing from the result"
@@ -2692,7 +2692,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let mut chunks = Vec::new();
     assert!(
         !scoped_pages()
-            .chunk(2, |models, page| {
+            .chunk_with(2, |models, page| {
                 chunks.push((page, ids(models)));
                 std::future::ready(Ok(false))
             })

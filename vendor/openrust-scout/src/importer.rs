@@ -28,7 +28,7 @@ pub(crate) async fn import<M: Searchable>(
     let observed = count.clone();
     let manager = manager.clone();
     query
-        .chunk_by_id(
+        .chunk_by_id_with(
             chunk,
             move |models, _| {
                 let count = observed.clone();

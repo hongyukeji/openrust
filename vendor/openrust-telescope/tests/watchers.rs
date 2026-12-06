@@ -220,7 +220,7 @@ fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let mut callback_line = 0;
         let builder_line = line!() + 2;
         let completed = query
-            .chunk(1, |_, page| {
+            .chunk_with(1, |_, page| {
                 callback_line = line!() + 4;
                 async move {
                     Db::table("query_page_probe")?

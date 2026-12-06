@@ -324,7 +324,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
     {
         with_query_caller(std::panic::Location::caller(), async move {
             self.pagination_query(parent, &["*"])?
-                .chunk(count, callback)
+                .chunk_with(count, callback)
                 .await
         })
     }

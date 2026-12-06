@@ -146,7 +146,7 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
             let Some(query) = self.0.owner_query(child)? else {
                 return Ok(true);
             };
-            query.chunk(count, callback).await
+            query.chunk_with(count, callback).await
         })
     }
 

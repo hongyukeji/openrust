@@ -12,7 +12,7 @@ use indexmap::IndexMap;
 use crate::{
     database::{
         Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-        QueryDecode, Row, UnionQuery, Value, events::with_query_caller, query,
+        FromRow, QueryDecode, Row, UnionQuery, Value, events::with_query_caller, query,
     },
     pagination::{
         CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
@@ -4610,7 +4610,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn lazy_by_id(
+    pub fn lazy_by_id_column(
         self,
         chunk_size: u64,
         column: Option<&str>,
@@ -4714,9 +4714,41 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
-    /// Fetches model collections in separate queries, stopping when the callback returns false.
+    /// 应用模型作用域后，按需读取有序查询的非空偏移页。
     #[track_caller]
-    pub fn chunk<Fut>(
+    pub fn chunk<T: FromRow + Send + 'static>(&self, size: u64) -> DatabaseCursor<'static, Vec<T>> {
+        match self.snapshot_connection_query().and_then(Self::to_base) {
+            Ok(query) => query.chunk(size),
+            Err(error) => Box::pin(crate::stream::once(std::future::ready(Err(error)))),
+        }
+    }
+
+    /// 应用模型作用域后，按整数键分批读取并解码结果。
+    #[track_caller]
+    pub fn chunk_by_id<T: FromRow + Send + 'static>(
+        &self,
+        size: u64,
+        key: impl Into<query::Order>,
+    ) -> DatabaseCursor<'static, Vec<T>> {
+        match self.snapshot_connection_query().and_then(Self::to_base) {
+            Ok(query) => query.chunk_by_id(size, key),
+            Err(error) => Box::pin(crate::stream::once(std::future::ready(Err(error)))),
+        }
+    }
+
+    /// 读取整数键分页，每次输出一个解码后的结果。
+    #[track_caller]
+    pub fn lazy_by_id<T: FromRow + Send + 'static>(
+        &self,
+        size: u64,
+        key: impl Into<query::Order>,
+    ) -> DatabaseCursor<'static, T> {
+        query::flatten_batches(self.chunk_by_id(size, key), |rows| rows)
+    }
+
+    /// 用装配完成的模型集合调用回调，回调返回 false 时停止。
+    #[track_caller]
+    pub fn chunk_with<Fut>(
         self,
         count: u64,
         callback: impl FnMut(Collection<M>, u64) -> Fut,
@@ -4732,7 +4764,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// Processes successive batches ordered by the model key or a projected key.
     #[track_caller]
-    pub fn chunk_by_id<Fut>(
+    pub fn chunk_by_id_with<Fut>(
         self,
         count: u64,
         callback: impl FnMut(Collection<M>, u64) -> Fut,

@@ -2032,9 +2032,9 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    /// Fetches ordered pages and calls the callback with each nonempty page and its number.
+    /// 用非空页和从 1 开始的页码调用回调，回调返回 false 时停止。
     #[track_caller]
-    pub fn chunk<Fut>(
+    pub fn chunk_with<Fut>(
         mut self,
         count: u64,
         mut callback: impl FnMut(Vec<Row>, u64) -> Fut,
