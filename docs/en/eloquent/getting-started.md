@@ -488,7 +488,10 @@ To pass an attribute map to a declared model, call `<ReleaseNote as Model>::crea
 Use `#[model(hooks)]` and implement `Hooks::creating` to inspect or change pending columns before the insert. `Draft::get` borrows a typed value and `Draft::set` can supply a required field. The draft sees explicit inputs, foreign keys resolved by relationship creation, and defaults from typed equality conditions. Plain SQL conditions can supply insert defaults without exposing them through `Draft::get`. Generated keys and automatic timestamps are assigned after the hook.
 
 ```rust
-use openrust::{database::{DatabaseError, DatabaseResult}, model::{Draft, Hooks, create, model}};
+use openrust::{
+    database::{DatabaseError, DatabaseResult, eloquent::{Attributes, factories::Factory}},
+    model::{Draft, Hooks, create, model},
+};
 
 #[model(hooks)]
 pub struct Article {
@@ -510,7 +513,15 @@ impl Hooks for Article {
 pub async fn publish_article(title: &str) -> DatabaseResult<Article> {
     create!(Article { title }).quietly().await
 }
+
+pub async fn publish_article_from_factory() -> DatabaseResult<Article> {
+    Factory::<Article>::new(|| Attributes::from([("title".into(), "Factory article".into())]))
+        .create()
+        .await
+}
 ```
+
+Both `Factory::create()` and `Factory::count(n).create()` run the hook for each article. A counted create uses one transaction. An error from a hook or an `after_creating` callback rolls back the batch. `Factory::make()` and `Factory::insert()` skip the model’s creation hook.
 
 Returning an error stops the insert. Quiet creation suppresses model events while running the hook. `insert` and `upsert` write rows directly and skip instance hooks.
 

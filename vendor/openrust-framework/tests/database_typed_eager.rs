@@ -2287,7 +2287,7 @@ mod create_hook_consumer {
             eloquent::{
                 Attributes, Observer,
                 concerns::{ModelEvent, ModelEventResponse},
-                factories::Factory,
+                factories::{Factory, FactoryRecords},
             },
             query::col,
         },
@@ -2372,6 +2372,124 @@ mod create_hook_consumer {
 
     pub fn observe(app: &Application) -> DatabaseResult<()> {
         <Entry as openrust::model::Model>::observe(app, RecordCreation)
+    }
+
+    async fn exercise_direct_factories(connection: &Connection) -> DatabaseResult<()> {
+        let factory = |label: &'static str| {
+            Factory::<Entry>::new(move || {
+                Attributes::from([
+                    ("label".into(), label.into()),
+                    ("owner_id".into(), 2_i64.into()),
+                ])
+            })
+        };
+        let direct = factory("直接工厂")
+            .after_making(|entry| {
+                assert_eq!(entry.slug, "直接工厂:2:未提供");
+                Ok(())
+            })
+            .create()
+            .await?;
+        assert!(direct.id > 0);
+        let audit = || connection.table("hook_create_audit");
+        let before_quiet = audit().count().await?;
+        let quiet = factory("直接工厂静默").create_quietly().await?;
+        assert_eq!(quiet.slug, "直接工厂静默:2:未提供");
+        assert_eq!(audit().count().await?, before_quiet);
+
+        let made = factory("只构造工厂")
+            .make_one(Attributes::from([("slug".into(), "原值".into())]))
+            .await?;
+        assert_eq!(made.slug, "原值");
+        assert!(
+            Entry::first_where(Entry::label.eq("只构造工厂"))
+                .await?
+                .is_none()
+        );
+        factory("直接工厂插入")
+            .insert(Attributes::from([("slug".into(), "保持插入值".into())]))
+            .await?;
+        assert_eq!(
+            Entry::first_where(Entry::label.eq("直接工厂插入"))
+                .await?
+                .unwrap()
+                .slug,
+            "保持插入值"
+        );
+        assert_eq!(audit().count().await?, before_quiet);
+
+        let with_owner =
+            Factory::<Entry>::new(|| Attributes::from([("label".into(), "拒绝创建".into())]))
+                .r#for(
+                    Entry::owner,
+                    Factory::<Owner>::new(|| Attributes::from([("id".into(), 94_i64.into())])),
+                );
+        assert!(matches!(
+            with_owner.create().await,
+            Err(DatabaseError::InvalidQuery("创建钩子拒绝此记录"))
+        ));
+        assert!(Owner::find(94).await?.is_none());
+        let retry = with_owner
+            .create_with_state(|_| Attributes::from([("label".into(), "工厂重试".into())]))
+            .await?;
+        assert_eq!(retry.slug, "工厂重试:94:未提供");
+        assert!(Owner::find(94).await?.is_some());
+
+        let counted = factory("计数工厂")
+            .count(2)
+            .sequence(|index| {
+                Attributes::from([("label".into(), format!("计数工厂{index}").into())])
+            })
+            .create()
+            .await?;
+        assert_eq!(counted[0].slug, "计数工厂0:2:未提供");
+        assert_eq!(counted[1].slug, "计数工厂1:2:未提供");
+
+        let before_failures = audit().count().await?;
+        let records = FactoryRecords::Attributes(vec![
+            Attributes::from([("label".into(), "多条工厂首行".into())]),
+            Attributes::from([("label".into(), "拒绝创建".into())]),
+        ]);
+        assert!(matches!(
+            factory("批量工厂").create_many(records).await,
+            Err(DatabaseError::InvalidQuery("创建钩子拒绝此记录"))
+        ));
+        assert_eq!(audit().count().await?, before_failures);
+        assert!(
+            Entry::first_where(Entry::label.eq("多条工厂首行"))
+                .await?
+                .is_none()
+        );
+
+        let fail = factory("计数失败")
+            .count(2)
+            .sequence(|index| {
+                Attributes::from([("label".into(), format!("计数失败{index}").into())])
+            })
+            .after_creating(|entry| {
+                if entry.label == "计数失败1" {
+                    return Err(DatabaseError::InvalidQuery("第二个工厂回调失败"));
+                }
+                Ok(())
+            })
+            .create()
+            .await;
+        assert!(matches!(
+            fail,
+            Err(DatabaseError::InvalidQuery("第二个工厂回调失败"))
+        ));
+        assert_eq!(audit().count().await?, before_failures);
+        assert!(
+            Entry::first_where(Entry::label.eq("计数失败0"))
+                .await?
+                .is_none()
+        );
+        assert!(
+            Entry::first_where(Entry::label.eq("计数失败1"))
+                .await?
+                .is_none()
+        );
+        Ok(())
     }
 
     pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
@@ -2505,6 +2623,7 @@ mod create_hook_consumer {
             "直接插入"
         );
 
+        exercise_direct_factories(connection).await?;
         schema.drop("hook_create_audit").await?;
         schema.drop("hook_creates").await?;
         Ok(())

@@ -90,6 +90,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     fn __creating(
         _attributes: &Attributes,
         _untyped: &std::collections::HashSet<&'static str>,
+        _resolved_parents: Option<&Attributes>,
     ) -> impl Future<Output = DatabaseResult<Attributes>> + Send {
         async { Ok(Attributes::new()) }
     }
@@ -102,6 +103,11 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     #[doc(hidden)]
     fn __declared_columns() -> &'static [&'static str] {
+        &[]
+    }
+
+    #[doc(hidden)]
+    fn __required_create_columns() -> &'static [&'static str] {
         &[]
     }
 

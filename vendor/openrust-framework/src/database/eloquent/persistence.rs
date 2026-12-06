@@ -361,7 +361,7 @@ pub(super) async fn create_declared<M: Model>(
 ) -> DatabaseResult<M> {
     let connection = operation_connection(&model, transaction.as_deref())?;
     model.state_mut().connection = Some(connection);
-    let changes = M::__creating(&attributes.values, &attributes.untyped).await?;
+    let changes = M::__creating(&attributes.values, &attributes.untyped, None).await?;
     attributes.values.extend(changes);
     model.force_fill_async(attributes.values).await?;
     save_declared(&mut model, columns, required, transaction, touch).await?;

@@ -23,6 +23,7 @@ use crate::{
 use super::{
     Attributes, Collection, Model, casts,
     collection::without_relationship_autoloading,
+    model_write::CreateAttributes,
     persistence,
     relations::{BelongsToMany, Relation},
     soft_deletes,
@@ -37,6 +38,12 @@ type State = dyn Fn(&Attributes, &Connection, Option<&FactoryParentModel>) -> Da
     + Sync;
 type CreateCallback<M> =
     dyn Fn(&mut M, Option<&FactoryParentModel>) -> DatabaseResult<()> + Send + Sync;
+
+#[derive(Clone, Copy)]
+enum FactoryBuild {
+    Make,
+    Create,
+}
 
 #[derive(Clone, Copy)]
 struct RelationContext<'a> {
@@ -361,6 +368,7 @@ impl<R: Model> FactoryChildren<R> {
                         pool,
                         &std::sync::OnceLock::new(),
                         context,
+                        FactoryBuild::Make,
                         |_| Attributes::new(),
                     )
                     .await?,
@@ -1549,6 +1557,7 @@ impl<M: Model> Factory<M> {
             &self.recycled,
             &std::sync::OnceLock::new(),
             None,
+            FactoryBuild::Make,
             state,
         )
         .await
@@ -1595,6 +1604,7 @@ impl<M: Model> Factory<M> {
             &self.recycled,
             &std::sync::OnceLock::new(),
             Some(RelationContext::parent_only(parent)),
+            FactoryBuild::Make,
             |attributes| state(attributes, parent),
         )
         .await
@@ -1623,8 +1633,15 @@ impl<M: Model> Factory<M> {
         let mut models = Vec::new();
         for attributes in records.into_attributes(default_count) {
             models.push(
-                self.make_one_prepared(connection, &self.recycled, &faker, None, |_| attributes)
-                    .await?,
+                self.make_one_prepared(
+                    connection,
+                    &self.recycled,
+                    &faker,
+                    None,
+                    FactoryBuild::Make,
+                    |_| attributes,
+                )
+                .await?,
             );
         }
         Ok(Collection::new(models).without_relationship_autoloading())
@@ -1877,6 +1894,7 @@ impl<M: Model> Factory<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
         self.creating(
             connection,
+            true,
             Box::pin(async move {
                 let faker = std::sync::OnceLock::new();
                 let mut models = Vec::new();
@@ -2136,44 +2154,48 @@ impl<M: Model> Factory<M> {
         pool: &[RecycledModel],
         faker: &std::sync::OnceLock<Arc<Faker>>,
         context: Option<RelationContext<'_>>,
+        build: FactoryBuild,
         state: impl FnOnce(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<M> {
         without_relationship_autoloading(async {
             let pending = self.prepare_attributes(connection, context, faker)?;
             let attributes = state(&pending.values);
-            self.make_with_overrides(
-                connection,
-                pool,
-                pending,
-                super::model_write::CreateAttributes::new(attributes),
-                false,
-            )
-            .await
+            let mut model = self
+                .build_model(
+                    connection,
+                    pool,
+                    pending,
+                    CreateAttributes::new(attributes),
+                    build,
+                )
+                .await?;
+            self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
+            Ok(model)
         })
         .await
     }
 
-    async fn make_with_overrides(
+    async fn build_model(
         &self,
         connection: &Connection,
         pool: &[RecycledModel],
         mut pending: FactoryAttributes<M>,
-        attributes: super::model_write::CreateAttributes,
-        creating: bool,
+        attributes: CreateAttributes,
+        build: FactoryBuild,
     ) -> DatabaseResult<M> {
         pending.values.extend(attributes.values);
         self.resolve_attributes(connection, pool, &mut pending)
             .await?;
-        if creating {
-            let mut draft = pending.model.state().attributes.clone();
-            draft.extend(pending.values.clone());
-            pending
-                .values
-                .extend(M::__creating(&draft, &attributes.untyped).await?);
+        if matches!(build, FactoryBuild::Create) {
+            let changes = M::__creating(
+                &pending.values,
+                &attributes.untyped,
+                Some(&pending.model.state().attributes),
+            )
+            .await?;
+            pending.values.extend(changes);
         }
-        let mut model = Self::apply_attributes(connection, pending.model, pending.values).await?;
-        self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
-        Ok(model)
+        Self::apply_attributes(connection, pending.model, pending.values).await
     }
 
     pub(super) async fn prepare_declared(
@@ -2192,11 +2214,15 @@ impl<M: Model> Factory<M> {
         connection: &Connection,
         pool: &[RecycledModel],
         pending: FactoryAttributes<M>,
-        attributes: super::model_write::CreateAttributes,
+        attributes: CreateAttributes,
     ) -> DatabaseResult<M> {
-        without_relationship_autoloading(
-            self.make_with_overrides(connection, pool, pending, attributes, true),
-        )
+        without_relationship_autoloading(async {
+            let mut model = self
+                .build_model(connection, pool, pending, attributes, FactoryBuild::Create)
+                .await?;
+            self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
+            Ok(model)
+        })
         .await
     }
 
@@ -2216,15 +2242,34 @@ impl<M: Model> Factory<M> {
     fn creating<'a, T: Send + 'static>(
         &self,
         connection: &'a Connection,
+        batch: bool,
         work: DatabaseFuture<'a, DatabaseResult<T>>,
     ) -> DatabaseFuture<'a, DatabaseResult<T>> {
-        if !self.transactional_children || NESTED_FACTORY.try_with(|_| ()).is_ok() {
+        let declared = !M::__declared_columns().is_empty();
+        let atomic_batch = declared && batch;
+        let needs_transaction = self.transactional_children
+            || declared
+                && (!self.parents.is_empty()
+                    || !self.children.is_empty()
+                    || !self.after_creating.is_empty()
+                    || self
+                        .deferred_attributes
+                        .iter()
+                        .any(|attribute| attribute.model.is_some()));
+        if !atomic_batch && (!needs_transaction || NESTED_FACTORY.try_with(|_| ()).is_ok()) {
             return work;
         }
-        let pool = self.nested_recycle_pool();
+        let scope = NestedFactory {
+            source: connection.clone(),
+            recycled: self.nested_recycle_pool(),
+            // 新事务或保存点的所属模型缓存不会沿用已回滚的模型。
+            identity: Arc::new(()),
+        };
         Box::pin(async move {
             let mut transaction = connection.begin_transaction().await?;
-            let result = with_nested_transaction(&mut transaction, pool, |_| work).await;
+            let result = transaction
+                .scope_work(|_| Box::pin(NESTED_FACTORY.scope(scope, work)))
+                .await;
             persistence::finish_transaction(&mut transaction, result).await
         })
     }
@@ -2239,6 +2284,7 @@ impl<M: Model> Factory<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<M>> {
         self.creating(
             connection,
+            false,
             Box::pin(self.create_one_unscoped(connection, pool, faker, context, state)),
         )
     }
@@ -2252,7 +2298,14 @@ impl<M: Model> Factory<M> {
         state: impl FnOnce(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<M> {
         let mut model = self
-            .make_one_prepared(connection, pool, faker, context, state)
+            .make_one_prepared(
+                connection,
+                pool,
+                faker,
+                context,
+                FactoryBuild::Create,
+                state,
+            )
             .await?;
         self.store(connection, &mut model, pool).await?;
         self.run_after_creating(
@@ -2268,7 +2321,18 @@ impl<M: Model> Factory<M> {
         model: &mut M,
         pool: &[RecycledModel],
     ) -> DatabaseResult<()> {
-        if !model.save().await? {
+        let columns = M::__declared_columns();
+        if !columns.is_empty() {
+            let mut transaction = crate::database::transaction::joined(Some(connection))?;
+            persistence::save_declared(
+                model,
+                columns,
+                M::__required_create_columns(),
+                transaction.as_mut(),
+                true,
+            )
+            .await?;
+        } else if !model.save().await? {
             return Err(DatabaseError::InvalidQuery(
                 "factory model creation cancelled",
             ));
@@ -2876,8 +2940,14 @@ impl<M: Model> FactoryBatch<M> {
         connection: &Connection,
         state: impl FnMut(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<Collection<M>> {
-        self.make_with_state_on_prepared(connection, &self.factory.recycled, None, state)
-            .await
+        self.build_batch(
+            connection,
+            &self.factory.recycled,
+            None,
+            FactoryBuild::Make,
+            state,
+        )
+        .await
     }
 
     /// Constructs unsaved models with a parent available to factory states.
@@ -2916,10 +2986,11 @@ impl<M: Model> FactoryBatch<M> {
         parent: &P,
         mut state: impl FnMut(&Attributes, &P) -> Attributes + Send,
     ) -> DatabaseResult<Collection<M>> {
-        self.make_with_state_on_prepared(
+        self.build_batch(
             connection,
             &self.factory.recycled,
             Some(RelationContext::parent_only(parent)),
+            FactoryBuild::Make,
             |attributes| state(attributes, parent),
         )
         .await
@@ -2931,15 +3002,18 @@ impl<M: Model> FactoryBatch<M> {
         pool: &[RecycledModel],
         relation: Option<RelationContext<'_>>,
     ) -> DatabaseResult<Collection<M>> {
-        self.make_with_state_on_prepared(connection, pool, relation, |_| Attributes::new())
-            .await
+        self.build_batch(connection, pool, relation, FactoryBuild::Make, |_| {
+            Attributes::new()
+        })
+        .await
     }
 
-    async fn make_with_state_on_prepared(
+    async fn build_batch(
         &self,
         connection: &Connection,
         pool: &[RecycledModel],
         relation: Option<RelationContext<'_>>,
+        build: FactoryBuild,
         mut state: impl FnMut(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<Collection<M>> {
         without_relationship_autoloading(async {
@@ -2947,16 +3021,19 @@ impl<M: Model> FactoryBatch<M> {
             let mut models = Vec::with_capacity(count);
             let faker = std::sync::OnceLock::new();
             for _ in 0..count {
-                let mut pending = self
+                let pending = self
                     .factory
                     .prepare_attributes(connection, relation, &faker)?;
                 let changes = state(&pending.values);
-                pending.values.extend(changes);
-                self.factory
-                    .resolve_attributes(connection, pool, &mut pending)
-                    .await?;
                 models.push(
-                    Factory::<M>::apply_attributes(connection, pending.model, pending.values)
+                    self.factory
+                        .build_model(
+                            connection,
+                            pool,
+                            pending,
+                            CreateAttributes::new(changes),
+                            build,
+                        )
                         .await?,
                 );
             }
@@ -3108,9 +3185,13 @@ impl<M: Model> FactoryBatch<M> {
         attributes: Attributes,
     ) -> DatabaseResult<()> {
         let models = self
-            .make_with_state_on_prepared(connection, &self.factory.recycled, None, |_| {
-                attributes.clone()
-            })
+            .build_batch(
+                connection,
+                &self.factory.recycled,
+                None,
+                FactoryBuild::Make,
+                |_| attributes.clone(),
+            )
             .await?;
         Factory::<M>::insert_models(connection, models.into_iter().collect()).await
     }
@@ -3206,10 +3287,11 @@ impl<M: Model> FactoryBatch<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
         self.factory.creating(
             connection,
+            true,
             Box::pin(async move {
                 let pool = self.factory.recycle_pool(inherited);
                 let mut models = self
-                    .make_with_state_on_prepared(connection, &pool, relation, state)
+                    .build_batch(connection, &pool, relation, FactoryBuild::Create, state)
                     .await?;
                 self.store_models(
                     connection,

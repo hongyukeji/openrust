@@ -790,15 +790,21 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
     });
     let create_hook = has_hooks.then(|| {
-        let draft_columns = columns.iter().map(|Scalar { field, column, .. }| quote! {
-            if !untyped.contains(#column) && let ::core::option::Option::Some(value) = attributes.get(#column) {
-                draft.__include(Self::#field, value);
+        let draft_columns = columns.iter().map(|Scalar { field, column, .. }| {
+            quote! {
+                if !untyped.contains(#column)
+                    && let ::core::option::Option::Some(value) = attributes.get(#column)
+                        .or_else(|| resolved_parents.and_then(|parents| parents.get(#column)))
+                {
+                    draft.__include(Self::#field, value);
+                }
             }
         });
         quote! {
             async fn __creating(
                 attributes: &#framework::Attributes,
                 untyped: &::std::collections::HashSet<&'static str>,
+                resolved_parents: ::core::option::Option<&#framework::Attributes>,
             ) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
                 let mut draft = #framework::Draft::default();
                 #(#draft_columns)*
@@ -1452,6 +1458,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
             fn __refresh_declared_columns(&mut self) { #(self.__refresh_declared_column(#refresh_all);)* }
             fn __declared_columns() -> &'static [&'static str] { &[#(#declared_columns),*] }
+            fn __required_create_columns() -> &'static [&'static str] { Self::__REQUIRED_CREATE_COLUMNS }
             fn __key_generator() -> ::core::option::Option<#framework::UniqueId> {
                 use #framework::__ResolveKeyGenerator as _;
                 (&&#framework::__KeyType::<#key_ty>::VALUE).__resolve_key_generator()

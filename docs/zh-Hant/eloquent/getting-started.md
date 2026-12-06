@@ -488,7 +488,10 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 透過 `#[model(hooks)]` 和 `Hooks::creating` 在插入前檢查或修改待寫入欄位。`Draft::get` 借用型別化值，`Draft::set` 可補齊必填欄位。草稿包含明確輸入、關聯建立解析出的外鍵，以及型別化相等條件提供的預設值。一般 SQL 條件也可以提供插入預設值，`Draft::get` 只讀取型別化輸入。自動主鍵和時間戳記在鉤子之後產生。
 
 ```rust
-use openrust::{database::{DatabaseError, DatabaseResult}, model::{Draft, Hooks, create, model}};
+use openrust::{
+    database::{DatabaseError, DatabaseResult, eloquent::{Attributes, factories::Factory}},
+    model::{Draft, Hooks, create, model},
+};
 
 #[model(hooks)]
 pub struct Article {
@@ -510,7 +513,15 @@ impl Hooks for Article {
 pub async fn publish_article(title: &str) -> DatabaseResult<Article> {
     create!(Article { title }).quietly().await
 }
+
+pub async fn publish_article_from_factory() -> DatabaseResult<Article> {
+    Factory::<Article>::new(|| Attributes::from([("title".into(), "工廠文章".into())]))
+        .create()
+        .await
+}
 ```
+
+`Factory::create()` 和 `Factory::count(n).create()` 都會為每個模型執行建立鉤子。計數工廠在一個交易中建立整批模型。鉤子或 `after_creating` 回呼傳回錯誤時，整批寫入回滾。`Factory::make()` 和 `Factory::insert()` 略過模型的建立鉤子。
 
 回傳錯誤會阻止插入。靜默建立仍執行鉤子，並抑制模型事件。`insert` 和 `upsert` 直接寫入記錄，略過實例鉤子。
 

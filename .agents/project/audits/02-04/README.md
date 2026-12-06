@@ -778,7 +778,15 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - Rust 1.95.0 独立消费者编译三语创建示例和默认草稿，使用别的模型列写入草稿按预期报 E0308。VitePress 根路径和 `/docs/` 的 18 项浏览器检查通过。
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖构建定向测试并运行 91 项，全部通过。SQLite TCP `POST /api/declared-writes`、PostgreSQL 18.7 独立 Artisan `db:typed-eager` 及 MySQL 8.4.13、PostgreSQL、SQLite 的声明式模型测试验证同一夹具。该夹具覆盖显式 NULL、类型化与普通条件、静默事件、已有记录跳过钩子、关联与工厂、回滚及直接插入。MariaDB 11.8.10 执行原始表达式回归。
 - Rust 1.95.0 格式、Windows x64 17 项可选 feature 组合下的 `cargo check --workspace --all-targets --locked --offline`，以及框架库和 8 个受影响测试目标的 `cargo clippy -- -D warnings` 通过。品牌扫描的既有 44 项记录未增加，`git diff --check` 通过。macOS 本机与最终 REL-V01 待验。
-- 现有 `Factory::create` 和计数工厂直接走工厂保存入口，后续需对齐它们与声明式创建的钩子行为。更新钩子、`Changes` 及更新事件仍待实现和验收。 [固定工厂入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L187-L197)
+- `Factory::create` 和计数工厂的直接入口见下一节。更新钩子、`Changes` 及更新事件仍待实现和验收。 [工厂创建钩子和事务](#lr-03-工厂创建钩子和事务)
+
+## LR-03 工厂创建钩子和事务
+
+- 从 `master` 的 `f1cb1d665c9edf45897dfcfc8c865144514da3c0` 接续。固定 Laravel Rust 的 `Factory::create` 构建单行创建，`Many::create` 在同一事务按顺序创建所有模型。`after_creating` 失败时回滚关联写入。旧版 `6d1a81924` 的查询工厂只提供查询构建能力，现行模型工厂已有顺序状态、关联解析和事务装配，可直接复用。 [单个工厂入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L187-L197) · [计数工厂入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L345-L355) · [固定回滚用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L504-L538)
+- 声明式模型的工厂直接创建与 `create!` 工厂入口共用创建草稿投影。现行 `Factory::create().await` 的调用与返回类型保留，列覆盖仍可使用工厂状态、`create_one` 或 `create!` 构建器。工厂事务覆盖声明式计数、显式多条记录及涉及关联或创建后回调的单行写入。已有手写模型保留其工厂保存和事务行为。通过同一工厂重试时按新事务重新解析回滚的所属模型。
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖运行 94 项定向回归，全部通过。声明式工厂由 SQLite 实际 `POST /api/declared-writes`、PostgreSQL 独立 Artisan `db:typed-eager`、SQLite／PostgreSQL／MySQL 原生测试执行同一场景，包含正常与静默创建、工厂构造和直接插入、所属模型生成失败后原工厂重试、第二条记录钩子或回调失败时整批回滚。另通过手写模型工厂在 SQLite、MySQL 和 HTTP 种子消费者的回归。
+- Rust 1.95.0 的格式检查、Windows x64 工作区全目标和 17 项可选 feature 组合检查、框架及工厂消费者的严格 Clippy 通过。独立编译三语工厂示例和草稿正反例，VitePress 构建及两种路径下的 18 项浏览器检查通过。品牌扫描维持 44 项基线记录。macOS 本机和最终 REL-V01 待验。
+- 固定 Rust 工厂的直接插入会拒绝需要生成所属模型的输入，现行 `Factory::insert` 沿工厂构造及直接插入路径，所属模型处理另行核对。固定 `Factory::create` 直接返回带列 setter 的创建构建器，本地签名及替代调用的迁移还需独立裁决。更新钩子和事件继续跟踪。
 
 ## 历史对齐记录
 

@@ -488,7 +488,10 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 通过 `#[model(hooks)]` 和 `Hooks::creating` 在插入前检查或修改待写列。`Draft::get` 借用类型化值，`Draft::set` 可以补齐必填列。草稿包含显式输入、关联创建解析出的外键，以及类型化相等条件提供的默认值。普通 SQL 条件也可以提供插入默认值，`Draft::get` 只读取类型化输入。自动主键和时间戳在钩子之后生成。
 
 ```rust
-use openrust::{database::{DatabaseError, DatabaseResult}, model::{Draft, Hooks, create, model}};
+use openrust::{
+    database::{DatabaseError, DatabaseResult, eloquent::{Attributes, factories::Factory}},
+    model::{Draft, Hooks, create, model},
+};
 
 #[model(hooks)]
 pub struct Article {
@@ -510,7 +513,15 @@ impl Hooks for Article {
 pub async fn publish_article(title: &str) -> DatabaseResult<Article> {
     create!(Article { title }).quietly().await
 }
+
+pub async fn publish_article_from_factory() -> DatabaseResult<Article> {
+    Factory::<Article>::new(|| Attributes::from([("title".into(), "工厂文章".into())]))
+        .create()
+        .await
+}
 ```
+
+`Factory::create()` 和 `Factory::count(n).create()` 都会为每个模型执行创建钩子。计数工厂在一个事务中创建整批模型。钩子或 `after_creating` 回调返回错误时，整批写入回滚。`Factory::make()` 和 `Factory::insert()` 跳过模型创建钩子。
 
 返回错误会阻止插入。静默创建仍运行钩子，并抑制模型事件。`insert` 和 `upsert` 直接写入记录，跳过实例钩子。
 
