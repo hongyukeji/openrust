@@ -577,7 +577,8 @@ pub trait Model: Sized + Send + Sync + 'static {
         async move { query?.await }
     }
 
-    /// 按主键逐个删除模型，并返回实际成功删除的数量。
+    /// 按动态主键逐个删除模型，并返回实际成功删除的数量。
+    /// 声明式模型的固有 `destroy` 接受声明主键的迭代器。
     #[track_caller]
     fn destroy(keys: impl Into<Key>) -> impl Future<Output = DatabaseResult<u64>> + Send {
         with_query_caller(

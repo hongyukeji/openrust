@@ -784,6 +784,14 @@ pub async fn count_visit_quietly<M: Model>(model: &mut M) -> DatabaseResult<u64>
 
 ## 删除模型
 
+将主键传给声明式模型的 `destroy` 方法。它加载每条匹配记录，执行正常的模型删除生命周期，并返回成功删除的数量。缺失的主键和观察者取消的删除计为零。动态主键或手写模型可使用 `<Flight as Model>::destroy(keys)`。
+
+```rust
+pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
+    ScheduledFlight::destroy(ids).await
+}
+```
+
 使用 `soft_deletes("deleted_at")` 启用软删除。模型查询默认排除软删除记录，可用 `with_trashed` 或 `only_trashed` 查询它们，用 `restore` 清除删除时间，用 `force_delete` 永久删除。
 
 ## 清理模型 {#pruning-models}

@@ -785,6 +785,14 @@ Use `fill_and_insert(rows)` on an Eloquent query to apply model defaults, pendin
 
 ## Deleting Models
 
+Pass primary keys to a declared model's `destroy` method. It loads each matching model, applies the normal deletion lifecycle, and returns the number of successful deletions. Missing keys and observer cancellations contribute zero. For dynamic keys or a manual model, use `<Flight as Model>::destroy(keys)`.
+
+```rust
+pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
+    ScheduledFlight::destroy(ids).await
+}
+```
+
 Enable soft deletes with `soft_deletes("deleted_at")`. Model queries exclude soft-deleted rows by default. Use `with_trashed` or `only_trashed` to include them, `restore` to clear the deletion timestamp, and `force_delete` to remove a row permanently.
 
 ## Pruning Models {#pruning-models}

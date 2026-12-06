@@ -784,6 +784,14 @@ pub async fn count_visit_quietly<M: Model>(model: &mut M) -> DatabaseResult<u64>
 
 ## 刪除模型
 
+將主鍵傳給宣告式模型的 `destroy` 方法。它載入每筆相符的記錄，執行正常的模型刪除生命週期，並回傳成功刪除的數量。缺少的主鍵與觀察者取消的刪除計為零。動態主鍵或手動實作的模型可使用 `<Flight as Model>::destroy(keys)`。
+
+```rust
+pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
+    ScheduledFlight::destroy(ids).await
+}
+```
+
 使用 `soft_deletes("deleted_at")` 啟用軟刪除。模型查詢預設排除軟刪除記錄，可用 `with_trashed` 或 `only_trashed` 查詢這些記錄，用 `restore` 清除刪除時間，用 `force_delete` 永久刪除。
 
 ## 清理模型 {#pruning-models}

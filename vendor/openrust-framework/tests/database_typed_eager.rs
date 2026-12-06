@@ -115,6 +115,8 @@ impl Observer<DeclaredWrite> for WriteObserver {
         ModelEvent::Created,
         ModelEvent::Updating,
         ModelEvent::Updated,
+        ModelEvent::Deleting,
+        ModelEvent::Deleted,
     ];
 
     fn creating<'a>(
@@ -162,6 +164,31 @@ impl Observer<DeclaredWrite> for WriteObserver {
     }
 
     fn updated<'a>(
+        &'a self,
+        _: &'a mut DeclaredWrite,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+
+    fn deleting<'a>(
+        &'a self,
+        model: &'a mut DeclaredWrite,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async {
+            match model.title.as_str() {
+                "取消删除" => Ok(ModelEventResponse::Cancel),
+                "禁止删除" => Err(DatabaseError::InvalidQuery("删除前事件失败")),
+                _ => Ok(ModelEventResponse::Continue),
+            }
+        })
+    }
+
+    fn deleted<'a>(
         &'a self,
         _: &'a mut DeclaredWrite,
         _: &'a Connection,
@@ -307,10 +334,36 @@ async fn exercise_generated_writes(
     .await?;
     Box::pin(exercise_generated_rows(connection, observer)).await?;
     Box::pin(exercise_generated_create_many(connection, observer)).await?;
+    Box::pin(exercise_declared_destroy(observer)).await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_declared_destroy(observer: &WriteObserver) -> DatabaseResult<()> {
+    let mut ids = Vec::new();
+    for title in ["允许删除", "取消删除", "禁止删除"] {
+        let model = DeclaredWrite::create()
+            .title(title)
+            .category("删除验证")
+            .await?;
+        ids.push(model.id);
+    }
+    let events = observer.0.load(Ordering::Relaxed);
+    let keys = [ids[0], ids[0], ids[1], -1];
+    assert_eq!(DeclaredWrite::destroy(keys.as_slice()).await?, 1);
+    assert_eq!(DeclaredWrite::destroy(keys.as_slice()).await?, 0);
+    assert_eq!(DeclaredWrite::destroy(core::iter::empty::<i64>()).await?, 0);
+    assert!(matches!(
+        DeclaredWrite::destroy([ids[2]]).await,
+        Err(DatabaseError::InvalidQuery("删除前事件失败"))
+    ));
+    assert!(DeclaredWrite::find(ids[0]).await?.is_none());
+    assert!(DeclaredWrite::find(ids[1]).await?.is_some());
+    assert!(DeclaredWrite::find(ids[2]).await?.is_some());
+    assert_eq!(observer.0.load(Ordering::Relaxed), events + 1);
+    Ok(())
 }
 
 async fn exercise_generated_create_many(
@@ -7605,6 +7658,9 @@ async fn sqlite_typed_eager_through_http() {
         .await?;
         assert_eq!(entries.len(), 2);
         assert!(entries.iter().all(|entry| entry.status == "draft"));
+        let keys = [entries[0].id, entries[1].id];
+        assert_eq!(DeclaredWrite::destroy(keys.as_slice()).await?, 2);
+        assert!(DeclaredWrite::find_many(keys).await?.is_empty());
         DeclaredWrite::insert([row!(DeclaredWrite {
             title: "HTTP 批量插入",
             category: "web"

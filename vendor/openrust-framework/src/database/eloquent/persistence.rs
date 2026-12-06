@@ -1,6 +1,9 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, future::Future, panic::Location};
 
-use crate::database::{Connection, DatabaseError, DatabaseResult, Transaction, Value, Values};
+use crate::database::{
+    Connection, DatabaseError, DatabaseResult, Transaction, Value, Values,
+    events::with_query_caller,
+};
 
 use super::{
     Attributes, Builder, Key, Model, ModelState, NamedRelations,
@@ -1148,8 +1151,25 @@ pub(super) async fn destroy<M: Model>(keys: Key, force: bool) -> DatabaseResult<
         query = query.with_trashed();
     }
     query.where_in(M::metadata().primary_key, keys);
+    destroy_models(query.get_collection().await?.into_iter(), force).await
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __destroy<M: Model>(
+    models: impl Future<Output = DatabaseResult<Vec<M>>> + Send,
+) -> impl Future<Output = DatabaseResult<u64>> + Send {
+    with_query_caller(Location::caller(), async move {
+        destroy_models(models.await?.into_iter(), false).await
+    })
+}
+
+async fn destroy_models<M: Model>(
+    models: impl Iterator<Item = M> + Send,
+    force: bool,
+) -> DatabaseResult<u64> {
     let mut deleted = 0;
-    for mut model in query.get_collection().await? {
+    for mut model in models {
         let success = if force {
             model.force_delete().await?
         } else {

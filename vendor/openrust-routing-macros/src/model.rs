@@ -1154,6 +1154,23 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 #row(attributes)
             }
 
+            /// 按声明的主键逐个删除记录，保留删除事件并返回删除数量。
+            #[track_caller]
+            #vis fn destroy<K>(
+                keys: K,
+            ) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<u64>
+            > + ::core::marker::Send + use<K>
+            where
+                K: ::core::iter::IntoIterator<Item:
+                    ::core::borrow::Borrow<#key_ty>
+                    + ::core::convert::TryInto<::openrust::database::Value, Error:
+                        ::core::convert::Into<::openrust::database::DatabaseError>>
+                >,
+            {
+                #framework::__destroy(Self::find_many(keys))
+            }
+
             /// 批量插入类型化记录，返回数据库插入的行数。
             #[track_caller]
             #vis fn insert<V: ::openrust::model::IntoRow<Self>>(
