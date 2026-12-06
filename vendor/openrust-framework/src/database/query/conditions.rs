@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
 use super::{
-    Column, Expression,
+    Builder, Column, Expression,
     builder::SubqueryPredicate,
     grammars::{DatePart, Grammar},
     vector,
@@ -60,9 +60,60 @@ pub enum ValueOperand {
     Column(Column),
 }
 
+/// 可在查询值位置使用的绑定值、列、条件、SQL 表达式或单值子查询。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不能用作查询表达式",
+    label = "应传入数据库值、列表达式、条件或查询构建器"
+)]
+pub trait IntoExpr: Sized {
+    fn into_expr(self) -> Column;
+
+    #[doc(hidden)]
+    fn into_operand(self) -> ValueOperand {
+        self.into_expr().into()
+    }
+}
+
+impl<T: Into<ValueOperand>> IntoExpr for T {
+    fn into_expr(self) -> Column {
+        match self.into() {
+            ValueOperand::Value(value) => Column::bound(value),
+            ValueOperand::Expression(expression) => expression.into(),
+            ValueOperand::Column(column) => column,
+        }
+    }
+
+    fn into_operand(self) -> ValueOperand {
+        self.into()
+    }
+}
+
+/// 将一个数据库值或查询构造为可参与比较、投影和排序的表达式。
+pub fn expr(value: impl IntoExpr) -> Column {
+    value.into_expr()
+}
+
 impl<T: Into<Value>> From<T> for ValueOperand {
     fn from(value: T) -> Self {
         Self::Value(value.into())
+    }
+}
+
+impl<T: Into<ValueOperand>> From<Option<T>> for ValueOperand {
+    fn from(value: Option<T>) -> Self {
+        value.map_or(Self::Value(Value::Null), Into::into)
+    }
+}
+
+impl From<f32> for ValueOperand {
+    fn from(value: f32) -> Self {
+        f64::from(value).into()
+    }
+}
+
+impl From<f64> for ValueOperand {
+    fn from(value: f64) -> Self {
+        Self::Value(Value::Real(value))
     }
 }
 
@@ -74,13 +125,36 @@ impl From<Expression> for ValueOperand {
 
 impl From<Column> for ValueOperand {
     fn from(column: Column) -> Self {
-        Self::Column(column)
+        column.into_bound().map_or_else(Self::Column, Self::Value)
     }
 }
 
 impl From<&Column> for ValueOperand {
     fn from(column: &Column) -> Self {
-        Self::Column(column.clone())
+        column.clone().into()
+    }
+}
+
+impl From<Conditions> for ValueOperand {
+    fn from(conditions: Conditions) -> Self {
+        Self::Column(Column::condition(conditions))
+    }
+}
+
+impl From<Builder<'_>> for ValueOperand {
+    fn from(query: Builder<'_>) -> Self {
+        Self::Column(query.into_scalar_column())
+    }
+}
+
+impl<M: crate::database::eloquent::Model, Mode: 'static>
+    From<crate::database::eloquent::Builder<'static, M, Mode>> for ValueOperand
+{
+    fn from(query: crate::database::eloquent::Builder<'static, M, Mode>) -> Self {
+        match query.to_base() {
+            Ok(query) => query.into(),
+            Err(error) => Self::Column(Column::failed_subquery(error)),
+        }
     }
 }
 
@@ -1575,9 +1649,7 @@ impl Predicate {
                 bindings.push((*value).into());
             }
             Self::BooleanExpression(column) => {
-                sql.push('(');
-                column.compile(connection, qualifier, sql, bindings, false)?;
-                sql.push(')');
+                column.compile_predicate(connection, qualifier, sql, bindings)?;
             }
             Self::Raw(expression) => {
                 expression.append(grammar, sql, bindings)?;

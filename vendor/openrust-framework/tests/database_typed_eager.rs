@@ -2403,6 +2403,14 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         .expect("编号为 1 的记录应存在");
     assert_eq!(row.get("plays"), Some(&5.into()));
     assert_eq!(row.get("highest"), Some(&50.into()));
+    let lower_scores = query().filter(id.le(2)).select([plays.max()]);
+    assert_eq!(
+        query()
+            .filter(col("plays").gt(Db::expr(lower_scores)))
+            .model_keys()
+            .await?,
+        [4.into()]
+    );
     assert!(matches!(
         query().select_column(plays.max().alias(""))?.first().await,
         Err(DatabaseError::InvalidQuery(_))

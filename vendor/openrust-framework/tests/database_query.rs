@@ -429,6 +429,229 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
 }
 
 #[tokio::test]
+async fn query_value_expressions_follow_comparison_projection_and_transaction_rules() {
+    use openrust::database::query::{Conditions, Expr, IntoExpr, expr};
+
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    for statement in [
+        "create table expression_plans (id bigint primary key, name varchar(20) not null)",
+        "create table expression_users (id bigint primary key, plan_id bigint, low_price bigint, high_price bigint)",
+        "insert into expression_plans values (1, 'Pro'), (2, 'Free')",
+        "insert into expression_users values (1, 1, 50, 120), (2, 2, 80, 140), (3, null, 70, 110), (4, 1, 150, 200)",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+    let users = || db.table("expression_users as u");
+    let plans = || {
+        db.table("expression_plans as p")
+            .select(["p.name"])
+            .filter(col("p.id").eq(col("u.plan_id")) & col("p.id").gt(0))
+    };
+    let matching = users().filter(
+        Db::expr(plans()).eq("Pro") & expr(100).between(col("u.low_price"), col("u.high_price")),
+    );
+    assert_eq!(
+        matching.get_bindings().unwrap(),
+        [0.into(), "Pro".into(), 100.into()]
+    );
+    assert_eq!(matching.pluck("u.id").await.unwrap(), [1.into()]);
+    assert_eq!(
+        users()
+            .filter(!expr(plans()).eq("Pro"))
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [2.into()]
+    );
+    assert_eq!(
+        users()
+            .filter(expr(plans()).eq(None::<String>))
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [3.into()]
+    );
+    assert_eq!(
+        users()
+            .filter(expr(plans()).is_not_null())
+            .count()
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        users()
+            .filter(expr(plans()).is_distinct_from("Pro"))
+            .order_by("u.id")
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [2.into(), 3.into()]
+    );
+
+    let id_for = || {
+        db.table("expression_plans")
+            .select(["id"])
+            .filter(col("name").eq("Free"))
+    };
+    assert_eq!(
+        users()
+            .filter(col("u.plan_id").eq(id_for()))
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [2.into()]
+    );
+    assert_eq!(
+        users()
+            .filter(col("u.plan_id").between(expr(2), id_for()))
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [2.into()]
+    );
+    assert_eq!(
+        users()
+            .filter(col("u.id").eq(Some(expr(2))))
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [2.into()]
+    );
+    let trusted = Expression::new("abs(?)").with_bindings(vec![(-1).into()]);
+    assert_eq!(
+        users()
+            .filter(col("u.id").eq(expr(trusted)))
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [1.into()]
+    );
+    if driver == "pgsql" {
+        let row = db
+            .select_one(
+                "select cast(? as real) as single, cast(? as double precision) as double_value",
+                &[9.into(), "2.5".into()],
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.get("single"), Some(&Value::Real(9.0)));
+        assert_eq!(row.get("double_value"), Some(&Value::Real(2.5)));
+    }
+
+    struct Price(i64);
+    impl IntoExpr for Price {
+        fn into_expr(self) -> Expr {
+            expr(self.0)
+        }
+    }
+    let positive = expr(col("u.low_price").lt(100));
+    let row = users()
+        .filter(col("u.id").eq(Price(1)))
+        .filter(positive.clone())
+        .select((
+            positive.alias("in_range"),
+            (expr(100) + Price(20)).alias("budget"),
+            expr(None::<Expr>).alias("unset"),
+            expr(1.5).alias("ratio"),
+        ))
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    let predicate = row.get("in_range").unwrap();
+    assert!(matches!(
+        predicate,
+        Value::Bool(true) | Value::Integer(1) | Value::Unsigned(1)
+    ));
+    assert_eq!(row.get("budget"), Some(&120.into()));
+    assert_eq!(row.get("unset"), Some(&Value::Null));
+    assert_eq!(row.get("ratio"), Some(&Value::Real(1.5)));
+    assert_eq!(
+        users()
+            .filter(expr(Conditions::default()))
+            .count()
+            .await
+            .unwrap(),
+        4
+    );
+
+    let foreign = connection(json!({"driver":"sqlite","database":":memory:"}));
+    assert!(matches!(
+        users()
+            .filter(expr(foreign.table("other").select(["id"])).eq(1))
+            .get()
+            .await,
+        Err(DatabaseError::InvalidQuery("subquery connection"))
+    ));
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.statement(
+        "update expression_plans set name = 'Trial' where id = 1",
+        &[],
+    )
+    .await
+    .unwrap();
+    let outer = tx.table("expression_users as u");
+    let inner = Db::table("expression_plans as p")
+        .unwrap()
+        .select(["p.name"])
+        .filter(col("p.id").eq(col("u.plan_id")));
+    assert_eq!(
+        outer
+            .filter(expr(inner).eq("Trial"))
+            .order_by("u.id")
+            .pluck("u.id")
+            .await
+            .unwrap(),
+        [1.into(), 4.into()]
+    );
+    tx.roll_back(None).await.unwrap();
+    assert_eq!(
+        users()
+            .filter(expr(plans()).eq("Trial"))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+    db.statement("drop table expression_users", &[])
+        .await
+        .unwrap();
+    db.statement("drop table expression_plans", &[])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn sql_server_query_condition_expressions_preserve_null_and_binding_order() {
+    use openrust::database::query::expr;
+
+    let db = connection(json!({"url":"sqlsrv://sa:fixture@localhost/unused"}));
+    let is_above = expr(col("score").gt(4));
+    let mut query = db
+        .table("scores")
+        .select([is_above.clone().alias("is_above")])
+        .filter(is_above)
+        .filter(expr(true));
+    assert_eq!(
+        query.to_sql().unwrap(),
+        "select (case when ([score] > ?) then cast(1 as bit) when not ([score] > ?) then cast(0 as bit) else null end) as [is_above] from [scores] where ([score] > ?) and (? = 1)"
+    );
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [4.into(), 4.into(), 4.into(), true.into()]
+    );
+}
+
+#[tokio::test]
 async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
     let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let mut config = match driver.as_str() {

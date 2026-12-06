@@ -23,13 +23,16 @@ pub(super) use builder::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
 pub use conditions::{
-    Conditions, FullTextOptions, JsonOperand, PostgresFullTextMode, ValueOperand,
+    Conditions, FullTextOptions, IntoExpr, JsonOperand, PostgresFullTextMode, ValueOperand, expr,
 };
 pub use expression::Expression;
 pub use join_clause::JoinClause;
 pub use selections::IntoSelections;
 pub use values::Values;
 pub(in crate::database) use values::{ArithmeticOperator, ColumnArithmetic};
+
+/// 可用于查询的列、绑定值、条件或子查询表达式。
+pub type Expr = Column;
 
 /// Named column values for an insert or update.
 pub type Record = std::collections::BTreeMap<String, crate::database::Value>;

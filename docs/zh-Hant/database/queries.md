@@ -324,6 +324,26 @@ pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<
 }
 ```
 
+### 在條件中使用值與查詢 {#query-value-expressions}
+
+用 `expr` 或 `Db::expr` 將繫結值、受信任運算式或傳回單一值的查詢放在條件左側。比較方法的右側也可直接傳入純量查詢。當作值傳入的字串會繫結為參數。用 `col` 依欄名參照資料庫欄位。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::{col, expr}};
+
+pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseResult<Vec<Row>> {
+    let plan = connection
+        .table("plans")
+        .select(["name"])
+        .filter(col("plans.id").eq(col("users.plan_id")));
+    connection
+        .table("users")
+        .filter(expr(plan).eq("Pro") & expr(budget).between(col("min_price"), col("max_price")))
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨資料庫子查詢 {#mysql-cross-schema-subqueries}
 
 兩個 MySQL 連線設定的服務端點一致時，可以組合它們的查詢建構器。框架會為子查詢尚未限定的主資料表加上資料庫名稱，並保留已指定資料庫名稱的資料表。額外的 JOIN 資料表或預先建構的衍生查詢需明確指定資料庫名稱。

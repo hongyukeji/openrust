@@ -175,6 +175,8 @@ type ResolveCorrelated = dyn Fn(&Connection, &str) -> DatabaseResult<Column> + S
 
 #[derive(Clone)]
 enum ColumnOperation {
+    Bound(Value),
+    Condition(Conditions),
     Random(Option<i64>),
     VectorDistance(Column, Vec<f64>),
     JsonPath(String),
@@ -264,14 +266,14 @@ impl From<&Expression> for Column {
 
 macro_rules! column_arithmetic {
     ($(($trait:ident, $method:ident, $operator:literal)),+ $(,)?) => {$(
-        impl<R: Into<super::ValueOperand>> std::ops::$trait<R> for Column {
+        impl<R: super::IntoExpr> std::ops::$trait<R> for Column {
             type Output = Self;
 
             fn $method(self, right: R) -> Self::Output {
                 Self::Computed(ComputedColumn(Box::new(ColumnOperation::Arithmetic {
                     left: self,
                     operator: $operator,
-                    right: right.into(),
+                    right: right.into_operand(),
                 })))
             }
         }
@@ -287,6 +289,30 @@ column_arithmetic! {
 }
 
 impl Column {
+    pub(super) fn bound(value: Value) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Bound(value))))
+    }
+
+    pub(super) fn into_bound(self) -> Result<Value, Self> {
+        match self {
+            Self::Computed(ComputedColumn(operation)) => match *operation {
+                ColumnOperation::Bound(value) => Ok(value),
+                _ => Err(Self::Computed(ComputedColumn(operation))),
+            },
+            column => Err(column),
+        }
+    }
+
+    pub(super) fn condition(conditions: Conditions) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::Condition(
+            conditions,
+        ))))
+    }
+
+    pub(super) fn failed_subquery(error: DatabaseError) -> Self {
+        Self::subselect(Subselect::Failed(Arc::new(error)), false)
+    }
+
     pub(in crate::database) fn correlated(
         resolve: impl Fn(&Connection, &str) -> DatabaseResult<Column> + Send + Sync + 'static,
     ) -> Self {
@@ -330,8 +356,8 @@ impl Column {
     }
 
     /// 比较列、表达式或绑定值。用绑定的空值匹配 SQL NULL。
-    pub fn eq(self, value: impl Into<super::ValueOperand>) -> Conditions {
-        let operand = value.into();
+    pub fn eq(self, value: impl super::IntoExpr) -> Conditions {
+        let operand = value.into_operand();
         let super::ValueOperand::Value(value) = operand else {
             return Conditions::compare_operands(self, "=", operand);
         };
@@ -340,7 +366,7 @@ impl Column {
                 Conditions::default().where_null(&name)
             }
             Self::Identifier(name) => Conditions::default().r#where(&name, "=", value),
-            expression if expression.json_path().is_some() => expression.compare("=", value),
+            expression if expression.uses_standard_equality() => expression.compare("=", value),
             expression => {
                 Conditions::default().where_null_safe_equals_operands(expression, value, false)
             }
@@ -351,25 +377,53 @@ impl Column {
         self.eq(Value::Null)
     }
 
+    /// 判断表达式的结果是否为非空值。
+    pub fn is_not_null(self) -> Conditions {
+        self.ne(Value::Null)
+    }
+
+    /// 比较两个表达式是否相异，将 NULL 视为独立值。
+    pub fn is_distinct_from(self, value: impl super::IntoExpr) -> Conditions {
+        !Conditions::default().where_null_safe_equals_operands(self, value.into_operand(), false)
+    }
+
     /// 比较列、查询表达式或绑定参数是否不等。
-    pub fn ne(self, value: impl Into<super::ValueOperand>) -> Conditions {
-        self.compare_operand("!=", value.into())
+    pub fn ne(self, value: impl super::IntoExpr) -> Conditions {
+        self.compare_operand("!=", value.into_operand())
     }
 
-    pub fn gt(self, value: impl Into<super::ValueOperand>) -> Conditions {
-        self.compare_operand(">", value.into())
+    pub fn gt(self, value: impl super::IntoExpr) -> Conditions {
+        self.compare_operand(">", value.into_operand())
     }
 
-    pub fn ge(self, value: impl Into<super::ValueOperand>) -> Conditions {
-        self.compare_operand(">=", value.into())
+    pub fn ge(self, value: impl super::IntoExpr) -> Conditions {
+        self.compare_operand(">=", value.into_operand())
     }
 
-    pub fn lt(self, value: impl Into<super::ValueOperand>) -> Conditions {
-        self.compare_operand("<", value.into())
+    pub fn lt(self, value: impl super::IntoExpr) -> Conditions {
+        self.compare_operand("<", value.into_operand())
     }
 
-    pub fn le(self, value: impl Into<super::ValueOperand>) -> Conditions {
-        self.compare_operand("<=", value.into())
+    pub fn le(self, value: impl super::IntoExpr) -> Conditions {
+        self.compare_operand("<=", value.into_operand())
+    }
+
+    /// 判断表达式的结果是否落在含边界的范围内。
+    pub fn between(self, low: impl super::IntoExpr, high: impl super::IntoExpr) -> Conditions {
+        Conditions::between_operands(self, [low.into_operand(), high.into_operand()])
+    }
+
+    fn uses_standard_equality(&self) -> bool {
+        let Self::Computed(ComputedColumn(operation)) = self else {
+            return false;
+        };
+        matches!(
+            operation.as_ref(),
+            ColumnOperation::Bound(_)
+                | ColumnOperation::Condition(_)
+                | ColumnOperation::JsonPath(_)
+                | ColumnOperation::Subselect { exists: false, .. }
+        )
     }
 
     fn compare_operand(self, operator: &'static str, operand: super::ValueOperand) -> Conditions {
@@ -472,9 +526,11 @@ impl Column {
             Self::Raw(_) => {}
             Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
                 ColumnOperation::Random(_)
+                | ColumnOperation::Bound(_)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Correlated(_)
                 | ColumnOperation::Subselect { .. } => {}
+                ColumnOperation::Condition(conditions) => conditions.map_columns(map),
                 ColumnOperation::VectorDistance(column, _)
                 | ColumnOperation::JsonLength(column) => {
                     column.map_identifiers(map);
@@ -502,6 +558,7 @@ impl Column {
                 ColumnOperation::Subselect { .. }
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Correlated(_) => true,
+                ColumnOperation::Condition(conditions) => conditions.has_subquery(),
                 ColumnOperation::VectorDistance(column, _)
                 | ColumnOperation::JsonLength(column)
                 | ColumnOperation::Aggregate {
@@ -513,7 +570,9 @@ impl Column {
                 ColumnOperation::Arithmetic { left, right, .. } => {
                     left.has_subquery() || right.has_subquery()
                 }
-                ColumnOperation::Random(_) | ColumnOperation::JsonPath(_) => false,
+                ColumnOperation::Bound(_)
+                | ColumnOperation::Random(_)
+                | ColumnOperation::JsonPath(_) => false,
             },
         }
     }
@@ -534,6 +593,8 @@ impl Column {
             Self::Identifier(column) => column,
             Self::Raw(expression) => &expression.sql,
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Bound(_) => "value",
+                ColumnOperation::Condition(_) => "condition",
                 ColumnOperation::Random(_) => "random",
                 ColumnOperation::VectorDistance(_, _) => "vector_distance",
                 ColumnOperation::JsonPath(path) => path,
@@ -554,7 +615,9 @@ impl Column {
             Self::Raw(expression) => pluck_alias(&expression.sql),
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Alias { name, .. } => Some(name),
-                ColumnOperation::JsonPath(_)
+                ColumnOperation::Bound(_)
+                | ColumnOperation::Condition(_)
+                | ColumnOperation::JsonPath(_)
                 | ColumnOperation::JsonLength(_)
                 | ColumnOperation::Arithmetic { .. }
                 | ColumnOperation::Random(_)
@@ -564,6 +627,48 @@ impl Column {
                 | ColumnOperation::Subselect { .. }
                 | ColumnOperation::Aggregate { .. } => None,
             },
+        }
+    }
+
+    pub(super) fn compile_predicate(
+        &self,
+        connection: &Connection,
+        qualifier: Option<&str>,
+        sql: &mut String,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
+        sql.push('(');
+        match self {
+            Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Condition(conditions) => {
+                    Self::compile_condition(conditions, connection, qualifier, sql, bindings)?;
+                }
+                ColumnOperation::Bound(Value::Bool(value))
+                    if connection.grammar.is_sql_server() =>
+                {
+                    sql.push_str("? = 1");
+                    bindings.push(Value::Bool(*value));
+                }
+                _ => self.compile(connection, qualifier, sql, bindings, false)?,
+            },
+            _ => self.compile(connection, qualifier, sql, bindings, false)?,
+        }
+        sql.push(')');
+        Ok(())
+    }
+
+    fn compile_condition(
+        conditions: &Conditions,
+        connection: &Connection,
+        qualifier: Option<&str>,
+        sql: &mut String,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
+        if conditions.is_empty() {
+            sql.push_str("1 = 1");
+            Ok(())
+        } else {
+            conditions.compile(connection, qualifier, sql, bindings)
         }
     }
 
@@ -589,6 +694,28 @@ impl Column {
                 expression.append(grammar, sql, bindings)?;
             }
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+                ColumnOperation::Bound(Value::Null) => sql.push_str("null"),
+                ColumnOperation::Bound(value) => {
+                    sql.push_str(grammar.bound_expression(value));
+                    bindings.push(value.clone());
+                }
+                ColumnOperation::Condition(conditions) if grammar.is_sql_server() => {
+                    // T-SQL 的条件不是标量，用 CASE 保留 true、false 和 unknown。
+                    sql.push_str("(case when (");
+                    let start = sql.len();
+                    let first = bindings.len();
+                    Self::compile_condition(conditions, connection, qualifier, sql, bindings)?;
+                    let predicate = sql[start..].to_owned();
+                    sql.push_str(") then cast(1 as bit) when not (");
+                    sql.push_str(&predicate);
+                    bindings.extend_from_within(first..);
+                    sql.push_str(") then cast(0 as bit) else null end)");
+                }
+                ColumnOperation::Condition(conditions) => {
+                    sql.push('(');
+                    Self::compile_condition(conditions, connection, qualifier, sql, bindings)?;
+                    sql.push(')');
+                }
                 ColumnOperation::Random(seed) => sql.push_str(&grammar.random(*seed)),
                 ColumnOperation::VectorDistance(column, values) => {
                     sql.push_str(&super::vector::distance(

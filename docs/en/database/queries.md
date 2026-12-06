@@ -324,6 +324,26 @@ pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<
 }
 ```
 
+### Values and queries in conditions {#query-value-expressions}
+
+Use `expr` or `Db::expr` to start a condition with a bound value, a trusted expression, or a query that returns one value. Comparison methods also accept scalar queries directly on the right. A string passed as a value is bound as a parameter. Use `col` to refer to a column by name.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::{col, expr}};
+
+pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseResult<Vec<Row>> {
+    let plan = connection
+        .table("plans")
+        .select(["name"])
+        .filter(col("plans.id").eq(col("users.plan_id")));
+    connection
+        .table("users")
+        .filter(expr(plan).eq("Pro") & expr(budget).between(col("min_price"), col("max_price")))
+        .get()
+        .await
+}
+```
+
 ### MySQL Subqueries Across Schemas {#mysql-cross-schema-subqueries}
 
 Builders for two MySQL schemas can be combined when their configured server endpoints match. The builder prefixes the inner query’s unqualified primary table with its schema. Tables that already include a schema retain it. Qualify any additional joined tables or prebuilt derived sources explicitly.

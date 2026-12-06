@@ -297,6 +297,26 @@ impl Grammar {
         }
     }
 
+    pub(in crate::database::query) fn bound_expression(
+        &self,
+        value: &crate::database::Value,
+    ) -> &'static str {
+        use crate::database::Value;
+
+        if !self.is_postgres() {
+            return "?";
+        }
+        // 独立表达式的参数可能没有列类型可供 PostgreSQL 推断。
+        match value {
+            Value::Bool(_) => "cast(? as boolean)",
+            Value::Integer(_) | Value::Unsigned(_) => "cast(? as bigint)",
+            Value::Real(_) => "cast(? as double precision)",
+            Value::Bytes(_) => "cast(? as bytea)",
+            Value::Json(_) => "cast(? as jsonb)",
+            Value::Null | Value::Text(_) => "?",
+        }
+    }
+
     pub(in crate::database::query) fn date_part(
         &self,
         part: DatePart,

@@ -382,7 +382,7 @@ impl Builder<'_> {
         Ok(Column::subselect(outer.subselect(self)?, false))
     }
 
-    fn into_scalar_column(self) -> Column {
+    pub(in crate::database::query) fn into_scalar_column(self) -> Column {
         let select = if self.executor.fixed().is_some()
             && let Err(error) = self.executor.compiler()
         {

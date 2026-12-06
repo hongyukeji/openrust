@@ -83,6 +83,11 @@ impl Db {
         super::query::Expression::new(sql)
     }
 
+    /// 将一个数据库值或查询用作表达式。
+    pub fn expr(value: impl super::query::IntoExpr) -> super::query::Expr {
+        super::query::expr(value)
+    }
+
     pub fn connection(name: Option<&str>) -> DatabaseResult<Connection> {
         Self::get_facade_root()?.connection(name)
     }

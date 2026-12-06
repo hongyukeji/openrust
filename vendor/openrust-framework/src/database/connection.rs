@@ -360,6 +360,28 @@ fn bind_postgres<'a, 'b: 'a>(
             query = query.bind(decimal);
             continue;
         }
+        if matches!(kind, Some("FLOAT4" | "FLOAT8")) {
+            // 重载函数可把整数绑定推断为浮点参数，按服务端类型传输其二进制格式。
+            let float = match value {
+                Value::Null => None,
+                Value::Integer(value) => Some(*value as f64),
+                Value::Unsigned(value) => Some(*value as f64),
+                Value::Real(value) => Some(*value),
+                Value::Text(value) => Some(
+                    value
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL 浮点参数无效"))?,
+                ),
+                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL 浮点参数无效")),
+            };
+            query = if kind == Some("FLOAT4") {
+                query.bind(float.map(|value| value as f32))
+            } else {
+                query.bind(float)
+            };
+            continue;
+        }
         if kind == Some("DATE") {
             let date = match value {
                 Value::Null => None,

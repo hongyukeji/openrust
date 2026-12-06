@@ -324,6 +324,26 @@ pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<
 }
 ```
 
+### 在条件中使用值和查询 {#query-value-expressions}
+
+用 `expr` 或 `Db::expr` 把绑定值、可信表达式或返回单个值的查询放在条件的左侧。比较方法的右侧也可直接传入标量查询。作为值传入的字符串会绑定为参数。用 `col` 按列名引用数据库列。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::{col, expr}};
+
+pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseResult<Vec<Row>> {
+    let plan = connection
+        .table("plans")
+        .select(["name"])
+        .filter(col("plans.id").eq(col("users.plan_id")));
+    connection
+        .table("users")
+        .filter(expr(plan).eq("Pro") & expr(budget).between(col("min_price"), col("max_price")))
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨库子查询 {#mysql-cross-schema-subqueries}
 
 两个 MySQL 连接配置的服务端点一致时，可以组合它们的查询构建器。框架会给子查询尚未限定的主表加上库名，保留已指定库名的表。额外的 JOIN 表或预先构造的派生查询需显式指定库名。
