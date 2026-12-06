@@ -252,7 +252,10 @@ async fn exercise(connection: &Connection, cipher: Cipher) -> DatabaseResult<()>
     assert!(
         matches!(Vault::find_or_fail(4).await, Err(DatabaseError::EncryptedColumn { column, .. }) if column == "codes")
     );
-    assert_eq!(Vault::query()?.select(["id"]).get().await?.len(), 4);
+    assert_eq!(
+        Vault::query()?.select(["id"]).get_collection().await?.len(),
+        4
+    );
     let without_codes = Vault::query()?
         .filter(Vault::ID.eq(1))
         .filter(!Vault::CODES.is_null())

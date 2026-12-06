@@ -499,7 +499,11 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
         let mut list = PageProbe::query_on(&connection).order_by_column("id", "asc");
         list.where_in("id", vec![Value::Integer(1), Value::Integer(2)]);
         let three = line!() + 1;
-        let mut list = list.get().await.unwrap().with_relationship_autoloading();
+        let mut list = list
+            .get_collection()
+            .await
+            .unwrap()
+            .with_relationship_autoloading();
 
         let children = HasMany::<PageProbe, PageProbe>::new("id", "owner_id");
         let lazy = line!() + 1;

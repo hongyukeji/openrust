@@ -715,8 +715,8 @@ async fn verify_collection_projection(db: &Connection, key: &Value) {
         query.where_in("id", vec![key.clone(), second.get_key().unwrap().clone()]);
         query.order_by_column("id", "asc")
     };
-    let mut records = query().get().await.unwrap();
-    let untouched = query().get().await.unwrap();
+    let mut records = query().get_collection().await.unwrap();
+    let untouched = query().get_collection().await.unwrap();
     assert_eq!(records.len(), 2);
 
     records
@@ -1511,7 +1511,7 @@ async fn verify_query_casts(db: &Connection, key: Value) {
     let mut siblings = query()
         .with_casts([("number", AttributeCast::String)])
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap()
         .into_iter();
@@ -1710,7 +1710,7 @@ async fn verify(db: Connection, mysql: bool) {
         .r#where("title", "=", "Renamed")
         .or_where("title", "=", "Other account");
     scoped.with_scope(&Published).unwrap();
-    assert_eq!(scoped.get().await.unwrap().len(), 1);
+    assert_eq!(scoped.get_collection().await.unwrap().len(), 1);
     assert!(matches!(
         query().find_or_fail(other.clone()).await,
         Err(DatabaseError::ModelNotFound("articles"))
@@ -1727,7 +1727,10 @@ async fn verify(db: Connection, mysql: bool) {
     assert!(draft.delete().await.unwrap());
     assert!(draft.state().exists() && draft.trashed());
     assert!(query().find(draft_key.clone()).await.unwrap().is_none());
-    assert_eq!(query().only_trashed().get().await.unwrap().len(), 1);
+    assert_eq!(
+        query().only_trashed().get_collection().await.unwrap().len(),
+        1
+    );
     assert!(draft.restore().await.unwrap());
     assert!(!draft.trashed());
     assert!(query().find(draft_key.clone()).await.unwrap().is_some());
@@ -1770,7 +1773,7 @@ async fn verify(db: Connection, mysql: bool) {
     let mut bulk = query();
     bulk.where_key(other);
     assert_eq!(bulk.force_delete().await.unwrap(), 1);
-    assert_eq!(query().get().await.unwrap().len(), 1);
+    assert_eq!(query().get_collection().await.unwrap().len(), 1);
     Box::pin(verify_locked_reload(&db, &mut hydrated, mysql)).await;
     Box::pin(verify_model_reload(&db, &mut hydrated)).await;
     db.statement("DROP TABLE articles", &[]).await.unwrap();

@@ -227,7 +227,7 @@ impl<M: PersonalAccessTokenModel> ModelStore for EloquentTokenStore<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<Vec<PersonalAccessToken>>> {
         Box::pin(async move {
             self.owner_query(owner, owner_id)
-                .get()
+                .get_collection()
                 .await?
                 .iter()
                 .map(snapshot::<M>)

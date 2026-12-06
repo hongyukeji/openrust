@@ -35,9 +35,14 @@ pub(super) fn primary_key<M: Model>(key: Value) -> Attributes {
 }
 
 pub(in crate::database::eloquent) fn sole_match<M: Model>(mut models: Vec<M>) -> DatabaseResult<M> {
-    match models.len() {
+    ensure_sole::<M>(models.len())?;
+    Ok(models.pop().expect("已确认查询返回一个模型"))
+}
+
+pub(in crate::database::eloquent) fn ensure_sole<M: Model>(count: usize) -> DatabaseResult<()> {
+    match count {
         0 => Err(DatabaseError::ModelNotFound(M::metadata().table)),
-        1 => Ok(models.pop().expect("one matching model")),
+        1 => Ok(()),
         count => Err(DatabaseError::MultipleModelsFound {
             table: M::metadata().table,
             count,

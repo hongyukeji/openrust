@@ -380,7 +380,7 @@ async fn queried_model_projection_flows_into_the_real_table_helper() {
     db.insert("INSERT INTO contacts (name,email) VALUES ('Ada','ada@example.test'),('Li','li@example.test')",&[]).await.unwrap();
     let contacts = Contact::query_on(&db)
         .select(["name", "email"])
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let rows: Vec<_> = contacts

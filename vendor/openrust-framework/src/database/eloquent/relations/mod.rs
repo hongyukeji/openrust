@@ -15,7 +15,7 @@ mod joined_query;
 mod key_chunks;
 mod lookup;
 mod many_to_many;
-pub(super) use lookup::sole_match;
+pub(super) use lookup::{ensure_sole, sole_match};
 mod morph_many;
 mod morph_map;
 mod morph_one;

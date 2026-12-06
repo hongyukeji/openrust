@@ -69,7 +69,7 @@ impl SimilaritySearch {
                     builder = builder.limit(limit);
                 }
                 let records = builder
-                    .get()
+                    .get_collection()
                     .await
                     .map_err(|_| AiError::SimilaritySearchFailed)?;
                 let field = column.rsplit('.').next().unwrap_or(&column);

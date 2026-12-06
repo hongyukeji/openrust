@@ -1149,7 +1149,7 @@ pub(super) async fn destroy<M: Model>(keys: Key, force: bool) -> DatabaseResult<
     }
     query.where_in(M::metadata().primary_key, keys);
     let mut deleted = 0;
-    for mut model in query.get().await? {
+    for mut model in query.get_collection().await? {
         let success = if force {
             model.force_delete().await?
         } else {

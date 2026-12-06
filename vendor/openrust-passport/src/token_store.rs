@@ -499,7 +499,7 @@ impl<M: TokenModel> TokenStore for Typed<M> {
             query.r#where("revoked", "=", false);
             query.r#where("expires_at", ">", after);
             let mut scopes = Vec::new();
-            for token in query.get().await? {
+            for token in query.get_collection().await? {
                 scopes.push(match token.get_attribute_value("scopes")? {
                     Some(Value::Json(value)) => crate::PhpArray::try_from(value)?,
                     None | Some(Value::Null) => crate::PhpArray::default(),
@@ -660,7 +660,7 @@ impl<M: RefreshTokenModel> RefreshStore for Typed<M> {
             let mut query = M::query_on(&connection);
             query.where_in("access_token_id", ids);
             let mut found = LoadedRefreshes::new();
-            for model in query.get().await? {
+            for model in query.get_collection().await? {
                 if let Some(id) = model.get_attribute_value("access_token_id")?
                     && !found.iter().any(|(key, _)| *key == id)
                 {

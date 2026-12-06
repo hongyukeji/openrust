@@ -261,7 +261,7 @@ impl<M: PasskeyModel> PasskeyStore for Store<M> {
             let mut query = M::query()?;
             query.r#where(column, "=", value);
             Ok(query
-                .get()
+                .get_collection()
                 .await?
                 .into_iter()
                 .map(PasskeyRecord::new)

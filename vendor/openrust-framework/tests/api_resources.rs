@@ -402,7 +402,7 @@ fn routes() -> Result<(), RoutingError> {
         let accounts = Account::query()
             .map_err(internal)?
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .map_err(internal)?;
         Ok(accounts.to_resource_collection())
@@ -528,7 +528,7 @@ fn json_api_routes() -> Result<(), RoutingError> {
             .with_named("directReports", nested_report_relation())
             .order_by_column("id", "asc");
         query.r#where("id", "<", 3);
-        let people = query.get().await.map_err(internal)?;
+        let people = query.get_collection().await.map_err(internal)?;
         Ok(PersonResource::collection(people))
     })?;
     Route::get("/person", || async {
@@ -612,7 +612,7 @@ fn resolved_routes() -> Result<(), RoutingError> {
         let models = IndexedAccount::query()
             .map_err(internal)?
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .map_err(internal)?;
         Ok(models.to_resource_collection())
@@ -629,7 +629,7 @@ fn resolved_routes() -> Result<(), RoutingError> {
         let models = IndexedAccount::query()
             .map_err(internal)?
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .map_err(internal)?;
         Ok(models.to_resource_collection_with::<ModelResource<_>>())
@@ -669,7 +669,7 @@ fn keyed_routes() -> Result<(), RoutingError> {
         let mut accounts = Account::query()
             .map_err(internal)?
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .map_err(internal)?
             .into_iter();

@@ -687,7 +687,7 @@ async fn exercise_generated_mass_update(
     assert!(connection.get_query_log().is_empty());
     assert_eq!(update.await?, 2);
     assert_eq!(connection.get_query_log().len(), 1);
-    let read = query.clone_query()?.get().await?;
+    let read = query.clone_query()?.get_collection().await?;
     assert_eq!(read.len(), 2);
     assert!(
         read.iter()
@@ -1569,14 +1569,14 @@ async fn authors() -> DatabaseResult<Collection<Author>> {
         .with(Author::posts.with(Post::tags))
         .with(Author::posts)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 
 async fn authors_with_cached_posts() -> DatabaseResult<Collection<Author>> {
     let mut authors = Author::query()?
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await?
         .into_iter()
         .collect::<Vec<_>>();
@@ -1631,7 +1631,7 @@ async fn authors_with_ranked_posts() -> DatabaseResult<Collection<Author>> {
         .with(ranked)
         .with(Author::visible_posts)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1641,7 +1641,7 @@ async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
             Author::posts,
             Post::comments.exists_where(col("id").eq(100)),
         )
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1649,7 +1649,7 @@ async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .filter(Author::posts.count_where(col("id").lt(50)).ge(2))
         .order_by(Author::posts.count().desc())
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1669,7 +1669,7 @@ async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
         ))
         .with_exists((Author::posts, Author::mentor))
         .order_by("id")
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1687,7 +1687,7 @@ async fn authors_with_column_aggregates() -> DatabaseResult<Collection<Author>> 
         .with_max(Author::linked_posts, AuthorPost::post_id)
         .with_count(Author::posts)
         .order_by("id")
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1696,7 +1696,7 @@ async fn authors_with_memberships() -> DatabaseResult<Collection<Author>> {
         .with(Author::memberships.query(|posts| posts.filter(AuthorPost::level.eq("owner"))))
         .with_count(Author::memberships)
         .order_by("id")
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1710,7 +1710,7 @@ async fn declared_authors() -> DatabaseResult<Collection<DeclaredAuthor>> {
         .with_count(DeclaredAuthor::posts)
         .with_sum(DeclaredAuthor::posts, DeclaredPost::score)
         .order_by(DeclaredAuthor::id)
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1734,8 +1734,10 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     assert_eq!(author.posts[0].score, Some(3));
     author.unset_relation("posts");
     assert!(!author.posts.is_loaded());
-    assert!(matches!(DeclaredAuthor::query().select(["id"]).get().await,
-        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "mentor_id"));
+    assert!(
+        matches!(DeclaredAuthor::query().select(["id"]).get_collection().await,
+        Err(DatabaseError::MissingAttribute { attribute, .. }) if attribute == "mentor_id")
+    );
 
     let mut post = DeclaredPost::query()
         .with(DeclaredPost::author)
@@ -2336,7 +2338,11 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
     let label = ProjectionTrack::label;
     let recorded = ProjectionTrack::recorded_at;
     let ids = |condition| async move {
-        let models = query().filter(condition).order_by(id.asc()).get().await?;
+        let models = query()
+            .filter(condition)
+            .order_by(id.asc())
+            .get_collection()
+            .await?;
         Ok::<_, DatabaseError>(models.iter().map(|track| track.id).collect::<Vec<_>>())
     };
 
@@ -2561,7 +2567,7 @@ async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
         DeclaredAuthor::query().filter(DeclaredAuthor::id.eq(2)),
     ])?
     .order_by(DeclaredAuthor::id.asc())
-    .get()
+    .get_collection()
     .await?;
     assert_eq!(
         authors.iter().map(|author| author.id).collect::<Vec<_>>(),
@@ -2719,7 +2725,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     ));
     let selected = EnumSyncMember::query()
         .filter(EnumSyncMember::code.eq(active) | EnumSyncMember::code.eq(PendingReview))
-        .get()
+        .get_collection()
         .await?;
     assert_eq!(selected.len(), 2);
     assert!(matches!(
@@ -3478,7 +3484,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     let eager = EagerMediaLabel::query()
         .with(EagerMediaLabel::media)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await?;
     assert!(matches!(&*eager[0].media, EagerMedia::Article(_)));
     assert!(matches!(&*eager[1].media, EagerMedia::Video(_)));
@@ -3487,7 +3493,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
             EagerMediaLabel::media.of::<EagerVideo>(),
             EagerVideo::caption.eq("Intro"),
         )
-        .get()
+        .get_collection()
         .await?;
     assert_eq!(filtered.len(), 1);
     assert_eq!(filtered[0].id, second.id);
@@ -3629,7 +3635,7 @@ async fn exercise_chained_morph_children(
         .labels()
         .order_by(EagerMediaLabel::rank.desc())
         .filter(EagerMediaLabel::rank.eq(9082_i64))
-        .get()
+        .get_collection()
         .await?;
     assert_eq!(ordered.len(), 1);
     assert_eq!(ordered[0].id, created.id);
@@ -5745,7 +5751,7 @@ async fn exercise_declared_relation_writes(
 ) -> DatabaseResult<()> {
     let before = DeclaredPost::query()
         .order_by(DeclaredPost::id)
-        .get()
+        .get_collection()
         .await?;
     assert_eq!(update!(author.posts() { score: 22 }).await?, 3);
     assert_eq!(update!(author.favorite() { score: 23 }).await?, 1);
@@ -6088,7 +6094,7 @@ async fn exercise_chained_children(
         .posts()
         .order_by(DeclaredPost::id.desc())
         .filter(DeclaredPost::score.eq(9082_i64))
-        .get()
+        .get_collection()
         .await?;
     assert_eq!(
         sorted.iter().map(|post| post.id).collect::<Vec<_>>(),
@@ -6101,7 +6107,7 @@ async fn exercise_chained_children(
 
     let unbound = || HasMany::<DeclaredAuthor, DeclaredPost>::new("id", "author_id").query();
     assert!(matches!(
-        unbound().get().await,
+        unbound().get_collection().await,
         Err(DatabaseError::RelationQuery(_))
     ));
     assert!(matches!(
@@ -6327,7 +6333,10 @@ async fn exercise_column_aggregate_loads(connection: &Connection) -> DatabaseRes
         author.get_attribute("posts_sum_id"),
         Some(&Value::Integer(210))
     );
-    let mut collection = Author::query_on(connection).order_by("id").get().await?;
+    let mut collection = Author::query_on(connection)
+        .order_by("id")
+        .get_collection()
+        .await?;
     collection.load_avg(Author::posts, Post::SCORE).await?;
     assert_eq!(
         collection[1].get_attribute("posts_avg_score"),
@@ -6435,7 +6444,10 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
         Some(&Value::Bool(true))
     );
     assert_eq!(posts(&cached).len(), 3);
-    let mut collection = Author::query_on(connection).order_by("id").get().await?;
+    let mut collection = Author::query_on(connection)
+        .order_by("id")
+        .get_collection()
+        .await?;
     collection
         .load_count((Author::posts, Author::mentor))
         .await?;
@@ -6450,7 +6462,7 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
 
     let mut selected = Author::query_on(connection)
         .order_by("id")
-        .get()
+        .get_collection()
         .await?
         .into_iter()
         .collect::<Vec<_>>();
@@ -6486,7 +6498,7 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
                 Author::posts
                     .query(|posts| { posts.filter(col("eager_posts.missing_field").eq(1)) })
             )
-            .get()
+            .get_collection()
             .await
             .is_err()
     );
@@ -6605,7 +6617,7 @@ async fn exercise_relation_count(connection: &Connection) -> DatabaseResult<()> 
                     .count_where(col("eager_posts.missing_field").eq(1))
                     .ge(1)
             )
-            .get()
+            .get_collection()
             .await
             .is_err()
     );
@@ -6619,7 +6631,7 @@ async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
                 .of::<Post>()
                 .exists_where(Post::comments.exists_where(col("id").eq(100))),
         )
-        .get()
+        .get_collection()
         .await
 }
 
@@ -6634,7 +6646,7 @@ async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
         .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
         .with(Source::target)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 
@@ -6683,7 +6695,7 @@ async fn exercise_morph_eager(connection: &Connection) -> DatabaseResult<()> {
     assert!(ran.get());
     let mut query = Source::query_on(connection).with((configured, Source::target));
     query.where_key([1, 2, 7]);
-    let selected = query.order_by_column("id", "asc").get().await?;
+    let selected = query.order_by_column("id", "asc").get_collection().await?;
     for index in [0, 2] {
         assert!(
             morph_target::<Author>(&selected[index])
@@ -6907,13 +6919,16 @@ async fn exercise_morph_methods(connection: &Connection) -> DatabaseResult<()> {
             .is_empty()
     );
     assert!(matches!(
-        sources().has(Source::target.of::<Comment>()).get().await,
+        sources()
+            .has(Source::target.of::<Comment>())
+            .get_collection()
+            .await,
         Err(DatabaseError::InvalidQuery("多态关系未注册指定的目标模型"))
     ));
     assert!(
         sources()
             .has_where(posts, col("eager_posts.missing_field").eq(1))
-            .get()
+            .get_collection()
             .await
             .is_err()
     );
@@ -6974,7 +6989,7 @@ async fn exercise_existence_conditions(connection: &Connection) -> DatabaseResul
     assert!(
         authors()
             .has_where(Author::posts, col("eager_posts.missing_field").eq(1))
-            .get()
+            .get_collection()
             .await
             .is_err()
     );
@@ -7034,7 +7049,7 @@ async fn exercise_query_constraints(connection: &Connection) -> DatabaseResult<(
         Author::mentor.query(|mentor| mentor.filter(col("id").eq(-1))),
     ));
     query.where_key([1, 2]);
-    let related = query.order_by_column("id", "asc").get().await?;
+    let related = query.order_by_column("id", "asc").get_collection().await?;
     for (index, (post, comment)) in [(10_i64, 102_i64), (11, 100)].into_iter().enumerate() {
         let author = &related[index];
         let posts = author
@@ -7215,7 +7230,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     assert!(author.relation_loaded("posts") && author.relation_loaded("mentor"));
     let mut collection = Author::query_on(connection)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await?;
     connection.flush_query_log();
     collection.load(Author::posts.with(Post::comments)).await?;
@@ -7242,7 +7257,7 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
     let targets = Source::query_on(connection)
         .with(Source::target)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await?;
     let target = |index: usize| {
         targets[index]

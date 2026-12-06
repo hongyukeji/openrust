@@ -372,7 +372,10 @@ async fn mysql_http_force_fill_persists_hashes_renders_errors_and_recovers() {
         );
         let _: serde_json::Value = serde_json::from_str(&response.text().await.unwrap()).unwrap();
     }
-    assert_eq!(Guarded::query_on(&db).get().await.unwrap().len(), 2);
+    assert_eq!(
+        Guarded::query_on(&db).get_collection().await.unwrap().len(),
+        2
+    );
     server.abort();
     let _ = server.await;
     db.statement("DROP TABLE guarded", &[]).await.unwrap();

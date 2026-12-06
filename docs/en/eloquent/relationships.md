@@ -112,7 +112,7 @@ pub async fn authors_with_top_post<Author: Model, Post: Model>(
     Author::query_on(connection)
         .with_named("top_post", posts.one().latest_of_many(&["score", "id"]))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -131,7 +131,7 @@ use openrust::database::{
 
 pub async fn authors_with_comments(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     let comments = HasManyThrough::<Author, Post, Comment>::new("author_id", "post_id", "id", "id");
-    Author::query_on(connection).with_named("comments", comments).order_by_column("id", "asc").get().await
+    Author::query_on(connection).with_named("comments", comments).order_by_column("id", "asc").get_collection().await
 }
 ```
 
@@ -163,7 +163,7 @@ pub async fn authors_with_latest_comment(connection: &Connection) -> DatabaseRes
     Author::query_on(connection)
         .with_named("latest_comment", comments.one().latest_of_many(None))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -186,7 +186,7 @@ pub async fn comments_with_subjects<Comment: Model, Author: Model, Post: Model>(
     let subjects = MorphTo::<Comment>::new("subject_type", "subject_id")
         .target::<Author>("author", "id")
         .target::<Post>("post", "id");
-    Comment::query_on(connection).with_named("subject", subjects).order_by_column("id", "asc").get().await
+    Comment::query_on(connection).with_named("subject", subjects).order_by_column("id", "asc").get_collection().await
 }
 ```
 
@@ -358,7 +358,7 @@ async fn orders_with_customer(
     connection: &openrust::database::Connection,
 ) -> DatabaseResult<openrust::database::eloquent::Collection<Order>> {
     let customer = eager_customer();
-    Order::query_on(connection).where_has(&customer)?.get().await
+    Order::query_on(connection).where_has(&customer)?.get_collection().await
 }
 ```
 
@@ -401,7 +401,7 @@ pub async fn authors_with_visible_posts<A: Model, P: Model>(
 ) -> DatabaseResult<Collection<A>> {
     A::query_on(connection)
         .with_where_relation("posts", posts, "published", "=", true)?
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -450,7 +450,7 @@ pub async fn comments_with_existing_subject(connection: &Connection) -> Database
         .where_has_morph_all(&subjects)
         .await?
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -475,7 +475,7 @@ pub async fn comments_for_subjects(
         .target::<Post>("post", "id");
     Comment::query_on(connection)
         .where_morphed_to(&subjects, &[subjects.identity("author", author)?, subjects.identity("post", post)?])?
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -497,7 +497,7 @@ pub async fn authors_with_post_totals(connection: &Connection) -> DatabaseResult
         .with_exists_named("posts", &posts)?
         .with_sum_named("posts", &posts, "score")?
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -628,7 +628,7 @@ pub async fn authors() -> DatabaseResult<Collection<Author>> {
         .with((Author::posts.with(Post::comments), Author::mentor))
         .with(Author::posts.with(Post::tags))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -647,7 +647,7 @@ pub async fn authors_with_posts(connection: &Connection) -> DatabaseResult<Colle
     Author::query_on(connection)
         .with_named("posts", HasMany::<Author, Post>::new("id", "author_id"))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -866,7 +866,7 @@ pub async fn ranked_posts() -> DatabaseResult<Collection<Author>> {
             posts.order_by_column("id", "desc").offset(1).limit(1)
         }))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -884,7 +884,7 @@ use openrust::model::{Model, Relation};
 pub async fn authors_with_comment() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .has_where(Author::posts, Post::comments.exists_where(col("id").eq(100)))
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -905,7 +905,7 @@ pub async fn sources_with_post() -> DatabaseResult<Collection<Source>> {
             Source::target.of::<Post>()
                 .exists_where(Post::comments.exists_where(col("id").eq(100))),
         )
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -925,7 +925,7 @@ pub async fn sources_with_relations() -> DatabaseResult<Collection<Source>> {
         .with(Source::target.morph_with(Post::comments).morph_with(Author::posts))
         .with(Source::target.query::<Post>(|posts| posts.filter(col("id").eq(10))))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -944,7 +944,7 @@ pub async fn authors_by_post_count() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .filter(Author::posts.count_where(col("id").lt(50)).ge(2))
         .order_by(Author::posts.count().desc())
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -972,7 +972,7 @@ pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
         ))
         .with_exists((Author::posts, Author::mentor))
         .order_by("id")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -992,7 +992,7 @@ pub async fn authors_with_scores() -> DatabaseResult<Collection<Author>> {
     Author::query()?
         .with_sum(Author::posts, SCORE)
         .with_avg(Author::posts, SCORE)
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -1078,7 +1078,7 @@ fn named_relations() -> NamedRelations<Self> {
 
 // Post registers "comments" in its own namedRelations implementation.
 async fn authors_with_comments(connection: &Connection) -> DatabaseResult<Collection<Author>> {
-    Author::query_on(connection).with_paths(&["posts.comments"])?.get().await
+    Author::query_on(connection).with_paths(&["posts.comments"])?.get_collection().await
 }
 ```
 
@@ -1096,7 +1096,7 @@ pub async fn authors_with_selected_columns<A: Model>(
 ) -> DatabaseResult<Collection<A>> {
     A::query_on(connection)
         .with_paths(&["posts:id,author_id,title", "posts.comments:id,subject_id,body"])?
-        .get()
+        .get_collection()
         .await
 }
 
@@ -1131,7 +1131,7 @@ pub async fn authors_with_only_mentees(connection: &Connection) -> DatabaseResul
     Author::query_on(connection)
         .with_only(|relations| relations.with("mentees", HasMany::<Author, Author>::new("id", "mentor_id")))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
 }
 ```
@@ -1156,7 +1156,7 @@ pub async fn authors_with_matching_posts<Author: Model, Post: Model>(
         query.with_named("author", BelongsTo::<Post, Author>::new("author_id", "id"))
     });
 
-    Author::query_on(connection).with_where_has("posts", posts)?.get().await
+    Author::query_on(connection).with_where_has("posts", posts)?.get_collection().await
 }
 ```
 
@@ -1175,7 +1175,7 @@ use openrust::database::{
 pub async fn author_post_counts(connection: &Connection) -> DatabaseResult<Vec<usize>> {
     let mut authors = Author::query_on(connection)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await?
         .with_relationship_autoloading();
     let posts = HasMany::<Author, Post>::new("id", "author_id");

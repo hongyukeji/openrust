@@ -1328,7 +1328,7 @@ impl<M: Model> Collection<M> {
                 .enable_default_counts()
                 .without_global_scopes();
             query.where_in(M::metadata().primary_key, batch.to_vec());
-            for model in query.get().await? {
+            for model in query.get_collection().await? {
                 if let Some(key) = dictionary_key(model.get_key())? {
                     refreshed.insert(key, model);
                 }
@@ -1781,7 +1781,7 @@ pub(super) async fn aggregate_attributes<M: Model>(
             query = aggregate.apply(query)?;
         }
         query.where_in(primary_key, batch.to_vec());
-        for model in query.get().await? {
+        for model in query.get_collection().await? {
             if let Some(key) = dictionary_key(model.get_key())? {
                 let attributes = aliases
                     .iter()

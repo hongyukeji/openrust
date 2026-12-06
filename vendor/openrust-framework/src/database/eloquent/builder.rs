@@ -4298,10 +4298,40 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         run_after_query(&self.after_query, models)
     }
 
+    /// 捕获查询及连接，读取模型并按查询顺序返回列表。
     #[track_caller]
-    pub fn get(self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+    pub fn get(&self) -> impl Future<Output = DatabaseResult<Vec<M>>> + Send + use<M, Mode> {
+        let models = Self::read_prepared_collection(self.prepare_read(Ok));
+        async move { Ok(models.await?.into_iter().collect()) }
+    }
+
+    /// 返回由模型集合工厂建立的集合，保留自定义键和集合操作。
+    #[track_caller]
+    pub fn get_collection(self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.get_with_transaction(None).await
+        })
+    }
+
+    fn prepare_read(
+        &self,
+        configure: impl FnOnce(Self) -> DatabaseResult<Self>,
+    ) -> DatabaseResult<Self> {
+        let mut query = configure(self.snapshot_connection_query()?)?
+            .apply_default_counts()?
+            .apply_scopes()?;
+        query.bind_source_connection()?;
+        Ok(query)
+    }
+
+    #[track_caller]
+    fn read_prepared_collection(
+        query: DatabaseResult<Self>,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> + Send + use<M, Mode> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            query?
+                .get_scoped_collection(None, false, None, |_, _| Ok(()))
+                .await
         })
     }
 
@@ -4371,9 +4401,21 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         fallback_column: Option<query::Column>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Collection<M>> {
-        let mut scoped = self.apply_default_counts()?.apply_scopes()?;
-        let callbacks = mem::take(&mut scoped.after_query);
-        let models = scoped
+        self.apply_default_counts()?
+            .apply_scopes()?
+            .get_scoped_collection(transaction, strict, fallback_column, hydrate)
+            .await
+    }
+
+    async fn get_scoped_collection(
+        mut self,
+        transaction: Option<&mut crate::database::Transaction>,
+        strict: bool,
+        fallback_column: Option<query::Column>,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
+    ) -> DatabaseResult<Collection<M>> {
+        let callbacks = mem::take(&mut self.after_query);
+        let models = self
             .get_models_using_transaction(transaction, strict, fallback_column, hydrate)
             .await?;
         run_after_query(&callbacks, M::new_collection(models))
@@ -5216,8 +5258,18 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
-    pub async fn sole(self) -> DatabaseResult<M> {
-        super::relations::sole_match(self.limit(2).get().await?.into_iter().collect())
+    /// 借用查询读取唯一匹配模型，并在预加载前检查匹配数量。
+    #[track_caller]
+    pub fn sole(&self) -> impl Future<Output = DatabaseResult<M>> + Send + use<M, Mode> {
+        let query = self.prepare_read(|query| Ok(query.limit(2)));
+        with_query_caller(std::panic::Location::caller(), async move {
+            let models = query?
+                .get_scoped_collection(None, false, None, |models, _| {
+                    super::relations::ensure_sole::<M>(models.len())
+                })
+                .await?;
+            super::relations::sole_match(models.into_iter().collect())
+        })
     }
 
     pub async fn sole_value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
@@ -5264,10 +5316,17 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .await
     }
 
+    /// 捕获查询及连接，读取首个匹配模型。
     #[track_caller]
-    pub fn first(self) -> impl Future<Output = DatabaseResult<Option<M>>> {
+    pub fn first(&self) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M, Mode> {
+        let models = Self::read_prepared_collection(self.prepare_read(|query| Ok(query.limit(1))));
+        async move { Ok(models.await?.into_iter().next()) }
+    }
+
+    #[track_caller]
+    fn into_first(self) -> impl Future<Output = DatabaseResult<Option<M>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            Ok(self.limit(1).get().await?.into_iter().next())
+            Ok(self.limit(1).get_collection().await?.into_iter().next())
         })
     }
 
@@ -5280,7 +5339,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         value: impl Into<Value>,
     ) -> impl Future<Output = DatabaseResult<Option<M>>> {
         self.r#where(column, operator, value);
-        self.first()
+        self.into_first()
     }
 
     /// 添加一组嵌套条件并返回当前排序下的首条匹配记录。
@@ -5290,7 +5349,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         configure: impl FnOnce(query::Conditions) -> query::Conditions,
     ) -> impl Future<Output = DatabaseResult<Option<M>>> {
         self.where_nested(configure);
-        self.first()
+        self.into_first()
     }
 
     pub(super) async fn first_hydrated(
@@ -5307,12 +5366,13 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn first_or_fail(self) -> impl Future<Output = DatabaseResult<M>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.first()
+    pub fn first_or_fail(&self) -> impl Future<Output = DatabaseResult<M>> + Send + use<M, Mode> {
+        let model = self.first();
+        async move {
+            model
                 .await?
                 .ok_or(DatabaseError::ModelNotFound(M::metadata().table))
-        })
+        }
     }
 
     #[track_caller]
@@ -5325,7 +5385,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     {
         use crate::database::query::FindOr;
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            match self.first().await? {
+            match self.into_first().await? {
                 Some(model) => Ok(FindOr::Found(model)),
                 None => callback().await.map(FindOr::Callback),
             }
@@ -5333,25 +5393,29 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn find(
-        mut self,
-        key: impl TryInto<Value, Error: Into<DatabaseError>>,
-    ) -> impl Future<Output = DatabaseResult<Option<M>>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
-            self.first().await
-        })
+    pub fn find<K: TryInto<Value, Error: Into<DatabaseError>>>(
+        &self,
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M, Mode, K> {
+        let prepared = self.prepare_read(|mut query| {
+            query.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
+            Ok(query.limit(1))
+        });
+        let models = Self::read_prepared_collection(prepared);
+        async move { Ok(models.await?.into_iter().next()) }
     }
 
     #[track_caller]
-    pub fn find_or_fail(
-        mut self,
-        key: impl TryInto<Value, Error: Into<DatabaseError>>,
-    ) -> impl Future<Output = DatabaseResult<M>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
-            self.first_or_fail().await
-        })
+    pub fn find_or_fail<K: TryInto<Value, Error: Into<DatabaseError>>>(
+        &self,
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<M>> + Send + use<M, Mode, K> {
+        let model = self.find(key);
+        async move {
+            model
+                .await?
+                .ok_or(DatabaseError::ModelNotFound(M::metadata().table))
+        }
     }
 
     #[track_caller]
@@ -5431,7 +5495,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             return Ok(M::new_collection(Vec::new()));
         }
         self.where_key(keys);
-        self.get().await
+        self.get_collection().await
     }
 
     /// 按单个主键或主键列表查询，要求恰有一条符合当前查询条件的记录。

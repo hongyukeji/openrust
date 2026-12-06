@@ -522,7 +522,7 @@ async fn mysql_artisan_client_creates_each_grant_and_preserves_output_rules() {
         assert!(output.stdout.contains("New client created successfully."));
         assert_eq!(output.stdout.contains("Client ID"), details);
         assert_eq!(output.stdout.contains("Client Secret"), details && !public);
-        let models = Client::query_on(&db).get().await.unwrap();
+        let models = Client::query_on(&db).get_collection().await.unwrap();
         let model = models.all().last().unwrap();
         // UUID ordering is unrelated to creation order: select by the unique grant.
         let model = models
@@ -801,7 +801,7 @@ async fn mysql_custom_token_registration_retains_models_events_and_separate_conn
             );
             assert_eq!(
                 Token::query_on(&database(&app).await)
-                    .get()
+                    .get_collection()
                     .await
                     .unwrap()
                     .len(),

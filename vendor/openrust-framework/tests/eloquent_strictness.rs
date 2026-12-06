@@ -356,7 +356,7 @@ async fn strict_attributes_and_scoped_touches_match_reference_and_isolate_applic
         .unwrap();
     let mut many: Vec<_> = Item::query_on(&db)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap()
         .into_iter()
@@ -372,7 +372,7 @@ async fn strict_attributes_and_scoped_touches_match_reference_and_isolate_applic
         "已有实例保留水合时的lazy-loading策略"
     );
     let mut later: Vec<_> = Item::query_on(&db)
-        .get()
+        .get_collection()
         .await
         .unwrap()
         .into_iter()

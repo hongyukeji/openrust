@@ -537,7 +537,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     fn all() -> impl Future<Output = DatabaseResult<Collection<Self>>> + Send {
-        async { Self::query()?.get().await }
+        async { Self::query()?.get_collection().await }
     }
 
     fn find(key: impl Into<Value>) -> impl Future<Output = DatabaseResult<Option<Self>>> + Send {

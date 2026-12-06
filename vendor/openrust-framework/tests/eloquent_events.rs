@@ -744,7 +744,7 @@ async fn verify(config: Json, id: &str) {
         assert!(take().is_empty());
         let mut batch = Article::query_on(&db).with_trashed();
         batch.where_key([quiet_key.clone(), kept_key.clone()]);
-        let batch = batch.get().await.unwrap();
+        let batch = batch.get_collection().await.unwrap();
         assert_eq!(take(), [Retrieved, Retrieved]);
         assert_eq!(Article::force_destroy(&batch).await.unwrap(), 1);
         let events = take();
@@ -1211,7 +1211,16 @@ async fn verify_replication(config: Json, id: &str) {
     let models = openrust::database::eloquent::Collection::new(
         streamed.into_iter().chain([duplicate]).collect(),
     );
-    assert_eq!(models.to_query().unwrap().get().await.unwrap().len(), 2);
+    assert_eq!(
+        models
+            .to_query()
+            .unwrap()
+            .get_collection()
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
     let mut refreshed = models.fresh().await.unwrap();
     assert_eq!(refreshed.len(), 3);
     assert_eq!(refreshed[0].get_key(), refreshed[2].get_key());
@@ -1502,7 +1511,13 @@ async fn verify_replication(config: Json, id: &str) {
             unbound(),
         ]);
         assert_eq!(
-            same_source.to_query().unwrap().get().await.unwrap().len(),
+            same_source
+                .to_query()
+                .unwrap()
+                .get_collection()
+                .await
+                .unwrap()
+                .len(),
             1
         );
 
@@ -1903,7 +1918,10 @@ async fn verify_push(config: Json, id: &str) {
     assert!(!children[1].state().exists());
     assert!(!children[2].state().exists());
     assert!(!first.state().exists());
-    assert_eq!(Article::query_on(&db).get().await.unwrap().len(), 3);
+    assert_eq!(
+        Article::query_on(&db).get_collection().await.unwrap().len(),
+        3
+    );
 
     // Retry with the successfully persisted snapshot and share it across two relation outputs.
     let saved_first = children[0].clone();
@@ -1923,7 +1941,10 @@ async fn verify_push(config: Json, id: &str) {
             .len(),
         before
     );
-    assert_eq!(Article::query_on(&db).get().await.unwrap().len(), 5);
+    assert_eq!(
+        Article::query_on(&db).get_collection().await.unwrap().len(),
+        5
+    );
     let children = root
         .get_relation::<RelatedCollection<Article>>("children")
         .unwrap();

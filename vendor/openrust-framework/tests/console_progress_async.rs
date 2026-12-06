@@ -200,7 +200,7 @@ async fn queried_non_clone_models_save_through_the_awaited_mutable_callback() {
     .unwrap();
     let models = Contact::query_on(&db)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let models = Collection::from_entries(
@@ -234,7 +234,7 @@ async fn queried_non_clone_models_save_through_the_awaited_mutable_callback() {
     assert!(models.get_by_key("first").is_some());
     let names = Contact::query_on(&db)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(names.all()[0].to_array().unwrap()["name"], "Ada saved");

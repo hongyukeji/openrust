@@ -2,7 +2,7 @@
 
 ## 簡介
 
-模型查詢依查詢順序回傳 `Collection<M>`。使用 `all` 取得切片，也能迭代並消耗集合。
+呼叫模型查詢的 `get_collection` 取得 `Collection<M>`，能保留模型定義的集合鍵。使用 `all` 取得切片，也能迭代並消耗集合。
 
 ## 可用方法
 
@@ -15,7 +15,7 @@ use openrust::database::{
 };
 
 pub async fn selected_author_keys(connection: &Connection, keys: &[Value]) -> DatabaseResult<Vec<Value>> {
-    let authors = Author::query_on(connection).order_by_column("id", "asc").get().await?;
+    let authors = Author::query_on(connection).order_by_column("id", "asc").get_collection().await?;
     Ok(authors.only(keys)?.model_keys())
 }
 ```
@@ -75,8 +75,8 @@ use openrust::database::{
 };
 
 pub async fn requery_author_keys(connection: &Connection, keys: &[Value]) -> DatabaseResult<Vec<Value>> {
-    let selected = Author::query_on(connection).get().await?.only(keys)?;
-    Ok(selected.to_query()?.order_by_column("id", "asc").get().await?.model_keys())
+    let selected = Author::query_on(connection).get_collection().await?.only(keys)?;
+    Ok(selected.to_query()?.order_by_column("id", "asc").get_collection().await?.model_keys())
 }
 ```
 

@@ -368,6 +368,17 @@ async fn probe_value() -> Result<Value, DatabaseError> {
         lookup.pluck::<Value>("id").await?.as_slice(),
         std::slice::from_ref(&id)
     );
+    let mut models = ProbeModel::query_on(&connection).use_write_pdo();
+    models.where_null("marker");
+    let all: Vec<ProbeModel> = models.get().await?;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].get_key(), Some(&id));
+    assert_eq!(
+        models.first().await?.as_ref().and_then(Model::get_key),
+        Some(&id)
+    );
+    assert_eq!(models.find_or_fail(id.clone()).await?.get_key(), Some(&id));
+    assert_eq!(models.sole().await?.get_key(), Some(&id));
     Ok(id)
 }
 

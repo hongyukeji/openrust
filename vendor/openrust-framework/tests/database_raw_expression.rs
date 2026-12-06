@@ -791,11 +791,14 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         buffered,
         first,
         typed_scalars,
+        model_reads,
     ) = app
         .scope(async {
             let db = Db::connection(None)?;
             db.enable_query_log();
             let select = || Db::table("raw_route").map(|query| query.select(["score"]));
+            let model_reader = RoutedCursor::query();
+            let model_writer = RoutedCursor::query().use_write_pdo();
             Ok::<_, DatabaseError>((
                 select()?.into_query(),
                 select()?.use_write_connection().into_query(),
@@ -813,6 +816,12 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                 (
                     select()?.value::<i64>("score"),
                     select()?.use_write_connection().pluck::<i64>("score"),
+                ),
+                (
+                    model_reader.get(),
+                    model_writer.first(),
+                    model_reader.find(1_i64),
+                    model_writer.sole(),
                 ),
             ))
         })
@@ -852,6 +861,15 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     assert_eq!(first.await?, Some(22));
     assert_eq!(typed_scalars.0.await?, Some(11));
     assert_eq!(typed_scalars.1.await?, [22]);
+    let (all, first, found, sole) = model_reads;
+    let all: Vec<RoutedCursor> = all.await?;
+    assert_eq!(
+        all.iter().map(|model| model.score).collect::<Vec<_>>(),
+        [11]
+    );
+    assert_eq!(first.await?.map(|model| model.score), Some(22));
+    assert_eq!(found.await?.map(|model| model.score), Some(11));
+    assert_eq!(sole.await?.score, 22);
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),

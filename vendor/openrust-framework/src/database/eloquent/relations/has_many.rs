@@ -409,7 +409,11 @@ impl<P: Model, R: Model> HasMany<P, R> {
         keys: &Attributes,
         limit: u64,
     ) -> DatabaseResult<Vec<R>> {
-        let collection = self.lookup(parent, keys, false)?.limit(limit).get().await?;
+        let collection = self
+            .lookup(parent, keys, false)?
+            .limit(limit)
+            .get_collection()
+            .await?;
         Ok(collection.into_parts().0)
     }
 
@@ -426,7 +430,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         }
         super::lookup::LookupSelection::Keys(keys)
             .apply(self.lookup(parent, &Attributes::new(), false)?)
-            .get()
+            .get_collection()
             .await
     }
 

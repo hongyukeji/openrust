@@ -99,9 +99,25 @@ async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
 
 在应用请求或命令中使用 `Flight::query()?` 获取模型查询构造器，使用 `Flight::all().await?` 获取应用作用域后的模型集合，或用 `Flight::find(id).await?` 按主键查找。模型不存在时，`find_or_fail` 返回 `DatabaseError::ModelNotFound`。可用 `query_on` 指定数据库连接。
 
+### 复用模型查询 {#reusing-a-model-query}
+
+查询方法 `get`、`first`、`find` 和 `sole` 借用同一个构造器，每次读取使用各自的查询快照。`get` 返回已按配置预加载关系的 `Vec<M>`。需要 [Eloquent 集合操作](./collections.md)或自定义集合键时，使用 `get_collection`。`find` 接受可转换为数据库值的主键，并与已有条件一起筛选。`sole` 要求恰好匹配一条记录。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Model};
+
+pub async fn find_within_window<M: Model>(key: i64) -> DatabaseResult<(Vec<M>, Option<M>)> {
+    let mut query = M::query()?;
+    query.where_key([1, 2, 3]);
+    let found = query.find(key).await?;
+    let models = query.get().await?;
+    Ok((models, found))
+}
+```
+
 ### 选择模型连接 {#model-query-connection}
 
-模型查询在执行时解析连接。使用默认连接的模型会采用 `Db::using_connection` 指定的连接，即使查询构造器是在进入作用域之前创建的。模型配置了连接名称时，从当前应用解析该名称。已加载的模型使用原连接执行写入，未单独配置连接的关联模型也沿用该连接。
+`get`、`first`、`find` 和 `sole` 在调用时解析连接。需要用临时默认连接时，在传给 `Db::using_connection` 的 future 内调用读取方法。模型配置了连接名称时，从当前应用解析该名称。已加载的模型使用原连接执行写入，未单独配置连接的关联模型也沿用该连接。
 
 ```rust
 use openrust::database::{DatabaseResult, Db, eloquent::Model};
@@ -120,7 +136,7 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, Db, eloquent::Collection},
+    database::{DatabaseResult, Db},
     model::model,
 };
 
@@ -132,7 +148,7 @@ pub struct InventoryItem {
     pub warehouse_id: Option<i64>,
 }
 
-pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn available_items() -> DatabaseResult<Vec<InventoryItem>> {
     let enabled_warehouses = Db::table("warehouses")?
         .select(["id"])
         .r#where("enabled", "=", true);
@@ -150,7 +166,7 @@ pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
 使用 `select_column` 将模型查询投影为单列查询，用于比较或成员判断。查询保留筛选条件并应用模型作用域。可以直接选择声明列，也可以用 `count`、`count_distinct`、`sum`、`avg`、`min` 或 `max` 构造投影。需要带表限定的列表达式时使用 `expr`。
 
 ```rust
-pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn above_average_stock() -> DatabaseResult<Vec<InventoryItem>> {
     let average = InventoryItem::query()
         .select_column(InventoryItem::quantity.avg())?;
 
@@ -160,7 +176,7 @@ pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> 
         .await
 }
 
-pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn items_with_room() -> DatabaseResult<Vec<InventoryItem>> {
     let ids = InventoryItem::query()
         .filter(InventoryItem::quantity.lt(InventoryItem::capacity))
         .select_column(InventoryItem::id)?;

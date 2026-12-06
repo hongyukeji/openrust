@@ -99,9 +99,25 @@ Use the relation method as the argument to `with` or `with_count`, and read the 
 
 In an application request or command, use `Flight::query()?` for a model-aware builder, `Flight::all().await?` for all scoped models, or `Flight::find(id).await?` for one primary key. `find_or_fail` returns `DatabaseError::ModelNotFound` for an absent model. Use `query_on` to select an explicit database connection.
 
+### Reusing a model query {#reusing-a-model-query}
+
+The query methods `get`, `first`, `find`, and `sole` borrow the same builder, applying each lookup to its own snapshot. `get` returns `Vec<M>` with the configured eager loads. Use `get_collection` when you need [Eloquent collection operations](./collections.md) or custom collection keys. `find` accepts a primary key that converts to a database value and combines it with the existing filters. `sole` requires exactly one match.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Model};
+
+pub async fn find_within_window<M: Model>(key: i64) -> DatabaseResult<(Vec<M>, Option<M>)> {
+    let mut query = M::query()?;
+    query.where_key([1, 2, 3]);
+    let found = query.find(key).await?;
+    let models = query.get().await?;
+    Ok((models, found))
+}
+```
+
 ### Choosing the model connection {#model-query-connection}
 
-A model query resolves its connection when it runs. For models that use the default connection, `Db::using_connection` applies even when the builder was created before entering the scope. A model with a configured connection name resolves that name in the current application. Writes use the connection that loaded the model. Related models without their own connection inherit it.
+`get`, `first`, `find`, and `sole` resolve the connection when called. To make these reads use a temporary default, call the terminal method inside the future passed to `Db::using_connection`. A model with a configured connection name resolves that name in the current application. Writes use the connection that loaded the model. Related models without their own connection inherit it.
 
 ```rust
 use openrust::database::{DatabaseResult, Db, eloquent::Model};
@@ -120,7 +136,7 @@ For nullable columns, `eq(None)` matches NULL and `ne(None)` matches rows with a
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, Db, eloquent::Collection},
+    database::{DatabaseResult, Db},
     model::model,
 };
 
@@ -132,7 +148,7 @@ pub struct InventoryItem {
     pub warehouse_id: Option<i64>,
 }
 
-pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn available_items() -> DatabaseResult<Vec<InventoryItem>> {
     let enabled_warehouses = Db::table("warehouses")?
         .select(["id"])
         .r#where("enabled", "=", true);
@@ -150,7 +166,7 @@ pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
 Use `select_column` to turn a model query into a single-column query for comparisons or membership tests. The query retains its filters and applies its model scopes. Use a declared column directly or build a projection with `count`, `count_distinct`, `sum`, `avg`, `min`, or `max`. Use `expr` when you need the qualified column expression.
 
 ```rust
-pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn above_average_stock() -> DatabaseResult<Vec<InventoryItem>> {
     let average = InventoryItem::query()
         .select_column(InventoryItem::quantity.avg())?;
 
@@ -160,7 +176,7 @@ pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> 
         .await
 }
 
-pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn items_with_room() -> DatabaseResult<Vec<InventoryItem>> {
     let ids = InventoryItem::query()
         .filter(InventoryItem::quantity.lt(InventoryItem::capacity))
         .select_column(InventoryItem::id)?;

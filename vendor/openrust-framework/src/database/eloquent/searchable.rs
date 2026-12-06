@@ -153,7 +153,7 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     pub async fn get(self) -> DatabaseResult<Collection<M>> {
-        self.into_query().get().await
+        self.into_query().get_collection().await
     }
 
     #[track_caller]

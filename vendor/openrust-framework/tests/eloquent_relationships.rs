@@ -363,7 +363,7 @@ async fn verify_through_and_morph(
     let found = Author::query_on(db)
         .where_has(&owner)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(found.model_keys(), vec![author.get_key().unwrap().clone()]);
@@ -454,7 +454,7 @@ async fn verify_through_and_morph(
             COMMENTS_THROUGH.constrain(|query| query.with_casts([("id", AttributeCast::String)])),
         )
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -509,7 +509,7 @@ async fn verify_through_and_morph(
         Author::query_on(db)
             .where_has(&COMMENTS_THROUGH)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -525,7 +525,7 @@ async fn verify_through_and_morph(
     let comments = Comment::query_on(db)
         .with_named("subject", subjects())
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -578,7 +578,7 @@ async fn verify_through_and_morph(
         .where_has_morph(&subject, &["post", "author"])
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(
@@ -591,7 +591,7 @@ async fn verify_through_and_morph(
     let missing = Comment::query_on(db)
         .where_doesnt_have_morph(&subject, &["post"])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(
@@ -606,7 +606,7 @@ async fn verify_through_and_morph(
     let missing = Comment::query_on(db)
         .has_morph_count(&subject, &["post"], "=", 0)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(
@@ -713,7 +713,7 @@ async fn verify_through_and_morph(
         Author::query_on(db)
             .where_has(&author_tags)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -733,7 +733,7 @@ async fn verify_through_and_morph(
         Post::query_on(db)
             .where_attached_to(&post_tags, std::slice::from_ref(author))
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -746,7 +746,7 @@ async fn verify_through_and_morph(
             .or_where_attached_to(&post_tags, std::slice::from_ref(author))
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -815,7 +815,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         let found = scoped()
             .where_morphed_to(&relation, &[post_id, author_id])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         let bodies = |models: &Collection<Comment>| {
@@ -831,7 +831,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         let negated = scoped()
             .where_not_morphed_to(&relation, &[relation.identity("post", &post).unwrap()])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(
@@ -844,7 +844,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         );
         let unset = scoped()
             .where_morph_type(&relation, None)
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(bodies(&unset), vec!["identity blank".into()]);
@@ -861,7 +861,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         let matched = Comment::query_on(db)
             .where_morphed_to(&custom, &[id])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(bodies(&matched), vec!["First".into()]);
@@ -872,7 +872,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
             .or_where_morphed_to(&relation, &[relation.identity("author", &author).unwrap()])
             .unwrap()
             .order_by_column("body", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(
@@ -889,7 +889,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         let found = disjunction
             .or_where_not_morphed_to(&relation, &[relation.identity("post", &post).unwrap()])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert!(bodies(&found).contains(&"identity post".into()));
@@ -900,7 +900,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         let matched = Comment::query_on(db)
             .where_belongs_to(&by_name, std::slice::from_ref(&author))
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(bodies(&matched), vec!["First".into()]);
@@ -910,7 +910,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
             .or_where_belongs_to(&by_name, &[author])
             .unwrap()
             .order_by_column("body", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(
@@ -921,7 +921,7 @@ fn verify_relation_identity(db: &Connection) -> openrust::database::DatabaseFutu
         let matched = Author::query_on(db)
             .where_attached_to(&FEATURED_POSTS, &[post])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert!(matched.model_keys().contains(&3.into()));
@@ -1357,7 +1357,7 @@ async fn verify_morph_defaults(db: &Connection, visible: &Comment, hidden: &Comm
             hidden.get_key().unwrap().clone(),
         ],
     );
-    let parents = Box::pin(query.get()).await.unwrap();
+    let parents = Box::pin(query.get_collection()).await.unwrap();
     for (parent, exists) in [(visible, true), (hidden, false)] {
         let row = parents.find(parent.get_key().unwrap()).unwrap().unwrap();
         let target = row
@@ -1443,7 +1443,7 @@ async fn verify_morph_soft_deletes(
                 .map(|model| model.get_key().unwrap().clone())
                 .collect(),
         );
-        let rows = Box::pin(query.get()).await.unwrap();
+        let rows = Box::pin(query.get_collection()).await.unwrap();
         for (parent, loaded) in parents.into_iter().zip(expected) {
             let row = rows.find(parent.get_key().unwrap()).unwrap().unwrap();
             let target = row.get_relation::<Option<MorphTarget>>("subject").unwrap();
@@ -1716,7 +1716,7 @@ fn verify_morph_batches(
         };
         let mut comments = Comment::query_on(db)
             .with_named("subject", subjects())
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert!(
@@ -1775,7 +1775,7 @@ fn verify_morph_batches(
         let morph = subjects();
         let mut roots = Comment::query_on(db)
             .with_named("subject", subjects())
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .with_relationship_autoloading();
@@ -1866,7 +1866,7 @@ fn verify_morph_batches(
         let mut moved_posts = Vec::new();
         for mut root in Comment::query_on(db)
             .with_named("subject", subjects())
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .with_relationship_autoloading()
@@ -1892,7 +1892,7 @@ fn verify_morph_batches(
             assert_eq!(select_count(db).await - baseline, 1);
         }
 
-        let mut authors = Author::query_on(db).get().await.unwrap();
+        let mut authors = Author::query_on(db).get_collection().await.unwrap();
         let mut comments = authors
             .related_models("comments", &COMMENTS_THROUGH)
             .await
@@ -1910,14 +1910,14 @@ async fn verify_path_constraints(db: &Connection) {
     let baseline = Author::query_on(db)
         .where_has_path(path)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(!baseline.is_empty());
     let column = Author::query_on(db)
         .where_relation_path(path, "id", ">", 0)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(column.model_keys(), baseline.model_keys());
@@ -1930,7 +1930,7 @@ async fn verify_path_constraints(db: &Connection) {
             )
         })
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(closure.model_keys(), baseline.model_keys());
@@ -1940,17 +1940,17 @@ async fn verify_path_constraints(db: &Connection) {
         either
             .or_where_relation_path(path, "id", ">", 0)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
         baseline.model_keys()
     );
-    let all = Author::query_on(db).get().await.unwrap();
+    let all = Author::query_on(db).get_collection().await.unwrap();
     let missing = Author::query_on(db)
         .where_doesnt_have_relation_path(path, "id", "<", 0)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(missing.model_keys(), all.model_keys());
@@ -1960,7 +1960,7 @@ async fn verify_path_constraints(db: &Connection) {
         either_missing
             .or_where_doesnt_have_relation_path(path, "id", "<", 0)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -1980,7 +1980,7 @@ async fn verify_path_constraints(db: &Connection) {
             conditions.r#where(&format!("{table}.id"), "=", id.clone())
         })
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(loaded.len(), 1);
@@ -2142,7 +2142,7 @@ async fn verify_eager_columns(db: &Connection, mysql: bool) {
     ] {
         let mut query = Author::query_on(db);
         query.where_key(1);
-        let mut authors = query.get().await.unwrap();
+        let mut authors = query.get_collection().await.unwrap();
         let baseline = if mysql { select_count(db).await } else { 0 };
         authors.load_missing_paths(&paths).await.unwrap();
         authors
@@ -2171,7 +2171,7 @@ async fn verify_eager_columns(db: &Connection, mysql: bool) {
     }
     let mut query = Author::query_on(db).with_paths(&["posts"]).unwrap();
     query.where_key(1);
-    let mut authors = query.get().await.unwrap();
+    let mut authors = query.get_collection().await.unwrap();
     let baseline = if mysql { select_count(db).await } else { 0 };
     authors
         .load_missing_paths(&[
@@ -2273,13 +2273,13 @@ async fn verify_named_paths(db: &Connection, mysql: bool) {
     let matching = Author::query_on(db)
         .where_has_path("posts.comments.post")
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let missing = Author::query_on(db)
         .where_doesnt_have_path("posts.comments.post")
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(!matching.is_empty());
@@ -2291,19 +2291,19 @@ async fn verify_named_paths(db: &Connection, mysql: bool) {
     }));
     assert_eq!(
         matching.len() + missing.len(),
-        Author::query_on(db).get().await.unwrap().len()
+        Author::query_on(db).get_collection().await.unwrap().len()
     );
     let one_comment_post = Author::query_on(db)
         .has_path_count("posts.comments.post", "=", 1)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(one_comment_post.len(), matching.len());
     let two_comment_posts = Author::query_on(db)
         .has_path_count("posts.comments.post", ">=", 2)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(two_comment_posts.is_empty());
@@ -2319,7 +2319,7 @@ async fn verify_named_paths(db: &Connection, mysql: bool) {
     let mut authors = Author::query_on(db)
         .with_paths(&["posts", "posts.comments", "posts.comments", "posts.author"])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -2403,7 +2403,7 @@ async fn verify_named_paths(db: &Connection, mysql: bool) {
         .with_paths(&["posts.author"])
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let mut query = Author::query_on(db)
@@ -2479,7 +2479,7 @@ async fn verify_named_paths(db: &Connection, mysql: bool) {
 
     let mut query = Author::query_on(db);
     query.where_key(1);
-    let mut batch = query.get().await.unwrap();
+    let mut batch = query.get_collection().await.unwrap();
     let selected_post = POSTS.get_results(&batch[0]).await.unwrap()[0]
         .get_key()
         .unwrap()
@@ -2620,7 +2620,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
     let selected = Comment::query_on(db)
         .where_relation_path("subject", "id", "=", author.get_key().unwrap().clone())
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(selected.find(&profile).unwrap().is_some());
@@ -2630,7 +2630,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .order_by_column("id", "asc")
         .with_paths(&["subject", "subject.details", "subject.details"])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -2676,7 +2676,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
     let mut deferred = Comment::query_on(db)
         .with_paths(&["subject"])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let baseline = if mysql { select_count(db).await } else { 0 };
@@ -2694,7 +2694,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
     let mut filtered = Comment::query_on(db)
         .with_paths(&["subject"])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let baseline = if mysql { select_count(db).await } else { 0 };
@@ -2720,7 +2720,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
             .all(|comment| comment["subject"]["details"] == serde_json::json!([]))
     );
 
-    let mut combined = Comment::query_on(db).get().await.unwrap();
+    let mut combined = Comment::query_on(db).get_collection().await.unwrap();
     let baseline = if mysql { select_count(db).await } else { 0 };
     combined
         .load_missing_paths_with([
@@ -2746,7 +2746,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
             .all(|comment| comment["subject"]["details"] == json!([]))
     );
 
-    let mut subjects = Comment::query_on(db).get().await.unwrap();
+    let mut subjects = Comment::query_on(db).get_collection().await.unwrap();
     let baseline = if mysql { select_count(db).await } else { 0 };
     subjects
         .load_missing_path_with("subject", |conditions, table| {
@@ -2777,13 +2777,13 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .where_has_path("subject.details")
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let absent = Comment::query_on(db)
         .where_doesnt_have_path("subject.details")
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(!absent.is_empty());
@@ -2794,7 +2794,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
             .has_path_count("subject.details", ">=", 2)
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -2810,7 +2810,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .await
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(discovered.model_keys(), expected);
@@ -2823,7 +2823,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
             .await
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -2833,7 +2833,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .where_doesnt_have_path_all("subject.details")
         .await
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(missing.len(), absent.len());
@@ -2862,7 +2862,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .where_has_path_all("subject.comments")
         .await
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(!only_posts.is_empty());
@@ -2881,7 +2881,7 @@ async fn verify_discovered_path_targets(db: &Connection, expected: &[Value]) {
         .await
         .unwrap()
         .order_by_column("id", "asc");
-    let mixed = Box::pin(query.get()).await.unwrap();
+    let mixed = Box::pin(query.get_collection()).await.unwrap();
     assert_eq!(mixed.model_keys(), expected);
     let mut aliases = std::collections::HashSet::new();
     for row in mixed.to_array().unwrap() {
@@ -2902,14 +2902,14 @@ async fn verify_discovered_path_filter(db: &Connection, additional: &Value, no_t
         .await
         .unwrap()
         .order_by_column("id", "asc");
-    let filtered = Box::pin(query.get()).await.unwrap();
+    let filtered = Box::pin(query.get_collection()).await.unwrap();
     assert!(filtered.model_keys().contains(additional));
 
     let query = Comment::query_on(db)
         .where_doesnt_have_relation_path_all(path, "body", "=", body)
         .await
         .unwrap();
-    let absent = Box::pin(query.get()).await.unwrap();
+    let absent = Box::pin(query.get_collection()).await.unwrap();
     assert!(absent.model_keys().contains(no_target));
     assert!(!absent.model_keys().contains(additional));
 
@@ -2920,7 +2920,7 @@ async fn verify_discovered_path_filter(db: &Connection, additional: &Value, no_t
         .await
         .unwrap()
         .order_by_column("id", "asc");
-    let loaded = Box::pin(query.get()).await.unwrap();
+    let loaded = Box::pin(query.get_collection()).await.unwrap();
     assert_eq!(loaded.model_keys(), filtered.model_keys());
     for row in loaded.to_array().unwrap() {
         let comments = row["subject"]["comments"].as_array().unwrap();
@@ -2937,7 +2937,7 @@ fn verify_relation_chain(
         let mut authors = Author::query_on(db)
             .with_named("posts", POSTS)
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         let mut posts = authors.related_models("posts", &POSTS).await.unwrap();
@@ -2974,7 +2974,7 @@ fn verify_relation_chain(
 
         let mut posts = Post::query_on(db)
             .with_named("author", AUTHOR)
-            .get()
+            .get_collection()
             .await
             .unwrap();
         let owners = posts.related_models("author", &AUTHOR).await.unwrap();
@@ -2995,7 +2995,7 @@ fn verify_lazy_loading_policy(
         let posts = HasMany::<StrictAuthor, Post>::new("id", "author_id");
         let ordered = || StrictAuthor::query_on(db).order_by_column("id", "asc");
         let mut strict = ordered().find_or_fail(1).await.unwrap();
-        let mut group = ordered().get().await.unwrap();
+        let mut group = ordered().get_collection().await.unwrap();
         let baseline = if mysql { select_count(db).await } else { 0 };
         assert!(matches!(
             strict.get_relation_or_load("posts", &posts).await,
@@ -3078,7 +3078,7 @@ fn verify_relation_autoload(
 ) -> openrust::database::DatabaseFuture<'_, ()> {
     Box::pin(async move {
         let ordered = || Author::query_on(db).order_by_column("id", "asc");
-        let mut plain = ordered().get().await.unwrap();
+        let mut plain = ordered().get_collection().await.unwrap();
         plain
             .get_relation_or_load(0, "posts", &POSTS)
             .await
@@ -3135,7 +3135,7 @@ fn verify_relation_autoload(
         }
 
         let mut detached = ordered()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .with_relationship_autoloading()
@@ -3228,10 +3228,10 @@ fn verify_relation_autoload(
                 .is_empty()
         );
 
-        let mut other = ordered().get().await.unwrap();
+        let mut other = ordered().get_collection().await.unwrap();
         assert!(other.iter().all(|author| !author.relation_loaded("posts")));
         let posts = POSTS;
-        let mut descendant = ordered().get().await.unwrap();
+        let mut descendant = ordered().get_collection().await.unwrap();
         descendant
             .get_relation_or_load(0, "posts", &POSTS)
             .await
@@ -3325,7 +3325,7 @@ fn verify_relation_autoload(
         let mut opted_in = AuthorWithDefaults::query_on(db)
             .with_only(|loads| loads)
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         let posts = HasMany::<AuthorWithDefaults, Post>::new("id", "author_id");
@@ -3373,7 +3373,7 @@ fn verify_default_models(
         let authors = Author::query_on(db)
             .with_named("newest", newest)
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         if mysql {
@@ -3402,7 +3402,7 @@ fn verify_default_models(
             Author::query_on(db)
                 .where_doesnt_have(&through)
                 .unwrap()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys()
@@ -3439,7 +3439,7 @@ fn verify_default_eager_loads(
         let ordered = || AuthorWithDefaults::query_on(db).order_by_column("id", "asc");
         let posts = || HasMany::<AuthorWithDefaults, Post>::new("id", "author_id");
         let baseline = if mysql { select_count(db).await } else { 0 };
-        let models = ordered().get().await.unwrap();
+        let models = ordered().get_collection().await.unwrap();
         if mysql {
             assert_eq!(select_count(db).await - baseline, 3);
         }
@@ -3618,7 +3618,7 @@ fn verify_default_eager_loads(
         );
 
         let baseline = if mysql { select_count(db).await } else { 0 };
-        let mut keyed = source.to_query().unwrap().get().await.unwrap();
+        let mut keyed = source.to_query().unwrap().get_collection().await.unwrap();
         assert!(keyed[0].get_attribute("posts_count").is_none());
         keyed.load_count_named("posts", &posts()).await.unwrap();
         if mysql {
@@ -3661,7 +3661,7 @@ fn verify_related_column_queries(db: &Connection) -> openrust::database::Databas
                 15,
             )
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(filtered.model_keys(), [2.into()]);
@@ -3680,7 +3680,7 @@ fn verify_related_column_queries(db: &Connection) -> openrust::database::Databas
                 .or_where_relation(POSTS, "score", ">", 15)
                 .unwrap()
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys(),
@@ -3693,7 +3693,7 @@ fn verify_related_column_queries(db: &Connection) -> openrust::database::Databas
                 .or_where_doesnt_have_relation(POSTS, "score", ">", 15)
                 .unwrap()
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys(),
@@ -3704,7 +3704,7 @@ fn verify_related_column_queries(db: &Connection) -> openrust::database::Databas
                 .where_doesnt_have_relation(POSTS, "score", ">", 15)
                 .unwrap()
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys(),
@@ -3714,7 +3714,7 @@ fn verify_related_column_queries(db: &Connection) -> openrust::database::Databas
             Author::query_on(db)
                 .where_relation(MENTEES, "id", "=", 2)
                 .unwrap()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys(),
@@ -3736,7 +3736,7 @@ fn verify_morph_column_queries<'a>(
         let column_match = selected()
             .where_morph_relation(subjects, &["author", "post"], "id", "=", 1)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(column_match.len(), 1);
@@ -3747,7 +3747,7 @@ fn verify_morph_column_queries<'a>(
         let column_absent = selected()
             .where_morph_doesnt_have_relation(subjects, &["post"], "id", "=", 1)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(column_absent.len(), 1);
@@ -3760,7 +3760,7 @@ fn verify_morph_column_queries<'a>(
         let either = either
             .or_where_morph_relation(subjects, &["author"], "id", "=", 1)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert!(
@@ -3783,7 +3783,7 @@ fn verify_morph_column_queries<'a>(
         let either_missing = either_missing
             .or_where_morph_doesnt_have_relation(subjects, &["post"], "id", "=", 1)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert!(
@@ -3837,7 +3837,7 @@ fn verify_morph_wildcard(
             .where_has_morph_all(&subjects)
             .await
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         if mysql {
@@ -3849,7 +3849,7 @@ fn verify_morph_wildcard(
             .where_doesnt_have_morph_all(&subjects)
             .await
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(
@@ -3863,7 +3863,7 @@ fn verify_morph_wildcard(
             .has_morph_count_all(&subjects, "=", 0)
             .await
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(zero.model_keys(), absent.model_keys());
@@ -3885,7 +3885,7 @@ fn verify_morph_wildcard(
                 .where_has_morph_all(&subjects)
                 .await
                 .unwrap()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .is_empty()
@@ -3895,7 +3895,7 @@ fn verify_morph_wildcard(
                 .where_doesnt_have_morph_all(&subjects)
                 .await
                 .unwrap()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .len(),
@@ -3961,7 +3961,7 @@ fn verify_one_through<'a>(
         let authors = Author::query_on(db)
             .with_named("latest_comment", latest())
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         if mysql {
@@ -4012,7 +4012,7 @@ fn verify_one_through<'a>(
             Author::query_on(db)
                 .has_count(&latest(), "=", 1)
                 .unwrap()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys(),
@@ -4022,7 +4022,7 @@ fn verify_one_through<'a>(
             .with_exists_named("latest_comment", &latest())
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(
@@ -4092,7 +4092,7 @@ async fn verify_collection_collapse(db: &Connection, mysql: bool) {
 
     let mut authors = Author::query_on(db)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap()
         .with_relationship_autoloading();
@@ -4154,7 +4154,7 @@ fn verify_collection_keys<'a>(
 ) -> openrust::database::DatabaseFuture<'a, ()> {
     Box::pin(async move {
         let ordered = || Author::query_on(db).order_by_column("id", "asc");
-        let authors = ordered().get().await.unwrap();
+        let authors = ordered().get_collection().await.unwrap();
         let labels = authors.map(|model, index| (index, model.get_key().cloned()));
         assert_eq!(labels.get(1), Some(&(1, Some(2.into()))));
         let indexed = authors
@@ -4165,7 +4165,11 @@ fn verify_collection_keys<'a>(
         let repeated = authors.pluck_with_keys(|_| "id", |model| model.get_key().cloned());
         assert_eq!(repeated.count(), 1);
         assert_eq!(repeated.get("id"), Some(&Some(3.into())));
-        let retained = ordered().get().await.unwrap().map_models(|model, _| model);
+        let retained = ordered()
+            .get_collection()
+            .await
+            .unwrap()
+            .map_models(|model, _| model);
         assert_eq!(retained.model_keys(), authors.model_keys());
         assert_eq!(
             retained.to_base().get(1).unwrap().get_key(),
@@ -4175,7 +4179,7 @@ fn verify_collection_keys<'a>(
         assert!(empty.map::<i32>(|_, _| unreachable!()).is_empty());
         assert_eq!(authors.keys().get(2), Some(&2.into()));
         let keyed = ordered()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .map_models_with_keys(|model, index| {
@@ -4361,7 +4365,7 @@ fn verify_collection_keys<'a>(
             updated
         };
         let merged = ordered()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .merge([replacement().await])
@@ -4369,7 +4373,7 @@ fn verify_collection_keys<'a>(
         assert_eq!(merged.model_keys(), vec![1.into(), 2.into(), 3.into()]);
         assert_eq!(merged[0].get_attribute("name"), Some(&"Replacement".into()));
         let mut duplicate = ordered()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .into_iter()
@@ -4439,14 +4443,14 @@ fn verify_collection_keys<'a>(
             Some(&"Replacement".into())
         );
         let keys = ordered()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .only(&[2.into(), 3.into()])
             .unwrap();
         assert_eq!(
             ordered()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .diff(&keys)
@@ -4456,7 +4460,7 @@ fn verify_collection_keys<'a>(
         );
         assert_eq!(
             ordered()
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .intersect(&keys)
@@ -4468,7 +4472,7 @@ fn verify_collection_keys<'a>(
             keys.to_query()
                 .unwrap()
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await
                 .unwrap()
                 .model_keys(),
@@ -4497,7 +4501,7 @@ fn verify_collection_reload(
             .unwrap();
         let missing_key = missing.get_key().unwrap().clone();
         let mut models = ordered()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .into_iter()
@@ -4710,7 +4714,11 @@ fn verify_collection_reload(
                 .is_empty()
         );
 
-        let mut trashed = Post::query_on(db).only_trashed().get().await.unwrap();
+        let mut trashed = Post::query_on(db)
+            .only_trashed()
+            .get_collection()
+            .await
+            .unwrap();
         assert!(!trashed.is_empty());
         assert_eq!(
             trashed.fresh().await.unwrap().model_keys(),
@@ -4794,7 +4802,7 @@ async fn verify_pivot_constraints(
         Author::query_on(db)
             .where_has(&alternatives)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .len(),
@@ -4808,7 +4816,7 @@ async fn verify_pivot_constraints(
     let owners = Author::query_on(db)
         .with_named("filtered", hidden)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(
@@ -6396,7 +6404,7 @@ async fn verify_scoped_attributes(db: &Connection, author: &Author, post: &Post)
     let query = RelationCounter::query_on(db).with_attributes(defaults(82), false);
     let instance = query.make(name("scoped-builder")).unwrap();
     assert_eq!(instance.get_attribute("count"), Some(&82.into()));
-    assert!(query.get().await.unwrap().len() > scoped.len());
+    assert!(query.get_collection().await.unwrap().len() > scoped.len());
 }
 
 async fn verify_non_pivot_counters(db: &Connection, mysql: bool) {
@@ -7586,7 +7594,7 @@ async fn verify_custom_pivot(config: Json) {
                 .r#as("membership"),
         )
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     for author in eager.iter() {
@@ -7874,7 +7882,7 @@ impl Model for KeyedPost {
 async fn verify_collection_factory(db: &Connection, author: &Author, mysql: bool) {
     let selected = KeyedPost::query_on(db)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(!selected.is_empty());
@@ -7989,14 +7997,14 @@ async fn verify_collection_factory(db: &Connection, author: &Author, mysql: bool
     }
     let mut query = KeyedPost::query_on(db);
     query.where_in("title", vec!["first draft".into(), "second draft".into()]);
-    assert!(query.get().await.unwrap().is_empty());
+    assert!(query.get_collection().await.unwrap().is_empty());
 }
 
 async fn verify_chaperone(db: &Connection, mysql: bool, parent: &Author, post: &Post) {
     let baseline = if mysql { select_count(db).await } else { 0 };
     let mut query = Author::query_on(db).with_named("posts", POSTS.chaperone("author"));
     query.where_in("id", vec![1.into(), 2.into()]);
-    let authors = query.get().await.unwrap();
+    let authors = query.get_collection().await.unwrap();
     let author_relation = AUTHOR;
     let mut count = 0;
     for author in authors {
@@ -8198,7 +8206,7 @@ async fn verify_eager_limits<const N: usize>(db: &Connection, mysql: bool, paren
             .order_by_column("id", "asc");
         query.where_in("id", parent_keys.to_vec());
         let baseline = if mysql { select_count(db).await } else { 0 };
-        let loaded = query.get().await.unwrap();
+        let loaded = query.get_collection().await.unwrap();
         if mysql {
             assert_eq!(select_count(db).await - baseline, 4);
         }
@@ -8273,7 +8281,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         Author::query_on(&db)
             .where_has(&MENTEES)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -8321,7 +8329,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             }),
         )
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -8340,7 +8348,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         Author::query_on(&db)
             .where_doesnt_have(&POSTS)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -8359,7 +8367,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     let filtered = Author::query_on(&db)
         .with_named("posts", filtered)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(
@@ -8400,7 +8408,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             POSTS.constrain(|query| query.order_by_column("score", "desc").limit(1).offset(1)),
         )
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -8437,7 +8445,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         .with_max_named("posts", &POSTS, "score")
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -8485,7 +8493,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             .has_count(&POSTS, ">=", 2)
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -8495,7 +8503,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
         Author::query_on(&db)
             .has_count(&POSTS, "=", 0)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -8509,7 +8517,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     let ranked = Author::query_on(&db)
         .with_named("top", POSTS.one().latest_of_many(&["score", "id"]))
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -8604,7 +8612,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             .where_has(&POSTS.one().latest_of_many(Some("score")))
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .model_keys(),
@@ -8629,7 +8637,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let mut authors = Author::query_on(&db)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     for author in authors.all() {
@@ -8642,7 +8650,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     let authors_with_posts = Author::query_on(&db)
         .with_named("posts", POSTS)
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -8740,7 +8748,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
                 .constrain(|query| query.with_casts([("id", AttributeCast::String)])),
         )
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     if mysql {
@@ -8809,7 +8817,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             }),
         )
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(nested_pivot.model_keys(), vec![2.into()]);
@@ -8869,7 +8877,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
                 .constrain(|query| query.order_by_column("score", "asc").limit(1)),
         )
         .order_by_column("id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let links = limited_pivots[0]
@@ -9155,7 +9163,7 @@ async fn verify_dynamic_relations(config: Json) {
     let exists = Author::query_on(&db)
         .where_has(&named)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(exists.len(), 1);
@@ -9163,7 +9171,7 @@ async fn verify_dynamic_relations(config: Json) {
     let absent = Author::query_on(&db)
         .where_doesnt_have(&named)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(absent.len(), 1);
@@ -9173,7 +9181,7 @@ async fn verify_dynamic_relations(config: Json) {
         .unwrap()
         .with_count_named("selectedPosts", &named)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(counts.len(), 1);
@@ -9226,7 +9234,7 @@ async fn verify_dynamic_relations(config: Json) {
             "selectedPosts",
             DynamicRelation::<Posts>::new("selectedPosts"),
         )
-        .get()
+        .get_collection()
         .await
         .unwrap();
     for (author, id) in authors.iter().zip([1, 3]) {
@@ -9238,7 +9246,7 @@ async fn verify_dynamic_relations(config: Json) {
     let prototype_matches = Author::query_on(&db)
         .where_has(&named)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(prototype_matches.len(), 1);
@@ -9277,7 +9285,7 @@ async fn verify_dynamic_fallback(
     let authors = StrictAuthor::query_on(db)
         .with_where_has(name, relation)
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(authors.len(), 1);
@@ -9311,7 +9319,7 @@ async fn verify_dynamic_fallback(
         StrictAuthor::query_on(db)
             .where_has(&relation)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .len(),
@@ -9322,7 +9330,7 @@ async fn verify_dynamic_fallback(
         Author::query_on(db)
             .where_has(&base_relation)
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .len(),

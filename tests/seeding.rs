@@ -1604,7 +1604,7 @@ impl Seeder for PolymorphicFactories {
                 first[0].get_attribute("owner_id")
             );
 
-            let owner_pool = FactoryOwner::query_on(connection).get().await?;
+            let owner_pool = FactoryOwner::query_on(connection).get_collection().await?;
             let reusable_ids = owner_pool.model_keys();
             let drafts = children()
                 .r#for(subject(), owners())
@@ -3120,7 +3120,7 @@ async fn verify_trashed_factory(db: &Connection) -> DatabaseResult<()> {
     assert!(
         TrashedProbe::query_on(db)
             .with_trashed()
-            .get()
+            .get_collection()
             .await?
             .is_empty()
     );
@@ -3145,9 +3145,13 @@ async fn verify_trashed_factory(db: &Connection) -> DatabaseResult<()> {
         .create_on(db)
         .await?;
     assert!(!restored.trashed());
-    assert_eq!(TrashedProbe::query_on(db).get().await?.len(), 1);
+    assert_eq!(TrashedProbe::query_on(db).get_collection().await?.len(), 1);
     assert_eq!(
-        TrashedProbe::query_on(db).only_trashed().get().await?.len(),
+        TrashedProbe::query_on(db)
+            .only_trashed()
+            .get_collection()
+            .await?
+            .len(),
         3
     );
     db.get_schema_builder()
@@ -3547,7 +3551,7 @@ async fn verify_expansion(connection: &Connection) -> DatabaseResult<()> {
     assert_eq!(overridden.get_attribute("owner_id"), Some(&key));
     let relation = BelongsTo::<ExpansionChild, ExpansionOwner>::new("owner_id", "id");
     let owner = ExpansionOwner::query_on(connection)
-        .get()
+        .get_collection()
         .await?
         .into_iter()
         .next()
@@ -4347,7 +4351,9 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
         .await?;
     let rows = connection.table("expansion_children");
     assert_eq!(rows.count_column("*").await?, 3);
-    let rows = ExpansionChild::query_on(connection).get().await?;
+    let rows = ExpansionChild::query_on(connection)
+        .get_collection()
+        .await?;
     assert!(rows.iter().all(|model| {
         matches!(
             model.get_attribute("context_key"),
@@ -5104,7 +5110,7 @@ async fn verify_factory_insert_projection(connection: &Connection) -> DatabaseRe
     assert_eq!(row.get("label"), Some(&"write-read-write-sample".into()));
     assert_eq!(row.get("secret"), Some(&"retained".into()));
     let model = InsertProjection::query_on(connection)
-        .get()
+        .get_collection()
         .await?
         .into_iter()
         .next()

@@ -751,10 +751,10 @@ async fn verify_with_fingerprints<const KEY: u8>(
             "=",
             SqlValue::Unsigned(1),
         );
-        assert!(chain.get().await.unwrap().is_empty());
+        assert!(chain.get_collection().await.unwrap().is_empty());
         let mut chain = user.tokens_query::<T>(sanctum, database).unwrap();
         chain.r#where("name", "like", "%related");
-        assert_eq!(chain.get().await.unwrap().len(), 1);
+        assert_eq!(chain.get_collection().await.unwrap().len(), 1);
         let relation = user.tokens_relation::<T>(sanctum).unwrap();
         let mut owners = User::<false, KEY>::query_on(db).with_named("tokens", relation);
         owners.where_key(SqlValue::from(user.get_auth_identifier()));

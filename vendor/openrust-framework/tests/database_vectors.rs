@@ -354,7 +354,7 @@ async fn verify_model_queries(db: &Connection) {
         .unwrap();
     // The orthogonal document satisfies the OR arm but is outside the global scope.
     query.or_where_vector_distance_less_than("embedding", &orthogonal, 0.0);
-    let rows = query.get().await.unwrap();
+    let rows = query.get_collection().await.unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].get_attribute("id"), Some(&2.into()));
     assert_eq!(rows[1].get_attribute("id"), Some(&1.into()));
@@ -368,7 +368,7 @@ async fn verify_model_queries(db: &Connection) {
     query
         .where_vector_distance_less_than("embedding", &vector, 0.3)
         .where_nested(|group| group.or_where_vector_distance_less_than("embedding", &vector, 0.3));
-    let rows = query.get().await.unwrap();
+    let rows = query.get_collection().await.unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].get_attribute("id"), Some(&1.into()));
 }

@@ -156,7 +156,12 @@ pub trait Searchable: Model + Clone {
         builder: &'a Builder<Self>,
         ids: Vec<Value>,
     ) -> ScoutFuture<'a, openrust::database::eloquent::Collection<Self>> {
-        Box::pin(async move { Ok(self.query_scout_models_by_ids(builder, ids)?.get().await?) })
+        Box::pin(async move {
+            Ok(self
+                .query_scout_models_by_ids(builder, ids)?
+                .get_collection()
+                .await?)
+        })
     }
     fn disable_search_syncing() -> Result<()> {
         Self::scout_manager()?.disable_syncing_for::<Self>();

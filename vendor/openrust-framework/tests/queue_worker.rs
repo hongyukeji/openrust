@@ -1727,7 +1727,7 @@ async fn verify_model_restoration(
     let captured = QueuedModel::query_on(&models)
         .with_paths(&["children"])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     let single = captured.find_or_fail(&1.into()).unwrap();

@@ -133,7 +133,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
     pub fn get(
         &self,
     ) -> impl Future<Output = DatabaseResult<Collection<D::Related>>> + Send + use<D> {
-        self.related_query().get()
+        self.related_query().get_collection()
     }
 
     /// 读取第一个关联模型。
@@ -214,7 +214,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
             }
             query
                 .filter(query::Conditions::default().where_in(&column, keys))
-                .get()
+                .get_collection()
                 .await
         })
     }

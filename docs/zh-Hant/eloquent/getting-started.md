@@ -99,9 +99,25 @@ async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
 
 在應用程式請求或指令中使用 `Flight::query()?` 取得模型查詢建構器，使用 `Flight::all().await?` 取得套用作用域後的模型集合，或用 `Flight::find(id).await?` 依主鍵查找。模型不存在時，`find_or_fail` 回傳 `DatabaseError::ModelNotFound`。可用 `query_on` 指定資料庫連線。
 
+### 重複使用模型查詢 {#reusing-a-model-query}
+
+查詢方法 `get`、`first`、`find` 和 `sole` 借用同一個建構器，每次讀取使用各自的查詢快照。`get` 回傳已依設定預先載入關聯的 `Vec<M>`。需要 [Eloquent 集合操作](./collections.md)或自訂集合鍵時，使用 `get_collection`。`find` 接受可轉換為資料庫值的主鍵，並搭配現有條件篩選。`sole` 要求恰好符合一筆紀錄。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::Model};
+
+pub async fn find_within_window<M: Model>(key: i64) -> DatabaseResult<(Vec<M>, Option<M>)> {
+    let mut query = M::query()?;
+    query.where_key([1, 2, 3]);
+    let found = query.find(key).await?;
+    let models = query.get().await?;
+    Ok((models, found))
+}
+```
+
 ### 選擇模型連線 {#model-query-connection}
 
-模型查詢在執行時解析連線。使用預設連線的模型會採用 `Db::using_connection` 指定的連線，即使查詢建構器是在進入作用域之前建立的。模型設定了連線名稱時，從目前的應用程式解析該名稱。已載入的模型使用原連線執行寫入，未單獨設定連線的關聯模型也沿用該連線。
+`get`、`first`、`find` 和 `sole` 在呼叫時解析連線。需要用暫時的預設連線時，在傳給 `Db::using_connection` 的 future 內呼叫讀取方法。模型設定了連線名稱時，從目前的應用程式解析該名稱。已載入的模型使用原連線執行寫入，未單獨設定連線的關聯模型也沿用該連線。
 
 ```rust
 use openrust::database::{DatabaseResult, Db, eloquent::Model};
@@ -120,7 +136,7 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, Db, eloquent::Collection},
+    database::{DatabaseResult, Db},
     model::model,
 };
 
@@ -132,7 +148,7 @@ pub struct InventoryItem {
     pub warehouse_id: Option<i64>,
 }
 
-pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn available_items() -> DatabaseResult<Vec<InventoryItem>> {
     let enabled_warehouses = Db::table("warehouses")?
         .select(["id"])
         .r#where("enabled", "=", true);
@@ -150,7 +166,7 @@ pub async fn available_items() -> DatabaseResult<Collection<InventoryItem>> {
 使用 `select_column` 將模型查詢投影為單欄查詢，用於比較或成員判斷。查詢保留篩選條件並套用模型作用域。可以直接選擇宣告欄位，也可以用 `count`、`count_distinct`、`sum`、`avg`、`min` 或 `max` 建立投影。需要包含資料表名稱的欄位運算式時使用 `expr`。
 
 ```rust
-pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn above_average_stock() -> DatabaseResult<Vec<InventoryItem>> {
     let average = InventoryItem::query()
         .select_column(InventoryItem::quantity.avg())?;
 
@@ -160,7 +176,7 @@ pub async fn above_average_stock() -> DatabaseResult<Collection<InventoryItem>> 
         .await
 }
 
-pub async fn items_with_room() -> DatabaseResult<Collection<InventoryItem>> {
+pub async fn items_with_room() -> DatabaseResult<Vec<InventoryItem>> {
     let ids = InventoryItem::query()
         .filter(InventoryItem::quantity.lt(InventoryItem::capacity))
         .select_column(InventoryItem::id)?;

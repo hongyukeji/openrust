@@ -679,6 +679,16 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 x86_64 使用 Rust 1.95.0 和锁定依赖通过 67 项定向回归。SQLite、PostgreSQL 18.7、MySQL 8.4.13、MariaDB 11.8.10 覆盖空值、解码失败、限定列重名、通配符与原始投影展开、别名及 UNION。SQLite 核对作用域退出后仍使用捕获的读写连接。前三库通过实际 HTTP，SQLite 和 PostgreSQL 的独立 Artisan 消费者通过。三语查询构建器与具名连接文档共通过 24 项浏览器检查。
 - 根应用单独组合启用 Webhook Client 与 Webhook Server，在 SQLite 通过出站历史、重放审计、留存保护、并发清理和旧队列隔离验收。Windows Rust 1.95.0 使用相关扩展组合通过全工作区全目标编译，框架定向严格 Clippy 与全仓格式检查通过。独立消费者通过借用式 `value` 和 `pluck` 的编译检查，并重新复现借用式 Eloquent `get`、`first`、`find` 和 `sole` 的签名差异。
 
+## LR-03 借用式模型读取
+
+- 从 `master` 的 `e93122acf6431db18f85d14d41c705bab660777d` 接续。固定 Laravel Rust 的 `get` 返回 `Vec<M>`，`first`、`find`、`sole` 及相邻缺失报错方法借用查询并捕获连接。独立消费者复现了此前的集合返回类型和查询所有权差异。旧版 `6d1a81924` 已有借用式底层行读取，未发现对应的 Eloquent 模型入口。 [固定模型查询源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/query.rs#L189-L475)
+- 当前查询在调用时捕获连接与作用域结果，复用既有的模型水合、`retrieved` 事件和预加载。需要自定义集合键、集合操作或原有延迟执行路径的调用方使用 `get_collection`。查询只返回一条记录时，`sole` 继续执行既有模型回调；记录数不符时在关系预加载前报告错误。
+- WSL2 x86_64 使用 Rust 1.95.0 和锁定依赖通过 67 项定向回归。SQLite 核对作用域退出后的读写连接。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的实际 HTTP 覆盖重复读取、模型及其预加载关系、空结果、按键查找和多行错误。SQLite 与 PostgreSQL 的独立 Artisan 消费者通过。MariaDB 11.8.10 通过原生表达式回归。
+- 另通过 SQLite、PostgreSQL 和 MySQL 的 28 项模型关系、事件、持久化及主键回归，包含 PostgreSQL 的两项独立事件测试。主键回归中两个用例复用同名表，在各驱动的新建测试库中先运行会清理表的单值用例，其余用例随后通过。
+- 独立消费者确认公开读取 future 无需借用构造器。英语、简体中文、繁体中文的模型、集合和关系示例可独立编译，三语站点在根路径和 `/docs/` 通过 18 项浏览器检查。
+- Windows Rust 1.95.0 的全工作区全目标编译覆盖 Sanctum、Fortify、Webhook、AI 网关、Scout 等可选扩展组合，框架及受影响测试的严格 Clippy 通过。WSL2 全仓格式检查通过，品牌检查与基准的 44 处既有记录一致。
+- `find` 及 `find_or_fail` 目前沿用数据库值主键转换。另用独立消费者确认整数主键仍接受文本，以及 `find_many` 仍返回集合。继续核对固定上游的 `Model::Key`、主键类型约束和借用式 `find_many`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

@@ -6,7 +6,8 @@ pub struct CollectionEngine;
 impl CollectionEngine {
     async fn search_models<M: Searchable>(&self, builder: &Builder<M>) -> crate::Result<Vec<M>> {
         let query = builder.collection_query()?;
-        let models = M::make_searchable_using(query.get().await?.into_iter().collect()).await?;
+        let models =
+            M::make_searchable_using(query.get_collection().await?.into_iter().collect()).await?;
         let needle = builder.query.to_lowercase();
         let mut results = Vec::new();
         for model in models {

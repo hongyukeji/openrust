@@ -92,7 +92,14 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
             }
             let mut query = self.query()?;
             query.where_key(keys.iter().cloned().map(Value::from).collect::<Vec<_>>());
-            Ok(Some(query.get().await?.into_iter().map(erase).collect()))
+            Ok(Some(
+                query
+                    .get_collection()
+                    .await?
+                    .into_iter()
+                    .map(erase)
+                    .collect(),
+            ))
         })
     }
 

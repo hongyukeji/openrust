@@ -169,7 +169,7 @@ fn manual_sync(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             model.set_attribute("title", "restored");
             model.save().await?;
             model.searchable_sync().await?;
-            let models = Article::query()?.get().await?;
+            let models = Article::query()?.get_collection().await?;
             models.unsearchable_sync().await?;
             assert_eq!(model.searchable_as()?, "scout_articles");
             Ok::<_, openrust_scout::Error>(())

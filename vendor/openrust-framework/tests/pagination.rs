@@ -1191,7 +1191,7 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
                 .default_for_missing_type("label")?;
             let activities = Activity::query()?
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await?;
             let mut rows = subject.cursor(&activities[0]);
             let article = rows.try_next().await?.unwrap();
@@ -1285,6 +1285,7 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
 
 fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
+        use openrust::database::DatabaseError;
         use openrust::database::query::col;
         #[derive(openrust::database::FromRow)]
         struct ArticleId {
@@ -1353,9 +1354,58 @@ fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             .sole::<ArticleId>()
             .await?
             .id;
+
+        let model_query = Article::query()?
+            .filter(col("id").lt(4))
+            .order_by_column("id", "desc")
+            .with_named(
+                "comments",
+                HasMany::<Article, Comment>::new("id", "article_id"),
+            );
+        let models: Vec<Article> = model_query.get().await?;
+        assert!(models.iter().all(|model| model.relation_loaded("comments")));
+        let model_ids: Vec<_> = models.iter().map(|model| id(model.get_key())).collect();
+        let model_first = id(model_query.first_or_fail().await?.get_key());
+        let model_found = model_query.find(2).await?.map(|model| {
+            assert!(model.relation_loaded("comments"));
+            id(model.get_key())
+        });
+        let single = Article::query()?
+            .filter(col("id").eq(2))
+            .with_named(
+                "comments",
+                HasMany::<Article, Comment>::new("id", "article_id"),
+            )
+            .sole()
+            .await?;
+        assert!(single.relation_loaded("comments"));
+        assert!(model_query.find(5).await?.is_none());
+        assert!(matches!(
+            model_query.find_or_fail(5).await,
+            Err(DatabaseError::ModelNotFound("pagination_articles"))
+        ));
+        let missing = Article::query()?.filter(col("id").eq(0));
+        assert!(matches!(
+            missing.first_or_fail().await,
+            Err(DatabaseError::ModelNotFound("pagination_articles"))
+        ));
+        assert!(matches!(
+            missing.sole().await,
+            Err(DatabaseError::ModelNotFound("pagination_articles"))
+        ));
+        let invalid_eager = Article::query()?.with_named(
+            "comments",
+            HasMany::<Article, Comment>::new("id", "article_id")
+                .constrain(|query| query.filter(col("missing_eager_column").eq(0))),
+        );
+        assert!(matches!(
+            invalid_eager.sole().await,
+            Err(DatabaseError::MultipleModelsFound { count: 2, .. })
+        ));
         Response::json(
             StatusCode::OK,
-            json!({"offset": offset, "model": model, "joined": joined, "streamed": streamed, "buffered": buffered, "first": first, "ids": ids, "top": top, "found": found, "only": only}),
+            json!({"offset": offset, "model": model, "joined": joined, "streamed": streamed, "buffered": buffered, "first": first, "ids": ids, "top": top, "found": found, "only": only,
+                "model_reads": {"ids": model_ids, "first": model_first, "found": model_found, "sole": id(single.get_key())}}),
         )
     })
 }
@@ -1539,7 +1589,7 @@ fn inverse_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
                 .with_default(|_, _| panic!("query should not create a default model"));
             let activities = Activity::query()?
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await?;
             assert!(
                 !article_association
@@ -1903,7 +1953,7 @@ fn chunk_by_id_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
             let activities = Activity::query()?
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await?;
             let owner_relation = BelongsTo::<Activity, Article>::new("subject_id", "id");
             let mut keys = Vec::new();
@@ -2439,7 +2489,7 @@ fn singular_relation_pages(_: &mut Request) -> HttpFuture<'_, Result<Response, H
 
             let activities = Activity::query()?
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await?;
             let belongs_to = BelongsTo::<Activity, Article>::new("subject_id", "id")
                 .with_default(|_, _| panic!("paginators must read only persisted owners"));
@@ -2557,7 +2607,7 @@ fn page_defaults(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 
             let activities = Activity::query()?
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await?;
             let relation = BelongsTo::<Activity, IndexedArticle>::new("subject_id", "id");
             let related = relation
@@ -2654,7 +2704,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
             let activities = Activity::query()?
                 .order_by_column("id", "asc")
-                .get()
+                .get_collection()
                 .await?;
             let relation = BelongsTo::<Activity, IndexedArticle>::new("subject_id", "id");
             let empty = relation
@@ -3530,7 +3580,8 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(chunks["raw"], json!([[1, [3, 4]], [2, [5]]]));
     assert_eq!(
         request(address, "/api/native-chunk").await,
-        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3], "joined": [2, 3, 4], "streamed": [3, 2, 1], "buffered": [3, 2, 1], "first": 3, "ids": [3, 2, 1], "top": 3, "found": 3, "only": 2})
+        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3], "joined": [2, 3, 4], "streamed": [3, 2, 1], "buffered": [3, 2, 1], "first": 3, "ids": [3, 2, 1], "top": 3, "found": 3, "only": 2,
+            "model_reads": {"ids": [3, 2, 1], "first": 3, "found": 2, "sole": 2}})
     );
     let invalid = reqwest::get(format!("http://{address}/api/native-chunk-error"))
         .await

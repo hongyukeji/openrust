@@ -727,7 +727,7 @@ async fn mysql_creation_update_and_secret_rotation_keep_actual_eloquent_models()
                 .unwrap();
             assert!(machine.confidential().await);
             assert!(machine.has_grant_type("client_credentials").await.unwrap());
-            assert!(Client::query_on(&db).get().await.unwrap().len() == 7);
+            assert!(Client::query_on(&db).get_collection().await.unwrap().len() == 7);
             assert_eq!(creations.load(Ordering::Relaxed), 7);
             let own_id = loaded.get_key().await.unwrap();
             assert!(

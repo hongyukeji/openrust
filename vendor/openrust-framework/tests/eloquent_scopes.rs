@@ -202,7 +202,11 @@ async fn run(name: &str, query: Builder<'static, Item>, reference: &Json) {
         reference[name]["removed"],
         "{name} 移除顺序"
     );
-    let got = ids(query.order_by_column("id", "asc").get().await.unwrap());
+    let got = ids(query
+        .order_by_column("id", "asc")
+        .get_collection()
+        .await
+        .unwrap());
     assert_eq!(json!(got), reference[name]["ids"], "{name}");
 }
 #[tokio::test]
@@ -341,14 +345,14 @@ async fn model_dialect_join_variants() {
         ));
     } else {
         let inner = unscoped().join_lateral(&mut lateral_child(), "c").unwrap();
-        assert_eq!(ids(inner.get().await.unwrap()), [1]);
+        assert_eq!(ids(inner.get_collection().await.unwrap()), [1]);
 
         let left = unscoped()
             .left_join_lateral(&mut lateral_child(), "c")
             .unwrap()
             .add_select(["c.child_id"])
             .order_by_column("parity_scope_items.id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap();
         assert_eq!(left.len(), 2);
@@ -368,7 +372,7 @@ async fn model_dialect_join_variants() {
             join.on("parity_scope_items.id", "=", "c.parent_id")
                 .r#where("c.visible", "=", 1)
         });
-        assert_eq!(ids(joined.get().await.unwrap()), [1]);
+        assert_eq!(ids(joined.get_collection().await.unwrap()), [1]);
 
         let mut children = db
             .table("parity_scope_children")
@@ -379,7 +383,7 @@ async fn model_dialect_join_variants() {
                 join.on("parity_scope_items.id", "=", "c.parent_id")
             })
             .unwrap();
-        assert_eq!(ids(joined.get().await.unwrap()), [1]);
+        assert_eq!(ids(joined.get_collection().await.unwrap()), [1]);
         let joined =
             unscoped().straight_join_where("parity_scope_children as c", "c.visible", "=", 1);
         assert_eq!(joined.count_column("*").await.unwrap(), 2);
@@ -419,27 +423,27 @@ async fn model_predicates_respect_global_scopes() {
             vec![2.into(), 1.into(), Value::Null],
         )
         .unwrap();
-    assert_eq!(ids(dynamic.get().await.unwrap()), [1]);
+    assert_eq!(ids(dynamic.get_collection().await.unwrap()), [1]);
     if matches!(db.get_driver_name(), "mysql" | "mariadb") {
         let mut exact = q().without_global_scopes();
         exact.where_binary("label", "Blue");
-        assert_eq!(ids(exact.get().await.unwrap()), [1]);
+        assert_eq!(ids(exact.get_collection().await.unwrap()), [1]);
 
         let mut different = q().without_global_scopes();
         different.where_not_binary("label", "Blue");
-        assert_eq!(ids(different.get().await.unwrap()), [2]);
+        assert_eq!(ids(different.get_collection().await.unwrap()), [2]);
 
         let mut alternatives = q();
         alternatives
             .r#where("id", "=", 0)
             .or_where_binary("label", "blue")
             .or_where_not_binary("label", "blue");
-        assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+        assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
     } else {
         let mut exact = q();
         exact.where_binary("label", "Blue");
         assert!(matches!(
-            exact.get().await,
+            exact.get_collection().await,
             Err(DatabaseError::UnsupportedOperation("binary comparison"))
         ));
     }
@@ -460,7 +464,10 @@ async fn model_predicates_respect_global_scopes() {
     );
     let columns = from_table.qualify_columns(["parity_scope_items.id", "tenant"]);
     from_table.where_key(1);
-    assert_eq!(ids(from_table.select(columns).get().await.unwrap()), [1]);
+    assert_eq!(
+        ids(from_table.select(columns).get_collection().await.unwrap()),
+        [1]
+    );
 
     let mut replaced = q()
         .from("parity_scope_items as old_source")
@@ -471,25 +478,25 @@ async fn model_predicates_respect_global_scopes() {
         "replacement.id"
     );
     replaced.where_key(vec![1, 2]);
-    assert_eq!(ids(replaced.get().await.unwrap()), [1]);
+    assert_eq!(ids(replaced.get_collection().await.unwrap()), [1]);
 
     let constructed =
         Builder::<Item>::from_query(db.table("parity_scope_items as initial")).unwrap();
     assert_eq!(constructed.qualify_column("id"), "initial.id");
-    assert_eq!(ids(constructed.get().await.unwrap()), [1]);
+    assert_eq!(ids(constructed.get_collection().await.unwrap()), [1]);
 
     let mut source = db.table("parity_scope_items").r#where("visible", "=", 1);
     let mut from_sub = q().from_sub(&mut source, "selected").unwrap();
     assert_eq!(from_sub.qualify_column("id"), "selected.id");
     from_sub.where_key(1);
-    assert_eq!(ids(from_sub.get().await.unwrap()), [1]);
+    assert_eq!(ids(from_sub.get_collection().await.unwrap()), [1]);
 
     let mut from_raw = q().from("parity_scope_items as old_source").from_raw(
         "(select * from parity_scope_items where visible = ?) as parity_scope_items",
         vec![1.into()],
     );
     from_raw.where_key(1);
-    assert_eq!(ids(from_raw.get().await.unwrap()), [1]);
+    assert_eq!(ids(from_raw.get_collection().await.unwrap()), [1]);
 
     let from_table = q()
         .from_sub(&mut source, "selected")
@@ -566,12 +573,18 @@ async fn model_predicates_respect_global_scopes() {
             .select(["id"])
             .order_by_column("id", "asc")
     };
-    assert_eq!(ids(ordered().skip(1).take(1).get().await.unwrap()), [2]);
-    assert_eq!(ids(ordered().for_page(2, 1).get().await.unwrap()), [2]);
+    assert_eq!(
+        ids(ordered().skip(1).take(1).get_collection().await.unwrap()),
+        [2]
+    );
+    assert_eq!(
+        ids(ordered().for_page(2, 1).get_collection().await.unwrap()),
+        [2]
+    );
     assert_eq!(
         ids(ordered()
             .for_page_before_id(2, Some(3.into()), "id")
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [2, 1]
@@ -580,7 +593,7 @@ async fn model_predicates_respect_global_scopes() {
         ids(ordered()
             .reorder_desc("id")
             .for_page_after_id(2, None, "id")
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [1, 2]
@@ -588,26 +601,26 @@ async fn model_predicates_respect_global_scopes() {
     let page = q()
         .select(["id"])
         .for_page_after_id(1, Some(1.into()), "id");
-    assert!(page.get().await.unwrap().is_empty());
+    assert!(page.get_collection().await.unwrap().is_empty());
     let mut page = q().select(["id"]);
     page.r#where("id", "=", 2).or_where("id", "=", 1);
     assert_eq!(
         ids(page
             .for_page_before_id(2, Some(2.into()), "id")
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [1]
     );
     let per_group = ordered().group_limit(1, "visible");
-    assert_eq!(ids(per_group.get().await.unwrap()), [1]);
+    assert_eq!(ids(per_group.get_collection().await.unwrap()), [1]);
 
     let mut branch = q().select(["id"]);
     branch.r#where("id", ">", 0);
     let mut branch = branch.to_base().unwrap();
     let mut union = q().select(["id"]).union(&mut branch).unwrap();
     union.r#where("id", ">", 0);
-    assert_eq!(ids(union.get().await.unwrap()), [1]);
+    assert_eq!(ids(union.get_collection().await.unwrap()), [1]);
 
     let mut branch = q().select(["id"]).to_base().unwrap();
     let union = q()
@@ -615,7 +628,7 @@ async fn model_predicates_respect_global_scopes() {
         .union_all(&mut branch)
         .unwrap()
         .order_by_column("id", "asc");
-    assert_eq!(ids(union.get().await.unwrap()), [1, 1]);
+    assert_eq!(ids(union.get_collection().await.unwrap()), [1, 1]);
 
     let union = q()
         .select(["id"])
@@ -631,7 +644,7 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap()
         .order_by_column("id", "asc")
         .for_page(2, 1);
-    assert_eq!(ids(union.get().await.unwrap()), [2]);
+    assert_eq!(ids(union.get_collection().await.unwrap()), [2]);
 
     let joined = q()
         .without_global_scopes()
@@ -641,7 +654,7 @@ async fn model_predicates_respect_global_scopes() {
                 .r#where("c.visible", "=", 1)
         })
         .order_by_column("parity_scope_items.id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(joined.len(), 2);
@@ -660,7 +673,7 @@ async fn model_predicates_respect_global_scopes() {
         })
         .unwrap();
     joined.r#where("parity_scope_items.id", "=", 1);
-    let joined = joined.get().await.unwrap();
+    let joined = joined.get_collection().await.unwrap();
     assert_eq!(joined.len(), 1);
     assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
 
@@ -672,7 +685,7 @@ async fn model_predicates_respect_global_scopes() {
                 .r#where("c.visible", "=", 1)
         })
         .order_by_column("c.id", "asc")
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(joined.len(), 2);
@@ -688,7 +701,7 @@ async fn model_predicates_respect_global_scopes() {
                 .or_having("id", "=", 2)
         });
     grouped.r#where("visible", "=", 1);
-    assert_eq!(ids(grouped.get().await.unwrap()), [1]);
+    assert_eq!(ids(grouped.get_collection().await.unwrap()), [1]);
 
     let mut grouped = q()
         .select_raw("count(*) as row_count", Vec::new())
@@ -696,7 +709,7 @@ async fn model_predicates_respect_global_scopes() {
         .having_raw("count(*) > ?", vec![2.into()])
         .or_having_raw("count(*) = ?", vec![1.into()]);
     grouped.r#where("id", ">", 0);
-    let rows = grouped.get().await.unwrap();
+    let rows = grouped.get_collection().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get_attribute("row_count"), Some(&1.into()));
 
@@ -705,19 +718,19 @@ async fn model_predicates_respect_global_scopes() {
         .r#where("id", "=", 0)
         .or_where_nested(|group| group.r#where("id", "=", 2).r#where("tenant", "=", 2))
         .or_where_not(|group| group.r#where("id", "=", 2).r#where("tenant", "=", 2));
-    assert_eq!(ids(grouped.get().await.unwrap()), [1]);
+    assert_eq!(ids(grouped.get_collection().await.unwrap()), [1]);
 
     let mut excluded = q().select(["id"]);
     excluded
         .r#where("id", "=", 0)
         .or_where_nested(|group| group.r#where("id", "=", 1).r#where("tenant", "=", 2));
-    assert!(excluded.get().await.unwrap().is_empty());
+    assert!(excluded.get_collection().await.unwrap().is_empty());
 
     let mut raw = q().select(["id"]);
     raw.r#where("visible", "=", 1)
         .where_raw("id = ? and tenant <> ?", vec![1.into(), 2.into()])
         .or_where_raw("id = ?", vec![2.into()]);
-    assert_eq!(ids(raw.get().await.unwrap()), [1]);
+    assert_eq!(ids(raw.get_collection().await.unwrap()), [1]);
 
     let visible_children = |query: query::Builder<'static>| {
         query
@@ -733,7 +746,7 @@ async fn model_predicates_respect_global_scopes() {
         .select_sub(&mut child_id, "child_id")
         .unwrap();
     projected.r#where("tenant", "=", 1);
-    let rows = projected.get().await.unwrap();
+    let rows = projected.get_collection().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get_attribute("id"), Some(&1.into()));
     assert_eq!(rows[0].get_attribute("offset_id"), Some(&10.into()));
@@ -745,7 +758,7 @@ async fn model_predicates_respect_global_scopes() {
         .select_sub(&mut child_id, "child_id")
         .unwrap()
         .select(["id"])
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -757,7 +770,7 @@ async fn model_predicates_respect_global_scopes() {
     let rows = q()
         .add_select_sub(&mut child_id, "child_id")
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -771,7 +784,7 @@ async fn model_predicates_respect_global_scopes() {
     let rows = projected()
         .add_select_sub(&mut child_id, "child_id")
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -785,11 +798,11 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap()
         .where_exists_with(visible_children, false, false)
         .unwrap();
-    assert_eq!(ids(matched.get().await.unwrap()), [1]);
+    assert_eq!(ids(matched.get_collection().await.unwrap()), [1]);
 
     let mut excluded = q().select(["id"]);
     excluded.where_not_exists(&mut children()).unwrap();
-    assert!(excluded.get().await.unwrap().is_empty());
+    assert!(excluded.get_collection().await.unwrap().is_empty());
 
     let mut alternatives = q().select(["id"]);
     alternatives
@@ -798,14 +811,14 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap()
         .or_where_not_exists(&mut children())
         .unwrap();
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 
     let mut negated = q().select(["id"]).without_global_scopes();
     negated
         .r#where("id", "=", 0)
         .add_where_exists_query(&mut children(), true, true)
         .unwrap();
-    assert_eq!(ids(negated.get().await.unwrap()), [2]);
+    assert_eq!(ids(negated.get_collection().await.unwrap()), [2]);
 
     let parent_ids = |query: query::Builder<'static>| {
         query
@@ -823,7 +836,7 @@ async fn model_predicates_respect_global_scopes() {
     };
     let mut ordered = unscoped().order_by_sub(&mut child_order(), "DESC").unwrap();
     ordered.r#where("id", ">", 0);
-    assert_eq!(ids(ordered.get().await.unwrap()), [2, 1]);
+    assert_eq!(ids(ordered.get_collection().await.unwrap()), [2, 1]);
 
     assert!(matches!(
         unscoped().order_by_sub(&mut child_order(), "unknown"),
@@ -839,36 +852,44 @@ async fn model_predicates_respect_global_scopes() {
         scoped
     };
     assert_eq!(reset_order().get_bindings().unwrap(), [0.into()]);
-    assert_eq!(ids(reset_order().get().await.unwrap()), [2, 1]);
+    assert_eq!(ids(reset_order().get_collection().await.unwrap()), [2, 1]);
     assert_eq!(
-        ids(unscoped().order_by_desc("id").get().await.unwrap()),
+        ids(unscoped()
+            .order_by_desc("id")
+            .get_collection()
+            .await
+            .unwrap()),
         [2, 1]
     );
-    let mut random_ids = ids(unscoped().in_random_order(Some(42)).get().await.unwrap());
+    let mut random_ids = ids(unscoped()
+        .in_random_order(Some(42))
+        .get_collection()
+        .await
+        .unwrap());
     random_ids.sort_unstable();
     assert_eq!(random_ids, [1, 2]);
 
     let mut included = unscoped();
     included.where_in_sub("id", &mut parents()).unwrap();
-    assert_eq!(ids(included.get().await.unwrap()), [1]);
+    assert_eq!(ids(included.get_collection().await.unwrap()), [1]);
 
     let mut excluded = unscoped();
     excluded.where_not_in_sub("id", &mut parents()).unwrap();
-    assert_eq!(ids(excluded.get().await.unwrap()), [2]);
+    assert_eq!(ids(excluded.get_collection().await.unwrap()), [2]);
 
     let mut from_closure = unscoped();
     from_closure
         .r#where("id", "=", 0)
         .where_in_sub_with("id", parent_ids, true, true)
         .unwrap();
-    assert_eq!(ids(from_closure.get().await.unwrap()), [2]);
+    assert_eq!(ids(from_closure.get_collection().await.unwrap()), [2]);
 
     let mut scalar = unscoped();
     scalar
         .r#where("visible", "=", 1)
         .where_sub("id", "=", &mut parents())
         .unwrap();
-    assert_eq!(ids(scalar.get().await.unwrap()), [1]);
+    assert_eq!(ids(scalar.get_collection().await.unwrap()), [1]);
 
     let mut scalar = q().select(["id"]);
     scalar
@@ -877,7 +898,7 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap()
         .where_sub_with("id", ">", parent_ids, true)
         .unwrap();
-    assert_eq!(ids(scalar.get().await.unwrap()), [1]);
+    assert_eq!(ids(scalar.get_collection().await.unwrap()), [1]);
 
     let mut scalar = unscoped();
     scalar.r#where("id", "=", 2);
@@ -893,7 +914,7 @@ async fn model_predicates_respect_global_scopes() {
             false,
         )
         .unwrap();
-    assert_eq!(ids(scalar.get().await.unwrap()), [2]);
+    assert_eq!(ids(scalar.get_collection().await.unwrap()), [2]);
 
     let mut scalar = unscoped();
     scalar
@@ -913,32 +934,32 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap()
         .or_where_not_in_sub("id", &mut parents())
         .unwrap();
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 
     let mut raw = q().select(["id"]);
     raw.where_raw("id = ? and tenant <> ?", vec![1.into(), 1.into()]);
-    assert!(raw.get().await.unwrap().is_empty());
+    assert!(raw.get_collection().await.unwrap().is_empty());
 
     let mut raw = q().select(["id"]);
     raw.r#where("id", "=", 0)
         .or_where_raw("id = ? and tenant = ?", vec![1.into(), 1.into()]);
-    assert_eq!(ids(raw.get().await.unwrap()), [1]);
+    assert_eq!(ids(raw.get_collection().await.unwrap()), [1]);
 
     let mut equal = q().select(["id"]);
     equal
         .where_null_safe_equals("deleted_at", Value::Null)
         .where_null_safe_equals_operands("id", query::Expression::new("tenant"), false);
-    assert_eq!(ids(equal.get().await.unwrap()), [1]);
+    assert_eq!(ids(equal.get_collection().await.unwrap()), [1]);
 
     let mut different = q().select(["id"]);
     different.where_null_safe_equals("deleted_at", "2026-03-09");
-    assert!(different.get().await.unwrap().is_empty());
+    assert!(different.get_collection().await.unwrap().is_empty());
 
     let mut alternatives = q().select(["id"]);
     alternatives
         .r#where("id", "=", 0)
         .or_where_null_safe_equals("deleted_at", Value::Null);
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 
     let date = jiff::civil::Date::new(2026, 3, 9).unwrap();
     let time = jiff::civil::Time::new(12, 34, 56, 0).unwrap();
@@ -949,7 +970,7 @@ async fn model_predicates_respect_global_scopes() {
         .where_day("occurred_at", "=", 9)
         .where_month("occurred_at", "=", 3)
         .where_year("occurred_at", "=", 2026);
-    assert_eq!(ids(dated.get().await.unwrap()), [1]);
+    assert_eq!(ids(dated.get_collection().await.unwrap()), [1]);
     let mut alternatives = q();
     alternatives
         .r#where("id", "=", 0)
@@ -958,14 +979,14 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_day("occurred_at", "=", 9)
         .or_where_month("occurred_at", "=", 3)
         .or_where_year("occurred_at", "=", 2026);
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 
     let mut ranges = q().select(["id"]);
     let mut value_ranges = q().select(["id"]);
     value_ranges
         .where_value_between(1, ["tenant", "id"])
         .where_value_not_between(3, ["tenant", "id"]);
-    assert_eq!(ids(value_ranges.get().await.unwrap()), [1]);
+    assert_eq!(ids(value_ranges.get_collection().await.unwrap()), [1]);
 
     let mut alternative_ranges = q().select(["id"]);
     alternative_ranges
@@ -975,14 +996,14 @@ async fn model_predicates_respect_global_scopes() {
             query::Expression::new("id + ?").with_bindings(vec![1.into()]),
             ["tenant", "id"],
         );
-    assert_eq!(ids(alternative_ranges.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternative_ranges.get_collection().await.unwrap()), [1]);
 
     let mut matching = q().select(["id"]);
     matching
         .where_any(&["id", "tenant"], "=", 1)
         .where_all(&["id", "tenant"], "=", 1)
         .where_none(&["id", "tenant"], "=", 2);
-    assert_eq!(ids(matching.get().await.unwrap()), [1]);
+    assert_eq!(ids(matching.get_collection().await.unwrap()), [1]);
 
     let mut combined = q().select(["id"]);
     combined
@@ -990,11 +1011,11 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_any(&["id", "tenant"], "=", 2)
         .or_where_all(&["id", "tenant"], "=", 1)
         .or_where_none(&["id", "tenant"], "=", 3);
-    assert_eq!(ids(combined.get().await.unwrap()), [1]);
+    assert_eq!(ids(combined.get_collection().await.unwrap()), [1]);
 
     let mut excluded = q().select(["id"]);
     excluded.where_none(&["id", "tenant"], "=", 1);
-    assert!(excluded.get().await.unwrap().is_empty());
+    assert!(excluded.get_collection().await.unwrap().is_empty());
     ranges
         .where_between_columns("id", ["tenant", "id"])
         .where_integer_in_raw("id", vec![1, 2])
@@ -1003,10 +1024,10 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_not_between_columns("id", ["tenant", "id"])
         .or_where_integer_in_raw("id", vec![2])
         .or_where_integer_not_in_raw("id", vec![3]);
-    assert_eq!(ids(ranges.get().await.unwrap()), [1]);
+    assert_eq!(ids(ranges.get_collection().await.unwrap()), [1]);
     let mut excluded = q().select(["id"]);
     excluded.where_not_between_columns("id", ["id", "id"]);
-    assert!(excluded.get().await.unwrap().is_empty());
+    assert!(excluded.get_collection().await.unwrap().is_empty());
 
     let mut tuples = q().select(["id"]);
     tuples.r#where("id", "=", 0);
@@ -1021,14 +1042,14 @@ async fn model_predicates_respect_global_scopes() {
     tuples
         .where_row_values(&["id", "tenant"], "=", vec![1.into(), 1.into()])
         .unwrap();
-    assert!(tuples.get().await.unwrap().is_empty());
+    assert!(tuples.get_collection().await.unwrap().is_empty());
 
     let mut alternatives = q().select(["id"]);
     alternatives.r#where("id", "=", 0);
     alternatives
         .or_where_row_values(&["id", "tenant"], "<=", vec![2.into(), 2.into()])
         .unwrap();
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 
     let mut json_predicates = q().select(["id"]);
     json_predicates
@@ -1042,20 +1063,20 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_json_contains_key("preferences->active")
         .or_where_json_doesnt_contain_key("preferences->missing")
         .or_where_json_length("preferences->tags", "=", 1);
-    assert_eq!(ids(json_predicates.get().await.unwrap()), [1]);
+    assert_eq!(ids(json_predicates.get_collection().await.unwrap()), [1]);
 
     let mut insensitive = q().select(["id"]);
     insensitive
         .where_like("label", "b%", false)
         .where_not_like("label", "b%", true);
-    assert_eq!(ids(insensitive.get().await.unwrap()), [1]);
+    assert_eq!(ids(insensitive.get_collection().await.unwrap()), [1]);
 
     let mut alternatives = q().select(["id"]);
     alternatives
         .where_like("label", "b%", true)
         .or_where_like("label", "b%", false)
         .or_where_not_like("label", "z%", true);
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 
     let mut overlaps = q().select(["id"]);
     overlaps
@@ -1063,7 +1084,7 @@ async fn model_predicates_respect_global_scopes() {
         .where_json_doesnt_overlap("preferences->tags", json!(["green"]))
         .or_where_json_overlaps("preferences->tags", json!(["blue"]))
         .or_where_json_doesnt_overlap("preferences->tags", json!(["green"]));
-    let result = overlaps.get().await;
+    let result = overlaps.get_collection().await;
     if matches!(db.get_driver_name(), "mysql" | "mariadb") {
         assert_eq!(ids(result.unwrap()), [1]);
     } else {
@@ -1081,7 +1102,7 @@ async fn model_predicates_respect_global_scopes() {
         .where_between("id", [1.into(), 2.into()])
         .where_not_in("id", vec![])
         .where_not_between("id", [3.into(), 4.into()]);
-    assert_eq!(ids(predicates.get().await.unwrap()), [1]);
+    assert_eq!(ids(predicates.get_collection().await.unwrap()), [1]);
 
     let mut alternatives = q();
     alternatives
@@ -1093,7 +1114,7 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_not_in("id", vec![3.into()])
         .or_where_between("id", [1.into(), 2.into()])
         .or_where_not_between("id", [3.into(), 4.into()]);
-    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    assert_eq!(ids(alternatives.get_collection().await.unwrap()), [1]);
 }
 
 #[tokio::test]
@@ -1212,7 +1233,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             "offset_id",
         )
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(projected.len(), 1);
@@ -1279,7 +1300,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .without_global_scopes()
         .select(["tenant"])
         .distinct()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(tenants.len(), 2);
@@ -1492,12 +1513,12 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .r#where("tenant", "=", 2)
             .or_where("visible", "=", 0)
     });
-    assert_eq!(ids(grouped_not.get().await.unwrap()), [1, 4]);
+    assert_eq!(ids(grouped_not.get_collection().await.unwrap()), [1, 4]);
     let mut scoped_or_not = q().order_by_column("id", "asc");
     scoped_or_not
         .r#where("id", "=", 99)
         .or_where_not(|conditions| conditions.r#where("id", "=", 99));
-    assert_eq!(ids(scoped_or_not.get().await.unwrap()), [1]);
+    assert_eq!(ids(scoped_or_not.get_collection().await.unwrap()), [1]);
     assert_eq!(q().get_limit(), None);
     assert_eq!(q().get_offset(), None);
     let limited = q()
@@ -1507,7 +1528,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .offset(2);
     assert_eq!(limited.get_limit(), Some(1));
     assert_eq!(limited.get_offset(), Some(2));
-    assert_eq!(ids(limited.get().await.unwrap()), [3]);
+    assert_eq!(ids(limited.get_collection().await.unwrap()), [3]);
     let query = q();
     let columns = query.qualify_columns([
         query::Column::from("id"),
@@ -1522,7 +1543,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(
         matches!(&columns[1], query::Column::Identifier(name) if name == "parity_scope_items.tenant")
     );
-    let models = query.select(columns).get().await.unwrap();
+    let models = query.select(columns).get_collection().await.unwrap();
     assert_eq!(models[0].get_attribute("offset_id"), Some(&11.into()));
     let base = q()
         .without_global_scopes()
@@ -1538,18 +1559,18 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .after_query(|models| Ok(Collection::new(models.into_iter().rev().collect())));
     let mut branch = base.clone_query().unwrap();
     branch.where_key_not(3);
-    assert_eq!(ids(branch.get().await.unwrap()), [2]);
+    assert_eq!(ids(branch.get_collection().await.unwrap()), [2]);
     assert_eq!(
-        ids(base.clone_query().unwrap().get().await.unwrap()),
+        ids(base.clone_query().unwrap().get_collection().await.unwrap()),
         [3, 2]
     );
-    assert_eq!(ids(base.get().await.unwrap()), [4, 3, 2, 1]);
+    assert_eq!(ids(base.get_collection().await.unwrap()), [4, 3, 2, 1]);
     assert!(
         q().on_clone(|query| {
             query.where_key_not(1);
             Ok(())
         })
-        .get()
+        .get_collection()
         .await
         .unwrap()
         .is_empty()
@@ -1781,15 +1802,23 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let excluded = unscoped().find_many([1, 3]).await.unwrap();
     assert_eq!(
-        ids(unscoped().except(excluded.iter()).get().await.unwrap()),
+        ids(unscoped()
+            .except(excluded.iter())
+            .get_collection()
+            .await
+            .unwrap()),
         [4, 2]
     );
     assert_eq!(
-        ids(unscoped().except_model(&model).get().await.unwrap()),
+        ids(unscoped()
+            .except_model(&model)
+            .get_collection()
+            .await
+            .unwrap()),
         [4, 3, 2]
     );
     assert_eq!(
-        ids(unscoped().except([]).get().await.unwrap()),
+        ids(unscoped().except([]).get_collection().await.unwrap()),
         [4, 3, 2, 1]
     );
     for sql in [
@@ -1932,11 +1961,14 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap(),
         ["normalized".into()]
     );
-    assert_eq!(ids(timed().latest(None).get().await.unwrap()), [3, 2, 1]);
+    assert_eq!(
+        ids(timed().latest(None).get_collection().await.unwrap()),
+        [3, 2, 1]
+    );
     assert_eq!(
         ids(timed()
             .oldest(Some("created_at".into()))
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [3, 2, 1]
@@ -1955,7 +1987,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .set_query(joined)
             .unwrap()
             .oldest(None)
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [1, 2, 3]
@@ -1963,7 +1995,11 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let expression =
         query::Expression::new("case when id = ? then 0 else id end").with_bindings(vec![3.into()]);
     assert_eq!(
-        ids(timed().oldest(Some(expression.into())).get().await.unwrap()),
+        ids(timed()
+            .oldest(Some(expression.into()))
+            .get_collection()
+            .await
+            .unwrap()),
         [3, 1, 2]
     );
     assert_eq!(
@@ -1971,7 +2007,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .set_query(db.table("parity_time_items"))
             .unwrap()
             .latest(None)
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [1, 2, 3]
@@ -1994,7 +2030,11 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     assert_eq!(joined_update().only_trashed().restore().await.unwrap(), 1);
     assert_eq!(
-        ids(timed().order_by_column("id", "asc").get().await.unwrap()),
+        ids(timed()
+            .order_by_column("id", "asc")
+            .get_collection()
+            .await
+            .unwrap()),
         [1, 2, 3]
     );
     db.statement(
@@ -2166,12 +2206,15 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap(),
         [1.into(), 2.into()]
     );
-    assert_eq!(ids(model.new_query().unwrap().get().await.unwrap()), [1]);
+    assert_eq!(
+        ids(model.new_query().unwrap().get_collection().await.unwrap()),
+        [1]
+    );
     assert_eq!(
         ids(model
             .new_query_without_relationships()
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [1]
@@ -2181,7 +2224,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .new_query_without_scope("tenant")
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [1, 2]
@@ -2191,7 +2234,11 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         model.new_model_query().unwrap(),
     ] {
         assert_eq!(
-            ids(query.order_by_column("id", "asc").get().await.unwrap()),
+            ids(query
+                .order_by_column("id", "asc")
+                .get_collection()
+                .await
+                .unwrap()),
             [1, 2, 3, 4]
         );
     }
@@ -2201,14 +2248,14 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         Date::with_test_now(Some(now), async {
             let mut scoped = q();
             scoped.or_where_today(["deleted_at"]).unwrap();
-            assert!(ids(scoped.get().await.unwrap()).is_empty());
+            assert!(ids(scoped.get_collection().await.unwrap()).is_empty());
             let mut unscoped = q().without_global_scopes();
             unscoped
                 .where_today(["deleted_at"])
                 .unwrap()
                 .where_now_or_past(["deleted_at"])
                 .unwrap();
-            assert_eq!(ids(unscoped.get().await.unwrap()), [4]);
+            assert_eq!(ids(unscoped.get_collection().await.unwrap()), [4]);
         })
         .await
         .unwrap();
@@ -2453,7 +2500,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             assert!(models.is_empty());
             Ok(models)
         })
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert!(observed.is_empty());
@@ -2480,7 +2527,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     };
     assert!(
         with_scope_collection_callback()
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .is_empty()
@@ -2955,13 +3002,16 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         json!(ids(Child::query_on(&db)
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap())),
         reference["model_isolation"]
     );
     // 查询工厂通过公开模型入口生效，且不会泄漏到另一模型类型。
-    assert_eq!(ids(Custom::query_on(&db).get().await.unwrap()), vec![2]);
+    assert_eq!(
+        ids(Custom::query_on(&db).get_collection().await.unwrap()),
+        vec![2]
+    );
     assert!(q().has_named_scope("candidate"));
     assert!(!q().has_named_scope("visible"));
     assert!(!Custom::has_named_scope("candidate"));
@@ -2974,7 +3024,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         ids(local()
             .scopes(&[("candidate", &[])])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [2]
@@ -2982,7 +3032,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let result = local()
         .scopes(&[("candidate", &[]), ("tenant_is", &[2.into()])])
         .unwrap()
-        .get()
+        .get_collection()
         .await
         .unwrap();
     assert_eq!(ids(result), [2]);
@@ -2993,7 +3043,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .scopes(&[("alternative", &[])])
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [2, 3]
@@ -3011,7 +3061,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .scopes(&[("alternative", &[])])
             .unwrap()
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [2, 3]
@@ -3022,7 +3072,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         ids(prior_or
             .scopes(&[("tenant_is", &[2.into()])])
             .unwrap()
-            .get()
+            .get_collection()
             .await
             .unwrap()),
         [2]
@@ -3042,22 +3092,25 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(extends.load(Ordering::SeqCst), 1);
     assert_eq!(applies.load(Ordering::SeqCst), 0);
-    assert_eq!(ids(query.get().await.unwrap()), vec![1]);
+    assert_eq!(ids(query.get_collection().await.unwrap()), vec![1]);
     assert_eq!(applies.load(Ordering::SeqCst), 1);
     let error = q()
         .with_global_scope("failed", |_: &mut Builder<'_, Item>| {
             Err(DatabaseError::InvalidQuery("作用域失败"))
         })
         .unwrap()
-        .get()
+        .get_collection()
         .await;
     assert!(matches!(
         error,
         Err(DatabaseError::InvalidQuery("作用域失败"))
     ));
-    assert_eq!(ids(q().get().await.unwrap()), vec![1]);
+    assert_eq!(ids(q().get_collection().await.unwrap()), vec![1]);
     // 同时运行两个查询，各自的作用域注册表与移除记录保持隔离。
-    let (a, b) = tokio::join!(q().without_global_scopes().get(), q().get());
+    let (a, b) = tokio::join!(
+        q().without_global_scopes().get_collection(),
+        q().get_collection()
+    );
     assert_eq!(ids(a.unwrap()).len(), 4);
     assert_eq!(ids(b.unwrap()), vec![1]);
     db.statement("drop table parity_scope_children", &[])

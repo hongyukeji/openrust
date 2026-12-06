@@ -97,7 +97,7 @@ async fn restore<M: Searchable>(
         query = query.with_trashed();
     }
     query.where_in(&model.get_scout_key_name(), keys);
-    Ok(query.get().await?.into_iter().collect())
+    Ok(query.get_collection().await?.into_iter().collect())
 }
 fn failed(e: Error) -> openrust::queue::QueueError {
     openrust::queue::QueueError::Execution {

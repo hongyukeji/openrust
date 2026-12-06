@@ -137,7 +137,7 @@ async fn setup_table(table: &str) -> Connection {
 }
 async fn ids(query: Builder<'static, Item>) -> Vec<i64> {
     let mut ids: Vec<_> = query
-        .get()
+        .get_collection()
         .await
         .unwrap()
         .into_iter()
@@ -226,16 +226,16 @@ async fn text_keys_cast_scalars_but_preserve_list_strings_and_empty_sets() {
     }
     let mut query = TextItem::query_on(&db);
     query.where_key(["007", "x' OR 1=1 --"]);
-    assert_eq!(query.get().await.unwrap().len(), 2);
+    assert_eq!(query.get_collection().await.unwrap().len(), 2);
     let mut query = TextItem::query_on(&db);
     query.where_key_not(["007", "x' OR 1=1 --"]);
-    assert_eq!(query.get().await.unwrap().len(), 3);
+    assert_eq!(query.get_collection().await.unwrap().len(), 3);
     let mut query = TextItem::query_on(&db);
     query.where_key(Vec::<Value>::new());
-    assert!(query.get().await.unwrap().is_empty());
+    assert!(query.get_collection().await.unwrap().is_empty());
     let mut query = TextItem::query_on(&db);
     query.where_key_not(Vec::<Value>::new());
-    assert_eq!(query.get().await.unwrap().len(), 5);
+    assert_eq!(query.get_collection().await.unwrap().len(), 5);
 }
 
 #[tokio::test]
@@ -376,7 +376,7 @@ async fn fixture_ids<M: Model>(db: &Connection, case: &serde_json::Value) -> ser
     serde_json::Value::Array(
         query
             .order_by_column("id", "asc")
-            .get()
+            .get_collection()
             .await
             .unwrap()
             .into_iter()

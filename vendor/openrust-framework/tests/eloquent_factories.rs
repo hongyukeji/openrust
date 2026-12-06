@@ -162,7 +162,10 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             .create_on(&connection)
             .await
             .unwrap();
-            let observed = Author::query_on(&connection).get().await.unwrap();
+            let observed = Author::query_on(&connection)
+                .get_collection()
+                .await
+                .unwrap();
             assert_eq!(observed.len(), 1);
             let value = observed
                 .iter()
@@ -249,7 +252,14 @@ async fn verify(config: Json, id: &str) {
     assert!(previews.get_by_key("author-0").is_some());
     assert!(previews.get_by_key("author-1").is_some());
     assert!(previews.iter().all(|author| !author.state().exists()));
-    assert_eq!(Author::query_on(&connection).get().await.unwrap().len(), 0);
+    assert_eq!(
+        Author::query_on(&connection)
+            .get_collection()
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
 
     let author = authors()
         .after_making(|author| {
@@ -296,7 +306,14 @@ async fn verify(config: Json, id: &str) {
         .await
         .unwrap();
     assert!(entry.get_attribute("author_id").is_some());
-    assert_eq!(Author::query_on(&connection).get().await.unwrap().len(), 2);
+    assert_eq!(
+        Author::query_on(&connection)
+            .get_collection()
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
     let links = || {
         BelongsToMany::<Author, Entry>::new("factory_links", "author_id", "entry_id", "id", "id")
     };
@@ -398,7 +415,11 @@ async fn verify(config: Json, id: &str) {
         *stages.lock().unwrap(),
         ["make", "make", "child", "child", "created", "created"]
     );
-    let before = Author::query_on(&connection).get().await.unwrap().len();
+    let before = Author::query_on(&connection)
+        .get_collection()
+        .await
+        .unwrap()
+        .len();
     let failed = authors()
         .after_making(|author| {
             if author.get_attribute("name") == Some(&"failure 1".into()) {
@@ -421,7 +442,11 @@ async fn verify(config: Json, id: &str) {
         .await;
     assert!(failed.is_err());
     assert_eq!(
-        Author::query_on(&connection).get().await.unwrap().len(),
+        Author::query_on(&connection)
+            .get_collection()
+            .await
+            .unwrap()
+            .len(),
         before
     );
     for (index, model) in batch.iter().enumerate() {
@@ -551,7 +576,10 @@ async fn verify(config: Json, id: &str) {
         .unwrap();
     assert!(!made_many[1].relation_loaded("entries"));
 
-    let mut queried = Author::query_on(&connection).get().await.unwrap();
+    let mut queried = Author::query_on(&connection)
+        .get_collection()
+        .await
+        .unwrap();
     queried
         .get_relation_or_load(0, "entries", &relation)
         .await
