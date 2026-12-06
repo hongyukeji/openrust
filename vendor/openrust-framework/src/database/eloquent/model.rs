@@ -82,6 +82,11 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[doc(hidden)]
+    fn __deleting(&self) -> impl Future<Output = DatabaseResult<()>> + Send {
+        async { Ok(()) }
+    }
+
+    #[doc(hidden)]
     fn __refresh_declared_column(&mut self, _name: &str) {}
 
     #[doc(hidden)]

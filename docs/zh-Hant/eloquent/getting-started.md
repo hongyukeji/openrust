@@ -872,11 +872,38 @@ pub async fn count_visit_quietly<M: Model>(model: &mut M) -> DatabaseResult<u64>
 
 ## 刪除模型
 
-將主鍵傳給宣告式模型的 `destroy` 方法。它載入每筆相符的記錄，執行正常的模型刪除生命週期，並回傳成功刪除的數量。缺少的主鍵與觀察者取消的刪除計為零。動態主鍵或手動實作的模型可使用 `<Flight as Model>::destroy(keys)`。
+將主鍵傳給宣告式模型的 `destroy` 方法會載入相符實例，逐筆執行刪除，並回傳實際影響的筆數。缺少的記錄與觀察者取消的刪除計為零。鉤子或資料庫錯誤會停止本次批次操作，已刪除記錄由呼叫端的外層交易決定是否復原。動態主鍵或手動實作的模型可使用 `<Flight as Model>::destroy(keys)`。
 
 ```rust
 pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
     ScheduledFlight::destroy(ids).await
+}
+```
+
+### 刪除鉤子 {#model-deletion-hooks}
+
+`delete().await?` 消耗宣告式實例並刪除目前主鍵對應的記錄。啟用的 `Hooks::deleting` 在執行 SQL 前運作，回傳錯誤可阻止刪除。`delete_quietly()` 仍會執行鉤子，並抑制模型事件。需要依已持久化的主鍵刪除並保留可變借用時，使用 `Model::delete(&mut instance)`。
+
+```rust
+use openrust::{database::{DatabaseError, DatabaseResult}, model::{Hooks, model}};
+
+#[model(hooks)]
+pub struct Reservation {
+    pub id: i64,
+    pub confirmed: bool,
+}
+
+impl Hooks for Reservation {
+    async fn deleting(&self) -> DatabaseResult<()> {
+        if self.confirmed {
+            return Err(DatabaseError::InvalidQuery("已确认的预订无法删除"));
+        }
+        Ok(())
+    }
+}
+
+pub async fn quietly_remove_reservation(reservation: Reservation) -> DatabaseResult<()> {
+    reservation.delete_quietly().await
 }
 ```
 

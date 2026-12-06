@@ -2210,6 +2210,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     static_model_reads::load_instances().await?;
     static_model_reads::write_with_failed_reload().await?;
     Box::pin(replica_consumer::exercise(connection)).await?;
+    Box::pin(delete_consumer::exercise(connection)).await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -2276,6 +2277,151 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .delete()
         .await?;
     Ok(())
+}
+
+mod delete_consumer {
+    use openrust::{
+        database::{
+            Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db,
+            eloquent::{
+                Attributes, Observer,
+                concerns::{ModelEvent, ModelEventResponse},
+            },
+        },
+        foundation::Application,
+        model::{Hooks, model},
+    };
+
+    #[model(hooks, table = "hook_deletes")]
+    struct Entry {
+        id: i64,
+        label: String,
+    }
+
+    impl Hooks for Entry {
+        async fn deleting(&self) -> DatabaseResult<()> {
+            match self.label.as_str() {
+                "受保护" => return Err(DatabaseError::InvalidQuery("删除钩子拒绝此记录")),
+                "批量停止"
+                    if Db::table("hook_deletes")?
+                        .r#where("label", "=", "批量停止")
+                        .count()
+                        .await?
+                        == 1 =>
+                {
+                    return Err(DatabaseError::InvalidQuery("删除钩子停止余下批次"));
+                }
+                "提前删除" => {
+                    Db::table("hook_deletes")?
+                        .r#where("id", "=", self.id)
+                        .delete()
+                        .await?;
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+    }
+
+    struct RecordDeletion;
+
+    impl Observer<Entry> for RecordDeletion {
+        const EVENTS: &'static [ModelEvent] = &[ModelEvent::Deleted];
+
+        fn deleted<'a>(
+            &'a self,
+            model: &'a mut Entry,
+            connection: &'a Connection,
+        ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+            Box::pin(async move {
+                connection
+                    .table("hook_delete_audit")
+                    .insert(&[Attributes::from([("entry_id".into(), model.id.into())])])
+                    .await?;
+                Ok(ModelEventResponse::Continue)
+            })
+        }
+    }
+
+    pub fn observe(app: &Application) -> DatabaseResult<()> {
+        <Entry as openrust::model::Model>::observe(app, RecordDeletion)
+    }
+
+    async fn entry(label: &str) -> DatabaseResult<Entry> {
+        Entry::create().label(label).await
+    }
+
+    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        let mut schema = connection.get_schema_builder();
+        schema
+            .create("hook_deletes", |table| {
+                table.id();
+                table.string("label", None);
+            })
+            .await?;
+        schema
+            .create("hook_delete_audit", |table| {
+                table.big_integer("entry_id");
+            })
+            .await?;
+
+        let mut first = entry("原记录").await?;
+        let first_id = first.id;
+        let second_id = entry("当前主键").await?.id;
+        first.id = second_id;
+        let _: () = first.delete().await?;
+        assert!(Entry::find(first_id).await?.is_some());
+        assert!(Entry::find(second_id).await?.is_none());
+        assert_eq!(
+            Db::table("hook_delete_audit")?
+                .r#where("entry_id", "=", second_id)
+                .count()
+                .await?,
+            1
+        );
+
+        let quiet = entry("静默删除").await?;
+        let quiet_id = quiet.id;
+        let _: () = quiet.delete_quietly().await?;
+        assert!(Entry::find(quiet_id).await?.is_none());
+        assert_eq!(Db::table("hook_delete_audit")?.count().await?, 1);
+
+        let protected = entry("受保护").await?;
+        let protected_id = protected.id;
+        for result in [
+            protected.clone().delete().await,
+            protected.delete_quietly().await,
+        ] {
+            assert!(matches!(
+                result,
+                Err(DatabaseError::InvalidQuery("删除钩子拒绝此记录"))
+            ));
+        }
+        assert!(Entry::find(protected_id).await?.is_some());
+        assert_eq!(Db::table("hook_delete_audit")?.count().await?, 1);
+
+        let removed_in_hook = entry("提前删除").await?.id;
+        assert_eq!(Entry::destroy([removed_in_hook, -1]).await?, 0);
+        assert!(Entry::find(removed_in_hook).await?.is_none());
+        assert_eq!(
+            Db::table("hook_delete_audit")?
+                .r#where("entry_id", "=", removed_in_hook)
+                .count()
+                .await?,
+            1
+        );
+
+        let pair = [entry("批量停止").await?.id, entry("批量停止").await?.id];
+        assert!(matches!(
+            Entry::destroy(pair.as_slice()).await,
+            Err(DatabaseError::InvalidQuery("删除钩子停止余下批次"))
+        ));
+        assert_eq!(Entry::find_many(pair).await?.len(), 1);
+
+        schema.drop("hook_delete_audit").await?;
+        schema.drop("hook_deletes").await?;
+        Ok(())
+    }
 }
 
 mod replica_consumer {
@@ -8112,6 +8258,7 @@ async fn run(config: Json) -> DatabaseResult<()> {
         .create()
         .unwrap();
     app.boot().await.unwrap();
+    delete_consumer::observe(&app)?;
     let observer = WriteObserver::default();
     DeclaredWrite::observe(&app, observer.clone())?;
     app.scope(async {
@@ -8324,6 +8471,11 @@ async fn sqlite_typed_eager_through_http() {
         Ok(ResponseJson(json!(post.to_array()?)))
     }
 
+    async fn delete_declared_models() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(delete_consumer::exercise(&Db::connection(None)?)).await?;
+        Ok(ResponseJson(json!({"verified": true})))
+    }
+
     async fn with_post() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(sources_with_post().await?.to_array()?)))
     }
@@ -8365,6 +8517,7 @@ async fn sqlite_typed_eager_through_http() {
             router.post("/declared-through", read_declared_through)?;
             router.post("/declared-filter-defaults", write_declared_filter_defaults)?;
             router.post("/declared-writes", write_declared_model)?;
+            router.delete("/declared-deletions", delete_declared_models)?;
             router.get("/sources/with-post", with_post)?;
             router.get("/sources/with-relations", with_relations)?;
             Ok(())
@@ -8372,6 +8525,7 @@ async fn sqlite_typed_eager_through_http() {
         .create()
         .unwrap();
     app.boot().await.unwrap();
+    delete_consumer::observe(&app).unwrap();
     app.scope(async {
         let connection = Db::connection(None).unwrap();
         seed(&connection).await.unwrap();
@@ -8585,6 +8739,15 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body["entry_title"], "HTTP 更新");
     assert_eq!(body["status"], "draft");
     assert_eq!(body["score"], 5);
+    let response = client
+        .delete(format!("{base}/api/declared-deletions"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["verified"], true);
     server.abort();
 }
 
@@ -8605,6 +8768,7 @@ impl Command for Probe {
             let connection = Db::connection(None)?;
             let observer = WriteObserver::default();
             DeclaredWrite::observe(app, observer.clone())?;
+            delete_consumer::observe(app)?;
             exercise(&connection).await?;
             Box::pin(exercise_generated_writes(&connection, &observer)).await?;
             output.stdout.push_str("typed eager loading verified\n");

@@ -50,7 +50,7 @@ pub mod model {
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, ChildQuery, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef,
         FillValue, FindOrCreate, FoundOrCreated, HasMany, HasManyThrough, HasOne, HasOneThrough,
-        IntoAggregate, IntoColumnList, IntoColumnOperand, IntoCount, IntoCreate, IntoEager,
+        Hooks, IntoAggregate, IntoColumnList, IntoColumnOperand, IntoCount, IntoCreate, IntoEager,
         IntoHas, IntoMorph, IntoMorphParent, IntoParent, IntoRow, JoinColumn, JoinMorphColumns,
         JoinMorphField, JoinRow, JoinValues, Joined, Model, ModelList, Morph, MorphEager, MorphKey,
         MorphMany, MorphOf, MorphOne, MorphQuery, MorphRelation, MorphTo, MorphToMany, MorphType,

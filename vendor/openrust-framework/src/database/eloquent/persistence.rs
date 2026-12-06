@@ -1268,10 +1268,46 @@ pub(super) async fn destroy<M: Model>(keys: Key, force: bool) -> DatabaseResult<
 #[track_caller]
 pub fn __destroy<M: Model>(
     models: impl Future<Output = DatabaseResult<Vec<M>>> + Send,
+    key: fn(&M) -> DatabaseResult<Value>,
 ) -> impl Future<Output = DatabaseResult<u64>> + Send {
     with_query_caller(Location::caller(), async move {
-        destroy_models(models.await?.into_iter(), false).await
+        let mut deleted = 0;
+        for model in models.await? {
+            deleted += delete_declared(model, key).await?;
+        }
+        Ok(deleted)
     })
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __delete_declared<M: Model>(
+    model: M,
+    key: fn(&M) -> DatabaseResult<Value>,
+) -> impl Future<Output = DatabaseResult<()>> + Send {
+    with_query_caller(Location::caller(), async move {
+        delete_declared(model, key).await?;
+        Ok(())
+    })
+}
+
+async fn delete_declared<M: Model>(
+    mut model: M,
+    key: fn(&M) -> DatabaseResult<Value>,
+) -> DatabaseResult<u64> {
+    if model.state().pivot_identity.is_some() {
+        return Ok(delete_model(&mut model, false, None).await?.unwrap_or(0));
+    }
+    model.__deleting().await?;
+    let mut query = declared_key_query(&model, key(&model))?;
+    let connection = query.bind_source_connection()?;
+    if !fire_with_transaction(&mut model, &connection, Deleting, true, None).await? {
+        return Ok(0);
+    }
+    let affected = query.delete().await?;
+    model.state_mut().exists = false;
+    fire_with_transaction(&mut model, &connection, Deleted, false, None).await?;
+    Ok(affected)
 }
 
 async fn destroy_models<M: Model>(
@@ -1293,11 +1329,20 @@ async fn destroy_models<M: Model>(
 pub(super) async fn delete<M: Model>(
     model: &mut M,
     force: bool,
-    mut transaction: Option<&mut Transaction>,
+    transaction: Option<&mut Transaction>,
 ) -> DatabaseResult<bool> {
+    Ok(delete_model(model, force, transaction).await?.is_some())
+}
+
+async fn delete_model<M: Model>(
+    model: &mut M,
+    force: bool,
+    mut transaction: Option<&mut Transaction>,
+) -> DatabaseResult<Option<u64>> {
     if !model.state().exists {
-        return Ok(false);
+        return Ok(None);
     }
+    model.__deleting().await?;
     let metadata = M::metadata();
     let connection = operation_connection(model, transaction.as_deref())?;
     let force = force && metadata.deleted_at.is_some();
@@ -1311,7 +1356,7 @@ pub(super) async fn delete<M: Model>(
         )
         .await?
     {
-        return Ok(false);
+        return Ok(None);
     }
     if !fire_with_transaction(
         model,
@@ -1322,7 +1367,7 @@ pub(super) async fn delete<M: Model>(
     )
     .await?
     {
-        return Ok(false);
+        return Ok(None);
     }
     let query = scoped_model(
         model,
@@ -1332,9 +1377,9 @@ pub(super) async fn delete<M: Model>(
             persistence_table(model),
         ),
     )?;
-    if let Some(column) = metadata.deleted_at.filter(|_| !force) {
+    let affected = if let Some(column) = metadata.deleted_at.filter(|_| !force) {
         let attributes = soft_deletes::deletion_attributes(metadata, column, &connection)?;
-        query.update(attributes.clone()).await?;
+        let affected = query.update(attributes.clone()).await?;
         sync_columns(model.state_mut(), attributes);
         fire_with_transaction(
             model,
@@ -1344,10 +1389,12 @@ pub(super) async fn delete<M: Model>(
             transaction.as_deref_mut(),
         )
         .await?;
+        affected
     } else {
-        query.delete().await?;
+        let affected = query.delete().await?;
         model.state_mut().exists = false;
-    }
+        affected
+    };
     fire_with_transaction(
         model,
         &connection,
@@ -1359,7 +1406,7 @@ pub(super) async fn delete<M: Model>(
     if force {
         fire_with_transaction(model, &connection, ForceDeleted, false, transaction).await?;
     }
-    Ok(true)
+    Ok(Some(affected))
 }
 
 pub(super) async fn restore<M: Model>(

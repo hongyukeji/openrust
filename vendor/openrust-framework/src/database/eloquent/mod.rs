@@ -13,6 +13,7 @@ mod exists;
 pub mod factories;
 mod fields;
 mod fill;
+mod hooks;
 mod join_row;
 mod mass_prunable;
 mod metadata;
@@ -79,6 +80,7 @@ pub(crate) use fields::FieldModel;
 #[doc(hidden)]
 pub use fill::{__FillReplicaColumn, __ReplicaColumn};
 pub use fill::{Assignments, Fill, FillRef, FillValue, Replica, update_filled};
+pub use hooks::Hooks;
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
@@ -117,8 +119,8 @@ pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;
 #[doc(hidden)]
 pub use persistence::{
-    __BindDeclaredKey, __CompareDeclaredKey, __DeclaredKey, __destroy, __fresh_declared,
-    __refresh_declared, __same_declared_connection, __update_declared_values,
+    __BindDeclaredKey, __CompareDeclaredKey, __DeclaredKey, __delete_declared, __destroy,
+    __fresh_declared, __refresh_declared, __same_declared_connection, __update_declared_values,
 };
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};

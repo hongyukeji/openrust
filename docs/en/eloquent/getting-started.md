@@ -872,11 +872,38 @@ Use `fill_and_insert(rows)` on an Eloquent query to apply model defaults, pendin
 
 ## Deleting Models
 
-Pass primary keys to a declared model's `destroy` method. It loads each matching model, applies the normal deletion lifecycle, and returns the number of successful deletions. Missing keys and observer cancellations contribute zero. For dynamic keys or a manual model, use `<Flight as Model>::destroy(keys)`.
+Pass primary keys to a declared model's `destroy` method. It loads matching instances, deletes them one at a time, and returns the number of rows affected by those deletes. Missing rows and observer cancellations contribute zero. A hook or database error stops the batch. Earlier deletes remain unless the caller rolls back an enclosing transaction. For dynamic keys or a manual model, use `<Flight as Model>::destroy(keys)`.
 
 ```rust
 pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
     ScheduledFlight::destroy(ids).await
+}
+```
+
+### Deletion hooks {#model-deletion-hooks}
+
+`delete().await?` consumes the declared instance and deletes the row matching its current primary key. An opted-in `Hooks::deleting` runs before the SQL and can stop the operation by returning an error. `delete_quietly()` still runs the hook and suppresses model events. Use `Model::delete(&mut instance)` for the mutable-borrow operation that uses the persisted key.
+
+```rust
+use openrust::{database::{DatabaseError, DatabaseResult}, model::{Hooks, model}};
+
+#[model(hooks)]
+pub struct Reservation {
+    pub id: i64,
+    pub confirmed: bool,
+}
+
+impl Hooks for Reservation {
+    async fn deleting(&self) -> DatabaseResult<()> {
+        if self.confirmed {
+            return Err(DatabaseError::InvalidQuery("已确认的预订无法删除"));
+        }
+        Ok(())
+    }
+}
+
+pub async fn quietly_remove_reservation(reservation: Reservation) -> DatabaseResult<()> {
+    reservation.delete_quietly().await
 }
 ```
 

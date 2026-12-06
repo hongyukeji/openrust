@@ -25,14 +25,15 @@ impl Options {
     fn from_options(options: Punctuated<Meta, Token![,]>) -> Result<Self> {
         let mut items = HashMap::new();
         for option in options {
-            let Meta::NameValue(option) = option else {
-                return Err(Error::new_spanned(option, "请使用 `选项 = 值`"));
+            let (path, value) = match option {
+                Meta::NameValue(option) => (option.path, option.value),
+                Meta::Path(path) if path.is_ident("hooks") => (path, syn::parse_quote!(true)),
+                option => return Err(Error::new_spanned(option, "请使用 `选项 = 值`")),
             };
-            let ident = option
-                .path
+            let ident = path
                 .get_ident()
-                .ok_or_else(|| Error::new_spanned(&option.path, "无效的模型选项"))?;
-            if items.insert(ident.to_string(), option.value).is_some() {
+                .ok_or_else(|| Error::new_spanned(&path, "无效的模型选项"))?;
+            if items.insert(ident.to_string(), value).is_some() {
                 return Err(Error::new_spanned(ident, "模型选项重复"));
             }
         }
@@ -56,6 +57,17 @@ impl Options {
                 ..
             })) => Ok(Some(value.clone())),
             Some(value) => Err(Error::new_spanned(value, format!("`{name}` 需要字符串"))),
+        }
+    }
+
+    fn flag(&self, name: &str) -> Result<bool> {
+        match self.0.get(name) {
+            None => Ok(false),
+            Some(Expr::Lit(ExprLit {
+                lit: Lit::Bool(value),
+                ..
+            })) => Ok(value.value),
+            Some(value) => Err(Error::new_spanned(value, format!("`{name}` 需要布尔值"))),
         }
     }
 }
@@ -697,7 +709,8 @@ impl Relation {
 }
 
 pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStream> {
-    options.validate(&["table", "connection", "route_key", "morph"])?;
+    options.validate(&["table", "connection", "route_key", "morph", "hooks"])?;
+    let has_hooks = options.flag("hooks")?;
     if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
         return Err(Error::new_spanned(&item.generics, "`model` 需要具体结构体"));
     }
@@ -766,6 +779,20 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     )?);
 
     let framework = quote!(::openrust::database::eloquent);
+    let default_hooks = (!has_hooks).then(|| quote!(impl #framework::Hooks for #name {}));
+    let delete_hook = has_hooks.then(|| {
+        quote! {
+            fn __deleting(&self) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<()>
+            > + ::core::marker::Send {
+                <Self as #framework::Hooks>::deleting(self)
+            }
+        }
+    });
+    let delete_key = quote!(|model: &Self| {
+        use #framework::__BindDeclaredKey as _;
+        (&&#framework::__DeclaredKey(&model.#key_field)).__bind_declared_key()
+    });
     let bound_key = quote!({
         use #framework::__BindDeclaredKey as _;
         (&&#framework::__DeclaredKey(&self.#key_field)).__bind_declared_key()
@@ -1284,7 +1311,25 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                         ::core::convert::Into<::openrust::database::DatabaseError>>
                 >,
             {
-                #framework::__destroy(Self::find_many(keys))
+                #framework::__destroy(Self::find_many(keys), #delete_key)
+            }
+
+            /// 删除当前主键对应的记录，并消耗当前实例。
+            #[track_caller]
+            #vis fn delete(self) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<()>
+            > + ::core::marker::Send {
+                #framework::__delete_declared(self, #delete_key)
+            }
+
+            /// 删除记录并抑制模型事件，仍执行模型的删除钩子。
+            #[track_caller]
+            #vis fn delete_quietly(self) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<()>
+            > + ::core::marker::Send {
+                <Self as #framework::Model>::without_events(
+                    #framework::__delete_declared(self, #delete_key)
+                )
             }
 
             /// 查找首条匹配记录，未找到时根据条件和输入创建。
@@ -1344,6 +1389,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             fn __morph_key(&self) -> &Self::Key { &self.#key_field }
         }
 
+        #default_hooks
+
         impl ::openrust::model::Model for #name {
             type Key = #key_ty;
 
@@ -1355,6 +1402,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
             #route
             #inverse_lookup
+            #delete_hook
             #[track_caller]
             fn __create_from_assignments(
                 attributes: #framework::Attributes,
