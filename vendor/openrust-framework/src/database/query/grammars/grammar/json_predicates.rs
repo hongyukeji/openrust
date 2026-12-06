@@ -39,7 +39,18 @@ impl Grammar {
     ) -> DatabaseResult<(String, Value)> {
         let postgres_jsonb = self.is_postgres() && !matches!(value, Value::Null | Value::Text(_));
         let expression = self.json_read(selector, postgres_jsonb, bindings)?;
-        let value = match value {
+        Ok((
+            expression,
+            self.json_comparison_value(value, postgres_jsonb)?,
+        ))
+    }
+
+    pub(in crate::database::query) fn json_comparison_value(
+        &self,
+        value: &Value,
+        postgres_jsonb: bool,
+    ) -> DatabaseResult<Value> {
+        Ok(match value {
             Value::Bool(value) if self.is_mysql() => value.to_string().into(),
             Value::Bool(value) if postgres_jsonb => Value::Json(JsonValue::from(*value)),
             Value::Integer(value) if postgres_jsonb => Value::Json(JsonValue::from(*value)),
@@ -51,8 +62,7 @@ impl Grammar {
                 return Err(DatabaseError::InvalidQuery("JSON comparison operand"));
             }
             value => value.clone(),
-        };
-        Ok((expression, value))
+        })
     }
 
     pub(in crate::database::query) fn json_expression_contains(

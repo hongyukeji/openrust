@@ -115,6 +115,7 @@ fn config(
         _ => panic!("unsupported isolated driver"),
     };
     Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
         (
             "database".into(),
             json!({"default":"testing","connections":{"testing":database}}),

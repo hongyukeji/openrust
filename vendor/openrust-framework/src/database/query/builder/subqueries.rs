@@ -95,6 +95,17 @@ pub(in crate::database::query) enum Subselect {
     Failed(Arc<DatabaseError>),
 }
 
+impl<M: crate::database::eloquent::Model, Mode: 'static>
+    From<crate::database::eloquent::Builder<'static, M, Mode>> for Subselect
+{
+    fn from(query: crate::database::eloquent::Builder<'static, M, Mode>) -> Self {
+        match query.to_base() {
+            Ok(query) => query.into_subselect(),
+            Err(error) => Self::Failed(Arc::new(error)),
+        }
+    }
+}
+
 impl Subselect {
     pub(super) fn compile(&self, outer: &Connection) -> DatabaseResult<(String, Vec<Value>)> {
         let captured = match self {
@@ -116,7 +127,7 @@ impl Subselect {
         query.compile_with_database(None, database.as_deref())
     }
 
-    pub(super) fn compile_parenthesized(
+    pub(in crate::database::query) fn compile_parenthesized(
         &self,
         connection: &Connection,
         sql: &mut String,
@@ -134,7 +145,6 @@ impl Subselect {
 #[derive(Clone)]
 pub(in crate::database::query) enum SubqueryPredicate {
     Exists(Subselect, bool),
-    In(String, Subselect, bool),
     ColumnComparison(String, String, Subselect),
     ValueComparison(Subselect, String, ValueOperand),
 }
@@ -142,7 +152,7 @@ pub(in crate::database::query) enum SubqueryPredicate {
 impl SubqueryPredicate {
     pub(in crate::database::query) fn map_columns(&mut self, map: &impl Fn(&mut String)) {
         match self {
-            Self::In(column, ..) | Self::ColumnComparison(column, ..) => map(column),
+            Self::ColumnComparison(column, ..) => map(column),
             Self::ValueComparison(_, _, operand) => operand.map_identifiers(map),
             Self::Exists(..) => {}
         }
@@ -159,11 +169,6 @@ impl SubqueryPredicate {
         match self {
             Self::Exists(query, negated) => {
                 sql.push_str(if *negated { "not exists " } else { "exists " });
-                query.compile_parenthesized(connection, sql, bindings)?;
-            }
-            Self::In(column, query, negated) => {
-                sql.push_str(&grammar.column(column)?);
-                sql.push_str(if *negated { " not in " } else { " in " });
                 query.compile_parenthesized(connection, sql, bindings)?;
             }
             Self::ColumnComparison(column, comparison, query) => {
@@ -383,14 +388,17 @@ impl Builder<'_> {
     }
 
     pub(in crate::database::query) fn into_scalar_column(self) -> Column {
-        let select = if self.executor.fixed().is_some()
+        Column::subselect(self.into_subselect(), false)
+    }
+
+    pub(in crate::database::query) fn into_subselect(self) -> Subselect {
+        if self.executor.fixed().is_some()
             && let Err(error) = self.executor.compiler()
         {
             Subselect::Failed(Arc::new(error))
         } else {
             self.capture_subselect()
-        };
-        Column::subselect(select, false)
+        }
     }
 
     /// 将此查询的单值结果作为外层查询的具名投影。
@@ -882,16 +890,13 @@ impl Builder<'_> {
 
     pub(in crate::database) fn in_sub_conditions(
         &self,
-        column: &str,
+        column: impl Into<Column>,
         query: &mut Builder<'_>,
         or: bool,
         negated: bool,
     ) -> DatabaseResult<Conditions> {
         let query = self.subselect(query)?;
-        Ok(Conditions::subquery(
-            or,
-            SubqueryPredicate::In(column.into(), query, negated),
-        ))
+        Ok(Conditions::in_subselect(or, column.into(), query, negated))
     }
 
     pub fn where_sub(

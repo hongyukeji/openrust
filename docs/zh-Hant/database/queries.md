@@ -344,6 +344,26 @@ pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseR
 }
 ```
 
+### 成員條件 {#query-membership-conditions}
+
+`is_in` 與 `is_not_in` 接受值迭代器或傳回一欄的查詢。空列表傳給 `is_in` 時不會比對任何資料列，傳給 `is_not_in` 時會比對全部資料列。非空列表與子查詢遵循 SQL 的 `NULL` 規則。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseResult<Vec<Row>> {
+    let tagged = connection
+        .table("post_tags")
+        .select(["post_id"])
+        .filter(col("tag").is_in(tags));
+    connection
+        .table("posts")
+        .filter(col("id").is_in(tagged) & col("status").is_not_in(["draft", "archived"]))
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨資料庫子查詢 {#mysql-cross-schema-subqueries}
 
 兩個 MySQL 連線設定的服務端點一致時，可以組合它們的查詢建構器。框架會為子查詢尚未限定的主資料表加上資料庫名稱，並保留已指定資料庫名稱的資料表。額外的 JOIN 資料表或預先建構的衍生查詢需明確指定資料庫名稱。

@@ -434,11 +434,8 @@ impl<T, K, I: IntoIterator<Item: IntoColumnOperand<T, K>>> IntoColumnList<T, K> 
 
 impl<T> IntoColumnList<T, ColumnExpression> for QueryBuilder<'_> {
     fn into_membership(mut self, column: Expression) -> DatabaseResult<Conditions> {
-        let Expression::Identifier(name) = column else {
-            return Err(DatabaseError::InvalidQuery("成员子查询需要声明列名"));
-        };
         let outer = self.subquery("");
-        outer.in_sub_conditions(&name, &mut self, false, false)
+        outer.in_sub_conditions(column, &mut self, false, false)
     }
 }
 

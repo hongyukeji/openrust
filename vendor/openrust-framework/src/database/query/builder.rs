@@ -26,9 +26,9 @@ pub use bindings::{BindingValues, QueryProperty};
 pub(in crate::database) use chunks::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
-pub(super) use subqueries::SubqueryPredicate;
 pub use subqueries::{IntoDerivedSource, Source, sub};
-use subqueries::{Join, SourceKind, Subselect};
+use subqueries::{Join, SourceKind};
+pub(super) use subqueries::{SubqueryPredicate, Subselect};
 
 enum Executor<'connection> {
     Connection(Connection),
@@ -309,10 +309,6 @@ impl Column {
         ))))
     }
 
-    pub(super) fn failed_subquery(error: DatabaseError) -> Self {
-        Self::subselect(Subselect::Failed(Arc::new(error)), false)
-    }
-
     pub(in crate::database) fn correlated(
         resolve: impl Fn(&Connection, &str) -> DatabaseResult<Column> + Send + Sync + 'static,
     ) -> Self {
@@ -348,7 +344,7 @@ impl Column {
         ))))
     }
 
-    fn subselect(select: Subselect, exists: bool) -> Self {
+    pub(super) fn subselect(select: Subselect, exists: bool) -> Self {
         Self::Computed(ComputedColumn(Box::new(ColumnOperation::Subselect {
             select,
             exists,
@@ -411,6 +407,16 @@ impl Column {
     /// 判断表达式的结果是否落在含边界的范围内。
     pub fn between(self, low: impl super::IntoExpr, high: impl super::IntoExpr) -> Conditions {
         Conditions::between_operands(self, [low.into_operand(), high.into_operand()])
+    }
+
+    /// 匹配列表或单列子查询中的值。空列表不匹配任何行。
+    pub fn is_in(self, list: impl super::IntoList) -> Conditions {
+        list.into_membership(self)
+    }
+
+    /// 匹配列表或单列子查询之外的值。空列表匹配所有行。
+    pub fn is_not_in(self, list: impl super::IntoList) -> Conditions {
+        !self.is_in(list)
     }
 
     fn uses_standard_equality(&self) -> bool {

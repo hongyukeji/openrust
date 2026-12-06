@@ -23,7 +23,8 @@ pub(super) use builder::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
 pub use conditions::{
-    Conditions, FullTextOptions, IntoExpr, JsonOperand, PostgresFullTextMode, ValueOperand, expr,
+    Conditions, FullTextOptions, IntoExpr, IntoList, JsonOperand, PostgresFullTextMode,
+    ValueOperand, expr,
 };
 pub use expression::Expression;
 pub use join_clause::JoinClause;

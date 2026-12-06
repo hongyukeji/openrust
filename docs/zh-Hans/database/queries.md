@@ -344,6 +344,26 @@ pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseR
 }
 ```
 
+### 成员条件 {#query-membership-conditions}
+
+`is_in` 和 `is_not_in` 接受值迭代器或返回一列的查询。空列表传给 `is_in` 时不匹配任意行，传给 `is_not_in` 时匹配所有行。非空列表和子查询遵循 SQL 的 `NULL` 规则。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseResult<Vec<Row>> {
+    let tagged = connection
+        .table("post_tags")
+        .select(["post_id"])
+        .filter(col("tag").is_in(tags));
+    connection
+        .table("posts")
+        .filter(col("id").is_in(tagged) & col("status").is_not_in(["draft", "archived"]))
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨库子查询 {#mysql-cross-schema-subqueries}
 
 两个 MySQL 连接配置的服务端点一致时，可以组合它们的查询构建器。框架会给子查询尚未限定的主表加上库名，保留已指定库名的表。额外的 JOIN 表或预先构造的派生查询需显式指定库名。

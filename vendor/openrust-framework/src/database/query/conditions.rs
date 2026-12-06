@@ -4,7 +4,7 @@ use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
 use super::{
     Builder, Column, Expression,
-    builder::SubqueryPredicate,
+    builder::{SubqueryPredicate, Subselect},
     grammars::{DatePart, Grammar},
     vector,
 };
@@ -93,6 +93,39 @@ pub fn expr(value: impl IntoExpr) -> Column {
     value.into_expr()
 }
 
+/// 成员条件使用的值迭代器或返回一列的查询。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不能用作成员条件的列表",
+    label = "应传入值迭代器或单列查询"
+)]
+pub trait IntoList {
+    #[doc(hidden)]
+    fn into_membership(self, column: Column) -> Conditions;
+}
+
+impl<I: IntoIterator<Item: IntoExpr>> IntoList for I {
+    fn into_membership(self, column: Column) -> Conditions {
+        Conditions::in_operands(
+            column,
+            self.into_iter().map(IntoExpr::into_operand).collect(),
+        )
+    }
+}
+
+impl IntoList for Builder<'_> {
+    fn into_membership(self, column: Column) -> Conditions {
+        Conditions::in_subselect(false, column, self.into_subselect(), false)
+    }
+}
+
+impl<M: crate::database::eloquent::Model, Mode: 'static> IntoList
+    for crate::database::eloquent::Builder<'static, M, Mode>
+{
+    fn into_membership(self, column: Column) -> Conditions {
+        Conditions::in_subselect(false, column, self.into(), false)
+    }
+}
+
 impl<T: Into<Value>> From<T> for ValueOperand {
     fn from(value: T) -> Self {
         Self::Value(value.into())
@@ -105,9 +138,36 @@ impl<T: Into<ValueOperand>> From<Option<T>> for ValueOperand {
     }
 }
 
+impl<'a, T> From<&'a Option<T>> for ValueOperand
+where
+    &'a T: Into<Value>,
+{
+    fn from(value: &'a Option<T>) -> Self {
+        Self::Value(value.as_ref().map_or(Value::Null, Into::into))
+    }
+}
+
+impl From<&&str> for ValueOperand {
+    fn from(value: &&str) -> Self {
+        (*value).into()
+    }
+}
+
 impl From<f32> for ValueOperand {
     fn from(value: f32) -> Self {
         f64::from(value).into()
+    }
+}
+
+impl From<&f32> for ValueOperand {
+    fn from(value: &f32) -> Self {
+        (*value).into()
+    }
+}
+
+impl From<&f64> for ValueOperand {
+    fn from(value: &f64) -> Self {
+        (*value).into()
     }
 }
 
@@ -151,10 +211,7 @@ impl<M: crate::database::eloquent::Model, Mode: 'static>
     From<crate::database::eloquent::Builder<'static, M, Mode>> for ValueOperand
 {
     fn from(query: crate::database::eloquent::Builder<'static, M, Mode>) -> Self {
-        match query.to_base() {
-            Ok(query) => query.into(),
-            Err(error) => Self::Column(Column::failed_subquery(error)),
-        }
+        Self::Column(Column::subselect(query.into(), false))
     }
 }
 
@@ -208,6 +265,12 @@ type ResolveExpression = dyn Fn(&Connection) -> DatabaseResult<Expression> + Sen
 type ResolveRelation = dyn Fn(&Connection, &str) -> DatabaseResult<Conditions> + Send + Sync;
 
 #[derive(Clone)]
+enum Membership {
+    Values(Vec<ValueOperand>),
+    Query(Subselect),
+}
+
+#[derive(Clone)]
 enum Predicate {
     Value(String, String, Value),
     ExpressionComparison(Column, &'static str, Value),
@@ -220,7 +283,7 @@ enum Predicate {
     Column(String, String, String),
     Null(String, bool),
     In(String, Vec<Value>, bool),
-    OperandIn(Column, Vec<ValueOperand>),
+    Membership(Column, Membership, bool),
     Between(String, [Value; 2], bool),
     Group(Conditions, bool),
     Like(String, String, bool, bool),
@@ -296,7 +359,13 @@ impl std::ops::BitOr for Conditions {
 impl std::ops::Not for Conditions {
     type Output = Self;
 
-    fn not(self) -> Self {
+    fn not(mut self) -> Self {
+        if self.1.is_none()
+            && let [(Boolean::And, Predicate::Membership(_, _, negated))] = self.0.as_mut_slice()
+        {
+            *negated = !*negated;
+            return self;
+        }
         Self::default().where_not(|_| self)
     }
 }
@@ -410,9 +479,10 @@ impl Conditions {
             | Predicate::OperandComparison(column, _, value) => {
                 column.has_subquery() || value.has_subquery()
             }
-            Predicate::OperandIn(column, values) => {
+            Predicate::Membership(column, Membership::Values(values), _) => {
                 column.has_subquery() || values.iter().any(ValueOperand::has_subquery)
             }
+            Predicate::Membership(_, Membership::Query(_), _) => true,
             Predicate::ExpressionComparison(column, ..)
             | Predicate::BooleanExpression(column)
             | Predicate::JsonExpressionContains(column, ..)
@@ -528,10 +598,12 @@ impl Conditions {
                     column.map_identifiers(qualify);
                     value.map_identifiers(qualify);
                 }
-                Predicate::OperandIn(column, values) => {
+                Predicate::Membership(column, list, _) => {
                     column.map_identifiers(qualify);
-                    for value in values {
-                        value.map_identifiers(qualify);
+                    if let Membership::Values(values) = list {
+                        for value in values {
+                            value.map_identifiers(qualify);
+                        }
                     }
                 }
                 Predicate::Subquery(predicate) => predicate.map_columns(qualify),
@@ -1266,7 +1338,19 @@ impl Conditions {
 
     pub(in crate::database) fn in_operands(column: Column, values: Vec<ValueOperand>) -> Self {
         let mut conditions = Self::default();
-        conditions.push(false, Predicate::OperandIn(column, values));
+        conditions.push(
+            false,
+            Predicate::Membership(column, Membership::Values(values), false),
+        );
+        conditions
+    }
+
+    pub(super) fn in_subselect(or: bool, column: Column, query: Subselect, negated: bool) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(
+            or,
+            Predicate::Membership(column, Membership::Query(query), negated),
+        );
         conditions
     }
 
@@ -1535,15 +1619,36 @@ impl Predicate {
                 sql.push(')');
                 bindings.extend_from_slice(values);
             }
-            Self::OperandIn(_, values) if values.is_empty() => sql.push_str("0 = 1"),
-            Self::OperandIn(column, values) => {
+            Self::Membership(_, Membership::Values(values), negated) if values.is_empty() => {
+                sql.push_str(if *negated { "1 = 1" } else { "0 = 1" });
+            }
+            Self::Membership(column, Membership::Query(query), negated) => {
                 column.compile(connection, qualifier, sql, bindings, false)?;
-                sql.push_str(" in (");
+                sql.push_str(if *negated { " not in " } else { " in " });
+                query.compile_parenthesized(connection, sql, bindings)?;
+            }
+            Self::Membership(column, Membership::Values(values), negated) => {
+                let jsonb = if let Some(path) = column.json_path() {
+                    let jsonb = grammar.is_postgres() && values.iter().all(|value| {
+                        matches!(value, ValueOperand::Value(value) if !matches!(value, Value::Null | Value::Text(_)))
+                    });
+                    sql.push_str(&grammar.json_read(path, jsonb, bindings)?);
+                    Some(jsonb)
+                } else {
+                    column.compile(connection, qualifier, sql, bindings, false)?;
+                    None
+                };
+                sql.push_str(if *negated { " not in (" } else { " in (" });
                 for (index, value) in values.iter().enumerate() {
                     if index != 0 {
                         sql.push_str(", ");
                     }
-                    value.compile(connection, qualifier, sql, bindings)?;
+                    if let (Some(jsonb), ValueOperand::Value(value)) = (jsonb, value) {
+                        sql.push('?');
+                        bindings.push(grammar.json_comparison_value(value, jsonb)?);
+                    } else {
+                        value.compile(connection, qualifier, sql, bindings)?;
+                    }
                 }
                 sql.push(')');
             }

@@ -429,6 +429,204 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
 }
 
 #[tokio::test]
+async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries() {
+    use openrust::database::query::{IntoList, expr};
+
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let (config, json_type) = match driver.as_str() {
+        "sqlite" => (json!({"driver":"sqlite","database":":memory:"}), "text"),
+        "pgsql" => (
+            json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+            "jsonb",
+        ),
+        "mysql" => (
+            json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+            "json",
+        ),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    db.statement(
+        &format!("create table membership_items (id bigint primary key, options {json_type})"),
+        &[],
+    )
+    .await
+    .unwrap();
+    for statement in [
+        "create table membership_tags (entry_id bigint not null, tag varchar(12) not null)",
+        r#"insert into membership_items values (1, '{"size":4,"active":true}'), (2, '{"size":5,"active":false}'), (3, '{"size":"4","active":false}'), (4, '{}')"#,
+        "insert into membership_tags values (1, 'red'), (2, 'blue'), (2, 'blue'), (3, 'green')",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+    let items = || db.table("membership_items as i").order_by("i.id");
+    let ids = vec![1, 3];
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_in(&ids))
+            .pluck("i.id")
+            .await
+            .unwrap(),
+        [1, 3].map(Value::from)
+    );
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_not_in(ids.as_slice()))
+            .pluck("i.id")
+            .await
+            .unwrap(),
+        [2, 4].map(Value::from)
+    );
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_in((2..=3).map(expr)))
+            .pluck("i.id")
+            .await
+            .unwrap(),
+        [2, 3].map(Value::from)
+    );
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_in([Some(1), None]))
+            .pluck("i.id")
+            .await
+            .unwrap(),
+        [1.into()]
+    );
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_not_in([Some(1), None]))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+    let optional_ids = [Some(2), None];
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_in(optional_ids.as_slice()))
+            .pluck("i.id")
+            .await
+            .unwrap(),
+        [2.into()]
+    );
+    let factors = [4.5, 5.5];
+    assert_eq!(
+        items()
+            .filter(expr(4.5).is_in(factors.iter()))
+            .count()
+            .await
+            .unwrap(),
+        4
+    );
+    let no_ids: [i64; 0] = [];
+    let mut empty = items().filter(expr(77).is_in(no_ids));
+    assert!(empty.to_sql().unwrap().contains("where 0 = 1"));
+    assert!(empty.get_bindings().unwrap().is_empty());
+    assert_eq!(empty.count().await.unwrap(), 0);
+    let mut complement = items().filter(!expr(77).is_in(std::iter::empty::<i64>()));
+    assert!(complement.to_sql().unwrap().contains("where 1 = 1"));
+    assert!(complement.get_bindings().unwrap().is_empty());
+    assert_eq!(complement.count().await.unwrap(), 4);
+
+    let ids_for = |tags: Vec<&str>| {
+        db.table("membership_tags")
+            .select(["entry_id"])
+            .filter(col("tag").is_in(tags))
+    };
+    let condition = |choices: Vec<&str>| (expr(0) + col("i.id")).is_in(ids_for(choices));
+    let mut listed = items().filter(condition(vec!["red", "blue"]));
+    assert!(listed.to_sql().unwrap().contains(" in (select "));
+    assert_eq!(
+        listed.get_bindings().unwrap(),
+        [0.into(), "red".into(), "blue".into()]
+    );
+    assert_eq!(listed.pluck("i.id").await.unwrap(), [1, 2].map(Value::from));
+    let mut excluded = items().filter(col("i.id").is_not_in(ids_for(vec!["red", "blue"])));
+    assert!(excluded.to_sql().unwrap().contains(" not in (select "));
+    assert_eq!(
+        excluded.pluck("i.id").await.unwrap(),
+        [3, 4].map(Value::from)
+    );
+    assert_eq!(
+        items()
+            .filter(col("i.id").is_not_in(ids_for(vec!["absent"])))
+            .count()
+            .await
+            .unwrap(),
+        4
+    );
+
+    let numeric = items()
+        .filter(col("i.options->size").is_in([4, 5]))
+        .pluck("i.id")
+        .await
+        .unwrap();
+    let expected: &[i64] = if driver == "mysql" {
+        &[1, 2, 3]
+    } else {
+        &[1, 2]
+    };
+    assert_eq!(
+        numeric,
+        expected.iter().map(Value::from).collect::<Vec<_>>()
+    );
+    let booleans = items()
+        .filter(col("i.options->active").is_in([true]))
+        .pluck("i.id")
+        .await
+        .unwrap();
+    assert_eq!(booleans, [1.into()]);
+
+    fn membership(list: impl IntoList) -> openrust::database::query::Conditions {
+        col("i.id").is_in(list)
+    }
+    let foreign = connection(json!({"driver":"sqlite","database":":memory:"}));
+    assert!(matches!(
+        items()
+            .filter(membership(foreign.table("ids").select(["id"])))
+            .get()
+            .await,
+        Err(DatabaseError::InvalidQuery("subquery connection"))
+    ));
+    let invalid = ids_for(vec!["red"])
+        .before_query(|_| Err(DatabaseError::InvalidQuery("membership callback")));
+    assert!(matches!(
+        items().filter(membership(invalid)).get().await,
+        Err(DatabaseError::InvalidQuery("membership callback"))
+    ));
+
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.statement("insert into membership_tags values (4, 'red')", &[])
+        .await
+        .unwrap();
+    let deferred = Db::table("membership_tags")
+        .unwrap()
+        .select(["entry_id"])
+        .filter(col("tag").is_in(["red"]));
+    let inside = tx
+        .table("membership_items as i")
+        .filter(membership(deferred))
+        .order_by("i.id");
+    assert_eq!(inside.pluck("i.id").await.unwrap(), [1, 4].map(Value::from));
+    tx.roll_back(None).await.unwrap();
+    assert_eq!(
+        items()
+            .filter(membership(ids_for(vec!["red"])))
+            .pluck("i.id")
+            .await
+            .unwrap(),
+        [1.into()]
+    );
+    db.statement("drop table membership_tags", &[])
+        .await
+        .unwrap();
+    db.statement("drop table membership_items", &[])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn query_value_expressions_follow_comparison_projection_and_transaction_rules() {
     use openrust::database::query::{Conditions, Expr, IntoExpr, expr};
 

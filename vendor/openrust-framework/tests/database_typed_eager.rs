@@ -2411,6 +2411,15 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
             .await?,
         [4.into()]
     );
+    let selected = query().filter(plays.gt(5)).select([id.expr()]);
+    assert_eq!(
+        query()
+            .filter(col("id").is_in(selected))
+            .order_by(id.asc())
+            .model_keys()
+            .await?,
+        [2.into(), 4.into(), 7.into()]
+    );
     assert!(matches!(
         query().select_column(plays.max().alias(""))?.first().await,
         Err(DatabaseError::InvalidQuery(_))

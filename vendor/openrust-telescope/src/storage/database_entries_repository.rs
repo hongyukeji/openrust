@@ -1,6 +1,6 @@
 use super::EntryQueryOptions;
 use crate::{EntryResult, EntryType, EntryUpdate, Error, IncomingEntry, Result};
-use openrust::database::{Connection, DatabaseError, Row, Value};
+use openrust::database::{Connection, DatabaseError, Row, Value, query::col};
 use std::{collections::BTreeMap, sync::Mutex};
 use uuid::Uuid;
 
@@ -78,19 +78,17 @@ impl DatabaseEntriesRepository {
             .as_deref()
             .filter(|value| super::has_string_filter(value));
         if let Some(tag) = tag {
-            let mut tags = self
+            let tags = self
                 .connection
                 .table("telescope_entries_tags")
                 .select(["entry_uuid"])
-                .where_in(
-                    "tag",
-                    tag.split(',')
-                        .map(|tag| {
-                            Value::from(tag.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']))
-                        })
-                        .collect(),
+                .filter(
+                    col("tag").is_in(
+                        tag.split(',')
+                            .map(|tag| tag.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])),
+                    ),
                 );
-            query = query.where_in_sub("uuid", &mut tags)?;
+            query = query.filter(col("uuid").is_in(tags));
         }
         let family = options
             .family_hash

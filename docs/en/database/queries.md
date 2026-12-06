@@ -344,6 +344,26 @@ pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseR
 }
 ```
 
+### Membership conditions {#query-membership-conditions}
+
+`is_in` and `is_not_in` take an iterator of values or a query that returns one column. `is_in` with an empty list matches no rows, and `is_not_in` matches every row. Nonempty lists and subqueries follow SQL's `NULL` rules.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseResult<Vec<Row>> {
+    let tagged = connection
+        .table("post_tags")
+        .select(["post_id"])
+        .filter(col("tag").is_in(tags));
+    connection
+        .table("posts")
+        .filter(col("id").is_in(tagged) & col("status").is_not_in(["draft", "archived"]))
+        .get()
+        .await
+}
+```
+
 ### MySQL Subqueries Across Schemas {#mysql-cross-schema-subqueries}
 
 Builders for two MySQL schemas can be combined when their configured server endpoints match. The builder prefixes the inner query’s unqualified primary table with its schema. Tables that already include a schema retain it. Qualify any additional joined tables or prebuilt derived sources explicitly.
