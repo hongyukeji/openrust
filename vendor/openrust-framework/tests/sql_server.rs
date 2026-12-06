@@ -116,7 +116,7 @@ async fn sql_server_tds_bindings_transactions_and_schema() {
     assert_eq!(
         db.table(&table)
             .r#where("name", "=", "first")
-            .value("blob")
+            .value_untyped("blob")
             .await
             .unwrap(),
         encoded
@@ -601,7 +601,10 @@ async fn sql_server_renames_tables_columns_and_indexes_without_losing_data() {
     assert!(schema.has_table(&to).await.unwrap());
     assert!(schema.has_column(&to, "value]'新").await.unwrap());
     assert!(schema.has_index(&to, "ix]'新").await.unwrap());
-    assert_eq!(db.table(&to).value("value]'新").await.unwrap(), 7.into());
+    assert_eq!(
+        db.table(&to).value_untyped("value]'新").await.unwrap(),
+        7.into()
+    );
     schema
         .table(&to, |table| {
             table.rename_column("value]'新", "score");
@@ -610,7 +613,10 @@ async fn sql_server_renames_tables_columns_and_indexes_without_losing_data() {
         .await
         .unwrap();
     schema.rename(&to, &from).await.unwrap();
-    assert_eq!(db.table(&from).value("score").await.unwrap(), 7.into());
+    assert_eq!(
+        db.table(&from).value_untyped("score").await.unwrap(),
+        7.into()
+    );
     schema.drop(&from).await.unwrap();
 }
 
@@ -746,7 +752,7 @@ async fn sql_server_creates_and_drops_named_and_discovered_primary_keys() {
         .await
         .unwrap();
     assert_eq!(
-        db.table(&parent).value("tenant_id").await.unwrap(),
+        db.table(&parent).value_untyped("tenant_id").await.unwrap(),
         3.into()
     );
     assert!(
@@ -872,6 +878,6 @@ async fn sql_server_keeps_original_error_when_server_already_rolled_back() {
     )
     .await
     .unwrap();
-    assert_eq!(db.table(table).value("id").await.unwrap(), 3.into());
+    assert_eq!(db.table(table).value_untyped("id").await.unwrap(), 3.into());
     db.get_schema_builder().drop(table).await.unwrap();
 }

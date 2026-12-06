@@ -1341,6 +1341,8 @@ fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             .first::<ArticleId>()
             .await?
             .map(|article| article.id);
+        let ids = ordered.pluck::<i64>("id").await?;
+        let top = ordered.value::<i64>("id").await?;
         let found = articles
             .find::<ArticleId>(3)
             .await?
@@ -1353,7 +1355,7 @@ fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             .id;
         Response::json(
             StatusCode::OK,
-            json!({"offset": offset, "model": model, "joined": joined, "streamed": streamed, "buffered": buffered, "first": first, "found": found, "only": only}),
+            json!({"offset": offset, "model": model, "joined": joined, "streamed": streamed, "buffered": buffered, "first": first, "ids": ids, "top": top, "found": found, "only": only}),
         )
     })
 }
@@ -3528,7 +3530,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(chunks["raw"], json!([[1, [3, 4]], [2, [5]]]));
     assert_eq!(
         request(address, "/api/native-chunk").await,
-        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3], "joined": [2, 3, 4], "streamed": [3, 2, 1], "buffered": [3, 2, 1], "first": 3, "found": 3, "only": 2})
+        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3], "joined": [2, 3, 4], "streamed": [3, 2, 1], "buffered": [3, 2, 1], "first": 3, "ids": [3, 2, 1], "top": 3, "found": 3, "only": 2})
     );
     let invalid = reqwest::get(format!("http://{address}/api/native-chunk-error"))
         .await

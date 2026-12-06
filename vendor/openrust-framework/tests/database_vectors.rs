@@ -408,7 +408,10 @@ async fn verify_public_vectors(db: &Connection, driver: &str, url: String) -> Da
     )
     .update()
     .await?;
-    let read = table().filter(col("id").eq(2)).value("embedding").await?;
+    let read = table()
+        .filter(col("id").eq(2))
+        .value_untyped("embedding")
+        .await?;
     let read = Vector::decode_query_value(read)?;
     assert_eq!(*read, [0.8, 0.6]);
     let marker = 2_i64;
@@ -417,7 +420,7 @@ async fn verify_public_vectors(db: &Connection, driver: &str, url: String) -> Da
             .filter(database::raw!(
                 "/* 向量 */ embedding = {read} and id = {marker}"
             ))
-            .value("id")
+            .value_untyped("id")
             .await?,
         2.into()
     );
@@ -431,21 +434,24 @@ async fn verify_public_vectors(db: &Connection, driver: &str, url: String) -> Da
         .await?;
     let vector = [1.0_f32, 0.0];
     let distance = || col("embedding").cosine_distance(&vector);
-    let near_ids = table().order_by(distance()).pluck("id").await?;
+    let near_ids = table().order_by(distance()).pluck_values("id").await?;
     assert_eq!(near_ids, [1.into(), 2.into(), 5.into(), 3.into(), 4.into()]);
-    let farthest = table().order_by(distance().desc()).pluck("id").await?;
+    let farthest = table()
+        .order_by(distance().desc())
+        .pluck_values("id")
+        .await?;
     assert_eq!(farthest, [3.into(), 5.into(), 2.into(), 1.into(), 4.into()]);
     assert_eq!(
         table()
             .similar_to("embedding", &vector, -0.25)
-            .pluck("id")
+            .pluck_values("id")
             .await?,
         [1.into(), 2.into(), 5.into()]
     );
     assert_eq!(
         table()
             .filter(col("embedding").eq(&read))
-            .value("id")
+            .value_untyped("id")
             .await?,
         2.into()
     );

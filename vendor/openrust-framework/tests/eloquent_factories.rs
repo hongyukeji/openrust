@@ -499,7 +499,7 @@ async fn verify(config: Json, id: &str) {
                 .table("factory_entries")
                 .r#where("author_id", "=", owner.get_key().unwrap().clone())
                 .order_by_column("id", "asc")
-                .pluck("name")
+                .pluck_values("name")
                 .await
                 .unwrap(),
             titles.map(Value::from),

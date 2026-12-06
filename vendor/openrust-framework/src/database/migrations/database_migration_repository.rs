@@ -91,7 +91,7 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .use_write_pdo()
                 .order_by_column("batch", "asc")
                 .order_by_column("migration", "asc")
-                .pluck("migration")
+                .pluck_values("migration")
                 .await?
                 .iter()
                 .map(migration_name)

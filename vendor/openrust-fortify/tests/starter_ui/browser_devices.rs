@@ -583,7 +583,7 @@ async fn browser_devices_shared_session_keeps_an_independent_admin_guard_and_ign
         let openrust::database::Value::Text(cipher) = db
             .table("user_browser_sessions")
             .r#where("id", "=", target.clone())
-            .value("session_id")
+            .value_untyped("session_id")
             .await
             .unwrap()
         else {

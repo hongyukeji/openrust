@@ -336,7 +336,10 @@ async fn probe_value() -> Result<Value, DatabaseError> {
             Box::pin(async {
                 let id = interface_probe(transaction).await?;
                 assert_eq!(
-                    Db::table("probe")?.where_null("marker").value("id").await?,
+                    Db::table("probe")?
+                        .where_null("marker")
+                        .value_untyped("id")
+                        .await?,
                     id
                 );
                 let mut model = ProbeModel::query()?;
@@ -360,6 +363,11 @@ async fn probe_value() -> Result<Value, DatabaseError> {
         std::slice::from_ref(&id)
     );
     assert_eq!(lookup.first::<Value>().await?.as_ref(), Some(&id));
+    assert_eq!(lookup.value::<Value>("id").await?.as_ref(), Some(&id));
+    assert_eq!(
+        lookup.pluck::<Value>("id").await?.as_slice(),
+        std::slice::from_ref(&id)
+    );
     Ok(id)
 }
 
@@ -372,7 +380,7 @@ async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
             Db::table("probe")?
                 .use_write_connection()
                 .where_null("marker")
-                .value("id")
+                .value_untyped("id")
                 .await
         });
         let blocking = openrust::task::spawn_blocking(Db::default_connection_name);
@@ -386,21 +394,21 @@ async fn scoped_probe(name: &str) -> Result<Value, DatabaseError> {
             .use_write_connection()
             .where_null("marker")
             .order_by_column(random(), "asc")
-            .value("id")
+            .value_untyped("id")
             .await?;
         assert_eq!(sampled, expected);
         let mut source = Db::table("probe")?.select(["id"]).where_null("marker");
         let selected = Db::table("probe")?
             .from_sub(&mut source, "p")?
             .use_write_connection()
-            .value("p.id")
+            .value_untyped("p.id")
             .await?;
         assert_eq!(selected, expected);
         let routed = Db::table("probe")?
             .connection(name)
             .use_write_connection()
             .where_null("marker")
-            .value("id")
+            .value_untyped("id")
             .await?;
         assert_eq!(routed, expected);
         Ok(expected)
@@ -414,7 +422,7 @@ async fn interface_probe(connection: &mut dyn ConnectionInterface) -> Result<Val
     let id = connection
         .table("probe", Some("p"))
         .use_write_pdo()
-        .value("p.id")
+        .value_untyped("p.id")
         .await?;
     let found = connection
         .scalar(
@@ -428,7 +436,7 @@ async fn interface_probe(connection: &mut dyn ConnectionInterface) -> Result<Val
         .table("probe", Some("p"))
         .use_write_connection()
         .where_null("p.marker")
-        .value(col("p.id").count_distinct().alias("records"))
+        .value_untyped(col("p.id").count_distinct().alias("records"))
         .await?;
     assert_eq!(count, Value::from(1));
     Ok(id)

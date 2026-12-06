@@ -762,7 +762,7 @@ async fn exercise_email_change(database: Json) {
                     .unwrap();
                 assert!(!stale.mark_email_as_verified().await.unwrap());
                 assert_eq!(
-                    table().value("email_verified_at").await.unwrap(),
+                    table().value_untyped("email_verified_at").await.unwrap(),
                     Value::Null
                 );
                 Ok(())

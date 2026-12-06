@@ -954,7 +954,7 @@ impl<P: Model> MorphTo<P> {
         let values = connection
             .table(P::metadata().table)
             .distinct()
-            .pluck(self.type_column)
+            .pluck_values(self.type_column)
             .await?;
         let mut aliases = Vec::with_capacity(values.len());
         for value in values {

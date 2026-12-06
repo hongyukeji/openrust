@@ -53,13 +53,16 @@ async fn schema_and_query_over_mariadb() {
         )
         .await
         .unwrap();
-    assert_eq!(db.table(&table).value("title").await.unwrap(), "new".into());
+    assert_eq!(
+        db.table(&table).value_untyped("title").await.unwrap(),
+        "new".into()
+    );
     schema
         .table(&table, |table| table.rename_column("old,name", "renamed"))
         .await
         .unwrap();
     assert_eq!(
-        db.table(&table).value("renamed").await.unwrap(),
+        db.table(&table).value_untyped("renamed").await.unwrap(),
         Value::Bytes(b"a,b'()".to_vec())
     );
     let columns = schema.get_columns(&table).await.unwrap();
@@ -89,7 +92,7 @@ async fn schema_and_query_over_mariadb() {
         1
     );
     assert_eq!(
-        db.table(&table).value("title").await.unwrap(),
+        db.table(&table).value_untyped("title").await.unwrap(),
         "changed".into()
     );
     assert_eq!(

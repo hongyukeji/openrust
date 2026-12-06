@@ -419,7 +419,7 @@ impl DatabaseStorage {
             .connection
             .table("pulse_aggregates")
             .distinct()
-            .pluck("period")
+            .pluck_values("period")
             .await?;
         for period in periods {
             if let Some(p) = number(&period) {

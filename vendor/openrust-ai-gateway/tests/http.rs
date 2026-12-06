@@ -5841,7 +5841,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "--actor=fixture",
         ];
         let usage = || db.table("ai_gateway_usage").r#where("id", "=", attempt);
-        let finished_at = usage().value("finished_at").await?;
+        let finished_at = usage().value_untyped("finished_at").await?;
         assert_ne!(finished_at, openrust::database::Value::Null);
         usage()
             .update([("finished_at".into(), openrust::database::Value::Null)].into())

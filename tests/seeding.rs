@@ -1497,7 +1497,7 @@ impl Seeder for PolymorphicFactories {
             let labels = connection
                 .table("seed_factory_links")
                 .order_by_column("child_id", "asc")
-                .pluck("label")
+                .pluck_values("label")
                 .await?;
             assert_eq!(
                 labels,
@@ -1638,7 +1638,7 @@ impl Seeder for PolymorphicFactories {
                 .await?;
             let attached = connection
                 .table("seed_factory_links")
-                .pluck("child_id")
+                .pluck_values("child_id")
                 .await?;
             let linked = FactoryChild::query_on(connection)
                 .find_or_fail(attached[0].clone())
@@ -1793,7 +1793,7 @@ async fn verify_parent_creation(connection: &Connection) -> DatabaseResult<()> {
     assert_eq!(
         connection
             .table("seed_factory_children")
-            .pluck("generated_name")
+            .pluck_values("generated_name")
             .await?,
         ["computed".into()]
     );
@@ -2117,7 +2117,7 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
     assert!(!seeded.contains("SilentSeeder"));
     let rows = || db.table("seed_items").order_by_column("id", "asc");
     assert_eq!(
-        rows().pluck("name").await.unwrap(),
+        rows().pluck_values("name").await.unwrap(),
         ["first", "second", "silent", "parameter"].map(Value::from)
     );
     let default = root.connection(None, "database/database.sqlite");
@@ -2172,7 +2172,7 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
         assert!(!output.contains("SilentSeeder") && !output.contains("ParameterSeeder"));
         assert_eq!(output.matches("RetrySeeder RUNNING").count(), 1);
         assert_eq!(output.matches("RetrySeeder DONE").count(), 1);
-        let written = rows().pluck("name").await.unwrap();
+        let written = rows().pluck_values("name").await.unwrap();
         let offset = 5 + invocation * expected.len();
         assert_eq!(&written[offset..], &expected.map(Value::from));
     }
@@ -2182,7 +2182,10 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
         "--database=alternate",
         "--seeder=Database\\Seeders\\SecondSeeder",
     ]));
-    assert_eq!(rows().pluck("name").await.unwrap(), ["second".into()]);
+    assert_eq!(
+        rows().pluck_values("name").await.unwrap(),
+        ["second".into()]
+    );
     if allow_fresh {
         success(run(&[
             "migrate:fresh",
@@ -2190,7 +2193,7 @@ async fn verify(mysql: Option<&str>, allow_fresh: bool) {
             "--seed",
             "--seeder=FirstSeeder",
         ]));
-        assert_eq!(rows().pluck("name").await.unwrap(), ["first".into()]);
+        assert_eq!(rows().pluck_values("name").await.unwrap(), ["first".into()]);
     }
     for table in ["seed_items", "seed_migrations"] {
         db.get_schema_builder().drop(table).await.unwrap();
@@ -2338,14 +2341,14 @@ async fn artisan_seeder_persists_polymorphic_factory_relationships_on_mysql() {
     assert_eq!(
         db.table("seed_factory_links")
             .r#where("owner_type", "=", "seed-owner")
-            .pluck("label")
+            .pluck_values("label")
             .await
             .unwrap(),
         ["attached".into()]
     );
     let names = db
         .table("seed_factory_children")
-        .pluck("generated_name")
+        .pluck_values("generated_name")
         .await
         .unwrap();
     assert_eq!(
@@ -2356,7 +2359,7 @@ async fn artisan_seeder_persists_polymorphic_factory_relationships_on_mysql() {
         2
     );
     let generated = db.table("seed_factory_children");
-    let scores = generated.pluck("generated_score").await.unwrap();
+    let scores = generated.pluck_values("generated_score").await.unwrap();
     assert!(scores.contains(&10_i64.into()));
     assert!(scores.contains(&11_i64.into()));
     assert_eq!(
@@ -3131,7 +3134,7 @@ async fn verify_trashed_factory(db: &Connection) -> DatabaseResult<()> {
     assert!(model.trashed());
     assert!(
         db.table("trashed_factory_probe")
-            .pluck("removed_at")
+            .pluck_values("removed_at")
             .await?
             .contains(&explicit.into())
     );
@@ -3247,7 +3250,7 @@ async fn verify_conditional_factory(db: &Connection) -> DatabaseResult<()> {
     assert_eq!(
         db.table("conditional_factory_probe")
             .order_by_column("id", "asc")
-            .pluck("name")
+            .pluck_values("name")
             .await?,
         ["unless fallback".into(), "batch".into(), "batch".into()]
     );
@@ -3437,7 +3440,7 @@ async fn verify_relation_parent(db: &Connection) -> DatabaseResult<()> {
     assert_eq!(
         db.table("factory_child_probe")
             .order_by_column("id", "asc")
-            .pluck("name")
+            .pluck_values("name")
             .await?,
         [
             "standalone",
@@ -4038,7 +4041,7 @@ async fn verify_factory_shortcuts(connection: &Connection) -> DatabaseResult<()>
         connection
             .table("factory_shortcuts")
             .order_by_column("id", "asc")
-            .pluck("label")
+            .pluck_values("label")
             .await?,
         [
             "definition-configured".into(),
@@ -4449,16 +4452,19 @@ async fn verify_attachment_pivot_count(connection: &Connection) -> DatabaseResul
             .order_by_column("child_id", "asc")
     };
     assert_eq!(
-        labels(&inferred).pluck("label").await?,
+        labels(&inferred).pluck_values("label").await?,
         ["first".into(), "second".into()]
     );
     assert_eq!(
-        labels(&explicit).pluck("label").await?,
+        labels(&explicit).pluck_values("label").await?,
         ["first".into(), "second".into(), "first".into()]
     );
-    assert!(labels(&empty).pluck("label").await?.is_empty());
-    assert_eq!(labels(&default).pluck("label").await?, [Value::Null]);
-    assert_eq!(labels(&shared).pluck("label").await?, ["shared".into()]);
+    assert!(labels(&empty).pluck_values("label").await?.is_empty());
+    assert_eq!(labels(&default).pluck_values("label").await?, [Value::Null]);
+    assert_eq!(
+        labels(&shared).pluck_values("label").await?,
+        ["shared".into()]
+    );
     assert_eq!(
         connection
             .table("expansion_children")
@@ -4518,7 +4524,7 @@ async fn verify_seeder_events(root: &Root, mysql: Option<&str>) {
     assert!(String::from_utf8_lossy(&failed.stderr).contains("muted fixture failure"));
     let rows = connection
         .table("seed_factory_children")
-        .pluck("generated_name")
+        .pluck_values("generated_name")
         .await
         .unwrap();
     assert_eq!(
@@ -4852,7 +4858,7 @@ async fn verify_sequence_lifecycle(connection: &Connection) -> DatabaseResult<()
         connection
             .table("expansion_links")
             .order_by_column("owner_id", "asc")
-            .pluck("label")
+            .pluck_values("label")
             .await?,
         ["first".into(), "second".into()]
     );
@@ -4860,7 +4866,7 @@ async fn verify_sequence_lifecycle(connection: &Connection) -> DatabaseResult<()
         connection
             .table("expansion_children")
             .order_by_column("id", "asc")
-            .pluck("label")
+            .pluck_values("label")
             .await?,
         [
             "3".into(),
@@ -5713,7 +5719,7 @@ async fn verify_deferred_factory_attributes(connection: &Connection) -> Database
     assert_eq!(
         connection
             .table("seed_factory_owners")
-            .pluck("generated_name")
+            .pluck_values("generated_name")
             .await?,
         ["saved-derived".into()]
     );
@@ -7557,7 +7563,7 @@ impl Seeder for FakerApplicationScope {
             assert_eq!(
                 connection
                     .table("seed_factory_children")
-                    .pluck("generated_score")
+                    .pluck_values("generated_score")
                     .await?,
                 [760.into()]
             );

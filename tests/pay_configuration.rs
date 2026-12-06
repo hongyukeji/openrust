@@ -150,7 +150,7 @@ async fn native_artisan_registers_payment_migration_without_merchant_keys_and_pr
     assert_eq!(
         connection
             .table("payment_notifications")
-            .value("status")
+            .value_untyped("status")
             .await
             .unwrap(),
         Value::from("done")

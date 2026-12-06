@@ -1848,7 +1848,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         db.table("parity_time_items")
             .r#where("id", "=", 2)
-            .pluck("created_at")
+            .pluck_values("created_at")
             .await
             .unwrap(),
         [21.into()]
@@ -1869,7 +1869,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         db.table("parity_time_items")
             .order_by_column("id", "asc")
-            .pluck("updated_on")
+            .pluck_values("updated_on")
             .await
             .unwrap(),
         ["normalized".into(), "normalized".into(), "explicit".into()]
@@ -1912,7 +1912,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         db.table("parity_time_items")
             .r#where("id", "=", 2)
-            .pluck("updated_on")
+            .pluck_values("updated_on")
             .await
             .unwrap(),
         ["qualified".into()]
@@ -1927,7 +1927,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(
         db.table("parity_time_items")
             .r#where("id", "=", 2)
-            .pluck("updated_on")
+            .pluck_values("updated_on")
             .await
             .unwrap(),
         ["normalized".into()]
@@ -2024,13 +2024,16 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(
         db.table("parity_custom_keys")
-            .pluck("table_key")
+            .pluck_values("table_key")
             .await
             .unwrap(),
         ["parity_custom_keys".into()]
     );
     assert_eq!(
-        db.table("parity_custom_keys").pluck("label").await.unwrap(),
+        db.table("parity_custom_keys")
+            .pluck_values("label")
+            .await
+            .unwrap(),
         ["upserted".into()]
     );
     assert_eq!(
@@ -2143,7 +2146,12 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let mut matching = q().order_by_column("id", "asc");
     matching.r#where("id", "=", 99).or_where("id", ">=", 1);
     assert_eq!(
-        matching.to_base().unwrap().pluck("id").await.unwrap(),
+        matching
+            .to_base()
+            .unwrap()
+            .pluck_values("id")
+            .await
+            .unwrap(),
         [1.into()]
     );
     assert_eq!(
@@ -2153,7 +2161,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .to_base()
             .unwrap()
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [1.into(), 2.into()]
@@ -2303,7 +2311,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let base = q()
         .get_query()
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     assert_eq!(
@@ -2319,13 +2327,16 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let mut query = q();
     query.r#where("id", "=", 2);
-    assert_eq!(query.get_query().pluck("id").await.unwrap(), vec![2.into()]);
+    assert_eq!(
+        query.get_query().pluck_values("id").await.unwrap(),
+        vec![2.into()]
+    );
     let got = q()
         .apply_scopes()
         .unwrap()
         .get_query()
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     assert_eq!(got, vec![1.into()]);
@@ -2336,7 +2347,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap()
         .get_query()
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     assert_eq!(got, vec![1.into()]);

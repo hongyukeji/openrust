@@ -598,7 +598,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
         let stored_name = db
             .table(token_table)
             .r#where(token_key, "=", SqlValue::from(read.access_token.id.clone()))
-            .value("name")
+            .value_untyped("name")
             .await
             .unwrap();
         assert_eq!(stored_name, "stored:read".into());

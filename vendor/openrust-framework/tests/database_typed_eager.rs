@@ -772,7 +772,7 @@ async fn exercise_generated_mass_update(
     let amount = connection
         .table("declared_writes")
         .r#where("id", "=", second)
-        .value("amount")
+        .value_untyped("amount")
         .await?;
     match amount {
         Value::Text(text) => {
@@ -2223,7 +2223,7 @@ async fn exercise_bound_sync_keys(connection: &Connection) -> DatabaseResult<()>
     assert!(small_members.sync(70_000_i64).await.is_err());
     let links = || connection.table("sync_key_small_links");
     assert_eq!(links().count_column("*").await?, 1);
-    assert_eq!(links().value("member_id").await?, Value::Integer(7));
+    assert_eq!(links().value_untyped("member_id").await?, Value::Integer(7));
 
     let legacy_members = group.legacy_members();
     let changes: SyncChanges = legacy_members.sync(1_i64).await?;
@@ -2299,7 +2299,7 @@ async fn exercise_bound_enum_keys(
         connection
             .table("sync_key_enum_links")
             .r#where("weight", "=", 9_i64)
-            .value("member_id")
+            .value_untyped("member_id")
             .await?,
         Value::Text("enabled".into()),
     );
@@ -2580,7 +2580,7 @@ async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
             .r#where("id", "=", 2),
     ])?;
     assert_eq!(
-        raw.order_by_column("id", "asc").pluck("id").await?,
+        raw.order_by_column("id", "asc").pluck_values("id").await?,
         [Value::from(1), Value::from(2)]
     );
     let empty =
@@ -2917,7 +2917,7 @@ async fn exercise_bound_newtype_keys(
         connection
             .table("sync_key_newtype_links")
             .r#where("member_id", "=", reference)
-            .value("weight")
+            .value_untyped("weight")
             .await?,
         Value::Integer(4),
     );
@@ -3439,7 +3439,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     let stored = connection
         .table("typed_morph_labels")
         .r#where("id", "=", label.id)
-        .value("media_type")
+        .value_untyped("media_type")
         .await?;
     assert_eq!(stored, Value::Text("clip".into()));
     let mut label = EagerMediaLabel::query()
@@ -4756,7 +4756,7 @@ async fn exercise_declared_many_to_many_creates(
     let id = connection
         .table("eager_created_tag_links")
         .r#where("author_id", "=", author.id)
-        .value("tag_id")
+        .value_untyped("tag_id")
         .await?;
     assert_eq!(id, Value::from(generated.id));
     schema.drop("eager_created_tag_links").await?;
@@ -4854,8 +4854,8 @@ async fn exercise_declared_many_to_many_creates(
             .table("eager_author_posts")
             .r#where("post_id", "=", raw.id)
     };
-    assert_eq!(raw_row().value("weight").await?, Value::Integer(11));
-    let before = raw_row().value("updated_at").await?;
+    assert_eq!(raw_row().value_untyped("weight").await?, Value::Integer(11));
+    let before = raw_row().value_untyped("updated_at").await?;
     assert_ne!(before, Value::Null);
     assert_eq!(
         raw_links
@@ -4863,7 +4863,7 @@ async fn exercise_declared_many_to_many_creates(
             .await?,
         0
     );
-    assert_eq!(raw_row().value("updated_at").await?, before);
+    assert_eq!(raw_row().value_untyped("updated_at").await?, before);
 
     let missing = create!(author.linked_posts() { id: 9461, author_id: 1 }).await;
     assert!(
@@ -4955,7 +4955,7 @@ async fn exercise_bound_pivot_expressions(
             .table("eager_author_posts")
             .r#where("post_id", "=", key)
             .r#where("access_level", "=", level)
-            .value("weight")
+            .value_untyped("weight")
     };
 
     links
@@ -5315,7 +5315,7 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
         connection
             .table("typed_media_links")
             .r#where("subject_type", "=", "short-clip")
-            .value("priority")
+            .value_untyped("priority")
             .await?,
         Value::Integer(5)
     );
@@ -5526,7 +5526,7 @@ async fn exercise_factory_join_has(
             .table("nested_pivot_links")
             .r#where("article_id", "=", article.id)
             .r#where("featured", "=", true)
-            .value("tag_id")
+            .value_untyped("tag_id")
             .await?;
         assert_eq!(featured, Value::from(existing[0].id));
     }

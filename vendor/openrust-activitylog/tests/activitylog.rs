@@ -583,7 +583,11 @@ async fn eloquent_events_select_changes_preserve_transaction_rollback_and_scope_
             assert!(rollback.is_err());
             assert_eq!(repository.query().get().await.unwrap().len(), 2);
             assert_eq!(
-                f.connection.table("business").value("value").await.unwrap(),
+                f.connection
+                    .table("business")
+                    .value_untyped("value")
+                    .await
+                    .unwrap(),
                 Value::from("after")
             );
             let mut suppressed = Business::new_instance_on(

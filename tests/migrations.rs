@@ -122,7 +122,11 @@ fn success(output: Output) -> String {
 mod application_migrations;
 
 async fn assert_application_migration_ledger(db: &Connection) {
-    let recorded = db.table("migrations").pluck("migration").await.unwrap();
+    let recorded = db
+        .table("migrations")
+        .pluck_values("migration")
+        .await
+        .unwrap();
     assert_eq!(recorded.len(), application_migrations::entries().len());
     // 根应用迁移须各执行一次，不能以总数相等掩盖遗漏或重复。
     for entry in application_migrations::entries() {
@@ -163,7 +167,7 @@ async fn verify_sanctum(root: &Root, mysql: Option<&str>, db: &Connection, path:
             .r#where("migration", "like", "%create_personal_access_tokens_table")
     };
     assert_eq!(
-        ledger().pluck("migration").await.unwrap(),
+        ledger().pluck_values("migration").await.unwrap(),
         [migration_name.into()]
     );
     let mut schema = db.get_schema_builder();
@@ -245,7 +249,7 @@ async fn verify_sanctum(root: &Root, mysql: Option<&str>, db: &Connection, path:
     assert_eq!(ledger().count_column("*").await.unwrap(), 0);
     assert!(run(&["migrate", "--path", path]).contains("DONE"));
     assert_eq!(
-        ledger().pluck("migration").await.unwrap(),
+        ledger().pluck_values("migration").await.unwrap(),
         [migration_name.into()]
     );
     assert!(schema.has_table("personal_access_tokens").await.unwrap());
@@ -1169,13 +1173,17 @@ async fn sqlite_artisan_dumps_and_restores_schema_and_migration_history() {
     assert_eq!(
         restored
             .table("snapshot_view")
-            .value("label")
+            .value_untyped("label")
             .await
             .unwrap(),
         "trimmed".into()
     );
     assert_eq!(
-        restored.table("snapshot_rows").value("id").await.unwrap(),
+        restored
+            .table("snapshot_rows")
+            .value_untyped("id")
+            .await
+            .unwrap(),
         1.into()
     );
     let fresh = success(target.run(
@@ -1340,7 +1348,10 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
     .await
     .unwrap();
     assert_eq!(
-        db.table("snapshot_rows").value("label").await.unwrap(),
+        db.table("snapshot_rows")
+            .value_untyped("label")
+            .await
+            .unwrap(),
         "TRIGGER RESTORED".into()
     );
     assert_eq!(db.scalar("select count(*) from information_schema.routines where routine_schema = database() and routine_name = 'snapshot_ready'", &[])

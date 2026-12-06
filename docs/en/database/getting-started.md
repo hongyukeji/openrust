@@ -155,7 +155,7 @@ let total = Db::using_connection("reporting", async {
 use openrust::database::Db;
 
 let named = Db::table("execution_routes")?.connection("reporting");
-let marker = named.value("marker").await?;
+let marker = named.value::<String>("marker").await?;
 ```
 
 #### Direct Connection Alias {#direct-connection-alias}

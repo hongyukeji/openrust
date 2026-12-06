@@ -202,7 +202,11 @@ async fn native_artisan_discovers_activitylog_publishes_migrates_and_caches_conf
         "1"
     );
     run(&["migrate", "--force"], false);
-    let persisted_id = connection.table("activity_log").value("id").await.unwrap();
+    let persisted_id = connection
+        .table("activity_log")
+        .value_untyped("id")
+        .await
+        .unwrap();
     let persisted_id = match persisted_id {
         Value::Integer(id) => id,
         Value::Unsigned(id) => i64::try_from(id).unwrap(),

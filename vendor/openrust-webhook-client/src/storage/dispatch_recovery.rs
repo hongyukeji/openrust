@@ -265,7 +265,7 @@ impl DatabaseWebhookStore {
             .use_write_pdo()
             .order_by_column("call_id", "asc")
             .limit(u64::from(limit))
-            .pluck("call_id")
+            .pluck_values("call_id")
             .await?;
         if !ids.is_empty() {
             self.dispatch_intents()

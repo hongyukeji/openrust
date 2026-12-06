@@ -126,7 +126,7 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
     assert_eq!(
         connection
             .table("payment_orders")
-            .value("status")
+            .value_untyped("status")
             .await
             .unwrap(),
         Value::from("pending")
@@ -172,7 +172,7 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
                     assert_eq!(
                         tx.table("payment_orders")
                             .r#where("id", "=", n.out_trade_no())
-                            .value("status")
+                            .value_untyped("status")
                             .await?,
                         Value::from("pending")
                     );
@@ -199,7 +199,7 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
     assert_eq!(
         connection
             .table("payment_orders")
-            .value("status")
+            .value_untyped("status")
             .await
             .unwrap(),
         Value::from("paid")

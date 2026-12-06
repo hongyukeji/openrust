@@ -16,7 +16,21 @@ pub async fn latest_report_ids(db: &Connection) -> DatabaseResult<(Vec<i64>, Opt
 }
 ```
 
-`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。
+`value::<T>(column)` 解码首条匹配行的指定列，无匹配行或该列为 SQL `NULL` 时返回 `None`。`pluck::<T>(column)` 按查询顺序读取该列，用 `pluck::<Option<T>>(column)` 保留空值。已选中的列和别名会保留。需要框架值、结果回调或显式借用事务时，使用 `value_untyped` 或 `pluck_values`。
+
+```rust
+use openrust::database::{Connection, DatabaseResult};
+
+pub async fn report_totals(db: &Connection) -> DatabaseResult<(Option<i64>, Vec<Option<i64>>)> {
+    let reports = db.table("reports")
+        .select(["total as amount"])
+        .order_by("id");
+    let first = reports.value::<i64>("amount");
+    Ok((first.await?, reports.pluck::<Option<i64>>("amount").await?))
+}
+```
+
+用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。
 
 ### 条件子句 {#conditional-clauses}
 
@@ -37,7 +51,7 @@ let ids = Db::table("query_scope_items")?
     .when(read_from_writer, |query| query.use_write_connection())
     .when_some(max_id, |query, id| query.r#where("id", "<=", id))
     .when_some(after_id, |query, id| query.r#where("id", ">", id))
-    .pluck("id")
+    .pluck_values("id")
     .await?;
 ```
 
@@ -270,7 +284,7 @@ let mut source = Db::table("probe")?.select(["id"]).where_null("marker");
 let selected = Db::table("probe")?
     .from_sub(&mut source, "p")?
     .use_write_connection()
-    .value("p.id")
+    .value_untyped("p.id")
     .await?;
 ```
 
@@ -466,7 +480,7 @@ async fn active_customers(
         .table("customers")
         .where_in_sub("id", &active)?
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
 }
 ```
@@ -637,7 +651,7 @@ async fn eligible_user_ids(connection: &Connection) -> DatabaseResult<Vec<Value>
         .table("users")
         .where_json_overlaps("options->languages", json!(["en", "fr"]))
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
 }
 ```
@@ -682,7 +696,7 @@ let sampled = Db::table("probe")?
     .use_write_connection()
     .where_null("marker")
     .order_by_column(random(), "asc")
-    .value("id")
+    .value_untyped("id")
     .await?;
 ```
 
@@ -700,7 +714,7 @@ pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Valu
         .where_value_between(5, ["lower_bound", "upper_bound"])
         .in_order_of("status", ["active", "pending"])
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
 }
 ```

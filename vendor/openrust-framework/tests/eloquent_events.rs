@@ -103,7 +103,7 @@ impl Listener for MappedListener {
                 let title = transaction
                     .table("model_event_articles")
                     .r#where("title", "=", event.title.clone())
-                    .value("title")
+                    .value_untyped("title")
                     .await
                     .expect("read the uncommitted row");
                 assert_eq!(title, Value::Text(event.title.clone()));

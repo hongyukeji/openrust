@@ -481,7 +481,7 @@ enum NativePageKey {
     Position(usize),
 }
 
-fn named_projection(column: &Column) -> Option<(&str, &str)> {
+pub(super) fn named_projection(column: &Column) -> Option<(&str, &str)> {
     match column {
         Column::Identifier(column) => {
             if let Some(alias) = super::writes::table_alias(column) {

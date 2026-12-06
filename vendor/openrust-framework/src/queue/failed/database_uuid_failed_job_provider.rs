@@ -121,7 +121,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 query = query.r#where("queue", "=", queue);
             }
             query
-                .pluck("uuid")
+                .pluck_values("uuid")
                 .await
                 .map_err(backend)?
                 .into_iter()

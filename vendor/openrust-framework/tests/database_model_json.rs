@@ -177,7 +177,7 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
         assert_eq!(
             table()
                 .filter(col("preferences->count").eq(2))
-                .pluck("id")
+                .pluck_values("id")
                 .await?,
             [Value::Integer(3)]
         );

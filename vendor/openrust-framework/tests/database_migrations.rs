@@ -573,7 +573,7 @@ async fn failed_migration_leaves_prior_batch_and_retry_is_serialized() {
     );
     let batch = || db.table("history").order_by_column("migration", "asc");
     assert_eq!(
-        batch().pluck("migration").await.unwrap(),
+        batch().pluck_values("migration").await.unwrap(),
         ["0001_first".into()]
     );
     let options = || RunOptions {
@@ -594,7 +594,7 @@ async fn failed_migration_leaves_prior_batch_and_retry_is_serialized() {
     ran.sort();
     assert_eq!(ran, ["0002_second", "0003_third"]);
     assert_eq!(
-        batch().pluck("batch").await.unwrap(),
+        batch().pluck_values("batch").await.unwrap(),
         [1.into(), 2.into(), 3.into()]
     );
     migrator
@@ -611,7 +611,10 @@ async fn failed_migration_leaves_prior_batch_and_retry_is_serialized() {
     assert!(!db.get_schema_builder().has_table("second").await.unwrap());
     assert!(db.get_schema_builder().has_table("third").await.unwrap());
     assert!(!db.get_schema_builder().has_table("skipped").await.unwrap());
-    assert_eq!(batch().pluck("batch").await.unwrap(), [1.into(), 3.into()]);
+    assert_eq!(
+        batch().pluck_values("batch").await.unwrap(),
+        [1.into(), 3.into()]
+    );
 }
 
 #[tokio::test]

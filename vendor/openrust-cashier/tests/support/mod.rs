@@ -385,7 +385,7 @@ pub async fn assert_subscription_selection(
     let customer_key = connection
         .table("cashier_customers")
         .r#where("remote_id", "=", remote)
-        .value("id")
+        .value_untyped("id")
         .await
         .unwrap();
     for (rows, expected) in [

@@ -465,7 +465,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
     assert!(sql.contains("= ? then 1 else 2 end asc"), "{sql}");
     assert_eq!(ranked.get_bindings().unwrap(), [1.into(), 3.into()]);
     assert_eq!(
-        ranked.pluck("id").await.unwrap(),
+        ranked.pluck_values("id").await.unwrap(),
         [2, 1, 4, 3, 5].map(Value::from)
     );
     assert!(matches!(
@@ -490,7 +490,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
         .oldest(col("id"));
     assert_eq!(recency.get_bindings().unwrap(), [0.into(), (-1).into()]);
     assert_eq!(
-        recency.pluck("id").await.unwrap(),
+        recency.pluck_values("id").await.unwrap(),
         [5, 3, 1, 4, 2].map(Value::from)
     );
     let reset = table()
@@ -501,7 +501,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
         .oldest("id");
     assert_eq!(reset.get_bindings().unwrap(), [0.into()]);
     assert_eq!(
-        reset.pluck("id").await.unwrap(),
+        reset.pluck_values("id").await.unwrap(),
         [1, 2, 3, 4, 5].map(Value::from)
     );
     let handpicked = table()
@@ -509,7 +509,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
         .order_by("id");
     assert_eq!(handpicked.get_bindings().unwrap(), [3.into(), 5.into()]);
     assert_eq!(
-        handpicked.pluck("id").await.unwrap(),
+        handpicked.pluck_values("id").await.unwrap(),
         [1, 3, 2, 4, 5].map(Value::from)
     );
 
@@ -579,7 +579,10 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
         result.get_bindings().unwrap(),
         [true.into(), 10.into(), 4.into()]
     );
-    assert_eq!(result.pluck("a.id").await.unwrap(), [1.into(), 4.into()]);
+    assert_eq!(
+        result.pluck_values("a.id").await.unwrap(),
+        [1.into(), 4.into()]
+    );
     let mut without_orders = accounts().filter(!Db::exists(scored(10)));
     assert!(
         without_orders
@@ -588,7 +591,7 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
             .contains(" not exists (select ")
     );
     assert_eq!(
-        without_orders.pluck("a.id").await.unwrap(),
+        without_orders.pluck_values("a.id").await.unwrap(),
         [2.into(), 4.into()]
     );
 
@@ -611,7 +614,7 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
     assert_eq!(
         accounts()
             .filter(Some(Minimum(Some(3))))
-            .pluck("a.id")
+            .pluck_values("a.id")
             .await
             .unwrap(),
         [3.into(), 4.into()]
@@ -619,7 +622,7 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
     assert_eq!(
         accounts()
             .filter(all([Minimum(None), Minimum(Some(4))]))
-            .pluck("a.id")
+            .pluck_values("a.id")
             .await
             .unwrap(),
         [4.into()]
@@ -629,7 +632,11 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
     combined |= Expression::new("a.id = ?").with_bindings(vec![3.into()]);
     combined &= col("a.active");
     assert_eq!(
-        accounts().filter(combined).pluck("a.id").await.unwrap(),
+        accounts()
+            .filter(combined)
+            .pluck_values("a.id")
+            .await
+            .unwrap(),
         [1.into()]
     );
     let counts = db
@@ -638,7 +645,7 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
         .group_by(["account_id"])
         .having(any([Some(col("*").count().gt(1)), None]))
         .having(None::<Condition>);
-    assert_eq!(counts.pluck("account_id").await.unwrap(), [1.into()]);
+    assert_eq!(counts.pluck_values("account_id").await.unwrap(), [1.into()]);
 
     let unrelated = connection(json!({"driver":"sqlite","database":":memory:"}));
     assert!(matches!(
@@ -663,12 +670,15 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
         .table("condition_accounts as a")
         .filter(all([exists(deferred), col("a.active").eq(true)]))
         .order_by("a.id");
-    assert_eq!(pending.pluck("a.id").await.unwrap(), [1.into(), 4.into()]);
+    assert_eq!(
+        pending.pluck_values("a.id").await.unwrap(),
+        [1.into(), 4.into()]
+    );
     tx.roll_back(None).await.unwrap();
     assert_eq!(
         accounts()
             .filter(all([exists(scored(10)), col("a.active").eq(true)]))
-            .pluck("a.id")
+            .pluck_values("a.id")
             .await
             .unwrap(),
         [1.into()]
@@ -717,7 +727,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     assert_eq!(
         items()
             .filter(col("i.id").is_in(&ids))
-            .pluck("i.id")
+            .pluck_values("i.id")
             .await
             .unwrap(),
         [1, 3].map(Value::from)
@@ -725,7 +735,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     assert_eq!(
         items()
             .filter(col("i.id").is_not_in(ids.as_slice()))
-            .pluck("i.id")
+            .pluck_values("i.id")
             .await
             .unwrap(),
         [2, 4].map(Value::from)
@@ -733,7 +743,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     assert_eq!(
         items()
             .filter(col("i.id").is_in((2..=3).map(expr)))
-            .pluck("i.id")
+            .pluck_values("i.id")
             .await
             .unwrap(),
         [2, 3].map(Value::from)
@@ -741,7 +751,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     assert_eq!(
         items()
             .filter(col("i.id").is_in([Some(1), None]))
-            .pluck("i.id")
+            .pluck_values("i.id")
             .await
             .unwrap(),
         [1.into()]
@@ -758,7 +768,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     assert_eq!(
         items()
             .filter(col("i.id").is_in(optional_ids.as_slice()))
-            .pluck("i.id")
+            .pluck_values("i.id")
             .await
             .unwrap(),
         [2.into()]
@@ -794,11 +804,14 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
         listed.get_bindings().unwrap(),
         [0.into(), "red".into(), "blue".into()]
     );
-    assert_eq!(listed.pluck("i.id").await.unwrap(), [1, 2].map(Value::from));
+    assert_eq!(
+        listed.pluck_values("i.id").await.unwrap(),
+        [1, 2].map(Value::from)
+    );
     let mut excluded = items().filter(col("i.id").is_not_in(ids_for(vec!["red", "blue"])));
     assert!(excluded.to_sql().unwrap().contains(" not in (select "));
     assert_eq!(
-        excluded.pluck("i.id").await.unwrap(),
+        excluded.pluck_values("i.id").await.unwrap(),
         [3, 4].map(Value::from)
     );
     assert_eq!(
@@ -812,7 +825,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
 
     let numeric = items()
         .filter(col("i.options->size").is_in([4, 5]))
-        .pluck("i.id")
+        .pluck_values("i.id")
         .await
         .unwrap();
     let expected: &[i64] = if driver == "mysql" {
@@ -826,7 +839,7 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     );
     let booleans = items()
         .filter(col("i.options->active").is_in([true]))
-        .pluck("i.id")
+        .pluck_values("i.id")
         .await
         .unwrap();
     assert_eq!(booleans, [1.into()]);
@@ -861,12 +874,15 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
         .table("membership_items as i")
         .filter(membership(deferred))
         .order_by("i.id");
-    assert_eq!(inside.pluck("i.id").await.unwrap(), [1, 4].map(Value::from));
+    assert_eq!(
+        inside.pluck_values("i.id").await.unwrap(),
+        [1, 4].map(Value::from)
+    );
     tx.roll_back(None).await.unwrap();
     assert_eq!(
         items()
             .filter(membership(ids_for(vec!["red"])))
-            .pluck("i.id")
+            .pluck_values("i.id")
             .await
             .unwrap(),
         [1.into()]
@@ -912,11 +928,11 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
         matching.get_bindings().unwrap(),
         [0.into(), "Pro".into(), 100.into()]
     );
-    assert_eq!(matching.pluck("u.id").await.unwrap(), [1.into()]);
+    assert_eq!(matching.pluck_values("u.id").await.unwrap(), [1.into()]);
     assert_eq!(
         users()
             .filter(!expr(plans()).eq("Pro"))
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [2.into()]
@@ -924,7 +940,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
     assert_eq!(
         users()
             .filter(expr(plans()).eq(None::<String>))
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [3.into()]
@@ -941,7 +957,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
         users()
             .filter(expr(plans()).is_distinct_from("Pro"))
             .order_by("u.id")
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [2.into(), 3.into()]
@@ -955,7 +971,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
     assert_eq!(
         users()
             .filter(col("u.plan_id").eq(id_for()))
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [2.into()]
@@ -963,7 +979,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
     assert_eq!(
         users()
             .filter(col("u.plan_id").between(expr(2), id_for()))
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [2.into()]
@@ -971,7 +987,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
     assert_eq!(
         users()
             .filter(col("u.id").eq(Some(expr(2))))
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [2.into()]
@@ -980,7 +996,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
     assert_eq!(
         users()
             .filter(col("u.id").eq(expr(trusted)))
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [1.into()]
@@ -1059,7 +1075,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
         outer
             .filter(expr(inner).eq("Trial"))
             .order_by("u.id")
-            .pluck("u.id")
+            .pluck_values("u.id")
             .await
             .unwrap(),
         [1.into(), 4.into()]
@@ -1128,7 +1144,7 @@ async fn text_patterns_follow_dialect_and_match_literal_input() {
         table()
             .filter(condition)
             .order_by("id")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap()
     };
@@ -1209,8 +1225,8 @@ async fn text_patterns_follow_dialect_and_match_literal_input() {
             ));
         }
     } else {
-        assert_eq!(dynamic.pluck("id").await.unwrap(), [1.into()]);
-        assert_eq!(raw.pluck("id").await.unwrap(), [2.into()]);
+        assert_eq!(dynamic.pluck_values("id").await.unwrap(), [1.into()]);
+        assert_eq!(raw.pluck_values("id").await.unwrap(), [2.into()]);
     }
     db.statement("drop table pattern_items", &[]).await.unwrap();
 }
@@ -1277,7 +1293,7 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
             table()
                 .filter(condition)
                 .order_by("e.id")
-                .pluck("e.id")
+                .pluck_values("e.id")
                 .await
                 .unwrap()
         };
@@ -1326,8 +1342,10 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
         );
         assert_eq!(matching(start().date().eq("2026-11-16")).await, [4.into()]);
         assert_eq!(
-            civil::Time::decode_query_value(table().value(expr(time).time()).await.unwrap())
-                .unwrap(),
+            civil::Time::decode_query_value(
+                table().value_untyped(expr(time).time()).await.unwrap()
+            )
+            .unwrap(),
             time
         );
         let grouped = table()
@@ -1813,7 +1831,7 @@ async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
     assert_eq!(empty.get("total"), Some(&Value::Null));
     assert!(matches!(
         db.table("scores")
-            .value(col("points").sum().alias(""))
+            .value_untyped(col("points").sum().alias(""))
             .await,
         Err(DatabaseError::InvalidQuery(_))
     ));
@@ -1849,7 +1867,10 @@ async fn query_scopes_apply_selected_filters_and_keep_the_transaction() {
         .when(false, |_| panic!("跳过的布尔子句被调用"))
         .when_some(None::<i64>, |_, _| panic!("缺省值的子句被调用"));
     assert_eq!(query.get_bindings().unwrap(), [Value::from(2)]);
-    assert_eq!(query.pluck("id").await.unwrap(), [2, 3].map(Value::from));
+    assert_eq!(
+        query.pluck_values("id").await.unwrap(),
+        [2, 3].map(Value::from)
+    );
 
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction
@@ -1865,7 +1886,7 @@ async fn query_scopes_apply_selected_filters_and_keep_the_transaction() {
         })
         .use_write_connection();
     assert_eq!(query.get_bindings().unwrap(), [2, 4, 3].map(Value::from));
-    assert_eq!(query.pluck("id").await.unwrap(), [Value::from(4)]);
+    assert_eq!(query.pluck_values("id").await.unwrap(), [Value::from(4)]);
     transaction.roll_back(None).await.unwrap();
     assert_eq!(
         db.table("query_scope_items")
@@ -1909,7 +1930,7 @@ async fn null_safe_null_comparison_preserves_adjacent_bindings() {
         query.get_bindings().unwrap(),
         [Value::from(1), Value::from(4)]
     );
-    assert_eq!(query.pluck("id").await.unwrap(), [Value::from(3)]);
+    assert_eq!(query.pluck_values("id").await.unwrap(), [Value::from(3)]);
 }
 
 #[tokio::test]
@@ -2002,7 +2023,7 @@ async fn dynamic_where_binds_in_order_and_preserves_boolean_precedence() {
         [Value::from("Ada"), Value::from(7)]
     );
     assert_eq!(
-        query.pluck("id").await.unwrap(),
+        query.pluck_values("id").await.unwrap(),
         [Value::from(1), Value::from(2)]
     );
     assert!(
@@ -2386,7 +2407,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [3.into(), "third".into()]);
     assert_eq!(
-        query.pluck("i.id").await.unwrap(),
+        query.pluck_values("i.id").await.unwrap(),
         [1.into(), 2.into(), 3.into()]
     );
 
@@ -2399,7 +2420,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .add_where_exists_query(&mut inner, false, false)
         .unwrap();
     assert_eq!(query.get_bindings().unwrap(), [1.into(), "third".into()]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [3.into()]);
+    assert_eq!(query.pluck_values("i.id").await.unwrap(), [3.into()]);
 
     let aggregate = |inner: openrust::database::query::Builder<'static>| {
         inner
@@ -2415,7 +2436,10 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap()
         .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [1.into(), "third".into()]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
+    assert_eq!(
+        query.pluck_values("i.id").await.unwrap(),
+        [1.into(), 3.into()]
+    );
 
     let query = tx.table("items as i").r#where("i.id", "=", 2);
     let mut inner = aggregate(query.subquery(""));
@@ -2424,7 +2448,10 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap()
         .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [2.into(), "third".into()]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [2.into(), 3.into()]);
+    assert_eq!(
+        query.pluck_values("i.id").await.unwrap(),
+        [2.into(), 3.into()]
+    );
 
     let query = tx
         .table("items as i")
@@ -2436,7 +2463,10 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         query.get_bindings().unwrap(),
         [1.into(), "third".into(), 2.into()]
     );
-    assert_eq!(query.pluck("i.id").await.unwrap(), [2.into(), 3.into()]);
+    assert_eq!(
+        query.pluck_values("i.id").await.unwrap(),
+        [2.into(), 3.into()]
+    );
 
     let query = tx.table("items as i").r#where("i.id", "=", 2);
     let mut inner = query
@@ -2450,7 +2480,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [2.into(), "second".into()]);
     assert_eq!(
-        query.pluck("i.id").await.unwrap(),
+        query.pluck_values("i.id").await.unwrap(),
         [1.into(), 2.into(), 3.into()]
     );
 
@@ -2465,7 +2495,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         )
         .unwrap();
     assert_eq!(query.get_bindings().unwrap(), ["third".into(), 1.into()]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into()]);
+    assert_eq!(query.pluck_values("i.id").await.unwrap(), [1.into()]);
     let subset = |inner: openrust::database::query::Builder<'static>| {
         inner
             .from("items as j")
@@ -2479,7 +2509,10 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap()
         .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [1.into(), "second".into()]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 2.into()]);
+    assert_eq!(
+        query.pluck_values("i.id").await.unwrap(),
+        [1.into(), 2.into()]
+    );
 
     let query = tx.table("items as i").r#where("i.id", "=", 3);
     let mut inner = subset(query.subquery(""));
@@ -2488,7 +2521,10 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap()
         .order_by_column("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [3.into(), "second".into()]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
+    assert_eq!(
+        query.pluck_values("i.id").await.unwrap(),
+        [1.into(), 3.into()]
+    );
     let nullify = |id| Expression::new("nullif(i.id, ?)").with_bindings(vec![id]);
     let query = tx
         .table("items as i")
@@ -2499,7 +2535,10 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         query.get_bindings().unwrap(),
         [1.into(), 1.into(), 2.into()]
     );
-    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
+    assert_eq!(
+        query.pluck_values("i.id").await.unwrap(),
+        [1.into(), 3.into()]
+    );
 
     let query = tx.table("items as i").where_null_safe_equals_operands(
         nullify(2.into()),
@@ -2507,7 +2546,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         false,
     );
     assert_eq!(query.get_bindings().unwrap(), [2.into(), Value::Null]);
-    assert_eq!(query.pluck("i.id").await.unwrap(), [2.into()]);
+    assert_eq!(query.pluck_values("i.id").await.unwrap(), [2.into()]);
     tx.roll_back(None).await.unwrap();
     assert_eq!(db.table("items").count_column("*").await.unwrap(), 0);
 }
@@ -2557,7 +2596,7 @@ async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_
                     .await?
             );
             transaction.roll_back(None).await?;
-            outer.pluck("i.id").await
+            outer.pluck_values("i.id").await
         }
         .await;
         db.statement(&format!("drop table {table}"), &[])
@@ -2622,20 +2661,20 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 exact.get_bindings().unwrap(),
                 ["2026-03-09".into(), "2026-03-09".into()]
             );
-            assert_eq!(exact.pluck("id").await.unwrap(), [2.into()]);
+            assert_eq!(exact.pluck_values("id").await.unwrap(), [2.into()]);
             let either = table()
                 .r#where("id", "=", 4)
                 .or_where_today(["starts_on", "ends_on"])
                 .unwrap();
             assert_eq!(
-                either.pluck("id").await.unwrap(),
+                either.pluck_values("id").await.unwrap(),
                 [1.into(), 2.into(), 4.into()]
             );
             assert_eq!(
                 table()
                     .where_before_today(["starts_on"])
                     .unwrap()
-                    .pluck("id")
+                    .pluck_values("id")
                     .await
                     .unwrap(),
                 [1.into()]
@@ -2644,7 +2683,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 table()
                     .where_today_or_before(["starts_on"])
                     .unwrap()
-                    .pluck("id")
+                    .pluck_values("id")
                     .await
                     .unwrap(),
                 [1.into(), 2.into()]
@@ -2653,7 +2692,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 table()
                     .where_after_today(["starts_on"])
                     .unwrap()
-                    .pluck("id")
+                    .pluck_values("id")
                     .await
                     .unwrap(),
                 [3.into()]
@@ -2662,7 +2701,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 table()
                     .where_today_or_after(["starts_on"])
                     .unwrap()
-                    .pluck("id")
+                    .pluck_values("id")
                     .await
                     .unwrap(),
                 [2.into(), 3.into()]
@@ -2681,7 +2720,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                     vec![2.into(), 3.into()],
                 ),
             ] {
-                assert_eq!(query.unwrap().pluck("id").await.unwrap(), expected);
+                assert_eq!(query.unwrap().pluck_values("id").await.unwrap(), expected);
             }
             let either = moments()
                 .r#where("id", "=", 4)
@@ -2696,7 +2735,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 ]
             );
             assert_eq!(
-                either.pluck("id").await.unwrap(),
+                either.pluck_values("id").await.unwrap(),
                 [1.into(), 3.into(), 4.into()]
             );
             assert!(
@@ -2712,7 +2751,7 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                 moments()
                     .where_future(["starts_at", "ends_at"])
                     .unwrap()
-                    .pluck("id")
+                    .pluck_values("id")
                     .await
                     .unwrap(),
                 [3.into()]
@@ -2859,7 +2898,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         query
             .set_bindings(bindings, None)
             .unwrap()
-            .value("label")
+            .value_untyped("label")
             .await
             .unwrap(),
         Value::from("second")
@@ -2872,7 +2911,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table()
             .select(["label", "query_sole_items.id AS SelectedId"])
             .order_by_column("id", "asc")
-            .pluck("query_sole_items.id aS SelectedId")
+            .pluck_values("query_sole_items.id aS SelectedId")
             .await
             .unwrap(),
         [1.into(), 2.into(), 3.into()]
@@ -2936,18 +2975,18 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table()
             .r#where("id", "=", 99)
             .after_pluck(|_| panic!("空查询不应调用取列回调"))
-            .pluck("label")
+            .pluck_values("label")
             .await
             .unwrap()
             .is_empty()
     );
-    assert!(table().select(["label"]).pluck("id").await.is_err());
+    assert!(table().select(["label"]).pluck_values("id").await.is_err());
     assert_eq!(
         table()
             .select_raw("id + ? AS adjusted", vec![40.into()])
             .add_select(["label"])
             .r#where("id", "=", 2)
-            .value("label")
+            .value_untyped("label")
             .await
             .unwrap(),
         Value::Integer(42)
@@ -2955,7 +2994,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(
         table()
             .r#where("id", "=", 2)
-            .value(Expression::new("id + ?").with_bindings(vec![40.into()]))
+            .value_untyped(Expression::new("id + ?").with_bindings(vec![40.into()]))
             .await
             .unwrap(),
         Value::Integer(42)
@@ -2964,7 +3003,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table()
             .r#where("id", "=", 2)
             .after_query(|_| Ok(Vec::new()))
-            .value("label")
+            .value_untyped("label")
             .await
             .unwrap(),
         Value::Null
@@ -3058,7 +3097,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .unwrap(),
         2
     );
-    assert_eq!(paged.pluck("id").await.unwrap(), [Value::from(3)]);
+    assert_eq!(paged.pluck_values("id").await.unwrap(), [Value::from(3)]);
     let exclude = || Expression::new("nullif(id, ?)").with_bindings(vec![2.into()]);
     let mut filtered = table().r#where("id", ">", 1);
     assert_eq!(
@@ -3086,7 +3125,10 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .or_having_nested(|query| query.having_column("id", "=", 99))
         .order_by_column("id", "asc");
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 2);
-    assert_eq!(grouped.pluck("id").await.unwrap(), [1.into(), 2.into()]);
+    assert_eq!(
+        grouped.pluck_values("id").await.unwrap(),
+        [1.into(), 2.into()]
+    );
     let grouped_with_having = || {
         table()
             .select_raw(
@@ -3354,7 +3396,11 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .new_query()
         .from("query_sole_items");
     assert_eq!(
-        reset.r#where("id", "=", 1).value("label").await.unwrap(),
+        reset
+            .r#where("id", "=", 1)
+            .value_untyped("label")
+            .await
+            .unwrap(),
         Value::from("uncommitted")
     );
     let mut bound = transaction.table("query_sole_items").r#where("id", "=", 2);
@@ -3365,7 +3411,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         clone
             .set_bindings(vec![1.into()], None)
             .unwrap()
-            .value("label")
+            .value_untyped("label")
             .await
             .unwrap(),
         Value::from("uncommitted")
@@ -3386,7 +3432,10 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         3
     );
     drop(clause_removed);
-    assert_eq!(bound.value("label").await.unwrap(), Value::from("second"));
+    assert_eq!(
+        bound.value_untyped("label").await.unwrap(),
+        Value::from("second")
+    );
     transaction.roll_back(None).await.unwrap();
 }
 
@@ -3690,7 +3739,7 @@ async fn verify_queries(db: Connection) {
         .r#where("score", ">", 5)
         .where_nested(|query| query.where_null("note").or_where("category", "=", "west"))
         .order_by_desc("id")
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     assert_eq!(ids, [3.into(), 2.into()]);
@@ -3915,7 +3964,7 @@ async fn verify_queries(db: Connection) {
         table()
             .order_by_column("id", "asc")
             .for_page(2, 2)
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [3.into(), 4.into()]
@@ -3925,7 +3974,7 @@ async fn verify_queries(db: Connection) {
             .order_by_column("id", "asc")
             .offset(3)
             .limit(10)
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [4.into()]
@@ -3942,7 +3991,12 @@ async fn verify_queries(db: Connection) {
     );
 
     assert_eq!(
-        table().order_by("id").offset(3).pluck("id").await.unwrap(),
+        table()
+            .order_by("id")
+            .offset(3)
+            .pluck_values("id")
+            .await
+            .unwrap(),
         [4.into()]
     );
     let mut transaction = db.begin_transaction().await.unwrap();
@@ -3957,14 +4011,18 @@ async fn verify_queries(db: Connection) {
         transaction
             .table("query_items")
             .r#where("id", "=", 1)
-            .value("score")
+            .value_untyped("score")
             .await
             .unwrap(),
         99.into()
     );
     transaction.roll_back(None).await.unwrap();
     assert_eq!(
-        table().r#where("id", "=", 1).value("score").await.unwrap(),
+        table()
+            .r#where("id", "=", 1)
+            .value_untyped("score")
+            .await
+            .unwrap(),
         5.into()
     );
 }
@@ -4023,14 +4081,14 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         [5.into(), "active".into(), "pending".into()]
     );
     assert_eq!(
-        visible.pluck("id").await.unwrap(),
+        visible.pluck_values("id").await.unwrap(),
         [2.into(), 3.into(), 1.into(), 4.into(), 5.into()]
     );
     assert_eq!(
         table()
             .where_value_not_between(5, ["lower_bound", "upper_bound"])
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [6.into(), 7.into()]
@@ -4040,7 +4098,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
             .r#where("id", "=", 1)
             .or_where_value_not_between(5, ["lower_bound", "upper_bound"])
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [1.into(), 6.into(), 7.into()]
@@ -4050,7 +4108,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
             .r#where("id", "=", 6)
             .or_where_value_between(5, ["lower_bound", "upper_bound"])
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [1.into(), 2.into(), 3.into(), 4.into(), 5.into(), 6.into()]
@@ -4081,7 +4139,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         ]
     );
     assert_eq!(
-        expressed.pluck("id").await.unwrap(),
+        expressed.pluck_values("id").await.unwrap(),
         [2.into(), 3.into(), 5.into(), 1.into(), 4.into()]
     );
     assert_eq!(
@@ -4177,7 +4235,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
         .from_sub(&mut ranked(), "ranked_items")
         .unwrap()
         .order_by_column("id", "asc")
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     assert_eq!(ids, [2.into(), 5.into()]);
@@ -4207,7 +4265,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
         .unwrap()
         .order_by_desc("score")
         .group_limit(1, "category")
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     combined.sort_by_key(|value| match value {
@@ -4286,7 +4344,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
     assert_eq!(
         query
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         ids(&[1, 3])
@@ -4297,7 +4355,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             .where_json_contains_key(marker)
             .or_where_json_contains("j.document->dotted.key->O'Reilly", json!("quoted"))
             .where_json_contains_key("j.document->groups[0][0]->name")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         ids(&[1])
@@ -4306,7 +4364,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         table()
             .where_json_doesnt_contain_key(marker)
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         ids(&[2, 3, 4])
@@ -4316,7 +4374,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             .where_json_doesnt_contain(tags, json!("de"))
             .or_where_json_contains_key(marker)
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         if mysql {
@@ -4330,7 +4388,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             .where_json_contains_key(marker)
             .or_where_json_doesnt_contain_key(marker)
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         ids(&[1, 2, 3, 4])
@@ -4340,7 +4398,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             .where_json_contains_key(marker)
             .or_where_json_doesnt_contain(tags, json!("en"))
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         if mysql { ids(&[1, 3]) } else { ids(&[1, 3, 4]) }
@@ -4362,7 +4420,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         assert_eq!(
             table()
                 .where_json_contains(tags, json!(["en", "de"]))
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             ids(&[1])
@@ -4398,7 +4456,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         assert_eq!(
             overlap
                 .order_by_column("j.id", "asc")
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             ids(&[1, 3])
@@ -4406,7 +4464,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         assert_eq!(
             table()
                 .where_json_overlaps("j.document", json!({"settings":{"tags":["en"]}}))
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             ids(&[2])
@@ -4414,7 +4472,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         assert_eq!(
             table()
                 .where_json_overlaps(marker, json!(null))
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             ids(&[1])
@@ -4422,7 +4480,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         assert!(
             table()
                 .where_json_doesnt_overlap(marker, json!(null))
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap()
                 .is_empty()
@@ -4432,7 +4490,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
                 .r#where("j.id", "=", 3)
                 .or_where_json_overlaps(tags, json!("de"))
                 .order_by_column("j.id", "asc")
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             ids(&[1, 3])
@@ -4473,7 +4531,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
         transaction
             .table("json_predicates")
             .where_json_contains_key("document->settings->marker")
-            .value("seen")
+            .value_untyped("seen")
             .await
             .unwrap(),
         1.into()
@@ -4492,7 +4550,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             transaction
                 .table("json_predicates")
                 .where_json_overlaps("document->settings->marker", json!(null))
-                .value("seen")
+                .value_untyped("seen")
                 .await
                 .unwrap(),
             2.into()
@@ -4502,7 +4560,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
     assert_eq!(
         table()
             .where_json_contains_key(marker)
-            .value("seen")
+            .value_untyped("seen")
             .await
             .unwrap(),
         0.into()
@@ -4582,7 +4640,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         query
             .order_by_column("j.id", "asc")
-            .pluck("j.id")
+            .pluck_values("j.id")
             .await
             .unwrap(),
         [1.into(), 3.into()]
@@ -4591,7 +4649,7 @@ async fn json_predicates_run_on_sql_server() {
         table()
             .where_json_doesnt_contain(tags, json!("de"))
             .order_by_column("j.id", "asc")
-            .pluck("j.id")
+            .pluck_values("j.id")
             .await
             .unwrap(),
         [2.into(), 3.into()],
@@ -4599,7 +4657,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains_key(marker)
-            .value("j.id")
+            .value_untyped("j.id")
             .await
             .unwrap(),
         1.into(),
@@ -4608,7 +4666,7 @@ async fn json_predicates_run_on_sql_server() {
         table()
             .where_json_doesnt_contain_key(marker)
             .order_by_column("j.id", "asc")
-            .pluck("j.id")
+            .pluck_values("j.id")
             .await
             .unwrap(),
         [2.into(), 3.into()],
@@ -4648,7 +4706,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains("j.document->flags", json!(true))
-            .value("j.id")
+            .value_untyped("j.id")
             .await
             .unwrap(),
         1.into()
@@ -4656,7 +4714,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains("j.document->nums", json!(23))
-            .value("j.id")
+            .value_untyped("j.id")
             .await
             .unwrap(),
         1.into()
@@ -4664,7 +4722,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_length("j.document->settings", "=", 2)
-            .value("j.id")
+            .value_untyped("j.id")
             .await
             .unwrap(),
         1.into()
@@ -4693,7 +4751,7 @@ async fn json_predicates_run_on_sql_server() {
         transaction
             .table("dbo.json_probe")
             .where_json_contains_key("document->settings->marker")
-            .value("seen")
+            .value_untyped("seen")
             .await
             .unwrap(),
         1.into()
@@ -4702,7 +4760,7 @@ async fn json_predicates_run_on_sql_server() {
     assert_eq!(
         table()
             .where_json_contains_key(marker)
-            .value("j.seen")
+            .value_untyped("j.seen")
             .await
             .unwrap(),
         0.into()
@@ -4770,7 +4828,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             query
                 .order_by_column("j.id", "asc")
-                .pluck("j.id")
+                .pluck_values("j.id")
                 .await
                 .unwrap(),
             [1.into(), 2.into()]
@@ -4778,7 +4836,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains("j.document", json!({"settings":{"marker":null}}))
-                .value("j.id")
+                .value_untyped("j.id")
                 .await
                 .unwrap(),
             1.into(),
@@ -4787,7 +4845,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
             table()
                 .where_json_doesnt_contain_key(marker)
                 .order_by_column("id", "asc")
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             [2.into(), 3.into()],
@@ -4795,7 +4853,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_doesnt_contain(tags, json!("de"))
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             [2.into()],
@@ -4804,7 +4862,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains_key(quoted)
-                .value("j.id")
+                .value_untyped("j.id")
                 .await
                 .unwrap(),
             1.into(),
@@ -4812,7 +4870,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains_key("j.document->groups[0][-1]")
-                .value("j.id")
+                .value_untyped("j.id")
                 .await
                 .unwrap(),
             1.into()
@@ -4820,7 +4878,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains_key("j.document->groups[0]")
-                .value("j.id")
+                .value_untyped("j.id")
                 .await
                 .unwrap(),
             1.into()
@@ -4861,7 +4919,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
             transaction
                 .table("json_paths")
                 .where_json_contains_key("document->settings->marker")
-                .value("seen")
+                .value_untyped("seen")
                 .await
                 .unwrap(),
             1.into()
@@ -4870,7 +4928,7 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             table()
                 .where_json_contains_key(marker)
-                .value("j.seen")
+                .value_untyped("j.seen")
                 .await
                 .unwrap(),
             0.into()
@@ -4978,7 +5036,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             db.table("json_updates")
                 .r#where("id", "=", 2)
-                .value("options")
+                .value_untyped("options")
                 .await
                 .unwrap(),
             Value::Null
@@ -5004,7 +5062,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         assert_eq!(
             db.table("json_updates")
                 .where_json_contains("options->profile", json!({"committed": true}))
-                .value("id")
+                .value_untyped("id")
                 .await
                 .unwrap(),
             1.into(),
@@ -5019,7 +5077,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
             1,
         );
         assert_eq!(
-            db.table("json_updates").pluck("id").await.unwrap(),
+            db.table("json_updates").pluck_values("id").await.unwrap(),
             [1.into()]
         );
         db.statement("DROP TABLE app_json_updates", &[])

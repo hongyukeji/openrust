@@ -485,7 +485,7 @@ async fn verify(database: serde_json::Value) {
         .table("personal_access_tokens")
         .use_write_pdo()
         .r#where("id", "=", token_id)
-        .value("tokenable_type")
+        .value_untyped("tokenable_type")
         .await
         .unwrap();
     connection

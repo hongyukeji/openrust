@@ -42,7 +42,7 @@ pub(crate) async fn prune_expired_hints(
         .order_by_column("expires_at", "asc")
         .order_by_column("id", "asc")
         .limit(u64::from(limit))
-        .pluck("id")
+        .pluck_values("id")
         .await?;
     if ids.is_empty() || pretend {
         return Ok(ids.len() as u64);

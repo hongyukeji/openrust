@@ -3357,7 +3357,7 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     assert_eq!(
         db.table("notifications")
-            .value("notifiable_id")
+            .value_untyped("notifiable_id")
             .await
             .unwrap(),
         Value::Text("01-user".into())
@@ -3602,7 +3602,7 @@ async fn artisan_checks_live_notification_guard_after_http_dispatch() {
     let (url, server) = serve_fixture_http(kernel, "guarded-notify").await;
     assert_eq!(reqwest::get(url).await.unwrap().status(), 202);
     assert_eq!(queue.size(Some("guarded")).await.unwrap(), 3);
-    let Value::Text(payload) = db.table("jobs").value("payload").await.unwrap() else {
+    let Value::Text(payload) = db.table("jobs").value_untyped("payload").await.unwrap() else {
         panic!("expected serialized job payload");
     };
     let payload: Payload = serde_json::from_str(&payload).unwrap();
@@ -3631,7 +3631,7 @@ async fn artisan_checks_live_notification_guard_after_http_dispatch() {
         1
     );
     assert_eq!(
-        db.table("notifications").value("id").await.unwrap(),
+        db.table("notifications").value_untyped("id").await.unwrap(),
         Value::Text(ALLOW_NOTICE.into())
     );
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
@@ -3817,7 +3817,7 @@ async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_p
         )
         .await
         .unwrap();
-    let Value::Text(payload) = db.table("jobs").value("payload").await.unwrap() else {
+    let Value::Text(payload) = db.table("jobs").value_untyped("payload").await.unwrap() else {
         panic!("expected a JSON queue payload");
     };
     assert!(payload.contains("encrypted_token") && !payload.contains("workspace-token"));
@@ -3837,7 +3837,7 @@ async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_p
     )
     .await;
     assert_eq!(
-        db.table("jobs").value("attempts").await.unwrap(),
+        db.table("jobs").value_untyped("attempts").await.unwrap(),
         Value::Unsigned(1)
     );
     assert_eq!(records.lock().unwrap().len(), 7);
@@ -4204,7 +4204,7 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
         )
         .await
         .unwrap();
-    let Value::Text(payload) = db.table("jobs").value("payload").await.unwrap() else {
+    let Value::Text(payload) = db.table("jobs").value_untyped("payload").await.unwrap() else {
         panic!("expected a JSON queue payload");
     };
     let mut redis = ::redis::Client::open(format!("redis://127.0.0.1:{redis}"))
@@ -4239,7 +4239,7 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
     )
     .await;
     assert_eq!(
-        db.table("jobs").value("attempts").await.unwrap(),
+        db.table("jobs").value_untyped("attempts").await.unwrap(),
         Value::Unsigned(1)
     );
     for connection in ["database", "redis"] {
@@ -4354,7 +4354,7 @@ async fn notification_envelope_and_attachment_sources_survive_queue_delivery() {
     )
     .await;
     assert_eq!(
-        db.table("jobs").value("attempts").await.unwrap(),
+        db.table("jobs").value_untyped("attempts").await.unwrap(),
         Value::Unsigned(1)
     );
     std::fs::write(&source, b"late notice file").unwrap();
@@ -4696,7 +4696,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     )
     .await;
     assert_eq!(
-        db.table("jobs").value("attempts").await.unwrap(),
+        db.table("jobs").value_untyped("attempts").await.unwrap(),
         Value::Unsigned(1)
     );
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
@@ -4713,7 +4713,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     )
     .await;
     assert_eq!(
-        db.table("jobs").value("attempts").await.unwrap(),
+        db.table("jobs").value_untyped("attempts").await.unwrap(),
         Value::Unsigned(2)
     );
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
@@ -4929,7 +4929,7 @@ async fn artisan_worker_records_a_failed_smtp_delivery_after_retry() {
     .unwrap();
     artisan(&root.0, &["queue:work", "database", "--once", "--tries=2"]).await;
     assert_eq!(
-        db.table("jobs").value("attempts").await.unwrap(),
+        db.table("jobs").value_untyped("attempts").await.unwrap(),
         if mysql.is_some() {
             Value::Unsigned(1)
         } else {
@@ -4949,7 +4949,11 @@ async fn artisan_worker_records_a_failed_smtp_delivery_after_retry() {
     )
     .await;
     assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
-    let failure = db.table("failed_jobs").value("exception").await.unwrap();
+    let failure = db
+        .table("failed_jobs")
+        .value_untyped("exception")
+        .await
+        .unwrap();
     let Value::Text(failure) = failure else {
         panic!("missing failed job");
     };
@@ -5403,7 +5407,7 @@ async fn real_artisan_worker_preserves_bcp47_mail_and_notification_locales() {
         .await
         .unwrap();
     assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 55);
-    let serialized = db.table("jobs").pluck("payload").await.unwrap();
+    let serialized = db.table("jobs").pluck_values("payload").await.unwrap();
     let payloads = serialized
         .iter()
         .map(|value| match value {

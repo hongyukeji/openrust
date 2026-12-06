@@ -92,7 +92,7 @@ impl Driver for DatabaseDriver {
             self.connection
                 .table(&self.table)
                 .distinct()
-                .pluck("name")
+                .pluck_values("name")
                 .await?
                 .into_iter()
                 .map(|value| match value {

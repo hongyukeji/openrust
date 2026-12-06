@@ -309,7 +309,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         base()
             .r#where("id", "=", 1)
             .set_bindings(vec![2.into()], None)?
-            .value("score")
+            .value_untyped("score")
             .await?,
         20.into()
     );
@@ -334,7 +334,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         1
     );
     assert_eq!(
-        base().r#where("id", "=", 3).value("score").await?,
+        base().r#where("id", "=", 3).value_untyped("score").await?,
         99.into()
     );
     let mut callbacks = base()
@@ -391,7 +391,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
             .await?;
         assert_eq!(changed, 1);
         assert_eq!(
-            base().r#where("id", "=", 3).value("score").await?,
+            base().r#where("id", "=", 3).value_untyped("score").await?,
             101.into()
         );
     }

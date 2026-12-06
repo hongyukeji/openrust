@@ -339,7 +339,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
     let matches = articles()
         .filter(rust.clone())
         .order_by(rust.clone())
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     assert_eq!(matches, [4.into(), 1.into(), 2.into()]);
@@ -347,7 +347,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         .select([rust.relevance().alias("score")])
         .filter(rust.clone())
         .order_by(rust)
-        .pluck("score")
+        .pluck_values("score")
         .await
         .unwrap();
     let scores = scores
@@ -359,7 +359,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
     assert_eq!(
         articles()
             .filter(search(["title", "body"], "digest"))
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [5.into()]
@@ -367,7 +367,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
     assert_eq!(
         articles()
             .where_full_text(&["title", "body"], "digest")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         [5.into()]
@@ -388,7 +388,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
             tx.table(table)
                 .filter(search(["title", "body"], "rust -java").websearch())
                 .order_by("id")
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             [1.into(), 4.into()]
@@ -396,7 +396,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         tx.roll_back(None).await.unwrap();
         let phrase = search(["title", "body"], "query builder").phrase();
         assert_eq!(
-            articles().filter(phrase).pluck("id").await.unwrap(),
+            articles().filter(phrase).pluck_values("id").await.unwrap(),
             [1.into()]
         );
     } else {
@@ -405,7 +405,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
             articles()
                 .filter(boolean)
                 .order_by("id")
-                .pluck("id")
+                .pluck_values("id")
                 .await
                 .unwrap(),
             [1.into(), 4.into()]

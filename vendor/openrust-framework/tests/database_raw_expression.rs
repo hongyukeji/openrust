@@ -225,7 +225,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         connection
             .table("raw_orders")
             .filter(col("id").eq(1))
-            .value("score")
+            .value_untyped("score")
             .await?,
         Value::Integer(9)
     );
@@ -326,6 +326,71 @@ async fn verify_native_reads(connection: &Connection) -> DatabaseResult<()> {
         .await?;
     assert_eq!(first_row.unwrap().get("score"), Some(&9.into()));
     transaction.roll_back(None).await?;
+    Ok(())
+}
+
+async fn verify_native_scalars(connection: &Connection) -> DatabaseResult<()> {
+    let orders = || connection.table("raw_orders");
+    let ordered = orders().select(["id"]).order_by("id");
+    assert_eq!(ordered.value::<i64>("score").await?, Some(4));
+    assert_eq!(ordered.pluck::<i64>(col("score")).await?, [4, 9, 7]);
+    assert_eq!(ordered.pluck::<i64>("id").await?, [1, 2, 3]);
+
+    let projected = orders()
+        .select((
+            "id",
+            raw!("CASE WHEN id = 1 THEN NULL ELSE score END").alias("optional"),
+        ))
+        .order_by("id");
+    assert_eq!(projected.value::<i64>("optional").await?, None);
+    assert_eq!(
+        projected.pluck::<Option<i64>>("optional").await?,
+        [None, Some(9), Some(7)]
+    );
+    assert!(projected.pluck::<i64>("optional").await.is_err());
+    assert!(orders().value::<i64>("status").await.is_err());
+    let absent = orders().filter(col("id").eq(99));
+    assert_eq!(absent.value::<i64>("score").await?, None);
+    assert!(absent.pluck::<i64>("score").await?.is_empty());
+
+    let joined = || {
+        connection.table("raw_orders as orders").join_columns(
+            "raw_page_labels as labels",
+            "labels.order_id",
+            "=",
+            "orders.id",
+        )
+    };
+    let duplicate = joined()
+        .select(["labels.id", "orders.id"])
+        .distinct()
+        .order_by("orders.id");
+    assert_eq!(duplicate.pluck::<i64>("labels.id").await?, [50, 80, 70]);
+    assert_eq!(duplicate.pluck::<i64>("orders.id").await?, [1, 2, 3]);
+    let wildcard = joined()
+        .select(["labels.*", "orders.id as selected_order"])
+        .order_by("selected_order");
+    assert_eq!(wildcard.pluck::<i64>("orders.id").await?, [1, 2, 3]);
+    let expanded = joined()
+        .select((raw!("orders.score, labels.*"), "orders.id", "labels.id"))
+        .order_by("orders.id");
+    assert_eq!(expanded.pluck::<i64>("orders.id").await?, [1, 2, 3]);
+    assert_eq!(expanded.pluck::<i64>("labels.id").await?, [50, 80, 70]);
+    assert_eq!(
+        joined()
+            .select(["id"])
+            .order_by("orders.id")
+            .value::<i64>("orders.id")
+            .await?,
+        Some(1)
+    );
+    let scores = || orders().select(["score as rank"]);
+    let union = scores()
+        .filter(col("id").eq(1))
+        .union_all(&mut scores().filter(col("id").ge(2)))?
+        .order_by("rank");
+    assert_eq!(union.pluck::<i64>("rank").await?, [4, 7, 9]);
+    assert_eq!(union.value::<i64>("rank").await?, Some(4));
     Ok(())
 }
 
@@ -525,6 +590,7 @@ async fn verify_native_chunks(connection: &Connection) -> DatabaseResult<()> {
         .filter(col("id").eq(2))
         .update(BTreeMap::from([("status".into(), "open".into())]))
         .await?;
+    verify_native_scalars(connection).await?;
     connection.unprepared("drop table raw_page_labels").await?;
     Ok(())
 }
@@ -547,7 +613,10 @@ async fn sqlite_raw_templates_compose_with_queries_and_schema() -> DatabaseResul
         .await?;
     db.statement("INSERT INTO raw_defaults (id) VALUES (1)", &[])
         .await?;
-    assert_eq!(db.table("raw_defaults").value("score").await?, 5_i64.into());
+    assert_eq!(
+        db.table("raw_defaults").value_untyped("score").await?,
+        5_i64.into()
+    );
     let captured = 99_i64;
     assert!(matches!(
         schema
@@ -710,8 +779,20 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let (reader, writer, switched, db, invalid, mut pages, mut native, mut model, buffered, first) =
-        app.scope(async {
+    let (
+        reader,
+        writer,
+        switched,
+        db,
+        invalid,
+        mut pages,
+        mut native,
+        mut model,
+        buffered,
+        first,
+        typed_scalars,
+    ) = app
+        .scope(async {
             let db = Db::connection(None)?;
             db.enable_query_log();
             let select = || Db::table("raw_route").map(|query| query.select(["score"]));
@@ -729,6 +810,10 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                 RoutedCursor::query().cursor(),
                 select()?.get::<i64>(),
                 select()?.use_write_connection().first::<i64>(),
+                (
+                    select()?.value::<i64>("score"),
+                    select()?.use_write_connection().pluck::<i64>("score"),
+                ),
             ))
         })
         .await?;
@@ -765,6 +850,8 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     assert!(model.try_next().await?.is_none());
     assert_eq!(buffered.await?, [11]);
     assert_eq!(first.await?, Some(22));
+    assert_eq!(typed_scalars.0.await?, Some(11));
+    assert_eq!(typed_scalars.1.await?, [22]);
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),

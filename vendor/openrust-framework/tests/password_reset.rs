@@ -200,7 +200,7 @@ async fn database_reset_tokens(configured: serde_json::Value) {
     assert!(store.recently_created_token(&user).await.unwrap());
     let Value::Text(hash) = db
         .table("password_reset_tokens")
-        .value("token")
+        .value_untyped("token")
         .await
         .unwrap()
     else {

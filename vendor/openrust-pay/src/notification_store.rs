@@ -21,7 +21,7 @@ pub(crate) async fn claim(
         .table("payment_notifications")
         .r#where("id", "=", key)
         .lock_for_update()
-        .value("fingerprint")
+        .value_untyped("fingerprint")
         .await?;
     Ok(stored == Value::from(fingerprint))
 }
@@ -30,7 +30,7 @@ pub(crate) async fn is_complete(tx: &mut Transaction, key: &str) -> DatabaseResu
     let status = tx
         .table("payment_notifications")
         .r#where("id", "=", key)
-        .value("status")
+        .value_untyped("status")
         .await?;
     Ok(status == Value::from("done"))
 }

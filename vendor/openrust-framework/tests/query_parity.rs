@@ -311,7 +311,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
                 .or_having("group_id", "=", 3)
         })
         .having_not_null(&["group_id"])
-        .pluck("group_id")
+        .pluck_values("group_id")
         .await
         .unwrap();
     ids.sort_by_key(|id| match id {
@@ -360,7 +360,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         db.table("parity_conditions")
             .where_integer_in_raw("id", vec![-1, 1, 3])
             .order_by_column("id", "asc")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap(),
         vec![1.into(), 3.into()]
@@ -497,7 +497,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
             .table("parity_pages")
             .order_by_desc("id")
             .for_page_after_id(3, Some(after.into()), "id")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap();
         if ids.is_empty() {
@@ -517,7 +517,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
             .table("parity_pages")
             .order_by_column("id", "asc")
             .for_page_before_id(3, Some(before.into()), "id")
-            .pluck("id")
+            .pluck_values("id")
             .await
             .unwrap();
         if ids.is_empty() {
@@ -533,7 +533,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
     assert_eq!(
         db.table("parity_pages")
             .for_page_before_id(1, None, "id")
-            .value("id")
+            .value_untyped("id")
             .await
             .unwrap(),
         7.into()
@@ -541,7 +541,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
     assert_eq!(
         db.table("parity_pages")
             .for_page_after_id(1, None, "id")
-            .value("id")
+            .value_untyped("id")
             .await
             .unwrap(),
         1.into()
@@ -550,7 +550,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
         db.table("parity_pages")
             .order_by_column("id", "asc")
             .reorder_desc("id")
-            .value("id")
+            .value_untyped("id")
             .await
             .unwrap(),
         7.into()
@@ -558,7 +558,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
     let mut random = db
         .table("parity_pages")
         .in_random_order(Some(42))
-        .pluck("id")
+        .pluck_values("id")
         .await
         .unwrap();
     random.sort_by_key(|value| match value {

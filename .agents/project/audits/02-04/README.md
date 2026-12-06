@@ -672,6 +672,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 根应用启用 Webhook Client 和 Webhook Server，在 SQLite 完成出站历史、重放审计、留存保护、并发清理与旧队列隔离验收。Fortify 单独启用 Sanctum，在 SQLite 验证挑战绑定、过期、事务读取和并发单次消费。Windows Rust 1.95.0 的默认工作区全目标编译、定向严格 Clippy，以及根应用、框架、Fortify 和内容审核的扩展组合编译通过。
 - 调用方扫描触及 32 GB 停线后，守卫停止构建并持锁清理。Windows 卷释放 20.90 GB（19.47 GiB），可用 52.89 GB（49.26 GiB）。WSL ext4 挂载内释放 9.26 GB（8.62 GiB）。锁文件 inode 保留，后续从清理后的缓存重新编译。证据位于 `target/tmp/rel-v01-wsl/lr03-typed-read/`。
 
+## LR-03 类型化取列
+
+- 承接 `master` 的 `769d5621a5e3ac45d46f4d52d293991436464c9e`。固定 Laravel Rust 的 `value::<T>` 和 `pluck::<T>` 借用构建器并在调用时捕获连接。`value` 将无匹配行与 SQL `NULL` 都报告为 `None`，`pluck::<Option<T>>` 保留空值的位置。旧版已有借用式取列，但投影只在缺省时切换，无法保证限定列在联结中的位置。 [固定取列源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/execute.rs#L210-L299) · [固定别名与限定列消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_query_builder.rs#L1608-L1616)
+- 已返回的列名或别名沿用原 SELECT。没有匹配投影时改选指定列。限定列按序号读取，前置通配符和原始 SQL 多列投影由驱动预备描述列宽，保留联结、去重和 UNION 的结果形状。动态值与结果回调调用方迁移到 `value_untyped` 和 `pluck_values`，`implode` 沿用动态取列路径。显式事务继续使用这些方法或先转换为原生查询。
+- WSL2 x86_64 使用 Rust 1.95.0 和锁定依赖通过 67 项定向回归。SQLite、PostgreSQL 18.7、MySQL 8.4.13、MariaDB 11.8.10 覆盖空值、解码失败、限定列重名、通配符与原始投影展开、别名及 UNION。SQLite 核对作用域退出后仍使用捕获的读写连接。前三库通过实际 HTTP，SQLite 和 PostgreSQL 的独立 Artisan 消费者通过。三语查询构建器与具名连接文档共通过 24 项浏览器检查。
+- 根应用单独组合启用 Webhook Client 与 Webhook Server，在 SQLite 通过出站历史、重放审计、留存保护、并发清理和旧队列隔离验收。Windows Rust 1.95.0 使用相关扩展组合通过全工作区全目标编译，框架定向严格 Clippy 与全仓格式检查通过。独立消费者通过借用式 `value` 和 `pluck` 的编译检查，并重新复现借用式 Eloquent `get`、`first`、`find` 和 `sole` 的签名差异。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

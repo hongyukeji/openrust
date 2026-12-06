@@ -123,7 +123,7 @@ async fn observe_slot(
             assert_eq!(
                 database
                     .table("slot_schema_version")
-                    .value("label")
+                    .value_untyped("label")
                     .await
                     .unwrap(),
                 Value::Text(version.to_owned())

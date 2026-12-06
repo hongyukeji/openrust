@@ -104,7 +104,7 @@ impl DatabaseVerificationAudit {
             .order_by_column("observed_minute", "asc")
             .order_by_column("audit_key", "asc")
             .limit(u64::from(limit))
-            .pluck("audit_key")
+            .pluck_values("audit_key")
             .await?;
         if keys.is_empty() || pretend {
             return Ok(keys.len() as u64);

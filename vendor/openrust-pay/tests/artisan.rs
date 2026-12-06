@@ -104,7 +104,9 @@ impl Command for NotificationCommand {
                         Box::pin(async move {
                             called.fetch_add(1, Ordering::SeqCst);
                             assert_eq!(
-                                tx.table("payment_notifications").value("status").await?,
+                                tx.table("payment_notifications")
+                                    .value_untyped("status")
+                                    .await?,
                                 Value::from("pending")
                             );
                             tx.table("artisan_pay_orders")
@@ -158,7 +160,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("payment_notifications")
-                        .value("status")
+                        .value_untyped("status")
                         .await
                         .unwrap(),
                     Value::from("done")
@@ -199,7 +201,7 @@ impl Command for NotificationCommand {
                 assert_eq!(
                     connection
                         .table("payment_notifications")
-                        .value("status")
+                        .value_untyped("status")
                         .await
                         .unwrap(),
                     Value::from("done")

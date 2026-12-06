@@ -100,7 +100,7 @@ async fn exercise(connection: &Connection, postgres: bool) -> DatabaseResult<()>
         connection
             .table("neutral_contacts")
             .filter(raw!("id = {id}"))
-            .value("id")
+            .value_untyped("id")
             .await?,
         id.to_string().into()
     );

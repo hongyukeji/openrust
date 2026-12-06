@@ -885,27 +885,27 @@ async fn verify(db: Connection, mysql: bool) {
     .await
     .unwrap();
     assert!(
-        matches!(db.table("writers").value("active_on").await.unwrap(), Value::Text(date) if date.len() == 10)
+        matches!(db.table("writers").value_untyped("active_on").await.unwrap(), Value::Text(date) if date.len() == 10)
     );
     db.insert("insert into app_posts (writer_id) values (1)", &[])
         .await
         .unwrap();
     assert_eq!(
-        db.table("posts").value("title").await.unwrap(),
+        db.table("posts").value_untyped("title").await.unwrap(),
         "O'Reilly \\ notes".into()
     );
     db.update("update app_writers set id = 2 where id = 1", &[])
         .await
         .unwrap();
     assert!(matches!(
-        db.table("posts").value("writer_id").await.unwrap(),
+        db.table("posts").value_untyped("writer_id").await.unwrap(),
         Value::Integer(2) | Value::Unsigned(2)
     ));
     db.delete("delete from app_writers where id = 2", &[])
         .await
         .unwrap();
     assert_eq!(
-        db.table("posts").value("writer_id").await.unwrap(),
+        db.table("posts").value_untyped("writer_id").await.unwrap(),
         Value::Null
     );
 
@@ -1051,7 +1051,10 @@ async fn verify_mysql_column_modifiers(db: Connection) {
     assert!(matches!(row.get("touched_at"), Some(Value::Text(value)) if !value.is_empty()));
     assert!(matches!(row.get("changed_at"), Some(Value::Text(value)) if !value.is_empty()));
     assert_eq!(
-        db.table("column_modifiers").value("hidden").await.unwrap(),
+        db.table("column_modifiers")
+            .value_untyped("hidden")
+            .await
+            .unwrap(),
         "secret".into()
     );
 
@@ -1462,7 +1465,7 @@ async fn cancelled_sqlite_rebuild_finishes_and_restores_foreign_key_checks() {
         transaction.roll_back(None).await.unwrap();
     }
     assert_eq!(
-        db.table("parents").value("label").await.unwrap(),
+        db.table("parents").value_untyped("label").await.unwrap(),
         "in flight".into()
     );
     drop(schema);
@@ -1693,14 +1696,14 @@ async fn verify_additional_column_types(db: Connection, mysql: bool) {
     assert_eq!(id, 1.into());
     assert_eq!(
         db.table("additional_column_types")
-            .value("state")
+            .value_untyped("state")
             .await
             .unwrap(),
         "customer's choice".into()
     );
     assert_eq!(
         db.table("additional_column_types")
-            .value("fixed_data")
+            .value_untyped("fixed_data")
             .await
             .unwrap(),
         Value::Bytes(vec![0, 1, 2, 3])
@@ -1976,7 +1979,7 @@ async fn verify_generated_columns(db: Connection, mysql: bool) {
         .unwrap();
     assert_eq!(
         db.table("generated_samples")
-            .value("offset_total")
+            .value_untyped("offset_total")
             .await
             .unwrap(),
         10.into()
@@ -2012,7 +2015,10 @@ async fn verify_generated_columns(db: Connection, mysql: bool) {
             .await
             .unwrap();
         assert_eq!(
-            db.table("generated_samples").value("total").await.unwrap(),
+            db.table("generated_samples")
+                .value_untyped("total")
+                .await
+                .unwrap(),
             13.into()
         );
     } else {
@@ -2023,11 +2029,17 @@ async fn verify_generated_columns(db: Connection, mysql: bool) {
             .await
             .unwrap();
         assert_eq!(
-            db.table("generated_samples").value("twice").await.unwrap(),
+            db.table("generated_samples")
+                .value_untyped("twice")
+                .await
+                .unwrap(),
             10.into()
         );
         assert_eq!(
-            db.table("generated_samples").value("locale").await.unwrap(),
+            db.table("generated_samples")
+                .value_untyped("locale")
+                .await
+                .unwrap(),
             "zh-Hant".into()
         );
         assert!(
@@ -2207,7 +2219,7 @@ async fn mysql_spatial_columns_enforce_subtype_srid_and_index() {
         .is_err()
     );
     assert!(
-        matches!(db.table("spatial_sites").value("wgs_point").await.unwrap(), Value::Bytes(data) if !data.is_empty())
+        matches!(db.table("spatial_sites").value_untyped("wgs_point").await.unwrap(), Value::Bytes(data) if !data.is_empty())
     );
 
     schema
@@ -2258,7 +2270,10 @@ async fn sqlite_spatial_columns_use_geometry_without_a_spatial_index() {
     .await
     .unwrap();
     assert_eq!(
-        db.table("spatial_sites").value("shape").await.unwrap(),
+        db.table("spatial_sites")
+            .value_untyped("shape")
+            .await
+            .unwrap(),
         data
     );
 
@@ -2280,7 +2295,10 @@ async fn sqlite_spatial_columns_use_geometry_without_a_spatial_index() {
         Err(DatabaseError::UnsupportedSchema("SQLite index kind"))
     ));
     assert_eq!(
-        db.table("spatial_sites").value("shape").await.unwrap(),
+        db.table("spatial_sites")
+            .value_untyped("shape")
+            .await
+            .unwrap(),
         data
     );
 }
@@ -2753,7 +2771,10 @@ async fn sqlite_rebuild_preserves_inline_constraints_and_can_drop_foreign_keys()
         .await
         .unwrap();
     assert_eq!(
-        db.table("inline_children").value("owner_id").await.unwrap(),
+        db.table("inline_children")
+            .value_untyped("owner_id")
+            .await
+            .unwrap(),
         Value::Null
     );
 
@@ -3144,7 +3165,7 @@ async fn mysql_changes_columns_with_fluent_index_changes_and_foreign_keys() {
     );
     assert!(schema.has_index(child, "fluent_body_search").await.unwrap());
     assert_eq!(
-        db.table(child).value("region_code").await.unwrap(),
+        db.table(child).value_untyped("region_code").await.unwrap(),
         "AA".into()
     );
     db.insert("insert into it_fluent_index_children (parent_id, region_code, body) values (1, 'AA', 'duplicate allowed')", &[]).await.unwrap();
@@ -3253,7 +3274,10 @@ async fn mysql_generated_columns_keep_explicit_and_default_nullability() {
             .unwrap()
             .nullable
     );
-    assert_eq!(db.table(name).value("twice").await.unwrap(), 8.into());
+    assert_eq!(
+        db.table(name).value_untyped("twice").await.unwrap(),
+        8.into()
+    );
     assert!(
         db.update("update generated_nullability set base = NULL", &[])
             .await
@@ -3374,7 +3398,7 @@ async fn mysql_preserves_zero_and_boundary_column_lengths() {
     db.insert("insert into column_width_edges (optional_flag, fixed_label, payload) values ('', 'valid', ?)", &[Value::Bytes(payload.clone())])
         .await.unwrap();
     assert_eq!(
-        db.table(name).value("payload").await.unwrap(),
+        db.table(name).value_untyped("payload").await.unwrap(),
         Value::Bytes(payload)
     );
 
@@ -3643,7 +3667,7 @@ async fn mysql_applies_instant_column_changes_locks_and_starting_values() {
     assert_eq!(
         db.table("online_column_ddl")
             .r#where("id", "=", 500)
-            .value("rank")
+            .value_untyped("rank")
             .await
             .unwrap(),
         1.into()
@@ -3651,7 +3675,7 @@ async fn mysql_applies_instant_column_changes_locks_and_starting_values() {
     assert_eq!(
         db.table("online_column_ddl")
             .r#where("id", "=", 900)
-            .value("rank")
+            .value_untyped("rank")
             .await
             .unwrap(),
         7.into()
@@ -3983,7 +4007,10 @@ async fn verify_column_groups(db: Connection, mysql: bool) {
             .is_empty()
     );
     assert_eq!(
-        db.table("grouped_columns").value("title").await.unwrap(),
+        db.table("grouped_columns")
+            .value_untyped("title")
+            .await
+            .unwrap(),
         "saved".into()
     );
     schema.drop("grouped_columns").await.unwrap();
@@ -4161,7 +4188,7 @@ mod model_foreign_keys {
             .unwrap();
         assert_eq!(
             db.table("model_attachments")
-                .value("audit_owner_owner_no")
+                .value_untyped("audit_owner_owner_no")
                 .await
                 .unwrap(),
             Value::Null
@@ -4331,7 +4358,7 @@ mod model_foreign_keys {
             .unwrap();
         assert_eq!(
             db.table("assignments")
-                .value("workspace_code")
+                .value_untyped("workspace_code")
                 .await
                 .unwrap(),
             Value::Null
@@ -4417,7 +4444,7 @@ async fn verify_raw_column_and_float_precision(db: Connection, mysql: bool) {
         .unwrap();
     assert_eq!(
         db.table("column_precision")
-            .value("priority")
+            .value_untyped("priority")
             .await
             .unwrap(),
         7.into()
@@ -4431,7 +4458,7 @@ async fn verify_raw_column_and_float_precision(db: Connection, mysql: bool) {
     assert_eq!(
         db.table("column_precision")
             .r#where("id", "=", 2)
-            .value("priority")
+            .value_untyped("priority")
             .await
             .unwrap(),
         9.into()
@@ -4582,7 +4609,10 @@ async fn mysql_compiles_index_methods_and_atomic_online_column_drops() {
         ["id", "kept"]
     );
     assert_eq!(
-        db.table("online_schema").value("kept").await.unwrap(),
+        db.table("online_schema")
+            .value_untyped("kept")
+            .await
+            .unwrap(),
         42.into()
     );
     schema.drop_if_exists("hashed_schema").await.unwrap();
@@ -4707,7 +4737,7 @@ async fn mysql_renames_and_modifies_a_column_in_one_change_operation() {
     );
     assert_eq!(
         db.table("renamed_columns")
-            .value("new label")
+            .value_untyped("new label")
             .await
             .unwrap(),
         "retained".into()
@@ -4718,7 +4748,7 @@ async fn mysql_renames_and_modifies_a_column_in_one_change_operation() {
     assert_eq!(
         db.table("renamed_columns")
             .r#where("id", "=", 2)
-            .value("new label")
+            .value_untyped("new label")
             .await
             .unwrap(),
         "new".into()
@@ -4749,7 +4779,7 @@ async fn mysql_renames_and_modifies_a_column_in_one_change_operation() {
     assert_eq!(
         db.table("renamed_columns")
             .r#where("id", "=", 1)
-            .value("old label")
+            .value_untyped("old label")
             .await
             .unwrap(),
         "retained".into()
@@ -5075,7 +5105,7 @@ async fn mysql_schema_column_defaults_are_application_local() {
             .await
             .unwrap();
         assert_eq!(
-            db.table(&group).value("created_at").await.unwrap(),
+            db.table(&group).value_untyped("created_at").await.unwrap(),
             Value::Null
         );
         schema.drop(&group).await.unwrap();
@@ -5140,11 +5170,17 @@ async fn mysql_applies_schema_callbacks_only_when_column_and_index_conditions_ma
             .unwrap();
     }
     assert_eq!(
-        db.table("conditional_items").value("score").await.unwrap(),
+        db.table("conditional_items")
+            .value_untyped("score")
+            .await
+            .unwrap(),
         42.into()
     );
     assert_eq!(
-        db.table("conditional_items").value("status").await.unwrap(),
+        db.table("conditional_items")
+            .value_untyped("status")
+            .await
+            .unwrap(),
         "draft".into()
     );
 
@@ -6002,7 +6038,7 @@ async fn mysql_edits_pending_blueprint_columns_and_creates_named_ids() {
     .await
     .unwrap();
     assert_eq!(
-        db.table(table_name).value("item_id").await.unwrap(),
+        db.table(table_name).value_untyped("item_id").await.unwrap(),
         Value::Unsigned(10)
     );
     schema
@@ -6020,11 +6056,11 @@ async fn mysql_edits_pending_blueprint_columns_and_creates_named_ids() {
         "varchar(32)"
     );
     assert_eq!(
-        db.table(table_name).value("label").await.unwrap(),
+        db.table(table_name).value_untyped("label").await.unwrap(),
         "preserved".into()
     );
     assert_eq!(
-        db.table(table_name).value("rank").await.unwrap(),
+        db.table(table_name).value_untyped("rank").await.unwrap(),
         Value::Integer(1)
     );
     schema.drop(table_name).await.unwrap();
@@ -6147,19 +6183,25 @@ async fn sqlite_reports_base_types_and_primary_key_storage_behavior() {
         assert_eq!(column.nullable, nullable, "{table}.{name}");
     }
     assert_eq!(
-        db.table("generated_ids").value("id").await.unwrap(),
+        db.table("generated_ids").value_untyped("id").await.unwrap(),
         Value::Integer(1)
     );
     assert_eq!(
-        db.table("strict_ids").value("id").await.unwrap(),
+        db.table("strict_ids").value_untyped("id").await.unwrap(),
         Value::Integer(1)
     );
     assert_eq!(
-        db.table("composite_ids").value("tenant").await.unwrap(),
+        db.table("composite_ids")
+            .value_untyped("tenant")
+            .await
+            .unwrap(),
         Value::Null
     );
     assert_eq!(
-        db.table("descending_ids").value("id").await.unwrap(),
+        db.table("descending_ids")
+            .value_untyped("id")
+            .await
+            .unwrap(),
         Value::Null
     );
     assert!(

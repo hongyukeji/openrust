@@ -66,7 +66,7 @@ impl Command for Complete {
                 connection
                     .table("users")
                     .r#where("id", "=", 7_i64)
-                    .value("remember_token")
+                    .value_untyped("remember_token")
                     .await
                     .unwrap(),
                 Value::Text(token)

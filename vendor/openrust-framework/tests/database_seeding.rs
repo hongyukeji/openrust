@@ -49,7 +49,7 @@ async fn scoped_defaults_are_concurrent_and_restored_after_cancellation() {
                             .connection(None)
                             .unwrap()
                             .table("marker")
-                            .value("value")
+                            .value_untyped("value")
                             .await
                             .unwrap(),
                         Value::from(marker)
@@ -170,11 +170,14 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
     app.scope(async {
         assert!(portable.to_sql()?.contains("p_execution_routes"));
         let named = Db::table("execution_routes")?.connection("reporting");
-        let marker = named.value("marker").await?;
+        let marker = named.value_untyped("marker").await?;
         assert_eq!(marker, Value::from(22));
-        assert_eq!(composed.value("sample.marker").await?, Value::from(22));
         assert_eq!(
-            composed_standalone.value("sample.marker").await?,
+            composed.value_untyped("sample.marker").await?,
+            Value::from(22)
+        );
+        assert_eq!(
+            composed_standalone.value_untyped("sample.marker").await?,
             Value::from(22)
         );
 
@@ -189,7 +192,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
         ));
         let fixed = primary.table("execution_routes");
         assert_eq!(
-            Db::using_connection("reporting", fixed.value("marker")).await?,
+            Db::using_connection("reporting", fixed.value_untyped("marker")).await?,
             Value::from(11)
         );
         let mut explicit = primary.begin_transaction().await?;
@@ -207,7 +210,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
                 explicit
                     .table("execution_routes")
                     .connection("primary")
-                    .value("marker")
+                    .value_untyped("marker")
                     .await?,
                 Value::from(11)
             );
@@ -226,7 +229,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
         .await?;
         explicit.roll_back(None).await?;
         assert_eq!(
-            portable.clone_query().value("marker").await?,
+            portable.clone_query().value_untyped("marker").await?,
             Value::from(11)
         );
         assert_eq!(
@@ -244,7 +247,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
     .unwrap();
 
     assert_eq!(
-        other.scope(portable.value("marker")).await.unwrap(),
+        other.scope(portable.value_untyped("marker")).await.unwrap(),
         Value::from(33)
     );
     for connection in [primary, reporting] {
@@ -317,8 +320,8 @@ async fn tasks_restore_scoped_database_defaults_across_application_boundaries() 
             let mut transaction = Db::begin_transaction().await?;
             assert_eq!(transaction.get_connection().get_name(), "reporting");
             let (direct, bound) = Db::using_connection("primary", async {
-                Ok((Db::table("reports")?.value("marker").await?,
-                    transaction.table("reports").value("marker").await?))
+                Ok((Db::table("reports")?.value_untyped("marker").await?,
+                    transaction.table("reports").value_untyped("marker").await?))
             }).await?;
             assert_eq!((direct, bound), (Value::from(11), Value::from(22)));
             transaction.roll_back(None).await?;
@@ -337,7 +340,7 @@ async fn tasks_restore_scoped_database_defaults_across_application_boundaries() 
 
             Ok(task::spawn(async move {
                 wait.await.unwrap();
-                Db::table("reports")?.value("marker").await
+                Db::table("reports")?.value_untyped("marker").await
             }))
         }).await
     }).await.unwrap();

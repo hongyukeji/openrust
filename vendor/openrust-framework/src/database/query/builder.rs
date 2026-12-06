@@ -19,6 +19,7 @@ mod chunks;
 pub(in crate::database) mod dates;
 pub(in crate::database) mod pagination;
 mod row_count;
+mod scalar_reads;
 mod subqueries;
 mod vectors;
 mod writes;
@@ -2368,8 +2369,12 @@ impl<'connection> Builder<'connection> {
         })
     }
 
+    /// 以框架值读取首行，保留现有投影及结果回调。
     #[track_caller]
-    pub fn value(self, column: impl Into<Column>) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn value_untyped(
+        self,
+        column: impl Into<Column>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
         let column = column.into();
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             let query = if self.has_columns() {
@@ -2476,8 +2481,9 @@ impl<'connection> Builder<'connection> {
         Ok(values)
     }
 
+    /// 读取一列框架值，保留行回调和取列回调。
     #[track_caller]
-    pub fn pluck(self, column: &str) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
+    pub fn pluck_values(self, column: &str) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             let output = pluck_output(column);
             let mut query = if self.has_columns() {
@@ -2525,7 +2531,7 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn implode(self, column: &str, glue: &str) -> impl Future<Output = DatabaseResult<String>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let values = self.pluck(column).await?;
+            let values = self.pluck_values(column).await?;
             let mut result = String::new();
             for (index, value) in values.into_iter().enumerate() {
                 if index > 0 {

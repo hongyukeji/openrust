@@ -34,7 +34,7 @@ impl BillingStore {
                 .connection
                 .table("cashier_operations")
                 .r#where("id", "=", id)
-                .value("fingerprint")
+                .value_untyped("fingerprint")
                 .await
                 .map_err(map_db)?;
             return Err(if old == fingerprint.into() {
@@ -145,7 +145,7 @@ impl BillingStore {
             .connection
             .table("cashier_operations")
             .r#where("id", "=", Self::remote_key(client, key))
-            .value("status")
+            .value_untyped("status")
             .await
             .map_err(map_db)?
         {
@@ -256,7 +256,7 @@ pub(crate) async fn lock_customer(tx: &mut Transaction, key: &str) -> DatabaseRe
         .table("cashier_customers")
         .r#where("id", "=", key)
         .lock_for_update()
-        .value("remote_id")
+        .value_untyped("remote_id")
         .await?
     {
         SqlValue::Text(s) => Ok(s),
@@ -268,7 +268,7 @@ pub(crate) async fn ensure_active(tx: &mut Transaction, key: &str) -> DatabaseRe
         .table("cashier_customers")
         .r#where("id", "=", key)
         .lock_for_update()
-        .value("status")
+        .value_untyped("status")
         .await?;
     if status != SqlValue::from("active") {
         return Err(db(Error::Ownership));
@@ -359,7 +359,7 @@ pub(crate) async fn locked_customer_for(
     let customer = tx
         .table("cashier_customers")
         .r#where("remote_key", "=", BillingStore::remote_key(client, remote))
-        .value("id")
+        .value_untyped("id")
         .await?;
     let SqlValue::Text(customer) = customer else {
         return Err(db(Error::Ownership));

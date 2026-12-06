@@ -281,7 +281,7 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
             transaction
                 .table("credit_accounts")
                 .r#where("id", "=", 3)
-                .value("credits")
+                .value_untyped("credits")
                 .await
                 .unwrap(),
             0.into()
@@ -290,7 +290,7 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
         assert_eq!(
             db.table("credit_accounts")
                 .r#where("id", "=", 2)
-                .value("credits")
+                .value_untyped("credits")
                 .await
                 .unwrap(),
             0.into()
@@ -311,7 +311,7 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
         assert_eq!(
             db.table("credit_accounts")
                 .r#where("id", "=", 3)
-                .value("credits")
+                .value_untyped("credits")
                 .await
                 .unwrap(),
             Value::Null
@@ -353,7 +353,7 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
             assert_eq!(
                 db.table("credit_accounts")
                     .where_json_contains("options->label", json!("posted"))
-                    .value("id")
+                    .value_untyped("id")
                     .await
                     .unwrap(),
                 2.into()
@@ -409,7 +409,11 @@ async fn native_query_locks_skip_and_revisit_rows() {
                     .contains("with (updlock, rowlock, readpast, index([idx_lock_id]))")
             );
             assert_eq!(
-                combination.r#where("id", "=", 1).value("id").await.unwrap(),
+                combination
+                    .r#where("id", "=", 1)
+                    .value_untyped("id")
+                    .await
+                    .unwrap(),
                 1.into()
             );
             assert!(matches!(
@@ -444,7 +448,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
                 .table("lock_rows")
                 .lock(true)
                 .r#where("id", "=", 1)
-                .value("id")
+                .value_untyped("id")
                 .await
                 .unwrap(),
             1.into()
@@ -462,7 +466,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
         );
         assert_eq!(query.get_bindings().unwrap(), [0.into()]);
         assert_eq!(
-            tokio::time::timeout(std::time::Duration::from_secs(5), query.value("id"))
+            tokio::time::timeout(std::time::Duration::from_secs(5), query.value_untyped("id"))
                 .await
                 .unwrap()
                 .unwrap(),
@@ -476,7 +480,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
                 .table("lock_rows")
                 .lock(native.to_owned())
                 .order_by_column("id", "asc")
-                .value("id")
+                .value_untyped("id")
                 .await
                 .unwrap(),
             1.into()
@@ -509,7 +513,7 @@ async fn query_index_hints_follow_driver_rules() {
             .contains(r#"as "i" indexed by idx_score where"#)
     );
     assert_eq!(query.get_bindings().unwrap(), [7.into()]);
-    assert_eq!(query.value("i.id").await.unwrap(), 1.into());
+    assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
     for mut query in [
         table().use_index("ignored"),
         table().force_index("idx_score").ignore_index("ignored"),
@@ -580,7 +584,7 @@ async fn query_index_hints_follow_driver_rules() {
         ] {
             assert!(query.to_sql().unwrap().contains(expected));
             assert_eq!(query.get_bindings().unwrap(), [7.into()]);
-            assert_eq!(query.value("i.id").await.unwrap(), 1.into());
+            assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
         }
         for invalid in ["", "idx_score,", "idx.score", "idx_score --"] {
             assert!(matches!(
@@ -626,7 +630,7 @@ async fn sql_server_combines_index_and_lock_hints() {
             .unwrap()
             .contains("as [app_i] with (index([idx_score])) where")
     );
-    assert_eq!(query.value("i.id").await.unwrap(), 1.into());
+    assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
     let mut transaction = db.begin_transaction().await.unwrap();
     let mut query = transaction
         .table("dbo.index_items as i")
@@ -639,7 +643,7 @@ async fn sql_server_combines_index_and_lock_hints() {
             .unwrap()
             .contains("with (rowlock, updlock, holdlock, index([idx_score]))")
     );
-    assert_eq!(query.value("i.id").await.unwrap(), 1.into());
+    assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
     transaction.roll_back(None).await.unwrap();
     db.unprepared("drop table dbo.app_index_items")
         .await
@@ -679,7 +683,7 @@ async fn cross_and_straight_join_variants() {
         assert!(cross.to_sql().unwrap().contains(" cross join (select"));
         assert_eq!(cross.get_bindings().unwrap(), ["blue".into(), 1.into()]);
         assert_eq!(
-            cross.pluck("o.id").await.unwrap(),
+            cross.pluck_values("o.id").await.unwrap(),
             [2.into(), 2.into(), 3.into(), 3.into()]
         );
 
@@ -703,7 +707,7 @@ async fn cross_and_straight_join_variants() {
                 straight_sub.get_bindings().unwrap(),
                 ["blue".into(), 1.into(), 4.into()]
             );
-            assert_eq!(straight_sub.pluck("o.id").await.unwrap(), [2.into()]);
+            assert_eq!(straight_sub.pluck_values("o.id").await.unwrap(), [2.into()]);
             assert_eq!(
                 orders()
                     .straight_join_where("join_labels as b", "b.code", "=", "red")
@@ -719,7 +723,7 @@ async fn cross_and_straight_join_variants() {
                         join.on("o.id", "=", "b.order_id")
                             .r#where("b.code", "=", "red")
                     })
-                    .value("o.id")
+                    .value_untyped("o.id")
                     .await
                     .unwrap(),
                 3.into()
@@ -765,7 +769,7 @@ async fn postgres_bounded_update_preserves_other_partitions() {
     assert_eq!(
         db.table("bounded_writes")
             .r#where("id", "=", 1)
-            .value("score")
+            .value_untyped("score")
             .await
             .unwrap(),
         7.into()
@@ -773,7 +777,7 @@ async fn postgres_bounded_update_preserves_other_partitions() {
     assert_eq!(
         db.table("bounded_writes")
             .r#where("id", "=", 11)
-            .value("score")
+            .value_untyped("score")
             .await
             .unwrap(),
         0.into()
@@ -888,7 +892,7 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
     assert_eq!(
         db.table("update_probe.orders")
             .r#where("score", "=", 5)
-            .value("id")
+            .value_untyped("id")
             .await
             .unwrap(),
         3.into()
@@ -907,7 +911,7 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
     assert_eq!(
         db.table("update_probe.orders")
             .r#where("score", "=", 7)
-            .value("id")
+            .value_untyped("id")
             .await
             .unwrap(),
         3.into()
@@ -988,7 +992,7 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
             [123.into(), 5.into(), 0.into()]
         );
         assert_eq!(
-            inner.pluck("best.item_id").await.unwrap(),
+            inner.pluck_values("best.item_id").await.unwrap(),
             [12.into(), 21.into()]
         );
 
@@ -1024,7 +1028,7 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
             group
                 .join_lateral(&mut item, "best")
                 .unwrap()
-                .value("best.item_id")
+                .value_untyped("best.item_id")
                 .await
                 .unwrap(),
             32.into()
@@ -1127,7 +1131,11 @@ async fn sql_server_joined_and_bounded_writes() {
     assert!(matches!(&logged.bindings, QueryBindings::Positional(values)
         if values == &[9.into(), 2.into(), 3.into()]));
     assert_eq!(
-        table().r#where("score", "=", 9).value("id").await.unwrap(),
+        table()
+            .r#where("score", "=", 9)
+            .value_untyped("id")
+            .await
+            .unwrap(),
         3.into()
     );
 
@@ -1203,7 +1211,7 @@ async fn sql_server_joined_and_bounded_writes() {
             .unwrap(),
         1
     );
-    assert_eq!(table().value("id").await.unwrap(), 1.into());
+    assert_eq!(table().value_untyped("id").await.unwrap(), 1.into());
     db.unprepared("DROP TABLE dbo.app_write_probe; DROP TABLE dbo.app_write_groups")
         .await
         .unwrap();
@@ -1266,7 +1274,7 @@ async fn sql_server_truncate_and_json_write_boundary() {
     assert_eq!(
         db.table(events)
             .where_json_contains("options", json!(true))
-            .value("id")
+            .value_untyped("id")
             .await
             .unwrap(),
         51.into()
@@ -1310,7 +1318,10 @@ async fn sql_server_truncate_and_json_write_boundary() {
         "truncate table [truncate_probe].[app_events]"
     );
     assert_eq!(db.table(events).count_column("*").await.unwrap(), 0);
-    assert_eq!(db.table("dbo.events").value("id").await.unwrap(), 71.into());
+    assert_eq!(
+        db.table("dbo.events").value_untyped("id").await.unwrap(),
+        71.into()
+    );
     assert_eq!(
         db.table(events).insert_get_id(insert()).await.unwrap(),
         51.into()
@@ -1415,7 +1426,10 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
     assert_eq!(db.table(parents).count_column("*").await.unwrap(), 0);
     assert_eq!(db.table(children).count_column("*").await.unwrap(), 0);
     assert_eq!(
-        db.table("public.parents").value("id").await.unwrap(),
+        db.table("public.parents")
+            .value_untyped("id")
+            .await
+            .unwrap(),
         71.into()
     );
     assert_eq!(
@@ -1511,7 +1525,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         items()
             .r#where("code", "=", "a")
-            .value("stock")
+            .value_untyped("stock")
             .await
             .unwrap(),
         6.into()
@@ -1535,7 +1549,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         items()
             .r#where("code", "=", "a")
-            .value("stock")
+            .value_untyped("stock")
             .await
             .unwrap(),
         8.into()
@@ -1562,7 +1576,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         items()
             .r#where("code", "=", "extra")
-            .value("stock")
+            .value_untyped("stock")
             .await
             .unwrap(),
         2.into()
@@ -1608,7 +1622,7 @@ async fn verify(db: Connection, mysql: bool) {
     );
     let options = match items()
         .r#where("code", "=", "a")
-        .value("options")
+        .value_untyped("options")
         .await
         .unwrap()
     {
@@ -1632,7 +1646,7 @@ async fn verify(db: Connection, mysql: bool) {
         .order_by_column("i.code", "asc");
     assert_eq!(joined.get_bindings().unwrap(), ["east".into(), 6.into()]);
     assert_eq!(
-        joined.pluck("i.code").await.unwrap(),
+        joined.pluck_values("i.code").await.unwrap(),
         ["a".into(), "c".into()]
     );
 
@@ -1645,7 +1659,7 @@ async fn verify(db: Connection, mysql: bool) {
         base.join_sub(&mut sub, "s", |join| join.on("i.group_id", "=", "s.id"))
             .unwrap()
             .order_by_column("i.code", "asc")
-            .pluck("i.code")
+            .pluck_values("i.code")
             .await
             .unwrap(),
         ["a".into(), "c".into()]
@@ -1659,7 +1673,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         base.where_exists(&mut exists)
             .unwrap()
-            .pluck("i.code")
+            .pluck_values("i.code")
             .await
             .unwrap(),
         ["b".into()]
@@ -1677,7 +1691,7 @@ async fn verify(db: Connection, mysql: bool) {
         .order_by_column("code", "desc");
     assert_eq!(union.get_bindings().unwrap(), [8.into(), "c".into()]);
     assert_eq!(
-        union.limit(2).pluck("code").await.unwrap(),
+        union.limit(2).pluck_values("code").await.unwrap(),
         ["c".into(), "a".into()]
     );
 
@@ -1708,7 +1722,7 @@ async fn verify(db: Connection, mysql: bool) {
             base.join_lateral(&mut inner, "top_item")
                 .unwrap()
                 .order_by_column("g.id", "asc")
-                .pluck("top_item.code")
+                .pluck_values("top_item.code")
                 .await
                 .unwrap(),
             ["c".into(), "b".into()]
@@ -1780,7 +1794,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         items()
             .r#where("code", "=", "b")
-            .value("stock")
+            .value_untyped("stock")
             .await
             .unwrap(),
         8.into()
@@ -1803,7 +1817,7 @@ async fn verify(db: Connection, mysql: bool) {
             .unwrap(),
         1
     );
-    assert_eq!(items().pluck("code").await.unwrap(), ["a".into()]);
+    assert_eq!(items().pluck_values("code").await.unwrap(), ["a".into()]);
     let mut tx = db.begin_transaction().await.unwrap();
     if mysql {
         assert!(matches!(
@@ -1830,7 +1844,10 @@ async fn verify(db: Connection, mysql: bool) {
             1.into()
         );
         assert_eq!(
-            tx.table("main.q_items").value("code").await.unwrap(),
+            tx.table("main.q_items")
+                .value_untyped("code")
+                .await
+                .unwrap(),
             "a".into()
         );
         tx.roll_back(None).await.unwrap();
@@ -1915,7 +1932,10 @@ async fn mysql_pessimistic_locks_block_a_competing_writer_until_commit() {
         waiter.commit().await.unwrap();
     }
     assert_eq!(
-        db.table("query_lock_probe").value("n").await.unwrap(),
+        db.table("query_lock_probe")
+            .value_untyped("n")
+            .await
+            .unwrap(),
         2.into()
     );
 }
@@ -1991,7 +2011,7 @@ async fn verify_upsert_assignments(db: Connection) {
     assert_eq!(
         table()
             .r#where("code", "=", "a")
-            .value("note")
+            .value_untyped("note")
             .await
             .unwrap(),
         "customer's stock".into()
@@ -2098,7 +2118,7 @@ async fn upsert_values_preserves_native_conflict_semantics_through_http() {
     assert_eq!(
         table()
             .r#where("sku", "=", "a")
-            .value("quantity")
+            .value_untyped("quantity")
             .await
             .unwrap(),
         11.into()
@@ -2106,7 +2126,7 @@ async fn upsert_values_preserves_native_conflict_semantics_through_http() {
     assert_eq!(
         table()
             .r#where("sku", "=", "b")
-            .value("note")
+            .value_untyped("note")
             .await
             .unwrap(),
         "new".into()
@@ -2122,7 +2142,7 @@ async fn upsert_values_preserves_native_conflict_semantics_through_http() {
     assert_eq!(
         table()
             .r#where("sku", "=", "b")
-            .value("quantity")
+            .value_untyped("quantity")
             .await
             .unwrap(),
         9.into()
@@ -2166,7 +2186,7 @@ async fn upsert_values_preserves_native_conflict_semantics_through_http() {
     assert_eq!(
         tx.table("q_stock_receipts")
             .r#where("sku", "=", "a")
-            .value("quantity")
+            .value_untyped("quantity")
             .await
             .unwrap(),
         20.into()
@@ -2178,7 +2198,7 @@ async fn upsert_values_preserves_native_conflict_semantics_through_http() {
     assert_eq!(
         table()
             .r#where("sku", "=", "a")
-            .value("quantity")
+            .value_untyped("quantity")
             .await
             .unwrap(),
         14.into()
@@ -2206,7 +2226,7 @@ async fn receive_stock_over_http(root: &std::path::Path, connection: Json) -> i6
             .await?;
         let quantity = Db::table("q_stock_receipts")?
             .r#where("sku", "=", "a")
-            .value("quantity")
+            .value_untyped("quantity")
             .await?;
         Ok(ResponseJson(i64::decode_query_value(quantity)?))
     }
@@ -2389,7 +2409,11 @@ async fn mysql_family_reports_changed_rows_by_default() {
         );
         tx.roll_back(None).await.unwrap();
         assert_eq!(
-            table().r#where("id", "=", 1).value("stock").await.unwrap(),
+            table()
+                .r#where("id", "=", 1)
+                .value_untyped("stock")
+                .await
+                .unwrap(),
             12.into()
         );
         db.unprepared("drop table q_affected_rows").await.unwrap();
@@ -2440,7 +2464,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         vec![db.get_database_name().into(), "q_cross_catalog".into()]
     );
     assert_eq!(
-        outer.pluck("column_name").await.unwrap(),
+        outer.pluck_values("column_name").await.unwrap(),
         vec!["column_name".into()]
     );
     assert_eq!(
@@ -2462,7 +2486,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
     );
     assert_eq!(
         tx.table("q_cross_catalog_archive")
-            .value("name")
+            .value_untyped("name")
             .await
             .unwrap(),
         "column_name".into()
