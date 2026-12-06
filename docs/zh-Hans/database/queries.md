@@ -316,6 +316,31 @@ pub async fn matching_coupons(connection: &Connection, search: &str) -> Database
 }
 ```
 
+### 日期和时间表达式 {#date-and-time-expressions}
+
+用 `date`、`time`、`year`、`month` 和 `day` 进行投影、筛选、排序或分组。`year`、`month` 和 `day` 返回整数。比较日期或时间部分时，可以绑定 `civil::Date` 或 `civil::Time`。声明式日期和时间列提供对应方法。
+
+`is_past`、`is_future`、`is_today`、`is_before_today` 和 `is_after_today` 在构造条件时读取应用的 UTC 时钟，须在应用作用域内调用。可空和非空的声明式时间戳列均提供这些方法。用 `!` 将条件取反，SQL `NULL` 在两种情况下都会被过滤。按 UTC 日期查询带时区的列时，数据库会话应使用 UTC。
+
+```rust
+use openrust::{
+    database::{Connection, DatabaseResult, Row, query::col},
+    time::civil::Date,
+};
+
+pub async fn orders_by_day(connection: &Connection, first_day: Date) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("orders")
+        .select((col("created_at").date().alias("day"), col("*").count().alias("total")))
+        .filter(col("created_at").date().ge(first_day))
+        .filter(!col("created_at").is_future())
+        .group_by([col("created_at").date()])
+        .order_by(col("created_at").date().asc())
+        .get()
+        .await
+}
+```
+
 ## 高级 WHERE 子句
 
 用 `where_exists`、`where_not_exists`、`where_in_sub` 或 `where_sub` 引入子查询。`select_sub` 添加标量投影，`from_sub` 从派生表读取。事务中用外层构造器的 `subquery` 创建子查询，整条语句通过外层事务连接执行。

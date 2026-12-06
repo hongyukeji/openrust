@@ -316,6 +316,31 @@ pub async fn matching_coupons(connection: &Connection, search: &str) -> Database
 }
 ```
 
+### Date and time expressions {#date-and-time-expressions}
+
+Use `date`, `time`, `year`, `month`, and `day` in projections, filters, sorting, and grouping. `year`, `month`, and `day` return integers. Bind a `civil::Date` or `civil::Time` to compare a date or time part. Declared date and time columns expose the matching methods.
+
+`is_past`, `is_future`, `is_today`, `is_before_today`, and `is_after_today` read the UTC application clock when the condition is built. Build these conditions inside the application scope. The same methods are available on nullable and non-nullable timestamp columns. `!` negates a condition while still excluding rows whose value is SQL `NULL`. Keep the database session in UTC when querying timezone-aware columns by UTC day.
+
+```rust
+use openrust::{
+    database::{Connection, DatabaseResult, Row, query::col},
+    time::civil::Date,
+};
+
+pub async fn orders_by_day(connection: &Connection, first_day: Date) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("orders")
+        .select((col("created_at").date().alias("day"), col("*").count().alias("total")))
+        .filter(col("created_at").date().ge(first_day))
+        .filter(!col("created_at").is_future())
+        .group_by([col("created_at").date()])
+        .order_by(col("created_at").date().asc())
+        .get()
+        .await
+}
+```
+
 ## Advanced Where Clauses
 
 Use `where_exists`, `where_not_exists`, `where_in_sub` or `where_sub` to embed a query. `select_sub` adds a scalar projection and `from_sub` selects from a derived table. Inside a transaction, build the embedded query with `subquery` on the outer builder. The outer query executes the whole statement on its transaction connection.

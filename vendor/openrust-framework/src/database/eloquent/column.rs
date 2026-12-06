@@ -58,6 +58,95 @@ impl<M, T: __Text> Column<M, T> {
     }
 }
 
+/// 可从声明列提取日期的模型字段类型。
+#[doc(hidden)]
+pub trait __Date {}
+
+/// 可从声明列提取时间的模型字段类型。
+#[doc(hidden)]
+pub trait __Time {}
+
+/// 可与应用时钟比较的声明式时间戳字段类型。
+#[doc(hidden)]
+pub trait __Timestamp {}
+
+macro_rules! temporal_column_types {
+    ($capability:ident: $($ty:ty),+ $(,)?) => {
+        $(impl $capability for $ty {})+
+        impl<T: $capability> $capability for Option<T> {}
+    };
+}
+
+temporal_column_types!(__Date: jiff::Timestamp, jiff::Zoned, jiff::civil::Date, jiff::civil::DateTime);
+temporal_column_types!(__Time: jiff::Timestamp, jiff::Zoned, jiff::civil::Time, jiff::civil::DateTime);
+temporal_column_types!(__Timestamp: jiff::Timestamp, jiff::Zoned);
+
+impl<M, T: __Date> Column<M, T> {
+    /// 提取日期部分。
+    #[must_use]
+    pub fn date(self) -> Expression {
+        self.expr().date()
+    }
+
+    /// 提取年份，返回整数。
+    #[must_use]
+    pub fn year(self) -> Expression {
+        self.expr().year()
+    }
+
+    /// 提取月份，返回 1 到 12 的整数。
+    #[must_use]
+    pub fn month(self) -> Expression {
+        self.expr().month()
+    }
+
+    /// 提取月内日，返回 1 到 31 的整数。
+    #[must_use]
+    pub fn day(self) -> Expression {
+        self.expr().day()
+    }
+}
+
+impl<M, T: __Time> Column<M, T> {
+    /// 提取时间部分。
+    #[must_use]
+    pub fn time(self) -> Expression {
+        self.expr().time()
+    }
+}
+
+impl<M, T: __Timestamp> Column<M, T> {
+    /// 匹配早于构造条件时的应用时钟的值。必须在应用作用域内调用。
+    #[track_caller]
+    pub fn is_past(self) -> Conditions {
+        self.expr().is_past()
+    }
+
+    /// 匹配晚于构造条件时的应用时钟的值。必须在应用作用域内调用。
+    #[track_caller]
+    pub fn is_future(self) -> Conditions {
+        self.expr().is_future()
+    }
+
+    /// 匹配应用时钟当时的 UTC 日期。必须在应用作用域内调用。
+    #[track_caller]
+    pub fn is_today(self) -> Conditions {
+        self.expr().is_today()
+    }
+
+    /// 匹配早于应用时钟当时 UTC 日期的值。必须在应用作用域内调用。
+    #[track_caller]
+    pub fn is_before_today(self) -> Conditions {
+        self.expr().is_before_today()
+    }
+
+    /// 匹配晚于应用时钟当时 UTC 日期的值。必须在应用作用域内调用。
+    #[track_caller]
+    pub fn is_after_today(self) -> Conditions {
+        self.expr().is_after_today()
+    }
+}
+
 /// 批量写入接受的模型列，支持同类型数组或最多六列的异类型元组。
 pub trait Columns<M> {
     fn names(self) -> Vec<&'static str>;

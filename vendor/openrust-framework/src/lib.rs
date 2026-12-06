@@ -43,7 +43,9 @@ pub mod model {
         IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany, SyncChanges,
     };
     #[doc(hidden)]
-    pub use crate::database::eloquent::{__Text, Decrement, Increment, Null, Updates};
+    pub use crate::database::eloquent::{
+        __Date, __Text, __Time, __Timestamp, Decrement, Increment, Null, Updates,
+    };
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, ChildQuery, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef,

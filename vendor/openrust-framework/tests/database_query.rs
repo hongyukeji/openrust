@@ -1099,6 +1099,172 @@ async fn text_patterns_follow_dialect_and_match_literal_input() {
 }
 
 #[tokio::test]
+async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
+    use openrust::{
+        database::{
+            QueryDecode,
+            query::{Condition, expr},
+        },
+        support::{Date as DateValue, DateTimezone, facades::Date},
+        testing::TestApp,
+        time::{Timestamp, civil},
+    };
+
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let timestamp = match driver.as_str() {
+        "sqlite" => "text",
+        "mysql" => "datetime(6)",
+        "pgsql" => "timestamp(6) with time zone",
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok([("app".into(), json!({"timezone":"Asia/Shanghai"}))].into()))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    assert!(std::panic::catch_unwind(|| col("starts_at").is_past()).is_err());
+
+    for emulate in if driver == "pgsql" {
+        &[false, true][..]
+    } else {
+        &[false][..]
+    } {
+        let db = connection(match driver.as_str() {
+            "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+            "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+            "pgsql" => {
+                json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap(),"emulate_prepares":emulate})
+            }
+            _ => unreachable!(),
+        });
+        db.statement(&format!("create table calendar_expr (id integer primary key, starts_at {timestamp}, due_on date)"), &[]).await.unwrap();
+        db.statement(
+            "insert into calendar_expr values
+            (1, '2026-11-14 23:59:59', '2026-11-14'),
+            (2, '2026-11-15 22:30:00.123456', '2026-11-15'),
+            (3, '2026-11-15 22:30:00.123457', null),
+            (4, '2026-11-16 00:00:00', '2026-11-16'),
+            (5, null, null)",
+            &[],
+        )
+        .await
+        .unwrap();
+        if driver == "sqlite" {
+            db.statement("update calendar_expr set starts_at = '2026-11-16T00:30:00.123456+02:00' where id = 2", &[]).await.unwrap();
+        }
+        let table = || db.table("calendar_expr as e");
+        let start = || col("e.starts_at");
+        let day = "2026-11-15".parse::<civil::Date>().unwrap();
+        let time = "22:30:00".parse::<civil::Time>().unwrap();
+        let matching = async |condition: Condition| {
+            table()
+                .filter(condition)
+                .order_by("e.id")
+                .pluck("e.id")
+                .await
+                .unwrap()
+        };
+        let mut projected = table()
+            .select((
+                start().date().alias("day"),
+                start().time().alias("wall_time"),
+                start().year().alias("year"),
+                start().month().alias("month"),
+                start().day().alias("day_of_month"),
+                expr(day).year().alias("parameter_year"),
+            ))
+            .filter(col("e.id").eq(2));
+        assert!(projected.to_sql().unwrap().contains('?'));
+        assert_eq!(
+            projected.get_bindings().unwrap(),
+            [day.to_string().into(), 2.into()]
+        );
+        let result = projected.first().await.unwrap().unwrap();
+        assert_eq!(
+            civil::Date::decode_query_value(result.get("day").unwrap().clone()).unwrap(),
+            day
+        );
+        let wall_time =
+            civil::Time::decode_query_value(result.get("wall_time").unwrap().clone()).unwrap();
+        assert_eq!(
+            (wall_time.hour(), wall_time.minute(), wall_time.second()),
+            (time.hour(), time.minute(), time.second())
+        );
+        for (name, expected) in [
+            ("year", 2026),
+            ("month", 11),
+            ("day_of_month", 15),
+            ("parameter_year", 2026),
+        ] {
+            assert_eq!(
+                i64::decode_query_value(result.get(name).unwrap().clone()).unwrap(),
+                expected
+            );
+        }
+        let first_day = Some(day);
+        let first_day_ref = &first_day;
+        assert_eq!(
+            matching(start().date().eq(first_day_ref) & start().month().eq(11)).await,
+            [2.into(), 3.into()]
+        );
+        assert_eq!(matching(start().date().eq("2026-11-16")).await, [4.into()]);
+        assert_eq!(
+            civil::Time::decode_query_value(table().value(expr(time).time()).await.unwrap())
+                .unwrap(),
+            time
+        );
+        let grouped = table()
+            .select((start().date().alias("day"), col("*").count().alias("total")))
+            .filter(start().is_not_null())
+            .group_by([start().date()])
+            .order_by(start().date().asc())
+            .get()
+            .await
+            .unwrap();
+        assert_eq!(grouped.len(), 3);
+        assert_eq!(
+            i64::decode_query_value(grouped[1].get("total").unwrap().clone()).unwrap(),
+            2
+        );
+
+        app.app()
+            .scope(async {
+                let freeze = |instant: &str| {
+                    DateValue::from_utc(instant.parse::<Timestamp>().unwrap(), DateTimezone::UTC)
+                };
+                let saved =
+                    Date::with_test_now(Some(freeze("2026-11-15T22:30:00.123456Z")), async {
+                        assert_eq!(matching(start().is_past()).await, [1.into()]);
+                        assert_eq!(
+                            matching(!start().is_past()).await,
+                            [2.into(), 3.into(), 4.into()]
+                        );
+                        assert_eq!(matching(start().is_future()).await, [3.into(), 4.into()]);
+                        assert_eq!(matching(!start().is_future()).await, [1.into(), 2.into()]);
+                        assert_eq!(matching(start().is_today()).await, [2.into(), 3.into()]);
+                        assert_eq!(matching(start().is_before_today()).await, [1.into()]);
+                        assert_eq!(matching(start().is_after_today()).await, [4.into()]);
+                        assert_eq!(
+                            matching(!col("e.due_on").is_after_today()).await,
+                            [1.into(), 2.into()]
+                        );
+                        start().is_today()
+                    })
+                    .await
+                    .unwrap();
+                Date::with_test_now(Some(freeze("2026-11-16T00:00:00Z")), async {
+                    assert_eq!(matching(saved).await, [2.into(), 3.into()]);
+                    assert_eq!(matching(start().is_today()).await, [4.into()]);
+                })
+                .await
+                .unwrap();
+            })
+            .await;
+        db.statement("drop table calendar_expr", &[]).await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn sql_server_query_condition_expressions_preserve_null_and_binding_order() {
     use openrust::database::query::expr;
 
@@ -1129,6 +1295,20 @@ async fn sql_server_query_condition_expressions_preserve_null_and_binding_order(
     assert_eq!(
         patterns.get_bindings().unwrap(),
         [Value::from(r"%\[50\%]%")]
+    );
+
+    let day: openrust::time::civil::Date = "2026-11-15".parse().unwrap();
+    let mut temporal = db
+        .table("scores")
+        .select([col("created_at").year().alias("year")])
+        .filter(col("created_at").date().eq(day));
+    assert_eq!(
+        temporal.to_sql().unwrap(),
+        "select datepart(year, [created_at]) as [year] from [scores] where cast([created_at] as date) = cast(? as date)"
+    );
+    assert_eq!(
+        temporal.get_bindings().unwrap(),
+        [Value::from("2026-11-15")]
     );
 }
 

@@ -1139,6 +1139,7 @@ struct ProjectionTrack {
     id: i64,
     plays: Option<i64>,
     label: Option<ProjectionLabel>,
+    recorded_at: Option<openrust::time::Timestamp>,
 }
 
 #[join_row(table = "sync_key_enum_links")]
@@ -2315,13 +2316,16 @@ async fn exercise_bound_enum_keys(
 async fn exercise_declared_column_projections(connection: &Connection) -> DatabaseResult<()> {
     connection
         .statement(
-            "CREATE TABLE case_projection_tracks (id BIGINT PRIMARY KEY, plays BIGINT, label VARCHAR(48))",
+            "CREATE TABLE case_projection_tracks (id BIGINT PRIMARY KEY, plays BIGINT, label VARCHAR(48), recorded_at TIMESTAMP)",
             &[],
         )
         .await?;
     connection
         .statement(
-            "INSERT INTO case_projection_tracks VALUES (1,5,'100%_Live'), (2,50,'100XZLive'), (3,0,'100%_live'), (4,70,'studio'), (5,5,NULL), (6,NULL,NULL), (7,10,'live')",
+            "INSERT INTO case_projection_tracks VALUES
+            (1,5,'100%_Live','2026-11-14 23:59:59'), (2,50,'100XZLive','2026-11-15 22:30:00'),
+            (3,0,'100%_live','2026-11-15 23:00:00'), (4,70,'studio','2026-11-16 00:00:00'),
+            (5,5,NULL,NULL), (6,NULL,NULL,NULL), (7,10,'live',NULL)",
             &[],
         )
         .await?;
@@ -2330,6 +2334,7 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
     let id = ProjectionTrack::id;
     let plays = ProjectionTrack::plays;
     let label = ProjectionTrack::label;
+    let recorded = ProjectionTrack::recorded_at;
     let ids = |condition| async move {
         let models = query().filter(condition).order_by(id.asc()).get().await?;
         Ok::<_, DatabaseError>(models.iter().map(|track| track.id).collect::<Vec<_>>())
@@ -2340,14 +2345,38 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
     assert_eq!(ids(label.starts_with("100%_")).await?, [1, 3]);
     assert_eq!(ids(label.ends_with("live")).await?, [1, 2, 3, 7]);
     assert_eq!(ids(!label.contains("%_")).await?, [2, 4, 7]);
+    let date: openrust::time::civil::Date = "2026-11-15".parse().unwrap();
+    let time: openrust::time::civil::Time = "22:30:00".parse().unwrap();
+    assert_eq!(
+        ids(recorded.date().eq(date) & recorded.time().eq(time)).await?,
+        [2]
+    );
+    assert_eq!(
+        ids(recorded.year().eq(2026) & recorded.month().eq(11) & recorded.day().eq(16)).await?,
+        [4]
+    );
+    let now = openrust::support::Date::from_utc(
+        "2026-11-15T22:30:00Z".parse().unwrap(),
+        openrust::support::DateTimezone::UTC,
+    );
+    openrust::support::facades::Date::with_test_now(Some(now), async {
+        assert_eq!(ids(recorded.is_past()).await?, [1]);
+        assert_eq!(ids(recorded.is_future()).await?, [3, 4]);
+        assert_eq!(ids(recorded.is_today()).await?, [2, 3]);
+        assert_eq!(ids(recorded.is_before_today()).await?, [1]);
+        assert_eq!(ids(!recorded.is_after_today()).await?, [1, 2, 3]);
+        Ok::<_, DatabaseError>(())
+    })
+    .await
+    .map_err(DatabaseError::QueryDate)??;
     assert_eq!(
         query()
             .from("projection_tracks as recording")
-            .filter(label.contains("%_"))
+            .filter(label.contains("%_") & recorded.date().eq(date))
             .order_by(id.asc())
             .model_keys()
             .await?,
-        [1.into(), 3.into()]
+        [3.into()]
     );
 
     let quiet = query().filter(plays.lt(10));

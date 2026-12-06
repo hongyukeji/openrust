@@ -453,6 +453,23 @@ fn bind_postgres<'a, 'b: 'a>(
             query = query.bind(timestamp);
             continue;
         }
+        if kind == Some("TIMESTAMPTZ") {
+            let invalid =
+                || DatabaseError::InvalidQuery("PostgreSQL timestamp with time zone parameter");
+            let timestamp = match value {
+                Value::Null => None,
+                Value::Text(value) => {
+                    let instant = value.parse::<jiff::Timestamp>().map_err(|_| invalid())?;
+                    Some(
+                        time::OffsetDateTime::from_unix_timestamp_nanos(instant.as_nanosecond())
+                            .map_err(|_| invalid())?,
+                    )
+                }
+                _ => return Err(invalid()),
+            };
+            query = query.bind(timestamp);
+            continue;
+        }
         let integer = match value {
             Value::Integer(value) => Some(*value),
             Value::Text(value) if matches!(kind, Some("INT2" | "INT4" | "INT8")) => Some(

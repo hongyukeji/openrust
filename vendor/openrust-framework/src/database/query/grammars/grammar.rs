@@ -1,7 +1,9 @@
 mod json_predicates;
 mod patterns;
+mod temporal;
 
 pub(in crate::database::query) use patterns::TextPattern;
+pub(in crate::database::query) use temporal::TemporalValue;
 
 use std::{fmt::Write as _, sync::Arc};
 
@@ -327,13 +329,8 @@ impl Grammar {
         operator: &str,
     ) -> DatabaseResult<String> {
         let column = self.column(column)?;
-        let (function, format) = match part {
-            DatePart::Date => ("date", "%Y-%m-%d"),
-            DatePart::Time => ("time", "%H:%M:%S"),
-            DatePart::Day => ("day", "%d"),
-            DatePart::Month => ("month", "%m"),
-            DatePart::Year => ("year", "%Y"),
-        };
+        let function = part.name();
+        let format = part.sqlite_format();
         Ok(match self.dialect {
             Dialect::MySql => format!("{function}({column}) {operator} ?"),
             Dialect::Postgres | Dialect::SqlServer

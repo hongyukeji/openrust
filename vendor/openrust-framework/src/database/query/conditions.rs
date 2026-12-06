@@ -147,6 +147,53 @@ where
     }
 }
 
+macro_rules! temporal_operands {
+    ($($ty:ty => $variant:ident),+ $(,)?) => { $(
+        impl From<$ty> for ValueOperand {
+            fn from(value: $ty) -> Self {
+                Self::Column(Column::temporal_value(super::grammars::TemporalValue::$variant(value)))
+            }
+        }
+
+        impl From<&$ty> for ValueOperand {
+            fn from(value: &$ty) -> Self {
+                (*value).into()
+            }
+        }
+
+        impl From<&Option<$ty>> for ValueOperand {
+            fn from(value: &Option<$ty>) -> Self {
+                value.as_ref().map_or(Self::Value(Value::Null), Into::into)
+            }
+        }
+    )+ };
+}
+
+temporal_operands!(
+    jiff::civil::Date => Date,
+    jiff::civil::Time => Time,
+    jiff::civil::DateTime => DateTime,
+    jiff::Timestamp => Timestamp,
+);
+
+impl From<jiff::Zoned> for ValueOperand {
+    fn from(value: jiff::Zoned) -> Self {
+        value.timestamp().into()
+    }
+}
+
+impl From<&jiff::Zoned> for ValueOperand {
+    fn from(value: &jiff::Zoned) -> Self {
+        value.timestamp().into()
+    }
+}
+
+impl From<&Option<jiff::Zoned>> for ValueOperand {
+    fn from(value: &Option<jiff::Zoned>) -> Self {
+        value.as_ref().map_or(Self::Value(Value::Null), Into::into)
+    }
+}
+
 impl From<&&str> for ValueOperand {
     fn from(value: &&str) -> Self {
         (*value).into()

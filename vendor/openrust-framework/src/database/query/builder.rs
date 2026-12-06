@@ -10,7 +10,7 @@ use crate::support::Collection;
 use super::{
     Conditions, Expression, IntoSelections, QueryLock,
     conditions::{date_methods, predicate_methods},
-    grammars::{DatePart, Grammar, IndexHintKind},
+    grammars::{DatePart, Grammar, IndexHintKind, TemporalValue},
 };
 
 pub(super) mod bindings;
@@ -176,6 +176,9 @@ type ResolveCorrelated = dyn Fn(&Connection, &str) -> DatabaseResult<Column> + S
 #[derive(Clone)]
 enum ColumnOperation {
     Bound(Value),
+    TemporalValue(TemporalValue),
+    DatePart(DatePart, Column),
+    ClockOperand(Column),
     Condition(Conditions),
     Random(Option<i64>),
     VectorDistance(Column, Vec<f64>),
@@ -477,6 +480,7 @@ impl Column {
             operation.as_ref(),
             ColumnOperation::Bound(_)
                 | ColumnOperation::Condition(_)
+                | ColumnOperation::DatePart(..)
                 | ColumnOperation::JsonPath(_)
                 | ColumnOperation::Subselect { exists: false, .. }
         )
@@ -583,11 +587,14 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
                 ColumnOperation::Random(_)
                 | ColumnOperation::Bound(_)
+                | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Correlated(_)
                 | ColumnOperation::Subselect { .. } => {}
                 ColumnOperation::Condition(conditions) => conditions.map_columns(map),
                 ColumnOperation::VectorDistance(column, _)
+                | ColumnOperation::DatePart(_, column)
+                | ColumnOperation::ClockOperand(column)
                 | ColumnOperation::JsonLength(column) => {
                     column.map_identifiers(map);
                 }
@@ -616,6 +623,8 @@ impl Column {
                 | ColumnOperation::Correlated(_) => true,
                 ColumnOperation::Condition(conditions) => conditions.has_subquery(),
                 ColumnOperation::VectorDistance(column, _)
+                | ColumnOperation::DatePart(_, column)
+                | ColumnOperation::ClockOperand(column)
                 | ColumnOperation::JsonLength(column)
                 | ColumnOperation::Aggregate {
                     operand: column, ..
@@ -627,6 +636,7 @@ impl Column {
                     left.has_subquery() || right.has_subquery()
                 }
                 ColumnOperation::Bound(_)
+                | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::Random(_)
                 | ColumnOperation::JsonPath(_) => false,
             },
@@ -650,6 +660,9 @@ impl Column {
             Self::Raw(expression) => &expression.sql,
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Bound(_) => "value",
+                ColumnOperation::TemporalValue(_) => "temporal_value",
+                ColumnOperation::DatePart(part, _) => part.name(),
+                ColumnOperation::ClockOperand(operand) => operand.label(),
                 ColumnOperation::Condition(_) => "condition",
                 ColumnOperation::Random(_) => "random",
                 ColumnOperation::VectorDistance(_, _) => "vector_distance",
@@ -672,6 +685,9 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_ref() {
                 ColumnOperation::Alias { name, .. } => Some(name),
                 ColumnOperation::Bound(_)
+                | ColumnOperation::TemporalValue(_)
+                | ColumnOperation::DatePart(..)
+                | ColumnOperation::ClockOperand(_)
                 | ColumnOperation::Condition(_)
                 | ColumnOperation::JsonPath(_)
                 | ColumnOperation::JsonLength(_)
@@ -754,6 +770,19 @@ impl Column {
                 ColumnOperation::Bound(value) => {
                     sql.push_str(grammar.bound_expression(value));
                     bindings.push(value.clone());
+                }
+                ColumnOperation::TemporalValue(value) => {
+                    grammar.bind_temporal(*value, sql, bindings)
+                }
+                ColumnOperation::DatePart(part, operand) => {
+                    grammar.compile_date_expression(*part, sql, |sql| {
+                        operand.compile(connection, qualifier, sql, bindings, false)
+                    })?;
+                }
+                ColumnOperation::ClockOperand(operand) => {
+                    grammar.compile_clock_operand(sql, |sql| {
+                        operand.compile(connection, qualifier, sql, bindings, false)
+                    })?;
                 }
                 ColumnOperation::Condition(conditions) if grammar.is_sql_server() => {
                     // T-SQL 的条件不是标量，用 CASE 保留 true、false 和 unknown。
