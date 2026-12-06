@@ -134,6 +134,69 @@ fn reload_query_on<M: Model>(
     query.for_persisted_model(model)
 }
 
+#[doc(hidden)]
+pub struct __DeclaredKey<'a, K>(pub &'a K);
+
+#[doc(hidden)]
+pub trait __BindDeclaredKey {
+    fn __bind_declared_key(self) -> DatabaseResult<Value>;
+}
+
+// 宏优先选用与类型化查询相同的数据库转换，保留其绑定错误。
+impl<'a, K> __BindDeclaredKey for &&__DeclaredKey<'a, K>
+where
+    &'a K: TryInto<Value>,
+    <&'a K as TryInto<Value>>::Error: Into<DatabaseError>,
+{
+    fn __bind_declared_key(self) -> DatabaseResult<Value> {
+        self.0.try_into().map_err(Into::into)
+    }
+}
+
+impl<K: serde::Serialize> __BindDeclaredKey for &__DeclaredKey<'_, K> {
+    fn __bind_declared_key(self) -> DatabaseResult<Value> {
+        super::column_aggregate::encode(self.0)
+    }
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __fresh_declared<M: Model>(
+    model: &M,
+    key: DatabaseResult<Value>,
+) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M> {
+    let read = key.and_then(|key| {
+        let query = model.new_query()?;
+        let column = query.qualify_query_column(M::metadata().primary_key);
+        Ok(query
+            .filter(crate::database::query::col(column).eq(key))
+            .first())
+    });
+    async move { read?.await }
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __refresh_declared<'a, M: Model, F>(
+    model: &'a mut M,
+    read: F,
+    loaded: &[Option<&str>],
+) -> impl Future<Output = DatabaseResult<()>> + Send + use<'a, M, F>
+where
+    F: Future<Output = DatabaseResult<Option<M>>> + Send + 'a,
+{
+    let names = loaded.iter().flatten().copied().collect::<Vec<_>>();
+    let relations = NamedRelations::<M>::prepare(&names);
+    with_query_caller(Location::caller(), async move {
+        let mut current = read
+            .await?
+            .ok_or(DatabaseError::ModelNotFound(model.get_table()))?;
+        load_eager_with_transaction(relations?, std::slice::from_mut(&mut current), None).await?;
+        *model = current;
+        Ok(())
+    })
+}
+
 pub(super) async fn refresh<'a, M: Model>(
     model: &'a mut M,
     mut transaction: Option<&mut Transaction>,

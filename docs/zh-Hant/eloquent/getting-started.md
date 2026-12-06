@@ -331,7 +331,29 @@ Artisan 提示與 `TABLE` 的預設說明透過統一譯器及 `lang/<locale>/co
 
 ### 重新整理模型 {#refreshing-models}
 
-`fresh()` 重新讀取獨立實例，`fresh_with_paths(&["posts.comments"])` 也能預先載入已登記的路徑。`refresh()` 更新目前的實例，並重新載入已載入的登記關聯。兩者都按原主鍵從寫入連線讀取，略過全域作用域並包含軟刪除記錄。未儲存的模型呼叫 `fresh()` 會得到 `None`，呼叫 `refresh()` 則維持原狀。資料庫記錄已移除時，`refresh()` 回傳 `ModelNotFound`。需要重新載入的關聯須在 `named_relations()` 登記，中介資料表的 Pivot 投影會保留。重新載入關聯失敗時，目前的屬性保留剛讀取的值，原始快照維持先前的值。
+對使用 `#[model]` 宣告的模型，`fresh()` 依目前主鍵從模型所屬連線讀取獨立實例，遵循一般讀取路由與查詢作用域。找不到相符記錄時傳回 `None`。`refresh()` 在記錄與已載入的宣告式關聯都讀取完成後，替換目前的實例並傳回 `()`。記錄不存在時會回傳 `ModelNotFound`。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model(table = "release_notes")]
+pub struct ReloadableNote {
+    pub id: i64,
+    pub title: String,
+}
+
+pub async fn read_latest_note(note: ReloadableNote) -> DatabaseResult<Option<ReloadableNote>> {
+    let read = note.fresh();
+    drop(note);
+    read.await
+}
+
+pub async fn refresh_declared_note(note: &mut ReloadableNote) -> DatabaseResult<()> {
+    note.refresh().await
+}
+```
+
+`Model` trait 提供從寫入連線依原主鍵讀取的入口，也能讀取被全域作用域排除的記錄。用 `Model::fresh` 取得獨立實例，或用 `Model::refresh` 取得更新後的可變參照。`fresh_with_paths(&["posts.comments"])` 會預先載入已登記路徑。這些 trait 入口支援已登記關聯及中介資料表的 Pivot 投影。對未儲存的模型，兩個 trait 方法分別傳回 `None` 和原模型的可變參照。重新載入關聯失敗時，目前的屬性採用剛讀取的值，原始快照保留先前的值。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};

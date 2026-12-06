@@ -723,6 +723,15 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - Windows Rust 1.95.0 使用锁定依赖通过 `cargo check --workspace --all-targets` 及相关扩展 feature 组合，框架库和六个相关测试目标通过严格 Clippy。`cargo fmt --all --check` 和 `git diff --check` 通过，品牌检查维持基线的 44 处记录。
 - 接续核对实例读取时，独立消费者确认声明式 `fresh` 和 `refresh` 都需从现有 trait 引入。固定 Rust 把两个入口生成在模型上，`fresh` 的 future 可脱离原模型，`refresh` 返回 `()`，并在成功后替换实例及已加载关系。 [固定实例读取定义](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/model.rs#L821-L848)
 
+## LR-03 声明式模型实例回读
+
+- 从 `master` 的 `1ea997fd11ef759b7816cdfba560929532926bda` 接续。固定 Laravel Rust 通过模型读入的连接和当前类型化主键执行 `fresh`、`refresh`。前者返回脱离模型借用的可选实例，后者重载已加载的声明式关系并在成功后整体替换，返回 `()`。旧工作树的独立调用报 E0599，旧版 `6d1a81924` 未找到对应模型方法。 [回读查询](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/write.rs#L542-L553) · [已加载关系回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_relations.rs#L1745-L1759)
+- 声明式入口复用模型查询构建器的连接、读写路由和查询作用域。当前主键优先用类型化查询的数据库绑定转换，保留转换错误。`refresh` 在临时实例上加载原声明式关系，查询、解码或关系加载失败均保留原实例。`Model::fresh`、`Model::refresh` 和锁定刷新沿用原主键、写连接及动态模型契约，使用完全限定的 trait 调用可保有此行为。
+- Rust 1.95.0 独立消费者在未导入 `Model` 时编译两种固有调用，确认创建 `fresh` future 后可释放原实例，`refresh` 的结果类型为 `()`。另一独立消费者使用仅提供序列化的已有主键类型编译模型并实际验证绑定值。三语示例分别编译，最终站点在根路径和 `/docs/` 共通过 18 项浏览器检查。
+- WSL2 x86_64 使用 Rust 1.95.0 和锁定依赖通过 86 项定向回归。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 覆盖当前主键、独立实例、已加载关系及未加载关系、枚举键绑定错误、缺失记录和关系加载失败。SQLite 真实 HTTP 验证正常回读及缺失记录的 404，PostgreSQL 独立 Artisan 执行同一回读用例。SQLite 读写分离验证声明式回读从读库取值，显式 trait 回读从写库取值。SQLite、MySQL 8.4 的手写模型回归验证原主键、软删除和锁定刷新路径。
+- Windows Rust 1.95.0 使用锁定依赖通过全工作区全目标及相关扩展 feature 组合检查，框架库和七个相关测试目标通过严格 Clippy。首次 Clippy 复用了旧过程宏，宏源码哈希校验后刷新隔离快照的文件时间，重编过程宏并通过。`cargo fmt --all --check` 和 `git diff --check` 通过，品牌扫描维持基线的 44 处记录。
+- 邻接的 `update_values`、`load`、`load_missing`、`load_count`、`load_exists` 和 `without_relations` 在同类独立消费者中仍报 E0599，接续按固定实例 API 核对。 [固定实例写入和关系方法](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/model.rs#L854-L923)
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

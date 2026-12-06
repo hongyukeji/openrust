@@ -113,7 +113,9 @@ pub use morph_type::{Morph, MorphType};
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;
 #[doc(hidden)]
-pub use persistence::__destroy;
+pub use persistence::{
+    __BindDeclaredKey, __DeclaredKey, __destroy, __fresh_declared, __refresh_declared,
+};
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};
 pub use relation_count::{CountOperand, RelationCount, RelationCountSource};

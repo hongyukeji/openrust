@@ -901,6 +901,20 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         [11]
     );
     assert_eq!(first.await?.map(|model| model.score), Some(11));
+    let mut reload = app
+        .scope(async { RoutedCursor::find_or_fail(1_i64).await })
+        .await?;
+    let read_replica = reload.fresh();
+    reload.score = 99;
+    assert_eq!(read_replica.await?.map(|model| model.score), Some(11));
+    let _: () = reload.refresh().await?;
+    assert_eq!(reload.score, 11);
+    assert_eq!(
+        openrust::model::Model::fresh(&reload)
+            .await?
+            .map(|model| model.score),
+        Some(22)
+    );
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),

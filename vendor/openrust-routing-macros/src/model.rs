@@ -770,6 +770,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let mut registrations = Vec::new();
     let mut empty = Vec::new();
     let mut project = Vec::new();
+    let mut loaded_relations = Vec::new();
     let mut validate = Vec::new();
     let mut writable_relations = Vec::new();
     let mut morph_updates = Vec::new();
@@ -777,6 +778,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     for relation in &relations {
         let field = &relation.field;
         let relation_name = field.unraw().to_string();
+        loaded_relations.push(quote!(self.#field.is_loaded().then_some(#relation_name)));
         let (factory, descriptor, constructor) =
             relation.factory(&snake, &columns, key, &relations)?;
         let write = match relation.kind {
@@ -1134,6 +1136,26 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 Output = ::openrust::database::DatabaseResult<::core::option::Option<Self>>
             > + ::core::marker::Send + use<C> {
                 Self::query().filter(condition).first()
+            }
+
+            /// 按当前主键和模型的读取连接取得独立的最新实例。
+            #[track_caller]
+            #vis fn fresh(&self) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<::core::option::Option<Self>>
+            > + ::core::marker::Send + use<> {
+                use #framework::__BindDeclaredKey as _;
+                let key = (&&#framework::__DeclaredKey(&self.#key_field)).__bind_declared_key();
+                #framework::__fresh_declared(self, key)
+            }
+
+            /// 重新读取模型和已经加载的关系，再整体替换当前实例。
+            #[track_caller]
+            #vis fn refresh(&mut self) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<()>
+            > + ::core::marker::Send + '_ {
+                let read = self.fresh();
+                let loaded = [#(#loaded_relations),*];
+                #framework::__refresh_declared(self, read, &loaded)
             }
 
             #[track_caller]

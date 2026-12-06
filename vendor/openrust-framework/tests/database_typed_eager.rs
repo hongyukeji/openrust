@@ -1899,6 +1899,20 @@ mod static_model_reads {
 
     use super::DeclaredAuthor;
 
+    #[openrust::model::model(table = "eager_authors")]
+    struct ReloadAuthor {
+        id: i64,
+        mentor_id: Option<i64>,
+        #[has_many(foreign_key = "author_id")]
+        unavailable_posts: openrust::model::HasMany<UnavailablePost>,
+    }
+
+    #[openrust::model::model(table = "missing_reload_posts")]
+    struct UnavailablePost {
+        id: i64,
+        author_id: i64,
+    }
+
     pub async fn exercise() -> DatabaseResult<()> {
         let mut ids: Vec<_> = DeclaredAuthor::all()
             .await?
@@ -1948,13 +1962,74 @@ mod static_model_reads {
         Ok(())
     }
 
+    pub async fn reload() -> DatabaseResult<()> {
+        let mut author = DeclaredAuthor::query()
+            .with(DeclaredAuthor::posts)
+            .find_or_fail(2)
+            .await?;
+        assert!(author.posts.is_loaded());
+        assert!(!author.mentor.is_loaded());
+        assert_eq!(author.posts[0].author_id, 2);
+
+        let copy = author.fresh();
+        author.id = 1;
+        let original = copy.await?.expect("构造时选定的模型应存在");
+        assert_eq!(original.id, 2);
+        assert!(!original.posts.is_loaded());
+        let _: () = author.refresh().await?;
+        assert_eq!(author.id, 1);
+        assert_eq!(author.mentor_id, None);
+        assert!(author.posts.is_loaded() && !author.posts.is_empty());
+        assert!(author.posts.iter().all(|post| post.author_id == 1));
+        assert!(!author.mentor.is_loaded());
+
+        author.id = -1;
+        assert!(author.fresh().await?.is_none());
+        assert!(matches!(
+            author.refresh().await,
+            Err(DatabaseError::ModelNotFound("eager_authors"))
+        ));
+        assert_eq!(author.id, -1);
+        assert!(author.posts.is_loaded() && !author.posts.is_empty());
+
+        let mut broken = ReloadAuthor::find_or_fail(2).await?;
+        openrust::model::Model::set_relation::<
+            openrust::database::eloquent::relations::HasMany<ReloadAuthor, UnavailablePost>,
+        >(
+            &mut broken,
+            "unavailable_posts",
+            openrust::database::eloquent::RelatedCollection::from_shared(Vec::new()),
+        );
+        assert!(broken.unavailable_posts.is_loaded());
+        broken.mentor_id = Some(91);
+        assert!(matches!(
+            broken.refresh().await,
+            Err(DatabaseError::Driver { .. })
+        ));
+        assert_eq!(broken.mentor_id, Some(91));
+        assert!(broken.unavailable_posts.is_loaded());
+        assert_eq!(
+            broken.fresh().await?.expect("作者应存在").mentor_id,
+            Some(1)
+        );
+        Ok(())
+    }
+
     pub async fn missing() -> DatabaseResult<DeclaredAuthor> {
         DeclaredAuthor::find_or_fail(-1).await
+    }
+
+    pub async fn missing_refresh() -> DatabaseResult<DeclaredAuthor> {
+        let mut author = DeclaredAuthor::find_or_fail(2).await?;
+        author.id = -1;
+        author.refresh().await?;
+        Ok(author)
     }
 }
 
 async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()> {
     static_model_reads::exercise().await?;
+    static_model_reads::reload().await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -2975,6 +3050,20 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
             ..
         })
     ));
+    let mut member = EnumSyncMember::find_or_fail(Active).await?;
+    assert_eq!(
+        member.fresh().await?.expect("枚举主键应能回读").code,
+        Active
+    );
+    member.code = Invalid;
+    assert!(matches!(
+        member.refresh().await,
+        Err(DatabaseError::Driver {
+            source: openrust::database::sqlx::Error::Encode(_),
+            ..
+        })
+    ));
+    assert_eq!(member.code, Invalid);
     let fallback_calls = Arc::new(AtomicUsize::new(0));
     let calls = fallback_calls.clone();
     assert!(
@@ -7752,6 +7841,7 @@ async fn sqlite_typed_eager_through_http() {
 
     async fn with_declared_models() -> Result<ResponseJson<Json>, HttpError> {
         static_model_reads::exercise().await?;
+        static_model_reads::reload().await?;
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
@@ -7904,6 +7994,10 @@ async fn sqlite_typed_eager_through_http() {
             router.get(
                 "/authors/missing-declared-model",
                 static_model_reads::missing,
+            )?;
+            router.get(
+                "/authors/missing-declared-refresh",
+                static_model_reads::missing_refresh,
             )?;
             router.get("/authors/missing-related-post", missing_related_post)?;
             router.post("/declared-owners", write_bound_owner)?;
@@ -8076,6 +8170,12 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[0]["linked_posts"][0]["join"]["weight"], 3);
     let response = client
         .get(format!("{url}/missing-declared-model"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 404);
+    let response = client
+        .get(format!("{url}/missing-declared-refresh"))
         .send()
         .await
         .unwrap();

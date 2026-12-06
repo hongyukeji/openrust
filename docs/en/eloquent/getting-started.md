@@ -332,7 +332,29 @@ Artisan messages and the default `TABLE` documentation label use the shared tran
 
 ### Refreshing models {#refreshing-models}
 
-`fresh()` reads a separate instance. `fresh_with_paths(&["posts.comments"])` also preloads registered paths. `refresh()` updates the current instance and reloads its loaded registered relations. Both use the model’s original key and write connection, bypassing global scopes and including soft-deleted rows. An unsaved model yields `None` from `fresh()` and stays as it is after `refresh()`. For a missing database row, `refresh()` returns `ModelNotFound`. Register relationships in `named_relations()` to allow `refresh()` to reload them. Intermediate Pivot projections are retained. If reloading a relationship fails, the current attributes contain the values just read and the original snapshot stays at its previous values.
+On a model declared with `#[model]`, `fresh()` reads a separate instance using the current primary key, the model’s connection, and ordinary read routing and scopes. It returns `None` when no row matches. `refresh()` returns `()` and replaces the instance once the row and its loaded declared relationships are available. A missing row returns `ModelNotFound`.
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model(table = "release_notes")]
+pub struct ReloadableNote {
+    pub id: i64,
+    pub title: String,
+}
+
+pub async fn read_latest_note(note: ReloadableNote) -> DatabaseResult<Option<ReloadableNote>> {
+    let read = note.fresh();
+    drop(note);
+    read.await
+}
+
+pub async fn refresh_declared_note(note: &mut ReloadableNote) -> DatabaseResult<()> {
+    note.refresh().await
+}
+```
+
+The `Model` trait exposes reloads by the original key on the write connection, including rows hidden by global scopes. Use `Model::fresh` for a separate instance or `Model::refresh` to return the updated mutable reference. `fresh_with_paths(&["posts.comments"])` preloads registered paths. These trait operations support registered relationships and intermediate Pivot projections. For unsaved models, the trait methods return `None` and the original mutable reference, respectively. If a relationship reload fails, the current attributes contain the values just read and the original snapshot retains the previous values.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};

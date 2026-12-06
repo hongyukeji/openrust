@@ -331,7 +331,29 @@ Artisan 提示和 `TABLE` 的默认说明通过统一译器和 `lang/<locale>/co
 
 ### 刷新模型 {#refreshing-models}
 
-`fresh()` 回读独立实例，`fresh_with_paths(&["posts.comments"])` 还能预加载已登记路径。`refresh()` 更新当前实例，并重载已加载的登记关系。两者都按原主键从写连接回读，跳过全局作用域并包含软删除记录。未保存的模型调用 `fresh()` 得到 `None`，调用 `refresh()` 保持原状。数据库记录已移除时，`refresh()` 返回 `ModelNotFound`。需要重载的关系须在 `named_relations()` 登记，中间表 Pivot 投影保留。关系重载失败时，当前属性保留刚读到的值，原始快照保持此前的值。
+对使用 `#[model]` 声明的模型，`fresh()` 按当前主键从模型所属连接回读独立实例，遵循常规读路由和查询作用域。找不到匹配记录时返回 `None`。`refresh()` 会在记录和已加载的声明式关系都读到后替换当前实例，并返回 `()`。记录缺失时返回 `ModelNotFound`。
+
+```rust
+use openrust::{database::DatabaseResult, model::model};
+
+#[model(table = "release_notes")]
+pub struct ReloadableNote {
+    pub id: i64,
+    pub title: String,
+}
+
+pub async fn read_latest_note(note: ReloadableNote) -> DatabaseResult<Option<ReloadableNote>> {
+    let read = note.fresh();
+    drop(note);
+    read.await
+}
+
+pub async fn refresh_declared_note(note: &mut ReloadableNote) -> DatabaseResult<()> {
+    note.refresh().await
+}
+```
+
+`Model` trait 提供从写连接按原主键回读的入口，也能读取被全局作用域排除的记录。用 `Model::fresh` 获取独立实例，或用 `Model::refresh` 获取更新后的可变引用。`fresh_with_paths(&["posts.comments"])` 会预加载已登记路径。这些 trait 入口支持已登记关系及中间表 Pivot 投影。对未保存的模型，两个 trait 方法分别返回 `None` 和原模型的可变引用。关系重载失败时，当前属性采用刚读到的值，原始快照保留此前的值。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};
