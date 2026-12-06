@@ -76,7 +76,9 @@ pub use exists::{IntoHas, MorphOf, MorphRelation};
 #[doc(hidden)]
 pub use fields::FieldModel as __FieldModel;
 pub(crate) use fields::FieldModel;
-pub use fill::{Assignments, Fill, FillRef, FillValue, update_filled};
+#[doc(hidden)]
+pub use fill::{__FillReplicaColumn, __ReplicaColumn};
+pub use fill::{Assignments, Fill, FillRef, FillValue, Replica, update_filled};
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
@@ -129,6 +131,8 @@ pub use soft_deleting_scope::SoftDeletingScope;
 pub(crate) use strictness::ModelPolicies;
 pub use touches::Touches;
 pub use unique_ids::UniqueId;
+#[doc(hidden)]
+pub use unique_ids::{__KeyGenerator, __KeyType, __ResolveKeyGenerator};
 
 /// The raw attributes of a model, keyed by column name.
 pub type Attributes = BTreeMap<String, Value>;

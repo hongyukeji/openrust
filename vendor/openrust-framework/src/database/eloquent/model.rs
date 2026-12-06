@@ -93,6 +93,11 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[doc(hidden)]
+    fn __key_generator() -> Option<super::UniqueId> {
+        Self::metadata().unique_id
+    }
+
+    #[doc(hidden)]
     fn __declared_column_changes(&self) -> DatabaseResult<Attributes> {
         Ok(Attributes::new())
     }
@@ -721,7 +726,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     fn unique_ids() -> &'static [&'static str] {
         let metadata = Self::metadata();
         metadata.unique_ids.unwrap_or_else(|| {
-            if metadata.unique_id.is_some() {
+            if Self::__key_generator().is_some() {
                 std::slice::from_ref(&metadata.primary_key)
             } else {
                 &[]
@@ -747,16 +752,13 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     fn new_unique_id(&self) -> DatabaseResult<Option<String>> {
-        Self::metadata()
-            .unique_id
+        Self::__key_generator()
             .map(super::UniqueId::generate)
             .transpose()
     }
 
     fn is_valid_unique_id(value: &str) -> bool {
-        Self::metadata()
-            .unique_id
-            .is_none_or(|kind| kind.valid(value))
+        Self::__key_generator().is_none_or(|kind| kind.valid(value))
     }
 
     fn set_unique_ids(&mut self) -> impl Future<Output = DatabaseResult<()>> + Send {
@@ -1307,7 +1309,7 @@ pub trait Model: Sized + Send + Sync + 'static {
             .unique_ids_for_instance()
             .contains(&self.get_key_name())
         {
-            match Self::metadata().unique_id {
+            match Self::__key_generator() {
                 Some(super::UniqueId::Uuid) => ModelKeyType::Uuid,
                 Some(super::UniqueId::Ulid) => ModelKeyType::Ulid,
                 None => ModelKeyType::Integer,

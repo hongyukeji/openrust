@@ -1,13 +1,13 @@
-use std::marker::PhantomData;
+use std::{fmt, marker::PhantomData};
 
 use crate::{
-    database::{DatabaseError, DatabaseResult, Value},
+    database::{DatabaseError, DatabaseResult, QueryDecode, Value},
     encryption::{Encryptable, Encrypted},
     validation::Sometimes,
 };
 
 use super::{
-    Attributes, Column, Model,
+    Attributes, Column, Columns, Model,
     casts::{self, CastOverrides},
 };
 
@@ -15,6 +15,98 @@ use super::{
 pub trait Fill<M: Model>: Send {
     #[doc(hidden)]
     fn __fill(self, assignments: &mut Assignments<M>) -> DatabaseResult<()>;
+}
+
+type CopyColumns<M> = fn(&M, &[&str], &mut Assignments<M>) -> DatabaseResult<()>;
+
+/// 从声明式模型的当前列值填充一条新记录。
+#[must_use = "副本用于填充创建操作，例如 `create!(Post { ..post.replicate() })`"]
+pub struct Replica<'a, M: Model> {
+    model: &'a M,
+    except: Vec<&'static str>,
+    copy_columns: CopyColumns<M>,
+}
+
+impl<'a, M: Model> Replica<'a, M> {
+    #[doc(hidden)]
+    pub const fn __new(model: &'a M, copy_columns: CopyColumns<M>) -> Self {
+        Self {
+            model,
+            except: Vec::new(),
+            copy_columns,
+        }
+    }
+
+    /// 省略指定列，让数据库填入默认值或 NULL。接受列数组或元组。
+    pub fn except(mut self, columns: impl Columns<M>) -> Self {
+        self.except.extend(columns.names());
+        self
+    }
+}
+
+impl<M: Model> Fill<M> for Replica<'_, M> {
+    fn __fill(self, assignments: &mut Assignments<M>) -> DatabaseResult<()> {
+        (self.copy_columns)(self.model, &self.except, assignments)
+    }
+}
+
+impl<M: Model> fmt::Debug for Replica<'_, M> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Replica")
+            .field("model", &std::any::type_name::<M>())
+            .field("except", &self.except)
+            .finish()
+    }
+}
+
+#[doc(hidden)]
+pub struct __ReplicaColumn<'a, T>(pub &'a T);
+
+#[doc(hidden)]
+pub trait __FillReplicaColumn<M: Model, T> {
+    fn __copy_to(
+        self,
+        source: &M,
+        column: Column<M, T>,
+        target: &mut Assignments<M>,
+    ) -> DatabaseResult<()>;
+}
+
+impl<M: Model, T: FillValue<T> + Clone> __FillReplicaColumn<M, T> for &&__ReplicaColumn<'_, T> {
+    fn __copy_to(
+        self,
+        _: &M,
+        column: Column<M, T>,
+        target: &mut Assignments<M>,
+    ) -> DatabaseResult<()> {
+        target.__set(column, self.0.clone())
+    }
+}
+
+impl<M: Model, T: QueryDecode + serde::Serialize> __FillReplicaColumn<M, T>
+    for &__ReplicaColumn<'_, T>
+{
+    fn __copy_to(
+        self,
+        source: &M,
+        column: Column<M, T>,
+        target: &mut Assignments<M>,
+    ) -> DatabaseResult<()> {
+        let encode = super::column_aggregate::encode;
+        let current = encode(self.0)?;
+        let value = match source.state().get_attribute(column.name()) {
+            Some(stored)
+                if super::column_aggregate::encode(T::decode_query_value(stored.clone())?)?
+                    == current =>
+            {
+                stored.clone()
+            }
+            _ => current,
+        };
+        target.attributes.insert(column.name().to_owned(), value);
+        Ok(())
+    }
 }
 
 /// 从借用的输入复制模型字段。
@@ -81,6 +173,8 @@ fill_scalars!(
     serde_json::Value => Value::Json,
     crate::hash::PasswordHash => Value::from,
     crate::auth::RememberToken => Value::from,
+    uuid::Uuid => Value::from,
+    ulid::Ulid => Value::from,
 );
 
 impl<T, V: FillValue<T>> FillValue<Option<T>> for Option<V> {

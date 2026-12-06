@@ -894,7 +894,24 @@ pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
 
 ## 复制模型 {#replicating-models}
 
-调用 `replicate(&[]).await?` 创建尚未保存的副本。框架会排除主键、已配置的时间戳和内部中间表键。可传入其他要排除的列名。副本保留已加载的关系，也可以单独移除关系。副本沿用源模型的数据库连接并触发 `Replicating` 生命周期事件。使用 `replicate_quietly` 跳过该事件，调用 `save` 插入副本。
+将声明式模型的 `source.replicate()` 传给 `create!` 或 `ModelName::create().fill(...)`。复制当前列值时省略主键、时间戳和已加载的关系。`create!` 中的显式字段或 `fill` 之后的设置器会覆盖复制值。向 `except` 传入模型列的数组或元组可省略这些列，由数据库填入默认值或 NULL。数据库连接由创建操作决定。必填的字符串主键需要提供新值，整数以及类型化 UUID、ULID 主键按正常规则生成。
+
+```rust
+use openrust::{database::DatabaseResult, model::{create, model}};
+
+#[model]
+pub struct ProjectNote {
+    pub id: i64,
+    pub title: String,
+    pub subtitle: Option<String>,
+}
+
+pub async fn copy_project_note(source: &ProjectNote) -> DatabaseResult<ProjectNote> {
+    create!(ProjectNote { title: "Copy", ..source.replicate().except([ProjectNote::subtitle]) }).await
+}
+```
+
+需要创建保留源连接和已加载关系的未保存副本时，调用 `Model::replicate`。该方法会触发 `Replicating` 生命周期事件。使用 `Model::replicate_quietly` 跳过该事件，调用 `save` 插入副本。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};

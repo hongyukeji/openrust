@@ -80,6 +80,13 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
         #(#fill)*
         #(#arithmetic)*
 
+        impl ::openrust::database::eloquent::__KeyGenerator for #name {
+            fn __key_generator() -> ::core::option::Option<::openrust::database::eloquent::UniqueId> {
+                use ::openrust::database::eloquent::{__KeyType, __ResolveKeyGenerator as _};
+                (&&__KeyType::<#ty>::VALUE).__resolve_key_generator()
+            }
+        }
+
         impl ::openrust::validation::TransformText for #name
         where for<'__input> #ty: ::openrust::validation::TransformText {
             fn transform_text(&mut self, transform: ::openrust::validation::TextTransform) {

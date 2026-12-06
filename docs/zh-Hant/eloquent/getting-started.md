@@ -894,7 +894,24 @@ pub async fn remove_selected_flights(ids: &[i64]) -> DatabaseResult<u64> {
 
 ## 複製模型 {#replicating-models}
 
-呼叫 `replicate(&[]).await?` 建立尚未儲存的副本。框架會排除主鍵、已設定的時間戳記和內部中介資料表鍵。可傳入其他要排除的欄位名稱。副本保留已載入的關聯，也可以單獨移除關聯。副本沿用來源模型的資料庫連線並觸發 `Replicating` 生命週期事件。使用 `replicate_quietly` 跳過該事件，呼叫 `save` 插入副本。
+將宣告式模型的 `source.replicate()` 傳給 `create!` 或 `ModelName::create().fill(...)`。複製目前欄位值時省略主鍵、時間戳記和已載入的關聯。`create!` 中明確設定的欄位或 `fill` 之後的設定方法會覆寫複製值。將模型欄位的陣列或元組傳給 `except` 可省略這些欄位，由資料庫填入預設值或 NULL。資料庫連線由建立操作決定。必填的字串主鍵需要提供新值，整數以及型別化 UUID、ULID 主鍵依正常規則產生。
+
+```rust
+use openrust::{database::DatabaseResult, model::{create, model}};
+
+#[model]
+pub struct ProjectNote {
+    pub id: i64,
+    pub title: String,
+    pub subtitle: Option<String>,
+}
+
+pub async fn copy_project_note(source: &ProjectNote) -> DatabaseResult<ProjectNote> {
+    create!(ProjectNote { title: "Copy", ..source.replicate().except([ProjectNote::subtitle]) }).await
+}
+```
+
+需要建立保留來源連線和已載入關聯的未儲存副本時，呼叫 `Model::replicate`。該方法會觸發 `Replicating` 生命週期事件。使用 `Model::replicate_quietly` 跳過該事件，呼叫 `save` 插入副本。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};

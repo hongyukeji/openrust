@@ -2209,6 +2209,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     static_model_reads::reload().await?;
     static_model_reads::load_instances().await?;
     static_model_reads::write_with_failed_reload().await?;
+    Box::pin(replica_consumer::exercise(connection)).await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -2275,6 +2276,185 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .delete()
         .await?;
     Ok(())
+}
+
+mod replica_consumer {
+    use openrust::{
+        database::{Connection, DatabaseError, DatabaseResult},
+        model::{BelongsTo, Replica, create, model},
+        str::{Ulid, Uuid},
+    };
+
+    use super::DeclaredAuthor;
+
+    #[model(table = "replica_posts")]
+    struct ReplicaPost {
+        id: i64,
+        #[column("display_label")]
+        label: String,
+        nickname: Option<String>,
+        #[default]
+        score: i64,
+        payload: Vec<u8>,
+        author_id: i64,
+        #[belongs_to]
+        author: BelongsTo<DeclaredAuthor>,
+        created_at: String,
+        updated_at: String,
+    }
+
+    #[model(table = "replica_uuid")]
+    struct UuidEntry {
+        id: Uuid,
+        label: String,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, openrust::Newtype, serde::Serialize)]
+    #[serde(transparent)]
+    struct EntryId(Ulid);
+
+    #[model(table = "replica_ulid")]
+    struct UlidEntry {
+        id: EntryId,
+        label: String,
+    }
+
+    #[model(table = "replica_manual")]
+    struct ManualEntry {
+        id: String,
+        label: String,
+    }
+
+    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        let mut schema = connection.get_schema_builder();
+        schema
+            .create("replica_posts", |table| {
+                table.id();
+                table.string("display_label", None);
+                table.string("nickname", None).nullable();
+                table.big_integer("score").default(7_i64);
+                table.binary("payload");
+                table.big_integer("author_id");
+                table.string("created_at", None);
+                table.string("updated_at", None);
+            })
+            .await?;
+        schema
+            .create("replica_uuid", |table| {
+                table.uuid("id").primary();
+                table.string("label", None);
+            })
+            .await?;
+        schema
+            .create("replica_ulid", |table| {
+                table.ulid("id").primary();
+                table.string("label", None);
+            })
+            .await?;
+        schema
+            .create("replica_manual", |table| {
+                table.string("id", None).primary();
+                table.string("label", None);
+            })
+            .await?;
+
+        let old_time = "2000-01-01 00:00:00";
+        let mut original = create!(ReplicaPost {
+            label: "初始记录",
+            nickname: "旧昵称",
+            score: 9_i64,
+            payload: vec![1_u8, 2],
+            author_id: 2_i64,
+            created_at: old_time,
+            updated_at: old_time,
+        })
+        .await?;
+        original.load(ReplicaPost::author).await?;
+        original.payload = vec![0, 255, 17];
+        original.score = 12;
+        let input: Replica<'_, ReplicaPost> = original.replicate();
+        let copy = create!(ReplicaPost {
+            label: "同值副本",
+            ..input
+        })
+        .await?;
+        assert_ne!(copy.id, original.id);
+        assert_ne!(copy.created_at, old_time);
+        assert_ne!(copy.updated_at, old_time);
+        assert_eq!(copy.label, "同值副本");
+        assert_eq!(copy.score, 12);
+        assert_eq!(copy.payload, [0, 255, 17]);
+        assert_eq!(copy.author_id, 2);
+        assert_eq!(copy.nickname.as_deref(), Some("旧昵称"));
+        assert!(!copy.author.is_loaded());
+        assert!(original.author.is_loaded());
+
+        let defaults = ReplicaPost::create()
+            .fill(
+                original
+                    .replicate()
+                    .except((ReplicaPost::nickname, ReplicaPost::score)),
+            )
+            .label("默认值副本")
+            .await?;
+        assert_eq!((defaults.nickname, defaults.score), (None, 7));
+        assert!(matches!(
+            create!(ReplicaPost { ..original.replicate().except([ReplicaPost::label]) }).await,
+            Err(DatabaseError::MissingModelColumns { columns, .. }) if columns == ["display_label"]
+        ));
+        assert_eq!(ReplicaPost::query().count().await?, 3);
+        let stored = ReplicaPost::find_or_fail(original.id).await?;
+        assert_eq!(
+            (stored.label.as_str(), stored.score, stored.payload),
+            ("初始记录", 9, vec![1, 2])
+        );
+
+        let uuid = create!(UuidEntry {
+            label: "UUID 原件"
+        })
+        .await?;
+        let uuid_copy = create!(UuidEntry { ..uuid.replicate() }).await?;
+        assert_eq!(uuid_copy.label, uuid.label);
+        assert_ne!(uuid_copy.id, uuid.id);
+        assert_eq!(uuid_copy.id.get_version_num(), 7);
+
+        let ulid = create!(UlidEntry {
+            label: "ULID 原件"
+        })
+        .await?;
+        let ulid_copy = create!(UlidEntry { ..ulid.replicate() }).await?;
+        assert_eq!(ulid_copy.label, ulid.label);
+        assert_ne!(ulid_copy.id, ulid.id);
+
+        let manual = create!(ManualEntry {
+            id: "source",
+            label: "自定义主键"
+        })
+        .await?;
+        assert!(matches!(
+            create!(ManualEntry { ..manual.replicate() }).await,
+            Err(DatabaseError::MissingModelColumns { columns, .. }) if columns == ["id"]
+        ));
+        let manual_copy = create!(ManualEntry {
+            id: "copy",
+            ..manual.replicate()
+        })
+        .await?;
+        assert_eq!(
+            (manual_copy.id.as_str(), manual_copy.label),
+            ("copy", manual.label)
+        );
+
+        for table in [
+            "replica_posts",
+            "replica_uuid",
+            "replica_ulid",
+            "replica_manual",
+        ] {
+            schema.drop(table).await?;
+        }
+        Ok(())
+    }
 }
 
 async fn exercise_declared_filter_defaults(connection: &Connection) -> DatabaseResult<()> {
@@ -8052,6 +8232,7 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(replica_consumer::exercise(&Db::connection(None)?)).await?;
         Box::pin(exercise_typed_morph_columns(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_many_to_many_creates(&Db::connection(None)?)).await?;

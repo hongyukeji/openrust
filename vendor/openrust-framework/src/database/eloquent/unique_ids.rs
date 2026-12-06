@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::{any::TypeId, marker::PhantomData, sync::Mutex};
 
 use crate::database::{DatabaseError, DatabaseResult, Value};
 
@@ -7,6 +7,39 @@ use crate::database::{DatabaseError, DatabaseResult, Value};
 pub enum UniqueId {
     Uuid,
     Ulid,
+}
+
+#[doc(hidden)]
+pub struct __KeyType<K>(PhantomData<fn() -> K>);
+
+impl<K> __KeyType<K> {
+    pub const VALUE: Self = Self(PhantomData);
+}
+
+#[doc(hidden)]
+pub trait __KeyGenerator {
+    fn __key_generator() -> Option<UniqueId>;
+}
+
+#[doc(hidden)]
+pub trait __ResolveKeyGenerator {
+    fn __resolve_key_generator(self) -> Option<UniqueId>;
+}
+
+impl<K: __KeyGenerator> __ResolveKeyGenerator for &&__KeyType<K> {
+    fn __resolve_key_generator(self) -> Option<UniqueId> {
+        K::__key_generator()
+    }
+}
+
+impl<K: 'static> __ResolveKeyGenerator for &__KeyType<K> {
+    fn __resolve_key_generator(self) -> Option<UniqueId> {
+        match TypeId::of::<K>() {
+            key if key == TypeId::of::<uuid::Uuid>() => Some(UniqueId::Uuid),
+            key if key == TypeId::of::<ulid::Ulid>() => Some(UniqueId::Ulid),
+            _ => None,
+        }
+    }
 }
 
 impl UniqueId {

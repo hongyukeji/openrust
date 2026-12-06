@@ -1012,6 +1012,13 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let changes = columns.iter().map(|Scalar { field, column, .. }| quote!(
         ::openrust::model::__declared_column_changes(&self.__eloquent_state, &mut changes, #column, &self.#field)?;
     ));
+    let replica_columns = columns.iter()
+        .filter(|column| column.field != key.field && column.field != "created_at" && column.field != "updated_at")
+        .map(|Scalar { field, column, .. }| quote! {
+            if !except.contains(&#column) {
+                (&&#framework::__ReplicaColumn(&source.#field)).__copy_to(source, Self::#field, target)?;
+            }
+        });
     let refresh = || {
         columns.iter().map(|Scalar { field, ty, column, .. }| quote!(
         #column => { self.#field = ::openrust::model::__model_column::<#ty>(&self.__eloquent_state, #table, #column, false).unwrap_or_default(); }
@@ -1232,6 +1239,16 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 #framework::__copy_declared_without_relations(self)
             }
 
+            /// 将当前列值作为创建输入，省略主键、时间戳和已加载的关联。
+            #vis fn replicate(&self) -> ::openrust::model::Replica<'_, Self> {
+                ::openrust::model::Replica::__new(self, |source, except, target| {
+                    use #framework::__FillReplicaColumn as _;
+                    let _ = (source, except, &target);
+                    #(#replica_columns)*
+                    Ok(())
+                })
+            }
+
             #(#relation_loaders)*
             #(#aggregate_loaders)*
 
@@ -1368,6 +1385,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
             fn __refresh_declared_columns(&mut self) { #(self.__refresh_declared_column(#refresh_all);)* }
             fn __declared_columns() -> &'static [&'static str] { &[#(#declared_columns),*] }
+            fn __key_generator() -> ::core::option::Option<#framework::UniqueId> {
+                use #framework::__ResolveKeyGenerator as _;
+                (&&#framework::__KeyType::<#key_ty>::VALUE).__resolve_key_generator()
+            }
             fn __declared_column_changes(&self) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
                 let mut changes = #framework::Attributes::new();
                 #(#changes)*

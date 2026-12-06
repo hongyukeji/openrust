@@ -894,7 +894,24 @@ For SQL-only batch deletes, implement `MassPrunable` and register it with `Model
 
 ## Replicating Models {#replicating-models}
 
-Call `replicate(&[]).await?` to create an unsaved copy. The primary key, configured timestamps, and internal through key are excluded. Pass additional column names to omit them. Loaded relations are available on the copy and can be removed independently. The copy keeps the source database connection and receives the `Replicating` lifecycle event. Use `replicate_quietly` to skip that event. Call `save` to insert the copy.
+On a declared model, pass `source.replicate()` to `create!` or `ModelName::create().fill(...)`. The input copies the current column values and omits the primary key, timestamps, and loaded relationships. Explicit fields in `create!`, or setters after `fill`, override copied values. Use `except` with an array or tuple of model columns to apply database defaults or NULL. The create operation determines the database connection. Supply a new value for any required string key. Integer keys and typed UUID or ULID keys use their normal generation rules.
+
+```rust
+use openrust::{database::DatabaseResult, model::{create, model}};
+
+#[model]
+pub struct ProjectNote {
+    pub id: i64,
+    pub title: String,
+    pub subtitle: Option<String>,
+}
+
+pub async fn copy_project_note(source: &ProjectNote) -> DatabaseResult<ProjectNote> {
+    create!(ProjectNote { title: "Copy", ..source.replicate().except([ProjectNote::subtitle]) }).await
+}
+```
+
+Use `Model::replicate` when you need an unsaved copy with the source connection and loaded relations. It emits the `Replicating` lifecycle event. Use `Model::replicate_quietly` to suppress that event and `save` to insert the copy.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};
