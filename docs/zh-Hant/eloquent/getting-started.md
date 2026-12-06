@@ -640,6 +640,58 @@ pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> 
 
 鉤子可以修改最終寫入的欄位，也可以還原所有變更，此時不執行 `UPDATE`。傳回錯誤會阻止寫入，實例保留嘗試更新的值。`quietly()` 抑制模型事件，更新鉤子仍會執行。查詢批次更新和 `update_values` 會略過鉤子。
 
+#### 型別化更新事件 {#model-updated-event}
+
+實例更新寫入變更時會發出 `Updated<M>`。同步監聽器會收到儲存後的模型和 `Changes` 快照。更新時間戳記發生變化時也會出現在快照中。使用 `Updated::<M>::event_name()` 註冊監聽器。
+
+```rust
+use std::sync::Arc;
+
+use openrust::{
+    contracts::events::{Event, Listener},
+    events::{Delivery, EventResult, ListenerRegistry, QueuedListenerOptions},
+    model::{Updated, model},
+};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+}
+
+pub fn register_updates(
+    registry: &mut ListenerRegistry,
+    audit: Arc<dyn Listener>,
+    worker: Arc<dyn Listener>,
+) -> EventResult<()> {
+    let name = Updated::<Article>::event_name();
+    registry.listen(name, audit, Delivery::Sync)?;
+    registry.listen_queued::<Updated<Article>>(
+        name,
+        worker,
+        QueuedListenerOptions {
+            listener_id: "articles.refresh_index".into(),
+            connection: None,
+            queue: Some("search".into()),
+            delay: None,
+            after_commit: None,
+        },
+    )
+}
+
+pub fn titles(event: &dyn Event) -> Option<(&str, &str)> {
+    let event = event.downcast_ref::<Updated<Article>>()?;
+    event.changes.has(Article::title).then(|| {
+        (
+            event.changes.old(Article::title).as_str(),
+            event.changes.new(Article::title).as_str(),
+        )
+    })
+}
+```
+
+佇列監聽器會收到 Worker 執行時從資料庫重新讀取的模型。承載資料保存模型識別碼和變更欄位名稱，監聽器可按需載入關聯。Worker 可以透過 `changes` 呼叫 `has`、`columns` 和 `is_empty`，需要讀取新舊值時可使用同步監聽器。佇列更新監聽器預設在交易提交後派送。靜默更新和直接寫入會略過此事件。
+
 #### 在同一個交易中建立多個模型 {#declared-model-create-many}
 
 將非空的宣告式模型字面值陣列傳給 `create!`，即可按輸入順序建立多個模型。每筆資料都會套用模型的欄位設定規則與儲存事件。結果包含儲存後的模型、產生的主鍵及資料庫預設值。任一筆資料建立失敗時，交易會復原整個批次。

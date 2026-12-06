@@ -794,7 +794,16 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 模型声明列携带字段访问器，`Changes::old` 和 `Changes::new` 借用原始 Rust 字段类型，`Change` 提供有顺序的数据库值。构造快照时沿用本仓声明列、原始属性及转换等价性，转换失败交给调用方。实例更新、更新宏和 `update_or_create` 的已有记录分支使用同一个钩子。静默更新仍执行钩子，批量和直接值更新沿现有直接写入入口。
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖运行 94 项定向回归，全部通过。SQLite 实际 `POST /api/declared-writes`、PostgreSQL 独立 Artisan `db:typed-eager` 和 SQLite／PostgreSQL／MySQL 原生声明模型测试执行同一夹具，覆盖类型化新旧值及顺序、显式时间戳、钩子失败、撤销时无 UPDATE、算术表达式、静默事件和批量／直接写入绕过钩子。
 - Rust 1.95.0 格式检查、Windows x64 工作区全目标及 17 项可选 feature 组合检查和定向严格 Clippy 通过。独立编译三语钩子示例和 `Changes` 正例，跨模型列按预期报 E0308。三语 VitePress 构建、两种站点路径的 18 项浏览器检查通过，品牌扫描维持 44 项基线记录。macOS 本机和最终 REL-V01 待验。
-- 本批复用既有模型观察者和脏字段持久化。快照从套用本次输入前的实例开始。类型化 `Updated<M>` 事件、队列 Worker 的列名快照和更新开始前已有脏字段的持久化语义继续逐项核对。
+- 本批复用既有模型观察者和脏字段持久化。快照从套用本次输入前的实例开始。更新事件与 Worker 快照见后续记录，更新开始前已有脏字段的持久化语义继续跟踪。 [声明式模型类型化更新事件](#lr-03-声明式模型类型化更新事件)
+
+## LR-03 声明式模型类型化更新事件
+
+- 从 `master` 的 `b2107f5c3676a36b6f4d15670536da2af4d681df` 接续。固定 Laravel Rust 在实例写入后派发 `Updated<M>`，同步监听器读取模型和新旧值，排队时仅保存模型标识与变更列名，Worker 重新加载模型。旧版没有对应的类型化更新事件与快照恢复。本仓已有 Eloquent 观察者、派发器及 `ModelIdentifier`，复用这些入口。 [固定事件](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/lifecycle.rs#L380-L391) · [固定队列格式](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/models.rs#L139-L176)
+- 声明式实例更新在写入和刷新后形成快照，通过 `Updated::<M>::event_name()` 暴露类型化事件，沿用既有模型观察者的派发顺序。普通 Serde 事件继续用同一队列注册入口。类型化更新事件复用模型标识恢复机制，保留实际连接，略过已加载关系，并在没有显式覆盖时选择提交后派发。
+- 复核完整 SQLite Worker 套件已登记的失败列表断言。实测 `RUST_TEST_THREADS=1` 时 Rust 测试运行器会把用例名写到 `queue:failed --json` 的 JSON 行之前。命令独立读取失败表可返回完整列表，按常规并发设置复跑完整套件可越过此处。
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 96 项定向回归。SQLite、PostgreSQL 和 MySQL 使用真实 HTTP 触发类型化事件，用独立 `queue:work` 验收工作进程读到更新后的最新记录、仅恢复列名、略过加载的关联、模型缺失失败。HTTP 夹具还验证同步新旧值、时间戳、静默及相同输入无额外事件、事务提交及回滚。现有 Serde 事件通过独立 Worker 回归。
+- Windows x64 工作区全目标、17 项可选 feature 组合检查及定向严格 Clippy 通过。独立消费者编译三语注册示例，跨模型列按预期被拒绝。VitePress 构建与 18 项浏览器检查通过，品牌检查维持基线。macOS 本机和最终 REL-V01 待验。
+- 静默、批量和直接值更新沿现有边界。已有脏字段与本次实例更新的持久化优先级仍单独跟踪。
 
 ## 历史对齐记录
 

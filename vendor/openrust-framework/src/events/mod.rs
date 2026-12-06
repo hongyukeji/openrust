@@ -8,7 +8,7 @@ mod listener_registry;
 
 use std::{any::Any, error::Error, future::Future, panic::Location, pin::Pin, time::Duration};
 
-pub use call_queued_listener::CallQueuedListener;
+pub use call_queued_listener::{CallQueuedListener, QueueableEvent};
 pub use dispatcher::Dispatcher;
 pub use event_fake::EventFake;
 pub use event_service_provider::EventServiceProvider;

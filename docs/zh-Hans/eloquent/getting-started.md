@@ -640,6 +640,58 @@ pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> 
 
 钩子可以修改最终写入的字段，也可以恢复所有变更，此时不执行 `UPDATE`。返回错误会阻止写入，实例保留尝试更新的值。`quietly()` 抑制模型事件，更新钩子仍会执行。查询批量更新和 `update_values` 跳过钩子。
 
+#### 类型化更新事件 {#model-updated-event}
+
+实例更新写入变更时会发出 `Updated<M>`。同步监听器收到保存后的模型和 `Changes` 快照。更新时间戳发生变化时也会出现在快照中。使用 `Updated::<M>::event_name()` 注册监听器。
+
+```rust
+use std::sync::Arc;
+
+use openrust::{
+    contracts::events::{Event, Listener},
+    events::{Delivery, EventResult, ListenerRegistry, QueuedListenerOptions},
+    model::{Updated, model},
+};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+}
+
+pub fn register_updates(
+    registry: &mut ListenerRegistry,
+    audit: Arc<dyn Listener>,
+    worker: Arc<dyn Listener>,
+) -> EventResult<()> {
+    let name = Updated::<Article>::event_name();
+    registry.listen(name, audit, Delivery::Sync)?;
+    registry.listen_queued::<Updated<Article>>(
+        name,
+        worker,
+        QueuedListenerOptions {
+            listener_id: "articles.refresh_index".into(),
+            connection: None,
+            queue: Some("search".into()),
+            delay: None,
+            after_commit: None,
+        },
+    )
+}
+
+pub fn titles(event: &dyn Event) -> Option<(&str, &str)> {
+    let event = event.downcast_ref::<Updated<Article>>()?;
+    event.changes.has(Article::title).then(|| {
+        (
+            event.changes.old(Article::title).as_str(),
+            event.changes.new(Article::title).as_str(),
+        )
+    })
+}
+```
+
+队列监听器收到 Worker 执行时从数据库重新读取的模型。载荷保存模型标识和变更列名，监听器可按需加载关系。Worker 可以通过 `changes` 调用 `has`、`columns` 和 `is_empty`，需要读取新旧值时使用同步监听器。队列更新监听器默认在事务提交后派发。静默更新和直接写入跳过此事件。
+
 #### 在同一事务中创建多个模型 {#declared-model-create-many}
 
 将非空的声明式模型字面量数组传给 `create!`，可以按输入顺序创建多个模型。每条记录应用模型的字段设置规则和保存事件。结果包含保存后的模型、生成的主键和数据库默认值。任一条记录创建失败时，事务会回滚整个批次。

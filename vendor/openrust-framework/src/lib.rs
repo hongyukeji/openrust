@@ -55,7 +55,8 @@ pub mod model {
         IntoParent, IntoRow, JoinColumn, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues,
         Joined, Model, ModelList, Morph, MorphEager, MorphKey, MorphMany, MorphOf, MorphOne,
         MorphQuery, MorphRelation, MorphTo, MorphToMany, MorphType, MorphedByMany, Numeric,
-        Ordered, QueryTable, Relation, RelationCount, RelationCountSource, Replica, update_filled,
+        Ordered, QueryTable, Relation, RelationCount, RelationCountSource, Replica, Updated,
+        update_filled,
     };
     pub use openrust_routing_macros::{Fill, create, join_row, joined, model, morph, row, update};
 }

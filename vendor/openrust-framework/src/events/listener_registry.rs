@@ -12,7 +12,8 @@ use crate::{
 };
 
 use super::{
-    CallQueuedListener, Delivery, EventError, EventFuture, EventResult, QueuedListenerOptions,
+    CallQueuedListener, Delivery, EventError, EventFuture, EventResult, QueueableEvent,
+    QueuedListenerOptions,
 };
 
 #[derive(Clone)]
@@ -131,15 +132,16 @@ impl ListenerRegistry {
             .push(registration);
     }
 
-    pub fn listen_queued<E: Event + serde::Serialize + serde::de::DeserializeOwned>(
+    pub fn listen_queued<E: QueueableEvent>(
         &mut self,
         event: &str,
         listener: Arc<dyn Listener>,
-        options: QueuedListenerOptions,
+        mut options: QueuedListenerOptions,
     ) -> EventResult<()> {
         if event.trim().is_empty() || options.listener_id.trim().is_empty() {
             return Err(EventError::InvalidRegistration);
         }
+        options.after_commit = options.after_commit.or(E::AFTER_COMMIT);
         let queued = QueuedRegistration {
             name: format!("events.listener:{}", options.listener_id),
             subject_type: listener.queue_subject_type(),
@@ -148,7 +150,7 @@ impl ListenerRegistry {
                 let event = event
                     .downcast_ref::<E>()
                     .ok_or(EventError::InvalidPayload)?;
-                serde_json::to_value(event).map_err(|_| EventError::InvalidPayload)
+                event.encode_queued()
             },
             handler: Arc::new(CallQueuedListener::<E>::new(listener.clone())),
         };

@@ -9,7 +9,7 @@ use super::{
     Attributes, Builder, Changes, Key, Model, ModelState, NamedRelations,
     casts::{self, AttributeCast, CastOverrides, EncryptedCast},
     concerns::{
-        has_events::{ModelEvent::*, fire_with_transaction},
+        has_events::{ModelEvent::*, fire_declared_updated, fire_with_transaction},
         has_relationships::load_eager_with_transaction,
         has_timestamps::timestamp,
     },
@@ -380,6 +380,7 @@ pub(super) async fn save_declared<M: Model>(
         transaction,
         touch,
         WriteMode::CreateDeclared { columns, required },
+        None,
     )
     .await?
     {
@@ -501,20 +502,34 @@ fn require_declared_columns(
 
 pub(super) async fn run_declared_update_hook<M: Model>(
     model: &mut M,
-    before: Option<M>,
+    before: &mut Option<M>,
 ) -> DatabaseResult<bool> {
-    let Some(before) = before else {
+    if !M::__has_update_hook() {
         return Ok(true);
-    };
-    let after = model.__update_before().expect("声明式更新必须提供模型快照");
-    let changes = Changes::between(before, after)?;
+    }
+    let previous = before.take().expect("声明式更新必须提供模型快照");
+    let after = model
+        .__update_snapshot()
+        .expect("声明式更新必须提供模型快照");
+    let changes = Changes::between(previous, after)?;
     if changes.is_empty() {
         return Ok(false);
     }
     model.__updating(&changes).await?;
     let pending = model.__declared_column_changes()?;
     model.state_mut().apply_attributes(pending);
-    changes.remains_changed(model)
+    let changed = changes.remains_changed(model)?;
+    *before = Some(changes.into_before());
+    Ok(changed)
+}
+
+pub(super) async fn save_declared_update<M: Model>(
+    model: &mut M,
+    before: Option<M>,
+) -> DatabaseResult<bool> {
+    let connection = connection(model)?;
+    let mut transaction = crate::database::transaction::joined(Some(&connection))?;
+    save_model(model, transaction.as_mut(), true, WriteMode::Normal, before).await
 }
 
 pub(super) async fn update_declared_arithmetic<M: Model>(
@@ -522,7 +537,7 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
     attributes: super::Attributes,
     arithmetic: Vec<InstanceArithmetic>,
     hold: impl FnOnce(&mut M) + Send,
-    before: Option<M>,
+    mut before: Option<M>,
 ) -> DatabaseResult<bool> {
     check_update_columns::<M>(
         arithmetic.iter().map(|step| step.sql.column),
@@ -564,7 +579,7 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
                 }
                 let expressions = Values::new().with_arithmetic(&connection, expressions)?;
                 hold(model);
-                if !run_declared_update_hook(model, before).await? {
+                if !run_declared_update_hook(model, &mut before).await? {
                     return Ok(true);
                 }
                 save_model(
@@ -572,6 +587,7 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
                     Some(transaction),
                     true,
                     WriteMode::Arithmetic(&computed, &expressions),
+                    before,
                 )
                 .await
             })
@@ -675,7 +691,7 @@ pub(super) async fn save_or_ignore<M: Model>(
             "已存在的模型不能使用 saveOrIgnore",
         ));
     }
-    save_model(model, None, true, WriteMode::Ignore(unique_by)).await
+    save_model(model, None, true, WriteMode::Ignore(unique_by), None).await
 }
 
 pub(super) async fn finish_transaction<T>(
@@ -714,7 +730,7 @@ pub(in crate::database::eloquent) async fn save_with_touch<M: Model>(
     transaction: Option<&mut Transaction>,
     touch: bool,
 ) -> DatabaseResult<bool> {
-    save_model(model, transaction, touch, WriteMode::Normal).await
+    save_model(model, transaction, touch, WriteMode::Normal, None).await
 }
 
 async fn save_model<M: Model>(
@@ -722,6 +738,7 @@ async fn save_model<M: Model>(
     mut transaction: Option<&mut Transaction>,
     touch: bool,
     mode: WriteMode<'_>,
+    update_before: Option<M>,
 ) -> DatabaseResult<bool> {
     let metadata = M::metadata();
     let changes = model.__declared_column_changes()?;
@@ -912,6 +929,9 @@ async fn save_model<M: Model>(
     }
     let persisted = model.state().attributes.clone();
     model.__refresh_declared_columns();
+    let updated = update_before
+        .filter(|_| exists)
+        .and_then(|before| model.__update_snapshot().map(|after| (before, after)));
     let result = async {
         fire_with_transaction(
             model,
@@ -921,6 +941,9 @@ async fn save_model<M: Model>(
             transaction.as_deref_mut(),
         )
         .await?;
+        if let Some((before, after)) = updated {
+            fire_declared_updated(before, after, &connection, transaction.as_deref_mut()).await?;
+        }
         fire_with_transaction(model, &connection, Saved, false, transaction.as_deref_mut()).await?;
         if touch {
             touches::touch_owners(model, &persisted, &connection, transaction).await?;

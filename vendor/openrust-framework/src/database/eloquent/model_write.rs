@@ -1851,13 +1851,13 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
                         .hold_assignment(model, name, &update.assignment);
                 }
             };
-            let before = model.__update_before();
+            let mut before = model.__update_snapshot();
             let saved = if arithmetic.is_empty() {
                 async {
                     model.force_fill_async(attributes).await?;
                     hold(model);
-                    if persistence::run_declared_update_hook(model, before).await? {
-                        model.save().await
+                    if persistence::run_declared_update_hook(model, &mut before).await? {
+                        persistence::save_declared_update(model, before).await
                     } else {
                         Ok(true)
                     }

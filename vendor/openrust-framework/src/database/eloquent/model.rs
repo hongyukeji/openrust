@@ -87,8 +87,13 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[doc(hidden)]
-    fn __update_before(&self) -> Option<Self> {
+    fn __update_snapshot(&self) -> Option<Self> {
         None
+    }
+
+    #[doc(hidden)]
+    fn __has_update_hook() -> bool {
+        false
     }
 
     #[doc(hidden)]

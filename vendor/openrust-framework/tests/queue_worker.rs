@@ -41,6 +41,7 @@ use openrust::{
         http::Kernel,
     },
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    model::{Updated, model},
     queue::{
         DispatchOptions, JobContext, JobOptions, Payload, QueueError, QueueFuture, QueueManager,
         QueueResult, UniqueJob, WorkerStopReason,
@@ -816,6 +817,70 @@ impl Listener for AttemptListener {
     }
 }
 
+#[model(table = "queue_updated_entries")]
+struct UpdatedEntry {
+    id: i64,
+    label: String,
+    updated_at: String,
+    #[has_many(foreign_key = "entry_id")]
+    notes: openrust::model::HasMany<UpdatedEntryNote>,
+}
+
+#[model(table = "queue_updated_entry_notes")]
+struct UpdatedEntryNote {
+    id: i64,
+    entry_id: i64,
+}
+
+struct UpdatedEntryListener {
+    queued: bool,
+}
+
+impl Listener for UpdatedEntryListener {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn PayloadEvent,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let event = event
+                .downcast_ref::<Updated<UpdatedEntry>>()
+                .ok_or(EventError::InvalidPayload)?;
+            assert!(event.changes.has(UpdatedEntry::label));
+            let name = if self.queued {
+                assert_eq!(event.model.label, "工作进程重新读取");
+                assert!(!event.model.notes.is_loaded());
+                assert_eq!(
+                    event.changes.columns().collect::<Vec<_>>(),
+                    ["label", "updated_at"]
+                );
+                assert!(
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        event.changes.old(UpdatedEntry::label);
+                    }))
+                    .is_err()
+                );
+                "模型更新队列"
+            } else {
+                assert!(event.model.notes.is_loaded());
+                assert_eq!(event.model.label, *event.changes.new(UpdatedEntry::label));
+                assert_eq!(event.changes.old(UpdatedEntry::label), "初始值");
+                assert!(event.changes.has(UpdatedEntry::updated_at));
+                "模型更新同步"
+            };
+            Db::connection(None)
+                .map_err(EventError::Transaction)?
+                .statement(
+                    "insert into receipts (name, value) values (?, ?)",
+                    &[name.into(), event.model.id.into()],
+                )
+                .await
+                .map_err(EventError::Transaction)?;
+            Ok(None)
+        })
+    }
+}
+
 fn listeners(registry: &mut ListenerRegistry) -> EventResult<()> {
     for event in [
         QueuePaused::NAME,
@@ -845,6 +910,22 @@ fn listeners(registry: &mut ListenerRegistry) -> EventResult<()> {
         JobInterrupted::NAME,
         Arc::new(JobInterruptListener),
         Delivery::Sync,
+    )?;
+    registry.listen(
+        Updated::<UpdatedEntry>::event_name(),
+        Arc::new(UpdatedEntryListener { queued: false }),
+        Delivery::Sync,
+    )?;
+    registry.listen_queued::<Updated<UpdatedEntry>>(
+        Updated::<UpdatedEntry>::event_name(),
+        Arc::new(UpdatedEntryListener { queued: true }),
+        QueuedListenerOptions {
+            listener_id: "entry.updated.audit".into(),
+            connection: Some("database".into()),
+            queue: Some("updated-entry".into()),
+            delay: None,
+            after_commit: None,
+        },
     )?;
     registry.listen_queued::<Invoice>(
         "invoice.paid",
@@ -1234,7 +1315,46 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         Context::add("trace", json!(trace)).unwrap();
         Context::add_hidden("secret", json!("remove")).unwrap();
         Context::add_hidden("protected", json!("hidden")).unwrap();
-        if matches!(kind, "missing-chain" | "missing-sync") {
+        if matches!(kind, "entry-update" | "entry-update-rollback") {
+            let db = Db::connection(None)?;
+            let mut entry = UpdatedEntry::query()
+                .with(UpdatedEntry::notes)
+                .find_or_fail(1)
+                .await?;
+            let rollback = kind == "entry-update-rollback";
+            let result = db
+                .transaction(
+                    |_| {
+                        let mut entry = entry.clone();
+                        Box::pin(async move {
+                            entry.update().label("发布的更新").await?;
+                            assert_eq!(Db::table("jobs")?.count().await?, 0);
+                            if rollback {
+                                return Err(DatabaseError::InvalidQuery("回滚本次更新"));
+                            }
+                            Ok(())
+                        })
+                    },
+                    1,
+                )
+                .await;
+            if rollback {
+                assert!(matches!(
+                    result,
+                    Err(DatabaseError::InvalidQuery("回滚本次更新"))
+                ));
+            } else {
+                result?;
+            }
+            entry.refresh().await?;
+            if kind == "entry-update" {
+                entry.update().label("发布的更新").await?;
+                entry.update().label("静默更新").quietly().await?;
+                entry
+                    .update_values(openrust::database::values! { label: "工作进程重新读取" })
+                    .await?;
+            }
+        } else if matches!(kind, "missing-chain" | "missing-sync") {
             let model = QueuedModel::new_instance(Default::default())?;
             let id = ModelIdentifier::capture(&model)?;
             let jobs = [
@@ -1858,6 +1978,44 @@ async fn verify_model_restoration(
     schema.drop_if_exists("queued_models").await.unwrap();
 }
 
+async fn prepare_worker_tables(db: &Connection) {
+    let mut schema = db.get_schema_builder();
+    for table in ["receipts", "jobs", "failed_jobs"] {
+        schema.drop_if_exists(table).await.unwrap();
+    }
+    schema
+        .create("receipts", |table| {
+            table.string("name", 255);
+            table.big_integer("value");
+        })
+        .await
+        .unwrap();
+    schema
+        .create("jobs", |table| {
+            table.id();
+            table.string("queue", 255).index();
+            table.long_text("payload");
+            table.unsigned_integer("attempts");
+            table.unsigned_big_integer("reserved_at").nullable();
+            table.unsigned_big_integer("available_at");
+            table.unsigned_big_integer("created_at");
+        })
+        .await
+        .unwrap();
+    schema
+        .create("failed_jobs", |table| {
+            table.id();
+            table.string("uuid", 255).unique();
+            table.text("connection");
+            table.text("queue");
+            table.long_text("payload");
+            table.long_text("exception");
+            table.timestamp("failed_at", 0);
+        })
+        .await
+        .unwrap();
+}
+
 async fn exercise(redis: Option<u16>, database_url: Option<&str>) {
     exercise_with_cluster(redis, database_url, false).await;
 }
@@ -1920,41 +2078,8 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         .unwrap();
     let manager = app.container().make::<QueueManager>().unwrap();
     let queue = manager.connection(None).unwrap();
+    prepare_worker_tables(&db).await;
     let mut schema = db.get_schema_builder();
-    for table in ["receipts", "jobs", "failed_jobs"] {
-        schema.drop_if_exists(table).await.unwrap();
-    }
-    schema
-        .create("receipts", |table| {
-            table.string("name", 255);
-            table.big_integer("value");
-        })
-        .await
-        .unwrap();
-    schema
-        .create("jobs", |table| {
-            table.id();
-            table.string("queue", 255).index();
-            table.long_text("payload");
-            table.unsigned_integer("attempts");
-            table.unsigned_big_integer("reserved_at").nullable();
-            table.unsigned_big_integer("available_at");
-            table.unsigned_big_integer("created_at");
-        })
-        .await
-        .unwrap();
-    schema
-        .create("failed_jobs", |table| {
-            table.id();
-            table.string("uuid", 255).unique();
-            table.text("connection");
-            table.text("queue");
-            table.long_text("payload");
-            table.long_text("exception");
-            table.timestamp("failed_at", 0);
-        })
-        .await
-        .unwrap();
     if !cluster && std::env::var_os("TEST_WORKER_CTRL_C_ONLY").is_none() {
         verify_model_restoration(
             &root.0,
@@ -3939,6 +4064,185 @@ async fn artisan_worker_rate_limits_use_real_redis_cluster() {
 #[tokio::test]
 async fn artisan_worker_database_retries_failures_and_hydrates_context() {
     exercise(None, None).await;
+}
+
+async fn verify_declared_updated_event(url: Option<&str>) {
+    let id = fastrand::u64(..);
+    let root = TempRoot(std::env::temp_dir().join(format!("worker-updated-entry-{id:x}")));
+    std::fs::create_dir_all(&root.0).unwrap();
+    let database = url.map_or_else(
+        || {
+            std::fs::File::create(root.0.join("fixture.sqlite")).unwrap();
+            json!({"driver":"sqlite", "database":"fixture.sqlite"})
+        },
+        |url| json!({"url":url}),
+    );
+    let config = json!({
+        "app": {"locale":"en"},
+        "database": {"default":"worker","connections":{"worker":database}},
+        "cache": {"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+        "queue": {
+            "default":"database",
+            "connections":{"database":{"driver":"database","retry_after":30}},
+            "failed":{"driver":"database-uuids","database":"worker","table":"failed_jobs"}
+        }
+    });
+    std::fs::write(root.0.join("queue-fixture.json"), config.to_string()).unwrap();
+    let mut app = application(&root.0);
+    app.boot().await.unwrap();
+    let db = app
+        .container()
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    prepare_worker_tables(&db).await;
+    let mut schema = db.get_schema_builder();
+    schema
+        .drop_if_exists("queue_updated_entry_notes")
+        .await
+        .unwrap();
+    schema
+        .drop_if_exists("queue_updated_entries")
+        .await
+        .unwrap();
+    schema
+        .create("queue_updated_entries", |table| {
+            table.id();
+            table.string("label", 255);
+            table.string("updated_at", 32);
+        })
+        .await
+        .unwrap();
+    schema
+        .create("queue_updated_entry_notes", |table| {
+            table.id();
+            table.big_integer("entry_id");
+        })
+        .await
+        .unwrap();
+    db.statement(
+        "insert into queue_updated_entry_notes (entry_id) values (1)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "insert into queue_updated_entries (id, label, updated_at) values (1, ?, ?)",
+        &["初始值".into(), "2002-03-04 05:06:07".into()],
+    )
+    .await
+    .unwrap();
+
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+
+    request(address, "entry-update-rollback").await;
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("receipts").count().await.unwrap(), 0);
+    assert_eq!(
+        db.scalar("select label from queue_updated_entries where id = 1", &[])
+            .await
+            .unwrap(),
+        Value::Text("初始值".into())
+    );
+    request(address, "entry-update").await;
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    assert_eq!(
+        db.table("receipts")
+            .r#where("name", "=", "模型更新同步")
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+    let Value::Text(encoded) = db.scalar("select payload from jobs", &[]).await.unwrap() else {
+        panic!("队列载荷应为文本");
+    };
+    let payload: Payload = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(payload.data()["changes"], json!(["label", "updated_at"]));
+    assert_eq!(payload.data()["model"]["connection"], "worker");
+    assert_eq!(payload.data()["model"]["relations"], json!([]));
+    assert!(!encoded.contains("初始值") && !encoded.contains("发布的更新"));
+    let run_queue = [
+        "queue:work",
+        "--queue=updated-entry",
+        "--once",
+        "--tries=1",
+        "--json",
+    ];
+    let output = run(&root.0, &run_queue).await;
+    assert_eq!(json_lines(&output)[1]["status"], "success");
+    assert_eq!(
+        db.table("receipts")
+            .r#where("name", "=", "模型更新队列")
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+
+    db.statement(
+        "update queue_updated_entries set label = ?, updated_at = ? where id = 1",
+        &["初始值".into(), "2002-03-04 05:06:07".into()],
+    )
+    .await
+    .unwrap();
+    request(address, "entry-update").await;
+    db.statement("delete from queue_updated_entries where id = 1", &[])
+        .await
+        .unwrap();
+    let output = run(&root.0, &run_queue).await;
+    assert_eq!(json_lines(&output)[1]["status"], "failed");
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 1);
+    assert_eq!(
+        db.table("receipts")
+            .r#where("name", "=", "模型更新队列")
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+    request(address, "invoice").await;
+    let output = run(&root.0, &["queue:work", "--once", "--json"]).await;
+    assert_eq!(json_lines(&output)[1]["status"], "success");
+    assert_eq!(
+        db.scalar("select value from receipts where name = 'invoice'", &[])
+            .await
+            .unwrap(),
+        Value::Integer(42)
+    );
+    server.abort();
+    for table in [
+        "queue_updated_entry_notes",
+        "queue_updated_entries",
+        "receipts",
+        "jobs",
+        "failed_jobs",
+    ] {
+        schema.drop_if_exists(table).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn declared_model_updates_dispatch_through_http_and_independent_worker() {
+    verify_declared_updated_event(None).await;
+    for variable in ["TEST_TYPED_POSTGRES_URL", "TEST_TYPED_MYSQL_URL"] {
+        if let Ok(url) = std::env::var(variable) {
+            verify_declared_updated_event(Some(&url)).await;
+        }
+    }
 }
 
 #[tokio::test]

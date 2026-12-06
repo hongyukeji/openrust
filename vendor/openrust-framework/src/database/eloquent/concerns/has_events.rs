@@ -12,7 +12,7 @@ use crate::{
     support::facades::application_scope,
 };
 
-use super::super::Model;
+use super::super::{Changes, Model, Updated};
 
 /// An Eloquent lifecycle event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -156,6 +156,39 @@ pub(in crate::database::eloquent) async fn fire<M: Model>(
     halt: bool,
 ) -> DatabaseResult<bool> {
     fire_with_transaction(model, connection, event, halt, None).await
+}
+
+pub(in crate::database::eloquent) async fn fire_declared_updated<M: Model>(
+    before: M,
+    after: M,
+    connection: &Connection,
+    transaction: Option<&mut Transaction>,
+) -> DatabaseResult<()> {
+    if SUPPRESSED.try_with(|()| ()).is_ok() {
+        return Ok(());
+    }
+    let Some(container) = Connection::model_container(Some(connection)) else {
+        return Ok(());
+    };
+    let dispatcher = container.make::<Dispatcher>()?;
+    if !dispatcher.observes(Updated::<M>::event_name()) {
+        return Ok(());
+    }
+    let snapshot = after
+        .__update_snapshot()
+        .expect("声明式更新必须提供模型快照");
+    let changes = Changes::between(before, snapshot)?;
+    if !changes.is_empty() {
+        let event = Arc::new(Updated {
+            model: after,
+            changes,
+        });
+        let mut context = transaction.map_or_else(EventContext::new, EventContext::in_transaction);
+        application_scope(container, dispatcher.dispatch(event, &mut context))
+            .await
+            .map_err(|error| DatabaseError::ModelEvent(Box::new(error)))?;
+    }
+    Ok(())
 }
 
 pub(in crate::database::eloquent) async fn fire_with_transaction<M: Model>(

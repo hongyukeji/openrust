@@ -1,8 +1,13 @@
 use std::{any::Any, collections::BTreeMap, fmt, future::Future, marker::PhantomData};
 
-use crate::database::{DatabaseResult, QueryDecode, Value};
+use crate::{
+    contracts::events::Event,
+    database::{DatabaseResult, QueryDecode, Value},
+    events::{EventError, EventResult, QueueableEvent},
+    queue::{QueueError, QueueResult},
+};
 
-use super::{Assignments, Attributes, Column, FillValue, Model};
+use super::{Assignments, Attributes, Column, FillValue, Model, ModelIdentifier};
 
 /// 声明式模型在数据库写入前执行的钩子。
 #[diagnostic::on_unimplemented(
@@ -66,6 +71,13 @@ impl<M: Model> Changes<M> {
             names_only()
         };
         Ok(!Self::differences(before, model)?.is_empty())
+    }
+
+    pub(super) fn into_before(self) -> M {
+        let Recorded::Values { before, .. } = self.0 else {
+            names_only()
+        };
+        before
     }
 
     fn differences(before: &M, after: &M) -> DatabaseResult<Vec<Change>> {
@@ -187,6 +199,70 @@ impl<'a, M> IntoIterator for &'a Changes<M> {
 impl<M> fmt::Debug for Changes<M> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_list().entries(self.columns()).finish()
+    }
+}
+
+/// 声明式模型实例写入变更后发出的类型化事件。
+#[derive(Clone, Debug)]
+pub struct Updated<M> {
+    /// 更新后的模型。队列 Worker 从数据库重新读取模型。
+    pub model: M,
+    /// 实际变更的列。队列 Worker 的快照仅含列名。
+    pub changes: Changes<M>,
+}
+
+impl<M: Model> Updated<M> {
+    /// 本模型更新事件的注册名称。
+    pub fn event_name() -> &'static str {
+        std::any::type_name::<Self>()
+    }
+}
+
+impl<M: Model> Event for Updated<M> {
+    fn name(&self) -> &str {
+        Self::event_name()
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(bound = "")]
+struct QueuedUpdate<M: Model> {
+    model: ModelIdentifier<M>,
+    changes: Vec<String>,
+}
+
+impl<M: Model> QueueableEvent for Updated<M> {
+    const AFTER_COMMIT: Option<bool> = Some(true);
+
+    fn encode_queued(&self) -> EventResult<serde_json::Value> {
+        let payload = QueuedUpdate {
+            model: ModelIdentifier::capture(&self.model)
+                .map_err(|_| EventError::InvalidPayload)?
+                .without_relations(),
+            changes: self.changes.columns().map(str::to_owned).collect(),
+        };
+        serde_json::to_value(payload).map_err(|_| EventError::InvalidPayload)
+    }
+
+    async fn restore_queued(payload: serde_json::Value) -> QueueResult<Self> {
+        let payload: QueuedUpdate<M> =
+            serde_json::from_value(payload).map_err(|_| QueueError::InvalidPayload)?;
+        let columns = M::__declared_columns();
+        let changes = payload
+            .changes
+            .iter()
+            .map(|name| {
+                columns
+                    .iter()
+                    .copied()
+                    .find(|column| *column == name)
+                    .ok_or(QueueError::InvalidPayload)
+            })
+            .collect::<QueueResult<_>>()?;
+        Ok(Self {
+            model: payload.model.restore_for_job().await?,
+            changes: Changes::columns_only(changes),
+        })
     }
 }
 

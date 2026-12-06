@@ -640,6 +640,58 @@ pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> 
 
 The hook can change the value written by the update. If it restores every changed field, the update issues no `UPDATE` statement. Returning an error prevents persistence and leaves the attempted values on the instance. `quietly()` still runs the hook while suppressing model events. Query updates and `update_values` skip the hook.
 
+#### Typed update events {#model-updated-event}
+
+An instance update that writes changes dispatches `Updated<M>`. A synchronous listener receives the saved model and a `Changes` snapshot, which includes the update timestamp when it changed. Register the listener with `Updated::<M>::event_name()`.
+
+```rust
+use std::sync::Arc;
+
+use openrust::{
+    contracts::events::{Event, Listener},
+    events::{Delivery, EventResult, ListenerRegistry, QueuedListenerOptions},
+    model::{Updated, model},
+};
+
+#[model]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+}
+
+pub fn register_updates(
+    registry: &mut ListenerRegistry,
+    audit: Arc<dyn Listener>,
+    worker: Arc<dyn Listener>,
+) -> EventResult<()> {
+    let name = Updated::<Article>::event_name();
+    registry.listen(name, audit, Delivery::Sync)?;
+    registry.listen_queued::<Updated<Article>>(
+        name,
+        worker,
+        QueuedListenerOptions {
+            listener_id: "articles.refresh_index".into(),
+            connection: None,
+            queue: Some("search".into()),
+            delay: None,
+            after_commit: None,
+        },
+    )
+}
+
+pub fn titles(event: &dyn Event) -> Option<(&str, &str)> {
+    let event = event.downcast_ref::<Updated<Article>>()?;
+    event.changes.has(Article::title).then(|| {
+        (
+            event.changes.old(Article::title).as_str(),
+            event.changes.new(Article::title).as_str(),
+        )
+    })
+}
+```
+
+A queued listener receives the model as it exists when the worker runs. The payload stores the model identifier and the changed column names. Load any relationships the worker needs in its listener. The worker can call `has`, `columns`, and `is_empty` on `changes`. Read old and new values in the synchronous listener. Queued update listeners default to dispatch after commit. Quiet updates and direct writes skip this event.
+
 #### Creating several models in one transaction {#declared-model-create-many}
 
 Pass a nonempty array of declared model literals to `create!` to create several models in input order. Each creation applies that model's field setters and save events. The result contains the saved models, including their generated keys and database defaults. If any create fails, the transaction rolls back the batch.

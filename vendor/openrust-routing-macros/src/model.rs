@@ -815,8 +815,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     });
     let update_hook = has_hooks.then(|| {
         quote! {
-            fn __update_before(&self) -> ::core::option::Option<Self> {
-                Some(self.clone())
+            fn __has_update_hook() -> bool {
+                true
             }
 
             async fn __updating(
@@ -1450,6 +1450,9 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #delete_hook
             #create_hook
             #update_hook
+            fn __update_snapshot(&self) -> ::core::option::Option<Self> {
+                ::core::option::Option::Some(::core::clone::Clone::clone(self))
+            }
             #[track_caller]
             fn __create_from_assignments(
                 attributes: #framework::Attributes,
