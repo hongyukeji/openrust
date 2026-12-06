@@ -483,6 +483,37 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 需要传入属性映射时，可以调用 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
 
+#### 创建钩子 {#model-creation-hooks}
+
+通过 `#[model(hooks)]` 和 `Hooks::creating` 在插入前检查或修改待写列。`Draft::get` 借用类型化值，`Draft::set` 可以补齐必填列。草稿包含显式输入、关联创建解析出的外键，以及类型化相等条件提供的默认值。普通 SQL 条件也可以提供插入默认值，`Draft::get` 只读取类型化输入。自动主键和时间戳在钩子之后生成。
+
+```rust
+use openrust::{database::{DatabaseError, DatabaseResult}, model::{Draft, Hooks, create, model}};
+
+#[model(hooks)]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+    pub slug: String,
+}
+
+impl Hooks for Article {
+    async fn creating(draft: &mut Draft<Self>) -> DatabaseResult<()> {
+        let title = draft.get(Self::title)
+            .ok_or(DatabaseError::InvalidQuery("文章标题不能为空"))?;
+        let slug = title.trim().to_lowercase().replace(' ', "-");
+        draft.set(Self::slug, slug);
+        Ok(())
+    }
+}
+
+pub async fn publish_article(title: &str) -> DatabaseResult<Article> {
+    create!(Article { title }).quietly().await
+}
+```
+
+返回错误会阻止插入。静默创建仍运行钩子，并抑制模型事件。`insert` 和 `upsert` 直接写入记录，跳过实例钩子。
+
 #### 查找、更新或创建模型 {#declared-find-or-create}
 
 调用 `first_or_create(condition, values)` 返回首条匹配记录，缺失时创建模型。`update_or_create` 会把输入值写入已有的匹配记录。创建时，用 `&` 相连的模型列等值和空值条件提供初始值，显式输入优先。

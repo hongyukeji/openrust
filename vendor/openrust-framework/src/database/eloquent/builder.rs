@@ -102,17 +102,17 @@ fn bind_model_keys(
 
 pub(super) fn declared_equality_attributes<M: Model>(
     conditions: &query::Conditions,
-) -> BTreeMap<&'static str, Value> {
+) -> BTreeMap<&'static str, (Value, bool)> {
     let mut attributes = BTreeMap::new();
     let columns = M::__declared_columns();
-    conditions.for_each_equality(|column, value| {
+    conditions.for_each_equality(|column, value, typed| {
         let field = match column.rsplit_once('.') {
             Some((table, name)) if table == M::metadata().table => name,
             Some(_) => return,
             None => column,
         };
         if let Some(&name) = columns.iter().find(|name| **name == field) {
-            attributes.insert(name, value.clone());
+            attributes.insert(name, (value.clone(), typed));
         }
     });
     attributes
@@ -153,7 +153,7 @@ pub struct Builder<'connection, M: Model, Mode = ()> {
     pub(super) casts: CastOverrides,
     predicates: query::Conditions,
     pub(super) pending_attributes: Attributes,
-    pub(super) required_relation_attributes: BTreeMap<&'static str, Value>,
+    pub(super) required_relation_attributes: BTreeMap<&'static str, (Value, bool)>,
     relation_creation: Option<Arc<RelationCreation<M>>>,
     child_descriptor: Option<Arc<dyn Any + Send + Sync>>,
     eager_load: EagerLoads<M>,
@@ -3683,7 +3683,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         attributes.extend(
             self.required_relation_attributes
                 .iter()
-                .map(|(key, value)| ((*key).into(), value.clone())),
+                .map(|(key, (value, _))| ((*key).into(), value.clone())),
         );
     }
 
@@ -3736,16 +3736,32 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     pub(super) fn prepare_declared_create(
         &self,
-        attributes: Attributes,
+        attributes: super::model_write::CreateAttributes,
     ) -> DatabaseResult<super::model_write::CreateDraft<M>> {
         let mut model = self.make_with_attributes(Attributes::new())?;
-        let mut attributes = self.creation_attributes(attributes);
-        self.apply_creation_relation(&mut model, &mut attributes)?;
-        Ok((
-            model,
-            attributes,
-            self.protected_creation_columns().collect(),
-        ))
+        let mut pending =
+            super::model_write::CreateAttributes::new(self.pending_attributes.clone());
+        pending.values.extend(attributes.values);
+        pending.untyped = attributes.untyped;
+        self.bind_declared_creation_attributes(&mut model, &mut pending)?;
+        Ok((model, pending, self.protected_creation_columns().collect()))
+    }
+
+    pub(super) fn bind_declared_creation_attributes(
+        &self,
+        model: &mut M,
+        attributes: &mut super::model_write::CreateAttributes,
+    ) -> DatabaseResult<()> {
+        for (&column, (value, typed)) in &self.required_relation_attributes {
+            attributes.insert(column, value.clone(), *typed);
+        }
+        if let Some(relation) = &self.relation_creation {
+            for column in relation.columns() {
+                attributes.values.remove(column);
+                attributes.untyped.remove(column);
+            }
+        }
+        self.apply_creation_relation(model, &mut attributes.values)
     }
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {

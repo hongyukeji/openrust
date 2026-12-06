@@ -87,6 +87,14 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[doc(hidden)]
+    fn __creating(
+        _attributes: &Attributes,
+        _untyped: &std::collections::HashSet<&'static str>,
+    ) -> impl Future<Output = DatabaseResult<Attributes>> + Send {
+        async { Ok(Attributes::new()) }
+    }
+
+    #[doc(hidden)]
     fn __refresh_declared_column(&mut self, _name: &str) {}
 
     #[doc(hidden)]

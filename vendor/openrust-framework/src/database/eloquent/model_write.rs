@@ -180,8 +180,38 @@ pub trait CreateModel: Model {
     fn __create_builder() -> CreateBuilder<Self>;
 }
 
-pub(super) type CreateDraft<M> = (M, Attributes, Vec<&'static str>);
-type CreateContext<M> = Box<dyn FnOnce(Attributes) -> DatabaseResult<CreateDraft<M>> + Send>;
+#[derive(Default)]
+pub(super) struct CreateAttributes {
+    pub(super) values: Attributes,
+    // 普通 SQL 条件仍可提供插入默认值，钩子只读取带类型的输入。
+    pub(super) untyped: HashSet<&'static str>,
+}
+
+impl CreateAttributes {
+    pub(super) fn new(values: Attributes) -> Self {
+        Self {
+            values,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn insert(&mut self, column: &'static str, value: Value, typed: bool) {
+        self.values.insert(column.into(), value);
+        if typed {
+            self.untyped.remove(column);
+        } else {
+            self.untyped.insert(column);
+        }
+    }
+
+    pub(super) fn extend(&mut self, values: Attributes) {
+        self.untyped.retain(|name| !values.contains_key(*name));
+        self.values.extend(values);
+    }
+}
+
+pub(super) type CreateDraft<M> = (M, CreateAttributes, Vec<&'static str>);
+type CreateContext<M> = Box<dyn FnOnce(CreateAttributes) -> DatabaseResult<CreateDraft<M>> + Send>;
 
 type CreateAttachment<M> = Box<
     dyn for<'a> FnOnce(&'a M, &'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>> + Send,
@@ -935,7 +965,7 @@ impl<M: Model> CreateBuilder<M> {
 
     pub(super) fn in_context(
         mut self,
-        context: impl FnOnce(Attributes) -> DatabaseResult<CreateDraft<M>> + Send + 'static,
+        context: impl FnOnce(CreateAttributes) -> DatabaseResult<CreateDraft<M>> + Send + 'static,
     ) -> Self {
         self.context = Some(Box::new(context));
         self
@@ -975,7 +1005,7 @@ impl<M: Model> CreateBuilder<M> {
             Location::caller(),
             persistence::create_declared(
                 M::from_state(ModelState::default()),
-                attributes,
+                CreateAttributes::new(attributes),
                 columns,
                 required,
                 None,
@@ -989,7 +1019,7 @@ impl<M: Model> CreateBuilder<M> {
     }
 
     fn prepare_on(self, inherited: Option<&Connection>) -> DatabaseResult<PreparedCreate<M>> {
-        self.prepare_with(inherited, Attributes::new(), || {
+        self.prepare_with(inherited, CreateAttributes::default(), || {
             let mut model = M::from_state(ModelState::default());
             if let Some(connection) = inherited
                 && model.resolve_connection_name()?.is_none()
@@ -1003,7 +1033,7 @@ impl<M: Model> CreateBuilder<M> {
     fn prepare_with(
         self,
         inherited: Option<&Connection>,
-        mut attributes: Attributes,
+        mut attributes: CreateAttributes,
         draft: impl FnOnce() -> DatabaseResult<M>,
     ) -> DatabaseResult<PreparedCreate<M>> {
         let CreateFields {
@@ -1049,7 +1079,7 @@ impl<M: Model> CreateBuilder<M> {
 struct PreparedCreate<M: Model> {
     model: M,
     factory: Option<Box<Factory<M>>>,
-    attributes: Attributes,
+    attributes: CreateAttributes,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
     children: NestedChildren<M>,
     attachments: Vec<CreateAttachment<M>>,
@@ -1071,7 +1101,9 @@ impl<M: Model> PreparedCreate<M> {
                 return self.persist_scoped(transaction).await;
             }
             let mut transaction = self.model.get_connection()?.begin_transaction().await?;
-            let result = self.persist_scoped(Some(&mut transaction)).await;
+            let result = transaction
+                .scope_work(|transaction| self.persist_scoped(Some(transaction)))
+                .await;
             persistence::finish_transaction(&mut transaction, result).await
         });
         if quietly {
@@ -1188,7 +1220,7 @@ impl<M: Model> PreparedCreate<M> {
     async fn resolve_parents(
         parents: IndexMap<&'static str, ResolveParent<M>>,
         draft: &M,
-        attributes: &mut Attributes,
+        attributes: &mut CreateAttributes,
         mut transaction: Option<&mut Transaction>,
     ) -> DatabaseResult<Vec<HoldParent<M>>> {
         // 在子模型写入前创建父模型并解析真实外键。
@@ -1201,7 +1233,7 @@ impl<M: Model> PreparedCreate<M> {
                 ResolveParent::Existing(parent) => parent(draft, transaction.get_connection())?,
                 ResolveParent::Create(parent) => parent(draft, transaction).await?,
             };
-            attributes.insert(column.into(), key);
+            attributes.insert(column, key, true);
             holds.push(hold);
         }
         Ok(holds)
@@ -1354,10 +1386,10 @@ fn find_or_create<M: Model>(
 ) -> FindOrCreate<M> {
     let caller = Location::caller();
     let conditions = condition.into_condition().unwrap_or_default();
-    let defaults = declared_equality_attributes::<M>(&conditions)
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect();
+    let mut defaults = CreateAttributes::default();
+    for (name, (value, typed)) in declared_equality_attributes::<M>(&conditions) {
+        defaults.insert(name, value, typed);
+    }
     let mut create = values.__into_create(caller);
     create.pending.caller = caller;
     let mut query = M::__declared_query().filter(conditions);
@@ -1612,8 +1644,7 @@ impl<M: CreateModel> CreateMany<M> {
                     ));
                 }
                 model.state_mut().casts.merge_from(&draft.state().casts);
-                query.bind_required_relation_attributes(&mut attributes);
-                query.apply_creation_relation(&mut model, &mut attributes)?;
+                query.bind_declared_creation_attributes(&mut model, &mut attributes)?;
                 protected.extend(previous_protected);
                 Ok((model, attributes, protected))
             }));

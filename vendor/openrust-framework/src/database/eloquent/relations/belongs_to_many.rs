@@ -3564,7 +3564,7 @@ impl<P: Model, R: Model> super::ConstrainableRelation for BelongsToMany<P, R> {
         }
         let pivot = self.pivot;
         let related_key = self.keys.related;
-        conditions.for_each_equality(|column, value| {
+        conditions.for_each_equality(|column, value, _| {
             if let Some((table, field)) = column.rsplit_once('.')
                 && table == pivot.table
                 && self.validate_pivot_columns(std::iter::once(field)).is_ok()

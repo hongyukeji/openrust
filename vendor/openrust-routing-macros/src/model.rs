@@ -789,6 +789,24 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
     });
+    let create_hook = has_hooks.then(|| {
+        let draft_columns = columns.iter().map(|Scalar { field, column, .. }| quote! {
+            if !untyped.contains(#column) && let ::core::option::Option::Some(value) = attributes.get(#column) {
+                draft.__include(Self::#field, value);
+            }
+        });
+        quote! {
+            async fn __creating(
+                attributes: &#framework::Attributes,
+                untyped: &::std::collections::HashSet<&'static str>,
+            ) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
+                let mut draft = #framework::Draft::default();
+                #(#draft_columns)*
+                <Self as #framework::Hooks>::creating(&mut draft).await?;
+                draft.__changes()
+            }
+        }
+    });
     let delete_key = quote!(|model: &Self| {
         use #framework::__BindDeclaredKey as _;
         (&&#framework::__DeclaredKey(&model.#key_field)).__bind_declared_key()
@@ -1403,6 +1421,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #route
             #inverse_lookup
             #delete_hook
+            #create_hook
             #[track_caller]
             fn __create_from_assignments(
                 attributes: #framework::Attributes,

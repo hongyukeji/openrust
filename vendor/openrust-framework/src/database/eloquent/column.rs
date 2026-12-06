@@ -336,13 +336,19 @@ impl<M, T> Column<M, T> {
         value
             .into_operand()
             .map_or_else(Conditions::failed_binding, |value| {
-                let expression = Expression::from(self);
                 match (operator, value) {
-                    ("=", ValueOperand::Value(value)) => expression.eq(value),
-                    ("!=", ValueOperand::Value(value)) => expression.ne(value),
-                    (operator, value) => Conditions::compare_operands(expression, operator, value),
+                    ("=", ValueOperand::Value(value)) => self.equal(value),
+                    ("!=", ValueOperand::Value(value)) => self.expr().ne(value),
+                    (operator, value) => Conditions::compare_operands(self.expr(), operator, value),
                 }
             })
+    }
+
+    fn equal(self, value: Value) -> Conditions {
+        match self.expr() {
+            Expression::Identifier(column) => Conditions::typed_equality(column, value),
+            expression => expression.eq(value),
+        }
     }
 
     /// 按声明列升序排列。
@@ -358,7 +364,7 @@ impl<M, T> Column<M, T> {
 
 impl<M, T> Column<M, Option<T>> {
     pub fn is_null(self) -> Conditions {
-        Expression::from(self).is_null()
+        self.equal(Value::Null)
     }
 
     /// 匹配非 NULL 行。

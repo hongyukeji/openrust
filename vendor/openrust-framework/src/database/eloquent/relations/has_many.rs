@@ -719,7 +719,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         model: &mut R,
         query: Builder<'static, R>,
     ) -> DatabaseResult<()> {
-        for (column, value) in query.required_relation_attributes {
+        for (column, (value, _)) in query.required_relation_attributes {
             model.set_attribute_value_async(column, value).await?;
         }
         self.set_parent_attributes(parent, model)?;

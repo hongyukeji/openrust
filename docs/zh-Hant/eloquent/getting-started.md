@@ -483,6 +483,37 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 需要傳入屬性映射時，可以呼叫 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
 
+#### 建立鉤子 {#model-creation-hooks}
+
+透過 `#[model(hooks)]` 和 `Hooks::creating` 在插入前檢查或修改待寫入欄位。`Draft::get` 借用型別化值，`Draft::set` 可補齊必填欄位。草稿包含明確輸入、關聯建立解析出的外鍵，以及型別化相等條件提供的預設值。一般 SQL 條件也可以提供插入預設值，`Draft::get` 只讀取型別化輸入。自動主鍵和時間戳記在鉤子之後產生。
+
+```rust
+use openrust::{database::{DatabaseError, DatabaseResult}, model::{Draft, Hooks, create, model}};
+
+#[model(hooks)]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+    pub slug: String,
+}
+
+impl Hooks for Article {
+    async fn creating(draft: &mut Draft<Self>) -> DatabaseResult<()> {
+        let title = draft.get(Self::title)
+            .ok_or(DatabaseError::InvalidQuery("文章標題不能為空"))?;
+        let slug = title.trim().to_lowercase().replace(' ', "-");
+        draft.set(Self::slug, slug);
+        Ok(())
+    }
+}
+
+pub async fn publish_article(title: &str) -> DatabaseResult<Article> {
+    create!(Article { title }).quietly().await
+}
+```
+
+回傳錯誤會阻止插入。靜默建立仍執行鉤子，並抑制模型事件。`insert` 和 `upsert` 直接寫入記錄，略過實例鉤子。
+
 #### 尋找、更新或建立模型 {#declared-find-or-create}
 
 呼叫 `first_or_create(condition, values)` 傳回首筆相符的記錄，找不到時建立模型。`update_or_create` 會將輸入值寫入既有的相符記錄。建立時，以 `&` 相連的模型欄位等值與空值條件提供初始值，明確傳入的值優先。

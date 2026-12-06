@@ -2141,8 +2141,14 @@ impl<M: Model> Factory<M> {
         without_relationship_autoloading(async {
             let pending = self.prepare_attributes(connection, context, faker)?;
             let attributes = state(&pending.values);
-            self.make_with_overrides(connection, pool, pending, attributes)
-                .await
+            self.make_with_overrides(
+                connection,
+                pool,
+                pending,
+                super::model_write::CreateAttributes::new(attributes),
+                false,
+            )
+            .await
         })
         .await
     }
@@ -2152,11 +2158,19 @@ impl<M: Model> Factory<M> {
         connection: &Connection,
         pool: &[RecycledModel],
         mut pending: FactoryAttributes<M>,
-        attributes: Attributes,
+        attributes: super::model_write::CreateAttributes,
+        creating: bool,
     ) -> DatabaseResult<M> {
-        pending.values.extend(attributes);
+        pending.values.extend(attributes.values);
         self.resolve_attributes(connection, pool, &mut pending)
             .await?;
+        if creating {
+            let mut draft = pending.model.state().attributes.clone();
+            draft.extend(pending.values.clone());
+            pending
+                .values
+                .extend(M::__creating(&draft, &attributes.untyped).await?);
+        }
         let mut model = Self::apply_attributes(connection, pending.model, pending.values).await?;
         self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
         Ok(model)
@@ -2178,10 +2192,10 @@ impl<M: Model> Factory<M> {
         connection: &Connection,
         pool: &[RecycledModel],
         pending: FactoryAttributes<M>,
-        attributes: Attributes,
+        attributes: super::model_write::CreateAttributes,
     ) -> DatabaseResult<M> {
         without_relationship_autoloading(
-            self.make_with_overrides(connection, pool, pending, attributes),
+            self.make_with_overrides(connection, pool, pending, attributes, true),
         )
         .await
     }

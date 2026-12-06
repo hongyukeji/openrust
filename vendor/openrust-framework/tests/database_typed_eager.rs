@@ -2211,6 +2211,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     static_model_reads::write_with_failed_reload().await?;
     Box::pin(replica_consumer::exercise(connection)).await?;
     Box::pin(delete_consumer::exercise(connection)).await?;
+    Box::pin(create_hook_consumer::exercise(connection)).await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -2277,6 +2278,237 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .delete()
         .await?;
     Ok(())
+}
+
+mod create_hook_consumer {
+    use openrust::{
+        database::{
+            Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db,
+            eloquent::{
+                Attributes, Observer,
+                concerns::{ModelEvent, ModelEventResponse},
+                factories::Factory,
+            },
+            query::col,
+        },
+        foundation::Application,
+        model::{BelongsTo, Draft, Fill, HasMany, Hooks, create, model, row},
+    };
+
+    #[model(table = "eager_authors")]
+    struct Owner {
+        id: i64,
+        mentor_id: Option<i64>,
+        #[has_many(foreign_key = "owner_id", filter = Entry::note.eq("关系默认值"))]
+        entries: HasMany<Entry>,
+        #[has_many(foreign_key = "owner_id", filter = col("hook_creates.note").eq("普通关系条件"))]
+        raw_entries: HasMany<Entry>,
+    }
+
+    #[model(hooks, table = "hook_creates")]
+    struct Entry {
+        id: i64,
+        label: String,
+        note: Option<String>,
+        slug: String,
+        owner_id: i64,
+        #[belongs_to]
+        owner: BelongsTo<Owner>,
+        created_at: String,
+        updated_at: String,
+    }
+
+    #[derive(Fill)]
+    #[fills(Entry)]
+    struct Input {
+        label: String,
+        note: Option<String>,
+    }
+
+    impl Hooks for Entry {
+        async fn creating(draft: &mut Draft<Self>) -> DatabaseResult<()> {
+            assert!(draft.get(Self::id).is_none());
+            assert!(draft.get(Self::created_at).is_none());
+            assert!(draft.get(Self::updated_at).is_none());
+            let label = draft.get(Self::label).expect("创建输入应包含标签");
+            let owner = *draft.get(Self::owner_id).expect("创建输入应包含外键");
+            if label == "拒绝创建" {
+                if owner == 94 {
+                    assert!(Owner::find(owner).await?.is_some());
+                }
+                return Err(DatabaseError::InvalidQuery("创建钩子拒绝此记录"));
+            }
+            let note = match draft.get(Self::note) {
+                Some(Some(note)) => note.as_str(),
+                Some(None) => "显式空值",
+                None => "未提供",
+            };
+            let slug = format!("{label}:{owner}:{note}");
+            draft.set(Self::slug, slug.clone());
+            assert_eq!(draft.get(Self::slug), Some(&slug));
+            Ok(())
+        }
+    }
+
+    struct RecordCreation;
+
+    impl Observer<Entry> for RecordCreation {
+        const EVENTS: &'static [ModelEvent] = &[ModelEvent::Created];
+
+        fn created<'a>(
+            &'a self,
+            entry: &'a mut Entry,
+            connection: &'a Connection,
+        ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+            Box::pin(async move {
+                connection
+                    .table("hook_create_audit")
+                    .insert(&[Attributes::from([("entry_id".into(), entry.id.into())])])
+                    .await?;
+                Ok(ModelEventResponse::Continue)
+            })
+        }
+    }
+
+    pub fn observe(app: &Application) -> DatabaseResult<()> {
+        <Entry as openrust::model::Model>::observe(app, RecordCreation)
+    }
+
+    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        let mut schema = connection.get_schema_builder();
+        schema
+            .create("hook_creates", |table| {
+                table.id();
+                table.string("label", None).unique();
+                table.string("note", None).nullable();
+                table.string("slug", None);
+                table.big_integer("owner_id");
+                table.string("created_at", None);
+                table.string("updated_at", None);
+            })
+            .await?;
+        schema
+            .create("hook_create_audit", |table| {
+                table.big_integer("entry_id");
+            })
+            .await?;
+
+        let owner = Owner::find_or_fail(2).await?;
+        let input = Input {
+            label: "展开输入".into(),
+            note: None,
+        };
+        let created = create!(Entry {
+            owner: &owner,
+            ..&input
+        })
+        .await?;
+        assert_eq!(created.slug, "展开输入:2:显式空值");
+        assert!(created.id > 0 && !created.created_at.is_empty());
+        assert_eq!(Db::table("hook_create_audit")?.count().await?, 1);
+        let quiet = Entry::create()
+            .label("静默")
+            .owner_id(2_i64)
+            .quietly()
+            .await?;
+        assert_eq!(quiet.slug, "静默:2:未提供");
+        assert_eq!(Db::table("hook_create_audit")?.count().await?, 1);
+
+        let typed = Entry::first_or_create(
+            Entry::label.eq("类型化条件") & Entry::note.eq("类型化值"),
+            Entry::create().owner_id(2_i64),
+        )
+        .found_or_created()
+        .await?;
+        assert!(typed.was_created());
+        assert_eq!(typed.model().slug, "类型化条件:2:类型化值");
+        let found = Entry::first_or_create(
+            Entry::label.eq("类型化条件"),
+            Entry::create().label("拒绝创建").owner_id(2_i64),
+        )
+        .found_or_created()
+        .await?;
+        assert!(!found.was_created());
+        assert_eq!(found.model().id, typed.model().id);
+        let raw = Entry::first_or_create(
+            Entry::label.eq("普通条件") & col("hook_creates.note").eq("仅作写入默认值"),
+            Entry::create().owner_id(2_i64),
+        )
+        .await?;
+        assert_eq!(raw.note.as_deref(), Some("仅作写入默认值"));
+        assert_eq!(raw.slug, "普通条件:2:未提供");
+        let override_raw = Entry::first_or_create(
+            Entry::label.eq("覆盖条件") & col("hook_creates.note").eq("原值"),
+            Entry::create().owner_id(2_i64).note("显式值"),
+        )
+        .await?;
+        assert_eq!(override_raw.slug, "覆盖条件:2:显式值");
+
+        let rela = create!(owner.entries() { label: "关联创建" }).await?;
+        assert_eq!(rela.slug, "关联创建:2:关系默认值");
+        let related_raw = create!(owner.raw_entries() { label: "普通条件关联" }).await?;
+        assert_eq!(related_raw.slug, "普通条件关联:2:未提供");
+        assert_eq!(related_raw.note.as_deref(), Some("普通关系条件"));
+        let factory = Factory::<Entry>::new(|| {
+            Attributes::from([
+                ("label".into(), "工厂创建".into()),
+                ("owner_id".into(), 2_i64.into()),
+            ])
+        });
+        let factory_entry = create!((factory) { note: "工厂覆盖" }).await?;
+        assert_eq!(factory_entry.slug, "工厂创建:2:工厂覆盖");
+
+        assert!(matches!(
+            create!(Entry {
+                label: "拒绝创建",
+                owner: Owner { id: 94_i64 }
+            })
+            .await,
+            Err(DatabaseError::InvalidQuery("创建钩子拒绝此记录"))
+        ));
+        assert!(Owner::find(94).await?.is_none());
+        let recorded = Db::table("hook_create_audit")?.count().await?;
+        assert!(matches!(
+            create!([
+                Entry {
+                    label: "回滚首条",
+                    owner_id: 2_i64
+                },
+                Entry {
+                    label: "拒绝创建",
+                    owner_id: 2_i64
+                },
+            ])
+            .await,
+            Err(DatabaseError::InvalidQuery("创建钩子拒绝此记录"))
+        ));
+        assert!(
+            Entry::first_where(Entry::label.eq("回滚首条"))
+                .await?
+                .is_none()
+        );
+        assert_eq!(Db::table("hook_create_audit")?.count().await?, recorded);
+        assert_eq!(
+            Entry::insert([row!(Entry {
+                label: "拒绝创建",
+                owner_id: 2_i64,
+                slug: "直接插入",
+            })])
+            .await?,
+            1
+        );
+        assert_eq!(
+            Entry::first_where(Entry::label.eq("拒绝创建"))
+                .await?
+                .unwrap()
+                .slug,
+            "直接插入"
+        );
+
+        schema.drop("hook_create_audit").await?;
+        schema.drop("hook_creates").await?;
+        Ok(())
+    }
 }
 
 mod delete_consumer {
@@ -8259,6 +8491,7 @@ async fn run(config: Json) -> DatabaseResult<()> {
         .unwrap();
     app.boot().await.unwrap();
     delete_consumer::observe(&app)?;
+    create_hook_consumer::observe(&app)?;
     let observer = WriteObserver::default();
     DeclaredWrite::observe(&app, observer.clone())?;
     app.scope(async {
@@ -8379,6 +8612,7 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
+        Box::pin(create_hook_consumer::exercise(&Db::connection(None)?)).await?;
         Box::pin(replica_consumer::exercise(&Db::connection(None)?)).await?;
         Box::pin(exercise_typed_morph_columns(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
@@ -8526,6 +8760,7 @@ async fn sqlite_typed_eager_through_http() {
         .unwrap();
     app.boot().await.unwrap();
     delete_consumer::observe(&app).unwrap();
+    create_hook_consumer::observe(&app).unwrap();
     app.scope(async {
         let connection = Db::connection(None).unwrap();
         seed(&connection).await.unwrap();
@@ -8769,6 +9004,7 @@ impl Command for Probe {
             let observer = WriteObserver::default();
             DeclaredWrite::observe(app, observer.clone())?;
             delete_consumer::observe(app)?;
+            create_hook_consumer::observe(app)?;
             exercise(&connection).await?;
             Box::pin(exercise_generated_writes(&connection, &observer)).await?;
             output.stdout.push_str("typed eager loading verified\n");

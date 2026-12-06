@@ -483,6 +483,37 @@ An update uses the model's connection. If the update fails, the instance still h
 
 To pass an attribute map to a declared model, call `<ReleaseNote as Model>::create(attributes)` or `Model::update(&mut note, attributes)`.
 
+#### Creation hooks {#model-creation-hooks}
+
+Use `#[model(hooks)]` and implement `Hooks::creating` to inspect or change pending columns before the insert. `Draft::get` borrows a typed value and `Draft::set` can supply a required field. The draft sees explicit inputs, foreign keys resolved by relationship creation, and defaults from typed equality conditions. Plain SQL conditions can supply insert defaults without exposing them through `Draft::get`. Generated keys and automatic timestamps are assigned after the hook.
+
+```rust
+use openrust::{database::{DatabaseError, DatabaseResult}, model::{Draft, Hooks, create, model}};
+
+#[model(hooks)]
+pub struct Article {
+    pub id: i64,
+    pub title: String,
+    pub slug: String,
+}
+
+impl Hooks for Article {
+    async fn creating(draft: &mut Draft<Self>) -> DatabaseResult<()> {
+        let title = draft.get(Self::title)
+            .ok_or(DatabaseError::InvalidQuery("文章标题不能为空"))?;
+        let slug = title.trim().to_lowercase().replace(' ', "-");
+        draft.set(Self::slug, slug);
+        Ok(())
+    }
+}
+
+pub async fn publish_article(title: &str) -> DatabaseResult<Article> {
+    create!(Article { title }).quietly().await
+}
+```
+
+Returning an error stops the insert. Quiet creation suppresses model events while running the hook. `insert` and `upsert` write rows directly and skip instance hooks.
+
 #### Finding, updating, or creating a model {#declared-find-or-create}
 
 Call `first_or_create(condition, values)` to return the first match or create a model. `update_or_create` applies the supplied values to an existing match. On creation, equality and null comparisons on the model's columns joined with `&` supply initial values. Explicit values take precedence.

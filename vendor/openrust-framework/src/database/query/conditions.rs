@@ -338,7 +338,7 @@ enum Membership {
 #[derive(Clone)]
 enum Predicate {
     Truth(bool),
-    Value(String, String, Value),
+    Value(String, String, Value, bool),
     ExpressionComparison(Column, &'static str, Value),
     OperandComparison(Column, &'static str, ValueOperand),
     NullSafeOperands(Column, ValueOperand),
@@ -347,7 +347,7 @@ enum Predicate {
     IntegerInRaw(String, Vec<i64>, bool),
     RowValues(Vec<String>, String, Vec<Value>),
     Column(String, String, String),
-    Null(String, bool),
+    Null(String, bool, bool),
     In(String, Vec<Value>, bool),
     Membership(Column, Membership, bool),
     Between(String, [Value; 2], bool),
@@ -590,11 +590,11 @@ impl Conditions {
         })
     }
 
-    pub(in crate::database) fn for_each_equality(&self, mut visit: impl FnMut(&str, &Value)) {
+    pub(in crate::database) fn for_each_equality(&self, mut visit: impl FnMut(&str, &Value, bool)) {
         self.visit_equalities(&mut visit);
     }
 
-    fn visit_equalities(&self, visit: &mut impl FnMut(&str, &Value)) {
+    fn visit_equalities(&self, visit: &mut impl FnMut(&str, &Value, bool)) {
         if self
             .0
             .iter()
@@ -605,16 +605,16 @@ impl Conditions {
         }
         for (_, predicate) in &self.0 {
             match predicate {
-                Predicate::Value(column, operator, value) if operator == "=" => {
-                    visit(column, value)
+                Predicate::Value(column, operator, value, typed) if operator == "=" => {
+                    visit(column, value, *typed)
                 }
                 Predicate::ExpressionComparison(Column::Identifier(column), "=", value)
                 | Predicate::OperandComparison(
                     Column::Identifier(column),
                     "=",
                     ValueOperand::Value(value),
-                ) => visit(column, value),
-                Predicate::Null(column, false) => visit(column, &Value::Null),
+                ) => visit(column, value, false),
+                Predicate::Null(column, false, typed) => visit(column, &Value::Null, *typed),
                 Predicate::Group(group, false) => group.visit_equalities(visit),
                 _ => {}
             }
@@ -1366,7 +1366,10 @@ impl Conditions {
     }
 
     pub(super) fn compare(&mut self, or: bool, column: &str, operator: &str, value: Value) {
-        self.push(or, Predicate::Value(column.into(), operator.into(), value));
+        self.push(
+            or,
+            Predicate::Value(column.into(), operator.into(), value, false),
+        );
     }
 
     pub(super) fn null_safe_operands(&mut self, or: bool, left: Column, right: ValueOperand) {
@@ -1381,7 +1384,18 @@ impl Conditions {
     }
 
     pub(super) fn null(&mut self, or: bool, column: &str, negated: bool) {
-        self.push(or, Predicate::Null(column.into(), negated));
+        self.push(or, Predicate::Null(column.into(), negated, false));
+    }
+
+    pub(in crate::database) fn typed_equality(column: String, value: Value) -> Self {
+        let predicate = if value == Value::Null {
+            Predicate::Null(column, false, true)
+        } else {
+            Predicate::Value(column, "=".into(), value, true)
+        };
+        let mut conditions = Self::default();
+        conditions.push(false, predicate);
+        conditions
     }
 
     pub(super) fn in_values(&mut self, or: bool, column: &str, values: Vec<Value>, negated: bool) {
@@ -1685,7 +1699,7 @@ impl Predicate {
                 sql.push_str(&format!(" {operator} "));
                 value.compile(connection, qualifier, sql, bindings)?;
             }
-            Self::Value(column, comparison, value) => {
+            Self::Value(column, comparison, value, _) => {
                 let operator = operator(comparison, grammar)?;
                 if matches!(value, Value::Null) {
                     let negated = match operator.as_str() {
@@ -1694,7 +1708,7 @@ impl Predicate {
                         _ if comparison == "<=>" => false,
                         _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
                     };
-                    return Self::Null(column.clone(), negated)
+                    return Self::Null(column.clone(), negated, false)
                         .compile(connection, qualifier, sql, bindings);
                 }
                 if grammar.is_sql_server() && comparison == "<=>" {
@@ -1766,7 +1780,7 @@ impl Predicate {
                     grammar.column(other)?
                 ));
             }
-            Self::Null(column, negated) => {
+            Self::Null(column, negated, _) => {
                 sql.push_str(&grammar.column(column)?);
                 sql.push_str(if *negated { " is not null" } else { " is null" });
             }

@@ -80,7 +80,7 @@ pub(crate) use fields::FieldModel;
 #[doc(hidden)]
 pub use fill::{__FillReplicaColumn, __ReplicaColumn};
 pub use fill::{Assignments, Fill, FillRef, FillValue, Replica, update_filled};
-pub use hooks::Hooks;
+pub use hooks::{Draft, Hooks};
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
