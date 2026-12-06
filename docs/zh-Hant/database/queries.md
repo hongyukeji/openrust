@@ -103,6 +103,25 @@ async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
 
 `timeout(Some(1))` 為 MySQL 唯讀查詢設定一秒伺服器時限，支援 `exists()` 和 `UNION`。傳入 `None` 恢復伺服器預設值。此提示僅在 MySQL 生效。
 
+### 混用欄名與運算式 {#mixed-select-lists}
+
+`select` 和 `add_select` 接受最多 12 項的元組，可在同一個投影中混用欄名和運算式。相同型別的投影項目可透過陣列、向量、借用切片或迭代器傳入。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col, raw};
+
+pub async fn order_totals(connection: &Connection, minimum: i64) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("orders")
+        .select(("account_id", col("total").sum().alias("lifetime_total")))
+        .add_select((col("*").count().alias("order_count"), raw!("max(total) as largest")))
+        .filter(col("total").ge(minimum))
+        .group_by(["account_id"])
+        .get()
+        .await
+}
+```
+
 ### 索引提示 {#index-hints}
 
 同一查詢以最後設定的索引提示為準。MySQL 和 MariaDB 支援 `use_index`、`force_index` 及 `ignore_index`，可指定單一名稱或以逗號分隔的多個名稱。SQL Server 的 `force_index` 接收單一索引，並與同表的資料列鎖定提示合併。SQLite 的 `force_index` 對單一非 `PRIMARY` 索引生效。SQL Server 與 SQLite 忽略其餘兩種方法。PostgreSQL 忽略這三種提示。請使用應用程式定義的索引名稱。

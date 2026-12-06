@@ -429,6 +429,87 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
 }
 
 #[tokio::test]
+async fn heterogeneous_projections_keep_order_and_replace_projection_bindings() {
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    db.statement(
+        "create table tuple_scores (id bigint primary key, score bigint not null)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement("insert into tuple_scores values (1, 10), (2, 20)", &[])
+        .await
+        .unwrap();
+
+    let table = || db.table("tuple_scores");
+    let adjusted = Expression::new("score + ? as adjusted").with_bindings(vec![7.into()]);
+    let query = table()
+        .select_raw("score + ? as stale", vec![99.into()])
+        .set_bindings(vec![99.into()], Some("select"))
+        .unwrap()
+        .filter(col("id").eq(2))
+        .select(("id", &adjusted))
+        .add_select((
+            "id",
+            (col("score") * 3).alias("tripled"),
+            String::from("score"),
+        ));
+    assert_eq!(
+        query.get_columns(),
+        ["id", "score + ? as adjusted", "tripled", "score"]
+    );
+    assert_eq!(query.get_bindings().unwrap(), [7, 3, 2].map(Value::from));
+    let row = query.first().await.unwrap().unwrap();
+    for (name, value) in [("id", 2), ("adjusted", 27), ("tripled", 60), ("score", 20)] {
+        assert_eq!(row.get(name), Some(&Value::from(value)), "{name}");
+    }
+    assert!(row.get("stale").is_none());
+
+    let borrowed = ["id", "score"];
+    let owned = borrowed.map(String::from).to_vec();
+    assert_eq!(
+        table()
+            .select::<&str>(borrowed.iter().copied())
+            .get_columns(),
+        borrowed
+    );
+    assert_eq!(table().select(owned.as_slice()).get_columns(), borrowed);
+    assert_eq!(table().select(("id",)).get_columns(), ["id"]);
+    assert_eq!(
+        table()
+            .select((
+                "id",
+                col("score"),
+                "id",
+                "id",
+                "id",
+                "id",
+                "id",
+                "id",
+                "id",
+                "id",
+                "id",
+                "id"
+            ))
+            .get_columns()
+            .len(),
+        12
+    );
+    assert!(matches!(
+        table().select(("id", col("score").alias(""))).get().await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    db.statement("drop table tuple_scores", &[]).await.unwrap();
+}
+
+#[tokio::test]
 async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
     let driver = std::env::var("AGGREGATE_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let mut config = match driver.as_str() {

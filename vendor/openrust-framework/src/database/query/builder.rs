@@ -8,7 +8,7 @@ use crate::database::{
 use crate::support::Collection;
 
 use super::{
-    Conditions, Expression, QueryLock,
+    Conditions, Expression, IntoSelections, QueryLock,
     conditions::{date_methods, predicate_methods},
     grammars::{DatePart, Grammar, IndexHintKind},
 };
@@ -253,6 +253,12 @@ impl From<&String> for Column {
 impl From<Expression> for Column {
     fn from(value: Expression) -> Self {
         Self::Raw(value)
+    }
+}
+
+impl From<&Expression> for Column {
+    fn from(value: &Expression) -> Self {
+        Self::from(value.clone())
     }
 }
 
@@ -982,16 +988,16 @@ impl<'connection> Builder<'connection> {
         self.columns.iter().map(Column::label).collect()
     }
 
-    pub fn select<C: Into<Column>>(mut self, columns: impl IntoIterator<Item = C>) -> Self {
-        self.columns.clear();
+    /// 替换投影并清除原投影的绑定。列名与表达式可放在同一个元组中。
+    pub fn select<Kind>(mut self, columns: impl IntoSelections<Kind>) -> Self {
+        self.columns = columns.into_selections();
         self.clear_binding_changes(0);
-        self.columns.extend(columns.into_iter().map(Into::into));
         self
     }
 
     /// 按顺序追加投影，跳过已经选中的同名列。
-    pub fn add_select<C: Into<Column>>(mut self, columns: impl IntoIterator<Item = C>) -> Self {
-        for column in columns.into_iter().map(Into::into) {
+    pub fn add_select<Kind>(mut self, columns: impl IntoSelections<Kind>) -> Self {
+        for column in columns.into_selections() {
             if let Column::Identifier(name) = &column
                 && self.columns.iter().any(
                     |selected| matches!(selected, Column::Identifier(existing) if existing == name),

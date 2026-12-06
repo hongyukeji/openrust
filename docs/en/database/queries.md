@@ -103,6 +103,25 @@ Use `select_expression(expression, alias)` on Query Builder or an Eloquent query
 
 `timeout(Some(1))` sets a one-second server deadline for MySQL read-only queries, including `exists()` and `UNION`. Pass `None` to restore the server default. The hint only applies to MySQL.
 
+### Mixing column names and expressions {#mixed-select-lists}
+
+Pass a tuple of up to 12 items to mix column names and expressions in `select` or `add_select`. For items of one type, use an array, a vector, a borrowed slice, or an iterator.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col, raw};
+
+pub async fn order_totals(connection: &Connection, minimum: i64) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("orders")
+        .select(("account_id", col("total").sum().alias("lifetime_total")))
+        .add_select((col("*").count().alias("order_count"), raw!("max(total) as largest")))
+        .filter(col("total").ge(minimum))
+        .group_by(["account_id"])
+        .get()
+        .await
+}
+```
+
 ### Index hints {#index-hints}
 
 The last index hint on a query takes effect. MySQL and MariaDB support `use_index`, `force_index`, and `ignore_index`, with one name or a comma-separated list. SQL Server applies `force_index` to a single index and combines it with any row-lock hints on the same table. SQLite applies `force_index` to a single index other than `PRIMARY`. SQL Server and SQLite ignore the other two methods. PostgreSQL ignores all three. Use index names defined by the application.

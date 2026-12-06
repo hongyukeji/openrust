@@ -1389,17 +1389,14 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
     }
 
     #[must_use]
-    pub fn select(mut self, columns: impl IntoIterator<Item = impl Into<query::Column>>) -> Self {
+    pub fn select<Kind>(mut self, columns: impl query::IntoSelections<Kind>) -> Self {
         self.default_counts = false;
         self.select_relation_columns(columns)
     }
 
     /// 按顺序追加投影，跳过已经选中的同名列。
     #[must_use]
-    pub fn add_select(
-        mut self,
-        columns: impl IntoIterator<Item = impl Into<query::Column>>,
-    ) -> Self {
+    pub fn add_select<Kind>(mut self, columns: impl query::IntoSelections<Kind>) -> Self {
         self.query = self.query.add_select(columns);
         self
     }
@@ -1497,9 +1494,9 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         self
     }
 
-    pub(super) fn select_relation_columns(
+    pub(super) fn select_relation_columns<Kind>(
         mut self,
-        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+        columns: impl query::IntoSelections<Kind>,
     ) -> Self {
         self.query = self.query.select(columns);
         self.existence_attributes.clear();

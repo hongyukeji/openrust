@@ -2381,6 +2381,18 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         0
     );
     assert_eq!(row.get("total"), Some(&Value::Null));
+
+    let row = query()
+        .filter(id.eq(1))
+        .select(("id", plays.expr()))
+        .add_select(("id", (plays.expr() * 2).alias("doubled")))
+        .to_base()?
+        .first()
+        .await?
+        .expect("编号为 1 的记录应存在");
+    assert_eq!(row.get("id"), Some(&1.into()));
+    assert_eq!(row.get("plays"), Some(&5.into()));
+    assert_eq!(row.get("doubled"), Some(&10.into()));
     assert!(matches!(
         query().select_column(plays.max().alias(""))?.first().await,
         Err(DatabaseError::InvalidQuery(_))
