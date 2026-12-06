@@ -226,6 +226,10 @@ impl<P: Model> MorphTo<P> {
         self.id_column
     }
 
+    pub(in crate::database::eloquent) fn factory_name(&self) -> Option<&'static str> {
+        self.relation_name
+    }
+
     pub(in crate::database::eloquent) fn validate_target<R: Model>(
         &self,
         alias: &str,

@@ -28,9 +28,9 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
     model::{
-        Column, CreateMany, Fill, FoundOrCreated, JoinRelation, JoinRow, JoinedCollection, Model,
-        ModelList, Morph, MorphKey, MorphType, MorphedByMany, SyncChanges, create, join_row,
-        joined, model, morph, row, update,
+        Column, CreateMany, Faker, Fill, FoundOrCreated, IntoCreate, JoinRelation, JoinRow,
+        JoinedCollection, Model, ModelList, Morph, MorphKey, MorphType, MorphedByMany, SyncChanges,
+        create, factory, join_row, joined, model, morph, row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -1212,6 +1212,28 @@ struct NestedPivotTag {
     name: String,
 }
 
+#[factory(NestedPivotArticle)]
+struct PivotArticleFactory;
+
+impl PivotArticleFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<NestedPivotArticle> {
+        create!(NestedPivotArticle {
+            title: "具名工厂文章"
+        })
+    }
+}
+
+#[factory(NestedPivotTag)]
+struct PivotTagFactory;
+
+impl PivotTagFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<NestedPivotTag> {
+        create!(NestedPivotTag {
+            name: "具名工厂标签"
+        })
+    }
+}
+
 #[join_row(table = "nested_pivot_weights")]
 struct NestedPivotLink {
     tag_id: i64,
@@ -1439,6 +1461,17 @@ struct LinkedLabel {
     clips: MorphedByMany<LinkedClip>,
 }
 
+#[factory(LinkedLabel)]
+struct LinkedLabelFactory;
+
+impl LinkedLabelFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<LinkedLabel> {
+        create!(LinkedLabel {
+            name: "具名多态标签"
+        })
+    }
+}
+
 #[morph]
 enum EagerMedia {
     Article(EagerArticle),
@@ -1487,6 +1520,26 @@ struct EagerMediaLabel {
     media: openrust::model::MorphTo<EagerMedia>,
     #[morph_to]
     previous: openrust::model::MorphTo<Option<EagerMedia>>,
+}
+
+#[factory(EagerVideo)]
+struct MorphVideoFactory;
+
+impl MorphVideoFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<EagerVideo> {
+        create!(EagerVideo {
+            caption: "具名工厂视频"
+        })
+    }
+}
+
+#[factory(EagerMediaLabel)]
+struct MorphLabelFactory;
+
+impl MorphLabelFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<EagerMediaLabel> {
+        EagerMediaLabel::create()
+    }
 }
 
 #[morph]
@@ -2312,6 +2365,8 @@ mod create_hook_consumer {
         entries: HasMany<Entry>,
         #[has_many(foreign_key = "owner_id", filter = col("hook_creates.note").eq("普通关系条件"))]
         raw_entries: HasMany<Entry>,
+        #[has_one(foreign_key = "owner_id")]
+        first_entry: openrust::model::HasOne<Option<Entry>>,
     }
 
     #[model(hooks, table = "hook_creates")]
@@ -3058,6 +3113,144 @@ mod create_hook_consumer {
             .await?;
         assert_eq!(parent.entries.len(), 1);
         assert_eq!(parent.entries[0].owner.id, parent.id);
+        exercise_typed_factory_relations(connection, &owner).await?;
+        Ok(())
+    }
+
+    async fn exercise_typed_factory_relations(
+        connection: &Connection,
+        existing: &Owner,
+    ) -> DatabaseResult<()> {
+        let owner_number = Arc::new(AtomicUsize::new(194));
+        let evaluating_owner = Arc::clone(&owner_number);
+        let shared = Owner::factory()
+            .state(move |row, _| row.id(evaluating_owner.fetch_add(1, Ordering::Relaxed) as i64));
+        let pair = Entry::factory().count(2).for_(Entry::owner, shared.clone());
+        connection.flush_query_log();
+        let pending = pair.clone().create();
+        assert_eq!(owner_number.load(Ordering::Relaxed), 194);
+        assert!(connection.get_query_log().is_empty());
+        let first = pending.await?;
+        let second = pair.create().await?;
+        assert!(first.iter().all(|entry| entry.owner.id == 194));
+        assert!(second.iter().all(|entry| entry.owner.id == 195));
+        assert_eq!(owner_number.load(Ordering::Relaxed), 196);
+
+        let literal = Entry::factory()
+            .for_(Entry::owner, existing)
+            .create()
+            .await?;
+        assert_eq!(literal.owner.id, existing.id);
+        let pairs = [existing, &first[0].owner];
+        let recycled = Entry::factory()
+            .for_(Entry::owner, shared.clone())
+            .recycle(pairs)
+            .count(4)
+            .create()
+            .await?;
+        let reused = recycled[0].owner_id;
+        assert!(pairs.iter().any(|owner| owner.id == reused));
+        assert!(recycled.iter().all(|entry| entry.owner_id == reused));
+        let overridden = create!((Entry::factory().for_(Entry::owner, shared.clone())) {
+            owner: existing
+        })
+        .await?;
+        assert_eq!(overridden.owner_id, existing.id);
+        assert_eq!(owner_number.load(Ordering::Relaxed), 196);
+
+        let inserted = Entry::factory()
+            .for_(Entry::owner, shared.clone())
+            .recycle(pairs)
+            .count(2)
+            .sequence(|row, _, index| {
+                row.label(format!("复用同一所属模型{index}"))
+                    .slug("直接插入")
+            })
+            .insert()
+            .await?;
+        assert_eq!(inserted, 2);
+        let inserted_first = Entry::first_where(Entry::label.eq("复用同一所属模型0"))
+            .await?
+            .unwrap();
+        let inserted_second = Entry::first_where(Entry::label.eq("复用同一所属模型1"))
+            .await?
+            .unwrap();
+        assert_eq!(inserted_first.owner_id, inserted_second.owner_id);
+        assert_eq!(owner_number.load(Ordering::Relaxed), 196);
+
+        let evaluated = Arc::new(AtomicUsize::new(0));
+        let building = Arc::clone(&evaluated);
+        let nested = Entry::factory()
+            .count(2)
+            .sequence(move |row, _, index| {
+                building.fetch_add(1, Ordering::Relaxed);
+                row.label(format!("类型化子模型{index}"))
+            })
+            .after_creating(|entry| async move {
+                assert_eq!(entry.owner.id, 197);
+                let siblings = Entry::query()
+                    .filter(Entry::owner_id.eq(entry.owner_id))
+                    .count()
+                    .await?;
+                assert_eq!(siblings, if entry.label.ends_with('0') { 1 } else { 2 });
+                Ok(())
+            });
+        connection.flush_query_log();
+        let pending = Owner::factory()
+            .state(|row, _| row.id(197_i64))
+            .has(Owner::entries, nested)
+            .create();
+        assert_eq!(evaluated.load(Ordering::Relaxed), 2);
+        assert!(connection.get_query_log().is_empty());
+        let parent = pending.await?;
+        assert_eq!(parent.entries[0].label, "类型化子模型0");
+        assert_eq!(parent.entries[1].label, "类型化子模型1");
+        assert_eq!(parent.entries[1].note.as_deref(), Some("关系默认值"));
+
+        let single = Owner::factory()
+            .state(|row, _| row.id(198_i64))
+            .has(
+                Owner::first_entry,
+                Entry::factory().state(|row, _| row.label("单条工厂关系")),
+            )
+            .create()
+            .await?;
+        assert_eq!(single.first_entry.as_ref().unwrap().owner.id, single.id);
+        assert!(
+            std::panic::catch_unwind(|| {
+                drop(Owner::factory().has(Owner::first_entry, Entry::factory().count(1)));
+            })
+            .is_err()
+        );
+
+        let failed = Owner::factory()
+            .state(|row, _| row.id(199_i64))
+            .has(
+                Owner::entries,
+                Entry::factory()
+                    .count(2)
+                    .sequence(|row, _, index| row.label(format!("回滚具名子工厂{index}")))
+                    .after_creating(|entry| async move {
+                        if entry.label.ends_with('1') {
+                            return Err(DatabaseError::InvalidQuery("拒绝第二条具名子记录"));
+                        }
+                        Ok(())
+                    }),
+            )
+            .create()
+            .await;
+        assert!(matches!(
+            failed,
+            Err(DatabaseError::InvalidQuery("拒绝第二条具名子记录"))
+        ));
+        assert!(Owner::find(199_i64).await?.is_none());
+        assert_eq!(
+            Entry::query()
+                .filter(Entry::owner_id.eq(199_i64))
+                .count()
+                .await?,
+            0
+        );
         Ok(())
     }
 
@@ -5643,6 +5836,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     .await?;
     Box::pin(exercise_chained_morph_children(&article, &video)).await?;
     Box::pin(exercise_chained_ranked_child()).await?;
+    Box::pin(exercise_typed_factory_morph(&video)).await?;
 
     connection
         .table("typed_morph_labels")
@@ -5661,6 +5855,46 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     ));
 
     drop_typed_morph_schema(connection).await
+}
+
+async fn exercise_typed_factory_morph(existing: &EagerVideo) -> DatabaseResult<()> {
+    let owners = EagerVideo::factory().state(|row, _| row.id(9870_i64));
+    let labels = EagerMediaLabel::factory()
+        .for_(EagerMediaLabel::previous, existing)
+        .for_(EagerMediaLabel::media, owners)
+        .count(2)
+        .create()
+        .await?;
+    assert!(labels.iter().all(|label| matches!(&*label.media,
+        EagerMedia::Video(owner) if owner.id == 9870)));
+    assert!(labels.iter().all(|label| matches!(&*label.previous,
+        Some(EagerMedia::Video(owner)) if owner.id == existing.id)));
+    let children = EagerMediaLabel::factory()
+        .count(2)
+        .sequence(|row, _, index| row.rank(index as i64));
+    let video = EagerVideo::factory()
+        .state(|row, _| row.id(9871_i64))
+        .has(EagerVideo::labels, children)
+        .create()
+        .await?;
+    assert_eq!(video.labels[0].rank, Some(0));
+    assert_eq!(video.labels[1].rank, Some(1));
+    assert!(video.labels.iter().all(|label| matches!(&*label.media,
+        EagerMedia::Video(owner) if owner.id == video.id)));
+    let children = EagerMediaLabel::factory().for_(
+        EagerMediaLabel::previous,
+        EagerVideo::factory().state(|row, _| row.id(9872_i64)),
+    );
+    let root = EagerVideo::factory()
+        .state(|row, _| row.id(9873_i64))
+        .has(EagerVideo::labels, children.clone())
+        .create()
+        .has(EagerVideo::labels, children)
+        .await?;
+    let children = root.labels().get().await?;
+    assert_eq!(children.len(), 2);
+    assert!(children.iter().all(|label| label.previous_id == Some(9872)));
+    Ok(())
 }
 
 async fn exercise_chained_morph_children(
@@ -7425,6 +7659,26 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
         Value::Integer(5)
     );
 
+    let outside = connection.clone().outside_transaction();
+    let typed_story = create!(LinkedStory::query_on(&outside) { id: 16_i64 })
+        .has(
+            LinkedStory::labels,
+            (LinkedLabel::factory(), joined!(MediaLink { priority: 28 })),
+        )
+        .await?;
+    let typed_link = typed_story.labels().joined().get().await?;
+    assert_eq!(typed_link[0].name, "具名多态标签");
+    assert_eq!(typed_link[0].join.priority, 28);
+    assert!(typed_link[0].join.subject.morph().is::<LinkedStory>());
+    assert_eq!(typed_link[0].join.subject.key(), &typed_story.id);
+
+    let legacy_clip = Factory::<LinkedClip>::new(|| BTreeMap::from([("id".into(), 16_i64.into())]))
+        .has(LinkedClip::labels, LinkedLabel::factory())
+        .create()
+        .await?;
+    assert_eq!(legacy_clip.labels[0].name, "具名多态标签");
+    assert_eq!(legacy_clip.labels().count().await?, 1);
+
     for table in [
         "typed_media_links",
         "typed_link_labels",
@@ -7763,6 +8017,104 @@ async fn exercise_factory_join_has(
             .is_none()
     );
     for name in ["异步回滚标签0", "异步回滚标签1"] {
+        assert!(
+            NestedPivotTag::first_where(NestedPivotTag::name.eq(name))
+                .await?
+                .is_none()
+        );
+    }
+    exercise_typed_factory_join_has(connection).await?;
+    Ok(())
+}
+
+async fn exercise_typed_factory_join_has(connection: &Connection) -> DatabaseResult<()> {
+    let links = || connection.table("nested_pivot_links");
+    let tags = NestedPivotTag::factory()
+        .count(2)
+        .sequence(|row, _, index| row.name(format!("具名制品标签{index}")))
+        .after_creating(|tag| async move {
+            let connection = tag.get_connection()?;
+            let article = connection
+                .table("nested_pivot_links")
+                .r#where("tag_id", "=", tag.id)
+                .value_untyped("article_id")
+                .await?;
+            assert_ne!(article, Value::Null);
+            let siblings = connection
+                .table("nested_pivot_links")
+                .r#where("article_id", "=", article)
+                .count()
+                .await?;
+            assert_eq!(siblings, if tag.name.ends_with('0') { 1 } else { 2 });
+            Ok(())
+        });
+    let article = NestedPivotArticle::factory()
+        .has(
+            NestedPivotArticle::tags,
+            (tags, |index| Values::new().set("featured", index == 1)),
+        )
+        .create()
+        .await?;
+    assert_eq!(article.tags[0].name, "具名制品标签0");
+    assert_eq!(article.tags[1].name, "具名制品标签1");
+    assert_eq!(
+        links()
+            .r#where("article_id", "=", article.id)
+            .r#where("featured", "=", true)
+            .value_untyped("tag_id")
+            .await?,
+        Value::from(article.tags[1].id)
+    );
+
+    let evaluated = Arc::new(AtomicUsize::new(0));
+    let building = Arc::clone(&evaluated);
+    let pending = create!(NestedPivotArticle {
+        title: "具名工厂权重"
+    })
+    .has(
+        NestedPivotArticle::weighted_tags,
+        (
+            NestedPivotTag::factory().state(move |row, _| {
+                building.fetch_add(1, Ordering::Relaxed);
+                row.name("具名加权标签")
+            }),
+            joined!(NestedPivotLink { weight: 24 }),
+        ),
+    );
+    assert_eq!(evaluated.load(Ordering::Relaxed), 1);
+    let mut weighted = pending.await?;
+    assert!(!weighted.weighted_tags.is_loaded());
+    weighted.load(NestedPivotArticle::weighted_tags).await?;
+    assert_eq!(weighted.weighted_tags[0].join.weight, 24);
+
+    let links_before = links().count().await?;
+    let failed = NestedPivotArticle::factory()
+        .state(|row, _| row.title("回滚具名中间表"))
+        .has(
+            NestedPivotArticle::tags,
+            NestedPivotTag::factory()
+                .count(2)
+                .sequence(|row, _, index| row.name(format!("回滚具名标签{index}")))
+                .after_creating(|tag| async move {
+                    if tag.name.ends_with('1') {
+                        return Err(DatabaseError::InvalidQuery("拒绝第二条具名中间表记录"));
+                    }
+                    Ok(())
+                }),
+        )
+        .create()
+        .await;
+    assert!(matches!(
+        failed,
+        Err(DatabaseError::InvalidQuery("拒绝第二条具名中间表记录"))
+    ));
+    assert_eq!(links().count().await?, links_before);
+    assert!(
+        NestedPivotArticle::first_where(NestedPivotArticle::title.eq("回滚具名中间表"))
+            .await?
+            .is_none()
+    );
+    for name in ["回滚具名标签0", "回滚具名标签1"] {
         assert!(
             NestedPivotTag::first_where(NestedPivotTag::name.eq(name))
                 .await?

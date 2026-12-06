@@ -21,13 +21,14 @@ use super::{
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
     builder::declared_equality_attributes,
     factories::{
-        EvaluatedFactoryRow, Factory, FactoryAttributes, FactoryBuild, FactoryChildInput,
-        IntoModels, RecycledModel, Relationship, current_recycled_models, with_nested_transaction,
+        EvaluatedFactoryRow, Factory, FactoryAttributes, FactoryBuild, FactoryBuildScope,
+        FactoryChildInput, IntoModels, RecycledModel, Relationship, current_recycled_models,
+        with_nested_transaction,
     },
     persistence,
     relations::{
-        BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany, MorphOne,
-        MorphTo, Relation,
+        BelongsTo, BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany,
+        MorphOne, MorphTo, Relation,
     },
 };
 
@@ -163,6 +164,7 @@ impl<M: Model> Changes<M> {
 pub struct CreateBuilder<M: Model> {
     pending: Pending<CreateFields<M>>,
     factory: Option<FactoryCreate<M>>,
+    factory_scope: Option<FactoryBuildScope>,
     context: Option<CreateContext<M>>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
@@ -389,59 +391,75 @@ impl<M: Model, N: Model> CreateParent<M, N> {
 
 impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M, N> {
     fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
-        let relation = self.relation;
-        let (column, _) = relation().identity_columns();
-        let parent = value.__parent();
-        let name = self.name;
-        fields.columns.remove(column);
-        fields.parents.shift_remove(column);
-        let associate = move |model: &M, parent: Arc<N>| -> DatabaseResult<ParentAssignment<M>> {
-            let relation = relation();
-            let key = relation.association_key(model, &parent)?.clone();
-            let hold: HoldParent<M> =
-                Box::new(move |model| relation.hold_created_owner(model, parent, name));
-            Ok((key, hold))
-        };
-        let resolve = match parent {
-            ParentInput::Existing(parent) => {
-                let parent = Arc::new(parent);
-                ResolveParent::Existing(Arc::new(move |model, _| associate(model, parent.clone())))
-            }
-            ParentInput::Create(builder) => {
-                ResolveParent::Create(Box::new(move |model, transaction| {
-                    Box::pin(async move {
-                        let parent = builder.run_nested(transaction).await?;
-                        associate(model, Arc::new(parent))
-                    })
-                }))
-            }
-            ParentInput::Factory(factory) => {
-                ResolveParent::Create(Box::new(move |model, transaction| {
-                    Box::pin(async move {
-                        let parent = factory.create_as_owner(transaction).await?;
-                        associate(model, Arc::new(parent))
-                    })
-                }))
-            }
-            ParentInput::Deferred(DeferredFactoryParent { create, reuse }) => {
-                ResolveParent::Factory {
-                    reuse: Box::new(move |model, connection, pool| {
-                        reuse(connection, pool)
-                            .map(|owner| associate(model, Arc::new(owner)))
-                            .transpose()
-                    }),
-                    create: Box::new(move |model, transaction| {
-                        Box::pin(async move {
-                            let parent = create(transaction).await?;
-                            associate(model, Arc::new(parent))
-                        })
-                    }),
-                }
-            }
-        };
-        fields.parents.insert(column, resolve);
-        Ok(())
+        assign_belongs_to(
+            fields,
+            Arc::new((self.relation)()),
+            Some(self.name),
+            value.__parent(),
+        )
     }
+}
+
+fn assign_belongs_to<M: Model, N: Model>(
+    fields: &mut CreateFields<M>,
+    relation: Arc<BelongsTo<M, N>>,
+    name: Option<&'static str>,
+    parent: ParentInput<N>,
+) -> DatabaseResult<()> {
+    let (column, _) = relation.identity_columns();
+    fields.columns.remove(column);
+    fields.parents.shift_remove(column);
+    let associate = move |model: &M, parent: Arc<N>| -> DatabaseResult<ParentAssignment<M>> {
+        let key = relation.association_key(model, &parent)?.clone();
+        let relation = Arc::clone(&relation);
+        let hold: HoldParent<M> = Box::new(move |model| {
+            if let Some(name) = name {
+                relation.hold_created_owner(model, parent, name)?;
+            }
+            Ok(())
+        });
+        Ok((key, hold))
+    };
+    let resolve = match parent {
+        ParentInput::Existing(parent) => {
+            let parent = Arc::new(parent);
+            ResolveParent::Existing(Arc::new(move |model, _| associate(model, parent.clone())))
+        }
+        ParentInput::Create(builder) => {
+            ResolveParent::Create(Box::new(move |model, transaction| {
+                Box::pin(async move {
+                    let parent = builder.run_nested(transaction).await?;
+                    associate(model, Arc::new(parent))
+                })
+            }))
+        }
+        ParentInput::Factory(factory) => {
+            ResolveParent::Create(Box::new(move |model, transaction| {
+                Box::pin(async move {
+                    let parent = factory.create_as_owner(transaction).await?;
+                    associate(model, Arc::new(parent))
+                })
+            }))
+        }
+        ParentInput::Deferred(DeferredFactoryParent { create, reuse }) => {
+            let reuse_associate = associate.clone();
+            ResolveParent::Factory {
+                reuse: Box::new(move |model, connection, pool| {
+                    reuse(connection, pool)
+                        .map(|owner| reuse_associate(model, Arc::new(owner)))
+                        .transpose()
+                }),
+                create: Box::new(move |model, transaction| {
+                    Box::pin(async move {
+                        let parent = create(transaction).await?;
+                        associate(model, Arc::new(parent))
+                    })
+                }),
+            }
+        }
+    };
+    fields.parents.insert(column, resolve);
+    Ok(())
 }
 
 /// 可用于更新多态所属关系的已存在模型。
@@ -564,66 +582,75 @@ impl<M: Model, E: Morph, V: IntoMorphParent<E, OPTIONAL>, const OPTIONAL: bool> 
     for MorphParentField<M, E, OPTIONAL>
 {
     fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
-        let relation = (self.relation)();
-        let id = relation.id_column();
-        let parent = value.__morph_parent();
-        let alias = match &parent {
-            MorphParent::Existing(model) => model
-                .as_ref()
-                .map_or(Value::Null, |value| value.morph().into()),
-            MorphParent::Create(alias, _) | MorphParent::Deferred(alias, _) => (*alias).into(),
-        };
-        fields
-            .columns
-            .extend(Attributes::from([(relation.type_column().into(), alias)]));
-        fields.columns.remove(id);
-        fields.parents.shift_remove(id);
-        let name = self.name;
-        let relation = self.relation;
-        let associate = move |model: Option<E>, connection: &Connection| {
-            let relation = relation();
-            let assignment = morph_assignment(&relation, model)?;
-            assignment.check_source(connection)?;
-            let key = assignment.key().clone();
-            let hold: HoldParent<M> = Box::new(move |model| {
-                relation.hold_assignment(model, name, &assignment);
-                Ok(())
-            });
-            Ok((key, hold))
-        };
-        let resolve = match parent {
-            MorphParent::Existing(model) => {
-                ResolveParent::Existing(Arc::new(move |_, connection| {
-                    associate(model.clone(), connection)
-                }))
-            }
-            MorphParent::Create(_, create) => {
-                ResolveParent::Create(Box::new(move |_, transaction| {
-                    Box::pin(async move {
-                        let model = create(transaction).await?;
-                        associate(Some(model), transaction.get_connection())
-                    })
-                }))
-            }
-            MorphParent::Deferred(_, DeferredFactoryParent { create, reuse }) => {
-                ResolveParent::Factory {
-                    reuse: Box::new(move |_, connection, pool| {
-                        reuse(connection, pool)
-                            .map(|parent| associate(Some(parent), connection))
-                            .transpose()
-                    }),
-                    create: Box::new(move |_, transaction| {
-                        Box::pin(async move {
-                            let parent = create(transaction).await?;
-                            associate(Some(parent), transaction.get_connection())
-                        })
-                    }),
-                }
-            }
-        };
-        fields.parents.insert(id, resolve);
-        Ok(())
+        assign_morph_parent(
+            fields,
+            Arc::new((self.relation)()),
+            Some(self.name),
+            value.__morph_parent(),
+        )
     }
+}
+
+fn assign_morph_parent<M: Model, E: Morph>(
+    fields: &mut CreateFields<M>,
+    relation: Arc<MorphTo<M>>,
+    name: Option<&'static str>,
+    parent: MorphParent<E>,
+) -> DatabaseResult<()> {
+    let id = relation.id_column();
+    let alias = match &parent {
+        MorphParent::Existing(model) => model
+            .as_ref()
+            .map_or(Value::Null, |value| value.morph().into()),
+        MorphParent::Create(alias, _) | MorphParent::Deferred(alias, _) => (*alias).into(),
+    };
+    fields
+        .columns
+        .extend(Attributes::from([(relation.type_column().into(), alias)]));
+    fields.columns.remove(id);
+    fields.parents.shift_remove(id);
+    let associate = move |model: Option<E>, connection: &Connection| {
+        let assignment = morph_assignment(&relation, model)?;
+        assignment.check_source(connection)?;
+        let key = assignment.key().clone();
+        let relation = Arc::clone(&relation);
+        let hold: HoldParent<M> = Box::new(move |model| {
+            if let Some(name) = name {
+                relation.hold_assignment(model, name, &assignment);
+            }
+            Ok(())
+        });
+        Ok((key, hold))
+    };
+    let resolve = match parent {
+        MorphParent::Existing(model) => ResolveParent::Existing(Arc::new(move |_, connection| {
+            associate(model.clone(), connection)
+        })),
+        MorphParent::Create(_, create) => ResolveParent::Create(Box::new(move |_, transaction| {
+            Box::pin(async move {
+                let model = create(transaction).await?;
+                associate(Some(model), transaction.get_connection())
+            })
+        })),
+        MorphParent::Deferred(_, DeferredFactoryParent { create, reuse }) => {
+            let reuse_associate = associate.clone();
+            ResolveParent::Factory {
+                reuse: Box::new(move |_, connection, pool| {
+                    reuse(connection, pool)
+                        .map(|parent| reuse_associate(Some(parent), connection))
+                        .transpose()
+                }),
+                create: Box::new(move |_, transaction| {
+                    Box::pin(async move {
+                        let parent = create(transaction).await?;
+                        associate(Some(parent), transaction.get_connection())
+                    })
+                }),
+            }
+        }
+    };
+    fields.parents.insert(id, resolve);
+    Ok(())
 }
 
 struct MorphUpdate<M: Model> {
@@ -940,6 +967,68 @@ impl<M: CreateModel> CreateTarget for Factory<M> {
 }
 
 impl<M: Model> CreateBuilder<M> {
+    pub(super) fn with_factory_scope(mut self, scope: &FactoryBuildScope) -> Self {
+        self.factory_scope = Some(scope.clone());
+        self
+    }
+
+    pub(super) fn factory_scope(&mut self) -> FactoryBuildScope {
+        self.factory_scope
+            .get_or_insert_with(FactoryBuildScope::current)
+            .clone()
+    }
+
+    pub(super) fn with_factory_relationship(mut self, work: Box<Relationship<M>>) -> Self {
+        self.pending.assign(move |fields| {
+            fields.children.factories.push(work);
+            Ok(())
+        });
+        self
+    }
+
+    pub(super) fn with_factory_children(
+        mut self,
+        children: impl for<'a> FnOnce(
+            &'a mut M,
+            &'a mut Transaction,
+        ) -> DatabaseFuture<'a, DatabaseResult<()>>
+        + Send
+        + 'static,
+    ) -> Self {
+        self.pending.assign(move |fields| {
+            fields
+                .children
+                .groups
+                .push(Box::new(move |model, transaction, _| {
+                    children(model, transaction)
+                }));
+            Ok(())
+        });
+        self
+    }
+
+    pub(super) fn with_belongs_to<N: Model>(
+        mut self,
+        relation: BelongsTo<M, N>,
+        parent: ParentInput<N>,
+    ) -> Self {
+        let name = relation.factory_name();
+        self.pending
+            .assign(move |fields| assign_belongs_to(fields, Arc::new(relation), name, parent));
+        self
+    }
+
+    pub(super) fn with_morph_parent<E: Morph>(
+        mut self,
+        relation: MorphTo<M>,
+        parent: MorphParent<E>,
+    ) -> Self {
+        let name = relation.factory_name();
+        self.pending
+            .assign(move |fields| assign_morph_parent(fields, Arc::new(relation), name, parent));
+        self
+    }
+
     pub(super) fn with_factory_lifecycle(
         mut self,
         configure: impl FnOnce(&mut Factory<M>),
@@ -968,6 +1057,7 @@ impl<M: Model> CreateBuilder<M> {
         Self {
             pending: Pending::new(Location::caller()),
             factory: None,
+            factory_scope: None,
             context: None,
             attachments: Vec::new(),
             columns,
@@ -1026,16 +1116,11 @@ impl<M: Model> CreateBuilder<M> {
     #[track_caller]
     #[must_use]
     pub fn has<N: Model, I, K>(
-        mut self,
+        self,
         relation: impl FactoryChildInput<M, N, I, K>,
         children: I,
     ) -> Self {
-        let operation = relation.__operation(children);
-        self.pending.assign(move |fields| {
-            fields.children.factories.push(operation.work);
-            Ok(())
-        });
-        self
+        relation.__configure_builder(children, self)
     }
 
     /// 让本次工厂创建及嵌套工厂复用同一连接上的已有模型。

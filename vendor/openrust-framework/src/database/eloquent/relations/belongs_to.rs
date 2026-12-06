@@ -57,6 +57,10 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
         (self.0.parent, self.0.related)
     }
 
+    pub(in crate::database::eloquent) fn factory_name(&self) -> Option<&'static str> {
+        self.2
+    }
+
     pub const fn new(foreign_key: &'static str, owner_key: &'static str) -> Self {
         Self(RelationKeys::new(foreign_key, owner_key), None, None)
     }

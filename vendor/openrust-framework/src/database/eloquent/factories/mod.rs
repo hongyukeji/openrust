@@ -93,6 +93,7 @@ mod faker_rng;
 mod regex_pattern;
 mod relationships;
 mod typed;
+mod typed_parent;
 
 pub use faker::{Coordinates, CreditCardDetails, Faker, UniqueFaker, fake};
 pub use faker_image::ImageOptions;
@@ -102,7 +103,14 @@ pub use join_children::{FactoryChildInput, FactoryChildOperation};
 pub use relationships::{FactoryChild, FactoryParent};
 #[doc(hidden)]
 pub use typed::{TypedFactory, TypedFactoryBatch};
+#[doc(hidden)]
+pub use typed_children::{IntoTypedChildren, TypedChildren};
+#[doc(hidden)]
+pub use typed_parent::{
+    FactoryBuildScope, FactoryParentRelation, IntoFactoryParent, SharedFactoryParent,
+};
 mod join_children;
+mod typed_children;
 
 type Parent<M> = dyn Fn(&M) -> DatabaseResult<PreparedParent<M>> + Send + Sync;
 type ParentResolver<M> = dyn for<'a> Fn(

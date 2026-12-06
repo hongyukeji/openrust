@@ -164,6 +164,10 @@ impl<M: Model, E: Morph> MorphQuery<M, E> {
         &self.descriptor
     }
 
+    pub(super) fn into_descriptor(self) -> MorphDescriptor<M> {
+        self.descriptor
+    }
+
     #[doc(hidden)]
     pub fn __new(
         parent: &M,

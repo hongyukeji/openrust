@@ -49,6 +49,69 @@ pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
 
 Use `count(n).sequence` to vary each row by its zero-based position. Await `create()` to run hooks and callbacks, or use `insert()` for a batch with existing or recycled owners. A typed factory passed as an owner in `create!` is evaluated only when the owner is needed.
 
+### Relationships in Typed Factories {#typed-factory-relationships}
+
+Pass a belongs-to or morph-to method and an existing owner or owner factory to `for_`. A counted creation shares one owner produced by the factory. Another creation evaluates the owner factory again unless an existing or recycled owner satisfies the relationship.
+
+Use `has` to create children in the parent’s transaction. Pass a single factory to a one-to-one relationship and a single or counted factory to a collection. A many-to-many relationship also accepts existing records and a tuple with shared or position-based join values. Each child’s async creation callback completes before the next child is written. A callback error rolls back the creation.
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model},
+};
+
+#[model]
+pub struct Dispatch {
+    pub id: i64,
+    pub reference: String,
+    #[has_many]
+    pub parcels: HasMany<Parcel>,
+}
+
+#[model]
+pub struct Parcel {
+    pub id: i64,
+    pub label: String,
+    pub dispatch_id: i64,
+    #[belongs_to]
+    pub dispatch: BelongsTo<Dispatch>,
+}
+
+#[factory(Dispatch)]
+pub struct DispatchFactory;
+
+impl DispatchFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Dispatch> {
+        create!(Dispatch { reference: fake.uuid().to_string() })
+    }
+}
+
+#[factory(Parcel)]
+pub struct ParcelFactory;
+
+impl ParcelFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Parcel> {
+        create!(Parcel { label: fake.uuid().to_string() })
+    }
+}
+
+pub async fn create_parcel_batch() -> DatabaseResult<Vec<Parcel>> {
+    Parcel::factory()
+        .count(3)
+        .for_(Parcel::dispatch, Dispatch::factory())
+        .create()
+        .await
+}
+
+pub async fn create_dispatch_with_parcels() -> DatabaseResult<Dispatch> {
+    Dispatch::factory()
+        .has(Dispatch::parcels, Parcel::factory().count(3))
+        .create()
+        .await
+}
+```
+
 ### Binding a Model to Its Factory {#factory-model-binding}
 
 The generated factory implements `FactoryDefinition`. Its associated `Model` binds the factory to a model at compile time. `build.rs` generates module declarations for Rust factory files in `database/factories/` and its subdirectories. Subdirectories form nested modules, so a factory generated as `Fleet/FlightFactory` is available as `crate::database::factories::fleet::flight_factory::FlightFactory`. Implement `HasFactory` on the model to delegate `Flight::factory()` to the chosen factory. You can also call `FlightFactory::factory()` directly. The `configure` hook runs on each fresh builder before call-site states, which can override its defaults.

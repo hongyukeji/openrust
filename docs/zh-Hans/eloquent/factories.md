@@ -49,6 +49,69 @@ pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
 
 用 `count(n).sequence` 按从零开始的位置设置各行。等待 `create()` 会运行钩子和回调。批量写入可使用 `insert()`，直接传入或复用已有的所属模型。在 `create!` 中将类型化工厂传作所属模型时，只有需要创建该所属模型才会运行其定义。
 
+### 类型化工厂关系 {#typed-factory-relationships}
+
+将所属或多态所属关系的方法与已有模型或所属工厂传给 `for_`。一次计数创建共享工厂生成的同一条所属记录。再次创建时，已有或回收模型可以满足关系，否则会重新求值所属工厂。
+
+使用 `has` 在父模型的事务中创建子模型。一对一关系使用单个工厂，集合关系可使用单个或计数工厂。多对多关系也接收已有记录，以及带共享值或按位置计算中间表值的元组。每条子记录的异步创建后回调完成后才写入下一条。回调失败会回滚本次创建。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model},
+};
+
+#[model]
+pub struct Dispatch {
+    pub id: i64,
+    pub reference: String,
+    #[has_many]
+    pub parcels: HasMany<Parcel>,
+}
+
+#[model]
+pub struct Parcel {
+    pub id: i64,
+    pub label: String,
+    pub dispatch_id: i64,
+    #[belongs_to]
+    pub dispatch: BelongsTo<Dispatch>,
+}
+
+#[factory(Dispatch)]
+pub struct DispatchFactory;
+
+impl DispatchFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Dispatch> {
+        create!(Dispatch { reference: fake.uuid().to_string() })
+    }
+}
+
+#[factory(Parcel)]
+pub struct ParcelFactory;
+
+impl ParcelFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Parcel> {
+        create!(Parcel { label: fake.uuid().to_string() })
+    }
+}
+
+pub async fn create_parcel_batch() -> DatabaseResult<Vec<Parcel>> {
+    Parcel::factory()
+        .count(3)
+        .for_(Parcel::dispatch, Dispatch::factory())
+        .create()
+        .await
+}
+
+pub async fn create_dispatch_with_parcels() -> DatabaseResult<Dispatch> {
+    Dispatch::factory()
+        .has(Dispatch::parcels, Parcel::factory().count(3))
+        .create()
+        .await
+}
+```
+
 ### 模型与工厂绑定 {#factory-model-binding}
 
 生成的工厂实现 `FactoryDefinition`，通过关联类型 `Model` 在编译期绑定模型。`build.rs` 为 `database/factories/` 和子目录中的 Rust 工厂文件生成模块声明。子目录对应嵌套模块，例如用 `Fleet/FlightFactory` 生成的工厂可通过 `crate::database::factories::fleet::flight_factory::FlightFactory` 访问。在模型上实现 `HasFactory`，把 `Flight::factory()` 委托给选定工厂。也可直接使用 `FlightFactory::factory()`。每次创建工厂时先运行 `configure`，调用处追加的状态可以覆盖其默认值。

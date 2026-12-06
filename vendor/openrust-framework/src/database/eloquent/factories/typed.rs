@@ -1,4 +1,11 @@
-use std::{fmt, panic::Location, sync::Arc};
+use std::{
+    fmt,
+    panic::Location,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use crate::database::{
     Connection, DatabaseError, DatabaseFuture, DatabaseResult, Transaction,
@@ -11,12 +18,15 @@ use super::super::model_write::{
 };
 use super::super::{Morph, MorphModel, MorphType, Variant};
 use super::{
-    CreateBuilder, CreateCallback, CreateMany, Factory, FactoryChildInput, Faker, IntoModels,
-    Model, RecycledModel, Relationship, current_recycled_models, recycled_owner,
+    CreateBuilder, CreateCallback, CreateMany, Factory, FactoryBuildScope, FactoryChildInput,
+    FactoryParentRelation, Faker, IntoFactoryParent, IntoModels, Model, RecycledModel,
+    current_recycled_models, recycled_owner,
 };
 
 type Definition<M> = fn(&mut Faker) -> CreateBuilder<M>;
-type Step<M> = dyn Fn(CreateBuilder<M>, &mut Faker, usize) -> CreateBuilder<M> + Send + Sync;
+type Step<M> = dyn Fn(CreateBuilder<M>, &mut Faker, usize, &FactoryBuildScope) -> CreateBuilder<M>
+    + Send
+    + Sync;
 
 /// `#[factory]` 使用的类型化工厂。
 #[must_use = "工厂在构建创建操作时求值"]
@@ -60,7 +70,7 @@ impl<M: CreateModel> TypedFactory<M> {
         self,
         state: impl Fn(M::Builder, &mut Faker) -> M::Builder + Send + Sync + 'static,
     ) -> Self {
-        self.step(move |row, fake, _| state(row.into(), fake).__into_create(Location::caller()))
+        self.step(move |row, fake, _, _| state(row.into(), fake).__into_create(Location::caller()))
     }
 
     /// 在同一事务内通过关系创建子模型。
@@ -70,17 +80,22 @@ impl<M: CreateModel> TypedFactory<M> {
         relation: impl FactoryChildInput<M, N, I, K>,
         children: I,
     ) -> Self {
-        let operation = relation.__operation(children);
-        let work: Arc<Relationship<M>> = Arc::from(operation.work);
-        let transactional = operation.transactional;
-        self.step(move |row, _, _| {
-            let work = Arc::clone(&work);
-            row.with_factory_lifecycle(|factory| {
-                factory.transactional_relations |= transactional;
-                factory.children.push(Box::new(move |on, model, recycled| {
-                    work(on, model, recycled)
-                }));
-            })
+        let step = relation.__typed_step(children);
+        self.step(move |row, _, _, scope| step(row, scope))
+    }
+
+    /// 让同一次创建操作的各条记录共享所属工厂产生的模型。
+    pub fn for_<N: Model, D: FactoryParentRelation<M, N>>(
+        self,
+        relation: impl Fn(&M) -> D + Send + Sync + 'static,
+        parent: impl IntoFactoryParent<N>,
+    ) -> Self {
+        static NEXT_PARENT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT_PARENT.fetch_add(1, Ordering::Relaxed);
+        let parent = Arc::new(parent.__shared_factory_parent());
+        self.step(move |row, _, _, scope| {
+            let prototype = M::from_state(Default::default());
+            relation(&prototype).__assign_factory_parent(row, &parent, scope, id)
         })
     }
 
@@ -107,7 +122,7 @@ impl<M: CreateModel> TypedFactory<M> {
         Fut: Future<Output = DatabaseResult<()>> + Send + 'static,
     {
         let callback = Arc::new(callback);
-        self.step(move |row, _, _| {
+        self.step(move |row, _, _, _| {
             let callback = Arc::clone(&callback);
             row.with_factory_lifecycle(|factory| {
                 factory
@@ -130,19 +145,27 @@ impl<M: CreateModel> TypedFactory<M> {
     /// 立即求值定义和状态，返回可继续覆写字段的构建器。
     #[track_caller]
     pub fn create(self) -> M::Builder {
-        self.build(0, None).into()
+        self.build(0, None, &FactoryBuildScope::current()).into()
     }
 
     fn step(
         mut self,
-        step: impl Fn(CreateBuilder<M>, &mut Faker, usize) -> CreateBuilder<M> + Send + Sync + 'static,
+        step: impl Fn(CreateBuilder<M>, &mut Faker, usize, &FactoryBuildScope) -> CreateBuilder<M>
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         self.steps.push(Arc::new(step));
         self
     }
 
     #[track_caller]
-    fn build(&self, index: usize, connection: Option<&Connection>) -> CreateBuilder<M> {
+    fn build(
+        &self,
+        index: usize,
+        connection: Option<&Connection>,
+        scope: &FactoryBuildScope,
+    ) -> CreateBuilder<M> {
         assert!(
             crate::support::facades::current_container().is_some(),
             "模型工厂必须在应用作用域内求值"
@@ -151,16 +174,25 @@ impl<M: CreateModel> TypedFactory<M> {
             Ok(fake) => fake.as_ref().clone(),
             Err(error) => return M::__create_builder().__with_assignments(Err(error)),
         };
+        let _building = scope.enter();
         let mut row = (self.definition)(&mut fake);
         for step in &self.steps {
-            row = step(row, &mut fake, index);
+            row = step(row, &mut fake, index, scope);
         }
-        row.with_factory_lifecycle(|factory| factory.recycled.extend(self.recycled.iter().cloned()))
+        row.with_factory_scope(scope)
+            .with_factory_lifecycle(|factory| {
+                factory.recycled.extend(self.recycled.iter().cloned());
+            })
+    }
+
+    pub(super) fn single_child(&self, scope: &FactoryBuildScope) -> CreateBuilder<M> {
+        self.build(0, None, scope)
     }
 
     fn create_as_owner(
         self,
         transaction: &mut Transaction,
+        scope: FactoryBuildScope,
     ) -> DatabaseFuture<'_, DatabaseResult<M>> {
         Box::pin(async move {
             let connection = transaction.get_connection();
@@ -168,7 +200,7 @@ impl<M: CreateModel> TypedFactory<M> {
             if let Some(owner) = self.reuse_owner(connection, &inherited) {
                 return Ok(owner);
             }
-            self.build(0, Some(connection))
+            self.build(0, Some(connection), &scope)
                 .run_nested(transaction)
                 .await
         })
@@ -187,10 +219,18 @@ impl<M: CreateModel> TypedFactory<M> {
     }
 
     fn deferred_owner<T: Send + 'static>(self, map: fn(M) -> T) -> DeferredFactoryParent<T> {
+        self.deferred_owner_in(map, FactoryBuildScope::current())
+    }
+
+    pub(super) fn deferred_owner_in<T: Send + 'static>(
+        self,
+        map: fn(M) -> T,
+        scope: FactoryBuildScope,
+    ) -> DeferredFactoryParent<T> {
         let factory = self.clone();
         DeferredFactoryParent {
             create: Box::new(move |transaction| {
-                Box::pin(async move { factory.create_as_owner(transaction).await.map(map) })
+                Box::pin(async move { factory.create_as_owner(transaction, scope).await.map(map) })
             }),
             reuse: Box::new(move |connection, pool| self.reuse_owner(connection, pool).map(map)),
         }
@@ -260,7 +300,7 @@ impl<M: CreateModel> TypedFactoryBatch<M> {
         state: impl Fn(M::Builder, &mut Faker, usize) -> M::Builder + Send + Sync + 'static,
     ) -> Self {
         self.map(|factory| {
-            factory.step(move |row, fake, index| {
+            factory.step(move |row, fake, index, _| {
                 state(row.into(), fake, index).__into_create(Location::caller())
             })
         })
@@ -277,6 +317,14 @@ impl<M: CreateModel> TypedFactoryBatch<M> {
 
     pub fn recycle<N: Model>(self, models: impl IntoModels<N>) -> Self {
         self.map(|factory| factory.recycle(models))
+    }
+
+    pub fn for_<N: Model, D: FactoryParentRelation<M, N>>(
+        self,
+        relation: impl Fn(&M) -> D + Send + Sync + 'static,
+        parent: impl IntoFactoryParent<N>,
+    ) -> Self {
+        self.map(|factory| factory.for_(relation, parent))
     }
 
     pub fn after_creating<F, Fut>(self, callback: F) -> Self
@@ -322,9 +370,13 @@ impl<M: CreateModel> TypedFactoryBatch<M> {
 
     #[track_caller]
     fn rows(&self) -> Vec<CreateBuilder<M>> {
+        self.rows_in(&FactoryBuildScope::current())
+    }
+
+    pub(super) fn rows_in(&self, scope: &FactoryBuildScope) -> Vec<CreateBuilder<M>> {
         let mut rows = Vec::with_capacity(self.count);
         for index in 0..self.count {
-            rows.push(self.factory.build(index, None));
+            rows.push(self.factory.build(index, None, scope));
         }
         rows
     }

@@ -49,6 +49,69 @@ pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
 
 用 `count(n).sequence` 依從零開始的位置設定各資料列。等待 `create()` 會執行鉤子和回呼。批次寫入可使用 `insert()`，直接傳入或重用既有的所屬模型。在 `create!` 中將型別化工廠傳作所屬模型時，只有需要建立該所屬模型才會執行其定義。
 
+### 型別化工廠關聯 {#typed-factory-relationships}
+
+將所屬或多型所屬關聯的方法與既有模型或所屬工廠傳給 `for_`。一次計數建立共享工廠產生的同一筆所屬記錄。再次建立時，既有或回收模型可滿足關聯，否則會重新求值所屬工廠。
+
+使用 `has` 在父模型的交易中建立子模型。一對一關聯使用單一工廠，集合關聯可使用單一或計數工廠。多對多關聯也接受既有記錄，以及帶共用值或依位置計算中介表值的元組。每筆子記錄的非同步建立後回呼完成後才寫入下一筆。回呼失敗會復原本次建立。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model},
+};
+
+#[model]
+pub struct Dispatch {
+    pub id: i64,
+    pub reference: String,
+    #[has_many]
+    pub parcels: HasMany<Parcel>,
+}
+
+#[model]
+pub struct Parcel {
+    pub id: i64,
+    pub label: String,
+    pub dispatch_id: i64,
+    #[belongs_to]
+    pub dispatch: BelongsTo<Dispatch>,
+}
+
+#[factory(Dispatch)]
+pub struct DispatchFactory;
+
+impl DispatchFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Dispatch> {
+        create!(Dispatch { reference: fake.uuid().to_string() })
+    }
+}
+
+#[factory(Parcel)]
+pub struct ParcelFactory;
+
+impl ParcelFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Parcel> {
+        create!(Parcel { label: fake.uuid().to_string() })
+    }
+}
+
+pub async fn create_parcel_batch() -> DatabaseResult<Vec<Parcel>> {
+    Parcel::factory()
+        .count(3)
+        .for_(Parcel::dispatch, Dispatch::factory())
+        .create()
+        .await
+}
+
+pub async fn create_dispatch_with_parcels() -> DatabaseResult<Dispatch> {
+    Dispatch::factory()
+        .has(Dispatch::parcels, Parcel::factory().count(3))
+        .create()
+        .await
+}
+```
+
 ### 模型與工廠繫結 {#factory-model-binding}
 
 產生的工廠實作 `FactoryDefinition`，透過關聯型別 `Model` 在編譯期繫結模型。`build.rs` 為 `database/factories/` 與子目錄中的 Rust 工廠檔案產生模組宣告。子目錄對應巢狀模組，例如以 `Fleet/FlightFactory` 產生的工廠可透過 `crate::database::factories::fleet::flight_factory::FlightFactory` 存取。在模型上實作 `HasFactory`，將 `Flight::factory()` 委派給選定的工廠。也可直接使用 `FlightFactory::factory()`。每次建立工廠時先執行 `configure`，呼叫端追加的狀態可以覆寫其預設值。

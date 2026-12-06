@@ -188,6 +188,14 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         builder: CreateBuilder<R>,
         joining: DatabaseResult<Attributes>,
     ) -> CreateBuilder<R> {
+        self.create_related_values(builder, joining.map(Into::into))
+    }
+
+    pub(in crate::database::eloquent) fn create_related_values(
+        self: &Arc<Self>,
+        builder: CreateBuilder<R>,
+        joining: DatabaseResult<Values>,
+    ) -> CreateBuilder<R> {
         let relation = self.clone();
         let attachment = self.clone();
         builder
@@ -223,10 +231,10 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     async fn attach_created(
         &self,
         model: &R,
-        joining: Attributes,
+        joining: Values,
         transaction: &mut Transaction,
     ) -> DatabaseResult<()> {
-        self.validate_pivot_attributes(&joining)?;
+        self.validate_pivot_values(&joining)?;
         let parent = self.keys.bound_parent()?;
         let owner = self.owner(&parent)?;
         let key = attachment_key(model, self.keys.related)?;
@@ -236,11 +244,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 "中间表与关联模型必须使用同一写入连接",
             ));
         }
-        let rows = self.attachment_rows_for(
-            owner,
-            std::iter::once((key.clone(), joining.into())),
-            &connection,
-        )?;
+        let rows =
+            self.attachment_rows_for(owner, std::iter::once((key.clone(), joining)), &connection)?;
         let identity = self.pivot.identity(self.timestamp_columns());
         let (parent_state, related) = self.pivot_touches(&parent, owner, &connection)?;
         if !insert_pivot_value_rows(transaction, &connection, identity, self.custom_pivot, &rows)

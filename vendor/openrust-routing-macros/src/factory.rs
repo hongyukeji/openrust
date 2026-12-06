@@ -61,6 +61,15 @@ pub(crate) fn expand(model: Path, item: ItemStruct) -> syn::Result<TokenStream> 
                 Self(self.0.recycle(models))
             }
 
+            /// 为各条记录指定已有或共享的所属工厂模型。
+            #vis fn for_<__Related: #eloquent::Model, __Relation: #factories::FactoryParentRelation<#model, __Related>>(
+                self,
+                relation: impl Fn(&#model) -> __Relation + Send + Sync + 'static,
+                parent: impl #factories::IntoFactoryParent<__Related>,
+            ) -> Self {
+                Self(self.0.for_(relation, parent))
+            }
+
             /// 在事务提交前等待异步回调。
             #vis fn after_creating<__Callback, __Future>(self, callback: __Callback) -> Self
             where
@@ -94,6 +103,18 @@ pub(crate) fn expand(model: Path, item: ItemStruct) -> syn::Result<TokenStream> 
         impl #eloquent::IntoParent<#model> for #ident {
             fn __parent(self) -> #eloquent::ParentInput<#model> {
                 #eloquent::IntoParent::__parent(self.0)
+            }
+        }
+
+        impl #factories::IntoFactoryParent<#model> for #ident {
+            fn __shared_factory_parent(self) -> #factories::SharedFactoryParent<#model> {
+                #factories::IntoFactoryParent::__shared_factory_parent(self.0)
+            }
+        }
+
+        impl #factories::IntoTypedChildren<#model> for #ident {
+            fn __typed_children(self) -> #factories::TypedChildren<#model> {
+                #factories::IntoTypedChildren::__typed_children(self.0)
             }
         }
 
