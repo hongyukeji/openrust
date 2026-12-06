@@ -78,6 +78,18 @@ impl From<Column> for ValueOperand {
     }
 }
 
+impl From<&Column> for ValueOperand {
+    fn from(column: &Column) -> Self {
+        Self::Column(column.clone())
+    }
+}
+
+impl From<super::ColumnBinding> for ValueOperand {
+    fn from(binding: super::ColumnBinding) -> Self {
+        Self::Value(binding.0)
+    }
+}
+
 impl ValueOperand {
     pub(super) fn compile(
         &self,

@@ -27,7 +27,8 @@ pub(in crate::database) use chunks::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
 pub(super) use subqueries::SubqueryPredicate;
-use subqueries::{Join, Source, Subselect};
+pub use subqueries::{IntoDerivedSource, Source, sub};
+use subqueries::{Join, SourceKind, Subselect};
 
 enum Executor<'connection> {
     Connection(Connection),
@@ -219,23 +220,6 @@ pub fn random() -> Column {
 #[doc(hidden)]
 pub struct ColumnBinding(pub(crate) Value);
 
-#[doc(hidden)]
-pub trait IntoQueryValue {
-    fn into_binding(self) -> Value;
-}
-
-impl<V: Into<Value>> IntoQueryValue for V {
-    fn into_binding(self) -> Value {
-        self.into()
-    }
-}
-
-impl IntoQueryValue for ColumnBinding {
-    fn into_binding(self) -> Value {
-        self.0
-    }
-}
-
 impl From<&str> for Column {
     fn from(value: &str) -> Self {
         Self::Identifier(value.to_owned())
@@ -339,9 +323,12 @@ impl Column {
         })))
     }
 
-    /// 比较列与一个绑定值。
-    pub fn eq(self, value: impl IntoQueryValue) -> Conditions {
-        let value = value.into_binding();
+    /// 比较列、表达式或绑定值。用绑定的空值匹配 SQL NULL。
+    pub fn eq(self, value: impl Into<super::ValueOperand>) -> Conditions {
+        let operand = value.into();
+        let super::ValueOperand::Value(value) = operand else {
+            return Conditions::compare_operands(self, "=", operand);
+        };
         match self {
             Self::Identifier(name) if value == Value::Null => {
                 Conditions::default().where_null(&name)
@@ -358,25 +345,32 @@ impl Column {
         self.eq(Value::Null)
     }
 
-    /// 比较列或查询表达式与绑定参数。
-    pub fn ne(self, value: impl IntoQueryValue) -> Conditions {
-        self.compare("!=", value.into_binding())
+    /// 比较列、查询表达式或绑定参数是否不等。
+    pub fn ne(self, value: impl Into<super::ValueOperand>) -> Conditions {
+        self.compare_operand("!=", value.into())
     }
 
-    pub fn gt(self, value: impl IntoQueryValue) -> Conditions {
-        self.compare(">", value.into_binding())
+    pub fn gt(self, value: impl Into<super::ValueOperand>) -> Conditions {
+        self.compare_operand(">", value.into())
     }
 
-    pub fn ge(self, value: impl IntoQueryValue) -> Conditions {
-        self.compare(">=", value.into_binding())
+    pub fn ge(self, value: impl Into<super::ValueOperand>) -> Conditions {
+        self.compare_operand(">=", value.into())
     }
 
-    pub fn lt(self, value: impl IntoQueryValue) -> Conditions {
-        self.compare("<", value.into_binding())
+    pub fn lt(self, value: impl Into<super::ValueOperand>) -> Conditions {
+        self.compare_operand("<", value.into())
     }
 
-    pub fn le(self, value: impl IntoQueryValue) -> Conditions {
-        self.compare("<=", value.into_binding())
+    pub fn le(self, value: impl Into<super::ValueOperand>) -> Conditions {
+        self.compare_operand("<=", value.into())
+    }
+
+    fn compare_operand(self, operator: &'static str, operand: super::ValueOperand) -> Conditions {
+        match operand {
+            super::ValueOperand::Value(value) => self.compare(operator, value),
+            operand => Conditions::compare_operands(self, operator, operand),
+        }
     }
 
     fn compare(self, operator: &'static str, value: Value) -> Conditions {
@@ -695,7 +689,7 @@ type AfterKeyedPluck = dyn Fn(Collection<Value>) -> DatabaseResult<Collection<Va
 /// Builds and executes a query using the grammar of the selected connection.
 pub struct Builder<'connection> {
     executor: Executor<'connection>,
-    source: Source,
+    source: SourceKind,
     joins: Vec<Join>,
     unions: Vec<(bool, Subselect)>,
     retained_from: Vec<bindings::RetainedSource>,
@@ -755,12 +749,15 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub(crate) fn on_connection(connection: Connection, table: &str) -> Builder<'static> {
-        Builder::new(Executor::Connection(connection), table)
+    pub(crate) fn on_connection(
+        connection: Connection,
+        source: impl Into<Source>,
+    ) -> Builder<'static> {
+        Builder::new(Executor::Connection(connection), source)
     }
 
-    pub(crate) fn on_default(table: &str) -> Builder<'static> {
-        Builder::new(Executor::Deferred(DeferredConnection::Name(None)), table)
+    pub(crate) fn on_default(source: impl Into<Source>) -> Builder<'static> {
+        Builder::new(Executor::Deferred(DeferredConnection::Name(None)), source)
     }
 
     pub(in crate::database) fn with_connection_resolver(
@@ -797,8 +794,11 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub(crate) fn transaction(transaction: &'connection mut Transaction, table: &str) -> Self {
-        Self::new(Executor::Transaction(transaction, None), table)
+    pub(crate) fn transaction(
+        transaction: &'connection mut Transaction,
+        source: impl Into<Source>,
+    ) -> Self {
+        Self::new(Executor::Transaction(transaction, None), source)
     }
 
     pub(crate) fn in_transaction<'a>(
@@ -816,10 +816,10 @@ impl<'connection> Builder<'connection> {
         Ok(query)
     }
 
-    fn new(executor: Executor<'connection>, table: &str) -> Self {
+    fn new(executor: Executor<'connection>, source: impl Into<Source>) -> Self {
         Self {
             executor,
-            source: Source::Table(table.into()),
+            source: source.into().0,
             joins: Vec::new(),
             unions: Vec::new(),
             retained_from: Vec::new(),
@@ -968,8 +968,8 @@ impl<'connection> Builder<'connection> {
         predicates
     }
 
-    pub fn from(mut self, table: &str) -> Self {
-        self.replace_source(Source::Table(table.into()));
+    pub fn from(mut self, source: impl Into<Source>) -> Self {
+        self.replace_source(source.into().0);
         self
     }
 
@@ -1266,7 +1266,9 @@ impl<'connection> Builder<'connection> {
     }
 
     pub(in crate::database) fn qualifies_default_timestamp(&self) -> bool {
-        !self.joins.is_empty() && self.unions.is_empty() && matches!(self.source, Source::Table(_))
+        !self.joins.is_empty()
+            && self.unions.is_empty()
+            && matches!(self.source, SourceKind::Table(_))
     }
 
     /// Limits the rows returned for each value of the partition column.

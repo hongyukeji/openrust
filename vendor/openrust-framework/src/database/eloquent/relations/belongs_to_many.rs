@@ -2521,7 +2521,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         Ok(query
             .restrict_relation(&owner, &keys.bindings)
             .map_relation_query(|query| {
-                let query = query.join(self.pivot.table, &related, "=", &pivot_key);
+                let query = query.join_columns(self.pivot.table, &related, "=", &pivot_key);
                 self.apply_pivot_query(query)
                     .add_select(pivot_columns.iter().map(String::as_str))
             }))
@@ -2714,10 +2714,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 let eager_load = query.take_eager_load();
                 let existence = query.take_existence_attributes();
                 let casts = query.casts.clone();
-                let query = query
-                    .scoped()?
-                    .0
-                    .join(self.pivot.table, &related_key, "=", &pivot_key);
+                let query =
+                    query
+                        .scoped()?
+                        .0
+                        .join_columns(self.pivot.table, &related_key, "=", &pivot_key);
                 let query = self.apply_pivot_query(query);
                 let rows = query
                     .add_select(pivot_columns.iter().map(String::as_str))
@@ -3449,7 +3450,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         let query = query
             .scoped()?
             .0
-            .join(self.pivot.table, &related, "=", &related_pivot)
+            .join_columns(self.pivot.table, &related, "=", &related_pivot)
             .where_column(&foreign_pivot, "=", &parent);
         let query = self
             .pivot_constraints
@@ -3475,7 +3476,7 @@ impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
         let query = query
             .scoped()?
             .0
-            .join(self.pivot.table, &related, "=", &pivot_related);
+            .join_columns(self.pivot.table, &related, "=", &pivot_related);
         Ok(super::RelationCountQuery::new(
             self.apply_pivot_query(query),
             self.keys.parent,

@@ -29,6 +29,102 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
+    use openrust::database::query::{Source, sub};
+
+    let driver = std::env::var("STRUCTURED_JOIN_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    for statement in [
+        "create table join_authors (id bigint primary key)",
+        "create table join_posts (author_id bigint not null, score bigint not null)",
+        "insert into join_authors values (1), (2), (3)",
+        "insert into join_posts values (1, 9), (1, 2), (2, 5), (99, 10)",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+    let source = || {
+        sub(
+            db.table("join_posts")
+                .select([col("author_id"), col("score").max().alias("best")])
+                .filter(col("score").gt(4))
+                .group_by(["author_id"]),
+            "ranked",
+        )
+    };
+    let authors = || db.table("join_authors as a");
+    let author_id = col("a.id");
+    let matches_author = || col("ranked.author_id").eq(&author_id);
+    let left = authors()
+        .left_join(
+            source(),
+            matches_author() & (col("ranked.best").ge(8) | col("a.id").eq(0)),
+        )
+        .select(["a.id", "ranked.best"])
+        .filter(col("a.id").ge(1))
+        .order_by("a.id");
+    assert_eq!(left.get_bindings().unwrap(), [4, 8, 0, 1].map(Value::from));
+    let rows = left.get().await.unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].get("best"), Some(&9.into()));
+    assert_eq!(rows[1].get("best"), Some(&Value::Null));
+    assert_eq!(rows[2].get("best"), Some(&Value::Null));
+
+    assert_eq!(
+        authors()
+            .join(source(), matches_author())
+            .count()
+            .await
+            .unwrap(),
+        2
+    );
+    let right = authors()
+        .right_join(source(), matches_author())
+        .filter(col("a.id").is_null());
+    assert_eq!(right.count().await.unwrap(), 1);
+    assert_eq!(authors().cross_join(source()).count().await.unwrap(), 9);
+    let raw = Source::from(
+        Expression::new("(select ? as value) as extra").with_bindings(vec!["sample".into()]),
+    );
+    let raw_join = authors().cross_join(raw).select(["extra.value"]);
+    assert_eq!(raw_join.get_bindings().unwrap(), ["sample".into()]);
+    assert_eq!(
+        raw_join.get().await.unwrap()[0].get("value"),
+        Some(&"sample".into())
+    );
+
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .statement("insert into join_posts values (3, 7)", &[])
+        .await
+        .unwrap();
+    assert_eq!(transaction.table(source()).count().await.unwrap(), 4);
+    transaction.roll_back(None).await.unwrap();
+    assert_eq!(db.table(source()).count().await.unwrap(), 3);
+
+    let unrelated = connection(json!({"driver":"sqlite","database":":memory:"}));
+    let foreign = sub(unrelated.table("other_items"), "foreign_items");
+    assert!(matches!(
+        authors().cross_join(foreign).get().await,
+        Err(DatabaseError::InvalidQuery("subquery connection"))
+    ));
+    let rejected = sub(
+        db.table("join_posts")
+            .before_query(|_| Err(DatabaseError::InvalidQuery("derived callback"))),
+        "rejected",
+    );
+    assert!(matches!(
+        authors().cross_join(rejected).get().await,
+        Err(DatabaseError::InvalidQuery("derived callback"))
+    ));
+}
+
+#[tokio::test]
 async fn query_count_uses_returned_rows_and_keeps_the_original_executor() {
     let driver = std::env::var("ROW_COUNT_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let config = match driver.as_str() {
@@ -49,7 +145,7 @@ async fn query_count_uses_returned_rows_and_keeps_the_original_executor() {
 
     let query = || {
         db.table("count_authors as a")
-            .join("count_books as b", "a.id", "=", "b.author_id")
+            .join_columns("count_books as b", "a.id", "=", "b.author_id")
             .distinct()
     };
     let unpaged = query();
@@ -114,7 +210,7 @@ async fn query_count_uses_returned_rows_and_keeps_the_original_executor() {
         .unwrap();
     let joined = transaction
         .table("count_authors as a")
-        .join("count_books as b", "a.id", "=", "b.author_id")
+        .join_columns("count_books as b", "a.id", "=", "b.author_id")
         .distinct();
     assert_eq!(joined.count().await.unwrap(), 3);
     assert_eq!(joined.count().await.unwrap(), 3);
@@ -1136,7 +1232,7 @@ async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_
     let db =
         connection(json!({"url":url.as_deref().unwrap_or("sqlsrv://sa:fixture@localhost/unused")}));
     let table = format!("scalar_subquery_{}", fastrand::u64(..));
-    let mut outer = db.table(&format!("{table} as i")).select(["i.id"]);
+    let mut outer = db.table(format!("{table} as i")).select(["i.id"]);
     let mut inner = outer
         .subquery(&format!("{table} as j"))
         .select_raw("max(j.id)", Vec::new())
@@ -1159,8 +1255,8 @@ async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_
                 .await?;
             let mut transaction = db.begin_transaction().await?;
             let matching = transaction
-                .table(&format!("{table} as i"))
-                .join(&format!("{table} as j"), "i.id", "=", "j.id")
+                .table(format!("{table} as i"))
+                .join_columns(&format!("{table} as j"), "i.id", "=", "j.id")
                 .select_raw("?", vec![99.into()])
                 .r#where("j.id", "=", 2)
                 .exists()
@@ -1736,7 +1832,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(union_count, Value::Integer(3));
     let mut joined_groups = db
         .table("query_sole_items as items")
-        .join("query_sole_items as matches", "items.id", "=", "matches.id")
+        .join_columns("query_sole_items as matches", "items.id", "=", "matches.id")
         .group_by(["items.id"]);
     assert_eq!(
         joined_groups.get_count_for_pagination("*").await.unwrap(),
@@ -1752,7 +1848,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert!(joined_groups.get_columns().is_empty());
     let mut joined_distinct = db
         .table("query_sole_items as items")
-        .join(
+        .join_columns(
             "query_sole_items as matches",
             "items.id",
             "<>",
@@ -2247,7 +2343,7 @@ async fn compiles_dialect_identifiers_and_bindings_in_clause_order() {
             db.table("items").offset(5).to_sql().unwrap(),
             format!("select * from {items} limit {unlimited} offset 5"),
         );
-        let quoted = db.table(&format!("a{delimiter}b")).to_sql().unwrap();
+        let quoted = db.table(format!("a{delimiter}b")).to_sql().unwrap();
         assert_eq!(
             quoted,
             format!("select * from {delimiter}app_a{delimiter}{delimiter}b{delimiter}")
@@ -3525,7 +3621,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         let mut transaction = db.begin_transaction().await.unwrap();
         let count = transaction
             .table("json_updates as j")
-            .join("json_updates as peer", "j.id", "=", "peer.id")
+            .join_columns("json_updates as peer", "j.id", "=", "peer.id")
             .r#where("j.id", "=", 1)
             .where_json_contains_key("j.options->profile")
             .order_by_column("j.id", "asc")

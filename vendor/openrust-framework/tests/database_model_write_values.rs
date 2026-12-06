@@ -255,7 +255,7 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
     );
 
     let affected = Document::query()?
-        .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
+        .join_columns("write_tags", "write_documents.id", "=", "write_tags.document_id")
         .filter(col("write_tags.label").eq("selected"))
         .order_by_column("write_documents.id", "asc").offset(1).limit(1)
         .update_values(values! { score: col("score") + 7, "preferences->theme": "selected", updated_at: "2001-01-01 00:00:00" }).await?;

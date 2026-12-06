@@ -1370,8 +1370,8 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 设置查询来源表，支持通过 AS 指定别名。
     #[must_use]
-    pub fn from(mut self, table: &str) -> Self {
-        self.query = self.query.from(table);
+    pub fn from(mut self, source: impl Into<query::Source>) -> Self {
+        self.query = self.query.from(source);
         self
     }
 
@@ -1508,8 +1508,18 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 按列比较追加内连接。
     #[must_use]
-    pub fn join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
-        self.query = self.query.join(table, column, operator, other);
+    pub fn join(
+        mut self,
+        source: impl Into<query::Source>,
+        on: impl Into<query::Conditions>,
+    ) -> Self {
+        self.query = self.query.join(source, on);
+        self
+    }
+
+    #[must_use]
+    pub fn join_columns(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+        self.query = self.query.join_columns(table, column, operator, other);
         self
     }
 
@@ -1550,8 +1560,24 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 按列比较追加左连接。
     #[must_use]
-    pub fn left_join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
-        self.query = self.query.left_join(table, column, operator, other);
+    pub fn left_join(
+        mut self,
+        source: impl Into<query::Source>,
+        on: impl Into<query::Conditions>,
+    ) -> Self {
+        self.query = self.query.left_join(source, on);
+        self
+    }
+
+    #[must_use]
+    pub fn left_join_columns(
+        mut self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        other: &str,
+    ) -> Self {
+        self.query = self.query.left_join_columns(table, column, operator, other);
         self
     }
 
@@ -1592,8 +1618,26 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 按列比较追加右连接。
     #[must_use]
-    pub fn right_join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
-        self.query = self.query.right_join(table, column, operator, other);
+    pub fn right_join(
+        mut self,
+        source: impl Into<query::Source>,
+        on: impl Into<query::Conditions>,
+    ) -> Self {
+        self.query = self.query.right_join(source, on);
+        self
+    }
+
+    #[must_use]
+    pub fn right_join_columns(
+        mut self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        other: &str,
+    ) -> Self {
+        self.query = self
+            .query
+            .right_join_columns(table, column, operator, other);
         self
     }
 
@@ -1634,8 +1678,8 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 追加交叉连接。
     #[must_use]
-    pub fn cross_join(mut self, table: &str) -> Self {
-        self.query = self.query.cross_join(table);
+    pub fn cross_join(mut self, source: impl Into<query::Source>) -> Self {
+        self.query = self.query.cross_join(source);
         self
     }
 
@@ -2715,7 +2759,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub(super) fn alias_relation(mut self, alias: &str) -> Self {
         self.query = self
             .query
-            .from(&format!("{} as {alias}", M::metadata().table));
+            .from(format!("{} as {alias}", M::metadata().table));
         self
     }
 

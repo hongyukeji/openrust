@@ -147,20 +147,24 @@ Pass `sqlx::AssertSqlSafe` for trusted SQL that contains a native operator such 
 
 ## Joins
 
-Use `join`, `left_join`, `right_join`, or `cross_join`. For an ON clause with several conditions, pass a closure to `join_with` or `left_join_with`. `on` compares columns and `r#where` binds a value. Use `join_sub` to join a derived query.
+### Sources and ON conditions {#structured-joins}
+
+Pass a table name, optionally with an alias, or a source from `Db::sub(query, alias)` to `join`, `left_join`, `right_join`, or `cross_join`. A cross join takes only the source. The other joins take an ON condition. Use `col("left.id").eq(col("right.id"))` to compare columns, and combine conditions with `&` and `|`. The same derived source can be passed to `Db::table`, `Connection::table`, or `Transaction::table`.
+
+Use `join_columns` for an explicit column name, comparison operator, and second column name. `join_with` also accepts a closure that builds the ON condition.
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult, Db, Row, query::col};
 
 pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseResult<Vec<Row>> {
-    let items = connection.table("items as i");
-    let groups = items
-        .subquery("groups as g")
-        .select(["g.id"])
-        .r#where("g.region", "=", region);
+    let groups = connection.table("groups").select(["id"]).filter(col("region").eq(region));
 
-    items
-        .join_sub(&groups, "regional", |join| join.on("i.group_id", "=", "regional.id"))?
+    connection
+        .table("items as i")
+        .join(
+            Db::sub(groups, "regional"),
+            col("i.group_id").eq(col("regional.id")) & col("i.stock").gt(0),
+        )
         .select(["i.code", "i.stock"])
         .order_by_column("i.code", "asc")
         .get()
@@ -170,10 +174,10 @@ pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseR
 
 ### Cross and straight joins {#cross-and-straight-joins}
 
-Use `cross_join_sub` to pair each outer row with every row of a derived query. On MySQL and MariaDB, `straight_join` keeps the left source before the right source in the join order. Use `straight_join_where` to bind a value in the join condition, `straight_join_with` for a closure, or `straight_join_sub` for a derived source.
+Use `cross_join(Db::sub(query, alias))` to pair each outer row with every row of a derived query. On MySQL and MariaDB, `straight_join` keeps the left source before the right source in the join order. Use `straight_join_where` to bind a value in the join condition, `straight_join_with` for a closure, or `straight_join_sub` for a derived source.
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult, Db, Row};
 
 pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     let orders = connection.table("orders as o");
@@ -181,7 +185,7 @@ pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Ro
 
     orders
         .straight_join("payments as p", "o.id", "=", "p.order_id")
-        .cross_join_sub(&labels, "label")?
+        .cross_join(Db::sub(labels, "label"))
         .r#where("p.state", "=", "paid")
         .select(["o.id", "label.code"])
         .order_by_column("label.code", "asc")
@@ -199,7 +203,7 @@ use openrust::database::{Connection, DatabaseResult, Row};
 
 pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     let users = connection.table("users as u");
-    let posts = users
+    let mut posts = users
         .subquery("posts as p")
         .select(["p.id as post_id"])
         .where_column("p.user_id", "=", "u.id")
@@ -208,7 +212,7 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         .limit(1);
 
     users
-        .left_join_lateral(&posts, "latest")?
+        .left_join_lateral(&mut posts, "latest")?
         .select(["u.id", "latest.post_id"])
         .order_by_column("u.id", "asc")
         .get()

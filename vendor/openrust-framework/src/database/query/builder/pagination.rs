@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-use super::{Builder, Column, Conditions, OrderClause, Source, pluck_alias};
+use super::{Builder, Column, Conditions, OrderClause, SourceKind, pluck_alias};
 
 pub(in crate::database) struct CursorPage {
     pub rows: Vec<Row>,
@@ -282,13 +282,13 @@ impl Builder<'_> {
 
     pub(super) fn qualify_source_column(&self, column: &str) -> String {
         match &self.source {
-            Source::Table(table) => {
+            SourceKind::Table(table) => {
                 let qualifier =
                     pluck_alias(table).unwrap_or_else(|| table.rsplit('.').next().unwrap_or(table));
                 format!("{qualifier}.{column}")
             }
-            Source::Query(_, alias) => format!("{alias}.{column}"),
-            Source::Raw(_) => column.to_owned(),
+            SourceKind::Query(_, alias) => format!("{alias}.{column}"),
+            SourceKind::Raw(_) | SourceKind::Failed(_) => column.to_owned(),
         }
     }
 
@@ -350,7 +350,7 @@ impl Builder<'_> {
         if grouped
             && !count.joins.is_empty()
             && count.columns.is_empty()
-            && !matches!(count.source, super::subqueries::Source::Raw(_))
+            && !matches!(count.source, super::subqueries::SourceKind::Raw(_))
         {
             count.columns = vec![Column::Identifier(format!(
                 "{}.*",

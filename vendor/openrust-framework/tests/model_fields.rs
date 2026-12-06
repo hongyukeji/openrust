@@ -140,7 +140,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     let qualified_parent = format!("c.{}", Person::PARENT_ID);
     let children = db
         .table("field_reference_people as p")
-        .join(
+        .join_columns(
             "field_reference_people as c",
             &qualified_id,
             "=",

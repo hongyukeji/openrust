@@ -716,7 +716,7 @@ async fn exercise_generated_mass_update(
     assert_eq!(changed.score, 12);
 
     let joined = DeclaredWrite::query()
-        .join(
+        .join_columns(
             "declared_writes as matched",
             "declared_writes.id",
             "=",
@@ -2533,15 +2533,43 @@ async fn exercise_grouped_aggregates(connection: &Connection) -> DatabaseResult<
         .having(col("*").count().ge(1));
     assert_eq!(facade_groups.count().await?, 6);
     assert_eq!(facade_groups.count().await?, 6);
+    let model_source = openrust::support::facades::Db::sub(
+        ProjectionTrack::query().select([col("plays")]),
+        "track_plays",
+    );
+    assert_eq!(
+        openrust::support::facades::Db::table(model_source)?
+            .group_by(["plays"])
+            .count()
+            .await?,
+        6
+    );
+    let filtered_source = openrust::support::facades::Db::sub(
+        ProjectionTrack::query()
+            .filter(ProjectionTrack::id.lt(0))
+            .select([col("plays")]),
+        "filtered_tracks",
+    );
+    let filtered = openrust::support::facades::Db::table(filtered_source)?;
+    assert_eq!(filtered.get_bindings()?, [Value::from(0)]);
+    assert_eq!(filtered.count().await?, 0);
+    let rejected = openrust::support::facades::Db::sub(
+        ProjectionTrack::query().only_trashed(),
+        "rejected_tracks",
+    );
+    assert!(matches!(
+        openrust::support::facades::Db::table(rejected)?
+            .count()
+            .await,
+        Err(DatabaseError::Subquery(_))
+    ));
 
     let columns = [ProjectionTrack::id];
     let same_number_of_plays = |minimum| {
         ProjectionTrack::query()
             .join(
                 "projection_tracks as votes",
-                "projection_tracks.plays",
-                "=",
-                "votes.plays",
+                col("projection_tracks.plays").eq(col("votes.plays")),
             )
             .group_by(columns.as_slice())
             .having(col("votes.id").count().ge(minimum))

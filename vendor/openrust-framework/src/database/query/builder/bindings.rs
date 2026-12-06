@@ -1,6 +1,6 @@
 use indexmap::IndexMap;
 
-use super::{Builder, subqueries::Source};
+use super::{Builder, subqueries::SourceKind};
 use crate::database::{DatabaseError, DatabaseResult, Value, query::ValueOperand};
 
 const TYPES: &[&str] = &[
@@ -112,7 +112,7 @@ pub(super) type Changes = [Option<Change>; TYPES.len()];
 
 #[derive(Clone)]
 pub(super) struct RetainedSource {
-    source: Source,
+    source: SourceKind,
     change: Option<Change>,
 }
 
@@ -302,13 +302,13 @@ impl Builder<'_> {
     }
 
     // 替换 FROM 后仍保留原有绑定，新来源的绑定接在其后。
-    pub(super) fn replace_source(&mut self, source: Source) {
+    pub(super) fn replace_source(&mut self, source: SourceKind) {
         let previous = std::mem::replace(&mut self.source, source);
         let change = self
             .binding_changes
             .as_mut()
             .and_then(|changes| changes[1].take());
-        if !matches!(previous, Source::Table(_)) || change.is_some() {
+        if !matches!(previous, SourceKind::Table(_)) || change.is_some() {
             self.retained_from.push(RetainedSource {
                 source: previous,
                 change,

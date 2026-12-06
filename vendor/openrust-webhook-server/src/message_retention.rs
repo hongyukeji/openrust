@@ -1,6 +1,6 @@
 use openrust::database::{
     Value,
-    query::{Builder, Expression, UpdateValue},
+    query::{Builder, Expression, UpdateValue, col},
 };
 
 use crate::{
@@ -123,9 +123,7 @@ impl DeliveryStore {
             .use_write_pdo()
             .left_join(
                 DELIVERIES,
-                "webhook_delivery_replays.delivery_id",
-                "=",
-                "webhook_deliveries.id",
+                col("webhook_delivery_replays.delivery_id").eq(col("webhook_deliveries.id")),
             )
             .where_in("webhook_delivery_replays.original_id", ids)
             .where_null("webhook_deliveries.payload_pruned_at")

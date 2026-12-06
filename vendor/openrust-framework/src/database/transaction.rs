@@ -406,8 +406,8 @@ impl Transaction {
         })
     }
 
-    pub fn table(&mut self, table: &str) -> super::query::Builder<'_> {
-        super::query::Builder::transaction(self, table)
+    pub fn table(&mut self, source: impl Into<super::query::Source>) -> super::query::Builder<'_> {
+        super::query::Builder::transaction(self, source)
     }
 
     /// Returns the connection whose transaction this handle borrows.

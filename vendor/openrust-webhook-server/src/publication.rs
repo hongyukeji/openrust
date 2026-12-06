@@ -204,7 +204,7 @@ impl DeliveryStore {
 
         let targets = tx
             .table(ENDPOINTS)
-            .join(
+            .join_columns(
                 SUBSCRIPTIONS,
                 "webhook_endpoints.id",
                 "=",

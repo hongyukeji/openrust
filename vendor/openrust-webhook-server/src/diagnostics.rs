@@ -219,7 +219,7 @@ impl DeliveryStore {
     fn attempts_query(&self, id: &str) -> Builder<'_> {
         self.connection
             .table(ATTEMPTS)
-            .join(
+            .join_columns(
                 DELIVERIES,
                 "webhook_delivery_attempts.delivery_id",
                 "=",

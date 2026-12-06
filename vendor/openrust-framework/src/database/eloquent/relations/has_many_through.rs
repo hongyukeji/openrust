@@ -934,7 +934,8 @@ struct ThroughJoin {
 
 impl ThroughJoin {
     fn apply(&self, query: query::Builder<'static>) -> DatabaseResult<query::Builder<'static>> {
-        let query = query.join(&self.source, &self.intermediate_key, "=", &self.related_key);
+        let query =
+            query.join_columns(&self.source, &self.intermediate_key, "=", &self.related_key);
         let query = self.filter_intermediate(query)?;
         Ok(query.where_nested(|_| self.declared_filter.clone().unwrap_or_default()))
     }

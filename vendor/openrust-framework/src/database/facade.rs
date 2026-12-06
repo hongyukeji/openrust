@@ -55,8 +55,18 @@ impl Db {
     }
 
     /// 创建查询，在预览或执行时解析当前应用的默认连接。
-    pub fn table(table: &str) -> DatabaseResult<super::query::Builder<'static>> {
-        Ok(super::query::Builder::on_default(table))
+    pub fn table(
+        source: impl Into<super::query::Source>,
+    ) -> DatabaseResult<super::query::Builder<'static>> {
+        Ok(super::query::Builder::on_default(source))
+    }
+
+    /// 捕获表查询或模型查询作为具名来源。
+    pub fn sub(
+        query: impl super::query::IntoDerivedSource,
+        alias: impl Into<String>,
+    ) -> super::query::Source {
+        super::query::sub(query, alias)
     }
 
     /// 合并表查询或同一模型的查询，并去重。后续条件应用于合并结果。

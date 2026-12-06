@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use openrust::database::{DatabaseError, Value};
+use openrust::database::{DatabaseError, Value, query::col};
 
 use crate::{
     LateVideoNoticeKind, ModerationError, ModerationResult, QueryFailure, RetryAfter, ReviewState,
@@ -77,9 +77,7 @@ impl ModerationStore {
             .use_write_pdo()
             .join(
                 CHECKS,
-                "moderation_reviews.id",
-                "=",
-                "moderation_checks.review_id",
+                col("moderation_reviews.id").eq(col("moderation_checks.review_id")),
             )
             .r#where("moderation_reviews.scope_key", "=", self.scope_key.as_str())
             .r#where("moderation_reviews.id", "=", claim.id.as_str())

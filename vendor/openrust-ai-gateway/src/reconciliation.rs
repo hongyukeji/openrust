@@ -498,7 +498,7 @@ async fn match_attempt(
 fn evidence_query(connection: &Connection) -> Builder<'_> {
     connection
         .table(EVIDENCE)
-        .join(
+        .join_columns(
             REPORTS,
             "ai_gateway_cost_evidence.report_id",
             "=",

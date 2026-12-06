@@ -1086,7 +1086,7 @@ async fn sql_server_joined_and_bounded_writes() {
     db.flush_query_log();
     assert_eq!(
         table()
-            .join(
+            .join_columns(
                 "dbo.write_groups",
                 "write_probe.group_id",
                 "=",
@@ -1758,7 +1758,7 @@ async fn verify(db: Connection, mysql: bool) {
     );
     assert_eq!(
         tx.table("q_items as i")
-            .join("q_groups as g", "i.group_id", "=", "g.id")
+            .join_columns("q_groups as g", "i.group_id", "=", "g.id")
             .r#where("g.region", "=", "west")
             .update(record([("i.stock", 10.into())]))
             .await
@@ -1783,7 +1783,7 @@ async fn verify(db: Connection, mysql: bool) {
     );
     assert_eq!(
         db.table("q_items as i")
-            .join("q_groups as g", "i.group_id", "=", "g.id")
+            .join_columns("q_groups as g", "i.group_id", "=", "g.id")
             .r#where("g.region", "=", "west")
             .delete()
             .await

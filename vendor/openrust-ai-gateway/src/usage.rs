@@ -897,7 +897,7 @@ impl UsageStore {
             .table(TABLE)
             .use_write_pdo()
             .from_sub(&mut page, "usage_page")?
-            .left_join(
+            .left_join_columns(
                 billing::TABLE,
                 "usage_page.id",
                 "=",

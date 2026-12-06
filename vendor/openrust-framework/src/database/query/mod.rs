@@ -10,16 +10,17 @@ pub mod processors;
 mod values;
 pub(super) mod vector;
 
+#[doc(hidden)]
+pub use builder::ColumnBinding;
 pub(super) use builder::dates::relative_date_methods;
 pub(in crate::database) use builder::pagination::{make_cursor, validate_cursor_keys};
 pub use builder::{
-    BindingValues, Builder, Column, ComputedColumn, MappedQuery, Order, QueryProperty, col, random,
+    BindingValues, Builder, Column, ComputedColumn, IntoDerivedSource, MappedQuery, Order,
+    QueryProperty, Source, col, random, sub,
 };
 pub(super) use builder::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
-#[doc(hidden)]
-pub use builder::{ColumnBinding, IntoQueryValue};
 pub use conditions::{
     Conditions, FullTextOptions, JsonOperand, PostgresFullTextMode, ValueOperand,
 };

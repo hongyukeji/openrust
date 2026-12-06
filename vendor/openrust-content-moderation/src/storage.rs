@@ -135,7 +135,7 @@ impl ModerationStore {
         self.connection
             .table(REVIEWS)
             .use_write_pdo()
-            .join(
+            .join_columns(
                 CHECKS,
                 "moderation_reviews.id",
                 "=",

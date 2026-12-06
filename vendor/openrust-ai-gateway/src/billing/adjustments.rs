@@ -220,7 +220,7 @@ pub(crate) async fn post(
                     if inserted != 0 {
                         let query = transaction
                             .table(CHARGES)
-                            .join(
+                            .join_columns(
                                 "ai_gateway_usage",
                                 "ai_gateway_charges.attempt_id",
                                 "=",

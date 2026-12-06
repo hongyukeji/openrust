@@ -86,7 +86,7 @@ pub(super) async fn note_late(
 ) -> Result<(), DatabaseError> {
     let current = tx
         .table(REVIEWS)
-        .join(
+        .join_columns(
             CHECKS,
             "moderation_reviews.id",
             "=",

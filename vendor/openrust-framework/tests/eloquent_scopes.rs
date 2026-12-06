@@ -1878,7 +1878,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         timed()
             .set_query(
                 db.table("parity_time_items as target")
-                    .join("parity_time_items as peer", "peer.id", "=", "target.id")
+                    .join_columns("parity_time_items as peer", "peer.id", "=", "target.id")
                     .r#where("target.id", "=", 2),
             )
             .unwrap()
@@ -1943,7 +1943,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let joined = db
         .table("parity_time_items")
-        .join(
+        .join_columns(
             "parity_time_items as related",
             "related.id",
             "=",
@@ -2096,7 +2096,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         q().without_global_scope("visible")
             .set_query(
                 db.table("parity_scope_items")
-                    .join(
+                    .join_columns(
                         "parity_scope_children",
                         "parity_scope_items.id",
                         "=",

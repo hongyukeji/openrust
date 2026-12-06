@@ -10,10 +10,83 @@ use crate::database::query::{
 };
 
 #[derive(Clone)]
-pub(super) enum Source {
+pub(super) enum SourceKind {
     Table(String),
     Query(Subselect, String),
     Raw(Expression),
+    Failed(Arc<DatabaseError>),
+}
+
+/// 用于 FROM 或 JOIN 的表名、派生查询或可信 SQL 来源。
+#[derive(Clone)]
+pub struct Source(pub(super) SourceKind);
+
+impl std::fmt::Debug for Source {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            SourceKind::Table(name) => formatter.debug_tuple("Table").field(name).finish(),
+            SourceKind::Query(_, alias) => formatter.debug_tuple("Subquery").field(alias).finish(),
+            SourceKind::Raw(_) => formatter.write_str("Raw"),
+            SourceKind::Failed(_) => formatter.write_str("Failed"),
+        }
+    }
+}
+
+impl<T: AsRef<str> + ?Sized> From<&T> for Source {
+    fn from(name: &T) -> Self {
+        Self(SourceKind::Table(name.as_ref().to_owned()))
+    }
+}
+
+impl From<String> for Source {
+    fn from(name: String) -> Self {
+        Self(SourceKind::Table(name))
+    }
+}
+
+impl From<&Source> for Source {
+    fn from(source: &Source) -> Self {
+        source.clone()
+    }
+}
+
+impl From<Expression> for Source {
+    fn from(expression: Expression) -> Self {
+        Self(SourceKind::Raw(expression))
+    }
+}
+
+/// 可作为派生表来源的表查询或模型查询。
+pub trait IntoDerivedSource {
+    #[doc(hidden)]
+    fn into_derived_source(self, alias: String) -> Source;
+}
+
+/// 捕获查询并命名，随后可将它用作 FROM 或 JOIN 的来源。
+pub fn sub(query: impl IntoDerivedSource, alias: impl Into<String>) -> Source {
+    query.into_derived_source(alias.into())
+}
+
+impl IntoDerivedSource for Builder<'_> {
+    fn into_derived_source(self, alias: String) -> Source {
+        if self.executor.fixed().is_some()
+            && let Err(error) = self.executor.compiler()
+        {
+            return Source(SourceKind::Failed(Arc::new(error)));
+        }
+        Source(SourceKind::Query(self.capture_subselect(), alias))
+    }
+}
+
+impl<M: crate::database::eloquent::Model, Mode: 'static> IntoDerivedSource
+    for crate::database::eloquent::Builder<'static, M, Mode>
+{
+    fn into_derived_source(self, alias: String) -> Source {
+        match self.to_base() {
+            Ok(query) => query.into_derived_source(alias),
+            Err(error) => Source(SourceKind::Failed(Arc::new(error))),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -23,7 +96,9 @@ pub(in crate::database::query) struct Subselect {
 
 impl Subselect {
     pub(super) fn compile(&self, outer: &Connection) -> DatabaseResult<(String, Vec<Value>)> {
-        if let Some(inner) = self.query.executor.fixed() {
+        if let Some(inner) = self.query.executor.fixed()
+            && self.query.before_query.is_empty()
+        {
             let database = subquery_database(outer, inner)?;
             return self.query.compile_with_database(None, database.as_deref());
         }
@@ -121,7 +196,7 @@ impl SubqueryPredicate {
     }
 }
 
-impl Source {
+impl SourceKind {
     pub(super) fn compile(
         &self,
         connection: &Connection,
@@ -144,6 +219,7 @@ impl Source {
                 bindings.extend(parameters);
                 Ok(format!("({sql}) as {}", grammar.table(alias)?))
             }
+            Self::Failed(error) => Err(DatabaseError::Subquery(error.clone())),
         }
     }
 
@@ -159,6 +235,7 @@ impl Source {
                 bindings.extend_from_slice(&expression.bindings);
             }
             Self::Query(query, _) => bindings.extend(query.compile(connection)?.1),
+            Self::Failed(error) => return Err(DatabaseError::Subquery(error.clone())),
         }
         Ok(())
     }
@@ -167,6 +244,7 @@ impl Source {
         match self {
             Self::Table(table) => Ok(table),
             Self::Query(_, _) | Self::Raw(_) => Err(DatabaseError::InvalidQuery("write target")),
+            Self::Failed(error) => Err(DatabaseError::Subquery(error.clone())),
         }
     }
 
@@ -174,7 +252,7 @@ impl Source {
         match self {
             Self::Table(table) => Some(super::writes::table_alias(table).unwrap_or(table)),
             Self::Query(_, alias) => Some(alias),
-            Self::Raw(_) => None,
+            Self::Raw(_) | Self::Failed(_) => None,
         }
     }
 }
@@ -191,7 +269,7 @@ enum JoinType {
 
 #[derive(Clone)]
 pub(super) struct Join {
-    pub(super) source: Source,
+    pub(super) source: SourceKind,
     kind: JoinType,
     pub(super) clause: JoinClause,
 }
@@ -244,7 +322,7 @@ impl Builder<'_> {
     }
 
     pub(in crate::database) fn relation_qualifier(&self) -> &str {
-        if let Source::Raw(expression) = &self.source {
+        if let SourceKind::Raw(expression) = &self.source {
             return &expression.sql;
         }
         self.source_qualifier().unwrap_or_default()
@@ -262,14 +340,17 @@ impl Builder<'_> {
             query.executor.compiler()?;
             query.apply_before_query_callbacks()?;
         }
-        let mut captured = query.snapshot();
-        if let Executor::Deferred(source @ super::DeferredConnection::Name(None)) = &query.executor
-        {
+        Ok(query.capture_subselect())
+    }
+
+    fn capture_subselect(&self) -> Subselect {
+        let mut captured = self.snapshot();
+        if let Executor::Deferred(source @ super::DeferredConnection::Name(None)) = &self.executor {
             captured.executor = Executor::Detached(QueryTarget::Deferred(source.clone()), true);
         }
-        Ok(Subselect {
+        Subselect {
             query: Arc::new(captured),
-        })
+        }
     }
 
     pub(super) fn subquery_expression(
@@ -308,12 +389,12 @@ impl Builder<'_> {
         let mut builder = self;
         if !builder.has_columns() {
             let wildcard = match &builder.source {
-                Source::Table(table) => {
+                SourceKind::Table(table) => {
                     let qualifier = super::writes::table_alias(table).unwrap_or(table);
                     format!("{qualifier}.*")
                 }
-                Source::Query(_, alias) => format!("{alias}.*"),
-                Source::Raw(_) => "*".to_owned(),
+                SourceKind::Query(_, alias) => format!("{alias}.*"),
+                SourceKind::Raw(_) | SourceKind::Failed(_) => "*".to_owned(),
             };
             builder = builder.select_default(&wildcard);
         }
@@ -360,13 +441,13 @@ impl Builder<'_> {
 
     pub fn from_sub(mut self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
         let source = self.subselect(query)?;
-        self.replace_source(Source::Query(source, alias.into()));
+        self.replace_source(SourceKind::Query(source, alias.into()));
         Ok(self)
     }
 
     /// 原始来源片段只用于可信 SQL；外部输入必须通过 bindings 传递。
     pub fn from_raw(mut self, expression: &str, bindings: Vec<Value>) -> Self {
-        self.replace_source(Source::Raw(
+        self.replace_source(SourceKind::Raw(
             Expression::new(expression).with_bindings(bindings),
         ));
         self
@@ -402,57 +483,82 @@ impl Builder<'_> {
         self.right_join_with(table, |join| join.r#where(first, operator, second))
     }
 
-    pub fn join(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+    /// 内联结到指定来源，ON 条件可组合列、值与表达式。
+    pub fn join(self, source: impl Into<Source>, on: impl Into<Conditions>) -> Self {
+        self.add_join(source.into().0, JoinType::Inner, JoinClause(on.into()))
+    }
+
+    /// 使用列名和比较运算符添加内联结。
+    pub fn join_columns(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
         self.join_with(table, |join| join.on(column, operator, other))
     }
 
-    pub fn join_with(self, table: &str, configure: impl FnOnce(JoinClause) -> JoinClause) -> Self {
+    pub fn join_with(
+        self,
+        source: impl Into<Source>,
+        configure: impl FnOnce(JoinClause) -> JoinClause,
+    ) -> Self {
         self.add_join(
-            Source::Table(table.into()),
+            source.into().0,
             JoinType::Inner,
             configure(JoinClause::default()),
         )
     }
 
-    pub fn left_join(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+    /// 左联结到指定来源，保留左侧未匹配的行。
+    pub fn left_join(self, source: impl Into<Source>, on: impl Into<Conditions>) -> Self {
+        self.add_join(source.into().0, JoinType::Left, JoinClause(on.into()))
+    }
+
+    /// 使用列名和比较运算符添加左联结。
+    pub fn left_join_columns(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
         self.left_join_with(table, |join| join.on(column, operator, other))
     }
 
     pub fn left_join_with(
         self,
-        table: &str,
+        source: impl Into<Source>,
         configure: impl FnOnce(JoinClause) -> JoinClause,
     ) -> Self {
         self.add_join(
-            Source::Table(table.into()),
+            source.into().0,
             JoinType::Left,
             configure(JoinClause::default()),
         )
     }
 
-    pub fn right_join(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+    /// 右联结到指定来源，保留右侧未匹配的行。
+    pub fn right_join(self, source: impl Into<Source>, on: impl Into<Conditions>) -> Self {
+        self.add_join(source.into().0, JoinType::Right, JoinClause(on.into()))
+    }
+
+    /// 使用列名和比较运算符添加右联结。
+    pub fn right_join_columns(
+        self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        other: &str,
+    ) -> Self {
         self.right_join_with(table, |join| join.on(column, operator, other))
     }
 
     /// 使用闭包组合右连接的 ON 条件。
     pub fn right_join_with(
         self,
-        table: &str,
+        source: impl Into<Source>,
         configure: impl FnOnce(JoinClause) -> JoinClause,
     ) -> Self {
         self.add_join(
-            Source::Table(table.into()),
+            source.into().0,
             JoinType::Right,
             configure(JoinClause::default()),
         )
     }
 
-    pub fn cross_join(self, table: &str) -> Self {
-        self.add_join(
-            Source::Table(table.into()),
-            JoinType::Cross,
-            JoinClause::default(),
-        )
+    /// 将当前查询的每一行与指定来源的每一行配对。
+    pub fn cross_join(self, source: impl Into<Source>) -> Self {
+        self.add_join(source.into().0, JoinType::Cross, JoinClause::default())
     }
 
     pub fn cross_join_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
@@ -479,7 +585,7 @@ impl Builder<'_> {
         configure: impl FnOnce(JoinClause) -> JoinClause,
     ) -> Self {
         self.add_join(
-            Source::Table(table.into()),
+            SourceKind::Table(table.into()),
             JoinType::Straight,
             configure(JoinClause::default()),
         )
@@ -550,13 +656,13 @@ impl Builder<'_> {
     ) -> DatabaseResult<Self> {
         let select = self.subselect(query)?;
         Ok(self.add_join(
-            Source::Query(select, alias.into()),
+            SourceKind::Query(select, alias.into()),
             kind,
             configure(JoinClause::default()),
         ))
     }
 
-    fn add_join(mut self, source: Source, kind: JoinType, clause: JoinClause) -> Self {
+    fn add_join(mut self, source: SourceKind, kind: JoinType, clause: JoinClause) -> Self {
         self.joins.push(Join {
             source,
             kind,

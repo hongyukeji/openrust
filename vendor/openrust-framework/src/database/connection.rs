@@ -1562,8 +1562,8 @@ impl Connection {
         super::schema::Builder::connection(self.clone())
     }
 
-    pub fn table(&self, table: &str) -> super::query::Builder<'static> {
-        super::query::Builder::on_connection(self.clone(), table)
+    pub fn table(&self, source: impl Into<super::query::Source>) -> super::query::Builder<'static> {
+        super::query::Builder::on_connection(self.clone(), source)
     }
 
     /// 通过此句柄从连接池执行查询，跳过当前事务。

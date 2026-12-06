@@ -147,20 +147,24 @@ pub async fn selected_scores(
 
 ## 聯結
 
-使用 `join`、`left_join`、`right_join` 或 `cross_join`。需要多個 ON 條件時，將閉包傳給 `join_with` 或 `left_join_with`。`on` 比較欄位，`r#where` 繫結值。`join_sub` 可聯結衍生查詢。
+### 來源與 ON 條件 {#structured-joins}
+
+向 `join`、`left_join`、`right_join` 或 `cross_join` 傳入資料表名稱，或用 `Db::sub(query, alias)` 建立的衍生來源。資料表名稱可以包含別名。交叉聯結只接收來源，其餘聯結接收 ON 條件。使用 `col("left.id").eq(col("right.id"))` 比較欄位，使用 `&` 和 `|` 組合條件。同一個衍生來源也可以傳給 `Db::table`、`Connection::table` 或 `Transaction::table`。
+
+明確傳入兩個欄位名稱和比較運算子時使用 `join_columns`。`join_with` 也接受建立 ON 條件的閉包。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult, Db, Row, query::col};
 
 pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseResult<Vec<Row>> {
-    let items = connection.table("items as i");
-    let groups = items
-        .subquery("groups as g")
-        .select(["g.id"])
-        .r#where("g.region", "=", region);
+    let groups = connection.table("groups").select(["id"]).filter(col("region").eq(region));
 
-    items
-        .join_sub(&groups, "regional", |join| join.on("i.group_id", "=", "regional.id"))?
+    connection
+        .table("items as i")
+        .join(
+            Db::sub(groups, "regional"),
+            col("i.group_id").eq(col("regional.id")) & col("i.stock").gt(0),
+        )
         .select(["i.code", "i.stock"])
         .order_by_column("i.code", "asc")
         .get()
@@ -170,10 +174,10 @@ pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseR
 
 ### 交叉聯結與固定順序聯結 {#cross-and-straight-joins}
 
-使用 `cross_join_sub` 將每一筆外層資料與衍生查詢的每一筆資料配對。MySQL 和 MariaDB 的 `straight_join` 維持左側來源先於右側來源。使用 `straight_join_where` 在聯結條件中繫結值，`straight_join_with` 接收閉包，`straight_join_sub` 接收衍生查詢。
+使用 `cross_join(Db::sub(query, alias))` 將每一筆外層資料與衍生查詢的每一筆資料配對。MySQL 和 MariaDB 的 `straight_join` 維持左側來源先於右側來源。使用 `straight_join_where` 在聯結條件中繫結值，`straight_join_with` 接收閉包，`straight_join_sub` 接收衍生查詢。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult, Db, Row};
 
 pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     let orders = connection.table("orders as o");
@@ -181,7 +185,7 @@ pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Ro
 
     orders
         .straight_join("payments as p", "o.id", "=", "p.order_id")
-        .cross_join_sub(&labels, "label")?
+        .cross_join(Db::sub(labels, "label"))
         .r#where("p.state", "=", "paid")
         .select(["o.id", "label.code"])
         .order_by_column("label.code", "asc")
@@ -199,7 +203,7 @@ use openrust::database::{Connection, DatabaseResult, Row};
 
 pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     let users = connection.table("users as u");
-    let posts = users
+    let mut posts = users
         .subquery("posts as p")
         .select(["p.id as post_id"])
         .where_column("p.user_id", "=", "u.id")
@@ -208,7 +212,7 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         .limit(1);
 
     users
-        .left_join_lateral(&posts, "latest")?
+        .left_join_lateral(&mut posts, "latest")?
         .select(["u.id", "latest.post_id"])
         .order_by_column("u.id", "asc")
         .get()

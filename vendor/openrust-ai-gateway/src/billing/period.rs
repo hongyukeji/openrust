@@ -32,7 +32,7 @@ pub(crate) async fn totals(
         connection
             .table(TABLE)
             .use_write_pdo()
-            .join(
+            .join_columns(
                 "ai_gateway_usage",
                 "ai_gateway_charges.attempt_id",
                 "=",

@@ -104,7 +104,7 @@ impl DatabaseWebhookStore {
             .connection
             .table("webhook_processing_attempts")
             .use_write_pdo()
-            .join(
+            .join_columns(
                 "webhook_calls",
                 "webhook_processing_attempts.call_id",
                 "=",
