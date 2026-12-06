@@ -430,7 +430,7 @@ async fn verify_existing_attachments(
     let links = connection
         .table("seed_factory_links")
         .order_by_column("child_id", "asc")
-        .get()
+        .get_rows()
         .await?;
     assert_eq!(links.len(), 3);
     for (link, key) in links
@@ -604,14 +604,14 @@ impl Seeder for PolymorphicFactories {
             let row = connection
                 .table("seed_bulk")
                 .r#where("id", "=", id)
-                .first()
+                .first_row()
                 .await?
                 .unwrap();
             assert_eq!(row.get("label"), Some(&"bulk-d".into()));
             let row = connection
                 .table("seed_bulk")
                 .r#where("label", "=", "bulk-a")
-                .first()
+                .first_row()
                 .await?
                 .unwrap();
             assert_eq!(row.get("created_at"), Some(&"2001-01-01 00:00:00".into()));
@@ -651,7 +651,7 @@ impl Seeder for PolymorphicFactories {
                 .table("seed_bulk")
                 .r#where("label", "like", "factory-%")
                 .order_by_column("label", "asc")
-                .get()
+                .get_rows()
                 .await?;
             assert_eq!(rows.len(), 3);
             assert_eq!(rows[0].get("score"), Some(&52_i64.into()));
@@ -791,7 +791,7 @@ impl Seeder for PolymorphicFactories {
             let rows = connection
                 .table("seed_factory_children")
                 .order_by_column("id", "asc")
-                .get()
+                .get_rows()
                 .await?;
             assert_eq!(rows[0].get("generated_name"), Some(&"override-one".into()));
             assert_eq!(rows[1].get("generated_name"), Some(&"override-two".into()));
@@ -4641,7 +4641,12 @@ async fn verify_default_application_seeder(root: &Root, mysql: Option<&str>) {
     success(run(&["migrate", "--force"]));
     success(run(&["db:seed", "--database", database, "--force"]));
     let connection = root.connection(mysql, "database/database.sqlite");
-    let user = connection.table("users").first().await.unwrap().unwrap();
+    let user = connection
+        .table("users")
+        .first_row()
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(user.get("name"), Some(&"Test User".into()));
     assert_eq!(user.get("email"), Some(&"test@example.com".into()));
     assert!(
@@ -5087,7 +5092,7 @@ async fn verify_factory_insert_projection(connection: &Connection) -> DatabaseRe
     factory().insert_on(connection, Attributes::new()).await?;
     let row = connection
         .table("factory_insert_projection")
-        .first()
+        .first_row()
         .await?
         .unwrap();
     assert_eq!(row.get("label"), Some(&"write-read-write-sample".into()));

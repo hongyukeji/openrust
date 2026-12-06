@@ -98,7 +98,7 @@ impl UsageStore {
             .use_write_pdo()
             .select(["finished_at", "reserved_receivable_atoms"])
             .r#where("id", "=", batch.id.as_str())
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else {
             return Ok(BatchBilling::default());
@@ -126,7 +126,7 @@ impl UsageStore {
             .select(["state", "amount", "currency", "tariff"])
             .r#where("attempt_id", "=", batch.id.as_str())
             .r#where("direction", "=", "receivable")
-            .first()
+            .first_row()
             .await?;
         let currency = charge.as_ref().and_then(|row| {
             if let Some(Value::Text(currency)) = row.get("currency") {
@@ -175,7 +175,7 @@ impl UsageStore {
             .use_write_pdo()
             .select(["finished_at"])
             .r#where("id", "=", batch.id.as_str())
-            .first()
+            .first_row()
             .await?;
         Ok(row
             .as_ref()
@@ -238,7 +238,7 @@ impl UsageStore {
             .table(TABLE)
             .use_write_pdo()
             .r#where("idempotency_scope", "=", idempotency.scope.as_str())
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else {
             return Ok(BatchReplay::New);
@@ -310,7 +310,7 @@ impl UsageStore {
             .r#where("owner", "=", owner)
             .where_not_null("upstream_name")
             .where_null("deleted_at")
-            .first()
+            .first_row()
             .await?;
         Ok(row
             .as_ref()
@@ -353,7 +353,7 @@ impl UsageStore {
         if updated == 1 {
             return Ok(Some(deleted_at));
         }
-        let row = query().use_write_pdo().first().await?;
+        let row = query().use_write_pdo().first_row().await?;
         row.as_ref()
             .map(|row| integer(row, "output_deleted_at"))
             .transpose()
@@ -397,7 +397,7 @@ impl UsageStore {
         query
             .order_by_column("id", "desc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(Batch::decode)
@@ -437,7 +437,7 @@ impl UsageStore {
                         let row = transaction
                             .table(USAGE_TABLE)
                             .r#where("id", "=", batch.id.as_str())
-                            .first()
+                            .first_row()
                             .await?
                             .ok_or(DatabaseError::InvalidScalar)?;
                         if changed == 1

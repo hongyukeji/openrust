@@ -68,7 +68,7 @@ impl RateBudget {
             .r#where("id", "=", self.id.as_str())
             .select(["used", "reset_at"])
             .lock_for_update()
-            .first()
+            .first_row()
             .await?
             .ok_or_else(invalid)?;
         let used = integer(&row, "used")

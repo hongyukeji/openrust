@@ -146,7 +146,7 @@ async fn mysql_device_creation_pending_polling_and_client_validation() {
     let row =
         f.db.table("oauth_device_codes")
             .r#where("id", "=", code)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -668,7 +668,7 @@ async fn mysql_device_database_errors_and_other_application_never_issue_credenti
     let row =
         f.db.table("oauth_clients")
             .r#where("id", "=", client.id.clone())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

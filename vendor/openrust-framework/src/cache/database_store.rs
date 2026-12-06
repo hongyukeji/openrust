@@ -70,7 +70,7 @@ impl DatabaseBackend {
             .table(&self.table)
             .use_write_pdo()
             .r#where("key", "=", key.as_str())
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else {
             return Ok(None);
@@ -115,7 +115,7 @@ impl DatabaseBackend {
                             .table(&table)
                             .r#where("key", "=", key.as_ref())
                             .lock_for_update()
-                            .first()
+                            .first_row()
                             .await?;
                         let result = (|| {
                             let time = now()?;

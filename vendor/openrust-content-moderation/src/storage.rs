@@ -125,7 +125,7 @@ impl ModerationStore {
         let row = self
             .review_rows()
             .r#where(&format!("{REVIEWS}.{key}"), "=", value)
-            .first()
+            .first_row()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         row.map(decode).transpose()

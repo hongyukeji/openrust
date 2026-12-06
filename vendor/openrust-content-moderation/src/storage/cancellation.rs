@@ -104,7 +104,7 @@ impl ModerationStore {
                             .r#where("state", "=", ReviewState::Cancelled.as_str())
                             .select(["id"])
                             .lock_for_update()
-                            .first()
+                            .first_row()
                             .await?;
                         if cancelled.is_none() {
                             return Ok(());

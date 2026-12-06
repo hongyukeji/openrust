@@ -195,7 +195,7 @@ async fn durable_billing_reconciles_out_of_order_events_in_one_business_transact
         let record = db
             .connection
             .table("cashier_subscriptions")
-            .get()
+            .get_rows()
             .await
             .unwrap();
         for row in record {

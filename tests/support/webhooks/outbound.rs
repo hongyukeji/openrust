@@ -288,7 +288,7 @@ impl Listener for RecordDeliveryEvent {
                 .table("webhook_deliveries")
                 .r#where("id", "=", payload.delivery_id.as_str())
                 .select(["state"])
-                .first()
+                .first_row()
                 .await
                 .map_err(event_error)?
                 .and_then(|row| match row.get("state") {

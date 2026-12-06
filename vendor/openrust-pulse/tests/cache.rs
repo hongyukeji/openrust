@@ -180,7 +180,7 @@ async fn cache_interactions_preserve_source_time_and_count_on_native_driver() {
         .table("pulse_entries")
         .where_in("type", types.iter().cloned().map(Value::Text).collect())
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -644,7 +644,7 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
     let rows = db
         .table("pulse_entries")
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let valid = Value::from("XvXaXlXiXdX");

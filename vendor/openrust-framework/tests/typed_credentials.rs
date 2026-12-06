@@ -149,7 +149,7 @@ async fn native_credentials_use_the_active_hasher_and_round_trip_in_text_columns
 
     let row = connection
         .table("typed_credentials")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

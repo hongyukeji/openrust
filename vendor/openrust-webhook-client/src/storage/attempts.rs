@@ -18,7 +18,7 @@ pub(super) async fn begin(
         .select_raw(&format!("{clock} as attempt_started_at"), vec![])
         .r#where("id", "=", call_id)
         .r#where("processing_token", "=", token)
-        .first()
+        .first_row()
         .await?
         .ok_or(Error::ProcessingLeaseLost)?;
     let generation = receipt

@@ -727,14 +727,14 @@ async fn mysql_session_and_database_and_eloquent_user_providers_use_fortify_http
         let row = connection
             .table("fortify_auth_mysql_sessions")
             .r#where("id", "=", authenticated["id"].as_str().unwrap())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
         assert_eq!(row.get("user_id"), Some(&Value::Text("001".into())));
         let account = connection
             .table("fortify_auth_mysql_users")
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -762,7 +762,7 @@ async fn mysql_session_and_database_and_eloquent_user_providers_use_fortify_http
         let row = connection
             .table("fortify_auth_mysql_sessions")
             .r#where("id", "=", logged_out["id"].as_str().unwrap())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -773,7 +773,7 @@ async fn mysql_session_and_database_and_eloquent_user_providers_use_fortify_http
         let old = connection
             .table("fortify_auth_mysql_sessions")
             .r#where("id", "=", authenticated["id"].as_str().unwrap())
-            .first()
+            .first_row()
             .await
             .unwrap();
         assert!(old.is_none());

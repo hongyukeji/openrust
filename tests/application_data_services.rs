@@ -227,7 +227,7 @@ async fn verify_repository(connection: &Connection) {
     let stored = connection
         .table("contacts")
         .r#where("code", "=", "member")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

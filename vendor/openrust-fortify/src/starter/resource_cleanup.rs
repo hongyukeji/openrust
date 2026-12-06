@@ -405,7 +405,7 @@ impl ResourceCleanup {
             .table(TABLE)
             .use_write_pdo()
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await?
         else {
             return Ok(None);
@@ -489,7 +489,7 @@ impl ResourceCleanup {
             .table(TABLE)
             .use_write_pdo()
             .r#where("id", "=", job.operation.clone())
-            .first()
+            .first_row()
             .await?
             .ok_or(AuthError::Configuration("用户资源清理记录不存在"))?;
         if text(&row, "scope")? != job.scope {
@@ -529,7 +529,7 @@ impl ResourceCleanup {
                         .table(TABLE)
                         .use_write_pdo()
                         .r#where("id", "=", job.operation.clone())
-                        .first()
+                        .first_row()
                         .await?
                         .ok_or(AuthError::Configuration("头像上传预留记录已移除"))?;
                     match text(&latest, "status")? {

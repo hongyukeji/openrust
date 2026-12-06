@@ -2,7 +2,7 @@ use crate::{
     foundation::Precognition,
     http::HttpError,
     support::facades::Validator,
-    validation::{Data, RuleSet, ValidatedInput},
+    validation::{Data, RuleSet, ValidatedInput, ValidationFuture},
 };
 
 use super::Request;
@@ -28,8 +28,9 @@ impl Request {
             rules
         };
         let mut validator = Validator::make_with(data, rules, messages, attributes)?;
-        // 隔离验证器的大 Future 状态，不要求应用提高编译器的布局递归上限。
-        let validated = Box::pin(validator.validate_request(self)).await?;
+        // 隔离验证器的具体 Future 类型，避免路由处理器展开数据库驱动的内部状态。
+        let validation: ValidationFuture<'_, _> = Box::pin(validator.validate_request(self));
+        let validated = validation.await?;
         if self.is_precognitive() {
             (Precognition::after_validation_hook(self))(&validator)?;
         }

@@ -74,7 +74,7 @@ impl UsageStore {
             .order_by_column("created_at", "asc")
             .order_by_column("id", "asc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await
     }
 
@@ -107,7 +107,7 @@ impl UsageStore {
             .use_write_pdo()
             .select(["owner"])
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await?
             .ok_or(DatabaseError::InvalidScalar)?;
         text(&row, "owner")
@@ -210,7 +210,7 @@ impl UsageStore {
             .order_by_column("claim_deadline", "asc")
             .order_by_column("id", "asc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await
     }
 
@@ -263,7 +263,7 @@ impl UsageStore {
             .order_by_column("expires_at", "asc")
             .order_by_column("id", "asc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await
     }
 
@@ -328,7 +328,7 @@ impl UsageStore {
         let row = query
             .select(["budget_hold"])
             .lock_for_update()
-            .first()
+            .first_row()
             .await?
             .ok_or(DatabaseError::InvalidScalar)?;
         match row.get("budget_hold") {
@@ -367,7 +367,7 @@ impl UsageStore {
             .r#where("id", "=", id)
             .r#where("owner", "=", owner)
             .r#where("expires_at", ">", now())
-            .first()
+            .first_row()
             .await?;
         row.map(|row| {
             let status = text(&row, "status")?;

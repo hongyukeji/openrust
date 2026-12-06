@@ -180,7 +180,7 @@ async fn mysql_machine_issuance_scopes_subject_and_resource_boundaries() {
     assert_eq!(claims["scopes"], json!(["read"]));
     let row =
         f.db.table("oauth_access_tokens")
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -334,7 +334,7 @@ async fn mysql_personal_access_uses_provider_subject_name_lifetime_and_camel_res
     assert_eq!(claims["jti"], token["accessTokenId"]);
     let row =
         f.db.table("oauth_access_tokens")
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

@@ -25,7 +25,7 @@ impl ModerationStore {
             .order_by_column("observed_at", "asc")
             .order_by_column("kind", "asc")
             .limit(4)
-            .get()
+            .get_rows()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         if rows.len() > 3 {
@@ -97,7 +97,7 @@ pub(super) async fn note_late(
         .r#where("moderation_checks.id", "=", review.check_id())
         .select(["state", "submission", "deadline_at"])
         .lock_for_update()
-        .first()
+        .first_row()
         .await?;
     let Some(row) = current else {
         return Ok(());

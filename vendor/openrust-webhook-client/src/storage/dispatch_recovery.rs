@@ -81,7 +81,7 @@ impl DatabaseWebhookStore {
             .r#where("id", "=", id)
             .r#where("scope_key", "=", scope.as_str())
             .where_exact_text("scope", &self.scope)
-            .first()
+            .first_row()
             .await?
             .and_then(|row| row.get("processing_next_at").cloned())
             .filter(|value| matches!(value, Value::Integer(_) | Value::Unsigned(_)))
@@ -116,7 +116,7 @@ impl DatabaseWebhookStore {
             .order_by_column("available_at", "asc")
             .order_by_column("call_id", "asc")
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await?;
 
         let clock = self.clock();
@@ -164,7 +164,7 @@ impl DatabaseWebhookStore {
             .ordered_due_dispatches()?
             .select(["call_id", "route", "processing_retry_after"])
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await?)
     }
 
@@ -177,7 +177,7 @@ impl DatabaseWebhookStore {
             .ordered_due_dispatches()?
             .select(["available_at"])
             .limit(u64::from(limit) + 1)
-            .get()
+            .get_rows()
             .await?;
         let limit = limit as usize;
         Ok(DispatchBacklog {

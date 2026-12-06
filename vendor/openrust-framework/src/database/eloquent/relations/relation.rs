@@ -584,8 +584,8 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         let casts = relation.casts.clone();
         let query = relation.scoped()?.0.use_write_pdo();
         let row = match transaction.as_deref_mut() {
-            Some(tx) => query.in_transaction(tx)?.first().await?,
-            None => query.first().await?,
+            Some(tx) => query.in_transaction(tx)?.first_row().await?,
+            None => query.first_row().await?,
         };
         let Some(row) = row else {
             return Ok(());

@@ -55,7 +55,7 @@ impl DatabaseTokenRepository {
     }
 
     async fn record(&self, email: &str) -> AuthResult<Option<(String, Timestamp)>> {
-        let Some(row) = self.query(email).first().await? else {
+        let Some(row) = self.query(email).first_row().await? else {
             return Ok(None);
         };
         let (Some(Value::Text(hash)), Some(Value::Text(created))) =

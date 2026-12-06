@@ -65,7 +65,7 @@ async fn verify(mut database: serde_json::Value) {
         let row = connection
             .table(TABLE)
             .use_write_pdo()
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

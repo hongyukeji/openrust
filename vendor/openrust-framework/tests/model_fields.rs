@@ -100,13 +100,13 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     let named = named
         .select([Person::ID, Person::NAME])
         .order_by_column(Person::ORDER, "desc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let string = string
         .select(["id", "display_name"])
         .order_by_column("order", "desc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(named, string);
@@ -114,14 +114,14 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     let malicious = db
         .table("field_reference_people")
         .r#where(Person::NAME, "=", "O'Reilly' OR 1=1 --")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(malicious.len(), 1);
     assert_eq!(
         db.table("field_reference_people")
             .where_null(Person::PARENT_ID)
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .len(),
@@ -130,7 +130,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     assert_eq!(
         db.table("field_reference_people")
             .r#where(Person::PARENT_ID, "=", Value::Null)
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .len(),
@@ -148,7 +148,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
         )
         .select([format!("c.{}", Person::NAME).as_str()])
         .order_by_column(&qualified_id, "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(children.len(), 1);
@@ -173,7 +173,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     assert_eq!(
         db.table("field_reference_people")
             .r#where(Person::NAME, "=", "李四")
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .len(),
@@ -187,7 +187,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
                 "=",
                 1
             )
-            .get()
+            .get_rows()
             .await
             .is_err()
     );
@@ -201,7 +201,7 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
     assert_eq!(
         db.table("field_reference_people")
             .select_raw("count(*) as total", vec![])
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .len(),

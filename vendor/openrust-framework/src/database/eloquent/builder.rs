@@ -4396,7 +4396,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             let mut query = self.apply_default_counts()?;
             let connection = query.bind_source_connection()?;
             let hydration = query.hydration(connection);
-            let mut models = hydration.rows(query.get_query().get().await?)?;
+            let mut models = hydration.rows(query.get_query().get_rows().await?)?;
             super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
             Ok(models)
         })
@@ -5131,7 +5131,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                 scoped.query = scoped.query.select([column.clone()]);
             }
             let (mut query, hydration) = scoped.into_hydration_query()?;
-            let rows = query.get_rows().await?;
+            let rows = query.execute_rows().await?;
             let mut raw = Vec::with_capacity(rows.len());
             let mut name = None;
             for row in rows {
@@ -5191,7 +5191,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             }
             let (mut query, hydration) = scoped.into_hydration_query()?;
             let mut raw = ValueCollection::new();
-            let rows = query.get_rows().await?;
+            let rows = query.execute_rows().await?;
             let mut name = None;
             for row in rows {
                 let (output, value) = pluck_model_column(&row, &columns[0], projected, 0)?;
@@ -5885,7 +5885,7 @@ impl<M: Model, Mode: BoundRelationMode> Builder<'static, M, Mode> {
             query
                 .to_base()?
                 .select([column])
-                .first()
+                .first_row()
                 .await?
                 .map(Row::scalar)
                 .transpose()

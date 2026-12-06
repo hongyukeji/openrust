@@ -98,7 +98,7 @@ impl UsageStore {
             .r#where("upstream_endpoint", "=", ENDPOINT)
             .r#where("outcome", "=", PENDING)
             .where_null("finished_at")
-            .first()
+            .first_row()
             .await?;
         if let Some(row) = row {
             return self
@@ -158,7 +158,7 @@ impl UsageStore {
         } else {
             query
         };
-        let row = query.first().await?;
+        let row = query.first_row().await?;
         let Some(row) = row else { return Ok(None) };
         if text(&row, "id")? != id || owner.is_some_and(|owner| {
             !matches!(row.get("owner"), Some(openrust::database::Value::Text(actual)) if actual == owner)

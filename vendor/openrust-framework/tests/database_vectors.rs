@@ -283,7 +283,7 @@ async fn verify_distances(db: &Connection) {
         .unwrap()
         .order_by_vector_distance("embedding", &vector)
         .unwrap()
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&rows), [2, 1]);
@@ -302,7 +302,7 @@ async fn verify_distances(db: &Connection) {
         .where_vector_similar_to("embedding", &vector, 0.7, false)
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&matches), [1, 2]);
@@ -311,7 +311,7 @@ async fn verify_distances(db: &Connection) {
         .select(["id"])
         .where_vector_similar_to("embedding", &vector, 1.0, true)
         .unwrap()
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&exact), [2]);
@@ -322,7 +322,7 @@ async fn verify_distances(db: &Connection) {
         .or_where_vector_distance_less_than("embedding", &vector, 0.0)
         .unwrap()
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&either), [2, 3]);
@@ -341,7 +341,7 @@ async fn verify_model_queries(db: &Connection) {
                 .or_where_vector_distance_less_than("embedding", &orthogonal, 0.0)
         })
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&rows), [1, 2]);
@@ -595,7 +595,7 @@ async fn vector_queries_run_on_pgvector() {
         .table("documents")
         .where_vector_similar_to("embedding", &[1.0, 0.0], 0.7, true)
         .unwrap()
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&rows), [2, 1]);
@@ -623,7 +623,7 @@ async fn vector_queries_run_on_mariadb() {
         .table("documents")
         .where_vector_similar_to("embedding", &[1.0, 0.0], 0.7, true)
         .unwrap()
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(ids(&rows), [2, 1]);

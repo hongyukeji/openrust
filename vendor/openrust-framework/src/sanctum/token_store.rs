@@ -456,7 +456,7 @@ async fn lock_token<M: Model>(transaction: &mut Transaction, model: &M) -> Datab
     Ok(query
         .select([key])
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .is_some())
 }

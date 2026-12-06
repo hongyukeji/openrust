@@ -240,13 +240,13 @@ fn directory(request: &mut Request) -> Reply<'_> {
             .order_by_column("name", "asc")
             .order_by_column("id", "asc")
             .limit(50)
-            .get()
+            .get_rows()
             .await?;
         let rooms = rooms
             .order_by_column("name", "asc")
             .order_by_column("id", "asc")
             .limit(50)
-            .get()
+            .get_rows()
             .await?;
         let summarize = |row: &Row| json!({"id": field(row, "id"), "name": field(row, "name")});
         Response::json(
@@ -391,7 +391,11 @@ fn history(request: &mut Request) -> Reply<'_> {
                 parse_id(&before).ok_or(HttpError::InvalidRequest)?,
             );
         }
-        let mut rows = query.order_by_column("id", "desc").limit(51).get().await?;
+        let mut rows = query
+            .order_by_column("id", "desc")
+            .limit(51)
+            .get_rows()
+            .await?;
         let more = rows.len() > 50;
         rows.truncate(50);
         let next = rows.last().filter(|_| more).map(|row| field(row, "id"));

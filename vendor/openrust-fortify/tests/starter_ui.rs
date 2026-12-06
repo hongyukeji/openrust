@@ -3467,7 +3467,7 @@ async fn scope_other_guard_without_version_column_keeps_login_rehash_remember_an
             .unwrap()
             .table("admins")
             .r#where("id", "=", 1)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

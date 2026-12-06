@@ -160,8 +160,8 @@ async fn browser_devices_list_and_persistent_revocation_reject_stale_session_wri
             .unwrap()
             .connection(None)
             .unwrap();
-        let rows = db.table("sessions").get().await.unwrap();
-        let index = db.table("user_browser_sessions").get().await.unwrap();
+        let rows = db.table("sessions").get_rows().await.unwrap();
+        let index = db.table("user_browser_sessions").get_rows().await.unwrap();
         assert!(index.len() >= 2);
         for row in &index {
             let openrust::database::Value::Text(encrypted) = row.get("session_id").unwrap() else {

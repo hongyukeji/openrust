@@ -71,7 +71,7 @@ impl DeliveryStore {
                 .r#where("id", "=", key.as_str())
                 .select(["record_id"])
                 .shared_lock()
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::InvalidRecord)?;
             let id = text(&row, "record_id")?;

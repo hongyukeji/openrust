@@ -181,7 +181,7 @@ async fn verify(encrypt: bool) {
                 .unwrap()
                 .is_empty()
         );
-        let before = db.table(&table).get().await.unwrap();
+        let before = db.table(&table).get_rows().await.unwrap();
         let attributes = manager.read_database_session(&id).await.unwrap();
         assert!(
             SessionGuard::session_belongs_to_user(config.as_ref(), "web", &user, &attributes)
@@ -321,7 +321,7 @@ async fn verify(encrypt: bool) {
             .unwrap();
         assert!(!missing.contains_key("login_web"));
         assert_eq!(
-            db.table(&table).get().await.unwrap(),
+            db.table(&table).get_rows().await.unwrap(),
             before,
             "只读加载不能保存、刷新时间或回收其他会话"
         );

@@ -56,7 +56,7 @@ pub(crate) async fn totals(
             .r#where(ADJUSTED, ">=", start)
             .r#where(ADJUSTED, "<", end)
     })
-    .get()
+    .get_rows()
     .await?;
     let mut totals = BTreeMap::new();
     let mut base_entries = BTreeSet::new();

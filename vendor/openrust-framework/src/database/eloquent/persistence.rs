@@ -510,7 +510,7 @@ async fn read_inserted_row<M: Model>(
             .table(table_name)
             .r#where(key, "=", pk)
             .select(columns.iter().copied())
-            .first()
+            .first_row()
             .await?
             .ok_or(DatabaseError::ModelNotFound(table_name))?
     };
@@ -977,7 +977,7 @@ async fn change_counters_in_transaction<M: Model>(
         );
     }
     let row = projection
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::ModelNotFound(table))?
         .into_columns();
@@ -1059,7 +1059,7 @@ async fn change_counters_in_transaction<M: Model>(
     .await?;
     let persisted: super::Attributes = scoped_model(&model, transaction.table(table))?
         .select(readback.iter().map(String::as_str))
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::ModelNotFound(table))?
         .into_columns()
@@ -1103,7 +1103,7 @@ async fn refresh_saved_attributes<M: Model>(
         query.r#where(metadata.primary_key, "=", key.clone())
     };
     query
-        .first()
+        .first_row()
         .await?
         .map(|row| row.into_columns().into_iter().collect())
         .ok_or(DatabaseError::ModelNotFound(persistence_table(model)))

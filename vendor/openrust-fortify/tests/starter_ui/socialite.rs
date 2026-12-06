@@ -374,7 +374,7 @@ async fn socialite_web_creates_verified_account_enforces_state_and_never_links_m
             .connection(None)
             .unwrap();
         assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
-        let rows = db.table("user_social_identities").get().await.unwrap();
+        let rows = db.table("user_social_identities").get_rows().await.unwrap();
         assert_eq!(rows.len(), 1);
         let data = match rows[0].get("payload").unwrap() {
             openrust::database::Value::Text(text) => text,

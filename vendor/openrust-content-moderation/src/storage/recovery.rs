@@ -40,7 +40,7 @@ impl ModerationStore {
             .order_by_column("moderation_reviews.deadline_at", "asc")
             .order_by_column("moderation_reviews.id", "asc")
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         let mut claims = Vec::with_capacity(candidates.len());

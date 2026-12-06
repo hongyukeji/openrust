@@ -58,7 +58,7 @@ impl DeliveryStore {
                 .iter()
                 .copied(),
             )
-            .get()
+            .get_rows()
             .await?;
         let selected = candidates.len();
         let mut pruned = 0;
@@ -139,7 +139,7 @@ impl DeliveryStore {
             .order_by_column("id", "asc")
             .select(["id"])
             .lock_for_update()
-            .get()
+            .get_rows()
             .await?)
     }
 

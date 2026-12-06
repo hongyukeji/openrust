@@ -36,7 +36,7 @@ impl DeliveryStore {
             .order_by_column("delivery_id", "asc")
             .limit(u64::from(limit))
             .select(["original_id", "delivery_id"])
-            .get()
+            .get_rows()
             .await?;
         let candidates = rows.len();
         let mut deleted = 0;

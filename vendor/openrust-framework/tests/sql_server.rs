@@ -103,7 +103,7 @@ async fn sql_server_tds_bindings_transactions_and_schema() {
         .order_by_desc("score")
         .offset(1)
         .limit(1)
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows[0].get("name"), Some(&Value::Text("kept".into())));

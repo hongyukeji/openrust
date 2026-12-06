@@ -279,7 +279,7 @@ pub(super) async fn ensure_other_primary<
             super::challenges::owner_key(user.get_morph_class()?, &identity::user_key(user)?)?,
         )
         .r#where("provider", "!=", removing)
-        .get()
+        .get_rows()
         .await?;
     let enabled = providers(fortify)?;
     if others.iter().any(|row|matches!(row.get("provider"),Some(openrust::database::Value::Text(p)) if enabled.contains(p))){return Ok(());}
@@ -347,7 +347,7 @@ pub(super) async fn has_enabled_identity<M: openrust::sanctum::HasApiTokens>(
             "=",
             super::challenges::owner_key(user.get_morph_class()?, &identity::user_key(user)?)?,
         )
-        .get()
+        .get_rows()
         .await?;
     for row in rows {
         let record = identity::Identity::from_row(&row)?;

@@ -314,7 +314,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     );
     metadata?;
     assert_eq!(dispatched?.status(), StatusCode::NO_CONTENT);
-    let row = db.table("jobs").first().await?.expect("任务已入队");
+    let row = db.table("jobs").first_row().await?.expect("任务已入队");
     let Some(SqlValue::Text(payload)) = row.get("payload") else {
         panic!("队列载荷缺失");
     };
@@ -428,7 +428,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     let failed = db
         .table("failed_jobs")
         .order_by_desc("id")
-        .first()
+        .first_row()
         .await?
         .expect("跨连接任务应失败");
     let Some(SqlValue::Text(error)) = failed.get("exception") else {

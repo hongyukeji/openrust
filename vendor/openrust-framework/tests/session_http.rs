@@ -462,7 +462,7 @@ async fn verify(driver: &'static str) {
         let row = db
             .table("sessions")
             .r#where("id", "=", aged["id"].as_str().unwrap())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

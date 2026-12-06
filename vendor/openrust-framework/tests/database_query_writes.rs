@@ -270,7 +270,7 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
         let row = transaction
             .table("credit_accounts")
             .r#where("id", "=", 2)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -730,7 +730,7 @@ async fn cross_and_straight_join_variants() {
                 Err(DatabaseError::UnsupportedOperation("straight joins"))
             ));
             assert!(matches!(
-                straight_sub.get().await,
+                straight_sub.get_rows().await,
                 Err(DatabaseError::UnsupportedOperation("straight joins"))
             ));
         }
@@ -857,7 +857,7 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
     let updated = transaction
         .table("update_probe.orders")
         .r#where("id", "=", 1)
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(updated[0].get("score"), Some(&12.into()));
@@ -994,7 +994,7 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
 
         let mut left = groups().left_join_lateral(&mut items, "best").unwrap();
         assert!(left.to_sql().unwrap().contains(left_operator));
-        let rows = left.get().await.unwrap();
+        let rows = left.get_rows().await.unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[2].get("id"), Some(&3.into()));
         assert_eq!(rows[2].get("item_id"), Some(&Value::Null));
@@ -1691,7 +1691,10 @@ async fn verify(db: Connection, mysql: bool) {
         .unwrap()
         .select(["high.code"]);
     assert_eq!(outer.get_bindings().unwrap(), [8.into()]);
-    assert_eq!(outer.get().await.unwrap()[0].get("code"), Some(&"c".into()));
+    assert_eq!(
+        outer.get_rows().await.unwrap()[0].get("code"),
+        Some(&"c".into())
+    );
 
     let base = db.table("q_groups as g");
     let mut inner = base
@@ -1882,7 +1885,7 @@ async fn mysql_pessimistic_locks_block_a_competing_writer_until_commit() {
         } else {
             query.lock_for_update()
         };
-        assert!(query.first().await.unwrap().is_some());
+        assert!(query.first_row().await.unwrap().is_some());
         let result = waiter
             .table("query_lock_probe")
             .r#where("id", "=", 1)
@@ -1953,7 +1956,11 @@ async fn verify_upsert_assignments(db: Connection) {
             "a".into(), 9.into(), "b".into(), 5.into(), "customer's stock".into(), 3.into()
         ]
     ));
-    let rows = table().order_by_column("code", "asc").get().await.unwrap();
+    let rows = table()
+        .order_by_column("code", "asc")
+        .get_rows()
+        .await
+        .unwrap();
     assert_eq!(rows[0].get("stock"), Some(&9.into()));
     assert_eq!(rows[0].get("note"), Some(&"customer's stock".into()));
     assert_eq!(rows[0].get("history"), Some(&7.into()));
@@ -1974,7 +1981,7 @@ async fn verify_upsert_assignments(db: Connection) {
     let row = tx
         .table("q_upsert_assignments")
         .r#where("code", "=", "a")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

@@ -215,7 +215,7 @@ impl DeliveryStore {
                 .owned_row(tx.table(DELIVERIES), &id)
                 .select(["digest"])
                 .shared_lock()
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::InvalidRecord)?;
             if text(&row, "digest")? != hash(snapshot.encode()?.as_bytes()) {
@@ -263,7 +263,7 @@ impl DeliveryStore {
             .use_write_pdo()
             .where_null("payload_pruned_at")
             .select(["state", "snapshot", "digest"])
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::ReplayUnavailable)?;
         let snapshot = self
@@ -287,7 +287,7 @@ impl DeliveryStore {
             .select(["delivery_id", "generation"])
             .use_write_pdo()
             .order_by_column("generation", "desc")
-            .first()
+            .first_row()
             .await?;
         let Some(previous) = previous else {
             return Ok(1);
@@ -297,7 +297,7 @@ impl DeliveryStore {
             .owned_row(self.connection.table(DELIVERIES), delivery)
             .use_write_pdo()
             .select(["state"])
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::InvalidRecord)?;
         if !matches!(
@@ -333,7 +333,7 @@ impl DeliveryStore {
                 .r#where("state", "=", record.source_state.as_str())
                 .select(["id"])
                 .lock_for_update()
-                .first()
+                .first_row()
                 .await?
                 .is_none()
             {
@@ -384,7 +384,7 @@ impl DeliveryStore {
             .r#where("delivery_id", "=", id)
             .r#where("scope_key", "=", self.scope_key.as_str())
             .use_write_pdo()
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::ReplayDenied)?;
         let original_credential = match row.get("original_credential") {
@@ -409,7 +409,7 @@ impl DeliveryStore {
             .owned_row(self.connection.table(DELIVERIES), id)
             .use_write_pdo()
             .select(["snapshot", "digest"])
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else { return Ok(None) };
         let snapshot = self
@@ -438,7 +438,7 @@ impl DeliveryStore {
             .ordered_candidates(self.wake_candidates())
             .select(["available_at"])
             .limit(u64::from(limit) + 1)
-            .get()
+            .get_rows()
             .await?;
         let limit = limit as usize;
         Ok(crate::RecoveryBacklog {
@@ -471,7 +471,7 @@ impl DeliveryStore {
             .ordered_candidates(candidates)
             .select(["id"])
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await?;
         rows.iter()
             .map(|row| Ok(text(row, "id")?.to_owned()))
@@ -536,7 +536,7 @@ impl DeliveryStore {
             .use_write_pdo()
             .select(["available_at"])
             .select_raw(&format!("{clock} as now"), vec![])
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else { return Ok(None) };
         let available = number(&row, "available_at")?;
@@ -608,7 +608,7 @@ impl DeliveryStore {
             let row = self
                 .owned_row(tx.table(DELIVERIES), id)
                 .select(["snapshot", "digest", "attempts", "deadline"])
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::InvalidRecord)?;
             let snapshot = self
@@ -692,7 +692,7 @@ impl DeliveryStore {
                 )
                 .select(["lease_until"])
                 .lock_for_update()
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::LeaseLost)?;
             Ok(())
@@ -881,7 +881,7 @@ impl DeliveryStore {
         let row = self
             .owned_row(tx.table(DELIVERIES), id)
             .select(["attempts"])
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::InvalidRecord)?;
         let attempt = number(&row, "attempts")?;

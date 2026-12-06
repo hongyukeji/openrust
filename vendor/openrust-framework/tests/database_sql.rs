@@ -350,6 +350,16 @@ async fn probe_value() -> Result<Value, DatabaseError> {
     .await?;
     let mut connection = Db::connection(None)?;
     assert_eq!(interface_probe(&mut connection).await?, id);
+    let lookup = connection
+        .table("probe")
+        .select(["id"])
+        .where_null("marker")
+        .use_write_connection();
+    assert_eq!(
+        lookup.get::<Value>().await?.as_slice(),
+        std::slice::from_ref(&id)
+    );
+    assert_eq!(lookup.first::<Value>().await?.as_ref(), Some(&id));
     Ok(id)
 }
 
@@ -1511,7 +1521,7 @@ async fn mysql_read_write_routing_recovers_after_a_server_disconnect() {
     let row = connection
         .table("rust_split_probe", Some("q"))
         .select([expression])
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

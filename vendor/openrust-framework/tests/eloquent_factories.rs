@@ -740,7 +740,7 @@ async fn verify_child_relation_defaults(connection: &Connection) {
             .table("factory_entries")
             .r#where("author_id", "=", owner.get_key().unwrap().clone())
             .order_by_column("id", "asc")
-            .get()
+            .get_rows()
             .await
             .unwrap();
         let names = if overridden {

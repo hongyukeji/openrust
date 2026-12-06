@@ -278,7 +278,7 @@ async fn search_expressions_compile_modes_scores_and_bindings() {
         sqlite
             .table("posts")
             .filter(search(["title"], "rust"))
-            .get()
+            .get_rows()
             .await,
         Err(DatabaseError::UnsupportedOperation(_))
     ));
@@ -573,7 +573,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
             "+openrust -cookbook",
             FullTextOptions::Boolean,
         )
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(boolean.len(), 1);
@@ -588,7 +588,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
                 "openrust",
                 FullTextOptions::QueryExpansion
             )
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .is_empty()
@@ -638,7 +638,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     assert_eq!(
         db.table(table)
             .where_full_text(&["title", "body"], "openrust")
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .len(),
@@ -652,7 +652,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     assert_eq!(
         db.table(table)
             .where_full_text(&["title", "body"], "openrust")
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .len(),
@@ -968,7 +968,7 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     let stored_rows = db
         .table("articles")
         .where_full_text_with(&["search_terms"], "runs", stored)
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(stored_rows.len(), 3);

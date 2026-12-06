@@ -13,7 +13,7 @@ pub(super) async fn previous_baseline(
     if !connection.get_schema_builder().has_table(STATE).await? {
         return Ok(None);
     }
-    let rows = connection.table(STATE).get().await?;
+    let rows = connection.table(STATE).get_rows().await?;
     let [row] = rows.as_slice() else {
         return Ok(None);
     };

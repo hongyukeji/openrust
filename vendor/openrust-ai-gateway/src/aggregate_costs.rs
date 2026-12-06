@@ -339,7 +339,7 @@ pub(crate) async fn load(
         .r#where("report_id", "=", report_id)
         .order_by_column("entry_id", "asc")
         .select(["result"])
-        .get()
+        .get_rows()
         .await?
         .iter()
         .map(|row| {

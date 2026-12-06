@@ -113,7 +113,7 @@ impl EndpointStore {
         let row = self
             .owned(self.connection.table(ENDPOINTS), &id)
             .use_write_pdo()
-            .first()
+            .first_row()
             .await?;
         row.as_ref().map(endpoint).transpose()
     }
@@ -236,7 +236,7 @@ impl EndpointStore {
         let Some(binding) = &snapshot.endpoint else {
             return Ok(EndpointPermission::Active);
         };
-        let row = self.owned(builder, &binding.id).first().await?;
+        let row = self.owned(builder, &binding.id).first_row().await?;
         let Some(current) = row.as_ref().map(endpoint).transpose()? else {
             return Ok(EndpointPermission::Revoked);
         };

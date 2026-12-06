@@ -225,7 +225,7 @@ fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 async move {
                     Db::table("query_page_probe")?
                         .r#where("id", "=", 1)
-                        .get()
+                        .get_rows()
                         .await?;
                     Ok(page < 2)
                 }
@@ -249,7 +249,7 @@ fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 async move {
                     Db::table("query_page_probe")?
                         .r#where("id", "=", 1)
-                        .get()
+                        .get_rows()
                         .await?;
                     Ok(model.get_key().unwrap().clone())
                 }
@@ -785,7 +785,7 @@ fn reverse_touch_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         let missing = line!() + 1;
         owner.touch(&child).await.unwrap();
         let inspect = line!() + 1;
-        let row = connection.table(table).first().await.unwrap().unwrap();
+        let row = connection.table(table).first_row().await.unwrap().unwrap();
         assert!(matches!(row.get("updated_at"), Some(Value::Text(value)) if value != original));
         assert_eq!(row.get("deleted_at"), Some(&Value::from(deleted)));
         Response::json(
@@ -878,7 +878,7 @@ fn query_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .table("telescope_entries")
             .select_raw("73 AS builder_caller", vec![]);
         let builder_line = line!() + 1;
-        builder.get().await.unwrap();
+        builder.get_rows().await.unwrap();
         let cursor = line!() + 1;
         let rows = connection.cursor("SELECT 74 AS cursor_caller", &[]);
         rows.try_collect::<Vec<_>>().await.unwrap();

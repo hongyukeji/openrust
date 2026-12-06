@@ -75,7 +75,7 @@ impl Members {
             .table("native_members")
             .r#where("enabled", "=", true)
             .r#where(column, "=", value)
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else { return Ok(None) };
         let text = |key| match row.get(key) {
@@ -364,7 +364,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     assert_eq!(count.0.load(Ordering::SeqCst), 1);
     let persisted = connection
         .table("native_members")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

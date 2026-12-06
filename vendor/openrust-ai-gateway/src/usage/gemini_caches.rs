@@ -105,7 +105,7 @@ impl UsageStore {
             .r#where("id", "=", id)
             .where_null("deleted_at")
             .where_not_null("upstream_name")
-            .first()
+            .first_row()
             .await?;
         Ok(row
             .as_ref()
@@ -133,7 +133,7 @@ impl UsageStore {
         query
             .order_by_column("id", "desc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(Cache::decode)

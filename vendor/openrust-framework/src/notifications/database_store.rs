@@ -20,7 +20,7 @@ pub(super) async fn find(
 ) -> NotificationResult<Option<DatabaseNotification>> {
     let row = query(route)?
         .r#where("id", "=", id)
-        .first()
+        .first_row()
         .await
         .map_err(NotificationError::Database)?;
     row.map(|row| {

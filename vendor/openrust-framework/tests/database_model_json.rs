@@ -146,7 +146,7 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
         .filter(Account::ROLES.json_length().ge(1))
         .order_by_column(Account::ROLES.json_length(), "asc")
         .to_base()?
-        .get()
+        .get_rows()
         .await?;
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].get("id"), Some(&Value::Integer(2)));

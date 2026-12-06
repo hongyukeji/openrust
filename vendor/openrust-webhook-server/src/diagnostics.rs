@@ -79,7 +79,7 @@ impl DeliveryStore {
                 "idempotency_expired_at",
                 "retention_hold_at",
             ])
-            .first()
+            .first_row()
             .await?
             .map(|row| {
                 let state = match text(&row, "state")? {
@@ -123,7 +123,7 @@ impl DeliveryStore {
                 "idempotency_expired_at",
                 "retention_hold_at",
             ])
-            .first()
+            .first_row()
             .await?
             .map(|row| {
                 let event_type = text(&row, "topic")?;
@@ -173,7 +173,7 @@ impl DeliveryStore {
             ])
             .order_by_column("webhook_delivery_attempts.number", "asc")
             .limit(u64::from(limit) + 1)
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(attempt)
@@ -200,7 +200,7 @@ impl DeliveryStore {
         self.attempts_query(id)
             .r#where("webhook_delivery_attempts.number", "=", i64::from(attempt))
             .select(["transfer_time_micros", "transport_failure"])
-            .first()
+            .first_row()
             .await?
             .map(|row| {
                 let elapsed = optional_number(&row, "transfer_time_micros")?

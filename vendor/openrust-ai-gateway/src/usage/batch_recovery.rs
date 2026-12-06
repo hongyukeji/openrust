@@ -26,7 +26,7 @@ pub(super) async fn recover(
         .where_null("finished_at")
         .order_by_column("request_id", "asc")
         .limit(limit)
-        .get()
+        .get_rows()
         .await?;
     let mut recovered = 0_usize;
     for batch in batches {
@@ -82,7 +82,7 @@ async fn close_batch(
         .r#where("outcome", "=", RECOVERING)
         .where_null("finished_at")
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await?;
     for row in &rows {
         let started = integer(row, "started_at")?.ok_or(DatabaseError::InvalidScalar)?;

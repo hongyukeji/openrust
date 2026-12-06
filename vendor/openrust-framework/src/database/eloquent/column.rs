@@ -632,10 +632,15 @@ impl<T> ColumnInput<T> for &T {}
 impl<T> ColumnInput<Option<T>> for &T {}
 
 macro_rules! numeric_column_inputs {
-    ($($column:ty: $($value:ty),*;)*) => {$($(
-        impl ColumnInput<$column> for $value {}
-        impl ColumnInput<Option<$column>> for $value {}
-    )*)*};
+    ($($column:ty: $($value:ty),*;)*) => {$(
+        impl ColumnInput<$column> for Option<$column> {}
+        $(
+            impl ColumnInput<$column> for $value {}
+            impl ColumnInput<Option<$column>> for $value {}
+            impl ColumnInput<$column> for Option<$value> {}
+            impl ColumnInput<Option<$column>> for Option<$value> {}
+        )*
+    )*};
 }
 
 numeric_column_inputs! {

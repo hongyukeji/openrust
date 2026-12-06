@@ -175,7 +175,7 @@ impl HintStore {
             .receipt(id, revision)
             .use_write_pdo()
             .select(["task_id"])
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::InvalidRecord)?;
         let Some(Value::Text(task_id)) = row.get("task_id") else {

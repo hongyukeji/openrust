@@ -236,7 +236,7 @@ pub(crate) async fn read(
                             "imported_at",
                         ])
                         .r#where("id", "=", id.as_str())
-                        .first()
+                        .first_row()
                         .await?
                     else {
                         return match progress {
@@ -306,7 +306,7 @@ async fn insert_report(
             .select(["content_hash"])
             .r#where("id", "=", id.as_str())
             .lock_for_update()
-            .first()
+            .first_row()
             .await?
             .ok_or(DatabaseError::InvalidQuery(REPORT_UNSAVED))?;
         if text(&existing, "content_hash")? != hash {
@@ -401,7 +401,7 @@ async fn report_entries(
         .select(["entry_id", "state", "attempt_id"])
         .r#where("report_id", "=", report_id)
         .order_by_column("entry_id", "asc")
-        .get()
+        .get_rows()
         .await?
         .iter()
         .map(parse_entry)
@@ -425,7 +425,7 @@ async fn stored_entries(
         ])
         .r#where("report_id", "=", report_id)
         .order_by_column("entry_id", "asc")
-        .get()
+        .get_rows()
         .await?
         .iter()
         .map(|row| {
@@ -464,7 +464,7 @@ async fn match_attempt(
         )
         .r#where("dispatch_started_at", ">=", report.starts_at)
         .r#where("dispatch_started_at", "<", report.ends_at)
-        .get()
+        .get_rows()
         .await?;
     // MySQL 的默认排序规则可能不区分大小写。账单关联必须精确比较上游标识。
     let mut matching = attempts.iter().filter(|row| {
@@ -484,7 +484,7 @@ async fn match_attempt(
         .select(["currency"])
         .r#where("attempt_id", "=", id.as_str())
         .r#where("direction", "=", "cost")
-        .first()
+        .first_row()
         .await?;
     let Some(charge) = charge else {
         return Ok(("missing_charge", Some(id)));

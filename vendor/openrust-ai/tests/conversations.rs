@@ -926,7 +926,7 @@ async fn assert_conversation_titles() -> &'static str {
     let stored_title = |id: String| {
         let query = connection.table(&table).r#where("id", "=", id);
         async move {
-            let row = query.first().await.unwrap().unwrap();
+            let row = query.first_row().await.unwrap().unwrap();
             let Some(Value::Text(title)) = row.get("title") else {
                 panic!("会话标题未写入");
             };
@@ -1244,7 +1244,7 @@ async fn assert_conversation_history(
                         .unwrap()
                         .table(&messages)
                         .r#where("id", "=", page.messages[3].id.as_str())
-                        .first()
+                        .first_row()
                         .await
                         .unwrap()
                         .unwrap();

@@ -188,7 +188,7 @@ async fn trace(db: &Connection, batch: &str) -> Vec<(String, Option<String>)> {
     db.table("batch_callbacks")
         .r#where("batch_id", "=", batch)
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap()
         .into_iter()
@@ -1659,7 +1659,7 @@ async fn chained_batch_id(db: &Connection, name: &str) -> String {
     let batch = db
         .table("job_batches")
         .r#where("name", "=", name)
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(batch.len(), 1);

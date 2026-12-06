@@ -321,7 +321,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 .assert_header("x-content-type-options", "nosniff");
             assert_eq!(response.body(), VIDEO);
         }
-        let rows = usage().get().await?;
+        let rows = usage().get_rows().await?;
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
         use openrust::database::Value as DbValue;
@@ -346,7 +346,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 .table("ai_gateway_charges")
                 .r#where("attempt_id", "=", attempt.as_str())
                 .r#where("direction", "=", direction)
-                .first()
+                .first_row()
                 .await?
                 .expect("缺少视频计费记录");
             assert_eq!(charge.get("amount"), Some(&DbValue::Text(amount.into())));

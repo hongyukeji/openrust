@@ -1288,7 +1288,7 @@ let embedding = Str::of("return policy").to_embeddings().await?;
 let documents = Db::table("documents")?
     .where_vector_similar_to_text("embedding", "return policy", 0.8, true)
     .await?
-    .get()
+    .get_rows()
     .await?;
 ```
 

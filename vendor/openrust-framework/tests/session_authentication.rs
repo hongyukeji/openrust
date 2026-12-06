@@ -326,7 +326,7 @@ async fn assert_session_user(
     let row = connection
         .table("auth_test_sessions")
         .r#where("id", "=", session.body["id"].as_str().unwrap())
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -447,7 +447,7 @@ async fn verify(database: Json, database_sessions: bool) {
     .await;
     let unchanged = connection
         .table("auth_test_users")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -476,7 +476,7 @@ async fn verify(database: Json, database_sessions: bool) {
     }
     let stored = connection
         .table("auth_test_users")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -663,7 +663,7 @@ async fn verify(database: Json, database_sessions: bool) {
     assert_eq!(validation.body, json!({"user":"001","logged_in":false}));
     let rehashed = connection
         .table("auth_test_users")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

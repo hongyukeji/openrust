@@ -129,7 +129,7 @@ async fn resource_cleanup_queue_and_ledger_rollback_together_and_committed_worke
                 .unwrap()
                 .is_none()
         );
-        let job = db.table("jobs").first().await.unwrap().unwrap();
+        let job = db.table("jobs").first_row().await.unwrap().unwrap();
         let Some(openrust::database::Value::Text(raw)) = job.get("payload") else {
             panic!("missing native queue payload")
         };
@@ -288,7 +288,7 @@ async fn resource_cleanup_storage_failure_remains_trackable_and_redelivery_recov
             .unwrap();
         assert!(user.delete_in_transaction(&mut tx).await.unwrap());
         tx.commit().await.unwrap();
-        let row = db.table("jobs").first().await.unwrap().unwrap();
+        let row = db.table("jobs").first_row().await.unwrap().unwrap();
         let Some(openrust::database::Value::Text(raw)) = row.get("payload") else {
             panic!("missing native job")
         };
@@ -488,7 +488,7 @@ async fn avatar_reservation_rolled_back_attachment_and_late_write_are_reclaimed_
         let row = db
             .table("user_resource_cleanups")
             .r#where("id", "=", upload.id())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

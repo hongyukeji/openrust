@@ -62,7 +62,7 @@ impl EventIdentity {
                 .select(["event_key"])
                 .r#where("event_key", "=", self.key.as_str())
                 .where_raw(&expired, vec![])
-                .first()
+                .first_row()
                 .await?
                 .is_some();
             // 缺失键直接竞争唯一索引，避免无记录时的删除间隙锁。
@@ -81,7 +81,7 @@ impl EventIdentity {
                     vec![i64::from(seconds).into()],
                 )
                 .r#where("id", "=", call_id)
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::InvalidRecord)?;
             row.get("deduplication_expiry")
@@ -115,7 +115,7 @@ impl EventIdentity {
                     .where_null("expires_at")
                     .or_where_raw(&format!("expires_at > {clock}"), vec![])
             })
-            .first()
+            .first_row()
             .await?;
         match known.as_ref().and_then(|row| row.get("fingerprint")) {
             Some(Value::Text(fingerprint)) if fingerprint == &self.fingerprint => Ok(true),

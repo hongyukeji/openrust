@@ -82,7 +82,7 @@ impl DatabaseSessionHandler {
         self.query()
             .select(["id"])
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await
             .map(|row| row.is_some())
             .map_err(|_| SessionError::Storage)
@@ -97,7 +97,7 @@ impl DatabaseSessionHandler {
             .r#where("last_activity", ">=", cutoff(self.lifetime)?)
             .order_by_desc("last_activity")
             .order_by_column("id", "asc")
-            .get()
+            .get_rows()
             .await
             .map_err(|_| SessionError::Storage)?;
         rows.into_iter()
@@ -191,7 +191,7 @@ impl SessionHandler for DatabaseSessionHandler {
                 .query()
                 .select(["payload", "last_activity"])
                 .r#where("id", "=", id)
-                .first()
+                .first_row()
                 .await
                 .map_err(|_| SessionError::Storage)?;
             let Some(row) = row else { return Ok(None) };

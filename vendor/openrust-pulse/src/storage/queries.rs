@@ -78,7 +78,7 @@ impl DatabaseStorage {
             .r#where("period", "=", period)
             .r#where("bucket", ">=", first)
             .order_by_column("bucket", "asc")
-            .get()
+            .get_rows()
             .await?;
         let mut padding = IndexMap::new();
         for i in 0..60 {
@@ -191,7 +191,7 @@ impl DatabaseStorage {
             .group_by(["key_hash"])
             .order_by_column(order, direction)
             .limit(limit);
-        Ok(self.map_keys(grouped, aggregates)?.get().await?)
+        Ok(self.map_keys(grouped, aggregates)?.get_rows().await?)
     }
     pub async fn aggregate_types(
         &self,
@@ -277,7 +277,7 @@ impl DatabaseStorage {
             .group_by(["key_hash"])
             .order_by_column(order, direction)
             .limit(limit);
-        Ok(self.map_keys(grouped, types)?.get().await?)
+        Ok(self.map_keys(grouped, types)?.get_rows().await?)
     }
     pub async fn aggregate_total(
         &self,
@@ -333,7 +333,7 @@ impl DatabaseStorage {
             )
             .from_sub(&mut tail, "child")?
             .group_by(["type"])
-            .get()
+            .get_rows()
             .await?;
         rows.into_iter()
             .map(|r| Ok((text(&r, "type")?, r.get(aggregate).and_then(number))))

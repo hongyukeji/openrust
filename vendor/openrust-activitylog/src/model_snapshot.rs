@@ -127,7 +127,7 @@ pub(crate) async fn build_stored<M: LogsActivity>(
             Some(tx) => {
                 tx.table(model.get_table())
                     .r#where(model.get_key_name(), "=", key.clone())
-                    .first()
+                    .first_row()
                     .await?
             }
             None => {
@@ -135,7 +135,7 @@ pub(crate) async fn build_stored<M: LogsActivity>(
                     .get_connection()?
                     .table(model.get_table())
                     .r#where(model.get_key_name(), "=", key.clone())
-                    .first()
+                    .first_row()
                     .await?
             }
         };

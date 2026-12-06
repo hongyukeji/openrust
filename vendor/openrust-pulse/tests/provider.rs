@@ -163,7 +163,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
     let rows = connection
         .table("pulse_entries")
         .r#where("type", "=", "slow_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -239,7 +239,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
     let rows = connection
         .table("pulse_entries")
         .r#where("type", "=", "slow_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let actual = rows
@@ -345,7 +345,7 @@ async fn request_recorders_apply_dashboard_path_filters_to_native_metrics() {
         let rows = connection
             .table("pulse_entries")
             .r#where("type", "=", kind)
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(rows.len(), 1, "unexpected {kind} entries: {rows:?}");
@@ -370,7 +370,7 @@ async fn request_recorders_apply_dashboard_path_filters_to_native_metrics() {
     let rows = connection
         .table("pulse_entries")
         .r#where("type", "=", "slow_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 2);
@@ -812,7 +812,7 @@ async fn queued_artisan_recorders_filter_by_display_name() {
         let queued = connection
             .table("jobs")
             .order_by_column("id", "asc")
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(queued.len(), 2);
@@ -855,7 +855,7 @@ async fn queued_artisan_recorders_filter_by_display_name() {
         let rows = connection
             .table("pulse_entries")
             .r#where("type", "=", kind)
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(rows.len(), 1, "{kind}");
@@ -931,7 +931,7 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
         .connection()
         .table("pulse_entries")
         .r#where("type", "=", "slow_query")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let locations: Vec<_> = rows
@@ -990,7 +990,7 @@ async fn slow_query_filter_matches_full_sql_before_limiting_the_stored_key() {
             .table("pulse_entries")
             .r#where("type", "=", "slow_query")
             .r#where("key", "=", json!([sql, null]).to_string())
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(rows.len(), 1, "{sql}");
@@ -1023,7 +1023,7 @@ async fn provider_is_lazy_and_native_http_lifecycles_record_canonical_route_path
         .connection()
         .table("pulse_entries")
         .r#where("type", "=", "slow_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 2);
@@ -1917,7 +1917,7 @@ async fn explicit_exception_reports_work_with_a_custom_handler_without_runtime_c
         .connection()
         .table("pulse_entries")
         .r#where("type", "=", "exception")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let count = |class: &str| {
@@ -2031,7 +2031,7 @@ async fn exceptions_group_failed_blade_responses_by_original_view_and_error() {
         .connection()
         .table("pulse_entries")
         .r#where("type", "=", "exception")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let keys: Vec<_> = rows.iter().map(|row| row.get("key").unwrap()).collect();
@@ -2143,7 +2143,7 @@ async fn exceptions_keep_concrete_types_and_the_captured_origin_through_reportin
         .connection()
         .table("pulse_entries")
         .r#where("type", "=", "exception")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let class = std::any::type_name::<LocatedFailure>();
@@ -2236,7 +2236,7 @@ async fn native_recorders_capture_real_client_sql_cache_and_typed_errors_without
     let rows = connection
         .table("pulse_entries")
         .r#where("type", "=", "user_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -2247,7 +2247,7 @@ async fn native_recorders_capture_real_client_sql_cache_and_typed_errors_without
     let exceptions = connection
         .table("pulse_entries")
         .r#where("type", "=", "exception")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let mut exception_keys = BTreeMap::new();
@@ -2279,7 +2279,7 @@ async fn native_recorders_capture_real_client_sql_cache_and_typed_errors_without
     let rows = connection
         .table("pulse_entries")
         .r#where("type", "=", "slow_outgoing_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 2);
@@ -2293,7 +2293,7 @@ async fn native_recorders_capture_real_client_sql_cache_and_typed_errors_without
     let rows = connection
         .table("pulse_entries")
         .where_in("type", vec!["cache_hit".into(), "cache_miss".into()])
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let key_count = |key: &str| {
@@ -2399,7 +2399,7 @@ async fn slow_outgoing_records_retry_attempts_failures_and_sanitized_direct_call
         .connection()
         .table("pulse_entries")
         .r#where("type", "=", "slow_outgoing_request")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     let mut keys = rows

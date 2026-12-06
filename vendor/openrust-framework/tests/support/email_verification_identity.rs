@@ -477,7 +477,7 @@ pub(crate) async fn verify<const K: u8, F: Flow>() {
     let row = db
         .table(&table)
         .r#where("identity", "=", keys[0].clone())
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

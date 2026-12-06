@@ -74,7 +74,11 @@ impl DatabaseUserProvider {
     }
 
     async fn first(&self, query: Builder<'static>) -> AuthResult<Option<Box<dyn Authenticatable>>> {
-        query.first().await?.map(|row| self.record(row)).transpose()
+        query
+            .first_row()
+            .await?
+            .map(|row| self.record(row))
+            .transpose()
     }
 
     pub(super) async fn retrieve_by_field(
@@ -118,7 +122,11 @@ impl UserProvider for DatabaseUserProvider {
         token: &'a str,
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
         Box::pin(async move {
-            let row = self.query()?.r#where(column, "=", token).first().await?;
+            let row = self
+                .query()?
+                .r#where(column, "=", token)
+                .first_row()
+                .await?;
             row.filter(|row| providers::matches_api_token(row.get(column), token))
                 .map(|row| self.record(row))
                 .transpose()

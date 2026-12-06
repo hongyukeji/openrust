@@ -101,7 +101,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 .table(&self.table)
                 .use_write_pdo()
                 .order_by_desc("id")
-                .get()
+                .get_rows()
                 .await
                 .map_err(backend)?
                 .into_iter()
@@ -139,7 +139,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 .table(&self.table)
                 .use_write_pdo()
                 .r#where("uuid", "=", id)
-                .first()
+                .first_row()
                 .await
                 .map_err(backend)?
                 .map(decode)
@@ -268,7 +268,7 @@ async fn stored_retry_payload(
 ) -> QueueResult<Option<String>> {
     let Some(row) = retry_row(query, job)
         .select(["payload"])
-        .first()
+        .first_row()
         .await
         .map_err(backend)?
     else {

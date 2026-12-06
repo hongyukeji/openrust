@@ -211,7 +211,7 @@ pub(crate) async fn post(
                             "fingerprint",
                         ])
                         .lock_for_update()
-                        .first()
+                        .first_row()
                         .await?
                         .ok_or(DatabaseError::InvalidScalar)?;
                     if text(&row, "fingerprint")? != fingerprint {
@@ -238,7 +238,7 @@ pub(crate) async fn post(
                             .r#where("ai_gateway_charges.direction", "=", direction)
                             .where_not_null("ai_gateway_usage.finished_at")
                             .r#where("ai_gateway_charges.state", "<>", "not_billable");
-                        let rows = with_evidence(query, &source)?.get().await?;
+                        let rows = with_evidence(query, &source)?.get_rows().await?;
                         let origin = rows
                             .first()
                             .ok_or(DatabaseError::InvalidQuery(CHARGE_MISSING))?;

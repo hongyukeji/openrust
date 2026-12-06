@@ -275,7 +275,7 @@ async fn database_storage_matches_upstream_aggregation_values_and_window_queries
         .order_by_column("period", "asc")
         .order_by_column("aggregate", "asc")
         .order_by_column("key", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 40);
@@ -287,7 +287,7 @@ async fn database_storage_matches_upstream_aggregation_values_and_window_queries
         .order_by_column("period", "asc")
         .order_by_column("aggregate", "asc")
         .order_by_column("key", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(numeric(&rows[0], "value"), 300.0);
@@ -484,7 +484,7 @@ async fn check_windows_atomicity_and_retention(connection: &Connection, now: i64
         .unwrap();
     storage.trim().await.unwrap();
     assert!(storage.values("server", None).await.unwrap().is_empty());
-    let rows = connection.table("pulse_entries").get().await.unwrap();
+    let rows = connection.table("pulse_entries").get_rows().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(
         rows[0].get("key"),
@@ -546,7 +546,11 @@ async fn check_php_preaggregation(connection: &Connection, now: i64) {
         0
     );
     storage.store(&items).await.unwrap();
-    let rows = connection.table("pulse_aggregates").get().await.unwrap();
+    let rows = connection
+        .table("pulse_aggregates")
+        .get_rows()
+        .await
+        .unwrap();
     assert_eq!(rows.len(), cases.len() * 20);
     for case in &cases {
         for expected in case["expected"].as_array().unwrap() {

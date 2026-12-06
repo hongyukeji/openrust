@@ -503,7 +503,7 @@ impl UsageStore {
             .where_not_null(required_budget)
             .order_by_column("id", "asc")
             .limit(remaining)
-            .get()
+            .get_rows()
             .await?;
         let mut recovered = recovered_batches;
         for row in rows {
@@ -799,7 +799,7 @@ impl UsageStore {
             )
             .union_all(&mut recent)?
             .union_all(&mut models)?
-            .get()
+            .get_rows()
             .await?;
         let mut total = None;
         let mut buckets = std::collections::BTreeMap::new();
@@ -877,7 +877,7 @@ impl UsageStore {
         }
         if !billing {
             let usage = query
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .map(decode)
@@ -916,7 +916,7 @@ impl UsageStore {
         let rows = billing::adjustments::with_adjustments(query)
             .order_by_desc("usage_page.id")
             .order_by_column("ai_gateway_charges.direction", "asc")
-            .get()
+            .get_rows()
             .await?;
         let mut actual = reconciliation::actual_costs(&rows)?;
         let mut usage = Vec::<UsageRecord>::new();
@@ -1001,7 +1001,7 @@ impl UsageAttempt {
                 .select(["finished_at"])
                 .r#where("id", "=", self.id.as_str());
             let confirmed = query
-                .first()
+                .first_row()
                 .await?
                 .is_some_and(|row| matches!(row.get("finished_at"), Some(Value::Integer(_))));
             if !confirmed {

@@ -222,7 +222,7 @@ async fn native_cache_recording_pause_resume_use_the_selected_cache_store() {
     assert!(cache.forget("probe").await.unwrap());
     assert!(cache.get("probe").await.unwrap().is_none());
     if std::env::var("TELESCOPE_TEST_CACHE_DRIVER").as_deref() == Ok("database") {
-        let rows = connection.table("cache").get().await.unwrap();
+        let rows = connection.table("cache").get_rows().await.unwrap();
         let time = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

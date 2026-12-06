@@ -38,7 +38,7 @@ impl DeliveryStore {
             .order_by_column(kind.pruned_at(), "asc")
             .order_by_column("id", "asc")
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await?;
         let mut report = IdempotencyPruneReport {
             kind,
@@ -58,7 +58,7 @@ impl DeliveryStore {
                     .r#where("kind", "=", kind.name())
                     .r#where("record_id", "=", id)
                     .select(["id"])
-                    .first()
+                    .first_row()
                     .await?;
                 let key = binding.as_ref().map(|row| text(row, "id")).transpose()?;
                 report.expired += u64::from(

@@ -139,7 +139,7 @@ pub(crate) async fn fetch_and_import(
     let mut restart = restart;
     let (totals, version) = loop {
         let mut version = Str::ulid().to_string();
-        let mut checkpoint = if let Some(saved) = row().first().await.map_err(storage_error)? {
+        let mut checkpoint = if let Some(saved) = row().first_row().await.map_err(storage_error)? {
             version = text(&saved, "version").map_err(storage_error)?;
             serde_json::from_str::<Checkpoint>(&text(&saved, "payload").map_err(storage_error)?)
                 .map_err(|_| {

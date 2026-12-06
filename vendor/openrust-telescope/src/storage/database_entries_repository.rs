@@ -27,14 +27,14 @@ impl DatabaseEntriesRepository {
             } else {
                 query.where_exact_text("uuid", id)
             };
-        let row = query.first().await?.ok_or(Error::NotFound)?;
+        let row = query.first_row().await?.ok_or(Error::NotFound)?;
         let mut entry = decode(&row)?.ok_or(Error::InvalidEntry)?;
         entry.sequence = None;
         entry.tags = self
             .connection
             .table("telescope_entries_tags")
             .where_exact_text("entry_uuid", &entry.id.to_string())
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(|row| text(row, "tag"))
@@ -121,7 +121,7 @@ impl DatabaseEntriesRepository {
         if options.limit != u64::MAX {
             query = query.limit(options.limit);
         }
-        let rows = query.get().await?;
+        let rows = query.get_rows().await?;
         rows.iter()
             .map(decode)
             .filter_map(|result| result.transpose())
@@ -245,7 +245,7 @@ impl DatabaseEntriesRepository {
                 .table("telescope_entries")
                 .where_exact_text("uuid", &update.uuid.to_string())
                 .where_exact_text("type", update.r#type.as_str());
-            let Some(record) = query.first().await? else {
+            let Some(record) = query.first_row().await? else {
                 failed.push(update.clone());
                 continue;
             };
@@ -284,7 +284,7 @@ impl DatabaseEntriesRepository {
     pub async fn monitoring(&self) -> Result<Vec<String>> {
         self.connection
             .table("telescope_monitoring")
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(|row| text(row, "tag"))
@@ -361,7 +361,7 @@ impl DatabaseEntriesRepository {
                 .select(["sequence"])
                 .order_by_column("sequence", "asc")
                 .limit(self.chunk_size as u64)
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .filter_map(|row| row.get("sequence").cloned())
@@ -386,7 +386,7 @@ impl DatabaseEntriesRepository {
                 .select(["sequence"])
                 .order_by_column("sequence", "asc")
                 .limit(self.chunk_size as u64)
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .filter_map(|row| row.get("sequence").cloned())
@@ -407,7 +407,7 @@ impl DatabaseEntriesRepository {
                 .select(["tag"])
                 .order_by_column("tag", "asc")
                 .limit(self.chunk_size as u64)
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .filter_map(|row| row.get("tag").cloned())

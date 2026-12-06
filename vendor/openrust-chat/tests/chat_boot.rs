@@ -104,7 +104,11 @@ async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
         .assert_successful();
     app.app()
         .scope(async {
-            let rows = Db::table("chat_messages").unwrap().get().await.unwrap();
+            let rows = Db::table("chat_messages")
+                .unwrap()
+                .get_rows()
+                .await
+                .unwrap();
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].get("conversation"), Some(&"announcement".into()));
             assert_eq!(

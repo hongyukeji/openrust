@@ -135,7 +135,7 @@ async fn lock_terminal_review(
         .where_exact_text("id", review.id())
         .select(["state", "intent_key", "version"])
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::InvalidQuery(PURGE_CHANGED))?;
     let state = match row.get("state") {

@@ -157,7 +157,7 @@ impl ActivityRepository {
                             .r#where("created_at", "<", before.clone())
                             .order_by_column("created_at", "asc")
                             .limit(limit)
-                            .get()
+                            .get_rows()
                             .await?
                             .into_iter()
                             .filter_map(|row| row.get("id").cloned())
@@ -296,7 +296,7 @@ impl ActivityQuery {
         query
             .order_by_desc("id")
             .limit(self.limit)
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(decode)

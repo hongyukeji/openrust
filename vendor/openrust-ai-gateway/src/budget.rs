@@ -85,7 +85,7 @@ impl Budget {
             .use_write_pdo()
             .select(["occupied_atoms", "held_atoms", "overrun"])
             .r#where("id", "=", key)
-            .first()
+            .first_row()
             .await?;
         let (occupied, held, overrun) = match row {
             Some(row) => {

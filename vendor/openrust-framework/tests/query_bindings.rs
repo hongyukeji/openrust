@@ -249,7 +249,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
     let projected = base()
         .select_raw("coalesce(?, 0) as marker", vec![1.into()])
         .set_bindings(vec![44.into()], Some("select"))?
-        .first()
+        .first_row()
         .await?
         .unwrap();
     assert_eq!(projected.get("marker"), Some(&44.into()));
@@ -273,7 +273,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .union_all(&mut part)?
         .set_bindings(vec![3.into()], Some("union"))?
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await?;
     assert_eq!(
         combined
@@ -287,7 +287,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .group_by(["group_id"])
         .having_raw("sum(score) > ?", vec![0.into()])
         .set_bindings(vec![50.into()], Some("having"))?
-        .get()
+        .get_rows()
         .await?;
     assert_eq!(having.len(), 1);
     assert_eq!(having[0].get("group_id"), Some(&2.into()));
@@ -297,7 +297,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .add_binding(4, None)?
         .r#where("group_id", "=", 1)
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await?;
     assert_eq!(
         ids.iter()
@@ -343,7 +343,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .before_query(|q| Ok(q.r#where("score", "=", 99)));
     callbacks.apply_before_query_callbacks()?;
     assert_eq!(callbacks.get_bindings()?, [3.into(), 99.into()]);
-    assert_eq!(callbacks.get().await?.len(), 1);
+    assert_eq!(callbacks.get_rows().await?.len(), 1);
     let page = base()
         .r#where("group_id", "=", 1)
         .set_bindings(vec![2.into()], None)?
@@ -360,7 +360,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .set_bindings(vec![4.into()], Some("order"))?
         .order_by_column("id", "asc")
         .group_limit(1, "group_id")
-        .get()
+        .get_rows()
         .await?;
     let selected = grouped
         .iter()

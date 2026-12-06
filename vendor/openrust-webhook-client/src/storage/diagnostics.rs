@@ -77,7 +77,7 @@ impl DatabaseWebhookStore {
                 ),
                 vec![],
             )
-            .first()
+            .first_row()
             .await?;
         row.filter(|row| self.matches_scope(row))
             .map(|row| receipt_diagnostics(id, &row))
@@ -122,7 +122,7 @@ impl DatabaseWebhookStore {
             ])
             .order_by_column("webhook_processing_attempts.generation", "asc")
             .limit(u64::from(limit) + 1)
-            .get()
+            .get_rows()
             .await?;
         let mut data = rows
             .iter()

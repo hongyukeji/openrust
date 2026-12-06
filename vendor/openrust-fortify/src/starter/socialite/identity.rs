@@ -83,7 +83,7 @@ pub(super) async fn find(
         .table(TABLE)
         .use_write_pdo()
         .r#where("id", "=", key(provider, subject)?)
-        .first()
+        .first_row()
         .await?
         .as_ref()
         .map(Identity::from_row)
@@ -97,7 +97,7 @@ pub(super) async fn for_user<M: Model + Authenticatable>(user: &M) -> AuthResult
         .use_write_pdo()
         .r#where("owner_hash", "=", owner)
         .order_by_column("provider", "asc")
-        .get()
+        .get_rows()
         .await?
         .iter()
         .map(Identity::from_row)
@@ -131,7 +131,7 @@ pub(super) async fn current<M: Model + Authenticatable>(
     let Some(row) = transaction
         .table(TABLE)
         .r#where("id", "=", id)
-        .first()
+        .first_row()
         .await?
     else {
         return Ok(false);
@@ -154,7 +154,7 @@ pub(super) async fn link<M: Model + Authenticatable>(
     if let Some(row) = transaction
         .table(TABLE)
         .r#where("id", "=", id.as_str())
-        .first()
+        .first_row()
         .await?
     {
         let record = Identity::from_row(&row)?;
@@ -210,7 +210,7 @@ pub(super) async fn link<M: Model + Authenticatable>(
     let stored = transaction
         .table(TABLE)
         .r#where("id", "=", id)
-        .first()
+        .first_row()
         .await?
         .ok_or(AuthError::Configuration("第三方身份没有持久化"))?;
     let stored = Identity::from_row(&stored)?;
@@ -232,7 +232,7 @@ pub(super) async fn unlink<M: Model + Authenticatable>(
         .table(TABLE)
         .r#where("owner_hash", "=", owner.as_str())
         .r#where("provider", "=", provider)
-        .get()
+        .get_rows()
         .await?;
     for row in &rows {
         if !Identity::from_row(row)?.belongs_to(user)? {

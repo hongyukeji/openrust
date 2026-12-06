@@ -33,7 +33,7 @@ impl DatabaseWebhookStore {
             .order_by_column("created_at", "asc")
             .order_by_column("id", "asc")
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await?;
         let mut report = AttachmentCleanupReport {
             candidates: rows.len(),

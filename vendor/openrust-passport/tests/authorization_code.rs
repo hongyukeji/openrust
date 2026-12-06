@@ -992,12 +992,12 @@ async fn mysql_expired_envelope_and_other_application_reject_even_matching_rows_
         let row = if table == "oauth_clients" {
             f.db.table(table)
                 .r#where("id", "=", f.public.clone())
-                .first()
+                .first_row()
                 .await
                 .unwrap()
                 .unwrap()
         } else {
-            f.db.table(table).first().await.unwrap().unwrap()
+            f.db.table(table).first_row().await.unwrap().unwrap()
         };
         other
             .db
@@ -1487,7 +1487,7 @@ async fn mysql_refresh_rejects_wrong_client_expiry_corruption_and_other_applicat
     let row =
         f.db.table("oauth_clients")
             .r#where("id", "=", f.public.clone())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -2066,7 +2066,7 @@ async fn mysql_selected_tables_support_refresh_resource_and_purge_in_application
     let row =
         f.db.table("custom_access")
             .r#where("id", "=", claims["jti"].as_str().unwrap())
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

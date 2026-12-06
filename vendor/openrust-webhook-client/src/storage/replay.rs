@@ -27,7 +27,7 @@ impl DatabaseWebhookStore {
             .select(FIELDS)
             .order_by_column("id", "asc")
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(decode)
@@ -42,7 +42,7 @@ impl DatabaseWebhookStore {
             .use_write_pdo()
             .select(FIELDS)
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await?
             .as_ref()
             .map(decode)
@@ -159,7 +159,7 @@ impl DatabaseWebhookStore {
             .r#where("call_id", "=", id)
             .r#where("generation", "=", i64::from(generation))
             .where_raw(&format!("expires_at > {}", self.clock()), vec![])
-            .first()
+            .first_row()
             .await?;
         row.map(|row| {
             let expires_at = match row.get("expires_at") {

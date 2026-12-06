@@ -35,7 +35,7 @@ impl UsageStore {
                 settlement.upstream_endpoint.as_str(),
             )
             .where_null("finished_at")
-            .first()
+            .first_row()
             .await?;
         if let Some(row) = row {
             let operation = settlement.upstream_endpoint.clone();
@@ -111,7 +111,7 @@ impl UsageStore {
             .use_write_pdo()
             .r#where("id", "=", id)
             .where_not_null("upstream_id")
-            .first()
+            .first_row()
             .await?
             .as_ref()
             .map(video_task)
@@ -130,7 +130,7 @@ impl UsageStore {
             .r#where("id", "=", id)
             .r#where("owner", "=", owner)
             .where_not_null("upstream_id")
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else { return Ok(None) };
         let task = video_task(&row)?;

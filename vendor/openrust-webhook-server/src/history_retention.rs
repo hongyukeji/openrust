@@ -40,7 +40,7 @@ impl DeliveryStore {
             .order_by_column("id", "asc")
             .limit(u64::from(limit) + 1)
             .select(["id"])
-            .get()
+            .get_rows()
             .await?;
         let page = &rows[..rows.len().min(limit as usize)];
         let next_after = if rows.len() > page.len() {

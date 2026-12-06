@@ -448,7 +448,7 @@ impl DatabaseStorage {
         if let Some(keys) = keys.filter(|k| !k.is_empty()) {
             q = q.where_in("key", keys.iter().cloned().map(Sql::Text).collect());
         }
-        Ok(q.get().await?)
+        Ok(q.get_rows().await?)
     }
     pub async fn values_bytes(
         &self,
@@ -476,7 +476,7 @@ impl DatabaseStorage {
                 bindings,
             );
         }
-        Ok(query.get().await?)
+        Ok(query.get_rows().await?)
     }
 }
 impl super::Storage for DatabaseStorage {

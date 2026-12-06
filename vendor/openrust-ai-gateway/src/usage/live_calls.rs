@@ -89,7 +89,7 @@ impl UsageStore {
             .r#where("owner", "=", owner)
             .r#where("expires_at", ">", now())
             .where_not_null("upstream_id")
-            .first()
+            .first_row()
             .await?
             .map(LiveCall::decode)
             .transpose()?;
@@ -186,7 +186,7 @@ impl UsageStore {
             .order_by_column("expires_at", "asc")
             .order_by_column("id", "asc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await?
             .into_iter()
             .map(LiveCall::decode)
@@ -225,7 +225,7 @@ impl UsageStore {
             .use_write_pdo()
             .r#where("controller", "=", controller)
             .r#where("handoff_until", "<=", now())
-            .first()
+            .first_row()
             .await?
             .is_none())
     }
@@ -271,7 +271,7 @@ impl UsageStore {
                             let row = transaction
                                 .table(USAGE_TABLE)
                                 .r#where("id", "=", id.as_str())
-                                .first()
+                                .first_row()
                                 .await?
                                 .ok_or(DatabaseError::InvalidScalar)?;
                             let started = integer(&row, "dispatch_started_at")?.is_some();

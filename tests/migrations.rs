@@ -341,7 +341,7 @@ async fn verify_token_storage(db: &Connection) {
 
     let stored = db
         .table("personal_access_tokens")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

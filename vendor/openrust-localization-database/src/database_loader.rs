@@ -113,7 +113,7 @@ impl Loader for DatabaseLoader {
                 .select(["group", "key", "text"])
                 .r#where("group", "=", group)
                 .limit(self.max_rows + 1)
-                .get()
+                .get_rows()
                 .await
                 .map_err(source)?;
             if u64::try_from(rows.len()).unwrap_or(u64::MAX) > self.max_rows {

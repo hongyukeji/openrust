@@ -82,7 +82,12 @@ async fn stock_user_keeps_conditional_verification_on_its_named_connection() {
                 let verified = user.state().get_attributes().clone();
                 assert!(!user.mark_email_as_verified().await.unwrap());
                 assert_eq!(user.state().get_attributes(), &verified);
-                let row = connection.table("users").first().await.unwrap().unwrap();
+                let row = connection
+                    .table("users")
+                    .first_row()
+                    .await
+                    .unwrap()
+                    .unwrap();
                 assert_eq!(
                     row.get(models::User::EMAIL_VERIFIED_AT),
                     user.get_attribute(models::User::EMAIL_VERIFIED_AT)

@@ -127,7 +127,7 @@ impl DatabaseWebhookStore {
         let row = self
             .receipt_query(id)
             .select(columns.iter().copied())
-            .first()
+            .first_row()
             .await?;
         Ok(row.filter(|row| self.matches_scope(row)))
     }

@@ -148,7 +148,7 @@ async fn reconcile_attempt(
         .r#where("id", "=", attempt)
         .where_not_null(budget_column)
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::InvalidQuery(RESERVATION_MISSING))?;
     let direction_name = direction.as_str();
@@ -157,7 +157,7 @@ async fn reconcile_attempt(
     if let Some(previous) = transaction
         .table(TABLE)
         .r#where("id", "=", id.as_str())
-        .first()
+        .first_row()
         .await?
     {
         return decode(&previous, true);
@@ -175,7 +175,7 @@ async fn reconcile_attempt(
         .r#where("ai_gateway_charges.attempt_id", "=", attempt)
         .r#where("ai_gateway_charges.direction", "=", direction_name);
     let rows = billing::adjustments::with_adjustments(with_evidence(query, connection)?)
-        .get()
+        .get_rows()
         .await?;
     let charge = rows
         .first()
@@ -212,7 +212,7 @@ async fn reconcile_attempt(
         .r#where("attempt_id", "=", attempt)
         .r#where("direction", "=", direction_name)
         .order_by_desc("sequence")
-        .first()
+        .first_row()
         .await?;
     let sequence = previous.as_ref().map_or(Ok(1), |row| {
         required(row, "sequence")?
@@ -225,7 +225,7 @@ async fn reconcile_attempt(
         .r#where("direction", "=", direction_name)
         .where_not_null("booked_atoms")
         .order_by_desc("sequence")
-        .first()
+        .first_row()
         .await?;
     let previously_booked = match from_ledger {
         Some(row) => Some(required(&row, "booked_atoms")?),
@@ -240,7 +240,7 @@ async fn reconcile_attempt(
         .table(BUDGETS)
         .r#where("id", "=", wallet.as_str())
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::InvalidScalar)?;
     if text(&counter, "currency")? != currency {
@@ -301,7 +301,7 @@ async fn reconcile_attempt(
     let row = transaction
         .table(TABLE)
         .r#where("id", "=", id.as_str())
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::InvalidQuery(SETTLEMENT_UNSAVED))?;
     decode(&row, false)

@@ -165,7 +165,7 @@ impl DeliveryStore {
                 .r#where("id", "=", message_id.as_str())
                 .select(["fingerprint", "delivery_ids"])
                 .shared_lock()
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::InvalidRecord)?;
             if text(&row, "fingerprint")? != input.fingerprint {
@@ -221,7 +221,7 @@ impl DeliveryStore {
             .select(["webhook_endpoints.*"])
             .order_by_column("webhook_endpoints.id", "asc")
             .limit((MAX_ENDPOINTS + 1) as u64)
-            .get()
+            .get_rows()
             .await?;
         if targets.len() > MAX_ENDPOINTS {
             return Err(Error::FanoutLimit);
@@ -291,7 +291,7 @@ impl DeliveryStore {
             .r#where("id", "=", reference.id.as_str())
             .where_null("body_pruned_at")
             .select(["body", "body_digest"])
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::InvalidRecord)?;
         let body = text(&row, "body")?;

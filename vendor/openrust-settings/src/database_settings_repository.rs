@@ -66,7 +66,7 @@ impl DatabaseSettingsRepository {
             .order_by_column("name", "asc")
             .lock_for_update()
             .limit((MAX_PROPERTIES + 2) as u64)
-            .get()
+            .get_rows()
             .await
             .map_err(|_| Error::Database)?;
         let mut current = snapshot(rows, group)?;
@@ -170,7 +170,7 @@ impl SettingsRepository for DatabaseSettingsRepository {
                 .use_write_pdo()
                 .r#where("group", "=", group)
                 .limit((MAX_PROPERTIES + 2) as u64)
-                .get()
+                .get_rows()
                 .await
                 .map_err(|_| Error::Database)?;
             snapshot(rows, group)
@@ -199,7 +199,7 @@ impl SettingsRepository for DatabaseSettingsRepository {
                     groups.iter().map(|g| Value::from(g.as_str())).collect(),
                 )
                 .limit((groups.len() + 1) as u64)
-                .get()
+                .get_rows()
                 .await
                 .map_err(|_| Error::Database)?;
             let mut seen = std::collections::BTreeSet::new();

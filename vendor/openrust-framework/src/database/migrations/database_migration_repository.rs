@@ -71,7 +71,7 @@ impl DatabaseMigrationRepository {
             .use_write_pdo()
             .order_by_desc("batch")
             .order_by_desc("migration")
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(record)
@@ -111,7 +111,7 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .order_by_desc("batch")
                 .order_by_desc("migration")
                 .limit(steps)
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .map(record)
@@ -129,7 +129,7 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .use_write_pdo()
                 .r#where("batch", "=", Value::Unsigned(batch))
                 .order_by_desc("migration")
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .map(record)
@@ -149,7 +149,7 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .select(["id", "migration", "batch"])
                 .where_sub("batch", "=", &mut latest)?
                 .order_by_desc("migration")
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .map(record)
@@ -165,7 +165,7 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .select(["migration", "batch"])
                 .order_by_column("batch", "asc")
                 .order_by_column("migration", "asc")
-                .get()
+                .get_rows()
                 .await?
                 .iter()
                 .map(|row| {

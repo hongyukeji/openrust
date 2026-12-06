@@ -593,7 +593,7 @@ async fn sdk_gateway_fallback_billing(
                 .table("ai_gateway_usage")
                 .r#where("request_id", "=", request_id)
                 .r#where("provider", "=", provider)
-                .first()
+                .first_row()
                 .await?
                 .unwrap();
             assert_eq!(attempt.get("outcome"), Some(&outcome.into()));
@@ -604,7 +604,7 @@ async fn sdk_gateway_fallback_billing(
                 .table("ai_gateway_charges")
                 .r#where("attempt_id", "=", id.as_str())
                 .r#where("direction", "=", "receivable")
-                .first()
+                .first_row()
                 .await?
                 .unwrap();
             let (state, amount) = if outcome == "completed" {
@@ -619,7 +619,7 @@ async fn sdk_gateway_fallback_billing(
                     .table("ai_gateway_charges")
                     .r#where("attempt_id", "=", id.as_str())
                     .r#where("direction", "=", "cost")
-                    .first()
+                    .first_row()
                     .await?
                     .unwrap();
                 assert_eq!(cost.get("state"), Some(&"priced".into()));

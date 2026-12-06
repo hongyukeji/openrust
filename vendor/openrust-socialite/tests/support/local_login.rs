@@ -30,7 +30,7 @@ pub async fn login_bound_user(
         .map_err(internal)?
         .where_exact_text("provider", namespace)
         .where_exact_text("provider_user_id", &subject)
-        .first()
+        .first_row()
         .await
         .map_err(internal)?
     else {

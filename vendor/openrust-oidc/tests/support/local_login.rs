@@ -21,7 +21,7 @@ pub async fn login_bound_user(
         .map_err(internal)?
         .where_exact_text("issuer", remote.issuer())
         .where_exact_text("subject", remote.subject())
-        .first()
+        .first_row()
         .await
         .map_err(internal)?
     else {

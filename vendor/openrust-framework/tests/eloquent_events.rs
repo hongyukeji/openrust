@@ -1908,10 +1908,19 @@ async fn verify_push(config: Json, id: &str) {
     // Retry with the successfully persisted snapshot and share it across two relation outputs.
     let saved_first = children[0].clone();
     root.set_relation::<BelongsTo<Article, Article>>("alias", Some(saved_first));
-    let before = db.table("model_observer_log").get().await.unwrap().len();
+    let before = db
+        .table("model_observer_log")
+        .get_rows()
+        .await
+        .unwrap()
+        .len();
     assert!(root.push_quietly().await.unwrap());
     assert_eq!(
-        db.table("model_observer_log").get().await.unwrap().len(),
+        db.table("model_observer_log")
+            .get_rows()
+            .await
+            .unwrap()
+            .len(),
         before
     );
     assert_eq!(Article::query_on(&db).get().await.unwrap().len(), 5);

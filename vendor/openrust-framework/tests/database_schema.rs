@@ -1944,7 +1944,7 @@ async fn verify_generated_columns(db: Connection, mysql: bool) {
     .unwrap();
     let row = db
         .table("generated_samples")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -1958,7 +1958,7 @@ async fn verify_generated_columns(db: Connection, mysql: bool) {
         .unwrap();
     let row = db
         .table("generated_samples")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -2055,7 +2055,7 @@ async fn verify_generated_columns(db: Connection, mysql: bool) {
             .unwrap();
         let row = db
             .table("generated_samples")
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -3226,7 +3226,7 @@ async fn mysql_generated_columns_keep_explicit_and_default_nullability() {
     )
     .await
     .unwrap();
-    let row = db.table(name).first().await.unwrap().unwrap();
+    let row = db.table(name).first_row().await.unwrap().unwrap();
     for column in ["twice", "total", "label", "stored_label"] {
         assert_eq!(row.get(column), Some(&Value::Null));
     }

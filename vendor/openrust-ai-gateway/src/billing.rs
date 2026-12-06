@@ -398,7 +398,7 @@ pub(crate) async fn close_interrupted_embedding(
         .select(["direction", "currency", "tariff"])
         .r#where("attempt_id", "=", attempt)
         .r#where("state", "=", "pending")
-        .get()
+        .get_rows()
         .await?;
     if rows.is_empty() {
         return Ok((!dispatched).then_some(Amount::ZERO));
@@ -491,7 +491,7 @@ impl ChargePlan {
         let rows = transaction
             .table(TABLE)
             .r#where("attempt_id", "=", attempt)
-            .get()
+            .get_rows()
             .await?;
         if rows.is_empty() {
             return Ok(None);

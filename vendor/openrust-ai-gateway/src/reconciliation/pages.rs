@@ -53,7 +53,7 @@ pub(super) async fn import(
         .select(["expected_pages", "complete"])
         .r#where("id", "=", id.as_str())
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::InvalidQuery(UPLOAD_UNSAVED))?;
     let known_total = integer(&upload, "expected_pages")?.ok_or(DatabaseError::InvalidScalar)?;
@@ -96,7 +96,7 @@ pub(super) async fn import(
             .select(["payload"])
             .r#where("report_id", "=", id.as_str())
             .r#where("page_number", "=", page.number)
-            .first()
+            .first_row()
             .await?
             .ok_or(DatabaseError::InvalidQuery(UPLOAD_UNSAVED))?;
         if text(&prior, "payload")? != payload {
@@ -124,7 +124,7 @@ pub(super) async fn import(
         .select(["payload"])
         .r#where("report_id", "=", id.as_str())
         .order_by_column("page_number", "asc")
-        .get()
+        .get_rows()
         .await?;
     for row in &parts {
         let part: CostReport = serde_json::from_str(&text(row, "payload")?)
@@ -144,7 +144,7 @@ async fn progress(transaction: &mut Transaction, id: &str, total: i64) -> Databa
         .r#where("report_id", "=", id)
         .select(["page_number"])
         .order_by_column("page_number", "asc")
-        .get()
+        .get_rows()
         .await?
         .iter()
         .map(|row| integer(row, "page_number")?.ok_or(DatabaseError::InvalidScalar))
@@ -171,7 +171,7 @@ pub(super) async fn read_progress(
         .select(["expected_pages"])
         .r#where("id", "=", id)
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
     else {
         return Ok(None);
@@ -193,7 +193,7 @@ pub(super) async fn pending(
         .select(["payload", "actor", "imported_at"])
         .r#where("report_id", "=", id.as_str())
         .order_by_column("page_number", "asc")
-        .first()
+        .first_row()
         .await?
         .ok_or(DatabaseError::InvalidScalar)?;
     let report: CostReport = serde_json::from_str(&text(&first, "payload")?)

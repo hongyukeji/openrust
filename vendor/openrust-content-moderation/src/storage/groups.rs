@@ -115,7 +115,7 @@ impl ModerationStore {
             .use_write_pdo()
             .r#where("scope_key", "=", self.scope_key.as_str())
             .where_exact_text(column, value)
-            .first()
+            .first_row()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         let Some(row) = row else {
@@ -151,7 +151,7 @@ impl ModerationStore {
                     .collect(),
             )
             .limit(maximum as u64)
-            .get()
+            .get_rows()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         let (mut ordered, mut checks) = (BTreeMap::new(), Vec::with_capacity(members.len()));

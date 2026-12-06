@@ -53,7 +53,7 @@ impl DatabaseDriver {
                 "=",
                 scope.serialize(self.use_morph_map.load(Ordering::Relaxed)),
             )
-            .first()
+            .first_row()
             .await?
             .map(|row| decode(&row))
             .transpose()
@@ -158,7 +158,7 @@ impl Driver for DatabaseDriver {
                         });
                     }
                 }
-                let rows = query.get().await?;
+                let rows = query.get_rows().await?;
                 let mut records = BTreeMap::new();
                 for row in rows {
                     let text = |name| match row.get(name) {

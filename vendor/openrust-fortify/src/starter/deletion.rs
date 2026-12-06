@@ -268,7 +268,7 @@ fn remove<M: HasApiTokens + TwoFactorAuthenticatable + Clone>(
                 if let Some(row) = tx
                     .table(&table)
                     .r#where(&key_name, "=", key)
-                    .first()
+                    .first_row()
                     .await?
                     && locked.get_deleted_at_column().is_none_or(|column| {
                         row.get(column)

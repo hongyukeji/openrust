@@ -18,7 +18,7 @@ impl ModerationStore {
         let row = self
             .decision_rows(target)
             .order_by_desc("revision")
-            .first()
+            .first_row()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         row.map(decode).transpose()

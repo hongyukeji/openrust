@@ -149,7 +149,7 @@ impl DatabaseWebhookStore {
             )
             .r#where("scope_key", "=", scope_key(&self.scope))
             .r#where("id", "=", call.id())
-            .first()
+            .first_row()
             .await?
             .ok_or(Error::RecordNotFound)?;
         if !matches!(row.get("scope"), Some(Value::Text(scope)) if scope == &self.scope) {
@@ -325,7 +325,7 @@ impl DatabaseWebhookStore {
                 .select(["scope", "name", "revision", "processing_deferred_route"])
                 .r#where("scope_key", "=", scope.as_str())
                 .r#where("id", "=", id)
-                .first()
+                .first_row()
                 .await?
                 .ok_or(Error::InvalidRecord)?;
             let text = |key| match row.get(key) {

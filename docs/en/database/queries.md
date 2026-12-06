@@ -4,7 +4,19 @@
 
 Start with `Db::table("users")?` in an application lifecycle or `connection.table("users")` on a named connection. Use `transaction.table("users")` inside a transaction to keep the query on its physical write connection. The builder's terminal methods are asynchronous and return a `Result`.
 
-`get` returns a vector of rows. `first` returns an optional row. `find::<T>(id)` looks up the `id` column and returns `Option<T>` by decoding the query’s projection. Use `find_row(id)` for a framework `Row`. `value` returns a single value, with `Value::Null` for a missing row, and `pluck` returns a vector of values. Use `exists` or `doesnt_exist` to test for rows. `use_write_connection()` sends a read to the writer when a replica is configured. The existing `use_write_pdo()` method has the same behavior. For queries that explicitly borrow a transaction, use `find_row`, `sole_row`, or `into_query()` to read on its active connection.
+`get::<T>()` decodes all matching rows into `Vec<T>`. `first::<T>()` decodes the first result into `Option<T>`, and `find::<T>(id)` looks up the `id` column. These methods capture the query and its connection when called, so you can reuse the builder while the reads are pending. Use `get_rows`, `first_row`, or `find_row` for framework `Row` values and row callbacks. For a query that explicitly borrows a transaction, use the row methods, `sole_row`, or `into_query()` to read on its active connection.
+
+```rust
+use openrust::database::{Connection, DatabaseResult};
+
+pub async fn latest_report_ids(db: &Connection) -> DatabaseResult<(Vec<i64>, Option<i64>)> {
+    let reports = db.table("reports").select(["id"]).order_by_desc("id");
+    let latest = reports.first::<i64>();
+    Ok((reports.get::<i64>().await?, latest.await?))
+}
+```
+
+`value` returns a single value, with `Value::Null` for a missing row, and `pluck` returns a vector of values. Use `exists` or `doesnt_exist` to test for rows. `use_write_connection()` sends a read to the writer when a replica is configured. The existing `use_write_pdo()` method has the same behavior.
 
 ### Conditional Clauses {#conditional-clauses}
 
@@ -49,13 +61,13 @@ let totals = Db::table("scores")?
     ])
     .group_by(["category"])
     .order_by_column("category", "asc")
-    .get()
+    .get_rows()
     .await?;
 ```
 
 ## Streaming Results {#streaming-results}
 
-Use `fetch_using(|row| ...)` as the final Query Builder step before `get`, `first`, `sole`, or `cursor` to convert each returned row into an application type. The closure returns a `DatabaseResult`, and a cursor applies it as each row is read.
+Use `fetch_using(|row| ...)` to map framework rows into an application type. Call `get`, `first`, `sole`, or `cursor` on the mapped query. The closure returns a `DatabaseResult`, and a cursor applies it as each row is read.
 
 Use `cursor::<T>()` to decode one row per poll. The cursor captures the query and its connection when created. The first poll starts the query. The cursor ends after its first query or decoding error. Use `cursor_rows()` for framework rows and result callbacks. Dropping a cursor on a regular connection releases its lease.
 
@@ -121,7 +133,7 @@ pub async fn order_totals(connection: &Connection, minimum: i64) -> DatabaseResu
         .add_select((col("*").count().alias("order_count"), raw!("max(total) as largest")))
         .filter(col("total").ge(minimum))
         .group_by(["account_id"])
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -139,7 +151,7 @@ pub async fn indexed_items(connection: &Connection, score: i64) -> DatabaseResul
         .force_index("idx_score")
         .r#where("score", "=", score)
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -161,7 +173,7 @@ pub async fn selected_scores(
         .select([col("id"), raw!("score * {factor}").alias("scaled")])
         .filter(raw!("status in ({...states})"))
         .order_by_column(raw!("score * {factor}"), "desc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -190,7 +202,7 @@ pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseR
         )
         .select(["i.code", "i.stock"])
         .order_by_column("i.code", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -212,7 +224,7 @@ pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Ro
         .r#where("p.state", "=", "paid")
         .select(["o.id", "label.code"])
         .order_by_column("label.code", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -238,7 +250,7 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         .left_join_lateral(&mut posts, "latest")?
         .select(["u.id", "latest.post_id"])
         .order_by_column("u.id", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -287,7 +299,7 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         })
         .order_by_column("id", "asc")
         .for_page(1, 20)
-        .get()
+        .get_rows()
         .await
 }
 
@@ -315,7 +327,7 @@ pub async fn matching_coupons(connection: &Connection, search: &str) -> Database
         .filter(col("code").like(col("campaign_pattern")))
         .filter(col("description").contains(search))
         .filter(!col("code").like_case_sensitive("INTERNAL%"))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -340,7 +352,7 @@ pub async fn orders_by_day(connection: &Connection, first_day: Date) -> Database
         .filter(!col("created_at").is_future())
         .group_by([col("created_at").date()])
         .order_by(col("created_at").date().asc())
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -368,7 +380,7 @@ pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<
         .add_select([posts().alias("posts_count")])
         .order_by(posts().desc())
         .order_by("users.id")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -388,7 +400,7 @@ pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseR
     connection
         .table("users")
         .filter(expr(plan).eq("Pro") & expr(budget).between(col("min_price"), col("max_price")))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -408,7 +420,7 @@ pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseRes
     connection
         .table("posts")
         .filter(col("id").is_in(tagged) & col("status").is_not_in(["draft", "archived"]))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -430,7 +442,7 @@ pub async fn customers_to_review(connection: &Connection) -> DatabaseResult<Vec<
             col("active").eq(true),
             any([exists(orders), col("requires_review").eq(true)]),
         ]))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -478,7 +490,7 @@ pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseRes
         .select(("title", criteria.relevance().alias("score")))
         .filter(criteria.clone())
         .order_by(criteria)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -516,7 +528,7 @@ pub async fn nearest_documents(connection: &Connection, embedding: &Vector) -> D
         .select(("id", distance.clone().alias("distance")))
         .filter(distance.clone().le(0.3))
         .order_by(distance)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -538,7 +550,7 @@ pub async fn related_documents(
         .select_vector_distance("embedding", embedding, Some("distance"))?
         .where_vector_similar_to("embedding", embedding, 0.7, true)?
         .limit(10)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -585,7 +597,7 @@ let documents = connection
     .where_vector_similar_to_text("embedding", "Rust web frameworks", 0.7, true)
     .await?
     .limit(10)
-    .get()
+    .get_rows()
     .await?;
 ```
 
@@ -603,7 +615,7 @@ pub async fn matching_users(connection: &Connection) -> DatabaseResult<Vec<Row>>
         .where_json_contains("options->languages", json!("en"))
         .where_json_contains_key("options->timezone")
         .where_json_length("options->languages", ">", 1)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -654,7 +666,7 @@ pub async fn departments(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         .group_by([col("department")])
         .having(total.ge(2))
         .order_by_desc("total")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -724,7 +736,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
         .order_by_column("id", "asc")
         .group_limit(1, "category")
         .offset(1)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -961,7 +973,7 @@ pub async fn next_unlocked(
         .table("job_slots")
         .order_by_column("id", "asc")
         .lock(lock_clause)
-        .first()
+        .first_row()
         .await
 }
 ```
@@ -974,14 +986,14 @@ pub async fn next_unlocked(
 let mut query = connection.table("users")
     .before_query(|query| Ok(query.r#where("active", "=", true)));
 let sql = query.to_raw_sql()?;
-let rows = query.after_query(|rows| Ok(rows)).get().await?;
+let rows = query.after_query(|rows| Ok(rows)).get_rows().await?;
 ```
 
 ## Convert a builder to a driver query {#compiled-select-query}
 
 Call `into_query()` to consume a builder and run its `SELECT` as an `AnyQuery`. Model builders apply global scopes and default relation counts before conversion. The conversion resolves the connection, applies `before_query`, and compiles the SQL and its bindings. The returned query reports errors when executed. A query built from a transaction borrows that transaction until the query is consumed.
 
-The converted query carries the builder's parameters. Use `bind` for a remaining placeholder in a raw clause. Use `select`, `select_as`, or `cursor` to read native rows, and `use_write_connection` to route a read to the writer. The conversion supports SQLite, PostgreSQL, MySQL, and MariaDB. For SQL Server, use the builder’s `get` or `cursor` methods.
+The converted query carries the builder's parameters. Use `bind` for a remaining placeholder in a raw clause. Use `select`, `select_as`, or `cursor` to read native rows, and `use_write_connection` to route a read to the writer. The conversion supports SQLite, PostgreSQL, MySQL, and MariaDB. For SQL Server, use the builder’s `get_rows` or `cursor_rows` methods.
 
 ```rust
 use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};

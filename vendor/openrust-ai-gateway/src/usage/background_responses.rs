@@ -56,7 +56,7 @@ impl UsageStore {
             .order_by_column("background_poll_at", "asc")
             .order_by_column("id", "asc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await
     }
 
@@ -80,7 +80,7 @@ impl UsageStore {
             .r#where("outcome", "=", outcome)
             .r#where("background_poll_at", "=", due)
             .where_null("finished_at")
-            .first()
+            .first_row()
             .await
     }
 
@@ -153,7 +153,7 @@ impl UsageStore {
                             .r#where("id", "=", attempt.as_str())
                             .r#where("resource_id", "=", resource.as_str())
                             .r#where("upstream_endpoint", "=", operation.as_str())
-                            .first()
+                            .first_row()
                             .await?
                             .ok_or(DatabaseError::InvalidScalar)?;
                         if integer(&row, "finished_at")?.is_some() {

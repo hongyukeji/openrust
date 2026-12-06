@@ -64,7 +64,7 @@ impl UsageStore {
             .r#where("id", "=", id)
             .r#where("owner", "=", owner)
             .where_not_null("upstream_id")
-            .first()
+            .first_row()
             .await?
             .map(Voice::decode)
             .transpose()?;
@@ -91,7 +91,7 @@ impl UsageStore {
         query
             .order_by_column("position", "desc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await?
             .into_iter()
             .map(Voice::decode)

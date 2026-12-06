@@ -69,7 +69,7 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
         .filter(col("a.id").ge(1))
         .order_by("a.id");
     assert_eq!(left.get_bindings().unwrap(), [4, 8, 0, 1].map(Value::from));
-    let rows = left.get().await.unwrap();
+    let rows = left.get_rows().await.unwrap();
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].get("best"), Some(&9.into()));
     assert_eq!(rows[1].get("best"), Some(&Value::Null));
@@ -94,7 +94,7 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
     let raw_join = authors().cross_join(raw).select(["extra.value"]);
     assert_eq!(raw_join.get_bindings().unwrap(), ["sample".into()]);
     assert_eq!(
-        raw_join.get().await.unwrap()[0].get("value"),
+        raw_join.get_rows().await.unwrap()[0].get("value"),
         Some(&"sample".into())
     );
 
@@ -110,7 +110,7 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
     let unrelated = connection(json!({"driver":"sqlite","database":":memory:"}));
     let foreign = sub(unrelated.table("other_items"), "foreign_items");
     assert!(matches!(
-        authors().cross_join(foreign).get().await,
+        authors().cross_join(foreign).get_rows().await,
         Err(DatabaseError::InvalidQuery("subquery connection"))
     ));
     let rejected = sub(
@@ -119,7 +119,7 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
         "rejected",
     );
     assert!(matches!(
-        authors().cross_join(rejected).get().await,
+        authors().cross_join(rejected).get_rows().await,
         Err(DatabaseError::InvalidQuery("derived callback"))
     ));
 }
@@ -151,7 +151,7 @@ async fn query_count_uses_returned_rows_and_keeps_the_original_executor() {
     let unpaged = query();
     assert_eq!(unpaged.count().await.unwrap(), 2);
     assert_eq!(unpaged.count().await.unwrap(), 2);
-    assert_eq!(unpaged.get().await.unwrap().len(), 2);
+    assert_eq!(unpaged.get_rows().await.unwrap().len(), 2);
     for columns in [
         ["a.*", "b.*"],
         ["a.id", "b.id"],
@@ -299,7 +299,7 @@ async fn composed_subqueries_preserve_clause_bindings() {
         ]
     );
     assert!(query.to_sql().unwrap().contains(" union all "));
-    let values = query.get().await.unwrap();
+    let values = query.get_rows().await.unwrap();
     assert_eq!(
         values
             .iter()
@@ -400,7 +400,7 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
         query.get_bindings().unwrap(),
         [7.into(), 0.into(), 0.into()]
     );
-    let rows = query.get().await.unwrap();
+    let rows = query.get_rows().await.unwrap();
     for (row, id) in rows.iter().zip([2, 1]) {
         assert_eq!(row.get("id"), Some(&Value::from(id)));
         assert_eq!(row.get(alias), Some(&Value::from(id)));
@@ -417,7 +417,7 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
         "RANDOM()"
     };
     assert!(seeded_sql.ends_with(expected), "{seeded_sql}");
-    assert_eq!(seeded.get().await.unwrap().len(), 2);
+    assert_eq!(seeded.get_rows().await.unwrap().len(), 2);
     assert!(matches!(
         db.table("projection_items")
             .select_expression(Expression::new("1"), ""),
@@ -541,7 +541,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
         .unordered()
         .order_by("id");
     assert_eq!(union.get_bindings().unwrap(), [1.into(), 2.into()]);
-    assert_eq!(union.get().await.unwrap().len(), 2);
+    assert_eq!(union.get_rows().await.unwrap().len(), 2);
     db.unprepared("drop table ordered_issues").await.unwrap();
 }
 
@@ -644,13 +644,13 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
     assert!(matches!(
         accounts()
             .filter(exists(unrelated.table("outside")))
-            .get()
+            .get_rows()
             .await,
         Err(DatabaseError::InvalidQuery("subquery connection"))
     ));
     let rejected = scored(10).before_query(|_| Err(DatabaseError::InvalidQuery("exists callback")));
     assert!(matches!(
-        accounts().filter(exists(rejected)).get().await,
+        accounts().filter(exists(rejected)).get_rows().await,
         Err(DatabaseError::InvalidQuery("exists callback"))
     ));
 
@@ -838,14 +838,14 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
     assert!(matches!(
         items()
             .filter(membership(foreign.table("ids").select(["id"])))
-            .get()
+            .get_rows()
             .await,
         Err(DatabaseError::InvalidQuery("subquery connection"))
     ));
     let invalid = ids_for(vec!["red"])
         .before_query(|_| Err(DatabaseError::InvalidQuery("membership callback")));
     assert!(matches!(
-        items().filter(membership(invalid)).get().await,
+        items().filter(membership(invalid)).get_rows().await,
         Err(DatabaseError::InvalidQuery("membership callback"))
     ));
 
@@ -1014,7 +1014,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
             expr(None::<Expr>).alias("unset"),
             expr(1.5).alias("ratio"),
         ))
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -1039,7 +1039,7 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
     assert!(matches!(
         users()
             .filter(expr(foreign.table("other").select(["id"])).eq(1))
-            .get()
+            .get_rows()
             .await,
         Err(DatabaseError::InvalidQuery("subquery connection"))
     ));
@@ -1193,7 +1193,7 @@ async fn text_patterns_follow_dialect_and_match_literal_input() {
         parameterized.get_bindings().unwrap(),
         [Value::from(r"%\%'\_%")]
     );
-    assert!(parameterized.get().await.unwrap().is_empty());
+    assert!(parameterized.get_rows().await.unwrap().is_empty());
 
     let dynamic = table()
         .filter(col("name").like_case_sensitive(col("needle")))
@@ -1202,7 +1202,7 @@ async fn text_patterns_follow_dialect_and_match_literal_input() {
     if driver == "sqlite" {
         for query in [dynamic, raw] {
             assert!(matches!(
-                query.get().await,
+                query.get_rows().await,
                 Err(DatabaseError::InvalidQuery(
                     "SQLite 区分大小写的 LIKE 需要绑定的文本模式"
                 ))
@@ -1296,7 +1296,7 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
             projected.get_bindings().unwrap(),
             [day.to_string().into(), 2.into()]
         );
-        let result = projected.first().await.unwrap().unwrap();
+        let result = projected.first_row().await.unwrap().unwrap();
         assert_eq!(
             civil::Date::decode_query_value(result.get("day").unwrap().clone()).unwrap(),
             day
@@ -1335,7 +1335,7 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
             .filter(start().is_not_null())
             .group_by([start().date()])
             .order_by(start().date().asc())
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(grouped.len(), 3);
@@ -1465,7 +1465,7 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
         ranked.get_bindings().unwrap(),
         [4, 8, 1, 2].map(Value::from)
     );
-    let rows = ranked.get().await.unwrap();
+    let rows = ranked.get_rows().await.unwrap();
     assert_eq!(rows[0].get("id"), Some(&2.into()));
     assert_eq!(rows[0].get("best.score"), Some(&9.into()));
     assert_eq!(rows[1].get("high_score"), Some(&Value::Null));
@@ -1486,7 +1486,7 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
         appended.get_bindings().unwrap(),
         [10, 3, 2].map(Value::from)
     );
-    let rows = appended.get().await.unwrap();
+    let rows = appended.get_rows().await.unwrap();
     assert_eq!(rows[0].get("label"), Some(&"first".into()));
     assert_eq!(rows[0].get("best"), Some(&7.into()));
     assert!(rows[0].get("join_only").is_none());
@@ -1512,7 +1512,7 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
     ] {
         let query = source.add_select([top().alias("top")]);
         assert_eq!(query.get_columns(), [wildcard.as_str(), "top"]);
-        let row = query.first().await.unwrap().unwrap();
+        let row = query.first_row().await.unwrap().unwrap();
         assert_eq!(row.get("top"), Some(&9.into()));
         assert!(row.get("label").is_some());
     }
@@ -1542,18 +1542,21 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
 
     let rejected = posts(1).before_query(|_| Err(DatabaseError::InvalidQuery("scalar callback")));
     assert!(matches!(
-        authors().add_select([rejected.alias("best")]).get().await,
+        authors()
+            .add_select([rejected.alias("best")])
+            .get_rows()
+            .await,
         Err(DatabaseError::InvalidQuery("scalar callback"))
     ));
     assert!(matches!(
-        authors().select([posts(1).alias("")]).get().await,
+        authors().select([posts(1).alias("")]).get_rows().await,
         Err(DatabaseError::InvalidQuery("identifier"))
     ));
     let unrelated = connection(json!({"driver":"sqlite","database":":memory:"}));
     assert!(matches!(
         authors()
             .order_by(unrelated.table("elsewhere").select(["id"]).desc())
-            .get()
+            .get_rows()
             .await,
         Err(DatabaseError::InvalidQuery("subquery connection"))
     ));
@@ -1574,7 +1577,7 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
             .select([col("score").max()]);
         let row = authors()
             .add_select([remote.alias("remote_score")])
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -1596,7 +1599,7 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
     let row = outer
         .add_select([column, default])
         .filter(col("a.id").eq(1))
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -1608,14 +1611,14 @@ async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
         .select(["score"])
         .alias("invalid");
     assert!(matches!(
-        tx.table("scalar_authors").add_select([invalid]).get().await,
+        tx.table("scalar_authors").add_select([invalid]).get_rows().await,
         Err(DatabaseError::Subquery(error)) if matches!(error.as_ref(), DatabaseError::InvalidQuery("query transaction connection"))
     ));
     tx.roll_back(None).await.unwrap();
     let row = authors()
         .add_select([posts(1).alias("best")])
         .filter(col("a.id").eq(1))
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -1666,7 +1669,7 @@ async fn heterogeneous_projections_keep_order_and_replace_projection_bindings() 
         ["id", "score + ? as adjusted", "tripled", "score"]
     );
     assert_eq!(query.get_bindings().unwrap(), [7, 3, 2].map(Value::from));
-    let row = query.first().await.unwrap().unwrap();
+    let row = query.first_row().await.unwrap().unwrap();
     for (name, value) in [("id", 2), ("adjusted", 27), ("tripled", 60), ("score", 20)] {
         assert_eq!(row.get(name), Some(&Value::from(value)), "{name}");
     }
@@ -1703,7 +1706,10 @@ async fn heterogeneous_projections_keep_order_and_replace_projection_bindings() 
         12
     );
     assert!(matches!(
-        table().select(("id", col("score").alias(""))).get().await,
+        table()
+            .select(("id", col("score").alias("")))
+            .get_rows()
+            .await,
         Err(DatabaseError::InvalidQuery(_))
     ));
     db.statement("drop table tuple_scores", &[]).await.unwrap();
@@ -1766,7 +1772,7 @@ async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
         [Value::from(2), Value::from("A")]
     );
     assert_eq!(query.get_columns().last(), Some(&alias));
-    let row = query.first().await.unwrap().unwrap();
+    let row = query.first_row().await.unwrap().unwrap();
     assert_eq!(row.get("category"), Some(&Value::from("A")));
     for (name, expected) in [
         ("entries", 4),
@@ -1796,7 +1802,7 @@ async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
             col("points").sum().alias("total"),
         ])
         .r#where("category", "=", "missing")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();
@@ -2163,9 +2169,9 @@ async fn query_timeout_applies_to_one_mysql_select() {
             .await
             .map(|_| ()),
         ),
-        ("select", timed.get().await.map(|_| ())),
+        ("select", timed.get_rows().await.map(|_| ())),
         ("exists", exists.exists().await.map(|_| ())),
-        ("union", union.get().await.map(|_| ())),
+        ("union", union.get_rows().await.map(|_| ())),
     ] {
         assert_timeout(operation, result);
     }
@@ -2175,7 +2181,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .where_raw("sleep(?) = 0", vec![2.into()])
         .timeout(Some(1))
         .unwrap()
-        .get()
+        .get_rows()
         .await;
     assert_timeout("transaction", transactional.map(|_| ()));
     transaction
@@ -2229,7 +2235,7 @@ async fn merge_wheres_preserves_boolean_order_and_only_where_bindings() {
         .r#where("id", ">", 1)
         .order_by_column("id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [1, 2, 3, 1].map(Value::from));
-    let rows = query.get().await.unwrap();
+    let rows = query.get_rows().await.unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].get("id"), Some(&1.into()));
     assert_eq!(rows[1].get("id"), Some(&2.into()));
@@ -2260,7 +2266,7 @@ async fn select_expression_preserves_alias_and_bindings() {
         )
         .unwrap();
     assert_eq!(query.get_bindings().unwrap(), [40.into(), 2.into()]);
-    let rows = query.get().await.unwrap();
+    let rows = query.get_rows().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("id"), Some(&2.into()));
     assert_eq!(rows[0].get("adjusted score"), Some(&42.into()));
@@ -2358,7 +2364,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         query.get_bindings().unwrap(),
         [1.into(), 2.into(), "second".into()]
     );
-    let rows = query.get().await.unwrap();
+    let rows = query.get_rows().await.unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].get("id"), Some(&1.into()));
     assert_eq!(rows[1].get("id"), Some(&2.into()));
@@ -3144,7 +3150,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         distinct_page.get_count_for_pagination("*").await.unwrap(),
         3
     );
-    assert_eq!(distinct_page.get().await.unwrap().len(), 2);
+    assert_eq!(distinct_page.get_rows().await.unwrap().len(), 2);
     let distinct_columns = || {
         table()
             .select(["id", "label"])
@@ -3174,7 +3180,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             ])
     };
     assert_eq!(distinct_bucket().count_column("*").await.unwrap(), 2);
-    let rows = distinct_bucket().get().await.unwrap();
+    let rows = distinct_bucket().get_rows().await.unwrap();
     assert_eq!(rows.len(), if driver == "pgsql" { 2 } else { 3 });
     let mut distinct_groups = table()
         .select_raw("id, CASE WHEN id > 1 THEN 1 ELSE 0 END AS bucket", vec![])
@@ -3238,7 +3244,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         1
     );
     assert_eq!(
-        union.get().await.unwrap()[0].get("id"),
+        union.get_rows().await.unwrap()[0].get("id"),
         Some(&Value::from(3))
     );
     let reset = table()
@@ -3642,7 +3648,7 @@ async fn rejects_invalid_operators_and_directions_before_executing_sql() {
     assert!(matches!(
         db.table("items")
             .r#where("id", ">", Value::Null)
-            .get()
+            .get_rows()
             .await,
         Err(DatabaseError::InvalidQuery("operator for null value"))
     ));
@@ -3795,7 +3801,7 @@ async fn verify_queries(db: Connection) {
         0
     );
     assert!(matches!(
-        table().where_raw("score > ?", Vec::new()).get().await,
+        table().where_raw("score > ?", Vec::new()).get_rows().await,
         Err(DatabaseError::InvalidBindings {
             expected: 1,
             actual: 0
@@ -3853,7 +3859,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .select([Db::raw("? as input").with_bindings(vec![19.into()])])
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap()
@@ -3897,7 +3903,7 @@ async fn verify_queries(db: Connection) {
         .group_by(["category"])
         .having_raw("sum(score) > ?", vec![20.into()])
         .order_by_column("category", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(group.len(), 1);
@@ -3924,12 +3930,12 @@ async fn verify_queries(db: Connection) {
             .unwrap(),
         [4.into()]
     );
-    assert!(table().limit(0).get().await.unwrap().is_empty());
+    assert!(table().limit(0).get_rows().await.unwrap().is_empty());
     assert!(
         table()
             .order_by_column("id", "asc")
             .for_page(3, 2)
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .is_empty()
@@ -4095,7 +4101,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         union.get_bindings().unwrap(),
         [1.into(), 2.into(), "active".into()]
     );
-    let rows = union.get().await.unwrap();
+    let rows = union.get_rows().await.unwrap();
     assert_eq!(
         rows.iter()
             .map(|row| row.get("id").unwrap())
@@ -4143,7 +4149,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
         [70.into(), true.into(), 2.into(), 1.into()]
     );
     for rows in [
-        ranked().get().await.unwrap(),
+        ranked().get_rows().await.unwrap(),
         ranked()
             .cursor_rows()
             .try_collect::<Vec<_>>()
@@ -4445,7 +4451,10 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
                 .is_err()
         );
         assert!(matches!(
-            table().where_json_overlaps(tags, json!(["de"])).get().await,
+            table()
+                .where_json_overlaps(tags, json!(["de"]))
+                .get_rows()
+                .await,
             Err(DatabaseError::UnsupportedOperation("JSON overlaps"))
         ));
     }
@@ -4930,7 +4939,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         let row = transaction
             .table("json_updates")
             .r#where("id", "=", 1)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -4952,7 +4961,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         let row = db
             .table("json_updates")
             .r#where("id", "=", 1)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -5312,7 +5321,7 @@ async fn integer_strings_bind_to_postgres_integer_columns_in_both_prepare_modes(
                 .r#where("small", "=", small)
                 .r#where("regular", "=", regular)
                 .r#where("big", "=", big)
-                .first()
+                .first_row()
                 .await
                 .unwrap()
                 .unwrap();
@@ -5334,7 +5343,7 @@ async fn integer_strings_bind_to_postgres_integer_columns_in_both_prepare_modes(
             assert!(
                 db.table("postgres_integer_strings")
                     .r#where(column, "=", value)
-                    .first()
+                    .first_row()
                     .await
                     .is_err()
             );
@@ -5386,7 +5395,7 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
             let row = db
                 .table("postgres_json_bindings")
                 .r#where("id", "=", id)
-                .first()
+                .first_row()
                 .await
                 .unwrap()
                 .unwrap();
@@ -5423,7 +5432,7 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
         let row = db
             .table("postgres_json_bindings")
             .r#where("id", "=", 1)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -5445,7 +5454,7 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
         let row = db
             .table("postgres_json_bindings")
             .r#where("id", "=", 1)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -5494,7 +5503,7 @@ async fn timestamp_bindings_run_on_postgres_in_both_prepare_modes() {
         };
         assert_eq!(query().count_column("*").await.unwrap(), 1);
         assert_eq!(
-            query().first().await.unwrap().unwrap().get("failed_at"),
+            query().first_row().await.unwrap().unwrap().get("failed_at"),
             Some(&Value::from(stamp))
         );
         assert_eq!(query().delete().await.unwrap(), 1);

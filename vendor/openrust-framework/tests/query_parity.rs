@@ -249,7 +249,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
         )
         .join_where("parity_groups", "parity_groups.flag", "=", "active")
         .r#where("parity_items.label", "=", "x' OR 1=1 --")
-        .get()
+        .get_rows()
         .await
         .unwrap_or_else(|error| {
             panic!(
@@ -298,7 +298,11 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
             .group_by(["group_id"])
     };
     assert_eq!(
-        grouped().having_null(&["group_id"]).get().await.unwrap(),
+        grouped()
+            .having_null(&["group_id"])
+            .get_rows()
+            .await
+            .unwrap(),
         Vec::new()
     );
     let mut ids = grouped()
@@ -317,7 +321,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
     assert_eq!(ids, vec![1.into(), 3.into()]);
     let rows = grouped()
         .having_not_between("group_id", [1.into(), 2.into()])
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -325,7 +329,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
     assert!(
         db.table("unused")
             .from_raw("(invalid sql)", vec![])
-            .get()
+            .get_rows()
             .await
             .is_err()
     );
@@ -452,7 +456,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         assert!(
             db.table("parity_conditions")
                 .where_binary("label", "UPPER")
-                .get()
+                .get_rows()
                 .await
                 .is_err()
         );

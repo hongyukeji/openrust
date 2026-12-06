@@ -139,7 +139,7 @@ pub(crate) async fn consume(
         .r#where("id", "=", id.as_str())
         .select(["reset_at"])
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .ok_or(Error::InvalidRecord)?;
     Err(Error::RateLimited {

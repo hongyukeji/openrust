@@ -75,7 +75,7 @@ impl Builder<'_> {
         let items = if total == 0 {
             Vec::new()
         } else {
-            self.limit(size).offset(offset).get().await?
+            self.limit(size).offset(offset).get_rows().await?
         };
         Ok((items, total, page, size))
     }
@@ -119,7 +119,7 @@ impl Builder<'_> {
             .select_page_columns(options.columns)
             .limit(size + 1)
             .offset(offset)
-            .get()
+            .get_rows()
             .await?;
         Ok((items, page, size))
     }
@@ -210,7 +210,7 @@ impl Builder<'_> {
                 }
             }
         }
-        let rows = self.limit(size + 1).offset(0).get().await?;
+        let rows = self.limit(size + 1).offset(0).get_rows().await?;
         if rows.iter().any(|row| {
             hidden_order_columns.iter().any(|alias| {
                 row.columns()

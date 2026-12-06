@@ -68,7 +68,7 @@ impl DatabaseBatchRepository {
         transaction
             .table(&self.table)
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await
             .map_err(backend)?
             .map(decode)
@@ -132,7 +132,7 @@ impl DatabaseBatchRepository {
                             .table(&repository.table)
                             .r#where("id", "=", id.as_str())
                             .lock_for_update()
-                            .first()
+                            .first_row()
                             .await?
                         else {
                             return Ok(None);
@@ -226,7 +226,7 @@ impl DatabaseBatchRepository {
             query = query.r#where("id", "<", before);
         }
         query
-            .get()
+            .get_rows()
             .await
             .map_err(backend)?
             .into_iter()
@@ -240,7 +240,7 @@ impl DatabaseBatchRepository {
             .table(&self.table)
             .use_write_pdo()
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await
             .map_err(backend)?
             .map(decode)
@@ -325,7 +325,7 @@ impl DatabaseBatchRepository {
                         let batch = transaction
                             .table(&table)
                             .r#where("id", "=", id.as_str())
-                            .first()
+                            .first_row()
                             .await?
                             .map(decode)
                             .transpose()?;
@@ -418,7 +418,7 @@ impl DatabaseBatchRepository {
                             .table(&table)
                             .r#where("id", "=", id.as_str())
                             .lock_for_update()
-                            .first()
+                            .first_row()
                             .await?
                         else {
                             return Ok(None);

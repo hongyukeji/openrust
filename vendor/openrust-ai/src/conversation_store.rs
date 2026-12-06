@@ -314,7 +314,7 @@ impl DatabaseConversationStore {
             .use_write_pdo()
             .select(["participant_type", "participant_id"])
             .r#where("id", "=", conversation)
-            .first()
+            .first_row()
             .await?;
         row.map(|row| owns(&row, participant))
             .transpose()
@@ -334,7 +334,7 @@ impl DatabaseConversationStore {
             .select(["conversation_id"])
             .r#where("participant_key", "=", key)
             .order_by_desc("id")
-            .first()
+            .first_row()
             .await?
             .map(|row| text(&row, "conversation_id").map(str::to_owned))
             .transpose()
@@ -618,7 +618,7 @@ impl DatabaseConversationStore {
             .table(&self.conversations)
             .select(["participant_type", "participant_id"])
             .r#where("id", "=", scope.conversation_id)
-            .first()
+            .first_row()
             .await?
         else {
             return Ok(false);

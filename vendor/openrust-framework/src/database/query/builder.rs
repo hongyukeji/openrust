@@ -74,13 +74,13 @@ where
 {
     #[track_caller]
     pub fn get(self) -> impl Future<Output = DatabaseResult<Vec<T>>> {
-        let rows = self.query.get();
+        let rows = self.query.get_rows();
         async move { rows.await?.into_iter().map(self.mapper).collect() }
     }
 
     #[track_caller]
     pub fn first(self) -> impl Future<Output = DatabaseResult<Option<T>>> {
-        let row = self.query.first();
+        let row = self.query.first_row();
         async move { row.await?.map(self.mapper).transpose() }
     }
 
@@ -2115,14 +2115,22 @@ impl<'connection> Builder<'connection> {
         })
     }
 
+    /// 捕获当前查询和连接，把每一行解码为 `T`。
     #[track_caller]
-    pub fn get(mut self) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
+    pub fn get<T: FromRow>(&self) -> impl Future<Output = DatabaseResult<Vec<T>>> + use<T> {
+        let query = self.read_query(|query| query);
+        async move { query.select_as::<T>().await }
+    }
+
+    /// 执行查询并将结果作为框架行交给已注册的回调。
+    #[track_caller]
+    pub fn get_rows(mut self) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.get_rows().await
+            self.execute_rows().await
         })
     }
 
-    pub(in crate::database) async fn get_rows(&mut self) -> DatabaseResult<Vec<Row>> {
+    pub(in crate::database) async fn execute_rows(&mut self) -> DatabaseResult<Vec<Row>> {
         self.prepare_execution()?;
         let (sql, bindings) = self.compile(None)?;
         let mut rows = self.execute(&sql, &bindings).await?;
@@ -2231,16 +2239,26 @@ impl<'connection> Builder<'connection> {
             let mut query = self;
             let connection = query.bind_connection()?;
             match transaction {
-                Some(tx) if tx.belongs_to(&connection) => query.in_transaction(tx)?.get().await,
-                _ => query.get().await,
+                Some(tx) if tx.belongs_to(&connection) => {
+                    query.in_transaction(tx)?.get_rows().await
+                }
+                _ => query.get_rows().await,
             }
         })
     }
 
+    /// 读取并解码首条匹配记录。没有匹配时返回 `None`。
     #[track_caller]
-    pub fn first(self) -> impl Future<Output = DatabaseResult<Option<Row>>> {
+    pub fn first<T: FromRow>(&self) -> impl Future<Output = DatabaseResult<Option<T>>> + use<T> {
+        let query = self.read_query(|query| query.limit(1));
+        async move { query.select_one_as::<T>().await }
+    }
+
+    /// 读取首条框架行，并应用已注册的结果回调。
+    #[track_caller]
+    pub fn first_row(self) -> impl Future<Output = DatabaseResult<Option<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            Ok(self.limit(1).get().await?.into_iter().next())
+            Ok(self.limit(1).get_rows().await?.into_iter().next())
         })
     }
 
@@ -2253,7 +2271,7 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn sole_row(self) -> impl Future<Output = DatabaseResult<Row>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            sole_result(self.limit(2).get().await?)
+            sole_result(self.limit(2).get_rows().await?)
         })
     }
 
@@ -2292,7 +2310,7 @@ impl<'connection> Builder<'connection> {
                 .find_map(|(name, alias)| (name == source).then_some(alias))
                 .unwrap_or_else(|| pluck_output(source))
                 .to_owned();
-            return projected_values(self.get().await?, &output);
+            return projected_values(self.get_rows().await?, &output);
         }
         if self.columns.iter().any(|selected| {
             selected.pluck_output().is_some_and(|output| {
@@ -2304,10 +2322,10 @@ impl<'connection> Builder<'connection> {
             // 排序表达式的别名仍由原投影提供。
             let alias = "orm_pluck_value";
             let query = self.add_select([format!("{source} as {alias}")]);
-            return projected_values(query.get().await?, alias);
+            return projected_values(query.get_rows().await?, alias);
         }
         self.select([column])
-            .get()
+            .get_rows()
             .await?
             .into_iter()
             .map(Row::scalar)
@@ -2329,7 +2347,7 @@ impl<'connection> Builder<'connection> {
         id: impl Into<Value>,
     ) -> impl Future<Output = DatabaseResult<Option<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.r#where("id", "=", id).first().await
+            self.r#where("id", "=", id).first_row().await
         })
     }
 
@@ -2360,7 +2378,7 @@ impl<'connection> Builder<'connection> {
                 self.select([column])
             };
             Ok(query
-                .first()
+                .first_row()
                 .await?
                 .and_then(|row| row.get_at(0).cloned())
                 .unwrap_or(Value::Null))
@@ -2376,7 +2394,7 @@ impl<'connection> Builder<'connection> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             Ok(self
                 .select_raw(expression, bindings)
-                .first()
+                .first_row()
                 .await?
                 .and_then(|row| row.get_at(0).cloned())
                 .unwrap_or(Value::Null))
@@ -2468,7 +2486,7 @@ impl<'connection> Builder<'connection> {
                 self.select([column])
             };
             let values = query
-                .get_rows()
+                .execute_rows()
                 .await?
                 .into_iter()
                 .map(|row| pluck_column(&row, output).cloned())
@@ -2494,7 +2512,7 @@ impl<'connection> Builder<'connection> {
             };
             let (output, key_output) = (pluck_output(column), pluck_output(key));
             let mut values = Collection::new();
-            for row in query.get_rows().await? {
+            for row in query.execute_rows().await? {
                 let key = pluck_column(&row, key_output)?.clone();
                 let value = pluck_column(&row, output)?.clone();
                 values.put(crate::database::value::pluck_array_key(key)?, value);

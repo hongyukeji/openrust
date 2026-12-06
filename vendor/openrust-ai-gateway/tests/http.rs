@@ -922,7 +922,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         let row = db
             .table("ai_gateway_charges")
             .r#where("direction", "=", direction)
-            .first()
+            .first_row()
             .await?
             .expect("缺少实时会话费用记录");
         assert_eq!(row.get("state"), Some(&DbValue::Text(state.into())));
@@ -4587,7 +4587,7 @@ async fn recover_after_checkpoint_process_exit(
             let row = db
                 .table("ai_gateway_image_tasks")
                 .r#where("id", "=", id)
-                .first()
+                .first_row()
                 .await?
                 .expect("已提交图片任务");
             if let Some(SqlValue::Text(response)) = row.get("response") {
@@ -5762,7 +5762,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             u64::from(status == "in_progress")
         );
     }
-    let row = db.table("ai_gateway_usage").first().await?.unwrap();
+    let row = db.table("ai_gateway_usage").first_row().await?.unwrap();
     if expiry {
         let request = http::Request::get(&path)
             .header("authorization", token)

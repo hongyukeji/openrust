@@ -396,7 +396,7 @@ async fn verify<const K: u8>(mut database: Json) {
         assert_eq!(current["data"]["id"], "same@example.test");
         let rows = connection
             .table("personal_access_tokens")
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
@@ -486,7 +486,7 @@ async fn verify<const K: u8>(mut database: Json) {
         let physical = connection
             .table("members")
             .r#where("identity", "=", second)
-            .first()
+            .first_row()
             .await
             .unwrap();
         if K == 0 {

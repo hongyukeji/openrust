@@ -105,7 +105,7 @@ impl ChallengeStore {
             .r#where("purpose", "=", purpose)
             .where_null("consumed_at")
             .r#where("expires_at", ">", now()?)
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else {
             return Ok(None);
@@ -140,7 +140,7 @@ impl ChallengeStore {
             .table(TABLE)
             .r#where("id", "=", id.as_str())
             .lock_for_update()
-            .first()
+            .first_row()
             .await?;
         let Some(row) = row else {
             return Ok(None);

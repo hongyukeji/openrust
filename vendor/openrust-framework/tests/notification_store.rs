@@ -177,7 +177,7 @@ async fn probe() {
         let first = route
             .notifications()
             .unwrap()
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -185,7 +185,7 @@ async fn probe() {
         let first_unread = route
             .unread_notifications()
             .unwrap()
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();

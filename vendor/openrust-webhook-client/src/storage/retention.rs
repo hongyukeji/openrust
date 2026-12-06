@@ -45,7 +45,7 @@ impl DatabaseWebhookStore {
     pub(crate) async fn prunable_ids(&self, days: u32, limit: u32) -> Result<Vec<String>> {
         self.retention_candidates(days, limit)?
             .select(["id"])
-            .get()
+            .get_rows()
             .await?
             .iter()
             .map(|row| text(row, "id").map(str::to_owned))
@@ -57,7 +57,7 @@ impl DatabaseWebhookStore {
         let rows = self
             .retention_candidates(days, limit)?
             .select(["id", "created_at", "attachment_reference"])
-            .get()
+            .get_rows()
             .await?;
         let mut inline = Vec::new();
         let mut stored = Vec::new();

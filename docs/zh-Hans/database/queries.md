@@ -4,7 +4,19 @@
 
 在应用生命周期内使用 `Db::table("users")?`，或对具名连接调用 `connection.table("users")`。事务中使用 `transaction.table("users")`，让查询继续使用同一条写库物理连接。查询执行方法为异步，返回 `Result`。
 
-`get` 返回行列表。`first` 返回可选行。`find::<T>(id)` 查询 `id` 列，根据查询的投影解码并返回 `Option<T>`。需要框架 `Row` 时用 `find_row(id)`。`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。显式借用事务的查询可用 `find_row`、`sole_row` 或 `into_query()` 在当前事务连接上读取。
+`get::<T>()` 将所有匹配行解码为 `Vec<T>`。`first::<T>()` 将首条结果解码为 `Option<T>`，`find::<T>(id)` 按 `id` 列查找。这些方法在调用时捕获查询和连接，等待执行时仍可复用构建器。需要框架 `Row` 或结果回调时，使用 `get_rows`、`first_row` 或 `find_row`。显式借用事务的查询可用这些行读取方法、`sole_row` 或 `into_query()` 在当前事务连接上读取。
+
+```rust
+use openrust::database::{Connection, DatabaseResult};
+
+pub async fn latest_report_ids(db: &Connection) -> DatabaseResult<(Vec<i64>, Option<i64>)> {
+    let reports = db.table("reports").select(["id"]).order_by_desc("id");
+    let latest = reports.first::<i64>();
+    Ok((reports.get::<i64>().await?, latest.await?))
+}
+```
+
+`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。
 
 ### 条件子句 {#conditional-clauses}
 
@@ -49,13 +61,13 @@ let totals = Db::table("scores")?
     ])
     .group_by(["category"])
     .order_by_column("category", "asc")
-    .get()
+    .get_rows()
     .await?;
 ```
 
 ## 流式读取结果 {#streaming-results}
 
-可在 Query Builder 调用 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 将返回行转换为应用类型。闭包返回 `DatabaseResult`，游标在读取每一行时执行转换。
+用 `fetch_using(|row| ...)` 将框架行转换为应用类型，然后在映射查询上调用 `get`、`first`、`sole` 或 `cursor`。闭包返回 `DatabaseResult`，游标在读取每一行时执行转换。
 
 调用 `cursor::<T>()` 逐行解码。创建游标时捕获查询和连接，首次轮询时执行查询，遇到第一个查询或解码错误后结束。需要框架行或构建器结果回调时用 `cursor_rows()`。丢弃普通连接上的游标会释放连接租约。
 
@@ -121,7 +133,7 @@ pub async fn order_totals(connection: &Connection, minimum: i64) -> DatabaseResu
         .add_select((col("*").count().alias("order_count"), raw!("max(total) as largest")))
         .filter(col("total").ge(minimum))
         .group_by(["account_id"])
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -139,7 +151,7 @@ pub async fn indexed_items(connection: &Connection, score: i64) -> DatabaseResul
         .force_index("idx_score")
         .r#where("score", "=", score)
         .order_by_column("id", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -161,7 +173,7 @@ pub async fn selected_scores(
         .select([col("id"), raw!("score * {factor}").alias("scaled")])
         .filter(raw!("status in ({...states})"))
         .order_by_column(raw!("score * {factor}"), "desc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -190,7 +202,7 @@ pub async fn items_in_region(connection: &Connection, region: &str) -> DatabaseR
         )
         .select(["i.code", "i.stock"])
         .order_by_column("i.code", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -212,7 +224,7 @@ pub async fn label_paid_orders(connection: &Connection) -> DatabaseResult<Vec<Ro
         .r#where("p.state", "=", "paid")
         .select(["o.id", "label.code"])
         .order_by_column("label.code", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -238,7 +250,7 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         .left_join_lateral(&mut posts, "latest")?
         .select(["u.id", "latest.post_id"])
         .order_by_column("u.id", "asc")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -287,7 +299,7 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         })
         .order_by_column("id", "asc")
         .for_page(1, 20)
-        .get()
+        .get_rows()
         .await
 }
 
@@ -315,7 +327,7 @@ pub async fn matching_coupons(connection: &Connection, search: &str) -> Database
         .filter(col("code").like(col("campaign_pattern")))
         .filter(col("description").contains(search))
         .filter(!col("code").like_case_sensitive("INTERNAL%"))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -340,7 +352,7 @@ pub async fn orders_by_day(connection: &Connection, first_day: Date) -> Database
         .filter(!col("created_at").is_future())
         .group_by([col("created_at").date()])
         .order_by(col("created_at").date().asc())
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -368,7 +380,7 @@ pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<
         .add_select([posts().alias("posts_count")])
         .order_by(posts().desc())
         .order_by("users.id")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -388,7 +400,7 @@ pub async fn affordable_users(connection: &Connection, budget: i64) -> DatabaseR
     connection
         .table("users")
         .filter(expr(plan).eq("Pro") & expr(budget).between(col("min_price"), col("max_price")))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -408,7 +420,7 @@ pub async fn tagged_posts(connection: &Connection, tags: &[&str]) -> DatabaseRes
     connection
         .table("posts")
         .filter(col("id").is_in(tagged) & col("status").is_not_in(["draft", "archived"]))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -430,7 +442,7 @@ pub async fn customers_to_review(connection: &Connection) -> DatabaseResult<Vec<
             col("active").eq(true),
             any([exists(orders), col("requires_review").eq(true)]),
         ]))
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -478,7 +490,7 @@ pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseRes
         .select(("title", criteria.relevance().alias("score")))
         .filter(criteria.clone())
         .order_by(criteria)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -516,7 +528,7 @@ pub async fn nearest_documents(connection: &Connection, embedding: &Vector) -> D
         .select(("id", distance.clone().alias("distance")))
         .filter(distance.clone().le(0.3))
         .order_by(distance)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -538,7 +550,7 @@ pub async fn related_documents(
         .select_vector_distance("embedding", embedding, Some("distance"))?
         .where_vector_similar_to("embedding", embedding, 0.7, true)?
         .limit(10)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -585,7 +597,7 @@ let documents = connection
     .where_vector_similar_to_text("embedding", "Rust web frameworks", 0.7, true)
     .await?
     .limit(10)
-    .get()
+    .get_rows()
     .await?;
 ```
 
@@ -603,7 +615,7 @@ pub async fn matching_users(connection: &Connection) -> DatabaseResult<Vec<Row>>
         .where_json_contains("options->languages", json!("en"))
         .where_json_contains_key("options->timezone")
         .where_json_length("options->languages", ">", 1)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -654,7 +666,7 @@ pub async fn departments(connection: &Connection) -> DatabaseResult<Vec<Row>> {
         .group_by([col("department")])
         .having(total.ge(2))
         .order_by_desc("total")
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -724,7 +736,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
         .order_by_column("id", "asc")
         .group_limit(1, "category")
         .offset(1)
-        .get()
+        .get_rows()
         .await
 }
 ```
@@ -961,7 +973,7 @@ pub async fn next_unlocked(
         .table("job_slots")
         .order_by_column("id", "asc")
         .lock(lock_clause)
-        .first()
+        .first_row()
         .await
 }
 ```
@@ -974,14 +986,14 @@ pub async fn next_unlocked(
 let mut query = connection.table("users")
     .before_query(|query| Ok(query.r#where("active", "=", true)));
 let sql = query.to_raw_sql()?;
-let rows = query.after_query(|rows| Ok(rows)).get().await?;
+let rows = query.after_query(|rows| Ok(rows)).get_rows().await?;
 ```
 
 ## 将构建器转换为驱动查询 {#compiled-select-query}
 
 调用 `into_query()` 消费构建器，并以 `AnyQuery` 执行其中的 `SELECT`。模型构建器会在转换前应用全局作用域和默认关联计数。转换时会解析连接、应用 `before_query` 并编译 SQL 和绑定参数。返回的查询在执行时报告错误。由事务构建的查询会借用该事务，直到查询被消费。
 
-转换后的查询携带构建器的参数。原始 SQL 子句中尚未绑定的占位符可用 `bind` 补齐。可用 `select`、`select_as` 或 `cursor` 读取原生结果，用 `use_write_connection` 将读取发往写连接。转换支持 SQLite、PostgreSQL、MySQL 和 MariaDB。SQL Server 使用构建器的 `get` 或 `cursor`。
+转换后的查询携带构建器的参数。原始 SQL 子句中尚未绑定的占位符可用 `bind` 补齐。可用 `select`、`select_as` 或 `cursor` 读取原生结果，用 `use_write_connection` 将读取发往写连接。转换支持 SQLite、PostgreSQL、MySQL 和 MariaDB。SQL Server 使用构建器的 `get_rows` 或 `cursor_rows`。
 
 ```rust
 use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};

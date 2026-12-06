@@ -86,7 +86,7 @@ impl ApprovalStore {
         let Some(row) = self
             .query(scope, id)
             .select(["state", "expires_at", "snapshot", "revision"])
-            .first()
+            .first_row()
             .await?
         else {
             return Ok(None);
@@ -135,7 +135,7 @@ impl ApprovalStore {
         let row = self
             .query(scope, id)
             .select(["state", "claim_id", "snapshot", "revision"])
-            .first()
+            .first_row()
             .await
             .map_err(storage_error)?
             .ok_or(AiError::ApprovalNotFound)?;
@@ -225,7 +225,7 @@ impl ApprovalStore {
         let row = self
             .paused_query(transaction, scope, message_id)
             .select(["steps"])
-            .first()
+            .first_row()
             .await
             .map_err(storage_error)?
             .ok_or(AiError::ApprovalConsumed)?;
@@ -299,7 +299,7 @@ impl ApprovalStore {
         let row = self
             .query(scope, id)
             .select(["state", "snapshot"])
-            .first()
+            .first_row()
             .await
             .map_err(storage_error)?
             .ok_or(AiError::ApprovalNotFound)?;

@@ -68,7 +68,7 @@ impl BillingStore {
             .connection
             .table("cashier_customers")
             .r#where("id", "=", Self::customer_key(client, owner))
-            .first()
+            .first_row()
             .await
             .map_err(map_db)?;
         let Some(row) = row else {
@@ -105,7 +105,7 @@ impl BillingStore {
                             .table("cashier_customers")
                             .r#where("id", "=", key.clone())
                             .lock_for_update()
-                            .first()
+                            .first_row()
                             .await?
                             .ok_or_else(|| db(Error::Ownership))?;
                         if row.get("status") == Some(&SqlValue::from("deleted")) {
@@ -170,7 +170,7 @@ impl BillingStore {
             .table("cashier_subscriptions")
             .r#where("customer_key", "=", Self::customer_key(client, owner))
             .r#where("name", "=", name)
-            .get()
+            .get_rows()
             .await
             .map_err(map_db)?;
         let candidates = rows
@@ -196,7 +196,7 @@ impl BillingStore {
             .table("cashier_subscriptions")
             .r#where("id", "=", Self::remote_key(client, id))
             .r#where("customer_key", "=", Self::customer_key(client, owner))
-            .first()
+            .first_row()
             .await
             .map_err(map_db)?;
         row.as_ref().map(|r| decode(r.get("payload"))).transpose()
@@ -205,7 +205,7 @@ impl BillingStore {
         self.connection
             .table("cashier_invoices")
             .r#where("customer_key", "=", Self::customer_key(client, owner))
-            .get()
+            .get_rows()
             .await
             .map_err(map_db)?
             .iter()
@@ -340,7 +340,7 @@ pub(crate) async fn claim_event(
         .table("cashier_events")
         .r#where("id", "=", key)
         .lock_for_update()
-        .first()
+        .first_row()
         .await?
         .ok_or_else(|| db(Error::Database))?;
     if row.get("fingerprint") != Some(&event.fingerprint.clone().into()) {
@@ -411,7 +411,7 @@ pub(crate) async fn customer_subscriptions(
     let rows = tx
         .table("cashier_subscriptions")
         .r#where("customer_key", "=", customer)
-        .get()
+        .get_rows()
         .await?;
     // 逐条解码并传播错误，保留原来与保存操作交错的顺序。
     Ok(rows

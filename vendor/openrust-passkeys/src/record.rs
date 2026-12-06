@@ -192,7 +192,7 @@ impl<M: PasskeyModel> LoadedPasskey for Loaded<M> {
             if let Some(row) = transaction
                 .table(&table)
                 .r#where(&key_name, "=", key)
-                .first()
+                .first_row()
                 .await?
                 && deleted_at
                     .is_none_or(|column| row.get(column).is_none_or(|value| *value == Value::Null))

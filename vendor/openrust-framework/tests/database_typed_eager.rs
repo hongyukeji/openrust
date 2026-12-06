@@ -2422,7 +2422,7 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         .filter(id.lt(0))
         .select([plays.count().alias("tracked"), plays.sum().alias("total")])
         .to_base()?
-        .first()
+        .first_row()
         .await?
         .expect("空集聚合仍返回一行");
     assert_eq!(
@@ -2436,7 +2436,7 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         .select(("id", plays.expr()))
         .add_select(("id", (plays.expr() * 2).alias("doubled")))
         .to_base()?
-        .first()
+        .first_row()
         .await?
         .expect("编号为 1 的记录应存在");
     assert_eq!(row.get("id"), Some(&1.into()));
@@ -2447,7 +2447,7 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         .add_select([highest.alias("highest")])
         .filter(id.eq(1))
         .to_base()?
-        .first()
+        .first_row()
         .await?
         .expect("编号为 1 的记录应存在");
     assert_eq!(row.get("plays"), Some(&5.into()));
@@ -2483,7 +2483,10 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
         [1.into(), 4.into()]
     );
     assert!(matches!(
-        query().select_column(plays.max().alias(""))?.first().await,
+        query()
+            .select_column(plays.max().alias(""))?
+            .first_row()
+            .await,
         Err(DatabaseError::InvalidQuery(_))
     ));
     Box::pin(exercise_model_unions(connection)).await?;
@@ -2611,7 +2614,7 @@ async fn exercise_grouped_aggregates(connection: &Connection) -> DatabaseResult<
         filtered.get_bindings()?,
         [91, 1, -1, 2, 3, 3].map(Value::from)
     );
-    let rows = filtered.get().await?;
+    let rows = filtered.get_rows().await?;
     assert_eq!(rows.len(), 1);
     assert_eq!(
         i64::decode_query_value(rows[0].get("first_id").unwrap().clone())?,
@@ -5461,7 +5464,7 @@ async fn exercise_joined_queries(
         "id",
     )
     .query();
-    let failure = unbound.get_query().connection("reporting").get().await;
+    let failure = unbound.get_query().connection("reporting").get_rows().await;
     assert!(matches!(failure, Err(DatabaseError::RelationQuery(_))));
     Ok(())
 }
@@ -5761,7 +5764,7 @@ async fn exercise_declared_relation_writes(
             .table("eager_author_posts")
             .order_by_column("post_id", "asc")
     };
-    let pivot_before = pivot().get().await?;
+    let pivot_before = pivot().get_rows().await?;
     assert_eq!(update!(author.linked_posts() { score: 24 }).await?, 2);
     assert_eq!(
         DeclaredPost::query().find_or_fail(11).await?.score,
@@ -5772,7 +5775,7 @@ async fn exercise_declared_relation_writes(
         Some(24)
     );
     assert_eq!(DeclaredPost::query().find_or_fail(21).await?.score, None);
-    assert_eq!(pivot().get().await?, pivot_before);
+    assert_eq!(pivot().get_rows().await?, pivot_before);
 
     assert_eq!(update!(author.mentor() { mentor_id: 3 }).await?, 1);
     let mentor = DeclaredAuthor::query().find_or_fail(1).await?;
@@ -6584,7 +6587,7 @@ async fn exercise_relation_count(connection: &Connection) -> DatabaseResult<()> 
         query.get_bindings()?,
         vec![90_i64.into(), 9_i64.into(), 1_i64.into(), 20_i64.into()]
     );
-    let rows = query.get().await?;
+    let rows = query.get_rows().await?;
     assert_eq!(rows[0].get("id"), Some(&2_i64.into()));
     assert!(matches!(
         rows[0].get("posts_count"),

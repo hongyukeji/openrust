@@ -122,7 +122,7 @@ impl UsageStore {
                 .where_null("deleted_at")
                 .r#where("expires_at", ">", now())
         };
-        let row = query.first().await?;
+        let row = query.first_row().await?;
         let Some(row) = row.filter(|row| {
             text(row, "id").is_ok_and(|value| value == id)
                 && text(row, "owner").is_ok_and(|value| value == owner)
@@ -251,7 +251,7 @@ impl UsageStore {
             .order_by_column("expires_at", "asc")
             .order_by_column("id", "asc")
             .limit(limit)
-            .get()
+            .get_rows()
             .await?;
         let mut report = CleanupReport {
             candidates: rows.len(),

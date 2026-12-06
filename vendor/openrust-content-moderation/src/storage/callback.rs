@@ -21,7 +21,7 @@ impl ModerationStore {
             .review_rows()
             .r#where("moderation_checks.remote_task_id", "=", task.as_str())
             .limit(17)
-            .get()
+            .get_rows()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         if rows.len() > 16 {
@@ -77,7 +77,7 @@ impl ModerationStore {
             .select_raw(&format!("{now} as created_at"), Vec::new())
             .r#where("id", "=", review.id())
             .r#where("scope_key", "=", self.scope_key.as_str())
-            .first()
+            .first_row()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?
             .and_then(|row| integer(&row, "created_at"))

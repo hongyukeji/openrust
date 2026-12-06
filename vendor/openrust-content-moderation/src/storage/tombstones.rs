@@ -43,7 +43,7 @@ impl ModerationStore {
             .order_by_column("id", "asc")
             .select(["id"])
             .limit(u64::from(limit))
-            .get()
+            .get_rows()
             .await
             .map_err(|_| ModerationError::ReviewStorage)?;
         if rows.is_empty() {

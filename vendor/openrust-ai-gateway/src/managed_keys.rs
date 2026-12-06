@@ -56,7 +56,7 @@ impl KeyStore {
             .select(PUBLIC_COLUMNS)
             .r#where("digest", "=", digest(token))
             .where_null("revoked_at")
-            .first()
+            .first_row()
             .await?;
         let record = row.map(decode).transpose()?;
         Ok(record.filter(|record| {
@@ -99,7 +99,7 @@ impl KeyStore {
             .select(["digest", "expires_at"])
             .r#where("id", "=", id)
             .where_null("revoked_at")
-            .first()
+            .first_row()
             .await?
         else {
             return Ok(false);
@@ -154,7 +154,7 @@ impl KeyStore {
         if let Some(before) = before {
             query = query.r#where("id", "<", before);
         }
-        query.get().await?.into_iter().map(decode).collect()
+        query.get_rows().await?.into_iter().map(decode).collect()
     }
 }
 

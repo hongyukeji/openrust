@@ -623,8 +623,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             .where_in_sub(self.keys.related, &mut linked)?
             .use_write_pdo();
         let rows = match transaction.as_deref_mut() {
-            Some(tx) => query.in_transaction(tx)?.get().await?,
-            None => query.get().await?,
+            Some(tx) => query.in_transaction(tx)?.get_rows().await?,
+            None => query.get_rows().await?,
         };
         for row in rows {
             let attributes: Attributes = row.into_columns().into_iter().collect();
@@ -1709,7 +1709,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                 let affected = if let Some(custom) = custom {
                                     let attributes = model_pivot_attributes(&values)?;
                                     let mut affected = 0;
-                                    for raw in query.lock_for_update().get().await? {
+                                    for raw in query.lock_for_update().get_rows().await? {
                                         affected += u64::from(
                                             (custom.update)(
                                                 transaction,
@@ -1871,7 +1871,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                     query = query.where_in(pivot.related, keys);
                                 }
                                 let removed = if let Some(custom) = custom {
-                                    let rows = query.lock_for_update().get().await?;
+                                    let rows = query.lock_for_update().get_rows().await?;
                                     let mut count = 0;
                                     for row in rows {
                                         count += u64::from(
@@ -3227,7 +3227,7 @@ async fn restrict_pivot_keys<R: Model>(
     let rows = scope
         .clone_connection_query()?
         .in_transaction(transaction)?
-        .get()
+        .get_rows()
         .await?;
     let keys = rows
         .into_iter()
@@ -3286,7 +3286,7 @@ async fn sync_custom_pivot(
     } else {
         query
     };
-    let rows = rows.lock_for_update().get().await?;
+    let rows = rows.lock_for_update().get_rows().await?;
     let mut current = IndexMap::new();
     let mut changes = SyncChanges::default();
     for row in rows {
@@ -3361,7 +3361,7 @@ async fn sync_pivot(transaction: &mut Transaction, sync: PivotSync) -> DatabaseR
     } else {
         query
     };
-    let current = query.lock_for_update().get().await?;
+    let current = query.lock_for_update().get_rows().await?;
     let mut current = key_map(
         current
             .into_iter()

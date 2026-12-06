@@ -41,7 +41,7 @@ async fn verify(db: Connection) {
     let row = db
         .table("sessions")
         .r#where("id", "=", "known")
-        .first()
+        .first_row()
         .await
         .unwrap()
         .unwrap();

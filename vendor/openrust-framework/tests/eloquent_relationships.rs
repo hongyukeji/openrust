@@ -3468,7 +3468,7 @@ fn verify_default_eager_loads(
             .to_base()
             .unwrap()
             .r#where("id", "=", 1)
-            .first()
+            .first_row()
             .await
             .unwrap()
             .unwrap();
@@ -5127,7 +5127,11 @@ async fn verify_pivot_key_contracts(db: &Connection, owner: &Author) -> Database
             Attributes::from([("label".into(), "created only".into())]),
         )
         .await?;
-    let row = db.table("relation_created_links").first().await?.unwrap();
+    let row = db
+        .table("relation_created_links")
+        .first_row()
+        .await?
+        .unwrap();
     assert_eq!(row.get("label"), Some(&"created only".into()));
     assert!(
         matches!(row.get("created_at"), Some(Value::Text(value)) if value.as_str() > ORIGINAL_TIME)
@@ -7119,7 +7123,7 @@ async fn verify_counter_events(
     let events = db
         .table("relation_counter_events")
         .order_by_column("event", "asc")
-        .get()
+        .get_rows()
         .await
         .unwrap();
     assert_eq!(events.len(), 2);
@@ -9582,7 +9586,7 @@ async fn verify_forwarded_upsert<F>(
     }
     assert!(
         db.table("relation_upsert_links")
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .is_empty()
@@ -9662,7 +9666,7 @@ where
     }
     assert!(
         db.table("relation_upsert_owners")
-            .get()
+            .get_rows()
             .await
             .unwrap()
             .is_empty()

@@ -385,7 +385,7 @@ async fn store_relative_and_absolute_expiration_keep_the_replacement_owner() {
                 .unwrap()
                 .connection(None)
                 .unwrap();
-            let row = connection.table(&table).first().await.unwrap().unwrap();
+            let row = connection.table(&table).first_row().await.unwrap().unwrap();
             let expiration = match row.get("expiration").unwrap() {
                 openrust::database::Value::Integer(value) => u64::try_from(*value).unwrap(),
                 openrust::database::Value::Unsigned(value) => *value,

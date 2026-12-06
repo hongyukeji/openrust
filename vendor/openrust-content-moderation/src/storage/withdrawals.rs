@@ -100,7 +100,7 @@ impl RevisionControl {
             .r#where("scope_key", "=", self.scope.as_str())
             .select(["withdrawn_at"])
             .lock_for_update()
-            .first()
+            .first_row()
             .await?
             .ok_or_else(invalid)?;
         match row.get("withdrawn_at") {

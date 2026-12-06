@@ -421,7 +421,7 @@ async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() 
             );
             let row = db
                 .table("fortify_factor_users")
-                .first()
+                .first_row()
                 .await
                 .unwrap()
                 .unwrap();

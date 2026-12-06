@@ -74,7 +74,7 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
                 o.lock().unwrap().push("after");
                 Ok(rows)
             })
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
@@ -96,7 +96,7 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
                 rows.reverse();
                 Ok(rows)
             })
-            .get()
+            .get_rows()
             .await
             .unwrap();
         assert_eq!(rows[0].get("id"), Some(&Value::Integer(2)));
@@ -114,7 +114,7 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
                 .table("alignment_rows")
                 .where_in_sub("id", &mut sub)
                 .unwrap()
-                .get()
+                .get_rows()
                 .await
                 .unwrap();
             assert_eq!(rows.len(), 1);
@@ -146,7 +146,7 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
         assert_eq!(
             connection
                 .table("alignment_rows")
-                .get()
+                .get_rows()
                 .await
                 .unwrap()
                 .len(),

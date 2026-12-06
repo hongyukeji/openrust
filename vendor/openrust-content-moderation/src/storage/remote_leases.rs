@@ -26,7 +26,7 @@ pub(super) async fn next_capacity_at(
         .select(["expires_at"])
         .limit(u64::from(maximum))
         .lock_for_update()
-        .get()
+        .get_rows()
         .await?;
     if current.len() < usize::from(maximum) {
         return Ok(None);

@@ -149,7 +149,7 @@ impl Policy {
         let row = self
             .query(user, &connection)?
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await?;
         let remembered = session.get(&format!("login_{}", self.guard)).is_none();
         match row {
@@ -225,7 +225,7 @@ impl Policy {
             .table(TABLE)
             .r#where("owner_hash", "=", owner.clone())
             .r#where("id", "=", id.clone())
-            .first()
+            .first_row()
             .await?;
         let mut fields = self.fields(context, at)?;
         if let Some(row) = existing {
@@ -260,7 +260,7 @@ impl Policy {
             .table(TABLE)
             .r#where("owner_hash", "=", owner)
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await?
             .ok_or(HttpError::Unauthenticated)?;
         if revoked(&row)? || integer(&row, "expires_at")? <= now()? {
@@ -282,7 +282,7 @@ impl Policy {
             .r#where("expires_at", ">", now()?)
             .order_by_desc("last_seen")
             .order_by_column("id", "asc")
-            .get()
+            .get_rows()
             .await?;
         let mut devices = Vec::new();
         for row in rows {
@@ -340,7 +340,7 @@ impl Policy {
             .table(TABLE)
             .r#where("owner_hash", "=", owner.clone())
             .r#where("id", "=", id)
-            .first()
+            .first_row()
             .await?
         else {
             return Ok(false);

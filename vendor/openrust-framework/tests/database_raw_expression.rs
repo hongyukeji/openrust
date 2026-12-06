@@ -44,7 +44,7 @@ impl openrust::database::FromRow for AcceptedId {
     fn from_row(row: &openrust::database::AnyRow) -> DatabaseResult<Self> {
         let id = row.try_get("id")?;
         if id == 2 {
-            return Err(DatabaseError::InvalidQuery("游标解码拒绝第二行"));
+            return Err(DatabaseError::InvalidQuery("查询解码拒绝第二行"));
         }
         Ok(Self(id))
     }
@@ -70,7 +70,7 @@ pub async fn selected_scores(
         .select([col("id"), raw!("score * {factor}").alias("scaled")])
         .filter(raw!("status in ({...states})"))
         .order_by_column(raw!("score * {factor}"), "desc")
-        .get()
+        .get_rows()
         .await
 }
 
@@ -86,7 +86,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         )
         .await?;
     verify_native_chunks(connection).await?;
-    verify_native_cursor(connection).await?;
+    verify_native_reads(connection).await?;
     let states = ["open", "paid", "value with ' and --"];
     let rows = selected_scores(connection, 3, &states).await?;
     assert_eq!(
@@ -195,7 +195,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         Err(DatabaseError::InvalidQuery(_))
     ));
     assert!(matches!(
-        invalid.get().await,
+        invalid.get_rows().await,
         Err(DatabaseError::InvalidQuery(_))
     ));
     assert!(matches!(
@@ -233,11 +233,24 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
     Ok(())
 }
 
-async fn verify_native_cursor(connection: &Connection) -> DatabaseResult<()> {
+async fn verify_native_reads(connection: &Connection) -> DatabaseResult<()> {
     let query = connection
         .table("raw_orders")
         .select(["id", "score"])
         .order_by("id");
+    let rows = query.get::<CursorScore>().await?;
+    assert_eq!(
+        rows.into_iter()
+            .map(|row| (row.id, row.score))
+            .collect::<Vec<_>>(),
+        [(1, 4), (2, 9), (3, 7)]
+    );
+    assert_eq!(query.first::<CursorScore>().await?.unwrap().score, 4);
+    assert_eq!(query.first::<AcceptedId>().await?.unwrap().0, 1);
+    assert!(matches!(
+        query.get::<AcceptedId>().await,
+        Err(DatabaseError::InvalidQuery("查询解码拒绝第二行"))
+    ));
     let mut first = query.cursor::<CursorScore>();
     let row = first.try_next().await?.unwrap();
     assert_eq!((row.id, row.score), (1, 4));
@@ -268,6 +281,8 @@ async fn verify_native_cursor(connection: &Connection) -> DatabaseResult<()> {
         .table("raw_orders")
         .select(["id", "score"])
         .filter(col("id").eq(99));
+    assert!(empty.get::<CursorScore>().await?.is_empty());
+    assert!(empty.first::<CursorScore>().await?.is_none());
     assert!(matches!(
         empty.sole::<CursorScore>().await,
         Err(DatabaseError::RecordNotFound)
@@ -285,10 +300,32 @@ async fn verify_native_cursor(connection: &Connection) -> DatabaseResult<()> {
         assert_eq!(cursor.try_next().await?.unwrap().0, 1);
         assert!(matches!(
             cursor.try_next().await,
-            Err(DatabaseError::InvalidQuery("游标解码拒绝第二行"))
+            Err(DatabaseError::InvalidQuery("查询解码拒绝第二行"))
         ));
         assert!(cursor.try_next().await?.is_none());
     }
+
+    let mut transaction = connection.begin_transaction().await?;
+    let query_in_transaction = transaction
+        .table("raw_orders")
+        .select(["id"])
+        .filter(col("id").eq(2));
+    assert!(matches!(
+        query_in_transaction.get::<i64>().await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    assert_eq!(
+        query_in_transaction.into_query().select_as::<i64>().await?,
+        [2]
+    );
+    let first_row = transaction
+        .table("raw_orders")
+        .select(["score"])
+        .filter(col("id").eq(2))
+        .first_row()
+        .await?;
+    assert_eq!(first_row.unwrap().get("score"), Some(&9.into()));
+    transaction.roll_back(None).await?;
     Ok(())
 }
 
@@ -578,7 +615,7 @@ async fn postgres_raw_keeps_native_json_operators_between_bound_expressions() ->
         assert!(diagnostic.contains("tags ? 'gift'"));
         assert!(!diagnostic.contains("tags ?? 'gift'"));
         assert!(diagnostic.contains("score * 5 > 20"));
-        let rows = query.get().await?;
+        let rows = query.get_rows().await?;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].get("gift"), Some(&Value::Bool(true)));
         assert_eq!(rows[0].get("scaled"), Some(&Value::Integer(30)));
@@ -673,8 +710,8 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let (reader, writer, switched, db, invalid, mut pages, mut native, mut model) = app
-        .scope(async {
+    let (reader, writer, switched, db, invalid, mut pages, mut native, mut model, buffered, first) =
+        app.scope(async {
             let db = Db::connection(None)?;
             db.enable_query_log();
             let select = || Db::table("raw_route").map(|query| query.select(["score"]));
@@ -690,6 +727,8 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                     .chunk_by_id::<i64>(1, "score"),
                 select()?.use_write_connection().cursor::<i64>(),
                 RoutedCursor::query().cursor(),
+                select()?.get::<i64>(),
+                select()?.use_write_connection().first::<i64>(),
             ))
         })
         .await?;
@@ -724,6 +763,8 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         11
     );
     assert!(model.try_next().await?.is_none());
+    assert_eq!(buffered.await?, [11]);
+    assert_eq!(first.await?, Some(22));
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),
