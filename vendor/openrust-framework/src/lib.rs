@@ -42,6 +42,8 @@ pub mod model {
     pub use crate::database::eloquent::relations::{
         IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany, SyncChanges,
     };
+    #[doc(hidden)]
+    pub use crate::database::eloquent::{__Text, Decrement, Increment, Null, Updates};
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, ChildQuery, Column, Columns, CountOperand, CreateMany, Eager, Fill, FillRef,
@@ -52,8 +54,6 @@ pub mod model {
         MorphQuery, MorphRelation, MorphTo, MorphToMany, MorphType, MorphedByMany, Numeric,
         Ordered, QueryTable, Relation, RelationCount, RelationCountSource, update_filled,
     };
-    #[doc(hidden)]
-    pub use crate::database::eloquent::{Decrement, Increment, Null, Updates};
     pub use openrust_routing_macros::{Fill, create, join_row, joined, model, morph, row, update};
 }
 pub mod notifications;

@@ -147,6 +147,9 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
 
+        impl ::openrust::model::__Text for #name
+        where for<'__input> #ty: ::openrust::model::__Text {}
+
         impl ::openrust::model::Ordered for #name
         where
             for<'__input> #ty: ::openrust::model::Ordered + ::openrust::database::QueryDecode,

@@ -56,7 +56,7 @@ pub use collection::{
 pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
 #[doc(hidden)]
 pub use column::{
-    BoundColumnValue, ColumnExpression, ColumnInput, IntoColumnValue, JsonColumnType,
+    __Text, BoundColumnValue, ColumnExpression, ColumnInput, IntoColumnValue, JsonColumnType,
 };
 pub use column::{Column, Columns, DeclaredProjection, IntoColumnList, IntoColumnOperand};
 pub use column_aggregate::{Numeric, Ordered, QueryTable};

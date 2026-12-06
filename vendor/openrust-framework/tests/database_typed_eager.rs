@@ -1131,10 +1131,14 @@ struct EnumSyncMember {
     previous: Option<SyncMemberCode>,
 }
 
+#[derive(Clone, openrust::Newtype, serde::Serialize, serde::Deserialize)]
+struct ProjectionLabel(String);
+
 #[model(table = "projection_tracks")]
 struct ProjectionTrack {
     id: i64,
     plays: Option<i64>,
+    label: Option<ProjectionLabel>,
 }
 
 #[join_row(table = "sync_key_enum_links")]
@@ -2311,13 +2315,13 @@ async fn exercise_bound_enum_keys(
 async fn exercise_declared_column_projections(connection: &Connection) -> DatabaseResult<()> {
     connection
         .statement(
-            "CREATE TABLE case_projection_tracks (id BIGINT PRIMARY KEY, plays BIGINT)",
+            "CREATE TABLE case_projection_tracks (id BIGINT PRIMARY KEY, plays BIGINT, label VARCHAR(48))",
             &[],
         )
         .await?;
     connection
         .statement(
-            "INSERT INTO case_projection_tracks VALUES (1,5), (2,50), (3,0), (4,70), (5,5), (6,NULL), (7,10)",
+            "INSERT INTO case_projection_tracks VALUES (1,5,'100%_Live'), (2,50,'100XZLive'), (3,0,'100%_live'), (4,70,'studio'), (5,5,NULL), (6,NULL,NULL), (7,10,'live')",
             &[],
         )
         .await?;
@@ -2325,10 +2329,26 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
     let query = ProjectionTrack::query;
     let id = ProjectionTrack::id;
     let plays = ProjectionTrack::plays;
+    let label = ProjectionTrack::label;
     let ids = |condition| async move {
         let models = query().filter(condition).order_by(id.asc()).get().await?;
         Ok::<_, DatabaseError>(models.iter().map(|track| track.id).collect::<Vec<_>>())
     };
+
+    assert_eq!(ids(label.like("100%Live")).await?, [1, 2, 3]);
+    assert_eq!(ids(label.like_case_sensitive("100%Live")).await?, [1, 2]);
+    assert_eq!(ids(label.starts_with("100%_")).await?, [1, 3]);
+    assert_eq!(ids(label.ends_with("live")).await?, [1, 2, 3, 7]);
+    assert_eq!(ids(!label.contains("%_")).await?, [2, 4, 7]);
+    assert_eq!(
+        query()
+            .from("projection_tracks as recording")
+            .filter(label.contains("%_"))
+            .order_by(id.asc())
+            .model_keys()
+            .await?,
+        [1.into(), 3.into()]
+    );
 
     let quiet = query().filter(plays.lt(10));
     assert_eq!(ids(id.is_in(quiet.select_column(id)?)).await?, [1, 3, 5]);

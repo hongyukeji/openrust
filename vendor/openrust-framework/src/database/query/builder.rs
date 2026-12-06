@@ -409,6 +409,56 @@ impl Column {
         Conditions::between_operands(self, [low.into_operand(), high.into_operand()])
     }
 
+    /// 匹配含 `%` 和 `_` 通配符的 SQL 模式，大小写规则遵循当前数据库。
+    pub fn like(self, pattern: impl super::IntoExpr) -> Conditions {
+        Conditions::text_pattern(super::grammars::TextPattern::like(self, pattern, false))
+    }
+
+    /// 匹配区分大小写的 SQL 模式。SQLite 要求模式为绑定的文本或 NULL。
+    pub fn like_case_sensitive(self, pattern: impl super::IntoExpr) -> Conditions {
+        Conditions::text_pattern(super::grammars::TextPattern::like(self, pattern, true))
+    }
+
+    /// 匹配字面前缀，自动转义输入中的通配符和反斜线。
+    pub fn starts_with(self, text: impl AsRef<str>) -> Conditions {
+        Conditions::text_pattern(super::grammars::TextPattern::literal(
+            self,
+            "",
+            text.as_ref(),
+            "%",
+        ))
+    }
+
+    /// 匹配字面后缀，自动转义输入中的通配符和反斜线。
+    pub fn ends_with(self, text: impl AsRef<str>) -> Conditions {
+        Conditions::text_pattern(super::grammars::TextPattern::literal(
+            self,
+            "%",
+            text.as_ref(),
+            "",
+        ))
+    }
+
+    /// 匹配包含指定字面文本的值，自动转义输入中的通配符和反斜线。
+    pub fn contains(self, text: impl AsRef<str>) -> Conditions {
+        Conditions::text_pattern(super::grammars::TextPattern::literal(
+            self,
+            "%",
+            text.as_ref(),
+            "%",
+        ))
+    }
+
+    pub(super) fn bound_value(&self) -> Option<&Value> {
+        let Self::Computed(ComputedColumn(operation)) = self else {
+            return None;
+        };
+        match operation.as_ref() {
+            ColumnOperation::Bound(value) => Some(value),
+            _ => None,
+        }
+    }
+
     /// 匹配列表或单列子查询中的值。空列表不匹配任何行。
     pub fn is_in(self, list: impl super::IntoList) -> Conditions {
         list.into_membership(self)

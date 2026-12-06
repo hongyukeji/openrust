@@ -965,6 +965,140 @@ async fn query_value_expressions_follow_comparison_projection_and_transaction_ru
 }
 
 #[tokio::test]
+async fn text_patterns_follow_dialect_and_match_literal_input() {
+    use openrust::database::query::{Condition, expr};
+
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    let json_type = if driver == "pgsql" { "jsonb" } else { "json" };
+    db.statement(
+        &format!("create table pattern_items (id bigint primary key, name varchar(40), needle varchar(40), options {json_type})"),
+        &[],
+    )
+    .await
+    .unwrap();
+    let table = || db.table("pattern_items");
+    let records = [
+        (1, Some("SUMMER25"), "SUMMER%"),
+        (2, Some("summer25"), "SUMMER%"),
+        (3, Some("Summer_Sale"), "SUMMER%"),
+        (4, Some("SummerXSale"), "WINTER%"),
+        (5, Some(r"100%_\Sale"), "%"),
+        (6, Some(r"100XZ\Sale"), "%"),
+        (7, Some(r"offer%_\Sale"), "%"),
+        (8, Some("[VIP]*?"), "%"),
+        (9, Some("VIP"), "VIP%"),
+        (10, None, "%"),
+        (11, Some("Été"), "%"),
+        (12, Some("été"), "%"),
+    ]
+    .map(|(id, name, needle)| {
+        BTreeMap::from([
+            ("id".into(), id.into()),
+            ("name".into(), name.map_or(Value::Null, Value::from)),
+            ("needle".into(), needle.into()),
+            ("options".into(), Value::Json(json!({"theme": name}))),
+        ])
+    });
+    table().insert(&records).await.unwrap();
+    let matching = async |condition: Condition| {
+        table()
+            .filter(condition)
+            .order_by("id")
+            .pluck("id")
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        matching(col("name").like("SUMMER%")).await,
+        [1.into(), 2.into(), 3.into(), 4.into()]
+    );
+    assert_eq!(
+        matching(col("name").like(col("needle")) & col("id").le(4)).await,
+        [1.into(), 2.into(), 3.into()]
+    );
+    assert_eq!(
+        matching(col("name").like_case_sensitive(expr("SUMMER%"))).await,
+        [1.into()]
+    );
+    assert_eq!(
+        matching(!col("name").like_case_sensitive("%summer%") & col("id").le(4)).await,
+        [1.into(), 3.into(), 4.into()]
+    );
+    assert_eq!(
+        matching(col("name").like_case_sensitive("Summer_Sale")).await,
+        [3.into(), 4.into()]
+    );
+    assert_eq!(
+        matching(col("name").like_case_sensitive("Été")).await,
+        [11.into()]
+    );
+    assert_eq!(
+        matching(col("name").like_case_sensitive("[V%]*?")).await,
+        [8.into()]
+    );
+    assert_eq!(matching(col("name").starts_with("100%_")).await, [5.into()]);
+    assert_eq!(
+        matching(col("name").ends_with(r"%_\Sale")).await,
+        [5.into(), 7.into()]
+    );
+    assert_eq!(
+        matching(col("name").contains(r"%_\")).await,
+        [5.into(), 7.into()]
+    );
+    assert_eq!(
+        matching(col("options->theme").starts_with("suMMeR")).await,
+        [1.into(), 2.into(), 3.into(), 4.into()]
+    );
+    assert_eq!(
+        matching(col("options->theme").like_case_sensitive("SUMMER%")).await,
+        [1.into()]
+    );
+    assert_eq!(
+        matching(col("id").like("1_")).await,
+        [10.into(), 11.into(), 12.into()]
+    );
+    assert!(
+        matching(col("name").like_case_sensitive(None::<&str>))
+            .await
+            .is_empty()
+    );
+
+    let mut parameterized = table().filter(col("name").contains("%'_"));
+    assert!(!parameterized.to_sql().unwrap().contains("%'_"));
+    assert_eq!(
+        parameterized.get_bindings().unwrap(),
+        [Value::from(r"%\%'\_%")]
+    );
+    assert!(parameterized.get().await.unwrap().is_empty());
+
+    let dynamic = table()
+        .filter(col("name").like_case_sensitive(col("needle")))
+        .filter(col("id").le(4));
+    let raw = table().filter(col("name").like_case_sensitive(Expression::new("lower('SUMMER%')")));
+    if driver == "sqlite" {
+        for query in [dynamic, raw] {
+            assert!(matches!(
+                query.get().await,
+                Err(DatabaseError::InvalidQuery(
+                    "SQLite 区分大小写的 LIKE 需要绑定的文本模式"
+                ))
+            ));
+        }
+    } else {
+        assert_eq!(dynamic.pluck("id").await.unwrap(), [1.into()]);
+        assert_eq!(raw.pluck("id").await.unwrap(), [2.into()]);
+    }
+    db.statement("drop table pattern_items", &[]).await.unwrap();
+}
+
+#[tokio::test]
 async fn sql_server_query_condition_expressions_preserve_null_and_binding_order() {
     use openrust::database::query::expr;
 
@@ -982,6 +1116,19 @@ async fn sql_server_query_condition_expressions_preserve_null_and_binding_order(
     assert_eq!(
         query.get_bindings().unwrap(),
         [4.into(), 4.into(), 4.into(), true.into()]
+    );
+
+    let mut patterns = db
+        .table("scores")
+        .filter(col("label").contains("[50%]"))
+        .filter(!col("label").like_case_sensitive(col("pattern")));
+    assert_eq!(
+        patterns.to_sql().unwrap(),
+        "select * from [scores] where [label] like ? escape '\\' and convert(nvarchar(max), [label]) collate Latin1_General_100_BIN2 not like [pattern]"
+    );
+    assert_eq!(
+        patterns.get_bindings().unwrap(),
+        [Value::from(r"%\[50\%]%")]
     );
 }
 

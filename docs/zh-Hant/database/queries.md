@@ -296,6 +296,26 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
 }
 ```
 
+### 文字模式比對 {#text-patterns}
+
+用 `like` 比對 SQL 模式。`%` 比對任意長度的文字，`_` 比對一個字元。傳入字串會繫結模式，傳入 `col` 則從另一欄讀取模式。PostgreSQL 使用 `ILIKE`，MySQL 和 MariaDB 遵循運算式的定序，SQLite 預設的 `LIKE` 只忽略 ASCII 字母的大小寫。
+
+用 `like_case_sensitive` 區分大小寫。SQLite 將它編譯為 `GLOB`，模式只接受繫結文字或 `NULL`。用 `starts_with`、`ends_with` 或 `contains` 搜尋字面文字。這些方法會跳脫 `%`、`_` 和反斜線，並沿用 `like` 的大小寫規則。宣告式文字欄位也提供這五種方法，包括可為空的文字欄位和文字 Newtype。用 `!` 將條件取反。比對值為 `NULL` 的列在比對和取反時都會被篩除。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn matching_coupons(connection: &Connection, search: &str) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("coupons")
+        .filter(col("code").like(col("campaign_pattern")))
+        .filter(col("description").contains(search))
+        .filter(!col("code").like_case_sensitive("INTERNAL%"))
+        .get()
+        .await
+}
+```
+
 ## 進階 WHERE 子句
 
 用 `where_exists`、`where_not_exists`、`where_in_sub` 或 `where_sub` 引入子查詢。`select_sub` 加入純量投影，`from_sub` 從衍生資料表讀取。交易內用外層建構器的 `subquery` 建立子查詢，整條陳述式透過外層交易連線執行。

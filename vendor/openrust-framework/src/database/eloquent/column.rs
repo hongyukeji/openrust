@@ -23,6 +23,41 @@ pub struct Column<M, T> {
     marker: PhantomData<fn() -> (M, T)>,
 }
 
+/// 支持模式匹配的文本列类型，包含文本 Newtype 和可空文本列。
+#[doc(hidden)]
+pub trait __Text {}
+
+impl __Text for String {}
+
+impl<T: __Text> __Text for Option<T> {}
+
+impl<M, T: __Text> Column<M, T> {
+    /// 匹配含 `%` 和 `_` 通配符的文本模式。
+    pub fn like(self, pattern: impl AsRef<str>) -> Conditions {
+        self.expr().like(pattern.as_ref())
+    }
+
+    /// 匹配区分大小写的文本模式。
+    pub fn like_case_sensitive(self, pattern: impl AsRef<str>) -> Conditions {
+        self.expr().like_case_sensitive(pattern.as_ref())
+    }
+
+    /// 匹配字面前缀。
+    pub fn starts_with(self, text: impl AsRef<str>) -> Conditions {
+        self.expr().starts_with(text)
+    }
+
+    /// 匹配字面后缀。
+    pub fn ends_with(self, text: impl AsRef<str>) -> Conditions {
+        self.expr().ends_with(text)
+    }
+
+    /// 匹配包含指定字面文本的值。
+    pub fn contains(self, text: impl AsRef<str>) -> Conditions {
+        self.expr().contains(text)
+    }
+}
+
 /// 批量写入接受的模型列，支持同类型数组或最多六列的异类型元组。
 pub trait Columns<M> {
     fn names(self) -> Vec<&'static str>;

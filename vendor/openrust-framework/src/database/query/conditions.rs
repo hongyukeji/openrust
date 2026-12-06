@@ -288,6 +288,7 @@ enum Predicate {
     Between(String, [Value; 2], bool),
     Group(Conditions, bool),
     Like(String, String, bool, bool),
+    TextPattern(super::grammars::TextPattern, bool),
     FullText(Vec<String>, String, FullTextOptions),
     VectorDistance(Column, Vec<f64>, f64),
     Date(DatePart, String, String, String),
@@ -444,6 +445,7 @@ impl std::ops::Not for Conditions {
         {
             match predicate {
                 Predicate::Membership(_, _, negated)
+                | Predicate::TextPattern(_, negated)
                 | Predicate::Subquery(SubqueryPredicate::Exists(_, negated))
                 | Predicate::Truth(negated) => {
                     *negated = !*negated;
@@ -562,6 +564,7 @@ impl Conditions {
                 column.has_subquery() || values.iter().any(ValueOperand::has_subquery)
             }
             Predicate::Membership(_, Membership::Query(_), _) => true,
+            Predicate::TextPattern(pattern, _) => pattern.has_subquery(),
             Predicate::ExpressionComparison(column, ..)
             | Predicate::BooleanExpression(column)
             | Predicate::JsonExpressionContains(column, ..)
@@ -686,6 +689,7 @@ impl Conditions {
                         }
                     }
                 }
+                Predicate::TextPattern(pattern, _) => pattern.map_identifiers(qualify),
                 Predicate::Subquery(predicate) => predicate.map_columns(qualify),
                 Predicate::Group(conditions, _) => conditions.map_columns(qualify),
                 Predicate::Truth(_)
@@ -1398,6 +1402,12 @@ impl Conditions {
         conditions
     }
 
+    pub(super) fn text_pattern(pattern: super::grammars::TextPattern) -> Self {
+        let mut conditions = Self::default();
+        conditions.push(false, Predicate::TextPattern(pattern, false));
+        conditions
+    }
+
     pub(in crate::database) fn compare_operands(
         column: Column,
         operator: &'static str,
@@ -1786,6 +1796,9 @@ impl Predicate {
                     grammar.column(column)?
                 ));
                 bindings.push(pattern.into());
+            }
+            Self::TextPattern(pattern, negated) => {
+                pattern.compile(connection, qualifier, sql, bindings, *negated)?;
             }
             Self::FullText(columns, value, options) => {
                 sql.push_str(&grammar.full_text(columns, *options)?);

@@ -296,6 +296,26 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
 }
 ```
 
+### 文本模式匹配 {#text-patterns}
+
+用 `like` 匹配 SQL 模式。`%` 匹配任意长度文本，`_` 匹配一个字符。传入字符串会绑定模式，传入 `col` 则从另一列读取模式。PostgreSQL 使用 `ILIKE`，MySQL 和 MariaDB 遵循表达式的排序规则，SQLite 默认的 `LIKE` 只忽略 ASCII 字母的大小写。
+
+用 `like_case_sensitive` 区分大小写。SQLite 将它编译为 `GLOB`，模式只接受绑定文本或 `NULL`。用 `starts_with`、`ends_with` 或 `contains` 搜索字面文本。这些方法会转义 `%`、`_` 和反斜线，并沿用 `like` 的大小写规则。声明式文本列也提供这五种方法，包括可空文本列和文本 Newtype。用 `!` 将条件取反。被匹配值为 `NULL` 的行在匹配和取反时都会被过滤。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn matching_coupons(connection: &Connection, search: &str) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("coupons")
+        .filter(col("code").like(col("campaign_pattern")))
+        .filter(col("description").contains(search))
+        .filter(!col("code").like_case_sensitive("INTERNAL%"))
+        .get()
+        .await
+}
+```
+
 ## 高级 WHERE 子句
 
 用 `where_exists`、`where_not_exists`、`where_in_sub` 或 `where_sub` 引入子查询。`select_sub` 添加标量投影，`from_sub` 从派生表读取。事务中用外层构造器的 `subquery` 创建子查询，整条语句通过外层事务连接执行。

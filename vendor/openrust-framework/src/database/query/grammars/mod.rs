@@ -2,4 +2,4 @@
 
 mod grammar;
 pub use grammar::Grammar;
-pub(super) use grammar::{DatePart, IndexHintKind};
+pub(super) use grammar::{DatePart, IndexHintKind, TextPattern};

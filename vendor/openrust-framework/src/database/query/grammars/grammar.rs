@@ -1,4 +1,7 @@
 mod json_predicates;
+mod patterns;
+
+pub(in crate::database::query) use patterns::TextPattern;
 
 use std::{fmt::Write as _, sync::Arc};
 

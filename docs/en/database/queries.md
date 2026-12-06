@@ -296,6 +296,26 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
 }
 ```
 
+### Text patterns {#text-patterns}
+
+Use `like` for SQL patterns. `%` matches any sequence and `_` matches one character. Pass a string to bind the pattern or `col` to read it from another column. PostgreSQL uses `ILIKE`, MySQL and MariaDB follow the expression's collation, and SQLite's default `LIKE` folds ASCII case only.
+
+Use `like_case_sensitive` to distinguish case. SQLite compiles it to `GLOB` and accepts only bound text or `NULL` as the pattern. Use `starts_with`, `ends_with`, or `contains` for literal searches. They escape `%`, `_`, and backslashes and follow the case rules of `like`. The same five methods are available on declared text columns, including nullable text columns and text newtypes. Negate a condition with `!`. Rows where the matched value is `NULL` are excluded from both the match and its negation.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn matching_coupons(connection: &Connection, search: &str) -> DatabaseResult<Vec<Row>> {
+    connection
+        .table("coupons")
+        .filter(col("code").like(col("campaign_pattern")))
+        .filter(col("description").contains(search))
+        .filter(!col("code").like_case_sensitive("INTERNAL%"))
+        .get()
+        .await
+}
+```
+
 ## Advanced Where Clauses
 
 Use `where_exists`, `where_not_exists`, `where_in_sub` or `where_sub` to embed a query. `select_sub` adds a scalar projection and `from_sub` selects from a derived table. Inside a transaction, build the embedded query with `subquery` on the outer builder. The outer query executes the whole statement on its transaction connection.
