@@ -692,6 +692,32 @@ pub fn titles(event: &dyn Event) -> Option<(&str, &str)> {
 
 A queued listener receives the model as it exists when the worker runs. The payload stores the model identifier and the changed column names. Load any relationships the worker needs in its listener. The worker can call `has`, `columns`, and `is_empty` on `changes`. Read old and new values in the synchronous listener. Queued update listeners default to dispatch after commit. Quiet updates and direct writes skip this event.
 
+#### Which fields an instance update saves {#model-update-write-scope}
+
+A declared instance update compares the model immediately before and after applying its inputs and update hook. It writes the fields that changed during that call. Earlier edits to other fields remain dirty in memory. Use `Model::save` to write the outstanding edits.
+
+```rust
+use openrust::{database::DatabaseResult, model::{Model, model}};
+
+#[model]
+pub struct ArticleDraft {
+    pub id: i64,
+    pub title: String,
+    pub note: String,
+}
+
+pub async fn publish_title(article: &mut ArticleDraft, note: &str) -> DatabaseResult<()> {
+    article.note = note.into();
+    article.update().title("Published title").await
+}
+
+pub async fn save_remaining_edits(article: &mut ArticleDraft) -> DatabaseResult<bool> {
+    Model::save(article).await
+}
+```
+
+The instance update locates the row by the model’s key before applying the update. `Updated<M>::changes` covers the fields changed by that update, including any generated timestamp.
+
 #### Creating several models in one transaction {#declared-model-create-many}
 
 Pass a nonempty array of declared model literals to `create!` to create several models in input order. Each creation applies that model's field setters and save events. The result contains the saved models, including their generated keys and database defaults. If any create fails, the transaction rolls back the batch.

@@ -692,6 +692,32 @@ pub fn titles(event: &dyn Event) -> Option<(&str, &str)> {
 
 队列监听器收到 Worker 执行时从数据库重新读取的模型。载荷保存模型标识和变更列名，监听器可按需加载关系。Worker 可以通过 `changes` 调用 `has`、`columns` 和 `is_empty`，需要读取新旧值时使用同步监听器。队列更新监听器默认在事务提交后派发。静默更新和直接写入跳过此事件。
 
+#### 实例更新的写入范围 {#model-update-write-scope}
+
+声明式实例更新会比较应用本次输入和更新钩子前后的模型，只写入这次调用改变的字段。其他字段先前的改动仍留在内存中并保持为脏字段。可调用 `Model::save` 保存这些改动。
+
+```rust
+use openrust::{database::DatabaseResult, model::{Model, model}};
+
+#[model]
+pub struct ArticleDraft {
+    pub id: i64,
+    pub title: String,
+    pub note: String,
+}
+
+pub async fn publish_title(article: &mut ArticleDraft, note: &str) -> DatabaseResult<()> {
+    article.note = note.into();
+    article.update().title("Published title").await
+}
+
+pub async fn save_remaining_edits(article: &mut ArticleDraft) -> DatabaseResult<bool> {
+    Model::save(article).await
+}
+```
+
+实例更新使用套用本次输入前的模型主键定位记录。`Updated<M>::changes` 包含本次更新改变的字段，以及本次生成的时间戳。
+
 #### 在同一事务中创建多个模型 {#declared-model-create-many}
 
 将非空的声明式模型字面量数组传给 `create!`，可以按输入顺序创建多个模型。每条记录应用模型的字段设置规则和保存事件。结果包含保存后的模型、生成的主键和数据库默认值。任一条记录创建失败时，事务会回滚整个批次。

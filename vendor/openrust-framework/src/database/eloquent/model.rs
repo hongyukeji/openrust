@@ -92,6 +92,13 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     #[doc(hidden)]
+    fn __update_key(&self) -> DatabaseResult<Value> {
+        self.get_key()
+            .cloned()
+            .ok_or(DatabaseError::InvalidQuery("模型缺少主键"))
+    }
+
+    #[doc(hidden)]
     fn __has_update_hook() -> bool {
         false
     }

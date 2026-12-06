@@ -80,7 +80,7 @@ impl<M: Model> Changes<M> {
         before
     }
 
-    fn differences(before: &M, after: &M) -> DatabaseResult<Vec<Change>> {
+    pub(super) fn differences(before: &M, after: &M) -> DatabaseResult<Vec<Change>> {
         let old_fields = before.__declared_column_changes()?;
         let new_fields = after.__declared_column_changes()?;
         let mut changes = Vec::new();

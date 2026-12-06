@@ -821,6 +821,7 @@ impl Listener for AttemptListener {
 struct UpdatedEntry {
     id: i64,
     label: String,
+    draft: String,
     updated_at: String,
     #[has_many(foreign_key = "entry_id")]
     notes: openrust::model::HasMany<UpdatedEntryNote>,
@@ -847,8 +848,10 @@ impl Listener for UpdatedEntryListener {
                 .downcast_ref::<Updated<UpdatedEntry>>()
                 .ok_or(EventError::InvalidPayload)?;
             assert!(event.changes.has(UpdatedEntry::label));
+            assert!(!event.changes.has(UpdatedEntry::draft));
             let name = if self.queued {
                 assert_eq!(event.model.label, "工作进程重新读取");
+                assert_eq!(event.model.draft, "数据库草稿");
                 assert!(!event.model.notes.is_loaded());
                 assert_eq!(
                     event.changes.columns().collect::<Vec<_>>(),
@@ -863,6 +866,8 @@ impl Listener for UpdatedEntryListener {
                 "模型更新队列"
             } else {
                 assert!(event.model.notes.is_loaded());
+                assert_eq!(event.model.draft, "请求内草稿");
+                assert_eq!(event.changes.old(UpdatedEntry::draft), "请求内草稿");
                 assert_eq!(event.model.label, *event.changes.new(UpdatedEntry::label));
                 assert_eq!(event.changes.old(UpdatedEntry::label), "初始值");
                 assert!(event.changes.has(UpdatedEntry::updated_at));
@@ -1326,8 +1331,10 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .transaction(
                     |_| {
                         let mut entry = entry.clone();
+                        entry.draft = "请求内草稿".into();
                         Box::pin(async move {
                             entry.update().label("发布的更新").await?;
+                            assert!(entry.is_dirty()?);
                             assert_eq!(Db::table("jobs")?.count().await?, 0);
                             if rollback {
                                 return Err(DatabaseError::InvalidQuery("回滚本次更新"));
@@ -4110,6 +4117,7 @@ async fn verify_declared_updated_event(url: Option<&str>) {
         .create("queue_updated_entries", |table| {
             table.id();
             table.string("label", 255);
+            table.string("draft", 255);
             table.string("updated_at", 32);
         })
         .await
@@ -4128,8 +4136,12 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     .await
     .unwrap();
     db.statement(
-        "insert into queue_updated_entries (id, label, updated_at) values (1, ?, ?)",
-        &["初始值".into(), "2002-03-04 05:06:07".into()],
+        "insert into queue_updated_entries (id, label, draft, updated_at) values (1, ?, ?, ?)",
+        &[
+            "初始值".into(),
+            "数据库草稿".into(),
+            "2002-03-04 05:06:07".into(),
+        ],
     )
     .await
     .unwrap();

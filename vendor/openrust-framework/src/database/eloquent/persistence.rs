@@ -733,6 +733,16 @@ pub(in crate::database::eloquent) async fn save_with_touch<M: Model>(
     save_model(model, transaction, touch, WriteMode::Normal, None).await
 }
 
+fn update_attributes<M: Model>(model: &M, before: Option<&M>) -> DatabaseResult<Attributes> {
+    match before {
+        Some(before) => Ok(Changes::differences(before, model)?
+            .into_iter()
+            .map(|change| (change.column.into(), change.new))
+            .collect()),
+        None => model.get_dirty(),
+    }
+}
+
 async fn save_model<M: Model>(
     model: &mut M,
     mut transaction: Option<&mut Transaction>,
@@ -743,6 +753,9 @@ async fn save_model<M: Model>(
     let metadata = M::metadata();
     let changes = model.__declared_column_changes()?;
     model.state_mut().apply_attributes(changes);
+    if update_before.is_some() && update_attributes(model, update_before.as_ref())?.is_empty() {
+        return Ok(true);
+    }
     let connection = operation_connection(model, transaction.as_deref())?;
     if !fire_with_transaction(model, &connection, Saving, true, transaction.as_deref_mut()).await? {
         return Ok(false);
@@ -751,7 +764,7 @@ async fn save_model<M: Model>(
     if !exists && model.uses_unique_ids_for_instance() {
         model.set_unique_ids().await?;
     }
-    if exists && model.get_dirty()?.is_empty() {
+    if exists && update_before.is_none() && model.get_dirty()?.is_empty() {
         return finish_save(model, &connection, transaction).await;
     }
     if !fire_with_transaction(
@@ -766,12 +779,15 @@ async fn save_model<M: Model>(
         return Ok(false);
     }
     let mut attributes = if exists {
-        model.get_dirty()?
+        update_attributes(model, update_before.as_ref())?
     } else {
         let mut attributes = model.state().attributes.clone();
         attributes.extend(model.__declared_column_changes()?);
         attributes
     };
+    if update_before.is_some() && attributes.is_empty() {
+        return Ok(true);
+    }
 
     let (created_at, updated_at) = model
         .state()
@@ -825,6 +841,7 @@ async fn save_model<M: Model>(
             }
         }
     }
+    let mut update_key = None;
     if let WriteMode::CreateDeclared { columns, .. } = mode {
         attributes = Box::pin(insert_declared_row(
             model,
@@ -866,7 +883,18 @@ async fn save_model<M: Model>(
                 attributes.insert(metadata.primary_key.into(), id);
             }
         } else if exists {
-            let query = scoped_model(model, query)?;
+            let query = match update_before.as_ref() {
+                Some(before) if model.state().pivot_identity.is_none() => {
+                    let key = before.__update_key()?;
+                    if key == Value::Null {
+                        return Err(DatabaseError::InvalidQuery("模型缺少主键"));
+                    }
+                    let query = query.r#where(metadata.primary_key, "=", key.clone());
+                    update_key = Some(key);
+                    query
+                }
+                _ => scoped_model(model, query)?,
+            };
             if let WriteMode::Arithmetic(computed, expressions) = mode {
                 let mut values = Values::from(attributes.clone());
                 for (column, operand) in expressions.assignments() {
@@ -898,6 +926,7 @@ async fn save_model<M: Model>(
         }
     }
 
+    let mut written = update_before.as_ref().map(|_| attributes.clone());
     let state = model.state_mut();
     state.apply_attributes(attributes.clone());
     if exists {
@@ -911,8 +940,23 @@ async fn save_model<M: Model>(
         let refreshed =
             refresh_saved_attributes(model, &connection, transaction.as_deref_mut()).await;
         match refreshed {
-            Ok(refreshed) => {
+            Ok(mut refreshed) => {
                 let state = model.state_mut();
+                if let Some(written) = &mut written {
+                    // 回读仍同步数据库快照，保留未被本次更新写入的本地编辑。
+                    let pending: Vec<_> = refreshed
+                        .keys()
+                        .filter(|name| {
+                            !written.contains_key(*name)
+                                && state.attributes.get(*name) != state.original.get(*name)
+                        })
+                        .cloned()
+                        .collect();
+                    written.extend(refreshed.clone());
+                    for name in pending {
+                        refreshed.remove(&name);
+                    }
+                }
                 if exists {
                     for (column, value) in &refreshed {
                         if state.original.get(column) == Some(value) {
@@ -927,7 +971,17 @@ async fn save_model<M: Model>(
             Err(error) => return Err(error),
         }
     }
-    let persisted = model.state().attributes.clone();
+    if let (Some(written), Some(key)) = (&mut written, update_key) {
+        written.entry(metadata.primary_key.into()).or_insert(key);
+    }
+    let persisted = match &written {
+        Some(written) => {
+            let mut persisted = model.state().original.clone();
+            persisted.extend(written.clone());
+            persisted
+        }
+        None => model.state().attributes.clone(),
+    };
     model.__refresh_declared_columns();
     let updated = update_before
         .filter(|_| exists)
@@ -954,7 +1008,11 @@ async fn save_model<M: Model>(
     // 保存后事件及关联触碰全部成功后，才同步最终实例属性。
     if result.is_ok() {
         let state = model.state_mut();
-        state.original.clone_from(&state.attributes);
+        if written.is_some() {
+            state.original = persisted;
+        } else {
+            state.original.clone_from(&state.attributes);
+        }
     }
     result
 }

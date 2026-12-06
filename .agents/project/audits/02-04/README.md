@@ -803,7 +803,15 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 复核完整 SQLite Worker 套件已登记的失败列表断言。实测 `RUST_TEST_THREADS=1` 时 Rust 测试运行器会把用例名写到 `queue:failed --json` 的 JSON 行之前。命令独立读取失败表可返回完整列表，按常规并发设置复跑完整套件可越过此处。
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 96 项定向回归。SQLite、PostgreSQL 和 MySQL 使用真实 HTTP 触发类型化事件，用独立 `queue:work` 验收工作进程读到更新后的最新记录、仅恢复列名、略过加载的关联、模型缺失失败。HTTP 夹具还验证同步新旧值、时间戳、静默及相同输入无额外事件、事务提交及回滚。现有 Serde 事件通过独立 Worker 回归。
 - Windows x64 工作区全目标、17 项可选 feature 组合检查及定向严格 Clippy 通过。独立消费者编译三语注册示例，跨模型列按预期被拒绝。VitePress 构建与 18 项浏览器检查通过，品牌检查维持基线。macOS 本机和最终 REL-V01 待验。
-- 静默、批量和直接值更新沿现有边界。已有脏字段与本次实例更新的持久化优先级仍单独跟踪。
+- 静默、批量和直接值更新沿现有边界。已有脏字段的持久化语义见后续记录。 [声明式实例更新的写入范围](#lr-03-声明式实例更新的写入范围)
+
+## LR-03 声明式实例更新的写入范围
+
+- 从 `master` 的 `32d273d3127177c28696ffbff606ba1ceb7993ec` 接续。固定 Laravel Rust 在套用字段前捕获当前主键和模型快照，持久化本次操作与钩子实际改变的字段，并按更新前的主键定位记录。此前本仓构建器保存时直接读取相对原始数据库快照的所有脏字段，可能写入不属于本次更新的改动。旧版脏字段入口按数据库原始值比较，可继续用于显式 `Model::save`。 [固定更新输入](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/update.rs#L224-L252) · [固定写入](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/update.rs#L457-L507)
+- 实例 `update()`、`update!` 和 `update_or_create` 的命中分支按实例快照计算 SQL 列。无本次变更时跳过写入和更新事件。保留原子算术表达式和观察者修改，数据库原始快照按已写入及回读的值同步。普通声明模型使用本次更新前的当前主键，已有中间表实例继续按原复合身份约束。未写入的本地编辑继续保持为脏字段，可由显式 `Model::save` 保存。
+- WSL2 Linux x86_64 使用 Rust 1.95.0 与锁定依赖通过 96 项定向回归。三库声明式模型测试、SQLite 真实 HTTP 和 PostgreSQL 独立 Artisan 验证同一实例夹具，覆盖此前未保存的字段、无操作更新、算术更新、当前主键和显式 `Model::save` 行为。三库真实 HTTP 和独立 `queue:work` 验证同步监听器能看到内存待保存值，队列 Worker 读取数据库保留的值。
+- Windows x64 工作区全目标和 17 项可选 feature 组合检查、定向严格 Clippy、Rust 格式检查及独立三语示例编译通过。VitePress 构建和 18 项浏览器检查通过，品牌检查与基线一致。macOS 本机和最终 REL-V01 待验。
+- HTTP 和 Worker 消费者分别检查请求中已有的待保存草稿仍可在同步事件的模型快照中读取，数据库和队列列名快照只反映本次写入。
 
 ## 历史对齐记录
 

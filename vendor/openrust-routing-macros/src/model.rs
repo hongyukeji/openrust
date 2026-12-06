@@ -1453,6 +1453,9 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             fn __update_snapshot(&self) -> ::core::option::Option<Self> {
                 ::core::option::Option::Some(::core::clone::Clone::clone(self))
             }
+            fn __update_key(&self) -> ::openrust::database::DatabaseResult<::openrust::database::Value> {
+                #bound_key
+            }
             #[track_caller]
             fn __create_from_assignments(
                 attributes: #framework::Attributes,

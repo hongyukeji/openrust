@@ -692,6 +692,32 @@ pub fn titles(event: &dyn Event) -> Option<(&str, &str)> {
 
 佇列監聽器會收到 Worker 執行時從資料庫重新讀取的模型。承載資料保存模型識別碼和變更欄位名稱，監聽器可按需載入關聯。Worker 可以透過 `changes` 呼叫 `has`、`columns` 和 `is_empty`，需要讀取新舊值時可使用同步監聽器。佇列更新監聽器預設在交易提交後派送。靜默更新和直接寫入會略過此事件。
 
+#### 實例更新的寫入範圍 {#model-update-write-scope}
+
+宣告式實例更新會比較套用本次輸入和更新鉤子前後的模型，只寫入這次呼叫變更的欄位。其他欄位先前的編輯仍留在記憶體中並保持為髒欄位。可呼叫 `Model::save` 儲存這些編輯。
+
+```rust
+use openrust::{database::DatabaseResult, model::{Model, model}};
+
+#[model]
+pub struct ArticleDraft {
+    pub id: i64,
+    pub title: String,
+    pub note: String,
+}
+
+pub async fn publish_title(article: &mut ArticleDraft, note: &str) -> DatabaseResult<()> {
+    article.note = note.into();
+    article.update().title("Published title").await
+}
+
+pub async fn save_remaining_edits(article: &mut ArticleDraft) -> DatabaseResult<bool> {
+    Model::save(article).await
+}
+```
+
+實例更新使用套用本次輸入前的模型主鍵定位記錄。`Updated<M>::changes` 包含本次更新變更的欄位，以及本次產生的時間戳記。
+
 #### 在同一個交易中建立多個模型 {#declared-model-create-many}
 
 將非空的宣告式模型字面值陣列傳給 `create!`，即可按輸入順序建立多個模型。每筆資料都會套用模型的欄位設定規則與儲存事件。結果包含儲存後的模型、產生的主鍵及資料庫預設值。任一筆資料建立失敗時，交易會復原整個批次。

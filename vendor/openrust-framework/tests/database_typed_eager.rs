@@ -2684,6 +2684,11 @@ mod update_hook_consumer {
                         self.slug = "保留失败后的模型状态".into();
                         return Err(DatabaseError::InvalidQuery("更新钩子拒绝写入"));
                     }
+                    "仅本次标题" => {
+                        assert!(!changes.has(Self::note));
+                        assert_eq!(changes.old(Self::note).as_deref(), Some("内存草稿"));
+                        assert_eq!(changes.new(Self::note), changes.old(Self::note));
+                    }
                     _ => {}
                 }
                 self.slug = format!("标题:{}", self.title);
@@ -2722,6 +2727,71 @@ mod update_hook_consumer {
 
     pub fn observe(app: &Application) -> DatabaseResult<()> {
         <Entry as Model>::observe(app, RecordUpdate)
+    }
+
+    async fn exercise_pending_fields(connection: &Connection) -> DatabaseResult<()> {
+        let mut entry = Entry::create()
+            .title("未更新")
+            .slug("未更新")
+            .note("已保存备注")
+            .score(5_i64)
+            .await?;
+        let first_id = entry.id;
+        entry.note = Some("内存草稿".into());
+        entry.set_attribute("updated_at", "2003-04-05 06:07:08");
+        entry.update().title("仅本次标题").await?;
+
+        let stored = Entry::find_or_fail(first_id).await?;
+        assert_eq!(stored.title, "仅本次标题");
+        assert_eq!(stored.note.as_deref(), Some("已保存备注"));
+        assert_ne!(stored.updated_at, "2003-04-05 06:07:08");
+        assert_eq!(entry.note.as_deref(), Some("内存草稿"));
+        assert_eq!(
+            entry.get_dirty()?,
+            Attributes::from([("note".into(), "内存草稿".into())])
+        );
+        assert!(!entry.state().get_changes().contains_key("note"));
+
+        connection.flush_query_log();
+        entry.update().note("内存草稿").await?;
+        assert!(
+            connection
+                .get_query_log()
+                .iter()
+                .all(|query| !query.query.starts_with("update"))
+        );
+        update!(entry { score += 2 }).await?;
+        let stored = Entry::find_or_fail(first_id).await?;
+        assert_eq!(stored.score, 7);
+        assert_eq!(stored.note.as_deref(), Some("已保存备注"));
+        assert_eq!(
+            entry.get_dirty()?,
+            Attributes::from([("note".into(), "内存草稿".into())])
+        );
+        assert!(entry.save().await?);
+        assert!(!entry.is_dirty()?);
+        assert_eq!(
+            Entry::find_or_fail(first_id).await?.note.as_deref(),
+            Some("内存草稿")
+        );
+
+        let target = Entry::create()
+            .title("另一条记录")
+            .slug("原别名")
+            .note("目标备注")
+            .score(7_i64)
+            .await?;
+        entry.id = target.id;
+        entry.update().title("换键更新").await?;
+        assert_eq!(Entry::find_or_fail(first_id).await?.title, "仅本次标题");
+        let stored = Entry::find_or_fail(target.id).await?;
+        assert_eq!(stored.title, "换键更新");
+        assert_eq!(stored.note.as_deref(), Some("目标备注"));
+        assert_eq!(
+            entry.state().get_original().get("id"),
+            Some(&Value::Integer(target.id))
+        );
+        Ok(())
     }
 
     pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
@@ -2823,6 +2893,7 @@ mod update_hook_consumer {
         assert_eq!(Entry::find_or_fail(entry.id).await?.title, "直接更新");
         assert_eq!(audit()?.count().await?, 4);
 
+        Box::pin(exercise_pending_fields(connection)).await?;
         schema.drop("hook_update_audit").await?;
         schema.drop("hook_updates").await?;
         Ok(())
