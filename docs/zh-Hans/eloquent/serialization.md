@@ -8,6 +8,8 @@
 
 在 `ModelMetadata` 声明 `hidden` 或 `visible`。非空的 `visible` 只允许列出的字段，`hidden` 排除同名字段。通过 `make_visible`、`make_hidden`、`set_visible` 或 `set_hidden` 调整单个模型。配置关系时使用加载时的原始名称。
 
+声明式模型用 `#[serde(skip)]` 隐藏 Rust 字段。扩展直接向模型加载数据库属性时，可用 `#[model(hidden = ["two_factor_secret", "two_factor_recovery_codes"])]` 隐藏这些属性。`hidden` 列表使用物理列名。`fortify:install` 将双因素认证列加入此列表，并保留已有条目。
+
 ## 追加 JSON 字段
 
 在 `ModelMetadata::appends` 声明访问器名称，或调用模型的 `append`。追加字段遵循相同的可见性规则。下例使用模型定义的 `summary` 访问器。

@@ -230,6 +230,54 @@ async fn installer_keeps_literal_hidden_fields_supported() {
     ));
 }
 
+#[tokio::test]
+async fn installer_registers_hidden_columns_on_a_declarative_user() {
+    let root = Root::new();
+    let path = "app/models/user.rs";
+    let user =
+        "use openrust::{auth::{Authenticatable, RememberToken}, hash::PasswordHash, model::model};
+
+#[model(table = \"users\")]
+#[derive(Authenticatable)]
+pub(crate) struct User {
+    pub id: i64,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+}
+";
+    std::fs::write(root.0.join(path), user).unwrap();
+    let mut kernel = root.kernel();
+    let mut install = Output::default();
+    assert_eq!(
+        kernel
+            .handle(&["fortify:install".into()], &mut install)
+            .await,
+        0,
+        "{}",
+        install.stderr
+    );
+    let installed = root.read(path);
+    assert!(installed.contains("#[model(table = \"users\", hidden = [\"two_factor_secret\", \"two_factor_recovery_codes\"],)]"));
+    assert!(!installed.contains("derive(Clone)"));
+    assert_eq!(installed.matches("#[serde(skip)]").count(), 2);
+    assert!(installed.contains("impl openrust_fortify::TwoFactorAuthenticatable for User {}"));
+    assert_eq!(
+        kernel
+            .handle(&["fortify:install".into()], &mut Output::default())
+            .await,
+        0
+    );
+    assert_eq!(root.read(path), installed);
+    assert_eq!(
+        std::fs::read_dir(root.0.join("database/migrations"))
+            .unwrap()
+            .count(),
+        2
+    );
+}
+
 struct UserKernel(openrust::testing::TestApp);
 impl UserKernel {
     async fn handle(&mut self, arguments: &[String], output: &mut Output) -> i32 {

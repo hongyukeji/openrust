@@ -18,6 +18,8 @@ Fortify 管理註冊、Session 登入與憑證變更。[Sanctum](sanctum.md) 的
 
 命令發佈 `config/fortify.rs`、`app/actions/fortify/`、應用 Provider、雙因素欄位與 Passkeys 遷移，註冊 Rust 模組、設定與 Provider，並為預設 User 接入所需能力。已有發佈檔案會保留；無法辨識的原始碼配置會明確要求手動註冊。安裝不會執行遷移。
 
+對於宣告式 `User`，安裝器將雙因素金鑰與復原碼欄位加入模型的 `hidden` 清單。重複安裝會保留既有隱藏欄位。 [模型序列化](../eloquent/serialization.md#隱藏-json-欄位)
+
 修改發佈設定：預設 User 須啟用 `email-verification`；設定視圖回呼或將 `views` 設為 `false`。接著執行遷移；原始碼入口會在需要時重新編譯應用程式：
 
 ```sh

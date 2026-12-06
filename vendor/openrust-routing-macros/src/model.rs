@@ -60,6 +60,26 @@ impl Options {
         }
     }
 
+    fn hidden_columns(&self) -> Result<Vec<LitStr>> {
+        let Some(value) = self.0.get("hidden") else {
+            return Ok(Vec::new());
+        };
+        let Expr::Array(array) = value else {
+            return Err(Error::new_spanned(value, "`hidden` 需要列名字符串数组"));
+        };
+        array
+            .elems
+            .iter()
+            .map(|value| match value {
+                Expr::Lit(ExprLit {
+                    lit: Lit::Str(name),
+                    ..
+                }) if identifier(&name.value()) => Ok(name.clone()),
+                _ => Err(Error::new_spanned(value, "隐藏列名必须是 SQL 标识符字符串")),
+            })
+            .collect()
+    }
+
     fn flag(&self, name: &str) -> Result<bool> {
         match self.0.get(name) {
             None => Ok(false),
@@ -719,7 +739,14 @@ impl Relation {
 }
 
 pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStream> {
-    options.validate(&["table", "connection", "route_key", "morph", "hooks"])?;
+    options.validate(&[
+        "table",
+        "connection",
+        "route_key",
+        "morph",
+        "hooks",
+        "hidden",
+    ])?;
     let has_hooks = options.flag("hooks")?;
     if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
         return Err(Error::new_spanned(&item.generics, "`model` 需要具体结构体"));
@@ -745,16 +772,30 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let explicit_serialize = has_derive(&item.attrs, "Serialize");
     let serde = explicit_serialize || has_derive(&item.attrs, "Deserialize");
     let auto_clone = (!has_derive(&item.attrs, "Clone")).then(|| quote!(#[derive(Clone)]));
+    let mut hidden_names = HashSet::new();
+    let mut hidden = options.hidden_columns()?;
+    hidden.retain(|name| hidden_names.insert(name.value()));
     let mut columns = Vec::new();
     let mut relations = Vec::new();
     let mut seen = HashSet::new();
     for field in &mut fields.named {
         let (scalar, relation) = field_parts(field, serde)?;
-        if let Some(scalar) = scalar {
+        if let Some(mut scalar) = scalar {
             if scalar.field == "__eloquent_state"
                 || !seen.insert(scalar.column.value().to_ascii_lowercase())
             {
                 return Err(Error::new_spanned(scalar.field, "模型字段已保留或列名重复"));
+            }
+            if hidden_names.contains(&scalar.column.value()) && !scalar.hidden {
+                if explicit_serialize {
+                    field
+                        .attrs
+                        .push(syn::parse_quote!(#[serde(skip_serializing)]));
+                }
+                scalar.hidden = true;
+            }
+            if scalar.hidden && hidden_names.insert(scalar.column.value()) {
+                hidden.push(scalar.column.clone());
             }
             columns.push(scalar);
         }
@@ -1151,10 +1192,6 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let fillable = columns
         .iter()
         .filter(|column| column.field != key.field)
-        .map(|column| &column.column);
-    let hidden = columns
-        .iter()
-        .filter(|column| column.hidden)
         .map(|column| &column.column);
     let timestamp = |name: &str| {
         columns

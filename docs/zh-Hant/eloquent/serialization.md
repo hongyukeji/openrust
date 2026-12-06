@@ -8,6 +8,8 @@
 
 在 `ModelMetadata` 宣告 `hidden` 或 `visible`。非空的 `visible` 只允許列出的欄位，`hidden` 排除同名欄位。透過 `make_visible`、`make_hidden`、`set_visible` 或 `set_hidden` 調整單一模型。設定關聯時使用載入時的原始名稱。
 
+宣告式模型用 `#[serde(skip)]` 隱藏 Rust 欄位。擴充套件直接向模型載入資料庫屬性時，可用 `#[model(hidden = ["two_factor_secret", "two_factor_recovery_codes"])]` 隱藏這些屬性。`hidden` 清單使用實體欄名。`fortify:install` 將雙因素驗證欄位加入此清單，並保留既有項目。
+
 ## 追加 JSON 欄位
 
 在 `ModelMetadata::appends` 宣告存取器名稱，或呼叫模型的 `append`。追加欄位遵循相同的可見性規則。下例使用模型定義的 `summary` 存取器。

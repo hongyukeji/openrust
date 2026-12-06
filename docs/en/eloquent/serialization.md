@@ -8,6 +8,8 @@ Use `to_array()` for a JSON-compatible map and `to_json()` for a JSON string. Bo
 
 Declare `hidden` or `visible` in `ModelMetadata`. A nonempty `visible` list limits the output to the listed names. Hidden names are excluded. Use `make_visible`, `make_hidden`, `set_visible` or `set_hidden` to change one model. For a relationship, use its original name in these lists.
 
+In a declarative model, `#[serde(skip)]` hides a Rust field. Use `#[model(hidden = ["two_factor_secret", "two_factor_recovery_codes"])]` to hide database attributes that extensions load into the model without declaring Rust fields for them. Use physical column names in the `hidden` list. `fortify:install` adds its two-factor columns to this list and preserves existing entries.
+
 ## Appending Values to JSON
 
 Declare accessor names in `ModelMetadata::appends` or call `append` on a model. Appended names follow the same visibility rules. This example assumes the model defines a `summary` accessor.

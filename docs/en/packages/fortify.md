@@ -18,6 +18,8 @@ Add `fortify` to the application’s `[features].default` list in `Cargo.toml`, 
 
 The command publishes `config/fortify.rs`, `app/actions/fortify/`, the application provider and the two-factor columns and Passkeys migrations. It registers their Rust modules, configuration and providers, and adds the default User capability. Existing published files are preserved. Unsupported source layouts fail with a manual registration diagnostic. Installation does not run migrations.
 
+For a declarative `User`, the installer adds the two-factor secrets to the model’s `hidden` list. Existing hidden columns are preserved when you run the installer again. [Model serialization](../eloquent/serialization.md#hiding-attributes-from-json)
+
 Edit the published configuration: enable `email-verification` for the default User; provide view callbacks or set `views` to `false`. Then run the migration; the source launcher rebuilds the application when needed:
 
 ```sh

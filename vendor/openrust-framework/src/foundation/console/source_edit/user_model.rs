@@ -1,6 +1,8 @@
 //! 安装器只修改明确识别的 User 接入，保留其他源码及用户定制。
 use crate::console::ConsoleError;
-use syn::{Expr, Item, Stmt, Type};
+use syn::{
+    Attribute, Expr, Item, ItemStruct, Meta, Stmt, Token, Type, UseTree, punctuated::Punctuated,
+};
 
 pub struct UserModelSource<'a> {
     source: &'a str,
@@ -8,6 +10,22 @@ pub struct UserModelSource<'a> {
 }
 fn is_user(ty: &Type) -> bool {
     matches!(ty, Type::Path(p) if p.qself.is_none() && p.path.is_ident("User"))
+}
+const MODEL_PATH: &[&str] = &["openrust", "model", "model"];
+
+fn imports_model(tree: &UseTree, binding: &syn::Ident, path: &[&str]) -> bool {
+    match (tree, path) {
+        (UseTree::Group(group), _) => group
+            .items
+            .iter()
+            .any(|item| imports_model(item, binding, path)),
+        (UseTree::Path(tree), [part, rest @ ..]) if tree.ident == *part => {
+            imports_model(&tree.tree, binding, rest)
+        }
+        (UseTree::Name(tree), [name]) => &tree.ident == binding && tree.ident == *name,
+        (UseTree::Rename(tree), [name]) => &tree.rename == binding && tree.ident == *name,
+        _ => false,
+    }
 }
 fn returned_static(expr: &Expr) -> Option<&syn::Ident> {
     match expr {
@@ -184,13 +202,9 @@ impl<'a> UserModelSource<'a> {
         Ok(updated)
     }
     pub fn with_clone(&self) -> Result<String, ConsoleError> {
-        let mut structs = self.file.items.iter().filter_map(|item| match item {
-            Item::Struct(s) if s.ident == "User" => Some(s),
-            _ => None,
-        });
-        let user = structs.next().ok_or_else(unsupported)?;
-        if structs.next().is_some() {
-            return Err(unsupported());
+        let user = self.user()?.ok_or_else(unsupported)?;
+        if self.declared_model(user)?.is_some() {
+            return Ok(self.source.into());
         }
         let derives_clone = user
             .attrs
@@ -236,6 +250,11 @@ impl<'a> UserModelSource<'a> {
         Ok(result)
     }
     pub fn with_hidden(&self, required: &[&str]) -> Result<String, ConsoleError> {
+        if let Some(user) = self.user()?
+            && let Some(attribute) = self.declared_model(user)?
+        {
+            return self.with_declared_hidden(attribute, required);
+        }
         let mut arrays = Vec::new();
         for item in &self.file.items {
             let Item::Impl(i) = item else { continue };
@@ -274,10 +293,103 @@ impl<'a> UserModelSource<'a> {
         if arrays.len() != 1 {
             return Err(unsupported());
         }
-        let array = arrays[0];
+        Ok(self.with_hidden_array(arrays[0], required))
+    }
+
+    fn user(&self) -> Result<Option<&ItemStruct>, ConsoleError> {
+        let mut structs = self.file.items.iter().filter_map(|item| match item {
+            Item::Struct(user) if user.ident == "User" => Some(user),
+            _ => None,
+        });
+        let user = structs.next();
+        if structs.next().is_some() {
+            return Err(unsupported());
+        }
+        Ok(user)
+    }
+
+    fn declared_model<'b>(
+        &self,
+        user: &'b ItemStruct,
+    ) -> Result<Option<&'b Attribute>, ConsoleError> {
+        let mut attributes = user.attrs.iter().filter(|attribute| {
+            let path = attribute.path();
+            path.segments.len() == MODEL_PATH.len()
+                && path.segments.iter().zip(MODEL_PATH).all(|(segment, name)| segment.ident == *name)
+                || path.get_ident().is_some_and(|binding| self.file.items.iter().any(|item| {
+                    matches!(item, Item::Use(import) if imports_model(&import.tree, binding, MODEL_PATH))
+                }))
+        });
+        let attribute = attributes.next();
+        if attributes.next().is_some()
+            || (attribute.is_some() && !matches!(user.fields, syn::Fields::Named(_)))
+        {
+            return Err(unsupported());
+        }
+        Ok(attribute)
+    }
+
+    fn with_declared_hidden(
+        &self,
+        attribute: &Attribute,
+        required: &[&str],
+    ) -> Result<String, ConsoleError> {
+        if required.is_empty() {
+            return Ok(self.source.into());
+        }
+        let names = required
+            .iter()
+            .map(|name| format!("{name:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        match &attribute.meta {
+            Meta::Path(path) => {
+                let name = &path.segments.last().expect("属性路径").ident;
+                Ok(self.insert(
+                    name.span().byte_range().end,
+                    &format!("(hidden = [{names}])"),
+                ))
+            }
+            Meta::List(list) => {
+                let syn::MacroDelimiter::Paren(parenthesis) = &list.delimiter else {
+                    return Err(unsupported());
+                };
+                let options = list
+                    .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+                    .map_err(|_| unsupported())?;
+                let mut hidden = options
+                    .iter()
+                    .filter(|option| option.path().is_ident("hidden"));
+                if let Some(option) = hidden.next() {
+                    let Meta::NameValue(option) = option else {
+                        return Err(unsupported());
+                    };
+                    let Expr::Array(array) = &option.value else {
+                        return Err(unsupported());
+                    };
+                    if hidden.next().is_some() || array.elems.iter().any(|expr| !matches!(expr, Expr::Lit(literal) if matches!(literal.lit, syn::Lit::Str(_)))) {
+                        return Err(unsupported());
+                    }
+                    return Ok(self.with_hidden_array(array, required));
+                }
+                let comma = if !options.is_empty() && !options.trailing_punct() {
+                    ","
+                } else {
+                    ""
+                };
+                Ok(self.insert(
+                    parenthesis.span.close().byte_range().start,
+                    &format!("{comma} hidden = [{names}],"),
+                ))
+            }
+            _ => Err(unsupported()),
+        }
+    }
+
+    fn with_hidden_array(&self, array: &syn::ExprArray, required: &[&str]) -> String {
         let missing:Vec<_>=required.iter().filter(|name| !array.elems.iter().any(|e| matches!(e,Expr::Lit(l) if matches!(&l.lit,syn::Lit::Str(s) if s.value()==**name)))).collect();
         if missing.is_empty() {
-            return Ok(self.source.into());
+            return self.source.into();
         }
         let mut addition = String::new();
         if !array.elems.is_empty() && !array.elems.trailing_punct() {
@@ -286,11 +398,15 @@ impl<'a> UserModelSource<'a> {
         for name in missing {
             addition.push_str(&format!(" {name:?},"));
         }
-        let mut result = self.source.to_owned();
-        result.insert_str(
+        self.insert(
             array.bracket_token.span.close().byte_range().start,
             &addition,
-        );
-        Ok(result)
+        )
+    }
+
+    fn insert(&self, offset: usize, addition: &str) -> String {
+        let mut result = self.source.to_owned();
+        result.insert_str(offset, addition);
+        result
     }
 }
