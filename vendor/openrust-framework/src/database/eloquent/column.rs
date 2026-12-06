@@ -70,6 +70,22 @@ pub trait __Time {}
 #[doc(hidden)]
 pub trait __Timestamp {}
 
+/// 可用于余弦距离表达式的声明式向量列类型。
+#[doc(hidden)]
+pub trait __Vector {}
+
+impl __Vector for crate::database::Vector {}
+
+impl<T: __Vector> __Vector for Option<T> {}
+
+impl<M, T: __Vector> Column<M, T> {
+    /// 计算声明列与给定嵌入之间的余弦距离。
+    #[must_use]
+    pub fn cosine_distance(self, embedding: &[f32]) -> Expression {
+        self.expr().cosine_distance(embedding)
+    }
+}
+
 macro_rules! temporal_column_types {
     ($capability:ident: $($ty:ty),+ $(,)?) => {
         $(impl $capability for $ty {})+

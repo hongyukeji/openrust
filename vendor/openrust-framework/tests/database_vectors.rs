@@ -1,11 +1,19 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use openrust::{
     config::Repository,
+    contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseError, DatabaseManager, DatabaseResult, Row, Value,
+        self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, QueryDecode, Row,
+        Value, Values, Vector,
         eloquent::{Builder, Model, ModelMetadata, ModelState, Scope},
+        query::col,
+        vector,
     },
+    foundation::{Application, configuration::Routing, http::Kernel},
+    http::{HttpError, Json},
+    model::model,
+    routing::Router,
 };
 use serde_json::json;
 
@@ -51,6 +59,73 @@ impl Scope<Document> for VisibleDocuments {
         builder.r#where("id", "<", 3);
         Ok(())
     }
+}
+
+#[model(table = "query_vector_items")]
+struct VectorDocument {
+    id: i64,
+    embedding: Option<Vector>,
+}
+
+#[tokio::test]
+async fn public_vector_expressions_compile_native_literals_and_sort_nulls_last() {
+    for (driver, literal, distance, sorted, order_bindings) in [
+        (
+            "pgsql",
+            "cast(cast(? as text) as vector)",
+            "(\"d\".\"embedding\" <=> cast(cast(? as text) as vector))",
+            "(\"d\".\"embedding\" <=> cast(cast(? as text) as vector)) desc nulls last",
+            1,
+        ),
+        (
+            "mariadb",
+            "vec_fromtext(?)",
+            "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?))",
+            "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?)) is null, vec_distance_cosine(`d`.`embedding`, vec_fromtext(?)) desc",
+            2,
+        ),
+    ] {
+        let db = connection(driver, None);
+        let components = [1.0_f32, 0.25];
+        let order = col("d.embedding").cosine_distance(&components);
+        let mut query = db
+            .table("documents as d")
+            .select([order.clone().alias("distance")])
+            .filter(col("d.embedding").eq(vector(&components)) & order.clone().le(0.4))
+            .order_by(order.desc());
+        let sql = query.to_sql().unwrap();
+        assert!(sql.contains(&format!("select {distance} as")));
+        assert!(sql.contains(&format!(" = {literal}")));
+        assert!(sql.contains(&format!("{distance} <= ?")));
+        assert!(sql.ends_with(sorted));
+        let mut expected = vec!["[1,0.25]".into(); 3];
+        expected.push(Value::Real(0.4));
+        expected.extend(vec!["[1,0.25]".into(); order_bindings]);
+        assert_eq!(query.get_bindings().unwrap(), expected);
+    }
+    for driver in ["mysql", "sqlite", "sqlsrv"] {
+        let db = connection(driver, None);
+        for mut query in [
+            db.table("documents")
+                .filter(col("embedding").eq(vector(&[1.0]))),
+            db.table("documents").similar_to("embedding", &[1.0], 0.5),
+        ] {
+            assert!(matches!(
+                query.to_sql(),
+                Err(DatabaseError::UnsupportedOperation(
+                    "vector distance queries"
+                ))
+            ));
+        }
+    }
+    let db = connection("pgsql", None);
+    assert!(matches!(
+        db.table("documents")
+            .order_by(col("embedding").cosine_distance(&[f32::NAN]))
+            .to_sql(),
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    assert!(Vector::decode_query_value(Value::Bytes(vec![0, 1, 2])).is_err());
 }
 
 #[tokio::test]
@@ -298,6 +373,163 @@ async fn verify_model_queries(db: &Connection) {
     assert_eq!(rows[0].get_attribute("id"), Some(&1.into()));
 }
 
+async fn verify_public_vectors(db: &Connection, driver: &str, url: String) -> DatabaseResult<()> {
+    db.statement(
+        "create table query_vector_items (id bigint primary key, embedding vector(2) null)",
+        &[],
+    )
+    .await?;
+    let table = || db.table("query_vector_items");
+    table()
+        .insert_values(&[
+            Values::new()
+                .set("id", 1)
+                .set("embedding", Db::vector(&[1.0, 0.0])),
+            Values::new()
+                .set("id", 2)
+                .set("embedding", Vector::from(vec![0.8, 0.6])),
+            Values::new()
+                .set("id", 3)
+                .set("embedding", vector(&[-1.0, 0.0])),
+            Values::new().set("id", 4).set("embedding", None::<Vector>),
+        ])
+        .await?;
+    let perpendicular = Vector::from(vec![0.0, 1.0]);
+    database::query!(
+        db,
+        "INSERT INTO query_vector_items (id, embedding) VALUES (5, {perpendicular})"
+    )
+    .insert()
+    .await?;
+    let missing: Option<Vector> = None;
+    database::query!(
+        db,
+        "UPDATE query_vector_items SET embedding = {missing} WHERE id = 4"
+    )
+    .update()
+    .await?;
+    let read = table().filter(col("id").eq(2)).value("embedding").await?;
+    let read = Vector::decode_query_value(read)?;
+    assert_eq!(*read, [0.8, 0.6]);
+    let marker = 2_i64;
+    assert_eq!(
+        table()
+            .filter(database::raw!(
+                "/* 向量 */ embedding = {read} and id = {marker}"
+            ))
+            .value("id")
+            .await?,
+        2.into()
+    );
+    let read_raw = database::query!(db, "SELECT embedding FROM query_vector_items WHERE id = 5")
+        .scalar::<Vector>()
+        .await?;
+    assert_eq!(read_raw, Some(perpendicular));
+    table()
+        .filter(col("id").eq(2))
+        .update_values(Values::new().set("embedding", &read))
+        .await?;
+    let vector = [1.0_f32, 0.0];
+    let distance = || col("embedding").cosine_distance(&vector);
+    let near_ids = table().order_by(distance()).pluck("id").await?;
+    assert_eq!(near_ids, [1.into(), 2.into(), 5.into(), 3.into(), 4.into()]);
+    let farthest = table().order_by(distance().desc()).pluck("id").await?;
+    assert_eq!(farthest, [3.into(), 5.into(), 2.into(), 1.into(), 4.into()]);
+    assert_eq!(
+        table()
+            .similar_to("embedding", &vector, -0.25)
+            .pluck("id")
+            .await?,
+        [1.into(), 2.into(), 5.into()]
+    );
+    assert_eq!(
+        table()
+            .filter(col("embedding").eq(&read))
+            .value("id")
+            .await?,
+        2.into()
+    );
+
+    async fn nearest() -> Result<Json<Vec<i64>>, HttpError> {
+        let distance = VectorDocument::embedding.cosine_distance(&[1.0, 0.0]);
+        let ids = VectorDocument::query()
+            .order_by(distance)
+            .pluck(VectorDocument::id)
+            .await
+            .inspect_err(|error| eprintln!("向量路由查询失败：{error:?}"))?;
+        Ok(Json(ids))
+    }
+
+    async fn invalid() -> Result<Json<Vec<i64>>, HttpError> {
+        let distance = VectorDocument::embedding.cosine_distance(&[]);
+        let ids = VectorDocument::query()
+            .order_by(distance)
+            .pluck(VectorDocument::id)
+            .await?;
+        Ok(Json(ids))
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let configuration = json!({
+        "app": {"env": "testing", "locale": "en", "debug": true},
+        "database": {"default": "vector", "connections": {"vector": {"driver": driver, "url": url}}},
+    });
+    std::fs::write(
+        root.path().join("vector-database.json"),
+        serde_json::to_vec(&configuration).unwrap(),
+    )
+    .unwrap();
+    let mut app = Application::configure(root.path().into())
+        .with_config(|root, _| {
+            let bytes = std::fs::read(root.join("vector-database.json")).unwrap();
+            Ok(serde_json::from_slice(&bytes).unwrap())
+        })
+        .with_routing(Routing::default().api(|router: &mut Router| {
+            router.get("/documents/near", nearest)?;
+            router.get("/documents/invalid-vector", invalid)?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    assert!(app.scope(nearest()).await.is_ok());
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/api/documents", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            kernel.clone().handle_transport(request)
+        });
+        axum::serve(listener, router).await.unwrap();
+    });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let response = client.get(format!("{base}/near")).send().await.unwrap();
+    let status = response.status();
+    let response: serde_json::Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{response}");
+    assert_eq!(response, json!([1, 2, 5, 3, 4]));
+    assert_eq!(
+        client
+            .get(format!("{base}/invalid-vector"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        500
+    );
+    server.abort();
+    let result = server.await;
+    assert!(result.unwrap_err().is_cancelled());
+    db.statement("drop table query_vector_items", &[]).await?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn vector_queries_run_on_pgvector() {
     let Some(db) = fixture("pgsql", "TEST_PGVECTOR_URL") else {
@@ -305,6 +537,9 @@ async fn vector_queries_run_on_pgvector() {
     };
     verify_distances(&db).await;
     verify_model_queries(&db).await;
+    verify_public_vectors(&db, "pgsql", std::env::var("TEST_PGVECTOR_URL").unwrap())
+        .await
+        .unwrap();
     db.transaction(
         |transaction| {
             Box::pin(async move {
@@ -377,6 +612,13 @@ async fn vector_queries_run_on_mariadb() {
     };
     verify_distances(&db).await;
     verify_model_queries(&db).await;
+    verify_public_vectors(
+        &db,
+        "mariadb",
+        std::env::var("TEST_MARIADB_VECTOR_URL").unwrap(),
+    )
+    .await
+    .unwrap();
     let rows = db
         .table("documents")
         .where_vector_similar_to("embedding", &[1.0, 0.0], 0.7, true)

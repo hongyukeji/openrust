@@ -17,7 +17,7 @@ pub(super) use builder::dates::relative_date_methods;
 pub(in crate::database) use builder::pagination::{make_cursor, validate_cursor_keys};
 pub use builder::{
     BindingValues, Builder, Column, ComputedColumn, IntoDerivedSource, MappedQuery, Order,
-    QueryProperty, Source, col, random, sub,
+    QueryProperty, Source, col, random, sub, vector,
 };
 pub(super) use builder::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
@@ -31,6 +31,7 @@ pub use join_clause::JoinClause;
 pub use selections::IntoSelections;
 pub use values::Values;
 pub(in crate::database) use values::{ArithmeticOperator, ColumnArithmetic};
+pub use vector::Vector;
 
 /// 可用于查询的列、绑定值、条件或子查询表达式。
 pub type Expr = Column;

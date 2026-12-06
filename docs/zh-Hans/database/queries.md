@@ -461,6 +461,38 @@ MySQL 用外层连接的权限执行整条语句。外层连接的账号需要�
 
 向量查询使用 PostgreSQL 的 `pgvector` 扩展或 MariaDB 11.7 及以上版本的余弦距离。启用 PostgreSQL 扩展、声明列和索引的方法见[向量列](./migrations.md#vector-columns)。
 
+#### 向量表达式 {#vector-expressions}
+
+在 `Values` 中使用 `vector(&[f32])` 写入嵌入。读取时将结果解码为 `Vector`，可空列使用 `Option<Vector>`。在支持向量的驱动上，也可以通过 `database::query!` 绑定 `Vector` 参数。
+
+可在投影、条件或排序中使用 `cosine_distance`。声明为 `Vector` 的列也提供该方法。按距离表达式升序或降序时，距离为 `NULL` 的行均放在末尾。`similar_to` 按最低余弦相似度筛选，并将最相近的记录排在前面。相似度范围为 `-1` 到 `1`，嵌入维数须与列一致。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, Vector, Values, query::col, vector};
+
+pub async fn store_embedding(
+    connection: &Connection,
+    id: i64,
+    embedding: &[f32],
+) -> DatabaseResult<bool> {
+    connection.table("documents")
+        .insert_values(&[Values::new().set("id", id).set("embedding", vector(embedding))])
+        .await
+}
+
+pub async fn nearest_documents(connection: &Connection, embedding: &Vector) -> DatabaseResult<Vec<Row>> {
+    let distance = col("embedding").cosine_distance(embedding);
+    connection.table("documents")
+        .select(("id", distance.clone().alias("distance")))
+        .filter(distance.clone().le(0.3))
+        .order_by(distance)
+        .get()
+        .await
+}
+```
+
+#### 向量查询子句
+
 `where_vector_similar_to` 接收数值向量、0 到 1 的最低相似度，以及是否将最相似的行排在前面的标志。传入 `false` 可自行排序。相似度 1 匹配方向相同的向量。
 
 ```rust

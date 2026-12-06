@@ -62,6 +62,15 @@ impl Builder<'_> {
             .await
     }
 
+    /// 插入包含绑定值或 SQL 表达式的记录。
+    #[track_caller]
+    pub fn insert_values(self, rows: &[Values]) -> impl Future<Output = DatabaseResult<bool>> {
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            self.insert_value_rows(rows),
+        )
+    }
+
     async fn execute_insert(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<bool> {
         match &mut self.executor {
             Executor::Connection(connection) => connection.insert(sql, bindings).await,

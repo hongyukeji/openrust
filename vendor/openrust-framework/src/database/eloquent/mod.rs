@@ -56,7 +56,7 @@ pub use collection::{
 pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
 #[doc(hidden)]
 pub use column::{
-    __Date, __Text, __Time, __Timestamp, BoundColumnValue, ColumnExpression, ColumnInput,
+    __Date, __Text, __Time, __Timestamp, __Vector, BoundColumnValue, ColumnExpression, ColumnInput,
     IntoColumnValue, JsonColumnType,
 };
 pub use column::{Column, Columns, DeclaredProjection, IntoColumnList, IntoColumnOperand};

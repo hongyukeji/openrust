@@ -346,13 +346,30 @@ impl Grammar {
 
     pub(in crate::database::query) fn vector_distance(
         &self,
-        column: &str,
+        left: &str,
+        right: &str,
     ) -> DatabaseResult<String> {
+        self.ensure_vector_support()?;
         if self.is_postgres() {
-            // SQLx binds the serialized vector as text. Let PostgreSQL parse the vector.
-            Ok(format!("({column} <=> cast(cast(? as text) as vector))"))
-        } else if self.is_mariadb() {
-            Ok(format!("vec_distance_cosine({column}, vec_fromtext(?))"))
+            Ok(format!("({left} <=> {right})"))
+        } else {
+            Ok(format!("vec_distance_cosine({left}, {right})"))
+        }
+    }
+
+    pub(in crate::database::query) fn vector_literal(&self) -> DatabaseResult<&'static str> {
+        self.ensure_vector_support()?;
+        if self.is_postgres() {
+            // 先按文本绑定，让 PostgreSQL 通过 pgvector 解析向量。
+            Ok("cast(cast(? as text) as vector)")
+        } else {
+            Ok("vec_fromtext(?)")
+        }
+    }
+
+    pub(in crate::database::query) fn ensure_vector_support(&self) -> DatabaseResult<()> {
+        if self.is_postgres() || self.is_mariadb() {
+            Ok(())
         } else {
             Err(DatabaseError::UnsupportedOperation(
                 "vector distance queries",

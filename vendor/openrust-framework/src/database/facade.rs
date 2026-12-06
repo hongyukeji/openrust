@@ -88,6 +88,11 @@ impl Db {
         super::query::expr(value)
     }
 
+    /// 构造单精度向量表达式。
+    pub fn vector(embedding: &[f32]) -> super::query::Expr {
+        super::query::vector(embedding)
+    }
+
     /// 创建子查询的存在条件。
     pub fn exists(query: impl super::query::IntoExists) -> super::query::Condition {
         super::query::exists(query)

@@ -6,13 +6,19 @@ use std::{
 
 use bigdecimal::BigDecimal;
 use serde_json::Value as Json;
-use sqlx::{Database, Encode, Type, types::Json as SqlJson};
+use sqlx::{
+    Database, Encode, MySql, Postgres, Sqlite, Type,
+    encode::IsNull,
+    error::BoxDynError,
+    postgres::{PgArgumentBuffer, PgTypeInfo},
+    types::Json as SqlJson,
+};
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
 use uuid::Uuid;
 
 use crate::{
-    database::{Value, value::enum_text},
+    database::{Value, Vector, query::vector::validate_components, value::enum_text},
     numeric::Decimal,
 };
 
@@ -38,6 +44,7 @@ pub enum QueryValue<'a> {
     DateTime(Option<PrimitiveDateTime>),
     Timestamp(Option<OffsetDateTime>),
     Uuid(Option<Uuid>),
+    Vector(Option<&'a [f32]>),
     #[doc(hidden)]
     Invalid(sqlx::error::BoxDynError),
 }
@@ -66,6 +73,16 @@ impl<T: QueryParameter> QueryParameter for Option<T> {
     }
     fn null_query_value() -> QueryValue<'static> {
         T::null_query_value()
+    }
+}
+
+impl QueryParameter for Vector {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::Vector(Some(self))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::Vector(None)
     }
 }
 
@@ -238,8 +255,70 @@ fn uuid_text(value: Option<Uuid>) -> Option<String> {
     value.map(|id| id.to_string())
 }
 
+#[derive(Debug)]
+struct PgVector<'a>(&'a [f32]);
+
+impl Type<Postgres> for PgVector<'_> {
+    fn type_info() -> PgTypeInfo {
+        PgTypeInfo::with_name("vector")
+    }
+}
+
+impl Encode<'_, Postgres> for PgVector<'_> {
+    fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
+        validate_components(self.0)?;
+        buffer.extend_from_slice(&u16::try_from(self.0.len())?.to_be_bytes());
+        buffer.extend_from_slice(&[0, 0]);
+        for component in self.0 {
+            buffer.extend_from_slice(&component.to_be_bytes());
+        }
+        Ok(IsNull::No)
+    }
+}
+
+fn bind_postgres_vector<'a>(
+    query: TypedQuery<'a, Postgres>,
+    value: Option<&[f32]>,
+    visible: bool,
+) -> TypedQuery<'a, Postgres> {
+    bind_value(query, value.map(PgVector), visible)
+}
+
+fn bind_mariadb_vector<'a>(
+    query: TypedQuery<'a, MySql>,
+    value: Option<&[f32]>,
+    visible: bool,
+) -> TypedQuery<'a, MySql> {
+    if !query.source.connection().is_mariadb() {
+        return bind_invalid(query, "向量参数需要 PostgreSQL 或 MariaDB".into());
+    }
+    let encoded = value
+        .map(|components| {
+            validate_components(components)?;
+            Ok::<Vec<_>, crate::database::DatabaseError>(
+                components
+                    .iter()
+                    .flat_map(|value| value.to_le_bytes())
+                    .collect(),
+            )
+        })
+        .transpose();
+    match encoded {
+        Ok(value) => bind_value(query, value, visible),
+        Err(error) => bind_invalid(query, error.into()),
+    }
+}
+
+fn reject_sqlite_vector<'a>(
+    query: TypedQuery<'a, Sqlite>,
+    _value: Option<&[f32]>,
+    _visible: bool,
+) -> TypedQuery<'a, Sqlite> {
+    bind_invalid(query, "向量参数需要 PostgreSQL 或 MariaDB".into())
+}
+
 macro_rules! driver_value {
-    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr) => {
+    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $vector:expr) => {
         match $value {
             QueryValue::Bool(value) => bind_value($query, value, $visible),
             QueryValue::SmallInteger(value) => bind_value($query, value, $visible),
@@ -258,6 +337,7 @@ macro_rules! driver_value {
             QueryValue::DateTime(value) => bind_value($query, value, $visible),
             QueryValue::Timestamp(value) => bind_value($query, ($timestamp)(value), $visible),
             QueryValue::Uuid(value) => bind_value($query, ($uuid)(value), $visible),
+            QueryValue::Vector(value) => ($vector)($query, value, $visible),
             QueryValue::Invalid(error) => bind_invalid($query, error),
         }
     };
@@ -272,7 +352,8 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             bind_signed,
             std::convert::identity,
             std::convert::identity,
-            std::convert::identity
+            std::convert::identity,
+            bind_postgres_vector
         )
         .into(),
         AnyQuery::MySql(query) => driver_value!(
@@ -282,7 +363,8 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             bind_value,
             std::convert::identity,
             mysql_timestamp,
-            uuid_text
+            uuid_text,
+            bind_mariadb_vector
         )
         .into(),
         AnyQuery::Sqlite(query) => driver_value!(
@@ -292,7 +374,8 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             bind_signed,
             |value: Option<BigDecimal>| value.map(|value| value.to_string()),
             std::convert::identity,
-            uuid_text
+            uuid_text,
+            reject_sqlite_vector
         )
         .into(),
         failure @ AnyQuery::Failed(_) => failure,

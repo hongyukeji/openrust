@@ -461,6 +461,38 @@ MySQL runs the entire statement with the outer connection’s permissions. Grant
 
 Vector queries use cosine distance on PostgreSQL with the `pgvector` extension and on MariaDB 11.7 or later. See [vector columns](./migrations.md#vector-columns) for enabling the PostgreSQL extension and declaring the column and index.
 
+#### Vector expressions {#vector-expressions}
+
+Use `vector(&[f32])` in `Values` to write an embedding. Decode a stored vector into `Vector`, or use `Option<Vector>` for a nullable column. `database::query!` also accepts a `Vector` as a bound parameter on the vector-capable drivers.
+
+Use `cosine_distance` in a projection, condition, or ordering. A declared `Vector` column exposes the same method. Ordering the distance expression puts rows with `NULL` distance last in both directions. `similar_to` filters by minimum cosine similarity and orders closest first. Similarity ranges from `-1` to `1`, and embeddings must have the same dimensions as the column.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, Vector, Values, query::col, vector};
+
+pub async fn store_embedding(
+    connection: &Connection,
+    id: i64,
+    embedding: &[f32],
+) -> DatabaseResult<bool> {
+    connection.table("documents")
+        .insert_values(&[Values::new().set("id", id).set("embedding", vector(embedding))])
+        .await
+}
+
+pub async fn nearest_documents(connection: &Connection, embedding: &Vector) -> DatabaseResult<Vec<Row>> {
+    let distance = col("embedding").cosine_distance(embedding);
+    connection.table("documents")
+        .select(("id", distance.clone().alias("distance")))
+        .filter(distance.clone().le(0.3))
+        .order_by(distance)
+        .get()
+        .await
+}
+```
+
+#### Vector query clauses
+
 `where_vector_similar_to` takes a numeric embedding, a minimum similarity from 0 to 1, and a flag for sorting the closest rows first. Pass `false` to provide your own sort. A score of 1 matches an identical direction.
 
 ```rust

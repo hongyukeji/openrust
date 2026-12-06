@@ -13,7 +13,12 @@ pub struct Expression {
     pub(super) sql: String,
     pub(super) bindings: Vec<Value>,
     fragment: Fragment,
+    vector_offsets: Option<Box<VectorOffsets>>,
 }
+
+// 普通表达式只保留指针空间，向量参数出现时才分配偏移表。
+#[derive(Clone, Debug, Default)]
+struct VectorOffsets(Vec<usize>);
 
 #[derive(Clone, Copy, Debug)]
 enum Fragment {
@@ -29,6 +34,7 @@ impl Expression {
             sql: sql.into(),
             bindings: Vec::new(),
             fragment: Fragment::Positional,
+            vector_offsets: None,
         }
     }
 
@@ -48,6 +54,11 @@ impl Expression {
 
     pub(super) fn parenthesized(mut self) -> Self {
         self.sql = format!("({})", self.sql);
+        if let Some(offsets) = &mut self.vector_offsets {
+            for offset in &mut offsets.0 {
+                *offset += 1;
+            }
+        }
         self
     }
 
@@ -55,6 +66,18 @@ impl Expression {
         self.validate()?;
         if grammar.is_postgres() && matches!(self.fragment, Fragment::Verbatim) {
             return Ok(escape_postgres_questions(&self.sql));
+        }
+        if let Some(offsets) = &self.vector_offsets {
+            let vector = grammar.vector_literal()?;
+            let mut sql = String::new();
+            let mut start = 0;
+            for &offset in &offsets.0 {
+                sql.push_str(&self.sql[start..offset]);
+                sql.push_str(vector);
+                start = offset + 1;
+            }
+            sql.push_str(&self.sql[start..]);
+            return Ok(Cow::Owned(sql));
         }
         Ok(Cow::Borrowed(&self.sql))
     }
@@ -126,6 +149,18 @@ impl Expression {
             }
             QueryValue::Timestamp(value) => optional!(value, |time| Value::Text(time.to_string())),
             QueryValue::Uuid(value) => optional!(value, |uuid| Value::Text(uuid.to_string())),
+            QueryValue::Vector(None) => Value::Null,
+            QueryValue::Vector(Some(components)) => {
+                let Ok(encoded) = super::vector::vector_text(components) else {
+                    self.fragment = Fragment::InvalidParameter;
+                    return;
+                };
+                self.vector_offsets
+                    .get_or_insert_with(Box::default)
+                    .0
+                    .push(self.sql.len());
+                Value::Text(encoded)
+            }
             QueryValue::Invalid(_) => {
                 self.fragment = Fragment::InvalidParameter;
                 return;

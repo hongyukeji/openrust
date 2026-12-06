@@ -182,6 +182,8 @@ enum ColumnOperation {
     Condition(Conditions),
     Random(Option<i64>),
     VectorDistance(Column, Vec<f64>),
+    VectorLiteral(super::Vector),
+    CosineDistance(Column, Column),
     JsonPath(String),
     JsonLength(Column),
     Arithmetic {
@@ -219,6 +221,19 @@ pub fn col(name: impl Into<String>) -> Column {
 /// 创建由查询最终采用的数据库方言编译的随机表达式。
 pub fn random() -> Column {
     Column::random(None)
+}
+
+/// 构造可绑定到 SQL 向量列的单精度嵌入表达式。
+pub fn vector(embedding: &[f32]) -> Column {
+    Column::from(super::Vector::from(embedding.to_vec()))
+}
+
+impl From<super::Vector> for Column {
+    fn from(vector: super::Vector) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::VectorLiteral(
+            vector,
+        ))))
+    }
 }
 
 /// 从当前应用解析后保留原生数据库类型的参数。
@@ -345,6 +360,19 @@ impl Column {
             column,
             values.to_vec(),
         ))))
+    }
+
+    /// 计算列或向量表达式与给定嵌入之间的余弦距离。
+    #[must_use]
+    pub fn cosine_distance(self, embedding: &[f32]) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::CosineDistance(
+            self,
+            vector(embedding),
+        ))))
+    }
+
+    fn sorts_null_distance_last(&self) -> bool {
+        matches!(self, Self::Computed(ComputedColumn(operation)) if matches!(operation.as_ref(), ColumnOperation::CosineDistance(..)))
     }
 
     pub(super) fn subselect(select: Subselect, exists: bool) -> Self {
@@ -481,6 +509,8 @@ impl Column {
             ColumnOperation::Bound(_)
                 | ColumnOperation::Condition(_)
                 | ColumnOperation::DatePart(..)
+                | ColumnOperation::VectorLiteral(_)
+                | ColumnOperation::CosineDistance(..)
                 | ColumnOperation::JsonPath(_)
                 | ColumnOperation::Subselect { exists: false, .. }
         )
@@ -587,6 +617,7 @@ impl Column {
             Self::Computed(ComputedColumn(operation)) => match operation.as_mut() {
                 ColumnOperation::Random(_)
                 | ColumnOperation::Bound(_)
+                | ColumnOperation::VectorLiteral(_)
                 | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Correlated(_)
@@ -600,6 +631,10 @@ impl Column {
                 }
                 ColumnOperation::JsonPath(path) => map(path),
                 ColumnOperation::Arithmetic { left, right, .. } => {
+                    left.map_identifiers(map);
+                    right.map_identifiers(map);
+                }
+                ColumnOperation::CosineDistance(left, right) => {
                     left.map_identifiers(map);
                     right.map_identifiers(map);
                 }
@@ -635,8 +670,12 @@ impl Column {
                 ColumnOperation::Arithmetic { left, right, .. } => {
                     left.has_subquery() || right.has_subquery()
                 }
+                ColumnOperation::CosineDistance(left, right) => {
+                    left.has_subquery() || right.has_subquery()
+                }
                 ColumnOperation::Bound(_)
                 | ColumnOperation::TemporalValue(_)
+                | ColumnOperation::VectorLiteral(_)
                 | ColumnOperation::Random(_)
                 | ColumnOperation::JsonPath(_) => false,
             },
@@ -666,6 +705,8 @@ impl Column {
                 ColumnOperation::Condition(_) => "condition",
                 ColumnOperation::Random(_) => "random",
                 ColumnOperation::VectorDistance(_, _) => "vector_distance",
+                ColumnOperation::VectorLiteral(_) => "vector",
+                ColumnOperation::CosineDistance(..) => "cosine_distance",
                 ColumnOperation::JsonPath(path) => path,
                 ColumnOperation::JsonLength(_) => "json_length",
                 ColumnOperation::Arithmetic { operator, .. } => operator,
@@ -694,6 +735,8 @@ impl Column {
                 | ColumnOperation::Arithmetic { .. }
                 | ColumnOperation::Random(_)
                 | ColumnOperation::VectorDistance(_, _)
+                | ColumnOperation::VectorLiteral(_)
+                | ColumnOperation::CosineDistance(..)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Correlated(_)
                 | ColumnOperation::Subselect { .. }
@@ -806,6 +849,18 @@ impl Column {
                     sql.push_str(&super::vector::distance(
                         connection, qualifier, column, values, bindings,
                     )?);
+                }
+                ColumnOperation::VectorLiteral(vector) => {
+                    let value = super::vector::vector_text(vector)?;
+                    sql.push_str(grammar.vector_literal()?);
+                    bindings.push(value.into());
+                }
+                ColumnOperation::CosineDistance(left, right) => {
+                    let mut left_sql = String::new();
+                    let mut right_sql = String::new();
+                    left.compile(connection, qualifier, &mut left_sql, bindings, false)?;
+                    right.compile(connection, qualifier, &mut right_sql, bindings, false)?;
+                    sql.push_str(&grammar.vector_distance(&left_sql, &right_sql)?);
                 }
                 ColumnOperation::JsonPath(path) => {
                     sql.push_str(&grammar.json_read(path, false, bindings)?);
@@ -2951,6 +3006,10 @@ impl<'connection> Builder<'connection> {
                     if direction != "asc" && direction != "desc" {
                         return Err(DatabaseError::InvalidQuery("order direction"));
                     }
+                    let grammar = self.grammar()?;
+                    let nulls_last = column.sorts_null_distance_last();
+                    let expression_start = sql.len();
+                    let bindings_start = bindings.len();
                     column.compile(
                         self.executor.compiler()?,
                         self.source_qualifier(),
@@ -2958,8 +3017,17 @@ impl<'connection> Builder<'connection> {
                         bindings,
                         false,
                     )?;
+                    if nulls_last && grammar.is_mariadb() {
+                        let expression = sql[expression_start..].to_owned();
+                        sql.push_str(" is null, ");
+                        sql.push_str(&expression);
+                        bindings.extend_from_within(bindings_start..);
+                    }
                     sql.push(' ');
                     sql.push_str(&direction);
+                    if nulls_last && grammar.is_postgres() {
+                        sql.push_str(" nulls last");
+                    }
                 }
                 OrderClause::Raw(expression) => {
                     expression.append(self.grammar()?, sql, bindings)?;

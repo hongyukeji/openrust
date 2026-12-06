@@ -4,6 +4,18 @@ use super::{Builder, Column};
 use crate::database::query::{embeddings, grammars::Grammar, vector};
 
 impl Builder<'_> {
+    /// 按余弦相似度筛选并将最相似的记录排在前面。
+    pub fn similar_to(
+        self,
+        column: impl Into<Column>,
+        embedding: &[f32],
+        min_similarity: f64,
+    ) -> Self {
+        let distance = column.into().cosine_distance(embedding);
+        self.filter(distance.clone().le(1.0 - min_similarity))
+            .order_by(distance)
+    }
+
     /// Adds the cosine distance to the selected columns.
     pub fn select_vector_distance(
         self,
@@ -161,7 +173,7 @@ impl Builder<'_> {
             ));
         }
         if let Some(connection) = self.executor.fixed() {
-            connection.grammar.vector_distance("")?;
+            connection.grammar.ensure_vector_support()?;
         }
         Ok(())
     }

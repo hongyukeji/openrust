@@ -44,7 +44,7 @@ pub mod model {
     };
     #[doc(hidden)]
     pub use crate::database::eloquent::{
-        __Date, __Text, __Time, __Timestamp, Decrement, Increment, Null, Updates,
+        __Date, __Text, __Time, __Timestamp, __Vector, Decrement, Increment, Null, Updates,
     };
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,

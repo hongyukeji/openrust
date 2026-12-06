@@ -236,6 +236,24 @@ impl From<Column> for ValueOperand {
     }
 }
 
+impl From<super::Vector> for ValueOperand {
+    fn from(value: super::Vector) -> Self {
+        Self::Column(value.into())
+    }
+}
+
+impl From<&super::Vector> for ValueOperand {
+    fn from(value: &super::Vector) -> Self {
+        value.clone().into()
+    }
+}
+
+impl From<&Option<super::Vector>> for ValueOperand {
+    fn from(value: &Option<super::Vector>) -> Self {
+        value.as_ref().map_or(Self::Value(Value::Null), Into::into)
+    }
+}
+
 impl From<&Column> for ValueOperand {
     fn from(column: &Column) -> Self {
         column.clone().into()
