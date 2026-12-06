@@ -7,6 +7,7 @@ mod expression;
 pub mod grammars;
 mod join_clause;
 pub mod processors;
+mod search;
 mod selections;
 mod values;
 pub(super) mod vector;
@@ -28,6 +29,7 @@ pub use conditions::{
 };
 pub use expression::Expression;
 pub use join_clause::JoinClause;
+pub use search::{Search, search};
 pub use selections::IntoSelections;
 pub use values::Values;
 pub(in crate::database) use values::{ArithmeticOperator, ColumnArithmetic};

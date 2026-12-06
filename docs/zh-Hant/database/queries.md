@@ -457,6 +457,32 @@ async fn active_customers(
 
 MySQL 使用外層連線的權限執行整個陳述式。外層連線的帳號需要有權存取引用的資料表。
 
+### 全文檢索運算式 {#full-text-search-expressions}
+
+將可迭代的欄位和搜尋詞傳給 `query::search`。將回傳的運算式傳給 `filter` 可篩選相符的資料列，傳給 `order_by` 可按相關程度遞減排序。使用 `relevance()` 可以選取相關性分數或明確指定排序方向。檢索運算式可以透過 `&`、`|` 和 `!` 組合。
+
+預設使用自然語言檢索。PostgreSQL 支援 `phrase()`、`websearch()` 和 `language(...)`，預設語言為英語。MySQL 和 MariaDB 支援 `boolean()` 和 `expanded()`，使用與查詢欄位相符的 `FULLTEXT` 索引。其他驅動程式會回傳不支援該操作的錯誤。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::search};
+
+pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseResult<Vec<Row>> {
+    let criteria = search(["title", "body"], term);
+
+    connection
+        .table("articles")
+        .select(("title", criteria.relevance().alias("score")))
+        .filter(criteria.clone())
+        .order_by(criteria)
+        .get()
+        .await
+}
+```
+
+對於 PostgreSQL 文字欄位，查詢和 Schema 建構器建立的 GIN 索引使用相同的文字向量運算式。`NULL` 文字視為空字串，查詢和索引的語言與欄位順序應相同。如果較早的 OpenRust 建置建立的文字 GIN 索引運算式缺少 `coalesce`，請重新建立該索引。查詢現有的 `tsvector` 欄位時，可使用 `where_full_text_with`，並在 `FullTextOptions::Postgres` 中設定 `vector: true`。
+
+對於搜尋框中的文字，MySQL 和 MariaDB 使用預設模式，PostgreSQL 使用 `websearch()`。MySQL 和 MariaDB 的 `boolean()` 適合應用程式自行建構的查詢，因為 `C++` 等輸入中的標點符號可能引發語法錯誤。
+
 ### 向量相似度子句 {#vector-similarity-clauses}
 
 向量查詢使用 PostgreSQL 的 `pgvector` 擴充功能或 MariaDB 11.7 及以上版本的餘弦距離。啟用 PostgreSQL 擴充功能、宣告欄位和索引的方法見[向量欄位](./migrations.md#vector-columns)。

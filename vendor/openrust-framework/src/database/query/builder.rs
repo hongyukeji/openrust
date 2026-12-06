@@ -184,6 +184,7 @@ enum ColumnOperation {
     VectorDistance(Column, Vec<f64>),
     VectorLiteral(super::Vector),
     CosineDistance(Column, Column),
+    SearchRelevance(super::Search),
     JsonPath(String),
     JsonLength(Column),
     Arithmetic {
@@ -307,6 +308,12 @@ column_arithmetic! {
 }
 
 impl Column {
+    pub(super) fn search_relevance(search: super::Search) -> Self {
+        Self::Computed(ComputedColumn(Box::new(ColumnOperation::SearchRelevance(
+            search,
+        ))))
+    }
+
     pub(super) fn bound(value: Value) -> Self {
         Self::Computed(ComputedColumn(Box::new(ColumnOperation::Bound(value))))
     }
@@ -511,6 +518,7 @@ impl Column {
                 | ColumnOperation::DatePart(..)
                 | ColumnOperation::VectorLiteral(_)
                 | ColumnOperation::CosineDistance(..)
+                | ColumnOperation::SearchRelevance(_)
                 | ColumnOperation::JsonPath(_)
                 | ColumnOperation::Subselect { exists: false, .. }
         )
@@ -638,6 +646,7 @@ impl Column {
                     left.map_identifiers(map);
                     right.map_identifiers(map);
                 }
+                ColumnOperation::SearchRelevance(search) => search.map_identifiers(map),
                 ColumnOperation::Aggregate { operand, .. } if matches!(&*operand, Self::Identifier(name) if name.as_str() == "*") =>
                     {}
                 ColumnOperation::Aggregate { operand, .. }
@@ -673,6 +682,7 @@ impl Column {
                 ColumnOperation::CosineDistance(left, right) => {
                     left.has_subquery() || right.has_subquery()
                 }
+                ColumnOperation::SearchRelevance(search) => search.has_subquery(),
                 ColumnOperation::Bound(_)
                 | ColumnOperation::TemporalValue(_)
                 | ColumnOperation::VectorLiteral(_)
@@ -693,7 +703,7 @@ impl Column {
         }
     }
 
-    fn label(&self) -> &str {
+    pub(super) fn label(&self) -> &str {
         match self {
             Self::Identifier(column) => column,
             Self::Raw(expression) => &expression.sql,
@@ -707,6 +717,7 @@ impl Column {
                 ColumnOperation::VectorDistance(_, _) => "vector_distance",
                 ColumnOperation::VectorLiteral(_) => "vector",
                 ColumnOperation::CosineDistance(..) => "cosine_distance",
+                ColumnOperation::SearchRelevance(_) => "relevance",
                 ColumnOperation::JsonPath(path) => path,
                 ColumnOperation::JsonLength(_) => "json_length",
                 ColumnOperation::Arithmetic { operator, .. } => operator,
@@ -737,6 +748,7 @@ impl Column {
                 | ColumnOperation::VectorDistance(_, _)
                 | ColumnOperation::VectorLiteral(_)
                 | ColumnOperation::CosineDistance(..)
+                | ColumnOperation::SearchRelevance(_)
                 | ColumnOperation::Parenthesized(_)
                 | ColumnOperation::Correlated(_)
                 | ColumnOperation::Subselect { .. }
@@ -861,6 +873,9 @@ impl Column {
                     left.compile(connection, qualifier, &mut left_sql, bindings, false)?;
                     right.compile(connection, qualifier, &mut right_sql, bindings, false)?;
                     sql.push_str(&grammar.vector_distance(&left_sql, &right_sql)?);
+                }
+                ColumnOperation::SearchRelevance(search) => {
+                    search.compile(connection, qualifier, sql, bindings, true)?
                 }
                 ColumnOperation::JsonPath(path) => {
                     sql.push_str(&grammar.json_read(path, false, bindings)?);

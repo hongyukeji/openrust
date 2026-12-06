@@ -457,6 +457,32 @@ async fn active_customers(
 
 MySQL 用外层连接的权限执行整条语句。外层连接的账号需要有权访问引用的表。
 
+### 全文检索表达式 {#full-text-search-expressions}
+
+向 `query::search` 传入可迭代的列和搜索词。将返回的表达式传给 `filter` 可筛选匹配行，传给 `order_by` 可按相关度降序排列。使用 `relevance()` 可以选择相关度分数或显式指定排序方向。检索表达式可以通过 `&`、`|` 和 `!` 组合。
+
+默认使用自然语言检索。PostgreSQL 支持 `phrase()`、`websearch()` 和 `language(...)`，默认语言为英语。MySQL 和 MariaDB 支持 `boolean()` 和 `expanded()`，使用与查询列匹配的 `FULLTEXT` 索引。其他驱动会返回不支持该操作的错误。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::search};
+
+pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseResult<Vec<Row>> {
+    let criteria = search(["title", "body"], term);
+
+    connection
+        .table("articles")
+        .select(("title", criteria.relevance().alias("score")))
+        .filter(criteria.clone())
+        .order_by(criteria)
+        .get()
+        .await
+}
+```
+
+对于 PostgreSQL 文本列，查询和 Schema 构建器创建的 GIN 索引使用相同的文本向量表达式。`NULL` 文本按空字符串处理，查询和索引的语言与列顺序应一致。如果早期 OpenRust 构建创建的文本 GIN 索引表达式缺少 `coalesce`，请重新创建该索引。查询已有的 `tsvector` 列时，可使用 `where_full_text_with`，并在 `FullTextOptions::Postgres` 中设定 `vector: true`。
+
+对于搜索框中的文本，MySQL 和 MariaDB 使用默认模式，PostgreSQL 使用 `websearch()`。MySQL 和 MariaDB 的 `boolean()` 适合应用自行构造的查询，因为 `C++` 等输入中的标点可能引发语法错误。
+
 ### 向量相似度子句 {#vector-similarity-clauses}
 
 向量查询使用 PostgreSQL 的 `pgvector` 扩展或 MariaDB 11.7 及以上版本的余弦距离。启用 PostgreSQL 扩展、声明列和索引的方法见[向量列](./migrations.md#vector-columns)。

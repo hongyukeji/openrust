@@ -457,6 +457,32 @@ async fn active_customers(
 
 MySQL runs the entire statement with the outer connection’s permissions. Grant that connection access to the referenced tables.
 
+### Full-text search expressions {#full-text-search-expressions}
+
+Pass an iterable of columns and the search terms to `query::search`. Pass the resulting expression to `filter` to match rows or to `order_by` to sort by descending relevance. Use `relevance()` to select the score or specify a sort direction explicitly. Search expressions can be combined with `&`, `|`, and `!`.
+
+The default is natural-language search. PostgreSQL supports `phrase()`, `websearch()`, and `language(...)` (English by default). MySQL and MariaDB support `boolean()` and `expanded()` and use the columns in a matching `FULLTEXT` index. Other drivers return an unsupported-operation error.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::search};
+
+pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseResult<Vec<Row>> {
+    let criteria = search(["title", "body"], term);
+
+    connection
+        .table("articles")
+        .select(("title", criteria.relevance().alias("score")))
+        .filter(criteria.clone())
+        .order_by(criteria)
+        .get()
+        .await
+}
+```
+
+For PostgreSQL text columns, the query and the schema builder’s GIN index use the same text-vector expression. `NULL` text contributes an empty string. Use the same language and column order for both. Recreate a text GIN index created by an earlier OpenRust build if its expression lacks `coalesce`. Queries over an existing `tsvector` column can use `where_full_text_with` and `FullTextOptions::Postgres` with `vector: true`.
+
+For text from a search box, use the default mode on MySQL and MariaDB or `websearch()` on PostgreSQL. Reserve MySQL and MariaDB `boolean()` for application-defined queries, since punctuation in input such as `C++` can produce a syntax error.
+
 ### Vector Similarity Clauses {#vector-similarity-clauses}
 
 Vector queries use cosine distance on PostgreSQL with the `pgvector` extension and on MariaDB 11.7 or later. See [vector columns](./migrations.md#vector-columns) for enabling the PostgreSQL extension and declaring the column and index.

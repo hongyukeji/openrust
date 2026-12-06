@@ -355,6 +355,7 @@ enum Predicate {
     Like(String, String, bool, bool),
     TextPattern(super::grammars::TextPattern, bool),
     FullText(Vec<String>, String, FullTextOptions),
+    Search(super::Search),
     VectorDistance(Column, Vec<f64>, f64),
     Date(DatePart, String, String, String),
     BetweenColumns(String, [String; 2], bool),
@@ -490,6 +491,12 @@ impl From<Column> for Conditions {
             vec![(Boolean::And, Predicate::BooleanExpression(column))],
             None,
         )
+    }
+}
+
+impl From<super::Search> for Conditions {
+    fn from(search: super::Search) -> Self {
+        Self(vec![(Boolean::And, Predicate::Search(search))], None)
     }
 }
 
@@ -630,6 +637,7 @@ impl Conditions {
             }
             Predicate::Membership(_, Membership::Query(_), _) => true,
             Predicate::TextPattern(pattern, _) => pattern.has_subquery(),
+            Predicate::Search(search) => search.has_subquery(),
             Predicate::ExpressionComparison(column, ..)
             | Predicate::BooleanExpression(column)
             | Predicate::JsonExpressionContains(column, ..)
@@ -735,6 +743,7 @@ impl Conditions {
                     }
                 }
                 Predicate::FullText(columns, ..) => columns.iter_mut().for_each(qualify),
+                Predicate::Search(search) => search.map_identifiers(qualify),
                 Predicate::VectorDistance(column, ..)
                 | Predicate::ExpressionComparison(column, ..)
                 | Predicate::BooleanExpression(column)
@@ -1869,6 +1878,7 @@ impl Predicate {
                 sql.push_str(&grammar.full_text(columns, *options)?);
                 bindings.push(value.clone().into());
             }
+            Self::Search(search) => search.compile(connection, qualifier, sql, bindings, false)?,
             Self::VectorDistance(column, values, max_distance) => {
                 sql.push_str(&vector::distance(
                     connection, qualifier, column, values, bindings,

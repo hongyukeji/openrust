@@ -1,13 +1,18 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use openrust::{
     config::Repository,
+    contracts::http::Kernel as _,
     database::{
-        Connection, DatabaseError, DatabaseManager, DatabaseResult, Value,
+        self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, QueryDecode, Value,
         eloquent::{Builder, Model, ModelMetadata, ModelState, Scope, SearchColumn, Searchable},
-        query::FullTextOptions,
+        query::{FullTextOptions, col, search},
     },
+    foundation::{Application, configuration::Routing, http::Kernel},
+    http::{HttpError, Json as ResponseJson},
+    model::model,
     pagination::PageOptions,
+    routing::Router,
 };
 use serde_json::{Value as Json, json};
 
@@ -22,6 +27,13 @@ fn connection(config: Json) -> Connection {
 }
 
 struct Article(ModelState);
+
+#[model(table = "query_search_articles")]
+struct SearchArticle {
+    id: i64,
+    title: String,
+    body: Option<String>,
+}
 
 impl Model for Article {
     fn metadata() -> &'static ModelMetadata {
@@ -175,6 +187,302 @@ async fn full_text_binds_the_search_string_and_rejects_unsupported_dialects() {
             .to_sql(),
         Err(DatabaseError::InvalidQuery(_))
     ));
+}
+
+#[tokio::test]
+async fn search_expressions_compile_modes_scores_and_bindings() {
+    let postgres = connection(json!({"driver":"pgsql","database":"example"}));
+    let offset = 2;
+    let criteria = Db::search(
+        [
+            col("p.title"),
+            database::raw!("repeat(p.body, {offset})").into(),
+        ],
+        "rust -java",
+    )
+    .websearch()
+    .language("simple");
+    let mut query = postgres
+        .table("posts as p")
+        .select(("p.id", criteria.relevance().alias("score")))
+        .filter(criteria.clone() & col("p.id").gt(1))
+        .order_by(criteria);
+    let sql = query.to_sql().unwrap();
+    assert!(sql.contains("ts_rank(to_tsvector('simple', coalesce(\"p\".\"title\", '')) || to_tsvector('simple', coalesce(repeat(p.body, ?), '')), websearch_to_tsquery('simple', ?))"), "{sql}");
+    assert!(
+        sql.contains("@@ websearch_to_tsquery('simple', ?)"),
+        "{sql}"
+    );
+    assert!(sql.ends_with("websearch_to_tsquery('simple', ?)) desc"));
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [
+            2.into(),
+            "rust -java".into(),
+            2.into(),
+            "rust -java".into(),
+            1.into(),
+            2.into(),
+            "rust -java".into()
+        ]
+    );
+
+    for driver in ["mysql", "mariadb"] {
+        let mysql = connection(json!({"driver":driver,"database":"example"}));
+        let criteria = search(["title", "body"], "rust")
+            .language("german")
+            .expanded();
+        let mut query = mysql
+            .table("posts")
+            .filter(!criteria.clone())
+            .order_by(criteria);
+        let match_sql =
+            "match (`title`, `body`) against (? in natural language mode with query expansion)";
+        assert_eq!(
+            query.to_sql().unwrap(),
+            format!("select * from `posts` where not ({match_sql}) order by {match_sql} desc")
+        );
+        assert_eq!(
+            query.get_bindings().unwrap(),
+            ["rust".into(), "rust".into()]
+        );
+        assert!(matches!(
+            mysql
+                .table("posts")
+                .filter(search(["body"], "rust").phrase())
+                .to_sql(),
+            Err(DatabaseError::UnsupportedOperation(_))
+        ));
+    }
+    for criteria in [
+        search(["title"], "rust").boolean(),
+        search(["title"], "rust").expanded(),
+    ] {
+        assert!(matches!(
+            postgres.table("posts").filter(criteria).to_sql(),
+            Err(DatabaseError::UnsupportedOperation(_))
+        ));
+    }
+    for criteria in [
+        search([] as [&str; 0], "rust"),
+        search(["title"], "rust").language("english'"),
+        search(["posts.*"], "rust"),
+    ] {
+        assert!(matches!(
+            postgres.table("posts").filter(criteria).to_sql(),
+            Err(DatabaseError::InvalidQuery(_))
+        ));
+    }
+    let sqlite = connection(json!({"driver":"sqlite","database":":memory:"}));
+    assert!(matches!(
+        sqlite
+            .table("posts")
+            .filter(search(["title"], "rust"))
+            .get()
+            .await,
+        Err(DatabaseError::UnsupportedOperation(_))
+    ));
+}
+
+#[tokio::test]
+async fn public_search_matches_ranks_and_uses_the_http_consumer() {
+    let Ok(driver) = std::env::var("TEST_SEARCH_EXPRESSION_DRIVER") else {
+        assert!(std::env::var_os("REQUIRE_SEARCH_EXPRESSION").is_none());
+        return;
+    };
+    let url = std::env::var("TEST_SEARCH_EXPRESSION_URL").unwrap();
+    let db = connection(json!({"driver": driver, "url": url}));
+    let table = "query_search_articles";
+    db.get_schema_builder()
+        .create(table, |schema| {
+            schema.integer("id").primary();
+            schema.string("title", 100);
+            schema.text("body").nullable();
+            schema.full_text(&["title", "body"], Some("query_search_words"));
+        })
+        .await
+        .unwrap();
+    let articles = || db.table(table);
+    articles()
+        .insert(
+            &[
+                (
+                    1,
+                    "Rust databases",
+                    Some("Building a query builder in Rust"),
+                ),
+                (
+                    2,
+                    "Java databases",
+                    Some("Connection pools in Java and Rust"),
+                ),
+                (3, "Gardening", Some("Growing tomatoes in summer")),
+                (
+                    4,
+                    "Rust tips",
+                    Some("Rust ownership Rust lifetimes and Rust traits"),
+                ),
+                (5, "Weekly digest", None),
+            ]
+            .map(|(id, title, body)| {
+                BTreeMap::from([
+                    ("id".into(), id.into()),
+                    ("title".into(), title.into()),
+                    ("body".into(), body.map_or(Value::Null, Value::from)),
+                ])
+            }),
+        )
+        .await
+        .unwrap();
+
+    let rust = search(["title", "body"], "rust");
+    let matches = articles()
+        .filter(rust.clone())
+        .order_by(rust.clone())
+        .pluck("id")
+        .await
+        .unwrap();
+    assert_eq!(matches, [4.into(), 1.into(), 2.into()]);
+    let scores = articles()
+        .select([rust.relevance().alias("score")])
+        .filter(rust.clone())
+        .order_by(rust)
+        .pluck("score")
+        .await
+        .unwrap();
+    let scores = scores
+        .into_iter()
+        .map(f64::decode_query_value)
+        .collect::<DatabaseResult<Vec<_>>>()
+        .unwrap();
+    assert!(scores.windows(2).all(|pair| pair[0] > pair[1]));
+    assert_eq!(
+        articles()
+            .filter(search(["title", "body"], "digest"))
+            .pluck("id")
+            .await
+            .unwrap(),
+        [5.into()]
+    );
+    assert_eq!(
+        articles()
+            .where_full_text(&["title", "body"], "digest")
+            .pluck("id")
+            .await
+            .unwrap(),
+        [5.into()]
+    );
+    if driver == "pgsql" {
+        let mut tx = db.begin_transaction().await.unwrap();
+        tx.statement("set local enable_seqscan = off", &[])
+            .await
+            .unwrap();
+        let mut query = tx
+            .table(table)
+            .filter(search(["title", "body"], "rust -java").websearch());
+        let sql = format!("explain {}", query.to_sql().unwrap());
+        let bindings = query.get_bindings().unwrap();
+        let plan = tx.select(&sql, &bindings).await.unwrap();
+        assert!(plan.iter().any(|row| matches!(row.get_at(0), Some(Value::Text(line)) if line.contains("Bitmap Index Scan on query_search_words"))), "{plan:?}");
+        assert_eq!(
+            tx.table(table)
+                .filter(search(["title", "body"], "rust -java").websearch())
+                .order_by("id")
+                .pluck("id")
+                .await
+                .unwrap(),
+            [1.into(), 4.into()]
+        );
+        tx.roll_back(None).await.unwrap();
+        let phrase = search(["title", "body"], "query builder").phrase();
+        assert_eq!(
+            articles().filter(phrase).pluck("id").await.unwrap(),
+            [1.into()]
+        );
+    } else {
+        let boolean = search(["title", "body"], "+rust -java").boolean();
+        assert_eq!(
+            articles()
+                .filter(boolean)
+                .order_by("id")
+                .pluck("id")
+                .await
+                .unwrap(),
+            [1.into(), 4.into()]
+        );
+        let expanded = search(["title", "body"], "tomatoes").expanded();
+        assert!(
+            articles()
+                .filter(expanded & col("id").eq(3))
+                .exists()
+                .await
+                .unwrap()
+        );
+    }
+
+    async fn ranked() -> Result<ResponseJson<Vec<i64>>, HttpError> {
+        let criteria = search(
+            [SearchArticle::title.expr(), SearchArticle::body.expr()],
+            "rust",
+        );
+        let ids = SearchArticle::query()
+            .from("query_search_articles as ranked")
+            .filter(criteria.clone())
+            .order_by(criteria)
+            .pluck(SearchArticle::id)
+            .await?;
+        Ok(ResponseJson(ids))
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let configuration = json!({
+        "app": {"env":"testing", "locale":"en", "debug":true},
+        "database": {"default":"search", "connections":{"search":{"driver":driver,"url":url}}},
+    });
+    std::fs::write(
+        root.path().join("search-settings.json"),
+        configuration.to_string(),
+    )
+    .unwrap();
+    let mut app = Application::configure(root.path().into())
+        .with_config(|root, _| {
+            let bytes = std::fs::read(root.join("search-settings.json")).unwrap();
+            Ok(serde_json::from_slice(&bytes).unwrap())
+        })
+        .with_routing(Routing::default().api(|router: &mut Router| {
+            router.get("/indexed-articles", ranked)?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://{}/api/indexed-articles",
+        listener.local_addr().unwrap()
+    );
+    let server = tokio::spawn(async move {
+        let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            kernel.clone().handle_transport(request)
+        });
+        axum::serve(listener, router).await.unwrap();
+    });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let response = client.get(url).send().await.unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, json!([4, 1, 2]));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    db.get_schema_builder().drop(table).await.unwrap();
 }
 
 #[tokio::test]
@@ -776,17 +1084,20 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
                     1
                 );
                 if attempt == 0 {
-                    assert_eq!(
+                    // 普通查询在当前任务内会加入事务，另起任务模拟独立的并发写入。
+                    let updated = tokio::spawn(async move {
                         reader
                             .table("articles")
                             .r#where("id", "=", 2)
                             .update(BTreeMap::from([(
                                 "body".into(),
-                                "orbital telescope".into()
-                            ),]))
-                            .await?,
-                        1
-                    );
+                                "orbital telescope".into(),
+                            )]))
+                            .await
+                    })
+                    .await
+                    .unwrap()?;
+                    assert_eq!(updated, 1);
                 }
                 assert_eq!(
                     writer

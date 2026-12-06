@@ -404,6 +404,13 @@ impl Grammar {
             .iter()
             .map(|column| self.column(column))
             .collect::<DatabaseResult<Vec<_>>>()?;
+        Self::mysql_text_search(&columns.join(", "), options)
+    }
+
+    pub(in crate::database::query) fn mysql_text_search(
+        columns: &str,
+        options: FullTextOptions,
+    ) -> DatabaseResult<String> {
         let options = match options {
             FullTextOptions::NaturalLanguage => "in natural language mode",
             FullTextOptions::Boolean => "in boolean mode",
@@ -414,10 +421,7 @@ impl Grammar {
                 ));
             }
         };
-        Ok(format!(
-            "match ({}) against (? {options})",
-            columns.join(", ")
-        ))
+        Ok(format!("match ({columns}) against (? {options})"))
     }
 
     pub(crate) fn postgres_text_vector(
@@ -425,11 +429,18 @@ impl Grammar {
         column: &str,
         language: &str,
     ) -> DatabaseResult<String> {
-        let quoted_language = language.replace('\'', "''");
-        Ok(format!(
-            "to_tsvector('{quoted_language}', {})",
-            self.column(column)?
+        Ok(Self::postgres_text_vector_expression(
+            &self.column(column)?,
+            language,
         ))
+    }
+
+    pub(in crate::database::query) fn postgres_text_vector_expression(
+        column_expression: &str,
+        language: &str,
+    ) -> String {
+        let quoted_language = language.replace('\'', "''");
+        format!("to_tsvector('{quoted_language}', coalesce({column_expression}, ''))")
     }
 
     fn postgres_full_text(
@@ -500,7 +511,7 @@ impl Grammar {
                 } else {
                     self.postgres_text_vector(column, language)?
                 };
-                Ok(if rank {
+                Ok(if rank && vector {
                     format!("coalesce({expr}, ''::tsvector)")
                 } else {
                     expr
@@ -508,13 +519,20 @@ impl Grammar {
             })
             .collect::<DatabaseResult<Vec<_>>>()?
             .join(" || ");
+        Ok((vectors, Self::postgres_text_query(mode, language)))
+    }
+
+    pub(in crate::database::query) fn postgres_text_query(
+        mode: PostgresFullTextMode,
+        language: &str,
+    ) -> String {
         let mode = match mode {
             PostgresFullTextMode::Plain => "plainto_tsquery",
             PostgresFullTextMode::Phrase => "phraseto_tsquery",
             PostgresFullTextMode::WebSearch => "websearch_to_tsquery",
             PostgresFullTextMode::Raw => "to_tsquery",
         };
-        Ok((vectors, format!("{mode}('{language}', ?)")))
+        format!("{mode}('{language}', ?)")
     }
 
     pub(in crate::database::query) fn postgres_full_text_rank(

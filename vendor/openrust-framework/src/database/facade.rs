@@ -93,6 +93,14 @@ impl Db {
         super::query::vector(embedding)
     }
 
+    /// 创建全文检索条件和相关度排序表达式。
+    pub fn search(
+        columns: impl IntoIterator<Item: Into<super::query::Column>>,
+        terms: impl Into<String>,
+    ) -> super::query::Search {
+        super::query::search(columns, terms)
+    }
+
     /// 创建子查询的存在条件。
     pub fn exists(query: impl super::query::IntoExists) -> super::query::Condition {
         super::query::exists(query)
