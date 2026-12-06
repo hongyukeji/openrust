@@ -351,6 +351,38 @@ pub async fn store_embedding(
 }
 ```
 
+### 型別化憑據欄位 {#typed-credential-columns}
+
+在 `#[model]` 宣告中用 `PasswordHash` 儲存密碼雜湊，用 `Option<RememberToken>` 表示可為空值的記住登入權杖。為兩個欄位加上 `#[serde(skip)]`，即可從 Eloquent 和 JSON 輸出中隱藏。
+
+型別化建立與更新建構器接受密碼文字或 `Password`，執行寫入時使用選定應用程式的雜湊服務處理。既有的 `PasswordHash` 可直接寫入。權杖欄位接受文字、`RememberToken` 或 `None`。
+
+```rust
+use openrust::{
+    auth::RememberToken,
+    database::DatabaseResult,
+    hash::{Password, PasswordHash},
+    model::{create, model},
+};
+
+#[model]
+pub struct Account {
+    pub id: i64,
+    pub email: String,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+}
+
+pub async fn create_with_credentials(
+    email: String,
+    password: Password,
+) -> DatabaseResult<Account> {
+    create!(Account { email, password, remember_token: None::<&str> }).await
+}
+```
+
 ### 雜湊轉換
 
 在模型的 `casts()` 中為 `password` 宣告 `AttributeCast::Hashed`。`create` 和 `update` 會在賦值時執行轉換。直接寫入明文時使用 `set_attribute_value_async`，應用程式的雜湊服務會在執行緒池中運算，避免阻塞非同步執行器。

@@ -1,9 +1,9 @@
 use std::fmt;
 
-use crate::database::{DatabaseError, Value};
+use crate::database::{DatabaseError, DatabaseResult, QueryDecode, Value};
 
 /// 已存储的记住登录令牌。调试输出隐藏内容，不支持自动序列化。
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct RememberToken(String);
 
 impl RememberToken {
@@ -50,5 +50,11 @@ impl TryFrom<&Value> for RememberToken {
             Value::Text(token) => Ok(Self::from(token.as_str())),
             _ => Err(DatabaseError::InvalidQuery("记住登录令牌必须为文本")),
         }
+    }
+}
+
+impl QueryDecode for RememberToken {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        String::decode_query_value(value).map(Self::from)
     }
 }

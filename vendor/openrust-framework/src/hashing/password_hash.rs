@@ -1,9 +1,9 @@
 use std::fmt;
 
-use crate::database::{DatabaseError, Value};
+use crate::database::{DatabaseError, DatabaseResult, QueryDecode, Value};
 
 /// 已存储的密码哈希。调试输出隐藏内容，不支持自动序列化。
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct PasswordHash(String);
 
 impl PasswordHash {
@@ -66,5 +66,11 @@ impl TryFrom<&Value> for PasswordHash {
             Value::Text(hash) => Ok(Self::from(hash.as_str())),
             _ => Err(DatabaseError::InvalidQuery("密码哈希必须为文本")),
         }
+    }
+}
+
+impl QueryDecode for PasswordHash {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        String::decode_query_value(value).map(Self::from)
     }
 }

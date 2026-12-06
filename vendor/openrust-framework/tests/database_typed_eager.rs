@@ -2266,6 +2266,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
     Box::pin(replica_consumer::exercise(connection)).await?;
     Box::pin(delete_consumer::exercise(connection)).await?;
     Box::pin(create_hook_consumer::exercise(connection)).await?;
+    Box::pin(credential_consumer::exercise(connection)).await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -2332,6 +2333,180 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
         .delete()
         .await?;
     Ok(())
+}
+
+mod credential_consumer {
+    use openrust::{
+        auth::RememberToken,
+        database::{Connection, DatabaseError, DatabaseResult, QueryDecode, Value},
+        hash::{self, MAX_PASSWORD_BYTES, Password, PasswordHash},
+        model::{Faker, IntoCreate, Model, create, factory, model, row},
+    };
+
+    #[model(table = "typed_credentials")]
+    struct Account {
+        id: i64,
+        name: String,
+        #[serde(skip)]
+        password: PasswordHash,
+        #[serde(skip_serializing)]
+        remember_token: Option<RememberToken>,
+    }
+
+    #[factory(Account)]
+    struct AccountFactory;
+
+    impl AccountFactory {
+        fn definition(_: &mut Faker) -> impl IntoCreate<Account> {
+            create!(Account {
+                name: "工厂账户",
+                password: "fixture-password",
+                remember_token: "fixture-token",
+            })
+        }
+    }
+
+    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        connection
+            .get_schema_builder()
+            .create("typed_credentials", |table| {
+                table.id();
+                table.string("name", None).unique();
+                table.string("password", None);
+                table.string("remember_token", None).nullable();
+            })
+            .await?;
+
+        let too_long = "x".repeat(MAX_PASSWORD_BYTES + 1);
+        let invalid_batch = too_long.clone();
+        let denied = create!(Account {
+            name: "拒绝明文",
+            password: too_long.clone(),
+        })
+        .await;
+        assert!(matches!(
+            denied,
+            Err(DatabaseError::AttributeHashing(
+                hash::HashError::PasswordTooLong
+            ))
+        ));
+        assert_eq!(Account::query().count().await?, 0);
+        let denied_batch = Account::factory()
+            .count(2)
+            .sequence(move |row, _, index| {
+                let password = if index == 0 {
+                    "first-valid"
+                } else {
+                    invalid_batch.as_str()
+                };
+                row.name(format!("回滚{index}")).password(password)
+            })
+            .create()
+            .await;
+        assert!(matches!(
+            denied_batch,
+            Err(DatabaseError::AttributeHashing(
+                hash::HashError::PasswordTooLong
+            ))
+        ));
+        assert_eq!(Account::query().count().await?, 0);
+
+        let mut account = create!((Account::factory()
+            .state(move |create, _| create.password(too_long.clone()))) {
+            name: "显式覆盖",
+            password: Password::from("validated-password"),
+        })
+        .await?;
+        assert!(hash::check("validated-password", &account.password).await);
+        assert_eq!(
+            account.remember_token.as_ref().unwrap().as_str(),
+            "fixture-token"
+        );
+        let public = account.to_array()?;
+        assert!(!public.contains_key("password"));
+        assert!(!public.contains_key("remember_token"));
+        let json = serde_json::to_value(&account).unwrap();
+        assert!(json.get("password").is_none() && json.get("remember_token").is_none());
+
+        let same_hash = Account::factory()
+            .count(2)
+            .sequence(|row, _, index| row.name(format!("批次{index}")))
+            .create()
+            .await?;
+        assert_ne!(same_hash[0].id, same_hash[1].id);
+        assert_eq!(same_hash[0].password, same_hash[1].password);
+        assert!(hash::check("fixture-password", &same_hash[0].password).await);
+
+        account
+            .update()
+            .password("updated-password")
+            .remember_token(None::<&str>)
+            .await?;
+        assert!(hash::check("updated-password", &account.password).await);
+        assert!(account.remember_token.is_none());
+        let existing_hash = hash::make("persisted-hash")
+            .await
+            .map_err(DatabaseError::AttributeHashing)?;
+        account.update().password(existing_hash.as_str()).await?;
+        assert_ne!(account.password, existing_hash);
+        assert!(hash::check(existing_hash.as_str(), &account.password).await);
+        account.password = existing_hash.clone();
+        account.remember_token = Some(RememberToken::from("dirty-token"));
+        account.save().await?;
+        let stored = Account::find_or_fail(account.id).await?;
+        assert_eq!(stored.password, existing_hash);
+        assert_eq!(
+            stored.remember_token.as_ref().unwrap().as_str(),
+            "dirty-token"
+        );
+        assert!(format!("{:?}", stored.password).contains("[redacted]"));
+        assert!(!format!("{:?}", stored.remember_token).contains("dirty-token"));
+
+        let projected = Account::query()
+            .filter(Account::id.eq(account.id))
+            .value(Account::password)
+            .await?
+            .unwrap();
+        assert_eq!(projected, existing_hash);
+        assert!(PasswordHash::decode_query_value(Value::from(1_i64)).is_err());
+        assert!(RememberToken::decode_query_value(Value::from(1_i64)).is_err());
+
+        assert_eq!(
+            Account::insert([row!(Account {
+                name: "批量插入",
+                password: "inserted-password"
+            })])
+            .await?,
+            1
+        );
+        assert_eq!(
+            Account::factory()
+                .count(1)
+                .sequence(|row, _, _| row.name("直接工厂插入"))
+                .insert()
+                .await?,
+            1
+        );
+        let inserted = Account::first_where(Account::name.eq("批量插入"))
+            .await?
+            .unwrap();
+        assert!(hash::check("inserted-password", &inserted.password).await);
+        let predicate = Account::query().filter(Account::id.eq(inserted.id));
+        assert_eq!(predicate.update().password("mass-password").await?, 1);
+        assert!(
+            hash::check(
+                "mass-password",
+                Account::find_or_fail(inserted.id).await?.password
+            )
+            .await
+        );
+        assert_eq!(connection.table("typed_credentials").count().await?, 5);
+        connection
+            .get_schema_builder()
+            .drop("typed_credentials")
+            .await?;
+        Ok(())
+    }
 }
 
 mod create_hook_consumer {
@@ -9987,6 +10162,7 @@ async fn sqlite_typed_eager_through_http() {
 
     async fn write_declared_model() -> Result<ResponseJson<Json>, HttpError> {
         Box::pin(create_hook_consumer::exercise(&Db::connection(None)?)).await?;
+        Box::pin(credential_consumer::exercise(&Db::connection(None)?)).await?;
         Box::pin(replica_consumer::exercise(&Db::connection(None)?)).await?;
         Box::pin(exercise_typed_morph_columns(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;

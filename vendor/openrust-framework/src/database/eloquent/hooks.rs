@@ -308,10 +308,13 @@ impl<M: Model> Draft<M> {
         value: T,
     ) {
         let mut assignments = Assignments::new();
-        match assignments.__set(column, value.clone()) {
-            Ok(()) => {
+        match assignments
+            .__set(column, value.clone())
+            .and_then(|()| assignments.__attributes())
+        {
+            Ok(attributes) => {
                 self.fields.insert(column.name(), Box::new(value));
-                self.changes.extend(assignments.__attributes());
+                self.changes.extend(attributes);
             }
             Err(error) => {
                 self.error.get_or_insert(error);

@@ -729,9 +729,9 @@ pub trait Model: Sized + Send + Sync + 'static {
     fn __create_from_literal(
         assignments: DatabaseResult<super::CreateFields<Self>>,
     ) -> crate::database::DatabaseFuture<'static, DatabaseResult<Self>> {
-        Box::pin(
-            async move { Self::__create_from_assignments(assignments?.into_attributes()?).await },
-        )
+        Box::pin(async move {
+            Self::__create_from_assignments(assignments?.into_attributes().await?).await
+        })
     }
 
     fn new_instance(attributes: Attributes) -> DatabaseResult<Self> {

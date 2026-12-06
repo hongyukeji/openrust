@@ -56,6 +56,18 @@ impl From<&str> for Password {
     }
 }
 
+impl From<&String> for Password {
+    fn from(value: &String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
+impl From<&Password> for Password {
+    fn from(value: &Password) -> Self {
+        value.clone()
+    }
+}
+
 impl<'de> Deserialize<'de> for Password {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer).map(Self::from)

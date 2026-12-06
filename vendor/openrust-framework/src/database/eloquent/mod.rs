@@ -78,7 +78,7 @@ pub use exists::{IntoHas, MorphOf, MorphRelation};
 pub use fields::FieldModel as __FieldModel;
 pub(crate) use fields::FieldModel;
 #[doc(hidden)]
-pub use fill::{__FillReplicaColumn, __ReplicaColumn};
+pub use fill::{__FillReplicaColumn, __ReplicaColumn, FilledValue};
 pub use fill::{Assignments, Fill, FillRef, FillValue, Replica, update_filled};
 pub use hooks::{Change, Changes, Draft, Hooks, Updated};
 #[doc(hidden)]
@@ -92,9 +92,9 @@ pub use metadata::ModelMetadata;
 pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
 pub use model_fields::{
-    __copy_declared_without_relations, __declared_column_changes, __model_column, BelongsTo,
-    BelongsToMany, HasMany, HasManyThrough, HasOne, HasOneThrough, MorphMany, MorphOne,
-    MorphToMany, MorphedByMany,
+    __HiddenColumn, __TrackHiddenColumn, __copy_declared_without_relations,
+    __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasManyThrough,
+    HasOne, HasOneThrough, MorphMany, MorphOne, MorphToMany, MorphedByMany,
 };
 pub use model_list::ModelList;
 #[doc(hidden)]

@@ -351,6 +351,38 @@ pub async fn store_embedding(
 }
 ```
 
+### Typed Credential Columns {#typed-credential-columns}
+
+Use `PasswordHash` for a stored password and `Option<RememberToken>` for a nullable remember token on a `#[model]` type. Set `#[serde(skip)]` on both fields to hide them from Eloquent and JSON output.
+
+Typed creation and update builders accept password text or `Password`. They hash the input with the selected application's hasher when the write runs. A supplied `PasswordHash` is ready for storage. The token column accepts text, a `RememberToken`, or `None`.
+
+```rust
+use openrust::{
+    auth::RememberToken,
+    database::DatabaseResult,
+    hash::{Password, PasswordHash},
+    model::{create, model},
+};
+
+#[model]
+pub struct Account {
+    pub id: i64,
+    pub email: String,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+}
+
+pub async fn create_with_credentials(
+    email: String,
+    password: Password,
+) -> DatabaseResult<Account> {
+    create!(Account { email, password, remember_token: None::<&str> }).await
+}
+```
+
 ### Hashed Casting
 
 Declare `AttributeCast::Hashed` for `password` in the model's `casts()`. `create` and `update` apply the cast when they assign attributes. To assign a plaintext value directly, use `set_attribute_value_async` so the application's hash service can run the work off the async executor.

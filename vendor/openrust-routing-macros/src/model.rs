@@ -262,6 +262,7 @@ struct Scalar {
     column: LitStr,
     key: bool,
     default: bool,
+    hidden: bool,
 }
 
 fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option<Relation>)> {
@@ -271,6 +272,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
     let mut column = None;
     let mut key = false;
     let mut default = false;
+    let mut hidden = false;
     let mut retained = Vec::new();
     for attr in std::mem::take(&mut field.attrs) {
         if let Some(kind) = Kind::of(&attr) {
@@ -354,6 +356,13 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                 return Err(Error::new_spanned(attr, "请使用 `#[default]`"));
             }
             default = true;
+        } else if attr.path().is_ident("serde") {
+            let settings = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+            let hides_field = |option: &Meta| matches!(option, Meta::Path(path) if path.is_ident("skip") || path.is_ident("skip_serializing"));
+            hidden |= settings.iter().any(hides_field);
+            if serde || !settings.iter().all(hides_field) {
+                retained.push(attr);
+            }
         } else {
             retained.push(attr);
         }
@@ -434,6 +443,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             column,
             key,
             default,
+            hidden,
         }),
         None,
     ))
@@ -1081,9 +1091,16 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             )
         },
     );
-    let changes = columns.iter().map(|Scalar { field, column, .. }| quote!(
-        ::openrust::model::__declared_column_changes(&self.__eloquent_state, &mut changes, #column, &self.#field)?;
-    ));
+    let changes = columns.iter().map(|Scalar { field, column, hidden, .. }| {
+        if *hidden {
+            quote!({
+                use #framework::__TrackHiddenColumn as _;
+                (&&#framework::__HiddenColumn(&self.#field)).__track(&self.__eloquent_state, &mut changes, #column)?;
+            })
+        } else {
+            quote!(::openrust::model::__declared_column_changes(&self.__eloquent_state, &mut changes, #column, &self.#field)?;)
+        }
+    });
     let replica_columns = columns.iter()
         .filter(|column| column.field != key.field && column.field != "created_at" && column.field != "updated_at")
         .map(|Scalar { field, column, .. }| quote! {
@@ -1135,6 +1152,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         .iter()
         .filter(|column| column.field != key.field)
         .map(|column| &column.column);
+    let hidden = columns
+        .iter()
+        .filter(|column| column.hidden)
+        .map(|column| &column.column);
     let timestamp = |name: &str| {
         columns
             .iter()
@@ -1175,10 +1196,14 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
         /// 一条可交给声明式模型批量插入或更新的记录。
         #[must_use = "记录由 insert 或 upsert 写入"]
-        #vis struct #row(::openrust::database::DatabaseResult<#framework::Attributes>);
+        #vis struct #row(::openrust::database::DatabaseResult<#framework::Assignments<#name>>);
 
         impl ::openrust::model::IntoRow<#name> for #row {
             fn __into_row(self) -> ::openrust::database::DatabaseResult<#framework::Attributes> {
+                self.0?.__attributes()
+            }
+
+            fn __into_row_fields(self) -> ::openrust::database::DatabaseResult<#framework::Assignments<#name>> {
                 self.0
             }
         }
@@ -1338,7 +1363,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
 
             #[doc(hidden)]
-            #vis fn __row_from_assignments(attributes: ::openrust::database::DatabaseResult<#framework::Attributes>) -> #row {
+            #vis fn __row_from_assignments(attributes: ::openrust::database::DatabaseResult<#framework::Assignments<Self>>) -> #row {
                 #row(attributes)
             }
 
@@ -1438,7 +1463,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             fn metadata() -> &'static #framework::ModelMetadata {
                 static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)
                     .primary_key(#primary).incrementing(#integer_key).timestamps(#created_at, #updated_at)
-                    .fillable(&[#(#fillable),*]) #connection;
+                    .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #connection;
                 &META
             }
             #route

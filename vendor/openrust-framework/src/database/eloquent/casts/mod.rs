@@ -11,6 +11,7 @@ mod enum_cast;
 mod enum_collection;
 mod fluent;
 mod hashed;
+pub(super) use hashed::hash_password;
 mod html_string;
 mod json;
 mod json_path;

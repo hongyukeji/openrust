@@ -1,9 +1,9 @@
 use std::{marker::PhantomData, ops::Deref, sync::Arc};
 
-use crate::database::{DatabaseError, DatabaseResult, QueryDecode};
+use crate::database::{DatabaseError, DatabaseResult, QueryDecode, Value};
 
 use super::{
-    Attributes, Column, JoinRow, Model, ModelState, Numeric, Ordered, QueryTable,
+    Attributes, Column, FillValue, JoinRow, Model, ModelState, Numeric, Ordered, QueryTable,
     RelatedCollection, RelationAggregate, relations::JoinedCollection,
 };
 
@@ -31,17 +31,69 @@ pub fn __declared_column_changes<T: QueryDecode + Default + serde::Serialize>(
     column: &'static str,
     value: &T,
 ) -> DatabaseResult<()> {
-    let new = super::column_aggregate::encode(value)?;
+    track_column(state, changes, column, value, |value| {
+        super::column_aggregate::encode(value)
+    })
+}
+
+fn track_column<T: QueryDecode + Default>(
+    state: &ModelState,
+    changes: &mut Attributes,
+    column: &'static str,
+    value: &T,
+    encode: impl Fn(&T) -> DatabaseResult<Value>,
+) -> DatabaseResult<()> {
+    let new = encode(value)?;
     let current = state
         .get_attribute(column)
         .cloned()
         .map(T::decode_query_value)
         .transpose()?
         .unwrap_or_default();
-    if new != super::column_aggregate::encode(current)? {
+    if new != encode(&current)? {
         changes.insert(column.to_owned(), new);
     }
     Ok(())
+}
+
+/// 隐藏列可用数据库值比较变更，凭据无需支持 JSON 序列化。
+#[doc(hidden)]
+pub struct __HiddenColumn<'a, T>(pub &'a T);
+
+#[doc(hidden)]
+pub trait __TrackHiddenColumn {
+    fn __track(
+        self,
+        state: &ModelState,
+        changes: &mut Attributes,
+        column: &'static str,
+    ) -> DatabaseResult<()>;
+}
+
+impl<T: QueryDecode + Default + serde::Serialize> __TrackHiddenColumn for &&__HiddenColumn<'_, T> {
+    fn __track(
+        self,
+        state: &ModelState,
+        changes: &mut Attributes,
+        column: &'static str,
+    ) -> DatabaseResult<()> {
+        __declared_column_changes(state, changes, column, self.0)
+    }
+}
+
+impl<T: QueryDecode + Default + FillValue<T> + Clone> __TrackHiddenColumn
+    for &__HiddenColumn<'_, T>
+{
+    fn __track(
+        self,
+        state: &ModelState,
+        changes: &mut Attributes,
+        column: &'static str,
+    ) -> DatabaseResult<()> {
+        track_column(state, changes, column, self.0, |value| {
+            value.clone().fill_value()
+        })
+    }
 }
 
 #[doc(hidden)]

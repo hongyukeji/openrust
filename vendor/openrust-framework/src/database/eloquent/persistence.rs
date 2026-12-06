@@ -413,7 +413,7 @@ impl BatchWrite {
 }
 
 pub(super) async fn write_declared_rows<M: Model>(
-    rows: Vec<Attributes>,
+    rows: Vec<super::Assignments<M>>,
     required: &[&'static str],
     mut write: BatchWrite,
 ) -> DatabaseResult<u64> {
@@ -431,10 +431,12 @@ pub(super) async fn write_declared_rows<M: Model>(
         updates.push(column);
     }
     let mut prepared = Vec::with_capacity(rows.len());
-    for attributes in rows {
+    for fields in rows {
         let mut model = M::from_state(ModelState::default());
         model.state_mut().connection = Some(connection.clone());
-        model.force_fill_async(attributes).await?;
+        model
+            .force_fill_async(fields.resolve(Some(&connection)).await?)
+            .await?;
         prepared.push(prepare_declared_model(&connection, model, required, time.as_ref()).await?);
     }
 

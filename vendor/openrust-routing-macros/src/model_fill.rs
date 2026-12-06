@@ -316,9 +316,7 @@ pub(crate) fn row(input: syn::Expr) -> Result<TokenStream> {
             ));
         };
         let (model, assignments) = model_assignments(input)?;
-        Ok(
-            quote!(<#model>::__row_from_assignments((#assignments).map(::openrust::model::Assignments::__attributes))),
-        )
+        Ok(quote!(<#model>::__row_from_assignments(#assignments)))
     };
     if let syn::Expr::Array(array) = input {
         if array.elems.is_empty() {

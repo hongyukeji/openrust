@@ -351,6 +351,38 @@ pub async fn store_embedding(
 }
 ```
 
+### 类型化凭据列 {#typed-credential-columns}
+
+在 `#[model]` 声明中用 `PasswordHash` 存储密码哈希，用 `Option<RememberToken>` 表示可空的记住登录令牌。给这两列添加 `#[serde(skip)]`，即可从 Eloquent 和 JSON 输出中隐藏。
+
+类型化创建和更新构建器接收密码文本或 `Password`，执行写入时使用所选应用的哈希服务处理。已有的 `PasswordHash` 可直接写入。令牌列接收文本、`RememberToken` 或 `None`。
+
+```rust
+use openrust::{
+    auth::RememberToken,
+    database::DatabaseResult,
+    hash::{Password, PasswordHash},
+    model::{create, model},
+};
+
+#[model]
+pub struct Account {
+    pub id: i64,
+    pub email: String,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+}
+
+pub async fn create_with_credentials(
+    email: String,
+    password: Password,
+) -> DatabaseResult<Account> {
+    create!(Account { email, password, remember_token: None::<&str> }).await
+}
+```
+
 ### 哈希转换
 
 在模型的 `casts()` 中为 `password` 声明 `AttributeCast::Hashed`。`create` 和 `update` 会在赋值时执行转换。直接写入明文时使用 `set_attribute_value_async`，应用的哈希服务会在线程池中计算，避免阻塞异步执行器。

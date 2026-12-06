@@ -8,7 +8,7 @@ use crate::{
         hashing::Hasher,
     },
     database::{Connection, DatabaseError, DatabaseResult, Value},
-    hashing::{HashError, HashOptions},
+    hashing::{HashError, HashOptions, MAX_PASSWORD_BYTES, Password},
 };
 
 enum Input {
@@ -22,13 +22,7 @@ fn prepare(value: Value, connection: Option<&Connection>) -> DatabaseResult<Inpu
         Value::Text(text) => text,
         value => super::primitive::scalar_string(&value)?,
     });
-    let hasher = Connection::model_container(connection)
-        .ok_or_else(|| BindingResolutionError::NotBound {
-            service: "hash".into(),
-        })
-        .and_then(|container| container.make::<dyn Hasher>())
-        .map_err(Into::into)
-        .map_err(DatabaseError::AttributeHashing)?;
+    let hasher = hasher(connection)?;
     if hasher
         .info(&text)
         .map_err(DatabaseError::AttributeHashing)?
@@ -44,6 +38,30 @@ fn prepare(value: Value, connection: Option<&Connection>) -> DatabaseResult<Inpu
         return Err(DatabaseError::AttributeHashing(HashError::InvalidOptions));
     }
     Ok(Input::Ready(Value::Text((*text).clone())))
+}
+
+fn hasher(connection: Option<&Connection>) -> DatabaseResult<Arc<dyn Hasher>> {
+    Connection::model_container(connection)
+        .ok_or_else(|| BindingResolutionError::NotBound {
+            service: "hash".into(),
+        })
+        .and_then(|container| container.make::<dyn Hasher>())
+        .map_err(Into::into)
+        .map_err(DatabaseError::AttributeHashing)
+}
+
+pub(in crate::database::eloquent) async fn hash_password(
+    password: Password,
+    connection: Option<&Connection>,
+) -> DatabaseResult<Value> {
+    if password.as_str().len() > MAX_PASSWORD_BYTES {
+        return Err(DatabaseError::AttributeHashing(HashError::PasswordTooLong));
+    }
+    hasher(connection)?
+        .make(password.as_ref(), &HashOptions::new())
+        .await
+        .map(Value::Text)
+        .map_err(DatabaseError::AttributeHashing)
 }
 
 pub(super) fn write(value: Value, connection: Option<&Connection>) -> DatabaseResult<Value> {

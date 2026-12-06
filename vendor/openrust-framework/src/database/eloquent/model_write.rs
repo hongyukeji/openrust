@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fmt,
     future::IntoFuture,
     ops::{Add, Sub},
@@ -15,6 +15,7 @@ use crate::database::{
     events::with_query_caller,
     query::{ArithmeticOperator, ColumnArithmetic, IntoCondition},
 };
+use crate::hash::Password;
 
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
@@ -312,18 +313,16 @@ impl<M: Model> CreateFields<M> {
     pub fn __fill(&mut self, input: impl Fill<M>) -> DatabaseResult<()> {
         let mut fields = Assignments::new();
         input.__fill(&mut fields)?;
-        let attributes = fields.__attributes();
-        self.parents
-            .retain(|column, _| !attributes.contains_key(*column));
-        self.columns.extend(attributes);
+        self.parents.retain(|column, _| !fields.contains(column));
+        self.columns.merge(fields);
         Ok(())
     }
 
-    pub(super) fn into_attributes(self) -> DatabaseResult<Attributes> {
+    pub(super) async fn into_attributes(self) -> DatabaseResult<Attributes> {
         if !self.parents.is_empty() || !self.children.is_empty() {
             return Err(DatabaseError::InvalidQuery("嵌套创建需要声明式模型"));
         }
-        Ok(self.columns.__attributes())
+        self.columns.resolve(None).await
     }
 }
 
@@ -606,7 +605,7 @@ fn assign_morph_parent<M: Model, E: Morph>(
     };
     fields
         .columns
-        .extend(Attributes::from([(relation.type_column().into(), alias)]));
+        .insert_raw(relation.type_column().into(), alias);
     fields.columns.remove(id);
     fields.parents.shift_remove(id);
     let associate = move |model: Option<E>, connection: &Connection| {
@@ -674,10 +673,8 @@ fn set_morph_update<M: Model, E: Morph, const OPTIONAL: bool>(
     pending.assign(|attributes| {
         let relation = (field.relation)();
         let assignment = morph_assignment(&relation, value.__morph())?;
-        attributes.extend(Attributes::from([
-            (relation.type_column().into(), assignment.alias()),
-            (relation.id_column().into(), assignment.key().clone()),
-        ]));
+        attributes.insert_raw(relation.type_column().into(), assignment.alias());
+        attributes.insert_raw(relation.id_column().into(), assignment.key().clone());
         updates.insert(
             field.name,
             MorphUpdate {
@@ -1075,11 +1072,10 @@ impl<M: Model> CreateBuilder<M> {
     pub fn __with_assignments(mut self, assignments: DatabaseResult<CreateFields<M>>) -> Self {
         self.pending.assign(|fields| {
             let overrides = assignments?;
-            let attributes = overrides.columns.__attributes();
             fields
                 .parents
-                .retain(|name, _| !attributes.contains_key(*name));
-            fields.columns.extend(attributes);
+                .retain(|name, _| !overrides.columns.contains(name));
+            fields.columns.merge(overrides.columns);
             for (name, parent) in overrides.parents {
                 fields.columns.remove(name);
                 fields.parents.shift_remove(name);
@@ -1206,6 +1202,7 @@ impl<M: Model> CreateBuilder<M> {
             factory.validate_insert()?;
         }
         let connection = create.model.get_connection()?;
+        create.resolve_passwords(&connection).await?;
         let pool = create
             .factory
             .as_ref()
@@ -1271,13 +1268,15 @@ impl<M: Model> CreateBuilder<M> {
             .factory
             .map(|input| -> DatabaseResult<_> { Ok((input.source, (*input.row)?)) })
             .transpose()?;
-        attributes.extend(columns.__attributes());
+        let (values, mut passwords) = columns.split();
+        attributes.extend(values);
         let (mut model, attributes, protected) = match self.context {
             Some(context) => context(attributes)?,
             None => (draft()?, attributes, Vec::new()),
         };
         for column in protected {
             parents.shift_remove(column);
+            passwords.remove(column);
         }
         let connection = match &factory {
             Some((factory, _)) => {
@@ -1295,6 +1294,8 @@ impl<M: Model> CreateBuilder<M> {
             model,
             factory,
             attributes,
+            passwords,
+            factory_scope: self.factory_scope,
             parents,
             children,
             attachments: self.attachments,
@@ -1310,6 +1311,8 @@ struct PreparedCreate<M: Model> {
     model: M,
     factory: Option<(Box<Factory<M>>, EvaluatedFactoryRow<M>)>,
     attributes: CreateAttributes,
+    passwords: BTreeMap<String, Password>,
+    factory_scope: Option<FactoryBuildScope>,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
     children: NestedChildren<M>,
     attachments: Vec<CreateAttachment<M>>,
@@ -1320,9 +1323,27 @@ struct PreparedCreate<M: Model> {
 }
 
 impl<M: Model> PreparedCreate<M> {
-    fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
+    async fn resolve_passwords(&mut self, connection: &Connection) -> DatabaseResult<()> {
+        let values = super::fill::resolve_passwords(
+            std::mem::take(&mut self.passwords),
+            Some(connection),
+            self.factory_scope.as_ref(),
+        )
+        .await?;
+        self.attributes.extend(values);
+        Ok(())
+    }
+
+    fn run(
+        mut self,
+        transaction: Option<&mut Transaction>,
+    ) -> DatabaseFuture<'_, DatabaseResult<M>> {
         let quietly = self.quietly;
         let work = with_query_caller(self.caller, async move {
+            if !self.passwords.is_empty() {
+                let connection = self.model.get_connection()?;
+                self.resolve_passwords(&connection).await?;
+            }
             let writes_relations = !self.attachments.is_empty()
                 || !self.parents.is_empty()
                 || !self.children.is_empty();
@@ -1726,7 +1747,7 @@ async fn insert_or_first<M: Model>(
 }
 
 struct UpdateFromCreate<M> {
-    attributes: Attributes,
+    attributes: Assignments<M>,
     parents: Vec<(&'static str, ExistingParent<M>)>,
     quietly: bool,
 }
@@ -1749,7 +1770,7 @@ fn split_create_update<M: Model>(
         parents
             .collect::<Option<Vec<_>>>()
             .map(|parents| UpdateFromCreate {
-                attributes: fields.columns.attributes().clone(),
+                attributes: fields.columns.clone(),
                 parents,
                 quietly: create.quietly,
             })
@@ -1770,13 +1791,13 @@ impl<M: Model> UpdateFromCreate<M> {
         let mut holds = Vec::with_capacity(self.parents.len());
         for (column, resolve) in self.parents {
             let (key, hold) = resolve(model, &connection)?;
-            self.attributes.insert(column.into(), key);
+            self.attributes.insert_raw(column.into(), key);
             holds.push(hold);
         }
         let mut update = UpdateBuilder::__new(model);
         update.pending.caller = caller;
         update.pending.assign(|assignments| {
-            assignments.extend(self.attributes);
+            assignments.merge(self.attributes);
             Ok(())
         });
         update.quietly = self.quietly;
@@ -1975,13 +1996,25 @@ impl<M: CreateModel> CreateMany<M> {
 pub trait IntoRow<M: Model>: Send {
     #[doc(hidden)]
     fn __into_row(self) -> DatabaseResult<Attributes>;
+
+    #[doc(hidden)]
+    fn __into_row_fields(self) -> DatabaseResult<Assignments<M>>
+    where
+        Self: Sized,
+    {
+        self.__into_row().map(Assignments::from_raw)
+    }
 }
 
 impl<M: Model, F: Fill<M>> IntoRow<M> for F {
     fn __into_row(self) -> DatabaseResult<Attributes> {
+        self.__into_row_fields()?.__attributes()
+    }
+
+    fn __into_row_fields(self) -> DatabaseResult<Assignments<M>> {
         let mut assignments = Assignments::new();
         self.__fill(&mut assignments)?;
-        Ok(assignments.__attributes())
+        Ok(assignments)
     }
 }
 
@@ -2018,7 +2051,7 @@ fn write_rows<M: Model, V: IntoRow<M>>(
 ) -> DatabaseFuture<'static, DatabaseResult<u64>> {
     let rows = rows
         .into_iter()
-        .map(IntoRow::__into_row)
+        .map(IntoRow::__into_row_fields)
         .collect::<DatabaseResult<Vec<_>>>();
     Box::pin(with_query_caller(Location::caller(), async move {
         persistence::write_declared_rows::<M>(rows?, required, write).await
@@ -2148,18 +2181,20 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
             quietly,
         } = self;
         let work = with_query_caller(pending.caller, async move {
-            let attributes = pending.assignments?.__attributes();
+            let assignments = pending.assignments?;
             if !model.state().exists() {
                 return Err(DatabaseError::ModelNotFound(model.get_table()));
             }
-            if attributes.is_empty() && arithmetic.is_empty() {
+            if assignments.is_empty() && arithmetic.is_empty() {
                 return Ok(());
             }
+            let connection = model.get_connection()?;
+            let attributes = assignments.resolve(Some(&connection)).await?;
             for update in morph_updates
                 .values()
                 .filter(|update| update.matches(&attributes))
             {
-                update.assignment.check_source(&model.get_connection()?)?;
+                update.assignment.check_source(&connection)?;
             }
             let hold = |model: &mut M| {
                 for (&name, update) in &morph_updates {
@@ -2309,20 +2344,20 @@ impl<M: Model> IntoFuture for MassUpdateBuilder<M> {
             morph_updates,
         } = self;
         Box::pin(with_query_caller(pending.caller, async move {
-            let attributes = pending.assignments?.__attributes();
-            if attributes.is_empty() && arithmetic.is_empty() {
+            let assignments = pending.assignments?;
+            if assignments.is_empty() && arithmetic.is_empty() {
                 return Ok(0);
             }
             let Some(mut query) = query? else {
                 return Ok(0);
             };
+            let connection = query.bind_source_connection()?;
+            let attributes = assignments.resolve(Some(&connection)).await?;
             for update in morph_updates
                 .values()
                 .filter(|update| update.matches(&attributes))
             {
-                update
-                    .assignment
-                    .check_source(&query.bind_source_connection()?)?;
+                update.assignment.check_source(&connection)?;
             }
             query
                 .update_value_assignments(Values::from(attributes), arithmetic)
