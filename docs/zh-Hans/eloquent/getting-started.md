@@ -332,13 +332,13 @@ transaction.commit().await?;
 
 ### 游标 {#cursors}
 
-调用 `cursor()` 可在轮询时逐行水合模型。模型作用域、属性转换与 `Retrieved` 事件仍然生效。需要预加载关系时，请使用分批查询。读取期间游标占用一个数据库连接。如果读取事件监听器还要查询，需要另一个可用连接。
+调用 `cursor()` 可在轮询时逐行水合模型。模型作用域、属性转换与 `Retrieved` 事件仍然生效。模型游标在创建时捕获连接和作用域。显式预加载会使游标返回错误，需要预加载关系时请使用分批查询。读取期间游标占用一个数据库连接。如果读取事件监听器还要查询，需要另一个可用连接。
 
 ```rust
-use futures_util::TryStreamExt as _;
 use openrust::database::{DatabaseResult, eloquent::Model};
+use openrust::stream::TryStreamExt as _;
 
-async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
+pub async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
     let mut models = M::query()?.cursor();
     models.try_next().await
 }
@@ -346,7 +346,7 @@ async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
 
 ### 分批读取结果 {#chunking-results}
 
-Eloquent 查询的 `chunk(count, callback)` 将每页作为模型集合交给异步回调。没有指定排序时按主键排序。回调执行前，每批都会触发模型读取事件、预加载关系并调用模型集合工厂。参见[查询构建器的分批规则](../database/queries.md#chunking-results)。
+Eloquent 查询的 `chunk_with(count, callback)` 将每页作为模型集合交给异步回调。没有指定排序时按主键排序。回调执行前，每批都会触发模型读取事件、预加载关系并调用模型集合工厂。参见[查询构建器的分批规则](../database/queries.md#chunking-results)。
 
 Eloquent 也支持 `chunk_by_id` 和 `chunk_by_id_desc`。传入 `None` 时以模型主键分批。后续查询的边界值取自 SQL 投影，请保留分批列或其投影别名。每批仍会执行 Eloquent 的读取事件及预加载。
 

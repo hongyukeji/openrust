@@ -165,7 +165,7 @@ async fn recorded(
         .r#where("ai_gateway_usage.dispatch_started_at", "<", window.1);
     let mut rows = billing::adjustments::with_adjustments(with_evidence(query, connection)?)
         .order_by_column("ai_gateway_usage.id", "asc")
-        .cursor();
+        .cursor_rows();
     let mut attempt_rows = Vec::<Row>::new();
     while let Some(row) = rows.try_next().await? {
         if attempt_rows

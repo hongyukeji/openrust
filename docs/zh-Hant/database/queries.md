@@ -4,7 +4,7 @@
 
 在應用程式生命週期內使用 `Db::table("users")?`，或對具名連線呼叫 `connection.table("users")`。交易內使用 `transaction.table("users")`，讓查詢繼續使用同一條寫庫實體連線。查詢執行方法為非同步，傳回 `Result`。
 
-`get` 傳回資料列清單。`first` 和 `find` 傳回選用資料列。`value` 傳回單一值，找不到資料列時傳回 `Value::Null`。`pluck` 傳回單一欄位的值清單。用 `exists` 或 `doesnt_exist` 判斷是否存在符合的資料列。設定讀取副本時，可用 `use_write_connection()` 將這次讀取送往寫入連線。既有的 `use_write_pdo()` 行為相同。交易內建立的查詢仍使用目前的交易連線。
+`get` 傳回資料列清單。`first` 傳回選用資料列。`find::<T>(id)` 查詢 `id` 欄位，依查詢投影解碼並傳回 `Option<T>`。需要框架 `Row` 時用 `find_row(id)`。`value` 傳回單一值，找不到資料列時傳回 `Value::Null`。`pluck` 傳回單一欄位的值清單。用 `exists` 或 `doesnt_exist` 判斷是否存在符合的資料列。設定讀取副本時，可用 `use_write_connection()` 將這次讀取送往寫入連線。既有的 `use_write_pdo()` 行為相同。明確借用交易的查詢可用 `find_row`、`sole_row` 或 `into_query()` 在目前的交易連線上讀取。
 
 ### 條件子句 {#conditional-clauses}
 
@@ -57,19 +57,19 @@ let totals = Db::table("scores")?
 
 可在 Query Builder 呼叫 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 將傳回的資料列轉換成應用程式型別。閉包回傳 `DatabaseResult`，游標在讀取每一列時執行轉換。
 
-在查詢上呼叫 `cursor()` 逐列讀取結果。首次輪詢時開始查詢，`try_next` 讀取並解碼一列，錯誤由串流傳回。連線和查詢遊標沿用已設定的讀寫路由。捨棄非交易遊標會釋放連線租約。
+呼叫 `cursor::<T>()` 逐列解碼。建立游標時擷取查詢和連線，首次輪詢時執行查詢，遇到第一個查詢或解碼錯誤後結束。需要框架資料列或建構器結果回呼時用 `cursor_rows()`。捨棄一般連線上的游標會釋放連線租約。
 
 ```rust
-use futures_util::TryStreamExt as _;
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult};
+use openrust::stream::TryStreamExt as _;
 
-async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
-    let mut rows = db.table("reports").order_by_column("id", "asc").cursor();
+pub async fn first_streamed_id(db: &Connection) -> DatabaseResult<Option<i64>> {
+    let mut rows = db.table("reports").select(["id"]).order_by("id").cursor::<i64>();
     rows.try_next().await
 }
 ```
 
-交易中應先讀完遊標，再執行下一條陳述式或提交。陳述式尚未執行完畢時捨棄遊標會中斷交易，捨棄該交易會回滾。
+明確借用交易的查詢可用 `cursor_rows()` 或 `into_query().cursor_as::<T>()`。先讀完游標，再執行下一條陳述式或提交。陳述式尚未執行完畢時捨棄游標會中斷交易，捨棄該交易會回滾。
 
 ### 分批讀取結果 {#chunking-results}
 
@@ -1027,7 +1027,7 @@ assert_eq!(bindings["where"], vec![2.into(), 9.into(), true.into()]);
 
 `exists_or` 和 `doesnt_exist_or` 接收回傳 `DatabaseResult<T>` 的惰性非同步回呼。條件成立回傳 `query::ExistsOr::Satisfied`，否則執行回呼並回傳 `Callback(T)`。查詢失敗不呼叫回呼，回呼錯誤繼續向上傳播。
 
-用 `sole().await` 要求查詢恰好回傳一列。`sole_value("label").await` 回傳該列選取的第一個值，既有投影保留欄位順序。查無記錄回傳 `RecordNotFound`，至少兩列回傳 `MultipleRecordsFound`。
+用 `sole::<T>().await` 要求查詢恰好解碼一列，需要框架 `Row` 時使用 `sole_row().await`。 `sole_value("label").await` 回傳該列選取的第一個值，既有投影保留欄位順序。查無記錄回傳 `RecordNotFound`，至少兩列回傳 `MultipleRecordsFound`。
 
 用 `find_or(id, callback).await` 在主鍵查詢無記錄時執行非同步回呼。透過 `FindOr::Found(row)` 和 `FindOr::Callback(value)` 分別讀取記錄或回呼值。查詢和回呼錯誤會回傳給呼叫端。
 

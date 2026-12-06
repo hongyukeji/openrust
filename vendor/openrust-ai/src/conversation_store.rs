@@ -363,7 +363,7 @@ impl DatabaseConversationStore {
             .r#where("conversation_id", "=", conversation)
             .order_by_desc("id")
             .limit(limit)
-            .cursor();
+            .cursor_rows();
         let mut turns = Vec::new();
         let mut budget = AttachmentBudget::default();
         while let Some(row) = rows.try_next().await? {

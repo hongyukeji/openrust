@@ -237,6 +237,24 @@ pub(in crate::database) fn stream_with_query_caller<S: futures_util::Stream>(
     })
 }
 
+pub(in crate::database) fn stream_in_query_scope<S: futures_util::Stream>(
+    stream: S,
+) -> impl futures_util::Stream<Item = S::Item> {
+    let facade = crate::support::facades::context_snapshot();
+    let mut scopes = crate::container::ScopeSnapshot::capture();
+    let transactions = super::transaction::capture_scope();
+    let mut stream = Box::pin(stream);
+    futures_util::stream::poll_fn(move |context| {
+        facade.run(|| {
+            scopes.run_active(|| {
+                super::transaction::restore_scope(&transactions, || {
+                    stream.as_mut().poll_next(context)
+                })
+            })
+        })
+    })
+}
+
 impl QueryExecuted {
     pub const NAME: &'static str = r"OpenRust\Database\Events\QueryExecuted";
 

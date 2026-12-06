@@ -3,8 +3,8 @@ use std::{fmt::Write as _, sync::Arc};
 use futures_util::{StreamExt as _, TryStreamExt as _};
 
 use crate::database::{
-    AnyQuery, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
-    Value,
+    AnyQuery, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Db,
+    FromRow, Row, Transaction, Value,
 };
 use crate::support::Collection;
 
@@ -86,7 +86,7 @@ where
 
     #[track_caller]
     pub fn sole(mut self) -> impl Future<Output = DatabaseResult<T>> {
-        let row = self.query.sole();
+        let row = self.query.sole_row();
         async move { (self.mapper)(row.await?) }
     }
 
@@ -99,7 +99,7 @@ where
         let mut mapper = self.mapper;
         Box::pin(
             self.query
-                .cursor()
+                .cursor_rows()
                 .map(move |row| row.and_then(&mut mapper)),
         )
     }
@@ -2130,9 +2130,26 @@ impl<'connection> Builder<'connection> {
         self.apply_after_query_callbacks(rows)
     }
 
-    /// Streams the query results without collecting them into a vector.
+    /// 捕获当前查询和连接，逐行解码为 `T`，遇到首个查询或解码错误时结束。
     #[track_caller]
-    pub fn cursor(mut self) -> DatabaseCursor<'connection> {
+    pub fn cursor<T: FromRow + Send + 'static>(&self) -> DatabaseCursor<'static, T> {
+        self.read_query(|query| query).cursor_as::<T>()
+    }
+
+    #[track_caller]
+    fn read_query(
+        &self,
+        configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
+    ) -> AnyQuery<'static> {
+        match self.clone_connection_query() {
+            Ok(query) => configure(query).into_query(),
+            Err(error) => AnyQuery::Failed(error),
+        }
+    }
+
+    /// 逐行读取框架 `Row`，并应用构建器注册的结果回调。
+    #[track_caller]
+    pub fn cursor_rows(mut self) -> DatabaseCursor<'connection> {
         Box::pin(crate::database::events::stream_with_query_caller(
             std::panic::Location::caller(),
             async_stream::try_stream! {
@@ -2228,14 +2245,15 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn sole(self) -> impl Future<Output = DatabaseResult<Row>> {
+    pub fn sole<T: FromRow>(&self) -> impl Future<Output = DatabaseResult<T>> + use<T> {
+        let query = self.read_query(|query| query.limit(2));
+        async move { sole_result(query.select_as::<T>().await?) }
+    }
+
+    #[track_caller]
+    pub fn sole_row(self) -> impl Future<Output = DatabaseResult<Row>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let mut rows = self.limit(2).get().await?;
-            match rows.len() {
-                0 => Err(DatabaseError::RecordNotFound),
-                1 => Ok(rows.pop().expect("已确认查询返回一条记录")),
-                count => Err(DatabaseError::MultipleRecordsFound { count }),
-            }
+            sole_result(self.limit(2).get().await?)
         })
     }
 
@@ -2250,7 +2268,7 @@ impl<'connection> Builder<'connection> {
             } else {
                 self.select([column])
             };
-            let row = query.sole().await?;
+            let row = query.sole_row().await?;
             row.get_at(0).cloned().ok_or(DatabaseError::InvalidScalar)
         })
     }
@@ -2297,7 +2315,19 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn find(self, id: impl Into<Value>) -> impl Future<Output = DatabaseResult<Option<Row>>> {
+    pub fn find<T: FromRow + Send + 'static>(
+        &self,
+        id: impl super::IntoExpr,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        let query = self.read_query(|query| query.filter(col("id").eq(id)).limit(1));
+        Box::pin(async move { query.select_one_as::<T>().await })
+    }
+
+    #[track_caller]
+    pub fn find_row(
+        self,
+        id: impl Into<Value>,
+    ) -> impl Future<Output = DatabaseResult<Option<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.r#where("id", "=", id).first().await
         })
@@ -2313,7 +2343,7 @@ impl<'connection> Builder<'connection> {
         Fut: Future<Output = DatabaseResult<T>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            match self.find(id).await? {
+            match self.find_row(id).await? {
                 Some(row) => Ok(super::FindOr::Found(row)),
                 None => callback().await.map(super::FindOr::Callback),
             }
@@ -3148,6 +3178,14 @@ impl<'connection> Builder<'connection> {
             }
         }
         Ok(())
+    }
+}
+
+fn sole_result<T>(mut rows: Vec<T>) -> DatabaseResult<T> {
+    match rows.len() {
+        0 => Err(DatabaseError::RecordNotFound),
+        1 => Ok(rows.pop().expect("已确认查询返回一条记录")),
+        count => Err(DatabaseError::MultipleRecordsFound { count }),
     }
 }
 

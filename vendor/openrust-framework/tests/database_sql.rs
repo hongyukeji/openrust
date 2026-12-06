@@ -436,7 +436,7 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             }
             let query =
                 Db::table("probe")?.when(force_writer, |query| query.use_write_connection());
-            let rows: Vec<_> = query.select(["id"]).cursor().try_collect().await?;
+            let rows: Vec<_> = query.select(["id"]).cursor_rows().try_collect().await?;
             Ok(rows
                 .first()
                 .and_then(|row| row.get_at(0))

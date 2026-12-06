@@ -4919,22 +4919,38 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
-    /// Hydrates models as the query yields rows. Eager relations require a batched query.
+    /// 捕获查询连接和作用域，逐行装配模型。预加载关系时使用批量查询。
     #[track_caller]
-    pub fn cursor(self) -> DatabaseCursor<'static, M> {
-        Box::pin(crate::database::events::stream_with_query_caller(
+    pub fn cursor(&self) -> DatabaseCursor<'static, M> {
+        let source = if self.eager_load.has_loads() {
+            Err(DatabaseError::InvalidQuery(
+                "模型游标逐行读取，请使用批量查询预加载关系",
+            ))
+        } else {
+            self.snapshot_connection_query()
+                .and_then(Self::hydration_query)
+        };
+        let stream = crate::database::events::stream_with_query_caller(
             std::panic::Location::caller(),
-            self.cursor_hydrated(|_, _| Ok(())),
-        ))
+            Self::stream_hydrated_cursor(source, |_, _| Ok(())),
+        );
+        Box::pin(crate::database::events::stream_in_query_scope(stream))
     }
 
     pub(super) fn cursor_hydrated<'a>(
         self,
+        hydrate: impl FnMut(&mut M, &Connection) -> DatabaseResult<()> + Send + 'a,
+    ) -> DatabaseCursor<'a, M> {
+        Self::stream_hydrated_cursor(self.hydration_query(), hydrate)
+    }
+
+    fn stream_hydrated_cursor<'a>(
+        source: DatabaseResult<HydratedQuery<M>>,
         mut hydrate: impl FnMut(&mut M, &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, M> {
         Box::pin(async_stream::try_stream! {
-            let (query, hydration, callbacks) = self.hydration_query()?;
-            let mut rows = query.cursor();
+            let (query, hydration, callbacks) = source?;
+            let mut rows = query.cursor_rows();
             while let Some(row) = rows.try_next().await? {
                 let mut model = hydration.row(row)?;
                 hydrate(&mut model, &hydration.connection)?;

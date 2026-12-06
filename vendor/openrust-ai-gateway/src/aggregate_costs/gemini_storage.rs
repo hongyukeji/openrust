@@ -287,7 +287,7 @@ pub(super) async fn totals(
         .order_by_column("ai_gateway_usage.resource_id", "asc")
         .order_by_column("ai_gateway_usage.dispatch_started_at", "asc")
         .order_by_column("ai_gateway_usage.id", "asc");
-    let mut rows = query.cursor();
+    let mut rows = query.cursor_rows();
     let mut current = None::<(String, String)>;
     let mut events = Vec::new();
     while let Some(row) = rows.try_next().await? {

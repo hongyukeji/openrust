@@ -2129,7 +2129,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .where_raw("sleep(?) = 0", vec![2.into()])
         .timeout(Some(1))
         .unwrap()
-        .cursor();
+        .cursor_rows();
     let assert_timeout = |operation: &str, result: Result<(), DatabaseError>| match result {
         Err(DatabaseError::Driver { source, .. }) => {
             let source = source.as_database_error().unwrap();
@@ -3302,7 +3302,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .await;
     assert!(failed.is_err());
     assert!(matches!(
-        table().r#where("id", "=", 99).sole().await,
+        table().r#where("id", "=", 99).sole_row().await,
         Err(DatabaseError::RecordNotFound)
     ));
     assert!(matches!(
@@ -3329,7 +3329,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(
         table()
             .r#where("id", "=", 3)
-            .sole()
+            .sole_row()
             .await
             .unwrap()
             .get("id"),
@@ -3781,9 +3781,9 @@ async fn verify_queries(db: Connection) {
             .await
             .unwrap()
     );
-    assert_eq!(table().find(50).await.unwrap(), None);
+    assert_eq!(table().find_row(50).await.unwrap(), None);
     assert_eq!(
-        table().find(3).await.unwrap().unwrap().get("score"),
+        table().find_row(3).await.unwrap().unwrap().get("score"),
         Some(&20.into())
     );
     assert_eq!(
@@ -4144,7 +4144,11 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
     );
     for rows in [
         ranked().get().await.unwrap(),
-        ranked().cursor().try_collect::<Vec<_>>().await.unwrap(),
+        ranked()
+            .cursor_rows()
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap(),
     ] {
         assert!(rows.iter().all(|row| row.get("orm_row").is_none()));
         let ids = rows
@@ -5053,7 +5057,7 @@ async fn verify_cursor(db: Connection) {
     let mut rows = db
         .table("cursor_records")
         .order_by_column("id", "asc")
-        .cursor();
+        .cursor_rows();
     assert_eq!(
         rows.try_next().await.unwrap().unwrap().get("id"),
         Some(&Value::Integer(1))
@@ -5078,7 +5082,7 @@ async fn verify_cursor(db: Connection) {
         .select(["id", "payload"])
         .r#where("id", ">", 1_i64)
         .order_by_column("id", "asc")
-        .cursor()
+        .cursor_rows()
         .try_collect()
         .await
         .unwrap();

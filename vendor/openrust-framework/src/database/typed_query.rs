@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use futures_util::{Stream as _, TryStreamExt as _};
+use futures_util::TryStreamExt as _;
 use sqlx::{
     Arguments, Column as _, ColumnIndex, Database, Decode, Either, Encode, Execute as _, Executor,
     IntoArguments, Row, SqlSafeStr, SqlStr, Statement as _, Type, ValueRef as _,
@@ -15,17 +15,18 @@ use sqlx::{
 };
 
 use crate::{
-    container::ScopeSnapshot,
     events::EventContext,
     foundation::observability::{self, Execution, Outcome},
-    support::facades::context_snapshot,
 };
 
 use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
     Transaction, TypedConnection, Value,
     connection::{PhysicalConnection, QueryLease},
-    events::{QueryNotification, TypedQueryBinding, stream_with_query_caller, with_query_caller},
+    events::{
+        QueryNotification, TypedQueryBinding, stream_in_query_scope, stream_with_query_caller,
+        with_query_caller,
+    },
     test_transaction::QueryPhysical,
     transaction::{
         self,
@@ -523,9 +524,6 @@ where
 
     /// 按需读取原生驱动行。PostgreSQL 事务优先使用服务端游标。
     pub fn cursor(self) -> DatabaseCursor<'a, DB::Row> {
-        let facade = context_snapshot();
-        let scopes = ScopeSnapshot::capture();
-        let transactions = transaction::capture_scope();
         let connection = self.source.connection().clone();
         let sql = self.sql.clone();
         let start = move || {
@@ -540,17 +538,10 @@ where
         };
         let caller = self.caller;
         let stream = self.cursor_rows();
-        let mut stream = Box::pin(stream_with_query_caller(
+        Box::pin(stream_in_query_scope(stream_with_query_caller(
             caller,
             observability::sql_stream(start, stream),
-        ));
-        Box::pin(futures_util::stream::poll_fn(move |context| {
-            facade.run(|| {
-                scopes.run(|| {
-                    transaction::restore_scope(&transactions, || stream.as_mut().poll_next(context))
-                })
-            })
-        }))
+        )))
     }
 
     fn cursor_rows(self) -> DatabaseCursor<'a, DB::Row> {

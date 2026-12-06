@@ -4,7 +4,7 @@
 
 Start with `Db::table("users")?` in an application lifecycle or `connection.table("users")` on a named connection. Use `transaction.table("users")` inside a transaction to keep the query on its physical write connection. The builder's terminal methods are asynchronous and return a `Result`.
 
-`get` returns a vector of rows. `first` and `find` return an optional row. `value` returns a single value, with `Value::Null` for a missing row, and `pluck` returns a vector of values. Use `exists` or `doesnt_exist` to test for rows. `use_write_connection()` sends a read to the writer when a replica is configured. The existing `use_write_pdo()` method has the same behavior. Queries built from a transaction use its active connection.
+`get` returns a vector of rows. `first` returns an optional row. `find::<T>(id)` looks up the `id` column and returns `Option<T>` by decoding the query’s projection. Use `find_row(id)` for a framework `Row`. `value` returns a single value, with `Value::Null` for a missing row, and `pluck` returns a vector of values. Use `exists` or `doesnt_exist` to test for rows. `use_write_connection()` sends a read to the writer when a replica is configured. The existing `use_write_pdo()` method has the same behavior. For queries that explicitly borrow a transaction, use `find_row`, `sole_row`, or `into_query()` to read on its active connection.
 
 ### Conditional Clauses {#conditional-clauses}
 
@@ -57,19 +57,19 @@ let totals = Db::table("scores")?
 
 Use `fetch_using(|row| ...)` as the final Query Builder step before `get`, `first`, `sole`, or `cursor` to convert each returned row into an application type. The closure returns a `DatabaseResult`, and a cursor applies it as each row is read.
 
-Call `cursor()` on a query to stream rows. The first poll starts the query. `try_next` reads and decodes one row, and errors are reported through the stream. Connection and query cursors use the configured read route or writer. Dropping a nontransactional cursor releases its lease.
+Use `cursor::<T>()` to decode one row per poll. The cursor captures the query and its connection when created. The first poll starts the query. The cursor ends after its first query or decoding error. Use `cursor_rows()` for framework rows and result callbacks. Dropping a cursor on a regular connection releases its lease.
 
 ```rust
-use futures_util::TryStreamExt as _;
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult};
+use openrust::stream::TryStreamExt as _;
 
-async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
-    let mut rows = db.table("reports").order_by_column("id", "asc").cursor();
+pub async fn first_streamed_id(db: &Connection) -> DatabaseResult<Option<i64>> {
+    let mut rows = db.table("reports").select(["id"]).order_by("id").cursor::<i64>();
     rows.try_next().await
 }
 ```
 
-Inside a transaction, exhaust the cursor before issuing another statement or committing. Dropping it while the statement is in flight interrupts the transaction and dropping the transaction rolls back its work.
+For a query that explicitly borrows a transaction, use `cursor_rows()` or `into_query().cursor_as::<T>()` and read the cursor to completion before issuing another statement or committing. Dropping it while the statement is in flight interrupts the transaction and dropping the transaction rolls back its work.
 
 ### Chunking Results {#chunking-results}
 
@@ -1027,7 +1027,7 @@ Later conditions append their values after a manual replacement. `select` clears
 
 `exists_or` and `doesnt_exist_or` accept a lazy async callback returning `DatabaseResult<T>`. They return `query::ExistsOr::Satisfied` when the condition holds, or `Callback(T)` after running the callback. Query errors skip the callback; callback errors propagate.
 
-Use `sole().await` when the query must return exactly one row. `sole_value("label").await` returns the first selected value from that row. An existing projection keeps its column order. An empty result returns `RecordNotFound`, and a result with at least two rows returns `MultipleRecordsFound`.
+Use `sole::<T>().await` to require exactly one decoded row, or `sole_row().await` for a framework `Row`. `sole_value("label").await` returns the first selected value from that row. An existing projection keeps its column order. An empty result returns `RecordNotFound`, and a result with at least two rows returns `MultipleRecordsFound`.
 
 Use `find_or(id, callback).await` to run an asynchronous fallback when the primary-key query finds no row. Match `FindOr::Found(row)` or `FindOr::Callback(value)` to distinguish the two results. Query errors and callback errors are returned to the caller.
 

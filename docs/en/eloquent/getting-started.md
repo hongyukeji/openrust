@@ -333,13 +333,13 @@ transaction.commit().await?;
 
 ### Cursors {#cursors}
 
-Call `cursor()` to hydrate one model per row as the stream is polled. Model scopes, casts and the `Retrieved` event still apply. For eager-loaded relations, use a batched query. The cursor holds a database connection while it is being read. If a retrieved listener makes a query, it needs a separate available connection.
+Call `cursor()` to hydrate one model per row as the stream is polled. Model scopes, casts and the `Retrieved` event still apply. The model cursor captures its connection and scopes when created. Explicit eager loads produce a stream error. Use a batched query to eager-load relations. The cursor holds a database connection while it is being read. If a retrieved listener makes a query, it needs a separate available connection.
 
 ```rust
-use futures_util::TryStreamExt as _;
 use openrust::database::{DatabaseResult, eloquent::Model};
+use openrust::stream::TryStreamExt as _;
 
-async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
+pub async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
     let mut models = M::query()?.cursor();
     models.try_next().await
 }
@@ -347,9 +347,9 @@ async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
 
 ### Chunking Results {#chunking-results}
 
-On an Eloquent query, `chunk(count, callback)` supplies a model collection for each page. If you provided no ordering, Eloquent orders by the primary key. Each batch runs model retrieval events, eager loads and the model collection factory before the callback. See the [query builder’s chunking rules](../database/queries.md#chunking-results).
+On an Eloquent query, `chunk_with(count, callback)` supplies a model collection for each page. If you provided no ordering, Eloquent orders by the primary key. Each batch runs model retrieval events, eager loads and the model collection factory before the callback. See the [query builder’s chunking rules](../database/queries.md#chunking-results).
 
-Eloquent also supports `chunk_by_id` and `chunk_by_id_desc`. Passing `None` selects the model’s primary key. The seek value comes from the SQL projection, so include the key or its selected alias. Each batch still runs the Eloquent retrieval and eager-loading lifecycle.
+Eloquent also supports `chunk_by_id_with` and `chunk_by_id_desc`. Passing `None` selects the model’s primary key. The seek value comes from the SQL projection, so include the key or its selected alias. Each batch still runs the Eloquent retrieval and eager-loading lifecycle.
 
 With Eloquent `each`, the callback receives the model and its `ArrayKey` from the current batch, including custom collection keys. `each_by_id` adds the batch offset to the integer collection key and reports an error for keys that cannot be represented as signed integers.
 

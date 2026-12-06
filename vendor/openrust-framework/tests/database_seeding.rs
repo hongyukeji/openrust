@@ -197,7 +197,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
             assert!(portable.to_sql()?.contains("r_execution_routes"));
             assert_eq!(portable.get_connection()?.get_name(), "reporting");
             let query = portable.clone_query();
-            let mut rows = query.cursor();
+            let mut rows = query.cursor_rows();
             assert_eq!(
                 rows.try_next().await?.unwrap().get("marker"),
                 Some(&Value::from(22))
@@ -481,7 +481,7 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
                     assert!(immediate.load(std::sync::atomic::Ordering::Acquire));
 
                     let cursor_query = Db::table("joining_branches")?;
-                    let mut cursor = cursor_query.cursor();
+                    let mut cursor = cursor_query.cursor_rows();
                     assert!(cursor.try_next().await?.is_some());
                     let count = Db::table("joining_branches")?.count_column("*").await;
                     if transaction.get_connection().get_driver_name() == "pgsql" {
@@ -675,7 +675,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
                         .table("cursor_sources")
                         .r#where("id", ">", minimum)
                         .order_by_column("id", "asc");
-                    let mut rows = query.cursor();
+                    let mut rows = query.cursor_rows();
                     while let Some(row) = rows.try_next().await? {
                         let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
                         connection

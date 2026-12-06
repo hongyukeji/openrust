@@ -521,4 +521,16 @@ impl ScopeSnapshot {
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
         CURRENT.sync_scope(self.0.clone(), operation)
     }
+
+    /// 仅恢复仍有效的上下文，已关闭的请求覆盖不随游标继续生效。
+    pub(crate) fn run_active<R>(&mut self, operation: impl FnOnce() -> R) -> R {
+        if self
+            .0
+            .values()
+            .any(|context| context.closed.load(Ordering::Acquire))
+        {
+            Arc::make_mut(&mut self.0).retain(|_, context| !context.closed.load(Ordering::Acquire));
+        }
+        self.run(operation)
+    }
 }

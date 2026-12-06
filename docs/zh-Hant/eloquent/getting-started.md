@@ -332,13 +332,13 @@ transaction.commit().await?;
 
 ### 游標 {#cursors}
 
-呼叫 `cursor()` 可在輪詢時逐列水合模型。模型作用域、屬性轉換與 `Retrieved` 事件仍然生效。需要預先載入關聯時，請使用分批查詢。讀取期間游標會占用一個資料庫連線。如果讀取事件監聽器也要查詢，需要另一個可用連線。
+呼叫 `cursor()` 可在輪詢時逐列水合模型。模型作用域、屬性轉換與 `Retrieved` 事件仍然生效。模型游標在建立時擷取連線和作用域。明確預先載入會讓游標傳回錯誤，需要預先載入關聯時請使用分批查詢。讀取期間游標會占用一個資料庫連線。如果讀取事件監聽器也要查詢，需要另一個可用連線。
 
 ```rust
-use futures_util::TryStreamExt as _;
 use openrust::database::{DatabaseResult, eloquent::Model};
+use openrust::stream::TryStreamExt as _;
 
-async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
+pub async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
     let mut models = M::query()?.cursor();
     models.try_next().await
 }
@@ -346,9 +346,9 @@ async fn first_model<M: Model>() -> DatabaseResult<Option<M>> {
 
 ### 分批讀取結果 {#chunking-results}
 
-Eloquent 查詢的 `chunk(count, callback)` 將每頁作為模型集合交給非同步回呼。沒有指定排序時按主鍵排序。回呼執行前，每批都會觸發模型讀取事件、預先載入關聯並呼叫模型集合工廠。參見[查詢建構器的分批規則](../database/queries.md#chunking-results)。
+Eloquent 查詢的 `chunk_with(count, callback)` 將每頁作為模型集合交給非同步回呼。沒有指定排序時按主鍵排序。回呼執行前，每批都會觸發模型讀取事件、預先載入關聯並呼叫模型集合工廠。參見[查詢建構器的分批規則](../database/queries.md#chunking-results)。
 
-Eloquent 也支援 `chunk_by_id` 和 `chunk_by_id_desc`。傳入 `None` 時以模型主鍵分批。後續查詢的邊界值來自 SQL 投影，請保留分批欄位或其投影別名。每批仍會執行 Eloquent 的讀取事件及預先載入。
+Eloquent 也支援 `chunk_by_id_with` 和 `chunk_by_id_desc`。傳入 `None` 時以模型主鍵分批。後續查詢的邊界值來自 SQL 投影，請保留分批欄位或其投影別名。每批仍會執行 Eloquent 的讀取事件及預先載入。
 
 Eloquent 的 `each` 將模型及其目前批次中的 `ArrayKey` 傳給回呼，保留自訂集合鍵。`each_by_id` 將批次偏移加到整數集合鍵上。集合鍵無法表示為有號整數時回傳錯誤。
 

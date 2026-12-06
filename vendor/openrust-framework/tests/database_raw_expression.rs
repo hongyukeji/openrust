@@ -26,6 +26,30 @@ struct PageLabel {
     title: String,
 }
 
+#[derive(openrust::database::FromRow)]
+struct CursorScore {
+    id: i64,
+    score: i64,
+}
+
+#[openrust::model::model(table = "raw_route")]
+struct RoutedCursor {
+    id: i64,
+    score: i64,
+}
+
+struct AcceptedId(i64);
+
+impl openrust::database::FromRow for AcceptedId {
+    fn from_row(row: &openrust::database::AnyRow) -> DatabaseResult<Self> {
+        let id = row.try_get("id")?;
+        if id == 2 {
+            return Err(DatabaseError::InvalidQuery("游标解码拒绝第二行"));
+        }
+        Ok(Self(id))
+    }
+}
+
 fn manager(root: &Path, connection: serde_json::Value) -> DatabaseManager {
     DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
@@ -62,6 +86,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         )
         .await?;
     verify_native_chunks(connection).await?;
+    verify_native_cursor(connection).await?;
     let states = ["open", "paid", "value with ' and --"];
     let rows = selected_scores(connection, 3, &states).await?;
     assert_eq!(
@@ -205,6 +230,65 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         Value::Integer(9)
     );
     connection.get_schema_builder().drop("raw_orders").await?;
+    Ok(())
+}
+
+async fn verify_native_cursor(connection: &Connection) -> DatabaseResult<()> {
+    let query = connection
+        .table("raw_orders")
+        .select(["id", "score"])
+        .order_by("id");
+    let mut first = query.cursor::<CursorScore>();
+    let row = first.try_next().await?.unwrap();
+    assert_eq!((row.id, row.score), (1, 4));
+    drop(first);
+    let rows = query
+        .cursor::<CursorScore>()
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        rows.into_iter()
+            .map(|row| (row.id, row.score))
+            .collect::<Vec<_>>(),
+        [(1, 4), (2, 9), (3, 7)]
+    );
+    let found = query.find::<CursorScore>(2_i64).await?.unwrap();
+    assert_eq!((found.id, found.score), (2, 9));
+    assert!(query.find::<CursorScore>(99_i64).await?.is_none());
+    assert!(matches!(
+        query.sole::<CursorScore>().await,
+        Err(DatabaseError::MultipleRecordsFound { count: 2 })
+    ));
+    let single = connection
+        .table("raw_orders")
+        .select(["id", "score"])
+        .filter(col("id").eq(3));
+    assert_eq!(single.sole::<CursorScore>().await?.score, 7);
+    let empty = connection
+        .table("raw_orders")
+        .select(["id", "score"])
+        .filter(col("id").eq(99));
+    assert!(matches!(
+        empty.sole::<CursorScore>().await,
+        Err(DatabaseError::RecordNotFound)
+    ));
+
+    for mut cursor in [
+        query.cursor::<AcceptedId>(),
+        connection
+            .table("raw_orders")
+            .select(["id"])
+            .order_by("id")
+            .into_query()
+            .cursor_as::<AcceptedId>(),
+    ] {
+        assert_eq!(cursor.try_next().await?.unwrap().0, 1);
+        assert!(matches!(
+            cursor.try_next().await,
+            Err(DatabaseError::InvalidQuery("游标解码拒绝第二行"))
+        ));
+        assert!(cursor.try_next().await?.is_none());
+    }
     Ok(())
 }
 
@@ -567,9 +651,9 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         std::fs::File::create(&file).unwrap();
         let db =
             manager(root.path(), json!({"driver":"sqlite","database":file})).connection(None)?;
-        db.unprepared("create table raw_route (score bigint)")
+        db.unprepared("create table raw_route (id bigint primary key, score bigint)")
             .await?;
-        db.statement("insert into raw_route values (?)", &[score.into()])
+        db.statement("insert into raw_route values (1, ?)", &[score.into()])
             .await?;
     }
     let mut app = Application::configure(root.path().into())
@@ -589,7 +673,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let (reader, writer, switched, db, invalid, mut pages) = app
+    let (reader, writer, switched, db, invalid, mut pages, mut native, mut model) = app
         .scope(async {
             let db = Db::connection(None)?;
             db.enable_query_log();
@@ -604,6 +688,8 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                     .use_write_connection()
                     .limit(1)
                     .chunk_by_id::<i64>(1, "score"),
+                select()?.use_write_connection().cursor::<i64>(),
+                RoutedCursor::query().cursor(),
             ))
         })
         .await?;
@@ -623,6 +709,21 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         db.get_query_log().last().unwrap().read_write_type,
         QueryRole::Write
     );
+    assert_eq!(
+        native.try_next().await.expect("表游标应保留写连接"),
+        Some(22)
+    );
+    assert!(native.try_next().await?.is_none());
+    assert_eq!(
+        model
+            .try_next()
+            .await
+            .expect("模型游标应恢复创建时的作用域")
+            .unwrap()
+            .score,
+        11
+    );
+    assert!(model.try_next().await?.is_none());
     let sql_server = manager(
         root.path(),
         json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),

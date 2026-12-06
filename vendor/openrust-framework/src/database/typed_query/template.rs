@@ -309,10 +309,12 @@ impl<'a> AnyQuery<'a> {
 
     pub fn cursor_as<T: FromRow + Send + 'a>(self) -> DatabaseCursor<'a, T> {
         let map = self.row_mapper::<T>();
-        Box::pin(
-            self.cursor()
-                .and_then(move |row| std::future::ready(map(&row))),
-        )
+        let mut cursor = self.cursor();
+        Box::pin(async_stream::try_stream! {
+            while let Some(row) = cursor.try_next().await? {
+                yield map(&row)?;
+            }
+        })
     }
 
     pub async fn each<F, Fut>(self, mut callback: F) -> DatabaseResult<()>

@@ -4,7 +4,7 @@
 
 在应用生命周期内使用 `Db::table("users")?`，或对具名连接调用 `connection.table("users")`。事务中使用 `transaction.table("users")`，让查询继续使用同一条写库物理连接。查询执行方法为异步，返回 `Result`。
 
-`get` 返回行列表。`first` 和 `find` 返回可选行。`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。事务中构建的查询仍沿用当前事务连接。
+`get` 返回行列表。`first` 返回可选行。`find::<T>(id)` 查询 `id` 列，根据查询的投影解码并返回 `Option<T>`。需要框架 `Row` 时用 `find_row(id)`。`value` 返回单个值，找不到行时返回 `Value::Null`。`pluck` 返回一列的值列表。用 `exists` 或 `doesnt_exist` 判断是否存在匹配行。配置读库时，可用 `use_write_connection()` 将本次读取发送到写库。已有的 `use_write_pdo()` 行为相同。显式借用事务的查询可用 `find_row`、`sole_row` 或 `into_query()` 在当前事务连接上读取。
 
 ### 条件子句 {#conditional-clauses}
 
@@ -57,19 +57,19 @@ let totals = Db::table("scores")?
 
 可在 Query Builder 调用 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 将返回行转换为应用类型。闭包返回 `DatabaseResult`，游标在读取每一行时执行转换。
 
-在查询上调用 `cursor()` 逐行读取结果。首次轮询时开始查询，`try_next` 读取并解码一行，错误会由流返回。连接和查询游标沿用已配置的读写路由。丢弃非事务游标会释放连接租约。
+调用 `cursor::<T>()` 逐行解码。创建游标时捕获查询和连接，首次轮询时执行查询，遇到第一个查询或解码错误后结束。需要框架行或构建器结果回调时用 `cursor_rows()`。丢弃普通连接上的游标会释放连接租约。
 
 ```rust
-use futures_util::TryStreamExt as _;
-use openrust::database::{Connection, DatabaseResult, Row};
+use openrust::database::{Connection, DatabaseResult};
+use openrust::stream::TryStreamExt as _;
 
-async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
-    let mut rows = db.table("reports").order_by_column("id", "asc").cursor();
+pub async fn first_streamed_id(db: &Connection) -> DatabaseResult<Option<i64>> {
+    let mut rows = db.table("reports").select(["id"]).order_by("id").cursor::<i64>();
     rows.try_next().await
 }
 ```
 
-事务中应先读完游标，再执行下一条语句或提交。语句尚未执行完时丢弃游标会中断事务，丢弃该事务会回滚。
+显式借用事务的查询可用 `cursor_rows()` 或 `into_query().cursor_as::<T>()`。先读完游标，再执行下一条语句或提交。语句尚未执行完时丢弃游标会中断事务，丢弃该事务会回滚。
 
 ### 分批读取结果 {#chunking-results}
 
@@ -1027,7 +1027,7 @@ assert_eq!(bindings["where"], vec![2.into(), 9.into(), true.into()]);
 
 `exists_or` 和 `doesnt_exist_or` 接收返回 `DatabaseResult<T>` 的惰性异步回调。条件成立返回 `query::ExistsOr::Satisfied`，否则执行回调并返回 `Callback(T)`。查询失败不调用回调，回调错误继续向上传播。
 
-用 `sole().await` 要求查询恰好返回一行。`sole_value("label").await` 返回该行选取的第一个值，已有投影保留列顺序。查无记录返回 `RecordNotFound`，至少两行返回 `MultipleRecordsFound`。
+用 `sole::<T>().await` 要求查询恰好解码一行，需要框架 `Row` 时使用 `sole_row().await`。 `sole_value("label").await` 返回该行选取的第一个值，已有投影保留列顺序。查无记录返回 `RecordNotFound`，至少两行返回 `MultipleRecordsFound`。
 
 用 `find_or(id, callback).await` 在主键查询无记录时执行异步回调。通过 `FindOr::Found(row)` 和 `FindOr::Callback(value)` 分别读取记录或回调值。查询和回调错误会返回给调用方。
 
