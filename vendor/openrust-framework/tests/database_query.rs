@@ -429,6 +429,205 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
 }
 
 #[tokio::test]
+async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let mut config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    config["prefix"] = "sp_".into();
+    let db = connection(config);
+    for statement in [
+        "create table sp_scalar_authors (id bigint primary key, label varchar(16) not null)",
+        "create table sp_scalar_posts (author_id bigint not null, score bigint not null)",
+        "insert into sp_scalar_authors values (1, 'first'), (2, 'second')",
+        "insert into sp_scalar_posts values (1, 4), (1, 7), (2, 9)",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+    let authors = || db.table("scalar_authors as a");
+    let max_score = |query: Builder<'static>, threshold| {
+        query
+            .select([col("p.score").max()])
+            .filter(col("p.author_id").eq(col("a.id")) & col("p.score").ge(threshold))
+    };
+    let posts = |threshold| max_score(db.table("scalar_posts as p"), threshold);
+    let ranked = authors()
+        .select(("a.id", posts(4).alias("best.score")))
+        .add_select([posts(8).alias("high_score")])
+        .filter(col("a.id").ge(1))
+        .order_by(posts(2).desc());
+    assert_eq!(ranked.get_columns(), ["a.id", "best.score", "high_score"]);
+    assert_eq!(
+        ranked.get_bindings().unwrap(),
+        [4, 8, 1, 2].map(Value::from)
+    );
+    let rows = ranked.get().await.unwrap();
+    assert_eq!(rows[0].get("id"), Some(&2.into()));
+    assert_eq!(rows[0].get("best.score"), Some(&9.into()));
+    assert_eq!(rows[1].get("high_score"), Some(&Value::Null));
+    assert!(rows[0].get("label").is_none());
+
+    let extra = Db::sub(
+        db.table("scalar_authors")
+            .select(["label as join_only"])
+            .limit(1),
+        "e",
+    );
+    let appended = authors()
+        .cross_join(extra)
+        .add_select(((col("a.id") * 10).alias("scaled"), posts(3).alias("best")))
+        .order_by(posts(2).asc());
+    assert_eq!(appended.get_columns(), ["a.*", "scaled", "best"]);
+    assert_eq!(
+        appended.get_bindings().unwrap(),
+        [10, 3, 2].map(Value::from)
+    );
+    let rows = appended.get().await.unwrap();
+    assert_eq!(rows[0].get("label"), Some(&"first".into()));
+    assert_eq!(rows[0].get("best"), Some(&7.into()));
+    assert!(rows[0].get("join_only").is_none());
+
+    let top = || db.table("scalar_posts").select([col("score").max()]);
+    let schema = match driver.as_str() {
+        "sqlite" => "main",
+        "pgsql" => "public",
+        _ => db.get_database_name(),
+    };
+    let raw = db.table(Expression::new("(select 1 as id, 'raw' as label) as r"));
+    let derived = db.table(Db::sub(db.table("scalar_authors"), "d"));
+    let qualified = db.table(format!("{schema}.scalar_authors"));
+    let plain = db.table("scalar_authors");
+    let branch = |id| db.table("scalar_authors").filter(col("id").eq(id));
+    let union = Db::union_all([branch(1), branch(2)]).unwrap();
+    for (source, wildcard) in [
+        (raw, "*".to_owned()),
+        (derived, "d.*".to_owned()),
+        (qualified, format!("{schema}.scalar_authors.*")),
+        (plain, "scalar_authors.*".to_owned()),
+        (union, "scalar_authors.*".to_owned()),
+    ] {
+        let query = source.add_select([top().alias("top")]);
+        assert_eq!(query.get_columns(), [wildcard.as_str(), "top"]);
+        let row = query.first().await.unwrap().unwrap();
+        assert_eq!(row.get("top"), Some(&9.into()));
+        assert!(row.get("label").is_some());
+    }
+    assert_eq!(
+        authors().select_raw("1 as one", vec![]).get_columns(),
+        ["1 as one"]
+    );
+    assert_eq!(
+        authors()
+            .select_sub(&mut posts(1), "best")
+            .unwrap()
+            .get_columns(),
+        ["best"]
+    );
+    assert_eq!(
+        authors()
+            .add_select_sub(&mut posts(1), "best")
+            .unwrap()
+            .get_columns(),
+        ["a.*", "best"]
+    );
+    let legacy_column = posts(1).scalar_subquery().unwrap().alias("best");
+    assert_eq!(
+        authors().add_select([legacy_column]).get_columns(),
+        ["a.*", "best"]
+    );
+
+    let rejected = posts(1).before_query(|_| Err(DatabaseError::InvalidQuery("scalar callback")));
+    assert!(matches!(
+        authors().add_select([rejected.alias("best")]).get().await,
+        Err(DatabaseError::InvalidQuery("scalar callback"))
+    ));
+    assert!(matches!(
+        authors().select([posts(1).alias("")]).get().await,
+        Err(DatabaseError::InvalidQuery("identifier"))
+    ));
+    let unrelated = connection(json!({"driver":"sqlite","database":":memory:"}));
+    assert!(matches!(
+        authors()
+            .order_by(unrelated.table("elsewhere").select(["id"]).desc())
+            .get()
+            .await,
+        Err(DatabaseError::InvalidQuery("subquery connection"))
+    ));
+    if driver == "mysql"
+        && let Ok(url) = std::env::var("TEST_SCALAR_REPORTING_MYSQL_URL")
+    {
+        let reporting = connection(json!({"url":url,"prefix":"sp_"}));
+        reporting
+            .statement("create table sp_scalar_remote (score bigint not null)", &[])
+            .await
+            .unwrap();
+        reporting
+            .statement("insert into sp_scalar_remote values (13)", &[])
+            .await
+            .unwrap();
+        let remote = reporting
+            .table("scalar_remote")
+            .select([col("score").max()]);
+        let row = authors()
+            .add_select([remote.alias("remote_score")])
+            .first()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.get("remote_score"), Some(&13.into()));
+        reporting
+            .statement("drop table sp_scalar_remote", &[])
+            .await
+            .unwrap();
+        println!("MySQL 跨库标量投影通过");
+    }
+
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.statement("insert into sp_scalar_posts values (1, 55)", &[])
+        .await
+        .unwrap();
+    let outer = tx.table("scalar_authors as a");
+    let column = max_score(outer.subquery("scalar_posts as p"), 1).alias("best");
+    let default = max_score(Db::table("scalar_posts as p").unwrap(), 1).alias("default_best");
+    let row = outer
+        .add_select([column, default])
+        .filter(col("a.id").eq(1))
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("best"), Some(&55.into()));
+    assert_eq!(row.get("default_best"), Some(&55.into()));
+    let invalid = tx
+        .table("scalar_posts")
+        .connection("different")
+        .select(["score"])
+        .alias("invalid");
+    assert!(matches!(
+        tx.table("scalar_authors").add_select([invalid]).get().await,
+        Err(DatabaseError::Subquery(error)) if matches!(error.as_ref(), DatabaseError::InvalidQuery("query transaction connection"))
+    ));
+    tx.roll_back(None).await.unwrap();
+    let row = authors()
+        .add_select([posts(1).alias("best")])
+        .filter(col("a.id").eq(1))
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("best"), Some(&7.into()));
+    db.statement("drop table sp_scalar_posts", &[])
+        .await
+        .unwrap();
+    db.statement("drop table sp_scalar_authors", &[])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn heterogeneous_projections_keep_order_and_replace_projection_bindings() {
     let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let config = match driver.as_str() {

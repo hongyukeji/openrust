@@ -518,6 +518,17 @@ impl Column {
         }
     }
 
+    fn is_scalar_subquery(&self) -> bool {
+        let Self::Computed(ComputedColumn(operation)) = self else {
+            return false;
+        };
+        match operation.as_ref() {
+            ColumnOperation::Subselect { exists: false, .. } => true,
+            ColumnOperation::Alias { operand, .. } => operand.is_scalar_subquery(),
+            _ => false,
+        }
+    }
+
     fn label(&self) -> &str {
         match self {
             Self::Identifier(column) => column,
@@ -995,9 +1006,20 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    /// 按顺序追加投影，跳过已经选中的同名列。
+    /// 按顺序追加投影，跳过已经选中的同名列。首次追加标量子查询时保留来源的全部列。
     pub fn add_select<Kind>(mut self, columns: impl IntoSelections<Kind>) -> Self {
-        for column in columns.into_selections() {
+        let columns = columns.into_selections();
+        if self.columns.is_empty() && columns.iter().any(Column::is_scalar_subquery) {
+            let wildcard = self
+                .source_qualifier()
+                .map_or_else(|| "*".to_owned(), |qualifier| format!("{qualifier}.*"));
+            self.columns.push(wildcard.into());
+        }
+        self.append_select_columns(columns)
+    }
+
+    fn append_select_columns(mut self, columns: impl IntoIterator<Item = Column>) -> Self {
+        for column in columns {
             if let Column::Identifier(name) = &column
                 && self.columns.iter().any(
                     |selected| matches!(selected, Column::Identifier(existing) if existing == name),

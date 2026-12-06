@@ -300,6 +300,30 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
 
 Use `where_exists`, `where_not_exists`, `where_in_sub` or `where_sub` to embed a query. `select_sub` adds a scalar projection and `from_sub` selects from a derived table. Inside a transaction, build the embedded query with `subquery` on the outer builder. The outer query executes the whole statement on its transaction connection.
 
+### Scalar subqueries in projections and sorting {#scalar-subqueries}
+
+Call `alias` on a query that returns one value to use it as a named column in `select` or `add_select`. When there is no explicit projection, `add_select` with a scalar subquery also reads all columns from the query's source. Use `asc` or `desc` on the inner query to sort by its value.
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let posts = || {
+        connection
+            .table("posts")
+            .select([col("*").count()])
+            .filter(col("posts.user_id").eq(col("users.id")))
+    };
+    connection
+        .table("users")
+        .add_select([posts().alias("posts_count")])
+        .order_by(posts().desc())
+        .order_by("users.id")
+        .get()
+        .await
+}
+```
+
 ### MySQL Subqueries Across Schemas {#mysql-cross-schema-subqueries}
 
 Builders for two MySQL schemas can be combined when their configured server endpoints match. The builder prefixes the inner query’s unqualified primary table with its schema. Tables that already include a schema retain it. Qualify any additional joined tables or prebuilt derived sources explicitly.

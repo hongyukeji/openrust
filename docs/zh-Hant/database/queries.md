@@ -300,6 +300,30 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
 
 用 `where_exists`、`where_not_exists`、`where_in_sub` 或 `where_sub` 引入子查詢。`select_sub` 加入純量投影，`from_sub` 從衍生資料表讀取。交易內用外層建構器的 `subquery` 建立子查詢，整條陳述式透過外層交易連線執行。
 
+### 在投影與排序中使用純量子查詢 {#scalar-subqueries}
+
+對傳回單一值的查詢呼叫 `alias`，即可在 `select` 或 `add_select` 中將它當成具名欄位。尚未明確選欄時，`add_select` 加入純量子查詢也會讀取查詢來源的全部欄位。對內層查詢呼叫 `asc` 或 `desc`，可依其結果排序。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let posts = || {
+        connection
+            .table("posts")
+            .select([col("*").count()])
+            .filter(col("posts.user_id").eq(col("users.id")))
+    };
+    connection
+        .table("users")
+        .add_select([posts().alias("posts_count")])
+        .order_by(posts().desc())
+        .order_by("users.id")
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨資料庫子查詢 {#mysql-cross-schema-subqueries}
 
 兩個 MySQL 連線設定的服務端點一致時，可以組合它們的查詢建構器。框架會為子查詢尚未限定的主資料表加上資料庫名稱，並保留已指定資料庫名稱的資料表。額外的 JOIN 資料表或預先建構的衍生查詢需明確指定資料庫名稱。

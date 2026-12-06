@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
 
-use super::{Builder, Column, Executor, OrderClause, QueryTarget, col};
+use super::{Builder, Column, Executor, Order, OrderClause, QueryTarget, col};
 use crate::database::query::{
     Conditions, Expression, JoinClause, ValueOperand,
     conditions::{operator, valid_operator},
@@ -90,19 +90,24 @@ impl<M: crate::database::eloquent::Model, Mode: 'static> IntoDerivedSource
 }
 
 #[derive(Clone)]
-pub(in crate::database::query) struct Subselect {
-    query: Arc<Builder<'static>>,
+pub(in crate::database::query) enum Subselect {
+    Query(Arc<Builder<'static>>),
+    Failed(Arc<DatabaseError>),
 }
 
 impl Subselect {
     pub(super) fn compile(&self, outer: &Connection) -> DatabaseResult<(String, Vec<Value>)> {
-        if let Some(inner) = self.query.executor.fixed()
-            && self.query.before_query.is_empty()
+        let captured = match self {
+            Self::Query(query) => query,
+            Self::Failed(error) => return Err(DatabaseError::Subquery(error.clone())),
+        };
+        if let Some(inner) = captured.executor.fixed()
+            && captured.before_query.is_empty()
         {
             let database = subquery_database(outer, inner)?;
-            return self.query.compile_with_database(None, database.as_deref());
+            return captured.compile_with_database(None, database.as_deref());
         }
-        let mut query = self.query.snapshot();
+        let mut query = captured.snapshot();
         if matches!(&query.executor, Executor::Detached(_, true)) {
             query.executor = Executor::Detached(QueryTarget::Connection(outer.clone()), false);
         }
@@ -348,9 +353,7 @@ impl Builder<'_> {
         if let Executor::Deferred(source @ super::DeferredConnection::Name(None)) = &self.executor {
             captured.executor = Executor::Detached(QueryTarget::Deferred(source.clone()), true);
         }
-        Subselect {
-            query: Arc::new(captured),
-        }
+        Subselect::Query(Arc::new(captured))
     }
 
     pub(super) fn subquery_expression(
@@ -362,16 +365,47 @@ impl Builder<'_> {
         Ok(Expression::new(sql).with_bindings(bindings))
     }
 
-    pub fn select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
+    fn subquery_projection(&self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Column> {
         Grammar::validate_identifier(alias)?;
         let select = self.subselect(query)?;
-        Ok(self.add_select([Column::subselect(select, false).alias(alias)]))
+        Ok(Column::subselect(select, false).alias(alias))
+    }
+
+    pub fn select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
+        let column = self.subquery_projection(query, alias)?;
+        Ok(self.append_select_columns([column]))
     }
 
     /// 捕获查询作为标量表达式，保留使用时的方言和参数绑定。
     pub fn scalar_subquery(&mut self) -> DatabaseResult<Column> {
         let outer = self.subquery("");
         Ok(Column::subselect(outer.subselect(self)?, false))
+    }
+
+    fn into_scalar_column(self) -> Column {
+        let select = if self.executor.fixed().is_some()
+            && let Err(error) = self.executor.compiler()
+        {
+            Subselect::Failed(Arc::new(error))
+        } else {
+            self.capture_subselect()
+        };
+        Column::subselect(select, false)
+    }
+
+    /// 将此查询的单值结果作为外层查询的具名投影。
+    pub fn alias(self, alias: impl Into<String>) -> Column {
+        self.into_scalar_column().alias(alias)
+    }
+
+    /// 以此查询的单值结果对外层查询升序排序。
+    pub fn asc(self) -> Order {
+        self.into_scalar_column().asc()
+    }
+
+    /// 以此查询的单值结果对外层查询降序排序。
+    pub fn desc(self) -> Order {
+        self.into_scalar_column().desc()
     }
 
     /// 按标量子查询的结果排序。
@@ -386,19 +420,8 @@ impl Builder<'_> {
 
     /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
     pub fn add_select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
-        let mut builder = self;
-        if !builder.has_columns() {
-            let wildcard = match &builder.source {
-                SourceKind::Table(table) => {
-                    let qualifier = super::writes::table_alias(table).unwrap_or(table);
-                    format!("{qualifier}.*")
-                }
-                SourceKind::Query(_, alias) => format!("{alias}.*"),
-                SourceKind::Raw(_) | SourceKind::Failed(_) => "*".to_owned(),
-            };
-            builder = builder.select_default(&wildcard);
-        }
-        builder.select_sub(query, alias)
+        let column = self.subquery_projection(query, alias)?;
+        Ok(self.add_select([column]))
     }
 
     pub(in crate::database) fn select_exists(

@@ -108,7 +108,7 @@ impl DatabaseStorage {
         mut query: Builder<'static>,
         columns: &[String],
     ) -> Result<Builder<'static>> {
-        let mut keys = self
+        let keys = self
             .connection
             .table("pulse_entries as keys")
             .select(["key"])
@@ -118,7 +118,7 @@ impl DatabaseStorage {
             .connection
             .table("pulse_entries")
             .select(columns.iter().map(String::as_str))
-            .select_sub(&mut keys, "key")?
+            .add_select([keys.alias("key")])
             .from_sub(&mut query, "aggregated")?)
     }
     pub async fn aggregate(

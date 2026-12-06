@@ -2393,6 +2393,16 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
     assert_eq!(row.get("id"), Some(&1.into()));
     assert_eq!(row.get("plays"), Some(&5.into()));
     assert_eq!(row.get("doubled"), Some(&10.into()));
+    let highest = query().filter(id.le(2)).select_column(plays.max())?;
+    let row = query()
+        .add_select([highest.alias("highest")])
+        .filter(id.eq(1))
+        .to_base()?
+        .first()
+        .await?
+        .expect("编号为 1 的记录应存在");
+    assert_eq!(row.get("plays"), Some(&5.into()));
+    assert_eq!(row.get("highest"), Some(&50.into()));
     assert!(matches!(
         query().select_column(plays.max().alias(""))?.first().await,
         Err(DatabaseError::InvalidQuery(_))

@@ -300,6 +300,30 @@ pub async fn active_count(connection: &Connection) -> DatabaseResult<u64> {
 
 用 `where_exists`、`where_not_exists`、`where_in_sub` 或 `where_sub` 引入子查询。`select_sub` 添加标量投影，`from_sub` 从派生表读取。事务中用外层构造器的 `subquery` 创建子查询，整条语句通过外层事务连接执行。
 
+### 在投影和排序中使用标量子查询 {#scalar-subqueries}
+
+对返回单个值的查询调用 `alias`，即可在 `select` 或 `add_select` 中把它作为具名列。尚未显式选列时，`add_select` 追加标量子查询也会读取查询来源的全部列。对内层查询调用 `asc` 或 `desc`，可按其结果排序。
+
+```rust
+use openrust::database::{Connection, DatabaseResult, Row, query::col};
+
+pub async fn users_by_post_count(connection: &Connection) -> DatabaseResult<Vec<Row>> {
+    let posts = || {
+        connection
+            .table("posts")
+            .select([col("*").count()])
+            .filter(col("posts.user_id").eq(col("users.id")))
+    };
+    connection
+        .table("users")
+        .add_select([posts().alias("posts_count")])
+        .order_by(posts().desc())
+        .order_by("users.id")
+        .get()
+        .await
+}
+```
+
 ### MySQL 跨库子查询 {#mysql-cross-schema-subqueries}
 
 两个 MySQL 连接配置的服务端点一致时，可以组合它们的查询构建器。框架会给子查询尚未限定的主表加上库名，保留已指定库名的表。额外的 JOIN 表或预先构造的派生查询需显式指定库名。

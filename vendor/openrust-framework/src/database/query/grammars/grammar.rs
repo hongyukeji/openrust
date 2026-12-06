@@ -204,8 +204,18 @@ impl Grammar {
         if segments.iter().any(|part| part.is_empty()) {
             return Err(DatabaseError::InvalidQuery("identifier"));
         }
+        let wildcard = !table && segments.last() == Some(&"*");
+        // SQLite 的通配列只能限定到表名，FROM 仍保留数据库名。
+        let segments = if wildcard && matches!(self.dialect, Dialect::Sqlite) && segments.len() > 2
+        {
+            &segments[segments.len() - 2..]
+        } else {
+            segments.as_slice()
+        };
         let prefixed = if table {
             segments.len().checked_sub(1)
+        } else if wildcard {
+            segments.len().checked_sub(2)
         } else {
             (segments.len() > 1).then_some(0)
         };
