@@ -21,8 +21,8 @@ use super::{
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
     builder::declared_equality_attributes,
     factories::{
-        EvaluatedFactoryRow, Factory, FactoryAttributes, FactoryChildInput, IntoModels,
-        RecycledModel, Relationship, current_recycled_models, with_nested_transaction,
+        EvaluatedFactoryRow, Factory, FactoryAttributes, FactoryBuild, FactoryChildInput,
+        IntoModels, RecycledModel, Relationship, current_recycled_models, with_nested_transaction,
     },
     persistence,
     relations::{
@@ -264,6 +264,24 @@ type CreateRelatedParent<M> = Box<
 enum ResolveParent<M> {
     Existing(ExistingParent<M>),
     Create(CreateRelatedParent<M>),
+    Factory {
+        reuse: ReuseFactoryParent<M>,
+        create: CreateRelatedParent<M>,
+    },
+}
+
+type ReuseFactoryParent<M> = Box<
+    dyn FnOnce(&M, &Connection, &[RecycledModel]) -> DatabaseResult<Option<ParentAssignment<M>>>
+        + Send,
+>;
+type RunFactoryOwner<N> =
+    Box<dyn for<'a> FnOnce(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<N>> + Send>;
+type ReuseFactoryOwner<N> = Box<dyn FnOnce(&Connection, &[RecycledModel]) -> Option<N> + Send>;
+
+#[doc(hidden)]
+pub struct DeferredFactoryParent<N> {
+    pub(super) create: RunFactoryOwner<N>,
+    pub(super) reuse: ReuseFactoryOwner<N>,
 }
 
 /// `create!` 的类型化字段和待创建的所属模型。
@@ -333,6 +351,7 @@ pub enum ParentInput<N: Model> {
     Existing(N),
     Create(Box<CreateBuilder<N>>),
     Factory(Box<Factory<N>>),
+    Deferred(DeferredFactoryParent<N>),
 }
 
 impl<N: Model> IntoParent<N> for N {
@@ -404,6 +423,21 @@ impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M,
                     })
                 }))
             }
+            ParentInput::Deferred(DeferredFactoryParent { create, reuse }) => {
+                ResolveParent::Factory {
+                    reuse: Box::new(move |model, connection, pool| {
+                        reuse(connection, pool)
+                            .map(|owner| associate(model, Arc::new(owner)))
+                            .transpose()
+                    }),
+                    create: Box::new(move |model, transaction| {
+                        Box::pin(async move {
+                            let parent = create(transaction).await?;
+                            associate(model, Arc::new(parent))
+                        })
+                    }),
+                }
+            }
         };
         fields.parents.insert(column, resolve);
         Ok(())
@@ -449,6 +483,7 @@ type ResolveMorph<E> =
 pub enum MorphParent<E> {
     Existing(Option<E>),
     Create(MorphType<E>, ResolveMorph<E>),
+    Deferred(MorphType<E>, DeferredFactoryParent<E>),
 }
 
 impl<E: Morph> MorphParent<E> {
@@ -536,7 +571,7 @@ impl<M: Model, E: Morph, V: IntoMorphParent<E, OPTIONAL>, const OPTIONAL: bool> 
             MorphParent::Existing(model) => model
                 .as_ref()
                 .map_or(Value::Null, |value| value.morph().into()),
-            MorphParent::Create(alias, _) => (*alias).into(),
+            MorphParent::Create(alias, _) | MorphParent::Deferred(alias, _) => (*alias).into(),
         };
         fields
             .columns
@@ -569,6 +604,21 @@ impl<M: Model, E: Morph, V: IntoMorphParent<E, OPTIONAL>, const OPTIONAL: bool> 
                         associate(Some(model), transaction.get_connection())
                     })
                 }))
+            }
+            MorphParent::Deferred(_, DeferredFactoryParent { create, reuse }) => {
+                ResolveParent::Factory {
+                    reuse: Box::new(move |_, connection, pool| {
+                        reuse(connection, pool)
+                            .map(|parent| associate(Some(parent), connection))
+                            .transpose()
+                    }),
+                    create: Box::new(move |_, transaction| {
+                        Box::pin(async move {
+                            let parent = create(transaction).await?;
+                            associate(Some(parent), transaction.get_connection())
+                        })
+                    }),
+                }
             }
         };
         fields.parents.insert(id, resolve);
@@ -890,6 +940,18 @@ impl<M: CreateModel> CreateTarget for Factory<M> {
 }
 
 impl<M: Model> CreateBuilder<M> {
+    pub(super) fn with_factory_lifecycle(
+        mut self,
+        configure: impl FnOnce(&mut Factory<M>),
+    ) -> Self {
+        let factory = self.factory.get_or_insert_with(|| FactoryCreate {
+            source: Box::new(Factory::new(Attributes::new)),
+            row: Box::new(Ok(EvaluatedFactoryRow::default())),
+        });
+        configure(&mut factory.source);
+        self
+    }
+
     #[track_caller]
     pub(super) fn from_factory(factory: Factory<M>) -> Self {
         let row = factory.evaluate_one();
@@ -921,7 +983,26 @@ impl<M: Model> CreateBuilder<M> {
     }
 
     pub fn __with_assignments(mut self, assignments: DatabaseResult<CreateFields<M>>) -> Self {
-        self.pending.assignments = assignments;
+        self.pending.assign(|fields| {
+            let overrides = assignments?;
+            let attributes = overrides.columns.__attributes();
+            fields
+                .parents
+                .retain(|name, _| !attributes.contains_key(*name));
+            fields.columns.extend(attributes);
+            for (name, parent) in overrides.parents {
+                fields.columns.remove(name);
+                fields.parents.shift_remove(name);
+                fields.parents.insert(name, parent);
+            }
+            fields.children.groups.extend(overrides.children.groups);
+            fields
+                .children
+                .factories
+                .extend(overrides.children.factories);
+            fields.children.nonempty.extend(overrides.children.nonempty);
+            Ok(())
+        });
         self
     }
 
@@ -1027,6 +1108,55 @@ impl<M: Model> CreateBuilder<M> {
 
     fn prepare(self) -> DatabaseResult<PreparedCreate<M>> {
         self.prepare_on(None)
+    }
+
+    pub(super) async fn into_factory_insert(self) -> DatabaseResult<M> {
+        let mut create = self.prepare()?;
+        if !create.children.is_empty() || !create.attachments.is_empty() {
+            return Err(DatabaseError::InvalidQuery(
+                "工厂 insert 无法写入关联记录，请改用 create",
+            ));
+        }
+        if let Some((factory, _)) = &create.factory {
+            factory.validate_insert()?;
+        }
+        let connection = create.model.get_connection()?;
+        let pool = create
+            .factory
+            .as_ref()
+            .map_or_else(current_recycled_models, |(factory, _)| {
+                factory.nested_recycle_pool()
+            });
+        for (column, parent) in create.parents {
+            let assignment = match parent {
+                ResolveParent::Existing(parent) => Some(parent(&create.model, &connection)?),
+                ResolveParent::Factory { reuse, .. } => reuse(&create.model, &connection, &pool)?,
+                ResolveParent::Create(_) => None,
+            };
+            let (key, _) = assignment.ok_or(DatabaseError::InvalidQuery(
+                "工厂 insert 需要已有的所属模型",
+            ))?;
+            create.attributes.insert(column, key, true);
+        }
+        if let Some((factory, definition)) = create.factory {
+            return factory
+                .build_model(
+                    &connection,
+                    &pool,
+                    FactoryAttributes {
+                        model: create.model,
+                        definition,
+                    },
+                    create.attributes,
+                    FactoryBuild::Insert,
+                )
+                .await;
+        }
+        create
+            .model
+            .force_fill_async(create.attributes.values)
+            .await?;
+        Ok(create.model)
     }
 
     fn prepare_on(self, inherited: Option<&Connection>) -> DatabaseResult<PreparedCreate<M>> {
@@ -1275,7 +1405,9 @@ impl<M: Model> PreparedCreate<M> {
                 .ok_or(DatabaseError::TransactionClosed)?;
             let (key, hold) = match parent {
                 ResolveParent::Existing(parent) => parent(draft, transaction.get_connection())?,
-                ResolveParent::Create(parent) => parent(draft, transaction).await?,
+                ResolveParent::Create(parent) | ResolveParent::Factory { create: parent, .. } => {
+                    parent(draft, transaction).await?
+                }
             };
             attributes.insert(column, key, true);
             holds.push(hold);
@@ -1527,7 +1659,7 @@ fn split_create_update<M: Model>(
             .iter()
             .map(|(&column, resolve)| match resolve {
                 ResolveParent::Existing(parent) => Some((column, parent.clone())),
-                ResolveParent::Create(_) => None,
+                ResolveParent::Create(_) | ResolveParent::Factory { .. } => None,
             });
         parents
             .collect::<Option<Vec<_>>>()
@@ -1589,7 +1721,7 @@ enum CreateManyInput<M: Model> {
 }
 
 impl<M: Model> CreateMany<M> {
-    fn from_rows(rows: Vec<CreateBuilder<M>>) -> Self {
+    pub(super) fn from_rows(rows: Vec<CreateBuilder<M>>) -> Self {
         Self {
             input: CreateManyInput::Rows(rows),
             quietly: false,

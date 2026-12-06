@@ -10,6 +10,45 @@ See [Using Model Factories in Seeders](../database/seeding.md#using-model-factor
 ./artisan make:factory FlightFactory --model=Flight
 ```
 
+### Typed Factory Definitions {#typed-factory-definition}
+
+Apply `#[factory(Delivery)]` to a unit struct to generate `Delivery::factory()`. Its definition receives the application’s Faker and returns a typed creation input. States use the model’s own setters. Each row evaluates its definition and states when its creation or insertion operation is constructed.
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{Faker, IntoCreate, create, factory, model},
+};
+
+#[model]
+pub struct Delivery {
+    pub id: i64,
+    pub label: String,
+    pub priority: i64,
+}
+
+#[factory(Delivery)]
+pub struct DeliveryFactory;
+
+impl DeliveryFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Delivery> {
+        create!(Delivery { label: fake.name(), priority: 0_i64 })
+    }
+
+    pub fn urgent(self) -> Self {
+        self.state(|row, _| row.priority(10_i64))
+    }
+}
+
+pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
+    Delivery::factory().urgent().count(2)
+        .sequence(|row, _, index| row.label(format!("Delivery {index}")))
+        .create().await
+}
+```
+
+Use `count(n).sequence` to vary each row by its zero-based position. Await `create()` to run hooks and callbacks, or use `insert()` for a batch with existing or recycled owners. A typed factory passed as an owner in `create!` is evaluated only when the owner is needed.
+
 ### Binding a Model to Its Factory {#factory-model-binding}
 
 The generated factory implements `FactoryDefinition`. Its associated `Model` binds the factory to a model at compile time. `build.rs` generates module declarations for Rust factory files in `database/factories/` and its subdirectories. Subdirectories form nested modules, so a factory generated as `Fleet/FlightFactory` is available as `crate::database::factories::fleet::flight_factory::FlightFactory`. Implement `HasFactory` on the model to delegate `Flight::factory()` to the chosen factory. You can also call `FlightFactory::factory()` directly. The `configure` hook runs on each fresh builder before call-site states, which can override its defaults.

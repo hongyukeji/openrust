@@ -211,16 +211,18 @@ malaysian_person_formatters! {
 }
 
 /// Generates localized sample data for tests and seeders.
+/// Cloned handles share the generator's state.
+#[derive(Clone)]
 pub struct Faker {
     locale: String,
     provider_locale: String,
     has_local_address_provider: bool,
     application_timezone: TimeZone,
-    default_timezone: RwLock<Option<TimeZone>>,
-    pub(super) random: FakerRandom,
-    pub(super) extensions: RwLock<Extensions>,
-    pub(super) formatters: RwLock<Formatters>,
-    unique: Mutex<UniqueHistory>,
+    default_timezone: Arc<RwLock<Option<TimeZone>>>,
+    pub(super) random: Arc<FakerRandom>,
+    pub(super) extensions: Arc<RwLock<Extensions>>,
+    pub(super) formatters: Arc<RwLock<Formatters>>,
+    unique: Arc<Mutex<UniqueHistory>>,
 }
 
 const DATE_RANGE_ERROR: DatabaseError =
@@ -491,11 +493,11 @@ impl Faker {
             provider_locale,
             has_local_address_provider,
             application_timezone,
-            default_timezone: RwLock::default(),
-            random: FakerRandom::new(),
-            extensions: RwLock::default(),
-            formatters: RwLock::default(),
-            unique: Mutex::default(),
+            default_timezone: Arc::default(),
+            random: Arc::new(FakerRandom::new()),
+            extensions: Arc::default(),
+            formatters: Arc::default(),
+            unique: Arc::default(),
         }
     }
 

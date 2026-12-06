@@ -13,6 +13,7 @@ mod authenticatable;
 mod database_binding;
 mod database_row;
 mod embed;
+mod factory;
 mod input_scalar;
 mod join_row;
 mod middleware;
@@ -119,6 +120,17 @@ pub fn joined(input: TokenStream) -> TokenStream {
 pub fn model(args: TokenStream, input: TokenStream) -> TokenStream {
     model::expand(
         parse_macro_input!(args as model::Options),
+        parse_macro_input!(input as syn::ItemStruct),
+    )
+    .unwrap_or_else(Error::into_compile_error)
+    .into()
+}
+
+/// 声明返回模型类型化创建草稿的工厂。
+#[proc_macro_attribute]
+pub fn factory(args: TokenStream, input: TokenStream) -> TokenStream {
+    factory::expand(
+        parse_macro_input!(args as syn::Path),
         parse_macro_input!(input as syn::ItemStruct),
     )
     .unwrap_or_else(Error::into_compile_error)

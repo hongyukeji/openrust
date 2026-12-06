@@ -10,6 +10,45 @@
 ./artisan make:factory FlightFactory --model=Flight
 ```
 
+### 类型化工厂定义 {#typed-factory-definition}
+
+将 `#[factory(Delivery)]` 用于单元结构体，生成 `Delivery::factory()`。定义接收应用的 Faker 并返回类型化创建输入。状态使用模型自己的字段设置器。构造创建或插入操作时会求值各行的定义和状态。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{Faker, IntoCreate, create, factory, model},
+};
+
+#[model]
+pub struct Delivery {
+    pub id: i64,
+    pub label: String,
+    pub priority: i64,
+}
+
+#[factory(Delivery)]
+pub struct DeliveryFactory;
+
+impl DeliveryFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Delivery> {
+        create!(Delivery { label: fake.name(), priority: 0_i64 })
+    }
+
+    pub fn urgent(self) -> Self {
+        self.state(|row, _| row.priority(10_i64))
+    }
+}
+
+pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
+    Delivery::factory().urgent().count(2)
+        .sequence(|row, _, index| row.label(format!("Delivery {index}")))
+        .create().await
+}
+```
+
+用 `count(n).sequence` 按从零开始的位置设置各行。等待 `create()` 会运行钩子和回调。批量写入可使用 `insert()`，直接传入或复用已有的所属模型。在 `create!` 中将类型化工厂传作所属模型时，只有需要创建该所属模型才会运行其定义。
+
 ### 模型与工厂绑定 {#factory-model-binding}
 
 生成的工厂实现 `FactoryDefinition`，通过关联类型 `Model` 在编译期绑定模型。`build.rs` 为 `database/factories/` 和子目录中的 Rust 工厂文件生成模块声明。子目录对应嵌套模块，例如用 `Fleet/FlightFactory` 生成的工厂可通过 `crate::database::factories::fleet::flight_factory::FlightFactory` 访问。在模型上实现 `HasFactory`，把 `Flight::factory()` 委托给选定工厂。也可直接使用 `FlightFactory::factory()`。每次创建工厂时先运行 `configure`，调用处追加的状态可以覆盖其默认值。

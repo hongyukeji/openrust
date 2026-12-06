@@ -38,7 +38,7 @@ pub mod mail;
 pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;
     pub use crate::database::eloquent::UpdateValue;
-    pub use crate::database::eloquent::factories::IntoModels;
+    pub use crate::database::eloquent::factories::{Faker, IntoModels};
     pub use crate::database::eloquent::relations::{
         IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany, SyncChanges,
     };
@@ -58,7 +58,9 @@ pub mod model {
         Ordered, QueryTable, Relation, RelationCount, RelationCountSource, Replica, Updated,
         update_filled,
     };
-    pub use openrust_routing_macros::{Fill, create, join_row, joined, model, morph, row, update};
+    pub use openrust_routing_macros::{
+        Fill, create, factory, join_row, joined, model, morph, row, update,
+    };
 }
 pub mod notifications;
 pub mod numeric;

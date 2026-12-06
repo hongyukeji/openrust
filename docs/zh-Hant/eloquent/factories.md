@@ -10,6 +10,45 @@
 ./artisan make:factory FlightFactory --model=Flight
 ```
 
+### 型別化工廠定義 {#typed-factory-definition}
+
+將 `#[factory(Delivery)]` 用於單元結構體，產生 `Delivery::factory()`。定義接收應用程式的 Faker 並傳回型別化建立輸入。狀態使用模型自己的欄位設定器。建構建立或插入操作時會求值各資料列的定義和狀態。
+
+```rust
+use openrust::{
+    database::DatabaseResult,
+    model::{Faker, IntoCreate, create, factory, model},
+};
+
+#[model]
+pub struct Delivery {
+    pub id: i64,
+    pub label: String,
+    pub priority: i64,
+}
+
+#[factory(Delivery)]
+pub struct DeliveryFactory;
+
+impl DeliveryFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Delivery> {
+        create!(Delivery { label: fake.name(), priority: 0_i64 })
+    }
+
+    pub fn urgent(self) -> Self {
+        self.state(|row, _| row.priority(10_i64))
+    }
+}
+
+pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
+    Delivery::factory().urgent().count(2)
+        .sequence(|row, _, index| row.label(format!("Delivery {index}")))
+        .create().await
+}
+```
+
+用 `count(n).sequence` 依從零開始的位置設定各資料列。等待 `create()` 會執行鉤子和回呼。批次寫入可使用 `insert()`，直接傳入或重用既有的所屬模型。在 `create!` 中將型別化工廠傳作所屬模型時，只有需要建立該所屬模型才會執行其定義。
+
 ### 模型與工廠繫結 {#factory-model-binding}
 
 產生的工廠實作 `FactoryDefinition`，透過關聯型別 `Model` 在編譯期繫結模型。`build.rs` 為 `database/factories/` 與子目錄中的 Rust 工廠檔案產生模組宣告。子目錄對應巢狀模組，例如以 `Fleet/FlightFactory` 產生的工廠可透過 `crate::database::factories::fleet::flight_factory::FlightFactory` 存取。在模型上實作 `HasFactory`，將 `Flight::factory()` 委派給選定的工廠。也可直接使用 `FlightFactory::factory()`。每次建立工廠時先執行 `configure`，呼叫端追加的狀態可以覆寫其預設值。

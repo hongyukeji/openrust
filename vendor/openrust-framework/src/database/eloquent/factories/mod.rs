@@ -47,7 +47,7 @@ enum CreateCallback<M> {
 }
 
 #[derive(Clone, Copy)]
-enum FactoryBuild {
+pub(super) enum FactoryBuild {
     Make,
     Create,
     Insert,
@@ -92,6 +92,7 @@ mod faker_provider;
 mod faker_rng;
 mod regex_pattern;
 mod relationships;
+mod typed;
 
 pub use faker::{Coordinates, CreditCardDetails, Faker, UniqueFaker, fake};
 pub use faker_image::ImageOptions;
@@ -99,6 +100,8 @@ pub use faker_provider::{FakerExtension, FakerProvider};
 
 pub use join_children::{FactoryChildInput, FactoryChildOperation};
 pub use relationships::{FactoryChild, FactoryParent};
+#[doc(hidden)]
+pub use typed::{TypedFactory, TypedFactoryBatch};
 mod join_children;
 
 type Parent<M> = dyn Fn(&M) -> DatabaseResult<PreparedParent<M>> + Send + Sync;
@@ -124,6 +127,15 @@ pub(super) struct FactoryAttributes<M> {
 pub(super) struct EvaluatedFactoryRow<M> {
     values: Attributes,
     parents: Vec<PreparedParent<M>>,
+}
+
+impl<M> Default for EvaluatedFactoryRow<M> {
+    fn default() -> Self {
+        Self {
+            values: Attributes::new(),
+            parents: Vec::new(),
+        }
+    }
 }
 
 type SharedModel = Arc<dyn Any + Send + Sync>;
@@ -1915,7 +1927,7 @@ impl<M: Model> Factory<M> {
         Ok(())
     }
 
-    fn validate_insert(&self) -> DatabaseResult<()> {
+    pub(super) fn validate_insert(&self) -> DatabaseResult<()> {
         if !self.after_creating.is_empty() {
             return Err(DatabaseError::InvalidQuery(
                 "工厂 insert 无法运行 after_creating 回调，请改用 create",
@@ -1927,7 +1939,10 @@ impl<M: Model> Factory<M> {
         Ok(())
     }
 
-    async fn insert_models(connection: &Connection, models: Vec<M>) -> DatabaseResult<u64> {
+    pub(super) async fn insert_models(
+        connection: &Connection,
+        models: Vec<M>,
+    ) -> DatabaseResult<u64> {
         // 为 SQLite、PostgreSQL 和 MySQL 使用同一个保守的绑定参数上限。
         const PARAMETERS: usize = 30_000;
 
@@ -2447,7 +2462,7 @@ impl<M: Model> Factory<M> {
         .await
     }
 
-    async fn build_model(
+    pub(super) async fn build_model(
         &self,
         connection: &Connection,
         pool: &[RecycledModel],

@@ -2298,7 +2298,10 @@ mod create_hook_consumer {
             query::col,
         },
         foundation::Application,
-        model::{BelongsTo, CreateMany, Draft, Fill, HasMany, Hooks, create, model, row},
+        model::{
+            BelongsTo, CreateMany, Draft, Faker, Fill, HasMany, Hooks, IntoCreate, create, factory,
+            model, row,
+        },
     };
 
     #[model(table = "eager_authors")]
@@ -2322,6 +2325,31 @@ mod create_hook_consumer {
         owner: BelongsTo<Owner>,
         created_at: String,
         updated_at: String,
+    }
+
+    #[factory(Owner)]
+    struct HookOwnerFactory;
+
+    impl HookOwnerFactory {
+        fn definition(_fake: &mut Faker) -> impl IntoCreate<Owner> {
+            create!(Owner { id: 191_i64 })
+        }
+    }
+
+    #[factory(Entry)]
+    struct HookEntryFactory;
+
+    impl HookEntryFactory {
+        fn definition(fake: &mut Faker) -> impl IntoCreate<Entry> {
+            create!(Entry {
+                label: fake.uuid().to_string(),
+                owner: Owner::factory()
+            })
+        }
+
+        fn noted(self) -> Self {
+            self.state(|row, _| row.note("类型化状态"))
+        }
     }
 
     #[derive(Fill)]
@@ -2922,6 +2950,117 @@ mod create_hook_consumer {
         Ok(())
     }
 
+    async fn exercise_typed_factory(connection: &Connection) -> DatabaseResult<()> {
+        let entries = || connection.table("hook_creates");
+        let owner = Owner::find_or_fail(2_i64).await?;
+        let before = entries().count().await?;
+        let factory = Entry::factory().noted();
+        let pending = create!((factory.clone()) { label: "类型化工厂目标", owner: &owner });
+        assert_eq!(entries().count().await?, before);
+        let created = pending.await?;
+        assert_eq!(created.slug, "类型化工厂目标:2:类型化状态");
+        assert!(Owner::find(191_i64).await?.is_none());
+
+        let created = factory.clone().create().label("延迟声明模型").await?;
+        assert_eq!(created.owner.id, 191);
+        let models = factory
+            .clone()
+            .recycle(&owner)
+            .count(2)
+            .sequence(|row, _, index| row.label(format!("类型化工厂批次{index}")))
+            .after_creating(|entry| async move {
+                assert_eq!(
+                    Entry::find_or_fail(entry.id).await?.owner_id,
+                    entry.owner_id
+                );
+                Ok(())
+            })
+            .create()
+            .quietly()
+            .await?;
+        assert_eq!(
+            models
+                .iter()
+                .map(|entry| entry.label.as_str())
+                .collect::<Vec<_>>(),
+            ["类型化工厂批次0", "类型化工厂批次1"]
+        );
+        assert!(models.iter().all(|entry| entry.owner_id == 2));
+
+        let failed = factory
+            .clone()
+            .state(|row, _| row.owner(Owner::factory().state(|owner, _| owner.id(192_i64))))
+            .after_creating(|_| async {
+                Err(DatabaseError::InvalidQuery("类型化工厂回调回滚"))
+            })
+            .create()
+            .label("回滚类型化模型")
+            .await;
+        assert!(matches!(
+            failed,
+            Err(DatabaseError::InvalidQuery("类型化工厂回调回滚"))
+        ));
+        assert!(Owner::find(192_i64).await?.is_none());
+        assert!(
+            Entry::first_where(Entry::label.eq("回滚类型化模型"))
+                .await?
+                .is_none()
+        );
+
+        let existing = owner.clone();
+        let inserted = factory
+            .clone()
+            .state(move |row, _| row.owner(&existing).slug("无钩子批次"))
+            .count(2)
+            .sequence(|row, _, index| row.label(format!("类型化插入{index}")))
+            .insert()
+            .await?;
+        assert_eq!(inserted, 2);
+        assert_eq!(
+            Entry::first_where(Entry::label.eq("类型化插入0"))
+                .await?
+                .unwrap()
+                .slug,
+            "无钩子批次"
+        );
+        let inserted = factory
+            .clone()
+            .recycle(&owner)
+            .state(|row, _| row.slug("使用复用所属模型").label("类型化插入复用"))
+            .count(1)
+            .insert()
+            .await?;
+        assert_eq!(inserted, 1);
+        assert_eq!(
+            Entry::first_where(Entry::label.eq("类型化插入复用"))
+                .await?
+                .unwrap()
+                .owner_id,
+            owner.id
+        );
+        assert!(matches!(
+            factory.count(1).insert().await,
+            Err(DatabaseError::InvalidQuery(_))
+        ));
+
+        let parent = Owner::factory()
+            .state(|row, _| row.id(193_i64))
+            .has(
+                Owner::entries,
+                Factory::<Entry>::new(|| {
+                    Attributes::from([
+                        ("label".into(), "具名工厂子模型".into()),
+                        ("slug".into(), "固定子模型".into()),
+                    ])
+                }),
+            )
+            .create()
+            .await?;
+        assert_eq!(parent.entries.len(), 1);
+        assert_eq!(parent.entries[0].owner.id, parent.id);
+        Ok(())
+    }
+
     pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
         connection.enable_query_log();
         let mut schema = connection.get_schema_builder();
@@ -3066,6 +3205,7 @@ mod create_hook_consumer {
         exercise_direct_factories(connection).await?;
         exercise_factory_insert(connection).await?;
         exercise_async_factory_callbacks(connection).await?;
+        exercise_typed_factory(connection).await?;
         Box::pin(super::update_hook_consumer::exercise(connection)).await?;
         schema.drop("hook_create_audit").await?;
         schema.drop("hook_creates").await?;
