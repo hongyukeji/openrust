@@ -75,7 +75,7 @@ async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
 
 在已排序的查询上调用 `chunk::<T>(size)`。读取流的下一页时，才查询并解码一个非空批次。偏移量跳过开头的行，限制控制总行数。如果处理过程会改变哪些行符合查询条件，请使用按键分批。
 
-用 `chunk_by_id::<T>(size, key)` 逐批读取，或用 `lazy_by_id::<T>(size, key)` 逐行读取。投影须包含唯一且非空的整数键。传列名按升序，传 `col("id").desc()` 按降序。按键分批会替换原排序，偏移量仅用于首批。用 `from_sub` 包装联合查询，可让边界条件作用于所有分支。联结查询使用原始 SQL 投影时，给选出的分页键显式指定别名，例如投影 `orders.id as page_id`，并用 `orders.id` 作为分页键。
+用 `chunk_by_id::<T>(size, key)` 逐批读取，或用 `lazy_by_id::<T>(size, key)` 逐行读取。投影须包含唯一且非空的整数键。传列名按升序，传 `col("id").desc()` 按降序。按键分批会替换原排序，偏移量仅用于首批。用 `from_sub` 包装联合查询，可让边界条件作用于所有分支。联结中有同名列时，传入 `orders.id` 之类的限定键，并显式选取此列，或通过 `orders.*` 选取。其他投影可以包含原始 SQL 表达式和别名。
 
 ```rust
 use openrust::{

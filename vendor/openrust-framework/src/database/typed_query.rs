@@ -10,7 +10,8 @@ use std::{
 use futures_util::{Stream as _, TryStreamExt as _};
 use sqlx::{
     Arguments, Column as _, ColumnIndex, Database, Decode, Either, Encode, Execute as _, Executor,
-    IntoArguments, Row, SqlSafeStr, SqlStr, Type, ValueRef as _, database::HasStatementCache,
+    IntoArguments, Row, SqlSafeStr, SqlStr, Statement as _, Type, ValueRef as _,
+    database::HasStatementCache,
 };
 
 use crate::{
@@ -305,6 +306,20 @@ where
     pub async fn select(self) -> DatabaseResult<Vec<DB::Row>> {
         self.run(Access::Read, Vec::new(), |connection, query| {
             Box::pin(query.fetch_all(connection))
+        })
+        .await
+    }
+
+    async fn column_names(self) -> DatabaseResult<Vec<String>> {
+        self.run(Access::Read, Vec::new(), |connection, query| {
+            Box::pin(async move {
+                let statement = connection.prepare(query.sql()).await?;
+                Ok(statement
+                    .columns()
+                    .iter()
+                    .map(|column| column.name().to_owned())
+                    .collect())
+            })
         })
         .await
     }

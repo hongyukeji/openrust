@@ -75,7 +75,7 @@ async fn first_streamed_row(db: &Connection) -> DatabaseResult<Option<Row>> {
 
 在已排序的查詢上呼叫 `chunk::<T>(size)`。讀取串流的下一頁時，才查詢並解碼一個非空批次。偏移量跳過開頭的列，限制控制總列數。如果處理過程會改變哪些列符合查詢條件，請依鍵分批。
 
-用 `chunk_by_id::<T>(size, key)` 逐批讀取，或用 `lazy_by_id::<T>(size, key)` 逐列讀取。投影須包含唯一且非空的整數鍵。傳欄位名稱依升序，傳 `col("id").desc()` 依降序。依鍵分批會取代原排序，偏移量只用於首批。用 `from_sub` 包裝聯集查詢，可讓邊界條件套用到所有分支。聯結查詢使用原始 SQL 投影時，給選出的分頁鍵明確指定別名，例如投影 `orders.id as page_id`，並用 `orders.id` 作為分頁鍵。
+用 `chunk_by_id::<T>(size, key)` 逐批讀取，或用 `lazy_by_id::<T>(size, key)` 逐列讀取。投影須包含唯一且非空的整數鍵。傳欄位名稱依升序，傳 `col("id").desc()` 依降序。依鍵分批會取代原排序，偏移量只用於首批。用 `from_sub` 包裝聯集查詢，可讓邊界條件套用到所有分支。聯結中有同名欄位時，傳入 `orders.id` 等限定鍵，並明確選取此欄位，或透過 `orders.*` 選取。其他投影可包含原始 SQL 運算式和別名。
 
 ```rust
 use openrust::{

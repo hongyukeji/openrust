@@ -1279,6 +1279,10 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
 fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         use openrust::database::query::col;
+        #[derive(openrust::database::FromRow)]
+        struct ArticleId {
+            id: i64,
+        }
 
         let offset = Db::table("pagination_articles")?
             .select(["id"])
@@ -1295,7 +1299,28 @@ fn native_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             .lazy_by_id::<i64>(2, col("id").desc())
             .try_collect::<Vec<_>>()
             .await?;
-        Response::json(StatusCode::OK, json!({"offset": offset, "model": model}))
+        let joined = Db::table("pagination_articles as articles")?
+            .join_columns(
+                "pagination_articles as related",
+                "related.id",
+                "=",
+                "articles.id",
+            )
+            .select_raw(
+                "related.id as related_id, related.category as related_category",
+                Vec::new(),
+            )
+            .add_select(["articles.id"])
+            .offset(1)
+            .limit(3)
+            .lazy_by_id::<ArticleId>(2, "articles.id")
+            .map_ok(|item| item.id)
+            .try_collect::<Vec<_>>()
+            .await?;
+        Response::json(
+            StatusCode::OK,
+            json!({"offset": offset, "model": model, "joined": joined}),
+        )
     })
 }
 
@@ -3469,7 +3494,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(chunks["raw"], json!([[1, [3, 4]], [2, [5]]]));
     assert_eq!(
         request(address, "/api/native-chunk").await,
-        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3]})
+        json!({"offset": [[2, 3], [4]], "model": [5, 4, 3], "joined": [2, 3, 4]})
     );
     let invalid = reqwest::get(format!("http://{address}/api/native-chunk-error"))
         .await

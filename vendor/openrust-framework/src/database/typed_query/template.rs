@@ -260,6 +260,10 @@ impl<'a> AnyQuery<'a> {
         dispatch!(self, query => Ok(query.select().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
     }
 
+    pub(in crate::database) async fn column_names(self) -> DatabaseResult<Vec<String>> {
+        dispatch!(self, query => query.column_names().await, error => Err(error))
+    }
+
     pub async fn select_one(self) -> DatabaseResult<Option<AnyRow>> {
         dispatch!(self, query => Ok(query.select_one().await?.map(AnyRow::from)), error => Err(error))
     }

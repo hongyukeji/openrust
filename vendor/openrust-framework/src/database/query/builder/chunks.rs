@@ -1,13 +1,11 @@
 use futures_util::{Stream, TryStreamExt as _};
 
 use crate::{
-    database::{Connection, DatabaseCursor, DatabaseError, DatabaseResult, FromRow, Row, Value},
+    database::{DatabaseCursor, DatabaseError, DatabaseResult, FromRow, Row, Value},
     support::{ArrayKey, Collection},
 };
 
-use super::{
-    Builder, Column, ColumnOperation, Conditions, Order, OrderClause, SourceKind, Subselect,
-};
+use super::{Builder, Column, ColumnOperation, Conditions, Order, OrderClause};
 
 pub(in crate::database) struct ChunkKey {
     pub column: String,
@@ -143,19 +141,25 @@ impl<'connection> Builder<'connection> {
 
     async fn native_page_key(&self, key: &str) -> DatabaseResult<NativePageKey> {
         let name = key.rsplit('.').next().unwrap_or(key);
-        let explicitly_aliased = self.columns.iter().find_map(|column| {
+        let explicit_alias = self.columns.iter().find_map(|column| {
             let (source, output) = named_projection(column)?;
             (source == key && output != name).then_some(output)
         });
-        if let Some(alias) = explicitly_aliased {
+        if let Some(alias) = explicit_alias {
             return Ok(NativePageKey::Name(alias.into()));
         }
         if key.contains('.') && !self.joins.is_empty() {
-            let columns = self.page_projection(&self.get_connection()?).await?;
-            return columns
+            return self
+                .page_projection()
+                .await?
                 .iter()
-                .position(|(source, _)| source == key)
-                .or_else(|| columns.iter().position(|(source, _)| source == name))
+                .position(|source| {
+                    source == key
+                        || source == name
+                        || source
+                            .strip_suffix(key)
+                            .is_some_and(|prefix| prefix.ends_with('.'))
+                })
                 .map(NativePageKey::Position)
                 .ok_or(DatabaseError::InvalidQuery(
                     "chunk_by_id 的限定键必须出现在查询投影中",
@@ -171,43 +175,53 @@ impl<'connection> Builder<'connection> {
         Ok(NativePageKey::Name(output.unwrap_or(name).into()))
     }
 
-    // 限定列在联结的两侧可同名，按实际投影顺序定位，保留交给 FromRow 的原投影。
-    fn page_projection<'a>(
-        &'a self,
-        connection: &'a Connection,
-    ) -> futures_util::future::BoxFuture<'a, DatabaseResult<Vec<(String, String)>>> {
-        Box::pin(async move {
-            let sources =
-                || std::iter::once(&self.source).chain(self.joins.iter().map(|join| &join.source));
-            let mut projection = Vec::new();
-            if self.columns.is_empty() {
-                for source in sources() {
-                    projection.extend(page_source_columns(source, connection).await?);
-                }
-                return Ok(projection);
-            }
-            for column in &self.columns {
-                if let Some((source, output)) = named_projection(column) {
-                    if source == "*" || source.ends_with(".*") {
-                        let qualifier = source.strip_suffix(".*");
-                        for table in sources()
-                            .filter(|table| qualifier.is_none() || table.qualifier() == qualifier)
-                        {
-                            projection.extend(page_source_columns(table, connection).await?);
-                        }
-                    } else {
-                        projection.push((source.into(), output.into()));
+    // 由驱动预备独立投影以确定列的位置，保留交给 FromRow 的原查询。
+    async fn page_projection(&self) -> DatabaseResult<Vec<String>> {
+        let mut probe = self.clone_connection_query()?.new_query();
+        probe.source = self.source.clone();
+        probe.joins = self.joins.clone();
+        probe.use_write = self.use_write || self.lock.is_some();
+        let wildcard = [Column::from("*")];
+        let selections = if self.columns.is_empty() {
+            &wildcard[..]
+        } else {
+            &self.columns
+        };
+        let mut projection = Vec::new();
+        for column in selections {
+            match column {
+                Column::Identifier(source) if source == "*" => {
+                    for source in std::iter::once(&self.source)
+                        .chain(self.joins.iter().map(|join| &join.source))
+                    {
+                        let qualifier = source.qualifier().ok_or(DatabaseError::InvalidQuery(
+                            "chunk_by_id 的通配投影需要具名查询来源",
+                        ))?;
+                        projection.extend(page_wildcard_columns(&probe, qualifier).await?);
                     }
-                } else if matches!(column, Column::Raw(_)) {
-                    return Err(DatabaseError::InvalidQuery(
-                        "含原始 SQL 投影时无法定位 chunk_by_id 的限定键，请先为来源定义投影",
-                    ));
-                } else {
-                    projection.push((String::new(), column.label().into()));
                 }
+                Column::Identifier(source) if source.ends_with(".*") => {
+                    let qualifier = source.strip_suffix(".*").expect("已确认限定通配投影");
+                    projection.extend(page_wildcard_columns(&probe, qualifier).await?);
+                }
+                Column::Raw(_) => {
+                    let count = self
+                        .clone_connection_query()?
+                        .select([column.clone()])
+                        .unordered()
+                        .into_query()
+                        .column_names()
+                        .await?
+                        .len();
+                    projection.resize(projection.len() + count, String::new());
+                }
+                _ => projection.push(
+                    named_projection(column)
+                        .map_or_else(String::new, |(source, _)| source.to_owned()),
+                ),
             }
-            Ok(projection)
-        })
+        }
+        Ok(projection)
     }
 
     /// Streams rows from successive offset batches as the caller polls the stream.
@@ -487,42 +501,19 @@ fn named_projection(column: &Column) -> Option<(&str, &str)> {
     }
 }
 
-async fn page_source_columns(
-    source: &SourceKind,
-    connection: &Connection,
-) -> DatabaseResult<Vec<(String, String)>> {
-    let qualifier = source.qualifier().ok_or(DatabaseError::InvalidQuery(
-        "chunk_by_id 的通配投影需要具名查询来源",
-    ))?;
-    let names = match source {
-        SourceKind::Table(table) => {
-            let table = super::writes::table_alias(table).map_or(table.as_str(), |alias| {
-                &table[..table.len() - alias.len() - 4]
-            });
-            connection
-                .get_schema_builder()
-                .get_columns(table)
-                .await?
-                .into_iter()
-                .map(|column| column.name)
-                .collect::<Vec<_>>()
-        }
-        SourceKind::Query(Subselect::Query(query), _) => query
-            .page_projection(connection)
-            .await?
-            .into_iter()
-            .map(|(_, output)| output)
-            .collect(),
-        SourceKind::Query(Subselect::Failed(error), _) => {
-            return Err(DatabaseError::Subquery(error.clone()));
-        }
-        SourceKind::Raw(_) | SourceKind::Failed(_) => {
-            return Err(DatabaseError::InvalidQuery("chunk_by_id 需要具名查询来源"));
-        }
-    };
+async fn page_wildcard_columns(
+    probe: &Builder<'static>,
+    qualifier: &str,
+) -> DatabaseResult<Vec<String>> {
+    let names = probe
+        .clone_connection_query()?
+        .select([format!("{qualifier}.*")])
+        .into_query()
+        .column_names()
+        .await?;
     Ok(names
         .into_iter()
-        .map(|name| (format!("{qualifier}.{name}"), name))
+        .map(|name| format!("{qualifier}.{name}"))
         .collect())
 }
 

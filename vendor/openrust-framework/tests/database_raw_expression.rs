@@ -307,6 +307,67 @@ async fn verify_native_chunks(connection: &Connection) -> DatabaseResult<()> {
             .collect::<Vec<_>>(),
         ["first", "second", "third"]
     );
+    let without_alias = joined()
+        .select_raw(
+            "labels.title, labels.id + ? as label_number",
+            vec![0_i64.into()],
+        )
+        .add_select(["orders.id"])
+        .lazy_by_id::<PageLabel>(1, col("orders.id").desc())
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(
+        without_alias
+            .iter()
+            .map(|label| label.title.as_str())
+            .collect::<Vec<_>>(),
+        ["third", "second", "first"]
+    );
+    let grouped = joined()
+        .select_raw("labels.title, max(labels.id) as label_number", Vec::new())
+        .add_select(["orders.id"])
+        .group_by(["labels.title", "orders.id"])
+        .lazy_by_id::<PageLabel>(1, "orders.id")
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(grouped.len(), 3);
+    let labels_source = connection
+        .table("raw_page_labels")
+        .select_raw("id as source_id, order_id, title", Vec::new());
+    let derived = connection
+        .table("raw_orders as orders")
+        .join(
+            openrust::database::query::sub(labels_source, "labels"),
+            col("labels.order_id").eq(col("orders.id")),
+        )
+        .select(["labels.*", "orders.id"])
+        .lazy_by_id::<PageLabel>(1, "orders.id")
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(derived.len(), 3);
+
+    if connection.get_driver_name() == "pgsql" {
+        connection
+            .unprepared("create sequence projection_visits")
+            .await?;
+        let labels = joined()
+            .select_raw(
+                "labels.title, nextval('projection_visits') as visit",
+                Vec::new(),
+            )
+            .add_select(["orders.id"])
+            .lazy_by_id::<PageLabel>(1, "orders.id")
+            .try_collect::<Vec<_>>()
+            .await?;
+        let visits = connection
+            .query("select last_value from projection_visits")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(visits, Some(labels.len() as i64));
+        connection
+            .unprepared("drop sequence projection_visits")
+            .await?;
+    }
     let mut missing = joined()
         .select(["labels.*"])
         .chunk_by_id::<PageLabel>(1, "orders.id");
@@ -315,6 +376,15 @@ async fn verify_native_chunks(connection: &Connection) -> DatabaseResult<()> {
         Err(DatabaseError::InvalidQuery(_))
     ));
     assert!(missing.try_next().await?.is_none());
+    let mut invalid_projection = joined()
+        .select_raw("labels.missing_column", Vec::new())
+        .add_select(["orders.id"])
+        .chunk_by_id::<PageLabel>(1, "orders.id");
+    assert!(matches!(
+        invalid_projection.try_next().await,
+        Err(DatabaseError::Driver { .. })
+    ));
+    assert!(invalid_projection.try_next().await?.is_none());
 
     let mut keys = items()
         .select(["id as boundary"])

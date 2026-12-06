@@ -75,7 +75,7 @@ Inside a transaction, exhaust the cursor before issuing another statement or com
 
 Call `chunk::<T>(size)` on an ordered query to fetch and decode one nonempty page whenever you poll for the next page. The offset skips rows at the start and the limit caps the total. Use keyset pagination if processing changes which rows match.
 
-Use `chunk_by_id::<T>(size, key)` for pages or `lazy_by_id::<T>(size, key)` for individual rows. Select a unique, non-null integer key. A column name uses ascending order. `col("id").desc()` uses descending order. Keyset pagination replaces the original ordering and applies an offset to the first page only. Wrap a union in `from_sub` to apply the boundary to all branches. When a join uses a raw SQL projection, give the selected paging key an explicit alias, such as `orders.id as page_id`, and pass `orders.id` as the key.
+Use `chunk_by_id::<T>(size, key)` for pages or `lazy_by_id::<T>(size, key)` for individual rows. Select a unique, non-null integer key. A column name uses ascending order. `col("id").desc()` uses descending order. Keyset pagination replaces the original ordering and applies an offset to the first page only. Wrap a union in `from_sub` to apply the boundary to all branches. When a join has columns with the same name, pass a qualified key such as `orders.id`. Select that column explicitly or through `orders.*`. Other projections can include raw SQL expressions and aliases.
 
 ```rust
 use openrust::{
