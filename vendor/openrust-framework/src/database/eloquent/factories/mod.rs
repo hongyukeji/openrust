@@ -21,7 +21,7 @@ use crate::{
 };
 
 use super::{
-    Attributes, Collection, CreateBuilder, Model, casts,
+    Attributes, Collection, CreateBuilder, CreateMany, Model, casts,
     collection::without_relationship_autoloading,
     model_write::CreateAttributes,
     persistence,
@@ -1987,19 +1987,44 @@ impl<M: Model> Factory<M> {
             connection,
             true,
             Box::pin(async move {
-                let faker = std::sync::OnceLock::new();
-                let mut models = Vec::new();
-                for attributes in records.into_attributes(default_count) {
-                    models.push(
-                        self.create_one_unscoped(connection, &self.recycled, &faker, None, |_| {
-                            attributes
-                        })
-                        .await?,
-                    );
-                }
+                let models = self
+                    .create_many_unscoped(connection, &self.recycled, records, default_count)
+                    .await?;
                 Ok(Collection::new(models).without_relationship_autoloading())
             }),
         )
+    }
+
+    async fn create_many_unscoped(
+        &self,
+        connection: &Connection,
+        pool: &[RecycledModel],
+        records: FactoryRecords,
+        default_count: usize,
+    ) -> DatabaseResult<Vec<M>> {
+        let faker = std::sync::OnceLock::new();
+        let attributes = records.into_attributes(default_count);
+        let mut models = Vec::with_capacity(attributes.size_hint().0);
+        for attributes in attributes {
+            models.push(
+                self.create_one_unscoped(connection, pool, &faker, None, |_| attributes)
+                    .await?,
+            );
+        }
+        Ok(models)
+    }
+
+    pub(super) async fn run_counted_create(self, count: usize) -> DatabaseResult<Vec<M>> {
+        let connection = self.resolve_connection()?;
+        self.in_creation_transaction(
+            &connection,
+            Box::pin(async {
+                let pool = current_recycled_models();
+                self.create_many_unscoped(&connection, &pool, FactoryRecords::Default, count)
+                    .await
+            }),
+        )
+        .await
     }
 
     pub async fn create_quietly(&self) -> DatabaseResult<M> {
@@ -2355,6 +2380,14 @@ impl<M: Model> Factory<M> {
         if !atomic_batch && (!needs_transaction || NESTED_FACTORY.try_with(|_| ()).is_ok()) {
             return work;
         }
+        self.in_creation_transaction(connection, work)
+    }
+
+    fn in_creation_transaction<'a, T: Send + 'static>(
+        &self,
+        connection: &'a Connection,
+        work: DatabaseFuture<'a, DatabaseResult<T>>,
+    ) -> DatabaseFuture<'a, DatabaseResult<T>> {
         let scope = NestedFactory {
             source: connection.clone(),
             recycled: self.nested_recycle_pool(),
@@ -3235,8 +3268,10 @@ impl<M: Model> FactoryBatch<M> {
         move || Box::pin(self.create_with_parent(parent, attributes.clone()))
     }
 
-    pub async fn create(&self) -> DatabaseResult<Collection<M>> {
-        self.create_on(&self.factory.resolve_connection()?).await
+    /// 返回可静默执行的批量创建构建器，等待后按顺序得到已写入的模型。
+    #[track_caller]
+    pub fn create(self) -> CreateMany<M> {
+        CreateMany::from_factory(self.factory, self.count.into_inner())
     }
 
     /// Applies the same final attributes to every model in this operation.
@@ -3343,7 +3378,8 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     pub async fn create_quietly(&self) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create()).await
+        self.create_quietly_on(&self.factory.resolve_connection()?)
+            .await
     }
 
     pub async fn create_quietly_on(

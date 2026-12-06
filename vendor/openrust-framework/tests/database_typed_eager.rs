@@ -2283,7 +2283,7 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
 
 mod create_hook_consumer {
     use std::sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     };
 
@@ -2298,7 +2298,7 @@ mod create_hook_consumer {
             query::col,
         },
         foundation::Application,
-        model::{BelongsTo, Draft, Fill, HasMany, Hooks, create, model, row},
+        model::{BelongsTo, CreateMany, Draft, Fill, HasMany, Hooks, create, model, row},
     };
 
     #[model(table = "eager_authors")]
@@ -2508,15 +2508,56 @@ mod create_hook_consumer {
         assert_eq!(retry.slug, "工厂重试:94:未提供");
         assert!(Owner::find(94).await?.is_some());
 
-        let counted = factory("计数工厂")
+        let before_counted = audit().count().await?;
+        let empty = Factory::<Entry>::new(|| panic!("空创建批次读取了工厂定义"))
+            .count(0)
+            .create()
+            .await?;
+        assert!(empty.is_empty());
+        let lifecycle = Arc::new(Mutex::new(Vec::new()));
+        let before_write = Arc::clone(&lifecycle);
+        let after_write = Arc::clone(&lifecycle);
+        let counted: CreateMany<Entry> = factory("计数工厂")
             .count(2)
             .sequence(|index| {
                 Attributes::from([("label".into(), format!("计数工厂{index}").into())])
             })
+            .r#for(
+                Entry::owner,
+                Factory::<Owner>::new(|| Attributes::from([("id".into(), 86_i64.into())])),
+            )
+            .after_making(move |entry| {
+                before_write
+                    .lock()
+                    .unwrap()
+                    .push(format!("构造{}", entry.label));
+                Ok(())
+            })
+            .after_creating(move |entry| {
+                assert!(entry.id > 0);
+                after_write
+                    .lock()
+                    .unwrap()
+                    .push(format!("创建{}", entry.label));
+                Ok(())
+            })
             .create()
-            .await?;
-        assert_eq!(counted[0].slug, "计数工厂0:2:未提供");
-        assert_eq!(counted[1].slug, "计数工厂1:2:未提供");
+            .quietly();
+        assert!(lifecycle.lock().unwrap().is_empty());
+        assert!(Owner::find(86).await?.is_none());
+        let models: Vec<Entry> = counted.await?;
+        assert_eq!(models[0].slug, "计数工厂0:86:未提供");
+        assert_eq!(models[1].slug, "计数工厂1:86:未提供");
+        assert_eq!(
+            lifecycle.lock().unwrap().as_slice(),
+            [
+                "构造计数工厂0",
+                "创建计数工厂0",
+                "构造计数工厂1",
+                "创建计数工厂1"
+            ]
+        );
+        assert_eq!(audit().count().await?, before_counted);
 
         let before_failures = audit().count().await?;
         let records = FactoryRecords::Attributes(vec![
@@ -2539,6 +2580,10 @@ mod create_hook_consumer {
             .sequence(|index| {
                 Attributes::from([("label".into(), format!("计数失败{index}").into())])
             })
+            .r#for(
+                Entry::owner,
+                Factory::<Owner>::new(|| Attributes::from([("id".into(), 87_i64.into())])),
+            )
             .after_creating(|entry| {
                 if entry.label == "计数失败1" {
                     return Err(DatabaseError::InvalidQuery("第二个工厂回调失败"));
@@ -2552,6 +2597,7 @@ mod create_hook_consumer {
             Err(DatabaseError::InvalidQuery("第二个工厂回调失败"))
         ));
         assert_eq!(audit().count().await?, before_failures);
+        assert!(Owner::find(87).await?.is_none());
         assert!(
             Entry::first_where(Entry::label.eq("计数失败0"))
                 .await?

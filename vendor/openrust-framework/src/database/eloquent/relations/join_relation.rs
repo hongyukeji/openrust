@@ -350,8 +350,9 @@ impl<P: Model, R: CreateModel, J: JoinRow, const READ: bool> JoinRelation<P, R, 
         creates: impl IntoIterator<Item = V>,
     ) -> CreateMany<R> {
         let relation = Arc::new(self.relation);
-        super::super::__create_many(creates)
-            .through(|create| relation.create_related(create, Ok(Attributes::new())))
+        CreateMany::through(creates, |create| {
+            relation.create_related(create, Ok(Attributes::new()))
+        })
     }
 }
 

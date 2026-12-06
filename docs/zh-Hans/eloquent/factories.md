@@ -1981,11 +1981,21 @@ fn conditional_factory<M: Model>(featured: bool, draft: bool) {
 
 ## 使用工厂创建模型
 
-`state` 按声明顺序叠加。`sequence` 从零开始，同一构建器上的各次调用接续其索引。新构建器重新从零开始。并发调用获得不同索引，按实际执行顺序分配。`make` 创建内存模型并运行 `after_making`。`create` 保存模型、创建已声明的子关系，然后运行 `after_creating`。调用 `count` 后返回 Eloquent 集合。工厂属性绕过批量赋值过滤，并继续执行模型修改器与属性转换。
+`state` 按声明顺序叠加。`sequence` 从零开始，同一构建器上的各次调用接续其索引。新构建器重新从零开始。并发调用获得不同索引，按实际执行顺序分配。`make` 创建内存模型并运行 `after_making`。`create` 保存模型、创建已声明的子关系，然后运行 `after_creating`。工厂属性绕过批量赋值过滤，并继续执行模型修改器与属性转换。
 
 用 `prepend_state` 将转换放到当前所有已登记状态之前。每个转换都能读取前面生成的属性。用 `set(name, value)` 在末尾追加一个属性覆盖。两种方法都能在 `count` 前后使用。直接传给创建方法的属性在已登记状态之后应用。
 
-批量工厂先构造全部模型，再运行 `after_making`。`create` 逐个保存模型及其声明的关系，写入完成后才运行该批次的 `after_creating`。`after_making` 失败时，该批模型尚未写入，构造期间解析的上级工厂可能已写入记录。
+`count(n).create()` 取得计数工厂的所有权并返回 `CreateMany` 构建器。等待后按顺序得到已保存模型的 `Vec`。同一事务内逐个完成模型、关联写入和回调，再处理下一个模型。任一步失败都会回滚整批。追加 `.quietly()` 可抑制模型事件，模型钩子和工厂回调照常执行。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
+
+async fn create_counted<M: Model>(factory: Factory<M>) -> DatabaseResult<Vec<M>> {
+    factory.count(2).create().quietly().await
+}
+```
+
+使用 `create_with(attributes)` 或 `create_on(connection)` 可借用计数工厂并取得 Eloquent 集合。这两种入口先构造整批模型，再运行 `after_making`，写入结束后运行 `after_creating`。
 
 使用 `raw()` 或 `raw_on(connection)` 获取应用模型修改器和转换前的展开属性。指定数量时返回属性映射列表。原始属性展开跳过目标工厂的回调和子关系，仍可能保存声明的上级以解析关联键。使用 `create_quietly()` 或 `create_quietly_on(connection)` 可保存模型及关系，同时抑制 Eloquent 模型事件。工厂回调照常执行。
 

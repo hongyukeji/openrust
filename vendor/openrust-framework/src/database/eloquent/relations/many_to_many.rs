@@ -502,8 +502,9 @@ where
         creates: impl IntoIterator<Item = V>,
     ) -> super::super::CreateMany<D::Related> {
         let relation = Arc::new(self.0.join_relation().clone());
-        super::super::__create_many(creates)
-            .through(|create| relation.create_related(create, Ok(Attributes::new())))
+        super::super::CreateMany::through(creates, |create| {
+            relation.create_related(create, Ok(Attributes::new()))
+        })
     }
 }
 

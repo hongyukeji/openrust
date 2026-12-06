@@ -825,10 +825,19 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 
 - 从 `master` 的 `529f67cde6aef3dba390f1e52cf09d597180db69` 接续。固定 `Factory::create(self)` 返回模型自己的 `Model::Create`，支持类型化列 setter、父关系、静默以及等待创建。固定消费者在工厂状态之后用 setter 覆盖同一列。旧版 `6d1a81924` 的查询工厂没有对应的模型创建入口。本仓已在 `create!((factory) { ... })` 接入同一套创建构建器与关联事务。 [固定创建签名](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L184-L198) · [固定模型关联类型](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/mod.rs#L110-L122) · [实际 setter 消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L187-L197)
 - 公开迁移将 `create()` 交给模型的类型化构建器。手写 `Model` 实现和生成模板声明默认的 `CreateBuilder<Self>`，声明式宏选择自身的构建器。需要借用并重复执行同一个工厂时沿用 `create_one`、`create_on` 或显式状态入口。原有动态模型保存及连接规则须通过真实 Seeder 和数据库消费者复验。
-- 固定上游在取得单条构建器时已经运行工厂定义和状态，本地类型化构建器仍在等待时解析连接和生成草稿。构造阶段的求值与应用作用域失败，以及计数工厂返回 `CreateMany` 的接口继续跟踪。
+- 固定上游在取得单条构建器时已经运行工厂定义和状态，本地类型化构建器仍在等待时解析连接和生成草稿。构造阶段的求值与应用作用域失败继续跟踪。计数构建器见 [计数工厂创建](#lr-03-计数工厂创建构建器)。
 
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 36 项定向回归。三库、真实 HTTP 和独立 Artisan 执行同一声明模型消费者，验证状态覆盖、显式父记录覆盖、静默时钩子和事件边界，以及回调失败后父子和审计记录回滚。Seeder 实测手写模型的默认构建器和显式连接，Passport 经真实 MySQL 和 HTTP 验证客户端工厂状态与写入。
 - Windows x64 工作区全目标和 17 项可选 feature 的组合、定向严格 Clippy、全仓 Rust 格式检查通过。三语的 15 个公开示例独立编译通过，拒绝无效 setter；Artisan 生成的新手写模型及其工厂消费者独立编译通过。VitePress 构建和两种路径下共 18 项浏览器检查通过。品牌检查与基线一致。验收日志保存在 `target/tmp/rel-v01-wsl/lr03-factory-create-builder/`。macOS 本机和最终 REL-V01 待验。
+
+## LR-03 计数工厂创建构建器
+
+- 从 `master` 的 `9e6beae1906996e8955ba289e6b95fafd3c40bb2` 接续。固定 Laravel Rust 的 `Many::create(self)` 返回 `CreateMany<M>`，等待后返回按输入顺序排列的 `Vec<M>`。`quietly()` 抑制模型事件并保留钩子，逐条完成写入、关系和创建回调，其中任一失败回滚整批。旧版 `6d1a81924` 的同名查询工厂没有模型批量创建行为。 [固定计数入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L345-L355) · [固定创建执行](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/create.rs#L696-L749)
+- 直接 `count(n).create()` 消费计数工厂，复用已有逐条创建和所属模型缓存，扩展到手写模型的整批事务。需要保留工厂或接收 Eloquent 集合的调用方使用借用式 `create_with` 或 `create_on`。`create!` 与查询及关系的多条创建仍通过同一个 `CreateMany`，支持原有的逐行目标绑定。
+- 零条创建仍解析连接并经过事务入口，工厂定义和回调不会执行。批量工厂定义与状态在等待时求值，构造计数构建器时的求值行为随 [单条创建](#lr-03-工厂单条创建构建器) 继续跟踪。
+
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 36 项定向回归。三库、真实 HTTP 和独立 Artisan 执行同一声明模型消费者，验证 CreateMany 结果类型、逐条回调顺序、共用已生成的父记录、静默创建的钩子和事件边界，以及回调失败后的父子和审计记录回滚。SQLite 与 MySQL 的真实 Seeder 消费者验证手写模型整批回滚。
+- Windows x64 工作区全目标和 17 项可选 feature 的组合检查通过。空批次调整后，最终源码通过定向严格 Clippy 和全仓 Rust 格式检查。三个语言的计数示例独立编译，错误地接收为 Eloquent `Collection` 时按预期拒绝。VitePress 构建和两种路径下共 18 项浏览器检查通过。品牌检查与基线一致。验收日志保存在 `target/tmp/rel-v01-wsl/lr03-factory-counted-create/`。macOS 本机和最终 REL-V01 待验。
 
 ## 历史对齐记录
 

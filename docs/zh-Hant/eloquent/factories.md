@@ -1981,11 +1981,21 @@ fn conditional_factory<M: Model>(featured: bool, draft: bool) {
 
 ## 使用工廠建立模型
 
-`state` 按宣告順序疊加。`sequence` 從零開始，同一建構器上的各次呼叫接續其索引。新建構器重新從零開始。並行呼叫取得不同索引，依實際執行順序分配。`make` 建立記憶體模型並執行 `after_making`。`create` 儲存模型、建立已宣告的子關聯，再執行 `after_creating`。呼叫 `count` 後回傳 Eloquent 集合。工廠屬性略過大量賦值篩選，並繼續執行模型修改器與屬性轉換。
+`state` 按宣告順序疊加。`sequence` 從零開始，同一建構器上的各次呼叫接續其索引。新建構器重新從零開始。並行呼叫取得不同索引，依實際執行順序分配。`make` 建立記憶體模型並執行 `after_making`。`create` 儲存模型、建立已宣告的子關聯，再執行 `after_creating`。工廠屬性略過大量賦值篩選，並繼續執行模型修改器與屬性轉換。
 
 用 `prepend_state` 將轉換放到目前所有已登記狀態之前。每個轉換都能讀取先前產生的屬性。用 `set(name, value)` 在末尾附加單一屬性覆寫。兩種方法皆可在 `count` 前後使用。直接傳入建立方法的屬性會在已登記狀態之後套用。
 
-批次工廠先建構所有模型，再執行 `after_making`。`create` 逐一儲存模型及其宣告的關聯，寫入完成後才執行該批次的 `after_creating`。`after_making` 失敗時，該批模型尚未寫入，建構期間解析的上層工廠可能已寫入記錄。
+`count(n).create()` 取得計數工廠的所有權並傳回 `CreateMany` 建構器。等待後依序取得已儲存模型的 `Vec`。在同一交易內逐一完成模型、關聯寫入和回呼，再處理下一個模型。任何一步失敗都會回滾整批。附加 `.quietly()` 可抑制模型事件，模型鉤子和工廠回呼照常執行。
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
+
+async fn create_counted<M: Model>(factory: Factory<M>) -> DatabaseResult<Vec<M>> {
+    factory.count(2).create().quietly().await
+}
+```
+
+使用 `create_with(attributes)` 或 `create_on(connection)` 可借用計數工廠並取得 Eloquent 集合。這兩個入口先建構整批模型，再執行 `after_making`，寫入完成後執行 `after_creating`。
 
 使用 `raw()` 或 `raw_on(connection)` 取得套用模型修改器和轉換前的展開屬性。指定數量時回傳屬性映射清單。原始屬性展開會略過目標工廠的回呼和子關聯，仍可能儲存宣告的上層模型以解析關聯鍵。使用 `create_quietly()` 或 `create_quietly_on(connection)` 可儲存模型及關聯，同時抑制 Eloquent 模型事件。工廠回呼照常執行。
 

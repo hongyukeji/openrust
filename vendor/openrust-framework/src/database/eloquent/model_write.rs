@@ -1553,11 +1553,39 @@ impl<M: Model> UpdateFromCreate<M> {
 /// 在一个事务中按输入顺序创建并回读多个模型。
 #[must_use = "批量创建在等待构建器时执行"]
 pub struct CreateMany<M: Model> {
-    creates: Vec<CreateBuilder<M>>,
+    input: CreateManyInput<M>,
     quietly: bool,
 }
 
+enum CreateManyInput<M: Model> {
+    Rows(Vec<CreateBuilder<M>>),
+    Factory {
+        factory: Box<Factory<M>>,
+        count: usize,
+        caller: &'static Location<'static>,
+    },
+}
+
 impl<M: Model> CreateMany<M> {
+    fn from_rows(rows: Vec<CreateBuilder<M>>) -> Self {
+        Self {
+            input: CreateManyInput::Rows(rows),
+            quietly: false,
+        }
+    }
+
+    #[track_caller]
+    pub(super) fn from_factory(factory: Factory<M>, count: usize) -> Self {
+        Self {
+            input: CreateManyInput::Factory {
+                factory: Box::new(factory),
+                count,
+                caller: Location::caller(),
+            },
+            quietly: false,
+        }
+    }
+
     /// 沿用模型的静默保存规则。
     pub fn quietly(mut self) -> Self {
         self.quietly = true;
@@ -1567,10 +1595,14 @@ impl<M: Model> CreateMany<M> {
 
 impl<M: Model> fmt::Debug for CreateMany<M> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = match &self.input {
+            CreateManyInput::Rows(creates) => creates.len(),
+            CreateManyInput::Factory { count, .. } => *count,
+        };
         formatter
             .debug_struct("CreateMany")
             .field("model", &std::any::type_name::<M>())
-            .field("count", &self.creates.len())
+            .field("count", &count)
             .field("quietly", &self.quietly)
             .finish()
     }
@@ -1581,8 +1613,18 @@ impl<M: Model> IntoFuture for CreateMany<M> {
     type IntoFuture = DatabaseFuture<'static, Self::Output>;
 
     fn into_future(self) -> Self::IntoFuture {
-        let Self { creates, quietly } = self;
+        let Self { input, quietly } = self;
         let work = async move {
+            let creates = match input {
+                CreateManyInput::Rows(creates) => creates,
+                CreateManyInput::Factory {
+                    factory,
+                    count,
+                    caller,
+                } => {
+                    return with_query_caller(caller, factory.run_counted_create(count)).await;
+                }
+            };
             let mut pending = creates.into_iter();
             let Some(first) = pending.next() else {
                 return Ok(Vec::new());
@@ -1619,36 +1661,45 @@ impl<M: Model> IntoFuture for CreateMany<M> {
 pub fn __create_many<M: Model, V: IntoCreate<M>>(
     creates: impl IntoIterator<Item = V>,
 ) -> CreateMany<M> {
+    CreateMany::from_rows(create_builders(creates).collect())
+}
+
+#[track_caller]
+fn create_builders<M: Model, V: IntoCreate<M>>(
+    creates: impl IntoIterator<Item = V>,
+) -> impl Iterator<Item = CreateBuilder<M>> {
     let location = Location::caller();
-    CreateMany {
-        creates: creates
-            .into_iter()
-            .map(|input| input.__into_create(location))
-            .collect(),
-        quietly: false,
-    }
+    creates
+        .into_iter()
+        .map(move |input| input.__into_create(location))
 }
 
 impl<M: CreateModel> CreateMany<M> {
-    pub(super) fn through(
-        mut self,
+    #[track_caller]
+    pub(super) fn through<V: IntoCreate<M>>(
+        creates: impl IntoIterator<Item = V>,
         configure: impl FnMut(CreateBuilder<M>) -> CreateBuilder<M>,
     ) -> Self {
-        self.creates = self.creates.into_iter().map(configure).collect();
-        self
+        let creates: Vec<_> = create_builders(creates).collect();
+        Self::from_rows(creates.into_iter().map(configure).collect())
     }
 
-    pub(super) fn through_query(mut self, query: DatabaseResult<Builder<'static, M>>) -> Self {
+    #[track_caller]
+    pub(super) fn through_query<V: IntoCreate<M>>(
+        creates: impl IntoIterator<Item = V>,
+        query: DatabaseResult<Builder<'static, M>>,
+    ) -> Self {
+        let mut creates: Vec<_> = create_builders(creates).collect();
         let query = match query {
             Ok(query) => std::sync::Arc::new(query),
             Err(error) => {
-                if let Some(create) = self.creates.first_mut() {
+                if let Some(create) = creates.first_mut() {
                     create.pending.assignments = Err(error);
                 }
-                return self;
+                return Self::from_rows(creates);
             }
         };
-        for create in &mut self.creates {
+        for create in &mut creates {
             let query = query.clone();
             let previous = create.context.take();
             create.context = Some(Box::new(move |attributes| {
@@ -1672,7 +1723,7 @@ impl<M: CreateModel> CreateMany<M> {
                 Ok((model, attributes, protected))
             }));
         }
-        self
+        Self::from_rows(creates)
     }
 }
 

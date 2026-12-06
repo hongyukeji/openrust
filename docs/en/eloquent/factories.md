@@ -1981,11 +1981,21 @@ fn conditional_factory<M: Model>(featured: bool, draft: bool) {
 
 ## Creating Models Using Factories
 
-Apply `state` in declaration order. Each `sequence` starts at zero and retains its index across operations on the same builder. A fresh builder starts again at zero. Concurrent operations receive distinct indices, with assignment following execution order. `make` builds the model and runs `after_making`. `create` saves it, creates its declared children, then runs `after_creating`. Calling `count` switches the result to an Eloquent collection. Factory attributes bypass mass-assignment filtering and still pass through the model’s setters and casts.
+Apply `state` in declaration order. Each `sequence` starts at zero and retains its index across operations on the same builder. A fresh builder starts again at zero. Concurrent operations receive distinct indices, with assignment following execution order. `make` builds the model and runs `after_making`. `create` saves it, creates its declared children, then runs `after_creating`. Factory attributes bypass mass-assignment filtering and still pass through the model’s setters and casts.
 
 Use `prepend_state` to run a transformation before all currently registered states. Each transformation sees the attributes produced so far. Use `set(name, value)` to append a single attribute override. Both work before or after `count`. Attributes passed directly to a creation method are applied after the registered states.
 
-For a counted batch, all models are constructed before `after_making` runs. `create` then saves each model and its declared relations. The batch runs `after_creating` after those writes finish. If `after_making` fails, the batch itself has yet to be saved. Owner factories resolved during construction may already have written records.
+`count(n).create()` takes ownership of the counted factory and returns a `CreateMany` builder. Await it to get an ordered `Vec` of saved models. It finishes each model and its relations and callbacks before moving to the next model in the same transaction. Any failure rolls back the batch. Add `.quietly()` to suppress model events while still running model hooks and factory callbacks.
+
+```rust
+use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
+
+async fn create_counted<M: Model>(factory: Factory<M>) -> DatabaseResult<Vec<M>> {
+    factory.count(2).create().quietly().await
+}
+```
+
+Use `create_with(attributes)` or `create_on(connection)` to borrow the counted factory and receive an Eloquent collection. These paths construct the batch before its `after_making` callbacks and run `after_creating` after the writes.
 
 Use `raw()` or `raw_on(connection)` to get expanded attributes before model setters and casts. A counted factory returns a vector of attribute maps. Raw expansion skips the target factory’s callbacks and child relationships. It can still persist a declared parent to resolve its key. Use `create_quietly()` or `create_quietly_on(connection)` to persist models and relationships while suppressing Eloquent model events. Factory callbacks still run.
 

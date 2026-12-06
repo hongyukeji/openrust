@@ -6123,7 +6123,7 @@ impl<M: super::CreateModel, Mode: 'static> Builder<'static, M, Mode> {
             .query
             .clone_connection_query()
             .map(|query| self.snapshot(query).into_builder());
-        super::__create_many(creates).through_query(query)
+        super::CreateMany::through_query(creates, query)
     }
 }
 

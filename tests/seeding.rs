@@ -532,6 +532,29 @@ impl Seeder for PolymorphicFactories {
                 3
             );
             assert_eq!(connection.table("seed_factory_owners").delete().await?, 1);
+            let failed: DatabaseResult<Vec<FactoryOwner>> =
+                Factory::<FactoryOwner>::new(Attributes::new)
+                    .count(3)
+                    .sequence(|index| {
+                        Attributes::from([("id".into(), (501 + index as i64).into())])
+                    })
+                    .after_creating(|owner| {
+                        if matches!(
+                            owner.get_key(),
+                            Some(Value::Integer(502) | Value::Unsigned(502))
+                        ) {
+                            return Err(DatabaseError::InvalidQuery("手写模型批次回调失败"));
+                        }
+                        Ok(())
+                    })
+                    .create()
+                    .quietly()
+                    .await;
+            assert!(matches!(
+                failed,
+                Err(DatabaseError::InvalidQuery("手写模型批次回调失败"))
+            ));
+            assert_eq!(connection.table("seed_factory_owners").count().await?, 0);
             let counted = counted.connection(None);
             assert_eq!(counted.get_connection_name(), None);
             assert!(
