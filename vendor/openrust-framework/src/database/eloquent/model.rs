@@ -1,4 +1,7 @@
-use std::{borrow::Cow, future::Future};
+use std::{
+    borrow::Cow,
+    future::{Future, IntoFuture},
+};
 
 use crate::{
     database::{
@@ -52,6 +55,12 @@ pub(crate) fn model_identity(model: &impl Model) -> (&Value, &'static str, Optio
 pub trait Model: Sized + Send + Sync + 'static {
     /// 模型声明的主键类型，用于类型化查询。
     type Key: Send + Sync + 'static;
+
+    /// 工厂单条创建返回的模型构建器。手写模型可使用 `CreateBuilder<Self>`。
+    type Create: From<super::CreateBuilder<Self>>
+        + Into<super::CreateBuilder<Self>>
+        + IntoFuture<Output = DatabaseResult<Self>, IntoFuture: Send + 'static>
+        + Send;
 
     fn metadata() -> &'static ModelMetadata;
     fn from_state(state: ModelState) -> Self;
@@ -134,6 +143,15 @@ pub trait Model: Sized + Send + Sync + 'static {
     #[doc(hidden)]
     fn __required_create_columns() -> &'static [&'static str] {
         &[]
+    }
+
+    #[doc(hidden)]
+    #[track_caller]
+    fn __create_builder() -> super::CreateBuilder<Self> {
+        super::CreateBuilder::__new(
+            Self::__declared_columns(),
+            Self::__required_create_columns(),
+        )
     }
 
     #[doc(hidden)]

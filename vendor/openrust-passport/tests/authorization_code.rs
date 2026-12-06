@@ -58,6 +58,7 @@ static MIGRATIONS: &[MigrationEntry] = &[
 struct User(ModelState);
 impl Model for User {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("users")
@@ -1108,6 +1109,7 @@ async fn mysql_consent_rechecks_changed_redirect_and_revoked_client() {
 struct SelectedToken(ModelState);
 impl Model for SelectedToken {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         openrust_passport::Token::metadata()
@@ -1978,6 +1980,7 @@ async fn mysql_expired_access_interval_does_not_expire_its_independent_refresh()
 struct AlternateAccess(ModelState);
 impl Model for AlternateAccess {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_access")
@@ -2010,6 +2013,7 @@ impl openrust_passport::TokenModel for AlternateAccess {}
 struct AlternateRefresh(ModelState);
 impl Model for AlternateRefresh {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_refresh")

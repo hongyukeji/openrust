@@ -42,6 +42,7 @@ struct Article(ModelState);
 
 impl Model for Article {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -64,6 +65,7 @@ struct IndexedArticle(ModelState);
 
 impl Model for IndexedArticle {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_articles")
@@ -94,6 +96,7 @@ struct Comment(ModelState);
 
 impl Model for Comment {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_comments")
@@ -119,6 +122,7 @@ struct StreamedComment(ModelState);
 
 impl Model for StreamedComment {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_comments")
@@ -165,6 +169,7 @@ struct Reaction(ModelState);
 
 impl Model for Reaction {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -187,6 +192,7 @@ struct Activity(ModelState);
 
 impl Model for Activity {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -209,6 +215,7 @@ struct Label(ModelState);
 
 impl Model for Label {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_labels").timestamps(None, None);
@@ -230,6 +237,7 @@ struct KeyedLabel(ModelState);
 
 impl Model for KeyedLabel {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_labels").timestamps(None, None);
@@ -261,6 +269,7 @@ struct PageMembership(ModelState);
 
 impl Model for PageMembership {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =

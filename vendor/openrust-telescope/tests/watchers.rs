@@ -57,6 +57,7 @@ struct RelatedWriteProbe(openrust::database::eloquent::ModelState);
 
 impl openrust::database::eloquent::Model for RelatedWriteProbe {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         use openrust::database::eloquent::ModelMetadata;
@@ -83,6 +84,7 @@ struct TouchOwnerProbe(openrust::database::eloquent::ModelState);
 
 impl openrust::database::eloquent::Model for TouchOwnerProbe {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         use openrust::database::eloquent::ModelMetadata;
@@ -109,6 +111,7 @@ struct PageProbe(openrust::database::eloquent::ModelState);
 
 impl openrust::database::eloquent::Model for PageProbe {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> openrust::database::eloquent::NamedRelations<Self> {
         use openrust::database::eloquent::{

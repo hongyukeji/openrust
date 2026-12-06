@@ -15,6 +15,7 @@ use openrust::{
 struct Account(ModelState);
 impl Model for Account {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("accounts")

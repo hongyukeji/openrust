@@ -108,6 +108,7 @@ struct QueuedModel(ModelState);
 
 impl Model for QueuedModel {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn new_collection(models: Vec<Self>) -> Collection<Self> {
         Collection::from_entries(
@@ -209,6 +210,7 @@ struct QueuedPivot(ModelState);
 
 impl Model for QueuedPivot {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn new_collection(models: Vec<Self>) -> Collection<Self> {
         Collection::from_entries(

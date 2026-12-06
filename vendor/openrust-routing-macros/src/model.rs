@@ -1326,7 +1326,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
             #[track_caller]
             #vis fn create() -> #create {
-                #create(<Self as #framework::CreateModel>::__create_builder())
+                #create(<Self as ::openrust::model::Model>::__create_builder())
             }
 
             #[doc(hidden)]
@@ -1334,7 +1334,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #vis fn __create_from_literal(
                 assignments: ::openrust::database::DatabaseResult<#framework::CreateFields<Self>>,
             ) -> #create {
-                #create(<Self as #framework::CreateModel>::__create_builder().__with_assignments(assignments))
+                #create(<Self as ::openrust::model::Model>::__create_builder().__with_assignments(assignments))
             }
 
             #[doc(hidden)]
@@ -1420,12 +1420,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
 
         impl #framework::CreateModel for #name {
-            type Builder = #create;
-
-            #[track_caller]
-            fn __create_builder() -> #framework::CreateBuilder<Self> {
-                #framework::CreateBuilder::__new(Self::__MODEL_COLUMNS, Self::__REQUIRED_CREATE_COLUMNS)
-            }
+            type Builder = <Self as ::openrust::model::Model>::Create;
         }
 
         impl #framework::MorphModel for #name {
@@ -1438,6 +1433,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
         impl ::openrust::model::Model for #name {
             type Key = #key_ty;
+            type Create = #create;
 
             fn metadata() -> &'static #framework::ModelMetadata {
                 static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)
@@ -1571,6 +1567,10 @@ fn write_builders(
 
         impl ::core::convert::From<#framework::CreateBuilder<#name>> for #create {
             fn from(builder: #framework::CreateBuilder<#name>) -> Self { Self(builder) }
+        }
+
+        impl ::core::convert::From<#create> for #framework::CreateBuilder<#name> {
+            fn from(builder: #create) -> Self { builder.0 }
         }
 
         impl ::openrust::model::IntoCreate<#name> for #create {

@@ -363,6 +363,7 @@ where
 pub struct CredentialToken(openrust::database::eloquent::ModelState);
 impl Model for CredentialToken {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

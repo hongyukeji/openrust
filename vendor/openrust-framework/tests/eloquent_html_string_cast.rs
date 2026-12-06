@@ -18,6 +18,7 @@ struct Record(ModelState);
 
 impl Model for Record {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("html_string_records")

@@ -101,6 +101,7 @@ fn passkey_metadata_keeps_server_owned_foreign_key_out_of_mass_assignment() {
 struct SelectedPasskey(Passkey);
 impl Model for SelectedPasskey {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

@@ -17,6 +17,7 @@ use tokio::sync::Notify;
 struct Item(ModelState);
 impl Model for Item {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_write_items")

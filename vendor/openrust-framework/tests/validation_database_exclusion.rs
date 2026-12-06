@@ -56,6 +56,7 @@ impl Team {
 
 impl Model for Team {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("validation_exclusion_teams");
@@ -141,6 +142,7 @@ impl Label {
 
 impl Model for Label {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("validation_route_labels");

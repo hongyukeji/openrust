@@ -306,6 +306,7 @@ impl CastsAttributes for CanonicalCode {
 
 impl Model for CastRecord {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("cast_records")
@@ -414,6 +415,7 @@ impl Model for CastRecord {
 
 impl Model for Article {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("articles")
@@ -464,6 +466,7 @@ struct Label(ModelState);
 
 impl Model for Label {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("labels")

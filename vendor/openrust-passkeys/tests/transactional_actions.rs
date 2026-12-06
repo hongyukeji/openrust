@@ -33,6 +33,7 @@ use std::sync::{
 struct User(ModelState);
 impl Model for User {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("tx_users")
@@ -77,6 +78,7 @@ impl PasskeyAuthenticatable for User {}
 struct Key(ModelState);
 impl Model for Key {
     type Key = ::openrust::str::Ulid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("tx_passkeys")
@@ -117,6 +119,7 @@ impl PasskeyModel for Key {}
 struct NoOpSave(ModelState);
 impl Model for NoOpSave {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Key::metadata()
@@ -145,6 +148,7 @@ impl PasskeyModel for NoOpSave {}
 struct NoOpDelete(ModelState);
 impl Model for NoOpDelete {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Key::metadata()

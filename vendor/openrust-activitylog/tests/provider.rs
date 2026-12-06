@@ -267,6 +267,7 @@ async fn cleaner_selects_log_names_validates_days_and_reuses_production_confirma
 struct Actor(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for Actor {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
@@ -503,6 +504,7 @@ async fn automatic_buffer_flushes_success_and_error_original_scope_but_not_cance
 struct CustomActivity(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for CustomActivity {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

@@ -484,6 +484,7 @@ struct Business(
 );
 impl openrust::database::eloquent::Model for Business {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static METADATA: openrust::database::eloquent::ModelMetadata =
@@ -720,6 +721,7 @@ struct SoftBusiness(
 );
 impl openrust::database::eloquent::Model for SoftBusiness {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static METADATA: openrust::database::eloquent::ModelMetadata =
@@ -807,6 +809,7 @@ async fn model_json_raw_casts_and_custom_soft_delete_column_restore() {
 struct Owner(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for Owner {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
@@ -832,6 +835,7 @@ struct RelatedBusiness(
 );
 impl openrust::database::eloquent::Model for RelatedBusiness {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

@@ -26,6 +26,7 @@ impl Credential {
 
 impl Model for Credential {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("typed_credentials")

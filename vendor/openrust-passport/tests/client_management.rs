@@ -658,6 +658,7 @@ macro_rules! custom_model {
         struct $name(ModelState);
         impl Model for $name {
             type Key = String;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
                 static META: openrust::database::eloquent::ModelMetadata =
@@ -850,6 +851,7 @@ async fn mysql_custom_token_registration_retains_models_events_and_separate_conn
 struct ManagementUser(ModelState);
 impl Model for ManagementUser {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

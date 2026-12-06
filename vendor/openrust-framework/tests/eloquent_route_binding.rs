@@ -38,6 +38,7 @@ struct Ticket<const ULID: bool>(ModelState);
 
 impl<const ULID: bool> Model for Ticket<ULID> {
     type Key = ::openrust::database::Value;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static UUID: ModelMetadata = ModelMetadata::new("route_tickets")
@@ -101,6 +102,7 @@ struct Account(ModelState);
 
 impl Model for Account {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("route_accounts").timestamps(None, None);
@@ -174,6 +176,7 @@ struct Post(ModelState);
 
 impl Model for Post {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("route_posts")
@@ -224,6 +227,7 @@ struct ThroughNote(ModelState);
 
 impl Model for ThroughNote {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Note::metadata()
@@ -244,6 +248,7 @@ impl Model for ThroughNote {
 
 impl Model for Note {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("route_notes").timestamps(None, None);

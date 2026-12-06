@@ -34,6 +34,7 @@ use tokio::{
 pub(crate) struct Principal<const K: u8>(ModelState);
 impl<const K: u8> Model for Principal<K> {
     type Key = ::openrust::database::Value;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static NUM: ModelMetadata = ModelMetadata::new("verification_numbers")

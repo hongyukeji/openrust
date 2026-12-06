@@ -351,6 +351,7 @@ async fn queried_model_projection_flows_into_the_real_table_helper() {
     struct Contact(ModelState);
     impl Model for Contact {
         type Key = String;
+        type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
         fn metadata() -> &'static ModelMetadata {
             static METADATA: ModelMetadata = ModelMetadata::new("contacts");

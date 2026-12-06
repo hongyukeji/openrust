@@ -33,6 +33,7 @@ pub mod concerns;
 pub struct Activity(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for Activity {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

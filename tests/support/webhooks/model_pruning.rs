@@ -19,6 +19,7 @@ struct CleanupEntry<const SOFT: bool = true>(ModelState);
 
 impl<const SOFT: bool> Model for CleanupEntry<SOFT> {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static HARD: ModelMetadata =

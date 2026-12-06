@@ -18,6 +18,7 @@ use std::sync::{
 struct SoftKey(ModelState);
 impl Model for SoftKey {
     type Key = ::openrust::str::Ulid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("purge_passkeys")
@@ -41,6 +42,7 @@ impl openrust_passkeys::PasskeyModel for SoftKey {}
 struct NoOpKey(ModelState);
 impl Model for NoOpKey {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         SoftKey::metadata()
@@ -304,6 +306,7 @@ async fn transactional_passkey_purge_respects_models_ownership_and_rollback() {
 struct User(ModelState);
 impl Model for User {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static M: ModelMetadata = ModelMetadata::new("purge_users")

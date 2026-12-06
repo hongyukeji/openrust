@@ -38,6 +38,7 @@ fn describe_member(value: &Json, key: &ArrayKey) -> DatabaseResult<Json> {
 
 impl Model for Record {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("encrypted_records")

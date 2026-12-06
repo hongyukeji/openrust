@@ -24,6 +24,7 @@ struct Flight(ModelState);
 
 impl Model for Flight {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights");
@@ -81,7 +82,7 @@ Declare the generated modules before compiling. Make the model modules visible w
 
 ### Creating a declared model from a factory {#factory-create-target}
 
-Pass a factory for a `#[model]` type as the target of `create!`. The factory definition and states supply defaults. The explicit setters apply afterward, including relation setters. An explicit owner replaces a factory owner before it is generated. The returned builder also accepts typed setters before you await it.
+Call `create()` on a factory for a `#[model]` type to get the model’s typed creation builder. You can also pass the factory as the target of `create!`. The factory definition and states supply defaults. The explicit setters apply afterward, including relation setters. An explicit owner replaces a factory owner before it is generated. Add `quietly()` to suppress model events while keeping model hooks and factory callbacks.
 
 ```rust
 use openrust::{
@@ -105,6 +106,13 @@ pub struct ScheduledFlight {
     pub carrier: BelongsTo<Carrier>,
 }
 
+pub async fn schedule_directly(
+    factory: Factory<ScheduledFlight>,
+    carrier: &Carrier,
+) -> DatabaseResult<ScheduledFlight> {
+    factory.create().status("confirmed").carrier(carrier).await
+}
+
 pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFlight> {
     let factory = Factory::<ScheduledFlight>::new(|| {
         Attributes::from([
@@ -123,6 +131,8 @@ pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFligh
 ```
 
 The factory’s selected connection is used for the model and its relationships. The model, related writes, and factory callbacks run within the creation transaction.
+
+`create()` takes ownership of the factory for one creation. Use `create_one(attributes)` or `create_on(connection)` to execute an operation while retaining the factory. A hand-written `Model` can select `openrust::database::eloquent::CreateBuilder<Self>` as its `Create` type.
 
 Call `.recycle(carrier)` before awaiting the factory-backed builder to reuse the existing carrier, even when the carrier factory was provided inside `create!`. Pass a model, a model reference, a vector, or a slice. Nested factories use the same recycle pool and select models from their own connection.
 

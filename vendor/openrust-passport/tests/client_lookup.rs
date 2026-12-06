@@ -235,6 +235,7 @@ impl Scope<CustomClient> for Visible {
 }
 impl Model for CustomClient {
     type Key = ::openrust::str::Ulid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("ulid_clients")
@@ -487,6 +488,7 @@ async fn mysql_http_lookup_keeps_two_apps_and_successive_requests_isolated() {
 struct OwnerUser(ModelState);
 impl Model for OwnerUser {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("users").guarded(&[]);
@@ -806,6 +808,7 @@ async fn mysql_creation_update_and_secret_rotation_keep_actual_eloquent_models()
 struct DatedClient(ModelState);
 impl Model for DatedClient {
     type Key = ::openrust::str::Uuid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("dated_clients")

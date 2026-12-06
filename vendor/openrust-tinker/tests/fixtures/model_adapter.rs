@@ -191,6 +191,7 @@ pub struct NotebookEntry(ModelState);
 
 impl Model for NotebookEntry {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("notebook_entries")

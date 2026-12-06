@@ -73,6 +73,7 @@ macro_rules! read_casts {
 }
 impl Model for Item {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_strict_items")
@@ -85,6 +86,7 @@ impl Model for Item {
 }
 impl Model for Guarded {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -96,6 +98,7 @@ impl Model for Guarded {
 }
 impl Model for Handled {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Item::metadata()
@@ -120,6 +123,7 @@ impl Model for Handled {
 }
 impl Model for AsyncItem {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Item::metadata()
@@ -131,6 +135,7 @@ impl Model for AsyncItem {
 }
 impl Model for Owner {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -141,6 +146,7 @@ impl Model for Owner {
 }
 impl Model for OtherOwner {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Owner::metadata()
@@ -149,6 +155,7 @@ impl Model for OtherOwner {
 }
 impl Model for Child {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_strict_children")

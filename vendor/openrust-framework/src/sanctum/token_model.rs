@@ -63,6 +63,7 @@ pub struct DefaultPersonalAccessToken(ModelState);
 
 impl Model for DefaultPersonalAccessToken {
     type Key = i64;
+    type Create = crate::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =

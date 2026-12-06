@@ -297,6 +297,7 @@ struct PolicyPost {
 
 impl Model for PolicyPost {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("policy_posts").timestamps(None, None);

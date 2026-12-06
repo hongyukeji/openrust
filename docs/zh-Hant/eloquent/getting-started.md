@@ -11,6 +11,7 @@ pub struct Flight(ModelState);
 
 impl Model for Flight {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights")
@@ -1248,6 +1249,7 @@ struct Flight(ModelState);
 
 impl Model for Flight {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("flights").fillable(&["name"]);

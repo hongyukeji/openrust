@@ -2732,6 +2732,7 @@ async fn usage_loads_eloquent_users_in_one_query() {
     struct UsageUser(ModelState);
     impl Model for UsageUser {
         type Key = i64;
+        type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
         fn metadata() -> &'static ModelMetadata {
             static META: ModelMetadata =

@@ -50,6 +50,12 @@ impl<M: ClientModel> ClientFactory<M> {
         self.0
     }
 
+    /// 返回当前客户端工厂的单条创建构建器。
+    #[track_caller]
+    pub fn create(self) -> M::Create {
+        self.0.create()
+    }
+
     #[must_use]
     pub fn state(self, state: impl Fn(&Attributes) -> Attributes + Send + Sync + 'static) -> Self {
         Self(self.0.state(state))

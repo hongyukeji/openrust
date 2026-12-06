@@ -44,6 +44,7 @@ struct User<const SERVICE: bool = false, const TEXT: u8 = 0>(ModelState);
 struct CustomToken<const KEY: u8 = 0>(ModelState);
 impl<const KEY: u8> Model for CustomToken<KEY> {
     type Key = ::openrust::database::Value;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_sanctum_tokens")
@@ -222,6 +223,7 @@ impl Middleware for CustomCsrf {
 
 impl<const SERVICE: bool, const TEXT: u8> Model for User<SERVICE, TEXT> {
     type Key = ::openrust::database::Value;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static USERS: ModelMetadata = ModelMetadata::new("sanctum_users")

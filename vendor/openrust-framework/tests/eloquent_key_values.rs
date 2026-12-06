@@ -22,6 +22,7 @@ impl Scope<Item> for Visible {
 }
 impl Model for Item {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_model_keys").timestamps(None, None);
@@ -58,6 +59,7 @@ impl Scope<ValueItem> for ValueVisible {
 }
 impl Model for ValueItem {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -87,6 +89,7 @@ impl Model for ValueItem {
 }
 impl Model for TextItem {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_model_text_keys")

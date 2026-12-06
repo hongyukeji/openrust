@@ -38,6 +38,7 @@ impl Scope<Contact> for Visible {
 
 impl Model for Contact {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("contacts")

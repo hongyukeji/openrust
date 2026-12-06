@@ -315,6 +315,7 @@ fn existing_eloquent_append_accessors_keep_raw_state_visibility_and_errors() {
     struct DefaultAccessor(ModelState);
     impl Model for DefaultAccessor {
         type Key = i64;
+        type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
         fn metadata() -> &'static ModelMetadata {
             static META: ModelMetadata = ModelMetadata::new("projection")

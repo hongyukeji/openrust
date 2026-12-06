@@ -786,7 +786,7 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 声明式模型的工厂直接创建与 `create!` 工厂入口共用创建草稿投影。现行 `Factory::create().await` 的调用与返回类型保留，列覆盖仍可使用工厂状态、`create_one` 或 `create!` 构建器。工厂事务覆盖声明式计数、显式多条记录及涉及关联或创建后回调的单行写入。已有手写模型保留其工厂保存和事务行为。通过同一工厂重试时按新事务重新解析回滚的所属模型。
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖运行 94 项定向回归，全部通过。声明式工厂由 SQLite 实际 `POST /api/declared-writes`、PostgreSQL 独立 Artisan `db:typed-eager`、SQLite／PostgreSQL／MySQL 原生测试执行同一场景，包含正常与静默创建、工厂构造和直接插入、所属模型生成失败后原工厂重试、第二条记录钩子或回调失败时整批回滚。另通过手写模型工厂在 SQLite、MySQL 和 HTTP 种子消费者的回归。
 - Rust 1.95.0 的格式检查、Windows x64 工作区全目标和 17 项可选 feature 组合检查、框架及工厂消费者的严格 Clippy 通过。独立编译三语工厂示例和草稿正反例，VitePress 构建及两种路径下的 18 项浏览器检查通过。品牌扫描维持 44 项基线记录。macOS 本机和最终 REL-V01 待验。
-- 工厂直接插入的关联及回调边界见 [直接批量插入](#lr-03-工厂直接批量插入)。固定 `Factory::create` 直接返回带列 setter 的创建构建器，本地签名及替代调用的迁移还需独立裁决。更新钩子和事件继续跟踪。
+- 工厂直接插入的关联及回调边界见 [直接批量插入](#lr-03-工厂直接批量插入)。工厂构建器的公开入口与迁移见 [单条创建](#lr-03-工厂单条创建构建器)。更新钩子和事件继续跟踪。
 
 ## LR-03 声明式模型更新钩子
 
@@ -820,6 +820,15 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 27 项定向用例。SQLite、PostgreSQL、MySQL、真实 HTTP 和独立 Artisan 执行同一声明模型夹具，验证复用已有父记录、状态覆盖、缺列、关联和回调拒绝，以及 6,001 条同形行分成两条语句。不同列分开写入，验证数据库独立语句失败时已写行的行为，且无模型事件。应用 db:seed 和手写模型投影通过 SQLite 和 MySQL 相关消费者验证。
 - Windows x64 工作区全目标和 17 项可选 feature 的组合、定向严格 Clippy、Rust 格式检查通过。六个三语公开示例独立编译通过，VitePress 构建和两种路径下共 18 项浏览器检查通过。品牌检查与基线一致。macOS 本机和最终 REL-V01 待验。
+
+## LR-03 工厂单条创建构建器
+
+- 从 `master` 的 `529f67cde6aef3dba390f1e52cf09d597180db69` 接续。固定 `Factory::create(self)` 返回模型自己的 `Model::Create`，支持类型化列 setter、父关系、静默以及等待创建。固定消费者在工厂状态之后用 setter 覆盖同一列。旧版 `6d1a81924` 的查询工厂没有对应的模型创建入口。本仓已在 `create!((factory) { ... })` 接入同一套创建构建器与关联事务。 [固定创建签名](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L184-L198) · [固定模型关联类型](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/mod.rs#L110-L122) · [实际 setter 消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L187-L197)
+- 公开迁移将 `create()` 交给模型的类型化构建器。手写 `Model` 实现和生成模板声明默认的 `CreateBuilder<Self>`，声明式宏选择自身的构建器。需要借用并重复执行同一个工厂时沿用 `create_one`、`create_on` 或显式状态入口。原有动态模型保存及连接规则须通过真实 Seeder 和数据库消费者复验。
+- 固定上游在取得单条构建器时已经运行工厂定义和状态，本地类型化构建器仍在等待时解析连接和生成草稿。构造阶段的求值与应用作用域失败，以及计数工厂返回 `CreateMany` 的接口继续跟踪。
+
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 36 项定向回归。三库、真实 HTTP 和独立 Artisan 执行同一声明模型消费者，验证状态覆盖、显式父记录覆盖、静默时钩子和事件边界，以及回调失败后父子和审计记录回滚。Seeder 实测手写模型的默认构建器和显式连接，Passport 经真实 MySQL 和 HTTP 验证客户端工厂状态与写入。
+- Windows x64 工作区全目标和 17 项可选 feature 的组合、定向严格 Clippy、全仓 Rust 格式检查通过。三语的 15 个公开示例独立编译通过，拒绝无效 setter；Artisan 生成的新手写模型及其工厂消费者独立编译通过。VitePress 构建和两种路径下共 18 项浏览器检查通过。品牌检查与基线一致。验收日志保存在 `target/tmp/rel-v01-wsl/lr03-factory-create-builder/`。macOS 本机和最终 REL-V01 待验。
 
 ## 历史对齐记录
 

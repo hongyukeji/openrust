@@ -85,6 +85,7 @@ impl Category {
 
 impl Model for Category {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =

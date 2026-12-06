@@ -38,6 +38,7 @@ struct FactorUser(ModelState);
 
 impl Model for FactorUser {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("fortify_challenge_users")

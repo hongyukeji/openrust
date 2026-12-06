@@ -24,6 +24,7 @@ use std::sync::Arc;
 struct User(ModelState);
 impl Model for User {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("credential_users").timestamps(None, None);
@@ -1074,6 +1075,7 @@ struct SnapshotToken {
 }
 impl Model for SnapshotToken {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         credentials::CredentialToken::metadata()

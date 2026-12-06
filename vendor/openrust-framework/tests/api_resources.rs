@@ -45,6 +45,7 @@ struct Membership(ModelState);
 
 impl Model for IndexedAccount {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Account::metadata()
@@ -74,6 +75,7 @@ impl Model for IndexedAccount {
 
 impl Model for Membership {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("membership")
@@ -97,6 +99,7 @@ impl Model for Membership {
 
 impl Model for Account {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default().nested("directReports", || {

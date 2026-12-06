@@ -24,6 +24,7 @@ struct Flight(ModelState);
 
 impl Model for Flight {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights");
@@ -81,7 +82,7 @@ fn factory_shortcuts() -> openrust::database::DatabaseResult<()> {
 
 ### 透過工廠建立宣告式模型 {#factory-create-target}
 
-可將 `#[model]` 型別的工廠作為 `create!` 的目標。工廠定義和狀態先提供預設值，再套用明確設定的欄位和關聯。明確指定所屬模型時，會略過工廠中尚未產生的預設所屬模型。等待建構器前仍可繼續呼叫型別化欄位設定器。
+對 `#[model]` 型別的工廠呼叫 `create()` 可取得模型的型別化建立建構器。也可以把工廠當成 `create!` 的目標。工廠定義和狀態先提供預設值，再套用明確設定的欄位和關聯。明確指定所屬模型時，會略過工廠中尚未產生的預設所屬模型。呼叫 `quietly()` 可抑制模型事件，模型鉤子和工廠回呼照常執行。
 
 ```rust
 use openrust::{
@@ -105,6 +106,13 @@ pub struct ScheduledFlight {
     pub carrier: BelongsTo<Carrier>,
 }
 
+pub async fn schedule_directly(
+    factory: Factory<ScheduledFlight>,
+    carrier: &Carrier,
+) -> DatabaseResult<ScheduledFlight> {
+    factory.create().status("confirmed").carrier(carrier).await
+}
+
 pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFlight> {
     let factory = Factory::<ScheduledFlight>::new(|| {
         Attributes::from([
@@ -123,6 +131,8 @@ pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFligh
 ```
 
 模型及其關聯寫入使用工廠選定的連線。模型寫入、關聯寫入和工廠回呼都在本次建立的交易中執行。
+
+`create()` 取得工廠的所有權，用於建立一筆記錄。需要保留工廠以便重複使用時，使用 `create_one(attributes)` 或 `create_on(connection)`。手寫 `Model` 可把 `openrust::database::eloquent::CreateBuilder<Self>` 宣告為 `Create` 型別。
 
 等待工廠建立建構器前呼叫 `.recycle(carrier)`，可重用既有承運方，即使承運方工廠是在 `create!` 中提供的。參數支援模型、模型參照、向量或切片。巢狀工廠共用重用池，依各自使用的連線選擇模型。
 

@@ -21,7 +21,7 @@ use crate::{
 };
 
 use super::{
-    Attributes, Collection, Model, casts,
+    Attributes, Collection, CreateBuilder, Model, casts,
     collection::without_relationship_autoloading,
     model_write::CreateAttributes,
     persistence,
@@ -1776,8 +1776,10 @@ impl<M: Model> Factory<M> {
         move || Box::pin(self.create_with_parent(parent, attributes.clone()))
     }
 
-    pub async fn create(&self) -> DatabaseResult<M> {
-        self.create_on(&self.resolve_connection()?).await
+    /// 将工厂定义和状态作为初始值，返回可继续设置字段的单条创建构建器。
+    #[track_caller]
+    pub fn create(self) -> M::Create {
+        CreateBuilder::from_factory(self).into()
     }
 
     /// 直接插入一行。需要创建关联或运行创建后回调时使用 `create`。
@@ -2001,7 +2003,7 @@ impl<M: Model> Factory<M> {
     }
 
     pub async fn create_quietly(&self) -> DatabaseResult<M> {
-        M::without_events(self.create()).await
+        self.create_quietly_on(&self.resolve_connection()?).await
     }
 
     pub async fn create_quietly_on(&self, connection: &Connection) -> DatabaseResult<M> {

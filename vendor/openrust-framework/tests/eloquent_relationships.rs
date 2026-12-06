@@ -27,6 +27,7 @@ struct StrictAuthor(ModelState);
 
 impl Model for StrictAuthor {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Author::metadata()
@@ -53,6 +54,7 @@ struct AuthorWithDefaults(ModelState);
 
 impl Model for AuthorWithDefaults {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default().nested("posts", || HasMany::<Self, Post>::new("id", "author_id"))
@@ -104,6 +106,7 @@ impl Model for AuthorWithDefaults {
 
 impl Model for Author {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
@@ -137,6 +140,7 @@ struct Post(ModelState);
 
 impl Model for Post {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
@@ -170,6 +174,7 @@ struct Comment(ModelState);
 
 impl Model for Comment {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
@@ -5044,6 +5049,7 @@ struct TextPivotArticle(ModelState);
 
 impl Model for TextPivotArticle {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("relation_text_articles")
@@ -5073,6 +5079,7 @@ struct CreatedOnlyPostLink(ModelState);
 
 impl Model for CreatedOnlyPostLink {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("relation_created_links")
@@ -5244,6 +5251,7 @@ struct Membership(ModelState);
 
 impl Model for Membership {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("unused_memberships")
@@ -5322,6 +5330,7 @@ struct TouchAuthor(ModelState);
 
 impl Model for TouchAuthor {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
@@ -5453,6 +5462,7 @@ struct SaveTouchAuthor(ModelState);
 
 impl Model for SaveTouchAuthor {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         TouchAuthor::metadata()
@@ -5498,6 +5508,7 @@ struct TouchPost(ModelState);
 
 impl Model for TouchPost {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_posts")
@@ -6093,6 +6104,7 @@ struct RelationCounter(ModelState);
 
 impl Model for RelationCounter {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_counters")
@@ -6187,6 +6199,7 @@ impl openrust::database::eloquent::casts::CastsAttributes for CounterScale {
 
 impl Model for ScaledCounter {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         RelationCounter::metadata()
@@ -7050,6 +7063,7 @@ struct DirectWritePost(ModelState);
 
 impl Model for DirectWritePost {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("relation_posts")
@@ -7304,6 +7318,7 @@ struct DefaultMembership(ModelState);
 
 impl Model for DefaultMembership {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_default_memberships")
@@ -7884,6 +7899,7 @@ struct KeyedPost(ModelState);
 
 impl Model for KeyedPost {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Post::metadata()
@@ -9427,6 +9443,7 @@ struct UpsertChild(ModelState);
 
 impl Model for UpsertChild {
     type Key = ::openrust::str::Ulid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_upsert_children")
@@ -9654,6 +9671,7 @@ struct UpsertOwner(ModelState);
 
 impl Model for UpsertOwner {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =

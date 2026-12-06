@@ -4051,6 +4051,7 @@ mod model_foreign_keys {
 
             impl Model for $model {
                 type Key = i64;
+                type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
                 fn metadata() -> &'static ModelMetadata {
                     static METADATA: ModelMetadata = $metadata;

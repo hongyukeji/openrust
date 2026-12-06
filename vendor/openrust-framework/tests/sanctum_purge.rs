@@ -19,6 +19,7 @@ use std::sync::{
 struct SoftToken(ModelState);
 impl Model for SoftToken {
     type Key = ::openrust::str::Ulid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("purge_soft_tokens")
@@ -41,6 +42,7 @@ impl PersonalAccessTokenModel for SoftToken {}
 struct NoOpToken(ModelState);
 impl Model for NoOpToken {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         SoftToken::metadata()

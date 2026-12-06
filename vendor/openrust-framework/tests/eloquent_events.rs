@@ -31,6 +31,7 @@ struct Article(ModelState);
 
 impl Model for Article {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("model_event_articles")
@@ -1035,6 +1036,7 @@ struct ReplicaArticle(ModelState);
 
 impl Model for ReplicaArticle {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -1589,6 +1591,7 @@ struct GeneratedArticle(ModelState);
 
 impl Model for GeneratedArticle {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("generated_articles")
@@ -1695,6 +1698,7 @@ struct TouchNode(ModelState);
 
 impl Model for TouchNode {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("touch_nodes")

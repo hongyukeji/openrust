@@ -16,6 +16,7 @@ mod documented;
 struct Guarded(ModelState);
 impl Model for Guarded {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("guarded").hidden(&["secret", "password"]);
@@ -52,6 +53,7 @@ impl Model for Guarded {
 struct CustomFill(ModelState);
 impl Model for CustomFill {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Guarded::metadata()
@@ -388,6 +390,7 @@ async fn mysql_http_force_fill_persists_hashes_renders_errors_and_recovers() {
 struct PendingFill(ModelState);
 impl Model for PendingFill {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         Guarded::metadata()

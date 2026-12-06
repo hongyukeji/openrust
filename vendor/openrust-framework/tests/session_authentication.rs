@@ -40,6 +40,7 @@ struct User(ModelState);
 
 impl Model for User {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("auth_test_users")

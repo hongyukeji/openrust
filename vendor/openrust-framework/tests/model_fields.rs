@@ -25,6 +25,7 @@ model_fields! {
 }
 impl Model for Person {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =

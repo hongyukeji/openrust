@@ -22,6 +22,7 @@ use std::{path::PathBuf, sync::Arc};
 struct Member<const K: u8>(ModelState);
 impl<const K: u8> Model for Member<K> {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("members")
@@ -118,6 +119,7 @@ impl<const K: u8> openrust_fortify::passkeys::PasskeyAuthenticatable for Member<
 struct AccountToken(ModelState);
 impl Model for AccountToken {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         openrust::sanctum::DefaultPersonalAccessToken::metadata()

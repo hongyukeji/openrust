@@ -16,6 +16,7 @@ macro_rules! model {
         struct $name(ModelState);
         impl Model for $name {
             type Key = i64;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
@@ -46,6 +47,7 @@ impl Scope<Rating> for Positive {
 }
 impl Model for Rating {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =

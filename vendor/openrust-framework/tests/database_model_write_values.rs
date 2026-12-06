@@ -40,6 +40,7 @@ impl Document {
 
 impl Model for Document {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
@@ -69,6 +70,7 @@ impl Model for Document {
 
 impl Model for Tag {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("write_tags").timestamps(None, None);

@@ -27,6 +27,7 @@ struct Entry(ModelState);
 
 impl Model for Author {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
@@ -70,6 +71,7 @@ impl Model for Author {
 
 impl Model for Entry {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn new_collection(mut models: Vec<Self>) -> Collection<Self> {
         for model in &mut models {

@@ -8,6 +8,7 @@ use openrust::database::{
 pub struct AuthCode(ModelState);
 impl Model for AuthCode {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("oauth_auth_codes")

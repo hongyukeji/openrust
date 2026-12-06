@@ -211,6 +211,7 @@ macro_rules! factory_model {
     ($model:ident, $table:literal, $relations:expr) => {
         impl Model for $model {
             type Key = i64;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static ModelMetadata {
                 static METADATA: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
@@ -266,6 +267,7 @@ struct BulkSeed(ModelState);
 
 impl Model for BulkSeed {
     type Key = ::openrust::str::Uuid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("seed_bulk")
@@ -501,17 +503,18 @@ impl Seeder for PolymorphicFactories {
                     &[],
                 )
                 .await?;
-            let factory = Factory::<FactoryOwner>::new(Attributes::new).connection(Some("sqlite"));
-            assert_eq!(factory.get_connection_name(), Some("sqlite"));
+            let factory =
+                || Factory::<FactoryOwner>::new(Attributes::new).connection(Some("sqlite"));
+            assert_eq!(factory().get_connection_name(), Some("sqlite"));
             assert_eq!(
-                factory.create().await?.get_connection_name(),
+                factory().create().quietly().await?.get_connection_name(),
                 Some("sqlite")
             );
             assert_eq!(
-                factory.create_on(connection).await?.get_connection_name(),
+                factory().create_on(connection).await?.get_connection_name(),
                 Some("alternate")
             );
-            let counted = factory.count(2);
+            let counted = factory().count(2);
             assert_eq!(counted.get_connection_name(), Some("sqlite"));
             let deferred = counted.lazy(Attributes::new());
             assert!(
@@ -712,7 +715,7 @@ impl Seeder for PolymorphicFactories {
                 }
             });
             assert!(matches!(
-                factory.create().await,
+                factory.create_one(Attributes::new()).await,
                 Err(DatabaseError::InvalidQuery(
                     "factory model creation cancelled"
                 ))
@@ -3066,6 +3069,7 @@ struct TrashedProbe(ModelState);
 
 impl Model for TrashedProbe {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("trashed_factory_probe")
@@ -3181,6 +3185,7 @@ struct ConditionalProbe(ModelState);
 
 impl Model for ConditionalProbe {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
@@ -3331,6 +3336,7 @@ macro_rules! probe_model {
     ($model:ident, $table:literal) => {
         impl Model for $model {
             type Key = i64;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static ModelMetadata {
                 static METADATA: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
@@ -3930,6 +3936,7 @@ struct ShortcutModel(ModelState);
 
 impl Model for ShortcutModel {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("factory_shortcuts")
@@ -5035,6 +5042,7 @@ struct InsertProjection(ModelState);
 
 impl Model for InsertProjection {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("factory_insert_projection")
@@ -5968,6 +5976,7 @@ macro_rules! pivot_model {
     ($model:ident, $metadata:expr, $($extra:item),*) => {
         impl Model for $model {
             type Key = i64;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static ModelMetadata {
                 static METADATA: ModelMetadata = $metadata;

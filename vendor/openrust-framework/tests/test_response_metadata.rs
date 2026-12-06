@@ -146,6 +146,7 @@ struct CardRecord(ModelState);
 
 impl Model for CardRecord {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("card_records");

@@ -3318,6 +3318,7 @@ struct OtherAccount(openrust::database::eloquent::ModelState);
 #[cfg(feature = "sanctum")]
 impl openrust::database::eloquent::Model for OtherAccount {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

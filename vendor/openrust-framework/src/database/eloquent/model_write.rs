@@ -175,9 +175,6 @@ pub trait CreateModel: Model {
     type Builder: From<CreateBuilder<Self>>
         + IntoFuture<Output = DatabaseResult<Self>>
         + IntoCreate<Self>;
-
-    #[track_caller]
-    fn __create_builder() -> CreateBuilder<Self>;
 }
 
 #[derive(Default)]
@@ -883,13 +880,18 @@ impl<M: CreateModel> CreateTarget for Factory<M> {
 
     #[track_caller]
     fn __create_target(self) -> M::Builder {
-        let mut create = M::__create_builder();
-        create.factory = Some(Box::new(self));
-        create.into()
+        CreateBuilder::from_factory(self).into()
     }
 }
 
 impl<M: Model> CreateBuilder<M> {
+    #[track_caller]
+    pub(super) fn from_factory(factory: Factory<M>) -> Self {
+        let mut create = M::__create_builder();
+        create.factory = Some(Box::new(factory));
+        create
+    }
+
     #[track_caller]
     pub fn __new(columns: &'static [&'static str], required: &'static [&'static str]) -> Self {
         Self {
@@ -1093,10 +1095,19 @@ impl<M: Model> PreparedCreate<M> {
     fn run(self, transaction: Option<&mut Transaction>) -> DatabaseFuture<'_, DatabaseResult<M>> {
         let quietly = self.quietly;
         let work = with_query_caller(self.caller, async move {
-            let needs_transaction = !self.attachments.is_empty()
+            let writes_relations = !self.attachments.is_empty()
                 || !self.parents.is_empty()
-                || !self.children.is_empty()
-                || self.factory.is_some();
+                || !self.children.is_empty();
+            if self.columns.is_empty()
+                && !writes_relations
+                && let Some(factory) = self.factory
+            {
+                // 手写模型的普通工厂创建沿用原有保存和事务边界。
+                return factory
+                    .create_one_on(&self.model.get_connection()?, self.attributes.values)
+                    .await;
+            }
+            let needs_transaction = writes_relations || self.factory.is_some();
             if !needs_transaction || transaction.is_some() {
                 return self.persist_scoped(transaction).await;
             }
@@ -1194,14 +1205,26 @@ impl<M: Model> PreparedCreate<M> {
         let mut model = factory
             .make_declared(&connection, pool, pending, self.attributes)
             .await?;
-        persistence::save_declared(
-            &mut model,
-            self.columns,
-            self.required,
-            Some(transaction),
-            self.attachments.is_empty(),
-        )
-        .await?;
+        if self.columns.is_empty() {
+            if !persistence::save_with_touch(
+                &mut model,
+                Some(transaction),
+                self.attachments.is_empty(),
+            )
+            .await?
+            {
+                return Err(DatabaseError::InvalidQuery("模型创建已被取消"));
+            }
+        } else {
+            persistence::save_declared(
+                &mut model,
+                self.columns,
+                self.required,
+                Some(transaction),
+                self.attachments.is_empty(),
+            )
+            .await?;
+        }
         factory
             .create_declared_children(&connection, &mut model, pool)
             .await?;

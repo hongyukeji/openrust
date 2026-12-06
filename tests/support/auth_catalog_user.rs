@@ -9,6 +9,7 @@ pub(crate) struct User(crate::models::User);
 
 impl Model for User {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         crate::models::User::metadata()

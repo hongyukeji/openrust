@@ -26,6 +26,7 @@ impl Post {
 
 impl Model for Post {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static MODEL: ModelMetadata = ModelMetadata::new("validation_fill_posts")

@@ -404,6 +404,7 @@ impl openrust::contracts::events::Event for NativeEvent {
 struct ObservedModel(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for ObservedModel {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =

@@ -11,6 +11,7 @@ macro_rules! grant_model {
         struct $name(ModelState);
         impl Model for $name {
             type Key = String;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new($table)
@@ -48,6 +49,7 @@ grant_model!(
 struct CustomClient(ModelState);
 impl Model for CustomClient {
     type Key = ::openrust::str::Uuid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_clients")
@@ -455,6 +457,7 @@ async fn mysql_custom_token_route_and_provider_keep_default_routes_suppressed() 
 struct ForeignCode(ModelState);
 impl Model for ForeignCode {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_codes")

@@ -37,6 +37,7 @@ struct SearchArticle {
 
 impl Model for Article {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("articles").timestamps(None, None);
@@ -68,6 +69,7 @@ struct Note(ModelState);
 
 impl Model for Note {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("notes")

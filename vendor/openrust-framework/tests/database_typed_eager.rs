@@ -1581,6 +1581,7 @@ macro_rules! model {
 
         impl Model for $name {
             type Key = i64;
+            type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
@@ -2281,6 +2282,11 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
 }
 
 mod create_hook_consumer {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
     use openrust::{
         database::{
             Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db,
@@ -2403,6 +2409,62 @@ mod create_hook_consumer {
             .await?;
         assert!(direct.id > 0);
         let audit = || connection.table("hook_create_audit");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let callback_calls = Arc::clone(&calls);
+        connection.flush_query_log();
+        let pending = factory("工厂初始标签")
+            .set("label", "工厂状态标签")
+            .after_creating(move |entry| {
+                assert_eq!(entry.slug, "类型化直接创建:2:构建器说明");
+                callback_calls.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            })
+            .create()
+            .label("类型化直接创建")
+            .note("构建器说明");
+        assert!(connection.get_query_log().is_empty());
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        let recorded = audit().count().await?;
+        let created = pending.await?;
+        assert_eq!(created.label, "类型化直接创建");
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(audit().count().await?, recorded + 1);
+
+        let owner = Owner::find(2).await?.unwrap();
+        let quiet = factory("静默创建初始标签")
+            .r#for(
+                Entry::owner,
+                Factory::<Owner>::new(|| Attributes::from([("id".into(), 81_i64.into())])),
+            )
+            .create()
+            .owner(&owner)
+            .label("构建器静默创建")
+            .quietly()
+            .await?;
+        assert_eq!(quiet.slug, "构建器静默创建:2:未提供");
+        assert_eq!(audit().count().await?, recorded + 1);
+        assert!(Owner::find(81).await?.is_none());
+
+        let failed = factory("直接构建器回调失败")
+            .r#for(
+                Entry::owner,
+                Factory::<Owner>::new(|| Attributes::from([("id".into(), 82_i64.into())])),
+            )
+            .after_creating(|_| Err(DatabaseError::InvalidQuery("直接创建回调失败")))
+            .create()
+            .await;
+        assert!(matches!(
+            failed,
+            Err(DatabaseError::InvalidQuery("直接创建回调失败"))
+        ));
+        assert!(Owner::find(82).await?.is_none());
+        assert!(
+            Entry::first_where(Entry::label.eq("直接构建器回调失败"))
+                .await?
+                .is_none()
+        );
+        assert_eq!(audit().count().await?, recorded + 1);
+
         let before_quiet = audit().count().await?;
         let quiet = factory("直接工厂静默").create_quietly().await?;
         assert_eq!(quiet.slug, "直接工厂静默:2:未提供");
@@ -2436,7 +2498,7 @@ mod create_hook_consumer {
                     Factory::<Owner>::new(|| Attributes::from([("id".into(), 94_i64.into())])),
                 );
         assert!(matches!(
-            with_owner.create().await,
+            with_owner.create_one(Attributes::new()).await,
             Err(DatabaseError::InvalidQuery("创建钩子拒绝此记录"))
         ));
         assert!(Owner::find(94).await?.is_none());
@@ -5988,7 +6050,7 @@ async fn exercise_factory_recycle(
             ])
         }),
     );
-    let first = labels.create().await?;
+    let first = labels.create_one(BTreeMap::new()).await?;
     assert_eq!(first.media_id, 9530);
     let second = create!((labels) { rank: 3 })
         .recycle(std::slice::from_ref(video))

@@ -49,6 +49,7 @@ static NOTIFICATIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::Atomic
 struct AccountUser(ModelState);
 impl Model for AccountUser {
     type Key = String;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("fortify_account_users")

@@ -18,6 +18,7 @@ struct MassEntry<const SOFT_DELETES: bool>(ModelState);
 
 impl<const SOFT_DELETES: bool> Model for MassEntry<SOFT_DELETES> {
     type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
 
     fn metadata() -> &'static ModelMetadata {
         static HARD: ModelMetadata =
