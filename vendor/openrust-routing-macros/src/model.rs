@@ -1212,6 +1212,20 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 }
             }
 
+            /// 判断两个实例的当前主键和数据库连接是否相同。
+            #[must_use]
+            #vis fn is(&self, other: &Self) -> bool {
+                use #framework::__CompareDeclaredKey as _;
+                #framework::__same_declared_connection(self, other)
+                    && (&&#framework::__DeclaredKey(&self.#key_field)).__compare_declared_key(&other.#key_field)
+            }
+
+            /// 判断两个实例是否指向不同的数据库记录。
+            #[must_use]
+            #vis fn is_not(&self, other: &Self) -> bool {
+                !self.is(other)
+            }
+
             /// 复制模型字段及连接，并清除副本中的关联和聚合投影。
             #[must_use]
             #vis fn without_relations(&self) -> Self {

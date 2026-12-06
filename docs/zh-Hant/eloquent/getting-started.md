@@ -186,6 +186,10 @@ pub async fn available_items() -> DatabaseResult<Vec<InventoryItem>> {
 }
 ```
 
+### 比較模型身分 {#comparing-model-identity}
+
+使用 `item.is(&other)` 或 `item.is_not(&other)` 判斷同一種宣告式模型的兩個實例是否指向同一筆記錄。比較採用目前主鍵和連線名稱，其他欄位可有不同值。反序列化後的實例使用目前的預設連線，模型明確指定的連線優先。需要比較不同模型型別時，呼叫 `Model::is(&item, &other)`。
+
 ### 選擇模型欄位或彙總運算式 {#selecting-declared-model-columns}
 
 使用 `select_column` 將模型查詢投影為單欄查詢，用於比較或成員判斷。查詢保留篩選條件並套用模型作用域。可以直接選擇宣告欄位，也可以用 `count`、`count_distinct`、`sum`、`avg`、`min` 或 `max` 建立投影。需要包含資料表名稱的欄位運算式時使用 `expr`。

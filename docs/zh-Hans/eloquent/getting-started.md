@@ -186,6 +186,10 @@ pub async fn available_items() -> DatabaseResult<Vec<InventoryItem>> {
 }
 ```
 
+### 比较模型身份 {#comparing-model-identity}
+
+使用 `item.is(&other)` 或 `item.is_not(&other)` 判断同一种声明式模型的两个实例是否指向同一条记录。比较采用当前主键和连接名，其他列可有不同值。反序列化后的实例使用当前默认连接，模型明确指定的连接优先。需要比较不同模型类型时，调用 `Model::is(&item, &other)`。
+
 ### 选择模型列或聚合表达式 {#selecting-declared-model-columns}
 
 使用 `select_column` 将模型查询投影为单列查询，用于比较或成员判断。查询保留筛选条件并应用模型作用域。可以直接选择声明列，也可以用 `count`、`count_distinct`、`sum`、`avg`、`min` 或 `max` 构造投影。需要带表限定的列表达式时使用 `expr`。

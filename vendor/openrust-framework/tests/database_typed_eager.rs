@@ -1759,7 +1759,8 @@ fn store_configuration(root: &Path, mut connection: Json) {
             "app": {"locale":"en"},
             "database":{"default":"eager","connections":{
                 "eager":connection,
-                "reporting":{"driver":"sqlite","database":":memory:","prefix":"case_"}
+                "reporting":{"driver":"sqlite","database":":memory:","prefix":"case_"},
+                "identity_archive":{"driver":"sqlite","database":":memory:","prefix":"case_"}
             }},
         })
         .to_string(),
@@ -1944,7 +1945,7 @@ async fn declared_authors() -> DatabaseResult<Collection<DeclaredAuthor>> {
 }
 
 mod static_model_reads {
-    use openrust::database::{DatabaseError, DatabaseResult, query::col};
+    use openrust::database::{DatabaseError, DatabaseResult, Db, query::col};
     use openrust::model::Relation as _;
 
     use super::{DeclaredAuthor, DeclaredPost};
@@ -1961,6 +1962,13 @@ mod static_model_reads {
     struct UnavailablePost {
         id: i64,
         author_id: i64,
+    }
+
+    #[openrust::model::model(table = "eager_authors")]
+    #[derive(serde::Deserialize)]
+    struct IdentityAuthor {
+        id: i64,
+        mentor_id: Option<i64>,
     }
 
     pub async fn exercise() -> DatabaseResult<()> {
@@ -2009,6 +2017,44 @@ mod static_model_reads {
                 .await
                 .is_err()
         );
+        Ok(())
+    }
+
+    pub async fn compare_instances() -> DatabaseResult<()> {
+        let author = IdentityAuthor::find_or_fail(2).await?;
+        let mut edited = author.clone();
+        edited.mentor_id = None;
+        assert!(author.is(&edited));
+        edited.id = 1;
+        assert!(author.is_not(&edited));
+        assert!(edited.is(&IdentityAuthor::find_or_fail(1).await?));
+
+        let cached: IdentityAuthor = serde_json::from_value(serde_json::json!({
+            "id": 2,
+            "mentor_id": 1,
+        }))
+        .expect("反序列化应保留模型字段");
+        assert!(author.is(&cached) && cached.is(&author));
+
+        let archive = Db::connection(Some("identity_archive"))?;
+        archive
+            .statement(
+                "CREATE TABLE case_eager_authors (id BIGINT PRIMARY KEY, mentor_id BIGINT)",
+                &[],
+            )
+            .await?;
+        archive
+            .statement("INSERT INTO case_eager_authors VALUES (2, 1)", &[])
+            .await?;
+        let archived = Db::using_connection("identity_archive", async {
+            IdentityAuthor::find_or_fail(2).await
+        })
+        .await?;
+        assert!(author.is_not(&archived));
+        assert!(archived.is_not(&cached));
+        let cached_uses_temporary_default =
+            Db::using_connection("identity_archive", async { Ok(cached.is(&archived)) }).await?;
+        assert!(cached_uses_temporary_default);
         Ok(())
     }
 
@@ -2159,6 +2205,7 @@ mod static_model_reads {
 
 async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()> {
     static_model_reads::exercise().await?;
+    static_model_reads::compare_instances().await?;
     static_model_reads::reload().await?;
     static_model_reads::load_instances().await?;
     static_model_reads::write_with_failed_reload().await?;
@@ -7973,6 +8020,7 @@ async fn sqlite_typed_eager_through_http() {
 
     async fn with_declared_models() -> Result<ResponseJson<Json>, HttpError> {
         static_model_reads::exercise().await?;
+        static_model_reads::compare_instances().await?;
         static_model_reads::reload().await?;
         static_model_reads::load_instances().await?;
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))

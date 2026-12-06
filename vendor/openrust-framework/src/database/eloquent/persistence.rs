@@ -160,6 +160,35 @@ impl<K: serde::Serialize> __BindDeclaredKey for &__DeclaredKey<'_, K> {
 }
 
 #[doc(hidden)]
+pub trait __CompareDeclaredKey<K> {
+    fn __compare_declared_key(self, other: &K) -> bool;
+}
+
+impl<K: PartialEq> __CompareDeclaredKey<K> for &&__DeclaredKey<'_, K> {
+    fn __compare_declared_key(self, other: &K) -> bool {
+        self.0 == other
+    }
+}
+
+impl<K: serde::Serialize> __CompareDeclaredKey<K> for &__DeclaredKey<'_, K> {
+    fn __compare_declared_key(self, other: &K) -> bool {
+        let encode = super::column_aggregate::encode;
+        matches!((encode(self.0), encode(other)), (Ok(key), Ok(other)) if key == other)
+    }
+}
+
+#[doc(hidden)]
+pub fn __same_declared_connection<M: Model>(model: &M, other: &M) -> bool {
+    match (model.get_connection_name(), other.get_connection_name()) {
+        (Some(name), Some(other)) => name == other,
+        (None, None) => true,
+        (Some(name), None) | (None, Some(name)) => {
+            crate::database::Db::default_connection_name().is_ok_and(|default| name == default)
+        }
+    }
+}
+
+#[doc(hidden)]
 #[track_caller]
 pub fn __fresh_declared<M: Model>(
     model: &M,

@@ -115,8 +115,8 @@ pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;
 #[doc(hidden)]
 pub use persistence::{
-    __BindDeclaredKey, __DeclaredKey, __destroy, __fresh_declared, __refresh_declared,
-    __update_declared_values,
+    __BindDeclaredKey, __CompareDeclaredKey, __DeclaredKey, __destroy, __fresh_declared,
+    __refresh_declared, __same_declared_connection, __update_declared_values,
 };
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};

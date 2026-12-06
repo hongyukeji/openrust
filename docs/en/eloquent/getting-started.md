@@ -186,6 +186,10 @@ pub async fn available_items() -> DatabaseResult<Vec<InventoryItem>> {
 }
 ```
 
+### Comparing model identity {#comparing-model-identity}
+
+Use `item.is(&other)` or `item.is_not(&other)` to compare two instances of the same declared model. The comparison uses the current primary key and the connection name. Other column values may differ. A deserialized instance uses the active default connection unless the model declares a connection. To compare across model types, call `Model::is(&item, &other)`.
+
 ### Selecting a model column or aggregate {#selecting-declared-model-columns}
 
 Use `select_column` to turn a model query into a single-column query for comparisons or membership tests. The query retains its filters and applies its model scopes. Use a declared column directly or build a projection with `count`, `count_distinct`, `sum`, `avg`, `min`, or `max`. Use `expr` when you need the qualified column expression.
