@@ -1934,14 +1934,14 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
 
     /// 按创建时间降序排列，也可指定列或表达式。
     #[must_use]
-    pub fn latest(self, column: Option<query::Column>) -> Self {
-        self.order_by_timestamp(column, "desc")
+    pub fn latest(self, column: impl super::OrderColumn<M>) -> Self {
+        self.order_by_timestamp(column.into_order_column(), "desc")
     }
 
     /// 按创建时间升序排列，也可指定列或表达式。
     #[must_use]
-    pub fn oldest(self, column: Option<query::Column>) -> Self {
-        self.order_by_timestamp(column, "asc")
+    pub fn oldest(self, column: impl super::OrderColumn<M>) -> Self {
+        self.order_by_timestamp(column.into_order_column(), "asc")
     }
 
     fn order_by_timestamp(mut self, column: Option<query::Column>, direction: &str) -> Self {
@@ -1957,17 +1957,27 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         self
     }
 
-    /// Orders models by a supplied sequence of values using the native query grammar.
+    /// 按给出的值顺序排列模型。
     #[must_use]
-    pub fn in_order_of(mut self, column: &str, values: Vec<Value>) -> Self {
+    pub fn in_order_of<V>(
+        mut self,
+        column: impl query::InOrderOfColumn<V>,
+        values: impl IntoIterator<Item = V>,
+    ) -> Self {
         self.query = self.query.in_order_of(column, values);
         self
     }
 
+    /// 清除当前模型查询的所有排序。
     #[must_use]
-    pub fn reorder(mut self) -> Self {
-        self.query = self.query.reorder();
+    pub fn unordered(mut self) -> Self {
+        self.query = self.query.unordered();
         self
+    }
+
+    #[must_use]
+    pub fn reorder(self) -> Self {
+        self.unordered()
     }
 
     /// 清除已有排序并按指定列降序排列。
@@ -5059,13 +5069,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         with_query_caller(std::panic::Location::caller(), async move {
             let mut scoped = self.apply_default_counts()?.apply_scopes()?;
             let callbacks = mem::take(&mut scoped.after_pluck);
-            let (query, hydration) = scoped.into_hydration_query()?;
-            let projected = query.has_columns();
-            let mut query = if projected {
-                query
-            } else {
-                query.select([column.clone()])
-            };
+            let projected = scoped.query.has_columns();
+            if !projected {
+                scoped.query = scoped.query.select([column.clone()]);
+            }
+            let (mut query, hydration) = scoped.into_hydration_query()?;
             let rows = query.get_rows().await?;
             let mut raw = Vec::with_capacity(rows.len());
             let mut name = None;
@@ -5120,13 +5128,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         with_query_caller(std::panic::Location::caller(), async move {
             let mut scoped = self.apply_default_counts()?.apply_scopes()?;
             let callbacks = mem::take(&mut scoped.after_keyed_pluck);
-            let (query, hydration) = scoped.into_hydration_query()?;
-            let projected = query.has_columns();
-            let mut query = if projected {
-                query
-            } else {
-                query.select(columns.clone())
-            };
+            let projected = scoped.query.has_columns();
+            if !projected {
+                scoped.query = scoped.query.select(columns.clone());
+            }
+            let (mut query, hydration) = scoped.into_hydration_query()?;
             let mut raw = ValueCollection::new();
             let rows = query.get_rows().await?;
             let mut name = None;

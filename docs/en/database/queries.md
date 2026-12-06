@@ -674,7 +674,7 @@ let sampled = Db::table("probe")?
 
 Use `where_value_between(value, [lower, upper])` to test a bound value against two columns in each row. The bounds are inclusive. The negated form is `where_value_not_between`, and both forms have an OR variant.
 
-`in_order_of` puts listed values first in the supplied order. Rows with unlisted values, including nulls, share the last rank. Add a second sort for ties. An empty list leaves the existing sort intact. Use `Expression` for trusted SQL operands with separate bindings.
+`in_order_of` puts listed values first in the supplied order. Pass an array, a vector, or another iterator of values. Include `None` to give `NULL` a position. Unlisted values come last, and an empty list leaves the existing sort intact. Add a second sort for ties. When you pass a declared model column, use values compatible with its field type. For cursor pagination, use a regular column order. To apply list ordering to a union across databases, wrap the union in a derived table first.
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -682,10 +682,25 @@ use openrust::database::{Connection, DatabaseResult, Value};
 pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Value>> {
     connection.table("order_ranges")
         .where_value_between(5, ["lower_bound", "upper_bound"])
-        .in_order_of("status", vec!["active".into(), "pending".into()])
+        .in_order_of("status", ["active", "pending"])
         .order_by_column("id", "asc")
         .pluck("id")
         .await
+}
+```
+
+#### Reset ordering and sort by recency {#reset-ordering-and-sort-by-recency}
+
+`unordered()` removes existing sort clauses and their bindings. `latest` adds descending order, and `oldest` adds ascending order. Table queries accept names and SQL expressions. Model queries also accept declared model columns.
+
+```rust
+use openrust::database::{query::{Builder, col}, raw};
+
+pub fn sort_recent(query: Builder<'_>) -> Builder<'_> {
+    query
+        .unordered()
+        .latest(raw!("coalesce(updated_at, created_at)"))
+        .oldest(col("id"))
 }
 ```
 

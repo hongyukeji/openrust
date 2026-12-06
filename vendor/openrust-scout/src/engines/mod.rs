@@ -75,7 +75,7 @@ pub trait Engine<M: Searchable>: Send + Sync {
             .query_scout_models_by_ids(builder, results.ids.clone())
         {
             Ok(query) => query
-                .reorder()
+                .unordered()
                 .in_order_of(
                     &builder.model.get_scout_key_name(),
                     crate::searchable::normalized_keys(&builder.model, results.ids.clone()),

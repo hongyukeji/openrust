@@ -674,7 +674,7 @@ let sampled = Db::table("probe")?
 
 用 `where_value_between(value, [lower, upper])` 将绑定值与每行的两个列边界比较，范围包含端点。取反用 `where_value_not_between`，两种形式都有 OR 变体。
 
-`in_order_of` 让列出的值按指定顺序排在前面。列表外的值和空值同属最后一档。需要固定同档顺序时再加一项排序。空列表保留已有排序。可信 SQL 操作数可用 `Expression` 并单独绑定参数。
+`in_order_of` 让列出的值按指定顺序排在前面，可以传入数组、向量或其他值迭代器。用 `None` 指定 `NULL` 的位置。未列出的值排在最后，空列表保留已有排序。需要固定同档顺序时再加一项排序。传入声明式模型列时，列表值须与字段类型兼容。游标分页应使用普通的列排序。要跨数据库对 UNION 结果使用列表排序，请先把 UNION 包装成派生表。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -682,10 +682,25 @@ use openrust::database::{Connection, DatabaseResult, Value};
 pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Value>> {
     connection.table("order_ranges")
         .where_value_between(5, ["lower_bound", "upper_bound"])
-        .in_order_of("status", vec!["active".into(), "pending".into()])
+        .in_order_of("status", ["active", "pending"])
         .order_by_column("id", "asc")
         .pluck("id")
         .await
+}
+```
+
+#### 清除排序并按时间排列 {#reset-ordering-and-sort-by-recency}
+
+`unordered()` 清除已有的排序子句及其绑定。`latest` 追加降序，`oldest` 追加升序。数据表查询接受列名和 SQL 表达式，模型查询还接受声明式模型列。
+
+```rust
+use openrust::database::{query::{Builder, col}, raw};
+
+pub fn sort_recent(query: Builder<'_>) -> Builder<'_> {
+    query
+        .unordered()
+        .latest(raw!("coalesce(updated_at, created_at)"))
+        .oldest(col("id"))
 }
 ```
 

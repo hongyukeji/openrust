@@ -4,8 +4,8 @@ use crate::{
     database::{
         DatabaseError, DatabaseResult, Json, JsonElement, QueryDecode, Value,
         query::{
-            Builder as QueryBuilder, Column as Expression, ColumnBinding, Conditions, ValueOperand,
-            col,
+            Builder as QueryBuilder, Column as Expression, ColumnBinding, Conditions,
+            InOrderOfColumn, ValueOperand, col,
         },
     },
     encryption::{Encryptable, Encrypted},
@@ -439,6 +439,30 @@ impl<M, T> Clone for Column<M, T> {
 }
 
 impl<M, T> Copy for Column<M, T> {}
+
+/// 可用于模型时间排序的声明列，或应用显式提供的可选表达式。
+pub trait OrderColumn<M: Model> {
+    #[doc(hidden)]
+    fn into_order_column(self) -> Option<Expression>;
+}
+
+impl<M: Model> OrderColumn<M> for Option<Expression> {
+    fn into_order_column(self) -> Option<Expression> {
+        self
+    }
+}
+
+impl<M: Model, C: QueryTable<M>, T> OrderColumn<M> for Column<C, T> {
+    fn into_order_column(self) -> Option<Expression> {
+        Some(self.expr())
+    }
+}
+
+impl<M, T, V: IntoColumnValue<T>> InOrderOfColumn<V> for Column<M, T> {
+    fn order_matches(self, values: impl IntoIterator<Item = V>) -> Vec<Conditions> {
+        values.into_iter().map(|value| self.eq(value)).collect()
+    }
+}
 
 impl<M, T> From<Column<M, T>> for Expression {
     fn from(column: Column<M, T>) -> Self {

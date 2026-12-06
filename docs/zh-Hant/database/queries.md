@@ -674,7 +674,7 @@ let sampled = Db::table("probe")?
 
 用 `where_value_between(value, [lower, upper])` 將繫結值與每列的兩個欄位邊界比較，範圍包含端點。取反用 `where_value_not_between`，兩種形式都有 OR 變體。
 
-`in_order_of` 讓列出的值依指定順序排在前面。清單外的值和空值同屬最後一級。要固定同級順序時再加一項排序。空清單會保留既有排序。可信 SQL 運算元可用 `Expression` 並個別繫結參數。
+`in_order_of` 讓列出的值依指定順序排在前面，可傳入陣列、向量或其他值迭代器。用 `None` 指定 `NULL` 的位置。未列出的值排在最後，空清單會保留既有排序。要固定同級順序時再加一項排序。傳入宣告式模型欄位時，清單值須與欄位型別相容。游標分頁應使用一般的欄位排序。若要跨資料庫對 UNION 結果使用清單排序，請先將 UNION 包裝成衍生資料表。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -682,10 +682,25 @@ use openrust::database::{Connection, DatabaseResult, Value};
 pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Value>> {
     connection.table("order_ranges")
         .where_value_between(5, ["lower_bound", "upper_bound"])
-        .in_order_of("status", vec!["active".into(), "pending".into()])
+        .in_order_of("status", ["active", "pending"])
         .order_by_column("id", "asc")
         .pluck("id")
         .await
+}
+```
+
+#### 清除排序並按時間排列 {#reset-ordering-and-sort-by-recency}
+
+`unordered()` 清除既有的排序子句及其繫結。`latest` 加入遞減排序，`oldest` 加入遞增排序。資料表查詢接受欄位名稱和 SQL 運算式，模型查詢也接受宣告式模型欄位。
+
+```rust
+use openrust::database::{query::{Builder, col}, raw};
+
+pub fn sort_recent(query: Builder<'_>) -> Builder<'_> {
+    query
+        .unordered()
+        .latest(raw!("coalesce(updated_at, created_at)"))
+        .oldest(col("id"))
 }
 ```
 

@@ -6,6 +6,7 @@ pub mod embeddings;
 mod expression;
 pub mod grammars;
 mod join_clause;
+mod ordering;
 pub mod processors;
 mod search;
 mod selections;
@@ -31,6 +32,7 @@ pub use conditions::{
 };
 pub use expression::Expression;
 pub use join_clause::JoinClause;
+pub use ordering::InOrderOfColumn;
 pub use search::{Search, search};
 pub use selections::IntoSelections;
 pub use values::Values;

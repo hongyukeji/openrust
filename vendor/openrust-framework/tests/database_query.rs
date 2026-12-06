@@ -429,6 +429,123 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
 }
 
 #[tokio::test]
+async fn list_order_and_reset_follow_the_active_dialect() {
+    use openrust::{database::eloquent::Model, model::model, pagination::PaginationError};
+
+    #[model(table = "ordered_issues")]
+    struct OrderedIssue {
+        id: i64,
+        score: Option<i64>,
+    }
+
+    let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let config = match driver.as_str() {
+        "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+        "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
+        "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        other => panic!("未知验收驱动 {other}"),
+    };
+    let db = connection(config);
+    db.unprepared("create table ordered_issues (id bigint primary key, score bigint)")
+        .await
+        .unwrap();
+    db.unprepared("insert into ordered_issues values (1, 3), (2, null), (3, 5), (4, 3), (5, 7)")
+        .await
+        .unwrap();
+    let table = || db.table("ordered_issues");
+    let priority = || {
+        table()
+            .filter(col("id").ge(1))
+            .in_order_of("score", [None, Some(3_i64)])
+            .order_by("id")
+    };
+    let mut ranked = priority();
+    let sql = ranked.to_sql().unwrap();
+    assert!(sql.contains("is null then 0"), "{sql}");
+    assert!(sql.contains("= ? then 1 else 2 end asc"), "{sql}");
+    assert_eq!(ranked.get_bindings().unwrap(), [1.into(), 3.into()]);
+    assert_eq!(
+        ranked.pluck("id").await.unwrap(),
+        [2, 1, 4, 3, 5].map(Value::from)
+    );
+    assert!(matches!(
+        priority().cursor_paginate(2).await,
+        Err(DatabaseError::Pagination(
+            PaginationError::MissingCursorOrder
+        ))
+    ));
+    assert!(
+        priority()
+            .unordered()
+            .order_by("id")
+            .cursor_paginate(2)
+            .await
+            .is_ok()
+    );
+
+    let dates = || Expression::new("coalesce(score, ?)").with_bindings(vec![(-1).into()]);
+    let recency = table()
+        .filter(col("id").gt(0))
+        .latest(dates())
+        .oldest(col("id"));
+    assert_eq!(recency.get_bindings().unwrap(), [0.into(), (-1).into()]);
+    assert_eq!(
+        recency.pluck("id").await.unwrap(),
+        [5, 3, 1, 4, 2].map(Value::from)
+    );
+    let reset = table()
+        .filter(col("id").gt(0))
+        .latest(dates())
+        .in_order_of("id", [2])
+        .unordered()
+        .oldest("id");
+    assert_eq!(reset.get_bindings().unwrap(), [0.into()]);
+    assert_eq!(
+        reset.pluck("id").await.unwrap(),
+        [1, 2, 3, 4, 5].map(Value::from)
+    );
+    let handpicked = table()
+        .in_order_of("score", [col("id") * 3, Db::expr(5)])
+        .order_by("id");
+    assert_eq!(handpicked.get_bindings().unwrap(), [3.into(), 5.into()]);
+    assert_eq!(
+        handpicked.pluck("id").await.unwrap(),
+        [1, 3, 2, 4, 5].map(Value::from)
+    );
+
+    let ordered = || {
+        OrderedIssue::query_on(&db)
+            .from("ordered_issues as ranked")
+            .latest(OrderedIssue::id)
+            .unordered()
+            .in_order_of(OrderedIssue::score, [None, Some(3_i64)])
+            .oldest(OrderedIssue::id)
+    };
+    assert_eq!(
+        ordered().pluck(OrderedIssue::id).await.unwrap(),
+        [2, 1, 4, 3, 5].map(Value::from)
+    );
+    let keyed = ordered()
+        .pluck_keyed(OrderedIssue::score, OrderedIssue::id)
+        .await
+        .unwrap();
+    assert_eq!(keyed.get(1), Some(&3.into()));
+    assert_eq!(keyed.get(2), Some(&Value::Null));
+
+    let union = table()
+        .select(["id", "score"])
+        .filter(col("id").eq(1))
+        .union_all(&mut table().select(["id", "score"]).filter(col("id").eq(2)))
+        .unwrap()
+        .in_order_of("id", [2])
+        .unordered()
+        .order_by("id");
+    assert_eq!(union.get_bindings().unwrap(), [1.into(), 2.into()]);
+    assert_eq!(union.get().await.unwrap().len(), 2);
+    db.unprepared("drop table ordered_issues").await.unwrap();
+}
+
+#[tokio::test]
 async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
     use openrust::database::query::{Condition, IntoCondition, all, any, exists};
 
@@ -3889,11 +4006,11 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
     let table = || db.table("order_ranges");
     let mut visible = table()
         .where_value_between(5, ["lower_bound", "upper_bound"])
-        .in_order_of("status", vec!["active".into(), "pending".into()])
+        .in_order_of("status", ["active", "pending"])
         .order_by_column("id", "asc");
     assert_eq!(
         visible.to_sql().unwrap(),
-        "select * from `app_order_ranges` where ? between `lower_bound` and `upper_bound` order by case when `status` = ? then 0 when `status` = ? then 1 else 2 end, `id` asc"
+        "select * from `app_order_ranges` where ? between `lower_bound` and `upper_bound` order by case when `status` = ? then 0 when `status` = ? then 1 else 2 end asc, `id` asc"
     );
     assert_eq!(
         visible.get_bindings().unwrap(),
@@ -3943,7 +4060,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         )
         .in_order_of(
             Expression::new("coalesce(status, ?)").with_bindings(vec!["active".into()]),
-            vec!["active".into(), "pending".into()],
+            ["active", "pending"],
         )
         .order_by_column("id", "asc");
     assert_eq!(
@@ -3962,7 +4079,10 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         [2.into(), 3.into(), 5.into(), 1.into(), 4.into()]
     );
     assert_eq!(
-        table().in_order_of("status", Vec::new()).to_sql().unwrap(),
+        table()
+            .in_order_of("status", Vec::<&str>::new())
+            .to_sql()
+            .unwrap(),
         "select * from `app_order_ranges`"
     );
     let union = table()
@@ -3970,7 +4090,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         .r#where("id", "=", 1)
         .union_all(&mut table().select(["id", "status"]).r#where("id", "=", 2))
         .unwrap()
-        .in_order_of("status", vec!["active".into()]);
+        .in_order_of("status", ["active"]);
     assert_eq!(
         union.get_bindings().unwrap(),
         [1.into(), 2.into(), "active".into()]
@@ -3982,12 +4102,7 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
             .collect::<Vec<_>>(),
         [&2.into(), &1.into()]
     );
-    assert!(
-        table()
-            .in_order_of("status.", vec!["active".into()])
-            .to_sql()
-            .is_err()
-    );
+    assert!(table().in_order_of("status.", ["active"]).to_sql().is_err());
 }
 
 #[tokio::test]

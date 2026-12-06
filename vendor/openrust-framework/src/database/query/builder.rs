@@ -988,7 +988,7 @@ enum OrderClause {
     Column(Column, String),
     Expression(Column),
     Raw(Expression),
-    InOrderOf(Column, Vec<Value>),
+    InOrderOf(Vec<Conditions>),
     FullText(Vec<String>, String, super::FullTextOptions),
 }
 
@@ -1064,9 +1064,14 @@ impl<'connection> Builder<'connection> {
         }
         for order in self.orders.iter_mut().chain(&mut self.union_orders) {
             match order {
-                OrderClause::Column(column, _)
-                | OrderClause::Expression(column)
-                | OrderClause::InOrderOf(column, _) => column.map_identifiers(&map),
+                OrderClause::Column(column, _) | OrderClause::Expression(column) => {
+                    column.map_identifiers(&map);
+                }
+                OrderClause::InOrderOf(matches) => {
+                    matches
+                        .iter_mut()
+                        .for_each(|condition| condition.map_columns(&map));
+                }
                 OrderClause::FullText(columns, ..) => columns.iter_mut().for_each(&map),
                 OrderClause::Raw(_) => {}
             }
@@ -1531,11 +1536,15 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    /// Orders listed values first, in the supplied order.
-    pub fn in_order_of(mut self, column: impl Into<Column>, values: Vec<Value>) -> Self {
-        if !values.is_empty() {
-            self.active_orders()
-                .push(OrderClause::InOrderOf(column.into(), values));
+    /// 按给出的值顺序排序，未列出的值排在最后。
+    pub fn in_order_of<V>(
+        mut self,
+        column: impl super::InOrderOfColumn<V>,
+        values: impl IntoIterator<Item = V>,
+    ) -> Self {
+        let matches = column.order_matches(values);
+        if !matches.is_empty() {
+            self.active_orders().push(OrderClause::InOrderOf(matches));
         }
         self
     }
@@ -1547,12 +1556,17 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub fn reorder(mut self) -> Self {
+    /// 清除查询和 UNION 的所有排序及其参数绑定。
+    pub fn unordered(mut self) -> Self {
         self.orders.clear();
         self.union_orders.clear();
         self.clear_binding_changes(6);
         self.clear_binding_changes(8);
         self
+    }
+
+    pub fn reorder(self) -> Self {
+        self.unordered()
     }
 
     pub fn reorder_desc(self, column: &str) -> Self {
@@ -1597,11 +1611,11 @@ impl<'connection> Builder<'connection> {
         query.order_by_column(column, "asc").limit(per_page)
     }
 
-    pub fn latest(self, column: &str) -> Self {
-        self.order_by_desc(column)
+    pub fn latest(self, column: impl Into<Column>) -> Self {
+        self.order_by_column(column, "desc")
     }
 
-    pub fn oldest(self, column: &str) -> Self {
+    pub fn oldest(self, column: impl Into<Column>) -> Self {
         self.order_by_column(column, "asc")
     }
 
@@ -3082,21 +3096,19 @@ impl<'connection> Builder<'connection> {
                         false,
                     )?;
                 }
-                OrderClause::InOrderOf(column, values) => {
+                OrderClause::InOrderOf(matches) => {
                     sql.push_str("case");
-                    for (rank, value) in values.iter().enumerate() {
+                    for (rank, condition) in matches.iter().enumerate() {
                         sql.push_str(" when ");
-                        column.compile(
+                        condition.compile(
                             self.executor.compiler()?,
                             self.source_qualifier(),
                             sql,
                             bindings,
-                            false,
                         )?;
-                        write!(sql, " = ? then {rank}").expect("writing to String");
-                        bindings.push(value.clone());
+                        write!(sql, " then {rank}").expect("writing to String");
                     }
-                    write!(sql, " else {} end", values.len()).expect("writing to String");
+                    write!(sql, " else {} end asc", matches.len()).expect("writing to String");
                 }
                 OrderClause::FullText(columns, term, options) => {
                     sql.push_str(&self.grammar()?.postgres_full_text_rank(columns, *options)?);

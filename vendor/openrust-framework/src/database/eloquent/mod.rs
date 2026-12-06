@@ -59,7 +59,9 @@ pub use column::{
     __Date, __Text, __Time, __Timestamp, __Vector, BoundColumnValue, ColumnExpression, ColumnInput,
     IntoColumnValue, JsonColumnType,
 };
-pub use column::{Column, Columns, DeclaredProjection, IntoColumnList, IntoColumnOperand};
+pub use column::{
+    Column, Columns, DeclaredProjection, IntoColumnList, IntoColumnOperand, OrderColumn,
+};
 pub use column_aggregate::{Numeric, Ordered, QueryTable};
 pub(crate) use concerns::has_events::ModelEvents;
 pub use concerns::{
