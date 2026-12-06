@@ -604,6 +604,42 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` and `-=` adjust each matched row in the database. An instance also adjusts its in-memory field and runs the model's save and update events. If the field already had a different value in the database, call `refresh()` to read the stored result. If the database rejects the update, the instance keeps the attempted values. Query and relation updates return the affected-row count and skip model events. A many-to-many relation updates the related model rows. Use the [join row API](./relationships.md#typed-join-rows) to write intermediate rows.
 
+#### Update hooks {#model-update-hooks}
+
+Use `#[model(hooks)]` and `Hooks::updating` to inspect a declared instance update before it writes. `Changes::old` and `Changes::new` borrow the field's typed values. Use `has` to test a column and `columns` or `iter` to read changes in declaration order.
+
+```rust
+use openrust::{
+    database::{DatabaseError, DatabaseResult},
+    model::{Changes, Hooks, model, update},
+};
+
+#[model(hooks)]
+pub struct CappedVote {
+    pub id: i64,
+    pub score: i64,
+}
+
+impl Hooks for CappedVote {
+    async fn updating(&mut self, changes: &Changes<Self>) -> DatabaseResult<()> {
+        if changes.has(Self::score) {
+            let score = *changes.new(Self::score);
+            if score < 0 {
+                return Err(DatabaseError::InvalidQuery("Score must be nonnegative"));
+            }
+            self.score = score.min(100);
+        }
+        Ok(())
+    }
+}
+
+pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> {
+    update!(vote { score += amount }).quietly().await
+}
+```
+
+The hook can change the value written by the update. If it restores every changed field, the update issues no `UPDATE` statement. Returning an error prevents persistence and leaves the attempted values on the instance. `quietly()` still runs the hook while suppressing model events. Query updates and `update_values` skip the hook.
+
 #### Creating several models in one transaction {#declared-model-create-many}
 
 Pass a nonempty array of declared model literals to `create!` to create several models in input order. Each creation applies that model's field setters and save events. The result contains the saved models, including their generated keys and database defaults. If any create fails, the transaction rolls back the batch.

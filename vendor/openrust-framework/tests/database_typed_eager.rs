@@ -2371,7 +2371,8 @@ mod create_hook_consumer {
     }
 
     pub fn observe(app: &Application) -> DatabaseResult<()> {
-        <Entry as openrust::model::Model>::observe(app, RecordCreation)
+        <Entry as openrust::model::Model>::observe(app, RecordCreation)?;
+        super::update_hook_consumer::observe(app)
     }
 
     async fn exercise_direct_factories(connection: &Connection) -> DatabaseResult<()> {
@@ -2624,8 +2625,206 @@ mod create_hook_consumer {
         );
 
         exercise_direct_factories(connection).await?;
+        Box::pin(super::update_hook_consumer::exercise(connection)).await?;
         schema.drop("hook_create_audit").await?;
         schema.drop("hook_creates").await?;
+        Ok(())
+    }
+}
+
+mod update_hook_consumer {
+    use openrust::{
+        database::{
+            Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value,
+            eloquent::{
+                Attributes, Model, Observer,
+                concerns::{ModelEvent, ModelEventResponse},
+            },
+            values,
+        },
+        foundation::Application,
+        model::{Changes, Hooks, model, update},
+    };
+
+    #[model(hooks, table = "hook_updates")]
+    struct Entry {
+        id: i64,
+        title: String,
+        slug: String,
+        note: Option<String>,
+        score: i64,
+        updated_at: String,
+    }
+
+    impl Hooks for Entry {
+        async fn updating(&mut self, changes: &Changes<Self>) -> DatabaseResult<()> {
+            assert!(!changes.is_empty());
+            if changes.has(Self::title) {
+                assert_eq!(changes.new(Self::title), &self.title);
+                match self.title.as_str() {
+                    "改写" => {
+                        assert_eq!(changes.columns().collect::<Vec<_>>(), ["title", "note"]);
+                        assert_eq!(changes.old(Self::title), "原始");
+                        assert_eq!(changes.old(Self::note).as_deref(), Some("原始备注"));
+                        assert_eq!(changes.new(Self::note), &None);
+                        let raw = changes.iter().next().unwrap();
+                        assert_eq!(raw.column, "title");
+                        assert_eq!(raw.old, Value::Text("原始".into()));
+                        assert_eq!(raw.new, Value::Text("改写".into()));
+                        assert_eq!(changes.old(Self::score), changes.new(Self::score));
+                        assert!(!changes.has(Self::updated_at));
+                        self.updated_at = "2001-02-03 04:05:06".into();
+                    }
+                    "撤销" => {
+                        self.title.clone_from(changes.old(Self::title));
+                        self.score = *changes.old(Self::score);
+                        return Ok(());
+                    }
+                    "拒绝" => {
+                        self.slug = "保留失败后的模型状态".into();
+                        return Err(DatabaseError::InvalidQuery("更新钩子拒绝写入"));
+                    }
+                    _ => {}
+                }
+                self.slug = format!("标题:{}", self.title);
+            }
+            if changes.has(Self::score) {
+                assert_eq!(changes.new(Self::score), &self.score);
+                assert_eq!(
+                    Entry::find_or_fail(self.id).await?.score,
+                    *changes.old(Self::score)
+                );
+                self.score = self.score.min(20);
+            }
+            Ok(())
+        }
+    }
+
+    struct RecordUpdate;
+
+    impl Observer<Entry> for RecordUpdate {
+        const EVENTS: &'static [ModelEvent] = &[ModelEvent::Updated];
+
+        fn updated<'a>(
+            &'a self,
+            entry: &'a mut Entry,
+            connection: &'a Connection,
+        ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+            Box::pin(async move {
+                connection
+                    .table("hook_update_audit")
+                    .insert(&[Attributes::from([("entry_id".into(), entry.id.into())])])
+                    .await?;
+                Ok(ModelEventResponse::Continue)
+            })
+        }
+    }
+
+    pub fn observe(app: &Application) -> DatabaseResult<()> {
+        <Entry as Model>::observe(app, RecordUpdate)
+    }
+
+    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        let mut schema = connection.get_schema_builder();
+        schema
+            .create("hook_updates", |table| {
+                table.id();
+                table.string("title", None);
+                table.string("slug", None);
+                table.string("note", None).nullable();
+                table.big_integer("score");
+                table.string("updated_at", None);
+            })
+            .await?;
+        schema
+            .create("hook_update_audit", |table| {
+                table.big_integer("entry_id");
+            })
+            .await?;
+        let mut entry = Entry::create()
+            .title("原始")
+            .slug("原始别名")
+            .note("原始备注")
+            .score(5_i64)
+            .await?;
+        let audit = || Db::table("hook_update_audit");
+        entry.update().title("改写").note(None::<String>).await?;
+        let stored = Entry::find_or_fail(entry.id).await?;
+        assert_eq!(stored.slug, "标题:改写");
+        assert_eq!(stored.updated_at, "2001-02-03 04:05:06");
+        assert_eq!(audit()?.count().await?, 1);
+
+        connection.enable_query_log();
+        connection.flush_query_log();
+        entry.update().title("改写").await?;
+        update!(entry { title: "撤销", score += 3 }).await?;
+        assert_eq!(entry.title, "改写");
+        assert_eq!(entry.score, 5);
+        assert_eq!(
+            entry.get_attribute("title"),
+            Some(&Value::Text("改写".into()))
+        );
+        assert!(
+            connection
+                .get_query_log()
+                .iter()
+                .all(|query| !query.query.starts_with("update"))
+        );
+        assert_eq!(audit()?.count().await?, 1);
+        assert!(matches!(
+            update!(entry { title: "拒绝", score += 1 }).await,
+            Err(DatabaseError::InvalidQuery("更新钩子拒绝写入"))
+        ));
+        assert_eq!(entry.slug, "保留失败后的模型状态");
+        assert_eq!(entry.score, 6);
+        let stored = entry.fresh().await?.unwrap();
+        assert_eq!(stored.score, 5);
+        assert_eq!(stored.slug, "标题:改写");
+        entry.refresh().await?;
+
+        connection.flush_query_log();
+        update!(entry { score += 4 }).await?;
+        assert_eq!(entry.score, 9);
+        assert!(
+            connection
+                .get_query_log()
+                .iter()
+                .any(|query| { query.query.starts_with("update") && query.query.contains(" + ") })
+        );
+        connection.flush_query_log();
+        update!(entry { score += 30 }).await?;
+        assert_eq!(entry.score, 20);
+        assert!(
+            !connection
+                .get_query_log()
+                .iter()
+                .any(|query| { query.query.starts_with("update") && query.query.contains(" + ") })
+        );
+        assert_eq!(Entry::find_or_fail(entry.id).await?.score, 20);
+        assert_eq!(audit()?.count().await?, 3);
+        entry.update().title("静默更新").quietly().await?;
+        assert_eq!(entry.slug, "标题:静默更新");
+        assert_eq!(audit()?.count().await?, 3);
+
+        let matched =
+            Entry::update_or_create(Entry::id.eq(entry.id), Entry::create().title("匹配更新"))
+                .found_or_created()
+                .await?;
+        assert!(!matched.was_created());
+        assert_eq!(matched.model().slug, "标题:匹配更新");
+        assert_eq!(audit()?.count().await?, 4);
+        Entry::query()
+            .filter(Entry::id.eq(entry.id))
+            .update()
+            .title("批量直接更新")
+            .await?;
+        entry.update_values(values! { title: "直接更新" }).await?;
+        assert_eq!(entry.slug, "标题:匹配更新");
+        assert_eq!(Entry::find_or_fail(entry.id).await?.title, "直接更新");
+        assert_eq!(audit()?.count().await?, 4);
+
+        schema.drop("hook_update_audit").await?;
+        schema.drop("hook_updates").await?;
         Ok(())
     }
 }

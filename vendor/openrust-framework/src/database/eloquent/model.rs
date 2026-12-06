@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, Column as ModelColumn, EagerLoads, IntoAggregate,
+    Attributes, Builder, Changes, Collection, Column as ModelColumn, EagerLoads, IntoAggregate,
     IntoColumnOperand, IntoCount, IntoEager, Key, ModelList, ModelMetadata, ModelState, NamedScope,
     Numeric, Ordered, QueryTable, RelationAggregate, RelationAggregateQuery, Scope, Touches,
     VisibilityCondition,
@@ -83,6 +83,19 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     #[doc(hidden)]
     fn __deleting(&self) -> impl Future<Output = DatabaseResult<()>> + Send {
+        async { Ok(()) }
+    }
+
+    #[doc(hidden)]
+    fn __update_before(&self) -> Option<Self> {
+        None
+    }
+
+    #[doc(hidden)]
+    fn __updating(
+        &mut self,
+        _changes: &Changes<Self>,
+    ) -> impl Future<Output = DatabaseResult<()>> + Send {
         async { Ok(()) }
     }
 

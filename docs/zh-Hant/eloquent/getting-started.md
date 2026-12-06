@@ -604,6 +604,42 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` 和 `-=` 會對資料庫中每筆符合條件的資料列執行增減。實例也會對記憶體中的欄位值執行增減，並觸發模型的儲存和更新事件。如果資料庫中的原始值與實例不同，可呼叫 `refresh()` 讀取實際儲存的結果。資料庫拒絕寫入時，實例會保留嘗試寫入的值。查詢和關聯更新會傳回受影響的資料列數量並略過模型事件。多對多關聯會更新關聯模型的資料列。若要更新中介表，請使用[中介表資料列介面](./relationships.md#typed-join-rows)。
 
+#### 更新鉤子 {#model-update-hooks}
+
+在宣告式模型上使用 `#[model(hooks)]` 並實作 `Hooks::updating`，即可在更新寫入前檢查變更。`Changes::old` 和 `Changes::new` 借用欄位的型別化值。使用 `has` 判斷欄是否變更，或透過 `columns` 和 `iter` 按模型宣告順序讀取變更。
+
+```rust
+use openrust::{
+    database::{DatabaseError, DatabaseResult},
+    model::{Changes, Hooks, model, update},
+};
+
+#[model(hooks)]
+pub struct CappedVote {
+    pub id: i64,
+    pub score: i64,
+}
+
+impl Hooks for CappedVote {
+    async fn updating(&mut self, changes: &Changes<Self>) -> DatabaseResult<()> {
+        if changes.has(Self::score) {
+            let score = *changes.new(Self::score);
+            if score < 0 {
+                return Err(DatabaseError::InvalidQuery("分數不得為負"));
+            }
+            self.score = score.min(100);
+        }
+        Ok(())
+    }
+}
+
+pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> {
+    update!(vote { score += amount }).quietly().await
+}
+```
+
+鉤子可以修改最終寫入的欄位，也可以還原所有變更，此時不執行 `UPDATE`。傳回錯誤會阻止寫入，實例保留嘗試更新的值。`quietly()` 抑制模型事件，更新鉤子仍會執行。查詢批次更新和 `update_values` 會略過鉤子。
+
 #### 在同一個交易中建立多個模型 {#declared-model-create-many}
 
 將非空的宣告式模型字面值陣列傳給 `create!`，即可按輸入順序建立多個模型。每筆資料都會套用模型的欄位設定規則與儲存事件。結果包含儲存後的模型、產生的主鍵及資料庫預設值。任一筆資料建立失敗時，交易會復原整個批次。

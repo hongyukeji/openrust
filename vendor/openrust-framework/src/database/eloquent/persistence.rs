@@ -6,7 +6,7 @@ use crate::database::{
 };
 
 use super::{
-    Attributes, Builder, Key, Model, ModelState, NamedRelations,
+    Attributes, Builder, Changes, Key, Model, ModelState, NamedRelations,
     casts::{self, AttributeCast, CastOverrides, EncryptedCast},
     concerns::{
         has_events::{ModelEvent::*, fire_with_transaction},
@@ -499,11 +499,30 @@ fn require_declared_columns(
     }
 }
 
+pub(super) async fn run_declared_update_hook<M: Model>(
+    model: &mut M,
+    before: Option<M>,
+) -> DatabaseResult<bool> {
+    let Some(before) = before else {
+        return Ok(true);
+    };
+    let after = model.__update_before().expect("声明式更新必须提供模型快照");
+    let changes = Changes::between(before, after)?;
+    if changes.is_empty() {
+        return Ok(false);
+    }
+    model.__updating(&changes).await?;
+    let pending = model.__declared_column_changes()?;
+    model.state_mut().apply_attributes(pending);
+    changes.remains_changed(model)
+}
+
 pub(super) async fn update_declared_arithmetic<M: Model>(
     model: &mut M,
     attributes: super::Attributes,
     arithmetic: Vec<InstanceArithmetic>,
     hold: impl FnOnce(&mut M) + Send,
+    before: Option<M>,
 ) -> DatabaseResult<bool> {
     check_update_columns::<M>(
         arithmetic.iter().map(|step| step.sql.column),
@@ -512,44 +531,52 @@ pub(super) async fn update_declared_arithmetic<M: Model>(
     let previous = model.state().original.clone();
     let connection = connection(model)?;
     let mut transaction = connection.begin_transaction().await?;
-    let result = async {
-        let explicit: Vec<_> = arithmetic
-            .iter()
-            .map(|step| step.sql.column)
-            .filter(|column| attributes.contains_key(*column))
-            .collect();
-        let changes = model.__declared_column_changes()?;
-        model.state_mut().apply_attributes(changes);
-        model.force_fill_async(attributes).await?;
+    let updating = &mut *model;
+    let result = transaction
+        .scope_work(|transaction| {
+            Box::pin(async move {
+                let model = updating;
+                let explicit: Vec<_> = arithmetic
+                    .iter()
+                    .map(|step| step.sql.column)
+                    .filter(|column| attributes.contains_key(*column))
+                    .collect();
+                let changes = model.__declared_column_changes()?;
+                model.state_mut().apply_attributes(changes);
+                model.force_fill_async(attributes).await?;
 
-        let mut computed = BTreeMap::new();
-        let mut expressions = Vec::new();
-        for step in arithmetic {
-            let column = step.sql.column;
-            let current = model.get_attribute(column).cloned().ok_or_else(|| {
-                DatabaseError::MissingAttribute {
-                    model: model.get_table(),
-                    attribute: column.to_owned(),
+                let mut computed = BTreeMap::new();
+                let mut expressions = Vec::new();
+                for step in arithmetic {
+                    let column = step.sql.column;
+                    let current = model.get_attribute(column).cloned().ok_or_else(|| {
+                        DatabaseError::MissingAttribute {
+                            model: model.get_table(),
+                            attribute: column.to_owned(),
+                        }
+                    })?;
+                    let value = (step.apply)(current)?;
+                    model.set_attribute(column, value.clone());
+                    if !explicit.contains(&column) {
+                        computed.insert(column, value);
+                        expressions.push(step.sql);
+                    }
                 }
-            })?;
-            let value = (step.apply)(current)?;
-            model.set_attribute(column, value.clone());
-            if !explicit.contains(&column) {
-                computed.insert(column, value);
-                expressions.push(step.sql);
-            }
-        }
-        let expressions = Values::new().with_arithmetic(&connection, expressions)?;
-        hold(model);
-        save_model(
-            model,
-            Some(&mut transaction),
-            true,
-            WriteMode::Arithmetic(&computed, &expressions),
-        )
-        .await
-    }
-    .await;
+                let expressions = Values::new().with_arithmetic(&connection, expressions)?;
+                hold(model);
+                if !run_declared_update_hook(model, before).await? {
+                    return Ok(true);
+                }
+                save_model(
+                    model,
+                    Some(transaction),
+                    true,
+                    WriteMode::Arithmetic(&computed, &expressions),
+                )
+                .await
+            })
+        })
+        .await;
     let result = finish_transaction(&mut transaction, result).await;
     if result.is_err() {
         model.state_mut().original = previous;

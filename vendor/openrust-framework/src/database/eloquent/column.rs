@@ -20,6 +20,7 @@ use super::{
 pub struct Column<M, T> {
     name: &'static str,
     table: Option<&'static str>,
+    read: Option<fn(&M) -> &T>,
     marker: PhantomData<fn() -> (M, T)>,
 }
 
@@ -198,6 +199,7 @@ impl<M, T> Column<M, T> {
         Self {
             name,
             table: None,
+            read: None,
             marker: PhantomData,
         }
     }
@@ -207,17 +209,29 @@ impl<M, T> Column<M, T> {
         Self {
             name,
             table: Some(table),
+            read: None,
             marker: PhantomData,
         }
     }
 
     #[doc(hidden)]
     pub const fn __model(table: &'static str, name: &'static str) -> Self {
+        Self::__join_column(table, name)
+    }
+
+    #[doc(hidden)]
+    pub const fn __declared(table: &'static str, name: &'static str, read: fn(&M) -> &T) -> Self {
         Self {
             name,
             table: Some(table),
+            read: Some(read),
             marker: PhantomData,
         }
+    }
+
+    #[track_caller]
+    pub(super) fn read_field(self, model: &M) -> &T {
+        self.read.expect("请使用模型声明的列读取类型化变更")(model)
     }
 
     pub const fn name(self) -> &'static str {

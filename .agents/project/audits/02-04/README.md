@@ -788,6 +788,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - Rust 1.95.0 的格式检查、Windows x64 工作区全目标和 17 项可选 feature 组合检查、框架及工厂消费者的严格 Clippy 通过。独立编译三语工厂示例和草稿正反例，VitePress 构建及两种路径下的 18 项浏览器检查通过。品牌扫描维持 44 项基线记录。macOS 本机和最终 REL-V01 待验。
 - 固定 Rust 工厂的直接插入会拒绝需要生成所属模型的输入，现行 `Factory::insert` 沿工厂构造及直接插入路径，所属模型处理另行核对。固定 `Factory::create` 直接返回带列 setter 的创建构建器，本地签名及替代调用的迁移还需独立裁决。更新钩子和事件继续跟踪。
 
+## LR-03 声明式模型更新钩子
+
+- 从 `master` 的 `50f18b376e367e2a4690a63bcb9f760720526aa1` 接续。固定 Laravel Rust 在解析实例更新输入后保存前后快照，执行 `Hooks::updating`，判断钩子是否撤销全部变更，再生成时间戳和写入。钩子修改了算术列的最终值时保存该值，其余算术列保留 SQL 表达式。旧版 `6d1a81924` 无对应的模型更新快照类型。 [固定更新流程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/update.rs#L447-L507) · [固定快照契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/lifecycle.rs#L168-L353) · [固定类型化消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_lifecycle.rs#L412-L470)
+- 模型声明列携带字段访问器，`Changes::old` 和 `Changes::new` 借用原始 Rust 字段类型，`Change` 提供有顺序的数据库值。构造快照时沿用本仓声明列、原始属性及转换等价性，转换失败交给调用方。实例更新、更新宏和 `update_or_create` 的已有记录分支使用同一个钩子。静默更新仍执行钩子，批量和直接值更新沿现有直接写入入口。
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖运行 94 项定向回归，全部通过。SQLite 实际 `POST /api/declared-writes`、PostgreSQL 独立 Artisan `db:typed-eager` 和 SQLite／PostgreSQL／MySQL 原生声明模型测试执行同一夹具，覆盖类型化新旧值及顺序、显式时间戳、钩子失败、撤销时无 UPDATE、算术表达式、静默事件和批量／直接写入绕过钩子。
+- Rust 1.95.0 格式检查、Windows x64 工作区全目标及 17 项可选 feature 组合检查和定向严格 Clippy 通过。独立编译三语钩子示例和 `Changes` 正例，跨模型列按预期报 E0308。三语 VitePress 构建、两种站点路径的 18 项浏览器检查通过，品牌扫描维持 44 项基线记录。macOS 本机和最终 REL-V01 待验。
+- 本批复用既有模型观察者和脏字段持久化。快照从套用本次输入前的实例开始。类型化 `Updated<M>` 事件、队列 Worker 的列名快照和更新开始前已有脏字段的持久化语义继续逐项核对。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

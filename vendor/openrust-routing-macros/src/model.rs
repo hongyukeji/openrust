@@ -813,6 +813,20 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
     });
+    let update_hook = has_hooks.then(|| {
+        quote! {
+            fn __update_before(&self) -> ::core::option::Option<Self> {
+                Some(self.clone())
+            }
+
+            async fn __updating(
+                &mut self,
+                changes: &#framework::Changes<Self>,
+            ) -> ::openrust::database::DatabaseResult<()> {
+                <Self as #framework::Hooks>::updating(self, changes).await
+            }
+        }
+    });
     let delete_key = quote!(|model: &Self| {
         use #framework::__BindDeclaredKey as _;
         (&&#framework::__DeclaredKey(&model.#key_field)).__bind_declared_key()
@@ -1008,10 +1022,17 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         project
             .push(quote!(self.#field = ::openrust::model::#slot::__project(self, #relation_name);));
     }
-    let constants = columns.iter().map(|Scalar {field, ty, column, ..}| quote!(
-        #[allow(non_upper_case_globals)]
-        #vis const #field: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::__model(#table, #column);
-    ));
+    let constants = columns.iter().map(
+        |Scalar {
+             field, ty, column, ..
+         }| {
+            quote!(
+                #[allow(non_upper_case_globals)]
+                #vis const #field: ::openrust::model::Column<Self, #ty> =
+                    ::openrust::model::Column::__declared(#table, #column, |model| &model.#field);
+            )
+        },
+    );
     let mut associated_names: HashSet<_> = columns
         .iter()
         .map(|column| column.field.unraw().to_string())
@@ -1428,6 +1449,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #inverse_lookup
             #delete_hook
             #create_hook
+            #update_hook
             #[track_caller]
             fn __create_from_assignments(
                 attributes: #framework::Attributes,

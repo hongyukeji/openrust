@@ -604,6 +604,42 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 
 `+=` 和 `-=` 会对数据库中每条匹配记录执行增减。实例也会对内存中的字段值执行增减，并触发模型的保存和更新事件。如果数据库中的原值与实例不同，可调用 `refresh()` 读取实际保存的结果。数据库拒绝写入时，实例保留尝试写入的值。查询和关系更新返回受影响的行数并跳过模型事件。多对多关系更新关联模型的记录。更新中间表请使用[中间表记录接口](./relationships.md#typed-join-rows)。
 
+#### 更新钩子 {#model-update-hooks}
+
+在声明式模型上使用 `#[model(hooks)]` 并实现 `Hooks::updating`，可以在更新写入前检查变更。`Changes::old` 和 `Changes::new` 借用字段的类型化值。使用 `has` 判断列是否改变，或通过 `columns` 和 `iter` 按模型声明顺序读取变更。
+
+```rust
+use openrust::{
+    database::{DatabaseError, DatabaseResult},
+    model::{Changes, Hooks, model, update},
+};
+
+#[model(hooks)]
+pub struct CappedVote {
+    pub id: i64,
+    pub score: i64,
+}
+
+impl Hooks for CappedVote {
+    async fn updating(&mut self, changes: &Changes<Self>) -> DatabaseResult<()> {
+        if changes.has(Self::score) {
+            let score = *changes.new(Self::score);
+            if score < 0 {
+                return Err(DatabaseError::InvalidQuery("分数不能为负"));
+            }
+            self.score = score.min(100);
+        }
+        Ok(())
+    }
+}
+
+pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> {
+    update!(vote { score += amount }).quietly().await
+}
+```
+
+钩子可以修改最终写入的字段，也可以恢复所有变更，此时不执行 `UPDATE`。返回错误会阻止写入，实例保留尝试更新的值。`quietly()` 抑制模型事件，更新钩子仍会执行。查询批量更新和 `update_values` 跳过钩子。
+
 #### 在同一事务中创建多个模型 {#declared-model-create-many}
 
 将非空的声明式模型字面量数组传给 `create!`，可以按输入顺序创建多个模型。每条记录应用模型的字段设置规则和保存事件。结果包含保存后的模型、生成的主键和数据库默认值。任一条记录创建失败时，事务会回滚整个批次。
