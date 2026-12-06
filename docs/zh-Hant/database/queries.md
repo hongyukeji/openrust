@@ -973,6 +973,26 @@ let sql = query.to_raw_sql()?;
 let rows = query.after_query(|rows| Ok(rows)).get().await?;
 ```
 
+## 將建構器轉換為驅動程式查詢 {#compiled-select-query}
+
+呼叫 `into_query()` 會消費建構器，並以 `AnyQuery` 執行其中的 `SELECT`。模型建構器會在轉換前套用全域作用域和預設關聯計數。轉換時會解析連線、套用 `before_query`，並編譯 SQL 和繫結參數。回傳的查詢會在執行時回報錯誤。由交易建構的查詢會借用該交易，直到查詢被消費。
+
+轉換後的查詢會攜帶建構器的參數。原始 SQL 子句中尚未繫結的佔位符可用 `bind` 補齊。可用 `select`、`select_as` 或 `cursor` 讀取原生結果，用 `use_write_connection` 將讀取送往寫入連線。轉換支援 SQLite、PostgreSQL、MySQL 和 MariaDB。SQL Server 使用建構器的 `get` 或 `cursor`。
+
+```rust
+use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};
+
+pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<AnyRow>> {
+    connection
+        .table("users")
+        .select(["id", "email"])
+        .filter(col("active").eq(true))
+        .into_query()
+        .select()
+        .await
+}
+```
+
 ## 綁定類別 {#binding-categories}
 
 `get_raw_bindings()` 依序傳回 `select`、`from`、`join`、`where`、`group_by`、`having`、`order`、`union`、`unionOrder` 九類綁定。`set_bindings(values, kind)` 取代一類，`add_binding(value_or_values, kind)` 附加單值或一組值。類別傳入 `None` 預設使用 `where`，也可傳入 `Some("join")`；未知類別傳回錯誤。這些方法透過 `Result` 消費並傳回查詢建構器。

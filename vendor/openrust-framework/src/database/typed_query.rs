@@ -22,7 +22,7 @@ use crate::{
 
 use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-    Transaction, TypedConnection,
+    Transaction, TypedConnection, Value,
     connection::{PhysicalConnection, QueryLease},
     events::{QueryNotification, TypedQueryBinding, stream_with_query_caller, with_query_caller},
     test_transaction::QueryPhysical,
@@ -34,7 +34,7 @@ use super::{
 
 pub(super) mod template;
 
-enum Source<'a> {
+pub(super) enum Source<'a> {
     Connection(Connection),
     Transaction(&'a mut Transaction),
 }
@@ -55,6 +55,8 @@ pub struct TypedQuery<'a, DB: Database> {
     sql: SqlStr,
     arguments: sqlx::Result<DB::Arguments>,
     bindings: Vec<TypedQueryBinding>,
+    positional: Option<Vec<Value>>,
+    report_positional: bool,
     postgres_parameter_types: Vec<DB::TypeInfo>,
     caller: &'static Location<'static>,
     force_writer: bool,
@@ -97,6 +99,8 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             sql: sql.into_sql_str(),
             arguments: Ok(DB::Arguments::default()),
             bindings: Vec::new(),
+            positional: None,
+            report_positional: false,
             postgres_parameter_types: Vec::new(),
             caller: Location::caller(),
             force_writer: false,
@@ -124,6 +128,15 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
         value: T,
         shown: Option<String>,
     ) -> Self {
+        if DB::NAME == sqlx::Postgres::NAME && self.positional.is_some() {
+            if self.arguments.is_ok() {
+                self.arguments = Err(sqlx::Error::Encode(
+                    "请通过转换所得的 AnyQuery 追加 PostgreSQL 参数".into(),
+                ));
+            }
+            return self;
+        }
+        self.report_positional = false;
         self.bindings.push(TypedQueryBinding {
             type_name: std::any::type_name::<T>(),
             value: shown,
@@ -363,7 +376,12 @@ where
     where
         DB::QueryResult: Default,
     {
-        if !self.bindings.is_empty() {
+        if !self.bindings.is_empty()
+            || self
+                .positional
+                .as_ref()
+                .is_some_and(|values| !values.is_empty())
+        {
             return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
         }
         self.prepared = false;
@@ -533,7 +551,8 @@ where
                 Source::Transaction(transaction) => Some(transaction),
             };
             let sql = self.sql.as_str();
-            let bindings = Bindings::Typed(&self.bindings);
+            let bindings = diagnostic_bindings(self.report_positional, self.positional.as_deref(), &self.bindings);
+            let postgres_values = (DB::NAME == sqlx::Postgres::NAME).then_some(self.positional.as_deref()).flatten();
             let read = !self.force_writer;
             connection.run_before_executing(sql, bindings, transaction.as_deref_mut()).await?;
             let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor"))?;
@@ -553,8 +572,14 @@ where
             let started = Instant::now();
             if let QueryPhysical::Joined(lease) = &mut physical {
                 let transaction = transaction.as_deref_mut().expect("游标已加入事务");
-                let cursor = match (&arguments as &dyn Any).downcast_ref::<sqlx::postgres::PgArguments>() {
-                    Some(arguments) => PostgresCursor::declare(transaction, lease, sql, CursorBindings::Native(arguments.clone())).await?,
+                let cursor_bindings = if let Some(values) = postgres_values {
+                    Some(CursorBindings::Dynamic(Bindings::Positional(values)))
+                } else {
+                    (&arguments as &dyn Any).downcast_ref::<sqlx::postgres::PgArguments>()
+                        .map(|arguments| CursorBindings::Native(arguments.clone()))
+                };
+                let cursor = match cursor_bindings {
+                    Some(bindings) => PostgresCursor::declare(transaction, lease, sql, bindings).await?,
                     None => None,
                 };
                 if let Some(cursor) = cursor {
@@ -580,6 +605,9 @@ where
 
             let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
             let resumable = transaction.is_some();
+            let (execution_sql, arguments) = prepare_compiled_postgres::<DB>(
+                &mut physical, execution_sql, sql, postgres_values, arguments, true,
+            ).await?;
             let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
             lease.start()?;
             let mut observed = false;
@@ -670,7 +698,14 @@ where
             Source::Transaction(transaction) => Some(transaction),
         };
         let sql = self.sql.as_str();
-        let bindings = Bindings::Typed(&self.bindings);
+        let bindings = diagnostic_bindings(
+            self.report_positional,
+            self.positional.as_deref(),
+            &self.bindings,
+        );
+        let postgres_values = (DB::NAME == sqlx::Postgres::NAME)
+            .then_some(self.positional.as_deref())
+            .flatten();
         connection
             .run_before_executing(sql, bindings, transaction.as_deref_mut())
             .await?;
@@ -710,23 +745,36 @@ where
                         .await?;
                     physical.validate(sql, self.prepared)?;
                     let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
-                    let lease =
-                        physical
-                            .sqlx_lease::<DB>()
-                            .ok_or(DatabaseError::UnsupportedOperation(
-                                "连接与类型化查询的 SQLx 驱动不匹配",
-                            ))?;
-                    if matches!(access, Access::Write) {
-                        connection.set_record_modification_state(true);
-                    }
                     let started = Instant::now();
-                    lease.start()?;
-                    let query =
-                        sqlx::query_with(execution_sql.clone(), arguments).persistent(persistent);
-                    let result = operation(&mut lease.connection, query).await;
-                    let result = lease
-                        .finish(result)
-                        .map_err(DatabaseError::driver("execute typed query"));
+                    let prepared = prepare_compiled_postgres::<DB>(
+                        &mut physical,
+                        execution_sql.clone(),
+                        sql,
+                        postgres_values,
+                        arguments,
+                        self.prepared,
+                    )
+                    .await;
+                    let result = match prepared {
+                        Ok((execution_sql, query_arguments)) => {
+                            let lease = physical.sqlx_lease::<DB>().ok_or(
+                                DatabaseError::UnsupportedOperation(
+                                    "连接与类型化查询的 SQLx 驱动不匹配",
+                                ),
+                            )?;
+                            if matches!(access, Access::Write) {
+                                connection.set_record_modification_state(true);
+                            }
+                            lease.start()?;
+                            let query = sqlx::query_with(execution_sql, query_arguments)
+                                .persistent(persistent);
+                            let result = operation(&mut lease.connection, query).await;
+                            lease
+                                .finish(result)
+                                .map_err(DatabaseError::driver("execute typed query"))
+                        }
+                        Err(error) => Err(error),
+                    };
                     elapsed += started.elapsed();
                     drop(physical);
                     match result {
@@ -768,6 +816,38 @@ where
         )
         .await
     }
+}
+
+fn diagnostic_bindings<'a>(
+    report_positional: bool,
+    positional: Option<&'a [Value]>,
+    typed: &'a [TypedQueryBinding],
+) -> Bindings<'a> {
+    if report_positional && let Some(values) = positional {
+        Bindings::Positional(values)
+    } else {
+        Bindings::Typed(typed)
+    }
+}
+
+async fn prepare_compiled_postgres<DB: Database>(
+    physical: &mut PhysicalConnection,
+    execution_sql: SqlStr,
+    sql: &str,
+    values: Option<&[Value]>,
+    mut arguments: DB::Arguments,
+    prepared: bool,
+) -> DatabaseResult<(SqlStr, DB::Arguments)> {
+    let Some(values) = values else {
+        return Ok((execution_sql, arguments));
+    };
+    let (sql, positional) = physical
+        .compile_postgres_arguments(sql, values, prepared)
+        .await?;
+    *(&mut arguments as &mut dyn Any)
+        .downcast_mut::<sqlx::postgres::PgArguments>()
+        .expect("已编译的绑定使用 PostgreSQL 驱动") = positional;
+    Ok((sqlx::AssertSqlSafe(sql).into_sql_str(), arguments))
 }
 
 async fn start_cursor_notification(

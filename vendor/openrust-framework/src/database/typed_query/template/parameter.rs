@@ -18,7 +18,11 @@ use ulid::Ulid;
 use uuid::Uuid;
 
 use crate::{
-    database::{Value, Vector, query::vector::validate_components, value::enum_text},
+    database::{
+        DatabaseError, DatabaseResult, Value, Vector,
+        query::vector::{validate_components, vector_text},
+        value::{enum_text, time_text, timestamp_text},
+    },
     numeric::Decimal,
 };
 
@@ -47,6 +51,38 @@ pub enum QueryValue<'a> {
     Vector(Option<&'a [f32]>),
     #[doc(hidden)]
     Invalid(sqlx::error::BoxDynError),
+}
+
+impl QueryValue<'_> {
+    pub(in crate::database) fn into_positional(self) -> DatabaseResult<Value> {
+        macro_rules! optional {
+            ($value:expr, $map:expr) => {
+                $value.map_or(Value::Null, $map)
+            };
+        }
+        Ok(match self {
+            Self::Bool(value) => optional!(value, Value::Bool),
+            Self::SmallInteger(value) => optional!(value, |value| Value::Integer(value.into())),
+            Self::Integer(value) => optional!(value, |value| Value::Integer(value.into())),
+            Self::BigInteger(value) => optional!(value, Value::Integer),
+            Self::Unsigned(value) => optional!(value, Value::Unsigned),
+            Self::Float(value) => optional!(value, |value| Value::Real(value.into())),
+            Self::Double(value) => optional!(value, Value::Real),
+            Self::Text(value) => optional!(value, Value::from),
+            Self::OwnedText(value) => optional!(value, Value::Text),
+            Self::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
+            Self::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
+            Self::Decimal(value) => optional!(value, |value| Value::Text(value.to_string())),
+            Self::Date(value) => optional!(value, |value| Value::Text(value.to_string())),
+            Self::Time(value) => optional!(value, |value| Value::Text(time_text(value))),
+            Self::DateTime(value) => optional!(value, |value| Value::Text(timestamp_text(value))),
+            Self::Timestamp(value) => optional!(value, |value| Value::Text(value.to_string())),
+            Self::Uuid(value) => optional!(value, |value| Value::Text(value.to_string())),
+            Self::Vector(None) => Value::Null,
+            Self::Vector(Some(components)) => Value::Text(vector_text(components)?),
+            Self::Invalid(_) => return Err(DatabaseError::InvalidQuery("SQL 表达式参数编码失败")),
+        })
+    }
 }
 
 /// 可在运行时选定的三种 SQLx 驱动上绑定的 Rust 类型。

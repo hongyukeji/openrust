@@ -3,7 +3,8 @@ use std::{fmt::Write as _, sync::Arc};
 use futures_util::{StreamExt as _, TryStreamExt as _};
 
 use crate::database::{
-    Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction, Value,
+    AnyQuery, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
+    Value,
 };
 use crate::support::Collection;
 
@@ -1985,6 +1986,36 @@ impl<'connection> Builder<'connection> {
 
     pub fn get_bindings(&self) -> DatabaseResult<Vec<Value>> {
         self.compile(None).map(|(_, bindings)| bindings)
+    }
+
+    /// 将当前 SELECT 和绑定转换为可读取原生驱动结果的查询。
+    /// 转换时解析连接和编译语句，失败会在运行返回的查询时报告。
+    #[track_caller]
+    pub fn into_query(mut self) -> AnyQuery<'connection> {
+        let (sql, bindings) = match self.prepare_execution().and_then(|()| self.compile(None)) {
+            Ok(compiled) => compiled,
+            Err(error) => return AnyQuery::Failed(error),
+        };
+        let source = match self.executor {
+            Executor::Connection(connection) => {
+                crate::database::typed_query::Source::Connection(connection)
+            }
+            Executor::Transaction(transaction, _) => {
+                crate::database::typed_query::Source::Transaction(transaction)
+            }
+            Executor::Detached(..) => {
+                return AnyQuery::Failed(DatabaseError::InvalidQuery("detached subquery"));
+            }
+            Executor::Deferred(_) => {
+                return AnyQuery::Failed(DatabaseError::InvalidQuery("查询连接尚未解析"));
+            }
+        };
+        let query = AnyQuery::from_compiled_select(source, sql, bindings);
+        if self.use_write || self.lock.is_some() {
+            query.use_write_connection()
+        } else {
+            query
+        }
     }
 
     /// 返回数据库对当前查询生成的 EXPLAIN 行。

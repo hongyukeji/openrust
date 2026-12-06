@@ -643,6 +643,25 @@ pub(super) struct StatementResult {
     pub(super) insert_id: Value,
 }
 
+async fn compile_postgres_positional(
+    lease: &mut Lease<Postgres>,
+    prepared: PreparedBindings<'_>,
+    emulate: bool,
+    operation: &'static str,
+) -> DatabaseResult<(String, sqlx::postgres::PgArguments)> {
+    if emulate {
+        return Ok((prepared.emulate_postgres()?, Default::default()));
+    }
+    let sql = prepared.sql.as_ref();
+    let values = prepared.values();
+    let statement = prepare_query!(lease, sql, values);
+    let arguments = bind_postgres(&statement, values)?
+        .take_arguments()
+        .map_err(|source| DatabaseError::driver(operation)(sqlx::Error::Encode(source)))?
+        .unwrap_or_default();
+    Ok((sql.to_owned(), arguments))
+}
+
 impl PhysicalConnection {
     pub(super) fn prepare<'a>(
         &self,
@@ -789,27 +808,28 @@ impl PhysicalConnection {
             .control("begin cursor savepoint", TransactionCommand::Begin)
             .await?;
         let declaration = async {
-            let (sql, arguments) = if *emulate {
-                (
-                    prepared.emulate_postgres()?,
-                    sqlx::postgres::PgArguments::default(),
-                )
-            } else {
-                let sql = prepared.sql.as_ref();
-                let values = prepared.values();
-                let statement = prepare_query!(lease, sql, values);
-                let arguments = bind_postgres(&statement, values)?
-                    .take_arguments()
-                    .map_err(|source| {
-                        DatabaseError::driver("bind cursor")(sqlx::Error::Encode(source))
-                    })?
-                    .unwrap_or_default();
-                (sql.to_owned(), arguments)
-            };
+            let (sql, arguments) =
+                compile_postgres_positional(lease, prepared, *emulate, "bind cursor").await?;
             declare_postgres_cursor(lease, name, &sql, arguments).await
         }
         .await;
         finish_postgres_cursor_declaration(lease, declaration).await
+    }
+
+    pub(super) async fn compile_postgres_arguments(
+        &mut self,
+        sql: &str,
+        bindings: &[Value],
+        use_prepared: bool,
+    ) -> DatabaseResult<(String, sqlx::postgres::PgArguments)> {
+        let Self::Postgres(lease, emulate) = self else {
+            return Err(DatabaseError::InvalidQuery("需要 PostgreSQL 查询连接"));
+        };
+        let prepared = Bindings::from(bindings).prepare_postgres(sql)?;
+        if !use_prepared {
+            return Ok((prepared.sql.into_owned(), Default::default()));
+        }
+        compile_postgres_positional(lease, prepared, *emulate, "bind typed query").await
     }
 
     pub(super) async fn try_declare_native_postgres_cursor(

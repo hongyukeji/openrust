@@ -973,6 +973,26 @@ let sql = query.to_raw_sql()?;
 let rows = query.after_query(|rows| Ok(rows)).get().await?;
 ```
 
+## 将构建器转换为驱动查询 {#compiled-select-query}
+
+调用 `into_query()` 消费构建器，并以 `AnyQuery` 执行其中的 `SELECT`。模型构建器会在转换前应用全局作用域和默认关联计数。转换时会解析连接、应用 `before_query` 并编译 SQL 和绑定参数。返回的查询在执行时报告错误。由事务构建的查询会借用该事务，直到查询被消费。
+
+转换后的查询携带构建器的参数。原始 SQL 子句中尚未绑定的占位符可用 `bind` 补齐。可用 `select`、`select_as` 或 `cursor` 读取原生结果，用 `use_write_connection` 将读取发往写连接。转换支持 SQLite、PostgreSQL、MySQL 和 MariaDB。SQL Server 使用构建器的 `get` 或 `cursor`。
+
+```rust
+use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};
+
+pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<AnyRow>> {
+    connection
+        .table("users")
+        .select(["id", "email"])
+        .filter(col("active").eq(true))
+        .into_query()
+        .select()
+        .await
+}
+```
+
 ## 绑定类别 {#binding-categories}
 
 `get_raw_bindings()` 按顺序返回 `select`、`from`、`join`、`where`、`group_by`、`having`、`order`、`union`、`unionOrder` 九类绑定。`set_bindings(values, kind)` 替换一类，`add_binding(value_or_values, kind)` 追加单值或一组值。类别传 `None` 默认使用 `where`，也可传 `Some("join")`；未知类别返回错误。这些方法通过 `Result` 消费并返回查询构建器。

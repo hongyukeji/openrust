@@ -5,6 +5,7 @@ use sqlx::{Database, MySql, Postgres, SqlSafeStr, Sqlite};
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Transaction, TypedConnection,
+    Value, events::TypedQueryBinding,
 };
 
 use super::{Source, TypedQuery, TypedQueryBackend};
@@ -158,6 +159,25 @@ impl<'a> AnyQuery<'a> {
         }
     }
 
+    #[track_caller]
+    pub(in crate::database) fn from_compiled_select(
+        source: Source<'a>,
+        sql: String,
+        values: Vec<Value>,
+    ) -> Self {
+        let mut query = Self::new(source, sqlx::AssertSqlSafe(sql));
+        if !matches!(query, Self::Postgres(_)) {
+            for value in &values {
+                query = query.bind(value);
+            }
+        }
+        dispatch!(&mut query, query => {
+            query.positional = Some(values);
+            query.report_positional = true;
+        }, _error => {});
+        query
+    }
+
     fn row_mapper<T: FromRow>(&self) -> impl Fn(&AnyRow) -> DatabaseResult<T> + use<T> {
         let connection = dispatch!(
             self,
@@ -175,12 +195,44 @@ impl<'a> AnyQuery<'a> {
 
     /// 绑定下一个位置参数，诊断中只记录参数类型。
     pub fn bind(self, value: impl QueryParameter) -> Self {
-        parameter::bind(self, value.query_value(), false)
+        self.bind_parameter(value.query_value(), false)
     }
 
     /// 绑定下一个位置参数，并在查询诊断中记录该值。
     pub fn bind_visible(self, value: impl QueryParameter) -> Self {
-        parameter::bind(self, value.query_value(), true)
+        self.bind_parameter(value.query_value(), true)
+    }
+
+    fn bind_parameter(mut self, value: QueryValue<'_>, visible: bool) -> Self {
+        if let Self::Postgres(query) = &mut self
+            && let Some(values) = &mut query.positional
+        {
+            if query.report_positional {
+                query
+                    .bindings
+                    .extend(values.iter().map(|_| TypedQueryBinding {
+                        type_name: std::any::type_name::<Value>(),
+                        value: None,
+                    }));
+                query.report_positional = false;
+            }
+            match value.into_positional() {
+                Ok(value) => {
+                    query.bindings.push(TypedQueryBinding {
+                        type_name: std::any::type_name::<Value>(),
+                        value: visible.then(|| format!("{value:?}")),
+                    });
+                    values.push(value);
+                }
+                Err(error) if query.arguments.is_ok() => {
+                    query.arguments = Err(sqlx::Error::Encode(Box::new(error)));
+                }
+                Err(_) => {}
+            }
+            return self;
+        }
+        dispatch!(&mut self, query => query.report_positional = false, _error => {});
+        parameter::bind(self, value, visible)
     }
 
     #[doc(hidden)]

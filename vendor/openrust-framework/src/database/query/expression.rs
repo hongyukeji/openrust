@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::database::{
     DatabaseError, DatabaseResult, QueryParameter, QueryValue, Value,
-    bindings::escape_postgres_questions, value,
+    bindings::escape_postgres_questions,
 };
 
 use super::{Column, grammars::Grammar};
@@ -122,50 +122,18 @@ impl Expression {
 
     #[doc(hidden)]
     pub fn __value(&mut self, parameter: impl QueryParameter) {
-        macro_rules! optional {
-            ($value:expr, $map:expr) => {
-                $value.map_or(Value::Null, $map)
-            };
-        }
-        let argument = match parameter.query_value() {
-            QueryValue::Bool(value) => optional!(value, Value::Bool),
-            QueryValue::SmallInteger(value) => {
-                optional!(value, |value| Value::from(i64::from(value)))
-            }
-            QueryValue::Integer(value) => optional!(value, |value| Value::from(i64::from(value))),
-            QueryValue::BigInteger(value) => optional!(value, Value::Integer),
-            QueryValue::Unsigned(value) => optional!(value, Value::Unsigned),
-            QueryValue::Float(value) => optional!(value, |value| Value::Real(f64::from(value))),
-            QueryValue::Double(value) => optional!(value, Value::Real),
-            QueryValue::Text(value) => optional!(value, Value::from),
-            QueryValue::OwnedText(value) => optional!(value, Value::Text),
-            QueryValue::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
-            QueryValue::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
-            QueryValue::Decimal(value) => optional!(value, |value| Value::Text(value.to_string())),
-            QueryValue::Date(value) => optional!(value, |value| Value::Text(value.to_string())),
-            QueryValue::Time(value) => optional!(value, |time| Value::Text(value::time_text(time))),
-            QueryValue::DateTime(value) => {
-                optional!(value, |time| Value::Text(value::timestamp_text(time)))
-            }
-            QueryValue::Timestamp(value) => optional!(value, |time| Value::Text(time.to_string())),
-            QueryValue::Uuid(value) => optional!(value, |uuid| Value::Text(uuid.to_string())),
-            QueryValue::Vector(None) => Value::Null,
-            QueryValue::Vector(Some(components)) => {
-                let Ok(encoded) = super::vector::vector_text(components) else {
-                    self.fragment = Fragment::InvalidParameter;
-                    return;
-                };
-                self.vector_offsets
-                    .get_or_insert_with(Box::default)
-                    .0
-                    .push(self.sql.len());
-                Value::Text(encoded)
-            }
-            QueryValue::Invalid(_) => {
-                self.fragment = Fragment::InvalidParameter;
-                return;
-            }
+        let value = parameter.query_value();
+        let vector = matches!(&value, QueryValue::Vector(Some(_)));
+        let Ok(argument) = value.into_positional() else {
+            self.fragment = Fragment::InvalidParameter;
+            return;
         };
+        if vector {
+            self.vector_offsets
+                .get_or_insert_with(Box::default)
+                .0
+                .push(self.sql.len());
+        }
         self.sql.push('?');
         self.bindings.push(argument);
     }

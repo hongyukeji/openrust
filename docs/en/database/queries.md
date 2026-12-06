@@ -973,6 +973,26 @@ let sql = query.to_raw_sql()?;
 let rows = query.after_query(|rows| Ok(rows)).get().await?;
 ```
 
+## Convert a builder to a driver query {#compiled-select-query}
+
+Call `into_query()` to consume a builder and run its `SELECT` as an `AnyQuery`. Model builders apply global scopes and default relation counts before conversion. The conversion resolves the connection, applies `before_query`, and compiles the SQL and its bindings. The returned query reports errors when executed. A query built from a transaction borrows that transaction until the query is consumed.
+
+The converted query carries the builder's parameters. Use `bind` for a remaining placeholder in a raw clause. Use `select`, `select_as`, or `cursor` to read native rows, and `use_write_connection` to route a read to the writer. The conversion supports SQLite, PostgreSQL, MySQL, and MariaDB. For SQL Server, use the builder’s `get` or `cursor` methods.
+
+```rust
+use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};
+
+pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<AnyRow>> {
+    connection
+        .table("users")
+        .select(["id", "email"])
+        .filter(col("active").eq(true))
+        .into_query()
+        .select()
+        .await
+}
+```
+
 ## Binding Categories {#binding-categories}
 
 `get_raw_bindings()` returns the ordered categories `select`, `from`, `join`, `where`, `group_by`, `having`, `order`, `union`, and `unionOrder`. `set_bindings(values, kind)` replaces a category; `add_binding(value_or_values, kind)` appends to it. Use `None` for the default `where` category or `Some("join")` for an explicit category. Unknown categories return an error. These methods consume and return the builder through `Result`.

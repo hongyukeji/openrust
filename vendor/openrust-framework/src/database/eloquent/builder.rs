@@ -2293,6 +2293,15 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .map(Self::get_query)
     }
 
+    /// 应用模型作用域并将 SELECT 转换为可读取原生行的查询。
+    #[track_caller]
+    pub fn into_query(self) -> crate::database::AnyQuery<'static> {
+        match self.to_base() {
+            Ok(query) => query.into_query(),
+            Err(error) => crate::database::AnyQuery::Failed(error),
+        }
+    }
+
     /// 应用模型作用域并投影一列或一个聚合表达式，可将查询作为子查询使用。
     pub fn select_column(
         self,

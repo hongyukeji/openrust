@@ -1,15 +1,25 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
+use futures_util::TryStreamExt as _;
 use openrust::{
     config::Repository,
     database::{
-        Connection, DatabaseError, DatabaseManager, DatabaseResult, Row, Value,
+        Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Row, Value,
+        eloquent::{Builder, Model},
+        events::{QueryBindings, QueryRole},
         query::{Conditions, UpdateValue, col},
         raw,
         sqlx::AssertSqlSafe,
     },
 };
 use serde_json::json;
+
+#[openrust::model::model(table = "raw_orders")]
+struct RawOrder {
+    id: i64,
+    score: i64,
+    status: String,
+}
 
 fn manager(root: &Path, connection: serde_json::Value) -> DatabaseManager {
     DatabaseManager::new(
@@ -55,6 +65,87 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
         [Some(27_i64.into()), Some(21_i64.into())]
     );
 
+    let factor = 3_i64;
+    let selected = connection
+        .table("raw_orders")
+        .select([raw!("score * {factor}").alias("scaled")])
+        .filter(raw!("status in ({...states})"))
+        .before_query(|query| Ok(query.order_by("score")))
+        .into_query()
+        .retry_on_lost_connection()
+        .select()
+        .await?;
+    assert_eq!(
+        selected
+            .iter()
+            .map(|row| row.try_get::<i64>("scaled"))
+            .collect::<DatabaseResult<Vec<_>>>()?,
+        [21, 27]
+    );
+    let scoped = RawOrder::query_on(connection)
+        .from("raw_orders as scoped_orders")
+        .select([RawOrder::id.expr()])
+        .filter(RawOrder::score.gt(5_i64))
+        .with_global_scope("open", |builder: &mut Builder<'_, RawOrder>| {
+            builder.r#where("status", "=", "open");
+            Ok(())
+        })?
+        .into_query()
+        .select()
+        .await?;
+    assert_eq!(
+        scoped
+            .iter()
+            .map(|row| row.try_get::<i64>("id"))
+            .collect::<DatabaseResult<Vec<_>>>()?,
+        [2]
+    );
+    let failed_scope = RawOrder::query_on(connection)
+        .with_global_scope("invalid", |_: &mut Builder<'_, RawOrder>| {
+            Err(DatabaseError::InvalidQuery("测试作用域无效"))
+        })?
+        .into_query();
+    assert!(
+        matches!(failed_scope.select().await, Err(DatabaseError::InvalidQuery(message)) if message == "测试作用域无效")
+    );
+
+    let remaining = || {
+        connection
+            .table("raw_orders")
+            .select(["id"])
+            .filter(col("id").gt(1))
+            .where_raw("score > ?", Vec::new())
+            .into_query()
+    };
+    connection.enable_query_log();
+    assert_eq!(remaining().bind(8_i64).scalar::<i64>().await?, Some(2));
+    assert_eq!(
+        remaining().bind_visible(8_i64).scalar::<i64>().await?,
+        Some(2)
+    );
+    let log = connection.get_query_log();
+    let [hidden, visible] = &log[log.len() - 2..] else {
+        unreachable!()
+    };
+    assert!(matches!(&hidden.bindings, QueryBindings::Typed(values)
+        if values.len() == 2 && values.iter().all(|value| value.value.is_none())));
+    assert!(matches!(&visible.bindings, QueryBindings::Typed(values)
+        if values.len() == 2 && values[0].value.is_none() && values[1].value.is_some()));
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .update("UPDATE raw_orders SET score = 15 WHERE id = 1", &[])
+        .await?;
+    let mut rows = transaction
+        .table("raw_orders")
+        .select(["score"])
+        .filter(col("id").eq(1))
+        .into_query()
+        .cursor();
+    assert_eq!(rows.try_next().await?.unwrap().try_get::<i64>(0_usize)?, 15);
+    assert!(rows.try_next().await?.is_none());
+    drop(rows);
+    transaction.roll_back(None).await?;
+
     let wanted = 7_i64;
     let excluded = "closed";
     let mut conditions = Conditions::from(raw!("score > 1000"));
@@ -74,6 +165,15 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
     ));
     assert!(matches!(
         invalid.get().await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    assert!(matches!(
+        connection
+            .table("raw_orders")
+            .filter(raw!("status in ({...none})"))
+            .into_query()
+            .select()
+            .await,
         Err(DatabaseError::InvalidQuery(_))
     ));
     let adjustment = 5_i64;
@@ -201,5 +301,122 @@ async fn postgres_raw_keeps_native_json_operators_between_bound_expressions() ->
         );
         db.get_schema_builder().drop("raw_json").await?;
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_compiled_select_keeps_inferred_parameter_types_and_native_operators()
+-> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let owner = "fda7fa57-7c97-4675-816f-8e624888adec";
+    for emulate in [false, true] {
+        let db =
+            manager(root.path(), json!({"url":url,"emulate_prepares":emulate})).connection(None)?;
+        db.unprepared(
+            "create table raw_native_types (owner uuid, due_on date, score integer, tags jsonb)",
+        )
+        .await?;
+        db.statement(
+            "insert into raw_native_types values (?, ?, ?, ?)",
+            &[
+                owner.into(),
+                "2026-01-03".into(),
+                6.into(),
+                Value::Json(json!({"gift":true})),
+            ],
+        )
+        .await?;
+        let fallback = None::<i64>;
+        let target = 6_i64;
+        let query = db
+            .table("raw_native_types")
+            .select([
+                raw!("score * 5").alias("scaled"),
+                raw!(AssertSqlSafe("tags ? 'gift'")).alias("gift"),
+            ])
+            .filter(col("owner").eq(owner))
+            .filter(col("due_on").eq("2026-01-03"))
+            .filter(raw!("coalesce({fallback}, score) = {target}"))
+            .into_query();
+        let row = query.select_one().await?.unwrap();
+        assert_eq!(row.try_get::<i64>("scaled")?, 30);
+        assert!(row.try_get::<bool>("gift")?);
+        db.unprepared("drop table raw_native_types").await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn compiled_select_captures_the_application_connection_and_keeps_read_write_routing()
+-> DatabaseResult<()> {
+    use openrust::foundation::Application;
+
+    let root = tempfile::tempdir().unwrap();
+    for (file, score) in [("reader.sqlite", 11_i64), ("writer.sqlite", 22_i64)] {
+        let file = root.path().join(file);
+        std::fs::File::create(&file).unwrap();
+        let db =
+            manager(root.path(), json!({"driver":"sqlite","database":file})).connection(None)?;
+        db.unprepared("create table raw_route (score bigint)")
+            .await?;
+        db.statement("insert into raw_route values (?)", &[score.into()])
+            .await?;
+    }
+    let mut app = Application::configure(root.path().into())
+        .with_config(|root, _| {
+            Ok(BTreeMap::from([
+                ("app".into(), json!({"env":"testing","locale":"en"})),
+                (
+                    "database".into(),
+                    json!({"default":"split","connections":{"split":{
+                        "driver":"sqlite", "database":root.join("writer.sqlite"),
+                        "write":{"database":root.join("writer.sqlite")},
+                        "read":{"database":root.join("reader.sqlite")},
+                    }}}),
+                ),
+            ]))
+        })
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let (reader, writer, switched, db, invalid) = app
+        .scope(async {
+            let db = Db::connection(None)?;
+            db.enable_query_log();
+            let select = || Db::table("raw_route").map(|query| query.select(["score"]));
+            Ok::<_, DatabaseError>((
+                select()?.into_query(),
+                select()?.use_write_connection().into_query(),
+                select()?.into_query().use_write_connection(),
+                db,
+                select()?.connection("missing").into_query(),
+            ))
+        })
+        .await?;
+    assert_eq!(reader.scalar::<i64>().await?, Some(11));
+    assert_eq!(writer.scalar::<i64>().await?, Some(22));
+    assert_eq!(switched.scalar::<i64>().await?, Some(22));
+    assert!(invalid.select().await.is_err());
+    let log = db.get_query_log();
+    assert_eq!(log.len(), 3);
+    assert_eq!(log[0].read_write_type, QueryRole::Read);
+    assert_eq!(log[1].read_write_type, QueryRole::Write);
+    assert_eq!(log[2].read_write_type, QueryRole::Write);
+    assert!(matches!(&log[0].bindings, QueryBindings::Positional(values) if values.is_empty()));
+    let sql_server = manager(
+        root.path(),
+        json!({"url":"sqlsrv://sa:fixture@localhost/unused"}),
+    )
+    .connection(None)?;
+    assert!(matches!(
+        sql_server.table("raw_route").into_query().select().await,
+        Err(DatabaseError::UnsupportedOperation(
+            "SQL 模板需要 SQLx 驱动"
+        ))
+    ));
     Ok(())
 }
