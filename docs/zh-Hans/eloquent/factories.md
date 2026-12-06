@@ -1983,7 +1983,25 @@ fn conditional_factory<M: Model>(featured: bool, draft: bool) {
 
 ## 使用工厂创建模型
 
-`state` 按声明顺序叠加。`sequence` 从零开始，同一构建器上的各次调用接续其索引。新构建器重新从零开始。并发调用获得不同索引，按实际执行顺序分配。`make` 创建内存模型并运行 `after_making`。`create` 保存模型、创建已声明的子关系，然后运行 `after_creating`。工厂属性绕过批量赋值过滤，并继续执行模型修改器与属性转换。
+`state` 按声明顺序叠加。`sequence` 从零开始，同一构建器上的各次调用接续其索引。新构建器重新从零开始。并发调用获得不同索引，按实际执行顺序分配。`make` 创建内存模型并运行 `after_making`。`create` 保存模型并创建已声明的子关系，然后运行创建后回调。工厂属性绕过批量赋值过滤，并继续执行模型修改器与属性转换。
+
+在单条或计数工厂上用 `after_creating` 注册异步回调。回调在事务提交前运行，拥有包含已加载关联的已保存模型副本。通过模型连接发出的查询加入该事务。回调返回错误时，工厂写入和回调在该连接上的写入均会回滚。登记异步回调后，同一批次中每个模型完成回调后才保存下一条。`#[model]` 宏提供 `Clone`。手写模型使用该回调时须实现 `Clone`。
+
+示例使用带 `table_name` 字段的 `factory_audit` 表。
+
+```rust
+use openrust::database::eloquent::{Attributes, Model, factories::Factory};
+
+fn record_factory_creation<M: Model + Clone>(factory: Factory<M>) -> Factory<M> {
+    factory.after_creating(|model| async move {
+        let row = Attributes::from([("table_name".into(), model.get_table().into())]);
+        model.get_connection()?.table("factory_audit").insert(&[row]).await?;
+        Ok(())
+    })
+}
+```
+
+原有接收 `&mut Model` 的同步回调改用 `after_creating_mut`，可修改工厂返回的模型。同步回调需要读取外层父模型时使用 `after_creating_with_parent`。同一模型的回调按登记顺序运行。
 
 用 `prepend_state` 将转换放到当前所有已登记状态之前。每个转换都能读取前面生成的属性。用 `set(name, value)` 在末尾追加一个属性覆盖。两种方法都能在 `count` 前后使用。直接传给创建方法的属性在已登记状态之后应用。
 
@@ -2291,7 +2309,7 @@ async fn insert_for_parent<M: Model, P: Model>(
 }
 ```
 
-在单模型或批量工厂上使用 `without_after_making()` 或 `without_after_creating()`，清除该工厂已登记的对应回调。随后可以重新登记回调。另一阶段的回调及 Eloquent 模型事件照常执行。 这也适用于具名工厂在 `configure` 中添加的回调。
+在单模型或批量工厂上使用 `without_after_making()` 或 `without_after_creating()`，清除该工厂已登记的对应回调。`without_after_creating()` 同时清除异步和同步的创建后回调。随后可以重新登记回调。另一阶段的回调及 Eloquent 模型事件照常执行。具名工厂在 `configure` 中添加的回调也适用。
 
 在单模型或批量工厂上使用 `connection(Some("archive"))` 指定命名连接。`get_connection_name()` 返回工厂配置的覆盖值，`connection(None)` 清除该值。执行时依次查找工厂覆盖、模型连接和当前应用或 Seeder 的默认连接。`On` 方法对目标工厂使用显式传入的连接。嵌套工厂优先使用自身覆盖或模型连接，再继承外层连接。关系连接校验照常执行。
 
@@ -2359,7 +2377,7 @@ async fn seed_counted_relationships<P: Model, C: Model>(
         .count(2)
         .has(relation, children)
         .sequence(|index| Attributes::from([("name".into(), format!("Batch {index}").into())]))
-        .after_creating(|parent| {
+        .after_creating_mut(|parent| {
             assert!(parent.state().exists());
             Ok(())
         })

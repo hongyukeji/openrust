@@ -538,7 +538,7 @@ impl Seeder for PolymorphicFactories {
                     .sequence(|index| {
                         Attributes::from([("id".into(), (501 + index as i64).into())])
                     })
-                    .after_creating(|owner| {
+                    .after_creating_mut(|owner| {
                         if matches!(
                             owner.get_key(),
                             Some(Value::Integer(502) | Value::Unsigned(502))
@@ -730,7 +730,7 @@ impl Seeder for PolymorphicFactories {
             let factory = Factory::<FactoryChild>::new(|| {
                 Attributes::from([("generated_name".into(), "quiet-fixture".into())])
             })
-            .after_creating({
+            .after_creating_mut({
                 let callbacks = Arc::clone(&callbacks);
                 move |_| {
                     callbacks.fetch_add(1, Ordering::Relaxed);
@@ -766,7 +766,7 @@ impl Seeder for PolymorphicFactories {
             };
             let batch = Factory::<FactoryChild>::new(Attributes::new)
                 .after_making(record_phase("making"))
-                .after_creating(record_phase("created"))
+                .after_creating_mut(record_phase("created"))
                 .sequence(|index| {
                     Attributes::from([("generated_name".into(), format!("many-{index}").into())])
                 })
@@ -826,7 +826,7 @@ impl Seeder for PolymorphicFactories {
                     model.set_attribute("generated_name", "callback-readded");
                     Ok(())
                 })
-                .after_creating(|model| {
+                .after_creating_mut(|model| {
                     assert!(model.state().exists());
                     assert_eq!(
                         model.get_attribute("generated_name"),
@@ -846,7 +846,9 @@ impl Seeder for PolymorphicFactories {
                     model.set_attribute("generated_name", "callback-batch");
                     Ok(())
                 })
-                .after_creating(|_| Err(DatabaseError::InvalidQuery("removed creating callback")))
+                .after_creating_mut(|_| {
+                    Err(DatabaseError::InvalidQuery("removed creating callback"))
+                })
                 .count(2)
                 .without_after_creating()
                 .create_on(connection)
@@ -4330,7 +4332,7 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
                 model.set_attribute("label", "made");
                 Ok(())
             })
-            .after_creating(|_| panic!("insert ran afterCreating"))
+            .after_creating_mut(|_| panic!("insert ran afterCreating"))
     };
     let overrides = || Attributes::from([("owner_id".into(), Value::Null)]);
     let final_state = |attributes: &Attributes, parent: &ExpansionOwner| {
@@ -5941,13 +5943,13 @@ async fn verify_factory_relation_cache(connection: &Connection) -> DatabaseResul
                     );
                     Ok(())
                 })
-                .after_creating(|child| {
+                .after_creating_mut(|child| {
                     assert!(!child.relation_loaded("nested"));
                     Ok(())
                 })
                 .count(2),
         )
-        .after_creating(|owner| {
+        .after_creating_mut(|owner| {
             assert!(!owner.relation_loaded("children"));
             assert!(owner.relation_loaded("known"));
             assert!(owner.relation_loaded("single"));
@@ -6088,7 +6090,7 @@ async fn verify_factory_pivot_touch(db: &Connection) -> DatabaseResult<()> {
                 Attributes::from([("label".into(), "second".into())]),
             ],
         )
-        .after_creating(|owner| {
+        .after_creating_mut(|owner| {
             let members = owner
                 .get_relation::<RelatedCollection<PivotMember>>("members")
                 .unwrap();

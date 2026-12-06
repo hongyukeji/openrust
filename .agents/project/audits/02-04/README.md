@@ -847,7 +847,18 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和 Cargo.lock 通过 37 项定向回归。SQLite、PostgreSQL 18.7、MySQL 8.4.13、真实 TCP HTTP 和独立 Artisan 运行同一声明式模型消费者，验证 Faker 与顺序状态、等待前零 SQL、宏和链式 setter 覆盖、无应用作用域、无效连接和定义错误、共享父记录及失败回滚。SQLite 与 MySQL 的独立 Seeder 验证手写模型，Passport 经真实 MySQL 和 HTTP 验证客户端工厂。
 - 九段三语创建、宏和插入示例使用 `rustc` 独立编译通过。把计数创建接收为 `Collection` 时按预期拒绝。三语 VitePress 构建和 18 项双路径浏览器检查通过。Linux、文档与编译契约的日志归入 `target/tmp/rel-v01-wsl/lr03-factory-evaluation/`。
 - Windows x64 工作区全目标加 17 项可选 feature、定向严格 Clippy 和全仓 Rust 格式检查通过。品牌检查与既有结果一致。macOS 本机与最终交付 REL-V01 待验。
-- 固定上游的 `after_creating` 接收拥有模型的异步闭包，现有可变借用同步回调作为下一项公开契约核对。 [上游异步回调](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L152-L175) · [上游事务与关系测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L503-L539)
+- 固定上游的异步 `after_creating` 契约随[工厂异步创建后回调](#lr-03-工厂异步创建后回调)继续核对。
+
+## LR-03 工厂异步创建后回调
+
+- 从 `master` 的 `5451830c2f61a34760403ed181ebd8b89499528f` 接续。固定 Laravel Rust 的 `Factory::after_creating` 和计数工厂的同名入口接收 `Fn(M) -> Future`，在保存模型及关联后以模型副本执行回调，并在返回错误时回滚。子模型的回调可访问已关联的父模型，下一条子记录在本条回调完成后保存。旧版 `6d1a81924` 的查询工厂没有模型创建回调。 [单条契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L152-L180) · [计数契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L331-L355) · [子记录执行顺序](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/create.rs#L215-L257) · [固定事务与关联回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L503-L539)
+- 单条与计数工厂的异步回调要求 `M: Clone`。已有 `#[model]` 生成 `Clone`，手写模型可自行实现。迁移原有同步可变借用回调到 `after_creating_mut`，读取外层父模型的同步回调使用 `after_creating_with_parent`。同一模型按登记顺序执行，`without_after_creating()` 清除创建后回调，直接插入拒绝需要运行这些回调的工厂。
+- 声明式构建器、工厂目标宏、计数批次、生成所属模型及子关系复用已有创建事务。手写模型登记异步回调时进入同一连接的事务，包含配置时已知的父工厂、子工厂和多对多附加。异步子工厂在保存当前子模型和中间表后等待回调。纯同步批次使用原有的整批保存后回调顺序。
+
+- WSL2 Linux x86_64 用 Rust 1.95.0 和 `cargo test --locked --offline` 构建并通过 37 项定向回归。SQLite、PostgreSQL 18.7、MySQL 8.4.13、真实 TCP HTTP 和独立 Artisan 验证已加载父子关联、逐行等待和事务内读写。回调失败会回滚模型、子记录、中间表和同连接的审计行。SQLite 与 MySQL 的手写模型消费者覆盖单条创建、所属模型、子工厂及附加模型。直接插入拒绝异步回调，静默创建仍等待回调。Passport 的 MySQL 和 HTTP 消费者通过。
+- 三语 VitePress 构建和 18 项双路径浏览器检查通过。用 `rustc` 独立编译 15 段创建、插入及回调示例，错误的计数返回类型以及将同步回调传给异步入口时均按预期拒绝。品牌扫描与既有 44 条结果一致。日志保存在 `target/tmp/rel-v01-wsl/lr03-factory-async-callbacks/`。
+- Windows x64 用 Rust 1.95.0 通过 `cargo check --workspace --all-targets` 的 17 项可选 feature 组合，以及 `cargo clippy -- -D warnings` 定向检查。全仓 Rust 格式检查通过。macOS 本机与最终交付 REL-V01 待验。
+- 下一项核对固定 Laravel Rust 的 `#[factory]`、返回 `IntoCreate` 的类型化定义及接收模型创建构建器与 Faker 的状态方法。本地对照范围包括 `HasFactory`、`FactoryDefinition`、`make:factory` 模板、骨架模型与实际 Seeder。 [固定宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/factory.rs#L1-L55) · [固定类型化状态](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L62-L94)
 
 ## 历史对齐记录
 

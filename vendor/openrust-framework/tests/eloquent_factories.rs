@@ -8,7 +8,7 @@ use openrust::{
     Application,
     config::Repository,
     database::{
-        Connection, DatabaseManager, Value,
+        Connection, DatabaseError, DatabaseManager, Value,
         eloquent::{
             Attributes, Collection, Model, ModelMetadata, ModelState, NamedRelations,
             factories::{Factory, FactoryDefinition, FactoryRecords, fake},
@@ -22,7 +22,9 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 
+#[derive(Clone)]
 struct Author(ModelState);
+#[derive(Clone)]
 struct Entry(ModelState);
 
 impl Model for Author {
@@ -249,6 +251,8 @@ async fn verify(config: Json, id: &str) {
         .await
         .unwrap();
 
+    verify_async_callbacks(&connection).await;
+
     let previews = authors()
         .state(|_| Attributes::from([("name".into(), "preview".into())]))
         .count(2)
@@ -273,7 +277,7 @@ async fn verify(config: Json, id: &str) {
             author.set_attribute("name", "made");
             Ok(())
         })
-        .after_creating(|author| {
+        .after_creating_mut(|author| {
             assert!(author.state().exists());
             Ok(())
         })
@@ -393,7 +397,7 @@ async fn verify(config: Json, id: &str) {
             assert_eq!(child.get_attribute("name"), Some(&"explicit child".into()));
             Ok(())
         })
-        .after_creating(move |child| {
+        .after_creating_mut(move |child| {
             assert!(child.get_attribute("author_id").is_some());
             child_stages.lock().unwrap().push("child");
             Ok(())
@@ -402,7 +406,7 @@ async fn verify(config: Json, id: &str) {
     let batch = authors()
         .count(5)
         .after_making(observe("make"))
-        .after_creating(observe("created"))
+        .after_creating_mut(observe("created"))
         .has(
             HasMany::new("id", "author_id").constrain(|query| {
                 query.with_attributes(
@@ -612,6 +616,104 @@ async fn verify(config: Json, id: &str) {
     }
 }
 
+async fn verify_async_callbacks(connection: &Connection) {
+    let result = authors()
+        .after_creating(|author| async move {
+            let on = author.get_connection()?;
+            assert_eq!(on.table("factory_authors").count().await?, 1);
+            Err(DatabaseError::InvalidQuery("手写模型异步工厂回滚"))
+        })
+        .create_on(connection)
+        .await;
+    assert!(matches!(
+        result,
+        Err(DatabaseError::InvalidQuery("手写模型异步工厂回滚"))
+    ));
+    assert_eq!(
+        connection.table("factory_authors").count().await.unwrap(),
+        0
+    );
+
+    let result = authors()
+        .has(
+            HasMany::new("id", "author_id"),
+            entries().count(2).after_creating(|entry| async move {
+                let on = entry.get_connection()?;
+                on.table("factory_links")
+                    .insert(&[Attributes::from([
+                        (
+                            "author_id".into(),
+                            entry.get_attribute("author_id").unwrap().clone(),
+                        ),
+                        ("entry_id".into(), entry.get_key().unwrap().clone()),
+                        ("label".into(), "异步回调".into()),
+                    ])])
+                    .await?;
+                Err(DatabaseError::InvalidQuery("手写子模型异步工厂回滚"))
+            }),
+        )
+        .create_on(connection)
+        .await;
+    assert!(matches!(
+        result,
+        Err(DatabaseError::InvalidQuery("手写子模型异步工厂回滚"))
+    ));
+    for table in ["factory_authors", "factory_entries", "factory_links"] {
+        assert_eq!(connection.table(table).count().await.unwrap(), 0);
+    }
+
+    let result = authors()
+        .has_attached(
+            BelongsToMany::new("factory_links", "author_id", "entry_id", "id", "id"),
+            entries()
+                .set("author_id", 0_i64)
+                .after_creating(|entry| async move {
+                    assert_eq!(
+                        entry
+                            .get_connection()?
+                            .table("factory_entries")
+                            .count()
+                            .await?,
+                        1
+                    );
+                    Err(DatabaseError::InvalidQuery("手写关联模型异步工厂回滚"))
+                }),
+            Attributes::from([("label".into(), "异步关联".into())]),
+        )
+        .create_on(connection)
+        .await;
+    assert!(matches!(
+        result,
+        Err(DatabaseError::InvalidQuery("手写关联模型异步工厂回滚"))
+    ));
+    for table in ["factory_authors", "factory_entries", "factory_links"] {
+        assert_eq!(connection.table(table).count().await.unwrap(), 0);
+    }
+
+    let result = Factory::<Entry>::new(Attributes::new)
+        .r#for(
+            BelongsTo::new("author_id", "id"),
+            authors().after_creating(|owner| async move {
+                assert_eq!(
+                    owner
+                        .get_connection()?
+                        .table("factory_authors")
+                        .count()
+                        .await?,
+                    1
+                );
+                Ok(())
+            }),
+        )
+        .create_on(connection)
+        .await;
+    assert!(matches!(result, Err(DatabaseError::Driver { .. })));
+    assert_eq!(
+        connection.table("factory_authors").count().await.unwrap(),
+        0
+    );
+}
+
 struct ConfiguredAuthor;
 
 impl FactoryDefinition for ConfiguredAuthor {
@@ -627,7 +729,7 @@ impl FactoryDefinition for ConfiguredAuthor {
                 author.set_attribute("name", "made");
                 Ok(())
             })
-            .after_creating(|author| {
+            .after_creating_mut(|author| {
                 assert!(author.state().exists());
                 author.set_attribute("name", "created");
                 Ok(())
@@ -836,7 +938,7 @@ async fn verify_final_state(connection: &Connection) {
     let batch = authors()
         .state(move |_| named("configured"))
         .after_making(observe("make"))
-        .after_creating(observe("create"))
+        .after_creating_mut(observe("create"))
         .count(2);
     let mut names = ["first", "second"].into_iter();
     let models = batch

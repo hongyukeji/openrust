@@ -1257,7 +1257,7 @@ impl<M: Model> PreparedCreate<M> {
             Some(transaction),
         )
         .await?;
-        factory.after_declared(&mut model)?;
+        factory.after_declared(&mut model).await?;
         Ok(model)
     }
 

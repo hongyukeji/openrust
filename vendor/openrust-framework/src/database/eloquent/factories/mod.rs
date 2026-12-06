@@ -36,8 +36,15 @@ type FactoryParentModel = dyn Any + Send + Sync;
 type State = dyn Fn(&Attributes, Option<&Connection>, Option<&FactoryParentModel>) -> DatabaseResult<Attributes>
     + Send
     + Sync;
-type CreateCallback<M> =
+type AsyncCreateCallback<M> =
+    dyn Fn(&M) -> DatabaseFuture<'static, DatabaseResult<()>> + Send + Sync;
+type MutCreateCallback<M> =
     dyn Fn(&mut M, Option<&FactoryParentModel>) -> DatabaseResult<()> + Send + Sync;
+
+enum CreateCallback<M> {
+    Async(Box<AsyncCreateCallback<M>>),
+    Mut(Box<MutCreateCallback<M>>),
+}
 
 #[derive(Clone, Copy)]
 enum FactoryBuild {
@@ -397,7 +404,7 @@ impl<R: Model> FactoryChildren<R> {
 pub(super) fn factory_child_method<P: Model, R: Model, D: FactoryChild<P, R>>(
     relation: D,
     children: FactoryChildren<R>,
-) -> Box<Relationship<P>> {
+) -> FactoryChildOperation<P> {
     let relation = Arc::new(relation);
     factory_child_operation(move |_| Ok(relation.clone()), children)
 }
@@ -406,7 +413,7 @@ pub(super) fn factory_child_method<P: Model, R: Model, D: FactoryChild<P, R>>(
 fn factory_child_operation<P: Model, R: Model, D: FactoryChild<P, R>>(
     relation: impl Fn(&P) -> DatabaseResult<Arc<D>> + Send + Sync + 'static,
     children: FactoryChildren<R>,
-) -> Box<Relationship<P>> {
+) -> FactoryChildOperation<P> {
     let count = match &children {
         FactoryChildren::Uncounted(_) => 1,
         FactoryChildren::Counted(batch) => batch.count.load(Ordering::Relaxed),
@@ -415,8 +422,9 @@ fn factory_child_operation<P: Model, R: Model, D: FactoryChild<P, R>>(
         !D::__requires_transaction() || !D::__holds_one() || count == 1,
         "单条关系的工厂应生成一条记录，实际设置了 {count} 条"
     );
+    let transactional = D::__requires_transaction() || children.factory().requires_callback_scope();
     let operation = Arc::new((relation, children));
-    Box::new(move |connection, parent, inherited| {
+    let work: Box<Relationship<P>> = Box::new(move |connection, parent, inherited| {
         let operation = operation.clone();
         Box::pin(async move {
             let (relation, children) = &*operation;
@@ -429,6 +437,7 @@ fn factory_child_operation<P: Model, R: Model, D: FactoryChild<P, R>>(
                 parent,
             });
             let mut models = children.make(&connection, &pool, context).await?;
+            let callbacks_per_row = factory.has_async_callbacks();
             for child in &mut models {
                 if !(relation.save)(parent, child).await? {
                     return Err(DatabaseError::InvalidQuery(
@@ -436,12 +445,25 @@ fn factory_child_operation<P: Model, R: Model, D: FactoryChild<P, R>>(
                     ));
                 }
                 factory.create_children(&connection, child, &pool).await?;
+                if callbacks_per_row {
+                    factory
+                        .run_after_creating(std::slice::from_mut(child), Some(parent))
+                        .await?;
+                }
             }
-            factory.run_after_creating(&mut models, Some(parent))?;
+            if !callbacks_per_row {
+                factory
+                    .run_after_creating(&mut models, Some(parent))
+                    .await?;
+            }
             (relation.hold)(parent, models);
             Ok(())
         })
-    })
+    });
+    FactoryChildOperation {
+        work,
+        transactional,
+    }
 }
 
 /// Selects generated or already persisted models for a factory attachment.
@@ -667,9 +689,9 @@ pub struct Factory<M: Model> {
     expand_relationships: bool,
     excluded_parents: Vec<FactoryParentSelector>,
     children: Vec<Box<Relationship<M>>>,
-    transactional_children: bool,
+    transactional_relations: bool,
     after_making: Vec<Box<Callback<M>>>,
-    after_creating: Vec<Box<CreateCallback<M>>>,
+    after_creating: Vec<CreateCallback<M>>,
 }
 
 /// 工厂关系可关联一个现有模型，或通过工厂为整批记录生成所属模型。
@@ -739,7 +761,7 @@ impl<M: Model> Factory<M> {
             expand_relationships: EXPAND_RELATIONSHIPS_BY_DEFAULT.load(Ordering::Relaxed),
             excluded_parents: Vec::new(),
             children: Vec::new(),
-            transactional_children: false,
+            transactional_relations: false,
             after_making: Vec::new(),
             after_creating: Vec::new(),
         }
@@ -1079,13 +1101,33 @@ impl<M: Model> Factory<M> {
         self
     }
 
+    /// 在事务提交前，以包含已创建关联的模型执行异步回调。
+    ///
+    /// 回调拥有模型的副本。回调返回错误时回滚本次工厂写入。
     #[must_use]
-    pub fn after_creating(
+    pub fn after_creating<F, Fut>(mut self, callback: F) -> Self
+    where
+        M: Clone,
+        F: Fn(M) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = DatabaseResult<()>> + Send + 'static,
+    {
+        self.after_creating
+            .push(CreateCallback::Async(Box::new(move |model| {
+                Box::pin(callback(model.clone()))
+            })));
+        self
+    }
+
+    /// 同步修改工厂返回的模型。修改属性后可由调用方另行保存。
+    #[must_use]
+    pub fn after_creating_mut(
         mut self,
         callback: impl Fn(&mut M) -> DatabaseResult<()> + Send + Sync + 'static,
     ) -> Self {
         self.after_creating
-            .push(Box::new(move |model, _| callback(model)));
+            .push(CreateCallback::Mut(Box::new(move |model, _| {
+                callback(model)
+            })));
         self
     }
 
@@ -1095,9 +1137,10 @@ impl<M: Model> Factory<M> {
         mut self,
         callback: impl Fn(&mut M, Option<&P>) -> DatabaseResult<()> + Send + Sync + 'static,
     ) -> Self {
-        self.after_creating.push(Box::new(move |model, parent| {
-            callback(model, parent.and_then(|model| model.downcast_ref::<P>()))
-        }));
+        self.after_creating
+            .push(CreateCallback::Mut(Box::new(move |model, parent| {
+                callback(model, parent.and_then(|model| model.downcast_ref::<P>()))
+            })));
         self
     }
 
@@ -1118,12 +1161,15 @@ impl<M: Model> Factory<M> {
     #[must_use]
     #[track_caller]
     pub fn has<R: Model, I, K>(
-        mut self,
+        self,
         relation: impl FactoryChildInput<M, R, I, K>,
         children: I,
     ) -> Self {
-        let operation = relation.__operation(children);
-        self.transactional_children |= operation.transactional;
+        self.add_child(relation.__operation(children))
+    }
+
+    fn add_child(mut self, operation: FactoryChildOperation<M>) -> Self {
+        self.transactional_relations |= operation.transactional;
         self.children.push(operation.work);
         self
     }
@@ -1159,13 +1205,11 @@ impl<M: Model> Factory<M> {
 
     #[track_caller]
     fn has_resolved<R: Model, D: FactoryChild<M, R>>(
-        mut self,
+        self,
         relation: impl Fn(&M) -> DatabaseResult<Arc<D>> + Send + Sync + 'static,
         children: FactoryChildren<R>,
     ) -> Self {
-        self.children
-            .push(factory_child_operation(relation, children));
-        self
+        self.add_child(factory_child_operation(relation, children))
     }
 
     #[must_use]
@@ -1210,6 +1254,7 @@ impl<M: Model> Factory<M> {
         relation: impl Fn(&M) -> DatabaseResult<Arc<D>> + Send + Sync + 'static,
         owner: Arc<Factory<R>>,
     ) -> Self {
+        self.transactional_relations |= owner.requires_callback_scope();
         let resolved = Arc::new(ResolvedParents::<R>::new());
         self.parents.push(Box::new(move |model| {
             let relation = relation(model)?.__prepare(model);
@@ -1275,7 +1320,12 @@ impl<M: Model> Factory<M> {
 
     /// Declares a factory-valued foreign key in the model definition.
     #[must_use]
-    pub fn parent_attribute<R: Model>(self, name: impl Into<String>, owner: Factory<R>) -> Self {
+    pub fn parent_attribute<R: Model>(
+        mut self,
+        name: impl Into<String>,
+        owner: Factory<R>,
+    ) -> Self {
+        self.transactional_relations |= owner.requires_callback_scope();
         let owner = Arc::new(owner);
         self.set_parent_attribute(name.into(), move |_| Arc::clone(&owner))
     }
@@ -1486,6 +1536,9 @@ impl<M: Model> Factory<M> {
             }
             models => models,
         };
+        if let FactoryAttachment::Generated(factory) = &models {
+            self.transactional_relations |= factory.factory.requires_callback_scope();
+        }
         let relation = Arc::new((relation, models, pivot, AtomicUsize::new(0), name));
         self.children
             .push(Box::new(move |connection, parent, inherited| {
@@ -2443,8 +2496,19 @@ impl<M: Model> Factory<M> {
         self.create_children(connection, model, pool).await
     }
 
-    pub(super) fn after_declared(&self, model: &mut M) -> DatabaseResult<()> {
+    pub(super) async fn after_declared(&self, model: &mut M) -> DatabaseResult<()> {
         self.run_after_creating(std::slice::from_mut(model), None)
+            .await
+    }
+
+    fn requires_callback_scope(&self) -> bool {
+        self.transactional_relations || self.has_async_callbacks()
+    }
+
+    fn has_async_callbacks(&self) -> bool {
+        self.after_creating
+            .iter()
+            .any(|callback| matches!(callback, CreateCallback::Async(_)))
     }
 
     fn creating<'a, T: Send + 'static>(
@@ -2455,7 +2519,7 @@ impl<M: Model> Factory<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<T>> {
         let declared = !M::__declared_columns().is_empty();
         let atomic_batch = declared && batch;
-        let needs_transaction = self.transactional_children
+        let needs_transaction = self.requires_callback_scope()
             || declared
                 && (!self.parents.is_empty()
                     || !self.children.is_empty()
@@ -2573,7 +2637,8 @@ impl<M: Model> Factory<M> {
         parent: Option<&FactoryParentModel>,
     ) -> DatabaseResult<M> {
         self.store(connection, &mut model, pool).await?;
-        self.run_after_creating(std::slice::from_mut(&mut model), parent)?;
+        self.run_after_creating(std::slice::from_mut(&mut model), parent)
+            .await?;
         Ok(model)
     }
 
@@ -2615,14 +2680,17 @@ impl<M: Model> Factory<M> {
         Ok(())
     }
 
-    fn run_after_creating(
+    async fn run_after_creating(
         &self,
         models: &mut [M],
         parent: Option<&FactoryParentModel>,
     ) -> DatabaseResult<()> {
         for model in models {
             for callback in &self.after_creating {
-                callback(model, parent)?;
+                match callback {
+                    CreateCallback::Async(callback) => callback(model).await?,
+                    CreateCallback::Mut(callback) => callback(model, parent)?,
+                }
             }
         }
         Ok(())
@@ -2737,12 +2805,24 @@ impl<M: Model> FactoryBatch<M> {
         self.map_factory(|factory| factory.after_making(callback))
     }
 
+    /// 在批次事务内逐条等待异步回调。
     #[must_use]
-    pub fn after_creating(
+    pub fn after_creating<F, Fut>(self, callback: F) -> Self
+    where
+        M: Clone,
+        F: Fn(M) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = DatabaseResult<()>> + Send + 'static,
+    {
+        self.map_factory(|factory| factory.after_creating(callback))
+    }
+
+    /// 同步修改批次返回的各模型。
+    #[must_use]
+    pub fn after_creating_mut(
         self,
         callback: impl Fn(&mut M) -> DatabaseResult<()> + Send + Sync + 'static,
     ) -> Self {
-        self.map_factory(|factory| factory.after_creating(callback))
+        self.map_factory(|factory| factory.after_creating_mut(callback))
     }
 
     #[must_use]
@@ -3637,9 +3717,20 @@ impl<M: Model> FactoryBatch<M> {
         models: &mut Collection<M>,
         parent: Option<&FactoryParentModel>,
     ) -> DatabaseResult<()> {
+        let callbacks_per_row = self.factory.has_async_callbacks();
         for model in models.models_mut() {
             self.factory.store(connection, model, pool).await?;
+            if callbacks_per_row {
+                self.factory
+                    .run_after_creating(std::slice::from_mut(model), parent)
+                    .await?;
+            }
         }
-        self.factory.run_after_creating(models.models_mut(), parent)
+        if !callbacks_per_row {
+            self.factory
+                .run_after_creating(models.models_mut(), parent)
+                .await?;
+        }
+        Ok(())
     }
 }

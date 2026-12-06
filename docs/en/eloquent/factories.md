@@ -1983,7 +1983,25 @@ fn conditional_factory<M: Model>(featured: bool, draft: bool) {
 
 ## Creating Models Using Factories
 
-Apply `state` in declaration order. Each `sequence` starts at zero and retains its index across operations on the same builder. A fresh builder starts again at zero. Concurrent operations receive distinct indices, with assignment following execution order. `make` builds the model and runs `after_making`. `create` saves it, creates its declared children, then runs `after_creating`. Factory attributes bypass mass-assignment filtering and still pass through the model’s setters and casts.
+Apply `state` in declaration order. Each `sequence` starts at zero and retains its index across operations on the same builder. A fresh builder starts again at zero. Concurrent operations receive distinct indices, with assignment following execution order. `make` builds the model and runs `after_making`. `create` saves the model and creates its declared children before running the post-creation callbacks. Factory attributes bypass mass-assignment filtering and still pass through the model’s setters and casts.
+
+Register an asynchronous callback with `after_creating` on a single or counted factory. Each callback owns a copy of the saved model with its loaded relations and runs before the transaction commits. Queries on the model’s connection join that transaction. Returning an error rolls back the factory writes and the callback’s database writes on that connection. With an asynchronous callback registered, each model completes its callbacks before the next model is saved. The `#[model]` macro supplies `Clone`. A hand-written model needs `Clone` to use this callback.
+
+The example assumes a `factory_audit` table with a `table_name` column.
+
+```rust
+use openrust::database::eloquent::{Attributes, Model, factories::Factory};
+
+fn record_factory_creation<M: Model + Clone>(factory: Factory<M>) -> Factory<M> {
+    factory.after_creating(|model| async move {
+        let row = Attributes::from([("table_name".into(), model.get_table().into())]);
+        model.get_connection()?.table("factory_audit").insert(&[row]).await?;
+        Ok(())
+    })
+}
+```
+
+Use `after_creating_mut` for an existing synchronous callback taking `&mut Model`. It can update the model returned by the factory. Use `after_creating_with_parent` when a synchronous callback also needs the enclosing parent. The factory runs these callbacks in registration order per model.
 
 Use `prepend_state` to run a transformation before all currently registered states. Each transformation sees the attributes produced so far. Use `set(name, value)` to append a single attribute override. Both work before or after `count`. Attributes passed directly to a creation method are applied after the registered states.
 
@@ -2291,7 +2309,7 @@ async fn insert_for_parent<M: Model, P: Model>(
 }
 ```
 
-Use `without_after_making()` or `without_after_creating()` on a single or counted factory to clear the corresponding callbacks already registered on that factory. You can register new callbacks afterward. The other callback phase and Eloquent model events still run. This includes callbacks added in the named factory’s `configure` hook.
+Use `without_after_making()` or `without_after_creating()` on a single or counted factory to clear the corresponding callbacks already registered on that factory. `without_after_creating()` clears asynchronous and synchronous post-creation callbacks. You can register new callbacks afterward. The other callback phase and Eloquent model events still run. This includes callbacks added in the named factory’s `configure` hook.
 
 Use `connection(Some("archive"))` to select a named connection on a factory or counted batch. `get_connection_name()` returns the configured override, and `connection(None)` clears it. Operations resolve the override first, then the model connection, then the current application or Seeder default. The `On` methods use the connection supplied for the target factory. Nested factories use their own override or model connection before inheriting the enclosing connection. Relationship connection checks still apply.
 
@@ -2359,7 +2377,7 @@ async fn seed_counted_relationships<P: Model, C: Model>(
         .count(2)
         .has(relation, children)
         .sequence(|index| Attributes::from([("name".into(), format!("Batch {index}").into())]))
-        .after_creating(|parent| {
+        .after_creating_mut(|parent| {
             assert!(parent.state().exists());
             Ok(())
         })

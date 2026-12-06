@@ -2291,7 +2291,7 @@ mod create_hook_consumer {
         database::{
             Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value,
             eloquent::{
-                Attributes, Observer,
+                Attributes, Model as _, Observer,
                 concerns::{ModelEvent, ModelEventResponse},
                 factories::{Factory, FactoryRecords},
             },
@@ -2449,7 +2449,7 @@ mod create_hook_consumer {
             state_steps.lock().unwrap().push("状态");
             Attributes::from([("label".into(), "工厂状态标签".into())])
         })
-        .after_creating(move |entry| {
+        .after_creating_mut(move |entry| {
             assert_eq!(entry.slug, "类型化直接创建:2:构建器说明");
             callback_calls.fetch_add(1, Ordering::Relaxed);
             Ok(())
@@ -2520,7 +2520,7 @@ mod create_hook_consumer {
                 Entry::owner,
                 Factory::<Owner>::new(|| Attributes::from([("id".into(), 82_i64.into())])),
             )
-            .after_creating(|_| Err(DatabaseError::InvalidQuery("直接创建回调失败")))
+            .after_creating_mut(|_| Err(DatabaseError::InvalidQuery("直接创建回调失败")))
             .create()
             .await;
         assert!(matches!(
@@ -2614,7 +2614,7 @@ mod create_hook_consumer {
                 .push(format!("构造{}", entry.label));
             Ok(())
         })
-        .after_creating(move |entry| {
+        .after_creating_mut(move |entry| {
             assert!(entry.id > 0);
             after_write
                 .lock()
@@ -2674,7 +2674,7 @@ mod create_hook_consumer {
                 Entry::owner,
                 Factory::<Owner>::new(|| Attributes::from([("id".into(), 87_i64.into())])),
             )
-            .after_creating(|entry| {
+            .after_creating_mut(|entry| {
                 if entry.label == "计数失败1" {
                     return Err(DatabaseError::InvalidQuery("第二个工厂回调失败"));
                 }
@@ -2733,7 +2733,7 @@ mod create_hook_consumer {
             matches!(invalid, Err(DatabaseError::InvalidQuery(message)) if message.contains("关联记录"))
         );
         assert!(matches!(
-            factory("不执行回调").after_creating(|_| panic!("直接插入执行了创建后回调")).count(1).insert().await,
+            factory("不执行回调").after_creating(|_| async { panic!("直接插入执行了创建后回调") }).count(1).insert().await,
             Err(DatabaseError::InvalidQuery(message)) if message.contains("after_creating")
         ));
         assert!(matches!(
@@ -2838,6 +2838,87 @@ mod create_hook_consumer {
         assert_eq!(connection.get_query_log().len(), 2);
         assert_eq!(audit().count().await?, events);
         assert!(Owner::find(83).await?.is_none());
+        Ok(())
+    }
+
+    async fn exercise_async_factory_callbacks(connection: &Connection) -> DatabaseResult<()> {
+        let audit = || connection.table("hook_create_audit");
+        let before_audit = audit().count().await?;
+        let before_entries = connection.table("hook_creates").count().await?;
+        let children = |label: &'static str| {
+            Factory::<Entry>::new(Attributes::new)
+                .count(2)
+                .sequence(move |index| {
+                    Attributes::from([
+                        ("label".into(), format!("{label}{index}").into()),
+                        ("slug".into(), format!("async-{index}").into()),
+                    ])
+                })
+                .after_creating(|entry| async move {
+                    assert!(entry.owner.is_loaded());
+                    assert_eq!(entry.owner.id, entry.owner_id);
+                    let stored = Entry::find_or_fail(entry.id).await?;
+                    assert_eq!(stored.slug, entry.slug);
+                    let on = entry.get_connection()?;
+                    let siblings = on
+                        .table("hook_creates")
+                        .r#where("owner_id", "=", entry.owner_id)
+                        .count()
+                        .await?;
+                    assert_eq!(siblings, if entry.label.ends_with('0') { 1 } else { 2 });
+                    on.table("hook_create_audit")
+                        .insert(&[Attributes::from([("entry_id".into(), entry.id.into())])])
+                        .await?;
+                    Ok(())
+                })
+        };
+        let owner = |id| {
+            Factory::<Owner>::new(move || Attributes::from([("id".into(), Value::Integer(id))]))
+        };
+        let created = owner(181)
+            .has(Owner::entries, children("异步创建"))
+            .after_creating(|owner| async move {
+                assert!(owner.entries.is_loaded());
+                assert_eq!(owner.entries.len(), 2);
+                for entry in &*owner.entries {
+                    assert_eq!(entry.owner_id, owner.id);
+                    assert_eq!(
+                        owner
+                            .get_connection()?
+                            .table("hook_create_audit")
+                            .r#where("entry_id", "=", entry.id)
+                            .count()
+                            .await?,
+                        1
+                    );
+                }
+                Ok(())
+            })
+            .create()
+            .quietly()
+            .await?;
+        assert_eq!(created.entries.len(), 2);
+        assert_eq!(audit().count().await?, before_audit + 2);
+
+        let failed = owner(182)
+            .has(Owner::entries, children("异步回滚"))
+            .after_creating(|owner| async move {
+                assert_eq!(owner.entries.len(), 2);
+                assert!(Owner::find(owner.id).await?.is_some());
+                Err(DatabaseError::InvalidQuery("异步创建回调回滚"))
+            })
+            .create()
+            .await;
+        assert!(matches!(
+            failed,
+            Err(DatabaseError::InvalidQuery("异步创建回调回滚"))
+        ));
+        assert!(Owner::find(182_i64).await?.is_none());
+        assert_eq!(
+            connection.table("hook_creates").count().await?,
+            before_entries + 2
+        );
+        assert_eq!(audit().count().await?, before_audit + 2);
         Ok(())
     }
 
@@ -2984,6 +3065,7 @@ mod create_hook_consumer {
 
         exercise_direct_factories(connection).await?;
         exercise_factory_insert(connection).await?;
+        exercise_async_factory_callbacks(connection).await?;
         Box::pin(super::update_hook_consumer::exercise(connection)).await?;
         schema.drop("hook_create_audit").await?;
         schema.drop("hook_creates").await?;
@@ -5943,7 +6025,7 @@ async fn exercise_factory_child_methods(existing: &EagerVideo) -> DatabaseResult
             })
             .count(2),
     )
-    .after_creating(|article| {
+    .after_creating_mut(|article| {
         assert_eq!(article.labels.len(), 2);
         Ok(())
     })
@@ -5998,7 +6080,7 @@ async fn exercise_factory_child_methods(existing: &EagerVideo) -> DatabaseResult
     .has(
         EagerVideo::labels,
         Factory::<EagerMediaLabel>::new(|| BTreeMap::from([("id".into(), 9624_i64.into())]))
-            .after_creating(|_| Err(DatabaseError::InvalidQuery("子工厂回调失败"))),
+            .after_creating_mut(|_| Err(DatabaseError::InvalidQuery("子工厂回调失败"))),
     )
     .await;
     assert!(matches!(
@@ -6018,7 +6100,7 @@ async fn exercise_factory_child_rollback(connection: &Connection) -> DatabaseRes
     let single = parents().has(
         EagerVideo::labels,
         Factory::<EagerMediaLabel>::new(BTreeMap::new)
-            .after_creating(|_| Err(DatabaseError::InvalidQuery(CANCELLED))),
+            .after_creating_mut(|_| Err(DatabaseError::InvalidQuery(CANCELLED))),
     );
     let mut transaction = connection.begin_transaction().await?;
     let active = connection.clone();
@@ -6113,7 +6195,7 @@ async fn exercise_factory_relation_methods(
     let videos = Factory::<EagerVideo>::new(|| {
         BTreeMap::from([("caption".into(), "Owner made once per batch".into())])
     })
-    .after_creating(move |_| {
+    .after_creating_mut(move |_| {
         counted.fetch_add(1, Ordering::Relaxed);
         Ok(())
     });
@@ -6269,7 +6351,7 @@ async fn exercise_factory_create_target(
                 assert_eq!(label.media_type.name(), "clip");
                 Ok(())
             })
-            .after_creating(|label| {
+            .after_creating(|label| async move {
                 assert!(matches!(&*label.media, EagerMedia::Video(_)));
                 Ok(())
             });
@@ -6309,7 +6391,7 @@ async fn exercise_factory_create_target(
     let videos = Factory::<EagerVideo>::new(|| {
         BTreeMap::from([("caption".into(), "Overridden factory caption".into())])
     })
-    .after_creating(|video| {
+    .after_creating(|video| async move {
         assert_eq!(video.labels.len(), 1);
         assert_eq!(video.labels[0].media_id, video.id);
         Ok(())
@@ -6328,7 +6410,9 @@ async fn exercise_factory_create_target(
             "labels",
             Factory::<EagerMediaLabel>::new(|| BTreeMap::from([("id".into(), 9486_i64.into())])),
         )
-        .after_creating(|_| Err(DatabaseError::InvalidQuery("工厂创建后回调失败")));
+        .after_creating(|_| async {
+            Err(DatabaseError::InvalidQuery("工厂创建后回调失败"))
+        });
     let failed = create!((videos) { id: 9485_i64, caption: "Rollback factory target" }).await;
     assert!(matches!(
         failed,
@@ -6361,7 +6445,7 @@ async fn exercise_morph_factory_owner(
         media: factory("Factory default")
             .state(|_| BTreeMap::from([("caption".into(), "Factory state".into())]))
             .parent_attribute("id", ancestor(9461_i64, "Expanded factory owner"))
-            .after_creating(move |owner| {
+            .after_creating_mut(move |owner| {
                 assert!(owner.state().exists());
                 creating_count.fetch_add(1, Ordering::Relaxed);
                 Ok(())
@@ -7364,6 +7448,18 @@ async fn exercise_factory_join_has(
                 .count(2)
                 .sequence(|index| {
                     BTreeMap::from([("name".into(), format!("Factory tag {index}").into())])
+                })
+                .after_creating(|tag| async move {
+                    let on = tag.get_connection()?;
+                    let links = || on.table("nested_pivot_links");
+                    let article = links()
+                        .r#where("tag_id", "=", tag.id)
+                        .value_untyped("article_id")
+                        .await?;
+                    assert!(!matches!(article, Value::Null));
+                    let siblings = links().r#where("article_id", "=", article).count().await?;
+                    assert_eq!(siblings, if tag.name.ends_with('0') { 1 } else { 2 });
+                    Ok(())
                 }),
             Values::new().set(
                 "featured",
@@ -7491,6 +7587,44 @@ async fn exercise_factory_join_has(
             NestedPivotTag::query()
                 .filter(NestedPivotTag::name.eq(name))
                 .first()
+                .await?
+                .is_none()
+        );
+    }
+
+    let links = || connection.table("nested_pivot_links");
+    let before = links().count().await?;
+    let failed = create!(NestedPivotArticle {
+        title: "异步工厂中间表回滚"
+    })
+    .has(
+        NestedPivotArticle::tags,
+        Factory::<NestedPivotTag>::new(BTreeMap::new)
+            .count(2)
+            .sequence(|index| {
+                BTreeMap::from([("name".into(), format!("异步回滚标签{index}").into())])
+            })
+            .after_creating(|tag| async move {
+                if tag.name.ends_with('1') {
+                    return Err(DatabaseError::InvalidQuery("中间表工厂异步回调失败"));
+                }
+                Ok(())
+            }),
+    )
+    .await;
+    assert!(matches!(
+        failed,
+        Err(DatabaseError::InvalidQuery("中间表工厂异步回调失败"))
+    ));
+    assert_eq!(links().count().await?, before);
+    assert!(
+        NestedPivotArticle::first_where(NestedPivotArticle::title.eq("异步工厂中间表回滚"))
+            .await?
+            .is_none()
+    );
+    for name in ["异步回滚标签0", "异步回滚标签1"] {
+        assert!(
+            NestedPivotTag::first_where(NestedPivotTag::name.eq(name))
                 .await?
                 .is_none()
         );

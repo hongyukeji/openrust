@@ -37,10 +37,7 @@ where
 {
     #[track_caller]
     fn __operation(self, input: I) -> FactoryChildOperation<P> {
-        FactoryChildOperation {
-            work: factory_child_method(self, input.into()),
-            transactional: D::__requires_transaction(),
-        }
+        factory_child_method(self, input.into())
     }
 }
 
@@ -86,6 +83,7 @@ where
                                 parent,
                             });
                             let mut models = children.make(&connection, &pool, context).await?;
+                            let callbacks_per_row = factory.has_async_callbacks();
                             for (index, model) in models.iter_mut().enumerate() {
                                 if !model.save().await? {
                                     return Err(DatabaseError::InvalidQuery(
@@ -95,8 +93,20 @@ where
                                 raw.attach_factory_model(parent, model, (input.values)(index)?)
                                     .await?;
                                 factory.create_children(&connection, model, &pool).await?;
+                                if callbacks_per_row {
+                                    factory
+                                        .run_after_creating(
+                                            std::slice::from_mut(model),
+                                            Some(parent),
+                                        )
+                                        .await?;
+                                }
                             }
-                            factory.run_after_creating(&mut models, Some(parent))?;
+                            if !callbacks_per_row {
+                                factory
+                                    .run_after_creating(&mut models, Some(parent))
+                                    .await?;
+                            }
                             models
                         }
                     };
