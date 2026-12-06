@@ -499,9 +499,9 @@ impl Faker {
         }
     }
 
-    pub(super) fn for_connection(connection: &Connection) -> DatabaseResult<Arc<Self>> {
+    pub(super) fn for_factory(connection: Option<&Connection>) -> DatabaseResult<Arc<Self>> {
         Self::configured(
-            Connection::model_container(Some(connection)).as_deref(),
+            Connection::model_container(connection).as_deref(),
             None,
             "factory.faker",
         )

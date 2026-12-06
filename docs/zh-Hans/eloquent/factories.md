@@ -134,6 +134,8 @@ pub async fn schedule_flight(carrier: &Carrier) -> DatabaseResult<ScheduledFligh
 
 `create()` 取得工厂的所有权，用于创建一条记录。需要保留工厂以便复用时，使用 `create_one(attributes)` 或 `create_on(connection)`。手写 `Model` 可把 `openrust::database::eloquent::CreateBuilder<Self>` 声明为 `Create` 类型。
 
+在应用作用域内调用 `create()`。调用时立即计算工厂定义和已登记的状态，包括 Faker 生成的值。以工厂为目标的 `create!` 宏也在构建操作时求值。等待构建器时解析关联、运行钩子和回调并执行写入。写入前仍可用链式字段设置覆盖生成值。
+
 等待工厂创建构建器前调用 `.recycle(carrier)`，可复用已有承运方，即使承运方工厂是在 `create!` 中提供的。参数支持模型、模型引用、向量或切片。嵌套工厂共享复用池，按各自使用的连接选择模型。
 
 ### 工厂扩展 {#factory-extensions}
@@ -1985,13 +1987,14 @@ fn conditional_factory<M: Model>(featured: bool, draft: bool) {
 
 用 `prepend_state` 将转换放到当前所有已登记状态之前。每个转换都能读取前面生成的属性。用 `set(name, value)` 在末尾追加一个属性覆盖。两种方法都能在 `count` 前后使用。直接传给创建方法的属性在已登记状态之后应用。
 
-`count(n).create()` 取得计数工厂的所有权并返回 `CreateMany` 构建器。等待后按顺序得到已保存模型的 `Vec`。同一事务内逐个完成模型、关联写入和回调，再处理下一个模型。任一步失败都会回滚整批。追加 `.quietly()` 可抑制模型事件，模型钩子和工厂回调照常执行。
+`count(n).create()` 在返回 `CreateMany` 构建器前计算所有行的工厂定义和状态。非空批次须在应用作用域内构建。等待后按顺序得到已保存模型的 `Vec`。同一事务内逐个完成模型、关联写入和回调，再处理下一个模型。任一步失败都会回滚整批。追加 `.quietly()` 可抑制模型事件，模型钩子和工厂回调照常执行。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
 
 async fn create_counted<M: Model>(factory: Factory<M>) -> DatabaseResult<Vec<M>> {
-    factory.count(2).create().quietly().await
+    let pending = factory.count(2).create().quietly();
+    pending.await
 }
 ```
 
@@ -2215,7 +2218,7 @@ async fn mixed_sequence<M: Model, P: Model>(
 }
 ```
 
-使用 `count(n).insert().await` 直接写入工厂生成的行，并返回写入数量。通过 `state` 或 `set` 覆盖属性，需要明确指定连接时使用 `insert_on(connection, attributes)`。单条工厂通过 `insert(attributes)` 接受覆盖属性。
+在应用作用域内调用 `count(n).insert()` 立即计算非空批次，等待返回的 Future 时写入各行并取得写入数量。空批次可在应用作用域外执行并返回零。通过 `state` 或 `set` 覆盖属性，需要明确指定连接时使用 `insert_on(connection, attributes)`。单条工厂通过 `insert(attributes)` 接受覆盖属性。
 
 直接插入自动设置时间戳和生成键，跳过模型钩子、模型事件和 `after_making`。用 `r#for` 或 `recycle` 提供已有父记录，也可在状态中直接提供外键。缺少必需列、需要生成关联记录或已注册 `after_creating` 回调时，会在插入前报错。需要写入关联或执行创建回调时使用 `create`。
 
@@ -2225,7 +2228,8 @@ async fn mixed_sequence<M: Model, P: Model>(
 use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
 
 async fn insert_projected<M: Model>(factory: Factory<M>) -> DatabaseResult<u64> {
-    factory.count(2).insert().await
+    let pending = factory.count(2).insert();
+    pending.await
 }
 ```
 

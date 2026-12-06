@@ -17,23 +17,23 @@ use crate::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Db,
         Transaction, Value,
     },
-    support::{Str, calendar},
+    support::{Str, calendar, facades::Config},
 };
 
 use super::{
     Attributes, Collection, CreateBuilder, CreateMany, Model, casts,
-    collection::without_relationship_autoloading,
+    collection::{without_relationship_autoloading, without_relationship_autoloading_sync},
     model_write::CreateAttributes,
     persistence,
     relations::{BelongsToMany, Relation},
     soft_deletes,
 };
 
-type Definition = dyn Fn(&Connection, &std::sync::OnceLock<Arc<Faker>>) -> DatabaseResult<Attributes>
+type Definition = dyn Fn(Option<&Connection>, &std::sync::OnceLock<Arc<Faker>>) -> DatabaseResult<Attributes>
     + Send
     + Sync;
 type FactoryParentModel = dyn Any + Send + Sync;
-type State = dyn Fn(&Attributes, &Connection, Option<&FactoryParentModel>) -> DatabaseResult<Attributes>
+type State = dyn Fn(&Attributes, Option<&Connection>, Option<&FactoryParentModel>) -> DatabaseResult<Attributes>
     + Send
     + Sync;
 type CreateCallback<M> =
@@ -111,6 +111,10 @@ struct PreparedParent<M> {
 
 pub(super) struct FactoryAttributes<M> {
     pub(super) model: M,
+    pub(super) definition: EvaluatedFactoryRow<M>,
+}
+
+pub(super) struct EvaluatedFactoryRow<M> {
     values: Attributes,
     parents: Vec<PreparedParent<M>>,
 }
@@ -710,14 +714,17 @@ impl<M: Model> Factory<M> {
     ) -> Self {
         Self::from_definition(move |connection, faker| {
             if faker.get().is_none() {
-                let _ = faker.set(Faker::for_connection(connection)?);
+                let _ = faker.set(Faker::for_factory(connection)?);
             }
             definition(faker.get().expect("factory generator initialized"))
         })
     }
 
     fn from_definition(
-        definition: impl Fn(&Connection, &std::sync::OnceLock<Arc<Faker>>) -> DatabaseResult<Attributes>
+        definition: impl Fn(
+            Option<&Connection>,
+            &std::sync::OnceLock<Arc<Faker>>,
+        ) -> DatabaseResult<Attributes>
         + Send
         + Sync
         + 'static,
@@ -954,7 +961,15 @@ impl<M: Model> Factory<M> {
 
         let now = jiff::Timestamp::now();
         self.states.push(Box::new(move |_, connection, _| {
-            let zone = connection.model_timezone.clone();
+            let zone = match connection {
+                Some(connection) => connection.model_timezone.clone(),
+                None => match Config::get("app.timezone")? {
+                    None => jiff::tz::TimeZone::UTC,
+                    Some(serde_json::Value::String(zone)) => crate::support::Date::timezone(&zone)
+                        .map_err(|_| DatabaseError::InvalidConfiguration("app.timezone"))?,
+                    _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
+                },
+            };
             let (_, yesterday) = calendar::date_interval("now", "-1 day", now, zone.clone())
                 .map_err(|_| DatabaseError::InvalidQuery("invalid factory deletion timestamp"))?;
             let value = casts::date::format_for_storage(
@@ -1776,7 +1791,13 @@ impl<M: Model> Factory<M> {
         move || Box::pin(self.create_with_parent(parent, attributes.clone()))
     }
 
-    /// 将工厂定义和状态作为初始值，返回可继续设置字段的单条创建构建器。
+    /// 立即求值工厂定义和状态，返回可继续设置字段的单条创建构建器。
+    ///
+    /// 关联解析、模型钩子和写入在等待构建器时执行。
+    ///
+    /// # Panics
+    ///
+    /// 在应用作用域外调用会触发 panic。
     #[track_caller]
     pub fn create(self) -> M::Create {
         CreateBuilder::from_factory(self).into()
@@ -2014,14 +2035,31 @@ impl<M: Model> Factory<M> {
         Ok(models)
     }
 
-    pub(super) async fn run_counted_create(self, count: usize) -> DatabaseResult<Vec<M>> {
+    pub(super) async fn run_counted_create(
+        self,
+        definitions: Vec<EvaluatedFactoryRow<M>>,
+    ) -> DatabaseResult<Vec<M>> {
         let connection = self.resolve_connection()?;
         self.in_creation_transaction(
             &connection,
             Box::pin(async {
                 let pool = current_recycled_models();
-                self.create_many_unscoped(&connection, &pool, FactoryRecords::Default, count)
-                    .await
+                let mut models = Vec::with_capacity(definitions.len());
+                for definition in definitions {
+                    models.push(
+                        self.create_evaluated_unscoped(
+                            &connection,
+                            &pool,
+                            FactoryAttributes {
+                                model: Self::draft_model(&connection),
+                                definition,
+                            },
+                            CreateAttributes::default(),
+                        )
+                        .await?,
+                    );
+                }
+                Ok(models)
             }),
         )
         .await
@@ -2127,12 +2165,12 @@ impl<M: Model> Factory<M> {
         state: impl FnOnce(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<Attributes> {
         let mut pending = self.prepare_attributes(connection, context, faker)?;
-        let attributes = state(&pending.values);
-        pending.values.extend(attributes);
+        let attributes = state(&pending.definition.values);
+        pending.definition.values.extend(attributes);
         self.resolve_attributes(connection, &self.recycled, &mut pending, FactoryBuild::Make)
             .await?;
         let mut expanded = pending.model.state().attributes.clone();
-        expanded.extend(pending.values);
+        expanded.extend(pending.definition.values);
         Ok(expanded)
     }
 
@@ -2153,9 +2191,58 @@ impl<M: Model> Factory<M> {
         relation: Option<RelationContext<'_>>,
         faker: &std::sync::OnceLock<Arc<Faker>>,
     ) -> DatabaseResult<FactoryAttributes<M>> {
+        self.prepare_draft(Self::draft_model(connection), connection, relation, faker)
+    }
+
+    fn draft_model(connection: &Connection) -> M {
         let mut model = M::from_state(Default::default());
         model.state_mut().connection = Some(connection.clone());
-        self.prepare_draft(model, connection, relation, faker)
+        model
+    }
+
+    #[track_caller]
+    fn definition_connection(&self) -> Option<Connection> {
+        assert!(
+            crate::support::facades::current_container().is_some(),
+            "模型工厂必须在应用作用域内求值"
+        );
+        // 求值可以使用应用配置，写入时才要求目标连接存在。
+        self.resolve_connection().ok()
+    }
+
+    #[track_caller]
+    pub(super) fn evaluate_one(&self) -> DatabaseResult<EvaluatedFactoryRow<M>> {
+        let connection = self.definition_connection();
+        without_relationship_autoloading_sync(|| {
+            self.evaluate_definition(connection.as_ref(), &std::sync::OnceLock::new())
+        })
+    }
+
+    #[track_caller]
+    pub(super) fn evaluate_rows(
+        &self,
+        count: usize,
+    ) -> DatabaseResult<Vec<EvaluatedFactoryRow<M>>> {
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let connection = self.definition_connection();
+        without_relationship_autoloading_sync(|| {
+            let faker = std::sync::OnceLock::new();
+            (0..count)
+                .map(|_| self.evaluate_definition(connection.as_ref(), &faker))
+                .collect()
+        })
+    }
+
+    fn evaluate_definition(
+        &self,
+        connection: Option<&Connection>,
+        faker: &std::sync::OnceLock<Arc<Faker>>,
+    ) -> DatabaseResult<EvaluatedFactoryRow<M>> {
+        let mut model = M::from_state(Default::default());
+        model.state_mut().connection = connection.cloned();
+        self.prepare_definition(&model, connection, None, faker)
     }
 
     fn prepare_draft(
@@ -2165,10 +2252,21 @@ impl<M: Model> Factory<M> {
         relation: Option<RelationContext<'_>>,
         faker: &std::sync::OnceLock<Arc<Faker>>,
     ) -> DatabaseResult<FactoryAttributes<M>> {
+        let definition = self.prepare_definition(&model, Some(connection), relation, faker)?;
+        Ok(FactoryAttributes { model, definition })
+    }
+
+    fn prepare_definition(
+        &self,
+        model: &M,
+        connection: Option<&Connection>,
+        relation: Option<RelationContext<'_>>,
+        faker: &std::sync::OnceLock<Arc<Faker>>,
+    ) -> DatabaseResult<EvaluatedFactoryRow<M>> {
         let mut attributes = (self.definition)(connection, faker)?;
         let mut parents = Vec::with_capacity(self.parents.len());
         for parent in &self.parents {
-            let parent = parent(&model)?;
+            let parent = parent(model)?;
             if let Some(name) = &parent.foreign_key {
                 attributes.remove(name);
             }
@@ -2191,8 +2289,7 @@ impl<M: Model> Factory<M> {
         if let Some(defaults) = relation.and_then(|context| context.attributes) {
             attributes.extend(defaults.1.clone());
         }
-        Ok(FactoryAttributes {
-            model,
+        Ok(EvaluatedFactoryRow {
             values: attributes,
             parents,
         })
@@ -2206,14 +2303,15 @@ impl<M: Model> Factory<M> {
         build: FactoryBuild,
     ) -> DatabaseResult<()> {
         let mut last_parent = BTreeMap::new();
-        for (index, parent) in pending.parents.iter().enumerate() {
+        let definition = &mut pending.definition;
+        for (index, parent) in definition.parents.iter().enumerate() {
             if let Some(key) = &parent.foreign_key {
                 last_parent.insert(key, index);
             }
         }
-        for (index, parent) in pending.parents.iter().enumerate() {
+        for (index, parent) in definition.parents.iter().enumerate() {
             if let Some(key) = &parent.foreign_key
-                && (pending.values.contains_key(key) || last_parent[key] != index)
+                && (definition.values.contains_key(key) || last_parent[key] != index)
             {
                 continue;
             }
@@ -2222,7 +2320,7 @@ impl<M: Model> Factory<M> {
         self.expand_deferred_attributes(
             connection,
             &pending.model,
-            &mut pending.values,
+            &mut definition.values,
             pool,
             &last_parent,
             build,
@@ -2278,7 +2376,7 @@ impl<M: Model> Factory<M> {
     ) -> DatabaseResult<M> {
         without_relationship_autoloading(async {
             let pending = self.prepare_attributes(connection, context, faker)?;
-            let attributes = state(&pending.values);
+            let attributes = state(&pending.definition.values);
             let mut model = self
                 .build_model(
                     connection,
@@ -2304,30 +2402,19 @@ impl<M: Model> Factory<M> {
         attributes: CreateAttributes,
         build: FactoryBuild,
     ) -> DatabaseResult<M> {
-        pending.values.extend(attributes.values);
+        pending.definition.values.extend(attributes.values);
         self.resolve_attributes(connection, pool, &mut pending, build)
             .await?;
         if matches!(build, FactoryBuild::Create) {
             let changes = M::__creating(
-                &pending.values,
+                &pending.definition.values,
                 &attributes.untyped,
                 Some(&pending.model.state().attributes),
             )
             .await?;
-            pending.values.extend(changes);
+            pending.definition.values.extend(changes);
         }
-        Self::apply_attributes(connection, pending.model, pending.values).await
-    }
-
-    pub(super) async fn prepare_declared(
-        &self,
-        model: M,
-        connection: &Connection,
-    ) -> DatabaseResult<FactoryAttributes<M>> {
-        without_relationship_autoloading(async {
-            self.prepare_draft(model, connection, None, &std::sync::OnceLock::new())
-        })
-        .await
+        Self::apply_attributes(connection, pending.model, pending.definition.values).await
     }
 
     pub(super) async fn make_declared(
@@ -2426,7 +2513,7 @@ impl<M: Model> Factory<M> {
         context: Option<RelationContext<'_>>,
         state: impl FnOnce(&Attributes) -> Attributes + Send,
     ) -> DatabaseResult<M> {
-        let mut model = self
+        let model = self
             .make_one_prepared(
                 connection,
                 pool,
@@ -2436,11 +2523,57 @@ impl<M: Model> Factory<M> {
                 state,
             )
             .await?;
-        self.store(connection, &mut model, pool).await?;
-        self.run_after_creating(
-            std::slice::from_mut(&mut model),
+        self.finish_create(
+            connection,
+            pool,
+            model,
             context.map(|context| context.parent),
-        )?;
+        )
+        .await
+    }
+
+    pub(super) async fn create_evaluated(
+        &self,
+        connection: &Connection,
+        model: M,
+        definition: EvaluatedFactoryRow<M>,
+        attributes: CreateAttributes,
+    ) -> DatabaseResult<M> {
+        self.creating(
+            connection,
+            false,
+            Box::pin(self.create_evaluated_unscoped(
+                connection,
+                &self.recycled,
+                FactoryAttributes { model, definition },
+                attributes,
+            )),
+        )
+        .await
+    }
+
+    async fn create_evaluated_unscoped(
+        &self,
+        connection: &Connection,
+        pool: &[RecycledModel],
+        pending: FactoryAttributes<M>,
+        attributes: CreateAttributes,
+    ) -> DatabaseResult<M> {
+        let model = self
+            .make_declared(connection, pool, pending, attributes)
+            .await?;
+        self.finish_create(connection, pool, model, None).await
+    }
+
+    async fn finish_create(
+        &self,
+        connection: &Connection,
+        pool: &[RecycledModel],
+        mut model: M,
+        parent: Option<&FactoryParentModel>,
+    ) -> DatabaseResult<M> {
+        self.store(connection, &mut model, pool).await?;
+        self.run_after_creating(std::slice::from_mut(&mut model), parent)?;
         Ok(model)
     }
 
@@ -3153,7 +3286,7 @@ impl<M: Model> FactoryBatch<M> {
                 let pending = self
                     .factory
                     .prepare_attributes(connection, relation, &faker)?;
-                let changes = state(&pending.values);
+                let changes = state(&pending.definition.values);
                 models.push(
                     self.factory
                         .build_model(
@@ -3268,7 +3401,13 @@ impl<M: Model> FactoryBatch<M> {
         move || Box::pin(self.create_with_parent(parent, attributes.clone()))
     }
 
-    /// 返回可静默执行的批量创建构建器，等待后按顺序得到已写入的模型。
+    /// 立即求值各行的工厂定义和状态，返回可静默执行的批量创建构建器。
+    ///
+    /// 等待构建器后按顺序得到已写入的模型。
+    ///
+    /// # Panics
+    ///
+    /// 在应用作用域外构建非空批次会触发 panic。
     #[track_caller]
     pub fn create(self) -> CreateMany<M> {
         CreateMany::from_factory(self.factory, self.count.into_inner())
@@ -3307,15 +3446,45 @@ impl<M: Model> FactoryBatch<M> {
             .await
     }
 
-    /// 直接插入工厂生成的行并返回写入数量。模型钩子和事件不运行。
+    /// 立即求值各行的工厂定义和状态，等待后直接插入并返回写入数量。
+    ///
+    /// 模型钩子和事件不运行。
+    ///
+    /// # Panics
+    ///
+    /// 在应用作用域外构建非空批次会触发 panic。
     #[track_caller]
     pub fn insert(self) -> impl Future<Output = DatabaseResult<u64>> + Send + 'static {
+        let definitions = self.factory.evaluate_rows(self.count.into_inner());
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            if self.count.load(Ordering::Relaxed) == 0 {
+            let definitions = definitions?;
+            if definitions.is_empty() {
                 return Ok(0);
             }
-            self.insert_on(&self.factory.resolve_connection()?, Attributes::new())
-                .await
+            let factory = self.factory;
+            factory.validate_insert()?;
+            let connection = factory.resolve_connection()?;
+            without_relationship_autoloading(async {
+                let mut models = Vec::with_capacity(definitions.len());
+                for definition in definitions {
+                    models.push(
+                        factory
+                            .build_model(
+                                &connection,
+                                &factory.recycled,
+                                FactoryAttributes {
+                                    model: Factory::<M>::draft_model(&connection),
+                                    definition,
+                                },
+                                CreateAttributes::default(),
+                                FactoryBuild::Insert,
+                            )
+                            .await?,
+                    );
+                }
+                Factory::<M>::insert_models(&connection, models).await
+            })
+            .await
         })
     }
 

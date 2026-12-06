@@ -21,8 +21,8 @@ use super::{
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
     builder::declared_equality_attributes,
     factories::{
-        Factory, FactoryChildInput, IntoModels, RecycledModel, Relationship,
-        current_recycled_models, with_nested_transaction,
+        EvaluatedFactoryRow, Factory, FactoryAttributes, FactoryChildInput, IntoModels,
+        RecycledModel, Relationship, current_recycled_models, with_nested_transaction,
     },
     persistence,
     relations::{
@@ -162,12 +162,17 @@ impl<M: Model> Changes<M> {
 #[doc(hidden)]
 pub struct CreateBuilder<M: Model> {
     pending: Pending<CreateFields<M>>,
-    factory: Option<Box<Factory<M>>>,
+    factory: Option<FactoryCreate<M>>,
     context: Option<CreateContext<M>>,
     attachments: Vec<CreateAttachment<M>>,
     columns: &'static [&'static str],
     required: &'static [&'static str],
     quietly: bool,
+}
+
+struct FactoryCreate<M: Model> {
+    source: Box<Factory<M>>,
+    row: Box<DatabaseResult<EvaluatedFactoryRow<M>>>,
 }
 
 #[doc(hidden)]
@@ -887,8 +892,12 @@ impl<M: CreateModel> CreateTarget for Factory<M> {
 impl<M: Model> CreateBuilder<M> {
     #[track_caller]
     pub(super) fn from_factory(factory: Factory<M>) -> Self {
+        let row = factory.evaluate_one();
         let mut create = M::__create_builder();
-        create.factory = Some(Box::new(factory));
+        create.factory = Some(FactoryCreate {
+            source: Box::new(factory),
+            row: Box::new(row),
+        });
         create
     }
 
@@ -961,7 +970,7 @@ impl<M: Model> CreateBuilder<M> {
             let name = name.rsplit("::").next().unwrap_or(name);
             panic!("`recycle` 需要从 `{name}::factory()` 开始创建");
         };
-        factory.add_recycled(models.__models());
+        factory.source.add_recycled(models.__models());
         self
     }
 
@@ -1043,6 +1052,10 @@ impl<M: Model> CreateBuilder<M> {
             mut parents,
             children,
         } = self.pending.assignments?;
+        let factory = self
+            .factory
+            .map(|input| -> DatabaseResult<_> { Ok((input.source, (*input.row)?)) })
+            .transpose()?;
         attributes.extend(columns.__attributes());
         let (mut model, attributes, protected) = match self.context {
             Some(context) => context(attributes)?,
@@ -1051,8 +1064,8 @@ impl<M: Model> CreateBuilder<M> {
         for column in protected {
             parents.shift_remove(column);
         }
-        let connection = match &self.factory {
-            Some(factory) => {
+        let connection = match &factory {
+            Some((factory, _)) => {
                 let bound = model.state().connection.as_ref();
                 let connection = factory.resolve_create_connection(bound.or(inherited))?;
                 if bound.is_some_and(|bound| !bound.same_query_source(&connection)) {
@@ -1065,7 +1078,7 @@ impl<M: Model> CreateBuilder<M> {
         model.state_mut().connection = Some(connection);
         Ok(PreparedCreate {
             model,
-            factory: self.factory,
+            factory,
             attributes,
             parents,
             children,
@@ -1080,7 +1093,7 @@ impl<M: Model> CreateBuilder<M> {
 
 struct PreparedCreate<M: Model> {
     model: M,
-    factory: Option<Box<Factory<M>>>,
+    factory: Option<(Box<Factory<M>>, EvaluatedFactoryRow<M>)>,
     attributes: CreateAttributes,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
     children: NestedChildren<M>,
@@ -1100,11 +1113,12 @@ impl<M: Model> PreparedCreate<M> {
                 || !self.children.is_empty();
             if self.columns.is_empty()
                 && !writes_relations
-                && let Some(factory) = self.factory
+                && let Some((factory, definition)) = self.factory
             {
                 // 手写模型的普通工厂创建沿用原有保存和事务边界。
+                let connection = self.model.get_connection()?;
                 return factory
-                    .create_one_on(&self.model.get_connection()?, self.attributes.values)
+                    .create_evaluated(&connection, self.model, definition, self.attributes)
                     .await;
             }
             let needs_transaction = writes_relations || self.factory.is_some();
@@ -1128,7 +1142,7 @@ impl<M: Model> PreparedCreate<M> {
         mut self,
         transaction: Option<&mut Transaction>,
     ) -> DatabaseFuture<'_, DatabaseResult<M>> {
-        let Some(factory) = self.factory.take() else {
+        let Some((factory, definition)) = self.factory.take() else {
             return if self.children.factories.is_empty() {
                 Box::pin(self.persist(transaction))
             } else {
@@ -1153,7 +1167,10 @@ impl<M: Model> PreparedCreate<M> {
             }
             let pool = factory.nested_recycle_pool();
             with_nested_transaction(transaction, pool.clone(), |transaction| {
-                Box::pin(async move { self.persist_factory(&factory, &pool, transaction).await })
+                Box::pin(async move {
+                    self.persist_factory(&factory, definition, &pool, transaction)
+                        .await
+                })
             })
             .await
         })
@@ -1190,11 +1207,15 @@ impl<M: Model> PreparedCreate<M> {
     async fn persist_factory(
         mut self,
         factory: &Factory<M>,
+        definition: EvaluatedFactoryRow<M>,
         pool: &[RecycledModel],
         transaction: &mut Transaction,
     ) -> DatabaseResult<M> {
         let connection = self.model.get_connection()?;
-        let pending = factory.prepare_declared(self.model, &connection).await?;
+        let pending = FactoryAttributes {
+            model: self.model,
+            definition,
+        };
         let holds = Self::resolve_parents(
             self.parents,
             &pending.model,
@@ -1562,6 +1583,7 @@ enum CreateManyInput<M: Model> {
     Factory {
         factory: Box<Factory<M>>,
         count: usize,
+        definitions: DatabaseResult<Vec<EvaluatedFactoryRow<M>>>,
         caller: &'static Location<'static>,
     },
 }
@@ -1576,10 +1598,12 @@ impl<M: Model> CreateMany<M> {
 
     #[track_caller]
     pub(super) fn from_factory(factory: Factory<M>, count: usize) -> Self {
+        let definitions = factory.evaluate_rows(count);
         Self {
             input: CreateManyInput::Factory {
                 factory: Box::new(factory),
                 count,
+                definitions,
                 caller: Location::caller(),
             },
             quietly: false,
@@ -1619,10 +1643,12 @@ impl<M: Model> IntoFuture for CreateMany<M> {
                 CreateManyInput::Rows(creates) => creates,
                 CreateManyInput::Factory {
                     factory,
-                    count,
+                    definitions,
                     caller,
+                    ..
                 } => {
-                    return with_query_caller(caller, factory.run_counted_create(count)).await;
+                    return with_query_caller(caller, factory.run_counted_create(definitions?))
+                        .await;
                 }
             };
             let mut pending = creates.into_iter();

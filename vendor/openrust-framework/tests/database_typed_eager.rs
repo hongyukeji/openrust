@@ -2289,7 +2289,7 @@ mod create_hook_consumer {
 
     use openrust::{
         database::{
-            Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db,
+            Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value,
             eloquent::{
                 Attributes, Observer,
                 concerns::{ModelEvent, ModelEventResponse},
@@ -2391,6 +2391,28 @@ mod create_hook_consumer {
         assert_eq!(inserted, 0);
     }
 
+    #[test]
+    fn owned_factory_requires_application_when_built() {
+        fn outside() -> Factory<Entry> {
+            Factory::<Entry>::new(|| panic!("没有应用时不应运行工厂定义"))
+        }
+
+        let panics = [
+            std::panic::catch_unwind(|| drop(outside().create())),
+            std::panic::catch_unwind(|| drop(create!((outside()) { note: "应用外" }))),
+            std::panic::catch_unwind(|| drop(outside().count(1).create())),
+            std::panic::catch_unwind(|| drop(outside().count(1).insert())),
+        ];
+        for panic in panics {
+            let message = panic.expect_err("构建操作时应报缺少应用作用域");
+            assert_eq!(
+                message.downcast_ref::<&str>(),
+                Some(&"模型工厂必须在应用作用域内求值")
+            );
+        }
+        drop(outside().count(0).create());
+    }
+
     async fn exercise_direct_factories(connection: &Connection) -> DatabaseResult<()> {
         let factory = |label: &'static str| {
             Factory::<Entry>::new(move || {
@@ -2411,30 +2433,47 @@ mod create_hook_consumer {
         let audit = || connection.table("hook_create_audit");
         let calls = Arc::new(AtomicUsize::new(0));
         let callback_calls = Arc::clone(&calls);
+        let lifecycle = Arc::new(Mutex::new(Vec::new()));
+        let definition_steps = Arc::clone(&lifecycle);
+        let state_steps = Arc::clone(&lifecycle);
         connection.flush_query_log();
-        let pending = factory("工厂初始标签")
-            .set("label", "工厂状态标签")
-            .after_creating(move |entry| {
-                assert_eq!(entry.slug, "类型化直接创建:2:构建器说明");
-                callback_calls.fetch_add(1, Ordering::Relaxed);
-                Ok(())
-            })
-            .create()
-            .label("类型化直接创建")
-            .note("构建器说明");
+        let pending = Factory::<Entry>::with_faker(move |faker| {
+            definition_steps.lock().unwrap().push("定义");
+            Attributes::from([
+                ("label".into(), faker.name().into()),
+                ("owner_id".into(), 2_i64.into()),
+            ])
+        })
+        .state(move |attributes| {
+            assert!(matches!(&attributes["label"], Value::Text(name) if !name.is_empty()));
+            state_steps.lock().unwrap().push("状态");
+            Attributes::from([("label".into(), "工厂状态标签".into())])
+        })
+        .after_creating(move |entry| {
+            assert_eq!(entry.slug, "类型化直接创建:2:构建器说明");
+            callback_calls.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })
+        .create()
+        .label("类型化直接创建")
+        .note("构建器说明");
         assert!(connection.get_query_log().is_empty());
         assert_eq!(calls.load(Ordering::Relaxed), 0);
+        assert_eq!(lifecycle.lock().unwrap().as_slice(), ["定义", "状态"]);
         let recorded = audit().count().await?;
+        connection.flush_query_log();
         let created = pending.await?;
+        assert!(!connection.get_query_log().is_empty());
         assert_eq!(created.label, "类型化直接创建");
         assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(lifecycle.lock().unwrap().as_slice(), ["定义", "状态"]);
         assert_eq!(audit().count().await?, recorded + 1);
 
         let owner = Owner::find(2).await?.unwrap();
         let quiet = factory("静默创建初始标签")
             .r#for(
                 Entry::owner,
-                Factory::<Owner>::new(|| Attributes::from([("id".into(), 81_i64.into())])),
+                Factory::<Owner>::new(|| panic!("已覆盖所属模型不应运行工厂定义")),
             )
             .create()
             .owner(&owner)
@@ -2444,6 +2483,37 @@ mod create_hook_consumer {
         assert_eq!(quiet.slug, "构建器静默创建:2:未提供");
         assert_eq!(audit().count().await?, recorded + 1);
         assert!(Owner::find(81).await?.is_none());
+
+        let invalid_factory = || {
+            Factory::<Entry>::try_with_faker(|_| Err(DatabaseError::InvalidQuery("工厂定义错误")))
+        };
+        connection.flush_query_log();
+        assert!(matches!(
+            invalid_factory().create().label("不能覆盖错误").await,
+            Err(DatabaseError::InvalidQuery("工厂定义错误"))
+        ));
+        assert!(matches!(
+            invalid_factory().count(2).create().await,
+            Err(DatabaseError::InvalidQuery("工厂定义错误"))
+        ));
+        assert!(matches!(
+            invalid_factory().count(2).insert().await,
+            Err(DatabaseError::InvalidQuery("工厂定义错误"))
+        ));
+        assert!(connection.get_query_log().is_empty());
+
+        let configured = Arc::new(AtomicUsize::new(0));
+        let definitions = Arc::clone(&configured);
+        let missing_connection = Factory::<Entry>::with_faker(move |faker| {
+            definitions.fetch_add(1, Ordering::Relaxed);
+            Attributes::from([("label".into(), faker.name().into())])
+        })
+        .connection(Some("missing_factory_connection"))
+        .create();
+        assert_eq!(configured.load(Ordering::Relaxed), 1);
+        assert!(matches!(missing_connection.await,
+            Err(DatabaseError::UnknownConnection(name)) if name == "missing_factory_connection"));
+        assert!(connection.get_query_log().is_empty());
 
         let failed = factory("直接构建器回调失败")
             .r#for(
@@ -2515,35 +2585,50 @@ mod create_hook_consumer {
             .await?;
         assert!(empty.is_empty());
         let lifecycle = Arc::new(Mutex::new(Vec::new()));
+        let definitions = Arc::clone(&lifecycle);
+        let states = Arc::clone(&lifecycle);
+        let owners = Arc::clone(&lifecycle);
         let before_write = Arc::clone(&lifecycle);
         let after_write = Arc::clone(&lifecycle);
-        let counted: CreateMany<Entry> = factory("计数工厂")
-            .count(2)
-            .sequence(|index| {
-                Attributes::from([("label".into(), format!("计数工厂{index}").into())])
-            })
-            .r#for(
-                Entry::owner,
-                Factory::<Owner>::new(|| Attributes::from([("id".into(), 86_i64.into())])),
-            )
-            .after_making(move |entry| {
-                before_write
-                    .lock()
-                    .unwrap()
-                    .push(format!("构造{}", entry.label));
-                Ok(())
-            })
-            .after_creating(move |entry| {
-                assert!(entry.id > 0);
-                after_write
-                    .lock()
-                    .unwrap()
-                    .push(format!("创建{}", entry.label));
-                Ok(())
-            })
-            .create()
-            .quietly();
-        assert!(lifecycle.lock().unwrap().is_empty());
+        connection.flush_query_log();
+        let counted: CreateMany<Entry> = Factory::<Entry>::new(move || {
+            definitions.lock().unwrap().push("定义".to_owned());
+            Attributes::new()
+        })
+        .count(2)
+        .sequence(move |index| {
+            states.lock().unwrap().push(format!("状态{index}"));
+            Attributes::from([("label".into(), format!("计数工厂{index}").into())])
+        })
+        .r#for(
+            Entry::owner,
+            Factory::<Owner>::new(move || {
+                owners.lock().unwrap().push("生成所属模型".to_owned());
+                Attributes::from([("id".into(), 86_i64.into())])
+            }),
+        )
+        .after_making(move |entry| {
+            before_write
+                .lock()
+                .unwrap()
+                .push(format!("构造{}", entry.label));
+            Ok(())
+        })
+        .after_creating(move |entry| {
+            assert!(entry.id > 0);
+            after_write
+                .lock()
+                .unwrap()
+                .push(format!("创建{}", entry.label));
+            Ok(())
+        })
+        .create()
+        .quietly();
+        assert_eq!(
+            lifecycle.lock().unwrap().as_slice(),
+            ["定义", "状态0", "定义", "状态1"]
+        );
+        assert!(connection.get_query_log().is_empty());
         assert!(Owner::find(86).await?.is_none());
         let models: Vec<Entry> = counted.await?;
         assert_eq!(models[0].slug, "计数工厂0:86:未提供");
@@ -2551,6 +2636,11 @@ mod create_hook_consumer {
         assert_eq!(
             lifecycle.lock().unwrap().as_slice(),
             [
+                "定义",
+                "状态0",
+                "定义",
+                "状态1",
+                "生成所属模型",
                 "构造计数工厂0",
                 "创建计数工厂0",
                 "构造计数工厂1",
@@ -2679,7 +2769,10 @@ mod create_hook_consumer {
             .insert()
             .await?;
         assert_eq!(inserted, 1);
-        let shaped = factory("不同列形状").count(2).sequence(|index| {
+        let evaluated = Arc::new(AtomicUsize::new(0));
+        let states = Arc::clone(&evaluated);
+        let shaped = factory("不同列形状").count(2).sequence(move |index| {
+            states.fetch_add(1, Ordering::Relaxed);
             let mut row = Attributes::from([
                 ("label".into(), format!("不同列形状{index}").into()),
                 ("owner_id".into(), 2_i64.into()),
@@ -2690,7 +2783,11 @@ mod create_hook_consumer {
             row
         });
         connection.flush_query_log();
-        assert_eq!(shaped.insert().await?, 2);
+        let inserted = shaped.insert();
+        assert_eq!(evaluated.load(Ordering::Relaxed), 2);
+        assert!(connection.get_query_log().is_empty());
+        assert_eq!(inserted.await?, 2);
+        assert_eq!(evaluated.load(Ordering::Relaxed), 2);
         assert_eq!(connection.get_query_log().len(), 2);
         let row = Entry::first_where(Entry::label.eq("不同列形状1"))
             .await?
@@ -2745,6 +2842,7 @@ mod create_hook_consumer {
     }
 
     pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        connection.enable_query_log();
         let mut schema = connection.get_schema_builder();
         schema
             .create("hook_creates", |table| {
@@ -2819,13 +2917,22 @@ mod create_hook_consumer {
         let related_raw = create!(owner.raw_entries() { label: "普通条件关联" }).await?;
         assert_eq!(related_raw.slug, "普通条件关联:2:未提供");
         assert_eq!(related_raw.note.as_deref(), Some("普通关系条件"));
-        let factory = Factory::<Entry>::new(|| {
-            Attributes::from([
-                ("label".into(), "工厂创建".into()),
-                ("owner_id".into(), 2_i64.into()),
-            ])
-        });
-        let factory_entry = create!((factory) { note: "工厂覆盖" }).await?;
+        let evaluated = Arc::new(AtomicUsize::new(0));
+        let definitions = Arc::clone(&evaluated);
+        let factory = Factory::<Entry>::new(move || {
+            definitions.fetch_add(1, Ordering::Relaxed);
+            Attributes::from([("label".into(), "工厂创建".into())])
+        })
+        .r#for(
+            Entry::owner,
+            Factory::<Owner>::new(|| panic!("宏覆盖的所属模型不应求值")),
+        );
+        connection.flush_query_log();
+        let pending = create!((factory) { note: "工厂覆盖", owner: &owner });
+        assert_eq!(evaluated.load(Ordering::Relaxed), 1);
+        assert!(connection.get_query_log().is_empty());
+        let factory_entry = pending.await?;
+        assert!(!connection.get_query_log().is_empty());
         assert_eq!(factory_entry.slug, "工厂创建:2:工厂覆盖");
 
         assert!(matches!(

@@ -27,6 +27,10 @@ pub(super) async fn without_relationship_autoloading<F: std::future::Future>(wor
     AUTOLOAD_SUPPRESSED.scope((), work).await
 }
 
+pub(super) fn without_relationship_autoloading_sync<T>(work: impl FnOnce() -> T) -> T {
+    AUTOLOAD_SUPPRESSED.sync_scope((), work)
+}
+
 fn relationship_autoloading<M: Model>() -> bool {
     AUTOLOAD_SUPPRESSED.try_with(|()| ()).is_err() && M::automatically_eager_load_relationships()
 }

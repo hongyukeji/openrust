@@ -134,6 +134,8 @@ The factory’s selected connection is used for the model and its relationships.
 
 `create()` takes ownership of the factory for one creation. Use `create_one(attributes)` or `create_on(connection)` to execute an operation while retaining the factory. A hand-written `Model` can select `openrust::database::eloquent::CreateBuilder<Self>` as its `Create` type.
 
+Call `create()` inside the application scope. It evaluates the definition, including Faker, and applies the registered states immediately. The `create!` macro also evaluates a factory target when it builds the operation. Awaiting either builder resolves related rows, runs hooks and callbacks, and writes to the database. Fluent setters can still override generated attributes before the write.
+
 Call `.recycle(carrier)` before awaiting the factory-backed builder to reuse the existing carrier, even when the carrier factory was provided inside `create!`. Pass a model, a model reference, a vector, or a slice. Nested factories use the same recycle pool and select models from their own connection.
 
 ### Factory Extensions {#factory-extensions}
@@ -1985,13 +1987,14 @@ Apply `state` in declaration order. Each `sequence` starts at zero and retains i
 
 Use `prepend_state` to run a transformation before all currently registered states. Each transformation sees the attributes produced so far. Use `set(name, value)` to append a single attribute override. Both work before or after `count`. Attributes passed directly to a creation method are applied after the registered states.
 
-`count(n).create()` takes ownership of the counted factory and returns a `CreateMany` builder. Await it to get an ordered `Vec` of saved models. It finishes each model and its relations and callbacks before moving to the next model in the same transaction. Any failure rolls back the batch. Add `.quietly()` to suppress model events while still running model hooks and factory callbacks.
+`count(n).create()` evaluates the definition and states for every row before returning a `CreateMany` builder. Construct a nonempty batch inside the application scope. Await the builder to get an ordered `Vec` of saved models. It finishes each model and its relations and callbacks before moving to the next model in the same transaction. Any failure rolls back the batch. Add `.quietly()` to suppress model events while still running model hooks and factory callbacks.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
 
 async fn create_counted<M: Model>(factory: Factory<M>) -> DatabaseResult<Vec<M>> {
-    factory.count(2).create().quietly().await
+    let pending = factory.count(2).create().quietly();
+    pending.await
 }
 ```
 
@@ -2215,7 +2218,7 @@ async fn mixed_sequence<M: Model, P: Model>(
 }
 ```
 
-Use `count(n).insert().await` to write the generated rows and return the number inserted. Use `state` or `set` for overrides and `insert_on(connection, attributes)` when you need an explicit connection. A single factory accepts overrides through `insert(attributes)`.
+Call `count(n).insert()` inside the application scope to evaluate a nonempty batch. Await the returned future to write the generated rows and get the number inserted. An empty insert returns zero without requiring an application scope. Use `state` or `set` for overrides and `insert_on(connection, attributes)` when you need an explicit connection. A single factory accepts overrides through `insert(attributes)`.
 
 Direct insertion sets model timestamps and generated keys. It skips model hooks, model events, and `after_making`. Supply existing parents with `r#for` or `recycle`, or provide the foreign key in the state. A missing required column, an association that would create rows, or a registered `after_creating` callback returns an error before insertion. Use `create` when you need related writes or creation callbacks.
 
@@ -2225,7 +2228,8 @@ Rows with different columns are written separately so omitted columns can use da
 use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
 
 async fn insert_projected<M: Model>(factory: Factory<M>) -> DatabaseResult<u64> {
-    factory.count(2).insert().await
+    let pending = factory.count(2).insert();
+    pending.await
 }
 ```
 
