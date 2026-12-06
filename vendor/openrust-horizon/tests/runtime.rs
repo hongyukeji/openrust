@@ -2049,6 +2049,8 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
 
     struct TaggedItem(ModelState);
     impl Model for TaggedItem {
+        type Key = i64;
+
         fn metadata() -> &'static ModelMetadata {
             static METADATA: ModelMetadata = ModelMetadata::new("tagged_items");
             &METADATA

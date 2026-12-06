@@ -84,6 +84,8 @@ impl Category {
 }
 
 impl Model for Category {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("typed_model_categories").connection("catalog");

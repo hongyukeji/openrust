@@ -377,7 +377,13 @@ async fn probe_value() -> Result<Value, DatabaseError> {
         models.first().await?.as_ref().and_then(Model::get_key),
         Some(&id)
     );
-    assert_eq!(models.find_or_fail(id.clone()).await?.get_key(), Some(&id));
+    let Value::Integer(key) = &id else {
+        panic!("预期整型主键");
+    };
+    assert_eq!(models.find_or_fail(key).await?.get_key(), Some(&id));
+    let found: Vec<ProbeModel> = models.find_many([key, &-1]).await?;
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].get_key(), Some(&id));
     assert_eq!(models.sole().await?.get_key(), Some(&id));
     Ok(id)
 }
@@ -483,6 +489,8 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 struct ProbeModel(ModelState);
 
 impl Model for ProbeModel {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("probe")
             .timestamps(None, None)

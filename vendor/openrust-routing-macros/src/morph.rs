@@ -101,7 +101,7 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
         #debug
 
         impl #model::Morph for #name {
-            type Key = <#first as #framework::MorphModel>::Key;
+            type Key = <#first as #model::Model>::Key;
             const __NAMES: &'static [&'static str] = &[#(#aliases),*];
 
             fn morph(&self) -> #model::MorphType<Self> {

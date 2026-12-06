@@ -37,6 +37,8 @@ use tokio::{
 struct Ticket<const ULID: bool>(ModelState);
 
 impl<const ULID: bool> Model for Ticket<ULID> {
+    type Key = ::openrust::database::Value;
+
     fn metadata() -> &'static ModelMetadata {
         static UUID: ModelMetadata = ModelMetadata::new("route_tickets")
             .timestamps(None, None)
@@ -98,6 +100,8 @@ async fn create_ticket<const ULID: bool>(db: &openrust::database::Connection) ->
 struct Account(ModelState);
 
 impl Model for Account {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("route_accounts").timestamps(None, None);
         &META
@@ -169,6 +173,8 @@ impl Model for Account {
 struct Post(ModelState);
 
 impl Model for Post {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("route_posts")
             .timestamps(None, None)
@@ -217,6 +223,8 @@ struct Note(ModelState);
 struct ThroughNote(ModelState);
 
 impl Model for ThroughNote {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Note::metadata()
     }
@@ -235,6 +243,8 @@ impl Model for ThroughNote {
 }
 
 impl Model for Note {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("route_notes").timestamps(None, None);
         &META

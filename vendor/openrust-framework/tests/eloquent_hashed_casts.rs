@@ -17,6 +17,8 @@ use serde_json::{Value as Json, json};
 struct Account(ModelState);
 
 impl Model for Account {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("hashed_accounts")
             .timestamps(None, None)
@@ -91,7 +93,7 @@ async fn verify(config: Json, id: &str) {
     let account = query().create(password("plain password")).await.unwrap();
     let key = account.get_key().unwrap().clone();
     assert!(!account.to_array().unwrap().contains_key("password"));
-    let mut account = query().find_or_fail(key.clone()).await.unwrap();
+    let mut account = query().find_value_or_fail(&key).await.unwrap();
     let first = hash_of(&account).to_owned();
     assert!(first.starts_with("$2y$05$"));
     assert!(
@@ -105,7 +107,7 @@ async fn verify(config: Json, id: &str) {
         .set_attribute_value("password", old.clone())
         .unwrap();
     account.save().await.unwrap();
-    let persisted = query().find_or_fail(key.clone()).await.unwrap();
+    let persisted = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(hash_of(&persisted), old);
     assert!(
         account
@@ -140,7 +142,7 @@ async fn verify(config: Json, id: &str) {
     );
     assert_eq!(account.state().get_attributes(), &snapshot);
     account.update(password("rotated")).await.unwrap();
-    let reloaded = query().find_or_fail(key).await.unwrap();
+    let reloaded = query().find_value_or_fail(key).await.unwrap();
     assert!(
         hasher
             .check(b"rotated", hash_of(&reloaded), &HashOptions::new())

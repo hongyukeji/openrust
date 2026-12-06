@@ -39,6 +39,8 @@ impl Document {
 }
 
 impl Model for Document {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("write_documents").timestamps(None, Some("updated_at"));
@@ -66,6 +68,8 @@ impl Model for Document {
 }
 
 impl Model for Tag {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("write_tags").timestamps(None, None);
         &META

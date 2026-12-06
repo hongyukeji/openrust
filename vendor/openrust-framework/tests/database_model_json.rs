@@ -37,6 +37,8 @@ impl Account {
 }
 
 impl Model for Account {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
             ModelMetadata::new("model_json_accounts").timestamps(None, None);

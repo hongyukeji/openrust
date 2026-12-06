@@ -47,6 +47,8 @@ impl Vault {
 }
 
 impl Model for Vault {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("typed_vaults")
             .incrementing(false)

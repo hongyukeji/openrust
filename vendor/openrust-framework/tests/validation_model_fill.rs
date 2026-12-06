@@ -25,6 +25,8 @@ impl Post {
 }
 
 impl Model for Post {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static MODEL: ModelMetadata = ModelMetadata::new("validation_fill_posts")
             .incrementing(false)

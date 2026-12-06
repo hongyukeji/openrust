@@ -30,6 +30,8 @@ use ModelEvent::*;
 struct Article(ModelState);
 
 impl Model for Article {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("model_event_articles")
             .timestamps(None, None)
@@ -494,7 +496,7 @@ async fn verify_transaction(app: &Application, db: &Connection, other: &Connecti
     transaction.commit().await.unwrap();
     let key = committed.get_key().unwrap().clone();
     let fresh = Article::query_on(db)
-        .find_or_fail(key.clone())
+        .find_value_or_fail(&key)
         .await
         .unwrap();
     assert_eq!(fresh.get_attribute("title"), Some(&"updated-tx".into()));
@@ -509,7 +511,13 @@ async fn verify_transaction(app: &Application, db: &Connection, other: &Connecti
     );
     transaction.roll_back(None).await.unwrap();
     transaction.commit().await.unwrap();
-    assert!(Article::query_on(db).find(key).await.unwrap().is_some());
+    assert!(
+        Article::query_on(db)
+            .find_value(key)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }
 
 async fn app_with_database(
@@ -673,7 +681,7 @@ async fn verify(config: Json, id: &str) {
 
     let key = model.get_key().unwrap().clone();
     Article::query_on(&db)
-        .find_or_fail(key.clone())
+        .find_value_or_fail(&key)
         .await
         .unwrap();
     assert_eq!(take(), [Retrieved]);
@@ -694,7 +702,7 @@ async fn verify(config: Json, id: &str) {
     assert!(
         Article::query_on(&db)
             .with_trashed()
-            .find(key)
+            .find_value(key)
             .await
             .unwrap()
             .is_none()
@@ -766,14 +774,14 @@ async fn verify(config: Json, id: &str) {
         assert!(
             Article::query_on(&db)
                 .with_trashed()
-                .find(quiet_key)
+                .find_value(quiet_key)
                 .await
                 .unwrap()
                 .is_none()
         );
         assert!(
             Article::query_on(&db)
-                .find(kept_key)
+                .find_value(kept_key)
                 .await
                 .unwrap()
                 .is_some()
@@ -1026,6 +1034,8 @@ async fn verify_mapped_events(config: Json, id: &str) {
 struct ReplicaArticle(ModelState);
 
 impl Model for ReplicaArticle {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("replica_articles").fillable(&["id", "title", "hits"]);
@@ -1578,6 +1588,8 @@ async fn model_delete_events_on_postgres() {
 struct GeneratedArticle(ModelState);
 
 impl Model for GeneratedArticle {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("generated_articles")
             .timestamps(None, None)
@@ -1682,6 +1694,8 @@ async fn verify_refreshes(config: Json, id: &str) {
 struct TouchNode(ModelState);
 
 impl Model for TouchNode {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("touch_nodes")
             .timestamps(None, Some("updated_at"))

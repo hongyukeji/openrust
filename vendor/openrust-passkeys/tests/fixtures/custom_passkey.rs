@@ -1,4 +1,3 @@
-
 use openrust::{
     contracts::{
         auth::Authenticatable,
@@ -25,6 +24,8 @@ use std::{
 #[derive(Clone, Default)]
 pub struct CustomPasskey(ModelState);
 impl Model for CustomPasskey {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_passkeys")
             .primary_key("pk")

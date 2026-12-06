@@ -314,6 +314,8 @@ fn existing_eloquent_append_accessors_keep_raw_state_visibility_and_errors() {
     };
     struct DefaultAccessor(ModelState);
     impl Model for DefaultAccessor {
+        type Key = i64;
+
         fn metadata() -> &'static ModelMetadata {
             static META: ModelMetadata = ModelMetadata::new("projection")
                 .hidden(&["label"])

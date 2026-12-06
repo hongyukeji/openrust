@@ -38,6 +38,8 @@ impl CastableEnum for Status {
 }
 
 impl Model for Record {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("json_codec_records")
             .incrementing(false)

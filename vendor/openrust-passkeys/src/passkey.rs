@@ -10,6 +10,8 @@ use openrust::database::{
 #[derive(Clone, Default)]
 pub struct Passkey(ModelState);
 impl Model for Passkey {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("passkeys")
             .fillable(&["name", "credential_id", "credential"])

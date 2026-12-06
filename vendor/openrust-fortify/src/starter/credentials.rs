@@ -362,6 +362,8 @@ where
 /// 套件默认模型仅追加隐藏版本摘要；自定义令牌模型仍由应用选择。
 pub struct CredentialToken(openrust::database::eloquent::ModelState);
 impl Model for CredentialToken {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("personal_access_tokens")

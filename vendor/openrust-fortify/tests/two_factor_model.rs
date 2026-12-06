@@ -49,6 +49,8 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 struct FactorUser(ModelState);
 
 impl Model for FactorUser {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("fortify_factor_users")
             .primary_key("identity")

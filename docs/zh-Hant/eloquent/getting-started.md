@@ -10,6 +10,8 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 pub struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights")
             .fillable(&["name", "active"])
@@ -101,23 +103,28 @@ async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
 
 ### 重複使用模型查詢 {#reusing-a-model-query}
 
-查詢方法 `get`、`first`、`find` 和 `sole` 借用同一個建構器，每次讀取使用各自的查詢快照。`get` 回傳已依設定預先載入關聯的 `Vec<M>`。需要 [Eloquent 集合操作](./collections.md)或自訂集合鍵時，使用 `get_collection`。`find` 接受可轉換為資料庫值的主鍵，並搭配現有條件篩選。`sole` 要求恰好符合一筆紀錄。
+查詢方法 `get`、`first`、`find`、`find_many` 和 `sole` 借用同一個建構器。每次查找套用各自的篩選條件，保留已設定的預先載入。`get` 和 `find_many` 依查詢順序回傳 `Vec<M>`。需要 [Eloquent 集合操作](./collections.md)或自訂集合鍵時，使用 `get_collection`。`sole` 要求恰好符合一筆紀錄。
+
+`find` 和 `find_or_fail` 接受與 `Model::Key` 相容的值或運算式，`find_many` 接受模型主鍵的迭代器或借用切片。`#[model]` 從主鍵欄位產生鍵型別，手寫 `Model` 時須宣告 `type Key`。收到動態資料庫 `Value` 時，使用 `find_value` 或 `find_value_or_fail`。使用 `find_many_values` 查詢資料庫值切片，或使用 `find_many_collection` 查詢可轉換為資料庫值的迭代器。兩個批次方法都保留模型的集合鍵。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};
 
-pub async fn find_within_window<M: Model>(key: i64) -> DatabaseResult<(Vec<M>, Option<M>)> {
+pub async fn find_within_window<M: Model<Key = i64>>(
+    key: i64,
+) -> DatabaseResult<(Vec<M>, Option<M>)> {
     let mut query = M::query()?;
     query.where_key([1, 2, 3]);
     let found = query.find(key).await?;
-    let models = query.get().await?;
+    let selected = [1_i64, 3];
+    let models = query.find_many(selected.as_slice()).await?;
     Ok((models, found))
 }
 ```
 
 ### 選擇模型連線 {#model-query-connection}
 
-`get`、`first`、`find` 和 `sole` 在呼叫時解析連線。需要用暫時的預設連線時，在傳給 `Db::using_connection` 的 future 內呼叫讀取方法。模型設定了連線名稱時，從目前的應用程式解析該名稱。已載入的模型使用原連線執行寫入，未單獨設定連線的關聯模型也沿用該連線。
+`get`、`first`、`find`、`find_many` 和 `sole` 在呼叫時解析連線。需要用暫時的預設連線時，在傳給 `Db::using_connection` 的 future 內呼叫讀取方法。模型設定了連線名稱時，從目前的應用程式解析該名稱。已載入的模型使用原連線執行寫入，未單獨設定連線的關聯模型也沿用該連線。
 
 ```rust
 use openrust::database::{DatabaseResult, Db, eloquent::Model};
@@ -926,6 +933,8 @@ use openrust::{
 struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("flights").fillable(&["name"]);
         &META

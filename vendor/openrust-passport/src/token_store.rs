@@ -399,7 +399,7 @@ impl<M: TokenModel> TokenStore for Typed<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<bool>> {
         Box::pin(async move {
             let connection = connection::<M>(parent, database, config)?;
-            let Some(mut model) = M::query_on(&connection).find(id).await? else {
+            let Some(mut model) = M::query_on(&connection).find_value(id).await? else {
                 return Ok(false);
             };
             let changed = if let Some(transaction) = transaction.as_deref_mut() {
@@ -568,7 +568,7 @@ impl<M: RefreshTokenModel> RefreshStore for Typed<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<bool>> {
         Box::pin(async move {
             let connection = connection::<M>(parent, database, config)?;
-            let Some(mut model) = M::query_on(&connection).find(id).await? else {
+            let Some(mut model) = M::query_on(&connection).find_value(id).await? else {
                 return Ok(false);
             };
             model.refresh_for_update(transaction).await?;

@@ -37,6 +37,8 @@ impl Scope<Contact> for Visible {
 }
 
 impl Model for Contact {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("contacts")
             .connection("contacts")

@@ -632,6 +632,8 @@ fn iterable_callbacks_keep_non_clone_models_their_keys_and_the_original_collecti
     };
     struct Record(ModelState);
     impl Model for Record {
+        type Key = i64;
+
         fn metadata() -> &'static ModelMetadata {
             static META: ModelMetadata = ModelMetadata::new("records");
             &META

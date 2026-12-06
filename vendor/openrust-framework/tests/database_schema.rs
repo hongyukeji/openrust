@@ -4050,6 +4050,8 @@ mod model_foreign_keys {
             struct $model(ModelState);
 
             impl Model for $model {
+                type Key = i64;
+
                 fn metadata() -> &'static ModelMetadata {
                     static METADATA: ModelMetadata = $metadata;
                     &METADATA

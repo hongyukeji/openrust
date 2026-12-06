@@ -56,6 +56,8 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 struct RelatedWriteProbe(openrust::database::eloquent::ModelState);
 
 impl openrust::database::eloquent::Model for RelatedWriteProbe {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         use openrust::database::eloquent::ModelMetadata;
         static META: ModelMetadata = ModelMetadata::new("query_related_write_probe")
@@ -80,6 +82,8 @@ impl openrust::database::eloquent::Model for RelatedWriteProbe {
 struct TouchOwnerProbe(openrust::database::eloquent::ModelState);
 
 impl openrust::database::eloquent::Model for TouchOwnerProbe {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         use openrust::database::eloquent::ModelMetadata;
         static META: ModelMetadata = ModelMetadata::new("query_touch_owner_probe")
@@ -104,6 +108,8 @@ impl openrust::database::eloquent::Model for TouchOwnerProbe {
 struct PageProbe(openrust::database::eloquent::ModelState);
 
 impl openrust::database::eloquent::Model for PageProbe {
+    type Key = i64;
+
     fn named_relations() -> openrust::database::eloquent::NamedRelations<Self> {
         use openrust::database::eloquent::{
             NamedRelations,

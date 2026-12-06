@@ -306,6 +306,8 @@ impl<const KIND: u8> ShouldBeUnique for UniqueNotice<KIND> {
 struct Room(ModelState);
 
 impl Model for Room {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("channel_rooms").timestamps(None, None);
         &META

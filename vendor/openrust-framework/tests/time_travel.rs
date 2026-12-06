@@ -222,6 +222,8 @@ async fn scoped_time_restores_after_nested_errors_and_cancellation() -> TestResu
 struct Stamp(ModelState);
 
 impl Model for Stamp {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("stamps").fillable(&["label"]);
         &METADATA

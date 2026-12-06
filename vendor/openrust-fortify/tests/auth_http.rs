@@ -631,6 +631,8 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 struct SqlUser(ModelState);
 
 impl Model for SqlUser {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("fortify_auth_mysql_users")
             .primary_key("identity")

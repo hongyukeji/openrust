@@ -305,6 +305,8 @@ impl CastsAttributes for CanonicalCode {
 }
 
 impl Model for CastRecord {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("cast_records")
             .timestamps(None, None)
@@ -411,6 +413,8 @@ impl Model for CastRecord {
 }
 
 impl Model for Article {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("articles")
             .primary_key("article_id")
@@ -459,6 +463,8 @@ impl Scope<Article> for Published {
 struct Label(ModelState);
 
 impl Model for Label {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("labels")
             .primary_key("slug")
@@ -534,7 +540,7 @@ async fn verify_casts(db: &Connection, mysql: bool) {
         .await
         .unwrap();
     let mut loaded = query()
-        .find_or_fail(model.get_key().unwrap().clone())
+        .find_value_or_fail(model.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(
@@ -635,7 +641,7 @@ async fn verify_casts(db: &Connection, mysql: bool) {
     assert!(!loaded.is_dirty().unwrap());
     loaded.save().await.unwrap();
     let unchanged = query()
-        .find_or_fail(model.get_key().unwrap().clone())
+        .find_value_or_fail(model.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(unchanged.get_raw_original("amount"), Some(&raw_amount));
@@ -679,7 +685,7 @@ async fn verify_casts(db: &Connection, mysql: bool) {
     assert_eq!(loaded.get_raw_original("label"), Some(&"hello".into()));
     loaded.save().await.unwrap();
     let updated = query()
-        .find_or_fail(model.get_key().unwrap().clone())
+        .find_value_or_fail(model.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(
@@ -814,7 +820,7 @@ async fn verify_binary_and_vector_casts(db: &Connection) {
     model.set_attribute("embedding_blob", Value::Bytes(vec![0x5b, 0, 0x80, 0x3f]));
     model.save().await.unwrap();
     let key = model.get_key().unwrap().clone();
-    let mut loaded = query().find_or_fail(key.clone()).await.unwrap();
+    let mut loaded = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(
         loaded.get_raw_original("binary_uuid"),
         Some(&Value::Bytes(vec![
@@ -878,7 +884,7 @@ async fn verify_binary_and_vector_casts(db: &Connection) {
         .set_attribute_value("embedding", Value::Json(json!([1, "2.25", false])))
         .unwrap();
     loaded.save().await.unwrap();
-    let loaded = query().find_or_fail(key.clone()).await.unwrap();
+    let loaded = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(loaded.get_raw_original("binary_uuid"), Some(&Value::Null));
     assert_eq!(
         loaded.to_array().unwrap()["embedding"],
@@ -890,7 +896,7 @@ async fn verify_binary_and_vector_casts(db: &Connection) {
     )
     .await
     .unwrap();
-    let mut invalid = query().find_or_fail(key.clone()).await.unwrap();
+    let mut invalid = query().find_value_or_fail(&key).await.unwrap();
     assert!(invalid.get_attribute_value("binary_uuid").is_err());
     assert!(invalid.get_attribute_value("embedding").is_err());
     invalid.set_attribute_value("binary_uuid", UUID).unwrap();
@@ -898,7 +904,7 @@ async fn verify_binary_and_vector_casts(db: &Connection) {
         .set_attribute_value("embedding", Value::Null)
         .unwrap();
     invalid.save().await.unwrap();
-    let repaired = query().find_or_fail(key).await.unwrap();
+    let repaired = query().find_value_or_fail(key).await.unwrap();
     assert_eq!(
         repaired.get_attribute_value("binary_uuid").unwrap(),
         Some(UUID.into())
@@ -940,7 +946,7 @@ async fn verify_json_collection_casts(db: &Connection) {
     ).await.unwrap().unwrap();
     assert_eq!(row.get("array_null"), Some(&0.into()));
     assert_eq!(row.get("nullable_null"), Some(&1.into()));
-    let mut loaded = query().find_or_fail(key.clone()).await.unwrap();
+    let mut loaded = query().find_value_or_fail(&key).await.unwrap();
     assert!(loaded.get_json_collection("json_array").unwrap().is_none());
     assert!(
         loaded
@@ -993,7 +999,7 @@ async fn verify_json_collection_casts(db: &Connection) {
         .set_attribute_value("json_mapped", Value::Json(json!([{"name":1}])))
         .unwrap();
     loaded.save().await.unwrap();
-    let mut invalid = query().find_or_fail(key.clone()).await.unwrap();
+    let mut invalid = query().find_value_or_fail(&key).await.unwrap();
     assert!(invalid.get_json_collection("json_mapped").is_err());
     assert_eq!(
         invalid.get_attribute_value("json_array").unwrap(),
@@ -1013,7 +1019,12 @@ async fn verify_json_collection_casts(db: &Connection) {
         .unwrap();
     invalid.save().await.unwrap();
     assert_eq!(
-        query().find_or_fail(key).await.unwrap().to_array().unwrap()["json_mapped"],
+        query()
+            .find_value_or_fail(key)
+            .await
+            .unwrap()
+            .to_array()
+            .unwrap()["json_mapped"],
         json!([{"name":"repaired"}])
     );
 }
@@ -1028,10 +1039,10 @@ async fn verify_factory_casts(db: &Connection) {
         .await
         .unwrap();
     let key = model.get_key().unwrap().clone();
-    let mut plain = query().find_or_fail(key.clone()).await.unwrap();
+    let mut plain = query().find_value_or_fail(&key).await.unwrap();
     let mut overridden = query()
         .with_casts([("factory_value", ClassCast::of::<Scaled>(&3))])
-        .find_or_fail(key.clone())
+        .find_value_or_fail(&key)
         .await
         .unwrap();
     assert_eq!(plain.get_raw_original("factory_value"), Some(&18.into()));
@@ -1064,7 +1075,7 @@ async fn verify_factory_casts(db: &Connection) {
     );
     assert_eq!(
         query()
-            .find_or_fail(key)
+            .find_value_or_fail(key)
             .await
             .unwrap()
             .get_attribute_value("factory_value")
@@ -1146,7 +1157,7 @@ async fn verify_enum_collections_and_objects(db: &Connection) {
     model.save().await.unwrap();
 
     let key = model.get_key().unwrap().clone();
-    let mut model = query().find_or_fail(key.clone()).await.unwrap();
+    let mut model = query().find_value_or_fail(&key).await.unwrap();
     let list = model
         .get_enum_collection::<Status>("enum_list")
         .unwrap()
@@ -1217,7 +1228,7 @@ async fn verify_enum_collections_and_objects(db: &Connection) {
         })
         .unwrap();
     model.save().await.unwrap();
-    let mut other = query().find_or_fail(key.clone()).await.unwrap();
+    let mut other = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(
         other
             .get_enum_collection::<Status>("enum_list")
@@ -1253,7 +1264,7 @@ async fn verify_enum_collections_and_objects(db: &Connection) {
             .right,
         "C"
     );
-    let mut invalid = query().find_or_fail(key.clone()).await.unwrap();
+    let mut invalid = query().find_value_or_fail(&key).await.unwrap();
     assert!(
         invalid
             .get_value_object::<Codes>("left_code")
@@ -1265,7 +1276,7 @@ async fn verify_enum_collections_and_objects(db: &Connection) {
         .set_enum_collection("enum_list", Collection::make([Status::Draft]))
         .unwrap();
     invalid.save().await.unwrap();
-    let repaired = query().find_or_fail(key).await.unwrap();
+    let repaired = query().find_value_or_fail(key).await.unwrap();
     assert_eq!(repaired.to_array().unwrap()["enum_list"], json!(["Draft"]));
 }
 
@@ -1367,7 +1378,7 @@ async fn verify_enum_and_class_casts(db: &Connection) {
         .unwrap();
     model.save().await.unwrap();
     let key = model.get_key().unwrap().clone();
-    let mut loaded = query().find_or_fail(key.clone()).await.unwrap();
+    let mut loaded = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(loaded.get_raw_original("priority"), Some(&2.into()));
     assert_eq!(loaded.get_enum("priority").unwrap(), Some(Priority::Urgent));
     assert_eq!(
@@ -1407,7 +1418,7 @@ async fn verify_enum_and_class_casts(db: &Connection) {
     loaded.set_attribute_value("pair", "second/third").unwrap();
     loaded.set_attribute_value("status", Value::Null).unwrap();
     loaded.save().await.unwrap();
-    let loaded = query().find_or_fail(key.clone()).await.unwrap();
+    let loaded = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(loaded.get_raw_original("code"), Some(&"hello".into()));
     assert_eq!(loaded.get_enum::<Status>("status").unwrap(), None);
     assert_eq!(
@@ -1420,11 +1431,11 @@ async fn verify_enum_and_class_casts(db: &Connection) {
     )
     .await
     .unwrap();
-    let mut loaded = query().find_or_fail(key.clone()).await.unwrap();
+    let mut loaded = query().find_value_or_fail(&key).await.unwrap();
     assert!(loaded.get_enum::<Priority>("priority").is_err());
     loaded.set_enum("priority", Priority::Normal).unwrap();
     loaded.save().await.unwrap();
-    let repaired = query().find_or_fail(key).await.unwrap();
+    let repaired = query().find_value_or_fail(key).await.unwrap();
     assert_eq!(
         repaired.get_enum("priority").unwrap(),
         Some(Priority::Normal)
@@ -1448,7 +1459,7 @@ async fn verify_query_casts(db: &Connection, key: Value) {
             ("label", AttributeCast::Integer),
         ])
         .with_casts([("number", AttributeCast::String)])
-        .find_or_fail(key.clone())
+        .find_value_or_fail(&key)
         .await
         .unwrap();
     let expected = Some("2025-06-01T12:30:00.123456Z".into());
@@ -1482,7 +1493,7 @@ async fn verify_query_casts(db: &Connection, key: Value) {
         Some(Value::Real(42.8))
     );
 
-    let plain = query().find_or_fail(key).await.unwrap();
+    let plain = query().find_value_or_fail(key).await.unwrap();
     assert_eq!(
         plain.get_attribute_value("number").unwrap(),
         Some(42.into())
@@ -1591,7 +1602,7 @@ async fn verify_model_reload(db: &Connection, model: &mut Article) {
         .unwrap();
     assert!(
         Article::query_on(db)
-            .find(key.clone())
+            .find_value(key.clone())
             .await
             .unwrap()
             .is_none()
@@ -1712,13 +1723,13 @@ async fn verify(db: Connection, mysql: bool) {
     scoped.with_scope(&Published).unwrap();
     assert_eq!(scoped.get_collection().await.unwrap().len(), 1);
     assert!(matches!(
-        query().find_or_fail(other.clone()).await,
+        query().find_value_or_fail(other.clone()).await,
         Err(DatabaseError::ModelNotFound("articles"))
     ));
     assert!(
         query()
             .without_global_scope("account")
-            .find(other.clone())
+            .find_value(other.clone())
             .await
             .unwrap()
             .is_some()
@@ -1726,14 +1737,26 @@ async fn verify(db: Connection, mysql: bool) {
 
     assert!(draft.delete().await.unwrap());
     assert!(draft.state().exists() && draft.trashed());
-    assert!(query().find(draft_key.clone()).await.unwrap().is_none());
+    assert!(
+        query()
+            .find_value(draft_key.clone())
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         query().only_trashed().get_collection().await.unwrap().len(),
         1
     );
     assert!(draft.restore().await.unwrap());
     assert!(!draft.trashed());
-    assert!(query().find(draft_key.clone()).await.unwrap().is_some());
+    assert!(
+        query()
+            .find_value(draft_key.clone())
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     let mut bulk = query();
     bulk.where_key(draft_key.clone());
@@ -1765,7 +1788,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert!(
         query()
             .with_trashed()
-            .find(draft_key)
+            .find_value(draft_key)
             .await
             .unwrap()
             .is_none()

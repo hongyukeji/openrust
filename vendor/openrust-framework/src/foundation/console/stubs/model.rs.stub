@@ -3,6 +3,8 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 pub struct {{model}}(ModelState);
 
 impl Model for {{model}} {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new({{table_reference}}){{connection}};
         &METADATA

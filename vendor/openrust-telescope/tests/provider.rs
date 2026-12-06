@@ -403,6 +403,8 @@ impl openrust::contracts::events::Event for NativeEvent {
 
 struct ObservedModel(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for ObservedModel {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("observed_models")
@@ -500,11 +502,11 @@ fn native_handler(
         model.set_attribute("title", "updated");
         model.save().await.unwrap();
         ObservedModel::query_on(&connection)
-            .find_or_fail(id.clone())
+            .find_value_or_fail(&id)
             .await
             .unwrap();
         ObservedModel::query_on(&connection)
-            .find_or_fail(id)
+            .find_value_or_fail(id)
             .await
             .unwrap();
         model.delete().await.unwrap();

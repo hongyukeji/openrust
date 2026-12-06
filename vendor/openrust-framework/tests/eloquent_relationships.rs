@@ -26,6 +26,8 @@ struct Author(ModelState);
 struct StrictAuthor(ModelState);
 
 impl Model for StrictAuthor {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Author::metadata()
     }
@@ -50,6 +52,8 @@ impl Model for StrictAuthor {
 struct AuthorWithDefaults(ModelState);
 
 impl Model for AuthorWithDefaults {
+    type Key = i64;
+
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default().nested("posts", || HasMany::<Self, Post>::new("id", "author_id"))
     }
@@ -99,6 +103,8 @@ impl Model for AuthorWithDefaults {
 }
 
 impl Model for Author {
+    type Key = i64;
+
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
             .nested("posts", || POSTS)
@@ -130,6 +136,8 @@ impl Model for Author {
 struct Post(ModelState);
 
 impl Model for Post {
+    type Key = i64;
+
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
             .nested("comments", || POST_COMMENTS)
@@ -161,6 +169,8 @@ impl Model for Post {
 struct Comment(ModelState);
 
 impl Model for Comment {
+    type Key = i64;
+
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
             .nested("post", || BelongsTo::<Self, Post>::new("post_id", "id"))
@@ -627,7 +637,7 @@ async fn verify_through_and_morph(
         });
     let counted = Comment::query_on(db)
         .with_named("subject", counted_subjects)
-        .find_or_fail(visible.get_key().unwrap().clone())
+        .find_value_or_fail(visible.get_key().unwrap().clone())
         .await
         .unwrap();
     let counted_post = counted
@@ -995,7 +1005,7 @@ async fn verify_belongs_to_cache(
     assert!(model.to_array().unwrap()["author"].is_null());
     assert_eq!(
         Post::query_on(db)
-            .find_or_fail(post.get_key().unwrap().clone())
+            .find_value_or_fail(post.get_key().unwrap().clone())
             .await
             .unwrap()
             .get_attribute("author_id"),
@@ -1087,7 +1097,7 @@ async fn verify_belongs_to_owner_keys(
 
     let mut typed = Post::query_on(db)
         .with_casts([("score", AttributeCast::Enum(EnumCast::of::<PostLinkKey>()))])
-        .find_or_fail(post.get_key().unwrap().clone())
+        .find_value_or_fail(post.get_key().unwrap().clone())
         .await
         .unwrap();
     typed.set_enum("score", PostLinkKey::Editor).unwrap();
@@ -1181,7 +1191,7 @@ async fn verify_belongs_to_owner_keys(
         .unwrap();
     let selected = Author::query_on(db)
         .select(["id", "mentor_id"])
-        .find_or_fail(first_key.clone())
+        .find_value_or_fail(first_key.clone())
         .await
         .unwrap();
     subjects.associate(&mut record, "0", &selected).unwrap();
@@ -1189,7 +1199,7 @@ async fn verify_belongs_to_owner_keys(
     assert_eq!(record.get_attribute("subject_type"), Some(&"0".into()));
     record.save().await.unwrap();
     let mut stored = Comment::query_on(db)
-        .find_or_fail(record.get_key().unwrap().clone())
+        .find_value_or_fail(record.get_key().unwrap().clone())
         .await
         .unwrap();
     let loaded = stored
@@ -1310,7 +1320,7 @@ async fn verify_morph_association(
     );
     let key = profile.get_key().unwrap().clone();
     let stored = Comment::query_on(db)
-        .find_or_fail(key.clone())
+        .find_value_or_fail(key.clone())
         .await
         .unwrap();
     assert_eq!(stored.get_attribute("subject_type"), Some(&"author".into()));
@@ -1329,7 +1339,7 @@ async fn verify_morph_association(
     );
     assert!(profile.to_array().unwrap()["subject"].is_null());
     profile.save().await.unwrap();
-    let stored = Comment::query_on(db).find_or_fail(key).await.unwrap();
+    let stored = Comment::query_on(db).find_value_or_fail(key).await.unwrap();
     assert_eq!(stored.get_attribute("subject_type"), Some(&Value::Null));
     assert_eq!(stored.get_attribute("subject_id"), Some(&Value::Null));
 }
@@ -1479,7 +1489,7 @@ async fn verify_morph_with_constraint(db: &Connection, key: &Value) {
         .morph_with_count::<Post>("post", "id", "comments", POST_COMMENTS);
     let comment = Comment::query_on(db)
         .with_named("subject", morph)
-        .find_or_fail(key.clone())
+        .find_value_or_fail(key.clone())
         .await
         .unwrap();
     assert!(
@@ -2015,7 +2025,7 @@ async fn verify_model_reload_relations(db: &Connection, model: &Author) {
     let mut author = Author::query_on(db)
         .with_paths(&["posts"])
         .unwrap()
-        .find_or_fail(model.get_key().unwrap().clone())
+        .find_value_or_fail(model.get_key().unwrap().clone())
         .await
         .unwrap();
     let before = author
@@ -4043,7 +4053,7 @@ fn verify_one_through<'a>(
         let projected = Post::query_on(db)
             .with_max_named("latest_comment as chosen_comment_id", &shared_path, "id")
             .unwrap()
-            .find_or_fail(second_post.get_key().unwrap().clone())
+            .find_value_or_fail(second_post.get_key().unwrap().clone())
             .await
             .unwrap();
         assert_eq!(
@@ -4940,7 +4950,7 @@ async fn verify_pivot_timestamps(db: &Connection, owner: &Author, first: &Value,
                 .with_timestamps()
                 .order_by_pivot("relation_featured_posts.created_at", "asc"),
         )
-        .find_or_fail(owner.get_key().unwrap().clone())
+        .find_value_or_fail(owner.get_key().unwrap().clone())
         .await
         .unwrap();
     let posts = eager
@@ -5033,6 +5043,8 @@ impl CastableEnum for PostLinkKey {
 struct TextPivotArticle(ModelState);
 
 impl Model for TextPivotArticle {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("relation_text_articles")
             .incrementing(false)
@@ -5060,6 +5072,8 @@ impl Model for TextPivotArticle {
 struct CreatedOnlyPostLink(ModelState);
 
 impl Model for CreatedOnlyPostLink {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("relation_created_links")
             .incrementing(false)
@@ -5229,6 +5243,8 @@ async fn verify_pivot_key_contracts(db: &Connection, owner: &Author) -> Database
 struct Membership(ModelState);
 
 impl Model for Membership {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("unused_memberships")
             .incrementing(false)
@@ -5305,6 +5321,8 @@ impl openrust::database::eloquent::concerns::ModelEventListener<Membership> for 
 struct TouchAuthor(ModelState);
 
 impl Model for TouchAuthor {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
             ModelMetadata::new("relation_authors").timestamps(None, Some("updated_at"));
@@ -5434,6 +5452,8 @@ async fn verify_toggle_and_touch(db: &Connection) {
 struct SaveTouchAuthor(ModelState);
 
 impl Model for SaveTouchAuthor {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         TouchAuthor::metadata()
     }
@@ -5477,6 +5497,8 @@ impl Model for SaveTouchAuthor {
 struct TouchPost(ModelState);
 
 impl Model for TouchPost {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_posts")
             .timestamps(None, Some("updated_at"))
@@ -5910,7 +5932,7 @@ async fn verify_restore_and_deferred_values(db: &Connection) {
             .get_attribute("label"),
         Some(&"original".into())
     );
-    assert!(Post::query_on(db).find(key).await.unwrap().is_some());
+    assert!(Post::query_on(db).find_value(key).await.unwrap().is_some());
 
     let mut calls = 0;
     let restored = relation
@@ -6045,7 +6067,7 @@ async fn verify_increment_or_create(db: &Connection, concurrent: bool) {
         assert_eq!(scores, [306, 308]);
     }
     let persisted = Post::query_on(db)
-        .find_or_fail(created.get_key().unwrap().clone())
+        .find_value_or_fail(created.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(
@@ -6070,6 +6092,8 @@ async fn verify_increment_or_create(db: &Connection, concurrent: bool) {
 struct RelationCounter(ModelState);
 
 impl Model for RelationCounter {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_counters")
             .fillable(&["name", "count", "post_id", "owner_type"])
@@ -6162,6 +6186,8 @@ impl openrust::database::eloquent::casts::CastsAttributes for CounterScale {
 }
 
 impl Model for ScaledCounter {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         RelationCounter::metadata()
     }
@@ -6206,7 +6232,7 @@ async fn verify_cast_counter(db: &Connection, post: &Post, mysql: bool) {
         Err(DatabaseError::InvalidQuery("rejected logical increment"))
     ));
     let current = ScaledCounter::query_on(db)
-        .find_or_fail(created.get_key().unwrap().clone())
+        .find_value_or_fail(created.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(current.get_attribute("count"), Some(&500.into()));
@@ -6554,7 +6580,7 @@ async fn verify_non_pivot_counters(db: &Connection, mysql: bool) {
             .is_err()
     );
     let persisted = RelationCounter::query_on(db)
-        .find_or_fail(model.get_key().unwrap().clone())
+        .find_value_or_fail(model.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(persisted.get_attribute("count"), Some(&33.into()));
@@ -6582,7 +6608,7 @@ async fn verify_many_to_many_writes(db: &Connection, parent: &Author) {
         .unwrap();
 
     let mut existing = Post::query_on(db)
-        .find_or_fail(created.get_key().unwrap().clone())
+        .find_value_or_fail(created.get_key().unwrap().clone())
         .await
         .unwrap();
     existing.set_attribute("score", 701);
@@ -6594,7 +6620,7 @@ async fn verify_many_to_many_writes(db: &Connection, parent: &Author) {
     );
     assert_eq!(
         Post::query_on(db)
-            .find_or_fail(created.get_key().unwrap().clone())
+            .find_value_or_fail(created.get_key().unwrap().clone())
             .await
             .unwrap()
             .get_attribute("score"),
@@ -7023,6 +7049,8 @@ async fn verify_direct_write_variants(
 struct DirectWritePost(ModelState);
 
 impl Model for DirectWritePost {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("relation_posts")
             .incrementing(false)
@@ -7275,6 +7303,8 @@ async fn verify_counter_events(
 struct DefaultMembership(ModelState);
 
 impl Model for DefaultMembership {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_default_memberships")
             .incrementing(false)
@@ -7853,6 +7883,8 @@ async fn verify_custom_pivot(config: Json) {
 struct KeyedPost(ModelState);
 
 impl Model for KeyedPost {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Post::metadata()
     }
@@ -8708,7 +8740,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
     assert!(p1.save().await.unwrap());
     let found = Post::query_on(&db)
         .with_named("author", AUTHOR)
-        .find_or_fail(p1.get_key().unwrap().clone())
+        .find_value_or_fail(p1.get_key().unwrap().clone())
         .await
         .unwrap();
     assert_eq!(
@@ -9394,6 +9426,8 @@ async fn relationship_keys_and_query_counts_on_mysql() {
 struct UpsertChild(ModelState);
 
 impl Model for UpsertChild {
+    type Key = ::openrust::str::Ulid;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("relation_upsert_children")
             .unique_id(openrust::database::eloquent::UniqueId::Ulid);
@@ -9619,6 +9653,8 @@ async fn verify_forwarded_upsert<F>(
 struct UpsertOwner(ModelState);
 
 impl Model for UpsertOwner {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
             ModelMetadata::new("relation_upsert_owners").timestamps(None, None);

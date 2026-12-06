@@ -1,5 +1,6 @@
 use std::{
     any::{Any, TypeId},
+    borrow::Borrow,
     collections::{BTreeMap, HashSet},
     marker::PhantomData,
     mem,
@@ -23,8 +24,8 @@ use crate::{
 use super::concerns::queries_relationships::cast_existence;
 use super::{
     Attributes, Collection, Column as ModelColumn, DeclaredProjection, EagerLoads, IntoAggregate,
-    IntoCount, IntoEager, IntoHas, Model, ModelState, Numeric, Ordered, QueryTable,
-    RelationAggregate, Scope,
+    IntoColumnOperand, IntoCount, IntoEager, IntoHas, Model, ModelState, Numeric, Ordered,
+    QueryTable, RelationAggregate, Scope,
     casts::{AttributeCast, CastOverrides},
     column_aggregate::AggregateProjection,
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
@@ -3897,7 +3898,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let key: DatabaseResult<Value> = key.try_into().map_err(Into::into);
         with_query_caller(std::panic::Location::caller(), async move {
             let key = key?;
-            if let Some(model) = self.clone_query()?.find(key).await? {
+            if let Some(model) = self.clone_query()?.find_value(key).await? {
                 return Ok(model);
             }
             self.make_async(Attributes::new()).await
@@ -5319,8 +5320,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     /// 捕获查询及连接，读取首个匹配模型。
     #[track_caller]
     pub fn first(&self) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M, Mode> {
-        let models = Self::read_prepared_collection(self.prepare_read(|query| Ok(query.limit(1))));
-        async move { Ok(models.await?.into_iter().next()) }
+        Self::read_first_model(self.prepare_read(|query| Ok(query.limit(1))))
     }
 
     #[track_caller]
@@ -5392,8 +5392,37 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
+    /// 根据与模型主键兼容的值或表达式查找第一个匹配模型。
     #[track_caller]
-    pub fn find<K: TryInto<Value, Error: Into<DatabaseError>>>(
+    pub fn find<K: IntoColumnOperand<M::Key, Kind>, Kind>(
+        &self,
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M, Mode, K, Kind> {
+        let key = key.into_operand();
+        let prepared = self.prepare_read(|query| {
+            let column = query.qualify_query_column(M::metadata().primary_key);
+            Ok(query.filter(query::col(column).eq(key?)).limit(1))
+        });
+        Self::read_first_model(prepared)
+    }
+
+    /// 根据与模型主键兼容的值或表达式查找模型，缺失时返回错误。
+    #[track_caller]
+    pub fn find_or_fail<K: IntoColumnOperand<M::Key, Kind>, Kind>(
+        &self,
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<M>> + Send + use<M, Mode, K, Kind> {
+        let model = self.find(key);
+        async move {
+            model
+                .await?
+                .ok_or(DatabaseError::ModelNotFound(M::metadata().table))
+        }
+    }
+
+    /// 根据数据库值查找模型，应用动态主键转换。
+    #[track_caller]
+    pub fn find_value<K: TryInto<Value, Error: Into<DatabaseError>>>(
         &self,
         key: K,
     ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M, Mode, K> {
@@ -5401,21 +5430,29 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             query.where_key(key.try_into().map_err(Into::<DatabaseError>::into)?);
             Ok(query.limit(1))
         });
-        let models = Self::read_prepared_collection(prepared);
-        async move { Ok(models.await?.into_iter().next()) }
+        Self::read_first_model(prepared)
     }
 
+    /// 根据数据库值查找模型，缺失时返回错误。
     #[track_caller]
-    pub fn find_or_fail<K: TryInto<Value, Error: Into<DatabaseError>>>(
+    pub fn find_value_or_fail<K: TryInto<Value, Error: Into<DatabaseError>>>(
         &self,
         key: K,
     ) -> impl Future<Output = DatabaseResult<M>> + Send + use<M, Mode, K> {
-        let model = self.find(key);
+        let model = self.find_value(key);
         async move {
             model
                 .await?
                 .ok_or(DatabaseError::ModelNotFound(M::metadata().table))
         }
+    }
+
+    #[track_caller]
+    fn read_first_model(
+        query: DatabaseResult<Self>,
+    ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M, Mode> {
+        let models = Self::read_prepared_collection(query);
+        async move { Ok(models.await?.into_iter().next()) }
     }
 
     #[track_caller]
@@ -5433,9 +5470,27 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
-    /// 按当前查询的顺序返回主键列表中符合条件的模型。
+    /// 借用查询并按当前顺序返回指定主键的模型列表。
     #[track_caller]
-    pub fn find_many(
+    pub fn find_many<K>(
+        &self,
+        keys: K,
+    ) -> impl Future<Output = DatabaseResult<Vec<M>>> + Send + use<M, Mode, K>
+    where
+        K: IntoIterator<Item: Borrow<M::Key> + TryInto<Value, Error: Into<DatabaseError>>>,
+    {
+        let keys = bind_model_keys(keys);
+        let prepared = self.prepare_read(|query| {
+            let column = query.qualify_query_column(M::metadata().primary_key);
+            Ok(query.filter(query::col(column).is_in(keys?)))
+        });
+        let models = Self::read_prepared_collection(prepared);
+        async move { Ok(models.await?.into_iter().collect()) }
+    }
+
+    /// 按动态主键列表读取模型集合并保留集合键。
+    #[track_caller]
+    pub fn find_many_collection(
         self,
         keys: impl IntoIterator<Item: TryInto<Value, Error: Into<DatabaseError>>>,
     ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
@@ -5451,7 +5506,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self,
         keys: &[Value],
     ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
-        self.find_many(keys)
+        self.find_many_collection(keys)
     }
 
     /// 要求结果行数与去重后的主键数一致，允许使用自定义查询投影。

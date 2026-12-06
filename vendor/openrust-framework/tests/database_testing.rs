@@ -1257,6 +1257,8 @@ async fn mysql_database_assertions_select_connections_and_include_soft_deleted_m
     struct Report(ModelState);
 
     impl Model for Report {
+        type Key = String;
+
         fn metadata() -> &'static ModelMetadata {
             static METADATA: ModelMetadata = ModelMetadata::new("items")
                 .connection("reports")

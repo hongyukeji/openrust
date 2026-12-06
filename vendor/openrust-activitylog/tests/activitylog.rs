@@ -483,6 +483,8 @@ struct Business(
     openrust_activitylog::models::LoggingState,
 );
 impl openrust::database::eloquent::Model for Business {
+    type Key = String;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static METADATA: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("business")
@@ -717,6 +719,8 @@ struct SoftBusiness(
     openrust_activitylog::models::LoggingState,
 );
 impl openrust::database::eloquent::Model for SoftBusiness {
+    type Key = String;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static METADATA: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("business")
@@ -802,6 +806,8 @@ async fn model_json_raw_casts_and_custom_soft_delete_column_restore() {
 #[derive(Clone)]
 struct Owner(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for Owner {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("activity_owners")
@@ -825,6 +831,8 @@ struct RelatedBusiness(
     openrust_activitylog::models::LoggingState,
 );
 impl openrust::database::eloquent::Model for RelatedBusiness {
+    type Key = String;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("business")

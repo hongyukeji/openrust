@@ -15,6 +15,8 @@ macro_rules! model {
     ($name:ident, $table:literal) => {
         struct $name(ModelState);
         impl Model for $name {
+            type Key = i64;
+
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
                 &META
@@ -43,6 +45,8 @@ impl Scope<Rating> for Positive {
     }
 }
 impl Model for Rating {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("parity_morph_ratings").timestamps(None, None);

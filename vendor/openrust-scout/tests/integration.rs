@@ -22,6 +22,8 @@ use std::{
 #[derive(Clone)]
 struct Article(ModelState);
 impl Model for Article {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("scout_articles")
             .fillable(&["id", "title", "status", "category", "deleted_at"])
@@ -791,6 +793,8 @@ async fn native_scope_restores_nested_and_cancelled_sync_suppression_and_collect
 #[derive(Clone)]
 struct SearchValue(ModelState);
 impl Model for SearchValue {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Article::metadata()
     }

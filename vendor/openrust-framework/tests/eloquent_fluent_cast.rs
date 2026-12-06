@@ -16,6 +16,8 @@ use serde_json::{Value as Json, json};
 struct Record(ModelState);
 
 impl Model for Record {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("fluent_records")
             .timestamps(None, None)
@@ -70,7 +72,7 @@ async fn verify(config: Json, id: &str) {
         .await
         .unwrap();
     let key = record.get_key().unwrap().clone();
-    let mut record = query().find_or_fail(key.clone()).await.unwrap();
+    let mut record = query().find_value_or_fail(&key).await.unwrap();
     let options = record
         .get_value_object::<Fluent>("options")
         .unwrap()
@@ -113,7 +115,7 @@ async fn verify(config: Json, id: &str) {
         Some(json!(true))
     );
     assert!(record.save().await.unwrap());
-    let mut record = query().find_or_fail(key.clone()).await.unwrap();
+    let mut record = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(
         record.to_array().unwrap()["options"]["items"][1]["enabled"],
         true
@@ -122,7 +124,7 @@ async fn verify(config: Json, id: &str) {
 
     record.set_attribute_value("options", "scalar").unwrap();
     assert!(record.save().await.unwrap());
-    let mut record = query().find_or_fail(key.clone()).await.unwrap();
+    let mut record = query().find_value_or_fail(&key).await.unwrap();
     assert!(record.get_value_object::<Fluent>("options").is_err());
     assert!(
         record
@@ -134,11 +136,11 @@ async fn verify(config: Json, id: &str) {
         .set_value_object("options", Some(Fluent::default()))
         .unwrap();
     assert!(record.save().await.unwrap());
-    let mut record = query().find_or_fail(key.clone()).await.unwrap();
+    let mut record = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(record.to_array().unwrap()["options"], json!([]));
     record.set_attribute_value("options", Value::Null).unwrap();
     assert!(record.save().await.unwrap());
-    let mut record = query().find_or_fail(key).await.unwrap();
+    let mut record = query().find_value_or_fail(key).await.unwrap();
     assert!(
         record
             .get_value_object::<Fluent>("options")

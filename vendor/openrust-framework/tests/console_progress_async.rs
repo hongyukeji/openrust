@@ -149,6 +149,8 @@ async fn failure_and_cancellation_do_not_complete_or_lose_borrowed_changes() {
 }
 struct Contact(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for Contact {
+    type Key = String;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("progress_contacts");

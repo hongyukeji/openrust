@@ -55,6 +55,8 @@ macro_rules! state {
     };
 }
 impl Model for Item {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_scope_items")
             .timestamps(None, None)
@@ -88,6 +90,8 @@ impl Model for Item {
     }
 }
 impl Model for Child {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("parity_scope_children").timestamps(None, None);
@@ -99,6 +103,8 @@ impl Model for Child {
     }
 }
 impl Model for Custom {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Item::metadata()
     }
@@ -109,6 +115,8 @@ impl Model for Custom {
     }
 }
 impl Model for TableKey {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("parity_default_keys").timestamps(None, None);
@@ -133,6 +141,8 @@ impl Model for TableKey {
     }
 }
 impl Model for Timed {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_time_items")
             .timestamps(Some("created_on"), Some("updated_on"))
@@ -176,9 +186,9 @@ fn connect() -> Connection {
     .connection(None)
     .unwrap()
 }
-fn ids<M: Model>(models: Collection<M>) -> Vec<i64> {
+fn ids<M: Model>(models: impl IntoIterator<Item = M>) -> Vec<i64> {
     models
-        .iter()
+        .into_iter()
         .map(|m| match m.get_key().unwrap() {
             Value::Integer(v) => *v,
             other => panic!("主键类型错误：{other:?}"),

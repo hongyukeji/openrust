@@ -355,7 +355,7 @@ impl<T: PasskeyUser + Clone> UserModel for Adapter<T> {
         key: Value,
     ) -> HttpFuture<'_, Result<Option<Box<dyn Authenticatable>>, HttpError>> {
         Box::pin(async move {
-            Ok(T::find(key)
+            Ok(T::find_value(key)
                 .await
                 .map_err(crate::internal)?
                 .map(|u| Box::new(u) as Box<dyn Authenticatable>))

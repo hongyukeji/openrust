@@ -18,6 +18,8 @@ const MODEL: &str = "fixture::CleanupEntry";
 struct CleanupEntry<const SOFT: bool = true>(ModelState);
 
 impl<const SOFT: bool> Model for CleanupEntry<SOFT> {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static HARD: ModelMetadata =
             ModelMetadata::new("fixture_cleanup_entries").timestamps(None, None);
@@ -159,7 +161,7 @@ pub(super) fn commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
 }
 
 async fn prune_one<M: Prunable>(id: i64) -> Result<bool, ConsoleError> {
-    let mut record = M::find_or_fail(id)
+    let mut record = M::find_value_or_fail(id)
         .await
         .map_err(ConsoleError::from_source)?;
     record.prune().await.map_err(ConsoleError::from_source)

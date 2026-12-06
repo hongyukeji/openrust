@@ -413,6 +413,8 @@ async fn compiled_failure() -> openrust::support::ProviderResult {
 struct SeedRecord(ModelState);
 
 impl Model for SeedRecord {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("test_records").timestamps(None, None);
         &METADATA

@@ -79,6 +79,8 @@ async fn send_method(
 struct RouteRecord(ModelState);
 
 impl Model for RouteRecord {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("route_records")
             .timestamps(None, None)

@@ -296,6 +296,8 @@ struct PolicyPost {
 }
 
 impl Model for PolicyPost {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("policy_posts").timestamps(None, None);
         &META

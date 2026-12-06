@@ -22,7 +22,7 @@ pub trait Repository: Sync {
         key: impl Into<Value>,
     ) -> impl Future<Output = DatabaseResult<Option<Self::Model>>> + Send {
         let key = key.into();
-        async move { self.query()?.find(key).await }
+        async move { self.query()?.find_value(key).await }
     }
 
     fn find_or_fail(
@@ -30,7 +30,7 @@ pub trait Repository: Sync {
         key: impl Into<Value>,
     ) -> impl Future<Output = DatabaseResult<Self::Model>> + Send {
         let key = key.into();
-        async move { self.query()?.find_or_fail(key).await }
+        async move { self.query()?.find_value_or_fail(key).await }
     }
 
     fn create(

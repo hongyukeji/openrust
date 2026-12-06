@@ -104,7 +104,7 @@ impl<M: Model> GrantStore for Store<M> {
     ) -> DatabaseFuture<'a, DatabaseResult<Option<Box<dyn GrantRecord>>>> {
         Box::pin(async move {
             Ok(M::query_on(&self.connection(parent)?)
-                .find(id)
+                .find_value(id)
                 .await?
                 .map(erased))
         })

@@ -240,7 +240,7 @@ fn verify(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let authenticated = Auth::user(request)
             .await?
             .ok_or(HttpError::Unauthenticated)?;
-        let mut user = User::find(Value::from(authenticated.get_auth_identifier()))
+        let mut user = User::find_value(Value::from(authenticated.get_auth_identifier()))
             .await
             .map_err(backend)?
             .ok_or(HttpError::Unauthenticated)?;
@@ -743,7 +743,7 @@ async fn exercise_email_change(database: Json) {
             openrust::container::Callback::new(&[], |_| async {
                 use openrust::support::facades::Db;
 
-                let mut stale = User::find(Value::Integer(1)).await.unwrap().unwrap();
+                let mut stale = User::find(1).await.unwrap().unwrap();
                 let table = || {
                     Db::connection(None)
                         .unwrap()

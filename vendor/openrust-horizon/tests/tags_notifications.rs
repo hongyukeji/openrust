@@ -90,6 +90,8 @@ async fn tag_callbacks_are_application_local_and_preserve_first_nonempty_occurre
 
 struct Order(ModelState, &'static str);
 impl Model for Order {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("orders");
         &META

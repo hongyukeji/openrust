@@ -45,8 +45,7 @@ pub trait Morph: Clone + fmt::Debug + Serialize + Send + Sync + Sized + 'static 
 pub trait Variant<M>: From<M> {}
 
 #[doc(hidden)]
-pub trait MorphModel: Model {
-    type Key: Serialize + Send + Sync + 'static;
+pub trait MorphModel: Model<Key: Serialize> {
     const __MORPH_NAME: &'static str;
 
     fn __morph_key(&self) -> &Self::Key;
@@ -224,7 +223,7 @@ pub fn __find_morph<M: MorphModel>(
     caller: &'static Location<'static>,
 ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send {
     with_query_caller(caller, async move {
-        M::find(super::column_aggregate::encode(&key)?).await
+        M::find_value(super::column_aggregate::encode(&key)?).await
     })
 }
 

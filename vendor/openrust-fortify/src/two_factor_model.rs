@@ -34,7 +34,7 @@ impl<T: TwoFactorAuthenticatable + Clone> RegisteredModel for ModelAdapter<T> {
     }
     fn find(&self, key: Value) -> HttpFuture<'_, Result<Option<Box<dyn Account>>, HttpError>> {
         Box::pin(async move {
-            Ok(T::find(key)
+            Ok(T::find_value(key)
                 .await
                 .map_err(internal)?
                 .map(|user| Box::new(TypedAccount(user)) as Box<dyn Account>))

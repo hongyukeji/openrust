@@ -250,7 +250,7 @@ impl<M: PasskeyModel> PasskeyStore for Store<M> {
         })
     }
     fn find(&self, key: Value) -> DatabaseFuture<'_, DatabaseResult<Option<PasskeyRecord>>> {
-        Box::pin(async move { Ok(M::find(key).await?.map(PasskeyRecord::new)) })
+        Box::pin(async move { Ok(M::find_value(key).await?.map(PasskeyRecord::new)) })
     }
     fn records(
         &self,

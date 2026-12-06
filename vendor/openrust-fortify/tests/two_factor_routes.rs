@@ -37,6 +37,8 @@ use openrust_fortify::{FortifyResult, TwoFactorAuthenticatable, TwoFactorAuthent
 struct FactorUser(ModelState);
 
 impl Model for FactorUser {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("fortify_challenge_users")
             .primary_key("identity")

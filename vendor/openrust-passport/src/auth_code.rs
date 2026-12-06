@@ -7,6 +7,8 @@ use openrust::database::{
 #[derive(Default)]
 pub struct AuthCode(ModelState);
 impl Model for AuthCode {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("oauth_auth_codes")
             .incrementing(false)

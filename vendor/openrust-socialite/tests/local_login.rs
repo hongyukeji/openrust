@@ -32,6 +32,8 @@ use std::{
 #[derive(Clone)]
 struct User(ModelState);
 impl Model for User {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("users")
             .primary_key("id")

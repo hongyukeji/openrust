@@ -350,6 +350,8 @@ async fn queried_model_projection_flows_into_the_real_table_helper() {
     use std::{collections::BTreeMap, sync::Arc};
     struct Contact(ModelState);
     impl Model for Contact {
+        type Key = String;
+
         fn metadata() -> &'static ModelMetadata {
             static METADATA: ModelMetadata = ModelMetadata::new("contacts");
             &METADATA

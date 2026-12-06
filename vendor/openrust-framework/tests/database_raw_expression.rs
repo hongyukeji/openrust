@@ -821,6 +821,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                     model_reader.get(),
                     model_writer.first(),
                     model_reader.find(1_i64),
+                    model_writer.find_many([1_i64, 99]),
                     model_writer.sole(),
                 ),
             ))
@@ -861,7 +862,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     assert_eq!(first.await?, Some(22));
     assert_eq!(typed_scalars.0.await?, Some(11));
     assert_eq!(typed_scalars.1.await?, [22]);
-    let (all, first, found, sole) = model_reads;
+    let (all, first, found, batch, sole) = model_reads;
     let all: Vec<RoutedCursor> = all.await?;
     assert_eq!(
         all.iter().map(|model| model.score).collect::<Vec<_>>(),
@@ -869,6 +870,11 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     );
     assert_eq!(first.await?.map(|model| model.score), Some(22));
     assert_eq!(found.await?.map(|model| model.score), Some(11));
+    let batch: Vec<RoutedCursor> = batch.await?;
+    assert_eq!(
+        batch.iter().map(|model| model.score).collect::<Vec<_>>(),
+        [22]
+    );
     assert_eq!(sole.await?.score, 22);
     let sql_server = manager(
         root.path(),

@@ -48,6 +48,8 @@ static NOTIFICATIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::Atomic
 #[derive(Clone)]
 struct AccountUser(ModelState);
 impl Model for AccountUser {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("fortify_account_users")
             .primary_key("identity")

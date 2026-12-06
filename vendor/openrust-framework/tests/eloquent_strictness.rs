@@ -72,6 +72,8 @@ macro_rules! read_casts {
     };
 }
 impl Model for Item {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_strict_items")
             .timestamps(None, None)
@@ -82,6 +84,8 @@ impl Model for Item {
     read_casts!();
 }
 impl Model for Guarded {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("parity_strict_items").timestamps(None, None);
@@ -91,6 +95,8 @@ impl Model for Guarded {
     read_casts!();
 }
 impl Model for Handled {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Item::metadata()
     }
@@ -113,6 +119,8 @@ impl Model for Handled {
     }
 }
 impl Model for AsyncItem {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Item::metadata()
     }
@@ -122,6 +130,8 @@ impl Model for AsyncItem {
     }
 }
 impl Model for Owner {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("parity_strict_owners").timestamps(None, Some("updated_at"));
@@ -130,12 +140,16 @@ impl Model for Owner {
     state!();
 }
 impl Model for OtherOwner {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Owner::metadata()
     }
     state!();
 }
 impl Model for Child {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_strict_children")
             .timestamps(None, None)

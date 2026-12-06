@@ -23,6 +23,8 @@ use std::sync::Arc;
 #[derive(Clone)]
 struct User(ModelState);
 impl Model for User {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("credential_users").timestamps(None, None);
         &META
@@ -1071,6 +1073,8 @@ struct SnapshotToken {
     marker: bool,
 }
 impl Model for SnapshotToken {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         credentials::CredentialToken::metadata()
     }

@@ -10,6 +10,8 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 pub struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights")
             .fillable(&["name", "active"])
@@ -101,23 +103,28 @@ In an application request or command, use `Flight::query()?` for a model-aware b
 
 ### Reusing a model query {#reusing-a-model-query}
 
-The query methods `get`, `first`, `find`, and `sole` borrow the same builder, applying each lookup to its own snapshot. `get` returns `Vec<M>` with the configured eager loads. Use `get_collection` when you need [Eloquent collection operations](./collections.md) or custom collection keys. `find` accepts a primary key that converts to a database value and combines it with the existing filters. `sole` requires exactly one match.
+The query methods `get`, `first`, `find`, `find_many`, and `sole` borrow the same builder. Each lookup applies its own filters and preserves configured eager loads. `get` and `find_many` return `Vec<M>` in query order. Use `get_collection` when you need [Eloquent collection operations](./collections.md) or custom collection keys. `sole` requires exactly one match.
+
+`find` and `find_or_fail` accept values or expressions compatible with `Model::Key`. Use `find_many` with an iterator of model keys or a borrowed slice. `#[model]` generates the key type from the primary-key field. For a manual `Model` implementation, declare `type Key`. When a key arrives as a dynamic database `Value`, use `find_value` or `find_value_or_fail`. Use `find_many_values` for a slice of database values or `find_many_collection` for an iterator whose items convert to database values. Both bulk methods keep the model's collection keys.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};
 
-pub async fn find_within_window<M: Model>(key: i64) -> DatabaseResult<(Vec<M>, Option<M>)> {
+pub async fn find_within_window<M: Model<Key = i64>>(
+    key: i64,
+) -> DatabaseResult<(Vec<M>, Option<M>)> {
     let mut query = M::query()?;
     query.where_key([1, 2, 3]);
     let found = query.find(key).await?;
-    let models = query.get().await?;
+    let selected = [1_i64, 3];
+    let models = query.find_many(selected.as_slice()).await?;
     Ok((models, found))
 }
 ```
 
 ### Choosing the model connection {#model-query-connection}
 
-`get`, `first`, `find`, and `sole` resolve the connection when called. To make these reads use a temporary default, call the terminal method inside the future passed to `Db::using_connection`. A model with a configured connection name resolves that name in the current application. Writes use the connection that loaded the model. Related models without their own connection inherit it.
+`get`, `first`, `find`, `find_many`, and `sole` resolve the connection when called. To make these reads use a temporary default, call the terminal method inside the future passed to `Db::using_connection`. A model with a configured connection name resolves that name in the current application. Writes use the connection that loaded the model. Related models without their own connection inherit it.
 
 ```rust
 use openrust::database::{DatabaseResult, Db, eloquent::Model};
@@ -927,6 +934,8 @@ use openrust::{
 struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("flights").fillable(&["name"]);
         &META

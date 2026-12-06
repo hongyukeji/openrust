@@ -21,6 +21,8 @@ impl Scope<Item> for Visible {
     }
 }
 impl Model for Item {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_model_keys").timestamps(None, None);
         &META
@@ -55,6 +57,8 @@ impl Scope<ValueItem> for ValueVisible {
     }
 }
 impl Model for ValueItem {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("parity_model_values").timestamps(None, None);
@@ -82,6 +86,8 @@ impl Model for ValueItem {
     }
 }
 impl Model for TextItem {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_model_text_keys")
             .incrementing(false)

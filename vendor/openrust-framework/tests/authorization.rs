@@ -68,6 +68,8 @@ fn identity(user: Option<&dyn Authenticatable>, expected: &str) -> bool {
 struct Document(ModelState);
 
 impl Model for Document {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("gate_test_documents").timestamps(None, None);

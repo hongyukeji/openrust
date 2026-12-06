@@ -176,6 +176,8 @@ impl Drop for Root {
 
 struct ChallengeOwner(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for ChallengeOwner {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("users");

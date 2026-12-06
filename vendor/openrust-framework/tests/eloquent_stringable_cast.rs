@@ -16,6 +16,8 @@ use serde_json::{Value as Json, json};
 struct Record(ModelState);
 
 impl Model for Record {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("stringable_records")
             .timestamps(None, None)
@@ -64,7 +66,7 @@ async fn verify(config: Json, id: &str) {
         .await
         .unwrap();
     let key = record.get_key().unwrap().clone();
-    let mut record = query().find_or_fail(key.clone()).await.unwrap();
+    let mut record = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(record.get_attribute("label"), Some(&label.into()));
     let text = record
         .get_value_object::<Stringable>("label")
@@ -81,7 +83,7 @@ async fn verify(config: Json, id: &str) {
     record.set_value_object("label", Some(trimmed)).unwrap();
     assert!(record.is_dirty().unwrap());
     assert!(record.save().await.unwrap());
-    let mut record = query().find_or_fail(key.clone()).await.unwrap();
+    let mut record = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(record.to_array().unwrap()["label"], json!("甲\u{200b}乙"));
 
     assert!(
@@ -93,12 +95,12 @@ async fn verify(config: Json, id: &str) {
     for (value, expected) in [(Value::Bool(false), ""), (Value::Integer(42), "42")] {
         record.set_attribute_value("label", value).unwrap();
         assert!(record.save().await.unwrap());
-        record = query().find_or_fail(key.clone()).await.unwrap();
+        record = query().find_value_or_fail(&key).await.unwrap();
         assert_eq!(record.to_array().unwrap()["label"], json!(expected));
     }
     record.set_attribute_value("label", Value::Null).unwrap();
     assert!(record.save().await.unwrap());
-    let mut record = query().find_or_fail(key).await.unwrap();
+    let mut record = query().find_value_or_fail(key).await.unwrap();
     assert!(
         record
             .get_value_object::<Stringable>("label")

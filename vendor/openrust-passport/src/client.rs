@@ -93,6 +93,8 @@ impl ClientModel for Client {}
 // or runs events/queries as another model type and does not duplicate attributes.
 struct ClientAttributes(ModelState);
 impl Model for ClientAttributes {
+    type Key = ::openrust::str::Uuid;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("oauth_clients")
             .unique_id(UniqueId::Uuid)
@@ -123,6 +125,9 @@ impl Model for ClientAttributes {
 }
 
 impl Model for Client {
+    // 主键由 Passport 配置决定，支持 UUID 和自增整数。
+    type Key = Value;
+
     fn unique_ids() -> &'static [&'static str] {
         if client_uuids() { &["id"] } else { &[] }
     }

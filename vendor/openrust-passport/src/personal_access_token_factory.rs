@@ -69,7 +69,7 @@ impl PersonalAccessTokenResult {
                     openrust::database::DatabaseError::InvalidQuery("Personal token model mismatch")
                 });
         }
-        let Some(model) = T::query()?.find(self.access_token_id.clone()).await? else {
+        let Some(model) = T::query()?.find_value(&self.access_token_id).await? else {
             return Ok(None);
         };
         let model = Arc::new(Mutex::new(model));

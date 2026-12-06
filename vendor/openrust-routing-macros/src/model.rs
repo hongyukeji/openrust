@@ -1133,13 +1133,14 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
 
         impl #framework::MorphModel for #name {
-            type Key = #key_ty;
             const __MORPH_NAME: &'static str = #morph;
 
             fn __morph_key(&self) -> &Self::Key { &self.#key_field }
         }
 
         impl ::openrust::model::Model for #name {
+            type Key = #key_ty;
+
             fn metadata() -> &'static #framework::ModelMetadata {
                 static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)
                     .primary_key(#primary).incrementing(#integer_key).timestamps(#created_at, #updated_at)

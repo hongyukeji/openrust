@@ -91,6 +91,8 @@ mod app {
         use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
         pub struct User(ModelState);
         impl Model for User {
+            type Key = i64;
+
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new("users");
                 &META

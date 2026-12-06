@@ -62,6 +62,8 @@ pub trait PersonalAccessTokenModel: Model {
 pub struct DefaultPersonalAccessToken(ModelState);
 
 impl Model for DefaultPersonalAccessToken {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
             ModelMetadata::new("personal_access_tokens").hidden(&["token"]);

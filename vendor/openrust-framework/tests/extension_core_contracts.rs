@@ -14,6 +14,8 @@ use openrust::{
 
 struct Account(ModelState);
 impl Model for Account {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("accounts")
             .fillable(&["name"])

@@ -17,6 +17,8 @@ use serde_json::{Value as Json, json};
 struct Record(ModelState);
 
 impl Model for Record {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("html_string_records")
             .timestamps(None, None)
@@ -65,7 +67,7 @@ async fn verify(config: Json, id: &str) {
         .await
         .unwrap();
     let key = record.get_key().unwrap().clone();
-    let reload = || Record::query_on(&db).find_or_fail(key.clone());
+    let reload = || Record::query_on(&db).find_value_or_fail(&key);
     let mut record = reload().await.unwrap();
     let html = record
         .get_value_object::<HtmlString>("body")

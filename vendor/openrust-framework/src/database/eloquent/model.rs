@@ -14,9 +14,10 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, Column as ModelColumn, EagerLoads, IntoAggregate, IntoCount,
-    IntoEager, Key, ModelList, ModelMetadata, ModelState, NamedScope, Numeric, Ordered, QueryTable,
-    RelationAggregate, RelationAggregateQuery, Scope, Touches, VisibilityCondition,
+    Attributes, Builder, Collection, Column as ModelColumn, EagerLoads, IntoAggregate,
+    IntoColumnOperand, IntoCount, IntoEager, Key, ModelList, ModelMetadata, ModelState, NamedScope,
+    Numeric, Ordered, QueryTable, RelationAggregate, RelationAggregateQuery, Scope, Touches,
+    VisibilityCondition,
     casts::{self, Attribute, AttributeCast, CastableEnum, CastableObject},
     concerns, persistence,
     relations::{ExistenceRelation, Relation},
@@ -49,6 +50,9 @@ pub(crate) fn model_identity(model: &impl Model) -> (&Value, &'static str, Optio
 
 /// A model type implemented by the application.
 pub trait Model: Sized + Send + Sync + 'static {
+    /// 模型声明的主键类型，用于类型化查询。
+    type Key: Send + Sync + 'static;
+
     fn metadata() -> &'static ModelMetadata;
     fn from_state(state: ModelState) -> Self;
     fn state(&self) -> &ModelState;
@@ -540,14 +544,36 @@ pub trait Model: Sized + Send + Sync + 'static {
         async { Self::query()?.get_collection().await }
     }
 
-    fn find(key: impl Into<Value>) -> impl Future<Output = DatabaseResult<Option<Self>>> + Send {
-        let key = key.into();
-        async move { Self::query()?.find(key).await }
+    /// 根据与模型主键兼容的值或表达式查找模型。
+    fn find<K: IntoColumnOperand<Self::Key, Kind>, Kind>(
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Option<Self>>> + Send {
+        let query = Self::query().map(|query| query.find(key));
+        async move { query?.await }
     }
 
-    fn find_or_fail(key: impl Into<Value>) -> impl Future<Output = DatabaseResult<Self>> + Send {
-        let key = key.into();
-        async move { Self::query()?.find_or_fail(key).await }
+    /// 根据与模型主键兼容的值或表达式查找模型，缺失时返回错误。
+    fn find_or_fail<K: IntoColumnOperand<Self::Key, Kind>, Kind>(
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Self>> + Send {
+        let query = Self::query().map(|query| query.find_or_fail(key));
+        async move { query?.await }
+    }
+
+    /// 按动态数据库值查找模型，沿用模型的主键转换。
+    fn find_value<K: TryInto<Value, Error: Into<DatabaseError>>>(
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Option<Self>>> + Send {
+        let query = Self::query().map(|query| query.find_value(key));
+        async move { query?.await }
+    }
+
+    /// 按动态数据库值查找模型，缺失时返回错误。
+    fn find_value_or_fail<K: TryInto<Value, Error: Into<DatabaseError>>>(
+        key: K,
+    ) -> impl Future<Output = DatabaseResult<Self>> + Send {
+        let query = Self::query().map(|query| query.find_value_or_fail(key));
+        async move { query?.await }
     }
 
     /// 按主键逐个删除模型，并返回实际成功删除的数量。

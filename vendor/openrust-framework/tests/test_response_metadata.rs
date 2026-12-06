@@ -145,6 +145,8 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 struct CardRecord(ModelState);
 
 impl Model for CardRecord {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("card_records");
         &METADATA

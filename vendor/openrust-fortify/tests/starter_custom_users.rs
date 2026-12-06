@@ -21,6 +21,8 @@ use std::{path::PathBuf, sync::Arc};
 #[derive(Clone)]
 struct Member<const K: u8>(ModelState);
 impl<const K: u8> Model for Member<K> {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("members")
             .primary_key("identity")
@@ -115,6 +117,8 @@ impl<const K: u8> openrust::sanctum::HasApiTokens for Member<K> {}
 impl<const K: u8> openrust_fortify::passkeys::PasskeyAuthenticatable for Member<K> {}
 struct AccountToken(ModelState);
 impl Model for AccountToken {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         openrust::sanctum::DefaultPersonalAccessToken::metadata()
     }

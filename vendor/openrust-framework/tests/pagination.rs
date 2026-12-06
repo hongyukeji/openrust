@@ -41,6 +41,8 @@ use tokio::{
 struct Article(ModelState);
 
 impl Model for Article {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("pagination_articles").timestamps(None, None);
@@ -61,6 +63,8 @@ impl Model for Article {
 struct IndexedArticle(ModelState);
 
 impl Model for IndexedArticle {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_articles")
             .timestamps(None, None)
@@ -89,6 +93,8 @@ impl Model for IndexedArticle {
 struct Comment(ModelState);
 
 impl Model for Comment {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_comments")
             .timestamps(None, None)
@@ -112,6 +118,8 @@ impl Model for Comment {
 struct StreamedComment(ModelState);
 
 impl Model for StreamedComment {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_comments")
             .timestamps(None, None)
@@ -156,6 +164,8 @@ impl ModelEventListener<StreamedComment> for RejectThirdComment {
 struct Reaction(ModelState);
 
 impl Model for Reaction {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("pagination_reactions").timestamps(None, None);
@@ -176,6 +186,8 @@ impl Model for Reaction {
 struct Activity(ModelState);
 
 impl Model for Activity {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("pagination_activities").timestamps(None, None);
@@ -196,6 +208,8 @@ impl Model for Activity {
 struct Label(ModelState);
 
 impl Model for Label {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_labels").timestamps(None, None);
         &META
@@ -215,6 +229,8 @@ impl Model for Label {
 struct KeyedLabel(ModelState);
 
 impl Model for KeyedLabel {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("pagination_labels").timestamps(None, None);
         &META
@@ -244,6 +260,8 @@ impl Model for KeyedLabel {
 struct PageMembership(ModelState);
 
 impl Model for PageMembership {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("pagination_memberships").timestamps(None, None);

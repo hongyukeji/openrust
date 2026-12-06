@@ -281,7 +281,7 @@ impl<M: Model> ModelIdentifier<M> {
                 return Err(DatabaseError::ModelNotFound(M::metadata().table));
             }
             restoration_query::<M>(self.connection.as_deref())?
-                .find_or_fail(key)
+                .find_value_or_fail(key)
                 .await?
         };
         let paths: Vec<_> = self.relations.iter().map(String::as_str).collect();

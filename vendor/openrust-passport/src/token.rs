@@ -7,6 +7,8 @@ use openrust::database::{
 #[derive(Default)]
 pub struct Token(ModelState);
 impl Model for Token {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("oauth_access_tokens")
             .incrementing(false)

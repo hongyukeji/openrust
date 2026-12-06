@@ -75,6 +75,8 @@ impl Vault {
 }
 
 impl Model for Vault {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("vaults")
             .fillable(&["token", "codes"]);

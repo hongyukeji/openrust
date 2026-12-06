@@ -304,7 +304,7 @@ async fn exercise_models() -> DatabaseResult<()> {
         );
         assert_eq!(
             Client::query_on(&db)
-                .find(first.get_key().await.unwrap())
+                .find_value(first.get_key().await.unwrap())
                 .await?
                 .unwrap()
                 .get_attribute_value("revoked")?,
@@ -657,6 +657,8 @@ macro_rules! custom_model {
     ($name:ident, $table:literal, $trait:ident) => {
         struct $name(ModelState);
         impl Model for $name {
+            type Key = String;
+
             fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
                 static META: openrust::database::eloquent::ModelMetadata =
                     openrust::database::eloquent::ModelMetadata::new($table)
@@ -847,6 +849,8 @@ async fn mysql_custom_token_registration_retains_models_events_and_separate_conn
 
 struct ManagementUser(ModelState);
 impl Model for ManagementUser {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("management_users")
@@ -914,7 +918,7 @@ async fn mysql_owner_and_user_relations_keep_primary_and_authentication_keys_dis
     .unwrap();
     user.save().await.unwrap();
     let user = ManagementUser::query_on(&main)
-        .find(user.get_key().unwrap().clone())
+        .find_value(user.get_key().unwrap().clone())
         .await
         .unwrap()
         .unwrap();
@@ -1052,7 +1056,7 @@ async fn mysql_revocation_ignores_cancelled_save_but_propagates_token_errors() {
             );
             assert_eq!(
                 Client::query_on(&db)
-                    .find(client.get_key().await.unwrap())
+                    .find_value(client.get_key().await.unwrap())
                     .await
                     .unwrap()
                     .unwrap()
@@ -1316,7 +1320,7 @@ async fn mysql_http_management_authenticates_owners_rejects_other_users_and_apps
     let id = body["client"]["id"].as_str().unwrap();
     let secret = body["secret"].as_str().unwrap();
     let db = manager.connection(Some("oauth")).unwrap();
-    let model = Client::query_on(&db).find(id).await.unwrap().unwrap();
+    let model = Client::query_on(&db).find_value(id).await.unwrap().unwrap();
     let Some(Value::Text(hash)) = model.get_attribute("secret") else {
         panic!("missing hash")
     };
@@ -1408,7 +1412,7 @@ async fn mysql_http_management_authenticates_owners_rejects_other_users_and_apps
         .await
         .unwrap();
     assert_eq!(updated.status(), 200, "{}", updated.text().await.unwrap());
-    let updated = Client::query_on(&db).find(id).await.unwrap().unwrap();
+    let updated = Client::query_on(&db).find_value(id).await.unwrap().unwrap();
     assert_eq!(
         updated.get_attribute("name"),
         Some(&Value::Text("HTTP renamed".into()))
@@ -1425,7 +1429,7 @@ async fn mysql_http_management_authenticates_owners_rejects_other_users_and_apps
         .unwrap();
     assert_eq!(rotated.status(), 200, "{}", rotated.text().await.unwrap());
     let rotated: Json = serde_json::from_str(&rotated.text().await.unwrap()).unwrap();
-    let model = Client::query_on(&db).find(id).await.unwrap().unwrap();
+    let model = Client::query_on(&db).find_value(id).await.unwrap().unwrap();
     let Some(Value::Text(hash)) = model.get_attribute("secret") else {
         panic!("missing hash")
     };

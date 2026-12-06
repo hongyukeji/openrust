@@ -17,6 +17,8 @@ const SOFT: &str = "fixture::SoftMassEntry";
 struct MassEntry<const SOFT_DELETES: bool>(ModelState);
 
 impl<const SOFT_DELETES: bool> Model for MassEntry<SOFT_DELETES> {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static HARD: ModelMetadata =
             ModelMetadata::new("fixture_mass_entries").timestamps(None, None);

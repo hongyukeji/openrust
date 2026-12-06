@@ -32,6 +32,8 @@ use std::sync::{
 #[derive(Clone)]
 struct User(ModelState);
 impl Model for User {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("tx_users")
             .primary_key("key")
@@ -74,6 +76,8 @@ impl PasskeyAuthenticatable for User {}
 #[derive(Clone)]
 struct Key(ModelState);
 impl Model for Key {
+    type Key = ::openrust::str::Ulid;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("tx_passkeys")
             .primary_key("key")
@@ -112,6 +116,8 @@ impl PasskeyModel for Key {}
 #[derive(Clone)]
 struct NoOpSave(ModelState);
 impl Model for NoOpSave {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Key::metadata()
     }
@@ -138,6 +144,8 @@ impl PasskeyModel for NoOpSave {}
 #[derive(Clone)]
 struct NoOpDelete(ModelState);
 impl Model for NoOpDelete {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         Key::metadata()
     }
@@ -386,7 +394,7 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         assert_eq!(checked.credential().await.unwrap().counter(), 1);
         tx.roll_back(None).await.unwrap();
         assert_eq!(
-            Key::find(key.clone())
+            Key::find_value(&key)
                 .await
                 .unwrap()
                 .unwrap()
@@ -434,7 +442,7 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         );
         tx.roll_back(None).await.unwrap();
         assert_eq!(
-            Key::find(key.clone())
+            Key::find_value(&key)
                 .await
                 .unwrap()
                 .unwrap()
@@ -514,7 +522,7 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         tx.roll_back(None).await.unwrap();
         service.use_passkey_model::<Key>();
         let no_op = openrust_passkeys::PasskeyRecord::new(
-            NoOpDelete::find(key.clone()).await.unwrap().unwrap(),
+            NoOpDelete::find_value(key.clone()).await.unwrap().unwrap(),
         );
         let mut tx = connection.begin_transaction().await.unwrap();
         assert!(
@@ -525,7 +533,7 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         );
         tx.roll_back(None).await.unwrap();
         let record =
-            openrust_passkeys::PasskeyRecord::new(Key::find(key.clone()).await.unwrap().unwrap());
+            openrust_passkeys::PasskeyRecord::new(Key::find_value(&key).await.unwrap().unwrap());
         observer.cancel_delete.store(true, Ordering::SeqCst);
         let mut tx = connection.begin_transaction().await.unwrap();
         assert!(
@@ -550,8 +558,9 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
             .await
             .unwrap();
         tx.roll_back(None).await.unwrap();
-        assert!(Key::find(key.clone()).await.unwrap().is_some());
-        let record = openrust_passkeys::PasskeyRecord::new(Key::find(key).await.unwrap().unwrap());
+        assert!(Key::find_value(&key).await.unwrap().is_some());
+        let record =
+            openrust_passkeys::PasskeyRecord::new(Key::find_value(key).await.unwrap().unwrap());
         let mut tx = connection.begin_transaction().await.unwrap();
         DeletePasskey
             .call_in_transaction(&user, &mut tx, &record)

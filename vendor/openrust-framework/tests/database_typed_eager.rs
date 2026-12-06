@@ -1353,6 +1353,8 @@ macro_rules! model {
         struct $name(ModelState);
 
         impl Model for $name {
+            type Key = i64;
+
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
                 &META
@@ -2775,6 +2777,25 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
     let code = EnumSyncMember::code;
     let previous = EnumSyncMember::previous;
     let keys = [PendingReview, Active, Active];
+    let required = EnumSyncMember::find_or_fail(&PendingReview).await?;
+    assert_eq!(required.code, PendingReview);
+    assert!(EnumSyncMember::find(&Archived).await?.is_none());
+    let reusable = query().filter(code.ne(PendingReview)).order_by(code.asc());
+    let selected: Vec<EnumSyncMember> = reusable.find_many(keys.as_slice()).await?;
+    assert_eq!(
+        selected
+            .iter()
+            .map(|member| &member.code)
+            .collect::<Vec<_>>(),
+        [&Active]
+    );
+    assert!(reusable.find(PendingReview).await?.is_none());
+    assert!(
+        reusable
+            .find_many(std::iter::empty::<SyncMemberCode>())
+            .await?
+            .is_empty()
+    );
     let found = query()
         .order_by(code.asc())
         .find_many_or_fail(keys.as_slice())
@@ -6811,7 +6832,14 @@ async fn exercise_morph_eager(connection: &Connection) -> DatabaseResult<()> {
         Some("reporting")
     );
     let inherited = Source::query()?.with(Source::target.query::<Post>(|posts| posts));
-    let loaded = Db::using_connection("reporting", inherited.find_or_fail(2)).await?;
+    let prepared = inherited.find_or_fail(2);
+    let loaded = Db::using_connection("reporting", prepared).await?;
+    assert_eq!(
+        morph_target::<Post>(&loaded).unwrap().get_connection_name(),
+        Some("eager")
+    );
+    let loaded =
+        Db::using_connection("reporting", async { inherited.find_or_fail(2).await }).await?;
     assert_eq!(
         morph_target::<Post>(&loaded).unwrap().get_connection_name(),
         Some("reporting")

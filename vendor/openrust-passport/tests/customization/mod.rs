@@ -10,6 +10,8 @@ macro_rules! grant_model {
     ($name:ident, $table:literal, $base:ty) => {
         struct $name(ModelState);
         impl Model for $name {
+            type Key = String;
+
             fn metadata() -> &'static ModelMetadata {
                 static META: ModelMetadata = ModelMetadata::new($table)
                     .connection("main")
@@ -45,6 +47,8 @@ grant_model!(
 );
 struct CustomClient(ModelState);
 impl Model for CustomClient {
+    type Key = ::openrust::str::Uuid;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_clients")
             .connection("main")
@@ -179,7 +183,7 @@ async fn mysql_all_five_selected_models_issue_refresh_revoke_purge_and_stay_appl
             openrust::container::Callback::new(&[], move |_| async move {
                 let client = CustomClient::query()
                     .unwrap()
-                    .find(public)
+                    .find_value(public)
                     .await
                     .unwrap()
                     .unwrap();
@@ -450,6 +454,8 @@ async fn mysql_custom_token_route_and_provider_keep_default_routes_suppressed() 
 
 struct ForeignCode(ModelState);
 impl Model for ForeignCode {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("custom_codes")
             .connection("foreign")

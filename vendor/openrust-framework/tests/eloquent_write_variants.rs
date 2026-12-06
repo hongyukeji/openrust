@@ -16,6 +16,8 @@ use tokio::sync::Notify;
 
 struct Item(ModelState);
 impl Model for Item {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_write_items")
             .timestamps(None, None)

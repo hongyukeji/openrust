@@ -2731,6 +2731,8 @@ async fn usage_loads_eloquent_users_in_one_query() {
 
     struct UsageUser(ModelState);
     impl Model for UsageUser {
+        type Key = i64;
+
         fn metadata() -> &'static ModelMetadata {
             static META: ModelMetadata =
                 ModelMetadata::new("pulse_eloquent_users").timestamps(None, None);

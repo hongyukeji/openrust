@@ -234,6 +234,8 @@ impl Scope<CustomClient> for Visible {
     }
 }
 impl Model for CustomClient {
+    type Key = ::openrust::str::Ulid;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("ulid_clients")
             .connection("main")
@@ -484,6 +486,8 @@ async fn mysql_http_lookup_keeps_two_apps_and_successive_requests_isolated() {
 
 struct OwnerUser(ModelState);
 impl Model for OwnerUser {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("users").guarded(&[]);
         &META
@@ -653,7 +657,7 @@ async fn mysql_creation_update_and_secret_rotation_keep_actual_eloquent_models()
                 .unwrap();
             assert!(rotated.as_str() != secret.as_str());
             let fresh = Client::query_on(&db)
-                .find(id.clone())
+                .find_value(id.clone())
                 .await
                 .unwrap()
                 .unwrap();
@@ -801,6 +805,8 @@ async fn mysql_creation_update_and_secret_rotation_keep_actual_eloquent_models()
 
 struct DatedClient(ModelState);
 impl Model for DatedClient {
+    type Key = ::openrust::str::Uuid;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("dated_clients")
             .connection("main")
@@ -968,7 +974,7 @@ async fn verify_model_connections() -> DatabaseResult<Json> {
     ]))?;
     assert!(client.save().await?);
     let key = client.get_key().unwrap().clone();
-    let mut loaded = Client::find(key.clone()).await?.unwrap();
+    let mut loaded = Client::find_value(key.clone()).await?.unwrap();
     assert_eq!(
         loaded.get_attribute_value("name")?,
         Some("direct model".into())
@@ -1007,7 +1013,7 @@ async fn verify_model_connections() -> DatabaseResult<Json> {
     assert_eq!(Client::default().get_connection()?.get_name(), "main");
     assert_eq!(
         Client::query_on(&configured)
-            .find(key.clone())
+            .find_value(key.clone())
             .await?
             .unwrap()
             .get_attribute_value("name")?,
@@ -1022,11 +1028,16 @@ async fn verify_model_connections() -> DatabaseResult<Json> {
             "passport.connection"
         ))
     ));
-    assert!(Client::query().is_err());
+    assert!(matches!(
+        Client::query()?.find_value(&key).await,
+        Err(openrust::database::DatabaseError::InvalidConfiguration(
+            "passport.connection"
+        ))
+    ));
     assert_eq!(loaded.get_connection()?.get_name(), "oauth");
     Config::set("passport.connection", json!("oauth")).unwrap();
     assert!(loaded.delete().await?);
-    assert!(Client::find(key).await?.is_none());
+    assert!(Client::find_value(key).await?.is_none());
     Ok(
         json!({"configured":"oauth", "explicit":"main", "bound":"oauth",
         "transaction_mismatch_rejected":true, "default":"main"}),
@@ -1266,7 +1277,7 @@ fn factory_create(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let plain = model.plain_secret.as_ref().unwrap();
         let stored = Client::query()
             .unwrap()
-            .find(model.get_key().unwrap().clone())
+            .find_value(model.get_key().unwrap().clone())
             .await
             .unwrap()
             .unwrap();

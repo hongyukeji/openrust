@@ -190,6 +190,8 @@ impl Session {
 pub struct NotebookEntry(ModelState);
 
 impl Model for NotebookEntry {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("notebook_entries")
             .fillable(&["title"])

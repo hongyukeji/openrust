@@ -37,6 +37,8 @@ fn describe_member(value: &Json, key: &ArrayKey) -> DatabaseResult<Json> {
 }
 
 impl Model for Record {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("encrypted_records")
             .incrementing(false)

@@ -3317,6 +3317,8 @@ fn admin_fixture_user(
 struct OtherAccount(openrust::database::eloquent::ModelState);
 #[cfg(feature = "sanctum")]
 impl openrust::database::eloquent::Model for OtherAccount {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("admins").timestamps(None, None);

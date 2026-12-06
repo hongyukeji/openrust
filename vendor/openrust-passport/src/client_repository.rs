@@ -325,7 +325,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                 .r#where("owner_type", "=", user.morph_class);
             if let Some(id) = id {
                 return query
-                    .find(id)
+                    .find_value(id)
                     .await
                     .map(|model| model.into_iter().map(ClientRecord::new).collect());
             }
@@ -425,7 +425,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
         Box::pin(async move {
             let connection = self.connection()?;
             <M as ClientModel>::new_query(&connection)
-                .find(id)
+                .find_value(id)
                 .await
                 .map(|model| model.map(ClientRecord::new))
         })

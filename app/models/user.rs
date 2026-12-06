@@ -38,6 +38,8 @@ openrust::model_fields! {
 pub(crate) struct User(ModelState);
 
 impl Model for User {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new(User::TABLE)
             .fillable(&[User::NAME, User::EMAIL, User::PASSWORD])

@@ -106,6 +106,8 @@ impl JobMiddleware for Tag {
 struct QueuedModel(ModelState);
 
 impl Model for QueuedModel {
+    type Key = i64;
+
     fn new_collection(models: Vec<Self>) -> Collection<Self> {
         Collection::from_entries(
             models
@@ -205,6 +207,8 @@ impl JobHandler for RestoreModels {
 struct QueuedPivot(ModelState);
 
 impl Model for QueuedPivot {
+    type Key = i64;
+
     fn new_collection(models: Vec<Self>) -> Collection<Self> {
         Collection::from_entries(
             models

@@ -16,6 +16,8 @@ use serde_json::{Value as Json, json};
 struct Record(ModelState);
 
 impl Model for Record {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("uri_records")
             .timestamps(None, None)
@@ -78,7 +80,7 @@ async fn verify(config: Json, id: &str) {
         .set_value_object("link", Some(Uri::of("../new?#").unwrap()))
         .unwrap();
     assert!(record.save().await.unwrap());
-    record = query().find_or_fail(key.clone()).await.unwrap();
+    record = query().find_value_or_fail(&key).await.unwrap();
     assert_eq!(record.to_array().unwrap()["link"], json!("../new?#"));
     assert_eq!(
         record
@@ -102,7 +104,7 @@ async fn verify(config: Json, id: &str) {
 
     record.set_attribute_value("link", Value::Null).unwrap();
     assert!(record.save().await.unwrap());
-    record = query().find_or_fail(key).await.unwrap();
+    record = query().find_value_or_fail(key).await.unwrap();
     assert!(record.get_value_object::<Uri>("link").unwrap().is_none());
     assert_eq!(record.to_array().unwrap()["link"], Json::Null);
     db.statement("DROP TABLE uri_records", &[]).await.unwrap();

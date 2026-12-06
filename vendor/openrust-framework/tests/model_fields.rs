@@ -24,6 +24,8 @@ model_fields! {
     }
 }
 impl Model for Person {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
             ModelMetadata::new("field_reference_people").timestamps(None, None);

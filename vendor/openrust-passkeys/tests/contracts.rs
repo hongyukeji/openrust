@@ -100,6 +100,8 @@ fn passkey_metadata_keeps_server_owned_foreign_key_out_of_mass_assignment() {
 #[derive(Clone, Default)]
 struct SelectedPasskey(Passkey);
 impl Model for SelectedPasskey {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("selected_passkeys").primary_key("pk");

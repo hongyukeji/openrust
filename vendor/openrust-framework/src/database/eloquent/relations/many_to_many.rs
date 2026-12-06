@@ -170,7 +170,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         let key: DatabaseResult<Value> = key.try_into().map_err(Into::into);
         let query = self.related_query();
         with_query_caller(std::panic::Location::caller(), async move {
-            query.find(key?).await
+            query.find_value(key?).await
         })
     }
 
@@ -186,7 +186,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
         let key: DatabaseResult<Value> = key.try_into().map_err(Into::into);
         let query = self.related_query();
         with_query_caller(std::panic::Location::caller(), async move {
-            query.find_or_fail(key?).await
+            query.find_value_or_fail(key?).await
         })
     }
 
@@ -358,7 +358,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
     }
 }
 
-type RelatedKey<D> = <<D as NestedRelation>::Related as MorphModel>::Key;
+type RelatedKey<D> = <<D as NestedRelation>::Related as Model>::Key;
 
 impl<D: JoinDescriptor> ManyToMany<D>
 where

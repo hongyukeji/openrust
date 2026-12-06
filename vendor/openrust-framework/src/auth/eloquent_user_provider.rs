@@ -47,7 +47,7 @@ impl<M: Model + Authenticatable> EloquentUserProvider<M> {
         id: &'a AuthIdentifier,
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
         Box::pin(async move {
-            let user = self.query()?.find(Value::from(id.clone())).await?;
+            let user = self.query()?.find_value(Value::from(id.clone())).await?;
             Ok(user
                 .filter(|user| {
                     user.get_key()

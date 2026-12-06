@@ -7,6 +7,8 @@ use openrust::database::{
 #[derive(Default)]
 pub struct RefreshToken(ModelState);
 impl Model for RefreshToken {
+    type Key = String;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("oauth_refresh_tokens")
             .incrementing(false)

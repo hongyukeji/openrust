@@ -10,6 +10,8 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 pub struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights")
             .fillable(&["name", "active"])
@@ -101,23 +103,28 @@ async fn author_scores(id: i64) -> DatabaseResult<(u64, i64)> {
 
 ### 复用模型查询 {#reusing-a-model-query}
 
-查询方法 `get`、`first`、`find` 和 `sole` 借用同一个构造器，每次读取使用各自的查询快照。`get` 返回已按配置预加载关系的 `Vec<M>`。需要 [Eloquent 集合操作](./collections.md)或自定义集合键时，使用 `get_collection`。`find` 接受可转换为数据库值的主键，并与已有条件一起筛选。`sole` 要求恰好匹配一条记录。
+查询方法 `get`、`first`、`find`、`find_many` 和 `sole` 借用同一个构造器。每次查找应用各自的筛选条件，保留已配置的预加载。`get` 和 `find_many` 按查询顺序返回 `Vec<M>`。需要 [Eloquent 集合操作](./collections.md)或自定义集合键时，使用 `get_collection`。`sole` 要求恰好匹配一条记录。
+
+`find` 和 `find_or_fail` 接受与 `Model::Key` 兼容的值或表达式，`find_many` 接受模型主键的迭代器或借用切片。`#[model]` 从主键字段生成键类型，手写 `Model` 时须声明 `type Key`。收到动态数据库 `Value` 时，使用 `find_value` 或 `find_value_or_fail`。用 `find_many_values` 查询数据库值切片，或用 `find_many_collection` 查询可转换为数据库值的迭代器。两个批量方法均保留模型的集合键。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Model};
 
-pub async fn find_within_window<M: Model>(key: i64) -> DatabaseResult<(Vec<M>, Option<M>)> {
+pub async fn find_within_window<M: Model<Key = i64>>(
+    key: i64,
+) -> DatabaseResult<(Vec<M>, Option<M>)> {
     let mut query = M::query()?;
     query.where_key([1, 2, 3]);
     let found = query.find(key).await?;
-    let models = query.get().await?;
+    let selected = [1_i64, 3];
+    let models = query.find_many(selected.as_slice()).await?;
     Ok((models, found))
 }
 ```
 
 ### 选择模型连接 {#model-query-connection}
 
-`get`、`first`、`find` 和 `sole` 在调用时解析连接。需要用临时默认连接时，在传给 `Db::using_connection` 的 future 内调用读取方法。模型配置了连接名称时，从当前应用解析该名称。已加载的模型使用原连接执行写入，未单独配置连接的关联模型也沿用该连接。
+`get`、`first`、`find`、`find_many` 和 `sole` 在调用时解析连接。需要用临时默认连接时，在传给 `Db::using_connection` 的 future 内调用读取方法。模型配置了连接名称时，从当前应用解析该名称。已加载的模型使用原连接执行写入，未单独配置连接的关联模型也沿用该连接。
 
 ```rust
 use openrust::database::{DatabaseResult, Db, eloquent::Model};
@@ -926,6 +933,8 @@ use openrust::{
 struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("flights").fillable(&["name"]);
         &META

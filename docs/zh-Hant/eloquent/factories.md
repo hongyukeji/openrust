@@ -23,6 +23,8 @@ use openrust::database::eloquent::{
 struct Flight(ModelState);
 
 impl Model for Flight {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("flights");
         &METADATA

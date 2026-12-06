@@ -26,6 +26,8 @@ struct Author(ModelState);
 struct Entry(ModelState);
 
 impl Model for Author {
+    type Key = i64;
+
     fn named_relations() -> NamedRelations<Self> {
         NamedRelations::default()
             .nested("entries", || {
@@ -67,6 +69,8 @@ impl Model for Author {
 }
 
 impl Model for Entry {
+    type Key = i64;
+
     fn new_collection(mut models: Vec<Self>) -> Collection<Self> {
         for model in &mut models {
             if model.get_attribute("name") == Some(&"explicit child".into()) {
@@ -648,7 +652,7 @@ async fn verify_configured_callbacks(connection: &Connection) {
             .all(|a| a.get_attribute("name") == Some(&"made".into()))
     );
     let persisted = Author::query_on(connection)
-        .find(no_making.get_key().unwrap().clone())
+        .find_value(no_making.get_key().unwrap().clone())
         .await
         .unwrap()
         .unwrap();
@@ -659,7 +663,7 @@ async fn verify_configured_callbacks(connection: &Connection) {
         .unwrap();
     assert_eq!(fresh.get_attribute("name"), Some(&"created".into()));
     let persisted = Author::query_on(connection)
-        .find(fresh.get_key().unwrap().clone())
+        .find_value(fresh.get_key().unwrap().clone())
         .await
         .unwrap()
         .unwrap();
@@ -698,7 +702,7 @@ async fn verify_recycled_children(connection: &Connection) {
     assert_eq!(children.len(), 1);
     assert_ne!(children[0].get_key(), Some(&owned_key));
     let prior = Entry::query_on(connection)
-        .find(owned_key)
+        .find_value(owned_key)
         .await
         .unwrap()
         .unwrap();

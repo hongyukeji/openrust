@@ -30,6 +30,8 @@ fn connection(driver: &str, url: Option<&str>) -> Connection {
 struct Document(ModelState);
 
 impl Model for Document {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("documents").timestamps(None, None);
         &METADATA

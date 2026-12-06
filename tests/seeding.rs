@@ -210,6 +210,8 @@ struct FactoryChild(ModelState);
 macro_rules! factory_model {
     ($model:ident, $table:literal, $relations:expr) => {
         impl Model for $model {
+            type Key = i64;
+
             fn metadata() -> &'static ModelMetadata {
                 static METADATA: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
                 &METADATA
@@ -263,6 +265,8 @@ struct PolymorphicFactories;
 struct BulkSeed(ModelState);
 
 impl Model for BulkSeed {
+    type Key = ::openrust::str::Uuid;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("seed_bulk")
             .guarded(&["*"])
@@ -1592,7 +1596,7 @@ impl Seeder for PolymorphicFactories {
             // 验证同库的独立连接，不另建隔离数据库。
             let foreign_connection = foreign.connect(json!({"url":url}));
             let foreign_owner = FactoryOwner::query_on(&foreign_connection)
-                .find_or_fail(first[0].get_attribute("owner_id").unwrap().clone())
+                .find_value_or_fail(first[0].get_attribute("owner_id").unwrap().clone())
                 .await?;
             let independent = children()
                 .r#for(subject(), owners())
@@ -1620,7 +1624,7 @@ impl Seeder for PolymorphicFactories {
             );
 
             let recycled = FactoryOwner::query_on(connection)
-                .find_or_fail(reusable_ids[0].clone())
+                .find_value_or_fail(reusable_ids[0].clone())
                 .await?;
             let recycled_id = recycled.get_key().unwrap().clone();
             let owner = owners()
@@ -1641,7 +1645,7 @@ impl Seeder for PolymorphicFactories {
                 .pluck_values("child_id")
                 .await?;
             let linked = FactoryChild::query_on(connection)
-                .find_or_fail(attached[0].clone())
+                .find_value_or_fail(attached[0].clone())
                 .await?;
             assert_eq!(linked.get_attribute("owner_id"), Some(&recycled_id));
             let draft = children()
@@ -3072,6 +3076,8 @@ fn faker_coordinates_preserve_bounds_precision_and_unique_history() -> DatabaseR
 struct TrashedProbe(ModelState);
 
 impl Model for TrashedProbe {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("trashed_factory_probe")
             .timestamps(None, None)
@@ -3185,6 +3191,8 @@ async fn factory_trashed_state_respects_scopes_on_sqlite_and_mysql() {
 struct ConditionalProbe(ModelState);
 
 impl Model for ConditionalProbe {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata =
             ModelMetadata::new("conditional_factory_probe").timestamps(None, None);
@@ -3333,6 +3341,8 @@ struct ChildProbe(ModelState);
 macro_rules! probe_model {
     ($model:ident, $table:literal) => {
         impl Model for $model {
+            type Key = i64;
+
             fn metadata() -> &'static ModelMetadata {
                 static METADATA: ModelMetadata = ModelMetadata::new($table).timestamps(None, None);
                 &METADATA
@@ -3729,7 +3739,7 @@ async fn verify_deferred_factory_owner(connection: &Connection) -> DatabaseResul
     );
 
     let owner = ExpansionOwner::query_on(connection)
-        .find_or_fail(generated_key.clone())
+        .find_value_or_fail(generated_key.clone())
         .await?;
     let replaced = children()
         .for_existing(relation(), owner)
@@ -3837,11 +3847,11 @@ async fn verify_factory_parent_cache(
     );
 
     let local_owner = ExpansionOwner::query_on(connection)
-        .find_or_fail(raw["owner_id"].clone())
+        .find_value_or_fail(raw["owner_id"].clone())
         .await?;
     let local_key = local_owner.get_key().unwrap().clone();
     let remote_owner = ExpansionOwner::query_on(independent)
-        .find_or_fail(independent_result[0]["owner_id"].clone())
+        .find_value_or_fail(independent_result[0]["owner_id"].clone())
         .await?;
     let remote_key = remote_owner.get_key().unwrap().clone();
     let recycled = Factory::<ExpansionChild>::new(Attributes::new);
@@ -3930,6 +3940,8 @@ async fn factory_parent_cache_survives_calls_and_respects_connections() {
 struct ShortcutModel(ModelState);
 
 impl Model for ShortcutModel {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("factory_shortcuts")
             .timestamps(None, None)
@@ -5018,6 +5030,8 @@ fn factory_parent_creation_runs_through_artisan_on_sqlite_and_mysql() {
 struct InsertProjection(ModelState);
 
 impl Model for InsertProjection {
+    type Key = i64;
+
     fn metadata() -> &'static ModelMetadata {
         static METADATA: ModelMetadata = ModelMetadata::new("factory_insert_projection")
             .timestamps(None, None)
@@ -5949,6 +5963,8 @@ struct CustomFactoryPivot(ModelState);
 macro_rules! pivot_model {
     ($model:ident, $metadata:expr, $($extra:item),*) => {
         impl Model for $model {
+            type Key = i64;
+
             fn metadata() -> &'static ModelMetadata {
                 static METADATA: ModelMetadata = $metadata;
                 &METADATA

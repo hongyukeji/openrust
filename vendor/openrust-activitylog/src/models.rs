@@ -32,6 +32,8 @@ pub mod concerns;
 #[derive(Clone)]
 pub struct Activity(openrust::database::eloquent::ModelState);
 impl openrust::database::eloquent::Model for Activity {
+    type Key = i64;
+
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         static META: openrust::database::eloquent::ModelMetadata =
             openrust::database::eloquent::ModelMetadata::new("activity_log").guarded(&[]);
