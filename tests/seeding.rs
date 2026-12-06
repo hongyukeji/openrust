@@ -628,29 +628,18 @@ impl Seeder for PolymorphicFactories {
                     ])
                 })
             };
-            bulk_factory()
-                .count(0)
-                .insert_on(connection, Attributes::new())
-                .await?;
+            assert_eq!(bulk_factory().count(0).insert().await?, 0);
             bulk_factory().insert(Attributes::new()).await?;
-            bulk_factory()
+            let inserts = bulk_factory()
                 .sequence(|index| {
                     Attributes::from([("label".into(), format!("factory-{index}").into())])
                 })
-                .after_making(|model| {
-                    model.set_attribute("score", 52_i64);
-                    Ok(())
-                })
-                .has(
-                    openrust::database::eloquent::relations::HasMany::new("id", "owner_id"),
-                    Factory::<FactoryChild>::new(Attributes::new)
-                        .after_making(|_| Err(DatabaseError::InvalidQuery("bulk created a child")))
-                        .count(1),
-                )
-                .after_creating(|_| Err(DatabaseError::InvalidQuery("bulk ran afterCreating")))
+                .set("score", 52_i64)
+                .after_making(|_| panic!("direct insert ran after_making"))
                 .count(2)
-                .insert_on(connection, Attributes::new())
+                .insert()
                 .await?;
+            assert_eq!(inserts, 2);
             let rows = connection
                 .table("seed_bulk")
                 .r#where("label", "like", "factory-%")
@@ -4355,12 +4344,27 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
             .await?,
         0
     );
-    single
-        .insert_with_parent_on(connection, &parent, overrides())
+    assert!(matches!(
+        single.insert_with_parent_on(connection, &parent, overrides()).await,
+        Err(DatabaseError::InvalidQuery(message)) if message.contains("after_creating")
+    ));
+    let insert_attributes = || {
+        let mut attributes = overrides();
+        attributes.insert("label".into(), "inserted".into());
+        attributes
+    };
+    factory()
+        .without_after_creating()
+        .insert_with_parent_on(connection, &parent, insert_attributes())
         .await?;
-    batch
-        .insert_with_parent_on(connection, &parent, overrides())
-        .await?;
+    assert_eq!(
+        factory()
+            .without_after_creating()
+            .count(2)
+            .insert_with_parent_on(connection, &parent, insert_attributes())
+            .await?,
+        2
+    );
     let rows = connection.table("expansion_children");
     assert_eq!(rows.count_column("*").await?, 3);
     let rows = ExpansionChild::query_on(connection)
@@ -4371,7 +4375,7 @@ async fn verify_make_and_insert_parent(connection: &Connection) -> DatabaseResul
             model.get_attribute("context_key"),
             Some(Value::Integer(1) | Value::Unsigned(1))
         ) && model.get_attribute("owner_id") == Some(&Value::Null)
-            && model.get_attribute("label") == Some(&"made".into())
+            && model.get_attribute("label") == Some(&"inserted".into())
     }));
     assert_eq!(
         connection

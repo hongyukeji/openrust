@@ -2195,13 +2195,17 @@ async fn mixed_sequence<M: Model, P: Model>(
 }
 ```
 
-Use `insert(attributes)` on a single or counted factory to bulk-insert the generated rows, or `insert_on(connection, attributes)` to select the connection explicitly. The factory runs `after_making` and resolves any required parent keys. The bulk write skips target model persistence events, child creation and `after_creating`. Before writing, the factory projects attributes through read accessors and serialization casts, includes hidden attributes subject to the visible allowlist, and skips appended attributes. The insert builder then reapplies setters and write casts. Rust keeps typed database values during this projection, including binary data.
+Use `count(n).insert().await` to write the generated rows and return the number inserted. Use `state` or `set` for overrides and `insert_on(connection, attributes)` when you need an explicit connection. A single factory accepts overrides through `insert(attributes)`.
+
+Direct insertion sets model timestamps and generated keys. It skips model hooks, model events, and `after_making`. Supply existing parents with `r#for` or `recycle`, or provide the foreign key in the state. A missing required column, an association that would create rows, or a registered `after_creating` callback returns an error before insertion. Use `create` when you need related writes or creation callbacks.
+
+Rows with different columns are written separately so omitted columns can use database defaults. Large runs are split at the binding limit. Each insert statement can succeed independently, so a database failure can leave rows from earlier statements in place. Hand-written models retain their accessors and serialization projection, including hidden attributes allowed by the visible list and excluding appended attributes.
 
 ```rust
-use openrust::database::{DatabaseResult, eloquent::{Attributes, Model, factories::Factory}};
+use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
 
-async fn insert_projected<M: Model>(factory: Factory<M>) -> DatabaseResult<()> {
-    factory.count(2).insert(Attributes::new()).await
+async fn insert_projected<M: Model>(factory: Factory<M>) -> DatabaseResult<u64> {
+    factory.count(2).insert().await
 }
 ```
 
@@ -2258,7 +2262,7 @@ async fn insert_for_parent<M: Model, P: Model>(
     factory: &FactoryBatch<M>,
     parent: &P,
     attributes: Attributes,
-) -> DatabaseResult<()> {
+) -> DatabaseResult<u64> {
     factory.insert_with_parent(parent, attributes).await
 }
 ```

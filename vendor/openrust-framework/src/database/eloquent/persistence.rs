@@ -423,15 +423,9 @@ pub(super) async fn write_declared_rows<M: Model>(
     let draft = M::from_state(ModelState::default());
     let connection = draft.get_connection()?;
     let table = draft.get_table();
-    let metadata = M::metadata();
-    let timestamps = [metadata.created_at, metadata.updated_at];
-    let time = timestamps
-        .iter()
-        .any(Option::is_some)
-        .then(|| timestamp(&connection, metadata.date_format))
-        .transpose()?;
+    let time = declared_insert_timestamp::<M>(&connection)?;
     if let BatchWrite::Upsert { updates, .. } = &mut write
-        && let Some(column) = metadata.updated_at
+        && let Some(column) = M::metadata().updated_at
         && !updates.contains(&column)
     {
         updates.push(column);
@@ -441,24 +435,7 @@ pub(super) async fn write_declared_rows<M: Model>(
         let mut model = M::from_state(ModelState::default());
         model.state_mut().connection = Some(connection.clone());
         model.force_fill_async(attributes).await?;
-        if model.uses_unique_ids_for_instance() {
-            model.set_unique_ids().await?;
-        }
-        let mut attributes = std::mem::take(&mut model.state_mut().attributes);
-        if let Some(time) = &time {
-            for column in timestamps.into_iter().flatten() {
-                attributes
-                    .entry(column.into())
-                    .or_insert_with(|| time.clone());
-            }
-        }
-        require_declared_columns(table, required, &attributes)?;
-        casts::validate_encrypted_values::<M>(
-            &attributes,
-            &model.state().casts,
-            Some(&connection),
-        )?;
-        prepared.push(attributes);
+        prepared.push(prepare_declared_model(&connection, model, required, time.as_ref()).await?);
     }
 
     // 不同列形状需要单独写入，以保留每行省略列的数据库默认值。
@@ -478,6 +455,41 @@ pub(super) async fn write_declared_rows<M: Model>(
     }
     .await;
     finish_transaction(&mut transaction, result).await
+}
+
+pub(super) fn declared_insert_timestamp<M: Model>(
+    connection: &Connection,
+) -> DatabaseResult<Option<Value>> {
+    let metadata = M::metadata();
+    (metadata.created_at.is_some() || metadata.updated_at.is_some())
+        .then(|| timestamp(connection, metadata.date_format))
+        .transpose()
+}
+
+pub(super) async fn prepare_declared_model<M: Model>(
+    connection: &Connection,
+    mut model: M,
+    required: &[&'static str],
+    time: Option<&Value>,
+) -> DatabaseResult<Attributes> {
+    if model.uses_unique_ids_for_instance() {
+        model.set_unique_ids().await?;
+    }
+    let mut attributes = std::mem::take(&mut model.state_mut().attributes);
+    if let Some(time) = time {
+        let metadata = M::metadata();
+        for column in [metadata.created_at, metadata.updated_at]
+            .into_iter()
+            .flatten()
+        {
+            attributes
+                .entry(column.into())
+                .or_insert_with(|| time.clone());
+        }
+    }
+    require_declared_columns(model.get_table(), required, &attributes)?;
+    casts::validate_encrypted_values::<M>(&attributes, &model.state().casts, Some(connection))?;
+    Ok(attributes)
 }
 
 fn require_declared_columns(

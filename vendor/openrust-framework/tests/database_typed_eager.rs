@@ -2375,6 +2375,16 @@ mod create_hook_consumer {
         super::update_hook_consumer::observe(app)
     }
 
+    #[tokio::test]
+    async fn zero_factory_rows_need_no_application() {
+        let inserted = Factory::<Entry>::new(|| panic!("空批次读取了工厂定义"))
+            .count(0)
+            .insert()
+            .await
+            .unwrap();
+        assert_eq!(inserted, 0);
+    }
+
     async fn exercise_direct_factories(connection: &Connection) -> DatabaseResult<()> {
         let factory = |label: &'static str| {
             Factory::<Entry>::new(move || {
@@ -2490,6 +2500,139 @@ mod create_hook_consumer {
                 .await?
                 .is_none()
         );
+        Ok(())
+    }
+
+    async fn exercise_factory_insert(connection: &Connection) -> DatabaseResult<()> {
+        let owner = Owner::find(2).await?.unwrap();
+        let generated =
+            || Factory::<Owner>::new(|| Attributes::from([("id".into(), 83_i64.into())]));
+        let factory = |label: &'static str| {
+            Factory::<Entry>::new(move || {
+                Attributes::from([
+                    ("label".into(), label.into()),
+                    ("slug".into(), "直接写入".into()),
+                ])
+            })
+        };
+        let audit = || connection.table("hook_create_audit");
+        let events = audit().count().await?;
+        connection.enable_query_log();
+        connection.flush_query_log();
+        let invalid = factory("待拒绝的外键")
+            .parent_attribute("owner_id", generated())
+            .count(2)
+            .sequence(|index| {
+                if index == 0 {
+                    Attributes::from([("owner_id".into(), 2_i64.into())])
+                } else {
+                    Attributes::new()
+                }
+            })
+            .insert()
+            .await;
+        assert!(
+            matches!(invalid, Err(DatabaseError::InvalidQuery(message)) if message.contains("关联记录"))
+        );
+        assert!(matches!(
+            factory("不执行回调").after_creating(|_| panic!("直接插入执行了创建后回调")).count(1).insert().await,
+            Err(DatabaseError::InvalidQuery(message)) if message.contains("after_creating")
+        ));
+        assert!(matches!(
+            Factory::<Owner>::new(|| Attributes::from([("id".into(), 83_i64.into())]))
+                .has(Owner::entries, factory("不创建子记录"))
+                .count(1).insert().await,
+            Err(DatabaseError::InvalidQuery(message)) if message.contains("关联记录")
+        ));
+        assert!(matches!(
+            factory("外键未给出").count(1).insert().await,
+            Err(DatabaseError::MissingModelColumns { columns, .. }) if columns == ["owner_id"]
+        ));
+        assert!(connection.get_query_log().is_empty());
+        assert!(Owner::find(83).await?.is_none());
+
+        let inserted = factory("关联已有记录")
+            .r#for(Entry::owner, &owner)
+            .count(1)
+            .insert()
+            .await?;
+        assert_eq!(inserted, 1);
+        let inserted = factory("回收已有记录")
+            .r#for(Entry::owner, generated())
+            .recycle(&owner)
+            .count(1)
+            .insert()
+            .await?;
+        assert_eq!(inserted, 1);
+        let inserted = factory("覆盖生成外键")
+            .r#for(Entry::owner, generated())
+            .set("owner_id", 2_i64)
+            .count(1)
+            .insert()
+            .await?;
+        assert_eq!(inserted, 1);
+        let shaped = factory("不同列形状").count(2).sequence(|index| {
+            let mut row = Attributes::from([
+                ("label".into(), format!("不同列形状{index}").into()),
+                ("owner_id".into(), 2_i64.into()),
+            ]);
+            if index == 1 {
+                row.insert("note".into(), "显式备注".into());
+            }
+            row
+        });
+        connection.flush_query_log();
+        assert_eq!(shaped.insert().await?, 2);
+        assert_eq!(connection.get_query_log().len(), 2);
+        let row = Entry::first_where(Entry::label.eq("不同列形状1"))
+            .await?
+            .unwrap();
+        assert_eq!(row.owner_id, 2);
+        assert_eq!(row.slug, "直接写入");
+        assert_eq!(row.note.as_deref(), Some("显式备注"));
+        assert!(!row.created_at.is_empty());
+        assert_eq!(row.created_at, row.updated_at);
+        assert!(
+            Entry::first_where(Entry::label.eq("不同列形状0"))
+                .await?
+                .unwrap()
+                .note
+                .is_none()
+        );
+
+        let failure = factory("成功的独立语句")
+            .set("owner_id", 2_i64)
+            .count(2)
+            .sequence(|index| {
+                if index == 0 {
+                    Attributes::new()
+                } else {
+                    Attributes::from([
+                        ("label".into(), "不同列形状1".into()),
+                        ("note".into(), "重复标签".into()),
+                    ])
+                }
+            })
+            .insert()
+            .await;
+        assert!(failure.is_err());
+        assert!(
+            Entry::first_where(Entry::label.eq("成功的独立语句"))
+                .await?
+                .is_some()
+        );
+
+        let bulk = factory("批量直接写入")
+            .set("owner_id", 2_i64)
+            .count(6_001)
+            .sequence(|index| {
+                Attributes::from([("label".into(), format!("批量直接写入{index}").into())])
+            });
+        connection.flush_query_log();
+        assert_eq!(bulk.insert().await?, 6_001);
+        assert_eq!(connection.get_query_log().len(), 2);
+        assert_eq!(audit().count().await?, events);
+        assert!(Owner::find(83).await?.is_none());
         Ok(())
     }
 
@@ -2625,6 +2768,7 @@ mod create_hook_consumer {
         );
 
         exercise_direct_factories(connection).await?;
+        exercise_factory_insert(connection).await?;
         Box::pin(super::update_hook_consumer::exercise(connection)).await?;
         schema.drop("hook_create_audit").await?;
         schema.drop("hook_creates").await?;
@@ -9354,6 +9498,7 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body["verified"], true);
     let response = client
         .post(format!("{base}/api/declared-writes"))
+        .timeout(Duration::from_secs(30))
         .send()
         .await
         .unwrap();

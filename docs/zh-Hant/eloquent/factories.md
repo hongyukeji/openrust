@@ -2195,13 +2195,17 @@ async fn mixed_sequence<M: Model, P: Model>(
 }
 ```
 
-在單一模型或批次工廠上使用 `insert(attributes)` 批次寫入產生的列，或用 `insert_on(connection, attributes)` 指定連線。工廠會執行 `after_making` 並解析所需的上層鍵。批次寫入略過目標模型的持久化事件、子關聯建立及 `after_creating`。寫入前，工廠透過讀取存取器和序列化轉換投影屬性，仍依可見清單篩選，包含符合條件的隱藏欄位並略過追加欄位。插入建構器接著重新套用修改器與寫入轉換。Rust 投影保留資料庫值型別，包含二進位資料。
+使用 `count(n).insert().await` 直接寫入工廠產生的資料列，並傳回寫入筆數。透過 `state` 或 `set` 覆寫屬性，需要明確指定連線時使用 `insert_on(connection, attributes)`。單筆工廠透過 `insert(attributes)` 接受覆寫屬性。
+
+直接插入會自動設定時間戳記和產生鍵，略過模型鉤子、模型事件和 `after_making`。用 `r#for` 或 `recycle` 提供現有父記錄，也可在狀態中直接提供外鍵。缺少必要欄位、需要建立關聯記錄或已註冊 `after_creating` 回呼時，會在插入前報錯。需要寫入關聯或執行建立回呼時使用 `create`。
+
+欄位集合不同的資料列分開寫入，省略的欄位可使用資料庫預設值。大量同形資料列依參數上限分批。每條插入語句獨立執行，資料庫在後續語句報錯時，先前寫入的資料列可能保留。手寫模型沿用存取器及序列化投影，包含可見清單允許的隱藏屬性，並略過追加屬性。
 
 ```rust
-use openrust::database::{DatabaseResult, eloquent::{Attributes, Model, factories::Factory}};
+use openrust::database::{DatabaseResult, eloquent::{Model, factories::Factory}};
 
-async fn insert_projected<M: Model>(factory: Factory<M>) -> DatabaseResult<()> {
-    factory.count(2).insert(Attributes::new()).await
+async fn insert_projected<M: Model>(factory: Factory<M>) -> DatabaseResult<u64> {
+    factory.count(2).insert().await
 }
 ```
 
@@ -2258,7 +2262,7 @@ async fn insert_for_parent<M: Model, P: Model>(
     factory: &FactoryBatch<M>,
     parent: &P,
     attributes: Attributes,
-) -> DatabaseResult<()> {
+) -> DatabaseResult<u64> {
     factory.insert_with_parent(parent, attributes).await
 }
 ```

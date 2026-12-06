@@ -43,7 +43,12 @@ type CreateCallback<M> =
 enum FactoryBuild {
     Make,
     Create,
+    Insert,
 }
+
+const INSERT_RELATED: DatabaseError = DatabaseError::InvalidQuery(
+    "工厂 insert 无法写入关联记录，请关联或回收已有父模型，或改用 create",
+);
 
 #[derive(Clone, Copy)]
 struct RelationContext<'a> {
@@ -94,6 +99,7 @@ type ParentResolver<M> = dyn for<'a> Fn(
         &'a Connection,
         &'a mut M,
         &'a [RecycledModel],
+        FactoryBuild,
     ) -> DatabaseFuture<'a, DatabaseResult<()>>
     + Send
     + Sync;
@@ -165,6 +171,7 @@ type DeferredAttributeResolver = dyn for<'a> Fn(
         &'a Attributes,
         &'a Connection,
         &'a [RecycledModel],
+        FactoryBuild,
     ) -> DatabaseFuture<'a, DatabaseResult<Value>>
     + Send
     + Sync;
@@ -809,7 +816,10 @@ impl<M: Model> Factory<M> {
         // 让工厂状态、关系写入和生命周期回调在已有写连接上运行。
         let pool = self.nested_recycle_pool();
         let owner = with_nested_transaction(transaction, pool.clone(), |_| {
-            Box::pin(async move { self.resolve_owner_with_pool(&connection, &pool).await })
+            Box::pin(async move {
+                self.resolve_owner_with_pool(&connection, &pool, FactoryBuild::Create)
+                    .await
+            })
         })
         .await?;
         Ok(Arc::try_unwrap(owner).unwrap_or_else(|owner| M::from_state(owner.state().clone())))
@@ -819,20 +829,25 @@ impl<M: Model> Factory<M> {
         &self,
         connection: &Connection,
         inherited: &[RecycledModel],
+        build: FactoryBuild,
     ) -> DatabaseResult<Arc<M>> {
         let pool = self.recycle_pool(inherited);
-        self.resolve_owner_with_pool(connection, &pool).await
+        self.resolve_owner_with_pool(connection, &pool, build).await
     }
 
     async fn resolve_owner_with_pool(
         &self,
         connection: &Connection,
         pool: &[RecycledModel],
+        build: FactoryBuild,
     ) -> DatabaseResult<Arc<M>> {
         if let Some(entry) = recycled_owner::<M>(pool, Some(connection)) {
             return Ok(Arc::clone(&entry.model)
                 .downcast::<M>()
                 .expect("工厂所属模型类型"));
+        }
+        if matches!(build, FactoryBuild::Insert) {
+            return Err(INSERT_RELATED);
         }
         self.create_one_prepared(connection, pool, &std::sync::OnceLock::new(), None, |_| {
             Attributes::new()
@@ -1194,17 +1209,26 @@ impl<M: Model> Factory<M> {
             Ok(PreparedParent {
                 foreign_key,
                 morph_type,
-                resolve: Box::new(move |connection, model, inherited| {
+                resolve: Box::new(move |connection, model, inherited, build| {
                     let relation = Arc::clone(&relation);
                     let owner = Arc::clone(&owner);
                     let resolved = Arc::clone(&resolved);
                     Box::pin(async move {
                         let owner_connection = owner.resolve_related_connection(connection)?;
-                        let cache = resolved.for_connection(connection, &owner_connection);
-                        let owner = cache
-                            .get_or_try_init(|| owner.resolve_owner(&owner_connection, inherited))
-                            .await?;
-                        relation.associate(model, owner)
+                        let owner = if matches!(build, FactoryBuild::Insert) {
+                            owner
+                                .resolve_owner(&owner_connection, inherited, build)
+                                .await?
+                        } else {
+                            resolved
+                                .for_connection(connection, &owner_connection)
+                                .get_or_try_init(|| {
+                                    owner.resolve_owner(&owner_connection, inherited, build)
+                                })
+                                .await?
+                                .clone()
+                        };
+                        relation.associate(model, &owner)
                     })
                 }),
             })
@@ -1222,7 +1246,7 @@ impl<M: Model> Factory<M> {
         self.set_deferred_attribute(
             name.into(),
             None,
-            Box::new(move |values, _, _| Box::pin(std::future::ready(resolve(values)))),
+            Box::new(move |values, _, _, _| Box::pin(std::future::ready(resolve(values)))),
         );
         self
     }
@@ -1281,11 +1305,11 @@ impl<M: Model> Factory<M> {
         self.set_deferred_attribute(
             name,
             Some(TypeId::of::<R>()),
-            Box::new(move |values, connection, inherited| {
+            Box::new(move |values, connection, inherited, build| {
                 let owner = owner(values);
                 Box::pin(async move {
                     let connection = owner.resolve_related_connection(connection)?;
-                    let related = owner.resolve_owner(&connection, inherited).await?;
+                    let related = owner.resolve_owner(&connection, inherited, build).await?;
                     related
                         .get_key()
                         .filter(|key| !matches!(key, Value::Null))
@@ -1368,10 +1392,15 @@ impl<M: Model> Factory<M> {
             Ok(PreparedParent {
                 foreign_key,
                 morph_type,
-                resolve: Box::new(move |_, model, _| {
+                resolve: Box::new(move |_, model, _, build| {
                     let relation = Arc::clone(&relation);
                     let owner = Arc::clone(&owner);
-                    Box::pin(async move { relation.associate(model, &owner) })
+                    Box::pin(async move {
+                        if matches!(build, FactoryBuild::Insert) && !owner.state().exists() {
+                            return Err(INSERT_RELATED);
+                        }
+                        relation.associate(model, &owner)
+                    })
                 }),
             })
         }));
@@ -1751,7 +1780,7 @@ impl<M: Model> Factory<M> {
         self.create_on(&self.resolve_connection()?).await
     }
 
-    /// Inserts the generated model without saving relations or firing model persistence events.
+    /// 直接插入一行。需要创建关联或运行创建后回调时使用 `create`。
     pub async fn insert(&self, attributes: Attributes) -> DatabaseResult<()> {
         self.insert_on(&self.resolve_connection()?, attributes)
             .await
@@ -1762,8 +1791,7 @@ impl<M: Model> Factory<M> {
         connection: &Connection,
         attributes: Attributes,
     ) -> DatabaseResult<()> {
-        let model = self.make_one_on(connection, attributes).await?;
-        Self::insert_models(connection, vec![model]).await
+        self.insert_one_prepared(connection, None, attributes).await
     }
 
     /// Inserts a model constructed with a parent available to factory states.
@@ -1782,27 +1810,88 @@ impl<M: Model> Factory<M> {
         parent: &P,
         attributes: Attributes,
     ) -> DatabaseResult<()> {
-        let model = self
-            .make_with_parent_on(connection, parent, attributes)
-            .await?;
-        Self::insert_models(connection, vec![model]).await
+        self.insert_one_prepared(
+            connection,
+            Some(RelationContext::parent_only(parent)),
+            attributes,
+        )
+        .await
     }
 
-    async fn insert_models(connection: &Connection, models: Vec<M>) -> DatabaseResult<()> {
-        let rows = models
-            .into_iter()
-            .map(|mut model| {
-                model.set_hidden(&[]);
-                super::serialization::projected_attributes(&model)
-                    .map(|(name, value)| Ok((name.clone(), value?)))
-                    .collect::<DatabaseResult<Attributes>>()
-            })
-            .collect::<DatabaseResult<Vec<_>>>()?;
-        M::query_on(connection)
-            .without_global_scopes()
-            .fill_and_insert(rows)
+    async fn insert_one_prepared(
+        &self,
+        connection: &Connection,
+        relation: Option<RelationContext<'_>>,
+        attributes: Attributes,
+    ) -> DatabaseResult<()> {
+        self.validate_insert()?;
+        let model = self
+            .make_one_prepared(
+                connection,
+                &self.recycled,
+                &std::sync::OnceLock::new(),
+                relation,
+                FactoryBuild::Insert,
+                |_| attributes,
+            )
             .await?;
+        Self::insert_models(connection, vec![model]).await?;
         Ok(())
+    }
+
+    fn validate_insert(&self) -> DatabaseResult<()> {
+        if !self.after_creating.is_empty() {
+            return Err(DatabaseError::InvalidQuery(
+                "工厂 insert 无法运行 after_creating 回调，请改用 create",
+            ));
+        }
+        if !self.children.is_empty() {
+            return Err(INSERT_RELATED);
+        }
+        Ok(())
+    }
+
+    async fn insert_models(connection: &Connection, models: Vec<M>) -> DatabaseResult<u64> {
+        // 为 SQLite、PostgreSQL 和 MySQL 使用同一个保守的绑定参数上限。
+        const PARAMETERS: usize = 30_000;
+
+        let query = M::query_on(connection).without_global_scopes();
+        let rows = if M::__declared_columns().is_empty() {
+            let projected = models
+                .into_iter()
+                .map(|mut model| {
+                    model.set_hidden(&[]);
+                    super::serialization::projected_attributes(&model)
+                        .map(|(name, value)| Ok((name.clone(), value?)))
+                        .collect::<DatabaseResult<Attributes>>()
+                })
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            query.fill_for_insert(projected).await?
+        } else {
+            let time = persistence::declared_insert_timestamp::<M>(connection)?;
+            let mut rows = Vec::with_capacity(models.len());
+            for model in models {
+                rows.push(
+                    persistence::prepare_declared_model(
+                        connection,
+                        model,
+                        M::__required_create_columns(),
+                        time.as_ref(),
+                    )
+                    .await?,
+                );
+            }
+            rows
+        };
+        let table = M::metadata().table;
+        let mut inserted = 0;
+        for run in rows.chunk_by(|left, right| !left.is_empty() && left.keys().eq(right.keys())) {
+            let chunk_size = (PARAMETERS / run[0].len().max(1)).max(1);
+            for chunk in run.chunks(chunk_size) {
+                inserted += connection.table(table).insert_count(chunk).await?;
+            }
+        }
+        Ok(inserted)
     }
 
     pub async fn create_on(&self, connection: &Connection) -> DatabaseResult<M> {
@@ -2013,7 +2102,7 @@ impl<M: Model> Factory<M> {
         let mut pending = self.prepare_attributes(connection, context, faker)?;
         let attributes = state(&pending.values);
         pending.values.extend(attributes);
-        self.resolve_attributes(connection, &self.recycled, &mut pending)
+        self.resolve_attributes(connection, &self.recycled, &mut pending, FactoryBuild::Make)
             .await?;
         let mut expanded = pending.model.state().attributes.clone();
         expanded.extend(pending.values);
@@ -2087,6 +2176,7 @@ impl<M: Model> Factory<M> {
         connection: &Connection,
         pool: &[RecycledModel],
         pending: &mut FactoryAttributes<M>,
+        build: FactoryBuild,
     ) -> DatabaseResult<()> {
         let mut last_parent = BTreeMap::new();
         for (index, parent) in pending.parents.iter().enumerate() {
@@ -2100,7 +2190,7 @@ impl<M: Model> Factory<M> {
             {
                 continue;
             }
-            (parent.resolve)(connection, &mut pending.model, pool).await?;
+            (parent.resolve)(connection, &mut pending.model, pool, build).await?;
         }
         self.expand_deferred_attributes(
             connection,
@@ -2108,6 +2198,7 @@ impl<M: Model> Factory<M> {
             &mut pending.values,
             pool,
             &last_parent,
+            build,
         )
         .await
     }
@@ -2119,6 +2210,7 @@ impl<M: Model> Factory<M> {
         values: &mut Attributes,
         pool: &[RecycledModel],
         explicit_parents: &BTreeMap<&String, usize>,
+        build: FactoryBuild,
     ) -> DatabaseResult<()> {
         if self.deferred_attributes.is_empty() {
             return Ok(());
@@ -2140,7 +2232,7 @@ impl<M: Model> Factory<M> {
             let value = if excluded {
                 Value::Null
             } else {
-                (attribute.resolve)(&resolved, connection, pool).await?
+                (attribute.resolve)(&resolved, connection, pool, build).await?
             };
             resolved.insert(attribute.name.clone(), value.clone());
             values.insert(attribute.name.clone(), value);
@@ -2169,7 +2261,9 @@ impl<M: Model> Factory<M> {
                     build,
                 )
                 .await?;
-            self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
+            if !matches!(build, FactoryBuild::Insert) {
+                self.run_callbacks(std::slice::from_mut(&mut model), &self.after_making)?;
+            }
             Ok(model)
         })
         .await
@@ -2184,7 +2278,7 @@ impl<M: Model> Factory<M> {
         build: FactoryBuild,
     ) -> DatabaseResult<M> {
         pending.values.extend(attributes.values);
-        self.resolve_attributes(connection, pool, &mut pending)
+        self.resolve_attributes(connection, pool, &mut pending, build)
             .await?;
         if matches!(build, FactoryBuild::Create) {
             let changes = M::__creating(
@@ -3037,6 +3131,9 @@ impl<M: Model> FactoryBatch<M> {
                         .await?,
                 );
             }
+            if matches!(build, FactoryBuild::Insert) {
+                return Ok(Collection::new(models));
+            }
             let mut models = M::new_collection(models);
             self.factory
                 .run_callbacks(models.models_mut(), &self.factory.after_making)?;
@@ -3173,27 +3270,24 @@ impl<M: Model> FactoryBatch<M> {
             .await
     }
 
-    /// Inserts the generated batch in one statement after running afterMaking callbacks.
-    pub async fn insert(&self, attributes: Attributes) -> DatabaseResult<()> {
-        self.insert_on(&self.factory.resolve_connection()?, attributes)
-            .await
+    /// 直接插入工厂生成的行并返回写入数量。模型钩子和事件不运行。
+    #[track_caller]
+    pub fn insert(self) -> impl Future<Output = DatabaseResult<u64>> + Send + 'static {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            if self.count.load(Ordering::Relaxed) == 0 {
+                return Ok(0);
+            }
+            self.insert_on(&self.factory.resolve_connection()?, Attributes::new())
+                .await
+        })
     }
 
     pub async fn insert_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<()> {
-        let models = self
-            .build_batch(
-                connection,
-                &self.factory.recycled,
-                None,
-                FactoryBuild::Make,
-                |_| attributes.clone(),
-            )
-            .await?;
-        Factory::<M>::insert_models(connection, models.into_iter().collect()).await
+    ) -> DatabaseResult<u64> {
+        self.insert_prepared(connection, None, attributes).await
     }
 
     /// Inserts a batch constructed with a parent available to factory states.
@@ -3201,7 +3295,7 @@ impl<M: Model> FactoryBatch<M> {
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<()> {
+    ) -> DatabaseResult<u64> {
         self.insert_with_parent_on(&self.factory.resolve_connection()?, parent, attributes)
             .await
     }
@@ -3211,9 +3305,33 @@ impl<M: Model> FactoryBatch<M> {
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<()> {
+    ) -> DatabaseResult<u64> {
+        self.insert_prepared(
+            connection,
+            Some(RelationContext::parent_only(parent)),
+            attributes,
+        )
+        .await
+    }
+
+    async fn insert_prepared(
+        &self,
+        connection: &Connection,
+        relation: Option<RelationContext<'_>>,
+        attributes: Attributes,
+    ) -> DatabaseResult<u64> {
+        if self.count.load(Ordering::Relaxed) == 0 {
+            return Ok(0);
+        }
+        self.factory.validate_insert()?;
         let models = self
-            .make_with_parent_on(connection, parent, attributes)
+            .build_batch(
+                connection,
+                &self.factory.recycled,
+                relation,
+                FactoryBuild::Insert,
+                |_| attributes.clone(),
+            )
             .await?;
         Factory::<M>::insert_models(connection, models.into_iter().collect()).await
     }

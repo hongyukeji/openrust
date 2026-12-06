@@ -786,7 +786,7 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 声明式模型的工厂直接创建与 `create!` 工厂入口共用创建草稿投影。现行 `Factory::create().await` 的调用与返回类型保留，列覆盖仍可使用工厂状态、`create_one` 或 `create!` 构建器。工厂事务覆盖声明式计数、显式多条记录及涉及关联或创建后回调的单行写入。已有手写模型保留其工厂保存和事务行为。通过同一工厂重试时按新事务重新解析回滚的所属模型。
 - WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖运行 94 项定向回归，全部通过。声明式工厂由 SQLite 实际 `POST /api/declared-writes`、PostgreSQL 独立 Artisan `db:typed-eager`、SQLite／PostgreSQL／MySQL 原生测试执行同一场景，包含正常与静默创建、工厂构造和直接插入、所属模型生成失败后原工厂重试、第二条记录钩子或回调失败时整批回滚。另通过手写模型工厂在 SQLite、MySQL 和 HTTP 种子消费者的回归。
 - Rust 1.95.0 的格式检查、Windows x64 工作区全目标和 17 项可选 feature 组合检查、框架及工厂消费者的严格 Clippy 通过。独立编译三语工厂示例和草稿正反例，VitePress 构建及两种路径下的 18 项浏览器检查通过。品牌扫描维持 44 项基线记录。macOS 本机和最终 REL-V01 待验。
-- 固定 Rust 工厂的直接插入会拒绝需要生成所属模型的输入，现行 `Factory::insert` 沿工厂构造及直接插入路径，所属模型处理另行核对。固定 `Factory::create` 直接返回带列 setter 的创建构建器，本地签名及替代调用的迁移还需独立裁决。更新钩子和事件继续跟踪。
+- 工厂直接插入的关联及回调边界见 [直接批量插入](#lr-03-工厂直接批量插入)。固定 `Factory::create` 直接返回带列 setter 的创建构建器，本地签名及替代调用的迁移还需独立裁决。更新钩子和事件继续跟踪。
 
 ## LR-03 声明式模型更新钩子
 
@@ -812,6 +812,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Linux x86_64 使用 Rust 1.95.0 与锁定依赖通过 96 项定向回归。三库声明式模型测试、SQLite 真实 HTTP 和 PostgreSQL 独立 Artisan 验证同一实例夹具，覆盖此前未保存的字段、无操作更新、算术更新、当前主键和显式 `Model::save` 行为。三库真实 HTTP 和独立 `queue:work` 验证同步监听器能看到内存待保存值，队列 Worker 读取数据库保留的值。
 - Windows x64 工作区全目标和 17 项可选 feature 组合检查、定向严格 Clippy、Rust 格式检查及独立三语示例编译通过。VitePress 构建和 18 项浏览器检查通过，品牌检查与基线一致。macOS 本机和最终 REL-V01 待验。
 - HTTP 和 Worker 消费者分别检查请求中已有的待保存草稿仍可在同步事件的模型快照中读取，数据库和队列列名快照只反映本次写入。
+
+## LR-03 工厂直接批量插入
+
+- 从 `master` 的 `966c8dacf03fff98b24f438163c9b16d8a419735` 接续。固定 Laravel Rust 的 `Many::insert()` 返回实际影响行数，无模型钩子或事件。已有父记录可直接关联或从回收池获取，未覆盖的待创建父记录、子关系及 `after_creating` 会在写入前拒绝。按连续同形列和参数上限分批；缺必需列在开始插入前报错。旧版 `6d1a81924` 的查询工厂未定义模型批量插入关系或回调语义，复用现有模型工厂的延迟解析和 Query 影响行数入口。 [固定签名和分批](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L357-L391) · [固定行准备](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/create.rs#L390-L403) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/model_factories.rs#L544-L595)
+- 公开调用迁移把 `count(n).insert(attributes)` 改为 `count(n).state(...).insert()`，空覆盖直接 `.insert()`。显式连接及父状态上下文继续由对应入口接受覆盖属性。原先通过 `after_making` 改写的插入值迁移到 `state`，需要模型回调或关联写入的消费者改用 `create`。回归与三语文档随实现更新。
+
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和锁定依赖通过 27 项定向用例。SQLite、PostgreSQL、MySQL、真实 HTTP 和独立 Artisan 执行同一声明模型夹具，验证复用已有父记录、状态覆盖、缺列、关联和回调拒绝，以及 6,001 条同形行分成两条语句。不同列分开写入，验证数据库独立语句失败时已写行的行为，且无模型事件。应用 db:seed 和手写模型投影通过 SQLite 和 MySQL 相关消费者验证。
+- Windows x64 工作区全目标和 17 项可选 feature 的组合、定向严格 Clippy、Rust 格式检查通过。六个三语公开示例独立编译通过，VitePress 构建和两种路径下共 18 项浏览器检查通过。品牌检查与基线一致。macOS 本机和最终 REL-V01 待验。
 
 ## 历史对齐记录
 
