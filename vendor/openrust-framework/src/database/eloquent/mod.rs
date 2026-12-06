@@ -88,8 +88,9 @@ pub use metadata::ModelMetadata;
 pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
 pub use model_fields::{
-    __declared_column_changes, __model_column, BelongsTo, BelongsToMany, HasMany, HasManyThrough,
-    HasOne, HasOneThrough, MorphMany, MorphOne, MorphToMany, MorphedByMany,
+    __copy_declared_without_relations, __declared_column_changes, __model_column, BelongsTo,
+    BelongsToMany, HasMany, HasManyThrough, HasOne, HasOneThrough, MorphMany, MorphOne,
+    MorphToMany, MorphedByMany,
 };
 pub use model_list::ModelList;
 #[doc(hidden)]
@@ -115,6 +116,7 @@ pub use observer::Observer;
 #[doc(hidden)]
 pub use persistence::{
     __BindDeclaredKey, __DeclaredKey, __destroy, __fresh_declared, __refresh_declared,
+    __update_declared_values,
 };
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};

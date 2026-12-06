@@ -766,6 +766,49 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     )?);
 
     let framework = quote!(::openrust::database::eloquent);
+    let bound_key = quote!({
+        use #framework::__BindDeclaredKey as _;
+        (&&#framework::__DeclaredKey(&self.#key_field)).__bind_declared_key()
+    });
+    let loading =
+        quote!(::openrust::database::DatabaseFuture<'_, ::openrust::database::DatabaseResult<()>>);
+    let relation_loaders = [
+        ("load", "IntoEager", "加载指定的关系和子关系。"),
+        ("load_missing", "IntoEager", "补载缺失的关系和子关系。"),
+        ("load_count", "IntoCount", "加载指定关系的计数。"),
+        ("load_exists", "IntoCount", "检查指定关系是否存在匹配记录。"),
+    ]
+    .map(|(method, bound, doc)| {
+        let (method, bound) = (format_ident!("{method}"), format_ident!("{bound}"));
+        quote! {
+            #[doc = #doc]
+            #[track_caller]
+            #vis fn #method(&mut self, relations: impl ::openrust::model::#bound<Self>) -> #loading {
+                ::openrust::model::ModelList::#method(::core::slice::from_mut(self), relations)
+            }
+        }
+    });
+    let aggregate_loaders = [
+        ("load_sum", "Numeric", "加载关联列的总和。"),
+        ("load_avg", "Numeric", "加载关联列的平均值。"),
+        ("load_min", "Ordered", "加载关联列的最小值。"),
+        ("load_max", "Ordered", "加载关联列的最大值。"),
+    ]
+    .map(|(method, bound, doc)| {
+        let (method, bound) = (format_ident!("{method}"), format_ident!("{bound}"));
+        quote! {
+            #[doc = #doc]
+            #[track_caller]
+            #vis fn #method<R, C, T>(&mut self, relation: R, column: ::openrust::model::Column<C, T>) -> #loading
+            where
+                R: ::openrust::model::IntoAggregate<Self>,
+                C: ::openrust::model::QueryTable<R::Related>,
+                T: ::openrust::model::#bound,
+            {
+                ::openrust::model::ModelList::#method(::core::slice::from_mut(self), relation, column)
+            }
+        }
+    });
     let mut methods = Vec::new();
     let mut registrations = Vec::new();
     let mut empty = Vec::new();
@@ -1143,9 +1186,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             #vis fn fresh(&self) -> impl ::core::future::Future<
                 Output = ::openrust::database::DatabaseResult<::core::option::Option<Self>>
             > + ::core::marker::Send + use<> {
-                use #framework::__BindDeclaredKey as _;
-                let key = (&&#framework::__DeclaredKey(&self.#key_field)).__bind_declared_key();
-                #framework::__fresh_declared(self, key)
+                #framework::__fresh_declared(self, #bound_key)
             }
 
             /// 重新读取模型和已经加载的关系，再整体替换当前实例。
@@ -1157,6 +1198,28 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 let loaded = [#(#loaded_relations),*];
                 #framework::__refresh_declared(self, read, &loaded)
             }
+
+            /// 直接更新当前主键对应的记录，然后回读模型及已加载的关系。
+            #[track_caller]
+            #vis fn update_values(&mut self, values: ::openrust::database::Values) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<()>
+            > + ::core::marker::Send + '_ {
+                let write = #framework::__update_declared_values(self, #bound_key, values);
+                let refresh = self.refresh();
+                async move {
+                    write.await?;
+                    refresh.await
+                }
+            }
+
+            /// 复制模型字段及连接，并清除副本中的关联和聚合投影。
+            #[must_use]
+            #vis fn without_relations(&self) -> Self {
+                #framework::__copy_declared_without_relations(self)
+            }
+
+            #(#relation_loaders)*
+            #(#aggregate_loaders)*
 
             #[track_caller]
             #vis fn create() -> #create {

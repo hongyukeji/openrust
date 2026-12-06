@@ -58,6 +58,18 @@ impl ModelState {
         self.value_objects = None;
     }
 
+    pub(in crate::database::eloquent) fn retain_columns(
+        &mut self,
+        mut keep: impl FnMut(&str) -> bool,
+    ) {
+        self.attributes.retain(|name, _| keep(name));
+        self.original.retain(|name, _| keep(name));
+        self.changes.retain(|name, _| keep(name));
+        if let Some(objects) = &mut self.value_objects {
+            objects.retain(keep);
+        }
+    }
+
     pub(in crate::database::eloquent) fn value_objects(&self) -> &ValueObjects {
         static EMPTY: ValueObjects = ValueObjects::EMPTY;
         self.value_objects.as_deref().unwrap_or(&EMPTY)

@@ -347,10 +347,49 @@ async fn exercise_generated_writes(
     Box::pin(exercise_generated_create_many(connection, observer)).await?;
     Box::pin(exercise_declared_destroy(observer)).await?;
     Box::pin(exercise_declared_find_create(connection)).await?;
+    Box::pin(exercise_declared_direct_update(observer)).await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_declared_direct_update(observer: &WriteObserver) -> DatabaseResult<()> {
+    let mut first = DeclaredWrite::create()
+        .title("表达式原记录")
+        .category("测试")
+        .score(4)
+        .await?;
+    let second = DeclaredWrite::create()
+        .title("表达式更新目标")
+        .category("测试")
+        .score(5)
+        .await?;
+    let first_id = first.id;
+    let events = observer.0.load(Ordering::Relaxed);
+    first.id = second.id;
+    let _: () = first
+        .update_values(openrust::database::values! { score: col("score") * 3 })
+        .await?;
+    assert_eq!(
+        (first.id, first.title.as_str(), first.score),
+        (second.id, "表达式更新目标", 15)
+    );
+    assert_eq!(DeclaredWrite::find_or_fail(first_id).await?.score, 4);
+    assert_eq!(observer.0.load(Ordering::Relaxed), events);
+
+    first.score = 99;
+    assert!(
+        first
+            .update_values(openrust::database::values! { invalid_update_column: 1 })
+            .await
+            .is_err()
+    );
+    assert_eq!(first.score, 99);
+    assert_eq!(DeclaredWrite::find_or_fail(second.id).await?.score, 15);
+    first.update_values(Values::new()).await?;
+    assert_eq!(first.score, 15);
+    Ok(())
 }
 
 async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResult<()> {
@@ -828,10 +867,20 @@ async fn exercise_generated_rows(
         (StampedWrite::label,),
     )
     .await?;
-    let stamped = StampedWrite::query().first_or_fail().await?;
+    let mut stamped = StampedWrite::query().first_or_fail().await?;
     assert_eq!(stamped.created_at, old);
     assert_ne!(stamped.updated_at, old);
     assert!(!stamped.updated_at.is_empty());
+    stamped
+        .update_values(openrust::database::values! { updated_at: old })
+        .await?;
+    assert_eq!(stamped.updated_at, old);
+    stamped
+        .update_values(openrust::database::values! { entry_label: "直接更新时间戳" })
+        .await?;
+    assert_eq!(stamped.label, "直接更新时间戳");
+    assert_ne!(stamped.updated_at, old);
+    assert_eq!(stamped.created_at, old);
     connection
         .get_schema_builder()
         .drop("stamped_writes")
@@ -1896,8 +1945,9 @@ async fn declared_authors() -> DatabaseResult<Collection<DeclaredAuthor>> {
 
 mod static_model_reads {
     use openrust::database::{DatabaseError, DatabaseResult, query::col};
+    use openrust::model::Relation as _;
 
-    use super::DeclaredAuthor;
+    use super::{DeclaredAuthor, DeclaredPost};
 
     #[openrust::model::model(table = "eager_authors")]
     struct ReloadAuthor {
@@ -1992,15 +2042,7 @@ mod static_model_reads {
         assert_eq!(author.id, -1);
         assert!(author.posts.is_loaded() && !author.posts.is_empty());
 
-        let mut broken = ReloadAuthor::find_or_fail(2).await?;
-        openrust::model::Model::set_relation::<
-            openrust::database::eloquent::relations::HasMany<ReloadAuthor, UnavailablePost>,
-        >(
-            &mut broken,
-            "unavailable_posts",
-            openrust::database::eloquent::RelatedCollection::from_shared(Vec::new()),
-        );
-        assert!(broken.unavailable_posts.is_loaded());
+        let mut broken = author_with_unavailable_posts().await?;
         broken.mentor_id = Some(91);
         assert!(matches!(
             broken.refresh().await,
@@ -2012,6 +2054,94 @@ mod static_model_reads {
             broken.fresh().await?.expect("作者应存在").mentor_id,
             Some(1)
         );
+        Ok(())
+    }
+
+    async fn author_with_unavailable_posts() -> DatabaseResult<ReloadAuthor> {
+        let mut broken = ReloadAuthor::find_or_fail(2).await?;
+        openrust::model::Model::set_relation::<
+            openrust::database::eloquent::relations::HasMany<ReloadAuthor, UnavailablePost>,
+        >(
+            &mut broken,
+            "unavailable_posts",
+            openrust::database::eloquent::RelatedCollection::from_shared(Vec::new()),
+        );
+        assert!(broken.unavailable_posts.is_loaded());
+        Ok(broken)
+    }
+
+    pub async fn write_with_failed_reload() -> DatabaseResult<()> {
+        let mut broken = author_with_unavailable_posts().await?;
+        broken.mentor_id = Some(91);
+        let result = broken
+            .update_values(openrust::database::values! { mentor_id: 92 })
+            .await;
+        let mut saved = broken.fresh().await?.expect("作者应存在");
+        let persisted = saved.mentor_id;
+        saved
+            .update_values(openrust::database::values! { mentor_id: 1 })
+            .await?;
+        assert!(matches!(result, Err(DatabaseError::Driver { .. })));
+        assert_eq!(persisted, Some(92));
+        assert_eq!(broken.mentor_id, Some(91));
+        assert!(broken.unavailable_posts.is_loaded());
+        Ok(())
+    }
+
+    pub async fn load_instances() -> DatabaseResult<()> {
+        let mut author = DeclaredAuthor::find_or_fail(2).await?;
+        let count: openrust::database::DatabaseFuture<'_, DatabaseResult<()>> =
+            author.load_count(DeclaredAuthor::posts);
+        count.await?;
+        author.load_exists(DeclaredAuthor::posts).await?;
+        author
+            .load_sum(DeclaredAuthor::posts, DeclaredPost::score)
+            .await?;
+        author
+            .load_avg(DeclaredAuthor::posts, DeclaredPost::score)
+            .await?;
+        author
+            .load_min(DeclaredAuthor::posts, DeclaredPost::score)
+            .await?;
+        author
+            .load_max(DeclaredAuthor::posts, DeclaredPost::score)
+            .await?;
+        assert_eq!(author.posts.count(), 3);
+        assert!(author.posts.exists());
+        assert_eq!(author.posts.sum(DeclaredPost::score), 7);
+        assert_eq!(author.posts.avg(DeclaredPost::score), Some(3.5));
+        assert_eq!(author.posts.min(DeclaredPost::score), Some(3));
+        assert_eq!(author.posts.max(DeclaredPost::score), Some(4));
+        assert!(!author.posts.is_loaded());
+
+        author
+            .load(DeclaredAuthor::posts.query(|posts| posts.filter(DeclaredPost::id.eq(10))))
+            .await?;
+        assert_eq!(author.posts.len(), 1);
+        author
+            .load_missing((DeclaredAuthor::posts, DeclaredAuthor::favorite))
+            .await?;
+        assert_eq!(author.posts.len(), 1);
+        assert!(author.favorite.is_loaded());
+        author.load(DeclaredAuthor::posts).await?;
+        assert_eq!(author.posts.len(), 3);
+
+        author.mentor_id = Some(91);
+        let copy = author.without_relations();
+        assert!(!copy.posts.is_loaded() && !copy.favorite.is_loaded());
+        assert_eq!(copy.mentor_id, Some(91));
+        assert_eq!(
+            openrust::model::Model::get_connection_name(&copy),
+            openrust::model::Model::get_connection_name(&author)
+        );
+        assert_eq!(
+            openrust::model::Model::get_raw_original(&copy, "mentor_id"),
+            Some(&1_i64.into())
+        );
+        assert!(openrust::model::Model::get_attribute(&copy, "posts_count").is_none());
+        assert!(openrust::model::Model::get_attribute(&copy, "posts_sum_score").is_none());
+        assert!(author.posts.is_loaded() && author.favorite.is_loaded());
+        assert_eq!(author.posts.count(), 3);
         Ok(())
     }
 
@@ -2030,6 +2160,8 @@ mod static_model_reads {
 async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()> {
     static_model_reads::exercise().await?;
     static_model_reads::reload().await?;
+    static_model_reads::load_instances().await?;
+    static_model_reads::write_with_failed_reload().await?;
     let result = declared_authors().await?;
     let author = &result[1];
     assert_eq!(author.id, 2);
@@ -7842,6 +7974,7 @@ async fn sqlite_typed_eager_through_http() {
     async fn with_declared_models() -> Result<ResponseJson<Json>, HttpError> {
         static_model_reads::exercise().await?;
         static_model_reads::reload().await?;
+        static_model_reads::load_instances().await?;
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
@@ -7957,9 +8090,8 @@ async fn sqlite_typed_eager_through_http() {
             .category("web")
             .await?;
         update!(post { title: "HTTP 更新", score += 2 }).await?;
-        update!(DeclaredWrite::query().filter(DeclaredWrite::id.eq(post.id)) { score += 3 })
+        post.update_values(openrust::database::values! { score: col("score") + 3 })
             .await?;
-        post.refresh().await?;
         Ok(ResponseJson(json!(post.to_array()?)))
     }
 

@@ -44,6 +44,19 @@ pub fn __declared_column_changes<T: QueryDecode + Default + serde::Serialize>(
     Ok(())
 }
 
+#[doc(hidden)]
+pub fn __copy_declared_without_relations<M: Model + Clone>(model: &M) -> M {
+    let mut copy = M::clone(model);
+    let state = copy.state_mut();
+    let pivot = state.pivot_identity;
+    let columns = M::__declared_columns();
+    state.retain_columns(|name| {
+        columns.contains(&name) || pivot.is_some_and(|pivot| pivot.columns().any(|key| key == name))
+    });
+    copy.unset_relations();
+    copy
+}
+
 #[derive(Clone, Default)]
 struct FieldAggregates {
     name: &'static str,

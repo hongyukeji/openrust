@@ -165,14 +165,32 @@ pub fn __fresh_declared<M: Model>(
     model: &M,
     key: DatabaseResult<Value>,
 ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M> {
-    let read = key.and_then(|key| {
-        let query = model.new_query()?;
-        let column = query.qualify_query_column(M::metadata().primary_key);
-        Ok(query
-            .filter(crate::database::query::col(column).eq(key))
-            .first())
-    });
+    let read = declared_key_query(model, key).map(|query| query.first());
     async move { read?.await }
+}
+
+fn declared_key_query<M: Model>(
+    model: &M,
+    key: DatabaseResult<Value>,
+) -> DatabaseResult<Builder<'static, M>> {
+    let key = key?;
+    let query = model.new_query()?;
+    let column = query.qualify_query_column(M::metadata().primary_key);
+    Ok(query.filter(crate::database::query::col(column).eq(key)))
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __update_declared_values<M: Model>(
+    model: &M,
+    key: DatabaseResult<Value>,
+    values: Values,
+) -> impl Future<Output = DatabaseResult<u64>> + Send + use<M> {
+    let write = declared_key_query(model, key).and_then(|mut query| {
+        query.bind_source_connection()?;
+        Ok(query.update_values(values))
+    });
+    async move { write?.await }
 }
 
 #[doc(hidden)]

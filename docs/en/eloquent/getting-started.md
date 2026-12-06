@@ -380,6 +380,34 @@ pub async fn reload_locked<M: Model>(
 }
 ```
 
+#### Loading relationships on a declared model {#declared-instance-relations}
+
+Call `load` to read relationships into an instance, or `load_missing` to fill relationships and nested paths that are still unloaded. `load_count`, `load_exists`, `load_sum`, `load_avg`, `load_min`, and `load_max` populate aggregate results. Use `without_relations()` to copy the model’s fields and connection with empty relationships and aggregate results.
+
+```rust
+use openrust::{database::DatabaseResult, model::{HasMany, model}};
+
+#[model]
+pub struct LibraryAuthor {
+    pub id: i64,
+    #[has_many(foreign_key = "author_id")]
+    pub books: HasMany<LibraryBook>,
+}
+
+#[model]
+pub struct LibraryBook {
+    pub id: i64,
+    pub author_id: i64,
+    pub pages: i64,
+}
+
+pub async fn author_summary(author: &mut LibraryAuthor) -> DatabaseResult<(LibraryAuthor, i64)> {
+    author.load_missing(LibraryAuthor::books).await?;
+    author.load_sum(LibraryAuthor::books, LibraryBook::pages).await?;
+    Ok((author.without_relations(), author.books.sum(LibraryBook::pages)))
+}
+```
+
 ### Reading models inside an explicit transaction {#explicit-transactions}
 
 Use `get_in_transaction(&mut transaction)` when hydrated models must participate in an existing write transaction. It preserves scopes, casts, retrieved events and eager loading. A connection mismatch fails before running the query; it never silently reads through a different pooled connection. `lock_for_update()` applies the database row lock. SQLite callers must obtain a write lock before a read-modify-write operation; a plain `SELECT FOR UPDATE` provides no SQLite lock.
@@ -771,20 +799,27 @@ Both methods return affected rows and skip individual model saves and events. An
 Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.
 
 ```rust
-use openrust::database::{Value, query::col, values};
-use openrust::model::Model;
+use openrust::{database::{DatabaseResult, Value, query::col, values}, model::model};
 
-let mut document = Document::find_or_fail(1).await?;
-document.update_values(values! {
-    "preferences->theme": "dark",
-    "preferences->settings->alerts": true,
-    "preferences->settings->note": Value::Null,
-    "preferences->languages[1]": "de",
-    score: (col("score") * 2) + 3,
-}).await?;
+#[model]
+pub struct Document {
+    pub id: i64,
+    pub preferences: openrust::config::Value,
+    pub score: i64,
+}
+
+pub async fn update_document(document: &mut Document) -> DatabaseResult<()> {
+    document.update_values(values! {
+        "preferences->theme": "dark",
+        "preferences->settings->alerts": true,
+        "preferences->settings->note": Value::Null,
+        "preferences->languages[1]": "de",
+        score: (col("score") * 2) + 3,
+    }).await
+}
 ```
 
-An instance update refreshes the model and its loaded relationships. If the write or refresh fails, the transaction rolls back and the model retains its previous state. The model’s update lifecycle hooks and events are skipped. Pass encrypted plaintext through the model’s typed field assignment flow.
+On a declared model, `update_values` writes the row matching the current primary key, then calls `refresh()`. The direct write skips update lifecycle hooks and events. If the reload fails, the method returns the read error and preserves the instance in memory. Outside a caller-managed transaction, the completed write remains committed. Use `Model::update_values(&mut document, values)` to write by the original key and roll back the write if refreshing fails. Pass encrypted plaintext through the model’s typed field assignment flow.
 
 #### Updating the rows selected by a query {#updating-selected-model-rows}
 

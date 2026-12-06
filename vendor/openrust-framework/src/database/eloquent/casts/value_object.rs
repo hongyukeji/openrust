@@ -158,6 +158,10 @@ impl ValueObjects {
         self.entries.get(name)?.value.downcast_ref()
     }
 
+    pub(in crate::database::eloquent) fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        self.entries.retain(|name, _| keep(name));
+    }
+
     pub(in crate::database::eloquent) fn insert<T: CastableObject>(
         &mut self,
         name: &str,

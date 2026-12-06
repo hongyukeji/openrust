@@ -378,6 +378,35 @@ pub async fn reload_locked<M: Model>(
     Ok(())
 }
 ```
+
+#### 載入宣告式模型實例的關聯 {#declared-instance-relations}
+
+用 `load` 將關聯讀入實例，用 `load_missing` 補載尚未載入的關聯及子路徑。`load_count`、`load_exists`、`load_sum`、`load_avg`、`load_min` 和 `load_max` 用於填入彙總結果。用 `without_relations()` 複製模型欄位與連線，副本的關聯與彙總結果為空。
+
+```rust
+use openrust::{database::DatabaseResult, model::{HasMany, model}};
+
+#[model]
+pub struct LibraryAuthor {
+    pub id: i64,
+    #[has_many(foreign_key = "author_id")]
+    pub books: HasMany<LibraryBook>,
+}
+
+#[model]
+pub struct LibraryBook {
+    pub id: i64,
+    pub author_id: i64,
+    pub pages: i64,
+}
+
+pub async fn author_summary(author: &mut LibraryAuthor) -> DatabaseResult<(LibraryAuthor, i64)> {
+    author.load_missing(LibraryAuthor::books).await?;
+    author.load_sum(LibraryAuthor::books, LibraryBook::pages).await?;
+    Ok((author.without_relations(), author.books.sum(LibraryBook::pages)))
+}
+```
+
 ### 在明確交易中讀取模型 {#explicit-transactions}
 
 需要將水合模型納入既有寫入交易時，使用 `get_in_transaction(&mut transaction)`。它保留 Scope、屬性轉換、retrieved 事件及預載入；連線不符時在查詢前拒絕，不會悄悄改用另一條集區連線。`lock_for_update()` 使用資料庫列鎖。SQLite 的讀改寫操作須先取得寫鎖，不能依賴被忽略的 `SELECT FOR UPDATE`。
@@ -770,20 +799,27 @@ pub async fn save_readings() -> DatabaseResult<(u64, u64)> {
 使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。
 
 ```rust
-use openrust::database::{Value, query::col, values};
-use openrust::model::Model;
+use openrust::{database::{DatabaseResult, Value, query::col, values}, model::model};
 
-let mut document = Document::find_or_fail(1).await?;
-document.update_values(values! {
-    "preferences->theme": "dark",
-    "preferences->settings->alerts": true,
-    "preferences->settings->note": Value::Null,
-    "preferences->languages[1]": "de",
-    score: (col("score") * 2) + 3,
-}).await?;
+#[model]
+pub struct Document {
+    pub id: i64,
+    pub preferences: openrust::config::Value,
+    pub score: i64,
+}
+
+pub async fn update_document(document: &mut Document) -> DatabaseResult<()> {
+    document.update_values(values! {
+        "preferences->theme": "dark",
+        "preferences->settings->alerts": true,
+        "preferences->settings->note": Value::Null,
+        "preferences->languages[1]": "de",
+        score: (col("score") * 2) + 3,
+    }).await
+}
 ```
 
-執行個體更新後會重新整理模型與已載入的關聯。寫入或重新整理失敗時，交易會回滾，模型保留原有狀態。這個入口會略過模型更新的生命週期鉤子與事件。加密明文仍透過模型的型別化欄位指定來儲存。
+宣告式模型的 `update_values` 依目前主鍵寫入，再呼叫 `refresh()`。直接寫入會略過模型更新的生命週期鉤子與事件。重新讀取失敗時會傳回讀取錯誤，記憶體中的實例保留先前狀態。在呼叫端的交易之外，已成功的寫入會保留。需要依原主鍵更新並在重新讀取失敗時回滾寫入時，可呼叫 `Model::update_values(&mut document, values)`。加密明文仍透過模型的型別化欄位指定來儲存。
 
 #### 更新查詢選取的列 {#updating-selected-model-rows}
 
