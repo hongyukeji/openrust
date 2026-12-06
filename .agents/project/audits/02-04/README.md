@@ -615,7 +615,7 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - PostgreSQL、SQLite 使用相应的冲突目标与 `excluded` 引用，MySQL 依 `use_upsert_alias` 使用现有行别名或 `values()`，MariaDB 使用 `values()`。SQL Server 沿用 `MERGE` 路径，使用语句预览验证目标列、传入列和参数次序，原生运行仍待验证。
 - SQLite、PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 经真实 TCP HTTP 执行 Facade 和查询构建器。原生回归覆盖初次插入、批量冲突与插入混合、列顺序不同、驱动报告的影响行数、参数次序、空更新、空冲突列、列集合不一致及回滚后的可见值。MySQL 的行别名和 `values()` 两条路径分别跑过相同消费者。三语文档站构建和 18 项浏览器检查通过。 [英文文档](../../../../docs/en/database/queries.md#upsert-incoming-values) · [简体中文文档](../../../../docs/zh-Hans/database/queries.md#upsert-incoming-values) · [繁体中文文档](../../../../docs/zh-Hant/database/queries.md#upsert-incoming-values)
 - WSL2 `cargo fmt --all --check`、`cargo test --locked --offline` 构建及 84 项定向回归通过。最终快照重跑 9 项写入测试，包括四种数据库的空批次回归。既有 `UpsertUpdate` 混合赋值、MySQL 影响行数和查询及扩展消费者随批复验。Windows Rust 1.95.0 通过框架严格 Clippy，以及应用七 feature 和五个相关扩展的组合 `cargo check`，编译了 `webhooks_app` 与 Telescope `storage` 测试目标。品牌扫描保持既有 44 项诊断位置。
-- 三语事务与传入行示例、独立 `Values` 消费者及既有 `Record` 调用均编译通过。探针以 E0599 确认 `unordered` 缺失，并以 E0308 确认 `in_order_of` 无法接收固定上游示例的值数组，接续排序契约。macOS 本机与 REL-V01 组合验收继续跟踪。 [固定排序文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queries.md#ordering)
+- 三语事务与传入行示例、独立 `Values` 消费者及既有 `Record` 调用均编译通过。探针以 E0599 确认 `unordered` 缺失，并以 E0308 确认 `in_order_of` 无法接收固定上游示例的值数组，接续排序契约。macOS 本机与 REL-V01 组合验收继续跟踪。 [固定排序文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queries.md#ordering-grouping-limit-and-offset)
 
 ## 历史对齐记录
 
