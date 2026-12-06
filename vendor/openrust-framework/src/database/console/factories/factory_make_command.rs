@@ -18,6 +18,12 @@ pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             .about("Create a new Eloquent model factory")
             .arg(Arg::new("name").required(true))
             .arg(Arg::new("model").short('m').long("model"))
+            .arg(
+                Arg::new("typed")
+                    .long("typed")
+                    .action(ArgAction::SetTrue)
+                    .help("为 #[model] 声明生成具名工厂"),
+            )
             .arg(Arg::new("force").long("force").action(ArgAction::SetTrue)),
     ))))
 }
@@ -60,7 +66,12 @@ impl Command for FactoryMakeCommand {
             relative.extend(namespaces.iter().map(|part| snake_case(part)));
             relative.push(format!("{}.rs", snake_case(&class)));
             let path = app.base_path().join(&relative);
-            let code = Stub::Factory
+            let stub = if arguments.get_flag("typed") {
+                Stub::TypedFactory
+            } else {
+                Stub::Factory
+            };
+            let code = stub
                 .load(app.base_path())
                 .map_err(|error| ConsoleError::new(error.to_string()))?
                 .replace("{{import}}", &model)

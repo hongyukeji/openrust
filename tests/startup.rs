@@ -892,6 +892,11 @@ fn artisan_publishes_stubs_used_by_source_generators() {
             "database/factories/flight_factory.rs",
         ),
         (
+            "factory.typed",
+            &["make:factory", "DeliveryFactory", "--typed"],
+            "database/factories/delivery_factory.rs",
+        ),
+        (
             "seeder",
             &["make:seeder", "FlightSeeder"],
             "database/seeders/flight_seeder.rs",
@@ -2625,4 +2630,23 @@ fn artisan_factory_generator_binds_nested_models_and_accepts_model_alias() {
     assert!(source.contains("pub(crate) struct FlightFactory;"));
     assert!(source.contains("pub(crate) fn factory() -> Factory<User>"));
     assert!(!run(&["make:factory", "Fleet/Factory"]).status.success());
+
+    let typed = ["make:factory", "Fleet/RouteFactory", "--typed"];
+    assert!(!run(&typed).status.success());
+    let route_path = root.0.join("database/factories/fleet/route_factory.rs");
+    assert_eq!(fs::read_to_string(&route_path).unwrap(), route);
+    let result = run(&[
+        "make:factory",
+        "Fleet/RouteFactory",
+        "--typed",
+        "--model=Fleet/Delivery",
+        "--force",
+    ]);
+    assert!(result.status.success(), "{result:?}");
+    let typed_source = fs::read_to_string(route_path).unwrap();
+    assert!(typed_source.contains("use crate::app::models::fleet::delivery::Delivery;"));
+    assert!(typed_source.contains("#[factory(Delivery)]"));
+    assert!(typed_source.contains("pub(crate) struct RouteFactory;"));
+    assert!(typed_source.contains("fn definition(_fake: &mut Faker) -> impl IntoCreate<Delivery>"));
+    assert!(typed_source.contains("Delivery::create()"));
 }

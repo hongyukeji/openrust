@@ -12,6 +12,14 @@
 
 ### 类型化工厂定义 {#typed-factory-definition}
 
+为 `#[model]` 声明的模型使用 `--typed` 生成具名工厂。
+
+```sh
+./artisan make:factory DeliveryFactory --model=Delivery --typed
+```
+
+Artisan 会写入 `database/factories/delivery_factory.rs`。在 `definition` 中填写模型必需字段后重新构建。发布模板后，可在 `stubs/factory.typed.rs.stub` 中定制生成内容。
+
 将 `#[factory(Delivery)]` 用于单元结构体，生成 `Delivery::factory()`。定义接收应用的 Faker 并返回类型化创建输入。状态使用模型自己的字段设置器。构造创建或插入操作时会求值各行的定义和状态。
 
 ```rust
@@ -114,7 +122,7 @@ pub async fn create_dispatch_with_parcels() -> DatabaseResult<Dispatch> {
 
 ### 模型与工厂绑定 {#factory-model-binding}
 
-生成的工厂实现 `FactoryDefinition`，通过关联类型 `Model` 在编译期绑定模型。`build.rs` 为 `database/factories/` 和子目录中的 Rust 工厂文件生成模块声明。子目录对应嵌套模块，例如用 `Fleet/FlightFactory` 生成的工厂可通过 `crate::database::factories::fleet::flight_factory::FlightFactory` 访问。在模型上实现 `HasFactory`，把 `Flight::factory()` 委托给选定工厂。也可直接使用 `FlightFactory::factory()`。每次创建工厂时先运行 `configure`，调用处追加的状态可以覆盖其默认值。
+基于属性的工厂模板实现 `FactoryDefinition`，通过关联类型 `Model` 在编译期绑定模型。`build.rs` 为 `database/factories/` 和子目录中的 Rust 工厂文件生成模块声明。子目录对应嵌套模块，例如用 `Fleet/FlightFactory` 生成的工厂可通过 `crate::database::factories::fleet::flight_factory::FlightFactory` 访问。在模型上实现 `HasFactory`，把 `Flight::factory()` 委托给选定工厂。也可直接使用 `FlightFactory::factory()`。每次创建工厂时先运行 `configure`，调用处追加的状态可以覆盖其默认值。
 
 ```rust
 use openrust::database::eloquent::{

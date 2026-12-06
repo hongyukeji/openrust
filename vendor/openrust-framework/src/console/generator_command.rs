@@ -117,6 +117,7 @@ pub(crate) enum Stub {
     NestedSingletonController,
     ApiNestedSingletonController,
     Factory,
+    TypedFactory,
     Migration,
     MigrationCreate,
     MigrationUpdate,
@@ -174,6 +175,7 @@ impl Stub {
         Self::NestedSingletonController,
         Self::ApiNestedSingletonController,
         Self::Factory,
+        Self::TypedFactory,
         Self::Migration,
         Self::MigrationCreate,
         Self::MigrationUpdate,
@@ -338,6 +340,10 @@ impl Stub {
             Self::Factory => (
                 "factory.rs.stub",
                 include_str!("../database/console/factories/stubs/factory.rs.stub"),
+            ),
+            Self::TypedFactory => (
+                "factory.typed.rs.stub",
+                include_str!("../database/console/factories/stubs/factory.typed.rs.stub"),
             ),
             Self::Migration => ("migration.rs.stub", MIGRATION),
             Self::MigrationCreate => ("migration.create.rs.stub", MIGRATION),

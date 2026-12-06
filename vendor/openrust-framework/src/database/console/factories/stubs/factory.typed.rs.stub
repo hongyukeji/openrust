@@ -1,0 +1,12 @@
+use openrust::model::{Faker, IntoCreate, factory};
+
+use {{import}};
+
+#[factory({{model}})]
+pub(crate) struct {{class}};
+
+impl {{class}} {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<{{model}}> {
+        {{model}}::create()
+    }
+}

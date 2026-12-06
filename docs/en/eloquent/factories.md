@@ -12,6 +12,14 @@ See [Using Model Factories in Seeders](../database/seeding.md#using-model-factor
 
 ### Typed Factory Definitions {#typed-factory-definition}
 
+For a `#[model]` type, generate a named factory with `--typed`.
+
+```sh
+./artisan make:factory DeliveryFactory --model=Delivery --typed
+```
+
+Artisan writes `database/factories/delivery_factory.rs`. Fill in `definition` with the required model fields and rebuild. If you publish stubs, edit `stubs/factory.typed.rs.stub` to customize this template.
+
 Apply `#[factory(Delivery)]` to a unit struct to generate `Delivery::factory()`. Its definition receives the application’s Faker and returns a typed creation input. States use the model’s own setters. Each row evaluates its definition and states when its creation or insertion operation is constructed.
 
 ```rust
@@ -114,7 +122,7 @@ pub async fn create_dispatch_with_parcels() -> DatabaseResult<Dispatch> {
 
 ### Binding a Model to Its Factory {#factory-model-binding}
 
-The generated factory implements `FactoryDefinition`. Its associated `Model` binds the factory to a model at compile time. `build.rs` generates module declarations for Rust factory files in `database/factories/` and its subdirectories. Subdirectories form nested modules, so a factory generated as `Fleet/FlightFactory` is available as `crate::database::factories::fleet::flight_factory::FlightFactory`. Implement `HasFactory` on the model to delegate `Flight::factory()` to the chosen factory. You can also call `FlightFactory::factory()` directly. The `configure` hook runs on each fresh builder before call-site states, which can override its defaults.
+The attribute-based factory template implements `FactoryDefinition`. Its associated `Model` binds the factory to a model at compile time. `build.rs` generates module declarations for Rust factory files in `database/factories/` and its subdirectories. Subdirectories form nested modules, so a factory generated as `Fleet/FlightFactory` is available as `crate::database::factories::fleet::flight_factory::FlightFactory`. Implement `HasFactory` on the model to delegate `Flight::factory()` to the chosen factory. You can also call `FlightFactory::factory()` directly. The `configure` hook runs on each fresh builder before call-site states, which can override its defaults.
 
 ```rust
 use openrust::database::eloquent::{
