@@ -428,6 +428,32 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 需要传入属性映射时，可以调用 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
 
+#### 查找、更新或创建模型 {#declared-find-or-create}
+
+调用 `first_or_create(condition, values)` 返回首条匹配记录，缺失时创建模型。`update_or_create` 会把输入值写入已有的匹配记录。创建时，用 `&` 相连的模型列等值和空值条件提供初始值，显式输入优先。
+
+```rust
+use openrust::model::FoundOrCreated;
+
+pub async fn locate_note(title: &str) -> DatabaseResult<ReleaseNote> {
+    ReleaseNote::first_or_create(ReleaseNote::title.eq(title), ReleaseNote::create()).await
+}
+
+pub async fn write_note(
+    title: &str,
+    summary: &str,
+) -> DatabaseResult<FoundOrCreated<ReleaseNote>> {
+    ReleaseNote::update_or_create(
+        ReleaseNote::title.eq(title),
+        ReleaseNote::create().summary(summary),
+    )
+    .found_or_created()
+    .await
+}
+```
+
+等待前调用 `.found_or_created()`，可区分 `Created(model)` 和 `Found(model)`。为标识单条记录的键添加唯一索引。并发请求先插入时，操作会用同一条件从写连接回查。冲突涉及其他记录时，返回原数据库错误。`update_or_create` 同时创建关联记录时，遇到唯一键冲突也返回数据库错误。更新已有模型时，传入已有的所属模型或其键，新关联记录可单独写入。
+
 #### 用字段设置方法批量更新匹配行 {#declared-model-mass-update}
 
 在声明式模型的查询上调用 `update()` 开始批量更新。用字段设置方法赋值，等待构建器即可取得受影响的行数。原查询可以继续使用。排序、页大小、偏移和联结共同决定要更新的模型主键。

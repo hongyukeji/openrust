@@ -428,6 +428,32 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 需要傳入屬性映射時，可以呼叫 `<ReleaseNote as Model>::create(attributes)` 或 `Model::update(&mut note, attributes)`。
 
+#### 尋找、更新或建立模型 {#declared-find-or-create}
+
+呼叫 `first_or_create(condition, values)` 傳回首筆相符的記錄，找不到時建立模型。`update_or_create` 會將輸入值寫入既有的相符記錄。建立時，以 `&` 相連的模型欄位等值與空值條件提供初始值，明確傳入的值優先。
+
+```rust
+use openrust::model::FoundOrCreated;
+
+pub async fn locate_note(title: &str) -> DatabaseResult<ReleaseNote> {
+    ReleaseNote::first_or_create(ReleaseNote::title.eq(title), ReleaseNote::create()).await
+}
+
+pub async fn write_note(
+    title: &str,
+    summary: &str,
+) -> DatabaseResult<FoundOrCreated<ReleaseNote>> {
+    ReleaseNote::update_or_create(
+        ReleaseNote::title.eq(title),
+        ReleaseNote::create().summary(summary),
+    )
+    .found_or_created()
+    .await
+}
+```
+
+等待前呼叫 `.found_or_created()`，即可區分 `Created(model)` 與 `Found(model)`。為識別單筆記錄的鍵新增唯一索引。併發請求先插入時，操作會以相同條件從寫入連線重新查詢。衝突涉及其他記錄時，會傳回原始的資料庫錯誤。`update_or_create` 同時建立關聯記錄時，遇到唯一鍵衝突也會傳回資料庫錯誤。更新既有模型時，傳入既有的所屬模型或其鍵，新關聯記錄可另外寫入。
+
 #### 使用欄位設定方法批次更新符合條件的資料列 {#declared-model-mass-update}
 
 在宣告式模型的查詢上呼叫 `update()` 開始批次更新。用欄位設定方法賦值，等待建構器即可取得受影響的資料列數。原查詢可繼續使用。排序、每頁筆數、偏移與聯結共同決定要更新的模型主鍵。

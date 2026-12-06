@@ -429,6 +429,32 @@ An update uses the model's connection. If the update fails, the instance still h
 
 To pass an attribute map to a declared model, call `<ReleaseNote as Model>::create(attributes)` or `Model::update(&mut note, attributes)`.
 
+#### Finding, updating, or creating a model {#declared-find-or-create}
+
+Call `first_or_create(condition, values)` to return the first match or create a model. `update_or_create` applies the supplied values to an existing match. On creation, equality and null comparisons on the model's columns joined with `&` supply initial values. Explicit values take precedence.
+
+```rust
+use openrust::model::FoundOrCreated;
+
+pub async fn locate_note(title: &str) -> DatabaseResult<ReleaseNote> {
+    ReleaseNote::first_or_create(ReleaseNote::title.eq(title), ReleaseNote::create()).await
+}
+
+pub async fn write_note(
+    title: &str,
+    summary: &str,
+) -> DatabaseResult<FoundOrCreated<ReleaseNote>> {
+    ReleaseNote::update_or_create(
+        ReleaseNote::title.eq(title),
+        ReleaseNote::create().summary(summary),
+    )
+    .found_or_created()
+    .await
+}
+```
+
+Use `.found_or_created()` before awaiting to distinguish `Created(model)` from `Found(model)`. Add a unique index for keys that identify one record. If a concurrent insert wins, the operation looks up the same condition on the write connection. A conflict involving a different record returns the original database error. When `update_or_create` creates related records along with the model, a uniqueness conflict also returns the database error. For an existing model, pass existing owners or their keys and write new related records separately.
+
 #### Updating matching rows with field setters {#declared-model-mass-update}
 
 Call `update()` on a declared model's query to build a bulk update. Use the field setters and await the builder to get the affected-row count. The query can be reused. Ordering, limits, offsets, and joins determine which model keys are updated.

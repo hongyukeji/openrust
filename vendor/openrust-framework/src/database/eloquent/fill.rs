@@ -188,6 +188,10 @@ impl<M: Model> Assignments<M> {
         self.attributes
     }
 
+    pub(super) fn attributes(&self) -> &Attributes {
+        &self.attributes
+    }
+
     pub(super) fn remove(&mut self, column: &str) {
         self.attributes.remove(column);
     }

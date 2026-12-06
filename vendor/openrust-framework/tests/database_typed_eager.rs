@@ -28,9 +28,9 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, Json as ResponseJson},
     model::{
-        Column, CreateMany, Fill, JoinRelation, JoinRow, JoinedCollection, Model, ModelList, Morph,
-        MorphKey, MorphType, MorphedByMany, SyncChanges, create, join_row, joined, model, morph,
-        row, update,
+        Column, CreateMany, Fill, FoundOrCreated, JoinRelation, JoinRow, JoinedCollection, Model,
+        ModelList, Morph, MorphKey, MorphType, MorphedByMany, SyncChanges, create, join_row,
+        joined, model, morph, row, update,
     },
     numeric::Decimal,
     prelude::{MorphRelation as _, Relation as _},
@@ -122,13 +122,24 @@ impl Observer<DeclaredWrite> for WriteObserver {
     fn creating<'a>(
         &'a self,
         model: &'a mut DeclaredWrite,
-        _: &'a Connection,
+        connection: &'a Connection,
     ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
         Box::pin(async move {
             if model.title == "由观察者补全" {
                 model.set_attribute("category", "observed");
             } else if model.title == "取消写入" {
                 return Ok(ModelEventResponse::Cancel);
+            }
+            if matches!(model.title.as_str(), "创查并发命中" | "创查并发更新") {
+                connection
+                    .clone()
+                    .outside_transaction()
+                    .table("declared_writes")
+                    .insert(&[BTreeMap::from([
+                        ("entry_title".into(), model.title.clone().into()),
+                        ("category".into(), "竞争记录".into()),
+                    ])])
+                    .await?;
             }
             Ok(ModelEventResponse::Continue)
         })
@@ -335,10 +346,124 @@ async fn exercise_generated_writes(
     Box::pin(exercise_generated_rows(connection, observer)).await?;
     Box::pin(exercise_generated_create_many(connection, observer)).await?;
     Box::pin(exercise_declared_destroy(observer)).await?;
+    Box::pin(exercise_declared_find_create(connection)).await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResult<()> {
+    let condition = DeclaredWrite::title.eq("创查原始标题")
+        & DeclaredWrite::description.is_null()
+        & DeclaredWrite::category.eq("查询分类");
+    let input = DeclaredWrite::create().category("创建分类");
+    connection.flush_query_log();
+    let pending = DeclaredWrite::first_or_create(condition, input);
+    assert!(connection.get_query_log().is_empty());
+    let created = pending.found_or_created().await?;
+    assert!(matches!(&created, FoundOrCreated::Created(_)));
+    assert_eq!(created.model().title, "创查原始标题");
+    assert_eq!(created.model().description, None);
+    assert_eq!(created.model().category, "创建分类");
+    let original = created.into_model();
+
+    let found = DeclaredWrite::first_or_create(
+        DeclaredWrite::id.eq(original.id),
+        DeclaredWrite::create().category("保留已有分类"),
+    )
+    .found_or_created()
+    .await?;
+    assert!(matches!(&found, FoundOrCreated::Found(_)));
+    assert_eq!(found.model().category, "创建分类");
+    let changed = DeclaredWrite::update_or_create(
+        DeclaredWrite::title.eq("创查原始标题"),
+        create!(DeclaredWrite {
+            description: "仅更新显式输入",
+            ..
+        }),
+    )
+    .found_or_created()
+    .await?;
+    assert!(!changed.was_created());
+    assert_eq!(changed.model().id, original.id);
+    assert_eq!(changed.model().category, "创建分类");
+    assert_eq!(
+        changed.model().description.as_deref(),
+        Some("仅更新显式输入")
+    );
+
+    let inserted = DeclaredWrite::update_or_create(
+        DeclaredWrite::title.eq("创查缺失条目") & DeclaredWrite::category.eq("按条件创建"),
+        DeclaredWrite::create(),
+    )
+    .await?;
+    assert_eq!(inserted.title, "创查缺失条目");
+    assert_eq!(inserted.category, "按条件创建");
+    let conflicting = DeclaredWrite::first_or_create(
+        DeclaredWrite::title.eq("创查无匹配项"),
+        DeclaredWrite::create()
+            .title(original.title.as_str())
+            .category("冲突值"),
+    )
+    .await;
+    assert!(
+        matches!(conflicting, Err(DatabaseError::Driver { source, .. })
+        if source.as_database_error().is_some_and(|error| error.is_unique_violation()))
+    );
+
+    // 分别结束两个请求的事务，让 MySQL 释放第一次回读持有的锁。
+    for (update, continuation) in [(false, "查找冲突后继续写入"), (true, "更新冲突后继续写入")]
+    {
+        if connection.get_driver_name() == "sqlite" {
+            verify_find_create_race(update, continuation).await?;
+        } else {
+            connection
+                .transaction(
+                    move |_| Box::pin(verify_find_create_race(update, continuation)),
+                    1,
+                )
+                .await?;
+        }
+        assert!(
+            DeclaredWrite::first_where(DeclaredWrite::title.eq(continuation))
+                .await?
+                .is_some()
+        );
+    }
+    Ok(())
+}
+
+async fn verify_find_create_race(update: bool, continuation: &str) -> DatabaseResult<()> {
+    let (result, category) = if update {
+        let category = "更新竞争记录";
+        (
+            DeclaredWrite::update_or_create(
+                DeclaredWrite::title.eq("创查并发更新"),
+                DeclaredWrite::create().category(category),
+            )
+            .found_or_created()
+            .await?,
+            category,
+        )
+    } else {
+        (
+            DeclaredWrite::first_or_create(
+                DeclaredWrite::title.eq("创查并发命中"),
+                DeclaredWrite::create().category("失去插入竞争"),
+            )
+            .found_or_created()
+            .await?,
+            "竞争记录",
+        )
+    };
+    assert!(!result.was_created());
+    assert_eq!(result.model().category, category);
+    DeclaredWrite::create()
+        .title(continuation)
+        .category("恢复写入")
+        .await?;
+    Ok(())
 }
 
 async fn exercise_declared_destroy(observer: &WriteObserver) -> DatabaseResult<()> {
@@ -3351,6 +3476,48 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
     })
     .await?;
     assert_eq!(reused.owner.id, existing.id);
+
+    let reassigned = NestedNote::update_or_create(
+        NestedNote::id.eq(reused.id),
+        create!(NestedNote {
+            owner: supervisor.as_ref(),
+            ..
+        }),
+    )
+    .found_or_created()
+    .await?;
+    assert!(!reassigned.was_created());
+    assert_eq!(reassigned.model().owner_id, supervisor.id);
+    assert_eq!(reassigned.model().owner.id, supervisor.id);
+    let rejected = NestedNote::update_or_create(
+        NestedNote::id.eq(reused.id),
+        create!(NestedNote {
+            owner: NestedOwner {
+                name: "不创建的所属模型"
+            },
+            ..
+        }),
+    )
+    .await;
+    assert!(matches!(rejected, Err(DatabaseError::InvalidQuery(_))));
+    assert!(
+        NestedOwner::first_where(NestedOwner::name.eq("不创建的所属模型"))
+            .await?
+            .is_none()
+    );
+    let with_new_owner = NestedNote::update_or_create(
+        NestedNote::title.eq("创查时创建所属模型"),
+        create!(NestedNote {
+            owner: NestedOwner {
+                name: "创查所得所属模型"
+            },
+            ..
+        }),
+    )
+    .found_or_created()
+    .await?;
+    assert!(with_new_owner.was_created());
+    assert_eq!(with_new_owner.model().owner.name, "创查所得所属模型");
 
     let generated = create!(NestedNote {
         title: "factory owned note",
@@ -7680,6 +7847,21 @@ async fn sqlite_typed_eager_through_http() {
             .first_or_fail()
             .await?;
         assert_eq!(imported.category, "HTTP 冲突更新");
+        let request_entry = DeclaredWrite::first_or_create(
+            DeclaredWrite::title.eq("HTTP 创查"),
+            DeclaredWrite::create().category("HTTP 初始值"),
+        )
+        .found_or_created()
+        .await?;
+        assert!(request_entry.was_created());
+        let request_entry = DeclaredWrite::update_or_create(
+            DeclaredWrite::id.eq(request_entry.model().id),
+            DeclaredWrite::create().category("HTTP 更新值"),
+        )
+        .found_or_created()
+        .await?;
+        assert!(!request_entry.was_created());
+        assert_eq!(request_entry.model().category, "HTTP 更新值");
         let mut post = DeclaredWrite::create()
             .title("HTTP 创建")
             .category("web")

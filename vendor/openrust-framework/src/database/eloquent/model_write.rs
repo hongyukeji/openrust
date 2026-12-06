@@ -13,12 +13,13 @@ use crate::database::{
     Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Transaction, Value,
     Values,
     events::with_query_caller,
-    query::{ArithmeticOperator, ColumnArithmetic},
+    query::{ArithmeticOperator, ColumnArithmetic, IntoCondition},
 };
 
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
     Morph, MorphModel, MorphType, RelatedCollection, Variant,
+    builder::declared_equality_attributes,
     factories::{
         Factory, FactoryChildInput, IntoModels, RecycledModel, Relationship,
         current_recycled_models, with_nested_transaction,
@@ -217,13 +218,21 @@ impl<M> NestedChildren<M> {
 }
 
 type HoldParent<M> = Box<dyn FnOnce(&mut M) -> DatabaseResult<()> + Send>;
-type ResolveParent<M> = Box<
+type ParentAssignment<M> = (Value, HoldParent<M>);
+type ExistingParent<M> =
+    Arc<dyn Fn(&M, &Connection) -> DatabaseResult<ParentAssignment<M>> + Send + Sync>;
+type CreateRelatedParent<M> = Box<
     dyn for<'a> FnOnce(
             &'a M,
             &'a mut Transaction,
-        ) -> DatabaseFuture<'a, DatabaseResult<(Value, HoldParent<M>)>>
+        ) -> DatabaseFuture<'a, DatabaseResult<ParentAssignment<M>>>
         + Send,
 >;
+
+enum ResolveParent<M> {
+    Existing(ExistingParent<M>),
+    Create(CreateRelatedParent<M>),
+}
 
 /// `create!` 的类型化字段和待创建的所属模型。
 #[doc(hidden)]
@@ -329,35 +338,42 @@ impl<M: Model, N: Model> CreateParent<M, N> {
 
 impl<M: Model, N: Model, V: IntoParent<N>> CreateField<M, V> for CreateParent<M, N> {
     fn __assign(self, value: V, fields: &mut CreateFields<M>) -> DatabaseResult<()> {
-        let relation = (self.relation)();
-        let (column, _) = relation.identity_columns();
+        let relation = self.relation;
+        let (column, _) = relation().identity_columns();
         let parent = value.__parent();
         let name = self.name;
         fields.columns.remove(column);
         fields.parents.shift_remove(column);
-        fields.parents.insert(
-            column,
-            Box::new(move |model, transaction| {
-                Box::pin(async move {
-                    let parent = match parent {
-                        ParentInput::Existing(parent) => parent,
-                        ParentInput::Create(builder) => {
-                            builder
-                                .prepare_on(Some(transaction.get_connection()))?
-                                .run(Some(transaction))
-                                .await?
-                        }
-                        ParentInput::Factory(factory) => {
-                            factory.create_as_owner(transaction).await?
-                        }
-                    };
-                    let key = relation.association_key(model, &parent)?.clone();
-                    let hold: HoldParent<M> =
-                        Box::new(move |model| relation.hold_created_owner(model, parent, name));
-                    Ok((key, hold))
-                })
-            }),
-        );
+        let associate = move |model: &M, parent: Arc<N>| -> DatabaseResult<ParentAssignment<M>> {
+            let relation = relation();
+            let key = relation.association_key(model, &parent)?.clone();
+            let hold: HoldParent<M> =
+                Box::new(move |model| relation.hold_created_owner(model, parent, name));
+            Ok((key, hold))
+        };
+        let resolve = match parent {
+            ParentInput::Existing(parent) => {
+                let parent = Arc::new(parent);
+                ResolveParent::Existing(Arc::new(move |model, _| associate(model, parent.clone())))
+            }
+            ParentInput::Create(builder) => {
+                ResolveParent::Create(Box::new(move |model, transaction| {
+                    Box::pin(async move {
+                        let parent = builder.run_nested(transaction).await?;
+                        associate(model, Arc::new(parent))
+                    })
+                }))
+            }
+            ParentInput::Factory(factory) => {
+                ResolveParent::Create(Box::new(move |model, transaction| {
+                    Box::pin(async move {
+                        let parent = factory.create_as_owner(transaction).await?;
+                        associate(model, Arc::new(parent))
+                    })
+                }))
+            }
+        };
+        fields.parents.insert(column, resolve);
         Ok(())
     }
 }
@@ -496,25 +512,34 @@ impl<M: Model, E: Morph, V: IntoMorphParent<E, OPTIONAL>, const OPTIONAL: bool> 
         fields.columns.remove(id);
         fields.parents.shift_remove(id);
         let name = self.name;
-        fields.parents.insert(
-            id,
-            Box::new(move |_, transaction| {
-                Box::pin(async move {
-                    let model = match parent {
-                        MorphParent::Existing(model) => model,
-                        MorphParent::Create(_, create) => Some(create(transaction).await?),
-                    };
-                    let assignment = morph_assignment(&relation, model)?;
-                    assignment.check_source(transaction.get_connection())?;
-                    let key = assignment.key().clone();
-                    let hold: HoldParent<M> = Box::new(move |model| {
-                        relation.hold_assignment(model, name, &assignment);
-                        Ok(())
-                    });
-                    Ok((key, hold))
-                })
-            }),
-        );
+        let relation = self.relation;
+        let associate = move |model: Option<E>, connection: &Connection| {
+            let relation = relation();
+            let assignment = morph_assignment(&relation, model)?;
+            assignment.check_source(connection)?;
+            let key = assignment.key().clone();
+            let hold: HoldParent<M> = Box::new(move |model| {
+                relation.hold_assignment(model, name, &assignment);
+                Ok(())
+            });
+            Ok((key, hold))
+        };
+        let resolve = match parent {
+            MorphParent::Existing(model) => {
+                ResolveParent::Existing(Arc::new(move |_, connection| {
+                    associate(model.clone(), connection)
+                }))
+            }
+            MorphParent::Create(_, create) => {
+                ResolveParent::Create(Box::new(move |_, transaction| {
+                    Box::pin(async move {
+                        let model = create(transaction).await?;
+                        associate(Some(model), transaction.get_connection())
+                    })
+                }))
+            }
+        };
+        fields.parents.insert(id, resolve);
         Ok(())
     }
 }
@@ -964,23 +989,32 @@ impl<M: Model> CreateBuilder<M> {
     }
 
     fn prepare_on(self, inherited: Option<&Connection>) -> DatabaseResult<PreparedCreate<M>> {
+        self.prepare_with(inherited, Attributes::new(), || {
+            let mut model = M::from_state(ModelState::default());
+            if let Some(connection) = inherited
+                && model.resolve_connection_name()?.is_none()
+            {
+                model.state_mut().connection = Some(connection.clone());
+            }
+            Ok(model)
+        })
+    }
+
+    fn prepare_with(
+        self,
+        inherited: Option<&Connection>,
+        mut attributes: Attributes,
+        draft: impl FnOnce() -> DatabaseResult<M>,
+    ) -> DatabaseResult<PreparedCreate<M>> {
         let CreateFields {
             columns,
             mut parents,
             children,
         } = self.pending.assignments?;
-        let attributes = columns.__attributes();
+        attributes.extend(columns.__attributes());
         let (mut model, attributes, protected) = match self.context {
             Some(context) => context(attributes)?,
-            None => {
-                let mut model = M::from_state(ModelState::default());
-                if let Some(connection) = inherited
-                    && model.resolve_connection_name()?.is_none()
-                {
-                    model.state_mut().connection = Some(connection.clone());
-                }
-                (model, attributes, Vec::new())
-            }
+            None => (draft()?, attributes, Vec::new()),
         };
         for column in protected {
             parents.shift_remove(column);
@@ -1163,7 +1197,10 @@ impl<M: Model> PreparedCreate<M> {
             let transaction = transaction
                 .as_deref_mut()
                 .ok_or(DatabaseError::TransactionClosed)?;
-            let (key, hold) = parent(draft, transaction).await?;
+            let (key, hold) = match parent {
+                ResolveParent::Existing(parent) => parent(draft, transaction.get_connection())?,
+                ResolveParent::Create(parent) => parent(draft, transaction).await?,
+            };
             attributes.insert(column.into(), key);
             holds.push(hold);
         }
@@ -1227,6 +1264,234 @@ impl<M: CreateModel, F: Fill<M>> IntoCreate<M> for F {
         let mut create = M::__create_builder().fill(self);
         create.pending.caller = location;
         create
+    }
+}
+
+/// 等待一个声明式模型的创查操作，可同时获取是否插入了新记录。
+#[must_use = "创查操作在等待时执行"]
+pub struct FindOrCreate<M>(DatabaseFuture<'static, DatabaseResult<FoundOrCreated<M>>>);
+
+impl<M> FindOrCreate<M> {
+    /// 返回模型及本次调用是否插入了该记录。
+    pub fn found_or_created(self) -> DatabaseFuture<'static, DatabaseResult<FoundOrCreated<M>>> {
+        self.0
+    }
+}
+
+impl<M: Send + 'static> IntoFuture for FindOrCreate<M> {
+    type Output = DatabaseResult<M>;
+    type IntoFuture = DatabaseFuture<'static, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move { self.0.await.map(FoundOrCreated::into_model) })
+    }
+}
+
+impl<M> fmt::Debug for FindOrCreate<M> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FindOrCreate")
+            .finish_non_exhaustive()
+    }
+}
+
+/// 已有记录或由本次创查插入的记录。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FoundOrCreated<M> {
+    /// 已有记录。`update_or_create` 已应用更新。
+    Found(M),
+    /// 本次调用插入的记录。
+    Created(M),
+}
+
+impl<M> FoundOrCreated<M> {
+    /// 本次调用是否插入了该记录。
+    #[must_use]
+    pub const fn was_created(&self) -> bool {
+        matches!(self, Self::Created(_))
+    }
+
+    /// 借用返回的模型。
+    #[must_use]
+    pub const fn model(&self) -> &M {
+        match self {
+            Self::Found(model) | Self::Created(model) => model,
+        }
+    }
+
+    /// 取出模型。
+    #[must_use]
+    pub fn into_model(self) -> M {
+        match self {
+            Self::Found(model) | Self::Created(model) => model,
+        }
+    }
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __first_or_create<M: Model>(
+    condition: impl IntoCondition,
+    values: impl IntoCreate<M>,
+) -> FindOrCreate<M> {
+    find_or_create(condition, values, false)
+}
+
+#[doc(hidden)]
+#[track_caller]
+pub fn __update_or_create<M: Model>(
+    condition: impl IntoCondition,
+    values: impl IntoCreate<M>,
+) -> FindOrCreate<M> {
+    find_or_create(condition, values, true)
+}
+
+#[track_caller]
+fn find_or_create<M: Model>(
+    condition: impl IntoCondition,
+    values: impl IntoCreate<M>,
+    update: bool,
+) -> FindOrCreate<M> {
+    let caller = Location::caller();
+    let conditions = condition.into_condition().unwrap_or_default();
+    let defaults = declared_equality_attributes::<M>(&conditions)
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    let mut create = values.__into_create(caller);
+    create.pending.caller = caller;
+    let mut query = M::__declared_query().filter(conditions);
+    let lookup = query.bind_source_connection().map(|connection| {
+        let existing = query.first();
+        (query, connection, existing)
+    });
+
+    FindOrCreate(Box::pin(with_query_caller(caller, async move {
+        let (query, connection, existing) = lookup?;
+        let existing = existing.await?;
+        let (create, update_values) = if update {
+            split_create_update(create)?
+        } else {
+            (create, None)
+        };
+        if let Some(mut model) = existing {
+            if update {
+                update_values
+                    .ok_or(DatabaseError::InvalidQuery(
+                        "更新已有模型时须传入已存在的所属模型",
+                    ))?
+                    .apply(&mut model, caller)
+                    .await?;
+            }
+            return Ok(FoundOrCreated::Found(model));
+        }
+
+        let prepared = create.prepare_with(Some(&connection), defaults, || {
+            let mut model = M::from_state(ModelState::default());
+            model.state_mut().connection = Some(connection.clone());
+            Ok(model)
+        })?;
+        if update && update_values.is_none() {
+            return prepared.run(None).await.map(FoundOrCreated::Created);
+        }
+        match insert_or_first(prepared, query).await? {
+            FoundOrCreated::Found(mut model) => {
+                if let Some(update) = update_values {
+                    update.apply(&mut model, caller).await?;
+                }
+                Ok(FoundOrCreated::Found(model))
+            }
+            created => Ok(created),
+        }
+    })))
+}
+
+async fn insert_or_first<M: Model>(
+    create: PreparedCreate<M>,
+    query: Builder<'static, M>,
+) -> DatabaseResult<FoundOrCreated<M>> {
+    let connection = create.model.get_connection()?;
+    let created = match crate::database::transaction::joined(Some(&connection))? {
+        Some(mut transaction) => {
+            transaction
+                .transaction(|savepoint| create.run(Some(savepoint)))
+                .await
+        }
+        None => create.run(None).await,
+    };
+    match created {
+        Ok(model) => Ok(FoundOrCreated::Created(model)),
+        Err(error) if persistence::is_unique_violation(&error) => query
+            .use_write_pdo()
+            .shared_lock()
+            .first()
+            .await?
+            .map(FoundOrCreated::Found)
+            .ok_or(error),
+        Err(error) => Err(error),
+    }
+}
+
+struct UpdateFromCreate<M> {
+    attributes: Attributes,
+    parents: Vec<(&'static str, ExistingParent<M>)>,
+    quietly: bool,
+}
+
+fn split_create_update<M: Model>(
+    mut create: CreateBuilder<M>,
+) -> DatabaseResult<(CreateBuilder<M>, Option<UpdateFromCreate<M>>)> {
+    let fields = std::mem::replace(&mut create.pending.assignments, Ok(CreateFields::default()))?;
+    let update = if create.factory.is_none()
+        && create.attachments.is_empty()
+        && fields.children.is_empty()
+    {
+        let parents = fields
+            .parents
+            .iter()
+            .map(|(&column, resolve)| match resolve {
+                ResolveParent::Existing(parent) => Some((column, parent.clone())),
+                ResolveParent::Create(_) => None,
+            });
+        parents
+            .collect::<Option<Vec<_>>>()
+            .map(|parents| UpdateFromCreate {
+                attributes: fields.columns.attributes().clone(),
+                parents,
+                quietly: create.quietly,
+            })
+    } else {
+        None
+    };
+    create.pending.assignments = Ok(fields);
+    Ok((create, update))
+}
+
+impl<M: Model> UpdateFromCreate<M> {
+    async fn apply(
+        mut self,
+        model: &mut M,
+        caller: &'static Location<'static>,
+    ) -> DatabaseResult<()> {
+        let connection = model.get_connection()?;
+        let mut holds = Vec::with_capacity(self.parents.len());
+        for (column, resolve) in self.parents {
+            let (key, hold) = resolve(model, &connection)?;
+            self.attributes.insert(column.into(), key);
+            holds.push(hold);
+        }
+        let mut update = UpdateBuilder::__new(model);
+        update.pending.caller = caller;
+        update.pending.assign(|assignments| {
+            assignments.extend(self.attributes);
+            Ok(())
+        });
+        update.quietly = self.quietly;
+        update.await?;
+        for hold in holds {
+            hold(model)?;
+        }
+        Ok(())
     }
 }
 

@@ -368,14 +368,14 @@ impl<P: Model, R: Model> BelongsTo<P, R> {
     pub(in crate::database::eloquent) fn hold_created_owner(
         &self,
         model: &mut P,
-        related: R,
+        related: Arc<R>,
         name: &'static str,
     ) -> DatabaseResult<()> {
         let key = self.association_key(model, &related)?;
         if super::relation::dictionary_key(model.get_attribute(self.0.parent))?
             == super::relation::dictionary_key(Some(key))?
         {
-            model.set_relation::<Self>(name, Some(Arc::new(related)));
+            model.set_relation::<Self>(name, Some(related));
         }
         Ok(())
     }

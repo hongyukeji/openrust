@@ -94,13 +94,14 @@ pub use model_fields::{
 pub use model_list::ModelList;
 #[doc(hidden)]
 pub use model_write::{
-    __create_many, __insert_rows, __upsert_rows, CreateBuilder, CreateChildren, CreateFields,
-    CreateModel, CreateParent, CreateTarget, Decrement, Increment, IntoChildCreates,
-    MassUpdateBuilder, MassUpdateModel, MorphParent, MorphParentField, Null, ParentInput,
-    UpdateBuilder, Updates,
+    __create_many, __first_or_create, __insert_rows, __update_or_create, __upsert_rows,
+    CreateBuilder, CreateChildren, CreateFields, CreateModel, CreateParent, CreateTarget,
+    Decrement, Increment, IntoChildCreates, MassUpdateBuilder, MassUpdateModel, MorphParent,
+    MorphParentField, Null, ParentInput, UpdateBuilder, Updates,
 };
 pub use model_write::{
-    CreateMany, IntoCreate, IntoMorph, IntoMorphParent, IntoParent, IntoRow, UpdateValue,
+    CreateMany, FindOrCreate, FoundOrCreated, IntoCreate, IntoMorph, IntoMorphParent, IntoParent,
+    IntoRow, UpdateValue,
 };
 pub use morph_eager::MorphEager;
 #[doc(hidden)]

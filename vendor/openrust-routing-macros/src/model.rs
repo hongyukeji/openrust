@@ -1171,6 +1171,24 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 #framework::__destroy(Self::find_many(keys))
             }
 
+            /// 查找首条匹配记录，未找到时根据条件和输入创建。
+            #[track_caller]
+            #vis fn first_or_create(
+                condition: impl ::openrust::database::query::IntoCondition,
+                values: impl ::openrust::model::IntoCreate<Self>,
+            ) -> ::openrust::model::FindOrCreate<Self> {
+                #framework::__first_or_create(condition, values)
+            }
+
+            /// 根据输入更新首条匹配记录，未找到时创建。
+            #[track_caller]
+            #vis fn update_or_create(
+                condition: impl ::openrust::database::query::IntoCondition,
+                values: impl ::openrust::model::IntoCreate<Self>,
+            ) -> ::openrust::model::FindOrCreate<Self> {
+                #framework::__update_or_create(condition, values)
+            }
+
             /// 批量插入类型化记录，返回数据库插入的行数。
             #[track_caller]
             #vis fn insert<V: ::openrust::model::IntoRow<Self>>(

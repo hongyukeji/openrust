@@ -100,6 +100,24 @@ fn bind_model_keys(
         .collect()
 }
 
+pub(super) fn declared_equality_attributes<M: Model>(
+    conditions: &query::Conditions,
+) -> BTreeMap<&'static str, Value> {
+    let mut attributes = BTreeMap::new();
+    let columns = M::__declared_columns();
+    conditions.for_each_equality(|column, value| {
+        let field = match column.rsplit_once('.') {
+            Some((table, name)) if table == M::metadata().table => name,
+            Some(_) => return,
+            None => column,
+        };
+        if let Some(&name) = columns.iter().find(|name| **name == field) {
+            attributes.insert(name, value.clone());
+        }
+    });
+    attributes
+}
+
 type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
 type HydratedQuery<M> = (
     query::Builder<'static>,
@@ -3655,18 +3673,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     pub(super) fn with_declared_filter(mut self, conditions: query::Conditions) -> Self {
-        let columns = M::__declared_columns();
-        conditions.for_each_equality(|column, value| {
-            let field = match column.rsplit_once('.') {
-                Some((table, name)) if table == M::metadata().table => name,
-                Some(_) => return,
-                None => column,
-            };
-            if let Some(&name) = columns.iter().find(|name| **name == field) {
-                self.required_relation_attributes
-                    .insert(name, value.clone());
-            }
-        });
+        self.required_relation_attributes
+            .extend(declared_equality_attributes::<M>(&conditions));
         self.query = self.query.where_nested(|_| conditions);
         self
     }
