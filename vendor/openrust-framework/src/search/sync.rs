@@ -16,6 +16,7 @@ use crate::{
             Builder, Changes,
             concerns::{ModelEvent, ModelEventListener, ModelEventResponse},
         },
+        query::Values,
     },
     foundation::Application,
     support::facades::{application_scope, current_container},
@@ -39,16 +40,18 @@ pub(super) fn import<M: Searchable + __Declared>(
     fresh: bool,
 ) -> DatabaseFuture<'static, Result<u64>> {
     Box::pin(async move {
-        let Some(engine) = engine else {
-            ensure_database_embeddings_supported::<M>()?;
-            return Ok(0);
-        };
         let index = Index::of::<M>();
-        if fresh {
+        if engine.is_none() && index.dimensions.is_none() {
+            return Ok(0);
+        }
+        if fresh && let Some(engine) = engine.as_deref() {
             engine.flush(&index).await?;
         }
         let queued = queued::enabled(config.as_ref());
         let query = M::indexed(M::query()?).use_write_pdo();
+        if engine.is_none() {
+            semantic::require_vector_connection(&query.source_connection()?)?;
+        }
         let mut pages = query
             .lazy_by_id_column(CHUNK as u64, None, None)
             .try_chunks(CHUNK);
@@ -63,8 +66,7 @@ pub(super) fn import<M: Searchable + __Declared>(
                     .collect::<DatabaseResult<Vec<_>>>()?;
                 queued::dispatch::<M>(config.as_ref(), &index, &connection, &keys, false).await?;
             } else {
-                let documents = semantic::documents(&index, &models).await?;
-                engine.upsert(&index, &documents).await?;
+                index_models(engine.as_deref(), &index, &models).await?;
             }
         }
         Ok(rows)
@@ -97,11 +99,7 @@ async fn sync_selected<M: Searchable + __Declared>(
 ) -> Result<()> {
     let config = container.make::<dyn Repository>()?;
     let (driver, _) = engine::configured(config.as_ref());
-    if driver == "discard" {
-        return Ok(());
-    }
-    if driver == "database" {
-        ensure_database_embeddings_supported::<M>()?;
+    if driver == "discard" || (driver == "database" && M::__DIMENSIONS.is_none()) {
         return Ok(());
     }
     let index = Index::of::<M>();
@@ -114,11 +112,15 @@ async fn sync_selected<M: Searchable + __Declared>(
         keys.push(row.key);
     }
     for (connection, keys) in groups.values() {
+        if driver == "database" {
+            semantic::require_vector_connection(connection)?;
+        }
         for chunk in keys.chunks(CHUNK) {
             if queued::enabled(config.as_ref()) {
                 queued::dispatch::<M>(config.as_ref(), &index, connection, chunk, false).await?;
-            } else if let Some(engine) = engine::current(container.clone()).await? {
-                write::<M>(engine.as_ref(), &index, connection, chunk.to_vec()).await?;
+            } else {
+                let target = engine::current(container.clone()).await?;
+                write::<M>(target.as_deref(), &index, connection, chunk.to_vec()).await?;
             }
         }
     }
@@ -206,13 +208,15 @@ pub(crate) fn listen(application: &Application) -> Result<()> {
     let runtime = application.container().make::<engine::Runtime>()?;
     runtime.validate(config.as_ref())?;
     let (driver, _) = engine::configured(config.as_ref());
-    if !matches!(driver.as_str(), "database" | "discard") {
+    if driver != "discard" {
         application
             .container()
             .make::<crate::queue::QueueManager>()?
             .register(queued::NAME, std::sync::Arc::new(queued::Worker))?;
         for registration in inventory::iter::<__Registration> {
-            (registration.listen)(application)?;
+            if driver != "database" || registration.dimensions.is_some() {
+                (registration.listen)(application)?;
+            }
         }
     }
     Ok(())
@@ -324,6 +328,13 @@ async fn sync_written<M: Searchable + __Declared>(connection: Connection, keys: 
     };
     let run = application_scope(container.clone(), async {
         let config = container.make::<dyn Repository>()?;
+        let (driver, _) = engine::configured(config.as_ref());
+        if driver == "discard" || (driver == "database" && M::__DIMENSIONS.is_none()) {
+            return Ok(());
+        }
+        if driver == "database" {
+            semantic::require_vector_connection(&connection)?;
+        }
         let index = Index::of::<M>();
         if queued::enabled(config.as_ref()) {
             for key in keys {
@@ -331,11 +342,9 @@ async fn sync_written<M: Searchable + __Declared>(connection: Connection, keys: 
             }
             return Ok(());
         }
-        let Some(engine) = engine::current(container).await? else {
-            return Ok(());
-        };
+        let target = engine::current(container).await?;
         for key in keys {
-            write_one::<M>(engine.as_ref(), &index, &connection, key, true).await?;
+            write_one::<M>(target.as_deref(), &index, &connection, key, true).await?;
         }
         Ok::<(), crate::Error>(())
     })
@@ -353,9 +362,12 @@ pub(super) fn sync_queued<M: Searchable + __Declared>(
         let Some(container) = current_container() else {
             return Err(crate::fail("搜索队列任务缺少应用作用域"));
         };
-        let Some(engine) = engine::current(container).await? else {
+        let config = container.make::<dyn Repository>()?;
+        let (driver, _) = engine::configured(config.as_ref());
+        if driver == "discard" || (driver == "database" && M::__DIMENSIONS.is_none()) {
             return Ok(true);
-        };
+        }
+        let target = engine::current(container).await?;
         let index = Index::of::<M>();
         let schema = __Schema::of::<M>();
         let mut keys = keys
@@ -363,16 +375,22 @@ pub(super) fn sync_queued<M: Searchable + __Declared>(
             .map(|key| lookup_key(schema, key))
             .collect::<DatabaseResult<Vec<_>>>()?;
         if keys.len() == 1 {
-            return write_one::<M>(engine.as_ref(), &index, &connection, keys.remove(0), false)
-                .await;
+            return write_one::<M>(
+                target.as_deref(),
+                &index,
+                &connection,
+                keys.remove(0),
+                false,
+            )
+            .await;
         }
-        write::<M>(engine.as_ref(), &index, &connection, keys).await?;
+        write::<M>(target.as_deref(), &index, &connection, keys).await?;
         Ok(true)
     })
 }
 
 async fn write_one<M: Searchable + __Declared>(
-    engine: &dyn engine::ErasedEngine,
+    engine: Option<&dyn engine::ErasedEngine>,
     index: &Index,
     connection: &Connection,
     key: Value,
@@ -398,31 +416,27 @@ fn report_sync_error<M: __Declared>(error: crate::Error) {
     crate::report(error.context(format!("模型 `{}` 已保存，但搜索索引同步失败", M::__NAME)));
 }
 
-fn ensure_database_embeddings_supported<M: __Declared>() -> Result<()> {
-    if M::__DIMENSIONS.is_some() {
-        return Err(crate::fail(format!(
-            "模型 `{}` 的数据库搜索向量同步尚未接入",
-            M::__NAME
-        )));
-    }
-    Ok(())
-}
-
 async fn write<M: Searchable + __Declared>(
-    engine: &dyn engine::ErasedEngine,
+    engine: Option<&dyn engine::ErasedEngine>,
     index: &Index,
     connection: &Connection,
     keys: Vec<Value>,
 ) -> Result<()> {
+    if engine.is_none() {
+        semantic::require_vector_connection(connection)?;
+    }
     let mut query = M::indexed(M::query_on(connection)).use_write_pdo();
     let column = query.qualify_column(M::__primary_key());
     query.where_in(&column, keys.clone());
     let models = query.get().await?.into_iter().collect::<Vec<_>>();
-    let documents = semantic::documents(index, &models).await?;
-    let present = documents
+    index_models(engine, index, &models).await?;
+    let Some(engine) = engine else {
+        return Ok(());
+    };
+    let present = models
         .iter()
-        .map(|document| document.key.to_string())
-        .collect::<HashSet<_>>();
+        .map(|model| M::__key_json(model.__update_key()?).map(|key| key.to_string()))
+        .collect::<DatabaseResult<HashSet<_>>>()?;
     let mut seen = HashSet::new();
     let mut missing = Vec::new();
     for key in keys {
@@ -432,11 +446,36 @@ async fn write<M: Searchable + __Declared>(
             missing.push(key);
         }
     }
-    if !documents.is_empty() {
-        engine.upsert(index, &documents).await?;
-    }
     if !missing.is_empty() {
         engine.delete(index, &missing).await?;
+    }
+    Ok(())
+}
+
+async fn index_models<M: Searchable + __Declared>(
+    engine: Option<&dyn engine::ErasedEngine>,
+    index: &Index,
+    models: &[M],
+) -> Result<()> {
+    if models.is_empty() {
+        return Ok(());
+    }
+    if let Some(engine) = engine {
+        let documents = semantic::documents(index, models).await?;
+        return engine.upsert(index, &documents).await;
+    }
+    let Some(dimensions) = index.dimensions else {
+        return Ok(());
+    };
+    let documents = models.iter().map(M::__document).collect::<Vec<_>>();
+    let vectors = semantic::vectors(index, dimensions, models, &documents).await?;
+    for (model, vector) in models.iter().zip(vectors) {
+        model
+            .get_connection()?
+            .table(model.get_table())
+            .r#where(M::__primary_key(), "=", model.__update_key()?)
+            .update_values(Values::new().set(semantic::EMBEDDING_COLUMN, &vector))
+            .await?;
     }
     Ok(())
 }

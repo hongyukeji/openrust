@@ -805,7 +805,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         f(&mut original.borrowed)
     }
 
-    pub(super) fn source_connection(&self) -> DatabaseResult<Connection> {
+    pub(crate) fn source_connection(&self) -> DatabaseResult<Connection> {
         self.query.get_connection()
     }
 

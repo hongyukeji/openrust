@@ -559,6 +559,13 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     pub fn into_query(self) -> Builder<'static, M> {
+        if self.mode != Mode::Text {
+            return self.query.before_query(|_| {
+                Err(DatabaseError::UnsupportedOperation(
+                    "语义和混合搜索需要异步准备，请使用 get、keys 或分页",
+                ))
+            });
+        }
         if self.remote().is_some() {
             return self.query.before_query(|_| {
                 Err(DatabaseError::UnsupportedOperation(
@@ -576,6 +583,86 @@ impl<M: Searchable> SearchBuilder<M> {
             Some(limit) => query.limit(limit),
             None => query,
         }
+    }
+
+    async fn database_query(self) -> DatabaseResult<Builder<'static, M>> {
+        if self.mode == Mode::Text {
+            return Ok(self.ordered_query());
+        }
+        if let Some(error) = self.database_error() {
+            return Err(error.to_database_error());
+        }
+        let declared = self.declared.as_ref().ok_or_else(|| {
+            DatabaseError::InvalidSearch(
+                "语义和混合搜索需要模型声明 embedding(dimensions = N)".into(),
+            )
+        })?;
+        let index = (declared.schema.index)();
+        let dimensions = index.dimensions.ok_or_else(|| {
+            DatabaseError::InvalidSearch(
+                "语义和混合搜索需要模型声明 embedding(dimensions = N)".into(),
+            )
+        })?;
+        let connection = self.query.source_connection()?;
+        crate::search::semantic::require_vector_connection(&connection)?;
+        let container = Connection::model_container(Some(&connection))
+            .or_else(crate::support::facades::current_container)
+            .ok_or(DatabaseError::UnsupportedOperation(
+                "向量搜索需要应用作用域",
+            ))?;
+        let vector = crate::support::facades::application_scope(container, async {
+            crate::search::semantic::embed(&index, dimensions, vec![declared.terms.clone()]).await
+        })
+        .await
+        .map_err(DatabaseError::SearchEngine)?
+        .pop()
+        .expect("嵌入函数已校验结果数量");
+
+        let mut meaning = self.query.snapshot_connection_query()?.reorder();
+        for (condition, _) in &declared.filters {
+            meaning = meaning.filter(condition.clone());
+        }
+        let embedding = meaning.qualify_column(crate::search::semantic::EMBEDDING_COLUMN);
+        let key = meaning.qualify_column(M::__primary_key());
+        let vector = vector
+            .iter()
+            .map(|value| f64::from(*value))
+            .collect::<Vec<_>>();
+        let meaning = meaning
+            .where_vector_similar_to(
+                col(embedding),
+                &vector,
+                self.similarity.unwrap_or(0.4),
+                true,
+            )?
+            .order_by_column(&key, "desc");
+        if self.mode == Mode::Semantic {
+            return Ok(meaning);
+        }
+
+        let text = declared
+            .clone()
+            .apply(self.query.snapshot_connection_query()?.reorder());
+        let (text, meaning) = futures_util::try_join!(
+            text.limit(crate::search::semantic::FUSED)
+                .to_base()?
+                .pluck_values(&key),
+            meaning
+                .limit(crate::search::semantic::FUSED)
+                .to_base()?
+                .pluck_values(&key),
+        )?;
+        let (text_weight, semantic_weight) = self.weights.unwrap_or((1.0, 1.0));
+        let keys = crate::search::semantic::fuse(
+            declared.schema,
+            &text,
+            &meaning,
+            text_weight,
+            semantic_weight,
+        )?;
+        let mut output = self.query.reorder();
+        output.where_in(&key, keys.clone());
+        Ok(output.in_order_of(&key, keys))
     }
 
     fn ordered_query(self) -> Builder<'static, M> {
@@ -618,11 +705,6 @@ impl<M: Searchable> SearchBuilder<M> {
         if let Err(DatabaseError::InvalidSearch(message)) = self.validate_ranking() {
             return Some(SearchError::Invalid(message));
         }
-        if self.mode != Mode::Text {
-            return Some(SearchError::Unsupported(
-                "数据库引擎的语义和混合搜索尚未接入",
-            ));
-        }
         if let Some(error) = &self.invalid {
             return Some(SearchError::Invalid(error.clone()));
         }
@@ -633,7 +715,7 @@ impl<M: Searchable> SearchBuilder<M> {
             if let Some(error) = &declared.invalid_column {
                 return Some(SearchError::Invalid(error.clone()));
             }
-            if declared.text_columns().next().is_none() {
+            if self.mode != Mode::Semantic && declared.text_columns().next().is_none() {
                 return Some(SearchError::Invalid(format!(
                     "模型表 `{}` 没有可用于搜索的文本列",
                     M::metadata().table
@@ -663,7 +745,12 @@ impl<M: Searchable> SearchBuilder<M> {
     pub fn get_collection(self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let Some(remote) = self.remote() else {
-                return self.limited_database_query().get_collection().await;
+                let limit = self.limit;
+                let query = self.database_query().await?;
+                return match limit {
+                    Some(limit) => query.limit(limit).get_collection().await,
+                    None => query.get_collection().await,
+                };
             };
             let hits = remote.hits(&self, 0, self.limit, false).await?;
             remote::load(self.query, hits).await
@@ -708,7 +795,12 @@ impl<M: Searchable> SearchBuilder<M> {
                         })
                         .collect();
                 }
-                let query = search.limited_database_query();
+                let limit = search.limit;
+                let query = search.database_query().await?;
+                let query = match limit {
+                    Some(limit) => query.limit(limit),
+                    None => query,
+                };
                 let key = query.qualify_column(M::metadata().primary_key);
                 query.to_base()?.pluck(key).await
             },
@@ -749,7 +841,8 @@ impl<M: Searchable> SearchBuilder<M> {
                         .map(Paginator::with_query_string);
                 }
                 query
-                    .ordered_query()
+                    .database_query()
+                    .await?
                     .paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(Paginator::with_query_string)
@@ -764,7 +857,7 @@ impl<M: Searchable> SearchBuilder<M> {
     ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let Some(remote) = self.remote() else {
-                return self.ordered_query().paginate_with(options).await;
+                return self.database_query().await?.paginate_with(options).await;
             };
             let mut search = self;
             let page = options.resolve_page().to_string();
@@ -816,7 +909,8 @@ impl<M: Searchable> SearchBuilder<M> {
                     .with_query_string());
                 }
                 query
-                    .ordered_query()
+                    .database_query()
+                    .await?
                     .simple_paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(SimplePaginator::with_query_string)

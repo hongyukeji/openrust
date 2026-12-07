@@ -257,6 +257,7 @@ const fn same_name(left: &[u8], right: &[u8]) -> bool {
 pub struct __Registration {
     index: &'static str,
     model: &'static str,
+    dimensions: Option<u32>,
     listen: fn(&crate::foundation::Application) -> crate::database::DatabaseResult<()>,
     sync_queued: queued::Run,
     import: sync::Import,
@@ -270,6 +271,7 @@ impl __Registration {
         Self {
             index: M::__INDEX,
             model: M::__NAME,
+            dimensions: M::__DIMENSIONS,
             listen: sync::listen_to::<M>,
             sync_queued: sync::sync_queued::<M>,
             import: sync::import::<M>,

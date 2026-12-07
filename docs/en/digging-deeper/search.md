@@ -204,6 +204,8 @@ let matches = Post::search("green travel")
 
 Use `semantic()` for vector ranking alone. Run `search:index Post` before importing vector documents into Meilisearch. A custom engine receives the vector in `Ranking` on queries and in the `embedding` document field during writes.
 
+With `SEARCH_ENGINE=database`, add a nullable `embedding` vector column with the declared dimensions. Use PostgreSQL with pgvector or MariaDB with vector support. Run `search:import Post` to populate existing rows. Model writes synchronize the vector after commit, and `SEARCH_QUEUE=true` delegates that work to a queue worker. Blank input clears the column. Semantic search defaults to a minimum cosine similarity of `0.4`. Hybrid search combines up to 1,000 candidates from each ranking and returns at most 1,000 results.
+
 Model writes automatically sync after the database transaction commits. The driver receives the latest rows allowed by `Searchable::indexed` and removes keys that no longer match. `needs_reindex` controls whether an update triggers a sync. For models with an index scope or a custom document, the default checks all updates. For other models, the default checks the primary key and the marked fields. An automatic sync failure is reported after the database write, and an explicit sync returns its error to the caller.
 
 Call `search::sync` with a model, a model list, or a query to index rows changed through bulk operations. Wrap model writes in `search::without_syncing` to suppress automatic sync within that async scope. The database engine reads the table directly and requires no document sync for text search.

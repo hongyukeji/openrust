@@ -204,6 +204,8 @@ let matches = Post::search("green travel")
 
 僅依向量排名時使用 `semantic()`。向 Meilisearch 匯入向量文件前，先執行 `search:index Post`。自訂引擎從搜尋的 `Ranking` 和寫入文件的 `embedding` 欄位讀取向量。
 
+使用 `SEARCH_ENGINE=database` 時，新增與宣告維度相符且允許空值的 `embedding` 向量欄位。資料庫使用啟用 pgvector 的 PostgreSQL，或支援向量的 MariaDB。執行 `search:import Post` 為既有記錄產生向量。模型寫入在交易提交後同步向量，`SEARCH_QUEUE=true` 將工作交給佇列工作程序。輸入為空會清除向量欄位。語意搜尋的最低餘弦相似度預設為 `0.4`。混合搜尋從兩種排名各取最多 1,000 筆候選，合併後最多傳回 1,000 筆結果。
+
 模型寫入會在資料庫交易提交後自動同步。驅動程式收到 `Searchable::indexed` 允許的最新資料列，並刪除已經超出範圍的主鍵。`needs_reindex` 決定更新是否觸發同步。具備索引範圍或自訂搜尋文件的模型預設檢查每次更新，其他模型檢查主鍵與已標記欄位。自動同步失敗會在資料庫寫入後回報，手動同步的錯誤會傳回呼叫端。
 
 批次操作後可用 `search::sync` 同步單一模型、模型清單或查詢傳回的資料列。透過 `search::without_syncing` 包裹模型寫入，可在目前的非同步範圍內暫停自動同步。資料庫引擎直接查詢模型資料表，文字搜尋無須同步文件。

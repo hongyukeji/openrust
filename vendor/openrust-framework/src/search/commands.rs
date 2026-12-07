@@ -131,11 +131,21 @@ impl Operation {
                 return Ok(());
             }
             let has_index = engine.is_some();
+            let index = (registration.index_of)();
             let rows = (registration.import)(engine, config, fresh).await?;
-            if !has_index {
+            if !has_index && index.dimensions.is_none() {
                 no_indexes(output, &driver);
+            } else if !has_index {
+                let status = if queued {
+                    "已排队生成"
+                } else {
+                    "已生成"
+                };
+                output.info(&format!(
+                    "{status}模型 `{}` 的 {rows} 条记录的搜索向量",
+                    registration.model
+                ));
             } else {
-                let index = (registration.index_of)();
                 let model = registration.model;
                 let status = if queued {
                     "已排队导入"

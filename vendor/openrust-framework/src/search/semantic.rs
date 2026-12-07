@@ -1,14 +1,73 @@
-use std::sync::Arc;
+use std::{
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use crate::{
     Result, contracts::container::Container as _, database::query::Vector, http::HttpFuture,
     support::facades::current_container,
 };
 
-use super::{__Declared, Document, Index, Searchable, engine};
+use super::{__Declared, __Schema, Document, Index, Searchable, engine};
 
 pub(crate) const EMBEDDING_COLUMN: &str = "embedding";
 const BATCH: usize = 100;
+pub(crate) const FUSED: u64 = 1000;
+
+pub(crate) fn fuse(
+    schema: __Schema,
+    text: &[crate::database::Value],
+    meaning: &[crate::database::Value],
+    text_weight: f64,
+    semantic_weight: f64,
+) -> crate::database::DatabaseResult<Vec<crate::database::Value>> {
+    let mut ranked = HashMap::new();
+    let scale = text_weight.max(semantic_weight);
+    for (keys, weight) in [
+        (text, text_weight / scale),
+        (meaning, semantic_weight / scale),
+    ] {
+        let mut seen = HashSet::new();
+        for key in keys {
+            let json = (schema.key_json)(key.clone())?;
+            let identity = json.to_string();
+            if seen.insert(identity.clone()) {
+                let entry = ranked
+                    .entry(identity)
+                    .or_insert_with(|| (key.clone(), json, 0.0));
+                entry.2 += weight / (60.0 + seen.len() as f64);
+            }
+        }
+    }
+    let mut keys = ranked.into_values().collect::<Vec<_>>();
+    keys.sort_by(|(_, left, left_score), (_, right, right_score)| {
+        right_score
+            .total_cmp(left_score)
+            .then_with(|| compare_key(right, left))
+    });
+    Ok(keys
+        .into_iter()
+        .take(FUSED as usize)
+        .map(|(key, _, _)| key)
+        .collect())
+}
+
+fn compare_key(left: &serde_json::Value, right: &serde_json::Value) -> Ordering {
+    match (left, right) {
+        (serde_json::Value::Number(left), serde_json::Value::Number(right)) => {
+            let integer = |value: &serde_json::Number| {
+                value
+                    .as_i64()
+                    .map(i128::from)
+                    .or_else(|| value.as_u64().map(i128::from))
+            };
+            integer(left).cmp(&integer(right))
+        }
+        (serde_json::Value::String(left), serde_json::Value::String(right)) => left.cmp(right),
+        _ => left.to_string().cmp(&right.to_string()),
+    }
+}
 
 pub(super) type Embedder =
     Arc<dyn Fn(Vec<String>) -> HttpFuture<'static, Result<Vec<Vector>>> + Send + Sync>;
@@ -66,9 +125,26 @@ pub(super) async fn documents<M: Searchable + __Declared>(
     let Some(dimensions) = index.dimensions else {
         return Ok(documents);
     };
+    let embeddings = vectors(index, dimensions, models, &documents).await?;
+    for (document, embedding) in documents.iter_mut().zip(embeddings) {
+        if let Some(embedding) = embedding {
+            document
+                .fields
+                .insert(EMBEDDING_COLUMN.into(), serde_json::to_value(embedding)?);
+        }
+    }
+    Ok(documents)
+}
+
+pub(super) async fn vectors<M: Searchable>(
+    index: &Index,
+    dimensions: u32,
+    models: &[M],
+    documents: &[Document],
+) -> Result<Vec<Option<Vector>>> {
     let mut texts = Vec::new();
     let mut positions = Vec::new();
-    for (position, (model, document)) in models.iter().zip(&documents).enumerate() {
+    for (position, (model, document)) in models.iter().zip(documents).enumerate() {
         let text = model.embedding_input().unwrap_or_else(|| {
             index
                 .fields
@@ -89,15 +165,26 @@ pub(super) async fn documents<M: Searchable + __Declared>(
             positions.push(position);
         }
     }
+    let mut result = vec![None; models.len()];
     if !texts.is_empty() {
         for (position, vector) in positions
             .into_iter()
             .zip(embed(index, dimensions, texts).await?)
         {
-            documents[position]
-                .fields
-                .insert(EMBEDDING_COLUMN.into(), serde_json::to_value(vector)?);
+            result[position] = Some(vector);
         }
     }
-    Ok(documents)
+    Ok(result)
+}
+
+pub(crate) fn require_vector_connection(
+    connection: &crate::database::Connection,
+) -> crate::database::DatabaseResult<()> {
+    if connection.is_postgres() || connection.is_mariadb() {
+        Ok(())
+    } else {
+        Err(crate::database::DatabaseError::UnsupportedOperation(
+            "数据库向量搜索需要 PostgreSQL（pgvector）或 MariaDB",
+        ))
+    }
 }
