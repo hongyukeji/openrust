@@ -1122,6 +1122,11 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 和 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-scout --features openrust/inertia --test integration`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各 11 项通过，覆盖数据库全文及前缀查询、主键、字面通配字符、分页计数、原始分页、回调、软删除、HTTP 及 Artisan 重新导入。全仓格式、Windows 严格 Clippy、三语文档构建与 30 项浏览器检查通过，品牌诊断维持 44 条。日志位于 `target/tmp/rel-v01-wsl/lr03-scout-database/`。
 - Scout 数据库语义、混合排名和向量更新仍待接入框架现有向量能力。PHP 的 PostgreSQL trigram 扩展选项仍待逐项裁决。
 
+## LR-05 Scout 数据库向量引擎
+
+- 从 `ad842ba354923056755ccdb4525aee9dee5a66aa` 接续。Scout 数据库引擎复用固定 Laravel Rust 核心搜索的应用嵌入、余弦检索、默认阈值 `0.4` 和候选上限 1,000 的加权倒数排名融合。模型按固定 PHP Scout 的入口提供文本或预计算向量，并可覆盖向量列名。空输入按 Rust 核心行为清除列。MariaDB 二进制向量在原始分页中用框架解码器转换为 JSON 数组。 [固定 Rust 搜索查询](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/query.rs) · [固定 Scout 向量契约](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Engines/Concerns/PerformsDatabaseVectorSearch.php)
+- WSL2 Ubuntu 24.04、Rust 1.95.0 和固定锁文件运行 Scout 集成消费者。PostgreSQL 18.7 配 pgvector 和 MariaDB 11.8.10 实测语义及混合排名、过滤、分页、向量清除、原始 JSON、Artisan 导入和 Worker 写入。核心两库向量及 SQLite 不支持向量的回归通过，SQLite、MySQL 和 PostgreSQL 的 Scout 常规回归也通过。严格 Clippy、全仓格式、三语站点构建和 30 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-scout-vectors/`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

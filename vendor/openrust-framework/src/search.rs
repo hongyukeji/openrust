@@ -18,6 +18,9 @@ pub(crate) use key::lookup_key;
 pub use self::engine::{
     Drivers, Engine, EngineDefinition, Filter, Hits, Operator, Ranking, Search, Sort,
 };
+pub use self::semantic::{
+    DATABASE_VECTOR_CANDIDATES, embed_on, fuse_rankings, require_vector_connection,
+};
 #[doc(hidden)]
 pub use self::sync::SyncKey;
 pub use self::sync::{IntoSync, sync, without_syncing};

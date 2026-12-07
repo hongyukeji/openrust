@@ -26,7 +26,7 @@ pub use engine_manager::EngineManager;
 pub use model_observer::ModelObserver;
 pub use provider::ScoutServiceProvider;
 pub use raw_page::RawPage;
-pub use searchable::Searchable;
+pub use searchable::{SearchEmbedding, Searchable};
 #[path = "../config/scout.rs"]
 mod configuration;
 pub type Result<T> = std::result::Result<T, Error>;

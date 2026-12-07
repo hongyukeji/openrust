@@ -18,7 +18,9 @@ Scout 为 Eloquent 模型提供搜索引擎、模型生命周期同步和队列�
 
 集合搜索使用模型的 PostgreSQL、MySQL 或 SQLite 连接，读取符合数据库条件的所有候选模型，再对 `to_searchable_array` 执行不区分大小写的子串匹配。空查询保留符合条件的模型，空格按字面匹配，`"0"` 是有效搜索词。该引擎适合较小数据集。
 
-设置 `SCOUT_DRIVER=database` 后，文字匹配、筛选、排序和分页都通过模型的 SQL 连接执行。实现 `database_search_columns()`，用 `openrust::database::eloquent::SearchColumn` 声明 `Contains`、`Prefix` 或 `FullText`。声明为空时，引擎读取新建模型的 `to_searchable_array()` 键，按字面子串匹配对应列。请使用持久化字段，并在 MySQL 或 PostgreSQL 上为全文检索创建索引。SQLite 对全文列使用子串匹配。可以通过 `database_full_text_options()` 配置框架的全文检索选项。文本索引操作和清空保留模型表数据。数据库向量排名可使用[原生搜索接口](../digging-deeper/search.md)。
+设置 `SCOUT_DRIVER=database` 后，文字匹配、筛选、排序和分页都通过模型的 SQL 连接执行。实现 `database_search_columns()`，用 `openrust::database::eloquent::SearchColumn` 声明 `Contains`、`Prefix` 或 `FullText`。声明为空时，引擎读取新建模型的 `to_searchable_array()` 键，按字面子串匹配对应列。请使用持久化字段，并在 MySQL 或 PostgreSQL 上为全文检索创建索引。SQLite 对全文列使用子串匹配。可以通过 `database_full_text_options()` 配置框架的全文检索选项。文本索引操作和清空保留模型表数据。
+
+使用 PostgreSQL 的 pgvector 或支持向量的 MariaDB 时，添加可空向量列，并通过 `database_embedding_dimensions()` 返回维数。列名使用 `embedding`，也可覆盖 `searchable_embedding_column()`。`to_searchable_embedding()` 可以返回 `SearchEmbedding::Text` 或 `SearchEmbedding::Vector`。默认拼接可搜索字符串，返回 `None` 会清除已存向量。用 `services.search().embed_with(...)` 注册搜索词的嵌入函数。通过 `semantic(Some(0.75))` 或 `hybrid(1.0, 2.0, Some(0.75))` 排名。默认余弦相似度阈值为 `0.4`。模型索引更新、Artisan 导入和队列更新均可写入向量。
 
 ## 可搜索模型 {#searchable-models}
 

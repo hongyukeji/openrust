@@ -3,11 +3,18 @@ use openrust::{
     database::{
         Value,
         eloquent::{Builder as EloquentBuilder, Model, SearchColumn},
-        query::FullTextOptions,
+        query::{FullTextOptions, Vector},
     },
     foundation::Application,
 };
 use std::sync::Arc;
+
+/// 用于数据库索引的嵌入文本或预计算向量。
+pub enum SearchEmbedding {
+    Text(String),
+    Vector(Vector),
+}
+
 pub trait Searchable: Model + Clone {
     fn should_be_searchable(&self) -> bool {
         true
@@ -38,6 +45,23 @@ pub trait Searchable: Model + Clone {
     }
     fn searchable_embedding_column(&self) -> &str {
         "embedding"
+    }
+    /// 返回模型迁移中向量列的维数。
+    fn database_embedding_dimensions() -> Option<u32> {
+        None
+    }
+    /// 一条记录的嵌入输入。返回空值清除该记录已有的向量。
+    fn to_searchable_embedding(&self) -> Result<Option<SearchEmbedding>> {
+        let column = self.searchable_embedding_column();
+        let text = self
+            .to_searchable_array()?
+            .iter()
+            .filter(|(name, _)| *name != column)
+            .filter_map(|(_, value)| value.as_str())
+            .filter(|text| !text.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        Ok((!text.is_empty()).then_some(SearchEmbedding::Text(text)))
     }
     fn to_searchable_array(&self) -> Result<serde_json::Map<String, serde_json::Value>> {
         Ok(self.to_array()?)

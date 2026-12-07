@@ -4,6 +4,7 @@ use openrust::{
     database::{
         Connection, DatabaseManager, Value,
         eloquent::{Model, ModelMetadata, ModelState, SearchColumn},
+        query::Vector,
     },
     foundation::{Application, configuration::Routing},
     http::{HttpError, HttpFuture, Request, Response},
@@ -12,7 +13,7 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_scout::{
-    Builder, EngineManager, ScoutFuture, ScoutServiceProvider, Searchable,
+    Builder, EngineManager, ScoutFuture, ScoutServiceProvider, SearchEmbedding, Searchable,
     engines::{CollectionEngine, Engine, SearchResults},
 };
 use serde_json::{Value as Json, json};
@@ -20,6 +21,271 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
+
+#[openrust::model::model(table = "scout_vector_articles")]
+struct VectorArticle {
+    id: i64,
+    title: String,
+    visible: bool,
+}
+
+impl Searchable for VectorArticle {
+    fn database_search_columns() -> &'static [SearchColumn] {
+        &[SearchColumn::Contains("title")]
+    }
+    fn database_embedding_dimensions() -> Option<u32> {
+        Some(2)
+    }
+    fn searchable_embedding_column(&self) -> &str {
+        "semantic_vector"
+    }
+    fn to_searchable_embedding(&self) -> openrust_scout::Result<Option<SearchEmbedding>> {
+        Ok(match self.title.as_str() {
+            "" => None,
+            "holiday" => Some(SearchEmbedding::Vector(Vector::from(vec![1.0, 0.0]))),
+            title => Some(SearchEmbedding::Text(title.into())),
+        })
+    }
+}
+
+struct RegisterVectors;
+impl ServiceProvider for RegisterVectors {
+    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.make::<EngineManager>()
+                .await?
+                .register::<VectorArticle>(app, "VectorArticle")
+                .await?;
+            Ok(())
+        })
+    }
+}
+
+fn vector_search(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let results = VectorArticle::search("travel")
+            .and_then(|search| search.r#where("visible", "=", true).semantic(Some(0.75)))
+            .map_err(internal)?
+            .keys()
+            .await
+            .map_err(internal)?;
+        Response::json(
+            openrust::http::StatusCode::OK,
+            results.iter().map(number).collect::<Vec<_>>(),
+        )
+    })
+}
+
+#[tokio::test]
+async fn scout_database_vectors_use_sql_http_artisan_and_worker() {
+    if std::env::var_os("TEST_SCOUT_DATABASE_VECTOR_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_SCOUT_DATABASE_VECTOR").is_none());
+        return;
+    }
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, environment| {
+                let url = std::env::var("TEST_SCOUT_DATABASE_VECTOR_URL").unwrap();
+                let driver = if url.starts_with("mariadb:") {
+                    "mariadb"
+                } else {
+                    "pgsql"
+                };
+                let mut values = config(root, environment)?;
+                values.get_mut("database").unwrap()["connections"]["test"] =
+                    json!({"driver":driver,"url":url,"max_connections":4});
+                values.get_mut("scout").unwrap()["driver"] = json!("database");
+                Ok(values)
+            })
+            .with_providers(vec![
+                Box::new(ScoutServiceProvider),
+                Box::new(RegisterVectors),
+            ])
+            .with_services(|services| {
+                services.search().embed_with(|texts| async move {
+                    Ok(texts
+                        .into_iter()
+                        .map(|text| {
+                            Vector::from(match text.as_str() {
+                                "travel" => vec![1.0, 0.0],
+                                "travel train" => vec![0.8, 0.6],
+                                "invalid" => vec![1.0],
+                                _ => vec![0.0, 1.0],
+                            })
+                        })
+                        .collect())
+                });
+            })
+            .with_routing(
+                Routing::default().api(|router: &mut openrust::routing::Router| {
+                    router.get("/vector-search", vector_search)?;
+                    Ok(())
+                }),
+            )
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let connection = openrust::database::Db::connection(None).unwrap();
+            let mut schema = connection.get_schema_builder();
+            for table in ["scout_vector_articles", "jobs"] {
+                schema.drop_if_exists(table).await.unwrap();
+            }
+            schema
+                .create("scout_vector_articles", |table| {
+                    table.id();
+                    table.string("title", 120);
+                    table.boolean("visible");
+                    table.vector("semantic_vector", Some(2)).nullable();
+                })
+                .await
+                .unwrap();
+            schema
+                .create("jobs", |table| {
+                    table.id();
+                    table.string("queue", 255);
+                    table.long_text("payload");
+                    table.unsigned_integer("attempts");
+                    table.unsigned_big_integer("reserved_at").nullable();
+                    table.unsigned_big_integer("available_at");
+                    table.unsigned_big_integer("created_at");
+                })
+                .await
+                .unwrap();
+            for (id, title, visible) in [
+                (1_i64, "holiday", true),
+                (2, "travel train", true),
+                (3, "travel costs", true),
+                (4, "holiday", false),
+            ] {
+                openrust::model::create!(VectorArticle {
+                    id: id,
+                    title: title,
+                    visible: visible
+                })
+                .await
+                .unwrap();
+            }
+            let query = || {
+                VectorArticle::search("travel")
+                    .unwrap()
+                    .r#where("visible", "=", true)
+            };
+            let semantic = query().semantic(Some(0.75)).unwrap();
+            assert_eq!(
+                semantic
+                    .keys()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .map(number)
+                    .collect::<Vec<_>>(),
+                [1, 2]
+            );
+            let page = semantic.paginate(1, 2).await.unwrap();
+            assert_eq!(page.total(), 2);
+            assert_eq!(page.items()[0].id, 2);
+            let raw = semantic
+                .paginate_raw(1, 1)
+                .await
+                .unwrap()
+                .into_results()
+                .raw;
+            assert_eq!(raw["results"][0]["semantic_vector"], json!([1.0, 0.0]));
+            assert!(
+                semantic
+                    .simple_paginate(1, 1)
+                    .await
+                    .unwrap()
+                    .has_more_pages()
+            );
+            let hybrid = query().hybrid(1.0, 2.0, Some(0.75)).unwrap();
+            assert_eq!(
+                hybrid
+                    .keys()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .map(number)
+                    .collect::<Vec<_>>(),
+                [2, 1, 3]
+            );
+            let error = VectorArticle::search("invalid")
+                .unwrap()
+                .semantic(None)
+                .unwrap()
+                .keys()
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("2 维"), "{error}");
+            assert!(
+                query()
+                    .semantic(Some(f64::NAN))
+                    .unwrap()
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            assert!(
+                query()
+                    .semantic(None)
+                    .unwrap()
+                    .order_by("id", "asc")
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            let mut article = VectorArticle::query().find(1).await.unwrap().unwrap();
+            article.title.clear();
+            article.save().await.unwrap();
+            assert_eq!(
+                semantic
+                    .keys()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .map(number)
+                    .collect::<Vec<_>>(),
+                [2]
+            );
+        })
+        .await;
+    app.artisan(["scout:import", "VectorArticle", "--fresh"])
+        .await
+        .assert_successful();
+    app.app()
+        .config()
+        .unwrap()
+        .set(
+            "scout.queue",
+            json!({"connection":"database","queue":"scout"}),
+        )
+        .unwrap();
+    app.app()
+        .scope(async {
+            let mut article = VectorArticle::query().find(1).await.unwrap().unwrap();
+            article.title = "holiday".into();
+            article.save().await.unwrap();
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=scout",
+        "--once",
+        "--sleep=0",
+        "--memory=0",
+    ])
+    .await
+    .assert_successful();
+    app.get("/api/vector-search")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!([1, 2]));
+}
+
 #[derive(Clone)]
 struct Article(ModelState);
 impl Model for Article {

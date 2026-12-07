@@ -604,17 +604,13 @@ impl<M: Searchable> SearchBuilder<M> {
             )
         })?;
         let connection = self.query.source_connection()?;
-        crate::search::semantic::require_vector_connection(&connection)?;
-        let container = Connection::model_container(Some(&connection))
-            .or_else(crate::support::facades::current_container)
-            .ok_or(DatabaseError::UnsupportedOperation(
-                "向量搜索需要应用作用域",
-            ))?;
-        let vector = crate::support::facades::application_scope(container, async {
-            crate::search::semantic::embed(&index, dimensions, vec![declared.terms.clone()]).await
-        })
-        .await
-        .map_err(DatabaseError::SearchEngine)?
+        let vector = crate::search::embed_on(
+            &connection,
+            index.model,
+            dimensions,
+            vec![declared.terms.clone()],
+        )
+        .await?
         .pop()
         .expect("嵌入函数已校验结果数量");
 
@@ -644,11 +640,11 @@ impl<M: Searchable> SearchBuilder<M> {
             .clone()
             .apply(self.query.snapshot_connection_query()?.reorder());
         let (text, meaning) = futures_util::try_join!(
-            text.limit(crate::search::semantic::FUSED)
+            text.limit(crate::search::DATABASE_VECTOR_CANDIDATES)
                 .to_base()?
                 .pluck_values(&key),
             meaning
-                .limit(crate::search::semantic::FUSED)
+                .limit(crate::search::DATABASE_VECTOR_CANDIDATES)
                 .to_base()?
                 .pluck_values(&key),
         )?;

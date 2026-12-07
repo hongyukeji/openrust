@@ -1,17 +1,21 @@
 use super::{Engine, SearchResults};
-use crate::{Builder, Error, Result, ScoutFuture, Searchable};
-use openrust::database::{
-    eloquent::{Builder as ModelQuery, Collection, ModelKeyType, SearchColumn},
-    query::{Conditions, any, col},
+use crate::{Builder, Error, Result, ScoutFuture, SearchEmbedding, Searchable};
+use openrust::{
+    database::{
+        DatabaseError, Value,
+        eloquent::{Builder as ModelQuery, Collection, ModelKeyType, SearchColumn},
+        query::{Conditions, Values, Vector, any, col},
+    },
+    pagination::{PaginatorOptions, SimplePaginator},
+    search::{DATABASE_VECTOR_CANDIDATES, embed_on, fuse_rankings, require_vector_connection},
 };
-use openrust::pagination::{PaginatorOptions, SimplePaginator};
 
-/// 通过模型数据库直接检索文本。
+/// 通过模型数据库直接检索文本和向量。
 #[derive(Default)]
 pub struct DatabaseEngine;
 
 impl DatabaseEngine {
-    fn query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
+    fn text_query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
         let connection = builder.model.get_connection()?;
         let mut query = M::query_on(&connection);
         let key = builder.model.get_scout_key_name();
@@ -76,10 +80,7 @@ impl DatabaseEngine {
             query = query.filter(any(alternatives));
         }
 
-        query = builder.apply_query_constraints(query)?;
-        if let Some(callback) = &builder.query_callback {
-            query = callback(query)?;
-        }
+        query = Self::constrain(builder, query)?;
         if builder.orders.is_empty()
             && !full_text.is_empty()
             && connection.get_driver_name() == "pgsql"
@@ -96,35 +97,141 @@ impl DatabaseEngine {
         Ok(query.order_by_column(&qualified_key, "desc"))
     }
 
-    fn limited_query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
-        let query = Self::query(builder)?;
+    fn constrain<M: Searchable>(
+        builder: &Builder<M>,
+        query: ModelQuery<'static, M>,
+    ) -> Result<ModelQuery<'static, M>> {
+        let query = builder.apply_query_constraints(query)?;
+        match &builder.query_callback {
+            Some(callback) => callback(query),
+            None => Ok(query),
+        }
+    }
+
+    async fn query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
+        if !builder.semantic_search && builder.hybrid_search.is_none() {
+            return Self::text_query(builder);
+        }
+        let dimensions = M::database_embedding_dimensions()
+            .filter(|size| *size > 0)
+            .ok_or_else(|| {
+                Error::NotSupported("Scout 数据库向量搜索需要模型声明正数嵌入维数".into())
+            })?;
+        if !builder.orders.is_empty() {
+            return Err(Error::InvalidConfiguration(
+                "Scout 向量搜索按相似度排名，请移除字段排序".into(),
+            ));
+        }
+        let similarity = builder.minimum_similarity.unwrap_or(0.4);
+        if !(0.0..=1.0).contains(&similarity) {
+            return Err(Error::InvalidConfiguration(
+                "Scout 搜索相似度必须在 0 到 1 之间".into(),
+            ));
+        }
+        if let Some((text, semantic)) = builder.hybrid_search
+            && (!text.is_finite() || !semantic.is_finite() || text <= 0.0 || semantic <= 0.0)
+        {
+            return Err(Error::InvalidConfiguration(
+                "Scout 混合搜索权重必须为有限正数".into(),
+            ));
+        }
+        let connection = builder.model.get_connection()?;
+        let column = Self::embedding_column(&builder.model)?;
+        let vectors = embed_on(
+            &connection,
+            builder.model.get_table(),
+            dimensions,
+            vec![builder.query.clone()],
+        )
+        .await?;
+        let vector: Vec<_> = vectors[0].iter().copied().map(f64::from).collect();
+        let query = Self::constrain(builder, M::query_on(&connection))?.reorder();
+        let key = query.qualify_column(&builder.model.get_scout_key_name());
+        let embedding = query.qualify_column(column);
+        let meaning = query
+            .clone_query()?
+            .where_vector_similar_to(col(embedding), &vector, similarity, true)?
+            .order_by_column(&key, "desc");
+        let Some(weights) = builder.hybrid_search else {
+            return Ok(meaning);
+        };
+        let (text, meaning) = futures_util::try_join!(
+            Self::text_query(builder)?
+                .limit(DATABASE_VECTOR_CANDIDATES)
+                .to_base()?
+                .pluck_values(&key),
+            meaning
+                .limit(DATABASE_VECTOR_CANDIDATES)
+                .to_base()?
+                .pluck_values(&key),
+        )?;
+        let keys = fuse_rankings(&text, &meaning, weights, |key| {
+            crate::jobs::key_to_json(key)
+                .map_err(|error| DatabaseError::InvalidSearch(error.to_string()))
+        })?;
+        let mut query = query;
+        query.where_in(&key, keys.clone());
+        Ok(query.in_order_of(&key, keys))
+    }
+
+    fn embedding_column<M: Searchable>(model: &M) -> Result<&str> {
+        let column = model.searchable_embedding_column();
+        if column.trim().is_empty() {
+            return Err(Error::InvalidConfiguration("Scout 向量列名不能为空".into()));
+        }
+        Ok(column)
+    }
+
+    async fn limited_query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
+        let query = Self::query(builder).await?;
         Ok(match builder.limit {
             Some(limit) => query.limit(limit as u64),
             None => query,
         })
     }
+
+    fn results<M: Searchable>(mut rows: Vec<M>, total: u64) -> Result<SearchResults> {
+        if M::database_embedding_dimensions().is_some() {
+            for model in &mut rows {
+                let column = Self::embedding_column(model)?.to_owned();
+                if let Some(value) = model
+                    .get_attribute(&column)
+                    .filter(|v| !matches!(v, Value::Null))
+                {
+                    let vector = Vector::try_from(value.clone())?;
+                    model.set_attribute(&column, Value::Json(serde_json::to_value(vector)?));
+                }
+            }
+        }
+        SearchResults::from_models(&rows, total)
+    }
 }
 
 impl<M: Searchable> Engine<M> for DatabaseEngine {
+    fn supports_semantic_search(&self) -> bool {
+        true
+    }
     fn queries_model_rows(&self) -> bool {
         true
     }
 
     fn search<'a>(&'a self, builder: &'a Builder<M>) -> ScoutFuture<'a, SearchResults> {
         Box::pin(async move {
-            let rows: Vec<_> = Self::limited_query(builder)?
+            let rows: Vec<_> = Self::limited_query(builder)
+                .await?
                 .get_collection()
                 .await?
                 .into_iter()
                 .collect();
-            SearchResults::from_models(&rows, rows.len() as u64)
+            let total = rows.len() as u64;
+            Self::results(rows, total)
         })
     }
 
     fn get<'a>(&'a self, builder: &'a Builder<M>) -> ScoutFuture<'a, Collection<M>> {
         Box::pin(async move {
             if builder.after_raw_search_callback.is_none() {
-                return Ok(Self::limited_query(builder)?.get_collection().await?);
+                return Ok(Self::limited_query(builder).await?.get_collection().await?);
             }
             let results = builder.apply_after_raw_search_callback(self.search(builder).await?)?;
             Ok(M::new_collection(self.map(builder, &results).await?))
@@ -145,7 +252,7 @@ impl<M: Searchable> Engine<M> for DatabaseEngine {
                 PaginatorOptions::default(),
             )?
             .current_page();
-            let query = Self::query(builder)?;
+            let query = Self::query(builder).await?;
             let total = query.clone_query()?.get_count_for_pagination("*").await?;
             let rows: Vec<_> = query
                 .for_page(page, per_page)
@@ -153,12 +260,72 @@ impl<M: Searchable> Engine<M> for DatabaseEngine {
                 .await?
                 .into_iter()
                 .collect();
-            SearchResults::from_models(&rows, total)
+            Self::results(rows, total)
         })
     }
 
-    fn update<'a>(&'a self, _: &'a [M]) -> ScoutFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
+    fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {
+        Box::pin(async move {
+            let Some(dimensions) = M::database_embedding_dimensions() else {
+                return Ok(());
+            };
+            if dimensions == 0 {
+                return Err(Error::InvalidConfiguration(
+                    "Scout 数据库向量列的维数必须为正数".into(),
+                ));
+            }
+            for batch in models
+                .chunk_by(|left, right| left.get_connection_name() == right.get_connection_name())
+            {
+                let connection = batch[0].get_connection()?;
+                require_vector_connection(&connection)?;
+                let mut targets = Vec::with_capacity(batch.len());
+                let mut texts = Vec::new();
+                let mut positions = Vec::new();
+                for model in batch {
+                    let key = model.get_key().cloned().ok_or_else(|| {
+                        Error::InvalidConfiguration("Scout 写入向量需要模型主键".into())
+                    })?;
+                    let column = Self::embedding_column(model)?;
+                    let vector = match model.to_searchable_embedding()? {
+                        Some(SearchEmbedding::Text(text)) if !text.trim().is_empty() => {
+                            positions.push(targets.len());
+                            texts.push(text);
+                            None
+                        }
+                        Some(SearchEmbedding::Vector(vector)) => {
+                            if vector.len() != dimensions as usize
+                                || vector.iter().any(|value| !value.is_finite())
+                            {
+                                return Err(Error::InvalidConfiguration(format!(
+                                    "Scout 嵌入必须为 {dimensions} 维有限向量"
+                                )));
+                            }
+                            Some(vector)
+                        }
+                        _ => None,
+                    };
+                    targets.push((model, key, column, vector));
+                }
+                if !texts.is_empty() {
+                    let embeddings =
+                        embed_on(&connection, batch[0].get_table(), dimensions, texts).await?;
+                    for (position, vector) in positions.into_iter().zip(embeddings) {
+                        targets[position].3 = Some(vector);
+                    }
+                }
+                for (model, key, column, vector) in targets {
+                    let vector: Option<Vector> = vector;
+                    model
+                        .get_connection()?
+                        .table(model.get_table())
+                        .r#where(model.get_key_name(), "=", key)
+                        .update_values(Values::new().set(column, &vector))
+                        .await?;
+                }
+            }
+            Ok(())
+        })
     }
     fn delete<'a>(&'a self, _: &'a [M]) -> ScoutFuture<'a, ()> {
         Box::pin(async { Ok(()) })

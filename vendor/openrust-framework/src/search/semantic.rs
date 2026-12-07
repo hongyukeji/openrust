@@ -13,7 +13,8 @@ use super::{__Declared, __Schema, Document, Index, Searchable, engine};
 
 pub(crate) const EMBEDDING_COLUMN: &str = "embedding";
 const BATCH: usize = 100;
-pub(crate) const FUSED: u64 = 1000;
+/// 混合数据库搜索从各排名读取并最终返回的候选上限。
+pub const DATABASE_VECTOR_CANDIDATES: u64 = 1000;
 
 pub(crate) fn fuse(
     schema: __Schema,
@@ -21,6 +22,21 @@ pub(crate) fn fuse(
     meaning: &[crate::database::Value],
     text_weight: f64,
     semantic_weight: f64,
+) -> crate::database::DatabaseResult<Vec<crate::database::Value>> {
+    fuse_rankings(
+        text,
+        meaning,
+        (text_weight, semantic_weight),
+        schema.key_json,
+    )
+}
+
+/// 用相同的候选上限与加权倒数排名规则合并两组数据库主键。
+pub fn fuse_rankings(
+    text: &[crate::database::Value],
+    meaning: &[crate::database::Value],
+    (text_weight, semantic_weight): (f64, f64),
+    key_json: impl Fn(crate::database::Value) -> crate::database::DatabaseResult<serde_json::Value>,
 ) -> crate::database::DatabaseResult<Vec<crate::database::Value>> {
     let mut ranked = HashMap::new();
     let scale = text_weight.max(semantic_weight);
@@ -30,7 +46,7 @@ pub(crate) fn fuse(
     ] {
         let mut seen = HashSet::new();
         for key in keys {
-            let json = (schema.key_json)(key.clone())?;
+            let json = key_json(key.clone())?;
             let identity = json.to_string();
             if seen.insert(identity.clone()) {
                 let entry = ranked
@@ -48,7 +64,7 @@ pub(crate) fn fuse(
     });
     Ok(keys
         .into_iter()
-        .take(FUSED as usize)
+        .take(DATABASE_VECTOR_CANDIDATES as usize)
         .map(|(key, _, _)| key)
         .collect())
 }
@@ -77,28 +93,45 @@ pub(crate) async fn embed(
     dimensions: u32,
     texts: Vec<String>,
 ) -> Result<Vec<Vector>> {
+    embed_texts(index.model, dimensions, texts).await
+}
+
+/// 在该数据库连接关联的应用中生成并验证数据库搜索向量。
+pub async fn embed_on(
+    connection: &crate::database::Connection,
+    model: &str,
+    dimensions: u32,
+    texts: Vec<String>,
+) -> crate::database::DatabaseResult<Vec<Vector>> {
+    use crate::{database::DatabaseError, support::facades::application_scope};
+    require_vector_connection(connection)?;
+    let container = crate::database::Connection::model_container(Some(connection))
+        .or_else(current_container)
+        .ok_or(DatabaseError::UnsupportedOperation(
+            "向量搜索需要应用作用域",
+        ))?;
+    application_scope(container, embed_texts(model, dimensions, texts))
+        .await
+        .map_err(DatabaseError::SearchEngine)
+}
+
+async fn embed_texts(model: &str, dimensions: u32, texts: Vec<String>) -> Result<Vec<Vector>> {
     let embedder = current_container()
         .and_then(|container| container.make::<engine::Runtime>().ok())
         .and_then(|runtime| runtime.embedder())
         .ok_or_else(|| {
             crate::fail(format!(
-                "模型 `{}` 需要通过 services.search().embed_with 注册嵌入函数",
-                index.model
+                "模型 `{model}` 需要通过 services.search().embed_with 注册嵌入函数"
             ))
         })?;
     let mut result = Vec::with_capacity(texts.len());
     for batch in texts.chunks(BATCH) {
         let vectors = embedder(batch.to_vec()).await.map_err(|error| {
-            error.context(format!(
-                "为模型 `{}` 生成 {} 个搜索向量",
-                index.model,
-                batch.len()
-            ))
+            error.context(format!("为模型 `{model}` 生成 {} 个搜索向量", batch.len()))
         })?;
         if vectors.len() != batch.len() {
             return Err(crate::fail(format!(
-                "模型 `{}` 的嵌入函数必须按输入顺序返回 {} 个向量，实际返回 {} 个",
-                index.model,
+                "模型 `{model}` 的嵌入函数必须按输入顺序返回 {} 个向量，实际返回 {} 个",
                 batch.len(),
                 vectors.len()
             )));
@@ -107,8 +140,7 @@ pub(crate) async fn embed(
             if vector.len() != dimensions as usize || vector.iter().any(|value| !value.is_finite())
             {
                 return Err(crate::fail(format!(
-                    "模型 `{}` 的嵌入函数必须返回 {dimensions} 维有限向量",
-                    index.model
+                    "模型 `{model}` 的嵌入函数必须返回 {dimensions} 维有限向量"
                 )));
             }
         }
@@ -185,7 +217,8 @@ pub(super) fn document_text<'a>(
         .join("\n\n")
 }
 
-pub(crate) fn require_vector_connection(
+/// 验证该连接的数据库支持原生向量查询。
+pub fn require_vector_connection(
     connection: &crate::database::Connection,
 ) -> crate::database::DatabaseResult<()> {
     if connection.is_postgres() || connection.is_mariadb() {
