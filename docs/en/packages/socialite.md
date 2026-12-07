@@ -12,7 +12,9 @@ cargo run --features socialite -- artisan serve
 
 ## Configuration {#configuration}
 
-The framework also exposes `openrust::auth::social` for browser OAuth2. In the `web` group, return `social::redirect(Provider::GITHUB)` from the authorization route and call `social::user(Provider::GITHUB).await?` on the callback. The default callback path is `/auth/github/callback`. Use the returned provider name and user ID to look up the local account. `verified_email()` returns an address only when the provider verified it. Use `Encrypted<social::Token>` for a typed model column when storing tokens.
+The framework also exposes `openrust::auth::social` for browser OAuth2. In the `web` group, return `social::redirect(Provider::GITHUB)` from the authorization route and call `social::user(Provider::GITHUB).await?` on the callback. The default callback path is `/auth/github/callback`. Use the returned provider name and user ID to look up the local account. `verified_email()` returns an address only when the provider verified it.
+
+To persist credentials, declare the model column as `Encrypted<social::Token>`, register its `encrypted_cast()`, and assign the callback's `user.token`. The model writes ciphertext to the database. Use the typed column to read back the token. Model serialization omits the encrypted field.
 
 Register a custom OAuth2 driver with `services.social().extend("work-sso", factory)` inside `with_services`. `social::provider("work-sso").scopes(["profile"]).with([("prompt", "login")]).redirect()` adds authorization options. The framework stores a separate pending login per provider and uses S256 PKCE. A canceled, expired, or replayed callback returns HTTP 403.
 

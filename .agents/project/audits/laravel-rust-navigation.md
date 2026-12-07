@@ -68,7 +68,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Security | `encryption.md` | `security/encryption.md` | 对应页待逐项验收 |
 | Security | `hashing.md` | `security/hashing.md` | 对应页待逐项验收 |
 | Security | `passwords.md` | `security/passwords.md` | 对应页待逐项验收 |
-| Security | `social-login.md` | `packages/socialite.md` | 部分对应 |
+| Security | `social-login.md` | `packages/socialite.md` | 部分对应。原生授权、OIDC、测试替身及令牌加密已用 HTTP 消费者验收。 [LR-05 验收](02-04/README.md#lr-05-socialite-原生-oauth2-授权与回调) |
 | Communication | `mail.md` | `digging-deeper/mail.md` | 对应页待逐项验收 |
 | Communication | `notifications.md` | `digging-deeper/notifications.md` | 对应页待逐项验收 |
 | Communication | `slack.md` | `digging-deeper/notifications.md#slack-notifications` | 部分对应 |

@@ -12,7 +12,9 @@ cargo run --features socialite -- artisan serve
 
 ## 設定 {#configuration}
 
-框架透過 `openrust::auth::social` 提供瀏覽器 OAuth2。在 `web` 群組的授權路由回傳 `social::redirect(Provider::GITHUB)`，回呼則呼叫 `social::user(Provider::GITHUB).await?`。預設回呼路徑是 `/auth/github/callback`。應用程式使用回傳的供應商名稱和使用者 ID 查詢本機帳戶。`verified_email()` 只回傳供應商已驗證的電子郵件地址。若需在型別化模型欄位儲存權杖，可使用 `Encrypted<social::Token>`。
+框架透過 `openrust::auth::social` 提供瀏覽器 OAuth2。在 `web` 群組的授權路由回傳 `social::redirect(Provider::GITHUB)`，回呼則呼叫 `social::user(Provider::GITHUB).await?`。預設回呼路徑是 `/auth/github/callback`。應用程式使用回傳的供應商名稱和使用者 ID 查詢本機帳戶。`verified_email()` 只回傳供應商已驗證的電子郵件地址。
+
+若要保存憑證，將模型欄位宣告為 `Encrypted<social::Token>`，註冊其 `encrypted_cast()`，並寫入回呼傳回的 `user.token`。模型會將密文寫入資料庫，可透過型別化欄位讀回權杖。模型序列化會省略該欄位。
 
 在 `with_services` 中呼叫 `services.social().extend("work-sso", factory)` 註冊自訂 OAuth2 驅動。透過 `social::provider("work-sso").scopes(["profile"]).with([("prompt", "login")]).redirect()` 新增授權選項。框架按供應商儲存待完成的登入，並使用 S256 PKCE。取消、逾期或重播的回呼會回傳 HTTP 403。
 

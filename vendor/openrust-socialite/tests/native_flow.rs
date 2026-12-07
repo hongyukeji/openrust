@@ -14,8 +14,15 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use openrust::{
     auth::social::{self, Driver, Profile, Provider, Tokens},
+    database::{
+        DatabaseError,
+        eloquent::{CreateBuilder, ModelMetadata, ModelState, casts::AttributeCast},
+        query,
+    },
+    encryption::Encrypted,
     foundation::configuration::Routing,
     http::{Json, RedirectResponse},
+    model::{Column, Model, create},
     routing::Params,
     testing::{MakesHttpRequests, TestApp},
 };
@@ -24,6 +31,43 @@ use serde_json::{Value, json};
 #[derive(Default)]
 struct Calls {
     exchanges: Mutex<Vec<HashMap<String, String>>>,
+}
+
+struct SocialIdentity(ModelState);
+
+impl SocialIdentity {
+    const ID: Column<Self, i64> = Column::new("id");
+    const TOKEN: Column<Self, Encrypted<social::Token>> = Column::new("token");
+}
+
+impl Model for SocialIdentity {
+    type Key = i64;
+    type Create = CreateBuilder<Self>;
+
+    fn metadata() -> &'static ModelMetadata {
+        static METADATA: ModelMetadata = ModelMetadata::new("native_social_identities")
+            .incrementing(false)
+            .timestamps(None, None)
+            .fillable(&["id", "token"]);
+        &METADATA
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+
+    fn casts() -> &'static [(&'static str, AttributeCast)] {
+        const CASTS: &[(&str, AttributeCast)] = &[SocialIdentity::TOKEN.encrypted_cast()];
+        CASTS
+    }
 }
 
 async fn token(
@@ -93,6 +137,21 @@ async fn finish_custom() -> openrust::Result<Json<Value>> {
 
 async fn finish_for(name: Provider) -> openrust::Result<Json<Value>> {
     let user = social::user(name).await?;
+    if user.provider == Provider::GITHUB {
+        let expected = &user.token;
+        create!(SocialIdentity {
+            id: 42,
+            token: expected
+        })
+        .await?;
+        let identity = SocialIdentity::find_or_fail(42).await?;
+        let actual = SocialIdentity::TOKEN.read(&identity)?;
+        assert_eq!(actual.access, expected.access);
+        assert_eq!(actual.refresh, expected.refresh);
+        assert_eq!(actual.expires_at, expected.expires_at);
+        assert_eq!(actual.scopes, expected.scopes);
+        assert_eq!(Value::Object(identity.to_array()?), json!({"id": 42}));
+    }
     Ok(Json(
         json!({"name":user.provider,"id":user.id,"verified":user.verified_email(),
         "expires":user.token.expires_at.is_some(),"scopes":user.token.scopes,
@@ -113,9 +172,16 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     let registrations = Arc::new(AtomicUsize::new(0));
     let observed_registrations = registrations.clone();
-    let app = TestApp::create(move |builder| {
+    let mut app = TestApp::create(move |builder| {
         builder
             .with_config(|_, _| {
+                let connection = match std::env::var("TEST_SOCIAL_TOKEN_DB_URL") {
+                    Ok(url) => json!({"url":url,"max_connections":1}),
+                    Err(std::env::VarError::NotPresent) => {
+                        json!({"driver":"sqlite","database":":memory:","max_connections":1})
+                    }
+                    Err(error) => panic!("测试数据库 URL 无效：{error}"),
+                };
                 Ok([
                     (
                         "app".into(),
@@ -128,6 +194,10 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
                     (
                         "cache".into(),
                         json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+                    ),
+                    (
+                        "database".into(),
+                        json!({"default":"social_tokens","connections":{"social_tokens":connection}}),
                     ),
                 ]
                 .into())
@@ -157,6 +227,17 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
             )
     })
     .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            query!(
+                "CREATE TABLE native_social_identities (id BIGINT PRIMARY KEY, token TEXT NOT NULL)"
+            )
+            .statement()
+            .await
+            .unwrap();
+        })
+        .await;
     let get = |path: &str| MakesHttpRequests::get(app.app(), path);
 
     let github_response = get("/auth/github/redirect").await;
@@ -247,6 +328,25 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
     assert!(!String::from_utf8_lossy(failure.body()).contains("provider-private-body"));
     get("/auth/unknown/redirect").await.assert_status(404);
     assert_eq!(registrations.load(Ordering::SeqCst), 1);
+    app.app()
+        .scope(async {
+            let ciphertext = query!("SELECT token FROM native_social_identities WHERE id = 42")
+                .scalar::<String>()
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(!ciphertext.contains("test-access"));
+            assert!(!ciphertext.contains("test-refresh"));
+            query!("UPDATE native_social_identities SET token = 'invalid' WHERE id = 42")
+                .statement()
+                .await
+                .unwrap();
+            assert!(matches!(
+                SocialIdentity::find_or_fail(42).await,
+                Err(DatabaseError::EncryptedColumn { column, .. }) if column == "token"
+            ));
+        })
+        .await;
     server.abort();
 }
 

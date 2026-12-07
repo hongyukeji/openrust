@@ -12,7 +12,9 @@ cargo run --features socialite -- artisan serve
 
 ## 配置 {#configuration}
 
-框架通过 `openrust::auth::social` 提供浏览器 OAuth2。在 `web` 组的授权路由返回 `social::redirect(Provider::GITHUB)`，回调调用 `social::user(Provider::GITHUB).await?`。默认回调路径是 `/auth/github/callback`。应用使用返回的供应商名称和用户 ID 查找本地账户。`verified_email()` 只返回供应商已验证的邮箱。需要在类型化模型列保存令牌时，可使用 `Encrypted<social::Token>`。
+框架通过 `openrust::auth::social` 提供浏览器 OAuth2。在 `web` 组的授权路由返回 `social::redirect(Provider::GITHUB)`，回调调用 `social::user(Provider::GITHUB).await?`。默认回调路径是 `/auth/github/callback`。应用使用返回的供应商名称和用户 ID 查找本地账户。`verified_email()` 只返回供应商已验证的邮箱。
+
+要保存凭据，将模型列声明为 `Encrypted<social::Token>`，注册其 `encrypted_cast()`，并写入回调返回的 `user.token`。模型将密文写入数据库，通过类型化列可读回令牌。模型序列化会省略该字段。
 
 在 `with_services` 中调用 `services.social().extend("work-sso", factory)` 注册自定义 OAuth2 驱动。通过 `social::provider("work-sso").scopes(["profile"]).with([("prompt", "login")]).redirect()` 添加授权选项。框架按供应商保存待完成的登录，并使用 S256 PKCE。取消、过期或重放的回调返回 HTTP 403。
 
