@@ -1154,6 +1154,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 命中元数据已随原始响应返回。继续核对将元数据附加到普通和流式模型结果的公开契约，以及其余远程驱动。
 - 根应用通过 Scout 关闭、单独启用及与 Inertia 组合启用验收。实际 Artisan 验证批量设置命令注册、无配置时的输出、包发现、配置缓存与配置发布。
 
+## LR-05 Scout 模型命中元数据
+
+- 从 `master` 的 `c7880949c4adddb810121f35520a01106e29b801` 接续。固定 Laravel Rust 的核心搜索以模型主键回读。Scout 按固定 PHP 的 `scoutMetadata`、`withScoutMetadata`、`pushSoftDeleteMetadata` 和 Meilisearch 的 `map`、`lazyMap` 补齐模型 API。通过类型化临时模型扩展状态保存元数据。普通映射和流式映射按模型主键应用下划线开头的字段，采用原始回调处理后的数据。显式模型元数据进入 Meilisearch 文档，软删除与主键字段仍由模型状态决定。 [固定 Scout 模型契约](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Searchable.php#L441-L471) · [固定 Meilisearch 映射](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Engines/MeilisearchEngine.php#L389-L443)
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 和真实 Meilisearch 1.15.2 下，Scout 集成 16 项、框架 Meilisearch 4 项通过。HTTP 模型分页验证排序分数、自定义元数据和模型 JSON 隔离。模型查询及游标验证主键映射、原始回调、克隆和重新读取。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-hit-metadata/`。
+- MySQL 8.4.13 与 PostgreSQL 18.7 的 Scout 常规回归通过。根应用通过 Scout 关闭、单独启用及与 Inertia 组合启用的 Artisan 验收。全仓格式、严格 Clippy、三语构建和 30 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

@@ -417,9 +417,32 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search/raw", search_raw)?;
     Route::get("/search/trigram", search_trigram)?;
     Route::get("/search/meilisearch", search_meilisearch)?;
+    Route::get("/search/meilisearch/metadata", search_meilisearch_metadata)?;
     Route::get("/search/meilisearch/semantic", search_meilisearch_semantic)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_meilisearch_metadata(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("rust")
+            .map_err(internal)?
+            .within("team_scout_articles_index")
+            .order_by("id", "asc")
+            .options(json!({"showRankingScore":true}))
+            .paginate(1, 1)
+            .await
+            .map_err(internal)?;
+        let article = &page.items()[0];
+        Response::json(
+            openrust::http::StatusCode::OK,
+            json!({
+                "score":article.scout_metadata()["_rankingScore"],
+                "label":article.scout_metadata()["_label"],
+                "article":article.to_array().map_err(internal)?
+            }),
+        )
+    })
 }
 
 fn search_meilisearch_semantic(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -907,6 +930,10 @@ async fn scout_meilisearch_real_service_uses_http_artisan_observers_and_worker()
 
     let mut first = fixture.article(1, "Rust guide", "published");
     let mut second = fixture.article(2, "Rust reference", "published");
+    first.with_scout_metadata("_label", "guide");
+    first.push_soft_delete_metadata();
+    second.with_scout_metadata("_label", "reference");
+    assert_eq!(first.scout_metadata()["__soft_deleted"], 0);
     fixture
         .app
         .app()
@@ -938,6 +965,66 @@ async fn scout_meilisearch_real_service_uses_http_artisan_observers_and_worker()
         .await;
     }
     wait_for_ids(fixture.app.app(), &search, &[1, 2]).await;
+    let metadata = fixture
+        .app
+        .get("/api/search/meilisearch/metadata")
+        .await
+        .unwrap();
+    metadata.assert_ok();
+    let metadata: Json = metadata.json().unwrap();
+    assert!(metadata["score"].is_number());
+    assert_eq!(metadata["label"], "guide");
+    assert!(metadata["article"].get("_label").is_none());
+
+    fixture
+        .app
+        .app()
+        .scope(async {
+            use futures_util::TryStreamExt as _;
+            let ordered = search
+                .clone()
+                .order_by_desc("id")
+                .options(json!({"showRankingScore":true}));
+            let models = ordered.get().await.unwrap();
+            let first = models.first().unwrap();
+            assert_eq!(first.scout_metadata()["_label"], "reference");
+            assert!(!first.scout_metadata().contains_key("title"));
+            assert!(first.get_attribute("_rankingScore").is_none());
+            assert!(
+                first
+                    .fresh()
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .scout_metadata()
+                    .is_empty()
+            );
+            assert_eq!(first.clone().scout_metadata()["_label"], "reference");
+            let streamed = ordered
+                .clone()
+                .cursor()
+                .try_collect::<Vec<_>>()
+                .await
+                .unwrap();
+            assert_eq!(streamed[0].scout_metadata()["_label"], "reference");
+            assert_eq!(streamed[1].scout_metadata()["_label"], "guide");
+            let mapped = ordered
+                .with_raw_results(|mut results| {
+                    let hits = results.raw["hits"].as_array_mut().unwrap();
+                    hits.reverse();
+                    hits[0]["_label"] = json!("updated");
+                    Ok(results)
+                })
+                .get()
+                .await
+                .unwrap();
+            assert_eq!(
+                mapped.first().unwrap().scout_metadata()["_label"],
+                "reference"
+            );
+            assert_eq!(mapped.get(1).unwrap().scout_metadata()["_label"], "updated");
+        })
+        .await;
     let response = fixture
         .app
         .get("/api/search/meilisearch?hits=2")

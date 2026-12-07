@@ -21,6 +21,7 @@ pub struct ModelState {
     pub(in crate::database::eloquent) casts: CastOverrides,
     value_objects: Option<Box<ValueObjects>>,
     serialization: Option<Box<SerializationOptions>>,
+    extensions: http::Extensions,
     pub(in crate::database::eloquent) connection: Option<Connection>,
     pub(in crate::database::eloquent) table: Option<&'static str>,
     pub(in crate::database::eloquent) pivot_identity:
@@ -31,6 +32,16 @@ pub struct ModelState {
 }
 
 impl ModelState {
+    /// 读取当前模型实例的临时扩展数据。
+    pub fn extension<T: Send + Sync + 'static>(&self) -> Option<&T> {
+        self.extensions.get()
+    }
+
+    /// 获取或初始化当前模型实例的临时扩展数据。
+    pub fn extension_or_default<T: Clone + Default + Send + Sync + 'static>(&mut self) -> &mut T {
+        self.extensions.get_or_insert_default()
+    }
+
     pub(crate) fn loaded_pivot_table(&self, name: &str) -> Option<&'static str> {
         self.relations.pivot_table(name)
     }

@@ -7,7 +7,13 @@ use openrust::{
     },
     foundation::Application,
 };
-use std::sync::Arc;
+use serde_json::{Map, Value as Json};
+use std::sync::{Arc, LazyLock};
+
+#[derive(Clone, Default)]
+struct Metadata(Map<String, Json>);
+
+static EMPTY_METADATA: LazyLock<Map<String, Json>> = LazyLock::new(Map::new);
 
 /// 用于数据库索引的嵌入文本或预计算向量。
 pub enum SearchEmbedding {
@@ -60,6 +66,23 @@ pub trait Searchable: Model + Clone {
     }
     fn to_searchable_array(&self) -> Result<serde_json::Map<String, serde_json::Value>> {
         Ok(self.to_array()?)
+    }
+    /// 读取此模型实例的 Scout 元数据，包括搜索服务返回的命中字段。
+    fn scout_metadata(&self) -> &Map<String, Json> {
+        self.state()
+            .extension::<Metadata>()
+            .map_or(&EMPTY_METADATA, |metadata| &metadata.0)
+    }
+    /// 设置临时 Scout 元数据。
+    fn with_scout_metadata(&mut self, key: impl Into<String>, value: impl Into<Json>) -> &mut Self {
+        self.state_mut()
+            .extension_or_default::<Metadata>()
+            .0
+            .insert(key.into(), value.into());
+        self
+    }
+    fn push_soft_delete_metadata(&mut self) -> &mut Self {
+        self.with_scout_metadata("__soft_deleted", u8::from(self.trashed()))
     }
     /// 数据库引擎使用的持久化搜索列及其匹配方式。
     fn database_search_columns() -> &'static [SearchColumn] {
@@ -211,16 +234,19 @@ pub trait Searchable: Model + Clone {
     }
 }
 pub(crate) fn normalized_keys<M: Searchable>(model: &M, keys: Vec<Value>) -> Vec<Value> {
-    if model.get_scout_key_type() == openrust::database::eloquent::ModelKeyType::Integer {
-        keys.into_iter()
-            .map(|key| match key {
-                Value::Text(text) => Value::Integer(openrust::support::php_integer_cast(
-                    &serde_json::Value::String(text),
-                )),
-                key => key,
-            })
-            .collect()
-    } else {
-        keys
+    keys.into_iter()
+        .map(|key| normalized_key(model, key))
+        .collect()
+}
+
+pub(crate) fn normalized_key(model: &impl Searchable, key: Value) -> Value {
+    match key {
+        Value::Text(text)
+            if model.get_scout_key_type()
+                == openrust::database::eloquent::ModelKeyType::Integer =>
+        {
+            Value::Integer(openrust::support::php_integer_cast(&Json::String(text)))
+        }
+        key => key,
     }
 }

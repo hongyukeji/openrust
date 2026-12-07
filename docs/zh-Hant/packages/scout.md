@@ -38,6 +38,8 @@ Scout 為 Eloquent 模型提供搜尋引擎、模型生命週期同步和佇列�
 
 使用 `semantic(Some(0.8))` 或 `hybrid(1.0, 3.0, Some(0.8))`。也可透過 `options(...)` 的 `vector` 陣列直接提供查詢向量。啟用 `showRankingScore` 後，從原始命中讀取 `_rankingScore`。
 
+Meilisearch 將 `_rankingScore` 等以底線開頭的命中欄位附加到 `get()`、`first()`、模型分頁及 `cursor()` 傳回的模型。使用 `model.scout_metadata()` 讀取這些欄位。使用 `model.with_scout_metadata(key, value)` 設定自訂中繼資料，隨模型寫入 Meilisearch 文件。Scout 中繼資料屬於模型實例，獨立於 Eloquent 屬性及其 JSON 表示。
+
 ## 可搜尋模型 {#searchable-models}
 
 為既有 `Model + Clone` 實作 `openrust_scout::Searchable`。預設 `to_searchable_array` 使用 `to_array`，可以覆寫以選擇欄位。`should_be_searchable` 控制搜尋資格，`search_index_should_be_updated` 控制自動更新。

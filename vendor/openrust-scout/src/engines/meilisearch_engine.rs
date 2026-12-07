@@ -263,6 +263,7 @@ impl MeilisearchEngine {
             if fields.is_empty() {
                 continue;
             }
+            fields.extend(model.scout_metadata().clone());
             if self.soft_delete && model.get_deleted_at_column().is_some() {
                 fields.insert(SOFT_DELETED.into(), json!(u8::from(model.trashed())));
             }
@@ -299,6 +300,10 @@ impl MeilisearchEngine {
 impl<M: Searchable> Engine<M> for MeilisearchEngine {
     fn supports_semantic_search(&self) -> bool {
         true
+    }
+
+    fn metadata_hits<'a>(&self, results: &'a SearchResults) -> &'a [Json] {
+        results.raw["hits"].as_array().map_or(&[], Vec::as_slice)
     }
 
     fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {

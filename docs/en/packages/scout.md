@@ -38,6 +38,8 @@ For semantic search, set `scout.meilisearch.model-settings` using the model’s 
 
 Use `semantic(Some(0.8))` or `hybrid(1.0, 3.0, Some(0.8))`. Pass `options(...)` with a `vector` array to supply a query embedding directly. Request `showRankingScore` and read `_rankingScore` from the raw hit.
 
+Meilisearch adds underscore-prefixed hit fields such as `_rankingScore` to the models returned by `get()`, `first()`, model pagination, and `cursor()`. Read them with `model.scout_metadata()`. Set custom metadata with `model.with_scout_metadata(key, value)` to include it in a Meilisearch document. Scout metadata stays with the model instance and is separate from Eloquent attributes and their JSON representation.
+
 ## Searchable Models {#searchable-models}
 
 Implement `openrust_scout::Searchable` on an existing `Model + Clone`. Its default `to_searchable_array` uses `to_array`; override it to choose fields. `should_be_searchable` controls eligibility; `search_index_should_be_updated` controls automatic updates.
