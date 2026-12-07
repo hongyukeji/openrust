@@ -79,6 +79,12 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 透過 `FeatureStore::defined_for` 回傳儲存自行定義的名稱。作用域的 `find` 和 `all` 會包含這些特性，缺少儲存值時讀取為未啟用。明確啟用會寫入儲存。`feature::everyone()` 可更新既有紀錄或跨作用域清除值。
 
+## 路由要求啟用型別化特性 {#require-feature}
+
+使用 `.middleware(...)` 將 `RequireFeature::new(checkout_preview)` 加到路由。中介層可檢查全域特性，也可解析目前的使用者並檢查其作用域的特性。參數為 `&User` 的特性對訪客視為未啟用，參數為 `Option<&User>` 的特性可以定義訪客的結果。路由需要多項特性時可使用多個中介層執行個體。
+
+特性未啟用時預設回傳 HTTP 400，除錯回應會包含特性的儲存名稱。用 `RequireFeature::new(checkout_preview).otherwise(upgrade)` 可執行備用路由處理器，它可以讀取原請求的參數和注入服務。團隊等其他作用域由應用程式中介層解析，再呼叫 `scope.features().active(flag).await?`。
+
 ## 類別式特性 {#feature-classes}
 
 實作 `FeatureDefinition`，用 `define_class` 登記非同步工廠。工廠可以解析容器依賴。`name` 指定自訂名稱；`accepts_null_scope` 明確替代 PHP 參數反射。`before` 回傳非空結果時覆蓋已儲存值，但不會持久化覆蓋值。既有快取優先；`flush_cache` 後重新執行鉤子。`before` 回傳 `None` 時交由驅動處理。

@@ -79,6 +79,12 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 通过 `FeatureStore::defined_for` 返回存储自行定义的名称。作用域的 `find` 和 `all` 会包含这些特性，缺少存储值时读取为未启用。显式启用会写入存储。`feature::everyone()` 可更新已有记录或跨作用域清除值。
 
+## 路由要求启用类型化特性 {#require-feature}
+
+使用 `.middleware(...)` 将 `RequireFeature::new(checkout_preview)` 加到路由。中间件可检查全局特性，也可解析当前用户并检查用户作用域的特性。参数为 `&User` 的特性对游客视为未启用，参数为 `Option<&User>` 的特性可以定义游客的结果。路由需要多项特性时可以挂载多个中间件实例。
+
+特性未启用时默认返回 HTTP 400，调试响应会包含特性的存储名称。使用 `RequireFeature::new(checkout_preview).otherwise(upgrade)` 可运行备用路由处理器，它可以读取原请求的参数和注入服务。团队等其他作用域由应用中间件解析，再调用 `scope.features().active(flag).await?`。
+
 ## 类式特性 {#feature-classes}
 
 实现 `FeatureDefinition`，用 `define_class` 登记异步工厂。工厂可以解析容器依赖。`name` 指定自定义名称；`accepts_null_scope` 显式替代 PHP 参数反射。`before` 返回非空结果时覆盖已存储值，但不会持久化覆盖值。已有缓存优先；`flush_cache` 后重新运行钩子。`before` 返回 `None` 时交由驱动处理。

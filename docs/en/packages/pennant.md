@@ -79,6 +79,12 @@ Implement `openrust::feature::FeatureStore` to read and write JSON text keyed by
 
 Have `FeatureStore::defined_for` return names defined by the store. A scoped `find` or `all` includes those flags, and a missing stored value reads as inactive. An explicit activation writes a value. `feature::everyone()` updates existing rows or clears values across scopes.
 
+## Requiring a typed flag on a route {#require-feature}
+
+Attach `RequireFeature::new(checkout_preview)` with `.middleware(...)` on a route. The middleware checks a global flag or resolves the current user for a user-scoped flag. Guests get the inactive value for a flag that takes `&User`. A flag that takes `Option<&User>` can define a result for guests. Add multiple instances when the route requires several flags.
+
+An inactive flag returns HTTP 400 by default. Debug responses include the stored flag name. Use `RequireFeature::new(checkout_preview).otherwise(upgrade)` to run an alternative route handler that can receive the original request's arguments and injected services. For scopes such as teams, resolve the scope in application middleware and call `scope.features().active(flag).await?`.
+
 ## Feature classes {#feature-classes}
 
 Implement `FeatureDefinition`, then register an asynchronous factory with `define_class`. The factory may resolve container dependencies. `name` supplies a custom name; `accepts_null_scope` explicitly replaces PHP parameter reflection. A non-null result from `before` overrides stored values without persisting it. Values already cached take precedence; `flush_cache` lets the hook run again. Returning `None` from `before` delegates to the driver.
