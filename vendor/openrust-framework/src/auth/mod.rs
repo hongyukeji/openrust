@@ -32,6 +32,7 @@ mod remember_token;
 mod request_guard;
 pub(crate) mod session_fingerprint;
 mod session_guard;
+pub mod social;
 mod token_guard;
 
 use std::{future::Future, pin::Pin};

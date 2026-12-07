@@ -12,6 +12,8 @@ cargo run --features socialite -- artisan serve
 
 ## 配置 {#configuration}
 
+路由的 `Params<Provider>` 和账户绑定记录可使用 `openrust::auth::social::Provider` 表示供应商名称。该类型序列化成字符串，并可通过 `database::query!` 读写文本列。`Provider::GOOGLE`、`Provider::GITHUB` 和 `Provider::MICROSOFT` 是供应商名称。路由也能解析自定义名称。向 `Socialite::driver` 传入 `provider.as_str()` 可查找该扩展支持的驱动。
+
 Socialite 也会加载类型化配置段 `openrust::config::social::Social`。通过 `repository.section::<Social>()` 读取，或在应用服务中注入 `Section<Social>`。成对设置 `<PROVIDER>_CLIENT_ID` 和 `<PROVIDER>_CLIENT_SECRET` 即可注册客户端，可另设 `<PROVIDER>_REDIRECT_URI`。例如，`GITHUB_ENTERPRISE_CLIENT_ID` 和 `GITHUB_ENTERPRISE_CLIENT_SECRET` 可通过 `client("github-enterprise")` 读取。`GITHUB_URL` 默认为 `https://github.com`，`MICROSOFT_TENANT` 默认为 `common`。下文的 `Socialite::driver` 示例从 `services` 读取驱动配置。
 
 通过 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 和 `GITHUB_REDIRECT_URI` 配置 `services.github.client_id`、`client_secret`、`redirect`。以 `/` 开头的回调拼接到合法绝对 HTTP(S) `app.url`，绝对回调保留原值。`services.github.scopes` 向驱动默认值追加 scope。缺失或非法配置明确失败。供应商登录需已注册的 GitHub OAuth 应用和对应回调。

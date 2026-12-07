@@ -59,7 +59,7 @@ LR-05 Fortify API 预设的根路径已通过真实 HTTP 和完整用户套件�
 
 LR-05 Socialite 已在实际 TCP HTTP 上通过 Inertia 授权跳转、普通浏览器跳转及 OAuth1／OAuth2 回调的回归。三语站点已验。接续固定 Laravel Rust 的 `auth::social` 原生入口、类型化配置和驱动，Microsoft 与真实供应商验收仍待完成。 [Socialite 验收](audits/02-04/README.md#lr-05-socialite-的-inertia-授权跳转)
 
-Socialite 的 `Section<Social>`、OAuth 客户端环境配置及缓存已通过 HTTP、Artisan 和三语浏览器验收。下一批将类型化配置接入固定 Rust 的原生授权入口。 [配置验收](audits/02-04/README.md#lr-05-socialite-类型化-oauth-客户端配置)
+Socialite 的 `Section<Social>`、OAuth 客户端环境配置及缓存已通过 HTTP、Artisan 和三语浏览器验收。`auth::social::Provider` 已通过 HTTP 参数、SQLite 文本列及 JSON 往返。下一批将供应商名称和配置接入固定 Rust 的原生授权入口。 [配置验收](audits/02-04/README.md#lr-05-socialite-类型化-oauth-客户端配置) · [供应商名称验收](audits/02-04/README.md#lr-05-socialite-的类型化供应商名称)
 
 LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节的本地化链接。现有浏览器脚本已覆盖正文指向其他导航章节的片段。逐章 API 和真实示例仍按所属批次验收。 [三语导航账本](audits/laravel-rust-navigation.md)
 
