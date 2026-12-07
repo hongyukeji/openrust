@@ -215,7 +215,7 @@ pub(crate) fn expand(args: Args, mut function: ItemFn) -> syn::Result<TokenStrea
 
         #(#cfg_registration)*
         ::openrust::feature::__inventory::submit! {
-            ::openrust::feature::__Registration::new::<#ident>(::core::env!("CARGO_CRATE_NAME"))
+            ::openrust::feature::__Registration::new::<#ident>()
         }
     })
 }

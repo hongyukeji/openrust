@@ -12,6 +12,11 @@ use crate::{
 /// 将配置仓库中的键关联到可反序列化的类型。
 pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
     const KEY: &'static str;
+
+    /// 从配置仓库读取此段的反序列化输入。
+    fn value_from(repository: &dyn Repository) -> Option<Value> {
+        repository.get(Self::KEY)
+    }
 }
 
 pub struct __SectionRegistration {
@@ -137,7 +142,7 @@ impl dyn Repository + '_ {
             service: std::any::type_name::<Section<T>>(),
             source: Box::new(source),
         };
-        let value = self.get(T::KEY).ok_or_else(|| {
+        let value = T::value_from(self).ok_or_else(|| {
             failure(io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("配置段 {} 未设置", T::KEY),

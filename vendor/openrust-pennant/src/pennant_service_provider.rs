@@ -5,6 +5,7 @@ use crate::{
     typed_store::TypedStore,
 };
 use openrust::{
+    config::features::{Features, Store},
     contracts::{container::Container as _, foundation::Application as _},
     feature::{__Store, __registered_store},
     foundation::Application,
@@ -82,43 +83,25 @@ async fn boot_typed_store(
     app: &Application,
     config: &dyn openrust::contracts::config::Repository,
 ) -> openrust::Result<bool> {
-    let Some(name) = config.get("features.store").filter(|name| !name.is_null()) else {
+    if config
+        .get("features.store")
+        .is_none_or(|value| value.is_null())
+    {
         return Ok(false);
-    };
-    let name = name
-        .as_str()
-        .filter(|name| !name.is_empty())
-        .ok_or_else(|| openrust::fail("features.store 须为非空的存储驱动名称"))?
-        .to_ascii_lowercase();
-    if let Some(store) = __registered_store(app, &name).await? {
+    }
+    let features = config.section::<Features>()?;
+    if let Some(store) = __registered_store(app, features.store.name()).await? {
         app.container()
             .singleton::<dyn __Store, _>(move |_| Ok(store.clone()))?;
         return Ok(false);
     }
-    let (store, migration) = match name.as_str() {
-        "memory" => (TypedStore::Memory(Arc::new(ArrayDriver::default())), false),
-        "database" => {
-            let connection = config
-                .get("features.connection")
-                .filter(|value| !value.is_null());
-            let connection = connection
-                .as_ref()
-                .map(|value| {
-                    value
-                        .as_str()
-                        .ok_or_else(|| openrust::fail("features.connection 须为连接名称"))
-                })
-                .transpose()?;
-            let table = config.get("features.table");
-            let table = match table.as_ref() {
-                None => "features",
-                Some(value) => value
-                    .as_str()
-                    .ok_or_else(|| openrust::fail("features.table 须为表名"))?,
-            };
+    let (store, migration) = match &features.store {
+        Store::Memory => (TypedStore::Memory(Arc::new(ArrayDriver::default())), false),
+        Store::Database => {
+            let connection = features.connection.as_deref();
             let database = app.make::<openrust::database::DatabaseManager>().await?;
-            let mut driver =
-                DatabaseDriver::new(database.connection(connection)?).with_table(table)?;
+            let mut driver = DatabaseDriver::new(database.connection(connection)?)
+                .with_table(&features.table)?;
             if let Some(timezone) = config
                 .get("app.timezone")
                 .and_then(|value| value.as_str().map(str::to_owned))
@@ -127,10 +110,10 @@ async fn boot_typed_store(
             }
             (
                 TypedStore::Configured(Arc::new(driver)),
-                connection.is_none() && table == "features",
+                connection.is_none() && features.table == "features",
             )
         }
-        _ => return Err(openrust::fail(format!("特性存储驱动 `{name}` 未注册"))),
+        Store::Custom(name) => return Err(openrust::fail(format!("特性存储驱动 `{name}` 未注册"))),
     };
     let store = Arc::new(store);
     app.container()

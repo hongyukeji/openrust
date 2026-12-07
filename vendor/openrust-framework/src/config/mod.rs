@@ -4,6 +4,7 @@ pub(crate) mod cache;
 mod environment;
 mod environment_file;
 mod error;
+pub mod features;
 mod key;
 pub(crate) mod macros;
 pub use macros::{ConfigMacro, ConfigMacroArguments, ConfigMacroOutput, ConfigMacroRegistry};

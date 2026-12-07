@@ -130,14 +130,16 @@ impl __Store for TypedStore {
 }
 
 pub(crate) fn ensure_unique_flags() -> openrust::Result<()> {
-    let mut flags = std::collections::BTreeMap::new();
-    for registration in openrust::feature::__inventory::iter::<openrust::feature::__Registration> {
-        if let Some(previous) = flags.insert(registration.name, registration.crate_name) {
-            return Err(openrust::fail(format!(
-                "特性名称 {} 重复，声明来自 {} 和 {}",
-                registration.name, previous, registration.crate_name
-            )));
-        }
+    let mut flags = openrust::feature::__inventory::iter::<openrust::feature::__Registration>
+        .into_iter()
+        .map(|flag| (flag.name, (flag.type_name)()))
+        .collect::<Vec<_>>();
+    flags.sort_unstable();
+    if let Some(pair) = flags.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+        let [(name, first), (_, second)] = [pair[0], pair[1]];
+        return Err(openrust::fail(format!(
+            "特性名称 `{name}` 重复，声明来自 `{first}` 和 `{second}`"
+        )));
     }
     Ok(())
 }

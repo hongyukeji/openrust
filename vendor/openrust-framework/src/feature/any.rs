@@ -25,10 +25,10 @@ pub(super) type Settle = for<'a> fn(
 ) -> BoxFuture<'a, Result<Json>>;
 
 impl __Registration {
-    pub const fn new<F: Feature>(crate_name: &'static str) -> Self {
+    pub const fn new<F: Feature>() -> Self {
         Self {
             name: F::NAME,
-            crate_name,
+            type_name: type_name::<F>,
             scope: TypeId::of::<F::Scope>,
             scope_name: type_name::<F::Scope>,
             rich: F::Value::RICH,

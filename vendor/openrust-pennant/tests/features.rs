@@ -1,3 +1,7 @@
+use openrust::config::{
+    Section,
+    features::{Features, Store},
+};
 use openrust::contracts::foundation::Application as _;
 use openrust::database::{
     Connection, DatabaseManager,
@@ -491,6 +495,11 @@ fn release_name(defaults: openrust::container::Inject<Defaults>) -> Option<Strin
     Some(defaults.0.to_owned())
 }
 
+#[flag]
+fn feature_store_name(config: Section<Features>) -> Option<String> {
+    Some(config.store.name().to_owned())
+}
+
 #[tokio::test]
 async fn typed_flags_resolve_borrowed_scopes_and_reuse_persisted_values() {
     let fixture = Fixture::new().await;
@@ -587,6 +596,11 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
                 })
                 .with_routing(
                     Routing::default().api(|router: &mut openrust::routing::Router| {
+                        router.get("/typed-config", || async {
+                            Ok::<_, openrust::Error>(
+                                feature::value(feature_store_name).await?.unwrap(),
+                            )
+                        })?;
                         router.get("/typed", || async {
                             let flag = feature::find("release_name").unwrap();
                             Ok::<_, openrust::Error>(
@@ -605,6 +619,16 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
     }
     let mut first = app(false);
     let mut second = app(true);
+    for app in [&mut first, &mut second] {
+        assert_eq!(
+            app.get("/api/typed-config")
+                .await
+                .unwrap()
+                .assert_ok()
+                .body(),
+            b"memory"
+        );
+    }
     assert_eq!(
         first.get("/api/typed").await.unwrap().assert_ok().body(),
         b"first"
@@ -661,6 +685,10 @@ async fn configured_feature_database_uses_the_named_connection() {
         ("PENNANT_STORE", "unconfigured"),
     ])
     .await;
+    let config = fixture.app.config().unwrap().section::<Features>().unwrap();
+    assert_eq!(config.store, Store::Database);
+    assert_eq!(config.connection.as_deref(), Some("testing"));
+    assert_eq!(config.table, "features");
     let team = Team {
         id: 43,
         member: false,

@@ -220,7 +220,7 @@ pub async fn __dependency<T: __ServiceDependency>() -> Result<T> {
 #[doc(hidden)]
 pub struct __Registration {
     pub name: &'static str,
-    pub crate_name: &'static str,
+    pub type_name: fn() -> &'static str,
     scope: fn() -> std::any::TypeId,
     scope_name: fn() -> &'static str,
     rich: bool,

@@ -73,6 +73,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 ## 型別化特性儲存 {#typed-feature-stores}
 
+使用 `Section<openrust::config::features::Features>` 讀取實際設定，其中包含 `store`、`connection` 和 `table`。儲存列舉 `Store` 區分 `Memory`、`Database` 和 `Custom(name)`。特性解析器可以將此設定區段作為注入參數。儲存名稱重複會導致啟動失敗，錯誤會列出兩處 Rust 宣告。
+
 用 `FEATURE_STORE=memory` 選擇應用程式執行個體內的記憶體儲存，用 `FEATURE_STORE=database` 選擇資料庫儲存。`DB_FEATURE_CONNECTION` 選擇資料庫連線，`DB_FEATURE_TABLE` 預設為 `features`。自訂資料表或連線需要部署對應的遷移。省略 `FEATURE_STORE` 與資料庫設定時，既有應用程式可繼續用 `PENNANT_STORE` 選擇型別化特性的儲存。
 
 實作 `openrust::feature::FeatureStore`，以特性名稱與 `ScopeKey` 為鍵讀寫 JSON 文字。在 `with_services` 內用 `services.features().extend("remote", factory)` 註冊工廠，再設定 `FEATURE_STORE=remote`。驅動名稱不區分大小寫。選中的工廠接收應用程式容器，啟動時執行一次。工廠回傳錯誤會使應用程式啟動失敗。
