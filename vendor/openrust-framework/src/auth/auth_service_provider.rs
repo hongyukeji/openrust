@@ -30,6 +30,7 @@ impl ServiceProvider for AuthServiceProvider {
                 Ok(Arc::new(AuthManager::new(app_container.clone(), config)))
             })?;
             container.alias("auth", crate::container::ServiceKey::typed::<AuthManager>())?;
+            super::social::drivers::register(container)?;
             container
                 .bind_if_async::<dyn Authenticatable, _>(|container| {
                     Box::pin(async move {

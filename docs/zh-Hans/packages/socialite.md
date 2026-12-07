@@ -12,6 +12,10 @@ cargo run --features socialite -- artisan serve
 
 ## 配置 {#configuration}
 
+框架通过 `openrust::auth::social` 提供浏览器 OAuth2。在 `web` 组的授权路由返回 `social::redirect(Provider::GITHUB)`，回调调用 `social::user(Provider::GITHUB).await?`。默认回调路径是 `/auth/github/callback`。应用使用返回的供应商名称和用户 ID 查找本地账户。`verified_email()` 只返回供应商已验证的邮箱。需要在类型化模型列保存令牌时，可使用 `Encrypted<social::Token>`。
+
+在 `with_services` 中调用 `services.social().extend("work-sso", factory)` 注册自定义 OAuth2 驱动。通过 `social::provider("work-sso").scopes(["profile"]).with([("prompt", "login")]).redirect()` 添加授权选项。框架按供应商保存待完成的登录，并使用 S256 PKCE。取消、过期或重放的回调返回 HTTP 403。
+
 路由的 `Params<Provider>` 和账户绑定记录可使用 `openrust::auth::social::Provider` 表示供应商名称。该类型序列化成字符串，并可通过 `database::query!` 读写文本列。`Provider::GOOGLE`、`Provider::GITHUB` 和 `Provider::MICROSOFT` 是供应商名称。路由也能解析自定义名称。向 `Socialite::driver` 传入 `provider.as_str()` 可查找该扩展支持的驱动。
 
 Socialite 也会加载类型化配置段 `openrust::config::social::Social`。通过 `repository.section::<Social>()` 读取，或在应用服务中注入 `Section<Social>`。成对设置 `<PROVIDER>_CLIENT_ID` 和 `<PROVIDER>_CLIENT_SECRET` 即可注册客户端，可另设 `<PROVIDER>_REDIRECT_URI`。例如，`GITHUB_ENTERPRISE_CLIENT_ID` 和 `GITHUB_ENTERPRISE_CLIENT_SECRET` 可通过 `client("github-enterprise")` 读取。`GITHUB_URL` 默认为 `https://github.com`，`MICROSOFT_TENANT` 默认为 `common`。下文的 `Socialite::driver` 示例从 `services` 读取驱动配置。

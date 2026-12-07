@@ -12,6 +12,10 @@ cargo run --features socialite -- artisan serve
 
 ## Configuration {#configuration}
 
+The framework also exposes `openrust::auth::social` for browser OAuth2. In the `web` group, return `social::redirect(Provider::GITHUB)` from the authorization route and call `social::user(Provider::GITHUB).await?` on the callback. The default callback path is `/auth/github/callback`. Use the returned provider name and user ID to look up the local account. `verified_email()` returns an address only when the provider verified it. Use `Encrypted<social::Token>` for a typed model column when storing tokens.
+
+Register a custom OAuth2 driver with `services.social().extend("work-sso", factory)` inside `with_services`. `social::provider("work-sso").scopes(["profile"]).with([("prompt", "login")]).redirect()` adds authorization options. The framework stores a separate pending login per provider and uses S256 PKCE. A canceled, expired, or replayed callback returns HTTP 403.
+
 Use `openrust::auth::social::Provider` for a typed provider name in `Params<Provider>` and in account-binding records. It serializes as a string and binds to a text column in `database::query!`. `Provider::GOOGLE`, `Provider::GITHUB`, and `Provider::MICROSOFT` are names. A route can also parse a custom name. Pass `provider.as_str()` to `Socialite::driver` to look up a supported driver in the package.
 
 Socialite also loads the typed `openrust::config::social::Social` section. Read it through `repository.section::<Social>()` or inject `Section<Social>` into an application service. A matching pair of `<PROVIDER>_CLIENT_ID` and `<PROVIDER>_CLIENT_SECRET` registers a client, with an optional `<PROVIDER>_REDIRECT_URI`. For example, `GITHUB_ENTERPRISE_CLIENT_ID` and `GITHUB_ENTERPRISE_CLIENT_SECRET` are available through `client("github-enterprise")`. `GITHUB_URL` defaults to `https://github.com`, and `MICROSOFT_TENANT` defaults to `common`. The `Socialite::driver` examples below read provider settings from `services`.

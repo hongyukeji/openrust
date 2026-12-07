@@ -19,6 +19,7 @@ pub struct Registrar<'a> {
     errors: Option<crate::errors::Errors>,
     search: Option<crate::search::Drivers>,
     features: Option<crate::feature::Drivers>,
+    social: Option<crate::auth::social::Drivers>,
 }
 
 impl<'a> Registrar<'a> {
@@ -30,6 +31,7 @@ impl<'a> Registrar<'a> {
             errors: None,
             search: None,
             features: None,
+            social: None,
         }
     }
 
@@ -58,6 +60,11 @@ impl<'a> Registrar<'a> {
     /// 为应用声明特性存储驱动工厂。
     pub fn features(&mut self) -> &mut crate::feature::Drivers {
         self.features.get_or_insert_with(Default::default)
+    }
+
+    /// 登记应用的第三方登录驱动工厂。
+    pub fn social(&mut self) -> &mut crate::auth::social::Drivers {
+        self.social.get_or_insert_with(Default::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -145,6 +152,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(features) = self.features {
             features.install(container)?;
+        }
+        if let Some(social) = self.social {
+            social.install(container)?;
         }
         Ok(())
     }
