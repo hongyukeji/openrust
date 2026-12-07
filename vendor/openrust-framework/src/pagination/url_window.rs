@@ -1,4 +1,4 @@
-use super::LengthAwarePaginator;
+use super::Paginator;
 
 type UrlRange = Vec<(u64, String)>;
 
@@ -12,32 +12,32 @@ pub struct UrlWindowLinks {
 
 /// Generates the numbered URL segments shown by length-aware pagination.
 pub struct UrlWindow<'a, T> {
-    paginator: &'a LengthAwarePaginator<T>,
+    paginator: &'a Paginator<T>,
 }
 
 impl<'a, T> UrlWindow<'a, T> {
-    pub fn new(paginator: &'a LengthAwarePaginator<T>) -> Self {
+    pub fn new(paginator: &'a Paginator<T>) -> Self {
         Self { paginator }
     }
 
-    pub fn make(paginator: &'a LengthAwarePaginator<T>) -> UrlWindowLinks {
+    pub fn make(paginator: &'a Paginator<T>) -> UrlWindowLinks {
         Self::new(paginator).get()
     }
 
     pub fn get(&self) -> UrlWindowLinks {
         let page = self.paginator.current_page();
         let last = self.paginator.last_page();
-        let on_each_side = self.paginator.window_side_count();
-        let side = u64::from(on_each_side);
-        let window = side + 4;
+        let side = self.paginator.window_side_count();
+        let window = side.saturating_add(4);
+        let boundary = window.saturating_add(side);
 
-        let (first, slider, last) = if last < side * 2 + 8 {
+        let (first, slider, last) = if last < window.saturating_mul(2) {
             (Some(self.range(1, last)), None, None)
         } else if !self.has_pages() {
             (None, None, None)
         } else if page <= window {
             (
-                Some(self.range(1, window + side)),
+                Some(self.range(1, boundary.min(last))),
                 None,
                 Some(self.get_finish()),
             )
@@ -45,12 +45,12 @@ impl<'a, T> UrlWindow<'a, T> {
             (
                 Some(self.get_start()),
                 None,
-                Some(self.range(last - (window + side - 1), last)),
+                Some(self.range(last.saturating_sub(boundary.saturating_sub(1)).max(1), last)),
             )
         } else {
             (
                 Some(self.get_start()),
-                Some(self.get_adjacent_url_range(on_each_side)),
+                Some(self.range(page.saturating_sub(side), page.saturating_add(side))),
                 Some(self.get_finish()),
             )
         };

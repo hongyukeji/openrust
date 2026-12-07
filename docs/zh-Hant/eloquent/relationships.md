@@ -1449,14 +1449,14 @@ pub async fn add_pinned_tag(id: i64, tag: &Tag) -> DatabaseResult<Post> {
 在已繫結的多對多關聯上呼叫 `query()`，即可篩選或更新關聯模型。查詢保留父模型主鍵、中介表條件及多型類型。將型別化中介表欄位傳給 `filter`，可按中介表欄位篩選關聯。
 
 ```rust
-use openrust::{model::{Joined, update}, pagination::LengthAwarePaginator};
+use openrust::{model::{Joined, update}, pagination::Paginator};
 
 pub async fn rename_pinned_tags(post: &Post, name: &str) -> DatabaseResult<u64> {
     let selected = post.tags().query().filter(Tagging::pinned.eq(true));
     update!(selected { name }).await
 }
 
-pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joined<Tag, Tagging>>> {
+pub async fn pinned_tags(post: &Post) -> DatabaseResult<Paginator<Joined<Tag, Tagging>>> {
     post.tags()
         .joined()
         .query(|query| query.filter(Tagging::pinned.eq(true)).order_by(Tag::id))

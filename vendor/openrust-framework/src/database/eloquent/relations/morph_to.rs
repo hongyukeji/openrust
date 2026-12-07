@@ -7,7 +7,7 @@ use futures_util::TryStreamExt as _;
 use indexmap::IndexMap;
 
 use crate::{
-    pagination::{CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator},
+    pagination::{CursorOptions, CursorPaginator, PageOptions, Paginator, SimplePaginator},
     support::Collection,
 };
 
@@ -265,7 +265,7 @@ impl<P: Model> MorphTo<P> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<MorphTarget>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<MorphTarget>>> {
         self.paginate_with(
             parent,
             PageOptions {
@@ -280,7 +280,7 @@ impl<P: Model> MorphTo<P> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<MorphTarget>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<MorphTarget>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let Some((alias, target)) = self.selected_target(parent)? else {
                 return super::pagination::empty_length(options);
@@ -296,7 +296,7 @@ impl<P: Model> MorphTo<P> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<MorphTarget>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<MorphTarget>>> {
         self.simple_paginate_with(
             parent,
             PageOptions {
@@ -311,7 +311,7 @@ impl<P: Model> MorphTo<P> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<Paginator<MorphTarget>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<MorphTarget>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let Some((alias, target)) = self.selected_target(parent)? else {
                 return super::pagination::empty_simple(options);
@@ -1331,14 +1331,14 @@ trait Target<P: Model>: Send + Sync {
         alias: &'static str,
         soft_deletes: SoftDeleteMacros,
         options: PageOptions<'a>,
-    ) -> DatabaseFuture<'a, DatabaseResult<LengthAwarePaginator<MorphTarget>>>;
+    ) -> DatabaseFuture<'a, DatabaseResult<Paginator<MorphTarget>>>;
     fn simple_paginate<'a>(
         &'a self,
         parent: &'a P,
         alias: &'static str,
         soft_deletes: SoftDeleteMacros,
         options: PageOptions<'a>,
-    ) -> DatabaseFuture<'a, DatabaseResult<Paginator<MorphTarget>>>;
+    ) -> DatabaseFuture<'a, DatabaseResult<SimplePaginator<MorphTarget>>>;
     fn cursor_paginate<'a>(
         &'a self,
         parent: &'a P,
@@ -1555,7 +1555,7 @@ impl<P: Model, R: Model> Target<P> for RelationKeys<P, R> {
         alias: &'static str,
         soft_deletes: SoftDeleteMacros,
         options: PageOptions<'a>,
-    ) -> DatabaseFuture<'a, DatabaseResult<LengthAwarePaginator<MorphTarget>>> {
+    ) -> DatabaseFuture<'a, DatabaseResult<Paginator<MorphTarget>>> {
         Box::pin(async move {
             let Some(query) = self.owner_query(parent)? else {
                 return super::pagination::empty_length(PageOptions {
@@ -1574,7 +1574,7 @@ impl<P: Model, R: Model> Target<P> for RelationKeys<P, R> {
         alias: &'static str,
         soft_deletes: SoftDeleteMacros,
         options: PageOptions<'a>,
-    ) -> DatabaseFuture<'a, DatabaseResult<Paginator<MorphTarget>>> {
+    ) -> DatabaseFuture<'a, DatabaseResult<SimplePaginator<MorphTarget>>> {
         Box::pin(async move {
             let Some(query) = self.owner_query(parent)? else {
                 return super::pagination::empty_simple(PageOptions {

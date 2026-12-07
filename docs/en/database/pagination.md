@@ -2,7 +2,7 @@
 
 ## Basic Usage
 
-`paginate(15)` runs a total count and fetches one page. Use `simple_paginate(15)` when only previous and next links are needed. It fetches one extra row to detect a following page. Both work on Query Builder and Eloquent. Eloquent defaults to primary-key order. Set an explicit order on Query Builder for stable pages.
+`paginate(15)` runs a total count and returns a `Paginator`. `simple_paginate(15)` fetches one extra row to detect a following page and returns a `SimplePaginator`. Both work on Query Builder and Eloquent. Eloquent defaults to primary-key order. Set an explicit order on Query Builder for stable pages.
 
 Use `paginate_with` or `simple_paginate_with` with `PageOptions` to change the page name, select columns or supply an explicit page number. HTTP uses the current request’s query string. Outside HTTP, the default page is 1.
 
@@ -11,10 +11,10 @@ Declare a model’s default page size with `ModelMetadata::per_page(size)`. Eloq
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::Model},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{Paginator, PageOptions},
 };
 
-async fn page_with_cached_total<M: Model>(total: u64) -> DatabaseResult<LengthAwarePaginator<M>> {
+async fn page_with_cached_total<M: Model>(total: u64) -> DatabaseResult<Paginator<M>> {
     M::query()?.paginate_with(PageOptions {
         total: Some(total),
         ..Default::default()
@@ -27,10 +27,10 @@ Length-aware pagination also accepts callbacks in `PageOptions`. Use `total_usin
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::Model},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{Paginator, PageOptions},
 };
 
-async fn adaptive_page<M: Model>() -> DatabaseResult<LengthAwarePaginator<M>> {
+async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
     M::query()?.paginate_with(PageOptions {
         per_page_using: Some(&|total| Ok((total > 100).then_some(50))),
         ..Default::default()
@@ -44,7 +44,11 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<LengthAwarePaginator<M>> {
 
 ## Manually Creating a Paginator {#manually-creating-a-paginator}
 
-When the records are already in memory, pass the current slice to `LengthAwarePaginator::new` along with the total before slicing. For `Paginator::new`, include one extra item when another page exists. For `CursorPaginator::new`, supply the ordered slice with the same look-ahead item, plus a callback that extracts each boundary item’s named sort keys. For a previous-page cursor, supply items in reverse fetch order. The paginator restores display order.
+When the records are already in memory, call `Paginator::new(items, total, per_page, page)` with the current slice and the total before slicing. For `SimplePaginator::new`, include one extra item when another page exists. For `CursorPaginator::new`, also supply a callback that extracts each boundary item's named sort keys. For a previous-page cursor, supply items in reverse fetch order so the paginator can restore display order.
+
+`openrust::pagination::current_page()` reads the first `page` value in the current request. Missing or invalid values resolve to 1, and large values are capped at `u32::MAX`. Use `into_items()` to take ownership of the page records.
+
+If your application previously used `Paginator` for a simple page, import `SimplePaginator`. The previous five-argument `LengthAwarePaginator::new` is now `Paginator::with_options`. For in-place link updates, use `set_path`, `append_query`, `append_request_query`, or `set_on_each_side`.
 
 ```rust
 use openrust::{
@@ -56,7 +60,7 @@ fn manual_cursor_page(
     ordered: Vec<i64>,
     current: Option<&Cursor>,
 ) -> PaginationResult<CursorPaginator<String>> {
-    let mut page = CursorPaginator::new(
+    let page = CursorPaginator::new(
         ordered,
         2,
         current,
@@ -66,7 +70,7 @@ fn manual_cursor_page(
         },
         |id| [("id", Value::Integer(*id))],
     )?;
-    page.with_query_string();
+    let page = page.with_query_string();
     Ok(page.through(|id| id.to_string()))
 }
 ```
@@ -75,7 +79,7 @@ fn manual_cursor_page(
 
 Use `count()`, `on_first_page()` and `on_last_page()` for page state. `through` consumes the paginator, transforms the items and preserves the pagination metadata even when the item type changes. The cursor keeps the original sort keys for navigation.
 
-Use `with_path` to change the URL base, `set_page_name` or `set_cursor_name` to change the query parameter name, `with_query_string` to retain request filters and `fragment` to append an anchor. `get_options()` exposes the effective link settings.
+Use `with_path` to change the URL base and `with_query_string` to keep the query captured when the paginator was created. Both return the updated paginator. Use `set_page_name` or `set_cursor_name` to change the position parameter and `fragment` for an anchor. `get_options()` exposes the effective link settings.
 
 When a response has multiple paginators, give each one a distinct query parameter. For example, use `articles` and `comments` in their respective `PageOptions.page_name` fields. When generated links keep the request query, each paginator replaces its own parameter and retains the other page and filters. Use `appends` to add specific filters and `fragment` to link to the corresponding results section.
 
@@ -86,13 +90,13 @@ Call `paginate`, `simple_paginate`, or `cursor_paginate` on a `HasMany` or `Morp
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::{Model, relations::HasMany}},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{Paginator, PageOptions},
 };
 
 async fn related_comments<P: Model, R: Model>(
     article: &P,
     comments: &HasMany<P, R>,
-) -> DatabaseResult<LengthAwarePaginator<R>> {
+) -> DatabaseResult<Paginator<R>> {
     comments.paginate_with(article, PageOptions {
         per_page: Some(15),
         page_name: "comments",
@@ -169,11 +173,11 @@ Eloquent calls `Model::new_collection` after hydrating the current page and load
 ```rust
 use openrust::{
     database::eloquent::Model,
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
 fn find_on_page<'a, M: Model>(
-    page: &'a LengthAwarePaginator<M>,
+    page: &'a Paginator<M>,
     key: &str,
 ) -> Option<&'a M> {
     page.get_by_key(key)
@@ -190,11 +194,11 @@ use openrust::{
         DatabaseResult,
         eloquent::{Model, relations::{ExistenceRelation, MorphTo}},
     },
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
 async fn load_page_subjects<M: Model, T: Model>(
-    page: &mut LengthAwarePaginator<M>,
+    page: &mut Paginator<M>,
     subject: &MorphTo<M>,
     comments: &impl ExistenceRelation<Parent = T>,
 ) -> DatabaseResult<()> {
@@ -213,11 +217,11 @@ Use the paginator’s `links()` to create a Blade view. The default Tailwind vie
 ```rust
 use openrust::{
     contracts::view::View as _,
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
     view::ViewResult,
 };
 
-fn pagination_navigation<T>(page: &LengthAwarePaginator<T>) -> ViewResult<String> {
+fn pagination_navigation<T>(page: &Paginator<T>) -> ViewResult<String> {
     page.links()?.render()
 }
 ```
@@ -261,14 +265,14 @@ Select `pagination::semantic-ui` explicitly for numbered Semantic UI links. All 
 Use `UrlWindow::make(&page)` to get the opening URLs, sliding window, and closing URLs selected by `on_each_side`. Each segment has ordered `(page, url)` pairs. `link_collection()` gives the flattened numbered links, ellipses, and translated previous and next labels.
 
 ```rust
-use openrust::pagination::{LengthAwarePaginator, UrlWindow, UrlWindowLinks};
+use openrust::pagination::{Paginator, UrlWindow, UrlWindowLinks};
 
-fn numbered_links<T>(page: &LengthAwarePaginator<T>) -> UrlWindowLinks {
+fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
     UrlWindow::make(page)
 }
 ```
 
-`to_array()` returns the JSON object. `to_json()` and `to_pretty_json()` encode the same metadata and records. Manual `LengthAwarePaginator::new` accepts a page size of zero and uses one as the divisor for `last_page()`. Query pagination still requires a positive page size.
+`to_array()` returns the JSON object. `to_json()` and `to_pretty_json()` encode the same metadata and records. `Paginator::new` treats a page size of zero as one. Query pagination requires a positive page size.
 
 ## JSON and Links
 
@@ -278,11 +282,11 @@ Paginators serialize when their items implement Serde’s `Serialize`. Use `map`
 use openrust::database::{Db, DatabaseResult};
 
 async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
-    let mut page = Db::table(table)?
+    let page = Db::table(table)?
         .order_by_column("id", "asc")
         .paginate(15)
         .await?;
-    page.with_query_string();
+    let page = page.with_query_string();
     Ok(page.map(|row| match row.get("id") {
         Some(openrust::database::Value::Integer(id)) => Some(id.to_string()),
         Some(openrust::database::Value::Unsigned(id)) => Some(id.to_string()),
@@ -293,7 +297,7 @@ async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
 
 ## Customizing pagination resolvers {#customizing-pagination-resolvers}
 
-Register `Paginator::current_page_resolver`, `current_path_resolver`, and `query_string_resolver` in your provider's `boot` method. `LengthAwarePaginator` shares these settings. Use `CursorPaginator::current_cursor_resolver` for cursor pagination. Each callback receives the configured parameter name where applicable; return `None` from a cursor resolver to start at the first page.
+Register `Paginator::current_page_resolver`, `current_path_resolver`, and `query_string_resolver` in your provider's `boot` method. `SimplePaginator` shares these settings. Use `CursorPaginator::current_cursor_resolver` for cursor pagination. Each callback receives the configured parameter name where applicable; return `None` from a cursor resolver to start at the first page.
 
 ```rust
 Paginator::current_page_resolver(|name| if name == "entries" { 2 } else { 1 })?;
@@ -301,8 +305,8 @@ Paginator::current_path_resolver(|| "/articles".to_owned())?;
 Paginator::query_string_resolver(|| vec![("category".into(), "rust".into())])?;
 ```
 
-The resolvers affect manual paginators, query builders, models, and relationship pagination in the current application. Explicit page, cursor, and path options take precedence. `with_query_string()` invokes the query resolver when called, replaces previously appended values with matching keys, and excludes the paginator's position parameter. The query callback returns string pairs or `None`. `None` and an empty list both suppress request query parameters; `resolve_query_string` preserves their distinction and does not substitute its fallback for an explicit `None`. Nested query values must be encoded by the application.
+The resolvers affect manual pagination with options, query builders, models, and relationships in the current application. Explicit page, cursor, and path options take precedence. Call `append_request_query()` on a mutable paginator to run the query resolver when updating links. It replaces values with matching keys and excludes the paginator's position parameter. The callback returns string pairs or `None`. `None` and an empty list both suppress request query parameters. `resolve_query_string` distinguishes the two. Encode nested query values in the application.
 
 `resolve_current_page(name, default)`, `resolve_current_path(default)`, `resolve_query_string(default)`, and `CursorPaginator::resolve_current_cursor(name, default)` expose the same resolution. Outside an application request, missing callbacks return the supplied defaults. With the default request source, invalid or missing pages start at one and invalid cursors start at the beginning. The default path remains relative to the request.
 
-`Paginator::view_factory_resolver` accepts a callback returning `ViewResult<Arc<openrust::view::Factory>>`. `Paginator::view_factory`, `LengthAwarePaginator::view_factory`, and `CursorPaginator::view_factory` return the shared factory; pagination view rendering uses it. Callbacks must be `Send + Sync + 'static`; register them in the active application's scope. Registration returns an error when no application container is available.
+`Paginator::view_factory_resolver` accepts a callback returning `ViewResult<Arc<openrust::view::Factory>>`. `Paginator::view_factory`, `SimplePaginator::view_factory`, and `CursorPaginator::view_factory` return the factory used by pagination views. Callbacks must be `Send + Sync + 'static`. Register them in the active application's scope. Registration returns an error when no application container is available.

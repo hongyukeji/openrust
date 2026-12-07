@@ -104,6 +104,10 @@ impl<T> CursorPaginator<T> {
     pub fn items(&self) -> &[T] {
         &self.items
     }
+
+    pub fn into_items(self) -> Vec<T> {
+        self.items
+    }
     pub fn per_page(&self) -> u64 {
         self.per_page
     }
@@ -154,6 +158,10 @@ impl<T> CursorPaginator<T> {
     }
 
     pub fn get_cursor_name(&self) -> &str {
+        self.cursor_name()
+    }
+
+    pub fn cursor_name(&self) -> &str {
         &self.links.name
     }
 
@@ -166,8 +174,9 @@ impl<T> CursorPaginator<T> {
         &self.links.path
     }
 
-    pub fn with_path(&mut self, path: impl Into<String>) -> &mut Self {
-        self.set_path(path)
+    pub fn with_path(mut self, path: impl Into<String>) -> Self {
+        self.set_path(path);
+        self
     }
 
     pub fn set_path(&mut self, path: impl Into<String>) -> &mut Self {
@@ -189,7 +198,11 @@ impl<T> CursorPaginator<T> {
             .map(|cursor| self.url(Some(cursor)))
             .transpose()
     }
-    pub fn appends(&mut self, query: &[(String, String)]) -> &mut Self {
+    pub fn appends(mut self, query: impl Serialize) -> Self {
+        self.links.append_serialized(query);
+        self
+    }
+    pub fn append_query(&mut self, query: &[(String, String)]) -> &mut Self {
         self.links.appends(query);
         self
     }
@@ -197,7 +210,11 @@ impl<T> CursorPaginator<T> {
         self.links.fragment = fragment.map(str::to_owned);
         self
     }
-    pub fn with_query_string(&mut self) -> &mut Self {
+    pub fn with_query_string(mut self) -> Self {
+        self.links.inherit_query();
+        self
+    }
+    pub fn append_request_query(&mut self) -> &mut Self {
         self.links.with_query_string();
         self
     }

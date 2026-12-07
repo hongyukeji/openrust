@@ -9,9 +9,7 @@ use crate::database::{
     query,
 };
 
-use crate::pagination::{
-    CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator,
-};
+use crate::pagination::{CursorOptions, CursorPaginator, PageOptions, Paginator, SimplePaginator};
 
 use super::{
     ExistenceRelation, HasManyThrough, OneOfManyAggregate, Relation,
@@ -144,7 +142,7 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
         self.0.paginate(parent, per_page)
     }
 
@@ -153,7 +151,7 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
         self.0.paginate_with(parent, options)
     }
 
@@ -162,7 +160,7 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<R>>> {
         self.0.simple_paginate(parent, per_page)
     }
 
@@ -171,7 +169,7 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<R>>> {
         self.0.simple_paginate_with(parent, options)
     }
 

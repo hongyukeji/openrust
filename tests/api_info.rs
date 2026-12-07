@@ -218,7 +218,7 @@ fn extra_routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/broken", broken)?;
     Route::get("/page", || {
         openrust::http::resources::json::ResourceCollection::new(
-            openrust::pagination::LengthAwarePaginator::new(
+            openrust::pagination::Paginator::with_options(
                 vec![Plain(json!({"id":1}))],
                 3,
                 1,

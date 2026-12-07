@@ -15,9 +15,7 @@ use crate::{
         Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
         FromRow, QueryDecode, Row, UnionQuery, Value, events::with_query_caller, query,
     },
-    pagination::{
-        CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
-    },
+    pagination::{CursorOptions, CursorPaginator, Links, PageOptions, Paginator, SimplePaginator},
     support::Collection as ValueCollection,
 };
 
@@ -4570,10 +4568,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn paginate(
-        self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<M>>> {
+    pub fn paginate(self, per_page: u64) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         self.paginate_with(PageOptions {
             per_page: Some(per_page),
             ..PageOptions::default()
@@ -4584,7 +4579,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub fn paginate_with(
         self,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<M>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.paginate_hydrated(options, |_, _| Ok(())).await
         })
@@ -4594,7 +4589,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self,
         mut options: PageOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
-    ) -> DatabaseResult<LengthAwarePaginator<M>> {
+    ) -> DatabaseResult<Paginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let (query, hydration, callbacks) = self.hydration_query()?;
         let name = options.page_name;
@@ -4608,7 +4603,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         load_eager(hydration.eager, &mut models).await?;
         let callbacks = if total == 0 { &[][..] } else { &callbacks };
         let models = run_after_query(callbacks, M::new_collection(models))?;
-        Ok(LengthAwarePaginator::from_model_query(
+        Ok(Paginator::from_model_query(
             models,
             total,
             page,
@@ -4621,7 +4616,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub fn simple_paginate(
         self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<M>>> {
         self.simple_paginate_with(PageOptions {
             per_page: Some(per_page),
             ..PageOptions::default()
@@ -4632,7 +4627,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     pub fn simple_paginate_with(
         self,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.simple_paginate_hydrated(options, |_, _| Ok(())).await
         })
@@ -4642,7 +4637,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self,
         mut options: PageOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
-    ) -> DatabaseResult<Paginator<M>> {
+    ) -> DatabaseResult<SimplePaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let (query, hydration, callbacks) = self.hydration_query()?;
         let page_name = options.page_name;
@@ -4655,7 +4650,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         load_eager(hydration.eager, &mut models).await?;
         let models = run_after_query(&callbacks, M::new_collection(models))?;
-        Ok(Paginator::from_model_query(
+        Ok(SimplePaginator::from_model_query(
             models,
             page,
             size,

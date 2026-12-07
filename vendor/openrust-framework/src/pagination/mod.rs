@@ -13,9 +13,10 @@ use std::fmt;
 
 pub use cursor::Cursor;
 pub use cursor_paginator::CursorPaginator;
-pub use length_aware_paginator::LengthAwarePaginator;
+pub use length_aware_paginator::Paginator;
+pub use length_aware_paginator::Paginator as LengthAwarePaginator;
 pub(crate) use pagination_service_provider::PaginationServiceProvider;
-pub use paginator::Paginator;
+pub use paginator::SimplePaginator;
 pub use url_window::{UrlWindow, UrlWindowLinks};
 pub(crate) use views::VIEWS;
 
@@ -23,6 +24,15 @@ use crate::database::DatabaseResult;
 
 const FRAGMENT_ENCODE: &percent_encoding::AsciiSet =
     &percent_encoding::CONTROLS.add(b' ').add(b'#').add(b'%');
+
+const MAX_PAGE: u64 = u32::MAX as u64;
+
+/// 读取当前请求的 `page` 参数，缺失或无效时返回 1。
+pub fn current_page() -> u64 {
+    pagination_state::request_parameter("page")
+        .and_then(|page| page.parse::<u64>().ok())
+        .map_or(1, |page| page.clamp(1, MAX_PAGE))
+}
 
 /// Resolves the page size after the total is known. Returning `None` keeps the page default.
 pub type PageSizeResolver<'a> = dyn Fn(u64) -> DatabaseResult<Option<u64>> + Send + Sync + 'a;
@@ -61,7 +71,7 @@ impl PageOptions<'_> {
     pub(crate) fn resolve_page(&self) -> u64 {
         self.page
             .filter(|page| *page != 0)
-            .unwrap_or_else(|| Paginator::resolve_current_page(self.page_name, 1))
+            .unwrap_or_else(|| SimplePaginator::resolve_current_page(self.page_name, 1))
             .max(1)
     }
 
@@ -191,8 +201,8 @@ macro_rules! paginator_morph {
     };
 }
 
+paginator_morph!(SimplePaginator);
 paginator_morph!(Paginator);
-paginator_morph!(LengthAwarePaginator);
 paginator_morph!(CursorPaginator);
 
 pub type PaginationResult<T> = Result<T, PaginationError>;
@@ -224,15 +234,17 @@ pub(crate) struct Links {
     pub(super) path: String,
     pub(super) name: String,
     query: Vec<(String, String)>,
+    request_query: Vec<(String, String)>,
     fragment: Option<String>,
 }
 
 impl Links {
     pub(crate) fn current(name: &str) -> Self {
         Self {
-            path: Paginator::resolve_current_path("/"),
+            path: SimplePaginator::resolve_current_path("/"),
             name: name.into(),
             query: Vec::new(),
+            request_query: pagination_state::request_query().unwrap_or_default(),
             fragment: None,
         }
     }
@@ -244,6 +256,7 @@ impl Links {
                 path: if path.is_empty() { "/" } else { path }.into(),
                 name: name.into(),
                 query: Vec::new(),
+                request_query: pagination_state::request_query().unwrap_or_default(),
                 fragment: None,
             }
         } else {
@@ -255,7 +268,7 @@ impl Links {
     }
 
     pub(crate) fn current_page(&self, page: Option<u64>) -> u64 {
-        page.unwrap_or_else(|| Paginator::resolve_current_page(&self.name, 1))
+        page.unwrap_or_else(|| SimplePaginator::resolve_current_page(&self.name, 1))
             .max(1)
     }
 
@@ -304,8 +317,30 @@ impl Links {
     }
 
     fn with_query_string(&mut self) {
-        if let Some(query) = Paginator::resolve_query_string(None) {
+        if let Some(query) = SimplePaginator::resolve_query_string(None) {
             self.appends(&query);
         }
+    }
+
+    fn append_serialized(&mut self, query: impl serde::Serialize) {
+        let query = serde_urlencoded::to_string(query)
+            .unwrap_or_else(|error| panic!("分页查询参数需要可编码的键值：{error}"));
+        self.replace_query(
+            url::form_urlencoded::parse(query.as_bytes())
+                .into_owned()
+                .collect(),
+        );
+    }
+
+    fn inherit_query(&mut self) {
+        let query = std::mem::take(&mut self.request_query);
+        self.replace_query(query);
+    }
+
+    fn replace_query(&mut self, mut pairs: Vec<(String, String)>) {
+        pairs.retain(|(key, _)| key != &self.name);
+        self.query
+            .retain(|(key, _)| pairs.iter().all(|(new, _)| new != key));
+        self.query.extend(pairs);
     }
 }

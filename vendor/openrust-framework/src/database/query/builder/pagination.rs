@@ -3,8 +3,8 @@ use std::{collections::HashSet, mem};
 use crate::{
     database::{DatabaseError, DatabaseResult, Row, Value, events::with_query_caller},
     pagination::{
-        Cursor, CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions,
-        PaginationError, Paginator, page_offset, page_size,
+        Cursor, CursorOptions, CursorPaginator, Links, PageOptions, PaginationError, Paginator,
+        SimplePaginator, page_offset, page_size,
     },
 };
 
@@ -20,10 +20,7 @@ pub(in crate::database) struct CursorPage {
 
 impl Builder<'_> {
     #[track_caller]
-    pub fn paginate(
-        self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Row>>> {
+    pub fn paginate(self, per_page: u64) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
         self.paginate_with(PageOptions {
             per_page: Some(per_page),
             ..PageOptions::default()
@@ -34,11 +31,11 @@ impl Builder<'_> {
     pub fn paginate_with(
         self,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Row>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let name = options.page_name;
             let (items, total, page, size) = self.length_aware_page_rows(options).await?;
-            Ok(LengthAwarePaginator::from_query(
+            Ok(Paginator::from_query(
                 items,
                 total,
                 page,
@@ -84,7 +81,7 @@ impl Builder<'_> {
     pub fn simple_paginate(
         self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<Row>>> {
         self.simple_paginate_with(PageOptions {
             per_page: Some(per_page),
             ..PageOptions::default()
@@ -95,11 +92,11 @@ impl Builder<'_> {
     pub fn simple_paginate_with(
         self,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let page_name = options.page_name;
             let (items, page, size) = self.simple_page_rows(options).await?;
-            Ok(Paginator::from_query(
+            Ok(SimplePaginator::from_query(
                 items,
                 page,
                 size,

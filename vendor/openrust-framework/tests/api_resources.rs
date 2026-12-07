@@ -28,7 +28,7 @@ use openrust::{
             json_api::{JsonApi, JsonApiAttributes, JsonApiRelationships, JsonApiResource},
         },
     },
-    pagination::{LengthAwarePaginator, PaginatorOptions},
+    pagination::{Paginator, PaginatorOptions},
     routing::{ControllerDispatcher, RoutingError},
     support::{ArrayKey, Collection, facades::Route},
 };
@@ -589,7 +589,7 @@ fn encoded_page(
     page: u64,
 ) -> ResourceCollection<FractionalResource> {
     ResourceCollection::new(
-        LengthAwarePaginator::new(
+        Paginator::with_options(
             items,
             2,
             1,
@@ -1670,7 +1670,7 @@ fn wrapping_routes() -> Result<(), RoutingError> {
         IndexedAccounts(ResourceCollection::new(Vec::new()))
     })?;
     Route::get("/page", || {
-        let page = LengthAwarePaginator::new(
+        let page = Paginator::with_options(
             vec![Plain(json!({"id":1}))],
             2,
             1,

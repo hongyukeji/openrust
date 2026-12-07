@@ -2,7 +2,7 @@
 
 ## 基本用法
 
-`paginate(15)` 先查询总数，再读取当前页。只需要上一页和下一页时，使用 `simple_paginate(15)`，它多读一行来判断是否还有下一页。Query Builder 和 Eloquent 均支持这两种方法。Eloquent 默认按主键排序。Query Builder 可显式指定排序以保证跨页顺序稳定。
+`paginate(15)` 查询总数并返回 `Paginator`。`simple_paginate(15)` 多读一行来判断是否还有下一页，并返回 `SimplePaginator`。Query Builder 和 Eloquent 均支持这两种方法。Eloquent 默认按主键排序。Query Builder 可显式指定排序以保证跨页顺序稳定。
 
 使用 `paginate_with` 或 `simple_paginate_with` 并传入 `PageOptions`，可以自定义页码参数名、查询列和页码。HTTP 从当前请求的查询字符串读取页码。HTTP 之外默认使用第 1 页。
 
@@ -11,10 +11,10 @@
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::Model},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{Paginator, PageOptions},
 };
 
-async fn page_with_cached_total<M: Model>(total: u64) -> DatabaseResult<LengthAwarePaginator<M>> {
+async fn page_with_cached_total<M: Model>(total: u64) -> DatabaseResult<Paginator<M>> {
     M::query()?.paginate_with(PageOptions {
         total: Some(total),
         ..Default::default()
@@ -27,10 +27,10 @@ async fn page_with_cached_total<M: Model>(total: u64) -> DatabaseResult<LengthAw
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::Model},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{Paginator, PageOptions},
 };
 
-async fn adaptive_page<M: Model>() -> DatabaseResult<LengthAwarePaginator<M>> {
+async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
     M::query()?.paginate_with(PageOptions {
         per_page_using: Some(&|total| Ok((total > 100).then_some(50))),
         ..Default::default()
@@ -44,7 +44,11 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<LengthAwarePaginator<M>> {
 
 ## 手工创建分页器 {#manually-creating-a-paginator}
 
-数据已在内存时，将当前页切片和切片前的总数传给 `LengthAwarePaginator::new`。使用 `Paginator::new` 时，有下一页就额外传入一条记录。`CursorPaginator::new` 同样接收带预读记录的有序切片，还需要一个回调提取边界记录的命名排序键。请求上一页时，按反向查询顺序传入记录，分页器会恢复显示顺序。
+数据已在内存时，将当前页切片和切片前的总数传给 `Paginator::new(items, total, per_page, page)`。使用 `SimplePaginator::new` 时，有下一页就额外传入一条记录。`CursorPaginator::new` 还需要回调来提取边界记录的命名排序键。请求上一页时，按反向查询顺序传入记录，分页器会恢复显示顺序。
+
+`openrust::pagination::current_page()` 读取当前请求中的第一个 `page` 值。值缺失或无效时返回 1，超大页码限制为 `u32::MAX`。用 `into_items()` 取出当前页的记录。
+
+原先用 `Paginator` 表示简易分页的应用改用 `SimplePaginator`。原五参数的 `LengthAwarePaginator::new` 改用 `Paginator::with_options`。需要原地更新链接时，用 `set_path`、`append_query`、`append_request_query` 或 `set_on_each_side`。
 
 ```rust
 use openrust::{
@@ -56,7 +60,7 @@ fn manual_cursor_page(
     ordered: Vec<i64>,
     current: Option<&Cursor>,
 ) -> PaginationResult<CursorPaginator<String>> {
-    let mut page = CursorPaginator::new(
+    let page = CursorPaginator::new(
         ordered,
         2,
         current,
@@ -66,7 +70,7 @@ fn manual_cursor_page(
         },
         |id| [("id", Value::Integer(*id))],
     )?;
-    page.with_query_string();
+    let page = page.with_query_string();
     Ok(page.through(|id| id.to_string()))
 }
 ```
@@ -75,7 +79,7 @@ fn manual_cursor_page(
 
 用 `count()`、`on_first_page()` 和 `on_last_page()` 获取页面状态。`through` 消耗原分页器并转换记录类型，同时保留分页元数据。游标仍使用转换前的排序键。
 
-用 `with_path` 修改链接路径，`set_page_name` 或 `set_cursor_name` 修改查询参数名，`with_query_string` 保留请求筛选条件，`fragment` 添加锚点。`get_options()` 返回当前生效的链接选项。
+用 `with_path` 修改链接路径，`with_query_string` 保留创建分页器时的请求参数。这两个方法返回更新后的分页器。用 `set_page_name` 或 `set_cursor_name` 修改查询参数名，`fragment` 添加锚点。`get_options()` 返回当前生效的链接选项。
 
 一个响应包含多个分页器时，给每个分页器设置独立的查询参数。例如，分别将 `PageOptions.page_name` 设为 `articles` 和 `comments`。保留请求查询时，每个分页器生成链接只替换自己的页码，保留另一个页码和筛选项。用 `appends` 添加指定筛选项，用 `fragment` 指向对应结果区域。
 
@@ -86,13 +90,13 @@ fn manual_cursor_page(
 ```rust
 use openrust::{
     database::{DatabaseResult, eloquent::{Model, relations::HasMany}},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{Paginator, PageOptions},
 };
 
 async fn related_comments<P: Model, R: Model>(
     article: &P,
     comments: &HasMany<P, R>,
-) -> DatabaseResult<LengthAwarePaginator<R>> {
+) -> DatabaseResult<Paginator<R>> {
     comments.paginate_with(article, PageOptions {
         per_page: Some(15),
         page_name: "comments",
@@ -169,11 +173,11 @@ Eloquent 在水合当前页并加载关系后调用 `Model::new_collection`。�
 ```rust
 use openrust::{
     database::eloquent::Model,
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
 fn find_on_page<'a, M: Model>(
-    page: &'a LengthAwarePaginator<M>,
+    page: &'a Paginator<M>,
     key: &str,
 ) -> Option<&'a M> {
     page.get_by_key(key)
@@ -190,11 +194,11 @@ use openrust::{
         DatabaseResult,
         eloquent::{Model, relations::{ExistenceRelation, MorphTo}},
     },
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
 async fn load_page_subjects<M: Model, T: Model>(
-    page: &mut LengthAwarePaginator<M>,
+    page: &mut Paginator<M>,
     subject: &MorphTo<M>,
     comments: &impl ExistenceRelation<Parent = T>,
 ) -> DatabaseResult<()> {
@@ -213,11 +217,11 @@ async fn load_page_subjects<M: Model, T: Model>(
 ```rust
 use openrust::{
     contracts::view::View as _,
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
     view::ViewResult,
 };
 
-fn pagination_navigation<T>(page: &LengthAwarePaginator<T>) -> ViewResult<String> {
+fn pagination_navigation<T>(page: &Paginator<T>) -> ViewResult<String> {
     page.links()?.render()
 }
 ```
@@ -261,14 +265,14 @@ impl ServiceProvider for AppServiceProvider {
 用 `UrlWindow::make(&page)` 取得根据 `on_each_side` 算出的开头、滑动窗口和结尾链接。每段按顺序保存 `(页码, Url)`。`link_collection()` 返回平铺的页码、省略号，以及已翻译的上一页和下一页标签。
 
 ```rust
-use openrust::pagination::{LengthAwarePaginator, UrlWindow, UrlWindowLinks};
+use openrust::pagination::{Paginator, UrlWindow, UrlWindowLinks};
 
-fn numbered_links<T>(page: &LengthAwarePaginator<T>) -> UrlWindowLinks {
+fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
     UrlWindow::make(page)
 }
 ```
 
-`to_array()` 返回 JSON 对象。`to_json()` 和 `to_pretty_json()` 编码相同的元数据与记录。手工调用 `LengthAwarePaginator::new` 可传入页容量零，`last_page()` 按每页一条计算。查询分页仍要求页容量为正。
+`to_array()` 返回 JSON 对象。`to_json()` 和 `to_pretty_json()` 编码相同的元数据与记录。`Paginator::new` 将页容量零视为 1。查询分页要求页容量为正。
 
 ## JSON 和分页链接
 
@@ -278,11 +282,11 @@ fn numbered_links<T>(page: &LengthAwarePaginator<T>) -> UrlWindowLinks {
 use openrust::database::{Db, DatabaseResult};
 
 async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
-    let mut page = Db::table(table)?
+    let page = Db::table(table)?
         .order_by_column("id", "asc")
         .paginate(15)
         .await?;
-    page.with_query_string();
+    let page = page.with_query_string();
     Ok(page.map(|row| match row.get("id") {
         Some(openrust::database::Value::Integer(id)) => Some(id.to_string()),
         Some(openrust::database::Value::Unsigned(id)) => Some(id.to_string()),
@@ -293,7 +297,7 @@ async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
 
 ## 自定义分页解析器 {#customizing-pagination-resolvers}
 
-在服务提供者的 `boot` 中登记 `Paginator::current_page_resolver`、`current_path_resolver` 和 `query_string_resolver`。`LengthAwarePaginator` 共享这些设置。游标分页使用 `CursorPaginator::current_cursor_resolver`。页码和游标回调接收所配置的参数名；游标回调返回 `None` 时从第一页开始。
+在服务提供者的 `boot` 中登记 `Paginator::current_page_resolver`、`current_path_resolver` 和 `query_string_resolver`。`SimplePaginator` 共享这些设置。游标分页使用 `CursorPaginator::current_cursor_resolver`。页码和游标回调接收所配置的参数名。游标回调返回 `None` 时从第一页开始。
 
 ```rust
 Paginator::current_page_resolver(|name| if name == "entries" { 2 } else { 1 })?;
@@ -301,8 +305,8 @@ Paginator::current_path_resolver(|| "/articles".to_owned())?;
 Paginator::query_string_resolver(|| vec![("category".into(), "rust".into())])?;
 ```
 
-解析器作用于当前应用中的手工分页、查询构建器、模型及关联分页。显式传入的页码、游标和路径优先。`with_query_string()` 在调用时读取查询解析器，同名值覆盖先前 `appends` 的参数，排除分页位置参数。查询回调返回字符串键值对或 `None`。`None` 和空列表都会关闭请求查询参数的追加；`resolve_query_string` 区分二者，显式返回 `None` 时不再使用后备值。嵌套值由应用编码。
+解析器作用于当前应用中带选项的手工分页、查询构建器、模型及关联分页。显式传入的页码、游标和路径优先。在可变分页器上调用 `append_request_query()` 会在更新链接时执行查询解析器，同名值覆盖，分页位置参数被排除。查询回调返回字符串键值对或 `None`。`None` 和空列表都会关闭请求查询参数的追加，`resolve_query_string` 区分二者。嵌套值由应用编码。
 
 `resolve_current_page(name, default)`、`resolve_current_path(default)`、`resolve_query_string(default)` 及 `CursorPaginator::resolve_current_cursor(name, default)` 提供相同的解析入口。应用请求之外没有对应回调时返回传入的默认值；默认请求来源中缺少或无效页码使用一，缺少或无效游标从头开始。默认链接路径仍为请求相对路径。
 
-`Paginator::view_factory_resolver` 接收返回 `ViewResult<Arc<openrust::view::Factory>>` 的回调。`Paginator::view_factory`、`LengthAwarePaginator::view_factory` 及 `CursorPaginator::view_factory` 返回共享工厂，分页视图渲染也使用该工厂。回调要求 `Send + Sync + 'static`，在当前应用作用域中登记；没有可用应用容器时登记返回错误。
+`Paginator::view_factory_resolver` 接收返回 `ViewResult<Arc<openrust::view::Factory>>` 的回调。`Paginator::view_factory`、`SimplePaginator::view_factory` 及 `CursorPaginator::view_factory` 返回分页视图使用的工厂。回调要求 `Send + Sync + 'static`。请在当前应用作用域中登记，没有可用应用容器时会返回错误。

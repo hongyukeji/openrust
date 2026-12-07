@@ -3,20 +3,31 @@ use crate::view::{View, ViewData, ViewResult};
 use serde::{Serialize, Serializer, ser::SerializeMap as _};
 
 use super::{
-    Links, PaginationResult, Paginator, PaginatorOptions, UrlWindow, page_offset, page_size,
+    Links, PaginationResult, PaginatorOptions, SimplePaginator, UrlWindow, page_offset, page_size,
 };
 
 /// An offset-based page with a total result count.
 #[derive(Debug)]
-pub struct LengthAwarePaginator<T> {
-    inner: Paginator<T>,
+pub struct Paginator<T> {
+    inner: SimplePaginator<T>,
     total: u64,
-    on_each_side: u8,
+    on_each_side: u64,
 }
 
-impl<T> LengthAwarePaginator<T> {
+impl<T> Paginator<T> {
+    /// 使用已切好的当前页记录与切片前的总数创建分页器。
+    pub fn new(items: Vec<T>, total: u64, per_page: u64, current_page: u64) -> Self {
+        Self::from_query(
+            items,
+            total,
+            current_page.clamp(1, super::MAX_PAGE),
+            per_page.max(1),
+            Links::current("page"),
+        )
+    }
+
     /// Creates a paginator from an already sliced page and the unsliced total.
-    pub fn new(
+    pub fn with_options(
         items: Vec<T>,
         total: u64,
         per_page: u64,
@@ -42,7 +53,7 @@ impl<T> LengthAwarePaginator<T> {
         links: Links,
     ) -> Self {
         Self {
-            inner: Paginator {
+            inner: SimplePaginator {
                 items,
                 keys: None,
                 page,
@@ -55,12 +66,17 @@ impl<T> LengthAwarePaginator<T> {
         }
     }
 
-    pub fn on_each_side(&mut self, pages: u8) -> &mut Self {
+    pub const fn on_each_side(mut self, pages: u64) -> Self {
         self.on_each_side = pages;
         self
     }
 
-    pub(super) fn window_side_count(&self) -> u8 {
+    pub fn set_on_each_side(&mut self, pages: u64) -> &mut Self {
+        self.on_each_side = pages;
+        self
+    }
+
+    pub(super) fn window_side_count(&self) -> u64 {
         self.on_each_side
     }
 
@@ -101,22 +117,41 @@ impl<T> LengthAwarePaginator<T> {
     pub fn last_page(&self) -> u64 {
         self.total.div_ceil(self.inner.per_page().max(1)).max(1)
     }
-    pub fn map<U>(self, map: impl FnMut(T) -> U) -> LengthAwarePaginator<U> {
-        LengthAwarePaginator {
+
+    pub fn into_items(self) -> Vec<T> {
+        self.inner.into_items()
+    }
+
+    pub fn with_path(mut self, path: impl Into<String>) -> Self {
+        self.inner.set_path(path);
+        self
+    }
+
+    pub fn with_query_string(mut self) -> Self {
+        self.inner.links.inherit_query();
+        self
+    }
+
+    pub fn appends(mut self, query: impl Serialize) -> Self {
+        self.inner.links.append_serialized(query);
+        self
+    }
+    pub fn map<U>(self, map: impl FnMut(T) -> U) -> Paginator<U> {
+        Paginator {
             inner: self.inner.map(map),
             total: self.total,
             on_each_side: self.on_each_side,
         }
     }
-    pub fn through<U>(self, transform: impl FnMut(T) -> U) -> LengthAwarePaginator<U> {
+    pub fn through<U>(self, transform: impl FnMut(T) -> U) -> Paginator<U> {
         self.map(transform)
     }
 
     pub(crate) fn try_map<U, E>(
         self,
         map: impl FnMut(T) -> Result<U, E>,
-    ) -> Result<LengthAwarePaginator<U>, E> {
-        Ok(LengthAwarePaginator {
+    ) -> Result<Paginator<U>, E> {
+        Ok(Paginator {
             inner: self.inner.try_map(map)?,
             total: self.total,
             on_each_side: self.on_each_side,
@@ -124,22 +159,22 @@ impl<T> LengthAwarePaginator<T> {
     }
 }
 
-impl<T> std::ops::Deref for LengthAwarePaginator<T> {
-    type Target = Paginator<T>;
+impl<T> std::ops::Deref for Paginator<T> {
+    type Target = SimplePaginator<T>;
     fn deref(&self) -> &Self::Target {
         &self.inner
     }
 }
 
-impl<T> std::ops::DerefMut for LengthAwarePaginator<T> {
+impl<T> std::ops::DerefMut for Paginator<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.inner
     }
 }
 
-super::paginator_json!(LengthAwarePaginator);
+super::paginator_json!(Paginator);
 
-impl<M: crate::database::eloquent::Model> LengthAwarePaginator<M> {
+impl<M: crate::database::eloquent::Model> Paginator<M> {
     pub(crate) fn from_model_query(
         models: crate::database::eloquent::Collection<M>,
         total: u64,
@@ -154,7 +189,7 @@ impl<M: crate::database::eloquent::Model> LengthAwarePaginator<M> {
     }
 }
 
-impl<T: Serialize> Serialize for LengthAwarePaginator<T> {
+impl<T: Serialize> Serialize for Paginator<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut fields = serializer.serialize_map(Some(13))?;
         self.serialize_metadata(&mut fields)?;
@@ -163,7 +198,7 @@ impl<T: Serialize> Serialize for LengthAwarePaginator<T> {
     }
 }
 
-impl<T> LengthAwarePaginator<T> {
+impl<T> Paginator<T> {
     pub(crate) fn serialize_metadata<S: serde::ser::SerializeMap>(
         &self,
         fields: &mut S,
@@ -211,5 +246,43 @@ impl<T> LengthAwarePaginator<T> {
             }));
         }
         links
+    }
+}
+
+/// Application-wide view defaults shared by all three paginator types.
+impl Paginator<()> {
+    pub fn default_view(view: impl Into<String>) -> ViewResult<()> {
+        super::views::DefaultViews::configure(Some(view.into()), None)
+    }
+
+    pub fn default_simple_view(view: impl Into<String>) -> ViewResult<()> {
+        super::views::DefaultViews::configure(None, Some(view.into()))
+    }
+
+    pub fn use_tailwind() -> ViewResult<()> {
+        Self::use_views(
+            super::views::DEFAULT_VIEW,
+            super::views::DEFAULT_SIMPLE_VIEW,
+        )
+    }
+
+    pub fn use_bootstrap() -> ViewResult<()> {
+        Self::use_bootstrap_four()
+    }
+
+    pub fn use_bootstrap_three() -> ViewResult<()> {
+        Self::use_views("pagination::bootstrap-3", "pagination::simple-bootstrap-3")
+    }
+
+    pub fn use_bootstrap_four() -> ViewResult<()> {
+        Self::use_views("pagination::bootstrap-4", "pagination::simple-bootstrap-4")
+    }
+
+    pub fn use_bootstrap_five() -> ViewResult<()> {
+        Self::use_views("pagination::bootstrap-5", "pagination::simple-bootstrap-5")
+    }
+
+    fn use_views(view: &str, simple: &str) -> ViewResult<()> {
+        super::views::DefaultViews::configure(Some(view.into()), Some(simple.into()))
     }
 }

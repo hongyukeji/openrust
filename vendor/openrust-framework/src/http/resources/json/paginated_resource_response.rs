@@ -13,8 +13,8 @@ impl PaginatedResourceResponse {
         let mut fields = serde_json::value::Serializer.serialize_map(None)?;
         match items {
             ResourceItems::Collection(_) | ResourceItems::KeyedCollection(_) => return Ok(None),
+            ResourceItems::SimplePaginator(page) => page.serialize_metadata(&mut fields),
             ResourceItems::Paginator(page) => page.serialize_metadata(&mut fields),
-            ResourceItems::LengthAwarePaginator(page) => page.serialize_metadata(&mut fields),
             ResourceItems::CursorPaginator(page) => page.serialize_metadata(&mut fields),
         }?;
         let Value::Object(mut meta) = fields.end()? else {

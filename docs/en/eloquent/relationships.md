@@ -1447,14 +1447,14 @@ When the relation field includes `Tagging`, load the relation to read `.join.tag
 Call `get()`, `first()`, or `count()` on a bound many-to-many relation to read the related models or count them. Call `query()` to add clauses or update the related models. The query keeps the parent key, the pivot filters, and the morph type for polymorphic links. Use a typed join-row column in `filter` to select links by their intermediate-table fields.
 
 ```rust
-use openrust::{model::{Joined, update}, pagination::LengthAwarePaginator};
+use openrust::{model::{Joined, update}, pagination::Paginator};
 
 pub async fn rename_pinned_tags(post: &Post, name: &str) -> DatabaseResult<u64> {
     let selected = post.tags().query().filter(Tagging::pinned.eq(true));
     update!(selected { name }).await
 }
 
-pub async fn pinned_tags(post: &Post) -> DatabaseResult<LengthAwarePaginator<Joined<Tag, Tagging>>> {
+pub async fn pinned_tags(post: &Post) -> DatabaseResult<Paginator<Joined<Tag, Tagging>>> {
     post.tags()
         .joined()
         .query(|query| query.filter(Tagging::pinned.eq(true)).order_by(Tag::id))

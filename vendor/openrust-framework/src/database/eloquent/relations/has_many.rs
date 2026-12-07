@@ -13,9 +13,7 @@ use crate::database::{
 
 use crate::{http::HttpError, routing::BindingContext};
 
-use crate::pagination::{
-    CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator,
-};
+use crate::pagination::{CursorOptions, CursorPaginator, PageOptions, Paginator, SimplePaginator};
 
 use super::RelatedValues;
 
@@ -36,7 +34,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.pagination_query(parent)?.paginate(per_page).await
         })
@@ -47,7 +45,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.pagination_query(parent)?.paginate_with(options).await
         })
@@ -58,7 +56,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<R>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.pagination_query(parent)?
                 .simple_paginate(per_page)
@@ -71,7 +69,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<R>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.pagination_query(parent)?
                 .simple_paginate_with(options)

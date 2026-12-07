@@ -13,7 +13,7 @@ use crate::{
         query,
     },
     http::{HttpError, HttpFuture},
-    pagination::{CursorOptions, CursorPaginator, LengthAwarePaginator, Paginator},
+    pagination::{CursorOptions, CursorPaginator, Paginator, SimplePaginator},
     routing::BindingContext,
 };
 
@@ -254,8 +254,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
     pub fn paginate(
         &self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<D::Related>>> + Send + use<D>
-    {
+    ) -> impl Future<Output = DatabaseResult<Paginator<D::Related>>> + Send + use<D> {
         self.related_query().paginate(per_page)
     }
 
@@ -264,7 +263,7 @@ impl<D: JoinDescriptor> ManyToMany<D> {
     pub fn simple_paginate(
         &self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<D::Related>>> + Send + use<D> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<D::Related>>> + Send + use<D> {
         self.related_query().simple_paginate(per_page)
     }
 

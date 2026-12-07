@@ -6,7 +6,7 @@ use crate::{
     database::{
         Connection, DatabaseCursor, DatabaseError, DatabaseResult, Value, events::with_query_caller,
     },
-    pagination::{LengthAwarePaginator, PageOptions, Paginator},
+    pagination::{PageOptions, Paginator, SimplePaginator},
 };
 
 use super::super::{DeclaredBuilder, JoinRow, Joined, Model, join_row::read_join_row};
@@ -202,8 +202,7 @@ impl<R: Model, J: JoinRow> JoinedQuery<R, J> {
     pub fn paginate(
         &self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Joined<R, J>>>> + Send + use<R, J>
-    {
+    ) -> impl Future<Output = DatabaseResult<Paginator<Joined<R, J>>>> + Send + use<R, J> {
         let source = self.ready();
         with_query_caller(std::panic::Location::caller(), async move {
             let JoinedSource {
@@ -231,7 +230,8 @@ impl<R: Model, J: JoinRow> JoinedQuery<R, J> {
     pub fn simple_paginate(
         &self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<Joined<R, J>>>> + Send + use<R, J> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<Joined<R, J>>>> + Send + use<R, J>
+    {
         let source = self.ready();
         with_query_caller(std::panic::Location::caller(), async move {
             let JoinedSource {

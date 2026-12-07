@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::{
     database::eloquent::{Collection as ModelCollection, Model, RelatedCollection},
     http::{HttpFuture, Request},
-    pagination::{CursorPaginator, LengthAwarePaginator, Paginator},
+    pagination::{CursorPaginator, Paginator, SimplePaginator},
     support::{ArrayKey, Collection},
 };
 
@@ -17,8 +17,8 @@ use super::{
 pub enum ResourceItems<T> {
     Collection(Vec<T>),
     KeyedCollection(KeyedResourceItems<T>),
+    SimplePaginator(SimplePaginator<T>),
     Paginator(Paginator<T>),
-    LengthAwarePaginator(LengthAwarePaginator<T>),
     CursorPaginator(Box<CursorPaginator<T>>),
 }
 
@@ -34,8 +34,8 @@ impl<T> ResourceItems<T> {
         match self {
             Self::Collection(items) => items,
             Self::KeyedCollection(items) => &items.items,
+            Self::SimplePaginator(page) => page.items(),
             Self::Paginator(page) => page.items(),
-            Self::LengthAwarePaginator(page) => page.items(),
             Self::CursorPaginator(page) => page.items(),
         }
     }
@@ -44,8 +44,8 @@ impl<T> ResourceItems<T> {
         match self {
             Self::Collection(items) => items,
             Self::KeyedCollection(items) => &mut items.items,
+            Self::SimplePaginator(page) => page.items_mut(),
             Self::Paginator(page) => page.items_mut(),
-            Self::LengthAwarePaginator(page) => page.items_mut(),
             Self::CursorPaginator(page) => page.items_mut(),
         }
     }
@@ -53,8 +53,8 @@ impl<T> ResourceItems<T> {
     fn keys(&self) -> Option<&[ArrayKey]> {
         match self {
             Self::KeyedCollection(items) => Some(&items.keys),
+            Self::SimplePaginator(page) => page.collection_keys(),
             Self::Paginator(page) => page.collection_keys(),
-            Self::LengthAwarePaginator(page) => page.collection_keys(),
             Self::Collection(_) | Self::CursorPaginator(_) => None,
         }
     }
@@ -68,8 +68,8 @@ impl<T> ResourceItems<T> {
                 items: items.items.into_iter().map(map).collect(),
                 keys: items.keys,
             }),
+            Self::SimplePaginator(page) => ResourceItems::SimplePaginator(page.map(map)),
             Self::Paginator(page) => ResourceItems::Paginator(page.map(map)),
-            Self::LengthAwarePaginator(page) => ResourceItems::LengthAwarePaginator(page.map(map)),
             Self::CursorPaginator(page) => ResourceItems::from(page.map(map)),
         }
     }
@@ -104,15 +104,15 @@ impl<T> From<Vec<T>> for ResourceItems<T> {
     }
 }
 
-impl<T> From<Paginator<T>> for ResourceItems<T> {
-    fn from(page: Paginator<T>) -> Self {
-        Self::Paginator(page)
+impl<T> From<SimplePaginator<T>> for ResourceItems<T> {
+    fn from(page: SimplePaginator<T>) -> Self {
+        Self::SimplePaginator(page)
     }
 }
 
-impl<T> From<LengthAwarePaginator<T>> for ResourceItems<T> {
-    fn from(page: LengthAwarePaginator<T>) -> Self {
-        Self::LengthAwarePaginator(page)
+impl<T> From<Paginator<T>> for ResourceItems<T> {
+    fn from(page: Paginator<T>) -> Self {
+        Self::Paginator(page)
     }
 }
 
@@ -156,14 +156,14 @@ impl<T> ResourceCollection<T> {
     pub fn preserve_query(mut self) -> Self {
         match &mut self.source {
             ResourceItems::Collection(_) | ResourceItems::KeyedCollection(_) => {}
-            ResourceItems::Paginator(page) => {
-                page.with_query_string();
+            ResourceItems::SimplePaginator(page) => {
+                page.append_request_query();
             }
-            ResourceItems::LengthAwarePaginator(page) => {
-                page.with_query_string();
+            ResourceItems::Paginator(page) => {
+                page.append_request_query();
             }
             ResourceItems::CursorPaginator(page) => {
-                page.with_query_string();
+                page.append_request_query();
             }
         }
         self
@@ -173,14 +173,14 @@ impl<T> ResourceCollection<T> {
     pub fn with_query(mut self, query: &[(String, String)]) -> Self {
         match &mut self.source {
             ResourceItems::Collection(_) | ResourceItems::KeyedCollection(_) => {}
-            ResourceItems::Paginator(page) => {
-                page.appends(query);
+            ResourceItems::SimplePaginator(page) => {
+                page.append_query(query);
             }
-            ResourceItems::LengthAwarePaginator(page) => {
-                page.appends(query);
+            ResourceItems::Paginator(page) => {
+                page.append_query(query);
             }
             ResourceItems::CursorPaginator(page) => {
-                page.appends(query);
+                page.append_query(query);
             }
         }
         self

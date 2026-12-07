@@ -1,14 +1,14 @@
 use ::inertia::{ProvidesScrollMetadata, ScrollMetadata, props::PropError};
 
-use crate::pagination::{Cursor, CursorPaginator, LengthAwarePaginator, Paginator};
+use crate::pagination::{Cursor, CursorPaginator, Paginator, SimplePaginator};
 
-impl<T> ProvidesScrollMetadata for LengthAwarePaginator<T> {
+impl<T> ProvidesScrollMetadata for Paginator<T> {
     fn scroll_metadata(&self) -> ScrollMetadata {
         ScrollMetadata::pages(self.get_page_name(), self.current_page(), self.last_page())
     }
 }
 
-impl<T> ProvidesScrollMetadata for Paginator<T> {
+impl<T> ProvidesScrollMetadata for SimplePaginator<T> {
     fn scroll_metadata(&self) -> ScrollMetadata {
         let page = self.current_page();
         ScrollMetadata {

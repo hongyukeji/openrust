@@ -1,19 +1,17 @@
 use crate::{
     database::DatabaseResult,
     pagination::{
-        CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, PaginationError,
-        Paginator, page_offset, page_size,
+        CursorOptions, CursorPaginator, Links, PageOptions, PaginationError, Paginator,
+        SimplePaginator, page_offset, page_size,
     },
 };
 
-pub(super) fn empty_length<T>(
-    mut options: PageOptions<'_>,
-) -> DatabaseResult<LengthAwarePaginator<T>> {
+pub(super) fn empty_length<T>(mut options: PageOptions<'_>) -> DatabaseResult<Paginator<T>> {
     let page = options.resolve_page();
     let total = options.resolve_total()?.unwrap_or(0);
     options.per_page = options.resolve_per_page(total)?;
     let size = empty_offset_size(&options, page)?;
-    Ok(LengthAwarePaginator::from_query(
+    Ok(Paginator::from_query(
         Vec::new(),
         total,
         page,
@@ -22,10 +20,10 @@ pub(super) fn empty_length<T>(
     ))
 }
 
-pub(super) fn empty_simple<T>(options: PageOptions<'_>) -> DatabaseResult<Paginator<T>> {
+pub(super) fn empty_simple<T>(options: PageOptions<'_>) -> DatabaseResult<SimplePaginator<T>> {
     let page = options.resolve_page();
     let size = empty_offset_size(&options, page)?;
-    Ok(Paginator::from_query(
+    Ok(SimplePaginator::from_query(
         Vec::new(),
         page,
         size,
@@ -59,7 +57,7 @@ macro_rules! relation_pages {
             &self,
             parent: &P,
             per_page: u64,
-        ) -> impl Future<Output = DatabaseResult<crate::pagination::LengthAwarePaginator<R>>> {
+        ) -> impl Future<Output = DatabaseResult<crate::pagination::Paginator<R>>> {
             self.paginate_with(
                 parent,
                 crate::pagination::PageOptions {
@@ -74,7 +72,7 @@ macro_rules! relation_pages {
             &self,
             parent: &P,
             options: crate::pagination::PageOptions<'_>,
-        ) -> impl Future<Output = DatabaseResult<crate::pagination::LengthAwarePaginator<R>>> {
+        ) -> impl Future<Output = DatabaseResult<crate::pagination::Paginator<R>>> {
             let caller = std::panic::Location::caller();
             $crate::database::events::with_query_caller(caller, async move {
                 match self.pagination_target(parent)? {
@@ -92,7 +90,7 @@ macro_rules! relation_pages {
             &self,
             parent: &P,
             per_page: u64,
-        ) -> impl Future<Output = DatabaseResult<crate::pagination::Paginator<R>>> {
+        ) -> impl Future<Output = DatabaseResult<crate::pagination::SimplePaginator<R>>> {
             self.simple_paginate_with(
                 parent,
                 crate::pagination::PageOptions {
@@ -107,7 +105,7 @@ macro_rules! relation_pages {
             &self,
             parent: &P,
             options: crate::pagination::PageOptions<'_>,
-        ) -> impl Future<Output = DatabaseResult<crate::pagination::Paginator<R>>> {
+        ) -> impl Future<Output = DatabaseResult<crate::pagination::SimplePaginator<R>>> {
             let caller = std::panic::Location::caller();
             $crate::database::events::with_query_caller(caller, async move {
                 match self.pagination_target(parent)? {

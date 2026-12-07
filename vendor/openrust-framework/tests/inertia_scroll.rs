@@ -6,7 +6,7 @@ use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, HttpFuture, Request, Response},
     inertia::{self, Middleware, Page, props},
-    pagination::{Cursor, CursorPaginator, LengthAwarePaginator, Paginator, PaginatorOptions},
+    pagination::{Cursor, CursorPaginator, Paginator, PaginatorOptions, SimplePaginator},
     routing::Router,
     testing::{MakesHttpRequests, TestApp},
 };
@@ -48,7 +48,7 @@ fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .transpose()
             .unwrap();
 
-        let users = LengthAwarePaginator::new(
+        let users = Paginator::with_options(
             vec!["Ada"],
             6,
             2,
@@ -59,7 +59,7 @@ fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             },
         )
         .unwrap();
-        let teams = Paginator::new(
+        let teams = SimplePaginator::new(
             vec!["Engineering", "Support"],
             1,
             Some(3),

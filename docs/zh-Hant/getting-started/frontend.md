@@ -92,10 +92,10 @@ fn queued_report() -> Response {
 ```rust
 use openrust::{
     inertia::{self, Page, props},
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
-pub fn directory(users: LengthAwarePaginator<String>) -> Page {
+pub fn directory(users: Paginator<String>) -> Page {
     inertia::render("Pages/Directory", props! {
         users => inertia::scroll(users),
     })

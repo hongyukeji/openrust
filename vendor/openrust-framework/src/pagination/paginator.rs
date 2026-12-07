@@ -10,7 +10,7 @@ use super::{Links, PaginationResult, PaginatorOptions, page_offset, page_size};
 
 /// An offset-based page that checks for one extra row.
 #[derive(Debug)]
-pub struct Paginator<T> {
+pub struct SimplePaginator<T> {
     pub(super) items: Vec<T>,
     pub(super) keys: Option<Vec<ArrayKey>>,
     pub(super) page: u64,
@@ -19,7 +19,7 @@ pub struct Paginator<T> {
     pub(super) more: bool,
 }
 
-impl<T> Paginator<T> {
+impl<T> SimplePaginator<T> {
     /// Creates a paginator from the current slice plus one look-ahead item.
     pub fn new(
         items: Vec<T>,
@@ -74,6 +74,10 @@ impl<T> Paginator<T> {
 
     pub fn items(&self) -> &[T] {
         &self.items
+    }
+
+    pub fn into_items(self) -> Vec<T> {
+        self.items
     }
 
     pub(crate) fn collection_keys(&self) -> Option<&[ArrayKey]> {
@@ -140,6 +144,10 @@ impl<T> Paginator<T> {
     }
 
     pub fn get_page_name(&self) -> &str {
+        self.page_name()
+    }
+
+    pub fn page_name(&self) -> &str {
         &self.links.name
     }
 
@@ -152,8 +160,9 @@ impl<T> Paginator<T> {
         &self.links.path
     }
 
-    pub fn with_path(&mut self, path: impl Into<String>) -> &mut Self {
-        self.set_path(path)
+    pub fn with_path(mut self, path: impl Into<String>) -> Self {
+        self.set_path(path);
+        self
     }
 
     pub fn set_path(&mut self, path: impl Into<String>) -> &mut Self {
@@ -166,7 +175,11 @@ impl<T> Paginator<T> {
     }
 
     pub fn first_item(&self) -> Option<u64> {
-        (!self.items.is_empty()).then(|| (self.page - 1) * self.per_page + 1)
+        (!self.items.is_empty()).then(|| {
+            (self.page - 1)
+                .saturating_mul(self.per_page)
+                .saturating_add(1)
+        })
     }
     pub fn last_item(&self) -> Option<u64> {
         self.first_item()?.checked_add(self.items.len() as u64 - 1)
@@ -182,7 +195,11 @@ impl<T> Paginator<T> {
     pub fn previous_page_url(&self) -> Option<String> {
         (self.page > 1).then(|| self.url(self.page - 1))
     }
-    pub fn appends(&mut self, query: &[(String, String)]) -> &mut Self {
+    pub fn appends(mut self, query: impl Serialize) -> Self {
+        self.links.append_serialized(query);
+        self
+    }
+    pub fn append_query(&mut self, query: &[(String, String)]) -> &mut Self {
         self.links.appends(query);
         self
     }
@@ -190,22 +207,26 @@ impl<T> Paginator<T> {
         self.links.fragment = fragment.map(str::to_owned);
         self
     }
-    pub fn with_query_string(&mut self) -> &mut Self {
+    pub fn with_query_string(mut self) -> Self {
+        self.links.inherit_query();
+        self
+    }
+    pub fn append_request_query(&mut self) -> &mut Self {
         self.links.with_query_string();
         self
     }
-    pub fn map<U>(self, map: impl FnMut(T) -> U) -> Paginator<U> {
+    pub fn map<U>(self, map: impl FnMut(T) -> U) -> SimplePaginator<U> {
         self.map_items(|items| items.into_iter().map(map).collect())
     }
-    pub fn through<U>(self, transform: impl FnMut(T) -> U) -> Paginator<U> {
+    pub fn through<U>(self, transform: impl FnMut(T) -> U) -> SimplePaginator<U> {
         self.map(transform)
     }
 
     pub(crate) fn try_map<U, E>(
         self,
         map: impl FnMut(T) -> Result<U, E>,
-    ) -> Result<Paginator<U>, E> {
-        Ok(Paginator {
+    ) -> Result<SimplePaginator<U>, E> {
+        Ok(SimplePaginator {
             items: self.items.into_iter().map(map).collect::<Result<_, _>>()?,
             keys: self.keys,
             page: self.page,
@@ -215,8 +236,8 @@ impl<T> Paginator<T> {
         })
     }
 
-    pub(crate) fn map_items<U>(self, map: impl FnOnce(Vec<T>) -> Vec<U>) -> Paginator<U> {
-        Paginator {
+    pub(crate) fn map_items<U>(self, map: impl FnOnce(Vec<T>) -> Vec<U>) -> SimplePaginator<U> {
+        SimplePaginator {
             items: map(self.items),
             keys: self.keys,
             page: self.page,
@@ -240,7 +261,7 @@ impl<T> Paginator<T> {
     }
 }
 
-impl<M: Model> Paginator<M> {
+impl<M: Model> SimplePaginator<M> {
     pub(crate) fn from_model_query(
         models: crate::database::eloquent::Collection<M>,
         page: u64,
@@ -257,7 +278,7 @@ impl<M: Model> Paginator<M> {
     }
 }
 
-impl<T: Serialize> Paginator<T> {
+impl<T: Serialize> SimplePaginator<T> {
     pub(super) fn serialize_items<S: serde::ser::SerializeMap>(
         &self,
         fields: &mut S,
@@ -272,47 +293,9 @@ impl<T: Serialize> Paginator<T> {
     }
 }
 
-/// Application-wide view defaults shared by all three paginator types.
-impl Paginator<()> {
-    pub fn default_view(view: impl Into<String>) -> ViewResult<()> {
-        super::views::DefaultViews::configure(Some(view.into()), None)
-    }
+super::paginator_json!(SimplePaginator);
 
-    pub fn default_simple_view(view: impl Into<String>) -> ViewResult<()> {
-        super::views::DefaultViews::configure(None, Some(view.into()))
-    }
-
-    pub fn use_tailwind() -> ViewResult<()> {
-        Self::use_views(
-            super::views::DEFAULT_VIEW,
-            super::views::DEFAULT_SIMPLE_VIEW,
-        )
-    }
-
-    pub fn use_bootstrap() -> ViewResult<()> {
-        Self::use_bootstrap_four()
-    }
-
-    pub fn use_bootstrap_three() -> ViewResult<()> {
-        Self::use_views("pagination::bootstrap-3", "pagination::simple-bootstrap-3")
-    }
-
-    pub fn use_bootstrap_four() -> ViewResult<()> {
-        Self::use_views("pagination::bootstrap-4", "pagination::simple-bootstrap-4")
-    }
-
-    pub fn use_bootstrap_five() -> ViewResult<()> {
-        Self::use_views("pagination::bootstrap-5", "pagination::simple-bootstrap-5")
-    }
-
-    fn use_views(view: &str, simple: &str) -> ViewResult<()> {
-        super::views::DefaultViews::configure(Some(view.into()), Some(simple.into()))
-    }
-}
-
-super::paginator_json!(Paginator);
-
-impl<T: Serialize> Serialize for Paginator<T> {
+impl<T: Serialize> Serialize for SimplePaginator<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut fields = serializer.serialize_map(Some(9))?;
         self.serialize_metadata(&mut fields)?;

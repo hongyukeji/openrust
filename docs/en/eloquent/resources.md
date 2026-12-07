@@ -107,7 +107,7 @@ Override `UseResource::resource_collection` to build a custom collection respons
 use openrust::{
     database::eloquent::Collection,
     http::resources::json::{JsonResource, TransformsToResourceCollection, UseResource},
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
 pub fn account_resource<M: UseResource>(account: M) -> M::Resource {
@@ -118,7 +118,7 @@ pub fn account_resources<M: UseResource>(accounts: Collection<M>) -> impl JsonRe
     accounts.to_resource_collection()
 }
 
-pub fn account_page<M: UseResource>(page: LengthAwarePaginator<M>) -> impl JsonResource + Send {
+pub fn account_page<M: UseResource>(page: Paginator<M>) -> impl JsonResource + Send {
     page.to_resource_collection()
 }
 ```
@@ -153,11 +153,11 @@ Map a length-aware, simple, or cursor paginator with `ResourceItems::map`. The r
 ```rust
 use openrust::{
     http::resources::json::{JsonResource, ResourceCollection, ResourceItems},
-    pagination::LengthAwarePaginator,
+    pagination::Paginator,
 };
 
 fn page_resource<T, R: JsonResource>(
-    page: LengthAwarePaginator<T>,
+    page: Paginator<T>,
     resource: impl FnMut(T) -> R,
 ) -> ResourceCollection<R> {
     ResourceCollection::new(ResourceItems::from(page).map(resource)).preserve_query()

@@ -7,7 +7,7 @@ use crate::{
     view::{Factory, ViewResult},
 };
 
-use super::{Cursor, CursorPaginator, LengthAwarePaginator, Paginator};
+use super::{Cursor, CursorPaginator, Paginator, SimplePaginator};
 
 type PathResolver = Arc<dyn Fn() -> String + Send + Sync>;
 type PageResolver = Arc<dyn Fn(&str) -> u64 + Send + Sync>;
@@ -39,7 +39,7 @@ fn state() -> ViewResult<Arc<PaginationState>> {
     StateFacade::get_facade_root().map_err(Into::into)
 }
 
-fn query() -> Option<Vec<(String, String)>> {
+pub(super) fn request_query() -> Option<Vec<(String, String)>> {
     request_context::with_uri(|uri| {
         url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
             .into_owned()
@@ -48,9 +48,16 @@ fn query() -> Option<Vec<(String, String)>> {
 }
 
 fn input(name: &str) -> Option<String> {
-    query()?
+    request_query()?
         .into_iter()
         .rev()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value)
+}
+
+pub(super) fn request_parameter(name: &str) -> Option<String> {
+    request_query()?
+        .into_iter()
         .find(|(key, _)| key == name)
         .map(|(_, value)| value)
 }
@@ -91,7 +98,7 @@ macro_rules! offset_resolvers {
                 if let Some(callback) = callback {
                     return callback(page_name);
                 }
-                if query().is_some() {
+                if request_query().is_some() {
                     return input(page_name)
                         .and_then(|value| {
                             let value = serde_json::Value::String(value);
@@ -124,7 +131,7 @@ macro_rules! offset_resolvers {
                     .and_then(|state| state.query.read().expect("分页查询解析器锁").clone());
                 match callback {
                     Some(callback) => callback(),
-                    None => query().or(default),
+                    None => request_query().or(default),
                 }
             }
 
@@ -148,8 +155,8 @@ macro_rules! offset_resolvers {
     };
 }
 
+offset_resolvers!(SimplePaginator);
 offset_resolvers!(Paginator);
-offset_resolvers!(LengthAwarePaginator);
 
 impl CursorPaginator<()> {
     pub fn current_cursor_resolver(
@@ -166,13 +173,13 @@ impl CursorPaginator<()> {
         if let Some(callback) = callback {
             return callback(cursor_name);
         }
-        if query().is_some() {
+        if request_query().is_some() {
             return input(cursor_name).and_then(|value| Cursor::from_encoded(&value).ok());
         }
         default
     }
 
     pub fn view_factory() -> ViewResult<Arc<Factory>> {
-        Paginator::view_factory()
+        SimplePaginator::view_factory()
     }
 }

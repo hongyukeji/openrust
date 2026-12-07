@@ -4,7 +4,7 @@ use crate::{
 };
 use openrust::{
     database::{Value, eloquent::Builder as EloquentBuilder},
-    pagination::{LengthAwarePaginator, Paginator, PaginatorOptions},
+    pagination::{Paginator, PaginatorOptions, SimplePaginator},
 };
 use std::sync::Arc;
 pub type QueryCallback<M> =
@@ -246,7 +246,7 @@ impl<M: Searchable> Builder<M> {
     pub async fn first(&self) -> Result<Option<M>> {
         Ok(self.get().await?.into_iter().next())
     }
-    pub async fn paginate(&self, per_page: u64, page: u64) -> Result<LengthAwarePaginator<M>> {
+    pub async fn paginate(&self, per_page: u64, page: u64) -> Result<Paginator<M>> {
         if per_page == 0 {
             return Err(Error::InvalidConfiguration(
                 "Scout page size must be positive".into(),
@@ -254,13 +254,7 @@ impl<M: Searchable> Builder<M> {
         }
         let engine = self.engine()?;
         // Validate native sizes/offsets before executing an engine query.
-        LengthAwarePaginator::<M>::new(
-            vec![],
-            0,
-            per_page,
-            Some(page),
-            PaginatorOptions::default(),
-        )?;
+        Paginator::<M>::with_options(vec![], 0, per_page, Some(page), PaginatorOptions::default())?;
         let results =
             self.apply_after_raw_search_callback(engine.paginate(self, per_page, page).await?)?;
         let models = engine.map(self, &results).await?;
@@ -272,27 +266,27 @@ impl<M: Searchable> Builder<M> {
         } else {
             engine.get_total_count(&results)
         };
-        let mut paginator = LengthAwarePaginator::new(
+        let mut paginator = Paginator::with_options(
             models,
             total,
             per_page,
             Some(page),
             PaginatorOptions::default(),
         )?;
-        paginator.appends(&[("query".into(), self.query.clone())]);
+        paginator.append_query(&[("query".into(), self.query.clone())]);
         Ok(paginator)
     }
-    pub async fn simple_paginate(&self, per_page: u64, page: u64) -> Result<Paginator<M>> {
+    pub async fn simple_paginate(&self, per_page: u64, page: u64) -> Result<SimplePaginator<M>> {
         if per_page == 0 {
             return Err(Error::InvalidConfiguration(
                 "Scout page size must be positive".into(),
             ));
         }
         let engine = self.engine()?;
-        Paginator::<M>::new(vec![], per_page, Some(page), PaginatorOptions::default())?;
+        SimplePaginator::<M>::new(vec![], per_page, Some(page), PaginatorOptions::default())?;
         let results =
             self.apply_after_raw_search_callback(engine.paginate(self, per_page, page).await?)?;
-        let mut paginator = Paginator::new(
+        let mut paginator = SimplePaginator::new(
             engine.map(self, &results).await?,
             per_page,
             Some(page),
@@ -300,7 +294,7 @@ impl<M: Searchable> Builder<M> {
         )?;
         paginator
             .has_more_pages_when(per_page.saturating_mul(page) < engine.get_total_count(&results));
-        paginator.appends(&[("query".into(), self.query.clone())]);
+        paginator.append_query(&[("query".into(), self.query.clone())]);
         Ok(paginator)
     }
     pub fn cursor(&self) -> futures_util::stream::BoxStream<'static, Result<M>> {

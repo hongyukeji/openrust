@@ -33,28 +33,28 @@ macro_rules! offset_paginator {
         impl<T> Paginator for pagination::$name<T> {
             type Item = T;
             fn items(&self) -> &[T] {
-                pagination::Paginator::items(self)
+                pagination::SimplePaginator::items(self)
             }
             fn per_page(&self) -> u64 {
-                pagination::Paginator::per_page(self)
+                pagination::SimplePaginator::per_page(self)
             }
             fn current_page(&self) -> u64 {
-                pagination::Paginator::current_page(self)
+                pagination::SimplePaginator::current_page(self)
             }
             fn next_page_url(&self) -> Option<String> {
-                pagination::Paginator::next_page_url(self)
+                pagination::SimplePaginator::next_page_url(self)
             }
             fn previous_page_url(&self) -> Option<String> {
-                pagination::Paginator::previous_page_url(self)
+                pagination::SimplePaginator::previous_page_url(self)
             }
         }
     };
 }
 
 offset_paginator!(Paginator);
-offset_paginator!(LengthAwarePaginator);
+offset_paginator!(SimplePaginator);
 
-impl<T> LengthAwarePaginator for pagination::LengthAwarePaginator<T> {
+impl<T> LengthAwarePaginator for pagination::Paginator<T> {
     fn total(&self) -> u64 {
         self.total()
     }

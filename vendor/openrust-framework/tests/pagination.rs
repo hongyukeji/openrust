@@ -22,8 +22,8 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     pagination::{
-        Cursor, CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, PaginationError,
-        Paginator, PaginatorOptions, UrlWindow,
+        Cursor, CursorOptions, CursorPaginator, PageOptions, PaginationError, Paginator,
+        PaginatorOptions, SimplePaginator, UrlWindow, current_page,
     },
     routing::RoutingError,
     support::facades::{Lang, Route},
@@ -304,6 +304,7 @@ fn id(value: Option<&Value>) -> i64 {
 }
 
 fn routes() -> Result<(), RoutingError> {
+    Route::get("/native-page", native_page)?;
     Route::get("/length", length_page)?;
     Route::get("/multiple", multiple_pages)?;
     Route::get("/simple", simple_page)?;
@@ -343,6 +344,31 @@ fn routes() -> Result<(), RoutingError> {
     Ok(())
 }
 
+fn native_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Paginator::new(vec![3, 4], 6, 2, current_page())
+            .with_query_string()
+            .appends(json!({"sort":"title","page":99}))
+            .with_path("/manual-articles")
+            .on_each_side(1);
+        let simple = SimplePaginator::new(vec![1, 2, 3], 2, Some(1), PaginatorOptions::default())
+            .map_err(manual_error)?
+            .with_path("/manual-simple")
+            .appends([("tag", "a"), ("tag", "b")]);
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "current":page.current_page(),
+                "name":page.page_name(),
+                "next":page.next_page_url(),
+                "items":page.into_items(),
+                "simple_next":simple.next_page_url(),
+                "simple_items":simple.into_items(),
+            }),
+        )
+    })
+}
+
 fn length_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let mut page = Article::query()?
@@ -352,7 +378,7 @@ fn length_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 ..Default::default()
             })
             .await?;
-        page.with_query_string().fragment(Some("results here"));
+        page.append_request_query().fragment(Some("results here"));
         Response::json(StatusCode::OK, page.map(|article| id(article.get_key())))
     })
 }
@@ -373,8 +399,12 @@ fn multiple_pages(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 ..Default::default()
             })
             .await?;
-        articles.with_query_string().fragment(Some("article list"));
-        comments.with_query_string().fragment(Some("comment list"));
+        articles
+            .append_request_query()
+            .fragment(Some("article list"));
+        comments
+            .append_request_query()
+            .fragment(Some("comment list"));
         Response::json(
             StatusCode::OK,
             json!({
@@ -402,7 +432,7 @@ fn cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .order_by_column("id", "desc")
             .cursor_paginate(2)
             .await?;
-        page.with_query_string();
+        page.append_request_query();
         Response::json(StatusCode::OK, page.map(|article| id(article.get_key())))
     })
 }
@@ -424,7 +454,7 @@ fn related_length_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
                 },
             )
             .await?;
-        page.with_query_string();
+        page.append_request_query();
         Response::json(StatusCode::OK, page.map(|comment| id(comment.get_key())))
     })
 }
@@ -443,7 +473,7 @@ fn related_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
                     },
                 )
                 .await?;
-        page.with_query_string();
+        page.append_request_query();
         Response::json(StatusCode::OK, page.map(|comment| id(comment.get_key())))
     })
 }
@@ -462,7 +492,7 @@ fn through_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 },
             )
             .await?;
-        page.with_query_string();
+        page.append_request_query();
         Response::json(
             StatusCode::OK,
             page.map(|reaction| {
@@ -493,7 +523,7 @@ fn pivot_length_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
                 },
             )
             .await?;
-        page.with_query_string();
+        page.append_request_query();
         Response::json(
             StatusCode::OK,
             page.map(|label| {
@@ -534,7 +564,7 @@ fn pivot_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             },
         )
         .await?;
-        page.with_query_string();
+        page.append_request_query();
         Response::json(
             StatusCode::OK,
             page.map(|label| {
@@ -572,7 +602,7 @@ fn keyed_page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
         match mode.as_str() {
             Some("simple") => {
                 let mut page = query.simple_paginate(2).await?;
-                page.with_query_string();
+                page.append_request_query();
                 if let Some(label) = page.items().first() {
                     let key = format!("label-{}", id(label.get_key()));
                     assert!(page.get_by_key(key).is_some() && page.get_by_key(0_i64).is_none());
@@ -581,12 +611,12 @@ fn keyed_page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             }
             Some("cursor") => {
                 let mut page = query.cursor_paginate(2).await?;
-                page.with_query_string();
+                page.append_request_query();
                 Response::json(StatusCode::OK, page.through(|label| id(label.get_key())))
             }
             _ => {
                 let mut page = query.paginate(2).await?;
-                page.with_query_string();
+                page.append_request_query();
                 if let Some(label) = page.items().first() {
                     let key = format!("label-{}", id(label.get_key()));
                     assert!(page.get_by_key(key).is_some() && page.get_by_key(0_i64).is_none());
@@ -970,7 +1000,7 @@ fn morph_page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
                     .await?
                     .load_morph_count("subject", &subject, "label", "memberships", &memberships)
                     .await?
-                    .with_query_string();
+                    .append_request_query();
                 assert_eq!(std::ptr::from_ref(loaded).addr(), identity);
                 Response::json(
                     StatusCode::OK,
@@ -1000,17 +1030,17 @@ fn pagination_links(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 }
                 Some("window") => {
                     let mut page = query.paginate(1).await?;
-                    page.on_each_side(0);
+                    page.set_on_each_side(0);
                     page.links()
                 }
                 Some("simple") => {
                     let mut page = query.simple_paginate(2).await?;
-                    page.with_query_string();
+                    page.append_request_query();
                     page.links()
                 }
                 Some("cursor") => {
                     let mut page = query.cursor_paginate(2).await?;
-                    page.with_query_string();
+                    page.append_request_query();
                     page.links()
                 }
                 Some("semantic") => query
@@ -1030,7 +1060,7 @@ fn pagination_links(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 Some("single") => query.paginate(20).await?.links(),
                 _ => {
                     let mut page = query.paginate(2).await?;
-                    page.with_query_string().fragment(Some("results"));
+                    page.append_request_query().fragment(Some("results"));
                     page.links()
                 }
             }?;
@@ -1055,7 +1085,7 @@ fn manual_length(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             .skip((current - 1).saturating_mul(2))
             .take(2)
             .collect();
-        let mut page = LengthAwarePaginator::new(
+        let mut page = Paginator::with_options(
             items,
             5,
             2,
@@ -1067,8 +1097,8 @@ fn manual_length(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         )
         .map_err(manual_error)?;
         assert_eq!(page.current_page(), current as u64);
-        page.with_query_string()
-            .with_path("/api/manual?fixed=1")
+        page.append_request_query()
+            .set_path("/api/manual?fixed=1")
             .fragment(Some("results"));
         assert_eq!(page.get_options().path, Some("/api/manual?fixed=1"));
         assert_eq!(page.get_options().fragment, Some("results"));
@@ -1089,8 +1119,9 @@ fn manual_length(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
 
 fn manual_simple(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        let mut page = Paginator::new(vec![1, 2, 3, 4, 5], 2, Some(1), PaginatorOptions::default())
-            .map_err(manual_error)?;
+        let mut page =
+            SimplePaginator::new(vec![1, 2, 3, 4, 5], 2, Some(1), PaginatorOptions::default())
+                .map_err(manual_error)?;
         page.set_page_name("after");
         assert_eq!(page.get_options().page_name, Some("after"));
         Response::json(StatusCode::OK, page.through(|item| item * 10))
@@ -1131,7 +1162,8 @@ fn manual_cursor(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             |item| [("id", Value::Integer(*item))],
         )
         .map_err(manual_error)?;
-        page.with_query_string();
+        page.append_request_query();
+        assert_eq!(page.cursor_name(), "position");
         assert_eq!(page.get_cursor_name(), "position");
         assert_eq!(page.get_options().cursor_name, Some("position"));
         page.set_cursor_name("position");
@@ -2790,14 +2822,14 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             ));
             let steps = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
             let on_page = steps.clone();
-            Paginator::current_page_resolver(move |name| {
+            SimplePaginator::current_page_resolver(move |name| {
                 assert_eq!(name, "callback-order");
                 on_page.lock().unwrap().push("page");
                 2
             })
             .unwrap();
             let on_path = steps.clone();
-            Paginator::current_path_resolver(move || {
+            SimplePaginator::current_path_resolver(move || {
                 on_path.lock().unwrap().push("path");
                 "/callback-order".into()
             })
@@ -3325,6 +3357,30 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(simple["data"], json!([5]));
     assert!(simple["next_page_url"].is_null());
     assert!(simple.get("total").is_none());
+    let page = request(
+        address,
+        "/api/native-page?page=2&page=1&tag=a&tag=b&sort=date",
+    )
+    .await;
+    assert_eq!(page["current"], 2);
+    assert_eq!(page["name"], "page");
+    assert_eq!(page["items"], json!([3, 4]));
+    assert_eq!(
+        page["next"],
+        "/manual-articles?tag=a&tag=b&sort=title&page=3"
+    );
+    assert_eq!(page["simple_next"], "/manual-simple?tag=a&tag=b&page=2");
+    assert_eq!(page["simple_items"], json!([1, 2]));
+    for (input, expected) in [
+        ("0", 1),
+        ("NaN", 1),
+        ("18446744073709551615", u32::MAX as u64),
+    ] {
+        assert_eq!(
+            request(address, &format!("/api/native-page?page={input}")).await["current"],
+            expected
+        );
+    }
     let multiple = request(
         address,
         "/api/multiple?articles=2&comments=1&state=in+review",
@@ -3915,11 +3971,11 @@ fn rejects_invalid_manual_page_sizes_and_cursor_parameters() {
         ));
     }
     assert!(matches!(
-        Paginator::new(Vec::<i64>::new(), 0, None, PaginatorOptions::default()),
+        SimplePaginator::new(Vec::<i64>::new(), 0, None, PaginatorOptions::default()),
         Err(PaginationError::InvalidPerPage)
     ));
     assert!(matches!(
-        LengthAwarePaginator::new(vec![1], 1, 2, Some(u64::MAX), PaginatorOptions::default()),
+        Paginator::with_options(vec![1], 1, 2, Some(u64::MAX), PaginatorOptions::default()),
         Err(PaginationError::OffsetOverflow)
     ));
     assert!(matches!(
@@ -3959,7 +4015,7 @@ fn length_aware_url_window_preserves_each_segment() {
             .collect()
     }
     let make = |total, current| {
-        LengthAwarePaginator::new(
+        Paginator::with_options(
             vec!["item"],
             total,
             1,
@@ -3981,7 +4037,7 @@ fn length_aware_url_window_preserves_each_segment() {
     assert_eq!(numbers(opening.last), [19, 20]);
 
     let mut page = make(20, 8);
-    page.on_each_side(1);
+    page.set_on_each_side(1);
     let middle = UrlWindow::new(&page).get();
     assert_eq!(numbers(middle.first), [1, 2]);
     assert_eq!(numbers(middle.slider), [7, 8, 9]);
@@ -4016,7 +4072,7 @@ fn manual_paginators_serialize_and_keep_link_boundaries() {
             assert!(!compact.contains('\n') && pretty.contains("\n  "));
         }};
     }
-    let simple = Paginator::new(vec![1, 2], 1, None, options).unwrap();
+    let simple = SimplePaginator::new(vec![1, 2], 1, None, options).unwrap();
     assert_eq!(simple.path(), "https://example.test/list");
     assert_eq!(
         simple.next_page_url().as_deref(),
@@ -4024,7 +4080,7 @@ fn manual_paginators_serialize_and_keep_link_boundaries() {
     );
     assert_json!(simple);
 
-    let mut length = LengthAwarePaginator::new(vec![1, 2, 3, 4], 4, 0, None, options).unwrap();
+    let mut length = Paginator::with_options(vec![1, 2, 3, 4], 4, 0, None, options).unwrap();
     assert_eq!(length.per_page(), 0);
     assert_eq!(length.last_page(), 4);
     assert_eq!(length.items(), [1, 2, 3, 4]);
@@ -4037,7 +4093,7 @@ fn manual_paginators_serialize_and_keep_link_boundaries() {
     );
     assert_json!(length);
 
-    let empty = LengthAwarePaginator::<i32>::new(vec![], 0, 2, None, options).unwrap();
+    let empty = Paginator::<i32>::with_options(vec![], 0, 2, None, options).unwrap();
     assert_eq!(empty.last_page(), 1);
     assert!(
         empty.is_empty() && empty.on_first_page() && empty.on_last_page() && !empty.has_pages()
@@ -4067,10 +4123,10 @@ fn manual_paginators_serialize_and_keep_link_boundaries() {
 fn custom_pagination_resolvers() -> ViewResult<()> {
     use openrust::view::{Factory, FileViewFinder};
     // 解析回调中重新登记其他回调，验证未持有状态锁执行应用代码。
-    LengthAwarePaginator::current_page_resolver(|name| if name == "entries" { 2 } else { 3 })?;
-    LengthAwarePaginator::current_path_resolver(|| "/configured".to_owned())?;
-    Paginator::query_string_resolver(|| {
-        Paginator::current_path_resolver(|| "/configured".to_owned()).unwrap();
+    Paginator::current_page_resolver(|name| if name == "entries" { 2 } else { 3 })?;
+    Paginator::current_path_resolver(|| "/configured".to_owned())?;
+    SimplePaginator::query_string_resolver(|| {
+        SimplePaginator::current_path_resolver(|| "/configured".to_owned()).unwrap();
         vec![
             ("filter".into(), "resolved".into()),
             ("entries".into(), "99".into()),
@@ -4090,7 +4146,7 @@ fn custom_pagination_resolvers() -> ViewResult<()> {
         root.path().join("compiled"),
     ));
     Paginator::default_view("numbered")?;
-    LengthAwarePaginator::view_factory_resolver(move || {
+    Paginator::view_factory_resolver(move || {
         let _keep_root = &root;
         // 游标和偏移分页必须取得同一工厂，不能分别保存一份解析器。
         Ok(factory.clone())
@@ -4099,7 +4155,7 @@ fn custom_pagination_resolvers() -> ViewResult<()> {
 
 fn resolver_view(_: &mut Request) -> HttpFuture<'_, Result<openrust::view::View, HttpError>> {
     Box::pin(async {
-        LengthAwarePaginator::new(vec![1], 3, 1, Some(1), PaginatorOptions::default())
+        Paginator::with_options(vec![1], 3, 1, Some(1), PaginatorOptions::default())
             .map_err(manual_error)?
             .links()
             .map_err(Into::into)
@@ -4119,8 +4175,8 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             })
             .await?;
         numbered
-            .appends(&[("filter".into(), "manual".into())])
-            .with_query_string();
+            .append_query(&[("filter".into(), "manual".into())])
+            .append_request_query();
         let simple = connection
             .table("pagination_articles")
             .order_by_column("id", "asc")
@@ -4139,7 +4195,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 ..Default::default()
             })
             .await?;
-        let explicit = Paginator::new(
+        let explicit = SimplePaginator::new(
             vec![1, 2],
             1,
             Some(1),
@@ -4149,7 +4205,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             },
         )
         .map_err(manual_error)?;
-        let manual = LengthAwarePaginator::new(
+        let manual = Paginator::with_options(
             vec![1],
             3,
             1,
@@ -4160,9 +4216,9 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             },
         )
         .map_err(manual_error)?;
-        let versions = if Paginator::resolve_current_path("/") == "/configured" {
+        let versions = if SimplePaginator::resolve_current_path("/") == "/configured" {
             use std::sync::atomic::{AtomicUsize, Ordering};
-            let mut dynamic = Paginator::new(
+            let mut dynamic = SimplePaginator::new(
                 vec![1],
                 1,
                 Some(1),
@@ -4172,23 +4228,23 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 },
             )
             .map_err(manual_error)?;
-            dynamic.appends(&[("filter".into(), "resolved".into())]);
+            dynamic.append_query(&[("filter".into(), "resolved".into())]);
             let counter = AtomicUsize::new(0);
-            LengthAwarePaginator::query_string_resolver(move || {
+            Paginator::query_string_resolver(move || {
                 vec![(
                     "version".into(),
                     (counter.fetch_add(1, Ordering::SeqCst) + 1).to_string(),
                 )]
             })?;
-            dynamic.with_query_string();
+            dynamic.append_request_query();
             let first = dynamic.url(1);
-            dynamic.with_query_string();
+            dynamic.append_request_query();
             Some((first, dynamic.url(1)))
         } else {
             None
         };
         let factory_shared = Arc::ptr_eq(
-            &Paginator::view_factory()?,
+            &SimplePaginator::view_factory()?,
             &CursorPaginator::view_factory()?,
         );
         let view = numbered.links()?;
@@ -4202,7 +4258,7 @@ fn state_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "manual_page": manual.current_page(),
                 "explicit_page": explicit.current_page(), "explicit_url": explicit.url(2),
                 "factory_shared": factory_shared, "html": html, "versions": versions,
-                "resolved_page": LengthAwarePaginator::resolve_current_page("entries", 7),
+                "resolved_page": Paginator::resolve_current_page("entries", 7),
             }),
         )
     })
@@ -4290,10 +4346,13 @@ async fn pagination_resolvers_drive_mysql_queries() {
 
 #[test]
 fn pagination_resolvers_preserve_unscoped_defaults() {
-    assert_eq!(Paginator::resolve_current_path("/fallback"), "/fallback");
-    assert_eq!(LengthAwarePaginator::resolve_current_page("page", 7), 7);
     assert_eq!(
-        Paginator::resolve_query_string(Some(vec![("a".into(), "b".into())])),
+        SimplePaginator::resolve_current_path("/fallback"),
+        "/fallback"
+    );
+    assert_eq!(Paginator::resolve_current_page("page", 7), 7);
+    assert_eq!(
+        SimplePaginator::resolve_query_string(Some(vec![("a".into(), "b".into())])),
         Some(vec![("a".into(), "b".into())])
     );
     let cursor = Cursor::new([("id", Value::Integer(8))], true).unwrap();
@@ -4301,13 +4360,13 @@ fn pagination_resolvers_preserve_unscoped_defaults() {
         CursorPaginator::resolve_current_cursor("position", Some(cursor.clone())),
         Some(cursor)
     );
-    assert!(Paginator::current_page_resolver(|_| 2).is_err());
+    assert!(SimplePaginator::current_page_resolver(|_| 2).is_err());
 }
 
 #[tokio::test]
 async fn pagination_view_factory_errors_reach_the_http_response() {
     let (_root, address, server) =
-        styled_server(|| Paginator::view_factory_resolver(|| Err(ViewError::NotFound))).await;
+        styled_server(|| SimplePaginator::view_factory_resolver(|| Err(ViewError::NotFound))).await;
     request_with_status(address, "/api/resolver-view", 500).await;
     server.abort();
 }
@@ -4315,21 +4374,21 @@ async fn pagination_view_factory_errors_reach_the_http_response() {
 #[tokio::test]
 async fn explicit_paginator_options_do_not_invoke_position_or_path_resolvers() {
     let (_root, _, server) = styled_server(|| {
-        Paginator::current_path_resolver(|| panic!("显式路径不应调用解析器"))?;
-        Paginator::current_page_resolver(|_| panic!("显式页码不应调用解析器"))?;
+        SimplePaginator::current_path_resolver(|| panic!("显式路径不应调用解析器"))?;
+        SimplePaginator::current_page_resolver(|_| panic!("显式页码不应调用解析器"))?;
         CursorPaginator::current_cursor_resolver(|_| panic!("显式游标不应调用解析器"))?;
         let options = PaginatorOptions {
             path: Some("/explicit"),
             ..Default::default()
         };
         assert_eq!(
-            Paginator::new(vec![1], 1, Some(2), options)
+            SimplePaginator::new(vec![1], 1, Some(2), options)
                 .unwrap()
                 .current_page(),
             2
         );
         assert_eq!(
-            LengthAwarePaginator::new(vec![1], 3, 1, Some(2), options)
+            Paginator::with_options(vec![1], 3, 1, Some(2), options)
                 .unwrap()
                 .url(3),
             "/explicit?page=3"
@@ -4350,14 +4409,14 @@ fn resolver_input(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
     Box::pin(async {
         Response::json(
             StatusCode::OK,
-            Paginator::resolve_current_page("entries", 7),
+            SimplePaginator::resolve_current_page("entries", 7),
         )
     })
 }
 
 fn resolver_query(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        let mut page = Paginator::new(
+        let mut page = SimplePaginator::new(
             vec![1],
             1,
             Some(1),
@@ -4368,11 +4427,11 @@ fn resolver_query(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             },
         )
         .map_err(manual_error)?;
-        page.appends(&[("filter".into(), "manual".into())])
-            .with_query_string();
+        page.append_query(&[("filter".into(), "manual".into())])
+            .append_request_query();
         Response::json(
             StatusCode::OK,
-            json!({"query": LengthAwarePaginator::resolve_query_string(Some(vec![("fallback".into(), "yes".into())])), "url":page.url(1)}),
+            json!({"query": Paginator::resolve_query_string(Some(vec![("fallback".into(), "yes".into())])), "url":page.url(1)}),
         )
     })
 }
@@ -4399,10 +4458,9 @@ async fn pagination_default_page_input_matches_the_fixed_filter_rules() {
 #[tokio::test]
 async fn pagination_null_and_empty_query_callbacks_suppress_request_and_fallback_sources() {
     let (_null_root, null, null_server) =
-        styled_server(|| Paginator::query_string_resolver(|| None)).await;
+        styled_server(|| SimplePaginator::query_string_resolver(|| None)).await;
     let (_empty_root, empty, empty_server) =
-        styled_server(|| LengthAwarePaginator::query_string_resolver(Vec::<(String, String)>::new))
-            .await;
+        styled_server(|| Paginator::query_string_resolver(Vec::<(String, String)>::new)).await;
     let (_default_root, ordinary, ordinary_server) = styled_server(|| Ok(())).await;
     let (null, empty, ordinary) = tokio::join!(
         request(null, "/api/resolver-query?filter=incoming"),

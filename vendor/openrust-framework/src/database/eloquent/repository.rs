@@ -2,7 +2,7 @@ use std::{future::Future, marker::PhantomData};
 
 use crate::{
     database::{DatabaseResult, Value},
-    pagination::{LengthAwarePaginator, PageOptions},
+    pagination::{PageOptions, Paginator},
 };
 
 use super::{Attributes, Builder, Model};
@@ -57,7 +57,7 @@ pub trait Repository: Sync {
         &self,
         query: Builder<'static, Self::Model>,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Self::Model>>> + Send {
+    ) -> impl Future<Output = DatabaseResult<Paginator<Self::Model>>> + Send {
         query.paginate_with(options)
     }
 }

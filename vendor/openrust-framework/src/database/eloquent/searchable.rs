@@ -2,7 +2,7 @@ use crate::{
     database::{
         Connection, DatabaseResult, Value, events::with_query_caller, query::FullTextOptions,
     },
-    pagination::{LengthAwarePaginator, PageOptions, Paginator},
+    pagination::{PageOptions, Paginator, SimplePaginator},
 };
 
 use super::{Builder, Collection, Model};
@@ -157,10 +157,7 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     #[track_caller]
-    pub fn paginate(
-        self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<M>>> {
+    pub fn paginate(self, per_page: u64) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.into_query().paginate(per_page).await
         })
@@ -170,7 +167,7 @@ impl<M: Searchable> SearchBuilder<M> {
     pub fn paginate_with(
         self,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<M>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.into_query().paginate_with(options).await
         })
@@ -180,7 +177,7 @@ impl<M: Searchable> SearchBuilder<M> {
     pub fn simple_paginate(
         self,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.into_query().simple_paginate(per_page).await
         })

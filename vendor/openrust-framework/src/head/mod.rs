@@ -343,9 +343,9 @@ impl Head {
     ///
     /// ```no_run
     /// use openrust::head::{self, Head};
-    /// use openrust::pagination::Paginator;
+    /// use openrust::pagination::SimplePaginator;
     ///
-    /// fn attach(products: &Paginator<String>) {
+    /// fn attach(products: &SimplePaginator<String>) {
     ///     head::merge(Head::new().paginated(products));
     /// }
     /// ```

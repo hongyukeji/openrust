@@ -26,9 +26,7 @@ use crate::database::{
     query::{self, ValueOperand},
 };
 
-use crate::pagination::{
-    CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator,
-};
+use crate::pagination::{CursorOptions, CursorPaginator, PageOptions, Paginator, SimplePaginator};
 
 use super::super::persistence::is_unique_violation;
 
@@ -2218,7 +2216,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
         self.paginate_with(
             parent,
             PageOptions {
@@ -2233,7 +2231,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let names = self.pivot_names();
             let columns = self.page_pivot_columns(&names, false);
@@ -2250,7 +2248,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         &self,
         parent: &P,
         per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<R>>> {
         self.simple_paginate_with(
             parent,
             PageOptions {
@@ -2265,7 +2263,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         &self,
         parent: &P,
         options: PageOptions<'_>,
-    ) -> impl Future<Output = DatabaseResult<Paginator<R>>> {
+    ) -> impl Future<Output = DatabaseResult<SimplePaginator<R>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let names = self.pivot_names();
             let columns = self.page_pivot_columns(&names, false);
