@@ -149,6 +149,11 @@ impl SearchableOptions {
                     let key = <#key_ty as ::openrust::search::__FieldType>::__json(&self.#key_field);
                     ::openrust::search::Document::__new(key, #values)
                 }
+
+                fn __key_json(value: ::openrust::database::Value) -> ::openrust::database::DatabaseResult<::openrust::config::Value> {
+                    let key = <#key_ty as ::openrust::database::QueryDecode>::decode_query_value(value)?;
+                    ::core::result::Result::Ok(<#key_ty as ::openrust::search::__FieldType>::__json(&key))
+                }
             }
 
             #checks

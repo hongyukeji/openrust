@@ -17,6 +17,7 @@ pub struct Registrar<'a> {
     registrations: Vec<Registration>,
     head: Option<crate::head::HeadConfig>,
     errors: Option<crate::errors::Errors>,
+    search: Option<crate::search::Drivers>,
 }
 
 impl<'a> Registrar<'a> {
@@ -26,6 +27,7 @@ impl<'a> Registrar<'a> {
             registrations: Vec::new(),
             head: None,
             errors: None,
+            search: None,
         }
     }
 
@@ -43,6 +45,12 @@ impl<'a> Registrar<'a> {
     pub fn errors(&mut self) -> &mut crate::errors::Errors {
         self.errors
             .get_or_insert_with(crate::errors::Errors::default)
+    }
+
+    /// 为应用声明搜索引擎工厂。
+    pub fn search(&mut self) -> &mut crate::search::Drivers {
+        self.search
+            .get_or_insert_with(crate::search::Drivers::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -124,6 +132,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(errors) = self.errors {
             errors.install(container, crate::errors::ErrorOrigin::Package)?;
+        }
+        if let Some(search) = self.search {
+            search.install(container)?;
         }
         Ok(())
     }

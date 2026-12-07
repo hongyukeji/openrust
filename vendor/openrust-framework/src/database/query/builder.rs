@@ -1087,6 +1087,10 @@ pub struct Builder<'connection> {
 }
 
 impl<'connection> Builder<'connection> {
+    pub(in crate::database) fn has_predicates(&self) -> bool {
+        !self.predicates.is_empty()
+    }
+
     pub(in crate::database) fn requalify_model_columns(mut self, model: &str, alias: &str) -> Self {
         let map = |column: &mut String| {
             if let Some(rest) = column

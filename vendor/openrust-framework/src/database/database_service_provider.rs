@@ -53,6 +53,9 @@ impl ServiceProvider for DatabaseServiceProvider {
             container.singleton::<super::eloquent::ModelEvents, _>(|_| {
                 Ok(Arc::new(super::eloquent::ModelEvents::default()))
             })?;
+            container.singleton::<crate::search::SearchRuntime, _>(|_| {
+                Ok(Arc::new(crate::search::SearchRuntime::default()))
+            })?;
             container.singleton::<super::eloquent::ModelPolicies, _>(|_| {
                 Ok(Arc::new(super::eloquent::ModelPolicies::default()))
             })?;
@@ -75,6 +78,7 @@ impl ServiceProvider for DatabaseServiceProvider {
     fn boot<'a>(&'a mut self, application: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async {
             crate::search::check_registrations()?;
+            crate::search::listen(application)?;
             crate::testing::RefreshDatabase::validate(application)?;
             Ok(())
         })

@@ -296,7 +296,18 @@ impl Db {
         F: FnOnce() -> Work + Send + 'static,
         Work: Future<Output = DatabaseResult<()>> + Send + 'static,
     {
-        match super::transaction::joined(None)? {
+        Self::after_commit_on(None, callback).await
+    }
+
+    pub(crate) async fn after_commit_on<F, Work>(
+        connection: Option<&Connection>,
+        callback: F,
+    ) -> DatabaseResult<()>
+    where
+        F: FnOnce() -> Work + Send + 'static,
+        Work: Future<Output = DatabaseResult<()>> + Send + 'static,
+    {
+        match super::transaction::joined(connection)? {
             Some(mut transaction) => transaction.after_commit(|| Box::pin(callback())),
             None => callback().await,
         }

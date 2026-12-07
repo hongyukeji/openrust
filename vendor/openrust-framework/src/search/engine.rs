@@ -1,0 +1,254 @@
+use std::{
+    collections::HashMap,
+    future::Future,
+    sync::{Arc, RwLock},
+};
+
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+use tokio::sync::OnceCell;
+
+use crate::{
+    Result, container::Container, contracts::container::Container as _, database::query::Vector,
+    http::HttpFuture,
+};
+
+use super::{Document, Index};
+
+/// 存储模型文档并返回搜索命中主键的驱动。
+pub trait Engine: Send + Sync + 'static {
+    fn upsert(
+        &self,
+        index: &Index,
+        documents: &[Document],
+    ) -> impl Future<Output = Result<()>> + Send;
+    fn delete(&self, index: &Index, keys: &[Value]) -> impl Future<Output = Result<()>> + Send;
+    fn search(&self, index: &Index, search: &Search) -> impl Future<Output = Result<Hits>> + Send;
+    fn flush(&self, index: &Index) -> impl Future<Output = Result<()>> + Send;
+    fn sync_index(&self, index: &Index) -> impl Future<Output = Result<()>> + Send;
+    fn delete_index(&self, name: &str) -> impl Future<Output = Result<bool>> + Send;
+}
+
+/// 搜索引擎收到的筛选。
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Filter {
+    pub field: String,
+    pub operator: Operator,
+    pub value: Value,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Operator {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    In,
+    NotIn,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sort {
+    pub field: String,
+    pub descending: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Ranking {
+    Text,
+    Semantic {
+        vector: Option<Vector>,
+        min_similarity: Option<f64>,
+    },
+    Hybrid {
+        vector: Option<Vector>,
+        min_similarity: Option<f64>,
+        text_weight: f64,
+        semantic_weight: f64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Search {
+    pub terms: String,
+    pub ranking: Ranking,
+    pub filters: Vec<Filter>,
+    pub sort: Vec<Sort>,
+    pub offset: u64,
+    pub limit: Option<u64>,
+    pub count: bool,
+    pub options: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Hits {
+    pub keys: Vec<Value>,
+    pub total: u64,
+    pub raw: Value,
+}
+
+impl Hits {
+    pub const fn new(keys: Vec<Value>, total: u64) -> Self {
+        Self {
+            keys,
+            total,
+            raw: Value::Null,
+        }
+    }
+
+    pub fn raw(mut self, raw: Value) -> Self {
+        self.raw = raw;
+        self
+    }
+}
+
+pub(super) trait WriteEngine: Send + Sync {
+    fn upsert<'a>(
+        &'a self,
+        index: &'a Index,
+        documents: &'a [Document],
+    ) -> HttpFuture<'a, Result<()>>;
+    fn delete<'a>(&'a self, index: &'a Index, keys: &'a [Value]) -> HttpFuture<'a, Result<()>>;
+}
+
+impl<E: Engine> WriteEngine for E {
+    fn upsert<'a>(
+        &'a self,
+        index: &'a Index,
+        documents: &'a [Document],
+    ) -> HttpFuture<'a, Result<()>> {
+        Box::pin(Engine::upsert(self, index, documents))
+    }
+
+    fn delete<'a>(&'a self, index: &'a Index, keys: &'a [Value]) -> HttpFuture<'a, Result<()>> {
+        Box::pin(Engine::delete(self, index, keys))
+    }
+}
+
+type Factory = Arc<
+    dyn Fn(Arc<Container>, EngineDefinition) -> HttpFuture<'static, Result<Arc<dyn WriteEngine>>>
+        + Send
+        + Sync,
+>;
+
+/// 为应用注册可延迟创建的搜索引擎。
+#[derive(Default)]
+pub struct Drivers(HashMap<String, Factory>);
+
+impl Drivers {
+    pub fn extend<E, F, Work>(&mut self, name: &str, factory: F) -> &mut Self
+    where
+        E: Engine,
+        F: Fn(Arc<Container>, EngineDefinition) -> Work + Send + Sync + 'static,
+        Work: Future<Output = Result<E>> + Send + 'static,
+    {
+        self.0.insert(
+            name.to_ascii_lowercase(),
+            Arc::new(move |container, definition| {
+                let engine = factory(container, definition);
+                Box::pin(async move { Ok(Arc::new(engine.await?) as Arc<dyn WriteEngine>) })
+            }),
+        );
+        self
+    }
+
+    pub(crate) fn install(self, container: &Container) -> Result<()> {
+        let runtime = container.make::<Runtime>()?;
+        runtime
+            .drivers
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(self.0);
+        Ok(())
+    }
+}
+
+/// 自定义驱动工厂收到的应用配置。
+#[derive(Clone, Debug)]
+pub struct EngineDefinition {
+    driver: String,
+    settings: Value,
+}
+
+impl EngineDefinition {
+    pub fn driver(&self) -> &str {
+        &self.driver
+    }
+
+    pub fn settings<T: DeserializeOwned>(&self) -> Result<T> {
+        serde_json::from_value(self.settings.clone()).map_err(|error| {
+            crate::Error::from(error).context(format!("无法读取搜索引擎 `{}` 的设置", self.driver))
+        })
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Runtime {
+    drivers: RwLock<HashMap<String, Factory>>,
+    engine: OnceCell<Arc<dyn WriteEngine>>,
+}
+
+impl Runtime {
+    fn factory(&self, name: &str) -> Result<Factory> {
+        self.drivers
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned()
+            .ok_or_else(|| crate::fail(format!("搜索引擎 `{name}` 未注册")))
+    }
+
+    pub(crate) fn validate(&self, config: &dyn crate::contracts::config::Repository) -> Result<()> {
+        let (driver, _) = configured(config);
+        if !matches!(driver.as_str(), "database" | "discard") {
+            self.factory(&driver)?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn current(
+        &self,
+        container: Arc<Container>,
+        definition: EngineDefinition,
+    ) -> Result<Arc<dyn WriteEngine>> {
+        let engine = self
+            .engine
+            .get_or_try_init(|| async {
+                let factory = self.factory(&definition.driver)?;
+                factory(container, definition).await
+            })
+            .await?;
+        Ok(engine.clone())
+    }
+}
+
+pub(super) fn configured(config: &dyn crate::contracts::config::Repository) -> (String, Value) {
+    let driver = config
+        .get("search.engine")
+        .and_then(|name| name.as_str().map(str::to_ascii_lowercase))
+        .unwrap_or_else(|| "database".into());
+    let settings = config
+        .get(&format!("search.engines.{driver}"))
+        .unwrap_or(Value::Null);
+    (driver, settings)
+}
+
+pub(super) async fn current(container: Arc<Container>) -> Result<Option<Arc<dyn WriteEngine>>> {
+    let config = container.make::<dyn crate::contracts::config::Repository>()?;
+    let (driver, settings) = configured(config.as_ref());
+    if matches!(driver.as_str(), "database" | "discard") {
+        return Ok(None);
+    }
+    container
+        .make::<Runtime>()?
+        .current(container, EngineDefinition { driver, settings })
+        .await
+        .map(Some)
+}

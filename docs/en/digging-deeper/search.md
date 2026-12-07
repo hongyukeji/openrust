@@ -164,7 +164,21 @@ let posts = Post::search(term)
 
 The generated `Post::search(term)` builds the query, and the result methods resolve the connection. `SEARCH_ENGINE` defaults to `database`. MySQL and PostgreSQL use native full-text matching for `full_text`; SQLite uses a case-insensitive substring match. Blank terms select all rows allowed by `indexed`, and an explicit sort takes precedence over relevance. The database keeps field weights as index metadata.
 
-For a custom index document, use `#[model(searchable(document = PostDocument))]`, derive `openrust::search::Document` on `PostDocument`, and implement `From<&Post>` for it. Move the search marks to the document. The database matches only marked text fields whose names correspond to actual model columns. Filtering or sorting on a computed document field returns an error before SQL runs. External index synchronization and semantic search are pending.
+For a custom index document, use `#[model(searchable(document = PostDocument))]`, derive `openrust::search::Document` on `PostDocument`, and implement `From<&Post>` for it. Move the search marks to the document. The database matches only marked text fields whose names correspond to actual model columns. Filtering or sorting on a computed document field returns an error before SQL runs.
+
+### Synchronize model writes {#synchronize-model-writes}
+
+Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync. Custom engine support currently covers document writes. Search result retrieval through those engines, background queue processing, and semantic search are pending.
+
+Model writes automatically sync after the database transaction commits. The driver receives the latest rows allowed by `Searchable::indexed` and removes keys that no longer match. `needs_reindex` controls whether an update triggers a sync. For models with an index scope or a custom document, the default checks all updates. For other models, the default checks the primary key and the marked fields. An automatic sync failure is reported after the database write, and an explicit sync returns its error to the caller.
+
+Call `search::sync` with a model, a model list, or a query to index rows changed through bulk operations. Wrap model writes in `search::without_syncing` to suppress automatic sync within that async scope. The database engine reads the table directly and requires no document sync for text search.
+
+```rust
+use openrust::search;
+
+search::sync(Post::query().filter(Post::published.eq(true))).await?;
+```
 
 ### Index visibility after a transaction {#index-transactions}
 

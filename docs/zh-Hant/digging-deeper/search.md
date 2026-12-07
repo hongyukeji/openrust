@@ -164,7 +164,21 @@ let posts = Post::search(term)
 
 產生的 `Post::search(term)` 只建立查詢，讀取結果時再解析資料庫連線。`SEARCH_ENGINE` 預設為 `database`。`full_text` 在 MySQL 與 PostgreSQL 使用原生全文比對，在 SQLite 使用不區分大小寫的子字串比對。空白搜尋詞會選取 `indexed` 允許的所有資料列，明確指定的排序優先於相關性。資料庫會將欄位權重保留在索引中繼資料中。
 
-使用自訂搜尋文件時，宣告 `#[model(searchable(document = PostDocument))]`，為 `PostDocument` 衍生 `openrust::search::Document` 並實作 `From<&Post>`，再將搜尋標記移到文件中。資料庫只比對名稱對應模型實際資料行的文字欄位。依計算產生的文件欄位篩選或排序會在執行 SQL 前回報錯誤。外部索引同步及語意搜尋尚待接入。
+使用自訂搜尋文件時，宣告 `#[model(searchable(document = PostDocument))]`，為 `PostDocument` 衍生 `openrust::search::Document` 並實作 `From<&Post>`，再將搜尋標記移到文件中。資料庫只比對名稱對應模型實際資料行的文字欄位。依計算產生的文件欄位篩選或排序會在執行 SQL 前回報錯誤。
+
+### 同步模型寫入 {#synchronize-model-writes}
+
+實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步時初始化。自訂引擎目前支援文件寫入，搜尋結果讀取、背景佇列及語意搜尋尚待接入。
+
+模型寫入會在資料庫交易提交後自動同步。驅動程式收到 `Searchable::indexed` 允許的最新資料列，並刪除已經超出範圍的主鍵。`needs_reindex` 決定更新是否觸發同步。具備索引範圍或自訂搜尋文件的模型預設檢查每次更新，其他模型檢查主鍵與已標記欄位。自動同步失敗會在資料庫寫入後回報，手動同步的錯誤會傳回呼叫端。
+
+批次操作後可用 `search::sync` 同步單一模型、模型清單或查詢傳回的資料列。透過 `search::without_syncing` 包裹模型寫入，可在目前的非同步範圍內暫停自動同步。資料庫引擎直接查詢模型資料表，文字搜尋無須同步文件。
+
+```rust
+use openrust::search;
+
+search::sync(Post::query().filter(Post::published.eq(true))).await?;
+```
 
 ### 交易後的索引可見性 {#index-transactions}
 

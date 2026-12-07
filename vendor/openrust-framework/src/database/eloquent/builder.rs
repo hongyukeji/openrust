@@ -2207,6 +2207,10 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         }
     }
 
+    pub(super) fn has_search_filters(&self) -> bool {
+        !self.predicates.is_empty() || self.query.has_predicates()
+    }
+
     pub fn set_query(mut self, mut query: query::Builder<'connection>) -> DatabaseResult<Self> {
         query.bind_connection()?;
         self.predicates = query.take_predicates();

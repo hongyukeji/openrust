@@ -4,6 +4,16 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Number, Value};
 
+mod engine;
+mod sync;
+
+pub use self::engine::{
+    Drivers, Engine, EngineDefinition, Filter, Hits, Operator, Ranking, Search, Sort,
+};
+#[doc(hidden)]
+pub use self::sync::SyncKey;
+pub use self::sync::{IntoSync, sync, without_syncing};
+pub(crate) use self::{engine::Runtime as SearchRuntime, sync::listen};
 pub use crate::database::eloquent::Searchable;
 pub use openrust_routing_macros::Document;
 
@@ -102,6 +112,7 @@ pub trait __Declared {
     const __DIMENSIONS: Option<u32>;
 
     fn __document(&self) -> Document;
+    fn __key_json(value: crate::database::Value) -> crate::database::DatabaseResult<Value>;
 }
 
 #[doc(hidden)]
@@ -109,6 +120,8 @@ pub trait __Declared {
 pub struct __Schema {
     pub(crate) fields: &'static [Field],
     pub(crate) columns: &'static [&'static str],
+    pub(crate) custom_document: bool,
+    pub(crate) dimensions: Option<u32>,
 }
 
 impl __Schema {
@@ -116,6 +129,8 @@ impl __Schema {
         Self {
             fields: M::__FIELDS,
             columns: M::__COLUMNS,
+            custom_document: M::__DOCUMENT.is_some(),
+            dimensions: M::__DIMENSIONS,
         }
     }
 }
@@ -228,6 +243,7 @@ const fn same_name(left: &[u8], right: &[u8]) -> bool {
 pub struct __Registration {
     index: &'static str,
     model: &'static str,
+    listen: fn(&crate::foundation::Application) -> crate::database::DatabaseResult<()>,
 }
 
 inventory::collect!(__Registration);
@@ -237,6 +253,7 @@ impl __Registration {
         Self {
             index: M::__INDEX,
             model: M::__NAME,
+            listen: sync::listen_to::<M>,
         }
     }
 }

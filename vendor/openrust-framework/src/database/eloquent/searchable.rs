@@ -9,7 +9,7 @@ use crate::{
     support::facades::Config,
 };
 
-use super::{Builder, Collection, IntoEager, Model, OrderColumn};
+use super::{Builder, Changes, Collection, IntoEager, Model, OrderColumn};
 
 const ENGINE_OPTIONS_UNSUPPORTED: &str = "数据库模型搜索不接受引擎专用选项，请使用 filter 或 limit";
 
@@ -42,6 +42,34 @@ pub trait Searchable: Model {
     /// 限定参与搜索的模型，并可为搜索结果指定默认预加载关系。
     fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
         query
+    }
+
+    /// 判断模型字段变更是否需要刷新索引。
+    fn needs_reindex(&self, changes: &Changes<Self>) -> bool {
+        let schema = Self::__search_schema();
+        if schema.is_some_and(|schema| {
+            schema.custom_document
+                || (schema.dimensions.is_some() && self.embedding_input().is_some())
+        }) || Self::indexed(Self::__declared_query()).has_search_filters()
+        {
+            return true;
+        }
+        changes.columns().any(|column| {
+            column == Self::__primary_key()
+                || schema.map_or_else(
+                    || {
+                        Self::searchable_columns()
+                            .iter()
+                            .any(|field| field.name() == column)
+                    },
+                    |schema| schema.fields.iter().any(|field| field.name == column),
+                )
+        })
+    }
+
+    /// 为声明了向量维数的模型提供嵌入文本。默认由标记的文本字段构成。
+    fn embedding_input(&self) -> Option<String> {
+        None
     }
 
     fn search(term: &str) -> DatabaseResult<SearchBuilder<Self>> {
@@ -480,7 +508,7 @@ impl<M: Searchable> SearchBuilder<M> {
             if engine
                 .as_ref()
                 .and_then(serde_json::Value::as_str)
-                .is_some_and(|engine| engine != "database")
+                .is_some_and(|engine| !engine.eq_ignore_ascii_case("database"))
             {
                 return Some(SearchError::Unsupported(
                     "声明式模型搜索目前只支持数据库引擎",

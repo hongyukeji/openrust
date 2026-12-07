@@ -415,7 +415,7 @@ impl Transaction {
         &self.connection
     }
 
-    pub(super) fn query_connection(&self) -> &Connection {
+    pub(crate) fn query_connection(&self) -> &Connection {
         &self.connection
     }
 
