@@ -1,12 +1,17 @@
+use std::fmt::Write as _;
+
 use crate::FeatureManager;
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    feature::{self, __Store},
     foundation::Application,
     support::facades::Artisan,
 };
 
 struct PurgeCommand(CommandDefinition);
+struct TypedPurgeCommand(CommandDefinition);
+
 pub(crate) fn register() -> Result<(), ConsoleError> {
     Artisan::add(Box::new(FeatureMakeCommand(CommandDefinition::new(
         Syntax::new("pennant:feature")
@@ -31,8 +36,93 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .action(ArgAction::SetTrue),
             )
             .arg(Arg::new("store").long("store")),
+    ))))?;
+    Artisan::add(Box::new(TypedPurgeCommand(CommandDefinition::new(
+        Syntax::new("feature:purge")
+            .about("清除类型化特性的存储值")
+            .arg(Arg::new("features").value_name("FEATURES").num_args(0..))
+            .arg(Arg::new("except").long("except").action(ArgAction::Append))
+            .arg(
+                Arg::new("except-defined")
+                    .long("except-defined")
+                    .action(ArgAction::SetTrue),
+            ),
     ))))
 }
+
+impl Command for TypedPurgeCommand {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let store = app.make::<dyn __Store>().await.map_err(error)?;
+            let mut stored = store.stored_names().await.map_err(error)?;
+            stored.sort_unstable();
+            stored.dedup();
+            let mut names = match input.matches().get_many::<String>("features") {
+                None => stored,
+                Some(requested) => {
+                    let mut requested = requested.cloned().collect::<Vec<_>>();
+                    requested.sort_unstable();
+                    requested.dedup();
+                    requested.retain(|name| {
+                        if stored.binary_search(name).is_ok() || feature::find(name).is_some() {
+                            return true;
+                        }
+                        let message = match feature::__similar_name(name) {
+                            Some(similar) => {
+                                format!("特性 `{name}` 未定义也未存储，是否指 `{similar}`？")
+                            }
+                            None => format!("特性 `{name}` 未定义也未存储。"),
+                        };
+                        let _ = writeln!(output.stderr, "{message}");
+                        false
+                    });
+                    requested
+                }
+            };
+            let except = input
+                .matches()
+                .get_many::<String>("except")
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+            let except_defined = input.matches().get_flag("except-defined");
+            names.retain(|name| {
+                !(except.contains(&name) || except_defined && feature::find(name).is_some())
+            });
+            if names.is_empty() {
+                let _ = writeln!(output.stderr, "没有需要清理的特性。");
+                return Ok(0);
+            }
+            let targets = names.iter().map(String::as_str).collect::<Vec<_>>();
+            store.purge(&targets).await.map_err(error)?;
+            if store.is_process_local().map_err(error)? {
+                let _ = writeln!(
+                    output.stderr,
+                    "内存特性存储仅作用于当前进程，其他进程中的值仍会保留。"
+                );
+            }
+            match targets.as_slice() {
+                [name] => {
+                    let _ = writeln!(output.stderr, "已清理特性 `{name}`。");
+                }
+                _ => {
+                    let _ = writeln!(output.stderr, "已清理 {} 项特性。", targets.len());
+                }
+            }
+            Ok(0)
+        })
+    }
+}
+
 impl Command for PurgeCommand {
     fn definition(&self) -> &CommandDefinition {
         &self.0

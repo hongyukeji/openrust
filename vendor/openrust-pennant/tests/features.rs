@@ -622,6 +622,13 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
         second.get("/api/typed").await.unwrap().assert_ok().body(),
         b"first"
     );
+    let purge = first.artisan(["feature:purge", "release_name"]).await;
+    purge.assert_successful();
+    assert!(purge.stderr.contains("仅作用于当前进程"));
+    assert_eq!(
+        first.get("/api/typed").await.unwrap().assert_ok().body(),
+        b"first"
+    );
     first
         .app()
         .scope(async {
@@ -758,6 +765,49 @@ async fn configured_feature_store_serves_external_flags_in_http() {
     );
     assert_eq!(remote.inserts.load(Ordering::Relaxed), inserts);
     assert_eq!(calls.load(Ordering::Relaxed), 1);
+
+    let purge = app.artisan(["feature:purge", "--except-defined"]).await;
+    purge.assert_successful();
+    assert!(purge.stderr.contains("已清理特性 `remote-banner`"));
+    assert!(!purge.stderr.contains("当前进程"));
+    assert!(
+        remote
+            .stored_names()
+            .await
+            .unwrap()
+            .iter()
+            .any(|name| name == "new-checkout")
+    );
+    assert_eq!(
+        app.get("/api/external").await.unwrap().assert_ok().body(),
+        b"false"
+    );
+    let purge = app
+        .artisan([
+            "feature:purge",
+            "new_checkout",
+            "new-checkout",
+            "new-checkout",
+        ])
+        .await;
+    purge.assert_successful();
+    assert!(purge.stderr.contains("是否指 `new-checkout`"));
+    assert!(purge.stderr.contains("已清理特性 `new-checkout`"));
+    assert!(
+        !remote
+            .stored_names()
+            .await
+            .unwrap()
+            .iter()
+            .any(|name| name == "new-checkout")
+    );
+    let kept = app
+        .artisan(["feature:purge", "banner", "--except=banner"])
+        .await;
+    kept.assert_successful();
+    assert!(kept.stderr.contains("没有需要清理的特性"));
+    let _ = app.artisan(["feature:purge"]).await.assert_successful();
+    assert!(remote.stored_names().await.unwrap().is_empty());
 }
 
 #[tokio::test]

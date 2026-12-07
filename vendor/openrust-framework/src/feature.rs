@@ -10,6 +10,8 @@ mod any;
 mod check;
 mod middleware;
 mod store;
+#[doc(hidden)]
+pub use any::__similar_name;
 pub use any::{__Activate, __ActivateWith, __Flag, __For, AnyFlag, defined, find};
 #[doc(hidden)]
 pub use check::{Fakes, Memos};
@@ -264,6 +266,11 @@ pub trait __Store: Send + Sync {
         value: Option<Json>,
     ) -> BoxFuture<'a, Result<()>>;
     fn defined_for<'a>(&'a self, scope: &'a ScopeKey) -> BoxFuture<'a, Result<Vec<String>>>;
+    fn stored_names(&self) -> BoxFuture<'_, Result<Vec<String>>>;
+    fn purge<'a>(&'a self, names: &'a [&'a str]) -> BoxFuture<'a, Result<()>>;
+    fn is_process_local(&self) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 async fn store() -> Result<Arc<dyn __Store>> {

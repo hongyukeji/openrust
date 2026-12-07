@@ -1252,6 +1252,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 实际 Artisan 建表及 HTTP Blade 消费验证登录和游客请求。每个请求对特性表只有一次批量查询，绑定同时包含全局与用户或游客作用域。后续检查复用结果。覆盖缺少中间件、未知名称建议和其他作用域错误。WSL2 Linux x86_64 使用 Rust 1.95.0，SQLite 扩展套件 30 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的存储回归各 14 项通过。
 - 根应用关闭 Pennant、单独启用及组合 Inertia 均通过包发现、配置缓存和 Artisan 检查。定向严格 Clippy、全仓格式、三语站点构建和 36 项浏览器检查通过。品牌扫描维持 44 处既有诊断。日志见 `target/tmp/rel-v01-wsl/lr05-pennant-share/`。类型化配置读取和注入、重复名称的独立消费者，以及 Artisan 与类型化存储的一致性继续对齐。
 
+## LR-05 Pennant Artisan 类型化清理
+
+- 从 `master` 的 `ae4d1d156` 接续。`feature:purge` 通过应用容器解析与类型化读写相同的存储。无名称时使用存储现有名称。显式名称去重并识别已编译及已存储的名称。支持重复 `--except`、`--except-defined`、未知名称的拼写提示和内存驱动的进程范围提示。原有 Pennant 类式命令 `pennant:purge` 继续使用其命令选项和存储语义。 [固定 Rust 命令实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/feature/provider.rs) · [固定 Rust 消费者测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/feature.rs)
+- 实际 Artisan 清理后从下一个 HTTP 请求核对值。自定义存储覆盖 `stored_names`、具名及无参清理、重复名称、未知名称、两个排除选项和已有外部值。内存覆盖警告和清理后重新解析。Rust 1.95.0 WSL2 的 SQLite 扩展套件通过 30 项。MySQL 8.4.13 和 PostgreSQL 18.7 的定向套件各通过 14 项。
+- 根应用关闭 Pennant、单独启用及组合 Inertia 均通过 Artisan 包发现、配置缓存及命令可见性检查。启用组合执行了 `feature:purge --except-defined`。全仓格式、定向严格 Clippy、三语站点构建和 36 项浏览器检查通过。品牌扫描维持 44 处既有诊断。日志见 `target/tmp/rel-v01-wsl/lr05-pennant-purge/`。接续类型化配置读取与注入、重复声明的独立启动消费者。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

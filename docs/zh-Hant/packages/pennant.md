@@ -141,6 +141,8 @@ store.activate_for_everyone("new-api", serde_json::json!(true)).await?;
 
 `pennant:feature` 在 `app/features` 建立 Rust 類別；請宣告其模組並在 Provider 註冊工廠。`stubs/feature.rs.stub` 可覆蓋範本。除非傳入 `--force`，既有檔案會保留。清理命令刪除儲存值並保留定義；`pennant:clear` 是 `pennant:purge` 的別名。部署後透過 `./main artisan` 執行。
 
+執行 `./artisan feature:purge` 可清理目前型別化特性儲存中的值。傳入儲存名稱可清理指定特性。重複傳入 `--except=name` 可保留各指定特性，使用 `--except-defined` 可保留程式碼宣告的全部特性。使用 `FEATURE_STORE=memory` 時，每個處理程序各自持有特性值。
+
 ```sh
 ./artisan pennant:feature NewApi
 ./artisan pennant:purge new-api theme

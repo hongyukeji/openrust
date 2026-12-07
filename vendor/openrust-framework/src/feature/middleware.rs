@@ -151,10 +151,8 @@ pub(crate) fn template_value(name: &str) -> io::Result<Json> {
             "特性 `{name}` 不属于当前用户或全局作用域"
         )));
     }
-    let normalized = name.replace('-', "_");
-    let similar = any::defined().find(|flag| flag.name().replace('-', "_") == normalized);
-    Err(io::Error::other(match similar {
-        Some(flag) => format!("未知特性 `{name}`，是否指 `{}`？", flag.name()),
+    Err(io::Error::other(match any::__similar_name(name) {
+        Some(similar) => format!("未知特性 `{name}`，是否指 `{similar}`？"),
         None => format!("未知特性 `{name}`"),
     }))
 }

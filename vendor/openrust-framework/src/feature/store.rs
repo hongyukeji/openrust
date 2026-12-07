@@ -196,4 +196,12 @@ impl<S: FeatureStore> __Store for RegisteredStore<S> {
     fn defined_for<'a>(&'a self, scope: &'a ScopeKey) -> __StoreFuture<'a, Vec<String>> {
         Box::pin(self.0.defined_for(scope))
     }
+
+    fn stored_names(&self) -> __StoreFuture<'_, Vec<String>> {
+        Box::pin(self.0.stored_names())
+    }
+
+    fn purge<'a>(&'a self, names: &'a [&'a str]) -> __StoreFuture<'a, ()> {
+        Box::pin(self.0.purge(names))
+    }
 }

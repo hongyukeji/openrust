@@ -96,10 +96,7 @@ async fn boot_typed_store(
         return Ok(false);
     }
     let (store, migration) = match name.as_str() {
-        "memory" => (
-            TypedStore::Configured(Arc::new(ArrayDriver::default())),
-            false,
-        ),
+        "memory" => (TypedStore::Memory(Arc::new(ArrayDriver::default())), false),
         "database" => {
             let connection = config
                 .get("features.connection")

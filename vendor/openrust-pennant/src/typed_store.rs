@@ -10,12 +10,14 @@ pub(crate) enum TypedStore {
         manager: Arc<FeatureManager>,
         memory: Arc<ArrayDriver>,
     },
+    Memory(Arc<ArrayDriver>),
     Configured(Arc<dyn Driver>),
 }
 
 impl TypedStore {
     fn driver(&self) -> openrust::Result<Arc<dyn Driver>> {
         match self {
+            Self::Memory(driver) => Ok(driver.clone()),
             Self::Configured(driver) => Ok(driver.clone()),
             Self::Legacy { manager, memory } => {
                 let store = manager.store(None)?;
@@ -101,6 +103,28 @@ impl __Store for TypedStore {
                 .driver()?
                 .defined_features_for_scope(&Scope::Custom(scope.as_str().into()))?
                 .unwrap_or_default())
+        })
+    }
+
+    fn stored_names(&self) -> __StoreFuture<'_, Vec<String>> {
+        Box::pin(async move { Ok(self.driver()?.stored().await?) })
+    }
+
+    fn purge<'a>(&'a self, names: &'a [&'a str]) -> __StoreFuture<'a, ()> {
+        Box::pin(async move {
+            let names = names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>();
+            Ok(self.driver()?.purge(Some(&names)).await?)
+        })
+    }
+
+    fn is_process_local(&self) -> openrust::Result<bool> {
+        Ok(match self {
+            Self::Memory(_) => true,
+            Self::Configured(_) => false,
+            Self::Legacy { manager, .. } => manager.is_array_store(&manager.get_default_driver()?),
         })
     }
 }

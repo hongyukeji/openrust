@@ -141,6 +141,8 @@ Add `EnsureFeaturesAreActive::using(["new-api"])` to a native route group using 
 
 `pennant:feature` creates a Rust class under `app/features`; declare its module and register the factory in your Provider. `stubs/feature.rs.stub` overrides the template. Existing files are preserved unless `--force` is supplied. Purge commands delete stored values while retaining definitions; `pennant:clear` aliases `pennant:purge`. Use deployed commands through `./main artisan`.
 
+For typed flags, run `./artisan feature:purge` to clear the values in the active feature store. Pass stored names to clear selected flags. Use `--except=name` repeatedly to keep individual flags, or `--except-defined` to keep all flags declared in code. With `FEATURE_STORE=memory`, each process holds its own values.
+
 ```sh
 ./artisan pennant:feature NewApi
 ./artisan pennant:purge new-api theme

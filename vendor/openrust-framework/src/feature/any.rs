@@ -134,6 +134,16 @@ pub fn defined() -> impl Iterator<Item = AnyFlag> {
     flags.into_iter().map(|flag| AnyFlag(Kind::Defined(flag)))
 }
 
+#[doc(hidden)]
+pub fn __similar_name(name: &str) -> Option<&'static str> {
+    let normalized = name.replace('-', "_");
+    inventory::iter::<__Registration>
+        .into_iter()
+        .map(|flag| flag.name)
+        .filter(|candidate| candidate.replace('-', "_") == normalized)
+        .min()
+}
+
 pub(super) async fn find_for<S: HasFeatures>(
     scope: Option<&S>,
     name: &str,
