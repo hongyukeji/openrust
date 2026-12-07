@@ -291,15 +291,15 @@ Redis Cluster 插槽遷移期間，清理批次涉及缺少的鍵，或同一批
 
 `between_blocked_attempts_sleep_for(milliseconds)` 設定傳回之控制代碼的 `block` 和 `block_with` 重試間隔，預設為 250 毫秒。間隔為 0 時，每次重試前會讓出 Tokio 執行權。
 
-```rust
-use std::time::Duration;
+鎖租期、重試間隔與等待時長支援原生時間區間。`block_for` 等待取得鎖，持鎖執行回呼的 `block_with` 接收相同的時間參數。還原的控制代碼可透過 `refresh_for(10.seconds())` 延長仍有效的鎖租期。直接傳入的租期必須為正數。既有選用 `Duration` 介面仍支援驅動程式預設租期。
 
-use openrust::{cache::CacheResult, support::facades::Cache};
+```rust
+use openrust::{cache::CacheResult, support::facades::Cache, time::ToSpan};
 
 pub async fn ready_for_report() -> CacheResult<bool> {
-    let mut lock = Cache::lock("report", Some(Duration::from_secs(10)))?
-        .between_blocked_attempts_sleep_for(25)?;
-    lock.block(Duration::from_secs(2)).await?;
+    let mut lock = Cache::lock("report", 10.seconds())?
+        .between_attempts(25.milliseconds())?;
+    lock.block_for(2.seconds()).await?;
     let owned = lock.is_owned_by_current_process().await;
     lock.release().await?;
     owned

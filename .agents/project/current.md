@@ -57,7 +57,7 @@ LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测�
 
 LR-04 原生 Lottery 已通过实际 HTTP 应用级抽样、会话清理顺序及三语文档验收，固定 feature flag 消费者已通过 SQLite、MySQL 和 PostgreSQL，macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
 
-LR-04 原生 UTC 时钟、Jiff 导出、Dates 日期辅助 trait、ExactDuration、Moment 和应用原生时间位移已通过实际 HTTP 与既有时间位移测试。队列延迟参数通过三库派发验收，Blade 日期辅助入口通过实际 HTTP 渲染，缓存 TTL 通过文件与三库实际过期验收。接续缓存锁及其余时间参数消费者。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
+LR-04 原生 UTC 时钟、Jiff 导出、Dates 日期辅助 trait、ExactDuration、Moment 和应用原生时间位移已通过实际 HTTP 与既有时间位移测试。队列延迟参数通过三库派发验收，Blade 日期辅助入口通过实际 HTTP 渲染，缓存 TTL 和锁原生时间参数通过文件与三库实测。接续应用时钟控制缓存过期及其余时间参数消费者。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
 
 LR-05 Fortify API 预设的根路径已通过真实 HTTP 和完整用户套件回归。资料、密码和双因素管理重合的账户路由由 API 处理，仍支持单独配置的 Fortify 地址和邮件落地。 [用户套件账本](audits/user-auth-starter/README.md#lr-05-api-预设的根路径与-fortify-装配)
 

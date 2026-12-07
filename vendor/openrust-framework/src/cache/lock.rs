@@ -7,12 +7,37 @@ use std::{
 
 use tokio::runtime::Handle;
 
-use crate::contracts::cache::Lock as LockContract;
+use crate::{contracts::cache::Lock as LockContract, time::ExactDuration};
 
 use super::{
     CacheError, CacheFuture, CacheResult, Value, backend,
     engine::{Change, Engine, Record, expires, now},
 };
+
+/// 将锁门面的租期转换为后端使用的可选精确时长。
+pub trait IntoLockLease {
+    fn into_lock_lease(self) -> CacheResult<Option<Duration>>;
+}
+
+impl<T: Into<ExactDuration>> IntoLockLease for T {
+    fn into_lock_lease(self) -> CacheResult<Option<Duration>> {
+        positive_duration(self).map(Some)
+    }
+}
+
+impl IntoLockLease for Option<Duration> {
+    fn into_lock_lease(self) -> CacheResult<Option<Duration>> {
+        Ok(self)
+    }
+}
+
+fn positive_duration(value: impl Into<ExactDuration>) -> CacheResult<Duration> {
+    let duration = Duration::from(value.into());
+    if duration.is_zero() {
+        return Err(CacheError::InvalidValue);
+    }
+    Ok(duration)
+}
 
 impl dyn LockContract {
     /// Compares the backend owner with the given token. `None` tests for no owner.
@@ -30,13 +55,31 @@ impl dyn LockContract {
 
     /// Sets the interval used by `block` and `block_with` on this handle.
     pub fn between_blocked_attempts_sleep_for(
-        mut self: Box<Self>,
+        self: Box<Self>,
         milliseconds: u64,
+    ) -> CacheResult<Box<Self>> {
+        self.between_attempts(Duration::from_millis(milliseconds))
+    }
+
+    /// 设置等待期间每次尝试之间的精确时长。
+    pub fn between_attempts(
+        mut self: Box<Self>,
+        wait: impl Into<ExactDuration>,
     ) -> CacheResult<Box<Self>> {
         *self
             .retry_interval_mut()
-            .ok_or(CacheError::LockRetryIntervalUnsupported)? = Duration::from_millis(milliseconds);
+            .ok_or(CacheError::LockRetryIntervalUnsupported)? = wait.into().into();
         Ok(self)
+    }
+
+    /// 在指定时长内等待获取原子锁。
+    pub async fn block_for(&mut self, wait: impl Into<ExactDuration>) -> CacheResult<()> {
+        self.block(wait.into().into()).await
+    }
+
+    /// 当前句柄持有锁时延长租期。
+    pub async fn refresh_for(&mut self, lease: impl Into<ExactDuration>) -> CacheResult<bool> {
+        self.refresh(Some(positive_duration(lease)?)).await
     }
 
     /// Attempts once, returning `None` if another owner is holding the lock.
@@ -56,13 +99,13 @@ impl dyn LockContract {
     /// Waits for a lock, then runs the callback and releases its ownership.
     pub async fn block_with<T, F>(
         self: Box<Self>,
-        wait: Duration,
+        wait: impl Into<ExactDuration>,
         callback: impl FnOnce() -> F,
     ) -> CacheResult<T>
     where
         F: Future<Output = CacheResult<T>>,
     {
-        let lock = acquire_scoped(self, Some(wait))
+        let lock = acquire_scoped(self, Some(wait.into().into()))
             .await?
             .expect("a blocking acquisition cannot return a miss");
         run_locked(lock, callback).await

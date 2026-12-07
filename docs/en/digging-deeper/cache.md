@@ -291,15 +291,15 @@ The file store coordinates processes that use the same cache directory on the ho
 
 `between_blocked_attempts_sleep_for(milliseconds)` sets the interval for `block` and `block_with` on the returned handle. The default is 250 ms. A zero interval yields to other Tokio tasks between attempts.
 
-```rust
-use std::time::Duration;
+Use native time spans for lock leases, retry intervals, and waits. `block_for` waits for acquisition, and `block_with` accepts the same time parameters for a scoped callback. A restored handle can renew an active lease using `refresh_for(10.seconds())`. Direct lease durations must be positive. The existing optional `Duration` API remains available for driver-specific default leases.
 
-use openrust::{cache::CacheResult, support::facades::Cache};
+```rust
+use openrust::{cache::CacheResult, support::facades::Cache, time::ToSpan};
 
 pub async fn ready_for_report() -> CacheResult<bool> {
-    let mut lock = Cache::lock("report", Some(Duration::from_secs(10)))?
-        .between_blocked_attempts_sleep_for(25)?;
-    lock.block(Duration::from_secs(2)).await?;
+    let mut lock = Cache::lock("report", 10.seconds())?
+        .between_attempts(25.milliseconds())?;
+    lock.block_for(2.seconds()).await?;
     let owned = lock.is_owned_by_current_process().await;
     lock.release().await?;
     owned

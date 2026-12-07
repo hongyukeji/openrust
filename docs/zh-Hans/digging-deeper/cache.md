@@ -291,15 +291,15 @@ Redis Cluster 槽迁移期间，清理批次涉及缺失的键，或同一批次
 
 `between_blocked_attempts_sleep_for(milliseconds)` 设置返回句柄的 `block` 和 `block_with` 重试间隔，默认 250 毫秒。间隔为 0 时，每次重试前让出 Tokio 执行权。
 
-```rust
-use std::time::Duration;
+锁租期、重试间隔与等待时长支持原生时间区间。`block_for` 等待获取锁，持锁执行回调的 `block_with` 接收相同的时间参数。恢复的句柄可以通过 `refresh_for(10.seconds())` 续期仍有效的锁。直接传入的租期必须为正数。既有可选 `Duration` 接口仍支持驱动默认租期。
 
-use openrust::{cache::CacheResult, support::facades::Cache};
+```rust
+use openrust::{cache::CacheResult, support::facades::Cache, time::ToSpan};
 
 pub async fn ready_for_report() -> CacheResult<bool> {
-    let mut lock = Cache::lock("report", Some(Duration::from_secs(10)))?
-        .between_blocked_attempts_sleep_for(25)?;
-    lock.block(Duration::from_secs(2)).await?;
+    let mut lock = Cache::lock("report", 10.seconds())?
+        .between_attempts(25.milliseconds())?;
+    lock.block_for(2.seconds()).await?;
     let owned = lock.is_owned_by_current_process().await;
     lock.release().await?;
     owned

@@ -228,12 +228,55 @@ async fn backend() -> CacheResult<Json> {
     assert!(Cache::touch("native_many", 0.seconds()).await?);
     assert!(Cache::missing("native_many").await?);
     assert!(!Cache::add("native_negative", &value, (-1).seconds()).await?);
+    assert!(matches!(
+        Cache::lock("zero_lease", 0.seconds()),
+        Err(CacheError::InvalidValue)
+    ));
+    assert!(matches!(
+        Cache::lock("negative_lease", (-1).seconds()),
+        Err(CacheError::InvalidValue)
+    ));
+    let mut owner = Cache::lock("native_lock", 2.seconds())?;
+    owner.block_for(0.seconds()).await?;
+    let mut restored = Cache::restore_lock("native_lock", owner.owner())?;
+    assert!(restored.is_owned_by_current_process().await?);
+    assert!(matches!(
+        restored.refresh_for(0.seconds()).await,
+        Err(CacheError::InvalidValue)
+    ));
+    assert!(restored.refresh_for(10.seconds()).await?);
+    let mut contender =
+        Cache::lock("native_lock", 10.seconds())?.between_attempts(10.milliseconds())?;
+    assert!(matches!(
+        contender.block_for(30.milliseconds()).await,
+        Err(CacheError::LockTimeout)
+    ));
+    assert!(!contender.refresh_for(10.seconds()).await?);
+    assert!(matches!(
+        Cache::lock("native_lock", 10.seconds())?
+            .block_with(0.seconds(), || async { Ok(()) })
+            .await,
+        Err(CacheError::LockTimeout)
+    ));
     assert!(Cache::put("relative", &value, 2.seconds()).await?);
     assert_eq!(Cache::get("relative").await?, Some(value.clone()));
     // 数据库后端向上取整到整数秒，最多增加不足一秒的有效期。
     tokio::time::sleep(Duration::from_millis(3100)).await;
     assert!(Cache::missing("relative").await?);
     assert_eq!(Cache::get("native_add").await?, Some(value));
+    assert!(restored.is_owned_by_current_process().await?);
+    assert!(owner.release().await?);
+    assert_eq!(
+        contender
+            .block_with(1.second(), || async { Ok(42) })
+            .await?,
+        42
+    );
+    assert!(
+        !Cache::lock("native_lock", 10.seconds())?
+            .is_locked()
+            .await?
+    );
     let repository = Cache::store(None)?;
     Cache::set_default_cache_time(Some(17))?;
     let memo = Cache::memo(None)?;

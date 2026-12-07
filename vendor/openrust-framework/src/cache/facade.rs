@@ -1,4 +1,4 @@
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, sync::Arc};
 
 use crate::{
     container::ServiceKey,
@@ -10,8 +10,8 @@ use crate::{
 };
 
 use super::{
-    CacheManager, CacheResult, FlexibleOptions, IntoTtl, Repository, TaggedCache, Ttl, Value,
-    limiters::ConcurrencyLimiterBuilder,
+    CacheManager, CacheResult, FlexibleOptions, IntoLockLease, IntoTtl, Repository, TaggedCache,
+    Ttl, Value, limiters::ConcurrencyLimiterBuilder,
 };
 
 /// Resolves cache operations for the current application.
@@ -339,16 +339,16 @@ impl Cache {
             .await
     }
 
-    pub fn lock(name: &str, lease: Option<Duration>) -> CacheResult<Box<dyn Lock>> {
+    pub fn lock(name: &str, lease: impl IntoLockLease) -> CacheResult<Box<dyn Lock>> {
         Self::lock_with_owner(name, lease, None)
     }
 
     pub fn lock_with_owner(
         name: &str,
-        lease: Option<Duration>,
+        lease: impl IntoLockLease,
         owner: Option<&str>,
     ) -> CacheResult<Box<dyn Lock>> {
-        Self::store(None)?.lock(name, lease, owner)
+        Self::store(None)?.lock(name, lease.into_lock_lease()?, owner)
     }
 
     pub fn restore_lock(name: &str, owner: &str) -> CacheResult<Box<dyn Lock>> {
