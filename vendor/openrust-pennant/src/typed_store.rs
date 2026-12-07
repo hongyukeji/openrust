@@ -5,18 +5,26 @@ use serde_json::Value;
 
 use crate::{Driver, FeatureManager, Scope, drivers::ArrayDriver};
 
-pub(crate) struct TypedStore {
-    pub(crate) manager: Arc<FeatureManager>,
-    pub(crate) memory: Arc<ArrayDriver>,
+pub(crate) enum TypedStore {
+    Legacy {
+        manager: Arc<FeatureManager>,
+        memory: Arc<ArrayDriver>,
+    },
+    Configured(Arc<dyn Driver>),
 }
 
 impl TypedStore {
     fn driver(&self) -> openrust::Result<Arc<dyn Driver>> {
-        let store = self.manager.store(None)?;
-        if self.manager.is_array_store(store.store_name()) {
-            return Ok(self.memory.clone());
+        match self {
+            Self::Configured(driver) => Ok(driver.clone()),
+            Self::Legacy { manager, memory } => {
+                let store = manager.store(None)?;
+                if manager.is_array_store(store.store_name()) {
+                    return Ok(memory.clone());
+                }
+                Ok(store.get_driver())
+            }
         }
-        Ok(store.get_driver())
     }
 }
 

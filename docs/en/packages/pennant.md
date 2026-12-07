@@ -71,6 +71,14 @@ Use `feature::fake(flag, value)` or `feature::fake_using(flag, |scope| ...)` in 
 
 Use `feature::find(name)` to discover a compiled flag and `scope.features().find(name).await?` to include flags declared by the active store. `feature::defined()` lists compiled flags by stored name. `scope.features().all().await?` reads the values for the scope. For a named flag, `is_for::<Scope>()` checks its scope and `is_rich()` identifies flags that accept a rich value. `feature::everyone()` changes or clears stored values across scopes. A scope without a value still uses the flag's resolver.
 
+## Typed feature stores {#typed-feature-stores}
+
+Set `FEATURE_STORE=memory` for application-local memory or `FEATURE_STORE=database` for database storage. `DB_FEATURE_CONNECTION` selects the database connection and `DB_FEATURE_TABLE` defaults to `features`. Apply a migration for a custom table or connection. Existing applications can continue to choose the typed store through `PENNANT_STORE` when `FEATURE_STORE` and the database settings are absent.
+
+Implement `openrust::feature::FeatureStore` to read and write JSON text keyed by feature name and `ScopeKey`. Register the factory with `services.features().extend("remote", factory)` inside `with_services`, then set `FEATURE_STORE=remote`. Names are case-insensitive. The selected factory receives the application container and runs once during startup. A factory error prevents startup.
+
+Have `FeatureStore::defined_for` return names defined by the store. A scoped `find` or `all` includes those flags, and a missing stored value reads as inactive. An explicit activation writes a value. `feature::everyone()` updates existing rows or clears values across scopes.
+
 ## Feature classes {#feature-classes}
 
 Implement `FeatureDefinition`, then register an asynchronous factory with `define_class`. The factory may resolve container dependencies. `name` supplies a custom name; `accepts_null_scope` explicitly replaces PHP parameter reflection. A non-null result from `before` overrides stored values without persisting it. Values already cached take precedence; `flush_cache` lets the hook run again. Returning `None` from `before` delegates to the driver.

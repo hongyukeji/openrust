@@ -71,6 +71,14 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 使用 `feature::find(name)` 查找編譯期特性，或透過 `scope.features().find(name).await?` 同時查找目前儲存所宣告的特性。`feature::defined()` 依儲存名稱列出編譯期特性，`scope.features().all().await?` 讀取目前作用域的值。依名稱取得特性後，可用 `is_for::<Scope>()` 核對作用域，並用 `is_rich()` 判斷是否接收豐富值。`feature::everyone()` 批次更新或清除各作用域已儲存的值，首次遇到的作用域仍透過解析器取值。
 
+## 型別化特性儲存 {#typed-feature-stores}
+
+用 `FEATURE_STORE=memory` 選擇應用程式執行個體內的記憶體儲存，用 `FEATURE_STORE=database` 選擇資料庫儲存。`DB_FEATURE_CONNECTION` 選擇資料庫連線，`DB_FEATURE_TABLE` 預設為 `features`。自訂資料表或連線需要部署對應的遷移。省略 `FEATURE_STORE` 與資料庫設定時，既有應用程式可繼續用 `PENNANT_STORE` 選擇型別化特性的儲存。
+
+實作 `openrust::feature::FeatureStore`，以特性名稱與 `ScopeKey` 為鍵讀寫 JSON 文字。在 `with_services` 內用 `services.features().extend("remote", factory)` 註冊工廠，再設定 `FEATURE_STORE=remote`。驅動名稱不區分大小寫。選中的工廠接收應用程式容器，啟動時執行一次。工廠回傳錯誤會使應用程式啟動失敗。
+
+透過 `FeatureStore::defined_for` 回傳儲存自行定義的名稱。作用域的 `find` 和 `all` 會包含這些特性，缺少儲存值時讀取為未啟用。明確啟用會寫入儲存。`feature::everyone()` 可更新既有紀錄或跨作用域清除值。
+
 ## 類別式特性 {#feature-classes}
 
 實作 `FeatureDefinition`，用 `define_class` 登記非同步工廠。工廠可以解析容器依賴。`name` 指定自訂名稱；`accepts_null_scope` 明確替代 PHP 參數反射。`before` 回傳非空結果時覆蓋已儲存值，但不會持久化覆蓋值。既有快取優先；`flush_cache` 後重新執行鉤子。`before` 回傳 `None` 時交由驅動處理。

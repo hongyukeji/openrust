@@ -3,7 +3,9 @@ use openrust::database::{
     Connection, DatabaseManager,
     migrations::{MigrationRegistry, Migrator, RunOptions},
 };
-use openrust::feature::{self, HasFeatures, OptionalFeatures, ScopeKey, flag};
+use openrust::feature::{
+    self, FeatureStore, HasFeatures, OptionalFeatures, ScopeKey, StoredValues, flag,
+};
 use openrust_pennant::{
     Driver, FeatureManager, PennantServiceProvider, Scope,
     drivers::{ArrayDriver, Decorator},
@@ -12,10 +14,99 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
 };
+
+#[derive(Clone, Default)]
+struct RemoteFlags {
+    rows: Arc<Mutex<StoredValues>>,
+    inserts: Arc<AtomicUsize>,
+}
+
+impl FeatureStore for RemoteFlags {
+    async fn get_many(
+        &self,
+        names: &[&str],
+        scopes: &[ScopeKey],
+    ) -> openrust::Result<StoredValues> {
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((name, scope), _)| names.contains(&name.as_str()) && scopes.contains(scope))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect())
+    }
+
+    async fn add(
+        &self,
+        name: &str,
+        scope: &ScopeKey,
+        value: &str,
+    ) -> openrust::Result<Option<String>> {
+        use std::collections::hash_map::Entry;
+        self.inserts.fetch_add(1, Ordering::Relaxed);
+        let mut rows = self.rows.lock().unwrap();
+        Ok(match rows.entry((name.into(), scope.clone())) {
+            Entry::Occupied(row) => Some(row.get().clone()),
+            Entry::Vacant(row) => {
+                row.insert(value.into());
+                None
+            }
+        })
+    }
+
+    async fn set(&self, name: &str, scope: &ScopeKey, value: &str) -> openrust::Result<()> {
+        self.rows
+            .lock()
+            .unwrap()
+            .insert((name.into(), scope.clone()), value.into());
+        Ok(())
+    }
+
+    async fn update_all(&self, name: &str, value: &str) -> openrust::Result<()> {
+        for ((feature, _), stored) in self.rows.lock().unwrap().iter_mut() {
+            if feature == name {
+                value.clone_into(stored);
+            }
+        }
+        Ok(())
+    }
+
+    async fn forget(&self, name: &str, scope: &ScopeKey) -> openrust::Result<()> {
+        self.rows
+            .lock()
+            .unwrap()
+            .remove(&(name.into(), scope.clone()));
+        Ok(())
+    }
+
+    async fn purge(&self, names: &[&str]) -> openrust::Result<()> {
+        assert!(!names.is_empty());
+        self.rows
+            .lock()
+            .unwrap()
+            .retain(|(name, _), _| !names.contains(&name.as_str()));
+        Ok(())
+    }
+
+    async fn stored_names(&self) -> openrust::Result<Vec<String>> {
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .keys()
+            .map(|(name, _)| name.clone())
+            .collect())
+    }
+
+    async fn defined_for(&self, _scope: &ScopeKey) -> openrust::Result<Vec<String>> {
+        Ok(vec!["remote-banner".into(), "missing-remote".into()])
+    }
+}
 
 fn fixture_config(
     root: &std::path::Path,
@@ -55,10 +146,15 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::with_environment([]).await
+    }
+
+    async fn with_environment<const N: usize>(entries: [(&str, &str); N]) -> Self {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("test.sqlite"), []).unwrap();
         let mut app = openrust::foundation::Application::configure(root.path().into())
             .with_config(fixture_config)
+            .with_envs(entries)
             .with_providers(vec![Box::new(PennantServiceProvider)])
             .create()
             .unwrap();
@@ -472,15 +568,19 @@ async fn typed_flags_resolve_borrowed_scopes_and_reuse_persisted_values() {
 #[tokio::test]
 async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
     use openrust::{foundation::configuration::Routing, testing::TestApp};
-    fn app() -> TestApp {
+    fn app(typed: bool) -> TestApp {
         TestApp::create(|builder| {
+            let builder = if typed {
+                builder.with_env("FEATURE_STORE", "memory")
+            } else {
+                builder
+            };
             builder
-                .with_config(|_, _| {
-                    Ok(BTreeMap::from([
-                        ("app".into(), json!({"locale":"en"})),
-                        ("pennant".into(), json!({"default":"array"})),
-                    ]))
-                })
+                .with_config(|_, _| Ok(BTreeMap::from([("app".into(), json!({"locale":"en"}))])))
+                .with_env(
+                    "PENNANT_STORE",
+                    if typed { "unconfigured" } else { "array" },
+                )
                 .with_providers(vec![Box::new(PennantServiceProvider)])
                 .with_services(|services| {
                     services.instance(Defaults("first"));
@@ -503,8 +603,8 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
         })
         .unwrap()
     }
-    let mut first = app();
-    let mut second = app();
+    let mut first = app(false);
+    let mut second = app(true);
     assert_eq!(
         first.get("/api/typed").await.unwrap().assert_ok().body(),
         b"first"
@@ -543,6 +643,140 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
         second.get("/api/typed").await.unwrap().assert_ok().body(),
         b"first"
     );
+}
+
+#[tokio::test]
+async fn configured_feature_database_uses_the_named_connection() {
+    let fixture = Fixture::with_environment([
+        ("FEATURE_STORE", "database"),
+        ("DB_FEATURE_CONNECTION", "testing"),
+        ("DB_FEATURE_TABLE", "features"),
+        ("PENNANT_STORE", "unconfigured"),
+    ])
+    .await;
+    let team = Team {
+        id: 43,
+        member: false,
+        override_value: None,
+    };
+    fixture
+        .app
+        .scope(team.features().activate(checkout))
+        .await
+        .unwrap();
+    let row = fixture
+        .connection
+        .table("features")
+        .r#where("name", "=", "new-checkout")
+        .r#where("scope", "=", "Team|43")
+        .first_row()
+        .await
+        .unwrap();
+    assert!(row.is_some());
+    assert!(
+        fixture
+            .app
+            .scope(team.features().active(checkout))
+            .await
+            .unwrap()
+    );
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn configured_feature_store_serves_external_flags_in_http() {
+    use openrust::{foundation::configuration::Routing, testing::TestApp};
+    let remote = RemoteFlags::default();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let team = Team {
+        id: 49,
+        member: true,
+        override_value: None,
+    };
+    remote
+        .set("remote-banner", &team.feature_key(), "\"preview\"")
+        .await
+        .unwrap();
+
+    let mut app = TestApp::create(|builder| {
+        let (remote, calls) = (remote.clone(), calls.clone());
+        builder
+            .with_env("FEATURE_STORE", "REMOTE")
+            .with_providers(vec![Box::new(PennantServiceProvider)])
+            .with_services(move |services| {
+                services.features().extend("unused", |_| async {
+                    Err::<RemoteFlags, _>(openrust::fail("未选中的工厂被调用"))
+                });
+                services.features().extend("remote", move |_| {
+                    let (remote, calls) = (remote.clone(), calls.clone());
+                    async move {
+                        calls.fetch_add(1, Ordering::Relaxed);
+                        Ok(remote)
+                    }
+                });
+            })
+            .with_routing(
+                Routing::default().api(|router: &mut openrust::routing::Router| {
+                    router.get("/external", || async {
+                        let team = Team {
+                            id: 49,
+                            member: true,
+                            override_value: None,
+                        };
+                        let flags = team.features();
+                        let external = flags.find("remote-banner").await?.unwrap();
+                        assert!(external.is_external());
+                        assert_eq!(flags.all().await?["missing-remote"], false);
+                        Ok::<_, openrust::Error>(flags.value(external).await?.to_string())
+                    })?;
+                    Ok(())
+                }),
+            )
+    })
+    .unwrap();
+    assert_eq!(
+        app.get("/api/external").await.unwrap().assert_ok().body(),
+        b"\"preview\""
+    );
+    let inserts = remote.inserts.load(Ordering::Relaxed);
+    app.app()
+        .scope(async {
+            let flags = team.features();
+            let external = flags.find("remote-banner").await.unwrap().unwrap();
+            flags.forget(&external).await.unwrap();
+            assert!(!flags.active(&external).await.unwrap());
+            flags.activate(&external).await.unwrap();
+            feature::everyone()
+                .activate_with(&external, json!("general"))
+                .await
+                .unwrap();
+        })
+        .await;
+    assert_eq!(
+        app.get("/api/external").await.unwrap().assert_ok().body(),
+        b"\"general\""
+    );
+    assert_eq!(remote.inserts.load(Ordering::Relaxed), inserts);
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn configured_feature_store_fails_boot_when_missing_or_factory_fails() {
+    for (store, expected) in [("missing", "未注册"), ("broken", "连接特性存储失败")] {
+        let root = tempfile::tempdir().unwrap();
+        let mut app = openrust::foundation::Application::configure(root.path().into())
+            .with_env("FEATURE_STORE", store)
+            .with_providers(vec![Box::new(PennantServiceProvider)])
+            .with_services(|services| {
+                services.features().extend("broken", |_| async {
+                    Err::<RemoteFlags, _>(openrust::fail("连接特性存储失败"))
+                });
+            })
+            .create()
+            .unwrap();
+        let error = app.boot().await.unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
 }
 
 #[tokio::test]

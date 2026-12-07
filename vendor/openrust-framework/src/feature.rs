@@ -8,10 +8,14 @@ use serde_json::Value as Json;
 
 mod any;
 mod check;
+mod store;
 pub use any::{__Activate, __ActivateWith, __Flag, __For, AnyFlag, defined, find};
 #[doc(hidden)]
 pub use check::{Fakes, Memos};
 pub use check::{fake, fake_using, load};
+#[doc(hidden)]
+pub use store::__registered_store;
+pub use store::{Drivers, FeatureStore, StoredValues};
 
 use crate::{
     Result, auth::Authenticatable, container::__ServiceDependency,

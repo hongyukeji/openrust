@@ -18,6 +18,7 @@ pub struct Registrar<'a> {
     head: Option<crate::head::HeadConfig>,
     errors: Option<crate::errors::Errors>,
     search: Option<crate::search::Drivers>,
+    features: Option<crate::feature::Drivers>,
 }
 
 impl<'a> Registrar<'a> {
@@ -28,6 +29,7 @@ impl<'a> Registrar<'a> {
             head: None,
             errors: None,
             search: None,
+            features: None,
         }
     }
 
@@ -51,6 +53,11 @@ impl<'a> Registrar<'a> {
     pub fn search(&mut self) -> &mut crate::search::Drivers {
         self.search
             .get_or_insert_with(crate::search::Drivers::default)
+    }
+
+    /// 为应用声明特性存储驱动工厂。
+    pub fn features(&mut self) -> &mut crate::feature::Drivers {
+        self.features.get_or_insert_with(Default::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -135,6 +142,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(search) = self.search {
             search.install(container)?;
+        }
+        if let Some(features) = self.features {
+            features.install(container)?;
         }
         Ok(())
     }

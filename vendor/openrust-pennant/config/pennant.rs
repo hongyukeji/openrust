@@ -15,3 +15,14 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         }
     }))
 }
+
+pub fn load_features(env: &Environment) -> Result<Value, ConfigError> {
+    let connection = env.get_utf8("DB_FEATURE_CONNECTION")?;
+    let table = env.get_utf8("DB_FEATURE_TABLE")?;
+    Ok(serde_json::json!({
+        "store": env.get_utf8("FEATURE_STORE")?
+            .or((connection.is_some() || table.is_some()).then_some("database")),
+        "connection": connection,
+        "table": table.unwrap_or("features"),
+    }))
+}
