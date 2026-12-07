@@ -417,8 +417,24 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search/raw", search_raw)?;
     Route::get("/search/trigram", search_trigram)?;
     Route::get("/search/meilisearch", search_meilisearch)?;
+    Route::get("/search/meilisearch/semantic", search_meilisearch_semantic)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_meilisearch_semantic(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("meaning")
+            .map_err(internal)?
+            .within("semantic_scout_articles_index")
+            .hybrid(1.0, 3.0, Some(0.8))
+            .map_err(internal)?
+            .options(json!({"showRankingScore":true}))
+            .paginate_raw(1, 1)
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_meilisearch(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -552,6 +568,20 @@ impl Fixture {
                 .with_config(if after { config } else { immediate_config })
                 .with_providers(vec![Box::new(ScoutServiceProvider), Box::new(Register)])
                 .with_routing(Routing::default().api(routes))
+                .with_services(|services| {
+                    services.search().embed_with(|texts| async move {
+                        Ok(texts
+                            .iter()
+                            .map(|text| {
+                                Vector::from(if text.contains("unrelated") {
+                                    vec![0.0, 1.0]
+                                } else {
+                                    vec![1.0, 0.0]
+                                })
+                            })
+                            .collect())
+                    });
+                })
         })
         .unwrap();
         app.boot().await.unwrap();
@@ -1004,6 +1034,191 @@ async fn scout_meilisearch_real_service_uses_http_artisan_observers_and_worker()
         .artisan(["scout:index", "archive"])
         .await
         .assert_exit_code(1);
+}
+
+#[tokio::test]
+async fn scout_meilisearch_semantic_search_uses_application_and_native_embedders() {
+    let Ok(url) = std::env::var("TEST_MEILISEARCH_URL") else {
+        assert!(std::env::var_os("REQUIRE_MEILISEARCH").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_MEILISEARCH_KEY").unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/embed", listener.local_addr().unwrap());
+    let query_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = query_calls.clone();
+    let server = tokio::spawn(async move {
+        let handler = move |axum::Json(input): axum::Json<Json>| {
+            let observed = observed.clone();
+            async move {
+                let text = input["input"].as_str().unwrap();
+                if text == "meaning" {
+                    observed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+                let vector = if text.contains("unrelated") {
+                    [0.0, 1.0]
+                } else {
+                    [1.0, 0.0]
+                };
+                axum::Json(json!({"embedding":vector}))
+            }
+        };
+        axum::serve(
+            listener,
+            axum::Router::new().route("/embed", axum::routing::post(handler)),
+        )
+        .await
+        .unwrap();
+    });
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("collection")).unwrap();
+    config.set("scout.prefix", json!("semantic_")).unwrap();
+    config.set("scout.meilisearch", json!({
+        "host":url, "key":key,
+        "index-settings":{
+            "Article":{
+                "searchableAttributes":["title"],
+                "embedders":{
+                    "app":{"source":"userProvided","dimensions":2},
+                    "remote":{
+                        "source":"rest","url":endpoint,"dimensions":2,
+                        "request":{"input":"{{text}}"},"response":{"embedding":"{{embedding}}"},
+                        "documentTemplate":"{{doc.title}}"
+                    }
+                }
+            }
+        },
+        "model-settings":{
+            (std::any::type_name::<Article>()):{"embedding":{"embedder":"app","dimensions":2}}
+        }
+    })).unwrap();
+    fixture
+        .app
+        .artisan(["scout:sync-index-settings"])
+        .await
+        .assert_exit_code(1);
+    fixture
+        .app
+        .artisan(["scout:sync-index-settings", "--driver=meilisearch"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  已同步 Scout 索引 `semantic_scout_articles_index` 的设置");
+    config.set("scout.driver", json!("meilisearch")).unwrap();
+    config.set("scout.queue", json!(true)).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            fixture
+                .article(1, "related", "published")
+                .save()
+                .await
+                .unwrap();
+            fixture
+                .article(2, "unrelated meaning", "published")
+                .save()
+                .await
+                .unwrap();
+        })
+        .await;
+    for _ in 0..2 {
+        fixture
+            .app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=scout",
+                "--once",
+                "--sleep=0",
+                "--memory=0",
+            ])
+            .await
+            .assert_successful();
+    }
+    let search = fixture
+        .search("meaning")
+        .within("semantic_scout_articles_index");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            let semantic = search.clone().semantic(Some(0.8)).unwrap();
+            let ready = fixture.search("").within("semantic_scout_articles_index");
+            for _ in 0..100 {
+                if ready.keys().await.unwrap().len() == 2 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            assert_eq!(ready.keys().await.unwrap().len(), 2);
+            assert_eq!(ids(semantic.get().await.unwrap()), [1]);
+            assert_eq!(
+                semantic
+                    .clone()
+                    .options(json!({"vector":[0.0, 1.0]}))
+                    .keys()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .map(number)
+                    .collect::<Vec<_>>(),
+                [2]
+            );
+            assert!(
+                semantic
+                    .clone()
+                    .options(json!({"vector":[1.0]}))
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            assert!(semantic.options(json!({"hybrid":{}})).keys().await.is_err());
+        })
+        .await;
+    let response = fixture
+        .app
+        .get("/api/search/meilisearch/semantic")
+        .await
+        .unwrap();
+    response.assert_ok();
+    let body: Json = response.json().unwrap();
+    assert_eq!(body["data"]["hits"][0]["id"], 1);
+    assert!(body["data"]["hits"][0]["_rankingScore"].is_number());
+    config.set("scout.meilisearch.model-settings", json!({
+        (std::any::type_name::<Article>()):{"embedding":{"embedder":"remote","driver":"meilisearch"}}
+    })).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert_eq!(
+                ids(search
+                    .clone()
+                    .semantic(Some(0.8))
+                    .unwrap()
+                    .get()
+                    .await
+                    .unwrap()),
+                [1]
+            );
+            assert!(
+                search
+                    .semantic(Some(f64::NAN))
+                    .unwrap()
+                    .keys()
+                    .await
+                    .is_err()
+            );
+        })
+        .await;
+    fixture
+        .app
+        .artisan(["scout:delete-index", "Article"])
+        .await
+        .assert_successful();
+    assert!(query_calls.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    server.abort();
 }
 
 #[tokio::test]

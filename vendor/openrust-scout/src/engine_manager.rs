@@ -70,6 +70,14 @@ impl EngineManager {
             .and_then(|value| value.as_str().map(str::to_owned))
             .unwrap_or_default()
     }
+    pub(crate) fn qualify_index(&self, name: &str) -> String {
+        let prefix = self.prefix();
+        if name.starts_with(&prefix) {
+            name.to_owned()
+        } else {
+            format!("{prefix}{name}")
+        }
+    }
     pub fn get_default_driver(&self) -> String {
         self.config
             .get("scout.driver")
@@ -93,8 +101,8 @@ impl EngineManager {
             ))),
         }
     }
-    fn meilisearch(&self) -> Result<MeilisearchEngine> {
-        MeilisearchEngine::configured(self.config.as_ref(), self.boolean("soft_delete"))
+    pub(crate) fn meilisearch(&self) -> Result<MeilisearchEngine> {
+        MeilisearchEngine::configured(self.config.clone(), self.boolean("soft_delete"))
     }
     fn custom_engine<M: Searchable>(&self, name: &str) -> Option<Arc<dyn Engine<M>>> {
         self.engines

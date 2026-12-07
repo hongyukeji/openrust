@@ -5,7 +5,12 @@ use openrust::{
     support::facades::Artisan,
 };
 
-use crate::engine_manager::{IndexOperation, has_no_index};
+use crate::{
+    EngineManager,
+    engine_manager::{IndexOperation, has_no_index},
+};
+use serde_json::Value;
+use std::sync::Arc;
 
 #[derive(Clone, Copy)]
 enum Operation {
@@ -13,6 +18,7 @@ enum Operation {
     Flush,
     CreateIndex,
     DeleteIndex,
+    SyncIndexSettings,
 }
 
 struct ScoutCommand(CommandDefinition, Operation);
@@ -34,19 +40,26 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
             Operation::DeleteIndex,
             "删除 Scout 搜索索引",
         ),
+        (
+            "scout:sync-index-settings",
+            Operation::SyncIndexSettings,
+            "同步 Scout 索引设置",
+        ),
     ] {
-        let argument = match operation {
-            Operation::Import | Operation::Flush => "model",
-            Operation::CreateIndex | Operation::DeleteIndex => "name",
+        let mut syntax = Syntax::new(name).about(description);
+        syntax = match operation {
+            Operation::Import | Operation::Flush => syntax.arg(Arg::new("model").required(true)),
+            Operation::CreateIndex | Operation::DeleteIndex => syntax.arg(
+                Arg::new("name")
+                    .required(true)
+                    .value_parser(NonEmptyStringValueParser::new()),
+            ),
+            Operation::SyncIndexSettings => syntax.arg(
+                Arg::new("driver")
+                    .long("driver")
+                    .value_parser(NonEmptyStringValueParser::new()),
+            ),
         };
-        let mut syntax = Syntax::new(name)
-            .about(description)
-            .arg(Arg::new(argument).required(true));
-        if matches!(operation, Operation::CreateIndex | Operation::DeleteIndex) {
-            syntax = syntax.mut_arg(argument, |arg| {
-                arg.value_parser(NonEmptyStringValueParser::new())
-            });
-        }
         if matches!(operation, Operation::Import) {
             syntax = syntax
                 .arg(
@@ -88,6 +101,9 @@ impl Command for ScoutCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let manager = app.make::<crate::EngineManager>().await.map_err(error)?;
+            if matches!(self.1, Operation::SyncIndexSettings) {
+                return sync_index_settings(&manager, input, output).await;
+            }
             if matches!(self.1, Operation::CreateIndex | Operation::DeleteIndex) {
                 return self.1.manage_index(&manager, input, output).await;
             }
@@ -122,7 +138,7 @@ impl Command for ScoutCommand {
 impl Operation {
     async fn manage_index(
         self,
-        manager: &std::sync::Arc<crate::EngineManager>,
+        manager: &Arc<EngineManager>,
         input: &Input,
         output: &mut Output,
     ) -> Result<i32, ConsoleError> {
@@ -146,15 +162,11 @@ impl Operation {
                     Some((name.as_str(), uses_soft_deletes)),
                 )
             }
-            None => {
-                let prefix = manager.prefix();
-                let name = if name.starts_with(&prefix) {
-                    name.clone()
-                } else {
-                    format!("{prefix}{name}")
-                };
-                (name, manager.index_engine(&driver), None)
-            }
+            None => (
+                manager.qualify_index(name),
+                manager.index_engine(&driver),
+                None,
+            ),
         };
         let create = matches!(self, Self::CreateIndex);
         let operation = if create {
@@ -184,4 +196,69 @@ impl Operation {
         }
         Ok(0)
     }
+}
+
+async fn sync_index_settings(
+    manager: &Arc<EngineManager>,
+    input: &Input,
+    output: &mut Output,
+) -> Result<i32, ConsoleError> {
+    let driver = input
+        .matches()
+        .get_one::<String>("driver")
+        .cloned()
+        .unwrap_or_else(|| manager.get_default_driver());
+    if driver != "meilisearch" {
+        return Err(error(format!("Scout 引擎 `{driver}` 不支持同步索引设置")));
+    }
+    let configured = manager.config.get("scout.meilisearch.index-settings");
+    let indexes = match configured {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Object(values)) => values
+            .into_iter()
+            .map(|(name, settings)| (name, Some(settings)))
+            .collect(),
+        Some(Value::Array(names)) => names
+            .into_iter()
+            .map(|name| {
+                name.as_str()
+                    .filter(|name| !name.is_empty())
+                    .map(|name| (name.to_owned(), None))
+                    .ok_or_else(|| error("Scout 索引设置列表须使用非空的索引名称"))
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err(error("Scout 索引设置配置须为对象或索引名称列表")),
+    };
+    if indexes.is_empty() {
+        output.info("Scout 未配置 Meilisearch 索引设置");
+        return Ok(0);
+    }
+    let engine = manager.meilisearch().map_err(error)?;
+    let mut updates = Vec::with_capacity(indexes.len());
+    for (name, settings) in indexes {
+        let registration = manager
+            .models
+            .read()
+            .unwrap_or_else(|cause| cause.into_inner())
+            .get(&name)
+            .cloned();
+        let (index, uses_soft_deletes) = match registration {
+            Some(model) => (model.index_target)(manager).map_err(error)?,
+            None => (manager.qualify_index(&name), false),
+        };
+        updates.push((
+            index,
+            engine
+                .prepare_index_settings(settings, uses_soft_deletes)
+                .map_err(error)?,
+        ));
+    }
+    for (index, settings) in updates {
+        engine
+            .apply_index_settings(&index, settings)
+            .await
+            .map_err(error)?;
+        output.info(&format!("已同步 Scout 索引 `{index}` 的设置"));
+    }
+    Ok(0)
 }

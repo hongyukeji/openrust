@@ -1,23 +1,27 @@
+use std::{any::type_name, sync::Arc};
+
 use openrust::{
     contracts::config::Repository,
-    database::Value,
+    database::{Value, query::Vector},
     search::{self, Document, Filter, Operator},
 };
+use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
 
 use super::{Engine, SearchResults};
-use crate::{Builder, Error, Result, ScoutFuture, Searchable, jobs};
+use crate::{Builder, Error, Result, ScoutFuture, SearchEmbedding, Searchable, jobs};
 
 const SOFT_DELETED: &str = "__soft_deleted";
 
 /// 使用框架客户端的 Scout Meilisearch 驱动。
 pub struct MeilisearchEngine {
     client: search::Meilisearch,
+    config: Arc<dyn Repository>,
     soft_delete: bool,
 }
 
 impl MeilisearchEngine {
-    pub(crate) fn configured(config: &dyn Repository, soft_delete: bool) -> Result<Self> {
+    pub(crate) fn configured(config: Arc<dyn Repository>, soft_delete: bool) -> Result<Self> {
         let host = config
             .get("scout.meilisearch.host")
             .unwrap_or_else(|| json!("http://localhost:7700"));
@@ -35,6 +39,7 @@ impl MeilisearchEngine {
             .transpose()?;
         Ok(Self {
             client: search::Meilisearch::new(host.into(), key)?,
+            config,
             soft_delete,
         })
     }
@@ -46,6 +51,16 @@ impl MeilisearchEngine {
         settings: Option<Json>,
         model_uses_soft_deletes: bool,
     ) -> Result<()> {
+        let settings = self.prepare_index_settings(settings, model_uses_soft_deletes)?;
+        self.client.create_index(name, key).await?;
+        self.apply_index_settings(name, settings).await
+    }
+
+    pub(crate) fn prepare_index_settings(
+        &self,
+        settings: Option<Json>,
+        model_uses_soft_deletes: bool,
+    ) -> Result<Map<String, Json>> {
         let mut settings = match settings {
             None | Some(Json::Null) => Map::new(),
             Some(Json::Object(settings)) => settings,
@@ -66,7 +81,14 @@ impl MeilisearchEngine {
                 attributes.push(json!(SOFT_DELETED));
             }
         }
-        self.client.create_index(name, key).await?;
+        Ok(settings)
+    }
+
+    pub(crate) async fn apply_index_settings(
+        &self,
+        name: &str,
+        settings: Map<String, Json>,
+    ) -> Result<()> {
         if !settings.is_empty() {
             self.client
                 .update_index_settings(name, &Json::Object(settings))
@@ -134,6 +156,12 @@ impl MeilisearchEngine {
         } else if let Some(limit) = builder.limit {
             parameters.insert("hitsPerPage".into(), json!(limit));
         }
+        if let Some(weights) = builder.hybrid_search {
+            self.add_ranking(builder, &mut parameters, weights).await?;
+        } else if builder.semantic_search {
+            self.add_ranking(builder, &mut parameters, (0.0, 1.0))
+                .await?;
+        }
         let hits = self
             .client
             .search_documents(&name, &key, &parameters)
@@ -149,25 +177,136 @@ impl MeilisearchEngine {
             raw: hits.raw,
         })
     }
+
+    fn embedding<M: Searchable>(&self) -> Result<Option<Embedding>> {
+        let settings = self.config.get("scout.meilisearch.model-settings");
+        let Some(value) = settings
+            .as_ref()
+            .and_then(|models| models.get(type_name::<M>()))
+            .and_then(|model| model.get("embedding"))
+        else {
+            return Ok(None);
+        };
+        let setting: Embedding = serde_json::from_value(value.clone()).map_err(|error| {
+            Error::InvalidConfiguration(format!(
+                "模型 {} 的 Meilisearch 嵌入设置无效：{error}",
+                type_name::<M>()
+            ))
+        })?;
+        if setting.embedder.trim().is_empty()
+            || setting.dimensions == Some(0)
+            || (setting.driver == EmbeddingDriver::Application && setting.dimensions.is_none())
+        {
+            return Err(Error::InvalidConfiguration(format!(
+                "模型 {} 需要有效的嵌入器名称和维数",
+                type_name::<M>()
+            )));
+        }
+        Ok(Some(setting))
+    }
+
+    async fn add_ranking<M: Searchable>(
+        &self,
+        builder: &Builder<M>,
+        parameters: &mut Map<String, Json>,
+        weights: (f64, f64),
+    ) -> Result<()> {
+        if parameters.contains_key("hybrid") {
+            return Err(Error::InvalidConfiguration(
+                "语义或混合搜索不能同时设置 Meilisearch hybrid 选项".into(),
+            ));
+        }
+        if let Some(threshold) = builder.minimum_similarity {
+            if !(0.0..=1.0).contains(&threshold) {
+                return Err(Error::InvalidConfiguration(
+                    "Meilisearch 相似度阈值须在 0 到 1 之间".into(),
+                ));
+            }
+            parameters.insert("rankingScoreThreshold".into(), json!(threshold));
+        }
+        let embedding = self.embedding::<M>()?.ok_or_else(|| {
+            Error::InvalidConfiguration(format!(
+                "模型 {} 未配置 Meilisearch 嵌入",
+                type_name::<M>()
+            ))
+        })?;
+        if let Some(vector) = parameters.get("vector") {
+            let vector = serde_json::from_value::<Vec<f32>>(vector.clone())
+                .map_err(|_| embedding.invalid_vector())?;
+            embedding.validate(&vector)?;
+        } else if let Some(dimensions) = embedding.application_dimensions() {
+            let vectors =
+                search::embed_texts(type_name::<M>(), dimensions, vec![builder.query.clone()])
+                    .await?;
+            parameters.insert("vector".into(), json!(vectors[0]));
+        }
+        let (text, semantic) = weights;
+        let scale = text.max(semantic);
+        let ratio = (semantic / scale) / (text / scale + semantic / scale);
+        parameters.insert(
+            "hybrid".into(),
+            json!({"embedder":embedding.embedder,"semanticRatio":ratio}),
+        );
+        Ok(())
+    }
+
+    async fn documents<M: Searchable>(&self, models: &[M]) -> Result<Vec<Document>> {
+        let embedding = self.embedding::<M>()?;
+        let application = embedding
+            .as_ref()
+            .and_then(Embedding::application_dimensions);
+        let mut documents = Vec::with_capacity(models.len());
+        let mut pending = Vec::new();
+        let mut texts = Vec::new();
+        for model in models {
+            let mut fields = model.to_searchable_array()?;
+            if fields.is_empty() {
+                continue;
+            }
+            if self.soft_delete && model.get_deleted_at_column().is_some() {
+                fields.insert(SOFT_DELETED.into(), json!(u8::from(model.trashed())));
+            }
+            if let Some(embedding) = embedding.as_ref().filter(|_| application.is_some()) {
+                let vector = match model.to_searchable_embedding()? {
+                    Some(SearchEmbedding::Text(text)) if !text.trim().is_empty() => {
+                        pending.push(documents.len());
+                        texts.push(text);
+                        None
+                    }
+                    Some(SearchEmbedding::Vector(vector)) => {
+                        embedding.validate(&vector)?;
+                        Some(vector)
+                    }
+                    _ => None,
+                };
+                embedding.insert(&mut fields, vector)?;
+            }
+            documents.push(Document::new(model_key(model)?, fields));
+        }
+        if !texts.is_empty()
+            && let Some(embedding) = &embedding
+            && let Some(dimensions) = application
+        {
+            let vectors = search::embed_texts(type_name::<M>(), dimensions, texts).await?;
+            for (position, vector) in pending.into_iter().zip(vectors) {
+                embedding.insert(&mut documents[position].fields, Some(vector))?;
+            }
+        }
+        Ok(documents)
+    }
 }
 
 impl<M: Searchable> Engine<M> for MeilisearchEngine {
+    fn supports_semantic_search(&self) -> bool {
+        true
+    }
+
     fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {
         Box::pin(async move {
             let Some(first) = models.first() else {
                 return Ok(());
             };
-            let mut documents = Vec::with_capacity(models.len());
-            for model in models {
-                let mut fields = model.to_searchable_array()?;
-                if fields.is_empty() {
-                    continue;
-                }
-                if self.soft_delete && model.get_deleted_at_column().is_some() {
-                    fields.insert(SOFT_DELETED.into(), json!(u8::from(model.trashed())));
-                }
-                documents.push(Document::new(model_key(model)?, fields));
-            }
+            let documents = self.documents(models).await?;
             self.client
                 .upsert_documents(
                     &first.indexable_as()?,
@@ -219,6 +358,61 @@ impl<M: Searchable> Engine<M> for MeilisearchEngine {
 
     fn delete_index<'a>(&'a self, name: &'a str) -> ScoutFuture<'a, ()> {
         Box::pin(self.drop_index(name))
+    }
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum EmbeddingDriver {
+    #[default]
+    Application,
+    Meilisearch,
+}
+
+#[derive(Deserialize)]
+struct Embedding {
+    embedder: String,
+    #[serde(default)]
+    driver: EmbeddingDriver,
+    dimensions: Option<u32>,
+}
+
+impl Embedding {
+    fn application_dimensions(&self) -> Option<u32> {
+        (self.driver == EmbeddingDriver::Application)
+            .then_some(self.dimensions)
+            .flatten()
+    }
+
+    fn invalid_vector(&self) -> Error {
+        let size = self
+            .dimensions
+            .map_or_else(|| "非空".into(), |dimensions| format!("{dimensions} 维"));
+        Error::InvalidConfiguration(format!(
+            "Meilisearch 嵌入器 {} 需要{size}有限向量",
+            self.embedder
+        ))
+    }
+
+    fn validate(&self, vector: &[f32]) -> Result<()> {
+        if vector.is_empty()
+            || self
+                .dimensions
+                .is_some_and(|size| vector.len() != size as usize)
+            || vector.iter().any(|value| !value.is_finite())
+        {
+            return Err(self.invalid_vector());
+        }
+        Ok(())
+    }
+
+    fn insert(&self, fields: &mut Map<String, Json>, vector: Option<Vector>) -> Result<()> {
+        let vectors = fields.entry("_vectors").or_insert_with(|| json!({}));
+        let vectors = vectors.as_object_mut().ok_or_else(|| {
+            Error::InvalidConfiguration("Meilisearch 文档 _vectors 必须为对象".into())
+        })?;
+        vectors.insert(self.embedder.clone(), json!(vector));
+        Ok(())
     }
 }
 

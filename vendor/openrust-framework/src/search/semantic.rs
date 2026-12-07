@@ -115,7 +115,8 @@ pub async fn embed_on(
         .map_err(DatabaseError::SearchEngine)
 }
 
-async fn embed_texts(model: &str, dimensions: u32, texts: Vec<String>) -> Result<Vec<Vector>> {
+/// 在当前应用中按输入顺序生成指定维数的有限向量。
+pub async fn embed_texts(model: &str, dimensions: u32, texts: Vec<String>) -> Result<Vec<Vector>> {
     let embedder = current_container()
         .and_then(|container| container.make::<engine::Runtime>().ok())
         .and_then(|runtime| runtime.embedder())

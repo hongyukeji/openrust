@@ -32,6 +32,12 @@ Scout 為 Eloquent 模型提供搜尋引擎、模型生命週期同步和佇列�
 
 文字查詢支援篩選、排序、原始回應分頁和模型分頁。透過 `query(callback)` 自訂模型載入，透過 `with_raw_results` 轉換服務回應。若透過 `options(...)` 指定 `attributesToRetrieve`，Scout 也會要求模型主鍵以供對應。
 
+執行 `./artisan scout:sync-index-settings --driver=meilisearch` 可套用所有已設定的索引參數。省略選項時，Artisan 使用 Scout 的預設驅動程式。指令解析已註冊的模型別名，並視需要為直接指定的索引名稱加入前綴。
+
+若要使用語意搜尋，在 `scout.meilisearch.model-settings` 中以模型的完整 Rust 型別名稱為鍵。在 `embedding` 下將 `embedder` 設為 Meilisearch 索引中同名的嵌入器。使用 `driver: "meilisearch"` 由服務產生嵌入。應用程式產生嵌入是預設模式，需要設定正整數 `dimensions`，將索引嵌入器設為 `userProvided`，並用 `services.search().embed_with(...)` 註冊嵌入函式。模型的 `to_searchable_embedding()` 可傳回文字或預先計算的向量。
+
+使用 `semantic(Some(0.8))` 或 `hybrid(1.0, 3.0, Some(0.8))`。也可透過 `options(...)` 的 `vector` 陣列直接提供查詢向量。啟用 `showRankingScore` 後，從原始命中讀取 `_rankingScore`。
+
 ## 可搜尋模型 {#searchable-models}
 
 為既有 `Model + Clone` 實作 `openrust_scout::Searchable`。預設 `to_searchable_array` 使用 `to_array`，可以覆寫以選擇欄位。`should_be_searchable` 控制搜尋資格，`search_index_should_be_updated` 控制自動更新。

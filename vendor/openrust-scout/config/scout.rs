@@ -36,7 +36,8 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         "meilisearch":{
             "host":env.get_utf8("MEILISEARCH_HOST")?.unwrap_or("http://localhost:7700"),
             "key":env.get_utf8("MEILISEARCH_KEY")?,
-            "index-settings":{}
+            "index-settings":{},
+            "model-settings":{}
         }}),
     )
 }

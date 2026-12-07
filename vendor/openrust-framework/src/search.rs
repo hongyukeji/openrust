@@ -20,7 +20,7 @@ pub use self::engine::{
 };
 pub use self::meilisearch::Meilisearch;
 pub use self::semantic::{
-    DATABASE_VECTOR_CANDIDATES, embed_on, fuse_rankings, require_vector_connection,
+    DATABASE_VECTOR_CANDIDATES, embed_on, embed_texts, fuse_rankings, require_vector_connection,
 };
 #[doc(hidden)]
 pub use self::sync::SyncKey;
