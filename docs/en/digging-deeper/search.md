@@ -191,6 +191,8 @@ Set `SEARCH_ENGINE=turbopuffer` and `TURBOPUFFER_API_KEY`. The default `TURBOPUF
 
 The first write creates a missing namespace. `search:index` sends the declared field schema and `search:flush` deletes the namespace. Text queries rank by weighted BM25 and match prefixes of the final term. A blank query can order by one field and defaults to ascending primary key. Pagination reports up to 10,000 matching rows.
 
+For a model with declared embedding dimensions, Turbopuffer indexes application vectors using cosine distance. For other models, set `TURBOPUFFER_EMBEDDING_MODEL` to a model available in your region. Turbopuffer uses the declared searchable text fields as embedding input. `semantic()` uses nearest-neighbor search, and `hybrid().weights(...)` combines text and vector results using weighted reciprocal rank fusion. The driver rejects `min_similarity(...)` for Turbopuffer.
+
 ### Synchronize model writes {#synchronize-model-writes}
 
 Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search.

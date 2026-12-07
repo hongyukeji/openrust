@@ -153,11 +153,11 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     for (settings, expected) in [
         (
             "",
-            json!({"region":"gcp-us-central1","base_url":null,"api_key":null}),
+            json!({"region":"gcp-us-central1","base_url":null,"api_key":null,"embedding_model":null}),
         ),
         (
-            "TURBOPUFFER_REGION=aws-us-east-1\nTURBOPUFFER_BASE_URL=http://127.0.0.1:8108\nTURBOPUFFER_API_KEY=test-key\n",
-            json!({"region":"aws-us-east-1","base_url":"http://127.0.0.1:8108","api_key":"test-key"}),
+            "TURBOPUFFER_REGION=aws-us-east-1\nTURBOPUFFER_BASE_URL=http://127.0.0.1:8108\nTURBOPUFFER_API_KEY=test-key\nTURBOPUFFER_EMBEDDING_MODEL=test-model\n",
+            json!({"region":"aws-us-east-1","base_url":"http://127.0.0.1:8108","api_key":"test-key","embedding_model":"test-model"}),
         ),
     ] {
         fs::write(

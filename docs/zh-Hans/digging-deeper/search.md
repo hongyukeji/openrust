@@ -191,6 +191,8 @@ Typesense 接受模型声明了嵌入维数的应用向量。其他模型可通�
 
 首次写入会创建缺失的命名空间。`search:index` 发送声明的字段结构，`search:flush` 删除命名空间。文本查询按加权 BM25 排名，并按末词匹配前缀。空词查询可按一个字段排序，默认按主键升序。分页最多报告 10,000 条匹配记录。
 
+模型声明了嵌入维数时，Turbopuffer 使用余弦距离索引应用向量。其他模型可通过 `TURBOPUFFER_EMBEDDING_MODEL` 选择区域内可用的模型。Turbopuffer 会用声明的可搜索文本字段生成嵌入。`semantic()` 执行最近邻搜索，`hybrid().weights(...)` 用加权倒数排名融合合并文本和向量结果。Turbopuffer 驱动会拒绝 `min_similarity(...)`。
+
 ### 同步模型写入 {#synchronize-model-writes}
 
 实现 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 注册驱动工厂，再通过 `SEARCH_ENGINE` 选择已注册的名称。工厂通过 `EngineDefinition::settings` 读取 `search.engines.<name>` 下的应用配置，并在首次同步或搜索时初始化。

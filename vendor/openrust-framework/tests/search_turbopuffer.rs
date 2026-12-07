@@ -10,7 +10,7 @@ use axum::{
 };
 use openrust::{
     contracts::foundation::Application as _,
-    database::Db,
+    database::{Db, query::Vector},
     foundation::configuration::Routing,
     http::{HttpError, Json},
     model::{create, model},
@@ -35,6 +35,23 @@ struct Article {
 
 impl Searchable for Article {}
 
+#[model(
+    table = "articles",
+    searchable(index = "vectors", embedding(dimensions = 2))
+)]
+struct VectorArticle {
+    id: i64,
+    #[search]
+    body: String,
+    #[search(weight = 3)]
+    title: String,
+    #[search(filterable)]
+    published: bool,
+    priority: i64,
+}
+
+impl Searchable for VectorArticle {}
+
 async fn ranked() -> Result<Json<Value>, HttpError> {
     let page = Article::search("rust web")
         .filter(Article::published.eq(true))
@@ -46,7 +63,7 @@ async fn ranked() -> Result<Json<Value>, HttpError> {
     ))
 }
 
-fn application(base_url: &str, api_key: Option<&str>) -> TestApp {
+fn application(base_url: &str, api_key: Option<&str>, embedding_model: Option<&str>) -> TestApp {
     let app = TestApp::create(|builder| {
         builder
             .with_config(|root, _| {
@@ -57,13 +74,18 @@ fn application(base_url: &str, api_key: Option<&str>) -> TestApp {
                 router.get("/ranked", ranked)?;
                 Ok(())
             }))
+            .with_services(|services| {
+                services.search().embed_with(|texts| async move {
+                    Ok(texts.iter().map(|_| Vector::from(vec![1.0, 0.0])).collect())
+                });
+            })
     })
     .unwrap();
     let config = json!({
         "app":{"locale":"en","env":"testing"},
         "database":{"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}}},
         "cache":{"default":"array","stores":{"array":{"driver":"array"}}},
-        "search":{"engine":"Turbopuffer","prefix":"test.","engines":{"turbopuffer":{"base_url":base_url,"api_key":api_key}}},
+        "search":{"engine":"Turbopuffer","prefix":"test.","engines":{"turbopuffer":{"base_url":base_url,"api_key":api_key,"embedding_model":embedding_model}}},
     });
     std::fs::write(
         app.app().base_path().join("search.json"),
@@ -77,6 +99,159 @@ fn application(base_url: &str, api_key: Option<&str>) -> TestApp {
 struct Fixture {
     exists: AtomicBool,
     requests: Mutex<Vec<(Method, Value)>>,
+}
+
+#[tokio::test]
+async fn turbopuffer_vectors_use_ann_and_weighted_fusion_through_http() {
+    let fixture = Arc::new(Fixture::default());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/fixture/", listener.local_addr().unwrap());
+    let routes = WireRouter::new()
+        .route(
+            "/fixture/v2/namespaces/{namespace}",
+            axum::routing::any(namespace_api),
+        )
+        .route(
+            "/fixture/v2/namespaces/{namespace}/query",
+            axum::routing::post(namespace_api),
+        )
+        .with_state(fixture.clone());
+    let service = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    let mut app = application(&address, Some("fixture-key"), Some("fixture-model"));
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .get_schema_builder()
+                .create("articles", |table| {
+                    table.id();
+                    table.string("body", 128);
+                    table.string("title", 128);
+                    table.boolean("published");
+                    table.big_integer("priority");
+                })
+                .await
+                .unwrap();
+            openrust::search::without_syncing(async || {
+                create!(Article {
+                    id: 1_i64,
+                    title: "",
+                    body: "",
+                    published: true,
+                    priority: 3_i64
+                })
+                .await?;
+                create!(Article {
+                    id: 2_i64,
+                    title: "Rust for web",
+                    body: "Introduction",
+                    published: true,
+                    priority: 3_i64
+                })
+                .await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+    app.artisan(["search:index", "VectorArticle"])
+        .await
+        .assert_successful();
+    app.artisan(["search:import", "VectorArticle"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let search = VectorArticle::search("journey")
+                .semantic()
+                .filter(VectorArticle::published.eq(true));
+            assert_eq!(search.limit(1).keys().await.unwrap(), [2]);
+            let mixed = VectorArticle::search("rust web")
+                .hybrid()
+                .weights(1.0, 2.0)
+                .filter(VectorArticle::published.eq(true));
+            let page = mixed.paginate(1).page(2).await.unwrap();
+            assert_eq!(page.items()[0].id, 1);
+            assert_eq!(page.total(), 10000);
+            assert!(
+                VectorArticle::search("journey")
+                    .semantic()
+                    .min_similarity(0.5)
+                    .keys()
+                    .await
+                    .unwrap_err()
+                    .to_string()
+                    .contains("min_similarity")
+            );
+        })
+        .await;
+    app.artisan(["search:index", "Article"])
+        .await
+        .assert_successful();
+    app.artisan(["search:import", "Article"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Article::search("journey").semantic().keys().await.unwrap(),
+                [2, 1]
+            );
+        })
+        .await;
+
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests.len(), 8);
+    let (_, schema) = &requests[0];
+    assert_eq!(
+        schema["schema"]["embedding"],
+        json!({"type":"[2]f32","ann":true})
+    );
+    assert_eq!(schema["distance_metric"], "cosine_distance");
+    assert!(schema["schema"].get("embedding_input").is_none());
+    assert_eq!(
+        requests[1].1["upsert_rows"][0]["embedding"],
+        json!([0.0, 0.0])
+    );
+    assert_eq!(
+        requests[1].1["upsert_rows"][1]["embedding"],
+        json!([1.0, 0.0])
+    );
+    let filters = json!(["published", "Eq", true]);
+    let nearest = json!(["embedding", "ANN", [1.0, 0.0]]);
+    assert_eq!(
+        requests[2].1,
+        json!({"rank_by":nearest,"filters":filters,"limit":1})
+    );
+    assert_eq!(requests[3].1["queries"][0]["rank_by"][0], "Sum");
+    assert_eq!(
+        requests[3].1["queries"][1],
+        json!({"rank_by":nearest,"filters":filters,"limit":2})
+    );
+    assert_eq!(
+        requests[3].1["rerank_by"],
+        json!(["RRF",{"weights":[1.0,2.0]}])
+    );
+    assert_eq!(
+        requests[4].1,
+        json!({"aggregate_by":{"count":["Count"]},"filters":filters})
+    );
+    assert_eq!(
+        requests[5].1["schema"]["embedding_input"],
+        json!({"type":"string","embed":"fixture-model","filterable":false})
+    );
+    assert_eq!(requests[6].1["upsert_rows"][0]["embedding_input"], " ");
+    assert_eq!(
+        requests[6].1["upsert_rows"][1]["embedding_input"],
+        "Rust for web\n\nIntroduction"
+    );
+    assert_eq!(
+        requests[7].1["rank_by"],
+        json!(["embedding_input", "ANN", ["Embed", "journey"]])
+    );
+    service.abort();
 }
 
 async fn namespace_api(
@@ -112,6 +287,8 @@ async fn namespace_api(
         }
         if body.get("aggregate_by").is_some() {
             json!({"aggregations":{"count":12000}})
+        } else if body.get("queries").is_some() {
+            json!({"results":[{"rows":[{"id":2,"$dist":3.0},{"id":1,"$dist":1.0}]}]})
         } else {
             json!({"rows":[{"id":2,"$dist":3.0},{"id":1,"$dist":1.0}]})
         }
@@ -147,9 +324,9 @@ async fn turbopuffer_uses_http_namespace_requests_from_application_and_artisan()
         )
         .with_state(fixture.clone());
     let service = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
-    let missing = application(&address, None).boot().await.unwrap_err();
+    let missing = application(&address, None, None).boot().await.unwrap_err();
     assert!(missing.to_string().contains("TURBOPUFFER_API_KEY"));
-    let mut app = application(&address, Some("fixture-key"));
+    let mut app = application(&address, Some("fixture-key"), None);
     app.boot().await.unwrap();
     app.app()
         .scope(async {
@@ -252,7 +429,7 @@ async fn turbopuffer_uses_http_namespace_requests_from_application_and_artisan()
     let repeated = app.artisan(["search:delete-index", "articles"]).await;
     repeated.assert_successful();
     assert!(repeated.stdout.contains("不存在"));
-    let denied = application(&address, Some("bad-key"))
+    let denied = application(&address, Some("bad-key"), None)
         .artisan(["search:index", "Article"])
         .await;
     assert_ne!(denied.status, 0);

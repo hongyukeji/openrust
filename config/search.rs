@@ -37,6 +37,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                     "api_key": get(env, "TURBOPUFFER_API_KEY", Value::Null)?,
                     "region": get(env, "TURBOPUFFER_REGION", "gcp-us-central1")?,
                     "base_url": get(env, "TURBOPUFFER_BASE_URL", Value::Null)?,
+                    "embedding_model": get(env, "TURBOPUFFER_EMBEDDING_MODEL", Value::Null)?,
                 },
             })
         }

@@ -191,6 +191,8 @@ Typesense 接受模型宣告了嵌入維度的應用程式向量。其他模型�
 
 首次寫入會建立缺少的命名空間。`search:index` 傳送宣告的欄位結構，`search:flush` 刪除命名空間。文字查詢依加權 BM25 排名，並依最後一個詞比對前綴。空詞查詢可依一個欄位排序，預設依主鍵遞增。分頁最多回報 10,000 筆符合的記錄。
 
+模型宣告了嵌入維度時，Turbopuffer 使用餘弦距離索引應用程式向量。其他模型可透過 `TURBOPUFFER_EMBEDDING_MODEL` 選擇區域內可用的模型。Turbopuffer 會以宣告的可搜尋文字欄位產生嵌入。`semantic()` 執行最近鄰搜尋，`hybrid().weights(...)` 使用加權倒數排名融合合併文字和向量結果。Turbopuffer 驅動程式會拒絕 `min_similarity(...)`。
+
 ### 同步模型寫入 {#synchronize-model-writes}
 
 實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。

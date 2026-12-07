@@ -11,9 +11,11 @@ use super::{
     Document, Engine, EngineDefinition, Field, Filter, Hits, Index, Kind, Operator, Ranking,
     Search,
     engine::{http_found, http_success, weighted_text_fields},
+    semantic::{EMBEDDING_COLUMN, document_text},
 };
 
 const MAX_WINDOW: u64 = 10_000;
+const NATIVE_INPUT: &str = "embedding_input";
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -21,6 +23,7 @@ struct Settings {
     api_key: Option<String>,
     region: String,
     base_url: Option<String>,
+    embedding_model: Option<String>,
 }
 
 impl Default for Settings {
@@ -29,6 +32,7 @@ impl Default for Settings {
             api_key: None,
             region: "gcp-us-central1".into(),
             base_url: None,
+            embedding_model: None,
         }
     }
 }
@@ -36,6 +40,7 @@ impl Default for Settings {
 pub(super) struct Turbopuffer {
     base: String,
     api_key: String,
+    embedding_model: Option<String>,
 }
 
 impl Turbopuffer {
@@ -76,6 +81,9 @@ impl Turbopuffer {
         Ok(Self {
             base: url.as_str().trim_end_matches('/').into(),
             api_key,
+            embedding_model: settings
+                .embedding_model
+                .filter(|model| !model.trim().is_empty()),
         })
     }
 
@@ -116,7 +124,15 @@ impl Turbopuffer {
     }
 
     async fn write(&self, index: &Index, mut body: Value) -> Result<()> {
-        body["schema"] = schema(index);
+        let mut fields = schema(index);
+        if let Some(dimensions) = index.dimensions {
+            fields[EMBEDDING_COLUMN] = json!({"type":format!("[{dimensions}]f32"),"ann":true});
+            body["distance_metric"] = json!("cosine_distance");
+        } else if let Some(model) = self.native_model(index) {
+            fields[NATIVE_INPUT] = json!({"type":"string","embed":model,"filterable":false});
+            body["distance_metric"] = json!("cosine_distance");
+        }
+        body["schema"] = fields;
         http_success(
             self.request()?
                 .post(&self.namespace(&index.name, "")?, &body)
@@ -124,21 +140,77 @@ impl Turbopuffer {
         )?;
         Ok(())
     }
+
+    fn native_model(&self, index: &Index) -> Option<&str> {
+        if index.dimensions.is_none() {
+            self.embedding_model.as_deref()
+        } else {
+            None
+        }
+    }
+
+    fn vector_rank(&self, index: &Index, search: &Search) -> Result<Option<Value>> {
+        let (vector, threshold) = match &search.ranking {
+            Ranking::Text => return Ok(None),
+            Ranking::Semantic {
+                vector,
+                min_similarity,
+            }
+            | Ranking::Hybrid {
+                vector,
+                min_similarity,
+                ..
+            } => (vector, min_similarity),
+        };
+        if threshold.is_some() {
+            return Err(crate::fail("Turbopuffer 向量查询不支持 min_similarity"));
+        }
+        if index.dimensions.is_some()
+            && let Some(vector) = vector
+        {
+            return Ok(Some(json!([EMBEDDING_COLUMN, "ANN", vector])));
+        }
+        if self.native_model(index).is_some() {
+            return Ok(Some(json!([NATIVE_INPUT, "ANN", ["Embed", search.terms]])));
+        }
+        Err(crate::fail(
+            "Turbopuffer 语义搜索需要模型应用向量或 TURBOPUFFER_EMBEDDING_MODEL",
+        ))
+    }
 }
 
 impl Engine for Turbopuffer {
     async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
-        if index.dimensions.is_some() {
-            return Err(crate::fail("Turbopuffer 模型向量写入尚未接入"));
-        }
         if documents.is_empty() {
             return Ok(());
         }
+        let native_fields = self
+            .native_model(index)
+            .map(|_| weighted_text_fields(index));
         let rows = documents
             .iter()
             .map(|document| {
                 let mut row = document.fields.clone();
                 row.insert("id".into(), document.key.clone());
+                if let Some(dimensions) = index.dimensions
+                    && row.get(EMBEDDING_COLUMN).is_none_or(Value::is_null)
+                {
+                    row.insert(
+                        EMBEDDING_COLUMN.into(),
+                        json!(vec![0.0; dimensions as usize]),
+                    );
+                }
+                if let Some(fields) = &native_fields {
+                    let text = document_text(document, fields.iter().copied());
+                    row.insert(
+                        NATIVE_INPUT.into(),
+                        json!(if text.is_empty() {
+                            " ".to_owned()
+                        } else {
+                            text
+                        }),
+                    );
+                }
                 row
             })
             .collect::<Vec<_>>();
@@ -157,9 +229,7 @@ impl Engine for Turbopuffer {
     }
 
     async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
-        if search.ranking != Ranking::Text {
-            return Err(crate::fail("Turbopuffer 的语义和混合搜索尚未接入"));
-        }
+        let vector = self.vector_rank(index, search)?;
         let fields = weighted_text_fields(index);
         if fields.is_empty() {
             return Err(crate::fail(format!(
@@ -168,19 +238,17 @@ impl Engine for Turbopuffer {
             )));
         }
         let blank = search.terms.trim().is_empty();
-        let rank = match (blank, search.sort.as_slice()) {
-            (false, []) => rank_by(&fields, &search.terms),
-            (true, []) => json!(["id", "asc"]),
-            (true, [sort]) => json!([
+        let text_rank = || match (blank, search.sort.as_slice()) {
+            (false, []) => Ok(rank_by(&fields, &search.terms)),
+            (true, []) => Ok(json!(["id", "asc"])),
+            (true, [sort]) => Ok(json!([
                 attribute(index, &sort.field),
                 if sort.descending { "desc" } else { "asc" },
-            ]),
-            (false, _) => {
-                return Err(crate::fail(
-                    "Turbopuffer 有搜索词时按 BM25 排名，不能指定字段排序",
-                ));
-            }
-            (true, _) => return Err(crate::fail("Turbopuffer 空词查询只支持一个排序字段")),
+            ])),
+            (false, _) => Err(crate::fail(
+                "Turbopuffer 有搜索词时按 BM25 排名，不能指定字段排序",
+            )),
+            (true, _) => Err(crate::fail("Turbopuffer 空词查询只支持一个排序字段")),
         };
 
         let filters = combine(
@@ -196,25 +264,57 @@ impl Engine for Turbopuffer {
             .limit
             .unwrap_or(1000)
             .min(MAX_WINDOW.saturating_sub(search.offset));
-        if limit > 0 {
-            let mut body = Map::from_iter([
-                ("rank_by".into(), rank),
-                ("offset".into(), json!(search.offset)),
-                ("limit".into(), json!(limit)),
-            ]);
+        let payload = |rank: Value, offset: Option<u64>, limit: u64| {
+            let mut body =
+                Map::from_iter([("rank_by".into(), rank), ("limit".into(), json!(limit))]);
+            if let Some(offset) = offset {
+                body.insert("offset".into(), json!(offset));
+            }
             if let Some(filters) = filters.as_ref() {
                 body.insert("filters".into(), filters.clone());
             }
             body.extend(search.options.clone());
-            let Some(response) = self.query(index, Value::Object(body)).await? else {
+            Value::Object(body)
+        };
+        let semantic = vector.is_some();
+        let text = if !semantic { Some(text_rank()?) } else { None };
+        if limit > 0 {
+            let end = search.offset + limit;
+            let body = match (&search.ranking, vector) {
+                (
+                    Ranking::Hybrid {
+                        text_weight,
+                        semantic_weight,
+                        ..
+                    },
+                    Some(nearest),
+                ) => json!({
+                    "queries":[payload(rank_by(&fields, &search.terms), None, end), payload(nearest, None, end)],
+                    "rerank_by":["RRF", {"weights":[text_weight,semantic_weight]}],
+                }),
+                (_, Some(nearest)) => payload(nearest, None, end),
+                _ => payload(text.expect("已准备文本排名"), Some(search.offset), limit),
+            };
+            let Some(response) = self.query(index, body).await? else {
                 return Ok(Hits::new(Vec::new(), 0));
             };
             raw = response;
         }
-        let keys = raw["rows"]
+        let rows = if raw["rows"].is_array() {
+            &raw["rows"]
+        } else {
+            &raw["results"][0]["rows"]
+        };
+        let keys = rows
             .as_array()
             .into_iter()
             .flatten()
+            .skip(if semantic {
+                search.offset.min(MAX_WINDOW) as usize
+            } else {
+                0
+            })
+            .take(if semantic { limit as usize } else { usize::MAX })
             .map(|row| row["id"].clone())
             .collect::<Vec<_>>();
         let total = if search.count {
@@ -252,7 +352,7 @@ impl Turbopuffer {
         filters: Option<Value>,
     ) -> Result<u64> {
         let mut clauses = Vec::new();
-        if !search.terms.trim().is_empty() {
+        if search.ranking == Ranking::Text && !search.terms.trim().is_empty() {
             let text = fields.iter().map(|field| {
                 json!([field.name, "ContainsAnyToken", search.terms, {"last_as_prefix":true}])
             }).collect();

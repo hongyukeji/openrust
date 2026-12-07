@@ -146,19 +146,10 @@ pub(super) async fn vectors<M: Searchable>(
     let mut positions = Vec::new();
     for (position, (model, document)) in models.iter().zip(documents).enumerate() {
         let text = model.embedding_input().unwrap_or_else(|| {
-            index
-                .fields
-                .iter()
-                .filter(|field| field.text.is_some())
-                .filter_map(|field| {
-                    document
-                        .fields
-                        .get(field.name)
-                        .and_then(serde_json::Value::as_str)
-                })
-                .filter(|text| !text.trim().is_empty())
-                .collect::<Vec<_>>()
-                .join("\n\n")
+            document_text(
+                document,
+                index.fields.iter().filter(|field| field.text.is_some()),
+            )
         });
         if !text.trim().is_empty() {
             texts.push(text);
@@ -175,6 +166,23 @@ pub(super) async fn vectors<M: Searchable>(
         }
     }
     Ok(result)
+}
+
+pub(super) fn document_text<'a>(
+    document: &Document,
+    fields: impl IntoIterator<Item = &'a super::Field>,
+) -> String {
+    fields
+        .into_iter()
+        .filter_map(|field| {
+            document
+                .fields
+                .get(field.name)
+                .and_then(serde_json::Value::as_str)
+        })
+        .filter(|text| !text.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 pub(crate) fn require_vector_connection(
