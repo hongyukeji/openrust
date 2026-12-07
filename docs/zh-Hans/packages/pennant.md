@@ -79,6 +79,10 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 用 `FEATURE_STORE=memory` 选择应用实例内的内存存储，用 `FEATURE_STORE=database` 选择数据库存储。`DB_FEATURE_CONNECTION` 选择数据库连接，`DB_FEATURE_TABLE` 默认为 `features`。自定义表或连接需要部署相应迁移。省略 `FEATURE_STORE` 和数据库设置时，既有应用可以继续用 `PENNANT_STORE` 选择类型化特性的存储。
 
+在 `testing` 环境中，应用未指定存储时，类型化特性默认使用内存。显式存储配置优先。
+
+要由应用管理标准特性表，在 `database/migrations/` 的 Rust 迁移中写入 `openrust::feature::table!();`，然后执行 `./artisan migrate`。该宏创建 `features` 表和 `(name, scope)` 唯一索引，并支持回滚。如果包迁移已经建表，原迁移记录继续覆盖该表。
+
 实现 `openrust::feature::FeatureStore`，以特性名和 `ScopeKey` 为键读写 JSON 文本。在 `with_services` 内通过 `services.features().extend("remote", factory)` 注册工厂，再设置 `FEATURE_STORE=remote`。驱动名称不区分大小写。选中的工厂接收应用容器，启动时执行一次。工厂返回错误会使应用启动失败。
 
 通过 `FeatureStore::defined_for` 返回存储自行定义的名称。作用域的 `find` 和 `all` 会包含这些特性，缺少存储值时读取为未启用。显式启用会写入存储。`feature::everyone()` 可更新已有记录或跨作用域清除值。

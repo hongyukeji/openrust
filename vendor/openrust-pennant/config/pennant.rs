@@ -16,14 +16,18 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     }))
 }
 
-pub fn load_features(env: &Environment) -> Result<Value, ConfigError> {
+pub(crate) fn load_features(env: &Environment, testing: bool) -> Result<Value, ConfigError> {
     let features = Features::from_env(env)?;
     let mut serialized = __serialize_section("features", features)?;
     if env.get_utf8("FEATURE_STORE")?.is_none()
         && env.get_utf8("DB_FEATURE_CONNECTION")?.is_none()
         && env.get_utf8("DB_FEATURE_TABLE")?.is_none()
     {
-        serialized["store"] = Value::Null;
+        serialized["store"] = if testing && env.get_utf8("PENNANT_STORE")?.is_none() {
+            Value::String("memory".into())
+        } else {
+            Value::Null
+        };
     }
     Ok(serialized)
 }

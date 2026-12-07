@@ -9,7 +9,9 @@ use serde_json::Value as Json;
 mod any;
 mod check;
 mod middleware;
+mod migration;
 mod store;
+pub use crate::feature_table as table;
 #[doc(hidden)]
 pub use any::__similar_name;
 pub use any::{__Activate, __ActivateWith, __Flag, __For, AnyFlag, defined, find};
@@ -18,6 +20,8 @@ pub use check::{Fakes, Memos};
 pub use check::{fake, fake_using, load};
 pub(crate) use middleware::template_value;
 pub use middleware::{__RequestScope, RequireFeature, ShareFeatures};
+#[doc(hidden)]
+pub use migration::{__PACKAGE_FEATURE_MIGRATION_NAME, CreateFeaturesTable};
 #[doc(hidden)]
 pub use store::__registered_store;
 pub use store::{Drivers, FeatureStore, StoredValues};

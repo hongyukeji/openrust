@@ -71,6 +71,12 @@ impl ResolvedMigration {
         self.package.is_none_or(|package| package.enabled)
             && self.rules().requires_history.is_none_or(recorded)
     }
+
+    fn covered_by(&self) -> Option<&'static str> {
+        self.rules()
+            .covered_by
+            .or_else(|| self.entry.migration.__covered_by())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -182,7 +188,7 @@ impl Migrator {
                 build,
                 rules.path,
                 rules_build,
-                rules.covered_by,
+                migration.covered_by(),
                 rules.requires_history,
                 migration.package.is_none_or(|package| package.enabled),
             ));
@@ -398,8 +404,7 @@ impl Migrator {
                     let implied = enabled
                         .then(|| {
                             migration
-                                .rules()
-                                .covered_by
+                                .covered_by()
                                 .and_then(|name| batches.get(name).copied())
                         })
                         .flatten();
@@ -525,8 +530,7 @@ impl Migrator {
                         && !excluded.contains(name)
                         && migration.enabled(|name| ran.contains(name))
                         && migration
-                            .rules()
-                            .covered_by
+                            .covered_by()
                             .is_none_or(|name| !ran.contains(name))
                 })
                 .collect()

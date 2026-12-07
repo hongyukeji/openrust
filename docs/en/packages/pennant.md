@@ -79,6 +79,10 @@ Read the effective configuration with `Section<openrust::config::features::Featu
 
 Set `FEATURE_STORE=memory` for application-local memory or `FEATURE_STORE=database` for database storage. `DB_FEATURE_CONNECTION` selects the database connection and `DB_FEATURE_TABLE` defaults to `features`. Apply a migration for a custom table or connection. Existing applications can continue to choose the typed store through `PENNANT_STORE` when `FEATURE_STORE` and the database settings are absent.
 
+In the `testing` environment, typed flags default to memory when the application supplies no store settings. An explicit store selection takes precedence.
+
+To manage the standard table from the application, put `openrust::feature::table!();` in a Rust migration under `database/migrations/` and run `./artisan migrate`. It creates `features` with a unique index on `(name, scope)` and supports rollback. When the package migration already created the table, its existing migration record continues to cover the table.
+
 Implement `openrust::feature::FeatureStore` to read and write JSON text keyed by feature name and `ScopeKey`. Register the factory with `services.features().extend("remote", factory)` inside `with_services`, then set `FEATURE_STORE=remote`. Names are case-insensitive. The selected factory receives the application container and runs once during startup. A factory error prevents startup.
 
 Have `FeatureStore::defined_for` return names defined by the store. A scoped `find` or `all` includes those flags, and a missing stored value reads as inactive. An explicit activation writes a value. `feature::everyone()` updates existing rows or clears values across scopes.

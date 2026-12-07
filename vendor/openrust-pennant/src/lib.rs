@@ -8,7 +8,6 @@ pub mod events;
 mod feature;
 mod feature_manager;
 pub mod middleware;
-mod migration;
 mod pennant_service_provider;
 mod scope;
 mod typed_store;
@@ -18,7 +17,7 @@ mod configuration;
 #[path = "../database/migrations/2026_11_21_000000_create_features_table.rs"]
 mod create_features_table;
 pub use feature_manager::FeatureManager;
-pub use migration::CreateFeaturesTable;
+pub use openrust::feature::CreateFeaturesTable;
 pub use pennant_service_provider::PennantServiceProvider;
 mod pending_scoped_feature_interaction;
 pub use contracts::{

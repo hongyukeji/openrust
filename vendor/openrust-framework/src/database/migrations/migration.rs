@@ -25,6 +25,12 @@ pub trait Migration: Send + Sync {
         true
     }
 
+    /// 工厂生成的迁移可声明已经提供同一表结构的历史迁移。
+    #[doc(hidden)]
+    fn __covered_by(&self) -> Option<&'static str> {
+        None
+    }
+
     fn should_run<'a>(
         &'a self,
         _connection: &'a mut MigrationContext,

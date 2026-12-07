@@ -79,6 +79,10 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 用 `FEATURE_STORE=memory` 選擇應用程式執行個體內的記憶體儲存，用 `FEATURE_STORE=database` 選擇資料庫儲存。`DB_FEATURE_CONNECTION` 選擇資料庫連線，`DB_FEATURE_TABLE` 預設為 `features`。自訂資料表或連線需要部署對應的遷移。省略 `FEATURE_STORE` 與資料庫設定時，既有應用程式可繼續用 `PENNANT_STORE` 選擇型別化特性的儲存。
 
+在 `testing` 環境中，應用程式未指定儲存時，型別化特性預設使用記憶體。明確的儲存設定優先。
+
+若要由應用程式管理標準特性資料表，在 `database/migrations/` 的 Rust 遷移中寫入 `openrust::feature::table!();`，再執行 `./artisan migrate`。此巨集會建立 `features` 資料表與 `(name, scope)` 唯一索引，並支援復原。如果套件遷移已建立資料表，原有遷移記錄會繼續涵蓋該資料表。
+
 實作 `openrust::feature::FeatureStore`，以特性名稱與 `ScopeKey` 為鍵讀寫 JSON 文字。在 `with_services` 內用 `services.features().extend("remote", factory)` 註冊工廠，再設定 `FEATURE_STORE=remote`。驅動名稱不區分大小寫。選中的工廠接收應用程式容器，啟動時執行一次。工廠回傳錯誤會使應用程式啟動失敗。
 
 透過 `FeatureStore::defined_for` 回傳儲存自行定義的名稱。作用域的 `find` 和 `all` 會包含這些特性，缺少儲存值時讀取為未啟用。明確啟用會寫入儲存。`feature::everyone()` 可更新既有紀錄或跨作用域清除值。

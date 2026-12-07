@@ -7,7 +7,8 @@ use crate::{
 use openrust::{
     config::features::{Features, Store},
     contracts::{container::Container as _, foundation::Application as _},
-    feature::{__Store, __registered_store},
+    database::migrations::MigrationRegistry,
+    feature::{__PACKAGE_FEATURE_MIGRATION_NAME, __Store, __registered_store},
     foundation::Application,
     http::HttpFuture,
     support::{ProviderResult, ServiceProvider},
@@ -20,10 +21,12 @@ impl ServiceProvider for PennantServiceProvider {
         Box::pin(async move {
             if !app.configuration_is_cached() {
                 let env = app.make::<openrust::config::Environment>().await?;
+                let testing =
+                    app.running_unit_tests()? && app.config()?.get("pennant.default").is_none();
                 self.merge_config_from(app, crate::configuration::load(&env)?, "pennant")?;
                 self.merge_config_from(
                     app,
-                    crate::configuration::load_features(&env)?,
+                    crate::configuration::load_features(&env, testing)?,
                     "features",
                 )?;
             }
@@ -71,9 +74,23 @@ impl ServiceProvider for PennantServiceProvider {
                     .get("pennant.stores.database.connection")
                     .is_none_or(|value| value.is_null());
             let typed_migration = boot_typed_store(app, config.as_ref()).await?;
-            if legacy_migration || typed_migration {
-                self.load_migrations_from(app, Self::migrations()).await?;
+            let registry = app.make::<MigrationRegistry>().await?;
+            let mut feature_tables = registry.0.iter().filter(|entry| {
+                entry.migration.__covered_by() == Some(__PACKAGE_FEATURE_MIGRATION_NAME)
+            });
+            let application_table = feature_tables.next();
+            if feature_tables.next().is_some() {
+                return Err(openrust::fail("应用只能登记一个 feature::table!() 迁移").into());
             }
+            let enable_package =
+                application_table.map_or(legacy_migration || typed_migration, |entry| {
+                    std::path::Path::new(entry.path)
+                        .file_stem()
+                        .and_then(std::ffi::OsStr::to_str)
+                        == Some(__PACKAGE_FEATURE_MIGRATION_NAME)
+                });
+            self.load_conditional_package_migrations(app, Self::migrations(), enable_package)
+                .await?;
             Ok(())
         })
     }
