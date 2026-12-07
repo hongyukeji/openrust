@@ -75,6 +75,8 @@ Use `feature::find(name)` to discover a compiled flag and `scope.features().find
 
 ## Typed feature stores {#typed-feature-stores}
 
+When a typed flag resolves an injected service, a failure names the flag in the diagnostic. Application errors from the service retain their HTTP status and headers. A failed resolution leaves the flag unset, so the next check can retry.
+
 Read the effective configuration with `Section<openrust::config::features::Features>`. It exposes `store`, `connection`, and `table`. The `Store` enum represents `Memory`, `Database`, or `Custom(name)`. A flag resolver can take this section as an injected argument. Duplicate stored names prevent startup, and the error identifies both Rust declarations.
 
 Set `FEATURE_STORE=memory` for application-local memory or `FEATURE_STORE=database` for database storage. `DB_FEATURE_CONNECTION` selects the database connection and `DB_FEATURE_TABLE` defaults to `features`. Apply a migration for a custom table or connection. Existing applications can continue to choose the typed store through `PENNANT_STORE` when `FEATURE_STORE` and the database settings are absent.

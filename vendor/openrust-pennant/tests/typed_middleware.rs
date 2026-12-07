@@ -14,6 +14,10 @@ use openrust::{
 };
 use openrust_pennant::PennantServiceProvider;
 use serde_json::{Value, json};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 #[derive(Authenticatable, Clone)]
 struct Customer {
@@ -52,6 +56,19 @@ impl HasFeatures for Team {
 
 #[flag]
 fn team_preview(_: &Team) -> bool {
+    true
+}
+
+struct Billing;
+struct Directory;
+
+#[flag]
+fn billing_portal(_: &Team, _: Inject<Billing>) -> bool {
+    true
+}
+
+#[flag]
+fn directory_access(_: &Team, _: Inject<Directory>) -> bool {
     true
 }
 
@@ -134,6 +151,10 @@ async fn write_named_banner(Json(value): Json<Value>) -> openrust::Result<Json<O
 }
 
 fn app(debug: bool, store: &'static str) -> TestApp {
+    app_with_billing(debug, store, Arc::default())
+}
+
+fn app_with_billing(debug: bool, store: &'static str, billing_calls: Arc<AtomicUsize>) -> TestApp {
     TestApp::create(|builder| {
         builder
             .with_env("PENNANT_GUARD_TEST_DEBUG", if debug { "1" } else { "0" })
@@ -144,8 +165,20 @@ fn app(debug: bool, store: &'static str) -> TestApp {
                 ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:","max_connections":1}}})),
             ].into()))
             .with_providers(vec![Box::new(Customers), Box::new(PennantServiceProvider)])
-            .with_services(|services| {
+            .with_services(move |services| {
                 services.instance(UpgradePlan("teams"));
+                services.bind::<Billing, _>(move |_| {
+                    let attempt = billing_calls.fetch_add(1, Ordering::Relaxed);
+                    Box::pin(async move {
+                        if attempt == 0 {
+                            return Err(openrust::contracts::container::BindingResolutionError::FactoryFailed {
+                                service: "Billing",
+                                source: openrust::abort_with(503, "计费服务暂不可用").with_header("retry-after", "60").into(),
+                            });
+                        }
+                        Ok(Billing)
+                    })
+                });
             })
             .with_routing(Routing::default().api(|router: &mut Router| {
                 router.get("/member", served)?
@@ -161,6 +194,7 @@ fn app(debug: bool, store: &'static str) -> TestApp {
                 router.get("/scope", prelude_consumer::read)?;
                 router.post("/banner", write_named_banner)?;
                 router.get("/banner", || async { feature::value(global_banner).await.map(Json) })?;
+                router.get("/billing", || async { Team.features().active(billing_portal).await.map(Json) })?;
                 router.get("/unshared", || async { template_error("{{ feature('global_banner') }}") })?;
                 router.get("/unknown", || async { template_error("{{ feature('global-banner') }}") })?
                     .middleware(ShareFeatures::<Customer>::default());
@@ -169,6 +203,35 @@ fn app(debug: bool, store: &'static str) -> TestApp {
                 Ok(())
             }))
     }).unwrap()
+}
+
+#[tokio::test]
+async fn injected_feature_dependency_errors_preserve_http_and_allow_retry() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut app = app_with_billing(false, "memory", calls.clone());
+    app.boot().await.unwrap();
+    let missing = app
+        .app()
+        .scope(Team.features().active(directory_access))
+        .await
+        .unwrap_err();
+    assert!(
+        missing
+            .to_string()
+            .contains("特性 `directory_access` 的依赖注入失败")
+    );
+
+    request(&app, Method::GET, "/api/billing", "")
+        .await
+        .assert_status(503)
+        .assert_header("retry-after", "60");
+    for _ in 0..2 {
+        request(&app, Method::GET, "/api/billing", "")
+            .await
+            .assert_ok()
+            .assert_exact_json(&json!(true));
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
 }
 
 #[tokio::test]

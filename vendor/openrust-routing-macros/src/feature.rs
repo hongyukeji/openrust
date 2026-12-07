@@ -142,7 +142,7 @@ pub(crate) fn expand(args: Args, mut function: ItemFn) -> syn::Result<TokenStrea
         .map(|index| format_ident!("dependency_{index}"))
         .collect::<Vec<_>>();
     let declarations = variables.iter().zip(dependencies).map(
-        |(variable, ty)| quote!(let #variable: #ty = ::openrust::feature::__dependency().await?;),
+        |(variable, ty)| quote!(let #variable: #ty = ::openrust::feature::__dependency(<Self as ::openrust::feature::Feature>::NAME).await?;),
     );
     let arguments = call_scope
         .into_iter()

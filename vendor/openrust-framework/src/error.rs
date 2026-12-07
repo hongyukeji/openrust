@@ -181,6 +181,23 @@ impl Error {
         result
     }
 
+    pub(crate) fn from_dependency(
+        error: crate::contracts::container::BindingResolutionError,
+    ) -> Self {
+        let mut cause: &(dyn StdError + 'static) = &error;
+        for _ in 0..32 {
+            if let Some(boxed) = cause.downcast_ref::<Boxed>() {
+                return boxed.0.clone();
+            }
+            if let Some(HttpError::Application(error)) = cause.downcast_ref::<HttpError>() {
+                return error.clone();
+            }
+            let Some(source) = cause.source() else { break };
+            cause = source;
+        }
+        Self::from(error)
+    }
+
     #[cfg(feature = "inertia")]
     pub(crate) fn from_boxed(cause: Box<dyn StdError + Send + Sync>, name: &'static str) -> Self {
         match cause.downcast::<Boxed>() {

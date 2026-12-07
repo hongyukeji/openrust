@@ -75,6 +75,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 ## 类型化特性存储 {#typed-feature-stores}
 
+类型化特性解析注入服务失败时，诊断会包含特性名称。服务返回的应用错误保留 HTTP 状态码和响应头。解析失败时不会保存特性值，下次检查可以重试。
+
 使用 `Section<openrust::config::features::Features>` 读取实际配置，其中包含 `store`、`connection` 和 `table`。存储枚举 `Store` 区分 `Memory`、`Database` 和 `Custom(name)`。特性解析器可以将此配置段作为注入参数。存储名称重复会导致启动失败，错误会列出两处 Rust 声明。
 
 用 `FEATURE_STORE=memory` 选择应用实例内的内存存储，用 `FEATURE_STORE=database` 选择数据库存储。`DB_FEATURE_CONNECTION` 选择数据库连接，`DB_FEATURE_TABLE` 默认为 `features`。自定义表或连接需要部署相应迁移。省略 `FEATURE_STORE` 和数据库设置时，既有应用可以继续用 `PENNANT_STORE` 选择类型化特性的存储。

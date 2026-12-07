@@ -216,9 +216,14 @@ impl<V: Value> __Outcome for Result<V> {
 }
 
 #[doc(hidden)]
-pub async fn __dependency<T: __ServiceDependency>() -> Result<T> {
-    let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
-    Ok(T::resolve(&container).await?)
+pub async fn __dependency<T: __ServiceDependency>(feature: &'static str) -> Result<T> {
+    let resolve = async {
+        let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
+        T::resolve(&container).await
+    };
+    resolve.await.map_err(|error| {
+        crate::Error::from_dependency(error).context(format!("特性 `{feature}` 的依赖注入失败"))
+    })
 }
 
 #[doc(hidden)]
