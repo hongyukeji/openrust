@@ -335,7 +335,7 @@ impl<M: Searchable> Builder<M> {
             query = query.order_by_column(column, direction);
         }
         if self.orders.is_empty() {
-            query = query.order_by_column(&self.model.get_scout_key_name(), "desc");
+            query = query.order_by_column(self.model.get_scout_key_name(), "desc");
         }
         let soft = self.wheres.iter().find(|w| w.field == "__soft_deleted");
         if self.model.get_deleted_at_column().is_some() {
