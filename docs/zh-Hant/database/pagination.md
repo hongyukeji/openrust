@@ -60,6 +60,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。文字無效或與排序欄位集合不符時從第一頁開始。Query Builder 需按已查詢、非空的純量欄位排序，最後使用唯一欄位區分同值資料。Eloquent 在未宣告排序時使用主鍵。分組查詢、聯合查詢和原始排序運算式使用偏移分頁。
 
+`next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 傳回 `Option<String>`。向 `CursorOptions` 傳入借用的 `Cursor` 時，呼叫 `next_cursor_value()` 或 `previous_cursor_value()`。遊標超過編碼長度上限時沒有文字或連結，序列化該頁面會傳回編碼錯誤。
+
 ## 手動建立分頁器 {#manually-creating-a-paginator}
 
 資料已在記憶體時，將目前頁面的切片與切片前的總數傳給 `Paginator::new(items, total, per_page, page)`。使用 `SimplePaginator::new` 時，有下一頁就額外傳入一筆記錄。`CursorPaginator::new` 還需要回呼來擷取邊界記錄的具名排序鍵。請求上一頁時，依反向查詢順序傳入記錄，分頁器會恢復顯示順序。
@@ -323,7 +325,7 @@ Paginator::current_path_resolver(|| "/articles".to_owned())?;
 Paginator::query_string_resolver(|| vec![("category".into(), "rust".into())])?;
 ```
 
-解析器作用於目前應用程式中帶選項的手工分頁、查詢建構器、模型及關聯分頁。明確傳入的頁碼、游標和路徑優先。在可變分頁器上呼叫 `append_request_query()` 會在更新連結時執行查詢解析器，同名值覆蓋，分頁位置參數會被排除。查詢回呼傳回字串鍵值對或 `None`。`None` 和空清單都會停用請求查詢參數的附加，`resolve_query_string` 區分兩者。巢狀值由應用程式編碼。
+頁碼和遊標解析器作用於目前應用程式中帶選項的手工分頁，以及查詢建構器、模型和關聯的 `*_with` 分頁方法。明確傳入的頁碼、游標和路徑優先。在可變分頁器上呼叫 `append_request_query()` 會在更新連結時執行查詢解析器，同名值覆蓋，分頁位置參數會被排除。查詢回呼傳回字串鍵值對或 `None`。`None` 和空清單都會停用請求查詢參數的附加，`resolve_query_string` 區分兩者。巢狀值由應用程式編碼。
 
 `resolve_current_page(name, default)`、`resolve_current_path(default)`、`resolve_query_string(default)` 及 `CursorPaginator::resolve_current_cursor(name, default)` 提供相同的解析入口。應用請求之外沒有對應回呼時傳回傳入的預設值；預設請求來源中缺少或無效頁碼使用一，缺少或無效游標從頭開始。預設連結路徑仍為請求相對路徑。
 

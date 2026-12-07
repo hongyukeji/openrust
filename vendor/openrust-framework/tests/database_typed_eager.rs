@@ -4559,7 +4559,7 @@ async fn exercise_bound_pivot_projections(board: &FilterBoard) -> DatabaseResult
     let second = roles
         .cursor_paginate_with(CursorOptions {
             per_page: Some(1),
-            cursor: first.next_cursor(),
+            cursor: first.next_cursor_value(),
             ..CursorOptions::default()
         })
         .await?;
@@ -4568,7 +4568,7 @@ async fn exercise_bound_pivot_projections(board: &FilterBoard) -> DatabaseResult
     let back = roles
         .cursor_paginate_with(CursorOptions {
             per_page: Some(1),
-            cursor: second.previous_cursor(),
+            cursor: second.previous_cursor_value(),
             ..CursorOptions::default()
         })
         .await?;

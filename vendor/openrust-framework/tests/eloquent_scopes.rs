@@ -2587,7 +2587,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(page.has_more_pages());
     let page = aliased_pages().cursor_paginate(2).await.unwrap();
     assert_eq!(
-        page.next_cursor().unwrap().parameter("id").unwrap(),
+        page.next_cursor_value().unwrap().parameter("id").unwrap(),
         2.into()
     );
     let batched = aliased_pages().lazy(2).try_collect().await.unwrap();
@@ -2646,7 +2646,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let page = scoped_pages().cursor_paginate(1).await.unwrap();
     assert_eq!(page.items()[0].get_key(), Some(&2.into()));
     assert_eq!(
-        page.next_cursor().unwrap().parameter("id").unwrap(),
+        page.next_cursor_value().unwrap().parameter("id").unwrap(),
         2.into()
     );
     let streamed = scoped_pages().cursor().try_collect().await.unwrap();
@@ -2927,7 +2927,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             })
     };
     let page = cursor_query().cursor_paginate(1).await.unwrap();
-    let cursor = page.next_cursor().unwrap();
+    let cursor = page.next_cursor_value().unwrap();
     assert_eq!(page.items()[0].get_key(), Some(&2.into()));
     assert_eq!(cursor.parameter("id").unwrap(), 2.into());
     let next = cursor_query()

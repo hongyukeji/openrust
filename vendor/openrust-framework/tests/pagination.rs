@@ -379,6 +379,8 @@ fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             .cursor(&explicit)
             .await?
             .with_query_string();
+        let cursor_token: Option<String> = cursor.next_cursor();
+        let previous_link: Option<String> = cursor.previous_page_url();
         let model = Article::query()?
             .paginate(2)
             .page_name("model")
@@ -387,7 +389,8 @@ fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             .map(|item| id(item.get_key()));
         Response::json(
             StatusCode::OK,
-            json!({"numbered":numbered,"simple":simple,"cursor":cursor,"model":model,"far":far}),
+            json!({"numbered":numbered,"simple":simple,"cursor":cursor,"model":model,"far":far,
+                "cursor_token":cursor_token,"previous_link":previous_link}),
         )
     })
 }
@@ -3254,7 +3257,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     };
     let first = seek().cursor_paginate_rows(2).await?;
     assert_eq!(ids(first.items()), vec![2, 1]);
-    let token = first.next_cursor().unwrap().encode()?;
+    let token = first.next_cursor().unwrap();
     let cursor = Cursor::from_encoded(&token)?;
     let second = seek()
         .cursor_paginate_with(CursorOptions {
@@ -3264,7 +3267,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         })
         .await?;
     assert_eq!(ids(second.items()), vec![4, 3]);
-    let previous = second.previous_cursor().unwrap();
+    let previous = second.previous_cursor_value().unwrap();
     let back = seek()
         .cursor_paginate_with(CursorOptions {
             per_page: Some(2),
@@ -3336,7 +3339,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             &parent,
             CursorOptions {
                 per_page: Some(2),
-                cursor: through.next_cursor(),
+                cursor: through.next_cursor_value(),
                 ..Default::default()
             },
         )
@@ -3415,9 +3418,18 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(pending["far"]["data"], json!([]));
     let next = pending["cursor"]["next_page_url"].as_str().unwrap();
     assert!(next.contains("since="));
+    assert_eq!(pending["cursor_token"], pending["cursor"]["next_cursor"]);
+    assert!(pending["previous_link"].is_null());
+    let next_page = request(address, next).await;
+    assert_eq!(next_page["cursor"]["data"], json!([3, 4]));
     assert_eq!(
-        request(address, next).await["cursor"]["data"],
-        json!([3, 4])
+        next_page["previous_link"],
+        next_page["cursor"]["prev_page_url"]
+    );
+    let previous = next_page["previous_link"].as_str().unwrap();
+    assert_eq!(
+        request(address, previous).await["cursor"]["data"],
+        json!([1, 2])
     );
     assert_eq!(
         request(address, &format!("{next}&override=invalid")).await["cursor"]["data"],
@@ -4067,6 +4079,17 @@ fn rejects_invalid_manual_page_sizes_and_cursor_parameters() {
         Cursor::new([("id", Value::Integer(1)), ("id", Value::Integer(2))], true),
         Err(PaginationError::InvalidCursor)
     ));
+    let oversized = CursorPaginator::new(vec![1, 2], 1, None, PaginatorOptions::default(), |_| {
+        [("slug", Value::Text("x".repeat(30_000)))]
+    })
+    .unwrap();
+    assert!(oversized.next_cursor().is_none());
+    assert!(oversized.next_page_url().is_none());
+    assert!(matches!(
+        openrust::contracts::pagination::CursorPaginator::next_page_url(&oversized),
+        Err(PaginationError::InvalidCursor)
+    ));
+    assert!(oversized.to_json().is_err());
     let cursor = Cursor::new(
         [
             ("id", Value::Integer(1)),
@@ -4186,7 +4209,7 @@ fn manual_paginators_serialize_and_keep_link_boundaries() {
     .unwrap();
     assert!(cursor.on_first_page() && !cursor.on_last_page());
     assert_eq!(
-        cursor.next_cursor().unwrap().parameter("id").unwrap(),
+        cursor.next_cursor_value().unwrap().parameter("id").unwrap(),
         Value::Integer(1)
     );
     assert_json!(cursor);
@@ -4196,8 +4219,8 @@ fn manual_paginators_serialize_and_keep_link_boundaries() {
         [("id", Value::Integer(*id))]
     })
     .unwrap();
-    assert!(empty.next_page_url().unwrap().is_none());
-    assert!(empty.previous_page_url().unwrap().is_none());
+    assert!(empty.next_page_url().is_none());
+    assert!(empty.previous_page_url().is_none());
     assert!(empty.is_empty() && empty.on_first_page());
 }
 

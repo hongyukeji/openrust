@@ -41,10 +41,10 @@ impl<T> Paginated for CursorPaginator<T> {
     }
 
     fn previous_page_url(&self) -> Option<String> {
-        CursorPaginator::previous_page_url(self).ok().flatten()
+        CursorPaginator::previous_page_url(self)
     }
 
     fn next_page_url(&self) -> Option<String> {
-        CursorPaginator::next_page_url(self).ok().flatten()
+        CursorPaginator::next_page_url(self)
     }
 }

@@ -72,15 +72,15 @@ impl<T> CursorPaginator for pagination::CursorPaginator<T> {
         self.per_page()
     }
     fn next_cursor(&self) -> Option<&Cursor> {
-        self.next_cursor()
+        self.next_cursor_value()
     }
     fn previous_cursor(&self) -> Option<&Cursor> {
-        self.previous_cursor()
+        self.previous_cursor_value()
     }
     fn next_page_url(&self) -> PaginationResult<Option<String>> {
-        self.next_page_url()
+        self.try_next_page_url()
     }
     fn previous_page_url(&self) -> PaginationResult<Option<String>> {
-        self.previous_page_url()
+        self.try_previous_page_url()
     }
 }

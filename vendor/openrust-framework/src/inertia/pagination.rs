@@ -30,18 +30,21 @@ impl<T> ProvidesScrollMetadata for CursorPaginator<T> {
     }
 
     fn try_scroll_metadata(&self) -> Result<ScrollMetadata, PropError> {
-        let current = self.cursor().filter(|_| !self.on_first_page());
-        let encode = |cursor: Option<&Cursor>| {
-            cursor
-                .map(Cursor::encode)
-                .transpose()
-                .map_err(PropError::new)
-        };
+        let current = self
+            .cursor()
+            .filter(|_| !self.on_first_page())
+            .map(Cursor::encode)
+            .transpose()
+            .map_err(PropError::new)?;
         Ok(ScrollMetadata::cursors(
             self.get_cursor_name(),
-            encode(self.previous_cursor())?,
-            encode(self.next_cursor())?,
-            encode(current)?,
+            self.try_previous_cursor()
+                .map_err(PropError::new)?
+                .map(str::to_owned),
+            self.try_next_cursor()
+                .map_err(PropError::new)?
+                .map(str::to_owned),
+            current,
         ))
     }
 }

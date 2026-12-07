@@ -936,7 +936,15 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - Query Builder、Eloquent 及已绑定的多对多查询可使用链式选页，带中间表记录的分页也接受页码与参数名。查询保留创建时的构造条件，并在执行时选择默认连接。动态 `Row`、已注册结果回调和借用显式事务的调用迁移到 `paginate_rows`、`simple_paginate_rows` 或 `cursor_paginate_rows`。使用应用级页码与游标解析器的消费者继续从 `*_with` 选项入口执行。链式入口默认取请求首值，显式选择优先。每页条数传零时按一条处理，越界偏移返回空页。无效游标文本或排序列名不匹配时从首页开始。
 - WSL2 Ubuntu 24.04 x86_64、最低 Rust 1.95.0 使用 `cargo test --locked --offline -p openrust-framework -p openrust-scout --features openrust-framework/inertia --test pagination --test api_resources --test inertia_scroll --test integration --test database_query --test database_typed_eager --test database_seeding --test query_bindings --no-run` 构建。19 次运行共 43 项通过。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均通过真实 TCP HTTP 的重复参数、改名与显式页码、无效游标、越界空页和标量解码失败。三库还覆盖多对多分页、排序、分组和绑定回归。Inertia 滚动响应、Scout 搜索及显式事务分页均通过各自的真实消费者。
 - 独立 Rust 1.95.0 消费者通过 `Paginate` 与 `IntoCursor` 的公开导入，验证声明式模型链式等待、底层标量分页和借用输入。三语 VitePress 构建和根路径、`/docs/` 下的 18 项浏览器检查通过。Rust 格式、差异检查通过，品牌扫描与上一批一致，仍有 44 条既有结果。证据位于 `target/tmp/rel-v01-wsl/lr03-pagination-pending/`。
-- 独立消费者复现了游标文本和上一页／下一页 URL 的四处签名差异。继续核对该结果契约、序列化、搜索回调和其他关系入口。Windows 17 项可选 feature 的编译复核在途，macOS 本机与最终 REL-V01 待验。
+- 独立消费者复现了游标文本和上一页／下一页 URL 的四处签名差异。Windows x64 最低 Rust 1.95.0 的 `cargo check --workspace --all-targets` 通过 17 项可选 feature 组合，源码快照与此批 Rust 文件和 `Cargo.lock` 一致。macOS 本机与最终 REL-V01 待验。
+
+## LR-03 游标结果与链接
+
+- 从 `master` 的 `eb716edba` 接续。固定 Laravel Rust 的 `CursorPaginator` 将上一页和下一页的游标及 URL 都公开为 `Option<String>`。独立 Rust 消费者在改动前复现四处类型差异。 [固定游标模块](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs) · [固定分页测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/pagination.rs)
+- 四个固有方法采用上游签名。旧 `CursorOptions` 和泛型分页契约仍可读取借用的 `Cursor`，具体调用改用 `next_cursor_value` 与 `previous_cursor_value`。统一复用页边界的编码结果。Head 会省略超长游标对应的链接，JSON、Blade、Inertia 及原有分页 trait 仍能返回编码错误。AI 对话记录继续使用可在下一次请求直接提交的字符串游标。
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 通过 `cargo test --locked --offline -p openrust-framework -p openrust-ai --features openrust-framework/inertia --test pagination --test api_resources --test inertia_scroll --test head_rendering --test eloquent_scopes --test database_typed_eager --test conversations --no-run` 后运行九组实际消费者，共 27 项通过。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的真实 TCP HTTP 验证首屏、前翻、回退及 JSON 文本一致。资源响应、Head、Inertia、Eloquent 作用域及多对多查询通过回归，AI 对话历史的默认与自定义表两种应用入口通过。
+- 独立 Rust 消费者复验四个返回类型通过。三语 VitePress 构建和根路径、`/docs/` 下的 18 项浏览器检查通过。全仓 Rust 格式及差异检查通过，品牌扫描维持原 44 条结果。证据位于 `target/tmp/rel-v01-wsl/lr03-cursor-result-contract/`。
+- 固定上游允许带填充的 Base64，按排序列均可取值认定游标，并将已接受的原始文本交给 Inertia。当前输入边界及日期、时间、十进制数、UUID、ULID 游标标签继续核对。独立消费者另行复现三种结果的 `Clone` 和页码／条数取值方法的 `const` 差异。搜索扩展的分页回调和剩余关系入口仍在范围内。
 
 ## 历史对齐记录
 

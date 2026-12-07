@@ -427,8 +427,8 @@ impl DatabaseConversationStore {
         }
         Ok(Some(ConversationPage {
             messages,
-            next_cursor: page.next_cursor().map(Cursor::encode).transpose()?,
-            previous_cursor: page.previous_cursor().map(Cursor::encode).transpose()?,
+            next_cursor: page.next_cursor(),
+            previous_cursor: page.previous_cursor(),
         }))
     }
 

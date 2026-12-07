@@ -14,9 +14,27 @@ pub struct CursorPaginator<T> {
     per_page: u64,
     links: Links,
     cursor: Option<Cursor>,
-    next: Option<Cursor>,
-    previous: Option<Cursor>,
+    next: Option<CursorEdge>,
+    previous: Option<CursorEdge>,
     more: bool,
+}
+
+#[derive(Debug)]
+struct CursorEdge {
+    value: Cursor,
+    encoded: PaginationResult<String>,
+}
+
+impl CursorEdge {
+    fn new(value: Cursor) -> Self {
+        let encoded = value.encode();
+        Self { value, encoded }
+    }
+
+    fn text(edge: Option<&Self>) -> PaginationResult<Option<&str>> {
+        edge.map(|edge| edge.encoded.as_deref().map_err(|error| *error))
+            .transpose()
+    }
 }
 
 impl<T> CursorPaginator<T> {
@@ -52,17 +70,13 @@ impl<T> CursorPaginator<T> {
         if backwards {
             items.reverse();
         }
-        let next = if backwards || more {
-            items.last().map(|item| key(item, true)).transpose()?
-        } else {
-            None
-        };
         let has_previous = if backwards { more } else { cursor.is_some() };
-        let previous = if has_previous {
-            items.first().map(|item| key(item, false)).transpose()?
-        } else {
-            None
+        let mut edge = |item: Option<&T>, next| {
+            item.map(|item| key(item, next).map(CursorEdge::new))
+                .transpose()
         };
+        let next = edge(items.last().filter(|_| backwards || more), true)?;
+        let previous = edge(items.first().filter(|_| has_previous), false)?;
         Ok(Self {
             items,
             per_page: size,
@@ -93,9 +107,9 @@ impl<T> CursorPaginator<T> {
     pub fn render_with(&self, view: &str, data: ViewData) -> ViewResult<View> {
         let paginator = super::views::paginator_data(
             self.has_pages(),
-            self.previous_page_url()
+            self.try_previous_page_url()
                 .map_err(|error| crate::view::ViewError::RenderFailed(Box::new(error)))?,
-            self.next_page_url()
+            self.try_next_page_url()
                 .map_err(|error| crate::view::ViewError::RenderFailed(Box::new(error)))?,
         );
         super::views::make(view, data, paginator, None)
@@ -114,11 +128,32 @@ impl<T> CursorPaginator<T> {
     pub fn cursor(&self) -> Option<&Cursor> {
         self.cursor.as_ref()
     }
-    pub fn next_cursor(&self) -> Option<&Cursor> {
-        self.next.as_ref()
+    /// 返回可直接传入下一次分页请求的游标文本。
+    pub fn next_cursor(&self) -> Option<String> {
+        self.try_next_cursor().ok().flatten().map(str::to_owned)
     }
-    pub fn previous_cursor(&self) -> Option<&Cursor> {
-        self.previous.as_ref()
+
+    /// 返回可直接请求上一页的游标文本。
+    pub fn previous_cursor(&self) -> Option<String> {
+        self.try_previous_cursor().ok().flatten().map(str::to_owned)
+    }
+
+    pub(crate) fn try_next_cursor(&self) -> PaginationResult<Option<&str>> {
+        CursorEdge::text(self.next.as_ref())
+    }
+
+    pub(crate) fn try_previous_cursor(&self) -> PaginationResult<Option<&str>> {
+        CursorEdge::text(self.previous.as_ref())
+    }
+
+    /// 返回可传入 `CursorOptions` 的下一页游标。
+    pub fn next_cursor_value(&self) -> Option<&Cursor> {
+        self.next.as_ref().map(|edge| &edge.value)
+    }
+
+    /// 返回可传入 `CursorOptions` 的上一页游标。
+    pub fn previous_cursor_value(&self) -> Option<&Cursor> {
+        self.previous.as_ref().map(|edge| &edge.value)
     }
     pub fn has_more_pages(&self) -> bool {
         self.more
@@ -188,15 +223,23 @@ impl<T> CursorPaginator<T> {
         let encoded = cursor.map(Cursor::encode).transpose()?;
         Ok(self.links.url(encoded.as_deref()))
     }
-    pub fn next_page_url(&self) -> PaginationResult<Option<String>> {
-        self.next_cursor()
-            .map(|cursor| self.url(Some(cursor)))
-            .transpose()
+    pub fn next_page_url(&self) -> Option<String> {
+        self.try_next_page_url().ok().flatten()
     }
-    pub fn previous_page_url(&self) -> PaginationResult<Option<String>> {
-        self.previous_cursor()
-            .map(|cursor| self.url(Some(cursor)))
-            .transpose()
+    pub fn previous_page_url(&self) -> Option<String> {
+        self.try_previous_page_url().ok().flatten()
+    }
+
+    pub(crate) fn try_next_page_url(&self) -> PaginationResult<Option<String>> {
+        Ok(self
+            .try_next_cursor()?
+            .map(|cursor| self.links.url(Some(cursor))))
+    }
+
+    pub(crate) fn try_previous_page_url(&self) -> PaginationResult<Option<String>> {
+        Ok(self
+            .try_previous_cursor()?
+            .map(|cursor| self.links.url(Some(cursor))))
     }
     pub fn appends(mut self, query: impl Serialize) -> Self {
         self.links.append_serialized(query);
@@ -282,27 +325,19 @@ impl<T> CursorPaginator<T> {
         fields.serialize_entry("per_page", &self.per_page)?;
         fields.serialize_entry(
             "next_cursor",
-            &self
-                .next_cursor()
-                .map(Cursor::encode)
-                .transpose()
-                .map_err(S::Error::custom)?,
+            &self.try_next_cursor().map_err(S::Error::custom)?,
         )?;
         fields.serialize_entry(
             "prev_cursor",
-            &self
-                .previous_cursor()
-                .map(Cursor::encode)
-                .transpose()
-                .map_err(S::Error::custom)?,
+            &self.try_previous_cursor().map_err(S::Error::custom)?,
         )?;
         fields.serialize_entry(
             "next_page_url",
-            &self.next_page_url().map_err(S::Error::custom)?,
+            &self.try_next_page_url().map_err(S::Error::custom)?,
         )?;
         fields.serialize_entry(
             "prev_page_url",
-            &self.previous_page_url().map_err(S::Error::custom)?,
+            &self.try_previous_page_url().map_err(S::Error::custom)?,
         )
     }
 }
