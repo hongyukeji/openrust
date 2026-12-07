@@ -55,6 +55,8 @@ LR-03 数据库搜索的借用式 `get`、`first`、`keys`、直接读取限制�
 
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 
+LR-04 原生 Lottery 已通过实际 HTTP 应用级抽样、会话清理顺序及三语文档验收，固定 feature flag 消费者待复验。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
+
 LR-05 Fortify API 预设的根路径已通过真实 HTTP 和完整用户套件回归。资料、密码和双因素管理重合的账户路由由 API 处理，仍支持单独配置的 Fortify 地址和邮件落地。 [用户套件账本](audits/user-auth-starter/README.md#lr-05-api-预设的根路径与-fortify-装配)
 
 LR-05 Socialite 已在实际 TCP HTTP 上通过 Inertia 授权跳转、普通浏览器跳转及 OAuth1／OAuth2 回调的回归。三语站点已验。接续固定 Laravel Rust 的 `auth::social` 原生入口、类型化配置和驱动，Microsoft 与真实供应商验收仍待完成。 [Socialite 验收](audits/02-04/README.md#lr-05-socialite-的-inertia-授权跳转)

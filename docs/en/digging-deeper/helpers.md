@@ -356,6 +356,10 @@ assert!(JsonSchema::from_array(json!({"type": "unknown"})).is_err());
 Serialization returns a `Result`: non-finite numbers fail. `from_array` supports local `$ref` pointers, required properties, nullable unions and anyOf compositions. Remote and circular references, boolean schemas, tuple items, ambiguous types, type-specific constraints on multi-type unions and null defaults fail. Unknown metadata outside the supported subset is omitted; this API constructs schemas and does not validate application data. Expansion is limited to 20,000 fragments and 128 nesting or reference levels.
 
 
+## Lottery {#lottery}
+
+Use `openrust::lottery::Lottery` for a boolean draw. `Lottery::odds(1, 100).draw()` selects a fresh result each call. Zero total always loses under normal sampling. In an application test call `app.scope(async { Lottery::fix([true, false]) }).await` to set the next draws across that application. Session cleanup draws before the handler. `always_win`, `always_lose`, and `determine_results_normally` control or restore application-wide draws. The callback-oriented `openrust::support::Lottery` remains available for typed branch results.
+
 ## Probability callbacks
 
 `Lottery::odds(1, 100)?` selects one winning integer opportunity out of 100. For a fractional probability use `Lottery::odds(0.02, None::<u64>)?`. Chain `winner(|| ...)` and `loser(|| ...)` to return a common Rust type from the selected callback; both default to booleans. `choose()` returns one result and `choose_times(n)` returns a vector. Values above the denominator always win; negative values always lose. Nonfinite probabilities are rejected.

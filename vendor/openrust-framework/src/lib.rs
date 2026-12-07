@@ -35,6 +35,7 @@ pub mod inertia;
 pub mod json_schema;
 pub mod localization;
 pub mod log;
+pub mod lottery;
 pub mod mail;
 pub mod model {
     pub use crate::auth::EloquentUserProvider as Users;

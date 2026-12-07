@@ -408,7 +408,7 @@ impl SessionManager {
 
     pub(crate) async fn collect_garbage(&self, store: &mut Store) -> SessionResult<()> {
         let [hits, total] = self.settings.lottery;
-        if hits > 0 && fastrand::u32(0..total) < hits {
+        if crate::lottery::Lottery::odds(hits, total).draw() {
             store.gc(self.lifetime).await?;
         }
         Ok(())

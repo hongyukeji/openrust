@@ -4,6 +4,100 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+#[tokio::test]
+async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
+    use openrust::{
+        foundation::configuration::Routing,
+        lottery::Lottery as Draw,
+        testing::{MakesHttpRequests, TestApp},
+    };
+    use serde_json::{Value, json};
+
+    const NEVER: Draw = Draw::odds(0, 1);
+    const ALWAYS: Draw = Draw::odds(1, 1);
+    assert!(!Draw::odds(1, 0).draw());
+    assert!(ALWAYS.draw());
+    let build = || {
+        TestApp::create(|builder| {
+            builder
+                .with_config(|_, _| {
+                    Ok([
+                        ("app".into(), json!({"key":"k".repeat(32),"env":"testing","locale":"en","fallback_locale":"en"})),
+                        (
+                            "session".into(),
+                            json!({"driver":"array","lottery":[0,100]}),
+                        ),
+                        (
+                            "cache".into(),
+                            json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+                        ),
+                    ]
+                    .into())
+                })
+                .with_routing(
+                    Routing::default().web(|router: &mut openrust::routing::Router| {
+                        router.get("/draw", || async {
+                            openrust::http::Json(json!([
+                                NEVER.draw(),
+                                Lottery::odds(0, 1).unwrap().choose()
+                            ]))
+                        })?;
+                        Ok(())
+                    }),
+                )
+        })
+        .unwrap()
+    };
+    let first = build();
+    let second = build();
+    first
+        .app()
+        .scope(async { Draw::fix([false, true, true]) })
+        .await;
+    second.app().scope(async { Draw::always_lose() }).await;
+    let (left, right) = tokio::join!(
+        MakesHttpRequests::get(first.app(), "/draw"),
+        MakesHttpRequests::get(second.app(), "/draw"),
+    );
+    assert_eq!(
+        left.assert_ok().json::<Value>().unwrap(),
+        json!([true, true])
+    );
+    assert_eq!(
+        right.assert_ok().json::<Value>().unwrap(),
+        json!([false, false])
+    );
+    assert_eq!(
+        MakesHttpRequests::get(first.app(), "/draw")
+            .await
+            .assert_ok()
+            .json::<Value>()
+            .unwrap(),
+        json!([false, false])
+    );
+    first.app().scope(async { Draw::always_win() }).await;
+    assert_eq!(
+        MakesHttpRequests::get(first.app(), "/draw")
+            .await
+            .assert_ok()
+            .json::<Value>()
+            .unwrap(),
+        json!([true, true])
+    );
+    first
+        .app()
+        .scope(async { Draw::determine_results_normally() })
+        .await;
+    assert_eq!(
+        MakesHttpRequests::get(first.app(), "/draw")
+            .await
+            .assert_ok()
+            .json::<Value>()
+            .unwrap(),
+        json!([false, false])
+    );
+}
+
 #[test]
 fn integer_odds_probabilities_and_callback_values_follow_the_selected_branch() {
     assert!(Lottery::odds(1, 0).is_err());

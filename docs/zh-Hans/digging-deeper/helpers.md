@@ -356,6 +356,10 @@ assert!(JsonSchema::from_array(json!({"type": "unknown"})).is_err());
 序列化返回 `Result`，非有限数值明确失败。`from_array` 支持本地 `$ref`、必填属性、可空联合及 anyOf 组合；远程或循环引用、布尔模式、元组 items、无法推断的类型、多类型联合上的专有约束及 null 默认值会失败。支持子集以外的未知元数据不保留；该接口用于构造模式，不负责校验业务数据。展开最多20,000个片段，嵌套或引用链最多128层。
 
 
+## 概率抽样 {#lottery}
+
+使用 `openrust::lottery::Lottery` 进行布尔抽样。`Lottery::odds(1, 100).draw()` 每次产生一次新结果。正常抽样时分母为零始终不中。在应用测试中，调用 `app.scope(async { Lottery::fix([true, false]) }).await` 设置该应用后续的抽样结果。会话清理先于处理器抽样。通过 `always_win`、`always_lose` 和 `determine_results_normally` 控制或恢复整个应用的抽样。需要类型化分支回调时可使用 `openrust::support::Lottery`。
+
 ## 概率回调
 
 `Lottery::odds(1, 100)?` 表示 100 个整数机会中有 1 个中奖机会。浮点概率使用 `Lottery::odds(0.02, None::<u64>)?`。通过 `winner(|| ...)` 和 `loser(|| ...)` 返回同一种 Rust 类型，两者默认返回布尔值。`choose()` 返回一次结果，`choose_times(n)` 返回结果数组。机会数超过分母时始终中奖，负数始终不中奖；非有限概率报错。

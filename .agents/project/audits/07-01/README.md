@@ -17,6 +17,11 @@
 - 新增 5 项定向测试，覆盖通配与首末路径、显式空值、稀疏数组、深度失败不修改数据、Unicode 负边界和旧版 PHP 转写夹具。
 - 六份三语文档 Rust 示例实际编译运行。三语站点构建通过，12 项通用浏览器检查及 6 项 Helpers 至 Strings 导航通过。
 
+## LR-04 应用级概率抽样
+
+- 从 `c7f8c1b1ca1afa5c43733c7f2d31e677d4309455` 接续。固定上游的 `Lottery` 提供常量构造、布尔 `draw`、应用级固定序列及恢复随机抽样。补齐原生 `openrust::lottery::Lottery`，应用容器在创建时装配独立抽样状态，会话清理消费该状态。现有回调型 `support::Lottery` 在没有显式回调替身时也使用同一应用状态。 [固定 Rust 实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/lottery.rs) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/lottery.rs)
+- WSL2 x86_64／Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --features inertia --test lottery` 六项通过。HTTP 应用验证会话先抽样、两种 Lottery 入口消费固定序列、并行的应用互不干扰、序列耗尽和重置恢复正常抽样。三语 VitePress 构建及两种部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-lottery/`。固定 feature flag 消费者及 macOS 本机复验仍开放。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

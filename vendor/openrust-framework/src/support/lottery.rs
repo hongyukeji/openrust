@@ -149,7 +149,10 @@ impl<R, W: Fn() -> R, L: Fn() -> R> Lottery<W, L> {
                 }
             });
         if factory.map_or_else(
-            || normal_result(self.chances, self.out_of),
+            || {
+                crate::lottery::decided()
+                    .unwrap_or_else(|| normal_result(self.chances, self.out_of))
+            },
             |factory| factory(self.chances, self.out_of),
         ) {
             (self.winner)()

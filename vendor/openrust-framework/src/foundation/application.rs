@@ -604,6 +604,9 @@ impl Application {
         } = http;
         let container = Arc::new(Container::default());
         container
+            .instance(Arc::new(crate::lottery::Draws::default()))
+            .expect("应用抽样状态初始未绑定");
+        container
             .instance(Arc::new(crate::console::ProgressDefinitions::default()))
             .expect("进度条定义初始未绑定");
         container

@@ -52,6 +52,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。
 
 - [ ] **SQLite Worker 回归**。WSL2 的完整 Worker 用例在当前实现和 LR-03 改动前的框架基线均有失败，复核 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
+- [ ] **Lottery**。固定原生布尔入口和应用级测试控制已通过 HTTP、会话清理及三语检查。继续复验固定 feature flag 消费者。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
 - [ ] **持久化 Workflow**。按固定上游核对声明和启动、三库 Store、步骤重放、类型化等待和签名恢复、Artisan 运维及测试替身。沿用 Queue 和 Scheduler，实测独立 Worker 重启、重复唤醒、租约竞争和终态门禁。三语正文已登记当前支持范围。 [LR-04 Workflows](audits/06-04/lr-04-workflows.md)
 
 ### 5. LR-05 可选扩展
