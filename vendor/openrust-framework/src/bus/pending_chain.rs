@@ -68,14 +68,14 @@ impl PendingChain {
     }
 
     /// Delays the first job in the chain.
-    pub fn delay(mut self, delay: Delay) -> Self {
-        self.options.delay = Some(delay);
+    pub fn delay(mut self, delay: impl Into<Delay>) -> Self {
+        self.options.delay = Some(delay.into());
         self
     }
 
     /// 将链构建器指定的首任务延迟设为零。
     pub fn without_delay(self) -> Self {
-        self.delay(std::time::Duration::ZERO.into())
+        self.delay(std::time::Duration::ZERO)
     }
 
     pub fn after_commit(mut self) -> Self {

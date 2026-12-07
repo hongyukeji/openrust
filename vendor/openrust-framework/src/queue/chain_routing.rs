@@ -26,14 +26,14 @@ impl Payload {
         self
     }
 
-    pub fn delay(mut self, delay: Delay) -> Self {
-        self.dispatch_options.get_or_insert_default().delay = Some(delay);
+    pub fn delay(mut self, delay: impl Into<Delay>) -> Self {
+        self.dispatch_options.get_or_insert_default().delay = Some(delay.into());
         self
     }
 
     /// 将该任务的延迟显式设为零，覆盖链构建器为首任务指定的延迟。
     pub fn without_delay(self) -> Self {
-        self.delay(std::time::Duration::ZERO.into())
+        self.delay(std::time::Duration::ZERO)
     }
 
     pub fn after_commit(mut self) -> Self {

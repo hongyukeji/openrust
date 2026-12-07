@@ -575,7 +575,7 @@ Register a failure callback by name in your provider’s `boot` method with `Bus
 
 ### Chain connection and queue {#chain-connection-queue}
 
-Set chain defaults with `PendingChain::on_connection` and `on_queue`. Use the corresponding methods on a job payload to override its own destination. The next job still uses the chain defaults unless it has an override. A payload delay starts when its predecessor succeeds. On the first job, its own delay takes precedence over the chain builder’s delay.
+Set chain defaults with `PendingChain::on_connection` and `on_queue`. Use the corresponding methods on a job payload to override its own destination. The next job still uses the chain defaults unless it has an override. Both the chain builder and a job payload accept native time values in `delay`, such as `5.minutes()` from `openrust::time::ToSpan` or an absolute `Timestamp`. A relative payload delay starts when its predecessor succeeds. On the first job, its own delay takes precedence over the chain builder’s delay.
 
 `all_on_connection` and `all_on_queue` also set the chain defaults. Use `without_delay()` on the chain to set its first-job delay to zero, or on a job payload to set that job's delay to zero.
 

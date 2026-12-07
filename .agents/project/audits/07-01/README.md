@@ -48,6 +48,11 @@
 - 从 `661ecc44083979db0608e303870df613179ba442` 接续。固定队列教程的延迟参数支持日历区间、时间戳和带时区日期。提供对应的 `Delay` 转换及 `DispatchOptions::delay`，保留数据库队列的相对与绝对存储契约。 [固定队列教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test queues database_queue_over_http_on_sqlite -- --exact`，SQLite 通过，对应 MySQL 8.4.13 和 PostgreSQL 18.7 测试均实际运行通过。派发消费者核对相对延迟、绝对时间戳、带时区时间、未到期领取以及真实 HTTP、事务与既有队列回归。三语队列教程构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-queue-delay/`。
 
+### 任务链原生时间参数
+
+- 从 `d629eb0949958e28bd862a60f9e5d28171c12525` 接续。固定 Rust 的链构建器接受原生相对区间和绝对时间点。OpenRust 的 `PendingChain::delay` 与既有 `Payload::delay` 统一使用 `Into<Delay>`，复用已发布队列延迟转换和首任务覆盖逻辑。 [固定任务链契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/chain.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test queues` 的 `database_queue_over_http_on_sqlite`、`database_queue_over_http_on_mysql`、`database_queue_over_http_on_postgres`（分别 `--exact`），三项通过。实际 HTTP 派发和 Artisan `queue:work --once` 确认首任务相对延迟、绝对时间覆盖、零延迟覆盖及后继任务从上一项完成后计算延迟，三种后端均不可提前领取。MySQL 8.4.13、PostgreSQL 18.7 实际运行。三语 VitePress 构建及两个部署前缀的六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-chain-delay/`。
+
 ### 模板日期辅助入口
 
 - 从 `bd3153e525faf4bc238ba06fd82ea2f37998c47e` 接续。固定上游模板的 `date`、`for_humans`、`compact_for_humans` 在本框架使用 Blade 的已有辅助函数调用语法实现。支持 UTC 默认格式、显式时区、日期与时间戳字符串、Unix 整数秒、空值及应用相对时间。 [固定模板日期实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/view/jinja/dates.rs)

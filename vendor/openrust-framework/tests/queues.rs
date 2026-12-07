@@ -21,7 +21,8 @@ use openrust::{
         QueueManager, QueueResult,
     },
     routing::{Router, RoutingError},
-    support::facades::{App, Facade as _, Queue},
+    support::facades::{App, Artisan, Facade as _, Queue},
+    time::{Timestamp, ToSpan},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -92,9 +93,32 @@ fn send(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+fn send_chain(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let kind = request.route("kind").unwrap();
+        let chain = match kind {
+            "relative" => Bus::chain([payload(), payload()]).delay(5.minutes()),
+            "absolute" => Bus::chain([
+                payload().delay(Timestamp::from_second(2_000_000_000).unwrap()),
+                payload(),
+            ])
+            .delay(5.minutes()),
+            "successor" => Bus::chain([payload().without_delay(), payload().delay(5.minutes())])
+                .delay(5.minutes()),
+            _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
+        };
+        assert!(matches!(
+            chain.on_queue(kind).dispatch().await?,
+            DispatchResult::Queued(_)
+        ));
+        Response::json(StatusCode::OK, json!("queued"))
+    })
+}
+
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.get("/queue/{driver}", send)?;
+    router.get("/queue/chain/{kind}", send_chain)?;
     Ok(router)
 }
 
@@ -443,6 +467,9 @@ async fn verify_database(db_config: Value) {
         );
     })
     .await;
+    let worker_app = app
+        .scope(async { App::get_facade_application().unwrap().unwrap() })
+        .await;
     let (address, server) = start(app).await;
     assert_eq!(request(address, "sync").await, "sync");
     let id = request(address, "database").await;
@@ -555,6 +582,48 @@ async fn verify_database(db_config: Value) {
         )
         .await;
     assert!(matches!(unknown, Err(QueueError::UnknownJob(_))));
+
+    for kind in ["relative", "absolute", "successor"] {
+        assert_eq!(request(address, &format!("chain/{kind}")).await, "queued");
+    }
+    worker_app
+        .scope(async {
+            let (status, _) = Artisan::call_captured(
+                "queue:work",
+                &[
+                    "database".into(),
+                    "--queue=successor".into(),
+                    "--once".into(),
+                ],
+            )
+            .await
+            .unwrap();
+            assert_eq!(status, 0);
+        })
+        .await;
+    assert_eq!(handler.0.lock().unwrap().len(), 4);
+    let rows = db
+        .table(&table)
+        .order_by_column("queue", "asc")
+        .select(["queue", "available_at", "created_at"])
+        .get_rows()
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    for (row, kind) in rows.into_iter().zip(["absolute", "relative", "successor"]) {
+        assert_eq!(row.get("queue").unwrap(), &kind.into());
+        let seconds = |column| match row.get(column).unwrap() {
+            openrust::database::Value::Integer(value) => *value,
+            openrust::database::Value::Unsigned(value) => i64::try_from(*value).unwrap(),
+            value => panic!("unexpected queue timestamp: {value:?}"),
+        };
+        if kind == "absolute" {
+            assert_eq!(seconds("available_at"), 2_000_000_000);
+        } else {
+            assert_eq!(seconds("available_at") - seconds("created_at"), 300);
+        }
+        assert!(queue.pop(Some(kind)).await.unwrap().is_none());
+    }
     server.abort();
     db.get_schema_builder()
         .drop_if_exists(&table)
