@@ -971,7 +971,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 从 `master` 的 `c51a14a50224a2f306aec5c501601fbba53451ca` 接续。固定 Laravel Rust 将排序名称用作游标键，按投影解析结果列，并通过源列或别名表达式比较。联结的限定键从投影定位，分组查询在 `HAVING` 应用翻页边界。旧版 `openrust-v0.x` 未找到可直接复用的游标分页。 [固定排序与分组实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs#L417-L666) · [固定投影定位](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/execute.rs#L300-L339) · [固定分页消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/pagination.rs#L603-L658)
 - 链式分页按完整限定名发出并读取游标。类型化查询复用分批读取的联结投影定位，保留交给 `FromRow` 的列序及内容。Eloquent 使用模型结果列和联结排序的隐藏投影。链式入口接受受信任的 `select_raw` 别名及结构化投影别名，并保留原投影、筛选和手动绑定。用旧的短键请求限定排序时，链式入口按缺失键回到首页。无分组的 `CursorOptions` 入口继续按结果列名精确匹配。
 - WSL2 Ubuntu 24.04 x86_64、最低 Rust 1.95.0 下以 `cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test inertia_scroll --no-run` 构建并运行 17 项测试。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 TCP HTTP 消费者验证限定名、同名通配投影的正确来源、Eloquent 联结、结构化及原始别名、分组 `HAVING` 绑定和前后翻页。三个驱动均拒绝投影来源不匹配及未选出的排序列。两个测试目标通过 Windows x64、Rust 1.95.0 严格 Clippy。三语内容检查、VitePress 构建及 18 项浏览器检查通过，品牌扫描维持原 44 条诊断。证据位于 `target/tmp/rel-v01-wsl/lr03-cursor-projections/`。
-- 已保留排序键为 `NULL` 的运行时校验。固定上游对模型声明的 `Option` 排序列另外在查询前拒绝，仍待对齐。搜索回调和其余关系分页入口继续按各自消费者核对。
+- 已保留排序键为 `NULL` 的运行时校验。模型可空类型的提前校验见[后续验收](#lr-03-可空模型排序列)。搜索回调和其余关系分页入口继续按各自消费者核对。
+
+## LR-03 可空模型排序列
+
+- 从 `master` 的 `894d25657` 接续。固定上游的 `Decode::NULLABLE` 进入模型列的升降序和直接 `Order` 转换，并由游标排序校验在发出 SQL 前拒绝。现有泛型 `From<T: Into<Column>> for Order` 在转换时擦除模型列类型。保留现有内置列、字符串和表达式转换，应用自定义的查询表达式需要先显式转换为查询 `Column`，或直接实现 `Into<Order>`。声明式列排序采用与固定 Rust 一致的解码 trait 约束。 [固定类型化列排序](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/column.rs) · [固定查询前拒绝消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/pagination.rs#L874-L901)
+- `QueryDecode::NULLABLE` 默认关闭，`Option<T>` 启用。模型列的直接转换、借用转换和 `asc`／`desc` 保留该信息。Query Builder 和 Eloquent 的链式游标在执行 SQL 前返回 `PaginationError::NullableCursorOrder`。字符串及普通表达式排序沿用预读行的实际值校验。无分组的显式 `CursorOptions` 仍按实际行值处理。
+- WSL2 Ubuntu 24.04 x86_64、最低 Rust 1.95.0 下以 `cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test inertia_scroll --no-run` 构建并运行 17 项测试。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的真实 TCP HTTP 使用未创建的表验证提前拒绝，包含 `Option` 类型别名、直接及借用转换、升序和降序。非空的声明排序列通过前后翻页，未参与排序的可空列可正常读取。三语内容和站点构建及 18 项浏览器检查通过，品牌扫描维持原 44 条诊断。证据位于 `target/tmp/rel-v01-wsl/lr03-nullable-cursor-order/`。
+- Windows x64、Rust 1.95.0 的 `cargo clippy --workspace --all-targets --locked --offline --keep-going -- -D warnings` 通过，核对框架及工作区构建目标的排序调用。
 
 ## 历史对齐记录
 

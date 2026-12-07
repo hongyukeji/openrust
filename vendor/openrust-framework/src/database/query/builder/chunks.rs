@@ -79,7 +79,7 @@ impl<'connection> Builder<'connection> {
             if size == 0 {
                 Err(DatabaseError::InvalidQuery("chunk_by_id 的批大小至少为 1"))?;
             }
-            let OrderClause::Column(Column::Identifier(key), direction) = key.0 else {
+            let OrderClause::Column { column: Column::Identifier(key), direction, .. } = key.0 else {
                 Err(DatabaseError::InvalidQuery("chunk_by_id 需要整数键的列名"))?;
                 return;
             };
@@ -430,10 +430,10 @@ impl<'connection> Builder<'connection> {
             let (direction, operator) = if key.descending { ("desc", "<") } else { ("asc", ">") };
             let unqualified = key.column.rsplit('.').next().expect("column has one component");
             self.orders.retain(|order| {
-                !matches!(order, OrderClause::Column(Column::Identifier(column), _)
+                !matches!(order, OrderClause::Column { column: Column::Identifier(column), .. }
                     if column == &key.column || (key.qualify_source && column == unqualified))
             });
-            self.orders.push(OrderClause::Column(Column::Identifier(key.column.clone()), direction.into()));
+            self.orders.push(Order::column(Column::Identifier(key.column.clone()), direction, false).0);
             let predicates = std::mem::take(&mut self.predicates);
             let base = if predicates.is_empty() {
                 Conditions::default()

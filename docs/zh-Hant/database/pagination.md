@@ -62,6 +62,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 Query Builder 需按投影中非空的純量值排序，最後使用唯一鍵區分同值資料。按 `posts.id` 等限定欄位名稱排序時，遊標保留完整名稱。投影值有別名時，按該別名排序。換頁條件比較底層欄位或運算式，包括 `select_raw` 中帶 `AS` 的投影繫結值。聯結查詢以萬用字元選出同名欄位時，限定名稱可指定排序欄位的來源。明確選出同名欄位時，為它們指定不同的結果欄位名稱。分組遊標在 `HAVING` 中套用換頁邊界，並保留既有的分組篩選。聯合查詢、組內筆數限制和原始排序子句使用偏移分頁。
 
+使用宣告為 `Option<T>` 的模型欄位排序時，鏈式遊標分頁會在送出查詢前傳回錯誤。字串欄位名稱和運算式的排序值在讀取查詢結果時驗證，驗證包含預讀列。自訂型別能轉換成查詢 `Column` 時，先明確轉換為 `Column` 再傳給 `order_by`，也可提供直接轉換為 `Order` 的方法。
+
 預讀記錄的排序鍵也必須非空。PostgreSQL 和 MySQL 的遊標保留原生日期、時間和十進位型別。PostgreSQL 也保留原生 UUID。SQLite 遊標使用儲存的純量值。遊標讀取入口接受帶型別標記的 ULID。
 
 `next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 傳回 `Option<String>`。向 `CursorOptions` 傳入借用的 `Cursor` 時，呼叫 `next_cursor_value()` 或 `previous_cursor_value()`。這個入口要求遊標鍵與排序對應的結果欄位名稱完全相符，並支援無分組查詢。遊標超過編碼長度上限時沒有文字或連結，序列化該頁面會傳回編碼錯誤。

@@ -401,7 +401,7 @@ impl<'connection> Builder<'connection> {
         });
         if backwards {
             for order in &mut self.orders {
-                if let OrderClause::Column(_, direction) = order {
+                if let OrderClause::Column { direction, .. } = order {
                     *direction = if direction.eq_ignore_ascii_case("asc") {
                         "desc"
                     } else {
@@ -433,7 +433,11 @@ impl<'connection> Builder<'connection> {
         let mut projections = Vec::new();
         let mut aliases = Vec::new();
         for order in &self.orders {
-            let OrderClause::Column(Column::Identifier(column), _) = order else {
+            let OrderClause::Column {
+                column: Column::Identifier(column),
+                ..
+            } = order
+            else {
                 continue;
             };
             let Some((qualifier, _)) = column.rsplit_once('.') else {
@@ -587,9 +591,17 @@ impl<'connection> Builder<'connection> {
         self.orders
             .iter()
             .map(|order| {
-                let OrderClause::Column(Column::Identifier(name), direction) = order else {
+                let OrderClause::Column {
+                    column: Column::Identifier(name),
+                    direction,
+                    nullable,
+                } = order
+                else {
                     return Err(PaginationError::MissingCursorOrder.into());
                 };
+                if canonical && *nullable {
+                    return Err(PaginationError::NullableCursorOrder.into());
+                }
                 let ascending = if direction.eq_ignore_ascii_case("asc") {
                     true
                 } else if direction.eq_ignore_ascii_case("desc") {

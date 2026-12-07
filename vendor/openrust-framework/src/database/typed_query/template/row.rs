@@ -188,6 +188,9 @@ where
 
 /// 从驱动无关的列值解码 Rust 值。可空列通过 `Option<T>` 解码。
 pub trait QueryDecode: Sized {
+    /// 排序时，值是否可能为 SQL NULL。
+    const NULLABLE: bool = false;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self>;
 }
 
@@ -214,6 +217,8 @@ fn invalid<T>() -> DatabaseError {
 }
 
 impl<T: QueryDecode> QueryDecode for Option<T> {
+    const NULLABLE: bool = true;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         if value == Value::Null {
             return Ok(None);

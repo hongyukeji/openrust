@@ -365,12 +365,12 @@ impl Column {
 
     /// 按此列或表达式升序排列。
     pub fn asc(self) -> Order {
-        Order(OrderClause::Column(self, "asc".into()))
+        Order::column(self, "asc", false)
     }
 
     /// 按此列或表达式降序排列。
     pub fn desc(self) -> Order {
-        Order(OrderClause::Column(self, "desc".into()))
+        Order::column(self, "desc", false)
     }
 
     fn random(seed: Option<i64>) -> Self {
@@ -979,15 +979,46 @@ impl Column {
 #[must_use]
 pub struct Order(OrderClause);
 
-impl<T: Into<Column>> From<T> for Order {
-    fn from(value: T) -> Self {
-        value.into().asc()
+impl Order {
+    pub(in crate::database) fn column(column: Column, direction: &str, nullable: bool) -> Self {
+        Self(OrderClause::Column {
+            column,
+            direction: direction.into(),
+            nullable,
+        })
     }
 }
 
+macro_rules! order_from_column {
+    ($($column:ty),+ $(,)?) => {$(
+        impl From<$column> for Order {
+            fn from(column: $column) -> Self {
+                Column::from(column).asc()
+            }
+        }
+    )+};
+}
+
+order_from_column!(
+    Column,
+    &Column,
+    &str,
+    &&str,
+    String,
+    &String,
+    Expression,
+    &Expression,
+    super::Vector,
+    super::super::eloquent::RelationCount,
+);
+
 #[derive(Clone)]
 enum OrderClause {
-    Column(Column, String),
+    Column {
+        column: Column,
+        direction: String,
+        nullable: bool,
+    },
     Expression(Column),
     Raw(Expression),
     InOrderOf(Vec<Conditions>),
@@ -1066,7 +1097,7 @@ impl<'connection> Builder<'connection> {
         }
         for order in self.orders.iter_mut().chain(&mut self.union_orders) {
             match order {
-                OrderClause::Column(column, _) | OrderClause::Expression(column) => {
+                OrderClause::Column { column, .. } | OrderClause::Expression(column) => {
                     column.map_identifiers(&map);
                 }
                 OrderClause::InOrderOf(matches) => {
@@ -1519,7 +1550,7 @@ impl<'connection> Builder<'connection> {
     /// 按列或表达式排序，方向由调用方提供。
     pub fn order_by_column(mut self, column: impl Into<Column>, direction: &str) -> Self {
         self.active_orders()
-            .push(OrderClause::Column(column.into(), direction.into()));
+            .push(Order::column(column.into(), direction, false).0);
         self
     }
 
@@ -1588,7 +1619,7 @@ impl<'connection> Builder<'connection> {
         column: &str,
     ) -> Self {
         self.orders.retain(
-            |order| !matches!(order, OrderClause::Column(Column::Identifier(name), _) if name == column),
+            |order| !matches!(order, OrderClause::Column { column: Column::Identifier(name), .. } if name == column),
         );
         let query = match last_id.filter(|value| !matches!(value, Value::Null)) {
             Some(id) => self.r#where(column, "<", id),
@@ -1604,7 +1635,7 @@ impl<'connection> Builder<'connection> {
         column: &str,
     ) -> Self {
         self.orders.retain(
-            |order| !matches!(order, OrderClause::Column(Column::Identifier(name), _) if name == column),
+            |order| !matches!(order, OrderClause::Column { column: Column::Identifier(name), .. } if name == column),
         );
         let query = match last_id.filter(|value| !matches!(value, Value::Null)) {
             Some(id) => self.r#where(column, ">", id),
@@ -2316,7 +2347,7 @@ impl<'connection> Builder<'connection> {
         if self.columns.iter().any(|selected| {
             selected.pluck_output().is_some_and(|output| {
                 self.orders.iter().any(|order| {
-                    matches!(order, OrderClause::Column(Column::Identifier(name), _) if name == output && name != source)
+                    matches!(order, OrderClause::Column { column: Column::Identifier(name), .. } if name == output && name != source)
                 })
             })
         }) {
@@ -3141,7 +3172,9 @@ impl<'connection> Builder<'connection> {
                 sql.push_str(", ");
             }
             match order {
-                OrderClause::Column(column, direction) => {
+                OrderClause::Column {
+                    column, direction, ..
+                } => {
                     let direction = direction.to_ascii_lowercase();
                     if direction != "asc" && direction != "desc" {
                         return Err(DatabaseError::InvalidQuery("order direction"));

@@ -426,6 +426,20 @@ struct TypedCursorItem {
     id: i64,
 }
 
+type OptionalRank = Option<i64>;
+
+#[openrust::model::model(table = "pagination_missing_rank")]
+struct MissingCursorRank {
+    id: i64,
+    rank: OptionalRank,
+}
+
+#[openrust::model::model(table = "pagination_activities")]
+struct CursorActivity {
+    id: i64,
+    subject_id: Option<i64>,
+}
+
 #[derive(openrust::database::FromRow)]
 struct TypedCursorProjection {
     id: i64,
@@ -456,6 +470,46 @@ fn cursor_projection_page(request: &mut Request) -> HttpFuture<'_, Result<Respon
         let articles = Db::table("pagination_articles")?;
         let on = || col("pagination_labels.id").eq(col("pagination_articles.id"));
         let page = match link[0].1 {
+            "nullable" => {
+                use openrust::database::query::Order;
+
+                let borrowed = &MissingCursorRank::rank;
+                for order in [
+                    Order::from(MissingCursorRank::rank),
+                    Order::from(borrowed),
+                    MissingCursorRank::rank.asc(),
+                    MissingCursorRank::rank.desc(),
+                ] {
+                    let result = MissingCursorRank::query()
+                        .order_by(order)
+                        .cursor_paginate(1)
+                        .await;
+                    assert!(matches!(
+                        result,
+                        Err(DatabaseError::Pagination(
+                            PaginationError::NullableCursorOrder
+                        ))
+                    ));
+                }
+                let result = Db::table("pagination_missing_rank")?
+                    .order_by(MissingCursorRank::rank)
+                    .cursor_paginate::<i64>(1)
+                    .await;
+                assert!(matches!(
+                    result,
+                    Err(DatabaseError::Pagination(
+                        PaginationError::NullableCursorOrder
+                    ))
+                ));
+                json!({"nullable_order_rejected": true})
+            }
+            "declared" => {
+                let activities = CursorActivity::query()
+                    .order_by(CursorActivity::id.desc())
+                    .cursor_paginate(1)
+                    .await?;
+                json!(activities.map(|item| item.id).appends(link))
+            }
             "group" => {
                 let groups = articles
                     .select(("category", col("*").count().alias("total")))
@@ -3776,7 +3830,16 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     let first_again = request(address, &format!("/api/pending-page?since={missing_order}")).await;
     assert_eq!(first_again["cursor"]["data"], json!([1, 2]));
     assert_eq!(first_again["model_cursor"]["data"], json!([1, 2]));
+    let rejected = request(address, "/api/cursor-projection?mode=nullable").await;
+    assert_eq!(rejected, json!({"nullable_order_rejected": true}));
     for (mode, first, second, key, boundary) in [
+        (
+            "declared",
+            json!([5]),
+            json!([4]),
+            "pagination_activities.id",
+            json!(5),
+        ),
         (
             "qualified",
             json!([1]),

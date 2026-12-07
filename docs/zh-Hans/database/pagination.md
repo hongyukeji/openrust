@@ -62,6 +62,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 Query Builder 需按投影中非空的标量值排序，最后使用唯一键区分同值记录。按 `posts.id` 等限定列名排序时，游标保留完整名称。投影值有别名时，按该别名排序。翻页条件比较底层列或表达式，包括 `select_raw` 中带 `AS` 的投影绑定值。连接查询以通配符选出同名列时，限定名可指定排序列的来源。显式选出同名列时，为它们指定不同的结果列名。分组游标在 `HAVING` 中应用翻页边界，并保留现有分组筛选。联合查询、组内条数限制和原始排序子句使用偏移分页。
 
+使用声明为 `Option<T>` 的模型列排序时，链式游标分页在发出查询前报错。字符串列名和表达式的排序值在读取查询结果时校验，校验包含预读行。自定义类型能转换为查询 `Column` 时，先显式转换为 `Column` 再传给 `order_by`，也可提供到 `Order` 的直接转换。
+
 预读记录的排序键也必须非空。PostgreSQL 和 MySQL 的游标保留原生日期、时间和十进制类型。PostgreSQL 也保留原生 UUID。SQLite 游标使用存储的标量值。游标读取入口接受带类型标记的 ULID。
 
 `next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 返回 `Option<String>`。向 `CursorOptions` 传入借用的 `Cursor` 时，调用 `next_cursor_value()` 或 `previous_cursor_value()`。这个入口要求游标键与排序对应的结果列名完全匹配，并支持无分组查询。游标超过编码长度上限时没有文本或链接，序列化该页会返回编码错误。

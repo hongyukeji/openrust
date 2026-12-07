@@ -221,6 +221,7 @@ pub enum PaginationError {
     OffsetOverflow,
     InvalidCursor,
     MissingCursorOrder,
+    NullableCursorOrder,
 }
 
 impl fmt::Display for PaginationError {
@@ -230,6 +231,7 @@ impl fmt::Display for PaginationError {
             Self::OffsetOverflow => "page offset exceeds the supported range",
             Self::InvalidCursor => "invalid pagination cursor or cursor column",
             Self::MissingCursorOrder => "cursor pagination requires supported ordered columns",
+            Self::NullableCursorOrder => "游标分页需要使用不可空的排序列",
         })
     }
 }

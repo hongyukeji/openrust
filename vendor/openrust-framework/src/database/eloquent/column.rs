@@ -366,13 +366,19 @@ impl<M, T> Column<M, T> {
     }
 
     /// 按声明列升序排列。
-    pub fn asc(self) -> crate::database::query::Order {
-        Expression::from(self).asc()
+    pub fn asc(self) -> crate::database::query::Order
+    where
+        T: QueryDecode,
+    {
+        crate::database::query::Order::column(self.expr(), "asc", T::NULLABLE)
     }
 
     /// 按声明列降序排列。
-    pub fn desc(self) -> crate::database::query::Order {
-        Expression::from(self).desc()
+    pub fn desc(self) -> crate::database::query::Order
+    where
+        T: QueryDecode,
+    {
+        crate::database::query::Order::column(self.expr(), "desc", T::NULLABLE)
     }
 }
 
@@ -493,6 +499,18 @@ impl<M, T> From<Column<M, T>> for Expression {
 impl<M, T> From<&Column<M, T>> for Expression {
     fn from(column: &Column<M, T>) -> Self {
         column.expr()
+    }
+}
+
+impl<M, T: QueryDecode> From<Column<M, T>> for crate::database::query::Order {
+    fn from(column: Column<M, T>) -> Self {
+        column.asc()
+    }
+}
+
+impl<M, T: QueryDecode> From<&Column<M, T>> for crate::database::query::Order {
+    fn from(column: &Column<M, T>) -> Self {
+        column.asc()
     }
 }
 
