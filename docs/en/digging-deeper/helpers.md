@@ -120,6 +120,8 @@ assert_eq!(Arr::flatten(&json!([1,[2,[3]]]), Some(1))?, [json!(1),json!(2),json!
 
 ## Dates and intervals {#dates-and-intervals}
 
+In an application or its managed task, `openrust::now()` returns a UTC `time::ZonedDateTime` and `openrust::time::today()` returns a UTC `civil::Date`. Both read the application's test clock. Use `openrust::time::ToSpan` (also in the prelude) for calendar arithmetic such as `openrust::now().checked_add(1.month())?`.
+
 `now` and `today` read the application timezone when passed `None`. Pass a `DateTimezone` to choose an IANA timezone explicitly. `today` starts at local midnight.
 
 Use `plus` or `minus` with a signed `DateInterval`. `MonthOverflow::Carry` carries extra days into the next month and `Clamp` stops at the last day. Helpers from `microseconds` to `years` construct intervals.

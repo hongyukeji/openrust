@@ -23,6 +23,11 @@
 - WSL2 x86_64／Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --features inertia --test lottery` 六项通过。HTTP 应用验证会话先抽样、两种 Lottery 入口消费固定序列、并行的应用互不干扰、序列耗尽和重置恢复正常抽样。三语 VitePress 构建及两种部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-lottery/`。
 - 从 `a83e451c3a2fff13f5fa0e0a600dbd315b4b94bd` 接续固定上游的 `#[flag]` 消费者。使用 `cargo test --locked --offline -p openrust-pennant --features openrust/inertia --test features application_lottery_decides_new_feature_scopes_and_persists_the_result -- --exact`，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次。新作用域消费固定序列，重复读取和后续应用作用域保持数据库值，清除特性后重新按抽样结果解析。三语 Pennant 教程构建及两种部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-lottery-flag/`。macOS 本机复验仍开放。
 
+## LR-04 原生 UTC 时钟
+
+- 从 `1fcc97da9cf62755d38db6bd2d598ed2be7a195d` 接续。固定框架 `now()` 返回当前应用 UTC 时间，`time::today()` 返回 UTC 日历日期。新增两入口复用现有 TestClock 和应用上下文，导出当前锁定 Jiff 0.2.46 的时间类型及 trait。上游使用新版类型名 `ZonedDateTime` 等，本仓通过原生别名提供相同导入路径。Prelude 接入 `ToSpan`。 [固定时钟](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/clock.rs) · [固定类型](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/time.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，四项全部通过。实际 HTTP 入口覆盖两个应用冻结时间不同、旧时区配置下 UTC 日期、Jiff 月末计算和恢复系统时钟。既有 Artisan、模型时间及作用域回归通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-time/`。继续核对 `Dates`、`ExactDuration`、`Moment`、应用自身的时间位移入口、模板过滤器和 macOS 本机验收。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

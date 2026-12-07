@@ -120,6 +120,8 @@ assert_eq!(Arr::flatten(&json!([1,[2,[3]]]), Some(1))?, [json!(1),json!(2),json!
 
 ## 日期与区间 {#dates-and-intervals}
 
+在应用或其托管任务中，`openrust::now()` 返回 UTC 的 `time::ZonedDateTime`，`openrust::time::today()` 返回 UTC 的 `civil::Date`。两者均读取应用测试时钟。导入 `openrust::time::ToSpan`（Prelude 也提供该 trait）即可执行 `openrust::now().checked_add(1.month())?` 等日历运算。
+
 `now` 和 `today` 传入 `None` 时读取应用时区。传入 `DateTimezone` 可显式选择 IANA 时区。`today` 取当地零点。
 
 `plus` 和 `minus` 接收有符号的 `DateInterval`。`MonthOverflow::Carry` 将多出的天数进位到下个月，`Clamp` 则取月末。使用 `microseconds` 至 `years` 构造区间。

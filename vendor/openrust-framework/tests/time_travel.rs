@@ -47,6 +47,18 @@ fn clock_route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+async fn native_clock() -> openrust::http::Json<serde_json::Value> {
+    use openrust::time::{ToSpan, today, tz::TimeZone};
+    let now = openrust::now();
+    let next = now.checked_add(1.month()).unwrap();
+    openrust::http::Json(serde_json::json!({
+        "timestamp": now.timestamp().to_string(),
+        "utc": now.time_zone() == &TimeZone::UTC,
+        "date": today().to_string(),
+        "next": next.date().to_string()
+    }))
+}
+
 fn internal(source: impl Error + Send + Sync + 'static) -> HttpError {
     HttpError::Internal {
         source: Box::new(source),
@@ -86,17 +98,56 @@ fn app() -> TestResult<TestApp> {
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
-                    serde_json::json!({"env":"testing", "timezone":"America/New_York"}),
+                    serde_json::json!({"env":"testing", "timezone":"America/New_York", "locale":"en"}),
                 )]
                 .into())
             })
             .with_commands(commands)
             .with_routing(Routing::default().web(|| {
                 Route::get("/clock", clock_route)?;
+                Route::get("/native-clock", native_clock)?;
                 Route::get("/stamp", stamp_route)?;
                 Ok(())
             }))
     })
+}
+
+#[tokio::test]
+async fn native_application_clock_is_utc_and_uses_the_existing_test_clock() -> TestResult {
+    let mut first = app()?;
+    let mut second = app()?;
+    first.travel_to(instant("2026-01-31T23:59:59Z"));
+    second.travel_to(instant("2026-10-05T03:00:00Z"));
+    let (left, right) = tokio::join!(first.get("/native-clock"), second.get("/native-clock"));
+    left?.assert_ok().assert_exact_json(&serde_json::json!({
+        "timestamp":"2026-01-31T23:59:59Z", "utc":true, "date":"2026-01-31", "next":"2026-02-28"
+    }));
+    right?.assert_ok().assert_exact_json(&serde_json::json!({
+        "timestamp":"2026-10-05T03:00:00Z", "utc":true, "date":"2026-10-05", "next":"2026-11-05"
+    }));
+    first
+        .app()
+        .scope(async {
+            use openrust::prelude::*;
+            let now = openrust::now();
+            assert_eq!(
+                now.checked_add(1.day()).unwrap().date(),
+                openrust::time::civil::date(2026, 2, 1)
+            );
+        })
+        .await;
+    let timestamp = Timestamp::now();
+    first.travel_back().await?;
+    assert!(
+        first
+            .app()
+            .scope(async {
+                let actual = openrust::now().timestamp();
+                (timestamp..=Timestamp::now()).contains(&actual)
+            })
+            .await
+    );
+    Ok(())
 }
 
 #[tokio::test]
