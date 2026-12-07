@@ -237,6 +237,8 @@ When the application associates the business record, it can call `QueuedWebhookJ
 
 With `recover_dispatch: true` and a separate queue backend, use `QueuedWebhookJob::register_with_database_recovery_and_deferred_processing`. The receipt transaction records the deferral and its next dispatch intent. The scheduled `webhook-client:recover` command dispatches it when due. An early wake-up updates that intent even when the broker is offline. The command retains enough state to stop expired deferrals even if the broker loses an acknowledged wake-up task and lost-task requeues are disabled. Reaching a deferral time or waking it early creates a new queue task with its own attempts and leaves the receipt’s deferral and optional lost-task requeue budgets in place.
 
+When a processor returns `Deferred`, it can supply a 32-byte digest through `ProcessWebhookJob::deferred_key`. Once the business record is ready, call `QueuedWebhookJob::wake_deferred_by_key(&store, queue, &key)` with the same digest. It wakes up to 32 matching receipts in the current store scope using their saved destinations. Include the relevant account or tenant in your digest if the store scope is shared.
+
 ### Inspect receipt processing {#receipt-diagnostics}
 
 Run `webhook-client:inspect` for one authorized scope. The summary shows the receipt state, profile revision, timestamps, processing and replay generations, and whether a stored exception exists. For leased processing, it distinguishes active and expired leases, deferral, completion, and a stopped receipt. An unleased receipt can remain `received` after its application handler succeeds.

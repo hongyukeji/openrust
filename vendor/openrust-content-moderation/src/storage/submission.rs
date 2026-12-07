@@ -47,7 +47,7 @@ impl ModerationStore {
         &self,
         claim: &VideoReview,
         outcome: SubmissionOutcome,
-    ) -> ModerationResult<()> {
+    ) -> ModerationResult<Option<VideoReview>> {
         let finish = match outcome {
             SubmissionOutcome::Tracking(submission) => Action::Finish(submission, None),
             SubmissionOutcome::Inspected(report) => {
@@ -66,8 +66,7 @@ impl ModerationStore {
                 )
             }
         };
-        self.transition(claim, finish, None).await?;
-        Ok(())
+        self.transition(claim, finish, None).await
     }
 
     pub(crate) async fn submission_is_live(&self, claim: &VideoReview) -> ModerationResult<bool> {
@@ -124,6 +123,7 @@ impl ModerationStore {
                             .await?
                             .and_then(|row| integer(&row, "created_at"))
                             .ok_or(DatabaseError::InvalidQuery("无法读取审核存储时钟"))?;
+                        let returning_submission = matches!(&action, Action::Finish(..));
                         let known_task =
                             matches!(&action, Action::Finish(VideoSubmission::Submitted(_), _));
                         let inspection = match &action {
@@ -253,7 +253,11 @@ impl ModerationStore {
                         {
                             remote_leases::release(transaction, next.check_id()).await?;
                         }
-                        Ok((next.submission == VideoSubmission::Submitting).then_some(next))
+                        Ok(
+                            (returning_submission
+                                || next.submission == VideoSubmission::Submitting)
+                                .then_some(next),
+                        )
                     })
                 },
                 3,

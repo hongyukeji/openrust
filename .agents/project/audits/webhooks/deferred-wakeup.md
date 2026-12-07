@@ -9,3 +9,5 @@
 隔离源码使用 `4f19d7c29` 加本任务已验变更至 `d987d7fa9` 及本批文件，Rust 1.94.0，构建与验收经项目 build_guard。磁盘守卫在其他构建安全停下后取得锁，执行项目编译产物清理，本批使用同一项目内目标目录冷编译。日志在 `target/tmp/webhooks-wake`。跨后端扫描和补偿、真实审核方关联、跨主机仍待独立验收。
 
 SQLite、PostgreSQL 18.7、MySQL 8.4.13 每库通过 159 个真实 HTTP、110 次独立 Worker 和 5 次唤醒命令。相比前批新增 1 个 HTTP、3 次 Worker 及唤醒命令。首次迁移、回滚六个扩展迁移后重建及旧数据读取通过。现有签名、接收 HTTP／Artisan、许可回归、全仓格式、两个 Webhook feature 的 workspace/all-targets 严格 Clippy 通过。三语 Rust 示例、站点构建、根／子目录三语浏览器与导航通过。站点保留既有体积提示。本批隔离应用、数据库和站点输出已清理。
+
+具名业务处理器可通过 `deferred_key` 在延期事务内附加 32 字节摘要。新增可空列及索引支持按范围和摘要查询。 `wake_deferred_by_key` 逐条复用原提前唤醒事务，并再次核对摘要、延期时间和租约状态。 SQLite、MySQL 和 PostgreSQL 的业务消费者及独立 Redis 链路见[内容审核自动唤醒](../content-moderation/README.md#automatic-callback-wakeup)。具名队列与连接约定参照[固定 Laravel Rust 队列教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md#connections-and-queues)。

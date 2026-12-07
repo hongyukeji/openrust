@@ -1,4 +1,4 @@
-use super::{DatabaseWebhookStore, attempts, scope_key, update_time};
+use super::{DatabaseWebhookStore, attempts, deferred_key, scope_key, update_time};
 use crate::{Error, Result, jobs::DeferredProcessingPolicy, models::WebhookCall};
 use openrust::{
     database::{
@@ -91,6 +91,7 @@ impl DatabaseWebhookStore {
                     [
                         assignment("processing_next_at", Value::Null),
                         assignment("processing_deferred_route", Value::Null),
+                        assignment("processing_deferred_key", Value::Null),
                         assignment("processing_token", Value::from(token.clone())),
                         assignment(
                             "processing_until",
@@ -219,7 +220,7 @@ impl DatabaseWebhookStore {
         token: &str,
         delay: u32,
         policy: DeferredProcessingPolicy,
-        route: String,
+        (route, key): (String, Option<[u8; 32]>),
         enqueue: impl for<'a> FnOnce(&'a mut Transaction) -> HttpFuture<'a, Result<()>> + Send,
     ) -> Result<bool> {
         let clock = self.clock();
@@ -255,6 +256,11 @@ impl DatabaseWebhookStore {
                                 Expression::new("processing_deferrals + 1"),
                             ),
                             assignment("processing_deferred_route", route),
+                            assignment(
+                                "processing_deferred_key",
+                                key.as_ref()
+                                    .map_or(Value::Null, |key| deferred_key(key).into()),
+                            ),
                             assignment("processing_token", Value::Null),
                             assignment("processing_until", Value::Null),
                             assignment("updated_at", update_time(clock)),
@@ -283,9 +289,40 @@ impl DatabaseWebhookStore {
         settle_transaction(transaction, result).await
     }
 
+    fn pending_deferred<'a>(&self, rows: Builder<'a>) -> Builder<'a> {
+        let clock = self.clock();
+        rows.r#where("scope_key", "=", scope_key(&self.scope))
+            .where_null("processed_at")
+            .where_null("processing_stopped_at")
+            .where_null("processing_until")
+            .where_not_null("processing_deferred_route")
+            .where_raw(
+                &format!("processing_next_at > {clock} and processing_deadline > {clock}"),
+                vec![],
+            )
+    }
+
+    pub(crate) async fn deferred_receipts(&self, key: &str) -> Result<Vec<String>> {
+        self.pending_deferred(self.connection.table("webhook_calls").use_write_pdo())
+            .r#where("processing_deferred_key", "=", key)
+            .order_by_column("processing_next_at", "asc")
+            .order_by_column("id", "asc")
+            .select(["id"])
+            .limit(32)
+            .get_rows()
+            .await?
+            .into_iter()
+            .map(|row| match row.get("id") {
+                Some(Value::Text(id)) => Ok(id.to_owned()),
+                _ => Err(Error::InvalidRecord),
+            })
+            .collect()
+    }
+
     pub(crate) async fn wake_deferred(
         &self,
         id: &str,
+        key: Option<&str>,
         enqueue: impl for<'a> FnOnce(&'a mut Transaction, DeferredWakeup) -> HttpFuture<'a, Result<()>>
         + Send,
     ) -> Result<bool> {
@@ -296,18 +333,13 @@ impl DatabaseWebhookStore {
         let scope = scope_key(&self.scope);
         let mut transaction = self.connection.begin_transaction().await?;
         let result = async {
-            let changed = transaction
-                .table("webhook_calls")
-                .r#where("scope_key", "=", scope.as_str())
-                .r#where("id", "=", id)
-                .where_null("processed_at")
-                .where_null("processing_stopped_at")
-                .where_null("processing_until")
-                .where_not_null("processing_deferred_route")
-                .where_raw(
-                    &format!("processing_next_at > {clock} and processing_deadline > {clock}"),
-                    vec![],
-                )
+            let mut pending = self
+                .pending_deferred(transaction.table("webhook_calls"))
+                .r#where("id", "=", id);
+            if let Some(key) = key {
+                pending = pending.r#where("processing_deferred_key", "=", key);
+            }
+            let changed = pending
                 .update_with(
                     [
                         assignment("processing_next_at", Expression::new(clock)),
@@ -407,6 +439,7 @@ pub(super) fn stopped_assignments(clock: &str) -> BTreeMap<String, UpdateValue<'
         assignment("processing_until", Value::Null),
         assignment("processing_next_at", Value::Null),
         assignment("processing_deferred_route", Value::Null),
+        assignment("processing_deferred_key", Value::Null),
         assignment("processing_stopped_at", Expression::new(clock)),
         assignment("updated_at", update_time(clock)),
         assignment(

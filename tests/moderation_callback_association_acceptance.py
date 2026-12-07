@@ -98,7 +98,7 @@ def native_database_query(client, driver, url):
 
 
 def exercise(binary, driver, url, root, storage_env, storage, mode, *,
-             test_late=False, test_purge=False, recovery=None, sql_client=None):
+             test_late=False, test_purge=False, recovery=None, sql_client=None, auto_wake=False):
     version, _, original, _ = VIDEO["versioned_clips"](root, storage)
     tencent, aliyun = mode == "tencent", mode == "aliyun"
     cloud = tencent or aliyun
@@ -182,6 +182,8 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
         "MODERATION_CALLBACK_FIXTURE_ASSOCIATE": "1",
     }
     gate, redis_url = recovery or (None, None)
+    if auto_wake:
+        env["MODERATION_CALLBACK_FIXTURE_INBOX_SCOPE"] = SCOPE
     if redis_url:
         env |= {"REDIS_URL": redis_url, "MODERATION_CALLBACK_FIXTURE_QUEUE_RECOVERY": "1"}
     if cloud:
@@ -453,9 +455,13 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                         assert sql("SELECT COUNT(*) FROM webhook_calls WHERE processed_at IS NOT NULL") == str(int(cloud))
                         callback(finish, "early", previous=aliyun)
                         assert sql("SELECT COUNT(*) FROM webhook_calls") == str(1 + int(cloud))
+                        key = sql(f"SELECT processing_deferred_key FROM webhook_calls WHERE id = '{receipt}'")
+                        assert len(key) == 64 and key.isascii() and task not in key
+                        scheduled = int(sql(f"SELECT processing_next_at FROM webhook_calls WHERE id = '{receipt}'"))
                     finally:
-                        release.set()
-                    accepted = json.loads(submission.result(20))
+                        with gate.interrupted() if gate is not None and auto_wake else nullcontext():
+                            release.set()
+                            accepted = json.loads(submission.result(20))
                     supplier.gate = None
                 assert accepted["submission"]["task"] == task and accepted["callback_receipt"] is None
                 assert not queried()
@@ -475,7 +481,10 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                 unrelated = seed_unrelated_tasks(accepted)
 
                 with gate.interrupted() if gate is not None else nullcontext():
-                    assert artisan("drivers:moderation-wake-callback", receipt).strip() == "true"
+                    if auto_wake:
+                        assert int(sql(f"SELECT processing_next_at FROM webhook_calls WHERE id = '{receipt}'")) < scheduled
+                    else:
+                        assert artisan("drivers:moderation-wake-callback", receipt).strip() == "true"
                     assert artisan("drivers:moderation-wake-callback", receipt).strip() == "false"
                     if gate is not None:
                         assert_retained_intent(receipt)
@@ -560,6 +569,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--auto-wake", action="store_true", help="从提交结果落库自动定位并唤醒延期记录")
     parser.add_argument("--redis-recovery", action="store_true", help="验证独立 Redis 队列与回调补派")
     parser.add_argument("--redis-server", type=Path, help="可选的本机 Redis 8 夹具程序")
     parser.add_argument("--sql-client", type=Path, help="可选的环回数据库 psql 或 mysql 客户端")
@@ -585,7 +595,7 @@ if __name__ == "__main__":
         recovery = redis_fixture(stack, root, args.redis_server) if args.redis_recovery else None
         exercise(args.binary.resolve(), driver, url, root, env, storage, mode,
                  test_late=test_late, test_purge=test_purge, recovery=recovery,
-                 sql_client=args.sql_client)
+                 sql_client=args.sql_client, auto_wake=args.auto_wake)
     provider = {"tencent": "腾讯云", "aliyun": "阿里云", "sightengine": "Sightengine"}[mode]
     if args.redis_recovery:
         print(f"{driver}: {provider} 签名接收、Redis 断连、延期唤醒、补派和原任务查单通过")

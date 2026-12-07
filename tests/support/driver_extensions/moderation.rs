@@ -393,6 +393,13 @@ pub(super) fn configuration(env: &Environment) -> Result<Value, ConfigError> {
         }
         configuration["profile_revisions"]["hive-videos"]["original"] = video;
     }
+    if let Some(scope) = env.get_utf8("MODERATION_CALLBACK_FIXTURE_INBOX_SCOPE")? {
+        let profile = env
+            .get_utf8("MODERATION_FIXTURE_DURABLE_VIDEO_PROFILE")?
+            .unwrap_or("sightengine-videos");
+        configuration["profile_revisions"][profile]["original"]["video_callback_inbox_scope"] =
+            json!(scope);
+    }
     Ok(configuration)
 }
 

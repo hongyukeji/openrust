@@ -44,6 +44,11 @@ pub trait ProcessWebhookJob: Send + Sync {
         })
     }
 
+    /// 返回可选的 32 字节业务关联摘要。收到延期结果后，Worker 将它与延期状态一起保存。
+    fn deferred_key(&self, _call: &WebhookCall) -> Option<[u8; 32]> {
+        None
+    }
+
     /// 原生队列确认终态失败后，从已登记的存储重新读取记录并通知处理器。
     fn failed<'a>(
         &'a self,
@@ -191,9 +196,32 @@ impl QueuedWebhookJob {
         queue: Arc<QueueManager>,
         receipt_id: &str,
     ) -> Result<bool> {
+        Self::wake(store, queue, receipt_id, None).await
+    }
+
+    /// 在当前接收范围内按业务摘要唤醒最多 32 条仍在延期的接收记录。
+    pub async fn wake_deferred_by_key(
+        store: &DatabaseWebhookStore,
+        queue: Arc<QueueManager>,
+        key: &[u8; 32],
+    ) -> Result<usize> {
+        let key = crate::storage::deferred_key(key);
+        let mut count = 0;
+        for id in store.deferred_receipts(&key).await? {
+            count += usize::from(Self::wake(store, queue.clone(), &id, Some(&key)).await?);
+        }
+        Ok(count)
+    }
+
+    async fn wake(
+        store: &DatabaseWebhookStore,
+        queue: Arc<QueueManager>,
+        receipt_id: &str,
+        key: Option<&str>,
+    ) -> Result<bool> {
         let recovery_store = store.clone();
         store
-            .wake_deferred(receipt_id, move |transaction, wakeup| {
+            .wake_deferred(receipt_id, key, move |transaction, wakeup| {
                 Box::pin(async move {
                     let DeferredWakeup {
                         id,
@@ -519,6 +547,7 @@ impl RegisteredJob {
             recover_deferred: recovery_job.is_some(),
         };
         let route_snapshot = route.encode().map_err(queue_error)?;
+        let key = self.handler.deferred_key(call);
         if route.recover_deferred {
             let pending = route.dispatch_encoding().map_err(queue_error)?;
             let recovery_store = store.clone();
@@ -529,7 +558,7 @@ impl RegisteredJob {
                     token,
                     seconds,
                     policy,
-                    route_snapshot,
+                    (route_snapshot, key),
                     move |transaction| {
                         Box::pin(async move {
                             recovery_store
@@ -552,7 +581,7 @@ impl RegisteredJob {
                 token,
                 seconds,
                 policy,
-                route_snapshot,
+                (route_snapshot, key),
                 move |transaction| {
                     Box::pin(async move {
                         route

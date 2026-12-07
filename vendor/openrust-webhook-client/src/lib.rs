@@ -8,6 +8,8 @@ mod attempt_migration;
 mod configuration;
 mod console;
 mod contracts;
+#[path = "../database/migrations/2026_11_25_000016_add_webhook_deferred_key.rs"]
+mod deferred_key_migration;
 #[path = "../database/migrations/2026_11_25_000013_create_webhook_dispatch_intents_table.rs"]
 mod dispatch_intents_migration;
 mod error;
@@ -148,6 +150,7 @@ openrust::compiled_migration_assets!("webhook-client";
     "2026_11_25_000011_create_webhook_attachment_staging_table.rs" => attachment_migration,
     "2026_11_25_000013_create_webhook_dispatch_intents_table.rs" => dispatch_intents_migration,
     "2026_11_25_000015_create_webhook_replays_table.rs" => replay_migration,
+    "2026_11_25_000016_add_webhook_deferred_key.rs" => deferred_key_migration,
 );
 
 impl WebhookClientServiceProvider {

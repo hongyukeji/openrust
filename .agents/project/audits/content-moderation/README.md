@@ -237,6 +237,14 @@ WSL2 Linux x86_64／Rust 1.95.0 在隔离源码运行 `cargo test --locked --off
 
 首轮从 Windows 挂载路径启动夹具导致 Unix 凭据权限检查拒绝提交。改在同一项目内的 WSL2 原生文件系统快照启动夹具后通过。三语站点构建及 `/`、`/docs/` 六组浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/moderation-callback-scope/`。SQL Server 运行验证归发布矩阵，真实供应商回调仍需获授权的项目及公开 HTTPS 入口。
 
+### 送审落库后自动唤醒延期回调 {#automatic-callback-wakeup}
+
+从 `master` 的 `4bd372e9c9ce0906e2d93b1867cfc8ad939a72b7` 接续。三家签名处理器在延期时交给 Webhook Worker 一个摘要，覆盖原审核的应用、租户、供应商、账号及远端任务 ID。Webhook 将摘要与延期状态一同持久化。应用在固定供应商配置修订中设置 `video_callback_inbox_scope` 后，`VideoReviewService` 在提交事务完成后使用同一摘要和接收范围查找延期记录，并复用原来的队列地址。有多个匹配时每次最多唤醒 32 条。提交和延期并发、唤醒失败或已有不带摘要的旧接收记录继续由原延期与恢复路径处理。 [Webhook 唤醒契约](../webhooks/deferred-wakeup.md)
+
+WSL2 Linux x86_64 和 Rust 1.95.0 下使用 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client --test driver_extensions_app --no-run` 构建消费者。独立 HTTP、Artisan 和 Worker 运行 `tests/moderation_callback_association_acceptance.py --auto-wake`，确认保存远端任务号后、手动唤醒前，记录已提前到期，随后只关联并认证查单一次。Sightengine 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 通过。腾讯云和阿里云在 SQLite 通过。SQLite 配 Redis 8.10.3 期间断连仍可保留唤醒意图，恢复后由原队列 Worker 处理。SQLite 的 Hive 提示回归通过。
+
+未配置自动唤醒的 SQLite 夹具通过按接收 ID 手动唤醒回归。SQLite 通过新增迁移的 Artisan 应用、定向回滚与重新应用，实际核对列及索引。三语教程在 `/` 和 `/docs/` 下共六组浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/moderation-callback-wake/`。当前自动唤醒要求接收记录和审核共用数据库连接。公开 HTTPS 真实供应商、独立物理节点和发布组合继续在对应门禁验收。
+
 ## CM-03L Hive V2 点播提交 {#hive-video-submission}
 
 标准 Hive Enterprise 视频项目使用 `api.thehive.ai/api/v2/task/async`、独立项目 Token、`url` 和配置中固定的 HTTPS `callback_url`。取回执核对项目，校验供应商任务 UUID，若服务回显回调地址则核对实际地址。保留只读挂载的 `video_token` 和显式变量引用。对象必须来自已配置私有盘的原版本，正文、临时签名和 Token 沿用 HTTP Client 的出站脱敏。超时、含糊回执、项目错配或服务端故障归为 Unknown，明确拒绝与限流保留独立分类。 [Hive V2 建立任务](https://docs.thehive.ai/reference/submitting-via-task-api) · [视频输入](https://docs.thehive.ai/reference/video)

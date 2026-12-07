@@ -113,6 +113,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [x] **签名回调的本地装配与复验**。三家独立 Redis 队列通过 SQLite、PostgreSQL 和 MySQL 的签名接收、断连、延期唤醒、恢复 Artisan、Worker 关联与原任务确认。SQLite 的默认同库队列亦已复验。真实供应商回调继续按 CM-04 验收。 [三库联合验收](audits/content-moderation/README.md#signed-callback-redis-recovery)
 - [x] **回调关联隔离**。按原审核的应用、租户、供应商和账号查找，其他账号的同号任务不影响关联。同账号重复记录保持歧义处理。三库、签名 Worker 和 Hive 查单提示通过定向验收。 [账号及任务隔离验收](audits/content-moderation/README.md#callback-account-isolation)
+- [x] **提前回调自动唤醒**。已知供应商任务落库后按关联摘要定位已有接收记录。Sightengine 通过三库和独立 Redis 补派，阿里云和腾讯云通过 SQLite 签名回调验收。 [自动唤醒验收](audits/content-moderation/README.md#automatic-callback-wakeup)
 
 <a id="e07-ai-handoff"></a>
 

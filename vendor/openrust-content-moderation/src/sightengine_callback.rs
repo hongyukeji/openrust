@@ -56,6 +56,11 @@ impl SightengineCallbackProcessor {
 }
 
 impl ProcessWebhookJob for SightengineCallbackProcessor {
+    fn deferred_key(&self, call: &WebhookCall) -> Option<[u8; 32]> {
+        let callback = serde_json::from_slice::<Callback>(call.raw_body()).ok()?;
+        Some(self.confirmation.deferred_key(&callback.media.id))
+    }
+
     fn handle<'a>(
         &'a self,
         _: &'a mut JobContext<'_>,

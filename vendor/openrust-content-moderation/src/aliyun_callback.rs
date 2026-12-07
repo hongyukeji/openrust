@@ -93,6 +93,12 @@ impl AliyunCallbackProcessor {
 }
 
 impl ProcessWebhookJob for AliyunCallbackProcessor {
+    fn deferred_key(&self, call: &WebhookCall) -> Option<[u8; 32]> {
+        let form = CallbackForm::parse(call.raw_body())?;
+        let data = serde_json::from_str::<Callback>(&form.content).ok()?.data?;
+        Some(self.confirmation.deferred_key(&data.task_id))
+    }
+
     fn handle<'a>(
         &'a self,
         _: &'a mut JobContext<'_>,

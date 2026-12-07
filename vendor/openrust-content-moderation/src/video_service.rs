@@ -120,11 +120,55 @@ impl VideoReviewService {
                 }
                 Err(failure) => SubmissionOutcome::Tracking(VideoSubmission::Failed(failure)),
             };
-            self.store.finish_submission(&claim, outcome).await?;
+            let submitted = self.store.finish_submission(&claim, outcome).await?;
+            #[cfg(feature = "webhooks")]
+            if let Some(submitted) = submitted {
+                self.wake_video_callbacks(&submitted).await;
+            }
+            #[cfg(not(feature = "webhooks"))]
+            drop(submitted);
         } else {
             self.store.recover_submission(review).await?;
         }
         Ok(())
+    }
+
+    #[cfg(feature = "webhooks")]
+    async fn wake_video_callbacks(&self, review: &VideoReview) {
+        use openrust::{queue::QueueFacade, support::facades::Log};
+        use openrust_webhook_client::jobs::QueuedWebhookJob;
+
+        let VideoSubmission::Submitted(task) = review.submission() else {
+            return;
+        };
+        if review.state() != ReviewState::Running {
+            return;
+        }
+        let Ok(config) = self.manager.config_for_revision(review.profile()) else {
+            return;
+        };
+        let Some(scope) = config
+            .get("video_callback_inbox_scope")
+            .and_then(|value| value.as_str())
+        else {
+            return;
+        };
+        let key = self.store.callback_key(
+            review.profile().driver(),
+            review.profile().account(),
+            task.as_str(),
+        );
+        let wake = async {
+            let inbox = self.store.callback_inbox(scope)?;
+            let queue = QueueFacade::manager()?;
+            QueuedWebhookJob::wake_deferred_by_key(&inbox, queue, &key).await
+        };
+        if wake.await.is_err() {
+            let _ = Log::warning(
+                "内容审核回调提前唤醒失败，将按原计划重试",
+                &Default::default(),
+            );
+        }
     }
 
     /// 对已确认的供应商任务执行有限预算内的一次查单，或返回目前已持久化的状态。

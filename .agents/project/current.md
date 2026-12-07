@@ -69,7 +69,7 @@ Sightengine、腾讯云和阿里云签名回调已在 WSL2 通过 SQLite、Postg
 
 | 专项 | 接续条件 |
 | --- | --- |
-| Webhook 与内容审核 | 内容审核回调依赖 Webhook 的可靠接收与待关联恢复。回调关联已按应用、租户、供应商和账号隔离，实际 HTTP、Artisan 和 Worker 复验覆盖三库。自动唤醒定位、公开 HTTPS 真实回调与跨主机共享后端继续跟踪。 [账号及任务隔离验收](audits/content-moderation/README.md#callback-account-isolation) · [Webhook 账本](audits/webhooks/README.md) · [内容审核账本](audits/content-moderation/README.md) |
+| Webhook 与内容审核 | 内容审核回调依赖 Webhook 的可靠接收与待关联恢复。回调关联已按应用、租户、供应商和账号隔离，提交结果落库后的自动唤醒已通过实际 HTTP、Artisan 和 Worker 验收。公开 HTTPS 真实回调与跨主机共享后端继续跟踪。 [自动唤醒验收](audits/content-moderation/README.md#automatic-callback-wakeup) · [Webhook 账本](audits/webhooks/README.md) · [内容审核账本](audits/content-moderation/README.md) |
 | AI SDK 与模型网关 | 从 G04／G22 的后台流式创建、续读、重启与终态结算接续。S15 默认栈的后台广播子进程此前未写入完成标记，16 MiB 线程栈的定向夹具已通过，正式入口及 Release 仍待复验。其余协议与账务按专项清单。 [E07 交接](todo.md#e07-ai-handoff) · [专项待办](audits/ai/todo.md) |
 | Tinker | 以 `41925919f` 及之后的已提交实现接手正式应用适配。实际 Evcxr、ConPTY、命令允许清单、应用闭包和 SQLite 事务已有历史证据，正式应用适配仍需实现与验收，Windows x64 标准 Release 留到发布阶段复验。 [接续计划](plans/tinker-native-repl.md#正式交付与验收) |
 | Pulse、Telescope、Horizon | Pulse 的 Recorder／Livewire、Telescope 的 Watcher／异步来源及 Horizon 的目标 Redis、故障转移和服务管理器继续按账本。 [观测交接](todo.md#observability-handoff) · [扩展账本](audits/extension-parity.md) |

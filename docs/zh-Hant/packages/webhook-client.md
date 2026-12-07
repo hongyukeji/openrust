@@ -237,6 +237,8 @@ Worker 遭強制停止後，如果資料庫佇列工作用完嘗試次數，後�
 
 使用 `recover_dispatch: true` 和獨立佇列後端時，呼叫 `QueuedWebhookJob::register_with_database_recovery_and_deferred_processing` 註冊 Worker。接收記錄交易一併保存延期狀態與下次派發意圖，定時執行的 `webhook-client:recover` 到期後派發。佇列後端離線時仍可登記提前喚醒。即使已確認入列的喚醒任務遺失且未啟用遺失補派，復原指令仍能在總期限到期後直接終止記錄。到期或提前喚醒接續的佇列任務有獨立的試行次數，保留接收記錄的延期預算及已設定的遺失補派預算。
 
+處理器回傳 `Deferred` 時，可透過 `ProcessWebhookJob::deferred_key` 提供 32 位元組摘要。業務記錄就緒後，以相同摘要呼叫 `QueuedWebhookJob::wake_deferred_by_key(&store, queue, &key)`，即可依原佇列位置喚醒目前儲存範圍內最多 32 筆相符記錄。多個帳號或租戶共用儲存範圍時，請將對應的帳號或租戶納入摘要。
+
 ### 查詢接收處理狀態 {#receipt-diagnostics}
 
 在已授權範圍內執行 `webhook-client:inspect`。摘要回傳接收狀態、設定修訂、各階段時間、處理和重放代次，以及是否儲存了例外。啟用租約後，狀態可區分領取有效、租約過期、延期、完成和已終止。未啟用處理租約時，業務處理成功後仍可能顯示 `received`。

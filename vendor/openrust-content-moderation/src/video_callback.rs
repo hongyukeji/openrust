@@ -50,6 +50,10 @@ impl CallbackConfirmation {
             && call.revision() == self.route_revision
     }
 
+    pub(crate) fn deferred_key(&self, task: &str) -> [u8; 32] {
+        self.store.callback_key(self.driver, &self.account, task)
+    }
+
     pub(crate) async fn confirm(
         &self,
         receipt: &str,

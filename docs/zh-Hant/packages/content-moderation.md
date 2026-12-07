@@ -144,6 +144,8 @@ Sightengine 語音分段審核須確認原素材和每個片段各有一條音�
 
 回呼會在路由設定的應用程式及租戶內，依審核固定的供應商和帳號別名比對工作。工作 ID 和帳號別名區分大小寫。不同帳號可以使用相同的工作 ID。如果同一範圍內有多筆審核記錄符合供應商、帳號和工作 ID，回呼不會更新這些記錄。
 
+若要在 `VideoReviewService` 儲存供應商工作 ID 後自動喚醒已延期的回呼，請在固定的供應商設定修訂中設定 `video_callback_inbox_scope`，值須與 Webhook Client 接收路由設定的範圍一致。接收記錄和審核使用相同的資料庫連線。Worker 會為阿里雲、騰訊雲和 Sightengine 的延期回呼儲存關聯摘要。如果 Worker 在喚醒後才寫入延期狀態，或喚醒失敗，接收記錄會依儲存的處理及復原排程執行。
+
 ## 自訂驅動 {#custom-drivers}
 
 以下範例會將文字送人工複核。在套件 Provider 之後註冊範例 Provider，HTTP、Artisan 和 Worker 都可解析相同的具名設定。

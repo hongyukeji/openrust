@@ -598,6 +598,10 @@ pub(crate) fn scope_key(scope: &str) -> String {
         .collect()
 }
 
+pub(crate) fn deferred_key(key: &[u8; 32]) -> String {
+    key.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 pub(crate) fn database_clock(connection: &Connection) -> &'static str {
     // 与原生数据库队列使用相同的数据库时钟。
     match connection.get_driver_name() {

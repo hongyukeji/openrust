@@ -144,6 +144,8 @@ For a separate queue backend such as Redis, register the processor with `registe
 
 A callback matches the provider and account alias pinned on the review, within the application and tenant configured for the route. Task IDs and account aliases are case-sensitive. Other accounts can reuse the same task ID. If multiple reviews in the same scope match the provider, account, and task ID, the callback leaves them untouched.
 
+To wake a waiting callback automatically when `VideoReviewService` saves the provider task ID, set `video_callback_inbox_scope` on the pinned provider profile revision to the scope configured on the Webhook Client receipt route. Store those receipts on the same database connection as the reviews. The Worker stores a correlation digest for deferred callbacks from Alibaba Cloud, Tencent Cloud and Sightengine. If a Worker records the deferral after the wake-up runs, or if the wake-up fails, the receipt follows its saved processing and recovery schedule.
+
 ## Custom drivers {#custom-drivers}
 
 This example sends every text assessment to manual review. Register its provider after the package provider so HTTP, Artisan, and Workers can resolve the same named profiles.

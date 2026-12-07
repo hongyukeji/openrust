@@ -56,6 +56,28 @@ impl ModerationStore {
         })
     }
 
+    #[cfg(feature = "webhooks")]
+    pub(crate) fn callback_key(&self, driver: &str, account: &str, task: &str) -> [u8; 32] {
+        let mut key = Sha256::new();
+        key.update(b"moderation.video.callback\n");
+        key.update(self.scope_key.as_bytes());
+        key.update(b"\n");
+        key.update(driver.as_bytes());
+        key.update(b"\n");
+        key.update(account.as_bytes());
+        key.update(b"\n");
+        key.update(task.as_bytes());
+        key.finalize().into()
+    }
+
+    #[cfg(feature = "webhooks")]
+    pub(crate) fn callback_inbox(
+        &self,
+        scope: &str,
+    ) -> openrust_webhook_client::Result<openrust_webhook_client::DatabaseWebhookStore> {
+        openrust_webhook_client::DatabaseWebhookStore::new(self.connection.clone(), scope)
+    }
+
     /// 在同一短事务写入父审核和子检查，不联系供应商或派发队列。
     pub async fn stage_video(&self, request: &VideoReviewRequest) -> ModerationResult<VideoReview> {
         let intent_key = digest(&request.intent);

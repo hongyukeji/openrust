@@ -144,6 +144,8 @@ Sightengine 语音分段审核须确认原素材和每个片段各有一条音�
 
 回调在路由配置的应用及租户内，按审核固定的供应商和账号别名匹配任务。任务 ID 和账号别名区分大小写。不同账号可以使用相同的任务 ID。如果同一范围内有多条审核记录匹配供应商、账号和任务 ID，回调不会更新这些记录。
 
+要在 `VideoReviewService` 保存供应商任务 ID 后自动唤醒已延期的回调，在固定的供应商配置修订中设置 `video_callback_inbox_scope`，值与 Webhook Client 接收路由配置的范围一致。接收记录和审核使用同一数据库连接。Worker 为阿里云、腾讯云和 Sightengine 的延期回调保存关联摘要。如果 Worker 在唤醒之后才写入延期状态，或唤醒失败，接收记录会按保存的处理及恢复计划执行。
+
 ## 自定义驱动 {#custom-drivers}
 
 以下示例将文本送人工复核。在包 Provider 之后注册示例 Provider，HTTP、Artisan 和 Worker 都可解析相同的具名配置。

@@ -64,6 +64,11 @@ impl TencentCallbackProcessor {
 }
 
 impl ProcessWebhookJob for TencentCallbackProcessor {
+    fn deferred_key(&self, call: &WebhookCall) -> Option<[u8; 32]> {
+        let callback = serde_json::from_slice::<Callback>(call.raw_body()).ok()?;
+        Some(self.confirmation.deferred_key(&callback.task_id))
+    }
+
     fn handle<'a>(
         &'a self,
         _: &'a mut JobContext<'_>,

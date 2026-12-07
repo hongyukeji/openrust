@@ -237,6 +237,8 @@ Worker 被强制停止后，如果数据库队列任务耗尽尝试次数，后�
 
 使用 `recover_dispatch: true` 和独立队列后端时，调用 `QueuedWebhookJob::register_with_database_recovery_and_deferred_processing` 注册 Worker。接收记录事务一并保存延期状态和下次派发意图，定时运行的 `webhook-client:recover` 到期后派发。队列后端离线时仍可登记提前唤醒。即使已确认入列的唤醒任务丢失且未启用丢失补派，恢复命令仍能在总期限到期后直接终止记录。到期或提前唤醒接续的队列任务有独立的尝试次数，保留接收记录的延期预算及已配置的丢失补派预算。
 
+处理器返回 `Deferred` 时，可通过 `ProcessWebhookJob::deferred_key` 提供 32 字节摘要。业务记录就绪后，用同一摘要调用 `QueuedWebhookJob::wake_deferred_by_key(&store, queue, &key)`，即可按原队列目的地唤醒当前存储范围内最多 32 条匹配记录。多个账号或租户共享存储范围时，将对应的账号或租户纳入摘要。
+
 ### 查询接收处理状态 {#receipt-diagnostics}
 
 在已授权范围内运行 `webhook-client:inspect`。摘要返回接收状态、配置修订、各阶段时间、处理和重放代次，以及是否保存了异常。启用租约后，状态可以区分领取有效、租约过期、延期、完成和已终止。未启用处理租约时，业务处理成功后仍可能显示 `received`。
