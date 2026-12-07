@@ -117,6 +117,26 @@ let articles = IndexedArticle::search(term)?
 
 每次 `filter` 接受一個欄位與值的比較、空值判斷或值清單條件。鏈式呼叫要求每個條件都成立。`when` 只在條件為真時執行閉包。`latest` 和 `oldest` 分別依可排序欄位遞減和遞增排列。無效欄位、運算式和組合條件在執行 SQL 前傳回錯誤。手動實作的模型可用 `ModelMetadata::search_fields` 宣告相同的欄位權限。用資料庫專用的 `order_by_column` 傳入欄位名稱和方向。
 
+### 搜尋範圍與關聯 {#search-scope-and-relations}
+
+覆寫 `Searchable::indexed` 可以限定該模型每次資料庫搜尋參與比對的資料列。方法內使用一般模型查詢條件。範例中的 `Post` 宣告了 `published`、`author` 與 `comments` 欄位，並以 `#[search]` 標記可搜尋的文字。
+
+```rust
+use openrust::database::eloquent::{Builder, Searchable};
+
+impl Searchable for Post {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.filter(Self::published.eq(true)).with(Self::author)
+    }
+}
+
+let posts = Post::search(term)?.with(Post::comments).paginate(10).await?;
+```
+
+`with` 接受一個關聯或關聯元組。模型預設預先載入的關聯與 `with` 指定的關聯都會出現在 `get`、`first` 和分頁讀取的結果中。`keys()` 仍只執行主鍵查詢。
+
+`options` 接受 JSON 物件。`options(json!({}))` 維持原本的查詢。只要有一次呼叫傳入非空物件，資料庫引擎就會在執行 SQL 前回傳不支援錯誤。使用 `filter` 和 `limit` 控制資料庫查詢。傳入其他 JSON 型別會立即 panic。
+
 ### 交易後的索引可見性 {#index-transactions}
 
 PostgreSQL 在同一筆交易中維護資料表與 GIN 索引。寫入交易內的搜尋能看到自身的更新或刪除，其他工作階段在提交前仍看到上次提交的資料。回復會保留先前的搜尋結果。可透過連線的交易嘗試次數參數重試序列化失敗和死結。

@@ -117,6 +117,26 @@ let articles = IndexedArticle::search(term)?
 
 每次 `filter` 接受一个字段与值的比较、空值判断或值列表条件。链式调用要求每个条件都成立。`when` 只在条件为真时执行闭包。`latest` 和 `oldest` 分别按可排序列降序和升序排列。无效字段、表达式和组合条件在执行 SQL 前报错。手工实现的模型可以通过 `ModelMetadata::search_fields` 声明同样的字段权限。用数据库专用的 `order_by_column` 传入列名和方向。
 
+### 搜索范围和关系 {#search-scope-and-relations}
+
+重写 `Searchable::indexed` 可以限定该模型每次数据库搜索参与匹配的记录。方法内使用普通模型查询条件。示例中的 `Post` 声明了 `published`、`author` 和 `comments` 字段，并用 `#[search]` 标记可搜索的文本。
+
+```rust
+use openrust::database::eloquent::{Builder, Searchable};
+
+impl Searchable for Post {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.filter(Self::published.eq(true)).with(Self::author)
+    }
+}
+
+let posts = Post::search(term)?.with(Post::comments).paginate(10).await?;
+```
+
+`with` 接受一个关系或关系元组。模型默认预加载的关系与 `with` 指定的关系都会出现在 `get`、`first` 和分页读取的结果中。`keys()` 仍只执行主键查询。
+
+`options` 接受 JSON 对象。`options(json!({}))` 保持查询原样。任意一次调用传入非空对象，数据库引擎都会在执行 SQL 前返回不支持错误。用 `filter` 和 `limit` 控制数据库查询。传入其他 JSON 类型会立即 panic。
+
 ### 事务后的索引可见性 {#index-transactions}
 
 PostgreSQL 在同一事务中维护表和 GIN 索引。写事务内的搜索能看到自身更新或删除，其他会话在提交前仍看到上次提交的数据。回滚保留先前的搜索结果。可通过连接的事务尝试次数参数重试序列化失败和死锁。

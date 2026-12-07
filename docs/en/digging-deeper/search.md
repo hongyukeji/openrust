@@ -117,6 +117,26 @@ let articles = IndexedArticle::search(term)?
 
 Each `filter` takes one comparison with a value, null check, or membership test with a value list. Chain calls to require every condition. `when` applies the closure only when the condition is true. Use `latest` and `oldest` for descending and ascending order on an eligible column. Invalid fields, expressions, and combined conditions fail before SQL runs. For manually implemented models, `ModelMetadata::search_fields` declares the same field permissions. Pass a column name and direction to the database-specific `order_by_column` method.
 
+### Search scope and relations {#search-scope-and-relations}
+
+Override `Searchable::indexed` to set which rows participate in every database search for the model. Use regular model conditions inside this method. This example assumes `Post` declares the `published`, `author`, and `comments` fields and marks its searchable text with `#[search]`.
+
+```rust
+use openrust::database::eloquent::{Builder, Searchable};
+
+impl Searchable for Post {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.filter(Self::published.eq(true)).with(Self::author)
+    }
+}
+
+let posts = Post::search(term)?.with(Post::comments).paginate(10).await?;
+```
+
+`with` accepts a relation or a tuple of relations. Both the model’s default eager loads and the relations requested with `with` apply to `get`, `first`, and paginated results. `keys()` still issues only the primary-key query.
+
+Pass a JSON object to `options`. `options(json!({}))` leaves the query unchanged. The database engine returns an unsupported-operation error before executing SQL if any call supplied a nonempty object. Use `filter` and `limit` for database query controls. Passing a JSON value other than an object causes an immediate panic.
+
 ### Index visibility after a transaction {#index-transactions}
 
 PostgreSQL updates the table and GIN index in the same transaction. A search inside the write transaction sees its own update or delete. Other sessions see the previous committed rows until the transaction commits. A rollback preserves the previous search results. Use the connection's transaction attempts setting to retry serialization failures and deadlocks.

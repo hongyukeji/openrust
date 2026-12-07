@@ -141,6 +141,42 @@ struct SearchControls {
 
 impl Searchable for SearchControls {}
 
+#[model(table = "notes")]
+struct SearchRelatedNote {
+    id: i64,
+    tenant_id: i64,
+    #[search]
+    title: String,
+    #[search(prefix)]
+    slug: String,
+    deleted_at: Option<String>,
+    #[belongs_to]
+    tenant: openrust::model::BelongsTo<SearchTenant>,
+    #[has_many(foreign_key = "note_id")]
+    remarks: openrust::model::HasMany<SearchRemark>,
+}
+
+#[model(table = "search_tenants")]
+struct SearchTenant {
+    id: i64,
+    label: String,
+}
+
+#[model(table = "search_remarks")]
+struct SearchRemark {
+    id: i64,
+    note_id: i64,
+    label: String,
+}
+
+impl Searchable for SearchRelatedNote {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query
+            .filter(Self::tenant_id.eq(7_i64) & Self::deleted_at.is_null())
+            .with(Self::tenant)
+    }
+}
+
 #[tokio::test]
 async fn search_keys_decode_the_declared_text_primary_key() {
     let db = connection(json!({"driver":"sqlite","database":":memory:"}));
@@ -156,16 +192,184 @@ async fn search_keys_decode_the_declared_text_primary_key() {
 }
 
 async fn seed_notes(db: &Connection) -> DatabaseResult<()> {
-    db.unprepared(
-        "CREATE TABLE notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, slug TEXT, deleted_at TEXT);
-         INSERT INTO notes VALUES
-            (12, 7, 'Rust cookbook', 'guide', NULL),
-            (123, 7, 'Plant notes', 'rust-layout', NULL),
-            (3, 7, 'Plant notes', 'deep-rust', NULL),
-            (4, 7, 'Rust archive', 'archive', '2026-01-01 00:00:00'),
-            (5, 8, 'Rust private', 'private', NULL);",
-    ).await?;
+    db.get_schema_builder()
+        .create("notes", |table| {
+            table.id();
+            table.big_integer("tenant_id");
+            table.string("title", 100);
+            table.string("slug", 100);
+            table.string("deleted_at", 30).nullable();
+        })
+        .await?;
+    let notes = [
+        (12, 7, "Rust cookbook", "guide", None),
+        (123, 7, "Plant notes", "rust-layout", None),
+        (3, 7, "Plant notes", "deep-rust", None),
+        (4, 7, "Rust archive", "archive", Some("2026-01-01 00:00:00")),
+        (5, 8, "Rust private", "private", None),
+    ]
+    .map(|(id, tenant, title, slug, deleted_at)| {
+        BTreeMap::from([
+            ("id".into(), id.into()),
+            ("tenant_id".into(), tenant.into()),
+            ("title".into(), title.into()),
+            ("slug".into(), slug.into()),
+            (
+                "deleted_at".into(),
+                deleted_at.map_or(Value::Null, Value::from),
+            ),
+        ])
+    });
+    db.table("notes").insert(&notes).await?;
     Ok(())
+}
+
+async fn seed_search_relations(db: &Connection) -> DatabaseResult<()> {
+    let mut schema = db.get_schema_builder();
+    schema
+        .create("search_tenants", |table| {
+            table.id();
+            table.string("label", 100);
+        })
+        .await?;
+    schema
+        .create("search_remarks", |table| {
+            table.id();
+            table.big_integer("note_id");
+            table.string("label", 100);
+        })
+        .await?;
+    db.table("search_tenants")
+        .insert(&[BTreeMap::from([
+            ("id".into(), 7.into()),
+            ("label".into(), "Public".into()),
+        ])])
+        .await?;
+    db.table("search_remarks")
+        .insert(&[BTreeMap::from([
+            ("id".into(), 1.into()),
+            ("note_id".into(), 12.into()),
+            ("label".into(), "Reviewed".into()),
+        ])])
+        .await?;
+    Ok(())
+}
+
+async fn verify_indexed_search(db: &Connection) {
+    seed_notes(db).await.unwrap();
+    seed_search_relations(db).await.unwrap();
+    let search = SearchRelatedNote::search_on(db, "rust")
+        .order_by(SearchRelatedNote::id.asc())
+        .with((SearchRelatedNote::remarks, SearchRelatedNote::tenant));
+
+    let notes = search.get().await.unwrap();
+    assert_eq!(
+        notes.iter().map(|note| note.id).collect::<Vec<_>>(),
+        [12, 123]
+    );
+    assert_eq!(notes[0].remarks[0].label, "Reviewed");
+    assert!(notes[1].remarks.is_loaded() && notes[1].remarks.is_empty());
+    assert!(notes.iter().all(|note| note.tenant.label == "Public"));
+    let first = search.first().await.unwrap().unwrap();
+    assert_eq!(
+        (first.id, first.tenant.id, first.remarks[0].note_id),
+        (12, 7, 12)
+    );
+    let page = search.paginate(1).page(1).await.unwrap();
+    assert_eq!(page.total(), 2);
+    assert_eq!(page.items()[0].remarks[0].label, "Reviewed");
+    let simple = search.simple_paginate(1).page(2).await.unwrap();
+    assert!(!simple.has_more_pages());
+    assert_eq!(simple.items()[0].id, 123);
+    assert!(simple.items()[0].tenant.is_loaded());
+    assert!(simple.items()[0].remarks.is_loaded());
+
+    db.enable_query_log();
+    assert_eq!(search.keys().await.unwrap(), [12, 123]);
+    let queries = db.get_query_log();
+    assert_eq!(queries.len(), 1);
+    assert!(queries[0].query.contains("notes"));
+    db.flush_query_log();
+
+    let invalid = search
+        .options(json!({"matchingStrategy": "all"}))
+        .options(json!({}));
+    for error in [
+        invalid.keys().await.unwrap_err(),
+        invalid.get().await.err().unwrap(),
+        invalid.first().await.err().unwrap(),
+        invalid.paginate(1).await.err().unwrap(),
+        invalid.simple_paginate(1).await.err().unwrap(),
+        invalid.raw().await.unwrap_err(),
+        invalid
+            .paginate_with(PageOptions::default())
+            .await
+            .err()
+            .unwrap(),
+    ] {
+        assert!(
+            matches!(error, DatabaseError::UnsupportedOperation(message) if message.contains("引擎专用选项")),
+            "{error}"
+        );
+    }
+    assert!(db.get_query_log().is_empty());
+
+    let invalid = SearchRelatedNote::search_on(db, "rust")
+        .options(json!({"matchingStrategy": "all"}))
+        .filter(SearchRelatedNote::title.eq("rust"));
+    assert!(matches!(
+        invalid.raw().await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(matches!(
+        invalid.keys().await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(db.get_query_log().is_empty());
+    assert_eq!(
+        SearchRelatedNote::search_on(db, "rust")
+            .options(json!({}))
+            .keys()
+            .await
+            .unwrap(),
+        [123, 12]
+    );
+
+    for table in ["search_remarks", "search_tenants", "notes"] {
+        db.get_schema_builder().drop(table).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn sqlite_indexed_search_preserves_scope_and_eager_loading() {
+    verify_indexed_search(&connection(
+        json!({"driver":"sqlite","database":":memory:"}),
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn mysql_indexed_search_preserves_scope_and_eager_loading() {
+    let Ok(url) = std::env::var("TEST_SEARCH_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_SEARCH_MYSQL").is_none());
+        return;
+    };
+    let prefix = format!("search_{:x}_", fastrand::u64(..));
+    verify_indexed_search(&connection(json!({"url":url,"prefix":prefix}))).await;
+}
+
+#[tokio::test]
+async fn postgres_indexed_search_preserves_scope_and_eager_loading() {
+    if let Some(db) = postgres_search_connection() {
+        verify_indexed_search(&db).await;
+    }
+}
+
+#[tokio::test]
+#[should_panic(expected = "搜索 options 需要 JSON 对象")]
+async fn model_search_rejects_non_object_options_when_chained() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    let _ = SearchRelatedNote::search_on(&db, "rust").options(json!(["matchingStrategy"]));
 }
 
 #[tokio::test]
@@ -960,6 +1164,29 @@ async fn model_search_paginates_through_the_http_entry_point() {
                     let _ = query.paginate(1).await.map_err(internal)?;
                     unreachable!("不可筛选字段应在执行 SQL 前被拒绝");
                 }
+                Some("eager") => {
+                    let page = SearchRelatedNote::search(&term)
+                        .map_err(internal)?
+                        .with(SearchRelatedNote::remarks)
+                        .order_by(SearchRelatedNote::id.asc())
+                        .options(json!({}))
+                        .paginate(1)
+                        .await
+                        .map_err(internal)?;
+                    json!(page.map(|note| json!({
+                        "id": note.id,
+                        "tenant": note.tenant.label,
+                        "remarks": note.remarks.iter().map(|remark| &remark.label).collect::<Vec<_>>(),
+                    })))
+                }
+                Some("engine-options") => {
+                    let _ = query
+                        .options(json!({"matchingStrategy": "all"}))
+                        .paginate(1)
+                        .await
+                        .map_err(internal)?;
+                    unreachable!("引擎选项应在执行 SQL 前被拒绝");
+                }
                 Some("keys_error") => json!(
                     query
                         .r#where("notes.missing_search_column", "=", 1)
@@ -1020,6 +1247,7 @@ async fn model_search_paginates_through_the_http_entry_point() {
         .connection(None)
         .unwrap();
     seed_notes(&db).await.unwrap();
+    seed_search_relations(&db).await.unwrap();
     db.enable_query_log();
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1105,6 +1333,20 @@ async fn model_search_paginates_through_the_http_entry_point() {
     );
     db.flush_query_log();
     get("/search?q=rust&mode=invalid-typed-controls", 500).await;
+    assert!(db.get_query_log().is_empty());
+    let related = get("/search?q=rust&mode=eager", 200).await;
+    assert_eq!(related["total"], 2);
+    assert_eq!(
+        related["data"],
+        json!([{"id": 12, "tenant": "Public", "remarks": ["Reviewed"]}])
+    );
+    let related = get(related["next_page_url"].as_str().unwrap(), 200).await;
+    assert_eq!(
+        related["data"],
+        json!([{"id": 123, "tenant": "Public", "remarks": []}])
+    );
+    db.flush_query_log();
+    get("/search?q=rust&mode=engine-options", 500).await;
     assert!(db.get_query_log().is_empty());
     get("/search?q=rust&mode=keys_error", 500).await;
     get("/search?q=rust&mode=failure", 500).await;

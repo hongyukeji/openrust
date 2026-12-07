@@ -7,7 +7,9 @@ use crate::{
     pagination::{OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator},
 };
 
-use super::{Builder, Collection, Model, OrderColumn};
+use super::{Builder, Collection, IntoEager, Model, OrderColumn};
+
+const ENGINE_OPTIONS_UNSUPPORTED: &str = "数据库模型搜索不接受引擎专用选项，请使用 filter 或 limit";
 
 /// A database search strategy for an Eloquent column.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,14 +37,19 @@ pub trait Searchable: Model {
         FullTextOptions::default()
     }
 
+    /// 限定参与搜索的模型，并可为搜索结果指定默认预加载关系。
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query
+    }
+
     fn search(term: &str) -> DatabaseResult<SearchBuilder<Self>> {
-        let mut query = Self::query()?;
+        let mut query = Self::indexed(Self::query()?);
         let postgres = query.bind_source_connection()?.is_postgres();
         Ok(SearchBuilder::new(query, term, postgres))
     }
 
     fn search_on(connection: &Connection, term: &str) -> SearchBuilder<Self> {
-        let query = Self::query_on(connection);
+        let query = Self::indexed(Self::query_on(connection));
         let postgres = query.source_connection().map_or_else(
             |_| connection.is_postgres(),
             |selected| selected.is_postgres(),
@@ -58,6 +65,7 @@ pub struct SearchBuilder<M: Searchable> {
     relevance: Option<(Vec<String>, String, String)>,
     limit: Option<u64>,
     invalid: Option<String>,
+    has_engine_options: bool,
 }
 
 impl<M: Searchable> SearchBuilder<M> {
@@ -123,6 +131,7 @@ impl<M: Searchable> SearchBuilder<M> {
             relevance,
             limit: None,
             invalid: None,
+            has_engine_options: false,
         }
     }
 
@@ -249,6 +258,27 @@ impl<M: Searchable> SearchBuilder<M> {
         self
     }
 
+    /// 为匹配的模型预加载单个关系或一组关系。
+    #[track_caller]
+    pub fn with(mut self, relations: impl IntoEager<M>) -> Self {
+        self.query = self.query.with(relations);
+        self
+    }
+
+    /// 接受 JSON 对象。非空对象会使数据库搜索在执行时返回不支持错误。
+    ///
+    /// # Panics
+    ///
+    /// 传入 JSON 对象以外的值时立即 panic。
+    #[track_caller]
+    pub fn options(mut self, options: serde_json::Value) -> Self {
+        let serde_json::Value::Object(options) = options else {
+            panic!("搜索 options 需要 JSON 对象");
+        };
+        self.has_engine_options |= !options.is_empty();
+        self
+    }
+
     /// 限制直接读取的结果数量。分页仍在全部匹配结果中选页。
     #[must_use]
     pub const fn limit(mut self, limit: u64) -> Self {
@@ -266,11 +296,16 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     fn ordered_query(self) -> Builder<'static, M> {
-        let query = match self.invalid {
-            Some(error) => self
+        let query = match (self.invalid, self.has_engine_options) {
+            (Some(error), _) => self
                 .query
                 .before_query(move |_| Err(DatabaseError::InvalidSearch(error.clone()))),
-            None => self.query,
+            (None, true) => self.query.before_query(|_| {
+                Err(DatabaseError::UnsupportedOperation(
+                    ENGINE_OPTIONS_UNSUPPORTED,
+                ))
+            }),
+            (None, false) => self.query,
         };
         if let Some((columns, term, key)) = self.relevance {
             return query
@@ -290,6 +325,7 @@ impl<M: Searchable> SearchBuilder<M> {
             relevance: self.relevance.clone(),
             limit: self.limit,
             invalid: self.invalid.clone(),
+            has_engine_options: self.has_engine_options,
         })
     }
 
@@ -340,6 +376,9 @@ impl<M: Searchable> SearchBuilder<M> {
     pub fn raw(&self) -> impl Future<Output = DatabaseResult<serde_json::Value>> + Send + 'static {
         std::future::ready(Err(match &self.invalid {
             Some(error) => DatabaseError::InvalidSearch(error.clone()),
+            None if self.has_engine_options => {
+                DatabaseError::UnsupportedOperation(ENGINE_OPTIONS_UNSUPPORTED)
+            }
             None => DatabaseError::UnsupportedOperation(
                 "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
             ),
