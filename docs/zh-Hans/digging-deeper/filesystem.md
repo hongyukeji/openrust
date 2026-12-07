@@ -163,6 +163,8 @@ fn permissions() -> FilesystemResult<LocalPermissions> {
 
 用 `disk.temporary_url(path, expiration).await?` 生成下载链接，或用 `disk.temporary_upload_url(path, expiration).await?` 生成上传链接。上传时向返回的 `url` 发送请求，并携带返回的 `headers`。本地磁盘须在磁盘配置中开启 `serve`，路由使用该磁盘 `url` 的路径，省略时使用 `/storage`。本地上传链接接收 PUT。S3 适配器按配置的桶端点签名，客户端需要能够访问该端点。
 
+导入 `openrust::time::ToSpan` 后可传入 `5.minutes()` 等相对时间区间，也可以传入绝对 `Timestamp`、`Moment` 或 `SystemTime`。
+
 ### S3 临时 URL 基地址 {#s3-temporary-url-origin}
 
 在 S3 磁盘设置 `temporary_url`，或用 `AWS_TEMPORARY_URL` 配置默认 S3 磁盘。它替换 GET 和 PUT 链接的协议、主机和端口，保留已签名的路径和查询串。代理转发到 S3 端点时需要使用签名中的原始 Host、路径和查询串。

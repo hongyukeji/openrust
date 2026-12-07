@@ -155,7 +155,7 @@ impl FilesystemAdapter {
     pub async fn temporary_url(
         &self,
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
     ) -> FilesystemResult<String> {
         self.temporary_url_with(path, expiration, TemporaryUrlOptions::default())
             .await
@@ -164,10 +164,11 @@ impl FilesystemAdapter {
     pub async fn temporary_url_with(
         &self,
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
         options: TemporaryUrlOptions,
     ) -> FilesystemResult<String> {
         validate_path(path)?;
+        let expiration = expiration.into().time();
         match &self.driver {
             Driver::Local(_) | Driver::Custom(_) => {
                 let builder = self
@@ -187,7 +188,7 @@ impl FilesystemAdapter {
     pub async fn temporary_upload_url(
         &self,
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
     ) -> FilesystemResult<TemporaryUploadUrl> {
         self.temporary_upload_url_with(path, expiration, TemporaryUploadUrlOptions::default())
             .await
@@ -196,10 +197,11 @@ impl FilesystemAdapter {
     pub async fn temporary_upload_url_with(
         &self,
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
         options: TemporaryUploadUrlOptions,
     ) -> FilesystemResult<TemporaryUploadUrl> {
         validate_path(path)?;
+        let expiration = expiration.into().time();
         match &self.driver {
             Driver::Local(_) | Driver::Custom(_) => {
                 let builder = self
@@ -223,10 +225,11 @@ impl FilesystemAdapter {
     pub async fn temporary_download_request(
         &self,
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
         configure: impl FnOnce(GetObjectFluentBuilder) -> GetObjectFluentBuilder + Send,
     ) -> FilesystemResult<TemporaryDownloadUrl> {
         validate_path(path)?;
+        let expiration = expiration.into().time();
         match &self.driver {
             Driver::S3(disk) => {
                 disk.temporary_download_request(path, expiration, configure)
@@ -240,10 +243,11 @@ impl FilesystemAdapter {
     pub async fn temporary_upload_request(
         &self,
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
         configure: impl FnOnce(PutObjectFluentBuilder) -> PutObjectFluentBuilder + Send,
     ) -> FilesystemResult<TemporaryUploadUrl> {
         validate_path(path)?;
+        let expiration = expiration.into().time();
         match &self.driver {
             Driver::S3(disk) => {
                 disk.temporary_upload_request(path, expiration, configure)

@@ -144,13 +144,16 @@ impl Storage {
         Self::disk(None)?.url(path)
     }
 
-    pub async fn temporary_url(path: &str, expiration: SystemTime) -> FilesystemResult<String> {
+    pub async fn temporary_url(
+        path: &str,
+        expiration: impl Into<crate::time::Moment>,
+    ) -> FilesystemResult<String> {
         Self::disk(None)?.temporary_url(path, expiration).await
     }
 
     pub async fn temporary_upload_url(
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
     ) -> FilesystemResult<super::TemporaryUploadUrl> {
         Self::disk(None)?
             .temporary_upload_url(path, expiration)
@@ -159,7 +162,7 @@ impl Storage {
 
     pub async fn temporary_url_with(
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
         options: super::TemporaryUrlOptions,
     ) -> FilesystemResult<String> {
         Self::disk(None)?
@@ -169,7 +172,7 @@ impl Storage {
 
     pub async fn temporary_upload_url_with(
         path: &str,
-        expiration: SystemTime,
+        expiration: impl Into<crate::time::Moment>,
         options: super::TemporaryUploadUrlOptions,
     ) -> FilesystemResult<super::TemporaryUploadUrl> {
         Self::disk(None)?

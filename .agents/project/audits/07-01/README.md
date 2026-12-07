@@ -97,6 +97,11 @@
 - 从 `ba39f7264b2f7f0107b7ffc9e984e4ca1f550c61` 接续。`Event` 与 `Schedule` 的 `without_overlapping_for` 支持原生时长，同时保留整数分钟和非正租期错误契约。原生租期直接进入现有调度缓存互斥实现。 [固定任务实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/task.rs)
 - Rust 1.95.0／WSL2 使用独立 Redis 8.10.3，`cargo test --locked --offline -p openrust-framework --no-default-features --test scheduling` 的 `artisan_instances_coordinate_overlap_election_and_interrupt_on_redis` 和 `artisan_schedule_groups_inherit_and_restore_attributes` 分别实测通过。实际 Artisan 进程检查 Redis 90 秒租期、并行互斥、释放及任务组继承。任务组断言兼容测试运行器首行前缀。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-schedule-overlap/`。
 
+### 文件系统临时链接原生时间参数
+
+- 从 `cfa2711eec584f85d37572f97aab59cec6ebfcb7` 接续。`Storage` 及 `FilesystemAdapter` 临时上传、下载与请求构造入口接收 `Moment`，原生区间依应用时钟计算，绝对 `SystemTime` 保留原有精度和范围。自定义 URL 回调及 S3 后端仍接收解析后的绝对时间。 [固定存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/storage.rs)
+- Rust 1.95.0／WSL2 执行 `--no-default-features` 的 `urls::serves_private_local_files_only_with_the_matching_temporary_method`、`time_travel` 及 `filesystem_custom`，共 13 项通过。真实本地 HTTP 上传下载验证相对和绝对有效期、应用时钟推进后的失效，以及自定义存储和队列时间回归。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-storage-time/`。S3 真实服务组合仍需复验。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

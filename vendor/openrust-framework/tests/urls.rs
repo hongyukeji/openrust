@@ -768,8 +768,9 @@ async fn signs_and_redirects_over_real_http() {
 
 fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
+        use openrust::time::{Moment, ToSpan};
         let disk = openrust::support::facades::Storage::disk(None)?;
-        let expiration = SystemTime::now() + Duration::from_secs(60);
+        let expiration = Moment::from(60.seconds()).time();
         let name = "nested/report + 100%?#.txt";
         assert!(matches!(
             disk.temporary_download_request(name, expiration, |_| panic!(
@@ -778,8 +779,13 @@ fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .await,
             Err(openrust::filesystem::FilesystemError::UnsupportedOperation)
         ));
-        let download = disk.temporary_url(name, expiration).await?;
-        let upload = disk.temporary_upload_url(name, expiration).await?;
+        let download = disk.temporary_url(name, 60.seconds()).await?;
+        let upload = disk
+            .temporary_upload_url(
+                name,
+                openrust::time::Timestamp::try_from(expiration).unwrap(),
+            )
+            .await?;
         let custom = openrust::support::facades::Storage::disk(Some("custom"))?;
         assert!(!custom.provides_temporary_urls());
         assert!(!custom.provides_temporary_upload_urls());
@@ -825,7 +831,10 @@ fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             upload.url
         );
         let expired = disk
-            .temporary_url(name, SystemTime::now() - Duration::from_secs(5))
+            .temporary_url(
+                name,
+                Moment::from(0.seconds()).time() - Duration::from_secs(5),
+            )
             .await?;
         Response::json(
             StatusCode::OK,
@@ -852,17 +861,17 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
             Route::r#static("/", "public")
         }))
         .create().unwrap();
+    app.freeze_second();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let running = kernel.clone();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
-        axum::serve(
-            listener,
-            transport.with_state(Arc::new(kernel)).into_make_service(),
-        )
-        .await
-        .unwrap();
+        axum::serve(listener, transport.with_state(running).into_make_service())
+            .await
+            .unwrap();
     });
     let host = address.to_string();
     let response = exchange(address, "/local-links", &host, 200).await;
@@ -919,6 +928,8 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
     exchange(address, target("expired"), &host, 404).await;
     let response = exchange(address, "/storage/public.txt", &host, 200).await;
     assert!(response.ends_with("public data"));
+    kernel.get_application().travel(Duration::from_secs(61));
+    exchange(address, download, &host, 404).await;
     server.abort();
     drop(root_guard);
 }

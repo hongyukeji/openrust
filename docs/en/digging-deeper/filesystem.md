@@ -163,6 +163,8 @@ For an on-demand disk, give these permissions to `Storage::build_with_permission
 
 Use `disk.temporary_url(path, expiration).await?` for a download or `disk.temporary_upload_url(path, expiration).await?` for an upload. Send the returned `headers` with the upload `url`. For a local disk, enable `serve` in the disk configuration. Its route uses the path in the disk's `url`, or `/storage` when no URL is set. The local upload link accepts PUT. The S3 adapter signs against the configured bucket endpoint. The client needs network access to that endpoint.
 
+Pass a relative span such as `5.minutes()` after importing `openrust::time::ToSpan`, or pass an absolute `Timestamp`, `Moment`, or `SystemTime`.
+
 ### S3 temporary URL origin {#s3-temporary-url-origin}
 
 Set `temporary_url` on the S3 disk, or `AWS_TEMPORARY_URL` for the default S3 configuration, to replace the scheme, host and port in generated GET and PUT links. The signed path and query stay intact. Configure the proxy to forward the original signed Host, path and query to the S3 endpoint.

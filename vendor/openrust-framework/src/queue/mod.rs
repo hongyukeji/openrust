@@ -189,10 +189,10 @@ impl From<SystemTime> for Delay {
 
 impl From<crate::time::Moment> for Delay {
     fn from(value: crate::time::Moment) -> Self {
-        use crate::time::{MomentKind, as_system_time};
+        use crate::time::MomentKind;
         match value.0 {
             MomentKind::After(duration) => Self::For(duration),
-            MomentKind::At(timestamp) => Self::Until(as_system_time(timestamp)),
+            MomentKind::At(time) => Self::Until(time),
         }
     }
 }
