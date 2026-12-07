@@ -1,27 +1,53 @@
-use clap::{Arg, ArgAction, Command as Syntax};
+use clap::{Arg, ArgAction, Command as Syntax, builder::NonEmptyStringValueParser};
 use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     foundation::Application,
     support::facades::Artisan,
 };
-struct ScoutCommand(CommandDefinition, bool);
+
+use crate::engine_manager::{IndexOperation, has_no_index};
+
+#[derive(Clone, Copy)]
+enum Operation {
+    Import,
+    Flush,
+    CreateIndex,
+    DeleteIndex,
+}
+
+struct ScoutCommand(CommandDefinition, Operation);
 pub(crate) fn register() -> Result<(), ConsoleError> {
-    for (name, import, description) in [
+    for (name, operation, description) in [
         (
             "scout:import",
-            true,
+            Operation::Import,
             "Import the given model into the search index",
         ),
         (
             "scout:flush",
-            false,
+            Operation::Flush,
             "Flush all of the model's records from the index",
         ),
+        ("scout:index", Operation::CreateIndex, "创建 Scout 搜索索引"),
+        (
+            "scout:delete-index",
+            Operation::DeleteIndex,
+            "删除 Scout 搜索索引",
+        ),
     ] {
+        let argument = match operation {
+            Operation::Import | Operation::Flush => "model",
+            Operation::CreateIndex | Operation::DeleteIndex => "name",
+        };
         let mut syntax = Syntax::new(name)
             .about(description)
-            .arg(Arg::new("model").required(true));
-        if import {
+            .arg(Arg::new(argument).required(true));
+        if matches!(operation, Operation::CreateIndex | Operation::DeleteIndex) {
+            syntax = syntax.mut_arg(argument, |arg| {
+                arg.value_parser(NonEmptyStringValueParser::new())
+            });
+        }
+        if matches!(operation, Operation::Import) {
             syntax = syntax
                 .arg(
                     Arg::new("chunk")
@@ -31,9 +57,18 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 )
                 .arg(Arg::new("fresh").long("fresh").action(ArgAction::SetTrue));
         }
+        if matches!(operation, Operation::CreateIndex) {
+            syntax = syntax.arg(
+                Arg::new("key")
+                    .short('k')
+                    .long("key")
+                    .value_parser(NonEmptyStringValueParser::new())
+                    .help("索引主键名称"),
+            );
+        }
         Artisan::add(Box::new(ScoutCommand(
             CommandDefinition::new(syntax),
-            import,
+            operation,
         )))?;
     }
     Ok(())
@@ -53,6 +88,9 @@ impl Command for ScoutCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let manager = app.make::<crate::EngineManager>().await.map_err(error)?;
+            if matches!(self.1, Operation::CreateIndex | Operation::DeleteIndex) {
+                return self.1.manage_index(&manager, input, output).await;
+            }
             let name = input
                 .matches()
                 .get_one::<String>("model")
@@ -64,7 +102,7 @@ impl Command for ScoutCommand {
                 .get(name)
                 .cloned()
                 .ok_or_else(|| error(format!("Scout model [{name}] is not registered")))?;
-            if self.1 {
+            if matches!(self.1, Operation::Import) {
                 if input.matches().get_flag("fresh") {
                     (registration.flush)().await.map_err(error)?;
                 }
@@ -78,5 +116,67 @@ impl Command for ScoutCommand {
             }
             Ok(0)
         })
+    }
+}
+
+impl Operation {
+    async fn manage_index(
+        self,
+        manager: &std::sync::Arc<crate::EngineManager>,
+        input: &Input,
+        output: &mut Output,
+    ) -> Result<i32, ConsoleError> {
+        let name = input
+            .matches()
+            .get_one::<String>("name")
+            .expect("clap 要求索引名称");
+        let registration = manager
+            .models
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .cloned();
+        let driver = manager.get_default_driver();
+        let (name, manage) = match registration {
+            Some(model) => (
+                (model.index_name)(manager).map_err(error)?,
+                Some(model.manage_index),
+            ),
+            None => {
+                let prefix = manager.prefix();
+                let name = if name.starts_with(&prefix) {
+                    name.clone()
+                } else {
+                    format!("{prefix}{name}")
+                };
+                (name, manager.index_engine(&driver))
+            }
+        };
+        let create = matches!(self, Self::CreateIndex);
+        let operation = if create {
+            IndexOperation::Create {
+                primary_key: input.matches().get_one::<String>("key").map(String::as_str),
+            }
+        } else {
+            IndexOperation::Delete
+        };
+        let managed = match manage {
+            Some(manage) => manage(manager, &driver, &name, operation)
+                .await
+                .map_err(error)?,
+            None if has_no_index(&driver) => false,
+            None => {
+                return Err(error(format!(
+                    "Scout 引擎 `{driver}` 未注册按索引名管理 `{name}` 的入口"
+                )));
+            }
+        };
+        if managed {
+            let action = if create { "已创建" } else { "已删除" };
+            output.info(&format!("{action} Scout 搜索索引 `{name}`"));
+        } else {
+            output.info(&format!("Scout 引擎 `{driver}` 无独立索引 `{name}`"));
+        }
+        Ok(0)
     }
 }

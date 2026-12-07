@@ -10,6 +10,8 @@ use std::{
 };
 type EngineKey = (TypeId, String);
 type Engines = HashMap<EngineKey, Arc<dyn Any + Send + Sync>>;
+type ManageIndex =
+    for<'a> fn(&'a EngineManager, &'a str, &'a str, IndexOperation<'a>) -> ScoutFuture<'a, bool>;
 
 tokio::task_local! {
     pub(crate) static RESOLVING_ENGINE: Arc<EngineManager>;
@@ -19,11 +21,24 @@ tokio::task_local! {
 pub(crate) struct Registration {
     pub import: Arc<dyn Fn(Option<u64>) -> ScoutFuture<'static, u64> + Send + Sync>,
     pub flush: Arc<dyn Fn() -> ScoutFuture<'static, ()> + Send + Sync>,
+    pub index_name: fn(&Arc<EngineManager>) -> Result<String>,
+    pub manage_index: ManageIndex,
 }
+
+pub(crate) enum IndexOperation<'a> {
+    Create { primary_key: Option<&'a str> },
+    Delete,
+}
+
+pub(crate) fn has_no_index(driver: &str) -> bool {
+    matches!(driver, "collection" | "database" | "null")
+}
+
 pub struct EngineManager {
     pub(crate) config: Arc<dyn Repository>,
     pub(crate) queue: Arc<openrust::queue::QueueManager>,
     engines: RwLock<Engines>,
+    index_engines: RwLock<HashMap<String, ManageIndex>>,
     disabled: RwLock<HashSet<TypeId>>,
     registered: RwLock<HashSet<TypeId>>,
     pub(crate) models: RwLock<BTreeMap<String, Registration>>,
@@ -34,6 +49,7 @@ impl EngineManager {
             config,
             queue,
             engines: RwLock::default(),
+            index_engines: RwLock::default(),
             disabled: RwLock::default(),
             registered: RwLock::default(),
             models: RwLock::default(),
@@ -45,6 +61,12 @@ impl EngineManager {
             .and_then(|v| v.as_bool())
             .unwrap_or(false)
     }
+    pub(crate) fn prefix(&self) -> String {
+        self.config
+            .get("scout.prefix")
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_default()
+    }
     pub fn get_default_driver(&self) -> String {
         self.config
             .get("scout.driver")
@@ -55,16 +77,8 @@ impl EngineManager {
         let name = name
             .map(str::to_owned)
             .unwrap_or_else(|| self.get_default_driver());
-        if let Some(engine) = self
-            .engines
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&(TypeId::of::<M>(), name.clone()))
-        {
-            return Ok(engine
-                .downcast_ref::<Arc<dyn Engine<M>>>()
-                .expect("engine indexed by model type")
-                .clone());
+        if let Some(engine) = self.custom_engine::<M>(&name) {
+            return Ok(engine);
         }
         match name.as_str() {
             "collection" => Ok(Arc::new(CollectionEngine)),
@@ -74,6 +88,18 @@ impl EngineManager {
                 "Driver [{name}] not supported."
             ))),
         }
+    }
+    fn custom_engine<M: Searchable>(&self, name: &str) -> Option<Arc<dyn Engine<M>>> {
+        self.engines
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(TypeId::of::<M>(), name.to_owned()))
+            .map(|engine| {
+                engine
+                    .downcast_ref::<Arc<dyn Engine<M>>>()
+                    .expect("engine indexed by model type")
+                    .clone()
+            })
     }
     pub fn extend<M: Searchable>(
         &self,
@@ -85,6 +111,21 @@ impl EngineManager {
             .unwrap_or_else(|e| e.into_inner())
             .insert((TypeId::of::<M>(), name.into()), Arc::new(engine));
         self
+    }
+    /// 将驱动的无模型索引操作交给已为 `M` 注册的引擎。
+    pub fn manage_indexes_using<M: Searchable>(&self, driver: impl Into<String>) -> &Self {
+        self.index_engines
+            .write()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(driver.into(), manage_index::<M>);
+        self
+    }
+    pub(crate) fn index_engine(&self, driver: &str) -> Option<ManageIndex> {
+        self.index_engines
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(driver)
+            .copied()
     }
     pub(crate) fn engine_for<M: Searchable>(
         self: &Arc<Self>,
@@ -164,6 +205,12 @@ impl EngineManager {
                             manager.engine_for(&model)?.flush(&model).await
                         })
                     }),
+                    index_name: |manager| {
+                        RESOLVING_ENGINE.sync_scope(manager.clone(), || {
+                            M::from_state(Default::default()).indexable_as()
+                        })
+                    },
+                    manage_index: manage_index::<M>,
                 },
             );
         registered.insert(TypeId::of::<M>());
@@ -222,4 +269,34 @@ impl EngineManager {
         }
         Ok(())
     }
+}
+
+fn manage_index<'a, M: Searchable>(
+    manager: &'a EngineManager,
+    driver: &'a str,
+    name: &'a str,
+    operation: IndexOperation<'a>,
+) -> ScoutFuture<'a, bool> {
+    Box::pin(async move {
+        let Some(engine) = manager.custom_engine::<M>(driver) else {
+            return if has_no_index(driver) {
+                Ok(false)
+            } else {
+                Err(Error::InvalidConfiguration(format!(
+                    "Driver [{driver}] not supported."
+                )))
+            };
+        };
+        match operation {
+            IndexOperation::Create { primary_key } => {
+                let options = match primary_key {
+                    Some(key) => serde_json::json!({"primaryKey": key}),
+                    None => serde_json::json!({}),
+                };
+                engine.create_index(name, &options).await
+            }
+            IndexOperation::Delete => engine.delete_index(name).await,
+        }?;
+        Ok(true)
+    })
 }

@@ -75,13 +75,19 @@ Use `disable_search_syncing` and `enable_search_syncing` for application-level c
 ./artisan scout:import Article
 ./artisan scout:import Article --fresh --chunk=500
 ./artisan scout:flush Article
+./artisan scout:index Article --key=external_id
+./artisan scout:delete-index old_articles
 ```
+
+`scout:index` and `scout:delete-index` use the configured default Scout driver. A registered model alias resolves through `Searchable::indexable_as()`. A literal index name receives `SCOUT_PREFIX` unless it already starts with that prefix. Use `--key` or `-k` to pass the primary key to the engine when creating an index. The built-in collection, database and null drivers have no separate index to create or delete. Engine errors cause a nonzero exit status.
 
 `scout:import` respects model eligibility and the configured queue; `--fresh` flushes the engine before importing, and `-c` is the short form of `--chunk`. `scout:flush` clears only engine state. Unknown model aliases and zero chunk sizes fail explicitly. Use `./main artisan` after deployment.
 
 Use `Searchable::make_all_searchable(Some(chunk))` for model-driven bulk imports. It shares the command import pipeline: `make_all_searchable_using` constrains the query, `should_be_searchable` filters models, and the configured soft-delete and queue rules apply. Omit the chunk with `None` to use configuration; an explicit zero fails. Keep these model hooks instead of implementing a second pagination loop.
 
 ## Custom Engines {#custom-engines}
+
+For commands using literal index names, also register the driver with `manager.manage_indexes_using::<Article>("custom")`. This supplies the typed engine used for index management when there is no model alias. The engine receives the resolved name and creation options, including `primaryKey` when supplied.
 
 Implement `engines::Engine<Article>` and register an instance with `manager.extend::<Article>("custom", engine)`. Select it through `scout.driver` or the model's `scout_driver`. Engines receive typed models and `Builder` settings, return `SearchResults`, and preserve errors through `ScoutFuture`. Search result IDs map back to native models in engine order. Each application owns its engine registrations; custom engines provide their own network clients, credentials, index settings and consistency guarantees.
 

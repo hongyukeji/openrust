@@ -310,6 +310,10 @@ impl Model for Article {
     }
 }
 impl Searchable for Article {
+    fn indexable_as(&self) -> openrust_scout::Result<String> {
+        Ok(format!("{}_index", self.searchable_as()?))
+    }
+
     fn database_search_columns() -> &'static [SearchColumn] {
         &[
             SearchColumn::FullText("title"),
@@ -616,6 +620,7 @@ struct Action {
 #[derive(Default)]
 struct Recording {
     actions: Mutex<Vec<Action>>,
+    indexes: Mutex<BTreeMap<String, Json>>,
     fail_next: std::sync::atomic::AtomicBool,
 }
 impl Recording {
@@ -679,13 +684,99 @@ impl Engine<Article> for Recording {
             Ok(())
         })
     }
-    fn create_index<'a>(&'a self, _: &'a str, _: &'a Json) -> ScoutFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
+    fn create_index<'a>(&'a self, name: &'a str, options: &'a Json) -> ScoutFuture<'a, ()> {
+        Box::pin(async move {
+            self.indexes
+                .lock()
+                .unwrap()
+                .insert(name.into(), options.clone());
+            Ok(())
+        })
     }
-    fn delete_index<'a>(&'a self, _: &'a str) -> ScoutFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
+    fn delete_index<'a>(&'a self, name: &'a str) -> ScoutFuture<'a, ()> {
+        Box::pin(async move {
+            self.indexes.lock().unwrap().remove(name).ok_or_else(|| {
+                openrust_scout::Error::NotSupported(format!("索引 `{name}` 不存在"))
+            })?;
+            Ok(())
+        })
     }
 }
+#[tokio::test]
+async fn scout_artisan_manages_model_and_named_indexes_on_the_configured_engine() {
+    let mut fixture = Fixture::new(true).await;
+    let engine = Arc::new(Recording::default());
+    let override_engine = Arc::new(Recording::default());
+    fixture
+        .manager
+        .extend::<Article>("select-in-model", engine.clone());
+    fixture
+        .manager
+        .extend::<Article>("model-engine", override_engine.clone());
+    let config = fixture.app.app().config().unwrap();
+    config
+        .set("scout.driver", json!("select-in-model"))
+        .unwrap();
+    config.set("scout.prefix", json!("team_")).unwrap();
+
+    fixture
+        .app
+        .artisan(["scout:index", "Article", "-k", "external_id"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  已创建 Scout 搜索索引 `team_scout_articles_index`");
+    assert_eq!(
+        engine.indexes.lock().unwrap()["team_scout_articles_index"],
+        json!({"primaryKey":"external_id"})
+    );
+    assert!(override_engine.indexes.lock().unwrap().is_empty());
+
+    fixture
+        .app
+        .artisan(["scout:index", "archive"])
+        .await
+        .assert_exit_code(1);
+    fixture
+        .manager
+        .manage_indexes_using::<Article>("select-in-model");
+    fixture
+        .app
+        .artisan(["scout:index", "team_archive"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  已创建 Scout 搜索索引 `team_archive`");
+    assert_eq!(engine.indexes.lock().unwrap()["team_archive"], json!({}));
+    fixture
+        .app
+        .artisan(["scout:delete-index", "archive"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  已删除 Scout 搜索索引 `team_archive`");
+    let missing = fixture.app.artisan(["scout:delete-index", "archive"]).await;
+    missing.assert_exit_code(1);
+    assert!(missing.stderr.contains("索引 `team_archive` 不存在"));
+    fixture
+        .app
+        .artisan(["scout:delete-index", "Article"])
+        .await
+        .assert_successful();
+    assert!(engine.indexes.lock().unwrap().is_empty());
+
+    config.set("scout.driver", json!("database")).unwrap();
+    fixture
+        .app
+        .artisan(["scout:delete-index", "archive"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  Scout 引擎 `database` 无独立索引 `team_archive`");
+    fixture
+        .app
+        .artisan(["scout:index", "Article"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  Scout 引擎 `database` 无独立索引 `team_scout_articles_index`");
+}
+
 #[tokio::test]
 async fn collection_search_filters_maps_callbacks_soft_deletes_pages_and_native_http() {
     use futures_util::TryStreamExt as _;

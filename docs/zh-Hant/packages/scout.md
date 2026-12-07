@@ -75,13 +75,19 @@ let page = Article::search("rust")?
 ./artisan scout:import Article
 ./artisan scout:import Article --fresh --chunk=500
 ./artisan scout:flush Article
+./artisan scout:index Article --key=external_id
+./artisan scout:delete-index old_articles
 ```
+
+`scout:index` 和 `scout:delete-index` 使用 Scout 設定中的預設驅動程式。模型別名透過 `Searchable::indexable_as()` 解析。直接傳入索引名稱時，命令視需要加入一次 `SCOUT_PREFIX`。建立時可用 `--key` 或 `-k` 將主鍵傳給引擎。內建 collection、database 和 null 驅動程式沒有獨立索引。引擎錯誤會使指令以非零狀態結束。
 
 `scout:import` 遵循模型搜尋資格及佇列設定；`--fresh` 先清空引擎再匯入，`-c` 為 `--chunk` 的短選項。`scout:flush` 只清空引擎狀態。未知模型別名和零分塊大小明確失敗。部署後使用 `./main artisan`。
 
 透過 `Searchable::make_all_searchable(Some(chunk))` 從模型入口批次匯入。它與命令共用匯入流程：`make_all_searchable_using` 約束查詢，`should_be_searchable` 篩選模型，並遵循已設定的軟刪除與佇列規則。傳入 `None` 使用設定中的 chunk，明確傳入零則失敗。保留這些模型鉤子，無須另外實作一套分頁迴圈。
 
 ## 自訂引擎 {#custom-engines}
+
+如果指令需要直接接收索引名稱，再呼叫 `manager.manage_indexes_using::<Article>("custom")` 註冊驅動程式對應的型別化引擎。引擎收到解析後的索引名稱與建立選項。指定主鍵時，選項包含 `primaryKey`。
 
 實作 `engines::Engine<Article>`，透過 `manager.extend::<Article>("custom", engine)` 註冊實例，再使用 `scout.driver` 或模型 `scout_driver` 選擇。引擎接收強型別模型與 `Builder` 設定，回傳 `SearchResults`，透過 `ScoutFuture` 保留錯誤。結果 ID 按引擎順序映射回原生模型。引擎註冊按應用程式隔離；自訂引擎自行提供網路用戶端、憑證、索引設定和一致性保證。
 

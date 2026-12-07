@@ -29,14 +29,9 @@ pub trait Searchable: Model + Clone {
         true
     }
     fn searchable_as(&self) -> Result<String> {
-        let manager = Self::scout_manager()?;
         Ok(format!(
             "{}{}",
-            manager
-                .config
-                .get("scout.prefix")
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_default(),
+            Self::scout_manager()?.prefix(),
             self.get_table()
         ))
     }
