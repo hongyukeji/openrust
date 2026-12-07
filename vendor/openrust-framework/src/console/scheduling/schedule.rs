@@ -8,8 +8,10 @@ use crate::{
 };
 
 use super::{
-    CallbackEvent, Event,
-    event::{Action, Callback, HookKind, daily_expression, parse_cron, repeat_interval},
+    CallbackEvent, Event, IntoOverlapDuration,
+    event::{
+        Action, Callback, HookKind, daily_expression, overlap_duration, parse_cron, repeat_interval,
+    },
     pending_event_attributes::PendingEventAttributes,
 };
 
@@ -344,15 +346,14 @@ impl Schedule {
         })
     }
 
-    pub fn without_overlapping_for(&mut self, minutes: u32) -> Result<&mut Self, ConsoleError> {
-        if minutes == 0 {
-            return Err(ConsoleError::new(
-                "An overlap lock requires a positive expiry in minutes.",
-            ));
-        }
+    pub fn without_overlapping_for(
+        &mut self,
+        duration: impl IntoOverlapDuration,
+    ) -> Result<&mut Self, ConsoleError> {
+        let duration = overlap_duration(duration)?;
         Ok(self.with_pending(move |event| {
             event
-                .without_overlapping_for(minutes)
+                .without_overlapping_for(duration)
                 .expect("validated overlap expiry");
         }))
     }

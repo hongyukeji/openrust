@@ -64,7 +64,7 @@ schedule
 
 ## 防止重叠与单机执行
 
-`without_overlapping()` 在执行期间持有缓存锁，任务完成或报错后释放。默认租期为 1,440 分钟，可用 `without_overlapping_for(minutes)` 调整。`on_one_server()` 为每个事件在每分钟选出一个执行者。回调或队列任务启用互斥前，需要用 `name` 设置稳定且唯一的名称。
+`without_overlapping()` 在执行期间持有缓存锁，任务完成或报错后释放。默认租期为 24 小时。导入 `openrust::time::ToSpan` 后可用 `without_overlapping_for(10.minutes())?` 调整。也支持标准库时长和整数分钟，租期必须大于零。`on_one_server()` 为每个事件在每分钟选出一个执行者。回调或队列任务启用互斥前，需要用 `name` 设置稳定且唯一的名称。
 
 跨实例互斥要求所有执行者使用同一共享缓存存储及命名空间。可以使用应用默认的共享存储，或用 `schedule.use_cache("redis")` 指定。
 

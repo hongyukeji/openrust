@@ -64,7 +64,7 @@ Nested groups inherit the outer settings. A nested group or individual task can 
 
 ## Preventing overlaps and selecting one server
 
-`without_overlapping()` holds a cache lock during execution and releases it on completion, including task errors. Its default lease is 1,440 minutes. Set a different lease with `without_overlapping_for(minutes)`. `on_one_server()` elects one runner for an event in each minute. Give a callback or job a stable, distinct `name` before enabling either mutex.
+`without_overlapping()` holds a cache lock during execution and releases it on completion, including task errors. Its default lease is 24 hours. Import `openrust::time::ToSpan` and call `without_overlapping_for(10.minutes())?` to set a different lease. Standard durations and integer minutes are also accepted. The lease must be positive. `on_one_server()` elects one runner for an event in each minute. Give a callback or job a stable, distinct `name` before enabling either mutex.
 
 All runners must use the same shared cache store and namespace for cross-server locking. Use the application's default shared store or select one with `schedule.use_cache("redis")`.
 

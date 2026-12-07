@@ -13,6 +13,33 @@ use crate::{
     queue::{DispatchOptions, Payload},
 };
 
+/// 将调度重叠锁的租期转换为精确时长。
+pub trait IntoOverlapDuration {
+    fn into_overlap_duration(self) -> Duration;
+}
+
+impl<T: Into<crate::time::ExactDuration>> IntoOverlapDuration for T {
+    fn into_overlap_duration(self) -> Duration {
+        self.into().into()
+    }
+}
+
+impl IntoOverlapDuration for u32 {
+    fn into_overlap_duration(self) -> Duration {
+        Duration::from_secs(u64::from(self) * 60)
+    }
+}
+
+pub(super) fn overlap_duration(
+    duration: impl IntoOverlapDuration,
+) -> Result<Duration, ConsoleError> {
+    let duration = duration.into_overlap_duration();
+    if duration.is_zero() {
+        return Err(ConsoleError::new("重叠锁的租期必须大于零。"));
+    }
+    Ok(duration)
+}
+
 pub(super) type Callback = dyn for<'a> Fn(&'a Application, &'a mut Output) -> ConsoleFuture<'a, Result<(), ConsoleError>>
     + Send
     + Sync;
@@ -615,13 +642,11 @@ impl Event {
         self
     }
 
-    pub fn without_overlapping_for(&mut self, minutes: u32) -> Result<&mut Self, ConsoleError> {
-        if minutes == 0 {
-            return Err(ConsoleError::new(
-                "An overlap lock requires a positive expiry in minutes.",
-            ));
-        }
-        self.overlap = Some(Duration::from_secs(u64::from(minutes) * 60));
+    pub fn without_overlapping_for(
+        &mut self,
+        duration: impl IntoOverlapDuration,
+    ) -> Result<&mut Self, ConsoleError> {
+        self.overlap = Some(overlap_duration(duration)?);
         Ok(self)
     }
 

@@ -92,6 +92,11 @@
 - 从 `94473efc39fd1062402ff7a60a4c35c2e6a91e6c` 接续。为默认模块入口、Redis Facade 和具名 Connection 提供 `set_ex`、`expire` 与 `ttl`，沿用原有键前缀和连接执行链。原生时间区间按固定 Rust 契约向上取整至 Redis 整数秒，零及负值交由 Redis 的命令语义处理。 [固定 Redis 命令](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/redis/src/redis/commands.rs)
 - Rust 1.95.0／WSL2 使用独立 Redis 8.10.3，`cargo test --locked --offline -p openrust-framework --no-default-features --test cache_facade` 的 `redis_native_time_commands_expire_keys_across_http_entrypoints`（`--exact --ignored`）及既有后端消费者（`--exact`）均通过。HTTP 消费者核对写入、亚秒舍入、续期、永久值、零值删除、无效时长和实际到期。三语站点构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-redis-time/`。
 
+### 调度任务原生互斥租期
+
+- 从 `ba39f7264b2f7f0107b7ffc9e984e4ca1f550c61` 接续。`Event` 与 `Schedule` 的 `without_overlapping_for` 支持原生时长，同时保留整数分钟和非正租期错误契约。原生租期直接进入现有调度缓存互斥实现。 [固定任务实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/task.rs)
+- Rust 1.95.0／WSL2 使用独立 Redis 8.10.3，`cargo test --locked --offline -p openrust-framework --no-default-features --test scheduling` 的 `artisan_instances_coordinate_overlap_election_and_interrupt_on_redis` 和 `artisan_schedule_groups_inherit_and_restore_attributes` 分别实测通过。实际 Artisan 进程检查 Redis 90 秒租期、并行互斥、释放及任务组继承。任务组断言兼容测试运行器首行前缀。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-schedule-overlap/`。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

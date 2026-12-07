@@ -64,7 +64,7 @@ schedule
 
 ## 防止重疊與單機執行
 
-`without_overlapping()` 在執行期間持有快取鎖，任務完成或發生錯誤後釋放。預設租期為 1,440 分鐘，可用 `without_overlapping_for(minutes)` 調整。`on_one_server()` 為每個事件在每分鐘選出一個執行者。回呼或佇列任務啟用互斥前，需要用 `name` 設定穩定且唯一的名稱。
+`without_overlapping()` 在執行期間持有快取鎖，任務完成或發生錯誤後釋放。預設租期為 24 小時。匯入 `openrust::time::ToSpan` 後可用 `without_overlapping_for(10.minutes())?` 調整。也支援標準函式庫時長與整數分鐘，租期必須大於零。`on_one_server()` 為每個事件在每分鐘選出一個執行者。回呼或佇列任務啟用互斥前，需要用 `name` 設定穩定且唯一的名稱。
 
 跨執行個體互斥要求所有執行者使用相同的共用快取儲存及命名空間。可使用應用程式預設的共用儲存，或用 `schedule.use_cache("redis")` 指定。
 

@@ -345,9 +345,12 @@ fn routes() -> Result<(), ConsoleError> {
         }
 
         if profile == "groups" {
+            use openrust::time::ToSpan;
             assert!(schedule.group(|_| Ok(())).is_err());
             assert!(schedule.cron("bad").is_err());
+            assert!(schedule.without_overlapping_for(0.seconds()).is_err());
             schedule
+                .without_overlapping_for(10.minutes())?
                 .timezone(openrust::support::Date::timezone("Asia/Tokyo").unwrap())
                 .daily_at("17:00")?
                 .group(|schedule| {
@@ -490,7 +493,11 @@ fn routes() -> Result<(), ConsoleError> {
             .when(|_| true);
         match std::env::var("SCHEDULING_PROFILE").unwrap().as_str() {
             "overlap" => {
-                event.without_overlapping();
+                use openrust::time::ToSpan;
+                assert!(event.without_overlapping_for(0u32).is_err());
+                assert!(event.without_overlapping_for((-1).seconds()).is_err());
+                event.without_overlapping_for(1u32)?;
+                event.without_overlapping_for(90.seconds())?;
             }
             "work" | "election" => {
                 event.on_one_server();
@@ -900,6 +907,31 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
         let root = root(Some(port));
         let winner = RunningScheduler::start(artisan(&root, profile, MONDAY, &["schedule:run"]));
         wait_for_receipts(&root, 1).await;
+        if profile == "overlap" {
+            let config: Value =
+                serde_json::from_slice(&std::fs::read(root.join("config.json")).unwrap()).unwrap();
+            let prefix = config["cache"]["prefix"].as_str().unwrap();
+            let client = redis::Client::open(format!("redis://127.0.0.1:{port}/0")).unwrap();
+            let mut connection = client.get_multiplexed_async_connection().await.unwrap();
+            let keys: Vec<String> = redis::cmd("KEYS")
+                .arg(format!("{prefix}*"))
+                .query_async(&mut connection)
+                .await
+                .unwrap();
+            let mut durations = Vec::new();
+            for key in keys {
+                let ttl: i64 = redis::cmd("PTTL")
+                    .arg(key)
+                    .query_async(&mut connection)
+                    .await
+                    .unwrap();
+                durations.push(ttl);
+            }
+            assert!(
+                durations.iter().any(|ttl| (80_000..=90_000).contains(ttl)),
+                "{durations:?}"
+            );
+        }
         let contender = run(&root, profile, MONDAY, &["schedule:run", "--whisper"]).await;
         let stdout = String::from_utf8(contender.stdout).unwrap();
         assert!(!stdout.contains("lock winner") && !stdout.contains("No scheduled commands"));
@@ -1206,11 +1238,15 @@ async fn artisan_schedule_groups_inherit_and_restore_attributes() {
     run(&root, profile, MONDAY, &["schedule:pause"]).await;
     let run_output = run(&root, profile, MONDAY, &["schedule:run"]).await;
     let stdout = String::from_utf8_lossy(&run_output.stdout);
+    let task_lines = || {
+        stdout.lines().map(|line| {
+            line.strip_prefix("test scheduler_artisan_fixture ... ")
+                .unwrap_or(line)
+                .trim()
+        })
+    };
     for name in ["inherited", "nested-due", "sibling", "after-error"] {
-        assert!(
-            stdout.lines().any(|line| line.trim() == name),
-            "{name}: {stdout}"
-        );
+        assert!(task_lines().any(|line| line == name), "{name}: {stdout}");
     }
     for name in [
         "nested-not-due",
@@ -1219,10 +1255,7 @@ async fn artisan_schedule_groups_inherit_and_restore_attributes() {
         "outside",
         "maintenance example ran",
     ] {
-        assert!(
-            !stdout.lines().any(|line| line.trim() == name),
-            "{name}: {stdout}"
-        );
+        assert!(!task_lines().any(|line| line == name), "{name}: {stdout}");
     }
     std::fs::remove_dir_all(root).unwrap();
 }
