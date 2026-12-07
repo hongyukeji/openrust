@@ -91,7 +91,7 @@ impl EventStream {
 
     /// 指定没有事件到达时两条保活注释之间的间隔。
     pub fn keep_alive(mut self, every: impl Into<jiff::ZonedArithmetic>) -> Self {
-        let now = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC);
+        let now = crate::time::clock_timestamp().to_zoned(jiff::tz::TimeZone::UTC);
         self.keep_alive = now.checked_add(every).map_or(Duration::MAX, |later| {
             Duration::try_from(later.timestamp().duration_since(now.timestamp()))
                 .unwrap_or(Duration::ZERO)

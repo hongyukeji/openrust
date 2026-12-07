@@ -109,6 +109,11 @@
 - 从 `ba39f7264b2f7f0107b7ffc9e984e4ca1f550c61` 接续。`Event` 与 `Schedule` 的 `without_overlapping_for` 支持原生时长，同时保留整数分钟和非正租期错误契约。原生租期直接进入现有调度缓存互斥实现。 [固定任务实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/task.rs)
 - Rust 1.95.0／WSL2 使用独立 Redis 8.10.3，`cargo test --locked --offline -p openrust-framework --no-default-features --test scheduling` 的 `artisan_instances_coordinate_overlap_election_and_interrupt_on_redis` 和 `artisan_schedule_groups_inherit_and_restore_attributes` 分别实测通过。实际 Artisan 进程检查 Redis 90 秒租期、并行互斥、释放及任务组继承。任务组断言兼容测试运行器首行前缀。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-schedule-overlap/`。
 
+### SSE 保活原生时间参数
+
+- 从 `b2ec35e2c008a168d933ae3a320e94df01060279` 接续。固定 Rust 的 `EventStream::keep_alive` 按应用 UTC 时钟计算日历区间。现有原生区间公开入口改用共享时钟，应用外使用系统时钟。 [固定 SSE 实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/sse.rs)
+- Rust 1.95.0／WSL2 的 `cargo test --locked --offline -p openrust-framework --no-default-features --test native_event_stream` 三项通过。HTTP 流式响应核对原生 25 毫秒保活先于事件到达，冻结应用 UTC 二月时计算一月区间为 28 日，原有结束事件和视图渲染回归通过。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-sse-time/`。
+
 ### 文件系统临时链接原生时间参数
 
 - 从 `cfa2711eec584f85d37572f97aab59cec6ebfcb7` 接续。`Storage` 及 `FilesystemAdapter` 临时上传、下载与请求构造入口接收 `Moment`，原生区间依应用时钟计算，绝对 `SystemTime` 保留原有精度和范围。自定义 URL 回调及 S3 后端仍接收解析后的绝对时间。 [固定存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/storage.rs)

@@ -32,7 +32,7 @@ pub fn today() -> civil::Date {
     now().date()
 }
 
-fn clock_timestamp() -> Timestamp {
+pub(crate) fn clock_timestamp() -> Timestamp {
     crate::support::facades::current_container()
         .as_deref()
         .map_or_else(Timestamp::now, |owner| {

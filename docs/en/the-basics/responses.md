@@ -991,7 +991,7 @@ Once the headers have been sent, a JSON or download source failure ends the body
 
 #### Returning an EventStream {#typed-event-stream}
 
-Use `EventStream::new` for an event source and `EventStream::channel` for an async producer. Browsers receive a custom event name through `Event::new`. Add an ID with `id` so clients can send it back in `Last-Event-ID`. A normal stream ends with an `update` event carrying `</stream>`. Use `end_with` for a different final event or `without_end_event` to omit it. Quiet streams send a keep-alive comment every 15 seconds by default.
+Use `EventStream::new` for an event source and `EventStream::channel` for an async producer. Browsers receive a custom event name through `Event::new`. Add an ID with `id` so clients can send it back in `Last-Event-ID`. A normal stream ends with an `update` event carrying `</stream>`. Use `end_with` for a different final event or `without_end_event` to omit it. Quiet streams send a keep-alive comment every 15 seconds by default. Import `openrust::time::ToSpan` and use `keep_alive(30.seconds())` to set another interval. Calendar intervals are calculated using the application clock.
 
 ```rust
 use openrust::{

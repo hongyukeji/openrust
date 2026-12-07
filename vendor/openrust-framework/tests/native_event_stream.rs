@@ -16,8 +16,44 @@ use openrust::{
     stream,
     support::facades::Route,
     testing::TestApp,
+    time::{Timestamp, ToSpan},
     view::{ViewError, view},
 };
+
+#[tokio::test]
+async fn event_stream_uses_native_keep_alive_and_application_calendar() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|| {
+            Route::get("/keep-alive", || {
+                EventStream::channel(async |sender| {
+                    tokio::time::sleep(std::time::Duration::from_millis(180)).await;
+                    sender.send("ready").await
+                })
+                .keep_alive(25.milliseconds())
+            })?;
+            Route::get("/calendar-interval", || {
+                let response = EventStream::new(stream::iter(["ready"])).keep_alive(1.month());
+                let interval = format!("{response:?}");
+                response.with_header("x-interval", interval)
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.app()
+        .travel_to("2026-02-01T00:00:00Z".parse::<Timestamp>().unwrap());
+
+    let response = app.get("/api/keep-alive").await.unwrap();
+    response.assert_ok().assert_see_html("data: ready\n\n");
+    let body = std::str::from_utf8(response.body()).unwrap();
+    assert!(body.starts_with(':'));
+
+    app.get("/api/calendar-interval")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("x-interval", "EventStream { keep_alive: 2419200s, .. }");
+}
 
 #[tokio::test]
 async fn event_stream_delivers_named_frames_and_skips_invalid_events() {

@@ -991,7 +991,7 @@ async fn list_reports() -> JsonStream {
 
 #### 傳回 EventStream {#typed-event-stream}
 
-已有事件來源時使用 `EventStream::new`，非同步生產者使用 `EventStream::channel`。用 `Event::new` 設定瀏覽器監聽的事件名稱，用 `id` 設定重新連線時透過 `Last-Event-ID` 回傳的識別碼。正常結束時預設傳送資料為 `</stream>` 的 `update` 事件。可用 `end_with` 取代結束事件，或用 `without_end_event` 省略。沒有事件時預設每 15 秒傳送保活註解。
+已有事件來源時使用 `EventStream::new`，非同步生產者使用 `EventStream::channel`。用 `Event::new` 設定瀏覽器監聽的事件名稱，用 `id` 設定重新連線時透過 `Last-Event-ID` 回傳的識別碼。正常結束時預設傳送資料為 `</stream>` 的 `update` 事件。可用 `end_with` 取代結束事件，或用 `without_end_event` 省略。沒有事件時預設每 15 秒傳送保活註解。匯入 `openrust::time::ToSpan` 後可用 `keep_alive(30.seconds())` 設定其他間隔。日曆區間依應用程式時鐘計算。
 
 ```rust
 use openrust::{
