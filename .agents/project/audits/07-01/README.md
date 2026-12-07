@@ -66,7 +66,8 @@
 ### 应用时钟控制缓存过期
 
 - 从 `c8558acb5093f22f242abbcd4d39ba2540ed5e78` 接续。数组、文件和数据库缓存的绝对期限计算、值过期、锁租期、限流计数时间及弹性缓存创建时间复用应用时钟。文件阻塞线程继承调用方冻结时间，锁等待仍以单调时间计量。固定 Rust 的 Redis 实现使用服务端相对 TTL。 [固定缓存测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache.rs) · [固定内存实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/cache/src/cache/memory.rs)
-- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test cache_facade` 九项通过。实际 HTTP 时钟测试在数组、SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次，覆盖精确过期边界、绝对时间、永久值、更新期限、弹性缓存、锁续期和限流窗口。三语 VitePress 构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-cache-clock/`。外部驱动、会话及存储型缓存的专项行为和 macOS 本机复验仍开放。
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test cache_facade` 九项通过。实际 HTTP 时钟测试在数组、SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次，覆盖精确过期边界、绝对时间、永久值、更新期限、弹性缓存、锁续期和限流窗口。三语 VitePress 构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-cache-clock/`。会话、存储型缓存及其余外部驱动专项行为和 macOS 本机复验仍开放。
+- 从 `19f735c1117990c8681020d91339053b87fc5eea` 接续，实际启动独立 Redis 8.10.3。`cache_facade` 的 `redis_cache_expiry_uses_server_clock_across_application_time_travel`（`--exact --ignored`）和 `facade_reads_writes_locks_and_memo_follow_backend_changes`（`--exact`）均通过。HTTP 消费者在应用时钟前移后再次确认缓存值和锁仍存在，服务端期限到达后确认实际过期，同时验证永久值、绝对时间转换、原生租期及真实锁竞争。日志见 `target/tmp/rel-v01-wsl/lr04-cache-redis-clock/`。 [固定 Redis 测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache_redis.rs)
 
 ## Markdown 与英语词形变化
 

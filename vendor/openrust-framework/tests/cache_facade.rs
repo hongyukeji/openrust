@@ -657,6 +657,28 @@ async fn application_clock_controls_cache_expiry_across_http_requests() {
     );
     app.travel_back();
 }
+
+#[tokio::test]
+#[ignore = "需要独立的 Redis 服务"]
+async fn redis_cache_expiry_uses_server_clock_across_application_time_travel() {
+    assert_eq!(std::env::var("CACHE_FACADE_DRIVER").as_deref(), Ok("redis"));
+    let (_root, kernel) = kernel("redis-clock").await;
+    let app = kernel.get_application();
+    app.travel_to("2026-10-12T12:00:00Z".parse::<Timestamp>().unwrap());
+    assert_eq!(call(&kernel, "clock-write").await, true);
+    app.travel(20.seconds());
+    assert_eq!(
+        call(&kernel, "clock-state").await,
+        json!({"value":true,"absolute":true,"touch":true,"forever":true,"locked":true,"quota":0})
+    );
+    // 物理租期由 Redis 计时，应用位移不会缩短服务器租期。
+    tokio::time::sleep(Duration::from_millis(10_200)).await;
+    assert_eq!(
+        call(&kernel, "clock-state").await,
+        json!({"value":false,"absolute":false,"touch":false,"forever":true,"locked":false,"quota":0})
+    );
+    app.travel_back();
+}
 #[tokio::test]
 async fn facade_dispatcher_refresh_preserves_old_selection_until_requested() {
     let (_root, k) = kernel("events").await;
