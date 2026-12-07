@@ -22,6 +22,8 @@ Artisan 会写入 `database/factories/delivery_factory.rs`。在 `definition` �
 
 将 `#[factory(Delivery)]` 用于单元结构体，生成 `Delivery::factory()`。定义接收应用的 Faker 并返回类型化创建输入。状态使用模型自己的字段设置器。构造创建或插入操作时会求值各行的定义和状态。
 
+Faker 格式化器可能失败时，定义返回 `DatabaseResult<impl IntoCreate<Delivery>>`。定义失败的行跳过状态处理，等待操作时会收到该错误。失败批次不会留下记录。
+
 ```rust
 use openrust::{
     database::DatabaseResult,
@@ -39,8 +41,9 @@ pub struct Delivery {
 pub struct DeliveryFactory;
 
 impl DeliveryFactory {
-    fn definition(fake: &mut Faker) -> impl IntoCreate<Delivery> {
-        create!(Delivery { label: fake.name(), priority: 0_i64 })
+    fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<Delivery>> {
+        let label = fake.unique(false).regexify("[A-Z]{3}[0-9]{6}")?;
+        Ok(create!(Delivery { label, priority: 0_i64 }))
     }
 
     pub fn urgent(self) -> Self {
@@ -49,13 +52,13 @@ impl DeliveryFactory {
 }
 
 pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
-    Delivery::factory().urgent().count(2)
-        .sequence(|row, _, index| row.label(format!("Delivery {index}")))
-        .create().await
+    Delivery::factory().urgent().count(2).create().await
 }
 ```
 
 用 `count(n).sequence` 按从零开始的位置设置各行。等待 `create()` 会运行钩子和回调。批量写入可使用 `insert()`，直接传入或复用已有的所属模型。在 `create!` 中将类型化工厂传作所属模型时，只有需要创建该所属模型才会运行其定义。
+
+在同一应用中，工厂定义和状态为相同密码复用同一个 `PasswordHash`。工厂求值后传入的显式密码覆盖及普通模型写入各自进行哈希。
 
 ### 类型化工厂关系 {#typed-factory-relationships}
 

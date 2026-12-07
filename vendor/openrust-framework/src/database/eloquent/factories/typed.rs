@@ -177,6 +177,9 @@ impl<M: CreateModel> TypedFactory<M> {
         let _building = scope.enter();
         let mut row = (self.definition)(&mut fake);
         for step in &self.steps {
+            if row.is_failed() {
+                break;
+            }
             row = step(row, &mut fake, index, scope);
         }
         row.with_factory_scope(scope)

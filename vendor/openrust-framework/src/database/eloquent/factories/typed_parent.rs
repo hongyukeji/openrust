@@ -2,16 +2,12 @@ use std::{
     any::Any,
     cell::RefCell,
     collections::HashMap,
-    hash::{Hash, Hasher},
     sync::{Arc, Mutex, PoisonError},
 };
 
 use tokio::sync::OnceCell;
 
-use crate::{
-    database::{Connection, DatabaseError, DatabaseResult, Value},
-    hash::Password,
-};
+use crate::database::{Connection, DatabaseError, DatabaseResult};
 
 use super::super::{
     Morph, MorphModel, MorphQuery, MorphType, Variant,
@@ -24,27 +20,12 @@ use super::{
 };
 
 type Owners = HashMap<u64, Box<dyn Any + Send + Sync>>;
-type Passwords = HashMap<PasswordKey, Arc<OnceCell<Value>>>;
-
-#[derive(PartialEq, Eq)]
-struct PasswordKey {
-    application: usize,
-    password: Password,
-}
-
-impl Hash for PasswordKey {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.application.hash(state);
-        self.password.as_str().hash(state);
-    }
-}
 
 /// 一次工厂求值中的共享所属模型槽位。
 #[doc(hidden)]
 #[derive(Clone, Default)]
 pub struct FactoryBuildScope {
     owners: Arc<Mutex<Owners>>,
-    passwords: Arc<Mutex<Passwords>>,
 }
 
 thread_local! {
@@ -66,6 +47,10 @@ impl FactoryBuildScope {
             .unwrap_or_default()
     }
 
+    pub(in crate::database::eloquent) fn is_evaluating() -> bool {
+        BUILDING.with_borrow(|scopes| !scopes.is_empty())
+    }
+
     pub(super) fn enter(&self) -> Building {
         BUILDING.with_borrow_mut(|scopes| scopes.push(self.clone()));
         Building
@@ -80,31 +65,6 @@ impl FactoryBuildScope {
             .downcast_ref::<Arc<OnceCell<N>>>()
             .expect("共享所属工厂类型")
             .clone()
-    }
-
-    pub(in crate::database::eloquent) async fn hash_password(
-        &self,
-        password: Password,
-        connection: &Connection,
-    ) -> DatabaseResult<Value> {
-        let Some(application) = Connection::model_container(Some(connection)) else {
-            return super::super::casts::hash_password(password, Some(connection)).await;
-        };
-        let key = PasswordKey {
-            application: Arc::as_ptr(&application) as usize,
-            password: password.clone(),
-        };
-        let cached = self
-            .passwords
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key)
-            .or_default()
-            .clone();
-        cached
-            .get_or_try_init(|| super::super::casts::hash_password(password, Some(connection)))
-            .await
-            .cloned()
     }
 }
 

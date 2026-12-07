@@ -216,7 +216,12 @@ macro_rules! plain_passwords {
             }
 
             fn __assignment<M: Model>(self, _: &str) -> DatabaseResult<FilledValue> {
-                Ok(FilledValue::Password(self.into()))
+                let password = self.into();
+                Ok(if super::factories::FactoryBuildScope::is_evaluating() {
+                    FilledValue::FactoryPassword(password)
+                } else {
+                    FilledValue::Password(password)
+                })
             }
         }
 
@@ -306,6 +311,13 @@ pub struct Assignments<M> {
 pub enum FilledValue {
     Ready(Value),
     Password(Password),
+    FactoryPassword(Password),
+}
+
+#[derive(Clone)]
+pub(super) enum PendingPassword {
+    Plain(Password),
+    Factory(Password),
 }
 
 impl<M: Model> Assignments<M> {
@@ -387,7 +399,7 @@ impl<M: Model> Assignments<M> {
         }
     }
 
-    pub(super) fn split(self) -> (Attributes, BTreeMap<String, Password>) {
+    pub(super) fn split(self) -> (Attributes, BTreeMap<String, PendingPassword>) {
         let mut values = Attributes::new();
         let mut passwords = BTreeMap::new();
         for (name, value) in self.values {
@@ -396,7 +408,10 @@ impl<M: Model> Assignments<M> {
                     values.insert(name, value);
                 }
                 FilledValue::Password(password) => {
-                    passwords.insert(name, password);
+                    passwords.insert(name, PendingPassword::Plain(password));
+                }
+                FilledValue::FactoryPassword(password) => {
+                    passwords.insert(name, PendingPassword::Factory(password));
                 }
             }
         }
@@ -408,21 +423,22 @@ impl<M: Model> Assignments<M> {
         connection: Option<&Connection>,
     ) -> DatabaseResult<Attributes> {
         let (mut values, passwords) = self.split();
-        values.extend(resolve_passwords(passwords, connection, None).await?);
+        values.extend(resolve_passwords(passwords, connection).await?);
         Ok(values)
     }
 }
 
 pub(super) async fn resolve_passwords(
-    passwords: BTreeMap<String, Password>,
+    passwords: BTreeMap<String, PendingPassword>,
     connection: Option<&Connection>,
-    scope: Option<&super::factories::FactoryBuildScope>,
 ) -> DatabaseResult<Attributes> {
     let mut values = Attributes::new();
     for (name, password) in passwords {
-        let value = match (scope, connection) {
-            (Some(scope), Some(connection)) => scope.hash_password(password, connection).await?,
-            _ => casts::hash_password(password, connection).await?,
+        let value = match password {
+            PendingPassword::Plain(password) => casts::hash_password(password, connection).await?,
+            PendingPassword::Factory(password) => {
+                casts::hash_factory_password(password, connection).await?
+            }
         };
         values.insert(name, value);
     }

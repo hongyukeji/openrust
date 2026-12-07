@@ -1,5 +1,10 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, PoisonError},
+};
 
+use aws_lc_rs::{hmac, rand};
+use tokio::sync::OnceCell;
 use zeroize::Zeroizing;
 
 use crate::{
@@ -14,6 +19,39 @@ use crate::{
 enum Input {
     Ready(Value),
     Plain(Arc<dyn Hasher>, Zeroizing<String>),
+}
+
+type PasswordHashes = HashMap<[u8; 32], Arc<OnceCell<Value>>>;
+
+struct FactoryPasswordHashes {
+    key: hmac::Key,
+    hashes: Mutex<PasswordHashes>,
+}
+
+impl FactoryPasswordHashes {
+    fn new() -> Result<Arc<Self>, BindingResolutionError> {
+        let mut key = Zeroizing::new([0; 32]);
+        rand::fill(key.as_mut()).map_err(|_| BindingResolutionError::FactoryFailed {
+            service: "factory password hashes",
+            source: Box::new(HashError::HashingFailed),
+        })?;
+        Ok(Arc::new(Self {
+            key: hmac::Key::new(hmac::HMAC_SHA256, key.as_ref()),
+            hashes: Mutex::default(),
+        }))
+    }
+
+    fn entry(&self, password: &Password) -> Arc<OnceCell<Value>> {
+        // 应用级索引只保留带密钥的摘要。
+        let tag = hmac::sign(&self.key, password.as_ref());
+        let digest = tag.as_ref().try_into().expect("SHA-256 摘要长度");
+        self.hashes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(digest)
+            .or_default()
+            .clone()
+    }
 }
 
 fn prepare(value: Value, connection: Option<&Connection>) -> DatabaseResult<Input> {
@@ -50,18 +88,43 @@ fn hasher(connection: Option<&Connection>) -> DatabaseResult<Arc<dyn Hasher>> {
         .map_err(DatabaseError::AttributeHashing)
 }
 
+fn validate_password(password: &Password) -> DatabaseResult<()> {
+    if password.as_str().len() > MAX_PASSWORD_BYTES {
+        return Err(DatabaseError::AttributeHashing(HashError::PasswordTooLong));
+    }
+    Ok(())
+}
+
 pub(in crate::database::eloquent) async fn hash_password(
     password: Password,
     connection: Option<&Connection>,
 ) -> DatabaseResult<Value> {
-    if password.as_str().len() > MAX_PASSWORD_BYTES {
-        return Err(DatabaseError::AttributeHashing(HashError::PasswordTooLong));
-    }
+    validate_password(&password)?;
     hasher(connection)?
         .make(password.as_ref(), &HashOptions::new())
         .await
         .map(Value::Text)
         .map_err(DatabaseError::AttributeHashing)
+}
+
+pub(in crate::database::eloquent) async fn hash_factory_password(
+    password: Password,
+    connection: Option<&Connection>,
+) -> DatabaseResult<Value> {
+    validate_password(&password)?;
+    let Some(application) = Connection::model_container(connection) else {
+        return hash_password(password, connection).await;
+    };
+    let hashes = application
+        .singleton_if::<FactoryPasswordHashes, _>(|_| FactoryPasswordHashes::new())
+        .and_then(|()| application.make::<FactoryPasswordHashes>())
+        .map_err(HashError::from)
+        .map_err(DatabaseError::AttributeHashing)?;
+    hashes
+        .entry(&password)
+        .get_or_try_init(|| hash_password(password, connection))
+        .await
+        .cloned()
 }
 
 pub(super) fn write(value: Value, connection: Option<&Connection>) -> DatabaseResult<Value> {

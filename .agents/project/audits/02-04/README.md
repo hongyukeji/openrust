@@ -903,6 +903,15 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - Windows x64 用 Rust 1.95.0 通过 `cargo check --workspace --all-targets` 的 17 项可选 feature 组合，以及框架和 Fortify 安装测试的 `cargo clippy -- -D warnings`。全仓格式与差异检查通过，品牌扫描维持基线 44 条既有结果。验收日志保存在 `target/tmp/rel-v01-wsl/lr03-declared-user-installer/`。macOS 本机与最终 REL-V01 待验。
 - 骨架迁移的独立编译探针确认 `#[factory]` 当前不能直接以 `DatabaseResult<UserCreate>` 传播唯一邮箱和令牌生成错误。现有 `db:seed --database` 通过连接管理器在任务作用域设置选库，迁移后需使用实际双数据库消费者复验这条调用链。
 
+## LR-03 工厂定义错误与应用级密码哈希
+
+- 从 `master` 的 `fa5399854002c294a7ca82a4c2f30351d5c520a3` 接续。固定 Laravel Rust 的具名工厂定义返回 `IntoCreate`，在工厂定义及状态求值期间按应用复用同一密码的哈希。旧版 `6d1a81924` 的查询工厂没有应用级凭据缓存。本地通过 `Factory::try_with_faker` 已支持有错误的传统工厂定义，默认 `UserFactory` 用它传播唯一邮箱和令牌格式化器的失败。 [固定 Rust 工厂宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/model/src/factory.rs#L28-L40) · [固定 Rust 工厂哈希](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/factory.rs#L705-L745)
+- `#[factory]` 接受直接创建输入或 `DatabaseResult` 包装的创建输入，跳过失败行的后续状态，并保留 Faker 原始错误供调用方处理。密码写入在求值时确认是否来自工厂定义或状态，写入时使用所选连接所属应用的缓存。索引保存独立应用密钥生成的摘要，单次求值的所属工厂缓存维持原有作用域。显式覆盖与普通模型写入分别哈希。
+- 独立程序以 Rust 1.95.0 编译固定骨架形状的具名工厂，通过真实 `db:seed --database=selected` 运行函数式 Seeder。两个 SQLite 连接验证选库，两次播种验证密码哈希重用。Faker 耗尽时 Artisan 以状态 1 返回原始错误，并回滚失败调用先前写入的标记行。上一批被拒绝的 `DatabaseResult<UserCreate>` 消费者已能独立编译。
+- WSL2 Linux x86_64 使用 Rust 1.95.0 和 `cargo test --locked --offline -p openrust-framework` 构建 `database_typed_eager`、`eloquent_hashed_casts`、`eloquent_factories` 与 `database_model_write_values`，定向执行 20 项通过。SQLite、MySQL 8.4.13、PostgreSQL 18.7、真实 HTTP 和独立 Artisan 覆盖错误批次、成功行状态调用、跨工厂调用哈希复用及显式覆盖。并发 SQLite 消费者比较同一应用的哈希，并对照不同应用的哈希隔离。
+- 三语工厂文档采用可失败的具名工厂示例。VitePress 构建、18 项浏览器检查、21 段工厂示例及 3 段凭据示例的独立编译通过。具名工厂的剩余迁移集中在默认应用用户模型的认证适配及默认 Seeder 验收。
+- Windows x64 使用 Rust 1.95.0 通过 `cargo check --workspace --all-targets` 的 17 项可选 feature 组合及框架定向 `cargo clippy -- -D warnings`。全仓格式和差异检查通过。WSL 独占 Cargo 目录清理了 1.3 GiB 的 Fortify 与 Passport 旧编译产物以完成构建。日志保存在 `target/tmp/rel-v01-wsl/lr03-factory-definition/`。macOS 本机与最终 REL-V01 待验。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

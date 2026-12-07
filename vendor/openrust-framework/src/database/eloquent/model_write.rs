@@ -15,7 +15,6 @@ use crate::database::{
     events::with_query_caller,
     query::{ArithmeticOperator, ColumnArithmetic, IntoCondition},
 };
-use crate::hash::Password;
 
 use super::{
     Assignments, Attributes, Builder, Column, Columns, Fill, FillValue, JoinRow, Model, ModelState,
@@ -26,6 +25,7 @@ use super::{
         FactoryChildInput, IntoModels, RecycledModel, Relationship, current_recycled_models,
         with_nested_transaction,
     },
+    fill::PendingPassword,
     persistence,
     relations::{
         BelongsTo, BelongsToMany, HasMany, HasOne, JoinRelation, MorphAssignment, MorphMany,
@@ -964,6 +964,10 @@ impl<M: CreateModel> CreateTarget for Factory<M> {
 }
 
 impl<M: Model> CreateBuilder<M> {
+    pub(super) fn is_failed(&self) -> bool {
+        self.pending.assignments.is_err()
+    }
+
     pub(super) fn with_factory_scope(mut self, scope: &FactoryBuildScope) -> Self {
         self.factory_scope = Some(scope.clone());
         self
@@ -1295,7 +1299,6 @@ impl<M: Model> CreateBuilder<M> {
             factory,
             attributes,
             passwords,
-            factory_scope: self.factory_scope,
             parents,
             children,
             attachments: self.attachments,
@@ -1311,8 +1314,7 @@ struct PreparedCreate<M: Model> {
     model: M,
     factory: Option<(Box<Factory<M>>, EvaluatedFactoryRow<M>)>,
     attributes: CreateAttributes,
-    passwords: BTreeMap<String, Password>,
-    factory_scope: Option<FactoryBuildScope>,
+    passwords: BTreeMap<String, PendingPassword>,
     parents: indexmap::IndexMap<&'static str, ResolveParent<M>>,
     children: NestedChildren<M>,
     attachments: Vec<CreateAttachment<M>>,
@@ -1324,12 +1326,9 @@ struct PreparedCreate<M: Model> {
 
 impl<M: Model> PreparedCreate<M> {
     async fn resolve_passwords(&mut self, connection: &Connection) -> DatabaseResult<()> {
-        let values = super::fill::resolve_passwords(
-            std::mem::take(&mut self.passwords),
-            Some(connection),
-            self.factory_scope.as_ref(),
-        )
-        .await?;
+        let values =
+            super::fill::resolve_passwords(std::mem::take(&mut self.passwords), Some(connection))
+                .await?;
         self.attributes.extend(values);
         Ok(())
     }
@@ -1578,6 +1577,31 @@ impl<M: CreateModel, F: Fill<M>> IntoCreate<M> for F {
         let mut create = M::__create_builder().fill(self);
         create.pending.caller = location;
         create
+    }
+}
+
+/// 将工厂定义求值的结果交给创建构建器，保留定义阶段的错误。
+#[doc(hidden)]
+pub trait IntoFactoryDefinition<M: CreateModel, const FALLIBLE: bool> {
+    fn __into_definition(self, location: &'static Location<'static>) -> CreateBuilder<M>;
+}
+
+impl<M: CreateModel, F: IntoCreate<M>> IntoFactoryDefinition<M, false> for F {
+    fn __into_definition(self, location: &'static Location<'static>) -> CreateBuilder<M> {
+        self.__into_create(location)
+    }
+}
+
+impl<M: CreateModel, F: IntoCreate<M>> IntoFactoryDefinition<M, true> for DatabaseResult<F> {
+    fn __into_definition(self, location: &'static Location<'static>) -> CreateBuilder<M> {
+        match self {
+            Ok(input) => input.__into_create(location),
+            Err(error) => {
+                let mut create = M::__create_builder().__with_assignments(Err(error));
+                create.pending.caller = location;
+                create
+            }
+        }
     }
 }
 

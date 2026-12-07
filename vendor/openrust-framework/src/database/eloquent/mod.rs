@@ -98,6 +98,8 @@ pub use model_fields::{
 };
 pub use model_list::ModelList;
 #[doc(hidden)]
+pub use model_write::IntoFactoryDefinition;
+#[doc(hidden)]
 pub use model_write::{
     __create_many, __first_or_create, __insert_rows, __update_or_create, __upsert_rows,
     CreateBuilder, CreateChildren, CreateFields, CreateModel, CreateParent, CreateTarget,

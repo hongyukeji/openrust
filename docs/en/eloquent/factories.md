@@ -22,6 +22,8 @@ Artisan writes `database/factories/delivery_factory.rs`. Fill in `definition` wi
 
 Apply `#[factory(Delivery)]` to a unit struct to generate `Delivery::factory()`. Its definition receives the application’s Faker and returns a typed creation input. States use the model’s own setters. Each row evaluates its definition and states when its creation or insertion operation is constructed.
 
+Return `DatabaseResult<impl IntoCreate<Delivery>>` when a Faker formatter can fail. A definition error skips the row’s states and reaches the caller when it awaits the operation. The failed batch leaves no rows behind.
+
 ```rust
 use openrust::{
     database::DatabaseResult,
@@ -39,8 +41,9 @@ pub struct Delivery {
 pub struct DeliveryFactory;
 
 impl DeliveryFactory {
-    fn definition(fake: &mut Faker) -> impl IntoCreate<Delivery> {
-        create!(Delivery { label: fake.name(), priority: 0_i64 })
+    fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<Delivery>> {
+        let label = fake.unique(false).regexify("[A-Z]{3}[0-9]{6}")?;
+        Ok(create!(Delivery { label, priority: 0_i64 }))
     }
 
     pub fn urgent(self) -> Self {
@@ -49,13 +52,13 @@ impl DeliveryFactory {
 }
 
 pub async fn create_deliveries() -> DatabaseResult<Vec<Delivery>> {
-    Delivery::factory().urgent().count(2)
-        .sequence(|row, _, index| row.label(format!("Delivery {index}")))
-        .create().await
+    Delivery::factory().urgent().count(2).create().await
 }
 ```
 
 Use `count(n).sequence` to vary each row by its zero-based position. Await `create()` to run hooks and callbacks, or use `insert()` for a batch with existing or recycled owners. A typed factory passed as an owner in `create!` is evaluated only when the owner is needed.
+
+Factory definitions and states reuse the same `PasswordHash` for a given password within one application. Explicit password overrides supplied after factory evaluation and ordinary model writes hash independently.
 
 ### Relationships in Typed Factories {#typed-factory-relationships}
 

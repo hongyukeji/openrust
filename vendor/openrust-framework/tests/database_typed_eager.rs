@@ -2336,9 +2336,15 @@ async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()>
 }
 
 mod credential_consumer {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
     use openrust::{
         auth::RememberToken,
-        database::{Connection, DatabaseError, DatabaseResult, QueryDecode, Value},
+        database::{Connection, DatabaseError, DatabaseResult, Db, QueryDecode, Value},
+        foundation::Application,
         hash::{self, MAX_PASSWORD_BYTES, Password, PasswordHash},
         model::{Faker, IntoCreate, Model, create, factory, model, row},
     };
@@ -2357,16 +2363,40 @@ mod credential_consumer {
     struct AccountFactory;
 
     impl AccountFactory {
-        fn definition(_: &mut Faker) -> impl IntoCreate<Account> {
-            create!(Account {
+        fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<Account>> {
+            let remember_token = fake.regexify("fixture-token")?;
+            Ok(create!(Account {
                 name: "工厂账户",
                 password: "fixture-password",
-                remember_token: "fixture-token",
-            })
+                remember_token,
+            }))
         }
     }
 
-    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+    #[model(table = "typed_credentials")]
+    struct LimitedAccount {
+        id: i64,
+        name: String,
+        #[serde(skip)]
+        password: PasswordHash,
+    }
+
+    #[factory(LimitedAccount)]
+    struct LimitedAccountFactory;
+
+    impl LimitedAccountFactory {
+        fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<LimitedAccount>> {
+            let name = fake
+                .unique_with_retries(false, 1)
+                .regexify("unique-account")?;
+            Ok(create!(LimitedAccount {
+                name,
+                password: "fixture-password"
+            }))
+        }
+    }
+
+    async fn create_table(connection: &Connection) -> DatabaseResult<()> {
         connection
             .get_schema_builder()
             .create("typed_credentials", |table| {
@@ -2375,7 +2405,57 @@ mod credential_consumer {
                 table.string("password", None);
                 table.string("remember_token", None).nullable();
             })
-            .await?;
+            .await
+    }
+
+    #[tokio::test]
+    async fn fixture_passwords_are_shared_by_concurrent_factories_in_one_application()
+    -> DatabaseResult<()> {
+        async fn cached_hash() -> DatabaseResult<PasswordHash> {
+            let root = tempfile::tempdir().unwrap();
+            super::store_configuration(
+                root.path(),
+                serde_json::json!({"driver":"sqlite","database":":memory:"}),
+            );
+            let mut app = Application::configure(root.path().into())
+                .with_config(super::configuration)
+                .create()
+                .unwrap();
+            app.boot().await.unwrap();
+            app.scope(async {
+                create_table(&Db::connection(None)?).await?;
+                let (first, second) = tokio::try_join!(
+                    async { create!(Account::factory() {name: "并发一"}).await },
+                    async { create!(Account::factory() {name: "并发二"}).await },
+                )?;
+                assert_ne!(first.id, second.id);
+                assert_eq!(first.password, second.password);
+                Ok(first.password)
+            })
+            .await
+        }
+        assert_ne!(cached_hash().await?, cached_hash().await?);
+        Ok(())
+    }
+
+    pub async fn exercise(connection: &Connection) -> DatabaseResult<()> {
+        create_table(connection).await?;
+        let state_calls = Arc::new(AtomicUsize::new(0));
+        let track_state = Arc::clone(&state_calls);
+        let exhausted = LimitedAccount::factory()
+            .count(2)
+            .sequence(move |row, _, _| {
+                track_state.fetch_add(1, Ordering::Relaxed);
+                row
+            })
+            .create()
+            .await;
+        assert!(matches!(
+            exhausted,
+            Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
+        ));
+        assert_eq!(Account::query().count().await?, 0);
+        assert_eq!(state_calls.load(Ordering::Relaxed), 1);
 
         let too_long = "x".repeat(MAX_PASSWORD_BYTES + 1);
         let invalid_batch = too_long.clone();
@@ -2436,6 +2516,13 @@ mod credential_consumer {
         assert_ne!(same_hash[0].id, same_hash[1].id);
         assert_eq!(same_hash[0].password, same_hash[1].password);
         assert!(hash::check("fixture-password", &same_hash[0].password).await);
+        let repeated = create!(Account::factory() { name: "另一工厂操作" }).await?;
+        let overridden =
+            create!(Account::factory() { name: "覆盖相同明文", password: "fixture-password" })
+                .await?;
+        assert_eq!(repeated.password, same_hash[0].password);
+        assert_ne!(overridden.password, repeated.password);
+        assert!(hash::check("fixture-password", &overridden.password).await);
 
         account
             .update()
@@ -2500,7 +2587,7 @@ mod credential_consumer {
             )
             .await
         );
-        assert_eq!(connection.table("typed_credentials").count().await?, 5);
+        assert_eq!(connection.table("typed_credentials").count().await?, 7);
         connection
             .get_schema_builder()
             .drop("typed_credentials")

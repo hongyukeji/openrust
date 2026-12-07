@@ -32,7 +32,7 @@ pub(crate) fn expand(model: Path, item: ItemStruct) -> syn::Result<TokenStream> 
             /// 返回本模型的具名工厂。
             #vis fn factory() -> #ident {
                 #ident(#factories::TypedFactory::__new(|fake| {
-                    #eloquent::IntoCreate::__into_create(
+                    #eloquent::IntoFactoryDefinition::__into_definition(
                         #ident::definition(fake),
                         ::core::panic::Location::caller(),
                     )
