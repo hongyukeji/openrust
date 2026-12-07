@@ -20,6 +20,8 @@ Scout 为 Eloquent 模型提供搜索引擎、模型生命周期同步和队列�
 
 设置 `SCOUT_DRIVER=database` 后，文字匹配、筛选、排序和分页都通过模型的 SQL 连接执行。实现 `database_search_columns()`，用 `openrust::database::eloquent::SearchColumn` 声明 `Contains`、`Prefix` 或 `FullText`。声明为空时，引擎读取新建模型的 `to_searchable_array()` 键，按字面子串匹配对应列。请使用持久化字段，并在 MySQL 或 PostgreSQL 上为全文检索创建索引。SQLite 对全文列使用子串匹配。可以通过 `database_full_text_options()` 配置框架的全文检索选项。文本索引操作和清空保留模型表数据。
 
+在 PostgreSQL 上，`options(...)` 支持 `language`、`mode`（`plain`、`phrase`、`websearch` 或 `raw`）、用于已存储 `tsvector` 的 `vector`，以及 `rank`（`ts_rank` 或 `ts_rank_cd`）。匹配拼写近似词时，在连接的搜索路径中安装 `pg_trgm`，并将 `trigram` 设为列名或列名数组。`trigram_mode` 默认为 `fallback`，会先在完整筛选范围内查找常规文本匹配。设为 `blend` 可同时返回近似结果，并将其相似度计入全文排名。MySQL 和 MariaDB 支持通过 `options(...)` 设置 `mode: "boolean"` 和 `expanded: true`。
+
 使用 PostgreSQL 的 pgvector 或支持向量的 MariaDB 时，添加可空向量列，并通过 `database_embedding_dimensions()` 返回维数。列名使用 `embedding`，也可覆盖 `searchable_embedding_column()`。`to_searchable_embedding()` 可以返回 `SearchEmbedding::Text` 或 `SearchEmbedding::Vector`。默认拼接可搜索字符串，返回 `None` 会清除已存向量。用 `services.search().embed_with(...)` 注册搜索词的嵌入函数。通过 `semantic(Some(0.75))` 或 `hybrid(1.0, 2.0, Some(0.75))` 排名。默认余弦相似度阈值为 `0.4`。模型索引更新、Artisan 导入和队列更新均可写入向量。
 
 ## 可搜索模型 {#searchable-models}

@@ -410,8 +410,21 @@ impl ServiceProvider for Register {
 fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search", search)?;
     Route::get("/search/raw", search_raw)?;
+    Route::get("/search/trigram", search_trigram)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_trigram(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("rustacan")
+            .map_err(internal)?
+            .options(json!({"language":"simple","trigram":["title"],"rank":"ts_rank_cd"}))
+            .paginate_raw_with(1, None, PaginatorOptions::default())
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_raw(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -978,6 +991,96 @@ async fn raw_engine_pages_preserve_provider_payload_and_pagination_contract() {
 }
 
 #[tokio::test]
+async fn scout_postgres_trigram_options_rank_and_paginate_matches() {
+    if std::env::var_os("TEST_SCOUT_TRIGRAM").is_none() {
+        return;
+    }
+    let mut fixture = Fixture::new(true).await;
+    assert_eq!(fixture.db.get_driver_name(), "pgsql");
+    fixture
+        .app
+        .app()
+        .config()
+        .unwrap()
+        .set("scout.driver", json!("database"))
+        .unwrap();
+    for (id, title) in [(1, "rustacean"), (2, "rustaceans"), (3, "other")] {
+        fixture
+            .article(id, title, "published")
+            .save()
+            .await
+            .unwrap();
+    }
+    let typo = fixture
+        .search("rustacan")
+        .options(json!({"language":"simple","trigram":"title","rank":"ts_rank_cd"}));
+    let Err(error) = typo.get().await else {
+        panic!("未安装 pg_trgm 时搜索应返回配置错误");
+    };
+    assert!(error.to_string().contains("pg_trgm"), "{error}");
+    fixture
+        .db
+        .statement("create extension pg_trgm", &[])
+        .await
+        .unwrap();
+
+    let strict = fixture
+        .search("rustacean")
+        .options(json!({"language":"simple","trigram":"title"}));
+    assert_eq!(ids(strict.get().await.unwrap()), [1]);
+    assert!(strict.paginate(1, 2).await.unwrap().items().is_empty());
+    let blended = strict.options(
+        json!({"language":"simple","trigram":["title"],"trigram_mode":"blend","rank":"ts_rank_cd"}),
+    );
+    assert_eq!(ids(blended.clone().get().await.unwrap()), [1, 2]);
+    assert_eq!(
+        ids(blended.order_by("id", "desc").get().await.unwrap()),
+        [2, 1]
+    );
+    let page = typo.paginate_raw(1, 2).await.unwrap();
+    assert_eq!(page.pagination().total(), 2);
+    assert_eq!(number(&page.results().ids[0]), 2);
+    assert_eq!(
+        ids(fixture
+            .search("rustacean")
+            .options(json!({"language":"simple","mode":"raw","rank":"ts_rank_cd"}))
+            .get()
+            .await
+            .unwrap()),
+        [1]
+    );
+    for option in [
+        json!({"rank":"invalid"}),
+        json!({"language":"invalid"}),
+        json!({"trigram":[false]}),
+        json!({"trigram_mode":"invalid"}),
+    ] {
+        assert!(matches!(
+            fixture.search("rustacean").options(option).get().await,
+            Err(openrust_scout::Error::InvalidConfiguration(_))
+        ));
+    }
+    fixture
+        .app
+        .get("/api/search/trigram?page=2")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("total", &json!(2))
+        .assert_json_path("current_page", &json!(2))
+        .assert_json_path("data.results.0.id", &json!(2));
+    fixture.db.statement(
+        "alter table scout_articles alter column title type tsvector using to_tsvector('simple', title)",
+        &[],
+    ).await.unwrap();
+    let stored = fixture
+        .search("rustacean")
+        .options(json!({"language":"simple","vector":true,"rank":"ts_rank_cd"}))
+        .query(|query| Ok(query.select(["id"])));
+    assert_eq!(ids(stored.get().await.unwrap()), [1]);
+}
+
+#[tokio::test]
 async fn scout_database_driver_filters_ranks_and_paginates_in_sql() {
     let mut fixture = Fixture::new(true).await;
     if fixture.db.get_driver_name() != "sqlite" {
@@ -1009,6 +1112,14 @@ async fn scout_database_driver_filters_ranks_and_paginates_in_sql() {
 
     let search = fixture.search("Rust").order_by("id", "asc");
     assert_eq!(ids(search.get().await.unwrap()), [1, 2]);
+    if fixture.db.get_driver_name() == "mysql" {
+        let boolean = fixture
+            .search("+rust +guide")
+            .options(json!({"mode":"boolean"}));
+        assert_eq!(ids(boolean.get().await.unwrap()), [1]);
+        let expanded = fixture.search("rust").options(json!({"expanded":true}));
+        assert_eq!(ids(expanded.get().await.unwrap()), [2, 1]);
+    }
     let filtered = search.clone().query(|mut query| {
         query.r#where("id", "=", 1_i64);
         Ok(query)

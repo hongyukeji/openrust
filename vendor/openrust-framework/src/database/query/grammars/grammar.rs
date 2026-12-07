@@ -467,6 +467,28 @@ impl Grammar {
                 ));
             }
         };
+        let language = Self::postgres_full_text_language(language).unwrap_or("english");
+        let vectors = columns
+            .iter()
+            .map(|column| {
+                let expr = if vector {
+                    self.column(column)?
+                } else {
+                    self.postgres_text_vector(column, language)?
+                };
+                Ok(if rank && vector {
+                    format!("coalesce({expr}, ''::tsvector)")
+                } else {
+                    expr
+                })
+            })
+            .collect::<DatabaseResult<Vec<_>>>()?
+            .join(" || ");
+        Ok((vectors, Self::postgres_text_query(mode, language)))
+    }
+
+    /// 返回 PostgreSQL 全文检索支持的内置语言名称。
+    pub fn postgres_full_text_language(language: &str) -> Option<&'static str> {
         const LANGUAGES: &[&str] = &[
             "simple",
             "arabic",
@@ -498,28 +520,10 @@ impl Grammar {
             "turkish",
             "yiddish",
         ];
-        let language = if LANGUAGES.contains(&language) {
-            language
-        } else {
-            "english"
-        };
-        let vectors = columns
+        LANGUAGES
             .iter()
-            .map(|column| {
-                let expr = if vector {
-                    self.column(column)?
-                } else {
-                    self.postgres_text_vector(column, language)?
-                };
-                Ok(if rank && vector {
-                    format!("coalesce({expr}, ''::tsvector)")
-                } else {
-                    expr
-                })
-            })
-            .collect::<DatabaseResult<Vec<_>>>()?
-            .join(" || ");
-        Ok((vectors, Self::postgres_text_query(mode, language)))
+            .copied()
+            .find(|candidate| *candidate == language)
     }
 
     pub(in crate::database::query) fn postgres_text_query(
@@ -540,8 +544,26 @@ impl Grammar {
         columns: &[String],
         options: FullTextOptions,
     ) -> DatabaseResult<String> {
+        Ok(format!(
+            "{} desc",
+            self.postgres_full_text_score(columns, options, false)?
+        ))
+    }
+
+    /// 编译带一个搜索词绑定的 PostgreSQL 全文相关度表达式。
+    pub fn postgres_full_text_score(
+        &self,
+        columns: &[String],
+        options: FullTextOptions,
+        cover_density: bool,
+    ) -> DatabaseResult<String> {
+        let function = if cover_density {
+            "ts_rank_cd"
+        } else {
+            "ts_rank"
+        };
         let (vectors, query) = self.postgres_full_text(columns, options, true)?;
-        Ok(format!("ts_rank({vectors}, {query}) desc"))
+        Ok(format!("{function}({vectors}, {query})"))
     }
 
     pub(in crate::database::query) fn exact_text(

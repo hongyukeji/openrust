@@ -4,7 +4,10 @@ use openrust::{
     database::{
         DatabaseError, Value,
         eloquent::{Builder as ModelQuery, Collection, ModelKeyType, SearchColumn},
-        query::{Conditions, Values, Vector, any, col},
+        query::{
+            Conditions, FullTextOptions, PostgresFullTextMode, Values, Vector, any, col,
+            grammars::Grammar,
+        },
     },
     pagination::{PaginatorOptions, SimplePaginator},
     search::{DATABASE_VECTOR_CANDIDATES, embed_on, fuse_rankings, require_vector_connection},
@@ -14,14 +17,149 @@ use openrust::{
 #[derive(Default)]
 pub struct DatabaseEngine;
 
+struct TextOptions<'a> {
+    full_text: FullTextOptions,
+    cover_density: bool,
+    trigram: Vec<&'a str>,
+    blend: bool,
+}
+
+impl<'a> TextOptions<'a> {
+    fn resolve<M: Searchable>(builder: &'a Builder<M>, driver: &str) -> Result<Self> {
+        let invalid =
+            |key: &str| Error::InvalidConfiguration(format!("Scout 全文选项 `{key}` 的值无效"));
+        let value = |key: &str| builder.options.get(key).filter(|value| !value.is_null());
+        let string = |key: &str| {
+            value(key)
+                .map(|value| value.as_str().ok_or_else(|| invalid(key)))
+                .transpose()
+        };
+        let boolean = |key: &str| {
+            value(key)
+                .map(|value| value.as_bool().ok_or_else(|| invalid(key)))
+                .transpose()
+        };
+        let defaults = M::database_full_text_options();
+        let mut options = Self {
+            full_text: defaults,
+            cover_density: false,
+            trigram: Vec::new(),
+            blend: false,
+        };
+        if driver == "pgsql" {
+            let (mut language, mut mode, mut vector) = match defaults {
+                FullTextOptions::Postgres {
+                    language,
+                    mode,
+                    vector,
+                } => (language, mode, vector),
+                _ => ("english", PostgresFullTextMode::Plain, false),
+            };
+            if let Some(name) = string("language")? {
+                language = Grammar::postgres_full_text_language(name)
+                    .ok_or_else(|| invalid("language"))?;
+            }
+            if let Some(name) = string("mode")? {
+                mode = match name {
+                    "plain" | "natural" => PostgresFullTextMode::Plain,
+                    "phrase" => PostgresFullTextMode::Phrase,
+                    "websearch" => PostgresFullTextMode::WebSearch,
+                    "raw" => PostgresFullTextMode::Raw,
+                    _ => return Err(invalid("mode")),
+                };
+            }
+            if let Some(configured) = boolean("vector")? {
+                vector = configured;
+            }
+            options.full_text = FullTextOptions::Postgres {
+                language,
+                mode,
+                vector,
+            };
+            options.cover_density = match string("rank")? {
+                None | Some("ts_rank") => false,
+                Some("ts_rank_cd") => true,
+                _ => return Err(invalid("rank")),
+            };
+            options.blend = match string("trigram_mode")? {
+                None | Some("fallback") => false,
+                Some("blend") => true,
+                _ => return Err(invalid("trigram_mode")),
+            };
+            options.trigram = match value("trigram") {
+                None | Some(serde_json::Value::Bool(false)) => Vec::new(),
+                Some(serde_json::Value::String(name)) if !name.trim().is_empty() => vec![name],
+                Some(serde_json::Value::Array(names)) => names
+                    .iter()
+                    .map(|name| {
+                        name.as_str()
+                            .filter(|name| !name.trim().is_empty())
+                            .ok_or_else(|| invalid("trigram"))
+                    })
+                    .collect::<Result<Vec<_>>>()?,
+                _ => return Err(invalid("trigram")),
+            };
+        } else if matches!(driver, "mysql" | "mariadb") {
+            let mode = string("mode")?;
+            let expanded = boolean("expanded")?;
+            options.full_text = match (mode, expanded) {
+                (Some("boolean"), _) => FullTextOptions::Boolean,
+                (None | Some("natural"), Some(true)) => FullTextOptions::QueryExpansion,
+                (None, None) => defaults,
+                (None, Some(false)) if defaults == FullTextOptions::Boolean => defaults,
+                (None | Some("natural"), _) => FullTextOptions::NaturalLanguage,
+                _ => return Err(invalid("mode")),
+            };
+        }
+        Ok(options)
+    }
+}
+
 impl DatabaseEngine {
-    fn text_query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
+    async fn text_query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
+        let connection = builder.model.get_connection()?;
+        let options = TextOptions::resolve(builder, connection.get_driver_name())?;
+        if options.trigram.is_empty() || builder.query.trim().is_empty() {
+            return Self::build_text_query(builder, &options, &[]);
+        }
+        if connection
+            .scalar(
+                "select to_regprocedure('similarity(text,text)') is not null",
+                &[],
+            )
+            .await?
+            != Value::Bool(true)
+        {
+            return Err(Error::InvalidConfiguration(format!(
+                "Scout trigram 搜索需要连接 `{}` 的搜索路径包含 pg_trgm",
+                connection.get_name(),
+            )));
+        }
+        if !options.blend {
+            let strict = Self::build_text_query(builder, &options, &[])?;
+            if strict.clone_query()?.exists().await? {
+                return Ok(strict);
+            }
+        }
+        Self::build_text_query(builder, &options, &options.trigram)
+    }
+
+    fn build_text_query<M: Searchable>(
+        builder: &Builder<M>,
+        options: &TextOptions<'_>,
+        trigram: &[&str],
+    ) -> Result<ModelQuery<'static, M>> {
         let connection = builder.model.get_connection()?;
         let mut query = M::query_on(&connection);
         let key = builder.model.get_scout_key_name();
         let qualified_key = query.qualify_column(&key);
         let terms = builder.query.trim();
         let mut full_text = Vec::new();
+        let grammar = query.clone_query()?.get_grammar()?;
+        let trigram = trigram
+            .iter()
+            .map(|column| grammar.column(&query.qualify_column(column)))
+            .collect::<openrust::database::DatabaseResult<Vec<_>>>()?;
         if !terms.is_empty() {
             let native_full_text =
                 matches!(connection.get_driver_name(), "pgsql" | "mysql" | "mariadb");
@@ -42,7 +180,7 @@ impl DatabaseEngine {
                     SearchColumn::FullText(name) => ((*name).into(), false, true),
                 }));
             }
-            if fields.is_empty() {
+            if fields.is_empty() && trigram.is_empty() {
                 return Err(Error::InvalidConfiguration(
                     "Scout 数据库搜索需要模型声明至少一个可搜索列".into(),
                 ));
@@ -74,22 +212,40 @@ impl DatabaseEngine {
                 alternatives.push(Conditions::default().where_full_text_with(
                     &names,
                     terms,
-                    M::database_full_text_options(),
+                    options.full_text,
                 ));
             }
+            alternatives.extend(trigram.iter().map(|column| {
+                Conditions::default().where_raw(&format!("{column} % ?"), vec![terms.into()])
+            }));
             query = query.filter(any(alternatives));
         }
 
         query = Self::constrain(builder, query)?;
         if builder.orders.is_empty()
-            && !full_text.is_empty()
             && connection.get_driver_name() == "pgsql"
+            && (!full_text.is_empty() || !trigram.is_empty())
         {
-            query = query.order_by_full_text(
-                full_text,
-                terms.to_owned(),
-                M::database_full_text_options(),
-            );
+            let mut bindings = Vec::new();
+            let mut scores = Vec::new();
+            if !full_text.is_empty() {
+                scores.push(grammar.postgres_full_text_score(
+                    &full_text,
+                    options.full_text,
+                    options.cover_density,
+                )?);
+                bindings.push(terms.into());
+            }
+            if !trigram.is_empty() {
+                let similarities = trigram
+                    .iter()
+                    .map(|column| format!("similarity({column}, ?)"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                scores.push(format!("coalesce(greatest({similarities}), 0) * 0.25"));
+                bindings.extend(trigram.iter().map(|_| Value::from(terms)));
+            }
+            query = query.order_by_raw(&format!("({}) desc", scores.join(" + ")), bindings);
         }
         for (column, direction) in &builder.orders {
             query = query.order_by_column(column, direction);
@@ -110,7 +266,7 @@ impl DatabaseEngine {
 
     async fn query<M: Searchable>(builder: &Builder<M>) -> Result<ModelQuery<'static, M>> {
         if !builder.semantic_search && builder.hybrid_search.is_none() {
-            return Self::text_query(builder);
+            return Self::text_query(builder).await;
         }
         let dimensions = M::database_embedding_dimensions()
             .filter(|size| *size > 0)
@@ -155,9 +311,9 @@ impl DatabaseEngine {
         let Some(weights) = builder.hybrid_search else {
             return Ok(meaning);
         };
+        let text = Self::text_query(builder).await?;
         let (text, meaning) = futures_util::try_join!(
-            Self::text_query(builder)?
-                .limit(DATABASE_VECTOR_CANDIDATES)
+            text.limit(DATABASE_VECTOR_CANDIDATES)
                 .to_base()?
                 .pluck_values(&key),
             meaning
