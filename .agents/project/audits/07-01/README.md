@@ -84,7 +84,8 @@
 ### 邮件与通知原生延迟参数
 
 - 从 `581b014e01aa80e84c56d3b8954ef0eea8ee243e` 接续。固定 Rust 邮件和通知的原生时间区间在本框架由已验收的 `DispatchOptions::delay` 统一承接。核对 `PendingMail::queue`、`Notification::queue_options`、事务提交与 Worker 投递调用链，无需重复建设延迟转换入口。 [固定邮件教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/mail.md) · [固定通知教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/notifications.md)
-- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test mail_notifications artisan_worker_delivers_mail_and_notification_after_commit -- --exact`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各实际运行通过。事务回滚不产生可投递任务，提交后三项任务进入延迟队列，到期后由独立 Artisan Worker 完成投递并检查通知持久化。三语站点构建和邮件／通知两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-mail-notification-delay/`。真实 SMTP 与 Redis 组合仍待复验。
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test mail_notifications artisan_worker_delivers_mail_and_notification_after_commit -- --exact`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各实际运行通过。事务回滚不产生可投递任务，提交后三项任务进入延迟队列，到期后由独立 Artisan Worker 完成投递并检查通知持久化。三语站点构建和邮件／通知两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-mail-notification-delay/`。
+- 固定本地源码 `f58da78df83179246b7bcb7f07108ddeaaba364d` 的 `artisan_worker_uses_real_smtp_mysql_and_redis`（`--exact`）通过。使用独立 MySQL 8.4.13、Redis 8.10.3 和 Mailpit 1.34.1 实际投递，检查延迟队列及通知持久化、SMTP 接收的 HTML 与纯文本内容。日志见 `target/tmp/rel-v01-wsl/lr04-mail-notification-services/`。
 
 ## Markdown 与英语词形变化
 
