@@ -1205,6 +1205,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 本地双端点夹具经实际模型搜索及 Artisan 验证同主机重试、读超时、独立写超时、认证失败、5xx 回退和全部节点失败后的恢复。托管服务验收需有权限的 Algolia 应用与密钥。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-algolia-transport/`。
 - WSL2 Ubuntu 24.04 x86_64 的 Rust 1.95.0 下，SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 Scout 集成各通过 22 项。根应用关闭 Scout、单独启用、与 Inertia 组合启用均通过 Artisan、包发现、配置缓存和资源发布检查。启用组合核对备用地址、超时和限流控制进入配置缓存。Scout 格式、严格 Clippy、三语站点构建与 30 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
 
+## LR-05 Pennant 并发首次解析
+
+- 从 `master` 的 `494311961` 接续。固定 Rust 的 `FeatureStore::add` 要求同一特性和作用域并发解析时共同采用先存入的值。复用现有 Pennant 存储，修正数组驱动在异步解析完成后覆盖已有值的问题。数据库驱动冲突后在写连接上读取先写入的值。PostgreSQL 用忽略冲突的写入保留外层事务，MySQL 和 SQLite 继续区分唯一键冲突与其他写入错误。 [固定 Rust 存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/store.rs)
+- 受控并发测试覆盖单项读取、批量中重复及独立作用域，以及 PostgreSQL 同一外层事务在冲突后的写入和提交。四个消费夹具补齐应用语言配置，使鉴权、错误上报、HTTP 中间件与迁移可实际运行。SQLite 的 Pennant 测试通过 20 项，MySQL 与 PostgreSQL 的特性套件各通过 7 项，包含 Worker 回归的 SQLite 套件及严格 Clippy 通过。日志位于 `target/tmp/rel-v01-wsl/lr05-pennant-typed/`。
+- 根应用关闭 Pennant、单独启用、与 Inertia 组合启用均通过 Artisan、包发现和配置缓存检查。启用组合通过资源发布、清理命令和特性类生成。Rust 1.95.0 格式、三语站点构建及 36 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
+- 下一批按固定 Rust 的 `ScopeKey`、`HasFeatures` 和 `#[flag]` 收口类型化声明。继续核对借用式作用域、全局与游客默认值、测试替身和缓存隔离。 [固定 Rust 特性 API](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/mod.rs) · [固定 Rust 消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/feature.rs)
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

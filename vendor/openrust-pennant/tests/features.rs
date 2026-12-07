@@ -37,10 +37,13 @@ fn fixture_config(
         }
         _ => panic!("unsupported isolated driver"),
     };
-    Ok(BTreeMap::from([(
-        "database".into(),
-        json!({"default":"testing","connections":{"testing":db}}),
-    )]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"testing","connections":{"testing":db}}),
+        ),
+    ]))
 }
 
 struct Fixture {
@@ -264,6 +267,96 @@ async fn database_driver_bulk_races_persistence_and_native_migration() {
         "winner"
     );
     fixture.close().await;
+}
+
+#[tokio::test]
+async fn concurrent_resolution_uses_the_stored_winner_for_single_and_bulk_reads() {
+    let fixture = Fixture::new().await;
+    let manager = fixture.app.make::<FeatureManager>().await.unwrap();
+    let transaction =
+        (fixture.connection.get_driver_name() == "pgsql").then_some(&fixture.connection);
+    assert_resolution_keeps_winner(manager.store(None).unwrap(), transaction).await;
+    assert_resolution_keeps_winner(manager.store(Some("array")).unwrap(), None).await;
+    fixture.close().await;
+}
+
+async fn assert_resolution_keeps_winner(store: Arc<Decorator>, transaction: Option<&Connection>) {
+    for (feature, bulk) in [("concurrent-single", false), ("concurrent-bulk", true)] {
+        let resolver_started = Arc::new(tokio::sync::Notify::new());
+        let winner_stored = Arc::new(tokio::sync::Notify::new());
+        let started = resolver_started.clone();
+        let stored = winner_stored.clone();
+        store
+            .define(
+                feature,
+                Arc::new(move |scope| {
+                    let started = started.clone();
+                    let stored = stored.clone();
+                    Box::pin(async move {
+                        if scope == Scope::from("contended") {
+                            started.notify_one();
+                            stored.notified().await;
+                        }
+                        Ok(json!("resolved"))
+                    })
+                }),
+            )
+            .unwrap();
+
+        let driver = store.get_driver();
+        let writer = tokio::spawn(async move {
+            resolver_started.notified().await;
+            let result = driver
+                .set(feature, &Scope::from("contended"), json!("winner"))
+                .await;
+            winner_stored.notify_one();
+            result.unwrap();
+        });
+
+        let driver = store.get_driver();
+        let read = move |driver: Arc<dyn Driver>| async move {
+            let scope = Scope::from("contended");
+            if bulk {
+                let requests = openrust_pennant::FeatureScopes::from([(
+                    feature.into(),
+                    vec![scope.clone(), Scope::from("independent"), scope],
+                )]);
+                let values = driver.get_all(&requests).await.unwrap();
+                assert_eq!(
+                    values[feature],
+                    vec![json!("winner"), json!("resolved"), json!("winner")]
+                );
+            } else {
+                assert_eq!(driver.get(feature, &scope).await.unwrap(), "winner");
+            }
+        };
+        if let Some(connection) = transaction {
+            connection
+                .transaction(
+                    |_| {
+                        let driver = driver.clone();
+                        Box::pin(async move {
+                            read(driver.clone()).await;
+                            driver
+                                .set(feature, &Scope::from("after"), json!("committed"))
+                                .await
+                                .unwrap();
+                            Ok(())
+                        })
+                    },
+                    1,
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                driver.get(feature, &Scope::from("after")).await.unwrap(),
+                "committed"
+            );
+        } else {
+            read(driver).await;
+        }
+        writer.await.unwrap();
+    }
 }
 
 struct Preview;

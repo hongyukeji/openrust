@@ -53,14 +53,13 @@ impl Driver for ArrayDriver {
     }
     fn get<'a>(&'a self, feature: &'a str, scope: &'a Scope) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
+            let key = scope.serialize(self.use_morph_map.load(Ordering::Relaxed));
             if let Some(value) = self
                 .states
                 .read()
                 .map_err(|_| Error::StateUnavailable)?
                 .get(feature)
-                .and_then(|scopes| {
-                    scopes.get(&scope.serialize(self.use_morph_map.load(Ordering::Relaxed)))
-                })
+                .and_then(|scopes| scopes.get(&key))
                 .filter(|value| !value.is_null())
                 .cloned()
             {
@@ -84,8 +83,15 @@ impl Driver for ArrayDriver {
                 return Ok(Value::Bool(false));
             };
             let value = resolver(scope.clone()).await?;
-            self.set(feature, scope, value.clone()).await?;
-            Ok(value)
+            let mut states = self.states.write().map_err(|_| Error::StateUnavailable)?;
+            let entry = states.entry(feature.into()).or_default().entry(key);
+            match entry {
+                indexmap::map::Entry::Occupied(mut entry) if entry.get().is_null() => {
+                    entry.insert(value.clone());
+                    Ok(value)
+                }
+                entry => Ok(entry.or_insert(value).clone()),
+            }
         })
     }
     fn get_all<'a>(&'a self, features: &'a FeatureScopes) -> FeatureFuture<'a, FeatureValues> {

@@ -44,19 +44,42 @@ impl DatabaseDriver {
             openrust::support::Date::timezone(timezone).map_err(|_| Error::InvalidConfiguration)?;
         Ok(self)
     }
-    async fn retrieve(&self, feature: &str, scope: &Scope) -> Result<Option<Value>> {
-        self.connection
+    async fn retrieve(
+        &self,
+        feature: &str,
+        scope: &Scope,
+        after_conflict: bool,
+    ) -> Result<Option<Value>> {
+        let query = self
+            .connection
             .table(&self.table)
             .r#where("name", "=", feature)
             .r#where(
                 "scope",
                 "=",
                 scope.serialize(self.use_morph_map.load(Ordering::Relaxed)),
-            )
-            .first_row()
-            .await?
-            .map(|row| decode(&row))
-            .transpose()
+            );
+        let query = if after_conflict {
+            query.use_write_pdo().shared_lock()
+        } else {
+            query
+        };
+        query.first_row().await?.map(|row| decode(&row)).transpose()
+    }
+    async fn insert_missing(&self, rows: &[Record]) -> Result<bool> {
+        if rows.is_empty() {
+            return Ok(true);
+        }
+        let table = self.connection.table(&self.table);
+        if self.connection.get_driver_name() == "pgsql" {
+            // PostgreSQL 的唯一键错误会终止当前事务。
+            return Ok(table.insert_or_ignore(rows).await? == rows.len() as u64);
+        }
+        match table.insert(rows).await {
+            Ok(_) => Ok(true),
+            Err(source) if unique(&source) => Ok(false),
+            Err(source) => Err(source.into()),
+        }
     }
     fn resolver(&self, feature: &str) -> Result<Option<Resolver>> {
         Ok(self
@@ -104,37 +127,34 @@ impl Driver for DatabaseDriver {
     }
     fn get<'a>(&'a self, feature: &'a str, scope: &'a Scope) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
-            for retry in 0..=1 {
-                if let Some(value) = self.retrieve(feature, scope).await? {
+            if let Some(value) = self.retrieve(feature, scope, false).await? {
+                return Ok(value);
+            }
+            let Some(resolver) = self.resolver(feature)? else {
+                crate::events::dispatch(
+                    self.events.as_ref(),
+                    crate::events::UnknownFeatureResolved {
+                        feature: feature.into(),
+                        scope: scope.clone(),
+                    },
+                )
+                .await?;
+                return Ok(Value::Bool(false));
+            };
+            let value = resolver(scope.clone()).await?;
+            let row = record(
+                feature,
+                scope,
+                &value,
+                self.use_morph_map.load(Ordering::Relaxed),
+                &self.timezone,
+            )?;
+            for _ in 0..3 {
+                if self.insert_missing(std::slice::from_ref(&row)).await? {
                     return Ok(value);
                 }
-                let Some(resolver) = self.resolver(feature)? else {
-                    crate::events::dispatch(
-                        self.events.as_ref(),
-                        crate::events::UnknownFeatureResolved {
-                            feature: feature.into(),
-                            scope: scope.clone(),
-                        },
-                    )
-                    .await?;
-                    return Ok(Value::Bool(false));
-                };
-                let value = resolver(scope.clone()).await?;
-                match self
-                    .connection
-                    .table(&self.table)
-                    .insert(&[record(
-                        feature,
-                        scope,
-                        &value,
-                        self.use_morph_map.load(Ordering::Relaxed),
-                        &self.timezone,
-                    )?])
-                    .await
-                {
-                    Ok(_) => return Ok(value),
-                    Err(source) if unique(&source) && retry == 0 => continue,
-                    Err(source) => return Err(source.into()),
+                if let Some(winner) = self.retrieve(feature, scope, true).await? {
+                    return Ok(winner);
                 }
             }
             Err(Error::InvalidValue)
@@ -147,6 +167,9 @@ impl Driver for DatabaseDriver {
             }
             for retry in 0..=2 {
                 let mut query = self.connection.table(&self.table);
+                if retry > 0 {
+                    query = query.use_write_pdo().shared_lock();
+                }
                 for (feature, scopes) in features {
                     for scope in scopes {
                         query = query.or_where_nested(|query| {
@@ -206,10 +229,8 @@ impl Driver for DatabaseDriver {
                     }
                     results.insert(feature.clone(), values);
                 }
-                match self.connection.table(&self.table).insert(&inserts).await {
-                    Ok(_) => return Ok(results),
-                    Err(source) if unique(&source) && retry < 2 => continue,
-                    Err(source) => return Err(source.into()),
+                if self.insert_missing(&inserts).await? {
+                    return Ok(results);
                 }
             }
             Err(Error::InvalidValue)

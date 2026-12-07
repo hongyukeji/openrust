@@ -108,6 +108,7 @@ fn identity(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 #[tokio::test]
 async fn lazy_native_guard_concrete_class_morph_and_guest_scopes_are_request_local() {
     let mut app = TestApp::create(|builder| builder.with_config(|_, _| Ok([
+        ("app".into(), json!({"locale":"en"})),
         ("pennant".into(), json!({"default":"array"})),
         ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:"}}})),
         ("auth".into(), json!({"defaults":{"guard":"test"},"guards":{"test":{"driver":"pennant-header"}}})),

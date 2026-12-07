@@ -31,6 +31,8 @@ store.define("theme", std::sync::Arc::new(|scope| Box::pin(async move {
 
 只有 JSON `false` 表示关闭。`null`、零、空字符串和数组均为开启。未知特性返回 false 并发出 `UnknownFeatureResolved`，不会持久化此回退值。`all_are_active` 要求每个作用域的全部特性开启；`some_are_active` 要求每个作用域至少有一个匹配特性。
 
+两个操作并发解析同一特性和作用域时，双方使用先保存的值。后续仍可通过显式激活替换该值。
+
 ```rust
 let user = store.r#for("user-42");
 let enabled = user.active("new-api").await?;

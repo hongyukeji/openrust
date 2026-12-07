@@ -31,6 +31,8 @@ store.define("theme", std::sync::Arc::new(|scope| Box::pin(async move {
 
 Only JSON `false` is inactive. `null`, zero, empty strings and arrays are active values. An unknown feature resolves to false and emits `UnknownFeatureResolved`; this fallback is not persisted. `all_are_active` requires every feature in every scope; `some_are_active` requires at least one matching feature in each scope.
 
+When two operations resolve the same feature and scope concurrently, both use the first value saved. A later explicit activation can still replace that value.
+
 ```rust
 let user = store.r#for("user-42");
 let enabled = user.active("new-api").await?;
