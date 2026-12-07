@@ -58,9 +58,9 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## 游标分页
 
-`cursor_paginate` 比较排序列的值，并多读一行判断后续记录。下次请求传入返回的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查询参数名，用 `.cursor(token)` 传入拥有所有权或借用的游标文本。传入 `None` 时读取请求。文本无效或与排序列集合不匹配时从第一页开始。Query Builder 需按已查询、非空的标量列排序，最后使用唯一列打破并列。Eloquent 在未声明排序时使用主键。分组查询、联合查询和原始排序表达式使用偏移分页。
+`cursor_paginate` 比较排序列的值，并多读一行判断后续记录。下次请求传入返回的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查询参数名，用 `.cursor(token)` 传入拥有所有权或借用的游标文本。传入 `None` 时读取请求。URL 安全 Base64 输入允许带填充。游标须含所有排序列，文本无效或缺少排序列时从第一页开始。Inertia 滚动元数据保留当前页实际接受的游标文本。Query Builder 需按已查询、非空的标量列排序，最后使用唯一列打破并列。Eloquent 在未声明排序时使用主键。分组查询、联合查询和原始排序表达式使用偏移分页。
 
-`next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 返回 `Option<String>`。向 `CursorOptions` 传入借用的 `Cursor` 时，调用 `next_cursor_value()` 或 `previous_cursor_value()`。游标超过编码长度上限时没有文本或链接，序列化该页会返回编码错误。
+`next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 返回 `Option<String>`。向 `CursorOptions` 传入借用的 `Cursor` 时，调用 `next_cursor_value()` 或 `previous_cursor_value()`。这个入口要求游标键与查询的排序键完全匹配。游标超过编码长度上限时没有文本或链接，序列化该页会返回编码错误。
 
 三种分页器的记录类型实现 `Clone` 时，分页器也可以克隆。副本的链接选项独立，可以使用不同的路径或查询字符串。
 

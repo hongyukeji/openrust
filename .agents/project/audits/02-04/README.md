@@ -951,7 +951,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 从 `master` 的 `8c6e6eaa3` 接续。固定 Laravel Rust 的三种结果均在记录类型实现 `Clone` 时可复制，页码和每页条数等数值可在常量上下文中读取。独立消费者在本批改动前复现复制和常量访问失败。 [固定偏移分页模块](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/mod.rs) · [固定游标分页模块](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs)
 - `Paginator` 提供固有的 `current_page`、`per_page` 和 `total` 常量访问器。`SimplePaginator` 的 `current_page`、`per_page` 和 `has_more_pages`，以及 `CursorPaginator` 的 `per_page` 也可在常量上下文调用。副本保留记录及游标数据，链接配置各自独立。
 - WSL2 Ubuntu 24.04 x86_64、最低 Rust 1.95.0 下，独立消费者编译验证三种结果的 `Clone`、常量读取及 `Paginator` 的固有调用。`cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test api_resources --test inertia_scroll --no-run` 后运行 20 项消费者测试。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的真实 TCP HTTP 均验证副本使用独立路径和查询值，原页链接与游标可继续前后翻页。资源响应和 Inertia 回归均通过。三语 VitePress 构建、18 项浏览器检查、全仓 Rust 格式及差异检查通过。品牌扫描维持原 44 条结果。证据位于 `target/tmp/rel-v01-wsl/lr03-pagination-result-traits/`。
-- Windows 严格全仓 Clippy 首轮发现 Scout 查询排序和流式结果排序各有一处多余借用。两处改为直接传入列名，WSL2 的 `cargo test --locked --offline -p openrust-scout --features openrust/inertia --test integration` 通过 8 项，包括搜索分页、HTTP 和队列消费者。全仓复核未再报告这两处诊断，随后触及 32 GB 磁盘停线，由守卫中止并清理。复核仍待完成。
+- Windows 严格全仓 Clippy 首轮发现 Scout 查询排序和流式结果排序各有一处多余借用。两处改为直接传入列名，WSL2 的 `cargo test --locked --offline -p openrust-scout --features openrust/inertia --test integration` 通过 8 项，包括搜索分页、HTTP 和队列消费者。全仓复核随后触及 32 GB 磁盘停线，由守卫中止并清理。在 `2c068cad2` 干净快照以 Windows x64、Rust 1.95.0 重跑 `cargo clippy --workspace --all-targets --locked --offline --keep-going -- -D warnings`，退出码为 0。日志为 `target/tmp/rel-v01-wsl/lr03-pagination-result-traits/workspace-clippy-clean-retry.log`。
+
+## LR-03 游标请求文本
+
+- 从 `master` 的 `2c068cad2` 接续。固定 Laravel Rust 接受带或不带填充的 URL 安全 Base64。只要游标能为每个排序列提供值，链式分页就用它定位。Inertia 的当前页元数据使用已接受的原始文本，返回第一页时仍按首页语义处理。 [固定游标模块](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs) · [固定分页测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/pagination.rs)
+- Query Builder 和 Eloquent 的链式入口只读取参与排序的键，缺少排序键回退至首页。显式 `CursorOptions` 沿用排序键精确匹配。生成链接继续使用无填充的编码，分页器保留现有输入长度上限。日期、时间、十进制数、UUID 和 ULID 的类型标签及其驱动绑定继续核对。
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 以 `cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test inertia_scroll --no-run` 构建，随后运行 17 项测试。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 TCP HTTP 消费者验证带填充游标、额外键、缺失键、前后翻页及显式选项拒绝不匹配的键。Inertia 验证当前页保留原始填充文本和超长游标失败。三语 VitePress 构建及 18 项浏览器检查通过，品牌扫描维持原 44 条诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-cursor-request/`。
+- MySQL 8.4.13 独立探针使用两条仅在最后一位小数有差异的 `DECIMAL(65,30)` 记录。预备语句中传入文本边界和显式 `CAST` 的对照都只返回大于边界的记录。待结合框架游标线协议验收实际驱动绑定。
 
 ## 历史对齐记录
 

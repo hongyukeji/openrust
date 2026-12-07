@@ -1,4 +1,8 @@
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{
+    Engine as _,
+    alphabet::URL_SAFE,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
 use serde_json::{Map, Value as Json};
 
 use crate::database::Value;
@@ -7,12 +11,26 @@ use super::{PaginationError, PaginationResult};
 
 const DIRECTION: &str = "_pointsToNextItems";
 const MAX_ENCODED: usize = 8192;
+const CURSOR: GeneralPurpose = GeneralPurpose::new(
+    &URL_SAFE,
+    GeneralPurposeConfig::new()
+        .with_encode_padding(false)
+        .with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
 
 /// Ordered key values and traversal direction, encoded as URL-safe JSON.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Cursor {
     values: Map<String, Json>,
     next: bool,
+    #[cfg(feature = "inertia")]
+    requested: Option<String>,
+}
+
+impl PartialEq for Cursor {
+    fn eq(&self, other: &Self) -> bool {
+        self.values == other.values && self.next == other.next
+    }
 }
 
 impl Cursor {
@@ -43,7 +61,7 @@ impl Cursor {
         if encoded.len() > MAX_ENCODED {
             return Err(PaginationError::InvalidCursor);
         }
-        let raw = URL_SAFE_NO_PAD
+        let raw = CURSOR
             .decode(encoded)
             .map_err(|_| PaginationError::InvalidCursor)?;
         let mut values: Map<String, Json> =
@@ -55,18 +73,30 @@ impl Cursor {
         if values.is_empty() || values.values().any(|value| scalar(value).is_none()) {
             return Err(PaginationError::InvalidCursor);
         }
-        Ok(Self { values, next })
+        Ok(Self {
+            values,
+            next,
+            #[cfg(feature = "inertia")]
+            requested: Some(encoded.to_owned()),
+        })
     }
 
     pub fn encode(&self) -> PaginationResult<String> {
         let mut values = self.values.clone();
         values.insert(DIRECTION.into(), Json::Bool(self.next));
         let bytes = serde_json::to_vec(&values).map_err(|_| PaginationError::InvalidCursor)?;
-        let encoded = URL_SAFE_NO_PAD.encode(bytes);
+        let encoded = CURSOR.encode(bytes);
         if encoded.len() > MAX_ENCODED {
             return Err(PaginationError::InvalidCursor);
         }
         Ok(encoded)
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(crate) fn encode_requested(&self) -> PaginationResult<String> {
+        self.requested
+            .as_ref()
+            .map_or_else(|| self.encode(), |text| Ok(text.clone()))
     }
 
     pub const fn points_to_next_items(&self) -> bool {
@@ -81,6 +111,10 @@ impl Cursor {
         if self.values.len() != columns.len() {
             return Err(PaginationError::InvalidCursor);
         }
+        self.keys_for_order(columns)
+    }
+
+    pub(crate) fn keys_for_order(&self, columns: &[String]) -> PaginationResult<Vec<Value>> {
         columns
             .iter()
             .map(|column| self.parameter(column))
@@ -102,7 +136,12 @@ impl Cursor {
         if values.is_empty() {
             return Err(PaginationError::InvalidCursor);
         }
-        Ok(Self { values, next })
+        Ok(Self {
+            values,
+            next,
+            #[cfg(feature = "inertia")]
+            requested: None,
+        })
     }
 }
 

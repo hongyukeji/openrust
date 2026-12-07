@@ -358,22 +358,29 @@ impl<'connection> Builder<'connection> {
         self.executor.bind()?;
         let order = self.cursor_order()?;
         let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
-        let cursor = match selection {
-            CursorSelection::Exact(cursor) => cursor,
+        let position = match selection {
+            CursorSelection::Exact(Some(cursor)) => {
+                let keys = cursor.keys(&names)?;
+                Some((cursor, keys))
+            }
+            CursorSelection::Exact(None) => None,
             CursorSelection::Text(text) => text
                 .and_then(|text| Cursor::from_encoded(&text).ok())
-                .filter(|cursor| cursor.keys(&names).is_ok()),
+                .and_then(|cursor| {
+                    let keys = cursor.keys_for_order(&names).ok()?;
+                    Some((cursor, keys))
+                }),
         };
-        let backwards = cursor
+        let backwards = position
             .as_ref()
-            .is_some_and(Cursor::points_to_previous_items);
-        if let Some(cursor) = &cursor {
-            let keys = cursor.keys(&names)?;
+            .is_some_and(|(cursor, _)| cursor.points_to_previous_items());
+        let cursor = position.map(|(cursor, keys)| {
             let predicates = mem::take(&mut self.predicates);
             self.predicates = Conditions::default()
                 .where_nested(|_| predicates)
                 .where_nested(|group| seek(group, &order, &keys, backwards));
-        }
+            cursor
+        });
         if backwards {
             for order in &mut self.orders {
                 if let OrderClause::Column(_, direction) = order {

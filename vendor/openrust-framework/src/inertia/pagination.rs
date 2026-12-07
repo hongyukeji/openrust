@@ -33,7 +33,7 @@ impl<T> ProvidesScrollMetadata for CursorPaginator<T> {
         let current = self
             .cursor()
             .filter(|_| !self.on_first_page())
-            .map(Cursor::encode)
+            .map(Cursor::encode_requested)
             .transpose()
             .map_err(PropError::new)?;
         Ok(ScrollMetadata::cursors(

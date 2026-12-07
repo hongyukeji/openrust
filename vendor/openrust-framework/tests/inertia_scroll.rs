@@ -1,5 +1,6 @@
 #![cfg(feature = "inertia")]
 
+use base64::{Engine as _, engine::general_purpose::URL_SAFE};
 use openrust::{
     contracts::{foundation::Application as _, support::Responsable as _},
     database::Value,
@@ -146,7 +147,9 @@ async fn infinite_scroll_metadata_uses_real_native_paginator_state() {
         .and_then(serde_json::Value::as_str)
         .unwrap();
     assert_eq!(meta["projects"].metadata.next_page, Some(json!(cursor)));
-    let request = format!("/dashboard?projects={cursor}");
+    let supplied = URL_SAFE.encode(br#"{"id":7,"_pointsToNextItems":true}"#);
+    assert!(supplied.ends_with('='));
+    let request = format!("/dashboard?projects={supplied}");
     let next = MakesHttpRequests::get(app, &request)
         .header("x-inertia", "true")
         .header("x-inertia-version", "current")
@@ -157,7 +160,7 @@ async fn infinite_scroll_metadata_uses_real_native_paginator_state() {
     let page = next.assert_ok().assert_inertia();
     page.equals("projects.data", json!([9])).missing("users");
     let meta = &page.page().metadata.scroll_props["projects"];
-    assert_eq!(meta.metadata.current_page, Some(json!(cursor)));
+    assert_eq!(meta.metadata.current_page, Some(json!(supplied)));
     assert!(meta.metadata.previous_page.is_some());
     assert_eq!(page.page().metadata.prepend_props, ["projects.data"]);
 }

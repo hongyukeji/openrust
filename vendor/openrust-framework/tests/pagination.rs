@@ -1,6 +1,7 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{extract::State, handler::Handler as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE};
 use futures_util::TryStreamExt as _;
 use openrust::{
     contracts::{
@@ -382,6 +383,12 @@ fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         let cursor_token: Option<String> = cursor.next_cursor();
         let previous_link: Option<String> = cursor.previous_page_url();
         let copied_cursor = cursor.clone().with_path("/copied-cursor");
+        let model_cursor = Article::query()?
+            .cursor_paginate(2)
+            .cursor_name("since")
+            .cursor(&explicit)
+            .await?
+            .map(|item| id(item.get_key()));
         let model = Article::query()?
             .paginate(2)
             .page_name("model")
@@ -391,7 +398,8 @@ fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         Response::json(
             StatusCode::OK,
             json!({"numbered":numbered,"simple":simple,"cursor":cursor,"model":model,"far":far,
-                "cursor_token":cursor_token,"previous_link":previous_link,"copied_cursor":copied_cursor}),
+                "cursor_token":cursor_token,"previous_link":previous_link,"copied_cursor":copied_cursor,
+                "model_cursor":model_cursor}),
         )
     })
 }
@@ -3438,6 +3446,26 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert!(pending["previous_link"].is_null());
     let next_page = request(address, next).await;
     assert_eq!(next_page["cursor"]["data"], json!([3, 4]));
+    let padded = URL_SAFE.encode(br#"{"_pointsToNextItems":true,"id":2,"other":150}"#);
+    assert!(padded.ends_with('='));
+    let next_padded = request(address, &format!("/api/pending-page?since={padded}")).await;
+    assert_eq!(next_padded["cursor"]["data"], json!([3, 4]));
+    assert_eq!(next_padded["model_cursor"]["data"], json!([3, 4]));
+    let explicit = Cursor::from_encoded(&padded)?;
+    assert!(matches!(
+        table()
+            .order_by_column("id", "asc")
+            .cursor_paginate_with(CursorOptions {
+                cursor: Some(&explicit),
+                ..CursorOptions::default()
+            })
+            .await,
+        Err(DatabaseError::Pagination(PaginationError::InvalidCursor))
+    ));
+    let missing_order = URL_SAFE.encode(br#"{"_pointsToNextItems":true,"other":150}"#);
+    let first_again = request(address, &format!("/api/pending-page?since={missing_order}")).await;
+    assert_eq!(first_again["cursor"]["data"], json!([1, 2]));
+    assert_eq!(first_again["model_cursor"]["data"], json!([1, 2]));
     assert_eq!(
         next_page["previous_link"],
         next_page["cursor"]["prev_page_url"]
