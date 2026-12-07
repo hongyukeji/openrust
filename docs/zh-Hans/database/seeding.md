@@ -79,6 +79,8 @@ impl Seeder for DatabaseSeeder {
 
 ## 编译期播种函数 {#compiled-seeders}
 
+默认应用运行 `database/seeders/mod.rs` 中的 `database()`，它通过 `db:seed` 选定的连接调用类型化 `UserFactory`。指定 `DatabaseSeeder` 类名也会执行同一套播种逻辑。
+
 在无参数、无泛型的安全异步函数上添加 `#[seeder]`。函数所在的 crate 需要通过 `ApplicationBuilder::discover_services` 装配，项目骨架已接入应用 crate。用 `#[seeder(default)]` 标记一个默认函数，也可以用位置参数或 `--class` 指定已注册的函数名。
 
 ```rust

@@ -5,6 +5,19 @@ pub use middleware::enable_stateful_api;
 mod user_model;
 pub use user_model::UserModelSource;
 
+pub(super) fn is_declarative_model(
+    source: &str,
+    name: &str,
+) -> Result<bool, crate::console::ConsoleError> {
+    let file = syn::parse_file(source).map_err(|error| {
+        crate::console::ConsoleError::new(format!("模型源码语法解析失败：{error}"))
+    })?;
+    Ok(file.items.iter().any(|item| {
+        matches!(item, syn::Item::Struct(model) if model.ident == name
+        && model.attrs.iter().any(|attribute| user_model::model_attribute(&file, attribute)))
+    }))
+}
+
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write as _},

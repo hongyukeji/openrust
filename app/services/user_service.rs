@@ -38,11 +38,14 @@ impl UserService {
                 Box::pin(async move {
                     let mut user = users.find_for_update(transaction, id).await?;
                     let name = name.into();
-                    if user.get_attribute(User::NAME) == Some(&name) {
+                    if user.get_attribute(User::NAME.name()) == Some(&name) {
                         return Ok(false);
                     }
-                    user.update_in_transaction([(User::NAME.into(), name)].into(), transaction)
-                        .await
+                    user.update_in_transaction(
+                        [(User::NAME.name().into(), name)].into(),
+                        transaction,
+                    )
+                    .await
                 })
             },
             1,

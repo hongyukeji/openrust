@@ -71,12 +71,24 @@ async fn stock_user_keeps_conditional_verification_on_its_named_connection() {
                     models::User::new_instance_on(&connection, Default::default()).unwrap();
                 user.force_fill(
                     [
-                        (models::User::ID.into(), Value::Integer(7)),
-                        (models::User::EMAIL.into(), "Member@example.test".into()),
+                        (models::User::ID.name().into(), Value::Integer(7)),
+                        (
+                            models::User::EMAIL.name().into(),
+                            "Member@example.test".into(),
+                        ),
                     ]
                     .into(),
                 )
                 .unwrap();
+                use openrust::contracts::auth::Authenticatable as _;
+                assert_eq!(openrust::auth::Authenticatable::auth_id(&user), 7);
+                assert_eq!(
+                    user.get_auth_attribute("email").unwrap(),
+                    Some("Member@example.test".into())
+                );
+                assert!(
+                    user.as_password_reset().is_some() && user.as_email_verification().is_some()
+                );
                 assert!(user.mark_email_as_verified().await.unwrap());
                 assert!(user.has_verified_email());
                 let verified = user.state().get_attributes().clone();
@@ -89,26 +101,26 @@ async fn stock_user_keeps_conditional_verification_on_its_named_connection() {
                     .unwrap()
                     .unwrap();
                 assert_eq!(
-                    row.get(models::User::EMAIL_VERIFIED_AT),
-                    user.get_attribute(models::User::EMAIL_VERIFIED_AT)
+                    row.get(models::User::EMAIL_VERIFIED_AT.name()),
+                    user.get_attribute(models::User::EMAIL_VERIFIED_AT.name())
                 );
                 assert!(user.mark_email_as_unverified().await.unwrap());
                 assert!(!user.has_verified_email());
                 assert!(!user.mark_email_as_unverified().await.unwrap());
 
                 // 大小写不同的旧邮箱不能验证或撤销当前邮箱。
-                user.set_attribute(models::User::EMAIL, "member@example.test");
+                user.set_attribute(models::User::EMAIL.name(), "member@example.test");
                 let stale = user.state().get_attributes().clone();
                 assert!(!user.mark_email_as_verified().await.unwrap());
                 assert_eq!(user.state().get_attributes(), &stale);
-                user.set_attribute(models::User::EMAIL, "Member@example.test");
+                user.set_attribute(models::User::EMAIL.name(), "Member@example.test");
                 assert!(user.mark_email_as_verified().await.unwrap());
-                user.set_attribute(models::User::EMAIL, "member@example.test");
+                user.set_attribute(models::User::EMAIL.name(), "member@example.test");
                 let stale_verified = user.state().get_attributes().clone();
                 assert!(!user.mark_email_as_unverified().await.unwrap());
                 assert_eq!(user.state().get_attributes(), &stale_verified);
 
-                user.set_attribute(models::User::ID, 99_i64);
+                user.set_attribute(models::User::ID.name(), 99_i64);
                 assert!(!user.mark_email_as_unverified().await.unwrap());
                 connection.get_schema_builder().drop("users").await.unwrap();
                 let before_error = user.state().get_attributes().clone();

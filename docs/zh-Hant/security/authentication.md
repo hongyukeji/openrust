@@ -52,6 +52,8 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 在具名結構體上使用 `#[derive(Authenticatable)]`，結構體須包含識別碼、密碼雜湊和記住登入權杖欄位。後兩項可用 `Option` 表示沒有對應憑證。預設讀取 `id`、`password` 和 `remember_token`，可透過 `#[auth(...)]` 指定其他欄位。登入欄位採用 `username` 標記或電子郵件欄位。
 
+該派生同時實作 `openrust::contracts::auth::Authenticatable`。模型為密碼重設、電子郵件驗證或動態屬性自行實作該契約時，加入 `#[auth(manual_contract)]`，即可同時使用型別化派生和明確實作。預設 `User` 採用這種寫法。
+
 ```rust
 use openrust::{
     auth::{Authenticatable, RememberToken},

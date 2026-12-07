@@ -141,7 +141,7 @@ async fn avatar_real_decode_requires_recent_proof_and_replacement_returns_privat
     );
     let app = server._kernel.get_application();
     App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -490,7 +490,7 @@ async fn avatar_cancelled_model_save_rolls_back_reference_and_compensates_new_fi
     assert!(headers.contains("no-store"));
     let app = server._kernel.get_application();
     App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -537,7 +537,7 @@ async fn avatar_concurrent_replacement_keeps_only_current_reference_after_worker
     assert_eq!(statuses, [200, 202], "{} {}", a.2, b.2);
     let app = server._kernel.get_application();
     App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -578,7 +578,7 @@ async fn avatar_storage_write_failure_keeps_account_and_tracks_any_staged_cleanu
     std::fs::create_dir(&root).unwrap();
     let app = server._kernel.get_application();
     App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -623,7 +623,7 @@ async fn avatar_disabled_projection_does_not_parse_old_photo_metadata_or_resolve
     let app = server._kernel.get_application();
     App::set_facade_application(Some(app), async {
         Config::set("user.avatar.enabled", json!(false)).unwrap();
-        let mut user = app::models::User::query()
+        let mut user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await

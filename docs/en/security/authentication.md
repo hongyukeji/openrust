@@ -52,6 +52,8 @@ For a route that also accepts guests, call `request.user_as::<User>(None).await?
 
 Use `#[derive(Authenticatable)]` on a named struct with an ID, password hash and remember token. The credential fields can be optional for users without a password or remember token. The derive uses `id`, `password` and `remember_token` by convention. Mark different field names with `#[auth(...)]`. Login uses the field marked `username` or the email field.
 
+The derive also implements `openrust::contracts::auth::Authenticatable`. If a model supplies that contract itself for password reset, email verification or dynamic attributes, add `#[auth(manual_contract)]` to keep the typed derive alongside the explicit implementation. The default `User` uses this setup.
+
 ```rust
 use openrust::{
     auth::{Authenticatable, RememberToken},

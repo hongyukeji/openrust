@@ -171,7 +171,7 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         .connection(None)
         .unwrap();
     connection.statement(
-        "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128))",
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL DEFAULT 'Fixture', email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128), email_verified_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)",
         &[],
     ).await.unwrap();
     if database_sessions {
@@ -392,7 +392,7 @@ async fn typed_guard_ignores_a_stale_password_on_the_read_replica() {
     for (name, password) in [("fixture", "writer-secret"), ("reader", "reader-secret")] {
         let connection = connections.connection(Some(name)).unwrap();
         connection.statement(
-            "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128))",
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL DEFAULT 'Fixture', email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128), email_verified_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)",
             &[],
         ).await.unwrap();
         let hash = hasher
@@ -453,7 +453,7 @@ async fn configures_existing_provider_pipeline_with_the_compiled_model() {
         .connection(None)
         .unwrap();
     connection.statement(
-        "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128))",
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL DEFAULT 'Fixture', email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128), email_verified_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)",
         &[],
     ).await.unwrap();
     let hasher = container.make::<dyn Hasher>().unwrap();

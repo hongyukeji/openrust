@@ -350,7 +350,7 @@ async fn start_with_database(
     std::fs::create_dir(&root.0).unwrap();
     std::fs::File::create(root.0.join("fixture.sqlite")).unwrap();
     let config = json!({
-        "app":{"key":"base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","url":format!("http://{addr}")},
+        "app":{"key":"base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","url":format!("http://{addr}"),"locale":"en-US"},
         "cache":{"default":"array","stores":{"array":{"driver":"array"}}},
         "hashing":{"driver":"bcrypt","bcrypt":{"rounds":4}},
         "database":{"default":"fixture","connections":{"fixture":database_config}},
@@ -378,6 +378,7 @@ async fn start_with_database(
         .get_schema_builder()
         .create("users", |table| {
             table.id();
+            table.string("name", 255).default("Fixture");
             table.string("email", 255).unique();
             table.string("password", 255);
             table.string("api_token", 255);

@@ -85,6 +85,21 @@ impl<'a> UserFields<'a> {
 
 pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
     let name = &user.ident;
+    let mut manual_contract = false;
+    for attribute in user
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("auth"))
+    {
+        attribute.parse_nested_meta(|meta| {
+            if !meta.path.is_ident("manual_contract")
+                || std::mem::replace(&mut manual_contract, true)
+            {
+                return Err(meta.error("结构体仅接受一个 #[auth(manual_contract)]"));
+            }
+            Ok(())
+        })?;
+    }
     let fields = UserFields::parse(&user, "Authenticatable")?;
     let id = fields.require("id")?;
     let password = fields.require("password")?;
@@ -120,7 +135,7 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
         ::openrust::auth::__private::RememberTokenField::token(&self.#token)
     };
     let (generics, usage, constraints) = user.generics.split_for_impl();
-    Ok(quote! {
+    let native = quote! {
         #[automatically_derived]
         impl #generics ::openrust::auth::Authenticatable for #name #usage #constraints {
             type Id = #id_type;
@@ -152,6 +167,8 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
 
+    };
+    let legacy = (!manual_contract).then(|| quote! {
         #[automatically_derived]
         impl #generics ::openrust::contracts::auth::Authenticatable for #name #usage #constraints {
             fn username_field() -> &'static str {
@@ -179,7 +196,8 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
                 ::openrust::auth::__private::RememberTokenField::set_token(&mut self.#token, token);
             }
         }
-    })
+    });
+    Ok(quote!(#native #legacy))
 }
 
 fn field_name(field: &Field) -> &syn::Ident {

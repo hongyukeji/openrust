@@ -275,6 +275,8 @@ SQLite supports scalar containment and an array of scalar candidates. PostgreSQL
 
 ### Model Field References (Extension) {#model-field-references}
 
+For a declared model, `#[model]` generates typed column references. `fillable` and `casts` on the model attribute configure mass assignment and attribute conversion for callers that use raw attributes. Maintain the typed columns in the model declaration.
+
 Generate model field references from an existing database table without declaring each field. Run your application migrations first, then create a model or refresh an existing one:
 
 ```sh

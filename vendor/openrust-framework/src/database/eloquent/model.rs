@@ -1290,6 +1290,7 @@ pub trait Model: Sized + Send + Sync + 'static {
             )
             .await?;
             state.invalidate_value_objects();
+            self.__refresh_declared_column(column);
             Ok(self)
         }
     }

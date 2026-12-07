@@ -79,6 +79,8 @@ impl Seeder for DatabaseSeeder {
 
 ## 編譯期播種函式 {#compiled-seeders}
 
+預設應用程式執行 `database/seeders/mod.rs` 的 `database()`，它透過 `db:seed` 選定的連線呼叫型別化 `UserFactory`。指定 `DatabaseSeeder` 類別名稱也會執行同一套播種邏輯。
+
 在無參數、無泛型的安全非同步函式上加入 `#[seeder]`。函式所在的 crate 需要透過 `ApplicationBuilder::discover_services` 組裝，專案骨架已接入應用程式 crate。用 `#[seeder(default)]` 標記一個預設函式，也可用位置參數或 `--class` 指定已註冊的函式名稱。
 
 ```rust

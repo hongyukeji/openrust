@@ -4698,8 +4698,20 @@ async fn verify_default_application_seeder(root: &Root, mysql: Option<&str>) {
         command.output().unwrap()
     };
 
+    let source = include_str!("../app/models/user.rs");
+    let model = root.0.join("app/models/user.rs");
+    std::fs::create_dir_all(model.parent().unwrap()).unwrap();
+    std::fs::write(&model, source).unwrap();
+    let fields = run(&["model:fields", "User"]);
+    assert_eq!(fields.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&fields.stderr).contains("#[model]"));
+    assert_eq!(std::fs::read_to_string(model).unwrap(), source);
+
     success(run(&["migrate", "--force"]));
-    success(run(&["db:seed", "--database", database, "--force"]));
+    let seeded = run(&["db:seed", "--database", database, "--force"]);
+    let progress = String::from_utf8_lossy(&seeded.stderr);
+    assert!(progress.contains("database 完成"), "{progress}");
+    assert!(seeded.status.success(), "{progress}");
     let connection = root.connection(mysql, "database/database.sqlite");
     let user = connection
         .table("users")
@@ -4729,7 +4741,17 @@ async fn verify_default_application_seeder(root: &Root, mysql: Option<&str>) {
     );
     let duplicate = run(&["db:seed", "--database", database, "--force"]);
     assert_eq!(duplicate.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("DatabaseSeeder"));
+    let progress = String::from_utf8_lossy(&duplicate.stderr);
+    assert!(progress.contains("database 失败"), "{progress}");
+    let explicit = run(&[
+        "db:seed",
+        "--class=DatabaseSeeder",
+        "--database",
+        database,
+        "--force",
+    ]);
+    assert_eq!(explicit.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&explicit.stderr).contains("DatabaseSeeder"));
     assert_eq!(
         connection.table("users").count_column("*").await.unwrap(),
         1

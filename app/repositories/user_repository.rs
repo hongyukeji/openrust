@@ -1,4 +1,5 @@
 use openrust::database::{DatabaseError, DatabaseResult, Transaction};
+use openrust::model::Model;
 
 use super::repository::Repository;
 use crate::app::models::User;
@@ -15,7 +16,7 @@ impl Repository for UserRepository {
 impl UserRepository {
     pub(crate) async fn find_by_email(&self, email: &str) -> DatabaseResult<Option<User>> {
         let mut query = self.query()?;
-        query.r#where(User::EMAIL, "=", email);
+        query.r#where(User::EMAIL.name(), "=", email);
         query.first().await
     }
 
@@ -33,6 +34,8 @@ impl UserRepository {
             .await?
             .into_iter()
             .next()
-            .ok_or(DatabaseError::ModelNotFound(User::TABLE))
+            .ok_or_else(|| {
+                DatabaseError::ModelNotFound(User::from_state(Default::default()).get_table())
+            })
     }
 }

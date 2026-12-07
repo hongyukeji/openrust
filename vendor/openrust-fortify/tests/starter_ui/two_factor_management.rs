@@ -487,8 +487,7 @@ async fn cookie_second_factor_rejects_primary_proof_after_password_rotation() {
     );
     // 在另一客户端变更凭据；旧Cookie的主因素不能被有效TOTP复活。
     App::set_facade_application(Some(server._kernel.get_application()), async {
-        use openrust::database::eloquent::Model;
-        let mut query = app::models::User::query().unwrap();
+        let mut query = <app::models::User as openrust::model::Model>::query().unwrap();
         query.r#where("email", "=", "device@example.test");
         let mut user = query.first().await.unwrap().unwrap();
         openrust_fortify::starter::credentials::change_password(

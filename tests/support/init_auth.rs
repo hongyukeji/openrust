@@ -5,7 +5,7 @@ fn init_auth_tokens(
     Box::pin(async move {
         use openrust::{contracts::container::Container as _, database::eloquent::Model};
         let container = openrust::container::Container::get_instance();
-        let mut query = crate::app::models::User::query().unwrap();
+        let mut query = <crate::app::models::User as openrust::model::Model>::query().unwrap();
         query.r#where("email", "=", "alice@example.test");
         let user = query.first().await.unwrap().unwrap();
         let passport = openrust_passport::HasApiTokens::create_token(&user, "Init acceptance", &[])

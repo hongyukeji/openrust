@@ -162,6 +162,9 @@ async fn application_entries_reuse_and_override_eloquent() {
             table.big_increments("id");
             table.string("name", 255);
             table.string("email", 255);
+            table.string("password", 255);
+            table.string("remember_token", 100).nullable();
+            table.timestamp("email_verified_at", None).nullable();
             table.timestamp("created_at", None).nullable();
             table.timestamp("updated_at", None).nullable();
         })
@@ -256,8 +259,9 @@ async fn verify_service() {
     let user = UserRepository
         .create(
             [
-                (User::NAME.into(), "Before".into()),
-                (User::EMAIL.into(), "member@example.test".into()),
+                (User::NAME.name().into(), "Before".into()),
+                (User::EMAIL.name().into(), "member@example.test".into()),
+                (User::PASSWORD.name().into(), "fixture-password".into()),
             ]
             .into(),
         )
@@ -278,7 +282,7 @@ async fn verify_service() {
                     let mut user = UserRepository.find_for_update(transaction, id).await?;
                     assert!(
                         user.update_in_transaction(
-                            [(User::NAME.into(), "Rolled back".into())].into(),
+                            [(User::NAME.name().into(), "Rolled back".into())].into(),
                             transaction,
                         )
                         .await?
@@ -298,7 +302,10 @@ async fn verify_service() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.get_attribute(User::NAME), Some(&"After".into()));
+    assert_eq!(
+        stored.get_attribute(User::NAME.name()),
+        Some(&"After".into())
+    );
     assert!(matches!(
         service.rename(id + 1, "Missing").await,
         Err(DatabaseError::ModelNotFound("users"))

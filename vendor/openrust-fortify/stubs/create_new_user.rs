@@ -36,7 +36,7 @@ impl CreatesNewUsers for CreateNewUser {
                 .validate()
                 .await?;
             let password = Hash::make(super::text(input, "password")?, &HashOptions::new()).await?;
-            let user = User::create(
+            let user = <User as Model>::create(
                 [
                     ("name".into(), super::text(input, "name")?.into()),
                     ("email".into(), super::text(input, "email")?.into()),

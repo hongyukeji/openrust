@@ -1,69 +1,35 @@
 use openrust::{
     auth::{
-        AuthFuture, AuthIdentifier, AuthResult,
+        AuthFuture, AuthIdentifier, AuthResult, RememberToken,
         notifications::{ResetPassword, VerifyEmail},
     },
     contracts::auth::{Authenticatable, CanResetPassword, MustVerifyEmail},
-    database::{
-        Value,
-        eloquent::{Model, ModelMetadata, ModelState, casts::AttributeCast},
-    },
+    database::{Value, eloquent::casts::AttributeCast},
+    hash::PasswordHash,
+    model::{Model, model},
+    time::Timestamp,
 };
 
-openrust::model_fields! {
-    #[generated(command = "artisan model:fields User")]
-    User {
-        /// 用户表
-        TABLE = "users";
-        /// 主键
-        ID = "id";
-        /// 用户名
-        NAME = "name";
-        /// 邮箱
-        EMAIL = "email";
-        /// 邮箱验证时间
-        EMAIL_VERIFIED_AT = "email_verified_at";
-        /// 密码哈希
-        PASSWORD = "password";
-        /// 记住登录令牌
-        REMEMBER_TOKEN = "remember_token";
-        /// 创建时间
-        CREATED_AT = "created_at";
-        /// 更新时间
-        UPDATED_AT = "updated_at";
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct User(ModelState);
-
-impl Model for User {
-    type Key = i64;
-    type Create = openrust::database::eloquent::CreateBuilder<Self>;
-
-    fn metadata() -> &'static ModelMetadata {
-        static METADATA: ModelMetadata = ModelMetadata::new(User::TABLE)
-            .fillable(&[User::NAME, User::EMAIL, User::PASSWORD])
-            .hidden(&[User::PASSWORD, User::REMEMBER_TOKEN]);
-        &METADATA
-    }
-
-    fn casts() -> &'static [(&'static str, AttributeCast)] {
-        &[
-            (Self::EMAIL_VERIFIED_AT, AttributeCast::DateTime),
-            (User::PASSWORD, AttributeCast::Hashed),
-        ]
-    }
-
-    fn from_state(state: ModelState) -> Self {
-        Self(state)
-    }
-    fn state(&self) -> &ModelState {
-        &self.0
-    }
-    fn state_mut(&mut self) -> &mut ModelState {
-        &mut self.0
-    }
+#[model(
+    fillable = ["name", "email", "password"],
+    casts = [
+        ("email_verified_at", AttributeCast::DateTime),
+        ("password", AttributeCast::Hashed),
+    ],
+)]
+#[derive(openrust::auth::Authenticatable)]
+#[auth(manual_contract)]
+pub(crate) struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub email_verified_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub password: Option<PasswordHash>,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 }
 
 impl Authenticatable for User {
@@ -76,19 +42,22 @@ impl Authenticatable for User {
             .unwrap_or_else(|| AuthIdentifier::String(String::new()))
     }
     fn get_auth_password_name(&self) -> &str {
-        User::PASSWORD
+        User::PASSWORD.name()
     }
     fn get_auth_password(&self) -> Option<&str> {
-        text(self.get_attribute(User::PASSWORD))
+        text(self.get_attribute(User::PASSWORD.name()))
     }
     fn get_remember_token(&self) -> Option<&str> {
-        text(self.get_attribute(User::REMEMBER_TOKEN))
+        text(self.get_attribute(User::REMEMBER_TOKEN.name()))
     }
     fn set_remember_token(&mut self, token: Option<String>) {
-        self.set_attribute(User::REMEMBER_TOKEN, token.map_or(Value::Null, Value::Text));
+        self.set_attribute(
+            User::REMEMBER_TOKEN.name(),
+            token.map_or(Value::Null, Value::Text),
+        );
     }
     fn get_remember_token_name(&self) -> &str {
-        User::REMEMBER_TOKEN
+        User::REMEMBER_TOKEN.name()
     }
     fn get_auth_attribute(&self, name: &str) -> AuthResult<Option<Value>> {
         self.get_attribute_value(name).map_err(Into::into)
@@ -106,7 +75,7 @@ impl Authenticatable for User {
 
 impl CanResetPassword for User {
     fn get_email_for_password_reset(&self) -> &str {
-        text(self.get_attribute(Self::EMAIL)).unwrap_or_default()
+        text(self.get_attribute(Self::EMAIL.name())).unwrap_or_default()
     }
 
     fn send_password_reset_notification<'a>(
@@ -124,7 +93,7 @@ impl MustVerifyEmail for User {
             .try_into()
     }
     fn has_verified_email(&self) -> bool {
-        self.get_attribute(Self::EMAIL_VERIFIED_AT)
+        self.get_attribute(Self::EMAIL_VERIFIED_AT.name())
             .is_some_and(|value| *value != Value::Null)
     }
 
@@ -150,9 +119,9 @@ impl User {
         openrust::auth::email_verification::set_verification(
             self,
             verified,
-            Self::EMAIL,
-            Self::EMAIL_VERIFIED_AT,
-            Self::UPDATED_AT,
+            Self::EMAIL.name(),
+            Self::EMAIL_VERIFIED_AT.name(),
+            Self::UPDATED_AT.name(),
         )
         .await
     }

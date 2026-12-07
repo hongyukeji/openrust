@@ -13,6 +13,21 @@ fn is_user(ty: &Type) -> bool {
 }
 const MODEL_PATH: &[&str] = &["openrust", "model", "model"];
 
+pub(super) fn model_attribute(file: &syn::File, attribute: &Attribute) -> bool {
+    let path = attribute.path();
+    path.segments.len() == MODEL_PATH.len()
+        && path
+            .segments
+            .iter()
+            .zip(MODEL_PATH)
+            .all(|(segment, name)| segment.ident == *name)
+        || path.get_ident().is_some_and(|binding| {
+            file.items.iter().any(|item| {
+            matches!(item, Item::Use(import) if imports_model(&import.tree, binding, MODEL_PATH))
+        })
+        })
+}
+
 fn imports_model(tree: &UseTree, binding: &syn::Ident, path: &[&str]) -> bool {
     match (tree, path) {
         (UseTree::Group(group), _) => group
@@ -312,14 +327,10 @@ impl<'a> UserModelSource<'a> {
         &self,
         user: &'b ItemStruct,
     ) -> Result<Option<&'b Attribute>, ConsoleError> {
-        let mut attributes = user.attrs.iter().filter(|attribute| {
-            let path = attribute.path();
-            path.segments.len() == MODEL_PATH.len()
-                && path.segments.iter().zip(MODEL_PATH).all(|(segment, name)| segment.ident == *name)
-                || path.get_ident().is_some_and(|binding| self.file.items.iter().any(|item| {
-                    matches!(item, Item::Use(import) if imports_model(&import.tree, binding, MODEL_PATH))
-                }))
-        });
+        let mut attributes = user
+            .attrs
+            .iter()
+            .filter(|attribute| model_attribute(&self.file, attribute));
         let attribute = attributes.next();
         if attributes.next().is_some()
             || (attribute.is_some() && !matches!(user.fields, syn::Fields::Named(_)))

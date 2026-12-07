@@ -52,6 +52,8 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 在具名结构体上使用 `#[derive(Authenticatable)]`，结构体须包含标识、密码哈希和记住登录令牌字段。后两项可用 `Option` 表示没有对应凭据。默认读取 `id`、`password` 和 `remember_token`，可通过 `#[auth(...)]` 指定其他字段。登录字段采用 `username` 标记或邮箱字段。
 
+该派生同时实现 `openrust::contracts::auth::Authenticatable`。模型为密码重置、邮箱验证或动态属性自行实现该契约时，添加 `#[auth(manual_contract)]`，即可同时使用类型化派生和显式实现。默认 `User` 采用这种写法。
+
 ```rust
 use openrust::{
     auth::{Authenticatable, RememberToken},

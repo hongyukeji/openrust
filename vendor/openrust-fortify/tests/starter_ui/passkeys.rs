@@ -197,7 +197,7 @@ async fn passwordless_user_confirms_with_passkey_and_safely_establishes_a_passwo
         200
     );
     App::set_facade_application(Some(server._kernel.get_application()), async {
-        let mut query = app::models::User::query().unwrap();
+        let mut query = <app::models::User as openrust::model::Model>::query().unwrap();
         query.r#where("email", "=", "device@example.test");
         let mut user = query.first().await.unwrap().unwrap();
         let column = user.get_auth_password_name().to_owned();
@@ -237,7 +237,7 @@ async fn passwordless_user_confirms_with_passkey_and_safely_establishes_a_passwo
         200
     );
     let key = App::set_facade_application(Some(server._kernel.get_application()), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await

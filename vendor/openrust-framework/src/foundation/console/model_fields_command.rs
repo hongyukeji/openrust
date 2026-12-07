@@ -99,6 +99,11 @@ impl Command for ModelFieldsCommand {
                 let class = parts.last().expect("validated");
                 let path = model_path(app, &parts);
                 let previous = source_edit::read(&path)?;
+                if source_edit::is_declarative_model(&previous, class)? {
+                    return Err(ConsoleError::new(format!(
+                        "模型 [{name}] 的类型化列由 #[model] 生成，请在声明中维护字段。"
+                    )));
+                }
                 let definition = compiled_definition(&parts)?;
                 let literals = table_literals(&previous, class)?;
                 let declared = literals.first().map(|(_, table)| table.as_str());

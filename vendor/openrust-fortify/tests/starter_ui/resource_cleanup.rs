@@ -61,7 +61,7 @@ async fn resource_cleanup_queue_and_ledger_rollback_together_and_committed_worke
             .unwrap();
         let cleanup = app.make::<ResourceCleanup>().await.unwrap();
         let queue = app.make::<QueueManager>().await.unwrap();
-        let user = app::models::User::query_on(&db)
+        let user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()
@@ -185,7 +185,7 @@ async fn resource_cleanup_rejects_nontransactional_queue_and_unowned_paths_witho
             .unwrap();
         let cleanup = app.make::<ResourceCleanup>().await.unwrap();
         let queue = app.make::<QueueManager>().await.unwrap();
-        let user = app::models::User::query_on(&db)
+        let user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()
@@ -258,7 +258,7 @@ async fn resource_cleanup_storage_failure_remains_trackable_and_redelivery_recov
             .unwrap();
         let cleanup = app.make::<ResourceCleanup>().await.unwrap();
         let queue = app.make::<QueueManager>().await.unwrap();
-        let mut user = app::models::User::query_on(&db)
+        let mut user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()
@@ -380,7 +380,7 @@ async fn avatar_reservation_attached_in_user_transaction_survives_cancellation_a
             .unwrap();
         let cleanup = app.make::<ResourceCleanup>().await.unwrap();
         let queue = app.make::<QueueManager>().await.unwrap();
-        let user = app::models::User::query_on(&db)
+        let user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()
@@ -446,7 +446,7 @@ async fn avatar_reservation_rolled_back_attachment_and_late_write_are_reclaimed_
             .unwrap();
         let cleanup = app.make::<ResourceCleanup>().await.unwrap();
         let queue = app.make::<QueueManager>().await.unwrap();
-        let user = app::models::User::query_on(&db)
+        let user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()
@@ -529,7 +529,7 @@ async fn avatar_reservation_abandoned_upload_is_reclaimed_and_cannot_attach_afte
             .unwrap();
         let cleanup = app.make::<ResourceCleanup>().await.unwrap();
         let queue = app.make::<QueueManager>().await.unwrap();
-        let user = app::models::User::query_on(&db)
+        let user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()

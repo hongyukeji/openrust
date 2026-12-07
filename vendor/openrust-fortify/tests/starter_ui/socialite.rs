@@ -2,10 +2,7 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use openrust::{
     contracts::auth::Authenticatable as _,
-    database::{
-        eloquent::Model,
-        migrations::{MigrationEntry, MigrationRegistry, Migrator},
-    },
+    database::migrations::{MigrationEntry, MigrationRegistry, Migrator},
     http::HttpFuture,
     support::{
         ProviderResult, ServiceProvider,
@@ -382,7 +379,7 @@ async fn socialite_web_creates_verified_account_enforces_state_and_never_links_m
         };
         assert!(!data.contains("fixture-token"));
         assert!(!data.contains("fixture-secret"));
-        let user = app::models::User::query_on(&db)
+        let user = <app::models::User as openrust::model::Model>::query_on(&db)
             .first()
             .await
             .unwrap()

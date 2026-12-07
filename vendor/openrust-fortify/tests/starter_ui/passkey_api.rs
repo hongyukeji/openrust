@@ -131,7 +131,7 @@ async fn token_passkeys_enroll_login_confirm_and_preserve_last_primary_without_c
         Some(server._kernel.get_application()),
         async {
             use openrust::{contracts::auth::Authenticatable as _, database::eloquent::Model};
-            let mut query = app::models::User::query().unwrap();
+            let mut query = <app::models::User as openrust::model::Model>::query().unwrap();
             query.r#where("email", "=", "device@example.test");
             let mut user = query.first().await.unwrap().unwrap();
             let column = user.get_auth_password_name().to_owned();

@@ -1571,7 +1571,8 @@ async fn stateless_factor_challenges_reject_replay_and_consume_recovery_codes_at
             .unwrap()
             .connection(None)
             .unwrap();
-        let mut query = app::models::User::query_on(&db).use_write_pdo();
+        let mut query =
+            <app::models::User as openrust::model::Model>::query_on(&db).use_write_pdo();
         query.r#where("email", "=", "device@example.test");
         let mut user = query.first().await.unwrap().unwrap();
         openrust_fortify::starter::credentials::revoke_all(&mut user)
@@ -3856,7 +3857,7 @@ async fn profile_api_requires_email_proof_and_keeps_validation_and_verification_
     assert!(body.get("data").is_none());
     assert!(headers.contains("no-store"));
     App::set_facade_application(Some(server._kernel.get_application()), async {
-        let mut query = app::models::User::query().unwrap();
+        let mut query = <app::models::User as openrust::model::Model>::query().unwrap();
         query.r#where("email", "=", "updated@example.test");
         let user = query.first().await.unwrap().unwrap();
         assert_eq!(
@@ -4344,7 +4345,7 @@ async fn profile_password_transaction_rejects_other_application_connections_and_
         .unwrap();
     assert_eq!(first.get_name(), second.get_name());
     App::set_facade_application(Some(app), async {
-        let mut user = app::models::User::query_on(&first)
+        let mut user = <app::models::User as openrust::model::Model>::query_on(&first)
             .first()
             .await
             .unwrap()
@@ -4372,7 +4373,7 @@ async fn profile_password_transaction_rejects_other_application_connections_and_
         .await
         .unwrap();
         tx.roll_back(None).await.unwrap();
-        let mut original = app::models::User::query_on(&first)
+        let mut original = <app::models::User as openrust::model::Model>::query_on(&first)
             .first()
             .await
             .unwrap()
@@ -4443,13 +4444,12 @@ async fn profile_legacy_action_is_rejected_without_falling_back_to_nontransactio
 #[cfg(feature = "sanctum")]
 #[tokio::test]
 async fn password_tokens_cannot_reset_a_new_owner_after_email_reassignment() {
-    use openrust::database::eloquent::Model as _;
     use openrust::support::facades::{App, Facade as _};
     let server = start().await;
     register_token_user(&server).await;
     let app = server._kernel.get_application();
     let old = App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -4501,13 +4501,12 @@ async fn password_tokens_cannot_reset_a_new_owner_after_email_reassignment() {
 #[cfg(feature = "sanctum")]
 #[tokio::test]
 async fn password_tokens_from_stale_credential_snapshots_fail_and_fresh_tokens_still_reset() {
-    use openrust::database::eloquent::Model as _;
     use openrust::support::facades::{App, Facade as _};
     let server = start().await;
     register_token_user(&server).await;
     let app = server._kernel.get_application();
     let stale = App::set_facade_application(Some(app), async {
-        app::models::User::query()
+        <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -4540,7 +4539,7 @@ async fn password_tokens_from_stale_credential_snapshots_fail_and_fresh_tokens_s
         422
     );
     let fresh = App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -4577,7 +4576,7 @@ async fn password_tokens_bind_primary_keys_even_when_passwordless_owners_share_o
     assert_eq!(token_client_request(server.address,"/api/auth/register",json!({"name":"第二用户","email":"next-owner@example.test","password":"long-password-123","password_confirmation":"long-password-123"})).await.0,201);
     let app = server._kernel.get_application();
     let (old, fresh) = App::set_facade_application(Some(app), async {
-        let mut first = app::models::User::query()
+        let mut first = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .find(1)
             .await
@@ -4610,7 +4609,7 @@ async fn password_tokens_bind_primary_keys_even_when_passwordless_owners_share_o
             .save()
             .await
             .unwrap();
-        let mut second = app::models::User::query()
+        let mut second = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .find(2)
             .await
@@ -4658,13 +4657,12 @@ async fn password_tokens_bind_primary_keys_even_when_passwordless_owners_share_o
 #[tokio::test]
 async fn password_tokens_credential_version_rejects_late_links_without_password_changes() {
     use openrust::contracts::auth::Authenticatable as _;
-    use openrust::database::eloquent::Model as _;
     use openrust::support::facades::{App, Facade as _};
     let server = start().await;
     register_token_user(&server).await;
     let app = server._kernel.get_application();
     let stale = App::set_facade_application(Some(app), async {
-        app::models::User::query()
+        <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -4690,7 +4688,7 @@ async fn password_tokens_credential_version_rejects_late_links_without_password_
         204
     );
     let late = App::set_facade_application(Some(app), async {
-        let fresh = app::models::User::query()
+        let fresh = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await
@@ -4739,13 +4737,12 @@ impl openrust_fortify::contracts::ResetsUserPasswords for PausingResetAction {
 #[cfg(feature = "sanctum")]
 #[tokio::test]
 async fn password_tokens_claimed_before_email_change_cannot_apply_after_it_commits() {
-    use openrust::database::eloquent::Model as _;
     use openrust::support::facades::{App, Facade as _};
     let server = start().await;
     register_token_user(&server).await;
     let app = server._kernel.get_application();
     let reset = App::set_facade_application(Some(app), async {
-        let user = app::models::User::query()
+        let user = <app::models::User as openrust::model::Model>::query()
             .unwrap()
             .first()
             .await

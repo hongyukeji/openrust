@@ -79,6 +79,8 @@ impl Seeder for DatabaseSeeder {
 
 ## Compiled seeder functions {#compiled-seeders}
 
+The default application runs `database()` in `database/seeders/mod.rs`. It calls the typed `UserFactory` on the connection selected by `db:seed`. The `DatabaseSeeder` class name also invokes the same seed logic.
+
 Use `#[seeder]` on a safe, non-generic async function with no arguments. Its crate must be included in `ApplicationBuilder::discover_services`. The application skeleton already includes the application crate. Mark one function `#[seeder(default)]` to select it for `db:seed`. Select any registered function by name with the positional argument or `--class`.
 
 ```rust

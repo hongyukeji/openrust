@@ -60,14 +60,19 @@ impl Options {
         }
     }
 
-    fn hidden_columns(&self) -> Result<Vec<LitStr>> {
-        let Some(value) = self.0.get("hidden") else {
-            return Ok(Vec::new());
+    fn array(&self, option: &str) -> Result<Option<&syn::ExprArray>> {
+        match self.0.get(option) {
+            None => Ok(None),
+            Some(Expr::Array(array)) => Ok(Some(array)),
+            Some(value) => Err(Error::new_spanned(value, format!("`{option}` 需要数组"))),
+        }
+    }
+
+    fn column_names(&self, option: &str) -> Result<Option<Vec<LitStr>>> {
+        let Some(array) = self.array(option)? else {
+            return Ok(None);
         };
-        let Expr::Array(array) = value else {
-            return Err(Error::new_spanned(value, "`hidden` 需要列名字符串数组"));
-        };
-        array
+        let names = array
             .elems
             .iter()
             .map(|value| match value {
@@ -75,9 +80,13 @@ impl Options {
                     lit: Lit::Str(name),
                     ..
                 }) if identifier(&name.value()) => Ok(name.clone()),
-                _ => Err(Error::new_spanned(value, "隐藏列名必须是 SQL 标识符字符串")),
+                _ => Err(Error::new_spanned(
+                    value,
+                    format!("`{option}` 列名必须是 SQL 标识符字符串"),
+                )),
             })
-            .collect()
+            .collect::<Result<_>>()?;
+        Ok(Some(names))
     }
 
     fn flag(&self, name: &str) -> Result<bool> {
@@ -746,6 +755,8 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         "morph",
         "hooks",
         "hidden",
+        "fillable",
+        "casts",
     ])?;
     let has_hooks = options.flag("hooks")?;
     if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
@@ -773,7 +784,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let serde = explicit_serialize || has_derive(&item.attrs, "Deserialize");
     let auto_clone = (!has_derive(&item.attrs, "Clone")).then(|| quote!(#[derive(Clone)]));
     let mut hidden_names = HashSet::new();
-    let mut hidden = options.hidden_columns()?;
+    let mut hidden = options.column_names("hidden")?.unwrap_or_default();
     hidden.retain(|name| hidden_names.insert(name.value()));
     let mut columns = Vec::new();
     let mut relations = Vec::new();
@@ -1189,10 +1200,20 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         &columns,
         (relation_setters, &morph_updates),
     );
-    let fillable = columns
-        .iter()
-        .filter(|column| column.field != key.field)
-        .map(|column| &column.column);
+    let fillable = options.column_names("fillable")?.unwrap_or_else(|| {
+        columns
+            .iter()
+            .filter(|column| column.field != key.field)
+            .map(|column| column.column.clone())
+            .collect()
+    });
+    let casts = options.array("casts")?.map(|values| {
+        quote! {
+            fn casts() -> &'static [(&'static str, #framework::casts::AttributeCast)] {
+                &#values
+            }
+        }
+    });
     let timestamp = |name: &str| {
         columns
             .iter()
@@ -1503,6 +1524,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #connection;
                 &META
             }
+            #casts
             #route
             #inverse_lookup
             #delete_hook

@@ -1,46 +1,29 @@
-use openrust::database::{
-    Value,
-    eloquent::{
-        Attributes,
-        factories::{Factory, HasFactory},
-    },
+use openrust::{
+    database::DatabaseResult,
+    model::{Faker, IntoCreate, create, factory},
+    time::Timestamp,
 };
 
 use crate::app::models::User;
 
+#[factory(User)]
 pub(crate) struct UserFactory;
 
 impl UserFactory {
-    pub(crate) fn factory() -> Factory<User> {
-        Factory::try_with_faker(|faker| {
-            let now = jiff::Timestamp::now();
-            Ok(Attributes::from([
-                ("name".into(), faker.name().into()),
-                ("email".into(), faker.unique(false).safe_email()?.into()),
-                (
-                    "email_verified_at".into(),
-                    now.strftime("%Y-%m-%dT%H:%M:%S%.f%:z").to_string().into(),
-                ),
-                ("password".into(), "password".into()),
-                (
-                    "remember_token".into(),
-                    faker.regexify("[A-Za-z0-9]{10}")?.into(),
-                ),
-            ]))
-        })
+    fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<User>> {
+        let email = fake.unique(false).safe_email()?;
+        let remember_token = fake.regexify("[A-Za-z0-9]{10}")?;
+        Ok(create!(User {
+            name: fake.name(),
+            email,
+            email_verified_at: Timestamp::now(),
+            password: "password",
+            remember_token,
+        }))
     }
 
-    #[allow(
-        dead_code,
-        reason = "Application factory state available to tests and seeders"
-    )]
-    pub(crate) fn unverified() -> Factory<User> {
-        Self::factory().set("email_verified_at", Value::Null)
-    }
-}
-
-impl HasFactory for User {
-    fn factory() -> Factory<Self> {
-        UserFactory::factory()
+    #[allow(dead_code, reason = "供应用 Seeder 和测试选择未验证状态")]
+    pub(crate) fn unverified(self) -> Self {
+        self.state(|user, _| user.email_verified_at(None::<Timestamp>))
     }
 }

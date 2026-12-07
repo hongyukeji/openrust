@@ -131,7 +131,7 @@ fn passport_install_probe(_: &mut openrust::http::Request) -> openrust::http::Ht
     Box::pin(async move {
         use openrust::database::{Value,eloquent::{Model,Attributes}};
         use openrust_passport::HasApiTokens;
-        let mut query=crate::app::models::User::query().unwrap();query.r#where("email","=","installed@test");
+        let mut query=<crate::app::models::User as openrust::model::Model>::query().unwrap();query.r#where("email","=","installed@test");
         let user=if let Some(user)=query.first().await.unwrap(){user}else{
             let mut user=crate::app::models::User::new_instance(Attributes::new()).unwrap();
             user.force_fill_async(Attributes::from([("name".into(),Value::Text("Installed".into())),("email".into(),Value::Text("installed@test".into())),("password".into(),Value::Text("password".into()))])).await.unwrap();
@@ -149,7 +149,7 @@ fn sanctum_install_probe(_: &mut openrust::http::Request) -> openrust::http::Htt
         let app = openrust::container::Container::get_instance();
         let sanctum = app.make::<openrust::sanctum::Sanctum>().unwrap();
         let database = app.make::<openrust::database::DatabaseManager>().unwrap();
-        let mut query = crate::app::models::User::query().unwrap();
+        let mut query = <crate::app::models::User as openrust::model::Model>::query().unwrap();
         query.r#where("email", "=", "installed@test");
         let user = query.first().await.unwrap().unwrap();
         let issued = openrust::sanctum::HasApiTokens::create_token(&user, &sanctum, &database, "Separate Sanctum token", &["read"], None).await.unwrap();

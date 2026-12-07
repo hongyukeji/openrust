@@ -1,7 +1,7 @@
 use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::auth::Authenticatable,
-    database::{Db, Value, eloquent::Model},
+    database::{Db, Value},
     events::Dispatcher,
     foundation::{Application, configuration::Routing},
     support::facades::Artisan,
@@ -31,8 +31,11 @@ impl Command for Complete {
                 .get_schema_builder()
                 .create("users", |table| {
                     table.big_integer("id").primary();
+                    table.string("name", 255).default("Fixture");
                     table.string("email", 255);
+                    table.string("password", 255).nullable();
                     table.string("remember_token", 100).nullable();
+                    table.timestamp("email_verified_at", None).nullable();
                     table.timestamps();
                 })
                 .await
@@ -47,7 +50,7 @@ impl Command for Complete {
                 .into()])
                 .await
                 .unwrap();
-            let mut user = models::User::query_on(&connection)
+            let mut user = <models::User as openrust::model::Model>::query_on(&connection)
                 .find(7_i64)
                 .await
                 .unwrap()
