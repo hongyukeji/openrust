@@ -236,7 +236,7 @@ impl fmt::Display for PaginationError {
 
 impl std::error::Error for PaginationError {}
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Links {
     pub(super) path: String,
     pub(super) name: String,

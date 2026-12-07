@@ -9,7 +9,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap as _};
 use super::{Links, PaginationResult, PaginatorOptions, page_offset, page_size};
 
 /// An offset-based page that checks for one extra row.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct SimplePaginator<T> {
     pub(super) items: Vec<T>,
     pub(super) keys: Option<Vec<ArrayKey>>,
@@ -100,10 +100,10 @@ impl<T> SimplePaginator<T> {
         }
     }
 
-    pub fn per_page(&self) -> u64 {
+    pub const fn per_page(&self) -> u64 {
         self.per_page
     }
-    pub fn current_page(&self) -> u64 {
+    pub const fn current_page(&self) -> u64 {
         self.page
     }
     /// Overrides the look-ahead result when a search engine provides a total.
@@ -112,7 +112,7 @@ impl<T> SimplePaginator<T> {
         self
     }
 
-    pub fn has_more_pages(&self) -> bool {
+    pub const fn has_more_pages(&self) -> bool {
         self.more
     }
     pub fn has_pages(&self) -> bool {

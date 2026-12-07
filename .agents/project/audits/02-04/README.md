@@ -946,6 +946,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 独立 Rust 消费者复验四个返回类型通过。三语 VitePress 构建和根路径、`/docs/` 下的 18 项浏览器检查通过。全仓 Rust 格式及差异检查通过，品牌扫描维持原 44 条结果。证据位于 `target/tmp/rel-v01-wsl/lr03-cursor-result-contract/`。
 - 固定上游允许带填充的 Base64，按排序列均可取值认定游标，并将已接受的原始文本交给 Inertia。当前输入边界及日期、时间、十进制数、UUID、ULID 游标标签继续核对。独立消费者另行复现三种结果的 `Clone` 和页码／条数取值方法的 `const` 差异。搜索扩展的分页回调和剩余关系入口仍在范围内。
 
+## LR-03 分页结果的 Clone 与常量访问器
+
+- 从 `master` 的 `8c6e6eaa3` 接续。固定 Laravel Rust 的三种结果均在记录类型实现 `Clone` 时可复制，页码和每页条数等数值可在常量上下文中读取。独立消费者在本批改动前复现复制和常量访问失败。 [固定偏移分页模块](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/mod.rs) · [固定游标分页模块](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs)
+- `Paginator` 提供固有的 `current_page`、`per_page` 和 `total` 常量访问器。`SimplePaginator` 的 `current_page`、`per_page` 和 `has_more_pages`，以及 `CursorPaginator` 的 `per_page` 也可在常量上下文调用。副本保留记录及游标数据，链接配置各自独立。
+- WSL2 Ubuntu 24.04 x86_64、最低 Rust 1.95.0 下，独立消费者编译验证三种结果的 `Clone`、常量读取及 `Paginator` 的固有调用。`cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test api_resources --test inertia_scroll --no-run` 后运行 20 项消费者测试。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的真实 TCP HTTP 均验证副本使用独立路径和查询值，原页链接与游标可继续前后翻页。资源响应和 Inertia 回归均通过。三语 VitePress 构建、18 项浏览器检查、全仓 Rust 格式及差异检查通过。品牌扫描维持原 44 条结果。证据位于 `target/tmp/rel-v01-wsl/lr03-pagination-result-traits/`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

@@ -62,6 +62,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 返回 `Option<String>`。向 `CursorOptions` 传入借用的 `Cursor` 时，调用 `next_cursor_value()` 或 `previous_cursor_value()`。游标超过编码长度上限时没有文本或链接，序列化该页会返回编码错误。
 
+三种分页器的记录类型实现 `Clone` 时，分页器也可以克隆。副本的链接选项独立，可以使用不同的路径或查询字符串。
+
 ## 手工创建分页器 {#manually-creating-a-paginator}
 
 数据已在内存时，将当前页切片和切片前的总数传给 `Paginator::new(items, total, per_page, page)`。使用 `SimplePaginator::new` 时，有下一页就额外传入一条记录。`CursorPaginator::new` 还需要回调来提取边界记录的命名排序键。请求上一页时，按反向查询顺序传入记录，分页器会恢复显示顺序。

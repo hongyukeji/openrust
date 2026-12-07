@@ -7,7 +7,7 @@ use super::{
 };
 
 /// An offset-based page with a total result count.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Paginator<T> {
     inner: SimplePaginator<T>,
     total: u64,
@@ -111,7 +111,15 @@ impl<T> Paginator<T> {
         )
     }
 
-    pub fn total(&self) -> u64 {
+    pub const fn current_page(&self) -> u64 {
+        self.inner.current_page()
+    }
+
+    pub const fn per_page(&self) -> u64 {
+        self.inner.per_page()
+    }
+
+    pub const fn total(&self) -> u64 {
         self.total
     }
     pub fn last_page(&self) -> u64 {

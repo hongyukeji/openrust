@@ -62,6 +62,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `next_cursor()`, `previous_cursor()`, `next_page_url()`, and `previous_page_url()` return `Option<String>`. Use `next_cursor_value()` or `previous_cursor_value()` when a `CursorOptions` call needs a borrowed `Cursor`. A cursor that exceeds the encoding limit has no text or URL. Serializing that page reports the encoding error.
 
+All three paginator types implement `Clone` when their items do. A clone has its own link options, so it can use a different path or query string.
+
 ## Manually Creating a Paginator {#manually-creating-a-paginator}
 
 When the records are already in memory, call `Paginator::new(items, total, per_page, page)` with the current slice and the total before slicing. For `SimplePaginator::new`, include one extra item when another page exists. For `CursorPaginator::new`, also supply a callback that extracts each boundary item's named sort keys. For a previous-page cursor, supply items in reverse fetch order so the paginator can restore display order.

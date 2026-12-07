@@ -381,6 +381,7 @@ fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             .with_query_string();
         let cursor_token: Option<String> = cursor.next_cursor();
         let previous_link: Option<String> = cursor.previous_page_url();
+        let copied_cursor = cursor.clone().with_path("/copied-cursor");
         let model = Article::query()?
             .paginate(2)
             .page_name("model")
@@ -390,7 +391,7 @@ fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         Response::json(
             StatusCode::OK,
             json!({"numbered":numbered,"simple":simple,"cursor":cursor,"model":model,"far":far,
-                "cursor_token":cursor_token,"previous_link":previous_link}),
+                "cursor_token":cursor_token,"previous_link":previous_link,"copied_cursor":copied_cursor}),
         )
     })
 }
@@ -417,6 +418,8 @@ fn native_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .map_err(manual_error)?
             .with_path("/manual-simple")
             .appends([("tag", "a"), ("tag", "b")]);
+        let page_copy = page.clone().with_path("/copied-articles");
+        let simple_copy = simple.clone().appends([("tag", "copy")]);
         Response::json(
             StatusCode::OK,
             json!({
@@ -424,8 +427,10 @@ fn native_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 "name":page.page_name(),
                 "next":page.next_page_url(),
                 "items":page.into_items(),
+                "copied_next":page_copy.next_page_url(),
                 "simple_next":simple.next_page_url(),
                 "simple_items":simple.into_items(),
+                "copied_simple_next":simple_copy.next_page_url(),
             }),
         )
     })
@@ -3418,6 +3423,17 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(pending["far"]["data"], json!([]));
     let next = pending["cursor"]["next_page_url"].as_str().unwrap();
     assert!(next.contains("since="));
+    assert!(next.starts_with("/api/pending-page?"));
+    assert!(
+        pending["copied_cursor"]["next_page_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("/copied-cursor?")
+    );
+    assert_eq!(
+        pending["copied_cursor"]["next_cursor"],
+        pending["cursor"]["next_cursor"]
+    );
     assert_eq!(pending["cursor_token"], pending["cursor"]["next_cursor"]);
     assert!(pending["previous_link"].is_null());
     let next_page = request(address, next).await;
@@ -3463,6 +3479,13 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         "/manual-articles?tag=a&tag=b&sort=title&page=3"
     );
     assert_eq!(page["simple_next"], "/manual-simple?tag=a&tag=b&page=2");
+    assert_eq!(page["copied_simple_next"], "/manual-simple?tag=copy&page=2");
+    assert!(
+        page["copied_next"]
+            .as_str()
+            .unwrap()
+            .starts_with("/copied-articles?")
+    );
     assert_eq!(page["simple_items"], json!([1, 2]));
     for (input, expected) in [
         ("0", 1),

@@ -8,7 +8,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap as _};
 use super::{Cursor, Links, PaginationResult, PaginatorOptions, page_size};
 
 /// A page positioned by ordered column values.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct CursorPaginator<T> {
     items: Vec<T>,
     per_page: u64,
@@ -19,7 +19,7 @@ pub struct CursorPaginator<T> {
     more: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct CursorEdge {
     value: Cursor,
     encoded: PaginationResult<String>,
@@ -122,7 +122,7 @@ impl<T> CursorPaginator<T> {
     pub fn into_items(self) -> Vec<T> {
         self.items
     }
-    pub fn per_page(&self) -> u64 {
+    pub const fn per_page(&self) -> u64 {
         self.per_page
     }
     pub fn cursor(&self) -> Option<&Cursor> {
