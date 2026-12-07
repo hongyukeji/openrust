@@ -464,9 +464,24 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search/meilisearch/metadata", search_meilisearch_metadata)?;
     Route::get("/search/typesense", search_typesense)?;
     Route::get("/search/typesense/semantic", search_typesense_semantic)?;
+    Route::get("/search/turbopuffer", search_turbopuffer)?;
     Route::get("/search/meilisearch/semantic", search_meilisearch_semantic)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_turbopuffer(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("rust").map_err(internal)?
+            .within("puffer.scout_articles_index")
+            .where_in("id", vec![1_i64.into(), 2_i64.into()])
+            .options(json!({"include_attributes":["title"],"filters":["visible","Eq",true],"consistency":{"level":"strong"}}))
+            .paginate_raw_with(1, None, PaginatorOptions {
+                page_name: Some("hits"),
+                ..Default::default()
+            }).await.map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_typesense_semantic(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1942,6 +1957,255 @@ async fn scout_typesense_uses_node_paths_and_maps_grouped_results_after_failover
     for (_, server) in servers {
         server.abort();
     }
+}
+
+#[tokio::test]
+async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pagination() {
+    use axum::{
+        Router,
+        body::to_bytes,
+        extract::{Request as WireRequest, State},
+        http::{Method, StatusCode},
+        response::IntoResponse as _,
+    };
+    #[derive(Default)]
+    struct Namespace {
+        requests: Vec<(Method, String, Json)>,
+        rows: BTreeMap<u64, Json>,
+    }
+    let namespace = Arc::new(Mutex::new(Namespace::default()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/test", listener.local_addr().unwrap());
+    let app = Router::new()
+        .fallback(
+            |State(namespace): State<Arc<Mutex<Namespace>>>, request: WireRequest| async move {
+                let (request, body) = request.into_parts();
+                if request
+                    .headers
+                    .get("authorization")
+                    .and_then(|value| value.to_str().ok())
+                    != Some("Bearer local-scout-fixture")
+                {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                let body = to_bytes(body, 1024 * 1024).await.unwrap();
+                let body: Json = if body.is_empty() {
+                    Json::Null
+                } else {
+                    serde_json::from_slice(&body).unwrap()
+                };
+                let path = request.uri.path();
+                let mut namespace = namespace.lock().unwrap();
+                namespace
+                    .requests
+                    .push((request.method.clone(), path.to_owned(), body.clone()));
+                if request.method == Method::DELETE {
+                    namespace.rows.clear();
+                    return StatusCode::OK.into_response();
+                }
+                if !path.ends_with("/query") {
+                    for row in body["upsert_rows"].as_array().into_iter().flatten() {
+                        namespace
+                            .rows
+                            .insert(row["id"].as_u64().unwrap(), row.clone());
+                    }
+                    for id in body["deletes"].as_array().into_iter().flatten() {
+                        namespace.rows.remove(&id.as_u64().unwrap());
+                    }
+                    return StatusCode::OK.into_response();
+                }
+                if namespace.rows.is_empty() {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                let rows: Vec<_> = namespace
+                    .rows
+                    .values()
+                    .filter(|row| row["__soft_deleted"] == 0)
+                    .collect();
+                if body.get("aggregate_by").is_some() {
+                    return axum::Json(json!({"aggregations":{"count":rows.len()}}))
+                        .into_response();
+                }
+                let page: Vec<_> = rows
+                    .into_iter()
+                    .skip(body["offset"].as_u64().unwrap_or(0) as usize)
+                    .take(body["limit"].as_u64().unwrap() as usize)
+                    .collect();
+                axum::Json(json!({"rows":page})).into_response()
+            },
+        )
+        .with_state(namespace.clone());
+    let service = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("turbopuffer")).unwrap();
+    config.set("scout.prefix", json!("puffer.")).unwrap();
+    config
+        .set(
+            "scout.turbopuffer",
+            json!({
+                "base_url":base,"api_key":"local-scout-fixture",
+                "model-settings":{(std::any::type_name::<Article>()):{
+                    "searchable-attributes":{"title":3},
+                    "schema":{"visible":"bool"}
+                }}
+            }),
+        )
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:index", "Article"])
+        .await
+        .assert_successful()
+        .expects_output(
+            "   INFO  Turbopuffer 命名空间 `puffer.scout_articles_index` 将在首次同步时创建",
+        );
+    assert!(namespace.lock().unwrap().requests.is_empty());
+    let search = fixture.search("rust").within("puffer.scout_articles_index");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(search.keys().await.unwrap().is_empty());
+        })
+        .await;
+
+    let mut first = fixture.article(1, "Rust guide", "published");
+    let mut second = fixture.article(2, "Rust book", "published");
+    first.with_scout_metadata("visible", true);
+    second.with_scout_metadata("visible", true);
+    fixture
+        .app
+        .app()
+        .scope(async {
+            first.save().await.unwrap();
+            second.save().await.unwrap();
+        })
+        .await;
+    let response = fixture
+        .app
+        .get("/api/search/turbopuffer?hits=2")
+        .await
+        .unwrap();
+    response.assert_ok();
+    let response: Json = response.json().unwrap();
+    assert_eq!(response["data"]["rows"][0]["id"], 2);
+    assert_eq!(response["total"], 2);
+    assert_eq!(response["current_page"], 2);
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert_eq!(ids(search.clone().take(1).get().await.unwrap()), [1]);
+            assert!(
+                search
+                    .clone()
+                    .order_by("title", "asc")
+                    .keys()
+                    .await
+                    .is_err()
+            );
+        })
+        .await;
+    fixture.app.app().scope(first.delete()).await.unwrap();
+    config.set("scout.queue", json!(true)).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(second.force_delete())
+        .await
+        .unwrap();
+    fixture
+        .app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=scout",
+            "--once",
+            "--sleep=0",
+            "--memory=0",
+        ])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:flush", "Article"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:delete-index", "scout_articles_index"])
+        .await
+        .assert_successful();
+    config
+        .set("scout.turbopuffer.api_key", json!("invalid"))
+        .unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(search.keys().await.is_err());
+        })
+        .await;
+
+    let wire = namespace.lock().unwrap();
+    let write = &wire
+        .requests
+        .iter()
+        .find(|(_, _, body)| body.get("upsert_rows").is_some())
+        .unwrap()
+        .2;
+    assert_eq!(
+        write["schema"]["title"],
+        json!({"type":"string","full_text_search":true})
+    );
+    assert_eq!(write["schema"]["__soft_deleted"], "int");
+    let query = &wire
+        .requests
+        .iter()
+        .find(|(_, _, body)| body["offset"] == 1)
+        .unwrap()
+        .2;
+    assert_eq!(
+        query["rank_by"],
+        json!(["Product", 3.0, ["title", "BM25", "rust"]])
+    );
+    assert_eq!(
+        query["filters"],
+        json!([
+            "And",
+            [
+                ["__soft_deleted", "Eq", 0],
+                ["id", "In", [1, 2]],
+                ["visible", "Eq", true]
+            ]
+        ])
+    );
+    assert_eq!(query["include_attributes"], json!(["title", "id"]));
+    let count = &wire
+        .requests
+        .iter()
+        .find(|(_, _, body)| body.get("aggregate_by").is_some())
+        .unwrap()
+        .2;
+    assert_eq!(
+        count["filters"][1][1],
+        json!(["title", "ContainsAnyToken", "rust"])
+    );
+    assert_eq!(count["consistency"]["level"], "strong");
+    assert!(
+        wire.requests
+            .iter()
+            .any(|(_, _, body)| body["upsert_rows"][0]["__soft_deleted"] == 1)
+    );
+    assert!(
+        wire.requests
+            .iter()
+            .any(|(_, _, body)| body["deletes"] == json!([2]))
+    );
+    assert!(wire.requests.iter().all(|(_, path, _)| path.starts_with("/test/v2/namespaces/puffer.scout_articles_index")));
+    service.abort();
 }
 
 #[tokio::test]

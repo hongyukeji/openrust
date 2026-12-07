@@ -52,6 +52,14 @@ Meilisearch 将 `_rankingScore` 等以下划线开头的命中字段附加到 `g
 
 使用 `semantic(Some(0.8))` 或 `hybrid(1.0, 3.0, Some(0.8))`。也可通过 `options(...)` 的 `vector` 数组直接提供查询向量。混合搜索要求 `query_by` 至少包含一个文本字段。Typesense 返回的 `vector_distance` 可从原始命中读取。
 
+## Turbopuffer {#turbopuffer}
+
+设置 `SCOUT_DRIVER=turbopuffer`、`TURBOPUFFER_API_KEY` 和 `TURBOPUFFER_REGION`。默认区域是 `gcp-us-central1`。可通过 `TURBOPUFFER_BASE_URL` 指定自定义服务地址。
+
+在 `scout.turbopuffer.model-settings` 中，以完整 Rust 模型类型名为键。`searchable-attributes` 接收 BM25 字段列表或字段到权重的映射。通过 `schema` 定义其他命名空间字段。Scout 在第一次写入时创建命名空间。`scout:flush` 删除命名空间，`scout:delete-index` 接收模型别名或索引名。
+
+通过 `paginate_raw` 查看命中行及匹配总数。`options(...)` 中的原生 `filters` 与 Scout 条件合并。空词查询可指定一个排序字段，全文查询使用 BM25 排名。
+
 ## 可搜索模型 {#searchable-models}
 
 为已有 `Model + Clone` 实现 `openrust_scout::Searchable`。默认 `to_searchable_array` 使用 `to_array`，可以覆盖以选择字段。`should_be_searchable` 控制搜索资格，`search_index_should_be_updated` 控制自动更新。

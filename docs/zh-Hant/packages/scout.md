@@ -52,6 +52,14 @@ Meilisearch 將 `_rankingScore` 等以底線開頭的命中欄位附加到 `get(
 
 使用 `semantic(Some(0.8))` 或 `hybrid(1.0, 3.0, Some(0.8))`。也可透過 `options(...)` 的 `vector` 陣列直接提供查詢向量。混合搜尋要求 `query_by` 至少包含一個文字欄位。Typesense 傳回的 `vector_distance` 可從原始命中讀取。
 
+## Turbopuffer {#turbopuffer}
+
+設定 `SCOUT_DRIVER=turbopuffer`、`TURBOPUFFER_API_KEY` 和 `TURBOPUFFER_REGION`。預設區域是 `gcp-us-central1`。可透過 `TURBOPUFFER_BASE_URL` 指定自訂服務位址。
+
+在 `scout.turbopuffer.model-settings` 中，以完整 Rust 模型型別名稱為鍵。`searchable-attributes` 接收 BM25 欄位清單或欄位到權重的對應。透過 `schema` 定義其他命名空間欄位。Scout 在第一次寫入時建立命名空間。`scout:flush` 刪除命名空間，`scout:delete-index` 接收模型別名或索引名稱。
+
+透過 `paginate_raw` 檢視命中資料列及符合總數。`options(...)` 中的原生 `filters` 與 Scout 條件合併。空詞查詢可指定一個排序欄位，全文查詢使用 BM25 排名。
+
 ## 可搜尋模型 {#searchable-models}
 
 為既有 `Model + Clone` 實作 `openrust_scout::Searchable`。預設 `to_searchable_array` 使用 `to_array`，可以覆寫以選擇欄位。`should_be_searchable` 控制搜尋資格，`search_index_should_be_updated` 控制自動更新。

@@ -25,6 +25,7 @@ pub use self::semantic::{
 #[doc(hidden)]
 pub use self::sync::SyncKey;
 pub use self::sync::{IntoSync, sync, without_syncing};
+pub use self::turbopuffer::Turbopuffer;
 pub use self::typesense::{Typesense, TypesenseNode, TypesenseRetry};
 pub(crate) use self::{engine::Runtime as SearchRuntime, sync::listen};
 pub use crate::database::eloquent::Searchable;

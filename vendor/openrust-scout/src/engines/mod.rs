@@ -3,6 +3,7 @@ mod database_engine;
 mod meilisearch_engine;
 mod null_engine;
 mod remote;
+mod turbopuffer_engine;
 mod typesense_engine;
 use crate::{Builder, ScoutFuture, Searchable};
 pub use collection_engine::CollectionEngine;
@@ -12,6 +13,7 @@ pub use null_engine::NullEngine;
 use openrust::database::Value;
 use serde_json::{Map, Value as Json};
 use std::collections::HashMap;
+pub(crate) use turbopuffer_engine::TurbopufferEngine;
 pub(crate) use typesense_engine::TypesenseEngine;
 /// Engine results retain the ordered model keys alongside provider-specific data.
 #[derive(Clone, Debug, Default)]

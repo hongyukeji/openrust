@@ -51,6 +51,12 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             },
             "model-settings":{},
             "import_action":env.get_utf8("TYPESENSE_IMPORT_ACTION")?.unwrap_or("upsert")
+        },
+        "turbopuffer":{
+            "api_key":env.get_utf8("TURBOPUFFER_API_KEY")?,
+            "region":env.get_utf8("TURBOPUFFER_REGION")?.unwrap_or("gcp-us-central1"),
+            "base_url":env.get_utf8("TURBOPUFFER_BASE_URL")?,
+            "model-settings":{}
         }}),
     )
 }

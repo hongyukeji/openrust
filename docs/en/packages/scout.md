@@ -52,6 +52,14 @@ Configure the vector field under the model’s `embedding` settings. Set `attrib
 
 Use `semantic(Some(0.8))` or `hybrid(1.0, 3.0, Some(0.8))`. Supply a precomputed query with `options(...)` and a `vector` array. Hybrid search requires at least one text field in `query_by`. The raw hit includes `vector_distance` when Typesense reports it.
 
+## Turbopuffer {#turbopuffer}
+
+Set `SCOUT_DRIVER=turbopuffer`, `TURBOPUFFER_API_KEY`, and `TURBOPUFFER_REGION`. The default region is `gcp-us-central1`. `TURBOPUFFER_BASE_URL` can point to a custom endpoint.
+
+In `scout.turbopuffer.model-settings`, key each entry by the model’s full Rust type name. Set `searchable-attributes` to a list of BM25 fields or an object mapping fields to weights. Use `schema` to define other namespace attributes. Scout creates the namespace on the first write. `scout:flush` drops the namespace and `scout:delete-index` accepts an alias or an index name.
+
+Use `paginate_raw` to inspect rows and the matching count. Native `filters` in `options(...)` are combined with Scout filters. Empty queries accept one sort field. Full-text queries use BM25 ranking.
+
 ## Searchable Models {#searchable-models}
 
 Implement `openrust_scout::Searchable` on an existing `Model + Clone`. Its default `to_searchable_array` uses `to_array`; override it to choose fields. `should_be_searchable` controls eligibility; `search_index_should_be_updated` controls automatic updates.

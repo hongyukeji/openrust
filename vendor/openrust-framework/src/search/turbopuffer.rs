@@ -37,7 +37,8 @@ impl Default for Settings {
     }
 }
 
-pub(super) struct Turbopuffer {
+/// 核心模型搜索与扩展共用的 Turbopuffer 客户端。
+pub struct Turbopuffer {
     base: String,
     api_key: String,
     embedding_model: Option<String>,
@@ -45,9 +46,20 @@ pub(super) struct Turbopuffer {
 
 impl Turbopuffer {
     pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
-        let settings = definition
-            .settings::<Option<Settings>>()?
-            .unwrap_or_default();
+        Self::from_settings(
+            definition
+                .settings::<Option<Settings>>()?
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn from_config(settings: Value) -> Result<Self> {
+        Self::from_settings(
+            serde_json::from_value::<Option<Settings>>(settings)?.unwrap_or_default(),
+        )
+    }
+
+    fn from_settings(settings: Settings) -> Result<Self> {
         let api_key = settings
             .api_key
             .filter(|key| !key.is_empty())
@@ -107,15 +119,14 @@ impl Turbopuffer {
         Ok(format!("{}/v2/namespaces/{name}{suffix}", self.base))
     }
 
-    async fn query(&self, index: &Index, body: Value) -> Result<Option<Value>> {
+    pub async fn query_namespace(&self, name: &str, body: &Value) -> Result<Option<Value>> {
         let response = self
             .request()?
-            .post(&self.namespace(&index.name, "/query")?, &body)
+            .post(&self.namespace(name, "/query")?, body)
             .await?;
         if response.status() == StatusCode::ACCEPTED {
             return Err(crate::fail(format!(
-                "Turbopuffer 命名空间 `{}` 的索引正在构建，请稍后重试",
-                index.name
+                "Turbopuffer 命名空间 `{name}` 的索引正在构建，请稍后重试"
             )));
         }
         http_found(response)?
@@ -133,12 +144,46 @@ impl Turbopuffer {
             body["distance_metric"] = json!("cosine_distance");
         }
         body["schema"] = fields;
+        self.write_namespace(&index.name, &body).await
+    }
+
+    pub async fn write_namespace(&self, name: &str, body: &Value) -> Result<()> {
         http_success(
             self.request()?
-                .post(&self.namespace(&index.name, "")?, &body)
+                .post(&self.namespace(name, "")?, body)
                 .await?,
         )?;
         Ok(())
+    }
+
+    pub async fn delete_keys(&self, name: &str, keys: &[Value]) -> Result<()> {
+        if !keys.is_empty() {
+            let response = self
+                .request()?
+                .post(&self.namespace(name, "")?, &json!({"deletes": keys}))
+                .await?;
+            http_found(response)?;
+        }
+        Ok(())
+    }
+
+    pub fn filter_expression(key_field: &str, filter: &Filter) -> Value {
+        let field = if filter.field == key_field {
+            "id"
+        } else {
+            &filter.field
+        };
+        let operator = match filter.operator {
+            Operator::Eq => "Eq",
+            Operator::Ne => "NotEq",
+            Operator::Lt => "Lt",
+            Operator::Le => "Lte",
+            Operator::Gt => "Gt",
+            Operator::Ge => "Gte",
+            Operator::In => "In",
+            Operator::NotIn => "NotIn",
+        };
+        json!([field, operator, filter.value])
     }
 
     fn native_model(&self, index: &Index) -> Option<&str> {
@@ -218,14 +263,7 @@ impl Engine for Turbopuffer {
     }
 
     async fn delete(&self, index: &Index, keys: &[Value]) -> Result<()> {
-        if !keys.is_empty() {
-            let response = self
-                .request()?
-                .post(&self.namespace(&index.name, "")?, &json!({"deletes": keys}))
-                .await?;
-            http_found(response)?;
-        }
-        Ok(())
+        self.delete_keys(&index.name, keys).await
     }
 
     async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
@@ -256,7 +294,7 @@ impl Engine for Turbopuffer {
             search
                 .filters
                 .iter()
-                .map(|filter| filter_value(index, filter))
+                .map(|filter| Self::filter_expression(index.key, filter))
                 .collect(),
         );
         let mut raw = json!({"rows": []});
@@ -295,7 +333,7 @@ impl Engine for Turbopuffer {
                 (_, Some(nearest)) => payload(nearest, None, end),
                 _ => payload(text.expect("已准备文本排名"), Some(search.offset), limit),
             };
-            let Some(response) = self.query(index, body).await? else {
+            let Some(response) = self.query_namespace(&index.name, &body).await? else {
                 return Ok(Hits::new(Vec::new(), 0));
             };
             raw = response;
@@ -364,7 +402,7 @@ impl Turbopuffer {
             body["filters"] = filters;
         }
         Ok(self
-            .query(index, body)
+            .query_namespace(&index.name, &body)
             .await?
             .and_then(|response| response["aggregations"]["count"].as_u64())
             .unwrap_or_default()
@@ -421,18 +459,4 @@ fn combine(operator: &str, mut values: Vec<Value>) -> Option<Value> {
 
 fn attribute<'a>(index: &Index, name: &'a str) -> &'a str {
     if name == index.key { "id" } else { name }
-}
-
-fn filter_value(index: &Index, filter: &Filter) -> Value {
-    let operator = match filter.operator {
-        Operator::Eq => "Eq",
-        Operator::Ne => "NotEq",
-        Operator::Lt => "Lt",
-        Operator::Le => "Lte",
-        Operator::Gt => "Gt",
-        Operator::Ge => "Gte",
-        Operator::In => "In",
-        Operator::NotIn => "NotIn",
-    };
-    json!([attribute(index, &filter.field), operator, filter.value])
 }
