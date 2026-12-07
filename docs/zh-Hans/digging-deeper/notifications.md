@@ -60,6 +60,8 @@ pub async fn notify(customer: &dyn Notifiable) -> NotificationResult<()> {
 
 通过 `Notification::queue_options` 为每位收件人的每个渠道返回 `DispatchOptions`。每次投递有自己的队列任务。Worker 解析渠道并触发投递事件。在活动事务中，调用 `ChannelManager::send_in_transaction` 并启用 `after_commit`，使回滚时丢弃待入队通知。
 
+导入 `openrust::time::ToSpan` 后，返回 `DispatchOptions::default().delay(5.minutes())` 即可延迟投递。每个渠道可以选择自己的延迟。
+
 如果队列通知依赖可能在 Worker 启动前变化的状态，通过 `Notification::queue_guard` 返回带名称和 JSON 上下文的 `NotificationQueueGuard`。在 Worker 加载的服务提供者中，用 `ChannelManager::extend_queue_guard` 注册异步判定函数。结果为 false 时跳过该渠道并发出 `NotificationSkipped`。立即发送和未配置 guard 的队列通知沿用发送端的 `should_send`。
 
 若要按渠道设置 Worker 限制，从 `queue_job_options` 返回 `JobOptions`。要为通知启用队列中间件，在发送端和 Worker 都加载的服务提供者中，用 `SendQueuedNotifications::register_middleware` 注册命名链，并让 `queue_middleware` 返回该名称。Worker 会对该任务运行队列的中间件管道。

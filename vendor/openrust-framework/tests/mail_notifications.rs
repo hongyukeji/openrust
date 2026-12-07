@@ -374,6 +374,32 @@ impl Notice for Payment {
 
 struct RoutedNotice;
 
+struct DelayedPayment(openrust::queue::Delay);
+
+impl Notice for DelayedPayment {
+    fn via(&self, recipient: &dyn Notifiable) -> NotificationResult<Vec<String>> {
+        Payment { queued: true }.via(recipient)
+    }
+
+    fn to_mail(&self, recipient: &dyn Notifiable) -> NotificationResult<Option<MailDelivery>> {
+        Payment { queued: true }.to_mail(recipient)
+    }
+
+    fn to_array(&self, recipient: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
+        Payment { queued: true }.to_array(recipient)
+    }
+
+    fn queue_options(&self, recipient: &dyn Notifiable, channel: &str) -> Option<DispatchOptions> {
+        Payment { queued: true }
+            .queue_options(recipient, channel)
+            .map(|options| options.delay(self.0))
+    }
+
+    fn kind(&self) -> &str {
+        "payment.received"
+    }
+}
+
 impl Notice for RoutedNotice {
     fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
         Ok(vec!["mail".into(), "database".into(), "broadcast".into()])
@@ -3293,10 +3319,14 @@ async fn database_notification_is_polymorphic_localized_and_cancellable() {
 }
 
 async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
+    use openrust::time::ToSpan;
     let root = fixture(redis, mysql, smtp);
     let mut app = app(&root.0);
     app.boot().await.unwrap();
     let db = setup(&app).await;
+    if let Ok(driver) = std::env::var("TEST_DELIVERY_DRIVER") {
+        assert_eq!(db.get_driver_name(), driver);
+    }
     let manager = app.container().make::<QueueManager>().unwrap();
     let queue = manager.connection(None).unwrap();
     app.call(
@@ -3311,7 +3341,11 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
             transaction.roll_back(None).await.unwrap();
             let mut transaction = Db::begin_transaction().await.unwrap();
             notifications
-                .send_in_transaction(&[&user], &Payment { queued: true }, Some(&mut transaction))
+                .send_in_transaction(
+                    &[&user],
+                    &DelayedPayment(3.seconds().into()),
+                    Some(&mut transaction),
+                )
                 .await
                 .unwrap();
             Mail::to("receipt@example.test")
@@ -3322,7 +3356,8 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
                         queue: Some("mail".into()),
                         after_commit: Some(true),
                         ..Default::default()
-                    },
+                    }
+                    .delay(3.seconds()),
                     Some(&mut transaction),
                 )
                 .await
@@ -3336,6 +3371,11 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
     .unwrap();
     assert_eq!(queue.size(Some("mail")).await.unwrap(), 2);
     assert_eq!(queue.size(Some("database")).await.unwrap(), 1);
+    assert_eq!(queue.delayed_size(Some("mail")).await.unwrap(), Some(2));
+    assert_eq!(queue.delayed_size(Some("database")).await.unwrap(), Some(1));
+    assert_eq!(queue.pending_size(Some("mail")).await.unwrap(), Some(0));
+    assert_eq!(queue.pending_size(Some("database")).await.unwrap(), Some(0));
+    tokio::time::sleep(Duration::from_secs(3)).await;
     let connection = if redis.is_some() { "redis" } else { "database" };
     artisan(
         &root.0,
@@ -3679,8 +3719,10 @@ async fn http_and_artisan_use_custom_mailers_and_dispatch_delivery_events() {
 
 #[tokio::test]
 async fn artisan_worker_delivers_mail_and_notification_after_commit() {
-    let mysql = delivery_mysql();
-    queued(None, mysql.as_deref(), None).await;
+    let database = std::env::var("TEST_DELIVERY_DATABASE_URL")
+        .ok()
+        .or_else(delivery_mysql);
+    queued(None, database.as_deref(), None).await;
 }
 
 #[tokio::test]

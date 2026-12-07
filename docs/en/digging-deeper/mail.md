@@ -273,6 +273,8 @@ Set `mail.markdown.secured_encoding` to `true` to render strings passed through 
 
 Return queue options from `Mailable::queue_options` to make `send` enqueue delivery. Use `send_now` for immediate delivery. `PendingMail::queue` accepts connection, queue, delay and an optional transaction. Enable `after_commit` to defer dispatch until commit. The worker composes named views from the queued definition in the worker application, then sends the message. Use `./artisan queue:work --stop-when-empty` to process queued mail.
 
+Set a relative delay with `DispatchOptions::default().delay(10.minutes())` using `openrust::time::ToSpan`. The same builder accepts an absolute `Timestamp` or `Moment`.
+
 ## Rendering mailables {#rendering-mailables}
 
 Call `mailable.render().await?` to get the rendered body without sending or queuing mail. Rendering uses the mailable's locale and Markdown theme. It returns HTML when available and falls back to plain text.

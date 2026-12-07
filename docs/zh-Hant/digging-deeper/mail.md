@@ -273,6 +273,8 @@ CommonMark 和表格一直可用。在 `config/mail.rs` 的 `mail.markdown.exten
 
 讓 `Mailable::queue_options` 回傳佇列選項後，`send` 會將郵件加入佇列。`send_now` 立即傳送。`PendingMail::queue` 接收連線、佇列、延遲和選用交易。`after_commit` 將派送延後到交易提交。Worker 用佇列中的郵件定義呈現命名視圖並傳送。用 `./artisan queue:work --stop-when-empty` 消費郵件佇列。
 
+匯入 `openrust::time::ToSpan` 後，可用 `DispatchOptions::default().delay(10.minutes())` 設定相對延遲。同一入口也支援絕對 `Timestamp` 或 `Moment`。
+
 ## 呈現郵件 {#rendering-mailables}
 
 呼叫 `mailable.render().await?` 可直接取得內文，免於傳送或加入佇列。呈現時採用該封郵件的語系和 Markdown 主題，優先回傳 HTML，純文字郵件回傳文字內文。

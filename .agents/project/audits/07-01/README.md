@@ -81,6 +81,11 @@
 - 从 `f6c6827613bd4335729d769adfbe29575ff5f185` 接续。`PendingProcess::timeout`、`idle_timeout` 接收原生精确时长和日历区间，非正时长关闭对应时限。`RecordedProcess` 提供可选精确时长的同名读取入口，用于测试断言。旧版未找到对应的独立 Process 实现。 [固定进程实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/process/mod.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test processes`，18 项全部通过。实际 Unix 子进程验证总超时、空闲超时和进程组回收，替身记录验证分钟、秒、零值及负值。三语 VitePress 构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-process-time/`。
 
+### 邮件与通知原生延迟参数
+
+- 从 `581b014e01aa80e84c56d3b8954ef0eea8ee243e` 接续。固定 Rust 邮件和通知的原生时间区间在本框架由已验收的 `DispatchOptions::delay` 统一承接。核对 `PendingMail::queue`、`Notification::queue_options`、事务提交与 Worker 投递调用链，无需重复建设延迟转换入口。 [固定邮件教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/mail.md) · [固定通知教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/notifications.md)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test mail_notifications artisan_worker_delivers_mail_and_notification_after_commit -- --exact`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各实际运行通过。事务回滚不产生可投递任务，提交后三项任务进入延迟队列，到期后由独立 Artisan Worker 完成投递并检查通知持久化。三语站点构建和邮件／通知两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-mail-notification-delay/`。真实 SMTP 与 Redis 组合仍待复验。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

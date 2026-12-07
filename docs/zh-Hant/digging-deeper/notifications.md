@@ -60,6 +60,8 @@ pub async fn notify(customer: &dyn Notifiable) -> NotificationResult<()> {
 
 透過 `Notification::queue_options` 為每位收件人的每個管道回傳 `DispatchOptions`。每次投遞有自己的佇列任務。Worker 解析管道並觸發投遞事件。在使用中的交易裡，呼叫 `ChannelManager::send_in_transaction` 並啟用 `after_commit`，使交易回復時捨棄待加入佇列的通知。
 
+匯入 `openrust::time::ToSpan` 後，回傳 `DispatchOptions::default().delay(5.minutes())` 即可延遲投遞。每個管道可選擇自己的延遲。
+
 如果佇列通知依賴可能在 Worker 啟動前變動的狀態，透過 `Notification::queue_guard` 回傳帶名稱和 JSON 上下文的 `NotificationQueueGuard`。在 Worker 載入的服務提供者中，用 `ChannelManager::extend_queue_guard` 註冊非同步判定函式。結果為 false 時會跳過該管道並發出 `NotificationSkipped`。立即傳送和未設定 guard 的佇列通知沿用傳送端的 `should_send`。
 
 若要依管道設定 Worker 限制，從 `queue_job_options` 回傳 `JobOptions`。要為通知啟用佇列中介軟體，在傳送端和 Worker 都載入的服務提供者中，用 `SendQueuedNotifications::register_middleware` 註冊具名鏈，並讓 `queue_middleware` 回傳該名稱。Worker 會對該工作執行佇列的中介軟體管線。

@@ -273,6 +273,8 @@ CommonMark 和表格始终可用。在 `config/mail.rs` 的 `mail.markdown.exten
 
 让 `Mailable::queue_options` 返回队列选项后，`send` 会将邮件入队。`send_now` 立即发送。`PendingMail::queue` 接收连接、队列、延迟和可选事务。`after_commit` 将分派延后至事务提交。Worker 用队列中的邮件定义渲染命名视图并发送。用 `./artisan queue:work --stop-when-empty` 消费邮件队列。
 
+导入 `openrust::time::ToSpan` 后，可用 `DispatchOptions::default().delay(10.minutes())` 设置相对延迟。同一入口也支持绝对 `Timestamp` 或 `Moment`。
+
 ## 渲染邮件 {#rendering-mailables}
 
 调用 `mailable.render().await?` 可直接取得正文，不发送或入队。渲染采用该邮件的语言和 Markdown 主题，优先返回 HTML，纯文本邮件返回文本正文。

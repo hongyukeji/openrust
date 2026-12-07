@@ -60,6 +60,8 @@ Use `DatabaseRoute::find` and the returned record’s state methods instead of u
 
 Return `DispatchOptions` from `Notification::queue_options` for each recipient and channel that should be queued. Each delivery gets its own job. The worker resolves the channel and emits delivery events. When using an active transaction, call `ChannelManager::send_in_transaction` with `after_commit` enabled to discard queued deliveries on rollback.
 
+With `openrust::time::ToSpan`, return `DispatchOptions::default().delay(5.minutes())` for a delayed delivery. Each channel can select its own delay.
+
 Use `Notification::queue_guard` when a queued delivery depends on state that can change before the worker runs. Return a `NotificationQueueGuard` with a registered name and JSON context. Register the named async decision with `ChannelManager::extend_queue_guard` in a provider loaded by the worker. A false result skips the channel and emits `NotificationSkipped`. For immediate delivery and queued notifications without a guard, the sender uses `should_send`.
 
 For per-channel worker limits, return `JobOptions` from `queue_job_options`. To apply queue middleware, register a named chain with `SendQueuedNotifications::register_middleware` in a provider loaded by both the dispatcher and worker, then return the chain’s name from `queue_middleware`. The queue worker runs the normal middleware pipeline for that job.
