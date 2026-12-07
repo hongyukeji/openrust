@@ -2,7 +2,8 @@ use crate::{Builder, EngineManager, Result, ScoutFuture};
 use openrust::{
     database::{
         Value,
-        eloquent::{Builder as EloquentBuilder, Model},
+        eloquent::{Builder as EloquentBuilder, Model, SearchColumn},
+        query::FullTextOptions,
     },
     foundation::Application,
 };
@@ -40,6 +41,13 @@ pub trait Searchable: Model + Clone {
     }
     fn to_searchable_array(&self) -> Result<serde_json::Map<String, serde_json::Value>> {
         Ok(self.to_array()?)
+    }
+    /// 数据库引擎使用的持久化搜索列及其匹配方式。
+    fn database_search_columns() -> &'static [SearchColumn] {
+        &[]
+    }
+    fn database_full_text_options() -> FullTextOptions {
+        FullTextOptions::default()
     }
     fn get_scout_key(&self) -> Option<Value> {
         self.get_key().cloned()

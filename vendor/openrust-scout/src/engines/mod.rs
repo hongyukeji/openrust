@@ -1,7 +1,9 @@
 mod collection_engine;
+mod database_engine;
 mod null_engine;
 use crate::{Builder, ScoutFuture, Searchable};
 pub use collection_engine::CollectionEngine;
+pub use database_engine::DatabaseEngine;
 pub use null_engine::NullEngine;
 use openrust::database::Value;
 /// Engine results retain the ordered model keys alongside provider-specific data.
@@ -11,8 +13,28 @@ pub struct SearchResults {
     pub total: u64,
     pub raw: serde_json::Value,
 }
+impl SearchResults {
+    fn from_models<M: Searchable>(models: &[M], total: u64) -> crate::Result<Self> {
+        let rows = models
+            .iter()
+            .map(M::to_array)
+            .collect::<openrust::database::DatabaseResult<Vec<_>>>()?;
+        Ok(Self {
+            ids: models
+                .iter()
+                .filter_map(Searchable::get_scout_key)
+                .collect(),
+            total,
+            raw: serde_json::json!({"results": rows, "total": total}),
+        })
+    }
+}
 pub trait Engine<M: Searchable>: Send + Sync {
     fn supports_semantic_search(&self) -> bool {
+        false
+    }
+    /// 引擎是否已将模型查询回调用于搜索及计数。
+    fn queries_model_rows(&self) -> bool {
         false
     }
     fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()>;

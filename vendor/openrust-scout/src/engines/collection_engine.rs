@@ -1,6 +1,5 @@
 use super::{Engine, SearchResults};
 use crate::{Builder, ScoutFuture, Searchable};
-use serde_json::json;
 #[derive(Default)]
 pub struct CollectionEngine;
 impl CollectionEngine {
@@ -34,16 +33,6 @@ impl CollectionEngine {
         }
         Ok(results)
     }
-    fn results<M: Searchable>(models: &[M], total: u64) -> crate::Result<SearchResults> {
-        Ok(SearchResults {
-            ids: models
-                .iter()
-                .filter_map(Searchable::get_scout_key)
-                .collect(),
-            total,
-            raw: json!({"results":models.iter().map(|m|m.to_array()).collect::<openrust::database::DatabaseResult<Vec<_>>>()?, "total":total}),
-        })
-    }
 }
 impl<M: Searchable> Engine<M> for CollectionEngine {
     fn update<'a>(&'a self, _: &'a [M]) -> ScoutFuture<'a, ()> {
@@ -58,7 +47,7 @@ impl<M: Searchable> Engine<M> for CollectionEngine {
             if let Some(limit) = builder.limit {
                 models.truncate(limit);
             }
-            Self::results(&models, models.len() as u64)
+            SearchResults::from_models(&models, models.len() as u64)
         })
     }
     fn paginate<'a>(
@@ -76,7 +65,7 @@ impl<M: Searchable> Engine<M> for CollectionEngine {
             let end = offset
                 .saturating_add(usize::try_from(per_page).unwrap_or(usize::MAX))
                 .min(models.len());
-            Self::results(&models[offset..end], models.len() as u64)
+            SearchResults::from_models(&models[offset..end], models.len() as u64)
         })
     }
     fn flush<'a>(&'a self, _: &'a M) -> ScoutFuture<'a, ()> {

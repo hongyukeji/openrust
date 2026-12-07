@@ -3,7 +3,7 @@ use openrust::{
     contracts::foundation::Application as _,
     database::{
         Connection, DatabaseManager, Value,
-        eloquent::{Model, ModelMetadata, ModelState},
+        eloquent::{Model, ModelMetadata, ModelState, SearchColumn},
     },
     foundation::{Application, configuration::Routing},
     http::{HttpError, HttpFuture, Request, Response},
@@ -44,6 +44,14 @@ impl Model for Article {
     }
 }
 impl Searchable for Article {
+    fn database_search_columns() -> &'static [SearchColumn] {
+        &[
+            SearchColumn::FullText("title"),
+            SearchColumn::Prefix("status"),
+            SearchColumn::Contains("id"),
+        ]
+    }
+
     fn searchable_using(&self) -> openrust_scout::Result<Arc<dyn Engine<Self>>> {
         let manager = Self::scout_manager()?;
         if manager.get_default_driver() == "select-in-model" {
@@ -701,6 +709,112 @@ async fn raw_engine_pages_preserve_provider_payload_and_pagination_contract() {
     assert_eq!(empty.pagination().total(), 0);
     assert!(empty.results().ids.is_empty());
     assert!(serde_json::to_value(empty).unwrap()["from"].is_null());
+}
+
+#[tokio::test]
+async fn scout_database_driver_filters_ranks_and_paginates_in_sql() {
+    let mut fixture = Fixture::new(true).await;
+    if fixture.db.get_driver_name() != "sqlite" {
+        fixture
+            .db
+            .get_schema_builder()
+            .table("scout_articles", |table| {
+                table.full_text(&["title"], None);
+            })
+            .await
+            .unwrap();
+    }
+    fixture
+        .app
+        .app()
+        .config()
+        .unwrap()
+        .set("scout.driver", json!("database"))
+        .unwrap();
+    for (id, title, status) in [
+        (1, "Rust Guide", "published"),
+        (2, "Rust Reference", "published"),
+        (11, "History", "draft"),
+        (12, "Other", "literal%prefix"),
+        (13, "Other", "literalXprefix"),
+    ] {
+        fixture.article(id, title, status).save().await.unwrap();
+    }
+
+    let search = fixture.search("Rust").order_by("id", "asc");
+    assert_eq!(ids(search.get().await.unwrap()), [1, 2]);
+    let filtered = search.clone().query(|mut query| {
+        query.r#where("id", "=", 1_i64);
+        Ok(query)
+    });
+    let page = filtered.paginate(1, 1).await.unwrap();
+    assert_eq!(page.total(), 1);
+    assert_eq!(number(&page.items()[0].get_scout_key().unwrap()), 1);
+    let first = search.simple_paginate(1, 1).await.unwrap();
+    assert!(first.has_more_pages());
+    let second = search.paginate_raw(1, 2).await.unwrap();
+    assert_eq!(second.pagination().total(), 2);
+    assert_eq!(number(&second.results().ids[0]), 2);
+
+    assert_eq!(ids(fixture.search("1").get().await.unwrap()), [1]);
+    assert_eq!(ids(fixture.search("publ").get().await.unwrap()), [2, 1]);
+    assert_eq!(ids(fixture.search("literal%").get().await.unwrap()), [12]);
+    assert!(
+        fixture
+            .search("published")
+            .r#where("category", "=", 9_i64)
+            .get()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        fixture.search("Rust").semantic(None).unwrap().get().await,
+        Err(openrust_scout::Error::NotSupported(_))
+    ));
+
+    let mut article = Article::query_on(&fixture.db)
+        .find(1_i64)
+        .await
+        .unwrap()
+        .unwrap();
+    article.delete().await.unwrap();
+    assert_eq!(
+        ids(search.clone().with_trashed().get().await.unwrap()),
+        [1, 2]
+    );
+    assert_eq!(ids(search.clone().only_trashed().get().await.unwrap()), [1]);
+    assert_eq!(
+        ids(search
+            .r#where("__soft_deleted", "=", 0_i64)
+            .get()
+            .await
+            .unwrap()),
+        [2]
+    );
+    article.restore().await.unwrap();
+    fixture
+        .app
+        .get("/api/search")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!({"total":2,"title":"Rust Guide"}));
+
+    fixture
+        .app
+        .artisan(["scout:import", "Article", "--fresh"])
+        .await
+        .assert_successful();
+    assert_eq!(
+        fixture
+            .db
+            .table("scout_articles")
+            .count_column("*")
+            .await
+            .unwrap(),
+        5
+    );
 }
 
 #[tokio::test]

@@ -16,9 +16,9 @@ Scout 为 Eloquent 模型提供搜索引擎、模型生命周期同步和队列�
 
 `SCOUT_DRIVER` 默认 `collection`，`SCOUT_PREFIX` 默认空字符串。`SCOUT_QUEUE`、`SCOUT_AFTER_COMMIT`、`SCOUT_SOFT_DELETE` 和 `SCOUT_IDENTIFY` 默认 `false`。导入分块默认 500。编译型配置可设置 `scout.queue = {"connection":"database","queue":"search"}` 指定连接和队列；设为 `true` 则使用原生默认队列。
 
-集合搜索使用模型的 PostgreSQL、MySQL 或 SQLite 连接，读取符合数据库条件的所有候选模型，再对 `to_searchable_array` 执行不区分大小写的子串匹配。空查询保留符合条件的模型，空格按字面匹配，`"0"` 是有效搜索词。该引擎适合较小数据集；数据库全文搜索可使用独立的[原生搜索接口](../digging-deeper/search.md)。
+集合搜索使用模型的 PostgreSQL、MySQL 或 SQLite 连接，读取符合数据库条件的所有候选模型，再对 `to_searchable_array` 执行不区分大小写的子串匹配。空查询保留符合条件的模型，空格按字面匹配，`"0"` 是有效搜索词。该引擎适合较小数据集。
 
-集合引擎不维护独立索引，更新、删除、清空和索引创建没有额外索引状态需要变更；清空不会删除模型数据。未内置远程引擎、Scout database 引擎、语义搜索、混合搜索和嵌入提供方。未知驱动及集合引擎上的语义／混合搜索明确返回错误。
+设置 `SCOUT_DRIVER=database` 后，文字匹配、筛选、排序和分页都通过模型的 SQL 连接执行。实现 `database_search_columns()`，用 `openrust::database::eloquent::SearchColumn` 声明 `Contains`、`Prefix` 或 `FullText`。声明为空时，引擎读取新建模型的 `to_searchable_array()` 键，按字面子串匹配对应列。请使用持久化字段，并在 MySQL 或 PostgreSQL 上为全文检索创建索引。SQLite 对全文列使用子串匹配。可以通过 `database_full_text_options()` 配置框架的全文检索选项。文本索引操作和清空保留模型表数据。数据库向量排名可使用[原生搜索接口](../digging-deeper/search.md)。
 
 ## 可搜索模型 {#searchable-models}
 

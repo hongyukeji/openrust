@@ -2028,7 +2028,8 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         Ok(self)
     }
 
-    pub(super) fn order_by_full_text(
+    /// 按指定全文检索配置计算相关度并应用降序排序。
+    pub fn order_by_full_text(
         mut self,
         columns: Vec<String>,
         term: String,

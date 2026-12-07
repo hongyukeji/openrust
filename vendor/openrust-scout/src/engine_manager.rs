@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, ScoutFuture, Searchable,
-    engines::{CollectionEngine, Engine, NullEngine},
+    engines::{CollectionEngine, DatabaseEngine, Engine, NullEngine},
 };
 use openrust::{contracts::config::Repository, foundation::Application};
 use std::{
@@ -68,6 +68,7 @@ impl EngineManager {
         }
         match name.as_str() {
             "collection" => Ok(Arc::new(CollectionEngine)),
+            "database" => Ok(Arc::new(DatabaseEngine)),
             "null" => Ok(Arc::new(NullEngine)),
             _ => Err(Error::InvalidConfiguration(format!(
                 "Driver [{name}] not supported."

@@ -58,7 +58,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **依赖与范围**。依赖 LR-01 的包发现与资源发布。分别用 LR-02 的身份和 HTTP、LR-03 的模型和搜索、LR-04 的上下文和广播／队列契约支撑相应包。第一轮处理 Reverb、Scout、Pennant、Socialite，其余扩展按[专项优先级](#专项开发优先级)及各自账本收口。
 - [x] **Fortify API 预设空前缀装配**。已通过空及多级前缀的真实 HTTP 消费者、完整用户套件回归、安装器和三语文档验收。 [用户套件账本](audits/user-auth-starter/README.md#lr-05-api-预设的根路径与-fortify-装配)
-- [ ] **Scout**。模型分页计数、原始结果回调和模型查询回调已通过三库。正式应用已验证关闭、单独启用及与 Inertia 组合启用下的 Artisan 和包发现。原始结果分页、具名页码及 HTTP JSON 已通过三库。模型选择自定义引擎已通过三库和实际消费者。接续核对数据库引擎与核心搜索的接缝。 [Scout 模型引擎选择验收](audits/02-04/README.md#lr-05-scout-模型引擎选择) · [Scout 模型分页验收](audits/02-04/README.md#lr-03-和-lr-05-scout-模型分页) · [Scout 原始分页验收](audits/02-04/README.md#lr-05-scout-原始分页)
+- [ ] **Scout**。模型分页计数、原始结果回调和模型查询回调已通过三库。正式应用已验证关闭、单独启用及与 Inertia 组合启用下的 Artisan 和包发现。原始结果分页、具名页码及 HTTP JSON 已通过三库。模型选择自定义引擎已通过三库和实际消费者。Scout 数据库文本驱动已通过三库、HTTP 和 Artisan。继续数据库向量与全文扩展选项。 [Scout 数据库文本验收](audits/02-04/README.md#lr-05-scout-数据库文本引擎) [Scout 模型引擎选择验收](audits/02-04/README.md#lr-05-scout-模型引擎选择) · [Scout 模型分页验收](audits/02-04/README.md#lr-03-和-lr-05-scout-模型分页) · [Scout 原始分页验收](audits/02-04/README.md#lr-05-scout-原始分页)
 - **验收标准**。逐包核对公开类型、配置和消费者，验证 feature 关闭、单独和相关组合启用，检查资源发布、配置缓存及迁移。从 HTTP、Artisan、Worker 或协议客户端运行适用路径，覆盖鉴权失败、状态隔离、错误传播和恢复；保留外部服务未验项。
 
 ### 6. LR-06 三语文档与交付准备

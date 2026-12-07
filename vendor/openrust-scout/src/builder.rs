@@ -359,9 +359,8 @@ impl<M: Searchable> Builder<M> {
         engine: &dyn Engine<M>,
         results: &SearchResults,
     ) -> Option<Vec<Value>> {
-        self.query_callback
-            .as_ref()
-            .map(|_| engine.map_ids_from(results, &self.model.get_scout_key_name()))
+        (self.query_callback.is_some() && !engine.queries_model_rows())
+            .then(|| engine.map_ids_from(results, &self.model.get_scout_key_name()))
     }
     async fn page_total(
         &self,
@@ -401,7 +400,19 @@ impl<M: Searchable> Builder<M> {
         Ok(self.model.get_connection()?.get_driver_name().into())
     }
     pub(crate) fn collection_query(&self) -> Result<EloquentBuilder<'static, M>> {
-        let mut query = M::query_on(&self.model.get_connection()?);
+        let mut query = self.apply_query_constraints(M::query_on(&self.model.get_connection()?))?;
+        for (column, direction) in &self.orders {
+            query = query.order_by_column(column, direction);
+        }
+        if self.orders.is_empty() {
+            query = query.order_by_column(self.model.get_scout_key_name(), "desc");
+        }
+        Ok(query)
+    }
+    pub(crate) fn apply_query_constraints(
+        &self,
+        mut query: EloquentBuilder<'static, M>,
+    ) -> Result<EloquentBuilder<'static, M>> {
         if let Some(callback) = &self.callback {
             query = callback(query)?;
         } else {
@@ -416,12 +427,6 @@ impl<M: Searchable> Builder<M> {
             for (field, values) in &self.where_not_ins {
                 query.where_nested(|conditions| conditions.where_not_in(field, values.clone()));
             }
-        }
-        for (column, direction) in &self.orders {
-            query = query.order_by_column(column, direction);
-        }
-        if self.orders.is_empty() {
-            query = query.order_by_column(self.model.get_scout_key_name(), "desc");
         }
         let soft = self.wheres.iter().find(|w| w.field == "__soft_deleted");
         if self.model.get_deleted_at_column().is_some() {

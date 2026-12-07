@@ -16,9 +16,9 @@ Scout 為 Eloquent 模型提供搜尋引擎、模型生命週期同步和佇列�
 
 `SCOUT_DRIVER` 預設 `collection`，`SCOUT_PREFIX` 預設空字串。`SCOUT_QUEUE`、`SCOUT_AFTER_COMMIT`、`SCOUT_SOFT_DELETE` 和 `SCOUT_IDENTIFY` 預設 `false`。匯入分塊預設 500。編譯型設定可使用 `scout.queue = {"connection":"database","queue":"search"}` 指定連線和佇列；設為 `true` 則使用原生預設佇列。
 
-集合搜尋使用模型的 PostgreSQL、MySQL 或 SQLite 連線，讀取符合資料庫條件的所有候選模型，再對 `to_searchable_array` 執行不區分大小寫的子字串比對。空查詢保留符合條件的模型，空白按字面比對，`"0"` 是有效搜尋詞。該引擎適合較小資料集；資料庫全文搜尋可使用獨立的[原生搜尋介面](../digging-deeper/search.md)。
+集合搜尋使用模型的 PostgreSQL、MySQL 或 SQLite 連線，讀取符合資料庫條件的所有候選模型，再對 `to_searchable_array` 執行不區分大小寫的子字串比對。空查詢保留符合條件的模型，空白按字面比對，`"0"` 是有效搜尋詞。該引擎適合較小資料集。
 
-集合引擎不維護獨立索引，更新、刪除、清空和索引建立沒有額外索引狀態需要變更；清空不會刪除模型資料。未內建遠端引擎、Scout database 引擎、語意搜尋、混合搜尋和嵌入提供方。未知驅動及集合引擎上的語意／混合搜尋明確回傳錯誤。
+設定 `SCOUT_DRIVER=database` 後，文字比對、篩選、排序與分頁都透過模型的 SQL 連線執行。實作 `database_search_columns()`，以 `openrust::database::eloquent::SearchColumn` 宣告 `Contains`、`Prefix` 或 `FullText`。宣告為空時，引擎讀取新建模型的 `to_searchable_array()` 鍵，依字面子字串比對對應欄位。請使用持久化欄位，並在 MySQL 或 PostgreSQL 上建立全文索引。SQLite 以子字串比對全文欄位。可以透過 `database_full_text_options()` 設定框架的全文檢索選項。文字索引操作與清空會保留模型資料表。資料庫向量排名可使用[原生搜尋介面](../digging-deeper/search.md)。
 
 ## 可搜尋模型 {#searchable-models}
 
