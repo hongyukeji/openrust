@@ -107,6 +107,39 @@ impl Driver for ArrayDriver {
             Ok(values)
         })
     }
+    fn resolve_typed<'a>(
+        &'a self,
+        feature: &'a str,
+        scope: &'a Scope,
+        valid: fn(&Value) -> bool,
+        resolver: openrust::feature::__StoreFuture<'a, Value>,
+    ) -> openrust::feature::__StoreFuture<'a, Value> {
+        Box::pin(async move {
+            let key = scope.serialize(self.use_morph_map.load(Ordering::Relaxed));
+            if let Some(value) = self
+                .states
+                .read()
+                .map_err(|_| Error::StateUnavailable)?
+                .get(feature)
+                .and_then(|scopes| scopes.get(&key))
+                .filter(|value| valid(value))
+                .cloned()
+            {
+                return Ok(value);
+            }
+            let value = resolver.await?;
+            let mut states = self.states.write().map_err(|_| Error::StateUnavailable)?;
+            let stored = states
+                .entry(feature.to_owned())
+                .or_default()
+                .entry(key)
+                .or_insert_with(|| value.clone());
+            if !valid(stored) {
+                *stored = value;
+            }
+            Ok(stored.clone())
+        })
+    }
     fn set<'a>(
         &'a self,
         feature: &'a str,

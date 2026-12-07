@@ -81,6 +81,29 @@ impl DatabaseDriver {
             Err(source) => Err(source.into()),
         }
     }
+    async fn persist_resolution(
+        &self,
+        feature: &str,
+        scope: &Scope,
+        value: Value,
+    ) -> Result<Value> {
+        let row = record(
+            feature,
+            scope,
+            &value,
+            self.use_morph_map.load(Ordering::Relaxed),
+            &self.timezone,
+        )?;
+        for _ in 0..3 {
+            if self.insert_missing(std::slice::from_ref(&row)).await? {
+                return Ok(value);
+            }
+            if let Some(winner) = self.retrieve(feature, scope, true).await? {
+                return Ok(winner);
+            }
+        }
+        Err(Error::InvalidValue)
+    }
     fn resolver(&self, feature: &str) -> Result<Option<Resolver>> {
         Ok(self
             .resolvers
@@ -142,22 +165,32 @@ impl Driver for DatabaseDriver {
                 return Ok(Value::Bool(false));
             };
             let value = resolver(scope.clone()).await?;
-            let row = record(
-                feature,
-                scope,
-                &value,
-                self.use_morph_map.load(Ordering::Relaxed),
-                &self.timezone,
-            )?;
-            for _ in 0..3 {
-                if self.insert_missing(std::slice::from_ref(&row)).await? {
-                    return Ok(value);
-                }
-                if let Some(winner) = self.retrieve(feature, scope, true).await? {
+            self.persist_resolution(feature, scope, value).await
+        })
+    }
+    fn resolve_typed<'a>(
+        &'a self,
+        feature: &'a str,
+        scope: &'a Scope,
+        valid: fn(&Value) -> bool,
+        resolver: openrust::feature::__StoreFuture<'a, Value>,
+    ) -> openrust::feature::__StoreFuture<'a, Value> {
+        Box::pin(async move {
+            let stored = self.retrieve(feature, scope, false).await?;
+            if let Some(value) = stored.as_ref().filter(|value| valid(value)) {
+                return Ok(value.clone());
+            }
+            let value = resolver.await?;
+            if stored.is_none() {
+                let winner = self
+                    .persist_resolution(feature, scope, value.clone())
+                    .await?;
+                if valid(&winner) {
                     return Ok(winner);
                 }
             }
-            Err(Error::InvalidValue)
+            self.set(feature, scope, value.clone()).await?;
+            Ok(value)
         })
     }
     fn get_all<'a>(&'a self, features: &'a FeatureScopes) -> FeatureFuture<'a, FeatureValues> {

@@ -20,6 +20,7 @@ pub use error::{
 };
 pub mod errors;
 pub mod events;
+pub mod feature;
 pub mod filesystem;
 pub mod foundation;
 pub use foundation::{Application, exceptions::report};

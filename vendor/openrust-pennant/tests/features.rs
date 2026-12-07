@@ -3,6 +3,7 @@ use openrust::database::{
     Connection, DatabaseManager,
     migrations::{MigrationRegistry, Migrator, RunOptions},
 };
+use openrust::feature::{self, HasFeatures, OptionalFeatures, ScopeKey, flag};
 use openrust_pennant::{
     Driver, FeatureManager, PennantServiceProvider, Scope,
     drivers::{ArrayDriver, Decorator},
@@ -360,6 +361,163 @@ async fn assert_resolution_keeps_winner(store: Arc<Decorator>, transaction: Opti
 }
 
 struct Preview;
+
+struct Team {
+    id: u64,
+    member: bool,
+    override_value: Option<bool>,
+}
+
+impl HasFeatures for Team {
+    fn feature_key(&self) -> ScopeKey {
+        ScopeKey::new("Team", self.id)
+    }
+}
+
+#[flag(name = "new-checkout", before = checkout_override)]
+async fn checkout(team: &Team) -> openrust::Result<bool> {
+    Ok(team.member)
+}
+
+fn checkout_override(team: &Team) -> Option<bool> {
+    team.override_value
+}
+
+#[flag]
+fn banner(team: Option<&Team>) -> Option<String> {
+    team.is_none().then(|| "guest".to_owned())
+}
+
+struct Defaults(&'static str);
+
+#[flag]
+fn release_name(defaults: openrust::container::Inject<Defaults>) -> Option<String> {
+    Some(defaults.0.to_owned())
+}
+
+#[tokio::test]
+async fn typed_flags_resolve_borrowed_scopes_and_reuse_persisted_values() {
+    let fixture = Fixture::new().await;
+    let mut team = Team {
+        id: 19,
+        member: true,
+        override_value: None,
+    };
+    fixture
+        .app
+        .scope(async {
+            assert_eq!(team.feature_key().to_string(), "Team|19");
+            assert!(team.features().active(checkout).await.unwrap());
+            team.member = false;
+            assert!(team.features().active(checkout).await.unwrap());
+            assert!(!feature::guest::<Team>().active(checkout).await.unwrap());
+            assert_eq!(
+                None::<&Team>
+                    .features()
+                    .value(banner)
+                    .await
+                    .unwrap()
+                    .as_deref(),
+                Some("guest")
+            );
+            assert_eq!(Some(&team).features().value(banner).await.unwrap(), None);
+            team.override_value = Some(false);
+            assert!(!team.features().active(checkout).await.unwrap());
+            team.override_value = None;
+            assert!(team.features().active(checkout).await.unwrap());
+            team.features().forget(checkout).await.unwrap();
+            assert!(!team.features().active(checkout).await.unwrap());
+            team.features().activate(checkout).await.unwrap();
+            assert!(team.features().active(checkout).await.unwrap());
+            let manager = fixture.app.make::<FeatureManager>().await.unwrap();
+            let driver = manager.store(None).unwrap().get_driver();
+            driver
+                .set(
+                    "banner",
+                    &Scope::Custom("Team|19".into()),
+                    json!({"obsolete":"variant"}),
+                )
+                .await
+                .unwrap();
+            assert_eq!(team.features().value(banner).await.unwrap(), None);
+            assert_eq!(
+                driver
+                    .get("banner", &Scope::Custom("Team|19".into()))
+                    .await
+                    .unwrap(),
+                false
+            );
+            assert!(feature::value(release_name).await.is_err());
+            feature::activate_with(release_name, "manual".to_owned())
+                .await
+                .unwrap();
+            assert_eq!(
+                feature::value(release_name).await.unwrap().as_deref(),
+                Some("manual")
+            );
+        })
+        .await;
+
+    fixture
+        .app
+        .scope(async {
+            assert!(team.features().active(checkout).await.unwrap());
+            feature::deactivate(release_name).await.unwrap();
+            assert!(!feature::active(release_name).await.unwrap());
+        })
+        .await;
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
+    use openrust::{foundation::configuration::Routing, testing::TestApp};
+    fn app() -> TestApp {
+        TestApp::create(|builder| {
+            builder
+                .with_config(|_, _| {
+                    Ok(BTreeMap::from([
+                        ("app".into(), json!({"locale":"en"})),
+                        ("pennant".into(), json!({"default":"array"})),
+                    ]))
+                })
+                .with_providers(vec![Box::new(PennantServiceProvider)])
+                .with_services(|services| {
+                    services.instance(Defaults("first"));
+                })
+                .with_routing(
+                    Routing::default().api(|router: &mut openrust::routing::Router| {
+                        router.get("/typed", || async {
+                            Ok::<_, openrust::Error>(
+                                feature::value(release_name).await?.unwrap_or_default(),
+                            )
+                        })?;
+                        Ok(())
+                    }),
+                )
+        })
+        .unwrap()
+    }
+    let mut first = app();
+    let mut second = app();
+    assert_eq!(
+        first.get("/api/typed").await.unwrap().assert_ok().body(),
+        b"first"
+    );
+    first
+        .app()
+        .scope(feature::activate_with(release_name, "custom".to_owned()))
+        .await
+        .unwrap();
+    assert_eq!(
+        first.get("/api/typed").await.unwrap().assert_ok().body(),
+        b"custom"
+    );
+    assert_eq!(
+        second.get("/api/typed").await.unwrap().assert_ok().body(),
+        b"first"
+    );
+}
 impl openrust_pennant::FeatureDefinition for Preview {
     fn name() -> &'static str {
         "preview"

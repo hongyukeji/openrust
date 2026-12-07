@@ -47,6 +47,26 @@ let both = user.all_are_active(&["new-api", "theme"]).await?;
 
 默认作用域读取原生认证已解析的身份。使用懒加载 guard 时，先调用 `Feature::for_request(request).await?` 再判断，或先运行认证中间件。`EnsureFeaturesAreActive` 会主动解析默认 guard。非 HTTP 场景请显式指定作用域，或配置 `FeatureManager::resolve_scope_using`。
 
+## 类型化特性 {#typed-flags}
+
+启用 `pennant` 后，用 `openrust::feature::flag` 声明类型化特性。使用 `&Scope` 接收已识别的作用域，使用 `Option<&Scope>` 处理游客，省略作用域参数可声明应用级特性。自定义作用域通过 `HasFeatures` 提供稳定的 `ScopeKey`。实现了 `Authenticatable` 的类型会用用户标识生成作用域键。
+
+```rust
+use openrust::feature::{self, flag};
+
+#[flag(name = "checkout-preview")]
+fn checkout_preview() -> bool {
+    false
+}
+
+async fn preview_enabled() -> openrust::Result<bool> {
+    feature::active(checkout_preview).await
+}
+```
+
+特性返回 `bool` 或表示丰富值的 `Option<T>`，可以使用异步函数和 `openrust::Result`。默认函数执行时解析 `Inject<T>` 和 `Section<T>`。使用 `before = function` 为每次检查提供临时覆盖。选择 `array` 存储时，类型化特性值保存在应用实例的内存中。
+
+
 ## 类式特性 {#feature-classes}
 
 实现 `FeatureDefinition`，用 `define_class` 登记异步工厂。工厂可以解析容器依赖。`name` 指定自定义名称；`accepts_null_scope` 显式替代 PHP 参数反射。`before` 返回非空结果时覆盖已存储值，但不会持久化覆盖值。已有缓存优先；`flush_cache` 后重新运行钩子。`before` 返回 `None` 时交由驱动处理。

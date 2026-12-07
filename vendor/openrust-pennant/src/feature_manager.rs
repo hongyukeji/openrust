@@ -78,6 +78,11 @@ impl FeatureManager {
     pub fn store(&self, name: Option<&str>) -> Result<Arc<Decorator>> {
         self.driver(name)
     }
+    pub(crate) fn is_array_store(&self, name: &str) -> bool {
+        self.config
+            .get(&format!("pennant.stores.{name}.driver"))
+            .is_some_and(|driver| driver == "array")
+    }
     pub fn driver(&self, name: Option<&str>) -> Result<Arc<Decorator>> {
         let name = name
             .map(str::to_owned)

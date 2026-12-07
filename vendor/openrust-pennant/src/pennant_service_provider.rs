@@ -26,11 +26,20 @@ impl ServiceProvider for PennantServiceProvider {
                     container.make::<FeatureRegistry>()?,
                 )))
             })?;
+            let memory = Arc::new(crate::drivers::ArrayDriver::default());
+            app.container()
+                .scoped::<dyn openrust::feature::__Store, _>(move |container| {
+                    Ok(Arc::new(crate::typed_store::TypedStore {
+                        manager: container.make::<FeatureManager>()?,
+                        memory: memory.clone(),
+                    }))
+                })?;
             Ok(())
         })
     }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            crate::typed_store::ensure_unique_flags()?;
             self.publishes(
                 app,
                 &[("config/pennant.rs", include_bytes!("../config/pennant.rs"))],

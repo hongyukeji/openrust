@@ -11,6 +11,7 @@ pub mod middleware;
 mod migration;
 mod pennant_service_provider;
 mod scope;
+mod typed_store;
 pub use feature::Feature;
 #[path = "../config/pennant.rs"]
 mod configuration;

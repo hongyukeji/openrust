@@ -47,6 +47,26 @@ let both = user.all_are_active(&["new-api", "theme"]).await?;
 
 預設作用域讀取原生認證已解析的身分。使用延遲載入 guard 時，先呼叫 `Feature::for_request(request).await?` 再判斷，或先執行認證中介軟體。`EnsureFeaturesAreActive` 會主動解析預設 guard。非 HTTP 場景請明確指定作用域，或設定 `FeatureManager::resolve_scope_using`。
 
+## 型別化特性 {#typed-flags}
+
+啟用 `pennant` 後，用 `openrust::feature::flag` 宣告型別化特性。使用 `&Scope` 接收已識別的作用域，使用 `Option<&Scope>` 處理訪客，省略作用域參數可宣告應用程式層級的特性。自訂作用域透過 `HasFeatures` 提供穩定的 `ScopeKey`。實作 `Authenticatable` 的型別會用使用者識別碼產生作用域鍵。
+
+```rust
+use openrust::feature::{self, flag};
+
+#[flag(name = "checkout-preview")]
+fn checkout_preview() -> bool {
+    false
+}
+
+async fn preview_enabled() -> openrust::Result<bool> {
+    feature::active(checkout_preview).await
+}
+```
+
+特性回傳 `bool` 或表示豐富值的 `Option<T>`，可以使用非同步函式和 `openrust::Result`。預設函式執行時解析 `Inject<T>` 和 `Section<T>`。使用 `before = function` 為每次檢查提供暫時覆寫。選擇 `array` 儲存時，型別化特性值保存在應用程式執行個體的記憶體中。
+
+
 ## 類別式特性 {#feature-classes}
 
 實作 `FeatureDefinition`，用 `define_class` 登記非同步工廠。工廠可以解析容器依賴。`name` 指定自訂名稱；`accepts_null_scope` 明確替代 PHP 參數反射。`before` 回傳非空結果時覆蓋已儲存值，但不會持久化覆蓋值。既有快取優先；`flush_cache` 後重新執行鉤子。`before` 回傳 `None` 時交由驅動處理。

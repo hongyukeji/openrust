@@ -47,6 +47,26 @@ Use an explicit scope with `for`, `Scope::from_model` for an Eloquent model, or 
 
 The default scope reads the identity already resolved by native authentication. For a lazy guard, call `Feature::for_request(request).await?` before checking features, or run authentication middleware first. `EnsureFeaturesAreActive` resolves the default guard itself. Outside HTTP, use an explicit scope or configure `FeatureManager::resolve_scope_using`.
 
+## Typed flags {#typed-flags}
+
+With the `pennant` feature enabled, use `openrust::feature::flag` to declare a typed flag. Pass `&Scope` for authenticated or named scopes, `Option<&Scope>` to resolve for guests, or omit the scope for an application-wide flag. Implement `HasFeatures` with a stable `ScopeKey` on custom scope types. Types implementing `Authenticatable` get scope keys from their IDs.
+
+```rust
+use openrust::feature::{self, flag};
+
+#[flag(name = "checkout-preview")]
+fn checkout_preview() -> bool {
+    false
+}
+
+async fn preview_enabled() -> openrust::Result<bool> {
+    feature::active(checkout_preview).await
+}
+```
+
+Return `bool` or `Option<T>` for a rich value. The function can be asynchronous and return `openrust::Result`. `Inject<T>` and `Section<T>` are resolved when the default function runs. Use `before = function` for an override on each check. The override is temporary. With the `array` store, typed flags persist in memory for the application instance.
+
+
 ## Feature classes {#feature-classes}
 
 Implement `FeatureDefinition`, then register an asynchronous factory with `define_class`. The factory may resolve container dependencies. `name` supplies a custom name; `accepts_null_scope` explicitly replaces PHP parameter reflection. A non-null result from `before` overrides stored values without persisting it. Values already cached take precedence; `flush_cache` lets the hook run again. Returning `None` from `before` delegates to the driver.
