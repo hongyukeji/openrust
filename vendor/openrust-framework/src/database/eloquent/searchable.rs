@@ -1,12 +1,13 @@
 use crate::{
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Value,
-        events::with_query_caller, query::FullTextOptions,
+        events::with_query_caller,
+        query::{FullTextOptions, IntoCondition, Order},
     },
     pagination::{OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator},
 };
 
-use super::{Builder, Collection, Model};
+use super::{Builder, Collection, Model, OrderColumn};
 
 /// A database search strategy for an Eloquent column.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,7 +27,9 @@ impl SearchColumn {
 
 /// Opts an Eloquent model into searching its own database columns.
 pub trait Searchable: Model {
-    fn searchable_columns() -> &'static [SearchColumn];
+    fn searchable_columns() -> &'static [SearchColumn] {
+        Self::metadata().search_columns
+    }
 
     fn full_text_options() -> FullTextOptions {
         FullTextOptions::default()
@@ -54,6 +57,7 @@ pub struct SearchBuilder<M: Searchable> {
     key_order: Option<String>,
     relevance: Option<(Vec<String>, String, String)>,
     limit: Option<u64>,
+    invalid: Option<String>,
 }
 
 impl<M: Searchable> SearchBuilder<M> {
@@ -118,6 +122,7 @@ impl<M: Searchable> SearchBuilder<M> {
             key_order,
             relevance,
             limit: None,
+            invalid: None,
         }
     }
 
@@ -126,9 +131,111 @@ impl<M: Searchable> SearchBuilder<M> {
         self
     }
 
-    pub fn order_by(mut self, column: &str, direction: &str) -> Self {
+    /// 追加一个声明为可筛选的模型字段条件，或按主键筛选。
+    pub fn filter(mut self, condition: impl IntoCondition) -> Self {
+        let Some(condition) = condition.into_condition() else {
+            return self;
+        };
+        if let Some(error) = condition.binding_failure() {
+            return self.reject(error.to_string());
+        }
+        let Some(column) = condition.search_filter_column() else {
+            return self.reject("搜索筛选每次接受一个字段与值的比较、空值判断或列表条件".into());
+        };
+        if let Err(error) =
+            Self::validate_field(column, M::metadata().filterable, "筛选", "filterable")
+        {
+            return self.reject(error);
+        }
+        self.query = self.query.filter(condition);
+        self
+    }
+
+    /// 按声明为可排序的模型字段或主键排序。
+    pub fn order_by(mut self, order: impl Into<Order>) -> Self {
+        let order = order.into();
+        let Some(column) = order.search_sort_column() else {
+            return self.reject("搜索排序需要使用模型字段".into());
+        };
+        if let Err(error) = Self::validate_field(column, M::metadata().sortable, "排序", "sortable")
+        {
+            return self.reject(error);
+        }
+        self.query = self.query.order_by(order);
+        self.relevance = None;
+        self
+    }
+
+    /// 通过数据库列名和方向追加排序。
+    pub fn order_by_column(mut self, column: &str, direction: &str) -> Self {
         self.query = self.query.order_by_column(column, direction);
         self.relevance = None;
+        self
+    }
+
+    /// 按模型的可排序字段降序排列。
+    pub fn latest(self, column: impl OrderColumn<M>) -> Self {
+        self.order_by(
+            column
+                .into_order_column()
+                .unwrap_or_else(Self::default_timestamp)
+                .desc(),
+        )
+    }
+
+    /// 按模型的可排序字段升序排列。
+    pub fn oldest(self, column: impl OrderColumn<M>) -> Self {
+        self.order_by(
+            column
+                .into_order_column()
+                .unwrap_or_else(Self::default_timestamp)
+                .asc(),
+        )
+    }
+
+    fn default_timestamp() -> crate::database::query::Column {
+        M::metadata().created_at.unwrap_or("created_at").into()
+    }
+
+    pub fn when(self, condition: bool, configure: impl FnOnce(Self) -> Self) -> Self {
+        if condition { configure(self) } else { self }
+    }
+
+    pub fn when_some<T>(self, value: Option<T>, configure: impl FnOnce(Self, T) -> Self) -> Self {
+        match value {
+            Some(value) => configure(self, value),
+            None => self,
+        }
+    }
+
+    fn validate_field(
+        column: &str,
+        allowed: &[&str],
+        operation: &str,
+        mark: &str,
+    ) -> Result<(), String> {
+        let metadata = M::metadata();
+        let field = match column.rsplit_once('.') {
+            Some((table, field)) if table == metadata.table => field,
+            Some(_) => {
+                return Err(format!(
+                    "搜索只能使用模型表 `{}` 的字段，不能使用 `{column}`",
+                    metadata.table
+                ));
+            }
+            None => column,
+        };
+        if field == metadata.primary_key || allowed.contains(&field) {
+            Ok(())
+        } else {
+            Err(format!(
+                "搜索不能使用 `{field}` {operation}，请将该字段声明为 `#[search({mark})]`"
+            ))
+        }
+    }
+
+    fn reject(mut self, message: String) -> Self {
+        self.invalid.get_or_insert(message);
         self
     }
 
@@ -159,15 +266,20 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     fn ordered_query(self) -> Builder<'static, M> {
-        if let Some((columns, term, key)) = self.relevance {
-            return self
+        let query = match self.invalid {
+            Some(error) => self
                 .query
+                .before_query(move |_| Err(DatabaseError::InvalidSearch(error.clone()))),
+            None => self.query,
+        };
+        if let Some((columns, term, key)) = self.relevance {
+            return query
                 .order_by_full_text(columns, term, M::full_text_options())
                 .order_by_column(&key, "desc");
         }
         match self.key_order {
-            Some(key) => self.query.order_by_column(&key, "desc"),
-            None => self.query,
+            Some(key) => query.order_by_column(&key, "desc"),
+            None => query,
         }
     }
 
@@ -177,6 +289,7 @@ impl<M: Searchable> SearchBuilder<M> {
             key_order: self.key_order.clone(),
             relevance: self.relevance.clone(),
             limit: self.limit,
+            invalid: self.invalid.clone(),
         })
     }
 
@@ -225,9 +338,12 @@ impl<M: Searchable> SearchBuilder<M> {
 
     /// 数据库搜索直接执行模型查询，因此没有可返回的搜索引擎响应。
     pub fn raw(&self) -> impl Future<Output = DatabaseResult<serde_json::Value>> + Send + 'static {
-        std::future::ready(Err(DatabaseError::UnsupportedOperation(
-            "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
-        )))
+        std::future::ready(Err(match &self.invalid {
+            Some(error) => DatabaseError::InvalidSearch(error.clone()),
+            None => DatabaseError::UnsupportedOperation(
+                "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
+            ),
+        }))
     }
 
     /// 按匹配结果分页并统计总数。分页链接保留当前请求的查询参数。

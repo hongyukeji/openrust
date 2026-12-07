@@ -1,4 +1,4 @@
-use super::UniqueId;
+use super::{SearchColumn, UniqueId};
 
 /// Table, connection, keys, and persistence options declared by a model.
 #[derive(Clone, Copy)]
@@ -20,6 +20,9 @@ pub struct ModelMetadata {
     pub(super) visible: &'static [&'static str],
     pub(super) refreshes: &'static [&'static str],
     pub(super) appends: &'static [&'static str],
+    pub(super) search_columns: &'static [SearchColumn],
+    pub(super) filterable: &'static [&'static str],
+    pub(super) sortable: &'static [&'static str],
 }
 
 impl ModelMetadata {
@@ -42,7 +45,23 @@ impl ModelMetadata {
             visible: &[],
             refreshes: &[],
             appends: &[],
+            search_columns: &[],
+            filterable: &[],
+            sortable: &[],
         }
+    }
+
+    /// 声明数据库模型搜索的文本匹配列、可筛选列和可排序列。
+    pub const fn search_fields(
+        mut self,
+        columns: &'static [SearchColumn],
+        filterable: &'static [&'static str],
+        sortable: &'static [&'static str],
+    ) -> Self {
+        self.search_columns = columns;
+        self.filterable = filterable;
+        self.sortable = sortable;
+        self
     }
 
     pub const fn connection(mut self, name: &'static str) -> Self {

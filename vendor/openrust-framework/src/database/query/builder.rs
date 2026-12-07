@@ -987,6 +987,17 @@ impl Order {
             nullable,
         })
     }
+
+    pub(in crate::database) fn search_sort_column(&self) -> Option<&str> {
+        match &self.0 {
+            OrderClause::Column {
+                column: Column::Identifier(name),
+                direction,
+                ..
+            } if matches!(direction.as_str(), "asc" | "desc") => Some(name),
+            _ => None,
+        }
+    }
 }
 
 macro_rules! order_from_column {

@@ -176,6 +176,7 @@ pub enum DatabaseError {
         relation: String,
     },
     InvalidQuery(&'static str),
+    InvalidSearch(String),
     ThroughCreation {
         relation: &'static str,
         via: &'static str,
@@ -290,6 +291,7 @@ impl std::fmt::Display for DatabaseError {
             Self::FakerIo(error) => write!(formatter, "Faker file operation failed: {error}"),
             Self::UnknownFakerFormatter(name) => write!(formatter, "Unknown format {name:?}"),
             Self::InvalidQuery(part) => write!(formatter, "invalid query {part}"),
+            Self::InvalidSearch(message) => formatter.write_str(message),
             Self::RelationQuery(source) => write!(formatter, "无法构建关联查询：{source}"),
             Self::Subquery(source) => write!(formatter, "无法构建子查询：{source}"),
             Self::QueryBinding(source) => write!(formatter, "无法绑定查询条件：{source}"),

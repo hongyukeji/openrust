@@ -31,9 +31,13 @@ struct Article(ModelState);
 #[model(table = "query_search_articles")]
 struct SearchArticle {
     id: i64,
+    #[search(full_text)]
     title: String,
+    #[search(full_text)]
     body: Option<String>,
 }
+
+impl Searchable for SearchArticle {}
 
 impl Model for Article {
     type Key = i64;
@@ -115,14 +119,27 @@ impl Searchable for Note {
 #[model(table = "search_labels")]
 struct SearchLabel {
     #[key]
+    #[search(text, sortable)]
     code: String,
 }
 
-impl Searchable for SearchLabel {
-    fn searchable_columns() -> &'static [SearchColumn] {
-        &[SearchColumn::Contains("code")]
-    }
+impl Searchable for SearchLabel {}
+
+#[model(table = "notes")]
+struct SearchControls {
+    id: i64,
+    #[search(filterable, sortable)]
+    #[column("tenant_id")]
+    group: i64,
+    #[search]
+    title: String,
+    #[search(prefix)]
+    slug: String,
+    #[search(filterable)]
+    deleted_at: Option<String>,
 }
+
+impl Searchable for SearchControls {}
 
 #[tokio::test]
 async fn search_keys_decode_the_declared_text_primary_key() {
@@ -133,7 +150,7 @@ async fn search_keys_decode_the_declared_text_primary_key() {
     )
     .await
     .unwrap();
-    let search = SearchLabel::search_on(&db, "rust").order_by("code", "asc");
+    let search = SearchLabel::search_on(&db, "rust").order_by(SearchLabel::code.asc());
     assert_eq!(search.keys().await.unwrap(), ["rust-a", "rust-b"]);
     assert_eq!(search.limit(1).keys().await.unwrap(), ["rust-a"]);
 }
@@ -149,6 +166,113 @@ async fn seed_notes(db: &Connection) -> DatabaseResult<()> {
             (5, 8, 'Rust private', 'private', NULL);",
     ).await?;
     Ok(())
+}
+
+#[tokio::test]
+async fn typed_search_controls_validate_the_model_field_and_condition_before_sql() {
+    use openrust::database::query::Conditions;
+
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    seed_notes(&db).await.unwrap();
+    let search = || SearchControls::search_on(&db, "rust");
+    let marked = search()
+        .when(false, |search| {
+            search.filter(SearchControls::title.eq("rust"))
+        })
+        .when_some(Some(7_i64), |search, group| {
+            search.filter(SearchControls::group.eq(group))
+        })
+        .when_some(None::<i64>, |search, id| {
+            search.filter(SearchControls::id.eq(id))
+        })
+        .filter(None::<Conditions>)
+        .filter(SearchControls::deleted_at.is_null())
+        .filter(SearchControls::id.is_not_in([3]))
+        .latest(SearchControls::group)
+        .order_by(SearchControls::id.asc());
+    assert_eq!(marked.keys().await.unwrap(), [12, 123]);
+    assert_eq!(marked.get().await.unwrap()[1].id, 123);
+    assert_eq!(
+        search()
+            .oldest(SearchControls::group)
+            .order_by("id")
+            .keys()
+            .await
+            .unwrap(),
+        [4, 12, 123, 5]
+    );
+    assert_eq!(
+        search()
+            .filter(SearchControls::deleted_at.is_not_null())
+            .first()
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        4
+    );
+    assert_eq!(
+        search()
+            .filter(SearchControls::id.is_in([12]))
+            .keys()
+            .await
+            .unwrap(),
+        [12]
+    );
+    db.enable_query_log();
+    for (query, expected) in [
+        (
+            search().filter(SearchControls::title.eq("rust")),
+            "#[search(filterable)]",
+        ),
+        (
+            search().order_by(SearchControls::title.desc()),
+            "#[search(sortable)]",
+        ),
+        (
+            search().filter(SearchControls::title.contains("rust")),
+            "一个字段",
+        ),
+        (
+            search().filter(SearchControls::id.ge(1) & SearchControls::group.eq(7)),
+            "一个字段",
+        ),
+        (
+            search().filter(SearchControls::id.eq(SearchControls::group)),
+            "一个字段",
+        ),
+        (
+            search().filter(col("foreign_table.id").eq(1_i64)),
+            "foreign_table.id",
+        ),
+        (search().order_by((col("id") * 2_i64).desc()), "模型字段"),
+    ] {
+        assert!(
+            matches!(query.keys().await, Err(DatabaseError::InvalidSearch(message)) if message.contains(expected))
+        );
+    }
+    let invalid = search().filter(SearchControls::title.eq("rust"));
+    assert!(matches!(
+        invalid.get().await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(matches!(
+        invalid.first().await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(matches!(
+        invalid.paginate(1).await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(matches!(
+        invalid.simple_paginate(1).await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(matches!(
+        invalid.raw().await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(db.get_query_log().is_empty());
 }
 
 #[tokio::test]
@@ -198,7 +322,7 @@ async fn model_search_respects_scopes_soft_deletes_and_search_strategies() {
     ));
     assert!(db.get_query_log().is_empty());
     let ordered = Note::search_on(&db, "rust")
-        .order_by("id", "asc")
+        .order_by("id")
         .get()
         .await
         .unwrap();
@@ -414,6 +538,10 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         .await
         .unwrap();
     assert_eq!(matches, [4.into(), 1.into(), 2.into()]);
+    let marked = SearchArticle::search_on(&db, "rust")
+        .filter(SearchArticle::id.ge(2))
+        .order_by(SearchArticle::id.desc());
+    assert_eq!(marked.keys().await.unwrap(), [4, 2]);
     let scores = articles()
         .select([rust.relevance().alias("score")])
         .filter(rust.clone())
@@ -624,7 +752,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         .unwrap();
     let page = Article::search_on(&db, "openrust")
         .r#where("id", ">", 1)
-        .order_by("id", "asc")
+        .order_by("id")
         .paginate(1)
         .await
         .unwrap();
@@ -634,7 +762,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         Some(&Value::from("OpenRust cookbook"))
     );
     let simple = Article::search_on(&db, "openrust")
-        .order_by("id", "asc")
+        .order_by("id")
         .simple_paginate(1)
         .page(2)
         .await
@@ -644,9 +772,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         Some(&Value::from("OpenRust cookbook"))
     );
     assert!(!simple.has_more_pages());
-    let limited = Article::search_on(&db, "openrust")
-        .order_by("id", "asc")
-        .limit(1);
+    let limited = Article::search_on(&db, "openrust").order_by("id").limit(1);
     assert_eq!(limited.keys().await.unwrap(), [1]);
     assert_eq!(limited.get().await.unwrap().len(), 1);
     assert_eq!(
@@ -815,6 +941,25 @@ async fn model_search_paginates_through_the_http_entry_point() {
                         .map(note_id)
                         .collect::<Vec<_>>()
                 ),
+                Some("typed-controls") => json!(
+                    SearchControls::search(&term)
+                        .map_err(internal)?
+                        .when(true, |search| search
+                            .filter(SearchControls::deleted_at.is_null()))
+                        .when_some(Some(7_i64), |search, group| search
+                            .filter(SearchControls::group.eq(group)))
+                        .order_by(SearchControls::id.asc())
+                        .keys()
+                        .await
+                        .map_err(internal)?
+                ),
+                Some("invalid-typed-controls") => {
+                    let query = SearchControls::search(&term)
+                        .map_err(internal)?
+                        .filter(SearchControls::title.eq("rust"));
+                    let _ = query.paginate(1).await.map_err(internal)?;
+                    unreachable!("不可筛选字段应在执行 SQL 前被拒绝");
+                }
                 Some("keys_error") => json!(
                     query
                         .r#where("notes.missing_search_column", "=", 1)
@@ -954,6 +1099,13 @@ async fn model_search_paginates_through_the_http_entry_point() {
     assert_eq!(get("/search?q=rust&mode=limited", 200).await, json!([123]));
     assert_eq!(get("/search?q=rust&mode=first", 200).await, json!(123));
     assert_eq!(get("/search?q=kotlin&mode=first", 200).await, Json::Null);
+    assert_eq!(
+        get("/search?q=rust&mode=typed-controls", 200).await,
+        json!([12, 123])
+    );
+    db.flush_query_log();
+    get("/search?q=rust&mode=invalid-typed-controls", 500).await;
+    assert!(db.get_query_log().is_empty());
     get("/search?q=rust&mode=keys_error", 500).await;
     get("/search?q=rust&mode=failure", 500).await;
     server.abort();
@@ -1063,7 +1215,7 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     );
     assert_eq!(limited.paginate(1).page(3).await.unwrap().total(), 3);
     let explicit = Article::search_on(&db, "runs")
-        .order_by("id", "asc")
+        .order_by("id")
         .get()
         .await
         .unwrap();

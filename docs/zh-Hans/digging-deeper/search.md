@@ -67,7 +67,7 @@ impl Searchable for Article {
 }
 
 let page = Article::search_on(&db, "openrust")
-    .order_by("id", "asc")
+    .order_by("id")
     .paginate(10)
     .page_name("search_page")
     .await?;
@@ -87,6 +87,35 @@ let keys = search.keys().await?;
 两个搜索分页方法都返回 [`Paginate<P>`](../database/pagination.md)。用 `.page(2)` 覆盖请求页码，或用 `.page_name("search_page")` 读取其他参数。分页链接保留请求中的搜索词和筛选条件，包括重复的筛选键。只需要上一页和下一页链接时，使用 `simple_paginate` 可以省去总数查询。传给直接要求 `Future` 的接口时，导入 `std::future::IntoFuture` 并调用 `.into_future()`。
 
 PostgreSQL 模型有全文列且未明确指定排序时，先按 `ts_rank` 排序，分数相同时按主键降序。排序在分页前生效。可用模型的 `full_text_options()` 调整默认全文设置。
+
+### 类型化筛选和排序 {#typed-search-controls}
+
+在 `#[model]` 的字段上用 `#[search]` 声明文本匹配和字段权限。单独使用该标记时按子串匹配，使用 `prefix` 或 `full_text` 可选择前缀或全文匹配。`filterable` 和 `sortable` 分别声明字段可用于类型化筛选和排序。一个字段可以同时带两个标记。模型主键始终可以筛选和排序。
+
+```rust
+use openrust::{database::eloquent::Searchable, model::model};
+
+#[model(table = "articles")]
+struct IndexedArticle {
+    id: i64,
+    #[search(full_text)]
+    title: String,
+    #[search(full_text)]
+    body: Option<String>,
+    #[search(prefix, filterable, sortable)]
+    slug: String,
+}
+
+impl Searchable for IndexedArticle {}
+
+let articles = IndexedArticle::search(term)?
+    .when_some(slug, |search, slug| search.filter(IndexedArticle::slug.eq(slug)))
+    .order_by(IndexedArticle::id.desc())
+    .get()
+    .await?;
+```
+
+每次 `filter` 接受一个字段与值的比较、空值判断或值列表条件。链式调用要求每个条件都成立。`when` 只在条件为真时执行闭包。`latest` 和 `oldest` 分别按可排序列降序和升序排列。无效字段、表达式和组合条件在执行 SQL 前报错。手工实现的模型可以通过 `ModelMetadata::search_fields` 声明同样的字段权限。用数据库专用的 `order_by_column` 传入列名和方向。
 
 ### 事务后的索引可见性 {#index-transactions}
 

@@ -380,6 +380,47 @@ pub struct Conditions(
     Option<Box<super::builder::bindings::Change>>,
 );
 
+impl Conditions {
+    pub(in crate::database) fn search_filter_column(&self) -> Option<&str> {
+        let [(Boolean::And, predicate)] = self.0.as_slice() else {
+            return None;
+        };
+        if self.1.is_some() {
+            return None;
+        }
+        let comparison =
+            |operator: &str| matches!(operator, "=" | "!=" | "<>" | "<" | "<=" | ">" | ">=");
+        match predicate {
+            Predicate::Value(name, operator, ..) if comparison(operator) => Some(name),
+            Predicate::ExpressionComparison(Column::Identifier(name), operator, _)
+            | Predicate::OperandComparison(
+                Column::Identifier(name),
+                operator,
+                ValueOperand::Value(_),
+            ) if comparison(operator) => Some(name),
+            Predicate::Null(name, ..) | Predicate::In(name, ..) => Some(name),
+            Predicate::Group(Conditions(predicates, None), true) => match predicates.as_slice() {
+                [(Boolean::And, Predicate::Null(name, false, _))]
+                | [
+                    (
+                        Boolean::And,
+                        Predicate::ExpressionComparison(Column::Identifier(name), "=", Value::Null),
+                    ),
+                ] => Some(name),
+                _ => None,
+            },
+            Predicate::Membership(Column::Identifier(name), Membership::Values(values), _)
+                if values
+                    .iter()
+                    .all(|value| matches!(value, ValueOperand::Value(_))) =>
+            {
+                Some(name)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// 可用于查询筛选或条件组合的条件、布尔表达式及其可选形式。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` 不能用作查询条件",

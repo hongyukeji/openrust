@@ -8,6 +8,7 @@ use syn::{
     ext::IdentExt,
     parse::{Parse, ParseStream, Parser},
     punctuated::Punctuated,
+    spanned::Spanned as _,
 };
 
 use super::join_row::{identifier, snake_case};
@@ -285,6 +286,61 @@ fn relation_options(
     Ok((Options::from_options(options)?, selection))
 }
 
+#[derive(Default)]
+struct SearchMark {
+    matching: Option<Ident>,
+    filterable: bool,
+    sortable: bool,
+}
+
+impl SearchMark {
+    fn parse(attribute: &Attribute) -> Result<Self> {
+        let mut mark = Self::default();
+        let mut text = matches!(attribute.meta, Meta::Path(_));
+        if !text {
+            attribute.parse_nested_meta(|option| {
+                if option.path.is_ident("prefix") || option.path.is_ident("full_text") {
+                    if mark.matching.is_some() {
+                        return Err(option.error("搜索列只能指定一种前缀或全文匹配方式"));
+                    }
+                    let mode = if option.path.is_ident("prefix") {
+                        "Prefix"
+                    } else {
+                        "FullText"
+                    };
+                    mark.matching = Some(Ident::new(mode, option.path.span()));
+                    return Ok(());
+                }
+                let flag = if option.path.is_ident("text") {
+                    &mut text
+                } else if option.path.is_ident("filterable") {
+                    &mut mark.filterable
+                } else if option.path.is_ident("sortable") {
+                    &mut mark.sortable
+                } else {
+                    return Err(
+                        option.error("搜索列支持 text、prefix、full_text、filterable 和 sortable")
+                    );
+                };
+                if std::mem::replace(flag, true) {
+                    return Err(option.error("搜索列标记重复"));
+                }
+                Ok(())
+            })?;
+        }
+        if text && mark.matching.is_none() {
+            mark.matching = Some(Ident::new("Contains", attribute.path().span()));
+        }
+        if mark.matching.is_none() && !mark.filterable && !mark.sortable {
+            return Err(Error::new_spanned(
+                attribute,
+                "请为搜索字段指定匹配方式、筛选或排序标记",
+            ));
+        }
+        Ok(mark)
+    }
+}
+
 struct Scalar {
     field: Ident,
     ty: Type,
@@ -292,6 +348,7 @@ struct Scalar {
     key: bool,
     default: bool,
     hidden: bool,
+    search: Option<SearchMark>,
 }
 
 fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option<Relation>)> {
@@ -302,6 +359,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
     let mut key = false;
     let mut default = false;
     let mut hidden = false;
+    let mut search = None;
     let mut retained = Vec::new();
     for attr in std::mem::take(&mut field.attrs) {
         if let Some(kind) = Kind::of(&attr) {
@@ -370,6 +428,11 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
                 };
             options.validate(kind.options())?;
             relation = Some((kind, options, inverse, through, selection));
+        } else if attr.path().is_ident("search") {
+            if search.is_some() {
+                return Err(Error::new_spanned(attr, "搜索字段重复声明"));
+            }
+            search = Some(SearchMark::parse(&attr)?);
         } else if attr.path().is_ident("column") {
             if column.is_some() {
                 return Err(Error::new_spanned(attr, "列名重复声明"));
@@ -398,6 +461,9 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
     }
     field.attrs = retained;
     if let Some((kind, options, inverse, through, selection)) = relation {
+        if search.is_some() {
+            return Err(Error::new_spanned(&name, "关系字段不能声明为模型搜索列"));
+        }
         if key || column.is_some() || default {
             return Err(Error::new_spanned(
                 &name,
@@ -473,6 +539,7 @@ fn field_parts(field: &mut Field, serde: bool) -> Result<(Option<Scalar>, Option
             key,
             default,
             hidden,
+            search,
         }),
         None,
     ))
@@ -1200,6 +1267,23 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         &columns,
         (relation_setters, &morph_updates),
     );
+    let search_fields = columns
+        .iter()
+        .any(|column| column.search.is_some())
+        .then(|| {
+            let text = columns.iter().filter_map(|column| {
+                let matching = column.search.as_ref()?.matching.as_ref()?;
+                let name = &column.column;
+                Some(quote!(::openrust::database::eloquent::SearchColumn::#matching(#name)))
+            });
+            let filterable = columns
+                .iter()
+                .filter_map(|column| column.search.as_ref()?.filterable.then_some(&column.column));
+            let sortable = columns
+                .iter()
+                .filter_map(|column| column.search.as_ref()?.sortable.then_some(&column.column));
+            quote!(.search_fields(&[#(#text),*], &[#(#filterable),*], &[#(#sortable),*]))
+        });
     let fillable = options.column_names("fillable")?.unwrap_or_else(|| {
         columns
             .iter()
@@ -1521,7 +1605,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             fn metadata() -> &'static #framework::ModelMetadata {
                 static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)
                     .primary_key(#primary).incrementing(#integer_key).timestamps(#created_at, #updated_at)
-                    .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #connection;
+                    .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #search_fields #connection;
                 &META
             }
             #casts

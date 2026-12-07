@@ -67,7 +67,7 @@ impl Searchable for Article {
 }
 
 let page = Article::search_on(&db, "openrust")
-    .order_by("id", "asc")
+    .order_by("id")
     .paginate(10)
     .page_name("search_page")
     .await?;
@@ -87,6 +87,35 @@ let keys = search.keys().await?;
 Both search pagination methods return [`Paginate<P>`](../database/pagination.md). Use `.page(2)` to override the request's page or `.page_name("search_page")` to read a different parameter. Links keep the request's search term and filters, including repeated filter keys. Use `simple_paginate` for previous and next links without a total count. Use `.into_future()` with `std::future::IntoFuture` when passing a pending page to an API that requires `Future` directly.
 
 PostgreSQL model searches with full-text columns use `ts_rank` followed by descending primary key when no explicit sort is supplied. Both the rank and the tie-breaker apply before pagination. Override the default full-text settings on a model with `full_text_options()`.
+
+### Typed filters and sorting {#typed-search-controls}
+
+Declare searchable text and field permissions on a `#[model]` with `#[search]`. A bare mark performs substring matching. Use `prefix` or `full_text` to select the matching strategy. Use `filterable` and `sortable` to authorize typed filters and sorting. A field can have both marks. The model’s primary key can always be filtered or sorted.
+
+```rust
+use openrust::{database::eloquent::Searchable, model::model};
+
+#[model(table = "articles")]
+struct IndexedArticle {
+    id: i64,
+    #[search(full_text)]
+    title: String,
+    #[search(full_text)]
+    body: Option<String>,
+    #[search(prefix, filterable, sortable)]
+    slug: String,
+}
+
+impl Searchable for IndexedArticle {}
+
+let articles = IndexedArticle::search(term)?
+    .when_some(slug, |search, slug| search.filter(IndexedArticle::slug.eq(slug)))
+    .order_by(IndexedArticle::id.desc())
+    .get()
+    .await?;
+```
+
+Each `filter` takes one comparison with a value, null check, or membership test with a value list. Chain calls to require every condition. `when` applies the closure only when the condition is true. Use `latest` and `oldest` for descending and ascending order on an eligible column. Invalid fields, expressions, and combined conditions fail before SQL runs. For manually implemented models, `ModelMetadata::search_fields` declares the same field permissions. Pass a column name and direction to the database-specific `order_by_column` method.
 
 ### Index visibility after a transaction {#index-transactions}
 
