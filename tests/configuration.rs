@@ -115,6 +115,22 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         configured["services"]["google"],
         json!({"client_id":"google-client","client_secret":"google-secret","redirect":"/google/callback"})
     );
+    for (settings, expected) in [
+        ("", json!({"host":"http://localhost:7700","key":null})),
+        (
+            "MEILISEARCH_HOST=http://127.0.0.1:7701\nMEILISEARCH_KEY=test-key\n",
+            json!({"host":"http://127.0.0.1:7701","key":"test-key"}),
+        ),
+    ] {
+        fs::write(
+            root.join(".env"),
+            format!("SEARCH_ENGINE=Meilisearch\n{settings}"),
+        )
+        .unwrap();
+        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+        let configured = config::load(&root, &environment).unwrap();
+        assert_eq!(configured["search"]["engines"]["meilisearch"], expected);
+    }
     fs::write(root.join(".env"),"FACEBOOK_CLIENT_ID=facebook-client\nFACEBOOK_CLIENT_SECRET=facebook-secret\nFACEBOOK_REDIRECT_URI=/facebook/callback\n").unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let configured = config::load(&root, &environment).unwrap();

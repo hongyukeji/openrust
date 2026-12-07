@@ -166,6 +166,17 @@ let posts = Post::search(term)
 
 使用自訂搜尋文件時，宣告 `#[model(searchable(document = PostDocument))]`，為 `PostDocument` 衍生 `openrust::search::Document` 並實作 `From<&Post>`，再將搜尋標記移到文件中。資料庫只比對名稱對應模型實際資料行的文字欄位。依計算產生的文件欄位篩選或排序會在執行 SQL 前回報錯誤。
 
+### Meilisearch {#meilisearch}
+
+設定 `SEARCH_ENGINE=meilisearch` 可將已宣告的模型搜尋文件儲存到 Meilisearch。`MEILISEARCH_HOST` 預設為 `http://localhost:7700`。啟用驗證的伺服器需要透過 `MEILISEARCH_KEY` 設定 API 金鑰。
+
+```dotenv
+SEARCH_ENGINE=meilisearch
+MEILISEARCH_HOST=http://127.0.0.1:7700
+```
+
+執行 `search:index` 同步文字、篩選和排序欄位，再用 `search:import Post` 匯入既有記錄。索引依 `#[search(weight = …)]` 由高到低排列可搜尋屬性。查詢明確指定的排序優先，同值預設依主鍵遞減排序，已有主鍵排序時沿用查詢設定。`search:index` 返回時索引和設定已就緒。文件寫入和刪除在 Meilisearch 處理對應任務後可見。
+
 ### 同步模型寫入 {#synchronize-model-writes}
 
 實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。語意搜尋尚待接入。

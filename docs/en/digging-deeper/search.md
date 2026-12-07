@@ -166,6 +166,17 @@ The generated `Post::search(term)` builds the query, and the result methods reso
 
 For a custom index document, use `#[model(searchable(document = PostDocument))]`, derive `openrust::search::Document` on `PostDocument`, and implement `From<&Post>` for it. Move the search marks to the document. The database matches only marked text fields whose names correspond to actual model columns. Filtering or sorting on a computed document field returns an error before SQL runs.
 
+### Meilisearch {#meilisearch}
+
+Set `SEARCH_ENGINE=meilisearch` to store a declared model's search documents in Meilisearch. `MEILISEARCH_HOST` defaults to `http://localhost:7700`. Set `MEILISEARCH_KEY` to the server's API key when authentication is enabled.
+
+```dotenv
+SEARCH_ENGINE=meilisearch
+MEILISEARCH_HOST=http://127.0.0.1:7700
+```
+
+Run `search:index` to synchronize text, filter and sort fields, then use `search:import Post` for existing records. The index orders searchable attributes by descending `#[search(weight = …)]`. An explicit sort takes priority and breaks ties by descending primary key unless the query already sorts by that key. Index creation and settings changes are ready when `search:index` returns. Document writes and deletions become visible after Meilisearch processes their tasks.
+
 ### Synchronize model writes {#synchronize-model-writes}
 
 Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Semantic search is pending.

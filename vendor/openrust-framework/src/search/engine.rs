@@ -13,7 +13,7 @@ use crate::{
     http::HttpFuture,
 };
 
-use super::{Document, Index};
+use super::{Document, Index, meilisearch::Meilisearch};
 
 /// 存储模型文档并返回搜索命中主键的驱动。
 pub trait Engine: Send + Sync + 'static {
@@ -226,9 +226,15 @@ impl Runtime {
     }
 
     pub(crate) fn validate(&self, config: &dyn crate::contracts::config::Repository) -> Result<()> {
-        let (driver, _) = configured(config);
-        if !matches!(driver.as_str(), "database" | "discard") {
-            self.factory(&driver)?;
+        let (driver, settings) = configured(config);
+        match driver.as_str() {
+            "database" | "discard" => {}
+            "meilisearch" => {
+                Meilisearch::configured(&EngineDefinition { driver, settings })?;
+            }
+            _ => {
+                self.factory(&driver)?;
+            }
         }
         Ok(())
     }
@@ -238,13 +244,17 @@ impl Runtime {
         container: Arc<Container>,
         definition: EngineDefinition,
     ) -> Result<Arc<dyn ErasedEngine>> {
-        let engine = self
-            .engine
-            .get_or_try_init(|| async {
-                let factory = self.factory(&definition.driver)?;
-                factory(container, definition).await
-            })
-            .await?;
+        let engine =
+            self.engine
+                .get_or_try_init(|| async {
+                    if definition.driver() == "meilisearch" {
+                        return Ok(Arc::new(Meilisearch::configured(&definition)?)
+                            as Arc<dyn ErasedEngine>);
+                    }
+                    let factory = self.factory(&definition.driver)?;
+                    factory(container, definition).await
+                })
+                .await?;
         Ok(engine.clone())
     }
 }

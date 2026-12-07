@@ -1,0 +1,296 @@
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use openrust::{
+    contracts::foundation::Application as _,
+    database::Db,
+    foundation::configuration::Routing,
+    http::{HttpError, Json},
+    model::{Model, create, model},
+    routing::Router,
+    search::{self, Searchable},
+    testing::TestApp,
+};
+use serde_json::{Value, json};
+
+#[model(table = "articles", searchable(index = "articles"))]
+struct Article {
+    id: i64,
+    #[search]
+    body: String,
+    #[search(weight = 5)]
+    title: String,
+    #[search(filterable)]
+    visible: bool,
+    #[search(sortable)]
+    priority: i64,
+}
+
+impl Searchable for Article {}
+
+async fn ranked_results() -> Result<Json<Vec<i64>>, HttpError> {
+    let articles = Article::search("needle")
+        .filter(Article::visible.eq(true))
+        .get()
+        .await?;
+    Ok(Json(articles.iter().map(|article| article.id).collect()))
+}
+
+fn application(host: &str, key: &str, prefix: &str) -> TestApp {
+    let app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, _| {
+                let bytes = std::fs::read(root.join("search.json")).unwrap();
+                Ok(serde_json::from_slice(&bytes).unwrap())
+            })
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.get("/ranked-articles", ranked_results)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let config = json!({
+        "app":{"env":"testing","locale":"en"},
+        "database":{"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}}},
+        "cache":{"default":"array","stores":{"array":{"driver":"array"}}},
+        "queue":{"default":"database","connections":{"database":{"driver":"database","connection":"sqlite","table":"jobs","queue":"search","retry_after":90}},"failed":{"driver":"null"}},
+        "search":{"engine":"Meilisearch","prefix":prefix,"engines":{"meilisearch":{"host":host,"key":key}}},
+    });
+    std::fs::write(
+        app.app().base_path().join("search.json"),
+        config.to_string(),
+    )
+    .unwrap();
+    app
+}
+
+async fn wait_for_idle(client: &reqwest::Client, host: &str, key: &str, index: &str) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let response: Value = client
+                .get(format!("{host}/tasks"))
+                .query(&[
+                    ("indexUids", index),
+                    ("statuses", "enqueued,processing,failed,canceled"),
+                ])
+                .bearer_auth(key)
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            let tasks = response["results"].as_array().unwrap();
+            for task in tasks {
+                assert!(
+                    !matches!(task["status"].as_str(), Some("failed" | "canceled")),
+                    "{task}"
+                );
+            }
+            if tasks.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+async fn create_article(
+    id: i64,
+    title: &str,
+    body: &str,
+    visible: bool,
+) -> openrust::database::DatabaseResult<Article> {
+    create!(Article {
+        id: id,
+        title: title,
+        body: body,
+        visible: visible,
+        priority: 3_i64
+    })
+    .await
+}
+
+#[tokio::test]
+async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
+    let Ok(host) = std::env::var("TEST_MEILISEARCH_URL") else {
+        assert!(std::env::var_os("REQUIRE_MEILISEARCH").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_MEILISEARCH_KEY").unwrap();
+    let epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let prefix = format!("fixture_{}_{epoch}_", std::process::id());
+    let index = format!("{prefix}articles");
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let mut app = application(&format!("{host}/"), &key, &prefix);
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let mut schema = Db::connection(None).unwrap().get_schema_builder();
+            schema
+                .create("articles", |table| {
+                    table.id();
+                    table.string("title", 128);
+                    table.string("body", 128);
+                    table.boolean("visible");
+                    table.integer("priority");
+                })
+                .await
+                .unwrap();
+            schema
+                .create("jobs", |table| {
+                    table.id();
+                    table.string("queue", 255);
+                    table.long_text("payload");
+                    table.unsigned_integer("attempts");
+                    table.unsigned_big_integer("reserved_at").nullable();
+                    table.unsigned_big_integer("available_at");
+                    table.unsigned_big_integer("created_at");
+                })
+                .await
+                .unwrap();
+            assert_eq!(Article::search("needle").raw().await.unwrap(), Value::Null);
+            search::without_syncing(async || {
+                create_article(1, "needle", "straw", true).await?;
+                create_article(2, "straw", "needle", true).await?;
+                create_article(3, "needle", "straw", false).await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+
+    for args in [["search:index", "Article"], ["search:index", &index]] {
+        app.artisan(args).await.assert_successful();
+    }
+    let settings: Value = client
+        .get(format!("{host}/indexes/{index}/settings"))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(settings["searchableAttributes"], json!(["title", "body"]));
+    assert_eq!(settings["filterableAttributes"], json!(["id", "visible"]));
+    assert_eq!(settings["sortableAttributes"], json!(["id", "priority"]));
+    assert_eq!(settings["rankingRules"][0], "sort");
+
+    app.artisan(["search:import", "Article"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.get("/api/ranked-articles")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!([1, 2]));
+    app.app()
+        .scope(async {
+            let sorted = Article::search("needle")
+                .filter(Article::visible.eq(true))
+                .order_by(Article::priority.asc());
+            assert_eq!(sorted.keys().await.unwrap(), [2, 1]);
+            let page = sorted.paginate(1).page(2).await.unwrap();
+            assert_eq!(page.total(), 2);
+            let document = sorted
+                .options(json!({"attributesToRetrieve":["id","title"]}))
+                .raw()
+                .await
+                .unwrap();
+            assert_eq!(document["hits"][0]["title"], "straw");
+            assert!(
+                Article::search("needle")
+                    .options(json!({"sort":["unknown:asc"]}))
+                    .raw()
+                    .await
+                    .is_err()
+            );
+
+            let mut old = Article::query().find(1).await.unwrap().unwrap();
+            old.title = "straw".into();
+            old.save().await.unwrap();
+            Article::query()
+                .find(2)
+                .await
+                .unwrap()
+                .unwrap()
+                .delete()
+                .await
+                .unwrap();
+        })
+        .await;
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.get("/api/ranked-articles")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!([]));
+
+    app.app()
+        .config()
+        .unwrap()
+        .set("search.queue", json!(true))
+        .unwrap();
+    app.artisan(["search:import", "Article", "--fresh"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.app()
+        .scope(async {
+            assert!(Article::search("").get().await.unwrap().is_empty());
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=search",
+        "--once",
+        "--sleep=0",
+        "--memory=0",
+    ])
+    .await
+    .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.app()
+        .scope(async {
+            assert_eq!(Article::search("").keys().await.unwrap().len(), 2);
+        })
+        .await;
+
+    app.artisan(["search:flush", "articles"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.app()
+        .scope(async {
+            assert!(Article::search("").keys().await.unwrap().is_empty());
+        })
+        .await;
+    app.artisan(["search:delete-index", &index])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    let repeated = app.artisan(["search:delete-index", "articles"]).await;
+    repeated.assert_successful();
+    assert!(repeated.stdout.contains("不存在"));
+
+    let mut unauthorized = application(&host, "invalid-api-key", &prefix);
+    let denied = unauthorized.artisan(["search:index", "Article"]).await;
+    assert_ne!(denied.status, 0);
+    assert!(denied.stderr.contains("403"), "{denied:?}");
+}

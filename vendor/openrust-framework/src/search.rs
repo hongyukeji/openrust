@@ -7,6 +7,7 @@ use serde_json::{Map, Number, Value};
 pub(crate) mod commands;
 pub(crate) mod engine;
 mod key;
+mod meilisearch;
 mod queued;
 mod sync;
 pub(crate) use key::lookup_key;
