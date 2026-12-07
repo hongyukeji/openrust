@@ -52,6 +52,16 @@ pub async fn redis_report() -> RedisResult<Option<Vec<u8>>> {
 }
 ```
 
+Use `Redis::set_ex` or `Redis::expire` with native time spans to set server-side expiration. Positive fractions of a second round up. `ttl` returns the remaining seconds, `-1` for a persistent key, or `-2` for a missing key.
+
+```rust
+use openrust::{redis, time::ToSpan};
+
+redis::set_ex("reports/latest", b"ready", 5.minutes()).await?;
+redis::expire("reports/latest", 30.seconds()).await?;
+let remaining = redis::ttl("reports/latest").await?;
+```
+
 Use `command` for raw Redis commands. To prefix a raw key argument, build it with `connection.key("name")`. Pub/Sub uses a dedicated connection. Call `subscribe` or `psubscribe` through the Redis connection contract, then read messages with `next`.
 
 A lost command connection reconnects for subsequent requests. A command with an uncertain outcome can return an error. Only retry operations that your application can safely repeat. The reconnect budget and delay bounds come from `REDIS_MAX_RETRIES`, `REDIS_BACKOFF_BASE` and `REDIS_BACKOFF_CAP`.

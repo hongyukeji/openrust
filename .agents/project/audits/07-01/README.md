@@ -87,6 +87,11 @@
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test mail_notifications artisan_worker_delivers_mail_and_notification_after_commit -- --exact`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各实际运行通过。事务回滚不产生可投递任务，提交后三项任务进入延迟队列，到期后由独立 Artisan Worker 完成投递并检查通知持久化。三语站点构建和邮件／通知两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-mail-notification-delay/`。
 - 固定本地源码 `f58da78df83179246b7bcb7f07108ddeaaba364d` 的 `artisan_worker_uses_real_smtp_mysql_and_redis`（`--exact`）通过。使用独立 MySQL 8.4.13、Redis 8.10.3 和 Mailpit 1.34.1 实际投递，检查延迟队列及通知持久化、SMTP 接收的 HTML 与纯文本内容。日志见 `target/tmp/rel-v01-wsl/lr04-mail-notification-services/`。
 
+### Redis 原生过期参数
+
+- 从 `94473efc39fd1062402ff7a60a4c35c2e6a91e6c` 接续。为默认模块入口、Redis Facade 和具名 Connection 提供 `set_ex`、`expire` 与 `ttl`，沿用原有键前缀和连接执行链。原生时间区间按固定 Rust 契约向上取整至 Redis 整数秒，零及负值交由 Redis 的命令语义处理。 [固定 Redis 命令](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/redis/src/redis/commands.rs)
+- Rust 1.95.0／WSL2 使用独立 Redis 8.10.3，`cargo test --locked --offline -p openrust-framework --no-default-features --test cache_facade` 的 `redis_native_time_commands_expire_keys_across_http_entrypoints`（`--exact --ignored`）及既有后端消费者（`--exact`）均通过。HTTP 消费者核对写入、亚秒舍入、续期、永久值、零值删除、无效时长和实际到期。三语站点构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-redis-time/`。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

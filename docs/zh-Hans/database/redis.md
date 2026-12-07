@@ -52,6 +52,16 @@ pub async fn redis_report() -> RedisResult<Option<Vec<u8>>> {
 }
 ```
 
+使用 `Redis::set_ex` 或 `Redis::expire` 传入原生时间区间，设置服务端有效期。正的亚秒时长向上取整。`ttl` 返回剩余秒数，永久键返回 `-1`，不存在的键返回 `-2`。
+
+```rust
+use openrust::{redis, time::ToSpan};
+
+redis::set_ex("reports/latest", b"ready", 5.minutes()).await?;
+redis::expire("reports/latest", 30.seconds()).await?;
+let remaining = redis::ttl("reports/latest").await?;
+```
+
 使用 `command` 执行原始 Redis 命令。需要给原始命令的键加前缀时，用 `connection.key("name")` 构造参数。Pub/Sub 使用独立连接。通过 Redis 连接契约调用 `subscribe` 或 `psubscribe`，再用 `next` 读取消息。
 
 命令连接中断后，连接管理器会为后续请求重连。结果未确认的命令可能返回错误，应用应只重试可安全重复的操作。连接重试次数与延时上下限通过 `REDIS_MAX_RETRIES`、`REDIS_BACKOFF_BASE` 和 `REDIS_BACKOFF_CAP` 配置。

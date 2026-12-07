@@ -21,6 +21,25 @@ pub type RedisFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// The result of a Redis operation.
 pub type RedisResult<T> = Result<T, RedisError>;
 
+/// 写入默认 Redis 连接中的带过期时间的键。
+pub async fn set_ex(
+    key: &str,
+    value: &[u8],
+    ttl: impl Into<crate::time::ExactDuration>,
+) -> RedisResult<()> {
+    Redis::set_ex(key, value, ttl).await
+}
+
+/// 更新默认 Redis 连接中的键的有效期。
+pub async fn expire(key: &str, ttl: impl Into<crate::time::ExactDuration>) -> RedisResult<bool> {
+    Redis::expire(key, ttl).await
+}
+
+/// 读取默认 Redis 连接中的键的剩余秒数。
+pub async fn ttl(key: &str) -> RedisResult<i64> {
+    Redis::ttl(key).await
+}
+
 /// A Redis configuration, connection, or command failure.
 #[derive(Debug)]
 #[non_exhaustive]

@@ -311,6 +311,38 @@ impl Connection {
             .await
     }
 
+    /// 写入具有服务端有效期的值，正的亚秒时长向上取整。
+    pub async fn set_ex(
+        &self,
+        key: &str,
+        value: &[u8],
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> RedisResult<()> {
+        self.query(
+            ::redis::cmd("SETEX")
+                .arg(self.key(key))
+                .arg(expiry_seconds(ttl))
+                .arg(value),
+        )
+        .await
+    }
+
+    /// 更新现有键的服务端有效期。
+    pub async fn expire(
+        &self,
+        key: &str,
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> RedisResult<bool> {
+        let seconds = i64::try_from(expiry_seconds(ttl)).unwrap_or(i64::MAX);
+        self.query(::redis::cmd("EXPIRE").arg(self.key(key)).arg(seconds))
+            .await
+    }
+
+    /// 返回 Redis 原生的剩余秒数，-1 表示永久，-2 表示键不存在。
+    pub async fn ttl(&self, key: &str) -> RedisResult<i64> {
+        self.query(::redis::cmd("TTL").arg(self.key(key))).await
+    }
+
     pub async fn command(&self, method: &str, parameters: &[&[u8]]) -> RedisResult<Value> {
         let mut command = ::redis::cmd(method);
         for parameter in parameters {
@@ -353,6 +385,13 @@ impl Connection {
             }
         }
     }
+}
+
+fn expiry_seconds(ttl: impl Into<crate::time::ExactDuration>) -> u64 {
+    let duration = ttl.into();
+    duration
+        .as_secs()
+        .saturating_add(u64::from(duration.subsec_nanos() > 0))
 }
 
 impl Contract for Connection {

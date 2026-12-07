@@ -10,7 +10,7 @@ use openrust::{
     events::{Delivery, Dispatcher, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, StatusCode},
-    support::facades::{App, Cache, RateLimiter, Route},
+    support::facades::{App, Cache, RateLimiter, Redis, Route},
     time::{ExactDuration, Timestamp, ToSpan},
 };
 use serde_json::{Value as Json, json};
@@ -374,6 +374,31 @@ fn http_error(error: CacheError) -> HttpError {
     }
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
+    Route::get("/redis-native-time", || async {
+        let connection = Redis::connection(None)?;
+        openrust::redis::set_ex("native-expiry", b"ready", 250.milliseconds()).await?;
+        assert_eq!(Redis::ttl("native-expiry").await?, 1);
+        assert_eq!(
+            connection.get("native-expiry").await?,
+            Some(b"ready".to_vec())
+        );
+        assert!(connection.expire("native-expiry", 2.seconds()).await?);
+        assert_eq!(openrust::redis::ttl("native-expiry").await?, 2);
+        Redis::set("native-permanent", b"ready").await?;
+        assert_eq!(connection.ttl("native-permanent").await?, -1);
+        assert!(openrust::redis::expire("native-permanent", 0.seconds()).await?);
+        assert_eq!(Redis::ttl("native-permanent").await?, -2);
+        assert!(!Redis::expire("native-permanent", 1.minute()).await?);
+        assert!(
+            connection
+                .set_ex("native-invalid", b"ready", (-1).seconds())
+                .await
+                .is_err()
+        );
+        tokio::time::sleep(Duration::from_millis(2100)).await;
+        assert_eq!(Redis::ttl("native-expiry").await?, -2);
+        Ok::<_, HttpError>(json!(true))
+    })?;
     Route::get("/clock-flexible", || async {
         let value = Cache::flexible("clock-flexible", [5.seconds(), 10.seconds()], || async {
             Ok(Value::from(openrust::time::now().timestamp().as_second()))
@@ -678,6 +703,14 @@ async fn redis_cache_expiry_uses_server_clock_across_application_time_travel() {
         json!({"value":false,"absolute":false,"touch":false,"forever":true,"locked":false,"quota":0})
     );
     app.travel_back();
+}
+
+#[tokio::test]
+#[ignore = "需要独立的 Redis 服务"]
+async fn redis_native_time_commands_expire_keys_across_http_entrypoints() {
+    assert_eq!(std::env::var("CACHE_FACADE_DRIVER").as_deref(), Ok("redis"));
+    let (_root, kernel) = kernel("redis-native-time").await;
+    assert_eq!(call(&kernel, "redis-native-time").await, true);
 }
 #[tokio::test]
 async fn facade_dispatcher_refresh_preserves_old_selection_until_requested() {

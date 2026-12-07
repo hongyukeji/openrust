@@ -44,4 +44,23 @@ impl Redis {
     pub async fn set(key: &str, value: &[u8]) -> RedisResult<()> {
         Self::connection(None)?.set(key, value).await
     }
+
+    pub async fn set_ex(
+        key: &str,
+        value: &[u8],
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> RedisResult<()> {
+        Self::connection(None)?.set_ex(key, value, ttl).await
+    }
+
+    pub async fn expire(
+        key: &str,
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> RedisResult<bool> {
+        Self::connection(None)?.expire(key, ttl).await
+    }
+
+    pub async fn ttl(key: &str) -> RedisResult<i64> {
+        Self::connection(None)?.ttl(key).await
+    }
 }
