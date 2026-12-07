@@ -41,6 +41,16 @@ pub struct Filter {
     pub value: Value,
 }
 
+impl Filter {
+    pub fn new(field: impl Into<String>, operator: Operator, value: Value) -> Self {
+        Self {
+            field: field.into(),
+            operator,
+            value,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum Operator {

@@ -11,7 +11,13 @@ impl ServiceProvider for ScoutServiceProvider {
         Box::pin(async move {
             if !app.configuration_is_cached() {
                 let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, crate::configuration::load(&env)?, "scout")?;
+                let defaults = crate::configuration::load(&env)?;
+                self.replace_config_recursively_from(
+                    app,
+                    defaults["meilisearch"].clone(),
+                    "scout.meilisearch",
+                )?;
+                self.merge_config_from(app, defaults, "scout")?;
             }
             app.container().singleton::<crate::EngineManager, _>(|c| {
                 Ok(Arc::new(crate::EngineManager::new(

@@ -38,6 +38,7 @@ pub enum Error {
     Container(openrust::contracts::container::BindingResolutionError),
     Queue(openrust::queue::QueueError),
     Pagination(openrust::pagination::PaginationError),
+    RemoteSearch(openrust::Error),
     InvalidConfiguration(String),
     NotSupported(String),
     InvalidPayload(serde_json::Error),
@@ -49,6 +50,7 @@ impl std::fmt::Display for Error {
             Self::Container(e) => write!(f, "Scout service resolution failed: {e}"),
             Self::Queue(e) => write!(f, "Scout queue operation failed: {e}"),
             Self::Pagination(e) => write!(f, "Scout pagination failed: {e}"),
+            Self::RemoteSearch(e) => write!(f, "Scout 远程搜索失败：{e}"),
             Self::InvalidConfiguration(e) => write!(f, "Invalid Scout configuration: {e}"),
             Self::NotSupported(e) => f.write_str(e),
             Self::InvalidPayload(e) => write!(f, "Invalid Scout payload: {e}"),
@@ -62,6 +64,7 @@ impl std::error::Error for Error {
             Self::Container(e) => Some(e),
             Self::Queue(e) => Some(e),
             Self::Pagination(e) => Some(e),
+            Self::RemoteSearch(e) => e.chain().next(),
             Self::InvalidPayload(e) => Some(e),
             _ => None,
         }
@@ -83,6 +86,7 @@ from_error!(
 );
 from_error!(openrust::queue::QueueError, Queue);
 from_error!(openrust::pagination::PaginationError, Pagination);
+from_error!(openrust::Error, RemoteSearch);
 from_error!(serde_json::Error, InvalidPayload);
 pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(ScoutServiceProvider)]

@@ -1139,6 +1139,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 根应用以 `cargo build --locked --offline --no-default-features --bin main` 验证 Scout 关闭、单独启用 `scout` 和组合启用 `scout,inertia`。三组实际 Artisan 核对命令注册、包发现、配置缓存和配置发布。启用时运行索引创建、删除和缺少参数的失败路径。
 - Scout 内置远程驱动、驱动设置同步和软删除过滤设置仍待接入。后续从核心已有的 Meilisearch、Typesense 和 Turbopuffer 复用协议实现并用服务验收。
 
+## LR-05 Scout Meilisearch 文本搜索
+
+- 从 `master` 的 `517bf996d6b20e9db8dbcde7b832fe4feee99aac` 接续。复用固定 Rust 核心的 Meilisearch HTTP、文档批量增删、索引创建及任务等待。Scout 按固定 PHP 补充驱动配置、索引管理、模型软删除、筛选和原始分页。索引设置按索引名优先、注册别名其次解析。写入使用 `indexable_as`，读取使用 `searchable_as` 或 `within`。响应的提供方内容保留，映射使用模型公开主键。Scout 原有 SQL 搜索回调在远程驱动明确报错，模型加载仍可使用 `query`。框架新增共享 Meilisearch 客户端入口，Scout `Error::RemoteSearch` 保留原因，穷举 Scout 错误的调用方需处理新变体。 [固定 Rust Meilisearch](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/engines/meilisearch.rs) · [固定 Scout Meilisearch](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Engines/MeilisearchEngine.php)
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 和真实 Meilisearch 1.15.2 下 Scout 集成消费者 15 项、核心 Meilisearch 4 项通过。实测模型别名和裸索引的创建、主键与索引设置、HTTP 具名原始分页、筛选与排序、模型加载回调、软删除与恢复、Artisan 导入及清空、数据库 Worker 删除、索引删除和 API 密钥失败。
+- 独立 MySQL 8.4.13 与 PostgreSQL 18.7 跑通 Scout 常规回归，远程消费者单独在 SQLite 与 Meilisearch 组合运行。全仓格式、严格 Clippy、三语文档构建和 30 项浏览器检查通过。品牌扫描维持 44 处既有诊断。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-meilisearch/`。
+- 根应用构建 Scout 默认关闭、单独启用、与 Inertia 组合启用，三组实测 Artisan 命令、包发现、配置缓存和发布。启用的组合核对 `MEILISEARCH_HOST` 和 `MEILISEARCH_KEY` 进入 Scout 的缓存配置。
+- 继续核对 Meilisearch 的语义和混合搜索、应用向量、命中元数据及批量 `scout:sync-index-settings`。Typesense、Turbopuffer 及 PHP 独有的远程驱动仍待逐项裁决与验收。 [固定 Scout 批量设置命令](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Console/SyncIndexSettingsCommand.php)
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

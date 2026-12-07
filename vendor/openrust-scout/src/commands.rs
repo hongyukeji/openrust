@@ -137,11 +137,15 @@ impl Operation {
             .get(name)
             .cloned();
         let driver = manager.get_default_driver();
-        let (name, manage) = match registration {
-            Some(model) => (
-                (model.index_name)(manager).map_err(error)?,
-                Some(model.manage_index),
-            ),
+        let (index, manage, model) = match registration {
+            Some(model) => {
+                let (index, uses_soft_deletes) = (model.index_target)(manager).map_err(error)?;
+                (
+                    index,
+                    Some(model.manage_index),
+                    Some((name.as_str(), uses_soft_deletes)),
+                )
+            }
             None => {
                 let prefix = manager.prefix();
                 let name = if name.starts_with(&prefix) {
@@ -149,33 +153,34 @@ impl Operation {
                 } else {
                     format!("{prefix}{name}")
                 };
-                (name, manager.index_engine(&driver))
+                (name, manager.index_engine(&driver), None)
             }
         };
         let create = matches!(self, Self::CreateIndex);
         let operation = if create {
             IndexOperation::Create {
                 primary_key: input.matches().get_one::<String>("key").map(String::as_str),
+                model,
             }
         } else {
             IndexOperation::Delete
         };
         let managed = match manage {
-            Some(manage) => manage(manager, &driver, &name, operation)
+            Some(manage) => manage(manager, &driver, &index, operation)
                 .await
                 .map_err(error)?,
             None if has_no_index(&driver) => false,
             None => {
                 return Err(error(format!(
-                    "Scout 引擎 `{driver}` 未注册按索引名管理 `{name}` 的入口"
+                    "Scout 引擎 `{driver}` 未注册按索引名管理 `{index}` 的入口"
                 )));
             }
         };
         if managed {
             let action = if create { "已创建" } else { "已删除" };
-            output.info(&format!("{action} Scout 搜索索引 `{name}`"));
+            output.info(&format!("{action} Scout 搜索索引 `{index}`"));
         } else {
-            output.info(&format!("Scout 引擎 `{driver}` 无独立索引 `{name}`"));
+            output.info(&format!("Scout 引擎 `{driver}` 无独立索引 `{index}`"));
         }
         Ok(0)
     }

@@ -24,6 +24,14 @@ Scout 为 Eloquent 模型提供搜索引擎、模型生命周期同步和队列�
 
 使用 PostgreSQL 的 pgvector 或支持向量的 MariaDB 时，添加可空向量列，并通过 `database_embedding_dimensions()` 返回维数。列名使用 `embedding`，也可覆盖 `searchable_embedding_column()`。`to_searchable_embedding()` 可以返回 `SearchEmbedding::Text` 或 `SearchEmbedding::Vector`。默认拼接可搜索字符串，返回 `None` 会清除已存向量。用 `services.search().embed_with(...)` 注册搜索词的嵌入函数。通过 `semantic(Some(0.75))` 或 `hybrid(1.0, 2.0, Some(0.75))` 排名。默认余弦相似度阈值为 `0.4`。模型索引更新、Artisan 导入和队列更新均可写入向量。
 
+## Meilisearch {#meilisearch}
+
+设置 `SCOUT_DRIVER=meilisearch`，并配置 `MEILISEARCH_HOST` 和 `MEILISEARCH_KEY`。主机地址默认为 `http://localhost:7700`。Scout 使用独立的驱动选择和索引前缀。在编译型配置的 `scout.meilisearch.index-settings` 中，按解析后的索引名或已注册的模型别名设置 `searchableAttributes`、`filterableAttributes` 和 `sortableAttributes` 等 Meilisearch 参数。
+
+运行 `./artisan scout:index Article --key=id` 创建索引并应用设置。模型使用软删除且设置 `SCOUT_SOFT_DELETE=true` 时，命令会将 `__soft_deleted` 加入可筛选属性。运行 `./artisan scout:import Article` 导入已有模型。服务异步处理文档写入。Scout 按 `searchable_as()` 或显式指定的 `within(...)` 查询，按 `indexable_as()` 写入。
+
+文本查询支持筛选、排序、原始响应分页和模型分页。通过 `query(callback)` 定制模型加载，通过 `with_raw_results` 转换提供方响应。若通过 `options(...)` 指定 `attributesToRetrieve`，Scout 会一并请求模型主键用于映射。
+
 ## 可搜索模型 {#searchable-models}
 
 为已有 `Model + Clone` 实现 `openrust_scout::Searchable`。默认 `to_searchable_array` 使用 `to_array`，可以覆盖以选择字段。`should_be_searchable` 控制搜索资格，`search_index_should_be_updated` 控制自动更新。

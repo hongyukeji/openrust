@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, ScoutFuture, Searchable,
-    engines::{CollectionEngine, DatabaseEngine, Engine, NullEngine},
+    engines::{CollectionEngine, DatabaseEngine, Engine, MeilisearchEngine, NullEngine},
 };
 use openrust::{contracts::config::Repository, foundation::Application};
 use std::{
@@ -21,12 +21,15 @@ tokio::task_local! {
 pub(crate) struct Registration {
     pub import: Arc<dyn Fn(Option<u64>) -> ScoutFuture<'static, u64> + Send + Sync>,
     pub flush: Arc<dyn Fn() -> ScoutFuture<'static, ()> + Send + Sync>,
-    pub index_name: fn(&Arc<EngineManager>) -> Result<String>,
+    pub index_target: fn(&Arc<EngineManager>) -> Result<(String, bool)>,
     pub manage_index: ManageIndex,
 }
 
 pub(crate) enum IndexOperation<'a> {
-    Create { primary_key: Option<&'a str> },
+    Create {
+        primary_key: Option<&'a str>,
+        model: Option<(&'a str, bool)>,
+    },
     Delete,
 }
 
@@ -84,10 +87,14 @@ impl EngineManager {
             "collection" => Ok(Arc::new(CollectionEngine)),
             "database" => Ok(Arc::new(DatabaseEngine)),
             "null" => Ok(Arc::new(NullEngine)),
+            "meilisearch" => Ok(Arc::new(self.meilisearch()?)),
             _ => Err(Error::InvalidConfiguration(format!(
                 "Driver [{name}] not supported."
             ))),
         }
+    }
+    fn meilisearch(&self) -> Result<MeilisearchEngine> {
+        MeilisearchEngine::configured(self.config.as_ref(), self.boolean("soft_delete"))
     }
     fn custom_engine<M: Searchable>(&self, name: &str) -> Option<Arc<dyn Engine<M>>> {
         self.engines
@@ -121,17 +128,25 @@ impl EngineManager {
         self
     }
     pub(crate) fn index_engine(&self, driver: &str) -> Option<ManageIndex> {
-        self.index_engines
+        let custom = self
+            .index_engines
             .read()
             .unwrap_or_else(|error| error.into_inner())
             .get(driver)
-            .copied()
+            .copied();
+        custom.or(match driver {
+            "meilisearch" => Some(manage_meilisearch_index),
+            _ => None,
+        })
     }
     pub(crate) fn engine_for<M: Searchable>(
         self: &Arc<Self>,
         model: &M,
     ) -> Result<Arc<dyn Engine<M>>> {
-        RESOLVING_ENGINE.sync_scope(self.clone(), || model.searchable_using())
+        self.in_context(|| model.searchable_using())
+    }
+    pub(crate) fn in_context<T>(self: &Arc<Self>, callback: impl FnOnce() -> T) -> T {
+        RESOLVING_ENGINE.sync_scope(self.clone(), callback)
     }
     pub fn disable_syncing_for<M: Searchable>(&self) {
         self.disabled
@@ -205,9 +220,13 @@ impl EngineManager {
                             manager.engine_for(&model)?.flush(&model).await
                         })
                     }),
-                    index_name: |manager| {
-                        RESOLVING_ENGINE.sync_scope(manager.clone(), || {
-                            M::from_state(Default::default()).indexable_as()
+                    index_target: |manager| {
+                        manager.in_context(|| {
+                            let model = M::from_state(Default::default());
+                            Ok((
+                                model.indexable_as()?,
+                                model.get_deleted_at_column().is_some(),
+                            ))
                         })
                     },
                     manage_index: manage_index::<M>,
@@ -260,11 +279,15 @@ impl EngineManager {
                 )
                 .await?;
         } else if delete {
-            self.engine_for(first)?.delete(models).await?;
+            RESOLVING_ENGINE
+                .scope(self.clone(), self.engine_for(first)?.delete(models))
+                .await?;
         } else {
             let models = M::make_searchable_using(models.to_vec()).await?;
             if let Some(first) = models.first() {
-                self.engine_for(first)?.update(&models).await?;
+                RESOLVING_ENGINE
+                    .scope(self.clone(), self.engine_for(first)?.update(&models))
+                    .await?;
             }
         }
         Ok(())
@@ -279,6 +302,9 @@ fn manage_index<'a, M: Searchable>(
 ) -> ScoutFuture<'a, bool> {
     Box::pin(async move {
         let Some(engine) = manager.custom_engine::<M>(driver) else {
+            if driver == "meilisearch" {
+                return manage_meilisearch_index(manager, driver, name, operation).await;
+            }
             return if has_no_index(driver) {
                 Ok(false)
             } else {
@@ -288,7 +314,7 @@ fn manage_index<'a, M: Searchable>(
             };
         };
         match operation {
-            IndexOperation::Create { primary_key } => {
+            IndexOperation::Create { primary_key, .. } => {
                 let options = match primary_key {
                     Some(key) => serde_json::json!({"primaryKey": key}),
                     None => serde_json::json!({}),
@@ -297,6 +323,41 @@ fn manage_index<'a, M: Searchable>(
             }
             IndexOperation::Delete => engine.delete_index(name).await,
         }?;
+        Ok(true)
+    })
+}
+
+fn manage_meilisearch_index<'a>(
+    manager: &'a EngineManager,
+    _: &'a str,
+    name: &'a str,
+    operation: IndexOperation<'a>,
+) -> ScoutFuture<'a, bool> {
+    Box::pin(async move {
+        let engine = manager.meilisearch()?;
+        match operation {
+            IndexOperation::Create { primary_key, model } => {
+                let configured = manager.config.get("scout.meilisearch.index-settings");
+                let settings = configured
+                    .as_ref()
+                    .and_then(|settings| {
+                        settings
+                            .get(name)
+                            .filter(|value| !value.is_null())
+                            .or_else(|| model.and_then(|(alias, _)| settings.get(alias)))
+                    })
+                    .cloned();
+                engine
+                    .sync_index(
+                        name,
+                        primary_key,
+                        settings,
+                        model.is_some_and(|(_, soft_deletes)| soft_deletes),
+                    )
+                    .await?;
+            }
+            IndexOperation::Delete => engine.drop_index(name).await?,
+        }
         Ok(true)
     })
 }

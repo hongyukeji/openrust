@@ -32,6 +32,11 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         "after_commit":boolean("SCOUT_AFTER_COMMIT",false)?,
         "soft_delete":boolean("SCOUT_SOFT_DELETE",false)?,
         "chunk":{"searchable":500,"unsearchable":500},
-        "identify":boolean("SCOUT_IDENTIFY",false)?}),
+        "identify":boolean("SCOUT_IDENTIFY",false)?,
+        "meilisearch":{
+            "host":env.get_utf8("MEILISEARCH_HOST")?.unwrap_or("http://localhost:7700"),
+            "key":env.get_utf8("MEILISEARCH_KEY")?,
+            "index-settings":{}
+        }}),
     )
 }

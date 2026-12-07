@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::{
     Result,
@@ -60,7 +60,8 @@ enum Embedder {
     },
 }
 
-pub(super) struct Meilisearch {
+/// 核心模型搜索与扩展共用的 Meilisearch 客户端。
+pub struct Meilisearch {
     host: String,
     key: Option<String>,
     embedder: Option<Embedder>,
@@ -68,9 +69,22 @@ pub(super) struct Meilisearch {
 
 impl Meilisearch {
     pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
-        let settings = definition
-            .settings::<Option<Settings>>()?
-            .unwrap_or_default();
+        Self::from_settings(
+            definition
+                .settings::<Option<Settings>>()?
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn new(host: String, key: Option<String>) -> Result<Self> {
+        Self::from_settings(Settings {
+            host,
+            key,
+            ..Settings::default()
+        })
+    }
+
+    fn from_settings(settings: Settings) -> Result<Self> {
         let host = reqwest::Url::parse(&settings.host)
             .map_err(|_| crate::fail("Meilisearch 地址必须为有效的 HTTP 或 HTTPS URL"))?;
         if !matches!(host.scheme(), "http" | "https")
@@ -189,10 +203,14 @@ impl Meilisearch {
             .await
             .map_err(|_| crate::fail(format!("等待 Meilisearch {operation}超时，任务编号 {uid}")))?
     }
-}
-
-impl Engine for Meilisearch {
-    async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
+    /// 将文档提交给指定索引的后台任务队列。
+    pub async fn upsert_documents(
+        &self,
+        name: &str,
+        key: &str,
+        documents: &[Document],
+        dimensions: Option<u32>,
+    ) -> Result<()> {
         if documents.is_empty() {
             return Ok(());
         }
@@ -200,8 +218,8 @@ impl Engine for Meilisearch {
             .iter()
             .map(|document| {
                 let mut fields = document.fields.clone();
-                fields.insert(index.key.to_owned(), document.key.clone());
-                if index.dimensions.is_some() {
+                fields.insert(key.to_owned(), document.key.clone());
+                if dimensions.is_some() {
                     let embedding = fields.remove(EMBEDDING_COLUMN).unwrap_or(Value::Null);
                     fields.insert("_vectors".into(), json!({EMBEDDING_COLUMN: embedding}));
                 }
@@ -210,25 +228,109 @@ impl Engine for Meilisearch {
             .collect::<Vec<_>>();
         let response = self
             .request()?
-            .with_query_parameters([("primaryKey".into(), index.key.into())])
-            .post(&self.index_url(&index.name, "/documents")?, &body)
+            .with_query_parameters([("primaryKey".into(), key.into())])
+            .post(&self.index_url(name, "/documents")?, &body)
             .await?;
         success(response)?;
         Ok(())
     }
 
-    async fn delete(&self, index: &Index, keys: &[Value]) -> Result<()> {
+    pub async fn delete_documents(&self, name: &str, keys: &[Value]) -> Result<()> {
         if !keys.is_empty() {
             let response = self
                 .request()?
-                .post(
-                    &self.index_url(&index.name, "/documents/delete-batch")?,
-                    keys,
-                )
+                .post(&self.index_url(name, "/documents/delete-batch")?, keys)
                 .await?;
             found(response)?;
         }
         Ok(())
+    }
+
+    pub async fn search_documents(
+        &self,
+        name: &str,
+        key: &str,
+        parameters: &Map<String, Value>,
+    ) -> Result<Hits> {
+        let response = self
+            .request()?
+            .post(&self.index_url(name, "/search")?, parameters)
+            .await?;
+        let Some(response) = found(response)? else {
+            return Ok(Hits::new(Vec::new(), 0));
+        };
+        let raw: Value = response.json()?;
+        let keys = raw["hits"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|hit| hit[key].clone())
+            .collect();
+        let total = raw["totalHits"]
+            .as_u64()
+            .or_else(|| raw["estimatedTotalHits"].as_u64())
+            .unwrap_or_default();
+        Ok(Hits::new(keys, total).raw(raw))
+    }
+
+    pub async fn flush_documents(&self, name: &str) -> Result<()> {
+        let response = self
+            .request()?
+            .send(http::Method::DELETE, &self.index_url(name, "/documents")?)
+            .await?;
+        found(response)?;
+        Ok(())
+    }
+
+    /// 创建缺失的索引并等待后台创建任务。已有索引的主键保持原值。
+    pub async fn create_index(&self, name: &str, key: Option<&str>) -> Result<()> {
+        let url = self.index_url(name, "")?;
+        if found(self.request()?.get(&url).await?)?.is_none() {
+            let mut create = json!({ "uid": name });
+            if let Some(key) = key {
+                create["primaryKey"] = json!(key);
+            }
+            let response = self.request()?.post(&self.url("/indexes"), &create).await?;
+            self.wait_for_task(success(response)?.json()?, "创建索引", true)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// 更新索引设置并等待后台任务完成。
+    pub async fn update_index_settings(&self, name: &str, settings: &Value) -> Result<()> {
+        let mut request = self.request()?;
+        if settings
+            .get("embedders")
+            .and_then(Value::as_object)
+            .is_some_and(|items| {
+                items
+                    .values()
+                    .any(|embedder| embedder.get("apiKey").is_some())
+            })
+        {
+            request = request.redact_payload();
+        }
+        let response = request
+            .patch(&self.index_url(name, "/settings")?, settings)
+            .await?;
+        self.wait_for_task(success(response)?.json()?, "更新索引设置", false)
+            .await
+    }
+
+    pub fn filter_expression(filters: &[Filter]) -> String {
+        filter_expression(filters)
+    }
+}
+
+impl Engine for Meilisearch {
+    async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
+        self.upsert_documents(&index.name, index.key, documents, index.dimensions)
+            .await
+    }
+
+    async fn delete(&self, index: &Index, keys: &[Value]) -> Result<()> {
+        self.delete_documents(&index.name, keys).await
     }
 
     async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
@@ -304,47 +406,15 @@ impl Engine for Meilisearch {
             body.insert("limit".into(), json!(limit));
         }
         body.extend(search.options.clone());
-        let response = self
-            .request()?
-            .post(&self.index_url(&index.name, "/search")?, &body)
-            .await?;
-        let Some(response) = found(response)? else {
-            return Ok(Hits::new(Vec::new(), 0));
-        };
-        let raw: Value = response.json()?;
-        let keys = raw["hits"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|hit| hit[index.key].clone())
-            .collect();
-        let total = raw["totalHits"]
-            .as_u64()
-            .or_else(|| raw["estimatedTotalHits"].as_u64())
-            .unwrap_or_default();
-        Ok(Hits::new(keys, total).raw(raw))
+        self.search_documents(&index.name, index.key, &body).await
     }
 
     async fn flush(&self, index: &Index) -> Result<()> {
-        let response = self
-            .request()?
-            .send(
-                http::Method::DELETE,
-                &self.index_url(&index.name, "/documents")?,
-            )
-            .await?;
-        found(response)?;
-        Ok(())
+        self.flush_documents(&index.name).await
     }
 
     async fn sync_index(&self, index: &Index) -> Result<()> {
-        let url = self.index_url(&index.name, "")?;
-        if found(self.request()?.get(&url).await?)?.is_none() {
-            let create = json!({ "uid": index.name, "primaryKey": index.key });
-            let response = self.request()?.post(&self.url("/indexes"), &create).await?;
-            self.wait_for_task(success(response)?.json()?, "创建索引", true)
-                .await?;
-        }
+        self.create_index(&index.name, Some(index.key)).await?;
         let settings_url = self.index_url(&index.name, "/settings")?;
         let current: Value = success(self.request()?.get(&settings_url).await?)?.json()?;
         let rules = current["rankingRules"]
@@ -413,19 +483,10 @@ impl Engine for Meilisearch {
                     .all(|(field, value)| field == "apiKey" || existing[name][field] == *value)
             })
         });
-        let mut request = self.request()?;
         if !embedders.is_empty() {
-            if embedders
-                .values()
-                .any(|value| value.get("apiKey").is_some())
-            {
-                request = request.redact_payload();
-            }
             body["embedders"] = Value::Object(embedders);
         }
-        let response = request.patch(&settings_url, &body).await?;
-        self.wait_for_task(success(response)?.json()?, "更新索引设置", false)
-            .await
+        self.update_index_settings(&index.name, &body).await
     }
 
     async fn delete_index(&self, name: &str) -> Result<bool> {
@@ -450,6 +511,13 @@ fn filter_expression(filters: &[Filter]) -> String {
     filters
         .iter()
         .map(|filter| {
+            if filter.value.is_null() {
+                match filter.operator {
+                    Operator::Eq => return format!("{} IS NULL", filter.field),
+                    Operator::Ne => return format!("{} IS NOT NULL", filter.field),
+                    _ => {}
+                }
+            }
             let operator = match filter.operator {
                 Operator::Eq => "=",
                 Operator::Ne => "!=",

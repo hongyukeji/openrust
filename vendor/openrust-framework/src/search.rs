@@ -18,6 +18,7 @@ pub(crate) use key::lookup_key;
 pub use self::engine::{
     Drivers, Engine, EngineDefinition, Filter, Hits, Operator, Ranking, Search, Sort,
 };
+pub use self::meilisearch::Meilisearch;
 pub use self::semantic::{
     DATABASE_VECTOR_CANDIDATES, embed_on, fuse_rankings, require_vector_connection,
 };
@@ -162,10 +163,14 @@ pub trait __Document {
 #[doc(hidden)]
 pub type __Values = Map<String, Value>;
 
-#[doc(hidden)]
 impl Document {
-    pub fn __new(key: Value, fields: __Values) -> Self {
+    pub fn new(key: Value, fields: Map<String, Value>) -> Self {
         Self { key, fields }
+    }
+
+    #[doc(hidden)]
+    pub fn __new(key: Value, fields: __Values) -> Self {
+        Self::new(key, fields)
     }
 }
 

@@ -26,7 +26,7 @@ pub(crate) fn key_to_json(key: Value) -> Result<serde_json::Value> {
         )),
     }
 }
-fn key_from_json(value: &serde_json::Value) -> Result<Value> {
+pub(crate) fn key_from_json(value: &serde_json::Value) -> Result<Value> {
     match value {
         serde_json::Value::String(s) => Ok(s.clone().into()),
         serde_json::Value::Number(n) => n

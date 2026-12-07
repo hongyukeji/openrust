@@ -1,9 +1,11 @@
 mod collection_engine;
 mod database_engine;
+mod meilisearch_engine;
 mod null_engine;
 use crate::{Builder, ScoutFuture, Searchable};
 pub use collection_engine::CollectionEngine;
 pub use database_engine::DatabaseEngine;
+pub(crate) use meilisearch_engine::MeilisearchEngine;
 pub use null_engine::NullEngine;
 use openrust::database::Value;
 /// Engine results retain the ordered model keys alongside provider-specific data.

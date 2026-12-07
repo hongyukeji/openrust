@@ -379,7 +379,8 @@ fn config(
         ),
         (
             "scout".into(),
-            json!({"driver":"collection","after_commit":true,"soft_delete":true,"chunk":{"searchable":2}}),
+            json!({"driver":"collection","after_commit":true,"soft_delete":true,"chunk":{"searchable":2},
+                "meilisearch":{"index-settings":{"fixture":{"searchableAttributes":["title"]}}}}),
         ),
         (
             "cache".into(),
@@ -415,8 +416,32 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search", search)?;
     Route::get("/search/raw", search_raw)?;
     Route::get("/search/trigram", search_trigram)?;
+    Route::get("/search/meilisearch", search_meilisearch)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_meilisearch(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("rust")
+            .map_err(internal)?
+            .within("team_scout_articles_index")
+            .where_in("title", vec!["Rust guide".into(), "Rust reference".into()])
+            .where_not_in("title", vec!["draft".into()])
+            .order_by("id", "asc")
+            .options(json!({"attributesToRetrieve":["title"]}))
+            .paginate_raw_with(
+                1,
+                None,
+                PaginatorOptions {
+                    page_name: Some("hits"),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_trigram(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -775,6 +800,210 @@ async fn scout_artisan_manages_model_and_named_indexes_on_the_configured_engine(
         .await
         .assert_successful()
         .expects_output("   INFO  Scout 引擎 `database` 无独立索引 `team_scout_articles_index`");
+}
+
+#[tokio::test]
+async fn scout_meilisearch_real_service_uses_http_artisan_observers_and_worker() {
+    let Ok(url) = std::env::var("TEST_MEILISEARCH_URL") else {
+        assert!(std::env::var_os("REQUIRE_MEILISEARCH").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_MEILISEARCH_KEY").unwrap();
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    let original = config.get("scout.meilisearch").unwrap();
+    assert!(original["host"].is_string());
+    assert_eq!(
+        original["index-settings"]["fixture"]["searchableAttributes"],
+        json!(["title"])
+    );
+    config.set("scout.driver", json!("meilisearch")).unwrap();
+    config.set("scout.prefix", json!("team_")).unwrap();
+    config
+        .set(
+            "scout.meilisearch",
+            json!({
+                "host":url,
+                "key":key,
+                "index-settings": {
+                    "Article": {
+                "filterableAttributes":["title"],
+                        "sortableAttributes":["id"],
+                        "searchableAttributes":["title"]
+                    },
+                    "team_archive":{"searchableAttributes":["title"]}
+                }
+            }),
+        )
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:index", "Article", "-k", "id"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:index", "archive", "--key=external_id"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            let request = || {
+                openrust::http::client::Http::accept_json()
+                    .unwrap()
+                    .with_token(&key)
+            };
+            let archive: Json = request()
+                .get(&format!("{url}/indexes/team_archive"))
+                .await
+                .unwrap()
+                .json()
+                .unwrap();
+            assert_eq!(archive["primaryKey"], "external_id");
+            let settings: Json = request()
+                .get(&format!("{url}/indexes/team_scout_articles_index/settings"))
+                .await
+                .unwrap()
+                .json()
+                .unwrap();
+            let filters = settings["filterableAttributes"].as_array().unwrap();
+            assert_eq!(filters.len(), 2);
+            assert!(filters.contains(&json!("__soft_deleted")));
+            assert!(filters.contains(&json!("title")));
+        })
+        .await;
+
+    let mut first = fixture.article(1, "Rust guide", "published");
+    let mut second = fixture.article(2, "Rust reference", "published");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            first.save().await.unwrap();
+            second.save().await.unwrap();
+        })
+        .await;
+    let search = fixture.search("rust").within("team_scout_articles_index");
+    async fn wait_for_ids(app: &Application, search: &Builder<Article>, expected: &[i64]) {
+        app.scope(async {
+            for _ in 0..100 {
+                let ids: Vec<_> = search
+                    .clone()
+                    .order_by("id", "asc")
+                    .keys()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .map(number)
+                    .collect();
+                if ids == expected {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("Meilisearch did not expose model IDs {expected:?}");
+        })
+        .await;
+    }
+    wait_for_ids(fixture.app.app(), &search, &[1, 2]).await;
+    let response = fixture
+        .app
+        .get("/api/search/meilisearch?hits=2")
+        .await
+        .unwrap();
+    response.assert_ok();
+    let body: Json = response.json().unwrap();
+    assert_eq!(body["data"]["hits"][0]["id"], 2);
+    assert_eq!(body["data"]["hits"][0]["title"], "Rust reference");
+    assert_eq!(body["total"], 2);
+    assert_eq!(body["current_page"], 2);
+
+    fixture.app.app().scope(first.delete()).await.unwrap();
+    wait_for_ids(fixture.app.app(), &search, &[2]).await;
+    wait_for_ids(fixture.app.app(), &search.clone().only_trashed(), &[1]).await;
+    fixture.app.app().scope(first.restore()).await.unwrap();
+    wait_for_ids(fixture.app.app(), &search, &[1, 2]).await;
+    fixture
+        .app
+        .artisan(["scout:flush", "Article"])
+        .await
+        .assert_successful();
+    wait_for_ids(fixture.app.app(), &search, &[]).await;
+    fixture
+        .app
+        .artisan(["scout:import", "Article"])
+        .await
+        .assert_successful();
+    wait_for_ids(fixture.app.app(), &search, &[1, 2]).await;
+
+    config.set("scout.queue", json!(true)).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(second.force_delete())
+        .await
+        .unwrap();
+    wait_for_ids(fixture.app.app(), &search, &[1, 2]).await;
+    fixture
+        .app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=scout",
+            "--once",
+            "--sleep=0",
+            "--memory=0",
+        ])
+        .await
+        .assert_successful();
+    wait_for_ids(fixture.app.app(), &search, &[1]).await;
+
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(
+                search
+                    .clone()
+                    .r#where("id", "LIKE", 1_i64)
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            let models = search
+                .clone()
+                .query(|mut query| {
+                    query.r#where("id", "=", 1_i64);
+                    Ok(query)
+                })
+                .get()
+                .await
+                .unwrap();
+            assert_eq!(ids(models), [1]);
+        })
+        .await;
+
+    fixture
+        .app
+        .artisan(["scout:delete-index", "Article"])
+        .await
+        .assert_successful();
+    wait_for_ids(fixture.app.app(), &search, &[]).await;
+    fixture
+        .app
+        .artisan(["scout:delete-index", "archive"])
+        .await
+        .assert_successful();
+    config
+        .set("scout.meilisearch.key", json!("invalid"))
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:index", "archive"])
+        .await
+        .assert_exit_code(1);
 }
 
 #[tokio::test]

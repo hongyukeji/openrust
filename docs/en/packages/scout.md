@@ -24,6 +24,14 @@ On PostgreSQL, `options(...)` accepts `language`, `mode` (`plain`, `phrase`, `we
 
 On PostgreSQL with pgvector or MariaDB with vector support, add a nullable vector column and return its dimension from `database_embedding_dimensions()`. Override `searchable_embedding_column()` if the column has a different name from `embedding`. `to_searchable_embedding()` can return `SearchEmbedding::Text` or `SearchEmbedding::Vector`. Its default joins searchable strings, and `None` clears a stored vector. Register query embeddings with `services.search().embed_with(...)`. Use `semantic(Some(0.75))` or `hybrid(1.0, 2.0, Some(0.75))` to rank matches. The default cosine threshold is `0.4`. Scout writes vectors on model index updates, including Artisan imports and queued updates.
 
+## Meilisearch {#meilisearch}
+
+Set `SCOUT_DRIVER=meilisearch` and configure `MEILISEARCH_HOST` and `MEILISEARCH_KEY`. The host defaults to `http://localhost:7700`. Scout uses its own driver selection and index prefix. In compiled configuration, set `scout.meilisearch.index-settings` by the resolved index name or registered model alias. Use Meilisearch settings such as `searchableAttributes`, `filterableAttributes`, and `sortableAttributes`.
+
+Run `./artisan scout:index Article --key=id` to create the index and apply its settings. If the model uses soft deletes and `SCOUT_SOFT_DELETE=true`, the command adds `__soft_deleted` to the filterable attributes. Run `./artisan scout:import Article` to publish existing models. The service processes document writes asynchronously. Scout reads from `searchable_as()` or an explicit `within(...)` and writes to `indexable_as()`.
+
+Text queries support filters, ordering and raw or model pagination. Use `query(callback)` to customize model loading and `with_raw_results` to transform the provider response. When `options(...)` specifies `attributesToRetrieve`, Scout also requests the model key for mapping.
+
 ## Searchable Models {#searchable-models}
 
 Implement `openrust_scout::Searchable` on an existing `Model + Clone`. Its default `to_searchable_array` uses `to_array`; override it to choose fields. `should_be_searchable` controls eligibility; `search_index_should_be_updated` controls automatic updates.
