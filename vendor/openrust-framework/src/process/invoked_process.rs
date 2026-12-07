@@ -271,7 +271,11 @@ impl InvokedProcess {
             .is_some_and(|fake| fake.signals.contains(&signal))
     }
 
-    pub async fn stop(mut self, grace: Duration) -> Result<ProcessResult> {
+    pub async fn stop(
+        mut self,
+        grace: impl Into<crate::time::ExactDuration>,
+    ) -> Result<ProcessResult> {
+        let grace = Duration::from(grace.into());
         self.signal(Signal::Terminate).await?;
         if let Ok(result) = timeout(grace, self.collect()).await {
             return self.finish(result?);

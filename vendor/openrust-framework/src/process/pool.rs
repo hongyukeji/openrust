@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use futures_util::future::join_all;
 use indexmap::IndexMap;
 
@@ -72,7 +70,8 @@ impl InvokedProcessPool {
         .collect()
     }
 
-    pub async fn stop(self, grace: Duration) -> ProcessPoolResults {
+    pub async fn stop(self, grace: impl Into<crate::time::ExactDuration>) -> ProcessPoolResults {
+        let grace = grace.into();
         join_all(
             self.running
                 .into_iter()

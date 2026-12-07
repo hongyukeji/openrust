@@ -23,7 +23,7 @@ Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()
 
 ## Running asynchronously {#running-asynchronously}
 
-Use `start` to get a live handle. Inspect `output` and `error_output`, or use `latest_output` and `latest_error_output` for unread bytes. `start_with_output` invokes a callback for each available stdout or stderr chunk. Use `wait` for the result, or `stop` to request termination and force it after the grace period. On macOS and Linux the process group is cleaned up on completion, timeout, or cancellation.
+Use `start` to get a live handle. Inspect `output` and `error_output`, or use `latest_output` and `latest_error_output` for unread bytes. `start_with_output` invokes a callback for each available stdout or stderr chunk. Use `wait` for the result, or `stop` to request termination and force it after the grace period. Pass a native time value such as `1.second()` (import `openrust::time::ToSpan`) to `stop` on a running process or process pool. On macOS and Linux the process group is cleaned up on completion, timeout, or cancellation.
 
 Run named children together with `pool` and `concurrently`. `pipe` passes each successful child’s stdout as input to the next command and stops on failure.
 

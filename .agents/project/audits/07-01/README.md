@@ -86,6 +86,8 @@
 - 从 `f6c6827613bd4335729d769adfbe29575ff5f185` 接续。`PendingProcess::timeout`、`idle_timeout` 接收原生精确时长和日历区间，非正时长关闭对应时限。`RecordedProcess` 提供可选精确时长的同名读取入口，用于测试断言。旧版未找到对应的独立 Process 实现。 [固定进程实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/process/mod.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test processes`，18 项全部通过。实际 Unix 子进程验证总超时、空闲超时和进程组回收，替身记录验证分钟、秒、零值及负值。三语 VitePress 构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-process-time/`。
 
+- 从 `167f913d0c98f73c6c8b515d68c6bd140219792e` 接续。固定 Rust 的运行中进程 `stop` 接受原生时间宽限值。OpenRust 的 `InvokedProcess::stop` 与进程池停止入口统一使用已有 `ExactDuration`，进程池只解析一次宽限时间并并发停止成员。Rust 1.95.0／WSL2 的 `cargo test --locked --offline -p openrust-framework --no-default-features --test processes` 共 19 项通过。实际 Unix 子进程及双成员进程池通过原生区间正常终止，既有标准时长、进程组、取消及 Artisan 替身回归通过。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-process-stop/`。 [固定停止入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/process/running.rs)
+
 ### 邮件与通知原生延迟参数
 
 - 从 `581b014e01aa80e84c56d3b8954ef0eea8ee243e` 接续。固定 Rust 邮件和通知的原生时间区间在本框架由已验收的 `DispatchOptions::delay` 统一承接。核对 `PendingMail::queue`、`Notification::queue_options`、事务提交与 Worker 投递调用链，无需重复建设延迟转换入口。 [固定邮件教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/mail.md) · [固定通知教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/notifications.md)

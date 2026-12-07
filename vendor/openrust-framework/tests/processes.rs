@@ -408,6 +408,8 @@ mod unix {
 
     #[tokio::test]
     async fn stop_allows_term_traps_and_normal_exit_kills_remaining_group_members() {
+        use openrust::time::ToSpan;
+
         let factory = Factory::new();
         let directory = TestDirectory::new();
         let mut process = factory
@@ -417,7 +419,7 @@ mod unix {
             .start()
             .unwrap();
         wait_for_output(&mut process, b"ready").await;
-        let result = process.stop(Duration::from_secs(1)).await.unwrap();
+        let result = process.stop(1.second()).await.unwrap();
         assert!(result.successful());
         assert!(result.see_in_output("stopped"));
 
@@ -438,6 +440,39 @@ mod unix {
         assert!(result.successful());
         tokio::time::sleep(Duration::from_millis(420)).await;
         assert!(!directory.0.join("marker").exists());
+    }
+
+    #[tokio::test]
+    async fn process_pool_accepts_native_grace_period() {
+        use openrust::time::ToSpan;
+
+        let factory = Factory::new();
+        let command =
+            "trap 'printf stopped; exit 0' TERM; printf ready; while :; do sleep 0.05; done";
+        let pool = factory
+            .pool(|pool| {
+                pool.r#as("first", command, |process| process)
+                    .r#as("second", command, |process| process);
+            })
+            .start()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while !["first", "second"]
+                .iter()
+                .all(|name| pool.get(name).unwrap().output().starts_with(b"ready"))
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let results = pool.stop(1.second()).await;
+        assert_eq!(results.len(), 2);
+        for result in results.values() {
+            let result = result.as_ref().unwrap();
+            assert!(result.successful());
+            assert!(result.see_in_output("stopped"));
+        }
     }
 
     #[tokio::test]

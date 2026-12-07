@@ -23,7 +23,7 @@ assert_eq!(result.output(), b"test");
 
 ## 非同步執行 {#running-asynchronously}
 
-用 `start` 取得執行中的程序控制代碼。可讀取 `output` 和 `error_output`，或透過 `latest_output`、`latest_error_output` 取得未讀取的位元組。`start_with_output` 對每個可用的 stdout 或 stderr 區塊呼叫回呼。用 `wait` 等待結果，或用 `stop` 要求終止，寬限期結束後強制終止。macOS 和 Linux 會在完成、逾時或取消時清理程序群組。
+用 `start` 取得執行中的程序控制代碼。可讀取 `output` 和 `error_output`，或透過 `latest_output`、`latest_error_output` 取得未讀取的位元組。`start_with_output` 對每個可用的 stdout 或 stderr 區塊呼叫回呼。用 `wait` 等待結果，或用 `stop` 要求終止，寬限期結束後強制終止。執行中的程序或程序池的 `stop` 接受原生時間值，例如匯入 `openrust::time::ToSpan` 後使用 `1.second()`。macOS 和 Linux 會在完成、逾時或取消時清理程序群組。
 
 用 `pool` 和 `concurrently` 並行執行具名子程序。`pipe` 把每一步成功程序的 stdout 當作下一步輸入，遇到失敗時停止。
 
