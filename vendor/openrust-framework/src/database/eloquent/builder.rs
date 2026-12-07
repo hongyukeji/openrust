@@ -5154,9 +5154,12 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     ) -> DatabaseResult<CursorPaginator<M>> {
         let key_kinds: BTreeMap<_, _> = if let Some(row) = page.rows.first().filter(|_| page.typed)
         {
-            page.names
+            page.keys
                 .iter()
-                .filter_map(|name| row.cursor_kind(name).map(|kind| (name.as_str(), kind)))
+                .filter_map(|key| {
+                    row.cursor_kind(&key.output)
+                        .map(|kind| (key.output.as_str(), kind))
+                })
                 .collect()
         } else {
             BTreeMap::new()
@@ -5166,10 +5169,12 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             page.rows
                 .iter()
                 .map(|row| {
-                    page.names
+                    page.keys
                         .iter()
-                        .filter_map(|name| {
-                            row.get(name).cloned().map(|value| (name.as_str(), value))
+                        .filter_map(|key| {
+                            row.get(&key.output)
+                                .cloned()
+                                .map(|value| (key.output.as_str(), value))
                         })
                         .collect::<BTreeMap<_, _>>()
                 })
@@ -5196,7 +5201,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             query::validate_cursor_keys(
                 raw_keys.iter(),
                 validate_rows,
-                &page.names,
+                &page.keys,
                 |keys, name| keys.get(name),
             )?;
             let mut paginator = CursorPaginator::from_ordered(
@@ -5208,7 +5213,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                     query::make_cursor(
                         |name| keys.get(name),
                         |name| key_kinds.get(name).copied(),
-                        &page.names,
+                        &page.keys,
                         next,
                     )
                 },
@@ -5220,13 +5225,13 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let models: Vec<_> = run_after_query(callbacks, M::new_collection(models))?
             .into_iter()
             .collect();
-        query::validate_cursor_keys(models.iter(), validate_rows, &page.names, M::get_attribute)?;
+        query::validate_cursor_keys(models.iter(), validate_rows, &page.keys, M::get_attribute)?;
         let paginator =
             CursorPaginator::from_ordered(models, page.size, links, page.cursor, |model, next| {
                 query::make_cursor(
                     |name| model.get_attribute(name),
                     |name| key_kinds.get(name).copied(),
-                    &page.names,
+                    &page.keys,
                     next,
                 )
             })?;

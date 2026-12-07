@@ -11,13 +11,17 @@ use crate::{
     },
 };
 
-use super::{Builder, Column, Conditions, OrderClause, SourceKind, pluck_alias};
+use super::{
+    Builder, Column, ColumnOperation, ComputedColumn, Conditions, OrderClause, SourceKind,
+    chunks::{named_projection, projection_matches},
+    pluck_alias,
+};
 
 pub(in crate::database) struct CursorPage {
     pub rows: Vec<Row>,
     pub size: u64,
     pub cursor: Option<Cursor>,
-    pub names: Vec<String>,
+    pub keys: Vec<CursorKey>,
     pub hidden_order_columns: Vec<String>,
     pub typed: bool,
 }
@@ -30,7 +34,7 @@ pub(in crate::database) enum CursorSelection {
 struct CursorWindow<'a> {
     query: Builder<'a>,
     cursor: Option<Cursor>,
-    names: Vec<String>,
+    keys: Vec<CursorKey>,
     hidden_order_columns: Vec<String>,
 }
 
@@ -219,9 +223,10 @@ impl<'connection> Builder<'connection> {
                 let CursorWindow {
                     query,
                     cursor,
-                    names,
+                    mut keys,
                     ..
                 } = query?.cursor_window(size, &["*"], CursorSelection::Text(requested), false)?;
+                query.resolve_cursor_positions(&mut keys).await?;
                 let query = query.into_query();
                 let decode = query.row_mapper::<T>();
                 let rows = query.select().await?;
@@ -229,16 +234,15 @@ impl<'connection> Builder<'connection> {
                 let items = rows
                     .into_iter()
                     .map(|row| {
-                        let keys = cursor_keys(&row, &names)?;
-                        Ok((row, keys))
+                        let values = cursor_keys(&row, &keys)?;
+                        Ok((row, values))
                     })
                     .collect::<DatabaseResult<Vec<_>>>()?;
-                CursorPaginator::from_ordered(items, size, links, cursor, |(_, keys), next| {
+                CursorPaginator::from_ordered(items, size, links, cursor, |(_, values), next| {
                     Cursor::from_keys(
-                        names
-                            .iter()
-                            .zip(keys)
-                            .map(|(name, (value, kind))| (name.as_str(), value, *kind)),
+                        keys.iter()
+                            .zip(values)
+                            .map(|(key, (value, kind))| (key.token.as_str(), value, *kind)),
                         next,
                     )
                 })?
@@ -270,18 +274,18 @@ impl<'connection> Builder<'connection> {
                 rows,
                 size,
                 cursor,
-                names,
+                keys,
                 ..
             } = self.cursor_page_rows(options, false).await?;
 
             // Validate returned cursor columns even when the page has no next link.
-            validate_cursor_keys(rows.iter(), size, &names, Row::get)?;
+            validate_cursor_keys(rows.iter(), size, &keys, Row::get)?;
             Ok(CursorPaginator::from_ordered(
                 rows,
                 size,
                 Links::current(cursor_name),
                 cursor,
-                |row, next| make_cursor(|name| row.get(name), |_| None, &names, next),
+                |row, next| make_cursor(|name| row.get(name), |_| None, &keys, next),
             )?)
         })
     }
@@ -316,18 +320,23 @@ impl<'connection> Builder<'connection> {
         let CursorWindow {
             query,
             cursor,
-            names,
+            keys,
             hidden_order_columns,
         } = self.cursor_window(size, columns, selection, project_joined_orders)?;
         let rows = query.get_rows().await?;
         if rows.iter().any(|row| {
-            hidden_order_columns.iter().any(|alias| {
-                row.columns()
-                    .iter()
-                    .filter(|(name, _)| name == alias)
-                    .count()
-                    > 1
-            })
+            let canonical_columns = keys.iter().map(|key| &key.output).filter(|_| typed);
+            hidden_order_columns
+                .iter()
+                .chain(canonical_columns)
+                .any(|output| {
+                    row.columns()
+                        .iter()
+                        .filter(|(name, _)| name == output)
+                        .take(2)
+                        .count()
+                        > 1
+                })
         }) {
             return Err(PaginationError::MissingCursorOrder.into());
         }
@@ -335,7 +344,7 @@ impl<'connection> Builder<'connection> {
             rows,
             size,
             cursor,
-            names,
+            keys,
             hidden_order_columns,
             typed,
         })
@@ -348,10 +357,10 @@ impl<'connection> Builder<'connection> {
         selection: CursorSelection,
         project_joined_orders: bool,
     ) -> DatabaseResult<CursorWindow<'connection>> {
+        let canonical = matches!(&selection, CursorSelection::Text(_));
         if !self.unions.is_empty()
-            || !self.groups.is_empty()
-            || !self.havings.is_empty()
             || self.group_limit.is_some()
+            || (!canonical && (!self.groups.is_empty() || !self.havings.is_empty()))
         {
             return Err(PaginationError::MissingCursorOrder.into());
         }
@@ -362,8 +371,8 @@ impl<'connection> Builder<'connection> {
             Vec::new()
         };
         self.executor.bind()?;
-        let order = self.cursor_order()?;
-        let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
+        let order = self.cursor_order(canonical, &hidden_order_columns)?;
+        let names: Vec<_> = order.iter().map(|order| order.key.token.as_str()).collect();
         let mysql = self.grammar()?.is_mysql();
         let position = match selection {
             CursorSelection::Exact(Some(cursor)) => {
@@ -382,10 +391,12 @@ impl<'connection> Builder<'connection> {
             .as_ref()
             .is_some_and(|(cursor, _)| cursor.points_to_previous_items());
         let cursor = position.map(|(cursor, keys)| {
-            let predicates = mem::take(&mut self.predicates);
-            self.predicates = Conditions::default()
-                .where_nested(|_| predicates)
-                .where_nested(|group| seek(group, &order, &keys, backwards));
+            let conditions = if self.groups.is_empty() {
+                &mut self.predicates
+            } else {
+                &mut self.havings
+            };
+            *conditions = mem::take(conditions) & seek(&order, &keys, backwards);
             cursor
         });
         if backwards {
@@ -403,7 +414,7 @@ impl<'connection> Builder<'connection> {
         Ok(CursorWindow {
             query: self.limit(lookahead(size)).offset(0),
             cursor,
-            names,
+            keys: order.into_iter().map(|order| order.key).collect(),
             hidden_order_columns,
         })
     }
@@ -568,7 +579,7 @@ impl<'connection> Builder<'connection> {
             .ok_or(DatabaseError::InvalidQuery("pagination count"))
     }
 
-    fn cursor_order(&self) -> DatabaseResult<Vec<CursorOrder>> {
+    fn cursor_order(&self, canonical: bool, hidden: &[String]) -> DatabaseResult<Vec<CursorOrder>> {
         if self.orders.is_empty() || self.orders.len() > 32 {
             return Err(PaginationError::MissingCursorOrder.into());
         }
@@ -586,25 +597,108 @@ impl<'connection> Builder<'connection> {
                 } else {
                     return Err(PaginationError::MissingCursorOrder.into());
                 };
-                let (sql_column, output) = selected_cursor_column(&self.columns, name);
-                self.grammar()?.column(sql_column)?;
+                self.grammar()?.column(name)?;
+                let (compared, token, output) = if canonical {
+                    let (compared, output) = canonical_cursor_column(&self.columns, name, hidden)?;
+                    (compared, name.as_str(), output)
+                } else {
+                    let (sql_column, output) = selected_cursor_column(&self.columns, name);
+                    self.grammar()?.column(sql_column)?;
+                    (Column::from(sql_column), output, output)
+                };
                 if !outputs.insert(output) {
                     return Err(PaginationError::MissingCursorOrder.into());
                 }
                 Ok(CursorOrder {
-                    column: sql_column.to_owned(),
-                    output: output.to_owned(),
+                    compared,
+                    key: CursorKey {
+                        token: token.to_owned(),
+                        output: output.to_owned(),
+                        position: None,
+                    },
                     ascending,
                 })
             })
             .collect()
     }
+
+    async fn resolve_cursor_positions(&self, keys: &mut [CursorKey]) -> DatabaseResult<()> {
+        if self.joins.is_empty() || !keys.iter().any(|key| key.token.contains('.')) {
+            return Ok(());
+        }
+        let projection = self.page_projection(false).await?;
+        for key in keys.iter_mut().filter(|key| key.token.contains('.')) {
+            key.position = Some(
+                projection
+                    .iter()
+                    .position(|source| projection_matches(source, &key.token, &key.output))
+                    .ok_or(PaginationError::MissingCursorOrder)?,
+            );
+        }
+        Ok(())
+    }
 }
 
 struct CursorOrder {
-    column: String,
-    output: String,
+    compared: Column,
+    key: CursorKey,
     ascending: bool,
+}
+
+pub(in crate::database) struct CursorKey {
+    token: String,
+    pub output: String,
+    position: Option<usize>,
+}
+
+fn canonical_cursor_column<'a>(
+    columns: &'a [Column],
+    order: &'a str,
+    hidden: &[String],
+) -> Result<(Column, &'a str), PaginationError> {
+    let Some((_, output)) = order.rsplit_once('.') else {
+        let compared = columns
+            .iter()
+            .find_map(|column| cursor_alias_operand(column, order));
+        return Ok((compared.unwrap_or_else(|| Column::from(order)), order));
+    };
+    for selected in columns {
+        if let Column::Identifier(column) = selected
+            && let Some(alias) = pluck_alias(column)
+            && &column[..column.len() - alias.len() - 4] == order
+            && hidden.iter().any(|name| name == alias)
+        {
+            return Ok((Column::from(order), alias));
+        }
+    }
+    for selected in columns
+        .iter()
+        .filter(|column| column.pluck_output() == Some(output))
+    {
+        let (source, _) = named_projection(selected).ok_or(PaginationError::MissingCursorOrder)?;
+        if source != output && source != order {
+            return Err(PaginationError::MissingCursorOrder);
+        }
+    }
+    Ok((Column::from(order), output))
+}
+
+fn cursor_alias_operand(column: &Column, order: &str) -> Option<Column> {
+    match column {
+        Column::Identifier(name) if pluck_alias(name) == Some(order) => {
+            Some(Column::from(&name[..name.len() - order.len() - 4]))
+        }
+        Column::Computed(ComputedColumn(operation)) => match operation.as_ref() {
+            ColumnOperation::Alias { name, operand } if name == order => Some(operand.clone()),
+            _ => None,
+        },
+        Column::Raw(expression) if pluck_alias(&expression.sql) == Some(order) => {
+            let mut operand = expression.clone();
+            operand.sql.truncate(operand.sql.len() - order.len() - 4);
+            Some(Column::grouped(operand))
+        }
+        _ => None,
+    }
 }
 
 fn selected_cursor_column<'a>(columns: &'a [Column], order: &'a str) -> (&'a str, &'a str) {
@@ -621,22 +715,23 @@ fn selected_cursor_column<'a>(columns: &'a [Column], order: &'a str) -> (&'a str
     (order, order.rsplit('.').next().unwrap_or(order))
 }
 
-fn seek(
-    mut group: Conditions,
-    order: &[CursorOrder],
-    keys: &[Value],
-    backwards: bool,
-) -> Conditions {
-    for (index, key) in order.iter().enumerate() {
-        let operator = if key.ascending != backwards { ">" } else { "<" };
-        group = group.or_where_nested(|mut branch| {
-            for (previous, value) in order[..index].iter().zip(keys) {
-                branch = branch.r#where(&previous.column, "=", value.clone());
-            }
-            branch.r#where(&key.column, operator, keys[index].clone())
-        });
+fn seek(order: &[CursorOrder], keys: &[Value], backwards: bool) -> Conditions {
+    let mut after = Conditions::default();
+    for (order, key) in order.iter().zip(keys).rev() {
+        let operator = if order.ascending != backwards {
+            ">"
+        } else {
+            "<"
+        };
+        let past = Conditions::compare_expression(order.compared.clone(), operator, key.clone());
+        after = if after.is_empty() {
+            past
+        } else {
+            let equal = Conditions::compare_expression(order.compared.clone(), "=", key.clone());
+            past | (equal & after)
+        };
     }
-    group
+    after
 }
 
 fn valid_key(value: &Value) -> bool {
@@ -649,13 +744,12 @@ fn valid_key(value: &Value) -> bool {
 
 fn cursor_keys(
     row: &AnyRow,
-    names: &[String],
+    keys: &[CursorKey],
 ) -> DatabaseResult<Vec<(Value, Option<CursorValueKind>)>> {
-    names
-        .iter()
-        .map(|name| {
+    keys.iter()
+        .map(|key| {
             let (value, kind) = row
-                .cursor_value(name)
+                .cursor_value(&key.output, key.position)
                 .map_err(|_| PaginationError::InvalidCursor)?;
             if !valid_key(&value) {
                 return Err(PaginationError::InvalidCursor.into());
@@ -668,13 +762,13 @@ fn cursor_keys(
 pub(in crate::database) fn validate_cursor_keys<'a, T: 'a>(
     items: impl Iterator<Item = &'a T>,
     size: u64,
-    names: &[String],
+    keys: &[CursorKey],
     get: impl Fn(&'a T, &str) -> Option<&'a Value>,
 ) -> Result<(), PaginationError> {
     for item in items.take(usize::try_from(size).unwrap_or(usize::MAX)) {
-        if names
+        if keys
             .iter()
-            .any(|name| !get(item, name).is_some_and(valid_key))
+            .any(|key| !get(item, &key.output).is_some_and(valid_key))
         {
             return Err(PaginationError::InvalidCursor);
         }
@@ -685,15 +779,15 @@ pub(in crate::database) fn validate_cursor_keys<'a, T: 'a>(
 pub(in crate::database) fn make_cursor<'a>(
     get: impl Fn(&str) -> Option<&'a Value>,
     kind: impl Fn(&str) -> Option<CursorValueKind>,
-    names: &[String],
+    keys: &[CursorKey],
     next: bool,
 ) -> Result<Cursor, PaginationError> {
     Cursor::from_keys(
-        names.iter().map(|name| {
+        keys.iter().map(|key| {
             (
-                name.as_str(),
-                get(name).expect("validated cursor column"),
-                kind(name),
+                key.token.as_str(),
+                get(&key.output).expect("validated cursor column"),
+                kind(&key.output),
             )
         }),
         next,

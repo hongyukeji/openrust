@@ -4,7 +4,7 @@ use std::{
 };
 
 use sqlx::{
-    ColumnIndex, Row, TypeInfo as _, ValueRef as _, mysql::MySqlRow, postgres::PgRow,
+    Column as _, ColumnIndex, Row, TypeInfo as _, ValueRef as _, mysql::MySqlRow, postgres::PgRow,
     sqlite::SqliteRow,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -98,30 +98,56 @@ impl AnyRow {
     pub(in crate::database) fn cursor_value(
         &self,
         name: &str,
+        position: Option<usize>,
     ) -> DatabaseResult<(Value, Option<CursorValueKind>)> {
-        let column = QueryColumn::Name(name);
         match self {
-            Self::Postgres(row) => {
-                read_column(row, column, (Value::Null, None), |row, index, kind| {
-                    Ok((
-                        value::postgres_value(row, index, kind)?,
-                        CursorValueKind::postgres(kind),
-                    ))
-                })
-            }
-            Self::MySql(row) => {
-                read_column(row, column, (Value::Null, None), |row, index, kind| {
-                    Ok((
-                        value::mysql_value(row, index, kind)?,
-                        CursorValueKind::mysql(kind),
-                    ))
-                })
-            }
-            Self::Sqlite(row) => {
-                read_value(row, column, value::sqlite_value).map(|value| (value, None))
-            }
+            Self::Postgres(row) => read_cursor_column(row, name, position, |row, index, kind| {
+                Ok((
+                    value::postgres_value(row, index, kind)?,
+                    CursorValueKind::postgres(kind),
+                ))
+            }),
+            Self::MySql(row) => read_cursor_column(row, name, position, |row, index, kind| {
+                Ok((
+                    value::mysql_value(row, index, kind)?,
+                    CursorValueKind::mysql(kind),
+                ))
+            }),
+            Self::Sqlite(row) => read_cursor_column(row, name, position, |row, index, kind| {
+                value::sqlite_value(row, index, kind).map(|value| (value, None))
+            }),
         }
     }
+}
+
+fn read_cursor_column<R: Row>(
+    row: &R,
+    name: &str,
+    position: Option<usize>,
+    decode: impl FnOnce(&R, usize, &str) -> DatabaseResult<(Value, Option<CursorValueKind>)>,
+) -> DatabaseResult<(Value, Option<CursorValueKind>)>
+where
+    usize: ColumnIndex<R>,
+    for<'a> &'a str: ColumnIndex<R>,
+{
+    // 驱动按名取值可能从同名投影中任选一列，游标需要唯一的列位置。
+    let position = match position {
+        Some(position) => position,
+        None => {
+            let mut matches = row.columns().iter().filter(|column| column.name() == name);
+            matches
+                .next()
+                .filter(|_| matches.next().is_none())
+                .ok_or(crate::pagination::PaginationError::MissingCursorOrder)?
+                .ordinal()
+        }
+    };
+    read_column(
+        row,
+        QueryColumn::Index(position),
+        (Value::Null, None),
+        decode,
+    )
 }
 
 fn read_value<R: Row>(

@@ -114,7 +114,7 @@ impl Cursor {
         !self.next
     }
 
-    pub(crate) fn keys(&self, columns: &[String], mysql: bool) -> PaginationResult<Vec<Value>> {
+    pub(crate) fn keys(&self, columns: &[&str], mysql: bool) -> PaginationResult<Vec<Value>> {
         if self.values.len() != columns.len() {
             return Err(PaginationError::InvalidCursor);
         }
@@ -123,14 +123,14 @@ impl Cursor {
 
     pub(crate) fn keys_for_order(
         &self,
-        columns: &[String],
+        columns: &[&str],
         mysql: bool,
     ) -> PaginationResult<Vec<Value>> {
         columns
             .iter()
             .map(|column| {
                 self.values
-                    .get(column)
+                    .get(*column)
                     .and_then(|value| sql_value(value, mysql))
                     .ok_or(PaginationError::InvalidCursor)
             })

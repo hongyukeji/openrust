@@ -23,6 +23,7 @@ use openrust::{
                 MorphTo, MorphToMany, Pivot,
             },
         },
+        query::col,
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -313,6 +314,7 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/pending-page", pending_pages)?;
     Route::get("/pending-bad-column", pending_bad_column)?;
     Route::get("/typed-cursor-keys", typed_cursor_keys)?;
+    Route::get("/cursor-projection", cursor_projection_page)?;
     Route::get("/length", length_page)?;
     Route::get("/multiple", multiple_pages)?;
     Route::get("/simple", simple_page)?;
@@ -427,6 +429,99 @@ struct TypedCursorItem {
 #[derive(openrust::database::FromRow)]
 struct TypedCursorProjection {
     id: i64,
+}
+
+struct JoinedCursorProjection(i64);
+
+impl openrust::database::FromRow for JoinedCursorProjection {
+    fn from_row(row: &openrust::database::AnyRow) -> DatabaseResult<Self> {
+        assert_eq!(row.len(), 5);
+        row.try_get(0usize).map(Self)
+    }
+}
+
+#[derive(openrust::database::FromRow, serde::Serialize)]
+struct CursorGroup {
+    category: String,
+    total: i64,
+}
+
+fn cursor_projection_page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mode = request.query(Some("mode"))?;
+        let link = [(
+            "mode",
+            mode.as_ref().and_then(Json::as_str).unwrap_or("qualified"),
+        )];
+        let articles = Db::table("pagination_articles")?;
+        let on = || col("pagination_labels.id").eq(col("pagination_articles.id"));
+        let page = match link[0].1 {
+            "group" => {
+                let groups = articles
+                    .select(("category", col("*").count().alias("total")))
+                    .group_by(["category"])
+                    .having_raw(
+                        "count(*) > ? or category = ?",
+                        vec![99_i64.into(), "a".into()],
+                    )
+                    .set_bindings(vec![2_i64.into(), "a".into()], Some("having"))?
+                    .order_by_desc("total")
+                    .order_by_column("category", "asc")
+                    .cursor_paginate::<CursorGroup>(1)
+                    .await?;
+                json!(groups.appends(link))
+            }
+            "alias" => {
+                let alias = articles
+                    .select(("id", (col("id") * 3_i64).alias("scaled")))
+                    .order_by_desc("scaled")
+                    .cursor_paginate::<TypedCursorProjection>(1)
+                    .await?;
+                json!(alias.map(|row| row.id).appends(link))
+            }
+            "raw" => {
+                let raw = articles
+                    .select(["id"])
+                    .select_raw("id * ? AS scaled", vec![3_i64.into()])
+                    .order_by_desc("scaled")
+                    .cursor_paginate::<TypedCursorProjection>(1)
+                    .await?;
+                json!(raw.map(|row| row.id).appends(link))
+            }
+            "model" => {
+                let models = Article::query()?
+                    .select(["pagination_articles.*"])
+                    .join("pagination_labels", on())
+                    .order_by_column("pagination_labels.name", "asc")
+                    .order_by_column("pagination_articles.id", "asc")
+                    .cursor_paginate(1)
+                    .await?;
+                json!(models.map(|item| id(item.get_key())).appends(link))
+            }
+            "wildcard" => {
+                let joined = articles
+                    .select(["pagination_articles.*", "pagination_labels.*"])
+                    .join(
+                        "pagination_labels",
+                        col("pagination_labels.id").eq(col("pagination_articles.id") + 1_i64),
+                    )
+                    .order_by_column("pagination_labels.id", "asc")
+                    .cursor_paginate::<JoinedCursorProjection>(1)
+                    .await?;
+                json!(joined.map(|row| row.0).appends(link))
+            }
+            _ => {
+                let qualified = articles
+                    .select(["pagination_articles.id"])
+                    .join("pagination_labels", on())
+                    .order_by_column("pagination_articles.id", "asc")
+                    .cursor_paginate::<i64>(1)
+                    .await?;
+                json!(qualified.appends(link))
+            }
+        };
+        Response::json(StatusCode::OK, page)
+    })
 }
 
 const TYPED_CURSOR_ORDER: &[&str] = &[
@@ -3217,6 +3312,47 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         connection.statement(sql, &[]).await?;
     }
     prepare_typed_cursor_keys(&connection).await?;
+    let joined_articles = || {
+        connection.table("pagination_articles").join(
+            "pagination_labels",
+            col("pagination_labels.id").eq(col("pagination_articles.id")),
+        )
+    };
+    assert!(
+        joined_articles()
+            .select(["pagination_labels.id"])
+            .order_by_column("pagination_articles.id", "asc")
+            .cursor_paginate::<i64>(1)
+            .await
+            .is_err()
+    );
+    assert!(
+        joined_articles()
+            .select(["pagination_articles.id", "pagination_labels.id"])
+            .order_by_column("pagination_articles.id", "asc")
+            .cursor_paginate::<TypedCursorProjection>(1)
+            .await
+            .is_err()
+    );
+    assert!(matches!(
+        joined_articles()
+            .select(["pagination_labels.*"])
+            .order_by_column("pagination_articles.id", "asc")
+            .cursor_paginate::<i64>(1)
+            .await,
+        Err(DatabaseError::Pagination(
+            PaginationError::MissingCursorOrder
+        ))
+    ));
+    assert!(
+        connection
+            .table("pagination_articles")
+            .select(["id as renamed"])
+            .order_by_column("id", "asc")
+            .cursor_paginate::<i64>(1)
+            .await
+            .is_err()
+    );
     let lookahead = connection
         .table("pagination_activities")
         .select(["id", "subject_id"])
@@ -3619,7 +3755,8 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     .await;
     assert_eq!(previous_typed["query"]["data"], json!([1]));
     assert_eq!(previous_typed["model"]["data"], json!([1]));
-    let padded = URL_SAFE.encode(br#"{"_pointsToNextItems":true,"id":2,"other":150}"#);
+    let padded = URL_SAFE
+        .encode(br#"{"_pointsToNextItems":true,"id":2,"pagination_articles.id":2,"other":150}"#);
     assert!(padded.ends_with('='));
     let next_padded = request(address, &format!("/api/pending-page?since={padded}")).await;
     assert_eq!(next_padded["cursor"]["data"], json!([3, 4]));
@@ -3635,10 +3772,52 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             .await,
         Err(DatabaseError::Pagination(PaginationError::InvalidCursor))
     ));
-    let missing_order = URL_SAFE.encode(br#"{"_pointsToNextItems":true,"other":150}"#);
+    let missing_order = URL_SAFE.encode(br#"{"_pointsToNextItems":true,"other":15}"#);
     let first_again = request(address, &format!("/api/pending-page?since={missing_order}")).await;
     assert_eq!(first_again["cursor"]["data"], json!([1, 2]));
     assert_eq!(first_again["model_cursor"]["data"], json!([1, 2]));
+    for (mode, first, second, key, boundary) in [
+        (
+            "qualified",
+            json!([1]),
+            json!([2]),
+            "pagination_articles.id",
+            json!(1),
+        ),
+        (
+            "wildcard",
+            json!([1]),
+            json!([2]),
+            "pagination_labels.id",
+            json!(2),
+        ),
+        ("alias", json!([5]), json!([4]), "scaled", json!(15)),
+        ("raw", json!([5]), json!([4]), "scaled", json!(15)),
+        (
+            "group",
+            json!([{"category":"b","total":3}]),
+            json!([{"category":"a","total":2}]),
+            "total",
+            json!(3),
+        ),
+        (
+            "model",
+            json!([1]),
+            json!([5]),
+            "pagination_labels.name",
+            json!("first"),
+        ),
+    ] {
+        let start = request(address, &format!("/api/cursor-projection?mode={mode}")).await;
+        assert_eq!(start["data"], first, "{mode}");
+        let encoded = start["next_cursor"].as_str().unwrap();
+        let keys: Json = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(encoded).unwrap()).unwrap();
+        assert_eq!(keys[key], boundary, "{mode}");
+        let after = request(address, start["next_page_url"].as_str().unwrap()).await;
+        assert_eq!(after["data"], second, "{mode}");
+        let before = request(address, after["prev_page_url"].as_str().unwrap()).await;
+        assert_eq!(before["data"], first, "{mode}");
+    }
     assert_eq!(
         next_page["previous_link"],
         next_page["cursor"]["prev_page_url"]

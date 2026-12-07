@@ -150,16 +150,10 @@ impl<'connection> Builder<'connection> {
         }
         if key.contains('.') && !self.joins.is_empty() {
             return self
-                .page_projection()
+                .page_projection(true)
                 .await?
                 .iter()
-                .position(|source| {
-                    source == key
-                        || source == name
-                        || source
-                            .strip_suffix(key)
-                            .is_some_and(|prefix| prefix.ends_with('.'))
-                })
+                .position(|source| projection_matches(source, key, name))
                 .map(NativePageKey::Position)
                 .ok_or(DatabaseError::InvalidQuery(
                     "chunk_by_id 的限定键必须出现在查询投影中",
@@ -176,7 +170,10 @@ impl<'connection> Builder<'connection> {
     }
 
     // 由驱动预备独立投影以确定列的位置，保留交给 FromRow 的原查询。
-    async fn page_projection(&self) -> DatabaseResult<Vec<String>> {
+    pub(super) async fn page_projection(
+        &self,
+        include_renamed: bool,
+    ) -> DatabaseResult<Vec<String>> {
         let mut probe = self.clone_connection_query()?.new_query();
         probe.source = self.source.clone();
         probe.joins = self.joins.clone();
@@ -195,7 +192,7 @@ impl<'connection> Builder<'connection> {
                         .chain(self.joins.iter().map(|join| &join.source))
                     {
                         let qualifier = source.qualifier().ok_or(DatabaseError::InvalidQuery(
-                            "chunk_by_id 的通配投影需要具名查询来源",
+                            "确定分页列位置时，通配投影需要具名查询来源",
                         ))?;
                         projection.extend(page_wildcard_columns(&probe, qualifier).await?);
                     }
@@ -217,6 +214,9 @@ impl<'connection> Builder<'connection> {
                 }
                 _ => projection.push(
                     named_projection(column)
+                        .filter(|(source, output)| {
+                            include_renamed || source.rsplit('.').next() == Some(*output)
+                        })
                         .map_or_else(String::new, |(source, _)| source.to_owned()),
                 ),
             }
@@ -479,6 +479,14 @@ impl<'connection> Builder<'connection> {
 enum NativePageKey {
     Name(String),
     Position(usize),
+}
+
+pub(super) fn projection_matches(source: &str, qualified: &str, output: &str) -> bool {
+    source == qualified
+        || source == output
+        || source
+            .strip_suffix(qualified)
+            .is_some_and(|prefix| prefix.ends_with('.'))
 }
 
 pub(super) fn named_projection(column: &Column) -> Option<(&str, &str)> {

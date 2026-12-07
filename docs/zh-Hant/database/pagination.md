@@ -58,11 +58,13 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## 游標分頁
 
-`cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。URL 安全 Base64 輸入允許帶填充。遊標須含所有排序欄位，文字無效或缺少排序欄位時從第一頁開始。Inertia 捲動中繼資料保留目前頁面實際接受的遊標文字。Query Builder 需按已查詢、非空的純量欄位排序，最後使用唯一欄位區分同值資料。Eloquent 在未宣告排序時使用主鍵。分組查詢、聯合查詢和原始排序運算式使用偏移分頁。
+`cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。URL 安全 Base64 輸入允許帶填充。遊標須含所有排序鍵，文字無效或缺少排序鍵時從第一頁開始。Inertia 捲動中繼資料保留目前頁面實際接受的遊標文字。Eloquent 在未宣告排序時使用主鍵。
+
+Query Builder 需按投影中非空的純量值排序，最後使用唯一鍵區分同值資料。按 `posts.id` 等限定欄位名稱排序時，遊標保留完整名稱。投影值有別名時，按該別名排序。換頁條件比較底層欄位或運算式，包括 `select_raw` 中帶 `AS` 的投影繫結值。聯結查詢以萬用字元選出同名欄位時，限定名稱可指定排序欄位的來源。明確選出同名欄位時，為它們指定不同的結果欄位名稱。分組遊標在 `HAVING` 中套用換頁邊界，並保留既有的分組篩選。聯合查詢、組內筆數限制和原始排序子句使用偏移分頁。
 
 預讀記錄的排序鍵也必須非空。PostgreSQL 和 MySQL 的遊標保留原生日期、時間和十進位型別。PostgreSQL 也保留原生 UUID。SQLite 遊標使用儲存的純量值。遊標讀取入口接受帶型別標記的 ULID。
 
-`next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 傳回 `Option<String>`。向 `CursorOptions` 傳入借用的 `Cursor` 時，呼叫 `next_cursor_value()` 或 `previous_cursor_value()`。這個入口要求遊標鍵與查詢的排序鍵完全相符。遊標超過編碼長度上限時沒有文字或連結，序列化該頁面會傳回編碼錯誤。
+`next_cursor()`、`previous_cursor()`、`next_page_url()` 和 `previous_page_url()` 傳回 `Option<String>`。向 `CursorOptions` 傳入借用的 `Cursor` 時，呼叫 `next_cursor_value()` 或 `previous_cursor_value()`。這個入口要求遊標鍵與排序對應的結果欄位名稱完全相符，並支援無分組查詢。遊標超過編碼長度上限時沒有文字或連結，序列化該頁面會傳回編碼錯誤。
 
 三種分頁器的記錄型別實作 `Clone` 時，分頁器也可以複製。副本的連結選項獨立，可以使用不同的路徑或查詢字串。
 
