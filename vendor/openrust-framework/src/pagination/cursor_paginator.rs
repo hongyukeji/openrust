@@ -225,6 +225,21 @@ impl<T> CursorPaginator<T> {
         self.map(transform)
     }
 
+    pub(crate) fn try_map<U, E>(
+        self,
+        map: impl FnMut(T) -> Result<U, E>,
+    ) -> Result<CursorPaginator<U>, E> {
+        Ok(CursorPaginator {
+            items: self.items.into_iter().map(map).collect::<Result<_, _>>()?,
+            per_page: self.per_page,
+            links: self.links,
+            cursor: self.cursor,
+            next: self.next,
+            previous: self.previous,
+            more: self.more,
+        })
+    }
+
     pub(crate) fn map_items<U>(self, map: impl FnOnce(Vec<T>) -> Vec<U>) -> CursorPaginator<U> {
         CursorPaginator {
             items: map(self.items),

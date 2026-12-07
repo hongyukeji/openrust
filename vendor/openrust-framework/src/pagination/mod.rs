@@ -6,6 +6,7 @@ mod length_aware_paginator;
 mod pagination_service_provider;
 mod pagination_state;
 mod paginator;
+mod pending;
 mod url_window;
 mod views;
 
@@ -17,6 +18,8 @@ pub use length_aware_paginator::Paginator;
 pub use length_aware_paginator::Paginator as LengthAwarePaginator;
 pub(crate) use pagination_service_provider::PaginationServiceProvider;
 pub use paginator::SimplePaginator;
+pub use pending::{IntoCursor, Paginate};
+pub(crate) use pending::{OffsetPage, lookahead};
 pub use url_window::{UrlWindow, UrlWindowLinks};
 pub(crate) use views::VIEWS;
 
@@ -29,7 +32,11 @@ const MAX_PAGE: u64 = u32::MAX as u64;
 
 /// 读取当前请求的 `page` 参数，缺失或无效时返回 1。
 pub fn current_page() -> u64 {
-    pagination_state::request_parameter("page")
+    page_number(pagination_state::request_parameter("page").as_deref())
+}
+
+fn page_number(requested: Option<&str>) -> u64 {
+    requested
         .and_then(|page| page.parse::<u64>().ok())
         .map_or(1, |page| page.clamp(1, MAX_PAGE))
 }
@@ -239,6 +246,13 @@ pub(crate) struct Links {
 }
 
 impl Links {
+    pub(crate) fn requested(&self) -> Option<&str> {
+        self.request_query
+            .iter()
+            .find(|(name, _)| name == &self.name)
+            .map(|(_, value)| value.as_str())
+    }
+
     pub(crate) fn current(name: &str) -> Self {
         Self {
             path: SimplePaginator::resolve_current_path("/"),

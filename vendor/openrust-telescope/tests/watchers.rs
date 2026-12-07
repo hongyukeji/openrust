@@ -159,7 +159,7 @@ fn page_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .table("query_page_probe")
             .order_by_column("id", "asc");
         let builder = line!() + 1;
-        let direct_page = query.paginate(2).await.unwrap();
+        let direct_page = query.paginate_rows(2).await.unwrap();
         assert_eq!(direct_page.total(), 3);
         let query = PageProbe::query().unwrap().with_named(
             "children",

@@ -2,7 +2,25 @@
 
 ## Basic Usage
 
-`paginate(15)` runs a total count and returns a `Paginator`. `simple_paginate(15)` fetches one extra row to detect a following page and returns a `SimplePaginator`. Both work on Query Builder and Eloquent. Eloquent defaults to primary-key order. Set an explicit order on Query Builder for stable pages.
+`paginate` counts the matching rows and returns a `Paginator`. `simple_paginate` fetches one extra row to detect a following page and returns a `SimplePaginator`. Query Builder takes a `FromRow` output type. Eloquent infers the model type and defaults to primary-key order. Set an explicit order on Query Builder for stable pages.
+
+Both return a `Paginate<P>` that executes when awaited. Call `page_name` to select a query parameter and `page` to supply an explicit page number. Passing `None` to `page` uses the first matching parameter in the request. An omitted or invalid page starts at 1. A page size of zero is treated as one.
+
+```rust
+use openrust::{database::{DatabaseResult, Db}, pagination::Paginator};
+
+async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>> {
+    Db::table("subscribers")?
+        .select(["email"])
+        .order_by_column("id", "asc")
+        .paginate::<String>(15)
+        .page_name("subscribers")
+        .page(page)
+        .await
+}
+```
+
+For a Query Builder page of dynamic `Row` values, use `paginate_rows`, `simple_paginate_rows`, or `cursor_paginate_rows`. These methods run the query's row callbacks and support a builder that borrows a transaction. The typed methods use the native query decoder.
 
 Use `paginate_with` or `simple_paginate_with` with `PageOptions` to change the page name, select columns or supply an explicit page number. HTTP uses the current request’s query string. Outside HTTP, the default page is 1.
 
@@ -40,7 +58,7 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## Cursor Pagination
 
-`cursor_paginate(15)` compares the values of ordered columns and fetches one extra row. Pass the returned `next_cursor` or `prev_cursor` in the request. In Query Builder, order by selected, non-null scalar columns with a unique final tie-breaker. An Eloquent query without an explicit order uses the primary key. Grouped queries, unions and raw order expressions use offset pagination.
+`cursor_paginate` compares the values of ordered columns and fetches one extra row. Pass the returned `next_cursor` or `prev_cursor` in the request. Use `.cursor_name("after")` to change the query parameter and `.cursor(token)` to supply owned or borrowed cursor text. `None` reads the request. Malformed text or a token for a different set of sort columns starts on the first page. In Query Builder, order by selected, non-null scalar columns with a unique final tie-breaker. An Eloquent query without an explicit order uses the primary key. Grouped queries, unions and raw order expressions use offset pagination.
 
 ## Manually Creating a Paginator {#manually-creating-a-paginator}
 
@@ -272,7 +290,7 @@ fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
 }
 ```
 
-`to_array()` returns the JSON object. `to_json()` and `to_pretty_json()` encode the same metadata and records. `Paginator::new` treats a page size of zero as one. Query pagination requires a positive page size.
+`to_array()` returns the JSON object. `to_json()` and `to_pretty_json()` encode the same metadata and records. `Paginator::new` and `Paginate<P>` treat a page size of zero as one. The options-based query and dynamic row methods require a positive page size.
 
 ## JSON and Links
 
@@ -284,7 +302,7 @@ use openrust::database::{Db, DatabaseResult};
 async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
     let page = Db::table(table)?
         .order_by_column("id", "asc")
-        .paginate(15)
+        .paginate_rows(15)
         .await?;
     let page = page.with_query_string();
     Ok(page.map(|row| match row.get("id") {

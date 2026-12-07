@@ -236,7 +236,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
             Db::table("execution_routes")?
                 .connection("reporting")
                 .order_by_column("marker", "asc")
-                .paginate(1)
+                .paginate_rows(1)
                 .await?
                 .total(),
             2

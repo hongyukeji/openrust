@@ -8,7 +8,8 @@ use openrust::{
         http::Kernel as _,
     },
     database::{
-        Connection, DatabaseFuture, DatabaseManager, DatabaseResult, Db, Row, Transaction, Value,
+        Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Db, Row,
+        Transaction, Value,
         eloquent::{
             Attributes, Collection, Model, ModelMetadata, ModelState,
             casts::AttributeCast,
@@ -22,7 +23,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     pagination::{
-        Cursor, CursorOptions, CursorPaginator, PageOptions, PaginationError, Paginator,
+        Cursor, CursorOptions, CursorPaginator, PageOptions, Paginate, PaginationError, Paginator,
         PaginatorOptions, SimplePaginator, UrlWindow, current_page,
     },
     routing::RoutingError,
@@ -305,6 +306,8 @@ fn id(value: Option<&Value>) -> i64 {
 
 fn routes() -> Result<(), RoutingError> {
     Route::get("/native-page", native_page)?;
+    Route::get("/pending-page", pending_pages)?;
+    Route::get("/pending-bad-column", pending_bad_column)?;
     Route::get("/length", length_page)?;
     Route::get("/multiple", multiple_pages)?;
     Route::get("/simple", simple_page)?;
@@ -342,6 +345,62 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/relation-many", find_related_many)?;
     Route::get("/relation-strict", find_strict_related_many)?;
     Ok(())
+}
+
+#[derive(openrust::database::FromRow, serde::Serialize)]
+struct PendingArticle {
+    id: i64,
+    category: String,
+}
+
+fn pending_pages(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let explicit = request
+            .query(Some("override"))?
+            .and_then(|value| value.as_str().map(str::to_owned));
+        let query = Db::table("pagination_articles")?
+            .select(["id", "category"])
+            .order_by_column("id", "asc");
+        let numbered: Paginate<Paginator<PendingArticle>> =
+            query.paginate(2).page_name("articles").page(None);
+        let far = query
+            .paginate::<PendingArticle>(u64::MAX)
+            .page(u64::MAX)
+            .await?;
+        let numbered = numbered.await?;
+        let scalar = Db::table("pagination_articles")?
+            .select(["id"])
+            .order_by_column("id", "asc");
+        let simple: openrust::pagination::SimplePaginator<i64> =
+            scalar.simple_paginate(0).page_name("small").page(2).await?;
+        let cursor = scalar
+            .cursor_paginate::<i64>(2)
+            .cursor_name("since")
+            .cursor(&explicit)
+            .await?
+            .with_query_string();
+        let model = Article::query()?
+            .paginate(2)
+            .page_name("model")
+            .page(0)
+            .await?
+            .map(|item| id(item.get_key()));
+        Response::json(
+            StatusCode::OK,
+            json!({"numbered":numbered,"simple":simple,"cursor":cursor,"model":model,"far":far}),
+        )
+    })
+}
+
+fn pending_bad_column(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let result = Db::table("pagination_articles")?
+            .select(["id", "category"])
+            .paginate::<i64>(1)
+            .await;
+        assert!(matches!(result, Err(DatabaseError::InvalidScalar)));
+        Response::json(StatusCode::OK, json!({"bad_column":true}))
+    })
 }
 
 fn native_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -419,7 +478,7 @@ fn simple_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let page = Db::table("pagination_articles")?
             .order_by_column("id", "asc")
-            .simple_paginate(2)
+            .simple_paginate_rows(2)
             .await?;
         Response::json(StatusCode::OK, page.map(|row| id(row.get("id"))))
     })
@@ -3049,19 +3108,19 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         session
             .table("pagination_articles")
             .order_by_column("id", "asc")
-            .paginate(2)
+            .paginate_rows(2)
             .await?;
         let counted = select_count(&mut session).await?;
         session
             .table("pagination_articles")
             .order_by_column("id", "asc")
-            .simple_paginate(2)
+            .simple_paginate_rows(2)
             .await?;
         let simple = select_count(&mut session).await?;
         session
             .table("pagination_articles")
             .order_by_column("id", "asc")
-            .cursor_paginate(2)
+            .cursor_paginate_rows(2)
             .await?;
         assert_eq!(counted - before, 2);
         assert_eq!(simple - counted, 1);
@@ -3151,14 +3210,14 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         .select(["category"])
         .group_by(["category"])
         .order_by_column("category", "asc")
-        .paginate(1)
+        .paginate_rows(1)
         .await?;
     assert_eq!(grouped.total(), 2);
     let distinct = table()
         .select(["rank_number"])
         .distinct()
         .order_by_column("rank_number", "asc")
-        .paginate(2)
+        .paginate_rows(2)
         .await?;
     assert_eq!(distinct.total(), 5);
     assert_eq!(
@@ -3169,11 +3228,11 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             .collect::<Vec<_>>(),
         [1.into(), 2.into()]
     );
-    let empty = table().r#where("id", "<", 0).paginate(2).await?;
+    let empty = table().r#where("id", "<", 0).paginate_rows(2).await?;
     assert!(empty.items().is_empty());
     assert_eq!((empty.total(), empty.last_page()), (0, 1));
-    assert!(table().paginate(0).await.is_err());
-    assert!(table().cursor_paginate(2).await.is_err());
+    assert!(table().paginate_rows(0).await.is_err());
+    assert!(table().cursor_paginate_rows(2).await.is_err());
     assert!(
         table()
             .paginate_with(PageOptions {
@@ -3193,7 +3252,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             .order_by_column("score", "asc")
             .order_by_column("id", "desc")
     };
-    let first = seek().cursor_paginate(2).await?;
+    let first = seek().cursor_paginate_rows(2).await?;
     assert_eq!(ids(first.items()), vec![2, 1]);
     let token = first.next_cursor().unwrap().encode()?;
     let cursor = Cursor::from_encoded(&token)?;
@@ -3345,6 +3404,28 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     let (length, simple) = tokio::join!(
         request(address, "/api/length?articles=2&state=in+review",),
         request(address, "/api/simple?page=3",),
+    );
+    let pending = request(address, "/api/pending-page?articles=2&articles=1&small=4").await;
+    assert_eq!(pending["numbered"]["current_page"], 2);
+    assert_eq!(pending["numbered"]["data"][0]["id"], 3);
+    assert_eq!(pending["simple"]["per_page"], 1);
+    assert_eq!(pending["simple"]["data"], json!([2]));
+    assert_eq!(pending["model"]["data"], json!([1, 2]));
+    assert_eq!(pending["far"]["current_page"], u32::MAX);
+    assert_eq!(pending["far"]["data"], json!([]));
+    let next = pending["cursor"]["next_page_url"].as_str().unwrap();
+    assert!(next.contains("since="));
+    assert_eq!(
+        request(address, next).await["cursor"]["data"],
+        json!([3, 4])
+    );
+    assert_eq!(
+        request(address, &format!("{next}&override=invalid")).await["cursor"]["data"],
+        json!([1, 2])
+    );
+    assert_eq!(
+        request(address, "/api/pending-bad-column").await["bad_column"],
+        true
     );
     assert_eq!(length["data"], json!([3, 4]));
     assert_eq!(length["total"], 5);

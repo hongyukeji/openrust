@@ -13,7 +13,7 @@ use crate::{
         query,
     },
     http::{HttpError, HttpFuture},
-    pagination::{CursorOptions, CursorPaginator, Paginator, SimplePaginator},
+    pagination::{CursorOptions, CursorPaginator, Paginate, Paginator, SimplePaginator},
     routing::BindingContext,
 };
 
@@ -251,28 +251,19 @@ impl<D: JoinDescriptor> ManyToMany<D> {
 
     /// 返回关联模型及分页总数。
     #[track_caller]
-    pub fn paginate(
-        &self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<D::Related>>> + Send + use<D> {
+    pub fn paginate(&self, per_page: u64) -> Paginate<Paginator<D::Related>> {
         self.related_query().paginate(per_page)
     }
 
     /// 读取一页关联模型及相邻页状态。
     #[track_caller]
-    pub fn simple_paginate(
-        &self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<SimplePaginator<D::Related>>> + Send + use<D> {
+    pub fn simple_paginate(&self, per_page: u64) -> Paginate<SimplePaginator<D::Related>> {
         self.related_query().simple_paginate(per_page)
     }
 
     /// 读取当前请求游标对应的一页关联模型。
     #[track_caller]
-    pub fn cursor_paginate(
-        &self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<CursorPaginator<D::Related>>> + Send + use<D> {
+    pub fn cursor_paginate(&self, per_page: u64) -> Paginate<CursorPaginator<D::Related>> {
         self.related_query().cursor_paginate(per_page)
     }
 

@@ -6,7 +6,7 @@ use crate::{
     database::{
         Connection, DatabaseCursor, DatabaseError, DatabaseResult, Value, events::with_query_caller,
     },
-    pagination::{PageOptions, Paginator, SimplePaginator},
+    pagination::{OffsetPage, Paginate, Paginator, SimplePaginator},
 };
 
 use super::super::{DeclaredBuilder, JoinRow, Joined, Model, join_row::read_join_row};
@@ -199,59 +199,52 @@ impl<R: Model, J: JoinRow> JoinedQuery<R, J> {
     }
 
     #[track_caller]
-    pub fn paginate(
-        &self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<Paginator<Joined<R, J>>>> + Send + use<R, J> {
+    pub fn paginate(&self, per_page: u64) -> Paginate<Paginator<Joined<R, J>>> {
         let source = self.ready();
-        with_query_caller(std::panic::Location::caller(), async move {
-            let JoinedSource {
-                query,
-                hydrate,
-                accessor,
-                ..
-            } = source?;
-            let options = PageOptions {
-                per_page: Some(per_page),
-                ..PageOptions::default()
-            };
-            query
-                .paginate_hydrated(options, |models, connection| {
-                    models
-                        .iter_mut()
-                        .try_for_each(|model| hydrate(model, connection))
-                })
-                .await?
-                .try_map(|model| decode_join(model, accessor))
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let JoinedSource {
+                    query,
+                    hydrate,
+                    accessor,
+                    ..
+                } = source?;
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                query
+                    .paginate_selected(page, links, |models, connection| {
+                        models
+                            .iter_mut()
+                            .try_for_each(|model| hydrate(model, connection))
+                    })
+                    .await?
+                    .try_map(|model| decode_join(model, accessor))
+            }))
         })
     }
 
     #[track_caller]
-    pub fn simple_paginate(
-        &self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<SimplePaginator<Joined<R, J>>>> + Send + use<R, J>
-    {
+    pub fn simple_paginate(&self, per_page: u64) -> Paginate<SimplePaginator<Joined<R, J>>> {
         let source = self.ready();
-        with_query_caller(std::panic::Location::caller(), async move {
-            let JoinedSource {
-                query,
-                hydrate,
-                accessor,
-                ..
-            } = source?;
-            let options = PageOptions {
-                per_page: Some(per_page),
-                ..PageOptions::default()
-            };
-            query
-                .simple_paginate_hydrated(options, |models, connection| {
-                    models
-                        .iter_mut()
-                        .try_for_each(|model| hydrate(model, connection))
-                })
-                .await?
-                .try_map(|model| decode_join(model, accessor))
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let JoinedSource {
+                    query,
+                    hydrate,
+                    accessor,
+                    ..
+                } = source?;
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                query
+                    .simple_paginate_selected(page, links, |models, connection| {
+                        models
+                            .iter_mut()
+                            .try_for_each(|model| hydrate(model, connection))
+                    })
+                    .await?
+                    .try_map(|model| decode_join(model, accessor))
+            }))
         })
     }
 

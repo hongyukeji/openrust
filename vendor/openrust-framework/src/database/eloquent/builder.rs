@@ -15,7 +15,10 @@ use crate::{
         Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
         FromRow, QueryDecode, Row, UnionQuery, Value, events::with_query_caller, query,
     },
-    pagination::{CursorOptions, CursorPaginator, Links, PageOptions, Paginator, SimplePaginator},
+    pagination::{
+        CursorOptions, CursorPaginator, Links, OffsetPage, PageOptions, Paginate, Paginator,
+        SimplePaginator,
+    },
     support::Collection as ValueCollection,
 };
 
@@ -4568,11 +4571,41 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn paginate(self, per_page: u64) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
-        self.paginate_with(PageOptions {
-            per_page: Some(per_page),
-            ..PageOptions::default()
+    pub fn paginate(&self, per_page: u64) -> Paginate<Paginator<M>> {
+        let query = self.snapshot_connection_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                query?.paginate_selected(page, links, |_, _| Ok(())).await
+            }))
         })
+    }
+
+    pub(super) async fn paginate_selected(
+        self,
+        page: OffsetPage,
+        links: Links,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
+    ) -> DatabaseResult<Paginator<M>> {
+        let (query, hydration, callbacks) = self.hydration_query()?;
+        let (query, total) = query
+            .order_for_pagination(M::metadata().primary_key)
+            .numbered_page(&page)
+            .await?;
+        let rows = match query {
+            Some(query) => query.get_rows().await?,
+            None => Vec::new(),
+        };
+        let callbacks = if total == 0 { &[][..] } else { &callbacks };
+        let models = Self::hydrate_offset_page(hydration, callbacks, rows, hydrate).await?;
+        Ok(Paginator::from_model_query(
+            models,
+            total,
+            page.number,
+            page.size,
+            links,
+        ))
     }
 
     #[track_caller]
@@ -4597,12 +4630,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .order_for_pagination(M::metadata().primary_key)
             .length_aware_page_rows(options)
             .await?;
-        let mut models = hydration.rows(rows)?;
-        hydrate(&mut models, &hydration.connection)?;
-        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
-        load_eager(hydration.eager, &mut models).await?;
         let callbacks = if total == 0 { &[][..] } else { &callbacks };
-        let models = run_after_query(callbacks, M::new_collection(models))?;
+        let models = Self::hydrate_offset_page(hydration, callbacks, rows, hydrate).await?;
         Ok(Paginator::from_model_query(
             models,
             total,
@@ -4613,14 +4642,40 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn simple_paginate(
-        self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<SimplePaginator<M>>> {
-        self.simple_paginate_with(PageOptions {
-            per_page: Some(per_page),
-            ..PageOptions::default()
+    pub fn simple_paginate(&self, per_page: u64) -> Paginate<SimplePaginator<M>> {
+        let query = self.snapshot_connection_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                query?
+                    .simple_paginate_selected(page, links, |_, _| Ok(()))
+                    .await
+            }))
         })
+    }
+
+    pub(super) async fn simple_paginate_selected(
+        self,
+        page: OffsetPage,
+        links: Links,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
+    ) -> DatabaseResult<SimplePaginator<M>> {
+        let (query, hydration, callbacks) = self.hydration_query()?;
+        let rows = match query
+            .order_for_pagination(M::metadata().primary_key)
+            .lookahead_page(&page)
+        {
+            Some(query) => query.get_rows().await?,
+            None => Vec::new(),
+        };
+        let models = Self::hydrate_offset_page(hydration, &callbacks, rows, hydrate).await?;
+        Ok(SimplePaginator::from_model_query(
+            models,
+            page.number,
+            page.size,
+            links,
+        ))
     }
 
     #[track_caller]
@@ -4645,17 +4700,26 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .order_for_pagination(M::metadata().primary_key)
             .simple_page_rows(options)
             .await?;
-        let mut models = hydration.rows(rows)?;
-        hydrate(&mut models, &hydration.connection)?;
-        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
-        load_eager(hydration.eager, &mut models).await?;
-        let models = run_after_query(&callbacks, M::new_collection(models))?;
+        let models = Self::hydrate_offset_page(hydration, &callbacks, rows, hydrate).await?;
         Ok(SimplePaginator::from_model_query(
             models,
             page,
             size,
             Links::current(page_name),
         ))
+    }
+
+    async fn hydrate_offset_page(
+        hydration: Hydration<M>,
+        callbacks: &[Arc<AfterQuery<M>>],
+        rows: Vec<Row>,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
+    ) -> DatabaseResult<Collection<M>> {
+        let mut models = hydration.rows(rows)?;
+        hydrate(&mut models, &hydration.connection)?;
+        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+        load_eager(hydration.eager, &mut models).await?;
+        run_after_query(callbacks, M::new_collection(models))
     }
 
     /// Streams hydrated models one at a time from separately fetched offset batches.
@@ -5029,13 +5093,23 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn cursor_paginate(
-        self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<CursorPaginator<M>>> {
-        self.cursor_paginate_with(CursorOptions {
-            per_page: Some(per_page),
-            ..CursorOptions::default()
+    pub fn cursor_paginate(&self, per_page: u64) -> Paginate<CursorPaginator<M>> {
+        let query = self.snapshot_connection_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("cursor", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let (query, hydration, callbacks) = query?.hydration_query()?;
+                let page = query
+                    .order_for_pagination(M::metadata().primary_key)
+                    .cursor_window_rows(
+                        per_page.max(1),
+                        &["*"],
+                        query::CursorSelection::Text(requested),
+                        true,
+                    )
+                    .await?;
+                Self::hydrate_cursor_page(hydration, &callbacks, page, links, |_, _| Ok(())).await
+            }))
         })
     }
 
@@ -5061,6 +5135,23 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .order_for_pagination(M::metadata().primary_key)
             .cursor_page_rows(options, true)
             .await?;
+        Self::hydrate_cursor_page(
+            hydration,
+            &callbacks,
+            page,
+            Links::current(cursor_name),
+            hydrate,
+        )
+        .await
+    }
+
+    async fn hydrate_cursor_page(
+        hydration: Hydration<M>,
+        callbacks: &[Arc<AfterQuery<M>>],
+        page: query::CursorPage,
+        links: Links,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
+    ) -> DatabaseResult<CursorPaginator<M>> {
         let raw_keys = callbacks.is_empty().then(|| {
             page.rows
                 .iter()
@@ -5098,7 +5189,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             let mut paginator = CursorPaginator::from_ordered(
                 models.into_iter().zip(raw_keys).collect(),
                 page.size,
-                Links::current(cursor_name),
+                links,
                 page.cursor,
                 |(_, keys), next| query::make_cursor(|name| keys.get(name), &page.names, next),
             )?
@@ -5106,17 +5197,14 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             paginator.apply_model_collection();
             return Ok(paginator);
         }
-        let models: Vec<_> = run_after_query(&callbacks, M::new_collection(models))?
+        let models: Vec<_> = run_after_query(callbacks, M::new_collection(models))?
             .into_iter()
             .collect();
         query::validate_cursor_keys(models.iter(), page.size, &page.names, M::get_attribute)?;
-        let paginator = CursorPaginator::from_ordered(
-            models,
-            page.size,
-            Links::current(cursor_name),
-            page.cursor,
-            |model, next| query::make_cursor(|name| model.get_attribute(name), &page.names, next),
-        )?;
+        let paginator =
+            CursorPaginator::from_ordered(models, page.size, links, page.cursor, |model, next| {
+                query::make_cursor(|name| model.get_attribute(name), &page.names, next)
+            })?;
         if page.hidden_order_columns.is_empty() {
             return Ok(paginator);
         }

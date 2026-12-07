@@ -469,7 +469,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
         [2, 1, 4, 3, 5].map(Value::from)
     );
     assert!(matches!(
-        priority().cursor_paginate(2).await,
+        priority().cursor_paginate_rows(2).await,
         Err(DatabaseError::Pagination(
             PaginationError::MissingCursorOrder
         ))
@@ -478,7 +478,7 @@ async fn list_order_and_reset_follow_the_active_dialect() {
         priority()
             .unordered()
             .order_by("id")
-            .cursor_paginate(2)
+            .cursor_paginate_rows(2)
             .await
             .is_ok()
     );
@@ -2845,7 +2845,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         };
         let page = query
             .order_by_column("id", "asc")
-            .paginate(2)
+            .paginate_rows(2)
             .await
             .unwrap();
         assert_eq!(page.total(), if grouped { 2 } else { 1 });

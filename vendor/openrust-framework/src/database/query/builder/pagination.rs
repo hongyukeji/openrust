@@ -1,10 +1,12 @@
 use std::{collections::HashSet, mem};
 
 use crate::{
-    database::{DatabaseError, DatabaseResult, Row, Value, events::with_query_caller},
+    database::{
+        AnyRow, DatabaseError, DatabaseResult, FromRow, Row, Value, events::with_query_caller,
+    },
     pagination::{
-        Cursor, CursorOptions, CursorPaginator, Links, PageOptions, PaginationError, Paginator,
-        SimplePaginator, page_offset, page_size,
+        Cursor, CursorOptions, CursorPaginator, Links, OffsetPage, PageOptions, Paginate,
+        PaginationError, Paginator, SimplePaginator, lookahead, page_offset, page_size,
     },
 };
 
@@ -18,13 +20,64 @@ pub(in crate::database) struct CursorPage {
     pub hidden_order_columns: Vec<String>,
 }
 
-impl Builder<'_> {
+pub(in crate::database) enum CursorSelection {
+    Exact(Option<Cursor>),
+    Text(Option<String>),
+}
+
+struct CursorWindow<'a> {
+    query: Builder<'a>,
+    cursor: Option<Cursor>,
+    names: Vec<String>,
+    hidden_order_columns: Vec<String>,
+}
+
+impl<'connection> Builder<'connection> {
     #[track_caller]
-    pub fn paginate(self, per_page: u64) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
+    pub fn paginate<T: FromRow + Send + 'static>(&self, per_page: u64) -> Paginate<Paginator<T>> {
+        let query = self.clone_connection_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                let (query, total) = query?.numbered_page(&page).await?;
+                let items = match query {
+                    Some(query) => query.into_query().select_as::<T>().await?,
+                    None => Vec::new(),
+                };
+                Ok(Paginator::from_query(
+                    items,
+                    total,
+                    page.number,
+                    page.size,
+                    links,
+                ))
+            }))
+        })
+    }
+
+    /// 执行返回框架 `Row` 的分页，并应用结果回调。
+    #[track_caller]
+    pub fn paginate_rows(
+        self,
+        per_page: u64,
+    ) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
         self.paginate_with(PageOptions {
             per_page: Some(per_page),
             ..PageOptions::default()
         })
+    }
+
+    pub(in crate::database) async fn numbered_page(
+        mut self,
+        page: &OffsetPage,
+    ) -> DatabaseResult<(Option<Self>, u64)> {
+        let total = self.pagination_count(&[Column::from("*")]).await?;
+        let query = page
+            .offset()
+            .filter(|offset| *offset < total)
+            .map(|offset| self.offset(offset).limit(page.limit()));
+        Ok((query, total))
     }
 
     #[track_caller]
@@ -78,7 +131,37 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn simple_paginate(
+    pub fn simple_paginate<T: FromRow + Send + 'static>(
+        &self,
+        per_page: u64,
+    ) -> Paginate<SimplePaginator<T>> {
+        let query = self.clone_connection_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                let items = match query?.lookahead_page(&page) {
+                    Some(query) => query.into_query().select_as::<T>().await?,
+                    None => Vec::new(),
+                };
+                Ok(SimplePaginator::from_query(
+                    items,
+                    page.number,
+                    page.size,
+                    links,
+                ))
+            }))
+        })
+    }
+
+    pub(in crate::database) fn lookahead_page(self, page: &OffsetPage) -> Option<Self> {
+        page.offset()
+            .map(|offset| self.offset(offset).limit(lookahead(page.size)))
+    }
+
+    /// 执行返回框架 `Row` 的简易分页，并应用结果回调。
+    #[track_caller]
+    pub fn simple_paginate_rows(
         self,
         per_page: u64,
     ) -> impl Future<Output = DatabaseResult<SimplePaginator<Row>>> {
@@ -122,7 +205,47 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn cursor_paginate(
+    pub fn cursor_paginate<T: FromRow + Send + 'static>(
+        &self,
+        per_page: u64,
+    ) -> Paginate<CursorPaginator<T>> {
+        let query = self.clone_connection_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("cursor", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let size = per_page.max(1);
+                let CursorWindow {
+                    query,
+                    cursor,
+                    names,
+                    ..
+                } = query?.cursor_window(size, &["*"], CursorSelection::Text(requested), false)?;
+                let query = query.into_query();
+                let decode = query.row_mapper::<T>();
+                let rows = query.select().await?;
+                // 预读行仅用于检测下一页，不解码成应用模型。
+                let items = rows
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, row)| {
+                        let keys = ((index as u64) < size)
+                            .then(|| cursor_keys(&row, &names))
+                            .transpose()?;
+                        Ok((row, keys))
+                    })
+                    .collect::<DatabaseResult<Vec<_>>>()?;
+                CursorPaginator::from_ordered(items, size, links, cursor, |(_, keys), next| {
+                    let keys = keys.as_ref().ok_or(PaginationError::InvalidCursor)?;
+                    Cursor::from_keys(names.iter().map(String::as_str).zip(keys), next)
+                })?
+                .try_map(|(row, _)| decode(&row))
+            }))
+        })
+    }
+
+    /// 执行返回框架 `Row` 的游标分页，并应用结果回调。
+    #[track_caller]
+    pub fn cursor_paginate_rows(
         self,
         per_page: u64,
     ) -> impl Future<Output = DatabaseResult<CursorPaginator<Row>>> {
@@ -160,7 +283,7 @@ impl Builder<'_> {
     }
 
     pub(in crate::database) async fn cursor_page_rows(
-        mut self,
+        self,
         options: CursorOptions<'_>,
         project_joined_orders: bool,
     ) -> DatabaseResult<CursorPage> {
@@ -169,6 +292,56 @@ impl Builder<'_> {
             .cursor
             .cloned()
             .or_else(|| CursorPaginator::resolve_current_cursor(options.cursor_name, None));
+        self.cursor_window_rows(
+            size,
+            options.columns,
+            CursorSelection::Exact(cursor),
+            project_joined_orders,
+        )
+        .await
+    }
+
+    pub(in crate::database) async fn cursor_window_rows(
+        self,
+        size: u64,
+        columns: &[&str],
+        selection: CursorSelection,
+        project_joined_orders: bool,
+    ) -> DatabaseResult<CursorPage> {
+        let CursorWindow {
+            query,
+            cursor,
+            names,
+            hidden_order_columns,
+        } = self.cursor_window(size, columns, selection, project_joined_orders)?;
+        let rows = query.get_rows().await?;
+        if rows.iter().any(|row| {
+            hidden_order_columns.iter().any(|alias| {
+                row.columns()
+                    .iter()
+                    .filter(|(name, _)| name == alias)
+                    .count()
+                    > 1
+            })
+        }) {
+            return Err(PaginationError::MissingCursorOrder.into());
+        }
+        Ok(CursorPage {
+            rows,
+            size,
+            cursor,
+            names,
+            hidden_order_columns,
+        })
+    }
+
+    fn cursor_window(
+        mut self,
+        size: u64,
+        columns: &[&str],
+        selection: CursorSelection,
+        project_joined_orders: bool,
+    ) -> DatabaseResult<CursorWindow<'connection>> {
         if !self.unions.is_empty()
             || !self.groups.is_empty()
             || !self.havings.is_empty()
@@ -176,7 +349,7 @@ impl Builder<'_> {
         {
             return Err(PaginationError::MissingCursorOrder.into());
         }
-        self = self.select_page_columns(options.columns);
+        self = self.select_page_columns(columns);
         let hidden_order_columns = if project_joined_orders {
             self.project_joined_cursor_orders()
         } else {
@@ -185,6 +358,12 @@ impl Builder<'_> {
         self.executor.bind()?;
         let order = self.cursor_order()?;
         let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
+        let cursor = match selection {
+            CursorSelection::Exact(cursor) => cursor,
+            CursorSelection::Text(text) => text
+                .and_then(|text| Cursor::from_encoded(&text).ok())
+                .filter(|cursor| cursor.keys(&names).is_ok()),
+        };
         let backwards = cursor
             .as_ref()
             .is_some_and(Cursor::points_to_previous_items);
@@ -207,21 +386,8 @@ impl Builder<'_> {
                 }
             }
         }
-        let rows = self.limit(size + 1).offset(0).get_rows().await?;
-        if rows.iter().any(|row| {
-            hidden_order_columns.iter().any(|alias| {
-                row.columns()
-                    .iter()
-                    .filter(|(name, _)| name == alias)
-                    .count()
-                    > 1
-            })
-        }) {
-            return Err(PaginationError::MissingCursorOrder.into());
-        }
-        Ok(CursorPage {
-            rows,
-            size,
+        Ok(CursorWindow {
+            query: self.limit(lookahead(size)).offset(0),
             cursor,
             names,
             hidden_order_columns,
@@ -465,6 +631,21 @@ fn valid_key(value: &Value) -> bool {
         Value::Real(value) => value.is_finite(),
         _ => false,
     }
+}
+
+fn cursor_keys(row: &AnyRow, names: &[String]) -> DatabaseResult<Vec<Value>> {
+    names
+        .iter()
+        .map(|name| {
+            let value = row
+                .try_get::<Value>(name.as_str())
+                .map_err(|_| PaginationError::InvalidCursor)?;
+            if !valid_key(&value) {
+                return Err(PaginationError::InvalidCursor.into());
+            }
+            Ok(value)
+        })
+        .collect()
 }
 
 pub(in crate::database) fn validate_cursor_keys<'a, T: 'a>(

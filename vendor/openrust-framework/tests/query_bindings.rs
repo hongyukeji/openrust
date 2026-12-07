@@ -349,7 +349,7 @@ async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> Da
         .set_bindings(vec![2.into()], None)?
         .order_by_raw("case when id = ? then 0 else 1 end", vec![1.into()])
         .set_bindings(vec![4.into()], Some("order"))?
-        .paginate(1)
+        .paginate_rows(1)
         .await?;
     assert_eq!(page.total(), 2);
     assert_eq!(page.items()[0].get("id"), Some(&4.into()));

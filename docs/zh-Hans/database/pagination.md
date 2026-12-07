@@ -2,7 +2,25 @@
 
 ## 基本用法
 
-`paginate(15)` 查询总数并返回 `Paginator`。`simple_paginate(15)` 多读一行来判断是否还有下一页，并返回 `SimplePaginator`。Query Builder 和 Eloquent 均支持这两种方法。Eloquent 默认按主键排序。Query Builder 可显式指定排序以保证跨页顺序稳定。
+`paginate` 查询总数并返回 `Paginator`。`simple_paginate` 多读一行来判断是否还有下一页，并返回 `SimplePaginator`。Query Builder 接受实现 `FromRow` 的结果类型。Eloquent 推断模型类型并默认按主键排序。Query Builder 可显式指定排序以保证跨页顺序稳定。
+
+两种方法都返回等待时执行的 `Paginate<P>`。用 `page_name` 指定查询参数名，用 `page` 指定页码。给 `page` 传入 `None` 时，从请求中读取第一个匹配的参数。缺少或无效的页码使用第 1 页，页容量为零时读取一条。
+
+```rust
+use openrust::{database::{DatabaseResult, Db}, pagination::Paginator};
+
+async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>> {
+    Db::table("subscribers")?
+        .select(["email"])
+        .order_by_column("id", "asc")
+        .paginate::<String>(15)
+        .page_name("subscribers")
+        .page(page)
+        .await
+}
+```
+
+需要 Query Builder 返回动态 `Row` 时，使用 `paginate_rows`、`simple_paginate_rows` 或 `cursor_paginate_rows`。这些入口执行查询的行回调，并支持借用事务的构建器。类型化方法使用原生查询解码器。
 
 使用 `paginate_with` 或 `simple_paginate_with` 并传入 `PageOptions`，可以自定义页码参数名、查询列和页码。HTTP 从当前请求的查询字符串读取页码。HTTP 之外默认使用第 1 页。
 
@@ -40,7 +58,7 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## 游标分页
 
-`cursor_paginate(15)` 比较排序列的值，并多读一行判断后续记录。下次请求传入返回的 `next_cursor` 或 `prev_cursor`。Query Builder 需按已查询、非空的标量列排序，最后使用唯一列打破并列。Eloquent 在未声明排序时使用主键。分组查询、联合查询和原始排序表达式使用偏移分页。
+`cursor_paginate` 比较排序列的值，并多读一行判断后续记录。下次请求传入返回的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查询参数名，用 `.cursor(token)` 传入拥有所有权或借用的游标文本。传入 `None` 时读取请求。文本无效或与排序列集合不匹配时从第一页开始。Query Builder 需按已查询、非空的标量列排序，最后使用唯一列打破并列。Eloquent 在未声明排序时使用主键。分组查询、联合查询和原始排序表达式使用偏移分页。
 
 ## 手工创建分页器 {#manually-creating-a-paginator}
 
@@ -272,7 +290,7 @@ fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
 }
 ```
 
-`to_array()` 返回 JSON 对象。`to_json()` 和 `to_pretty_json()` 编码相同的元数据与记录。`Paginator::new` 将页容量零视为 1。查询分页要求页容量为正。
+`to_array()` 返回 JSON 对象。`to_json()` 和 `to_pretty_json()` 编码相同的元数据与记录。`Paginator::new` 和 `Paginate<P>` 将页容量零视为 1。显式选项和动态行分页要求页容量为正。
 
 ## JSON 和分页链接
 
@@ -284,7 +302,7 @@ use openrust::database::{Db, DatabaseResult};
 async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
     let page = Db::table(table)?
         .order_by_column("id", "asc")
-        .paginate(15)
+        .paginate_rows(15)
         .await?;
     let page = page.with_query_string();
     Ok(page.map(|row| match row.get("id") {

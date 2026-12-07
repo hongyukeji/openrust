@@ -2,7 +2,25 @@
 
 ## 基本用法
 
-`paginate(15)` 查詢總數並傳回 `Paginator`。`simple_paginate(15)` 多讀一列以判斷是否還有下一頁，並傳回 `SimplePaginator`。Query Builder 和 Eloquent 均支援這兩種方法。Eloquent 預設按主鍵排序。Query Builder 可明確指定排序以維持跨頁順序。
+`paginate` 查詢總數並傳回 `Paginator`。`simple_paginate` 多讀一列以判斷是否還有下一頁，並傳回 `SimplePaginator`。Query Builder 接受實作 `FromRow` 的結果型別。Eloquent 推斷模型型別並預設按主鍵排序。Query Builder 可明確指定排序以維持跨頁順序。
+
+兩種方法都會傳回等待時執行的 `Paginate<P>`。用 `page_name` 指定查詢參數名稱，用 `page` 指定頁碼。給 `page` 傳入 `None` 時，從請求讀取第一個符合的參數。缺少或無效的頁碼使用第 1 頁，頁容量為零時讀取一筆。
+
+```rust
+use openrust::{database::{DatabaseResult, Db}, pagination::Paginator};
+
+async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>> {
+    Db::table("subscribers")?
+        .select(["email"])
+        .order_by_column("id", "asc")
+        .paginate::<String>(15)
+        .page_name("subscribers")
+        .page(page)
+        .await
+}
+```
+
+需要 Query Builder 傳回動態 `Row` 時，使用 `paginate_rows`、`simple_paginate_rows` 或 `cursor_paginate_rows`。這些入口執行查詢的結果列回呼，並支援借用交易的建構器。型別化方法使用原生查詢解碼器。
 
 使用 `paginate_with` 或 `simple_paginate_with` 並傳入 `PageOptions`，可以自訂頁碼參數名稱、查詢欄位和頁碼。HTTP 從目前請求的查詢字串讀取頁碼。HTTP 之外預設使用第 1 頁。
 
@@ -40,7 +58,7 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## 游標分頁
 
-`cursor_paginate(15)` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。Query Builder 需按已查詢、非空的純量欄位排序，最後使用唯一欄位區分同值資料。Eloquent 在未宣告排序時使用主鍵。分組查詢、聯合查詢和原始排序運算式使用偏移分頁。
+`cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。文字無效或與排序欄位集合不符時從第一頁開始。Query Builder 需按已查詢、非空的純量欄位排序，最後使用唯一欄位區分同值資料。Eloquent 在未宣告排序時使用主鍵。分組查詢、聯合查詢和原始排序運算式使用偏移分頁。
 
 ## 手動建立分頁器 {#manually-creating-a-paginator}
 
@@ -272,7 +290,7 @@ fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
 }
 ```
 
-`to_array()` 傳回 JSON 物件。`to_json()` 和 `to_pretty_json()` 編碼相同的中繼資料與記錄。`Paginator::new` 將頁容量零視為 1。查詢分頁要求頁容量為正。
+`to_array()` 傳回 JSON 物件。`to_json()` 和 `to_pretty_json()` 編碼相同的中繼資料與記錄。`Paginator::new` 和 `Paginate<P>` 將頁容量零視為 1。明確選項和動態結果列分頁要求頁容量為正。
 
 ## JSON 和分頁連結
 
@@ -284,7 +302,7 @@ use openrust::database::{Db, DatabaseResult};
 async fn article_ids(table: &str) -> DatabaseResult<impl serde::Serialize> {
     let page = Db::table(table)?
         .order_by_column("id", "asc")
-        .paginate(15)
+        .paginate_rows(15)
         .await?;
     let page = page.with_query_string();
     Ok(page.map(|row| match row.get("id") {

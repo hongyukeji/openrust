@@ -4573,7 +4573,16 @@ async fn exercise_bound_pivot_projections(board: &FilterBoard) -> DatabaseResult
         })
         .await?;
     assert_eq!(back.items()[0].id, 35);
-    assert!(roles.cursor_paginate(0).await.is_err());
+    assert_eq!(roles.cursor_paginate(0).await?.per_page(), 1);
+    assert!(
+        roles
+            .cursor_paginate_with(CursorOptions {
+                per_page: Some(0),
+                ..Default::default()
+            })
+            .await
+            .is_err()
+    );
     let nullable = board.admin_roles().order_by(FilterMembership::note.asc());
     assert!(nullable.cursor_paginate(2).await.is_err());
     Ok(())

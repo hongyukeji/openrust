@@ -18,7 +18,9 @@ pub use builder::ColumnBinding;
 #[doc(hidden)]
 pub use builder::UpsertRows;
 pub(super) use builder::dates::relative_date_methods;
-pub(in crate::database) use builder::pagination::{make_cursor, validate_cursor_keys};
+pub(in crate::database) use builder::pagination::{
+    CursorPage, CursorSelection, make_cursor, validate_cursor_keys,
+};
 pub use builder::{
     BindingValues, Builder, Column, ComputedColumn, IntoDerivedSource, IntoUpdates, IntoUpsertRows,
     MappedQuery, Order, QueryProperty, Source, col, excluded, random, sub, vector,
