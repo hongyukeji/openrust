@@ -55,6 +55,9 @@ pub trait Searchable: Model + Clone {
     }
     fn scout_manager() -> Result<Arc<EngineManager>> {
         use openrust::support::facades::Facade;
+        if let Ok(manager) = crate::engine_manager::RESOLVING_ENGINE.try_with(Arc::clone) {
+            return Ok(manager);
+        }
         Ok(crate::facades::Scout::get_facade_root()?)
     }
     fn searchable_using(&self) -> Result<Arc<dyn crate::engines::Engine<Self>>> {

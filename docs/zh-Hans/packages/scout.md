@@ -80,3 +80,5 @@ let page = Article::search("rust")?
 ## 自定义引擎 {#custom-engines}
 
 实现 `engines::Engine<Article>`，通过 `manager.extend::<Article>("custom", engine)` 注册实例，再使用 `scout.driver` 或模型 `scout_driver` 选择。引擎接收强类型模型与 `Builder` 设置，返回 `SearchResults`，通过 `ScoutFuture` 保留错误。结果 ID 按引擎顺序映射回原生模型。引擎注册按应用隔离；自定义引擎自行提供网络客户端、凭据、索引设置和一致性保证。
+
+需要由模型直接选择引擎时，覆盖 `Searchable::searchable_using`。实现可通过 `Self::scout_manager()` 解析已注册的引擎。查询、索引写入、移除和 Artisan 清空都会调用该方法。Worker 在恢复模型或删除主键后解析引擎。对队列删除，应按模型类型、连接或主键选引擎，以支持数据行已删除的情况。

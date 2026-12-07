@@ -44,6 +44,14 @@ impl Model for Article {
     }
 }
 impl Searchable for Article {
+    fn searchable_using(&self) -> openrust_scout::Result<Arc<dyn Engine<Self>>> {
+        let manager = Self::scout_manager()?;
+        if manager.get_default_driver() == "select-in-model" {
+            return manager.engine::<Self>(Some("model-engine"));
+        }
+        manager.engine::<Self>(self.scout_driver().as_deref())
+    }
+
     fn make_all_searchable_using(
         mut query: openrust::database::eloquent::Builder<'static, Self>,
     ) -> openrust_scout::Result<openrust::database::eloquent::Builder<'static, Self>> {
@@ -693,6 +701,102 @@ async fn raw_engine_pages_preserve_provider_payload_and_pagination_contract() {
     assert_eq!(empty.pagination().total(), 0);
     assert!(empty.results().ids.is_empty());
     assert!(serde_json::to_value(empty).unwrap()["from"].is_null());
+}
+
+#[tokio::test]
+async fn model_engine_override_is_shared_by_http_artisan_and_worker() {
+    let mut fixture = Fixture::new(true).await;
+    let engine = Arc::new(Recording::default());
+    fixture
+        .manager
+        .extend::<Article>("model-engine", engine.clone());
+    fixture
+        .app
+        .app()
+        .config()
+        .unwrap()
+        .set("scout.driver", json!("select-in-model"))
+        .unwrap();
+
+    fixture
+        .db
+        .table("scout_articles")
+        .insert(&[[
+            ("id".into(), 1_i64.into()),
+            ("title".into(), "Rust Guide".into()),
+            ("status".into(), "published".into()),
+            ("category".into(), 1_i64.into()),
+        ]
+        .into()])
+        .await
+        .unwrap();
+    assert_eq!(ids(fixture.search("rust").get().await.unwrap()), [1]);
+    fixture
+        .app
+        .get("/api/search")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!({"total":1,"title":"Rust Guide"}));
+
+    let mut article = Article::query_on(&fixture.db)
+        .find(1_i64)
+        .await
+        .unwrap()
+        .unwrap();
+    article.set_attribute("title", "Updated Rust");
+    article.save().await.unwrap();
+    assert_eq!(engine.take()[0].titles, ["Updated Rust"]);
+    fixture
+        .app
+        .artisan(["scout:import", "Article", "--fresh"])
+        .await
+        .assert_successful();
+    let actions = engine.take();
+    assert_eq!(
+        actions.iter().map(|action| action.kind).collect::<Vec<_>>(),
+        ["flush", "update"]
+    );
+
+    fixture
+        .app
+        .app()
+        .config()
+        .unwrap()
+        .set(
+            "scout.queue",
+            json!({"connection":"database","queue":"scout"}),
+        )
+        .unwrap();
+    article.force_delete().await.unwrap();
+    assert!(engine.take().is_empty());
+    fixture
+        .app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=scout",
+            "--once",
+            "--sleep=0",
+            "--memory=0",
+        ])
+        .await
+        .assert_successful();
+    let actions = engine.take();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].kind, "delete");
+    assert_eq!(actions[0].ids, [1]);
+
+    fixture
+        .app
+        .app()
+        .config()
+        .unwrap()
+        .set("scout.driver", json!("unknown"))
+        .unwrap();
+    let failed = fixture.app.artisan(["scout:flush", "Article"]).await;
+    assert_ne!(failed.status, 0);
+    assert!(failed.stderr.contains("unknown"));
 }
 
 #[tokio::test]

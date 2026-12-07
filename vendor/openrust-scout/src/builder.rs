@@ -216,9 +216,7 @@ impl<M: Searchable> Builder<M> {
         Ok(self)
     }
     pub fn engine(&self) -> Result<Arc<dyn Engine<M>>> {
-        let engine = self
-            .manager
-            .engine::<M>(self.model.scout_driver().as_deref())?;
+        let engine = self.manager.engine_for(&self.model)?;
         if (self.semantic_search || self.hybrid_search.is_some())
             && !engine.supports_semantic_search()
         {

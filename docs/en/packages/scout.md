@@ -80,3 +80,5 @@ Use `Searchable::make_all_searchable(Some(chunk))` for model-driven bulk imports
 ## Custom Engines {#custom-engines}
 
 Implement `engines::Engine<Article>` and register an instance with `manager.extend::<Article>("custom", engine)`. Select it through `scout.driver` or the model's `scout_driver`. Engines receive typed models and `Builder` settings, return `SearchResults`, and preserve errors through `ScoutFuture`. Search result IDs map back to native models in engine order. Each application owns its engine registrations; custom engines provide their own network clients, credentials, index settings and consistency guarantees.
+
+Override `Searchable::searchable_using` when a model must select its engine directly. Implementations can resolve a registered engine through `Self::scout_manager()`. Scout calls the hook for queries, indexing, removal and Artisan flush. Workers resolve the hook after restoring models or deletion keys. For queued removal, base engine selection on model type, connection or key so it also works after the row disappears.

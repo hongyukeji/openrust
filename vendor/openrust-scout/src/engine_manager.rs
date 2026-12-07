@@ -10,6 +10,11 @@ use std::{
 };
 type EngineKey = (TypeId, String);
 type Engines = HashMap<EngineKey, Arc<dyn Any + Send + Sync>>;
+
+tokio::task_local! {
+    pub(crate) static RESOLVING_ENGINE: Arc<EngineManager>;
+}
+
 #[derive(Clone)]
 pub(crate) struct Registration {
     pub import: Arc<dyn Fn(Option<u64>) -> ScoutFuture<'static, u64> + Send + Sync>,
@@ -80,6 +85,12 @@ impl EngineManager {
             .insert((TypeId::of::<M>(), name.into()), Arc::new(engine));
         self
     }
+    pub(crate) fn engine_for<M: Searchable>(
+        self: &Arc<Self>,
+        model: &M,
+    ) -> Result<Arc<dyn Engine<M>>> {
+        RESOLVING_ENGINE.sync_scope(self.clone(), || model.searchable_using())
+    }
     pub fn disable_syncing_for<M: Searchable>(&self) {
         self.disabled
             .write()
@@ -149,10 +160,7 @@ impl EngineManager {
                         let manager = flush.clone();
                         Box::pin(async move {
                             let model = M::from_state(Default::default());
-                            manager
-                                .engine::<M>(model.scout_driver().as_deref())?
-                                .flush(&model)
-                                .await
+                            manager.engine_for(&model)?.flush(&model).await
                         })
                     }),
                 },
@@ -161,7 +169,7 @@ impl EngineManager {
         Ok(())
     }
     pub(crate) async fn sync<M: Searchable>(
-        &self,
+        self: &Arc<Self>,
         models: &[M],
         delete: bool,
         force_sync: bool,
@@ -203,15 +211,12 @@ impl EngineManager {
                     None,
                 )
                 .await?;
+        } else if delete {
+            self.engine_for(first)?.delete(models).await?;
         } else {
-            let engine = self.engine::<M>(first.scout_driver().as_deref())?;
-            if delete {
-                engine.delete(models).await?;
-            } else {
-                let models = M::make_searchable_using(models.to_vec()).await?;
-                if !models.is_empty() {
-                    engine.update(&models).await?;
-                }
+            let models = M::make_searchable_using(models.to_vec()).await?;
+            if let Some(first) = models.first() {
+                self.engine_for(first)?.update(&models).await?;
             }
         }
         Ok(())
