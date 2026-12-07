@@ -124,6 +124,8 @@ assert_eq!(Arr::flatten(&json!([1,[2,[3]]]), Some(1))?, [json!(1),json!(2),json!
 
 匯入 `openrust::time::Dates` 或 Prelude 可使用 `is_today()`、`is_between()`、`plus()`、`minus()`、`diff_in_days()`、`format()`、`for_humans()` 和 `compact_for_humans()`。帶時區的日期依自身時區比較日曆日期，時間戳記和一般日期使用 UTC。日曆天數依夏令時間變化計算，小時差為實際經過的小時。
 
+用 `openrust::time::ExactDuration` 表示非負精確時長，可從 `std::time::Duration` 或 Jiff 區間轉換，日曆單位依目前 UTC 時鐘計算。用 `openrust::time::Moment` 表示相對延遲或絕對時間點，可透過 `.into()` 轉換為佇列 `Delay`。
+
 `now` 和 `today` 傳入 `None` 時讀取應用時區。傳入 `DateTimezone` 可明確選擇 IANA 時區。`today` 取當地零點。
 
 `plus` 和 `minus` 接收有號的 `DateInterval`。`MonthOverflow::Carry` 將多出的天數進位到下個月，`Clamp` 則取月底。使用 `microseconds` 至 `years` 建立區間。

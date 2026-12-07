@@ -59,6 +59,20 @@ async fn native_clock() -> openrust::http::Json<serde_json::Value> {
     }))
 }
 
+async fn native_duration() -> openrust::http::Json<serde_json::Value> {
+    use openrust::time::{ExactDuration, Moment, ToSpan};
+    let month: ExactDuration = 1.month().into();
+    let delay = Moment::from(5.minutes());
+    let deadline = Moment::from(openrust::now().checked_add(5.minutes()).unwrap());
+    openrust::http::Json(serde_json::json!({
+        "month_seconds": month.as_secs(),
+        "relative_seconds": delay.remaining().as_secs(),
+        "absolute_seconds": deadline.remaining().as_secs(),
+        "same_deadline": delay.time() == deadline.time(),
+        "format": ExactDuration::from(5.minutes()).to_string()
+    }))
+}
+
 async fn native_dates() -> openrust::http::Json<serde_json::Value> {
     use openrust::prelude::*;
     use openrust::time::{Timestamp, civil::date};
@@ -141,10 +155,47 @@ fn app() -> TestResult<TestApp> {
                 Route::get("/clock", clock_route)?;
                 Route::get("/native-clock", native_clock)?;
                 Route::get("/native-dates", native_dates)?;
+                Route::get("/native-duration", native_duration)?;
                 Route::get("/stamp", stamp_route)?;
                 Ok(())
             }))
     })
+}
+
+#[tokio::test]
+async fn exact_duration_and_moment_use_calendar_clock_and_native_queue_delay() -> TestResult {
+    use openrust::{
+        queue::Delay,
+        time::{ExactDuration, Moment, SignedDuration, ToSpan},
+    };
+    let mut fixture = app()?;
+    fixture.travel_to(instant("2026-01-31T23:00:00Z"));
+    fixture
+        .get("/native-duration")
+        .await?
+        .assert_ok()
+        .assert_exact_json(&serde_json::json!({
+            "month_seconds":2419200, "relative_seconds":300, "absolute_seconds":300,
+            "same_deadline":true, "format":"5m"
+        }));
+    fixture.app().scope(async {
+        let duration = ExactDuration::from(Duration::from_secs(300));
+        assert_eq!(duration, 5.minutes());
+        assert!(duration > 100.seconds());
+        assert_eq!(duration + Duration::from_secs(60), 6.minutes());
+        assert_eq!([duration, duration].into_iter().sum::<ExactDuration>(), 10.minutes());
+        assert_eq!(ExactDuration::from((-1).day()), Duration::ZERO);
+        assert_eq!(ExactDuration::from(SignedDuration::from_secs(-1)), Duration::ZERO);
+        assert_eq!(serde_json::to_value(duration).unwrap(), serde_json::to_value(Duration::from_secs(300)).unwrap());
+        assert_eq!(serde_json::from_value::<ExactDuration>(serde_json::to_value(duration).unwrap()).unwrap(), duration);
+        let relative = Moment::from(5.minutes());
+        let absolute = Moment::from(openrust::now().checked_add(5.minutes()).unwrap());
+        assert!(matches!(Delay::from(relative), Delay::For(value) if value == Duration::from_secs(300)));
+        assert!(matches!(Delay::from(absolute), Delay::Until(value) if value == absolute.time()));
+        let past = Moment::from(openrust::now().checked_sub(1.second()).unwrap());
+        assert_eq!(past.remaining(), Duration::ZERO);
+    }).await;
+    Ok(())
 }
 
 #[tokio::test]

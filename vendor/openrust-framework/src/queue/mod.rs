@@ -187,6 +187,16 @@ impl From<SystemTime> for Delay {
     }
 }
 
+impl From<crate::time::Moment> for Delay {
+    fn from(value: crate::time::Moment) -> Self {
+        use crate::time::{MomentKind, as_system_time};
+        match value.0 {
+            MomentKind::After(duration) => Self::For(duration),
+            MomentKind::At(timestamp) => Self::Until(as_system_time(timestamp)),
+        }
+    }
+}
+
 /// Retry, backoff, and timeout metadata preserved with a queued payload.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct JobOptions {

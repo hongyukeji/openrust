@@ -33,6 +33,11 @@
 - 从 `dba74c5b7f9f76e14b8932cb0d8654645462e24e` 接续，补齐 `Dates` 在 `ZonedDateTime`、`Timestamp` 和 `civil::Date` 的日期判断、运算、差值、格式化及相对时间展示，纳入 Prelude。复用 Jiff 0.2.46 与现有应用 UTC 时钟。 [固定 Dates 契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/time/dates.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，五项通过。HTTP 验证 UTC 与本地日历日期、包含边界、夏令时跨日的 23 小时、相对时间和格式化，另验证月末运算、负差值和失败格式。三语站点构建与两个部署前缀的六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-dates/`。
 
+### 原生精确时长与时间点
+
+- 从 `db3ee82fb64bb22da626d888cd147aea7e5ceb60` 接续。添加 `ExactDuration` 的标准库时长兼容、日历区间转换、比较、运算及序列化，并提供 `Moment` 的相对和绝对时间转换。现有队列延迟 `Delay` 支持显式从 `Moment` 转换。 [固定时长](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/time/exact.rs) · [固定时间点](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/time/moment.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，六项通过。HTTP 验证应用 UTC 时钟下的一月末、精确时长和相对／绝对时间点对应。消费者另验证标准时长序列化、负值归零、过期时间点及两种队列延迟转换。三语 VitePress 构建与六项定向浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-duration/`。队列实际持久派发、签名链接等上游时间参数的接入与应用原生时间位移仍待继续核对。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

@@ -1,7 +1,10 @@
 //! 应用时钟和框架使用的原生日期时间类型。
 
 mod dates;
+mod exact;
+mod moment;
 pub use dates::Dates;
+pub use exact::ExactDuration;
 pub use jiff::civil::Weekday;
 pub use jiff::{
     Error, RoundMode, SignedDuration, SignedDurationRound, Span, SpanArithmetic, SpanCompare,
@@ -11,6 +14,8 @@ pub use jiff::{
     ZonedDifference as ZonedDateTimeDifference, ZonedRound as ZonedDateTimeRound,
     ZonedSeries as ZonedDateTimeSeries, ZonedWith as ZonedDateTimeWith, civil, fmt, tz,
 };
+pub use moment::Moment;
+pub(crate) use moment::{MomentKind, as_system_time};
 
 /// 当前应用时钟的 UTC 时间。
 #[track_caller]
@@ -25,4 +30,12 @@ pub fn now() -> ZonedDateTime {
 #[must_use]
 pub fn today() -> civil::Date {
     now().date()
+}
+
+fn clock_timestamp() -> Timestamp {
+    crate::support::facades::current_container()
+        .as_deref()
+        .map_or_else(Timestamp::now, |owner| {
+            crate::support::utc_now_for(Some(owner))
+        })
 }
