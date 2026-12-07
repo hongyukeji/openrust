@@ -66,6 +66,8 @@ async fn dispatch_email(user_id: u64, connection: &str) -> QueueResult<DispatchR
 }
 ```
 
+导入 `openrust::time::ToSpan`，使用 `DispatchOptions::default().delay(5.minutes())` 设定相对队列延迟。同一方法接受 `Timestamp` 或 `ZonedDateTime` 以指定绝对时间。数据库队列按数据库时钟保存相对延迟，并保留绝对时间戳。
+
 ### 队列模型关系 {#queued-model-relationships}
 
 单个模型用 `ModelIdentifier::capture`，集合用 `ModelCollectionIdentifier::capture`。在任务的 Serde 字段中声明模型类型，将标识写入 `Payload`。JSON 保存带类型的键、数据库连接名和已加载的关系路径。在已注册的处理器中调用 `restore`。模型查询走写连接、跳过全局作用域，然后补加载已登记的关系。用 `Model::named_relations` 登记这些路径。派发前的关系查询约束不会保留。

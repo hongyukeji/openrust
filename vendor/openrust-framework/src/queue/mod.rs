@@ -197,6 +197,36 @@ impl From<crate::time::Moment> for Delay {
     }
 }
 
+impl From<crate::time::Span> for Delay {
+    fn from(value: crate::time::Span) -> Self {
+        crate::time::Moment::from(value).into()
+    }
+}
+
+impl From<crate::time::Timestamp> for Delay {
+    fn from(value: crate::time::Timestamp) -> Self {
+        crate::time::Moment::from(value).into()
+    }
+}
+
+impl From<crate::time::ZonedDateTime> for Delay {
+    fn from(value: crate::time::ZonedDateTime) -> Self {
+        crate::time::Moment::from(value).into()
+    }
+}
+
+impl From<&crate::time::ZonedDateTime> for Delay {
+    fn from(value: &crate::time::ZonedDateTime) -> Self {
+        crate::time::Moment::from(value).into()
+    }
+}
+
+impl From<crate::time::ExactDuration> for Delay {
+    fn from(value: crate::time::ExactDuration) -> Self {
+        Self::For(value.into())
+    }
+}
+
 /// Retry, backoff, and timeout metadata preserved with a queued payload.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct JobOptions {
@@ -581,6 +611,11 @@ pub struct DispatchOptions {
 }
 
 impl DispatchOptions {
+    pub fn delay(mut self, delay: impl Into<Delay>) -> Self {
+        self.delay = Some(delay.into());
+        self
+    }
+
     pub fn after_commit(mut self) -> Self {
         self.after_commit = Some(true);
         self

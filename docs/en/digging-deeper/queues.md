@@ -66,6 +66,8 @@ async fn dispatch_email(user_id: u64, connection: &str) -> QueueResult<DispatchR
 }
 ```
 
+Import `openrust::time::ToSpan` and call `DispatchOptions::default().delay(5.minutes())` for a relative queue delay. The same method accepts a `Timestamp` or `ZonedDateTime` for an absolute deadline. Database queues store the relative delay using their database clock and preserve the absolute timestamp.
+
 ### Queued model relationships {#queued-model-relationships}
 
 Use `ModelIdentifier::capture` for one model or `ModelCollectionIdentifier::capture` for a collection. Declare the model type in the job’s Serde fields and store the identifiers in `Payload`. The JSON stores typed keys, the database connection name and loaded relation paths. Call `restore` inside the registered handler. The model query uses the write connection, bypasses global scopes, and then loads missing named relations. Declare those paths with `Model::named_relations`. Previous relationship filters are not preserved.

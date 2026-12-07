@@ -66,6 +66,8 @@ async fn dispatch_email(user_id: u64, connection: &str) -> QueueResult<DispatchR
 }
 ```
 
+匯入 `openrust::time::ToSpan`，使用 `DispatchOptions::default().delay(5.minutes())` 設定相對佇列延遲。同一方法接受 `Timestamp` 或 `ZonedDateTime` 以指定絕對時間。資料庫佇列依資料庫時鐘保存相對延遲，並保留絕對時間戳記。
+
 ### 佇列模型關聯 {#queued-model-relationships}
 
 單一模型用 `ModelIdentifier::capture`，集合用 `ModelCollectionIdentifier::capture`。在任務的 Serde 欄位宣告模型型別，將識別資料寫入 `Payload`。JSON 保存帶型別的鍵、資料庫連線名稱和已載入的關聯路徑。在已註冊的處理器呼叫 `restore`。模型查詢走寫入連線、略過全域作用域，再補載已登記的關聯。用 `Model::named_relations` 登記這些路徑。派送前的關聯查詢條件不會保留。

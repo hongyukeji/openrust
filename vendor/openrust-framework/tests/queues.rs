@@ -346,6 +346,66 @@ async fn verify_database(db_config: Value) {
         })
         .await
         .unwrap();
+    app.scope(async {
+        use openrust::time::{Timestamp, ToSpan};
+        let deadline = Timestamp::from_second(Timestamp::now().as_second() + 600).unwrap();
+        for (name, options) in [
+            ("relative", DispatchOptions::default().delay(5.minutes())),
+            ("absolute", DispatchOptions::default().delay(deadline)),
+            (
+                "zoned",
+                DispatchOptions::default()
+                    .delay(deadline.to_zoned(openrust::time::tz::TimeZone::UTC)),
+            ),
+        ] {
+            let result = manager
+                .dispatch(
+                    payload(),
+                    DispatchOptions {
+                        queue: Some(name.into()),
+                        ..options
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+            assert!(matches!(result, DispatchResult::Queued(_)));
+            assert!(
+                manager
+                    .connection(None)
+                    .unwrap()
+                    .pop(Some(name))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        let rows = db
+            .table(&table)
+            .order_by_column("queue", "asc")
+            .select(["queue", "available_at", "created_at"])
+            .get_rows()
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 3);
+        for row in rows {
+            let name = row.get("queue").unwrap();
+            let seconds = |column| match row.get(column).unwrap() {
+                openrust::database::Value::Integer(value) => *value,
+                openrust::database::Value::Unsigned(value) => i64::try_from(*value).unwrap(),
+                value => panic!("unexpected queue timestamp: {value:?}"),
+            };
+            let available = seconds("available_at");
+            let created = seconds("created_at");
+            if name == &openrust::database::Value::from("relative") {
+                assert_eq!(available - created, 300);
+            } else {
+                assert_eq!(available, deadline.as_second());
+            }
+        }
+        db.table(&table).delete().await.unwrap();
+    })
+    .await;
     App::set_facade_application(Some(&app), async {
         let mut transaction = db.begin_transaction().await.unwrap();
         let result = Bus::chain([payload().before_commit(), payload()])

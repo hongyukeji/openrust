@@ -43,6 +43,11 @@
 - 从 `4c3a3944445d4725464e1890f5e2b836d78eba65` 接续。`Application` 接入 `travel`、`travel_to`、`freeze_time`、`freeze_second` 和 `travel_back`，应用创建时初始化共享时钟，TestApp 获取同一实例。原生入口在 UTC 计算日历位移并检查固定上游的时间范围。 [固定应用接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，七项通过。真实 HTTP 验证启动前冻结、跨应用隔离、月末和整秒、Unix epoch、恢复系统时钟。另验证无效时间拒绝及既有日期、Artisan 与模型时间消费者。三语测试文档构建与六项定向浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-application-clock/`。
 
+### 队列原生时间参数
+
+- 从 `661ecc44083979db0608e303870df613179ba442` 接续。固定队列教程的延迟参数支持日历区间、时间戳和带时区日期。提供对应的 `Delay` 转换及 `DispatchOptions::delay`，保留数据库队列的相对与绝对存储契约。 [固定队列教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test queues database_queue_over_http_on_sqlite -- --exact`，SQLite 通过，对应 MySQL 8.4.13 和 PostgreSQL 18.7 测试均实际运行通过。派发消费者核对相对延迟、绝对时间戳、带时区时间、未到期领取以及真实 HTTP、事务与既有队列回归。三语队列教程构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-queue-delay/`。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)
