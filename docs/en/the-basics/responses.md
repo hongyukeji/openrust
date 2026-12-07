@@ -251,6 +251,14 @@ async fn report_preview() -> Response {
 
 #### Cache Control Middleware {#cache-control-middleware}
 
+Use `CacheHeaders` to configure the cache policy with native time spans. Ages are rounded down to whole seconds. The handler's existing `Cache-Control` takes precedence. `etag()` provides conditional responses for buffered 200 responses up to 1 MiB using the first 128 bits of SHA-256.
+
+```rust
+use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+
+route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
+```
+
 Apply `cache.headers` to the routes that need a cache policy. Separate directives with semicolons and write option names in `snake_case`. The middleware applies to successful GET and HEAD responses. With `etag`, it reuses an existing validator or hashes the available response body with XXH3-128, the same digest the framework uses for `xxh128`. Use `etag=value` to provide a validator for a stream without buffering it.
 
 ```rust

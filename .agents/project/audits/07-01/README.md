@@ -69,6 +69,11 @@
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test cache_facade` 九项通过。实际 HTTP 时钟测试在数组、SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次，覆盖精确过期边界、绝对时间、永久值、更新期限、弹性缓存、锁续期和限流窗口。三语 VitePress 构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-cache-clock/`。会话、存储型缓存及其余外部驱动专项行为和 macOS 本机复验仍开放。
 - 从 `19f735c1117990c8681020d91339053b87fc5eea` 接续，实际启动独立 Redis 8.10.3。`cache_facade` 的 `redis_cache_expiry_uses_server_clock_across_application_time_travel`（`--exact --ignored`）和 `facade_reads_writes_locks_and_memo_follow_backend_changes`（`--exact`）均通过。HTTP 消费者在应用时钟前移后再次确认缓存值和锁仍存在，服务端期限到达后确认实际过期，同时验证永久值、绝对时间转换、原生租期及真实锁竞争。日志见 `target/tmp/rel-v01-wsl/lr04-cache-redis-clock/`。 [固定 Redis 测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache_redis.rs)
 
+### HTTP 中间件时间参数
+
+- 从 `8facd0f7073fa6246e5a3b9b4ce8c5b80584b8cb` 接续。固定 Rust 的 `Timeout::after` 原生区间已由现有入口实现。新增 `CacheHeaders` 类型化构造，支持原生时长、秒级截断、最后一次配置优先、处理器既有策略优先，以及固定上游的 1 MiB 条件响应和 SHA-256 验证器。既有 `cache.headers` 字符串入口保留其 Laravel PHP 兼容行为。 [固定 CacheHeaders](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/middleware/cache.rs)
+- Rust 1.95.0／WSL2 执行 `request_input` 的 `native_cache_headers_accept_spans_and_preserve_handler_policy`、`real_http_removes_headers_and_applies_cache_validators` 及 `request_timeout` 套件，三项实际 TCP HTTP 测试通过。覆盖原生区间、策略覆盖、亚秒舍入、HEAD 304、流式及部分响应、旧入口兼容、超时优先级和取消行为。三语文档构建与两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-cache-headers/`。类型化 Inertia 页面缓存验证仍需联合回归。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

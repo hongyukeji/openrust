@@ -251,6 +251,14 @@ async fn report_preview() -> Response {
 
 #### 缓存控制中间件 {#cache-control-middleware}
 
+使用 `CacheHeaders` 和原生时间区间配置缓存策略。有效期向下取整到整数秒，处理器已有的 `Cache-Control` 优先。`etag()` 使用 SHA-256 的前 128 位，为不超过 1 MiB 的缓冲 200 响应提供条件请求支持。
+
+```rust
+use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+
+route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
+```
+
 在需要缓存策略的路由上使用 `cache.headers`。选项名使用 `snake_case`，用分号分隔。中间件处理成功的 GET 和 HEAD 响应。指定 `etag` 时沿用已有的验证器，或用与框架`xxh128` 相同的 XXH3-128 摘要计算响应体。流式响应可用 `etag=value` 显式提供验证器，无需缓冲整个流。
 
 ```rust

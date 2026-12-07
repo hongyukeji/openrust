@@ -22,6 +22,7 @@ use openrust::{
         middleware::{TimedOut, Timeout},
     },
     routing::{Router, RoutingError},
+    time::ToSpan,
 };
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -105,8 +106,8 @@ async fn closest_timeout_reports_the_error_and_cancels_only_the_handler() {
             });
         })
         .with_middleware(|middleware| {
-            middleware.append(Arc::new(Timeout::after(QUICK)));
-            middleware.group("patient", [Timeout::after(Duration::from_secs(2)).into()]);
+            middleware.append(Arc::new(Timeout::after(25.milliseconds())));
+            middleware.group("patient", [Timeout::after(2.seconds()).into()]);
         })
         .with_routing(Routing::default().api(
             move |route: &mut Router| -> Result<(), RoutingError> {

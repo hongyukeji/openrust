@@ -251,6 +251,14 @@ async fn report_preview() -> Response {
 
 #### 快取控制中介層 {#cache-control-middleware}
 
+使用 `CacheHeaders` 和原生時間區間設定快取策略。有效期限向下取整至整數秒，處理器既有的 `Cache-Control` 優先。`etag()` 使用 SHA-256 的前 128 位，為不超過 1 MiB 的緩衝 200 回應提供條件式請求支援。
+
+```rust
+use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+
+route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
+```
+
 在需要快取策略的路由上使用 `cache.headers`。選項名稱使用 `snake_case`，以分號分隔。中介層處理成功的 GET 和 HEAD 回應。指定 `etag` 時沿用既有驗證器，或以與框架`xxh128` 相同的 XXH3-128 摘要計算回應本文。串流回應可用 `etag=value` 明確提供驗證器，無須緩衝整個串流。
 
 ```rust

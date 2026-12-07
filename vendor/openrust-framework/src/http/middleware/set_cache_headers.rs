@@ -15,6 +15,179 @@ use crate::{
 
 type Directives = BTreeMap<String, Option<String>>;
 
+/// 使用原生时间参数配置成功读取响应的缓存策略。
+#[derive(Debug, Clone, Default)]
+#[must_use]
+pub struct CacheHeaders {
+    public: Option<bool>,
+    no_cache: bool,
+    no_store: bool,
+    must_revalidate: bool,
+    max_age: Option<u64>,
+    s_maxage: Option<u64>,
+    immutable: bool,
+    etag: bool,
+}
+
+impl CacheHeaders {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn public(mut self) -> Self {
+        self.public = Some(true);
+        self
+    }
+
+    pub fn private(mut self) -> Self {
+        self.public = Some(false);
+        self
+    }
+
+    pub fn no_cache(mut self) -> Self {
+        self.no_cache = true;
+        self
+    }
+
+    pub fn no_store(mut self) -> Self {
+        self.no_store = true;
+        self
+    }
+
+    pub fn must_revalidate(mut self) -> Self {
+        self.must_revalidate = true;
+        self
+    }
+
+    pub fn immutable(mut self) -> Self {
+        self.immutable = true;
+        self
+    }
+
+    pub fn max_age(mut self, age: impl Into<crate::time::ExactDuration>) -> Self {
+        self.max_age = Some(age.into().as_secs());
+        self
+    }
+
+    pub fn s_maxage(mut self, age: impl Into<crate::time::ExactDuration>) -> Self {
+        self.s_maxage = Some(age.into().as_secs());
+        self
+    }
+
+    pub const fn etag(mut self) -> Self {
+        self.etag = true;
+        self
+    }
+
+    fn policy(&self) -> String {
+        let mut directives = Vec::new();
+        if let Some(public) = self.public {
+            directives.push(if public { "public" } else { "private" }.to_owned());
+        }
+        for (enabled, flag) in [
+            (self.no_cache, "no-cache"),
+            (self.no_store, "no-store"),
+            (self.must_revalidate, "must-revalidate"),
+        ] {
+            if enabled {
+                directives.push(flag.to_owned());
+            }
+        }
+        if let Some(age) = self.max_age {
+            directives.push(format!("max-age={age}"));
+        }
+        if let Some(age) = self.s_maxage {
+            directives.push(format!("s-maxage={age}"));
+        }
+        if self.immutable {
+            directives.push("immutable".to_owned());
+        }
+        directives.join(", ")
+    }
+}
+
+impl Middleware for CacheHeaders {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let mut response = next.run(request).await;
+            if !matches!(*request.method(), Method::GET | Method::HEAD)
+                || !response.status().is_success()
+            {
+                return Ok(response);
+            }
+            let policy = self.policy();
+            if !policy.is_empty() && !response.headers().contains_key(CACHE_CONTROL) {
+                response
+                    .parts_mut()
+                    .headers
+                    .insert(CACHE_CONTROL, HeaderValue::from_str(&policy)?);
+            }
+            if self.etag
+                && response.status() == StatusCode::OK
+                && !response.headers().contains_key(ETAG)
+                && !response.is_binary_file()
+                && response
+                    .parts()
+                    .extensions
+                    .get::<crate::http::file::PendingFile>()
+                    .is_none()
+                && response
+                    .parts()
+                    .extensions
+                    .get::<crate::http::response::ResponseKind>()
+                    != Some(&crate::http::response::ResponseKind::Stream)
+                && let Some(length) = response
+                    .body
+                    .size_hint()
+                    .exact()
+                    .filter(|length| *length <= 1024 * 1024)
+            {
+                let bytes = axum::body::to_bytes(response.take_body(), length as usize)
+                    .await
+                    .map_err(internal)?;
+                let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
+                let tag = format!(
+                    "\"{}\"",
+                    digest.as_ref()[..16]
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect::<String>()
+                );
+                response
+                    .parts_mut()
+                    .headers
+                    .insert(ETAG, HeaderValue::from_str(&tag)?);
+                response.set_content(bytes);
+                if request
+                    .headers()
+                    .get_all(IF_NONE_MATCH)
+                    .iter()
+                    .filter_map(|value| value.to_str().ok())
+                    .flat_map(comma_list)
+                    .any(|value| value == "*" || value.strip_prefix("W/").unwrap_or(value) == tag)
+                {
+                    response.parts_mut().status = StatusCode::NOT_MODIFIED;
+                    response.set_content(axum::body::Bytes::new());
+                    response =
+                        response.without_headers([CONTENT_LENGTH, CONTENT_TYPE, CONTENT_ENCODING]);
+                }
+            }
+            if request
+                .extensions()
+                .get::<super::set_locale::PrivateLocaleResponse>()
+                .is_some()
+            {
+                set_private_locale_cache_control(&mut response.parts_mut().headers);
+            }
+            Ok(response)
+        })
+    }
+}
+
 /// Applies the route's HTTP cache directives and checks conditional requests.
 pub struct SetCacheHeaders {
     directives: Directives,

@@ -830,6 +830,67 @@ async fn start_with(
                 route.middleware_name("cache.headers:public;etag");
                 Ok(())
             })?;
+            Route::get_with(
+                "/native-cache",
+                || "cache me",
+                |route| {
+                    use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+                    route.middleware(
+                        CacheHeaders::new()
+                            .public()
+                            .max_age(1.minute())
+                            .private()
+                            .max_age(5.minutes())
+                            .s_maxage(1.hour())
+                            .etag(),
+                    );
+                    Ok(())
+                },
+            )?;
+            Route::get_with(
+                "/native-cache-own",
+                || {
+                    Response::new((StatusCode::OK, Body::from("mine"))).header(
+                        http::header::CACHE_CONTROL,
+                        http::HeaderValue::from_static("no-store"),
+                    )
+                },
+                |route| {
+                    use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+                    route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
+                    Ok(())
+                },
+            )?;
+            Route::get_with("/native-cache-stream", stream, |route| {
+                use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+                route.middleware(
+                    CacheHeaders::new()
+                        .no_cache()
+                        .no_store()
+                        .must_revalidate()
+                        .max_age(1500.milliseconds())
+                        .immutable()
+                        .etag(),
+                );
+                Ok(())
+            })?;
+            Route::get_with(
+                "/native-cache-empty-policy",
+                || "plain",
+                |route| {
+                    route.middleware(openrust::http::middleware::CacheHeaders::new());
+                    Ok(())
+                },
+            )?;
+            Route::get_with(
+                "/native-cache-partial",
+                || Response::new((StatusCode::PARTIAL_CONTENT, Body::from("partial"))),
+                |route| {
+                    use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+                    route.middleware(CacheHeaders::new().private().max_age(30.seconds()).etag());
+                    Ok(())
+                },
+            )?;
             Route::r#match(&[Method::POST], "/uploads", uploads)?;
             Route::post("/upload-metadata", upload_metadata)?;
             Route::post("/upload-count", upload_count)?;
@@ -3459,6 +3520,61 @@ async fn real_http_removes_headers_and_applies_cache_validators() {
         let (headers, _) = send(address, method, path, "", b"", status).await;
         assert!(!headers.contains("\r\ncache-control:") && !headers.contains("\r\netag:"));
     }
+    server.abort();
+}
+
+#[tokio::test]
+async fn native_cache_headers_accept_spans_and_preserve_handler_policy() {
+    let (address, server) = start("native-cache-headers").await;
+    let (headers, body) = send(address, "GET", "/native-cache", "", b"", 200).await;
+    assert_eq!(body, "cache me");
+    assert!(headers.contains("\r\ncache-control: private, max-age=300, s-maxage=3600"));
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, b"cache me");
+    let tag = format!(
+        "\"{}\"",
+        digest.as_ref()[..16]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    assert!(headers.contains(&format!("\r\netag: {tag}")));
+    let (headers, body) = send_with_headers(
+        address,
+        "HEAD",
+        "/native-cache",
+        "",
+        b"",
+        304,
+        &format!("If-None-Match: W/{tag}\r\n"),
+    )
+    .await;
+    assert!(body.is_empty());
+    assert!(headers.contains(&format!("\r\netag: {tag}")));
+    let (headers, body) = send(address, "GET", "/native-cache-own", "", b"", 200).await;
+    assert_eq!(body, "mine");
+    assert!(headers.contains("\r\ncache-control: no-store"));
+    let (headers, body) = send(address, "GET", "/native-cache-stream", "", b"", 200).await;
+    assert!(
+        headers.contains(
+            "\r\ncache-control: no-cache, no-store, must-revalidate, max-age=1, immutable"
+        )
+    );
+    assert!(!headers.contains("\r\netag:"));
+    assert_eq!(chunked_content(&body), "firstsecond");
+    let (headers, _) = send(address, "GET", "/native-cache-empty-policy", "", b"", 200).await;
+    assert!(!headers.contains("\r\ncache-control:"));
+    let (headers, body) = send_with_headers(
+        address,
+        "GET",
+        "/native-cache-partial",
+        "",
+        b"",
+        206,
+        "If-None-Match: *\r\n",
+    )
+    .await;
+    assert!(!headers.contains("\r\netag:"));
+    assert_eq!(body, "partial");
     server.abort();
 }
 

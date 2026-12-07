@@ -141,11 +141,10 @@ Handlers have 30 seconds to return a response by default. When this deadline exp
 Configure the deadline with `Timeout::after`. The route setting takes precedence over its group, followed by the global middleware setting. Use `Timeout::none()` on a route that needs to wait indefinitely.
 
 ```rust
-use openrust::{http::middleware::Timeout, support::facades::Route};
-use std::time::Duration;
+use openrust::{http::middleware::Timeout, support::facades::Route, time::ToSpan};
 
 Route::get_with("/reports/export", export_report, |route| {
-    route.middleware(Timeout::after(Duration::from_secs(120)));
+    route.middleware(Timeout::after(2.minutes()));
     Ok(())
 })?;
 ```

@@ -141,11 +141,10 @@ Route::match_with(&[Method::POST], "/reports/import", import_report, |route| {
 使用 `Timeout::after` 配置时限。路由配置优先，其次是路由组和全局中间件。需要无限等待的路由可以使用 `Timeout::none()`。
 
 ```rust
-use openrust::{http::middleware::Timeout, support::facades::Route};
-use std::time::Duration;
+use openrust::{http::middleware::Timeout, support::facades::Route, time::ToSpan};
 
 Route::get_with("/reports/export", export_report, |route| {
-    route.middleware(Timeout::after(Duration::from_secs(120)));
+    route.middleware(Timeout::after(2.minutes()));
     Ok(())
 })?;
 ```
