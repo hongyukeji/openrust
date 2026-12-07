@@ -74,6 +74,6 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Communication | `slack.md` | `digging-deeper/notifications.md#slack-notifications` | 部分对应 |
 | Communication | `sms.md` | `digging-deeper/sms.md` | 对应页待逐项验收 |
 | Utilities | `time.md` | `digging-deeper/helpers.md#dates-and-intervals` | 部分对应 |
-| Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery` | 原生布尔抽样和应用级测试控制已通过 HTTP 与三语验收，固定上游的 feature flag 示例待单独复验。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
+| Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 对应页待逐项验收 |
 | Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。服务替换启动顺序和测试时钟仍有差异。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |

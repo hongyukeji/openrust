@@ -73,6 +73,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 匯入 `openrust::prelude::*` 後，使用者模型、`Option<User>` 和 `Option<&User>` 均可呼叫 `.features()`。依名稱查找特性並呼叫 `activate_with` 時，無效的 JSON 值會回傳 HTTP 422，儲存保留原值。
 
+逐步發布時，在帶有作用域的特性解析器中呼叫 `openrust::lottery::Lottery::odds(1, 10).draw()`。首次結果依作用域儲存，後續檢查繼續使用，直到清除該值。應用程式層級的抽樣測試控制會影響新的解析。
+
 ## 型別化特性儲存 {#typed-feature-stores}
 
 型別化特性解析注入服務失敗時，診斷會包含特性名稱。服務回傳的應用程式錯誤會保留 HTTP 狀態碼與回應標頭。解析失敗時不會儲存特性值，下次檢查可以重試。

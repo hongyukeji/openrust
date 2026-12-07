@@ -474,6 +474,56 @@ impl HasFeatures for Team {
     }
 }
 
+#[flag]
+fn sampled_preview(_: &Team) -> bool {
+    openrust::lottery::Lottery::odds(0, 1).draw()
+}
+
+#[tokio::test]
+async fn application_lottery_decides_new_feature_scopes_and_persists_the_result() {
+    use openrust::lottery::Lottery;
+
+    let fixture = Fixture::with_environment([("FEATURE_STORE", "database")]).await;
+    let team = |id| Team {
+        id,
+        member: false,
+        override_value: None,
+    };
+    fixture
+        .app
+        .scope(async { Lottery::fix([true, false]) })
+        .await;
+    fixture
+        .app
+        .scope(async {
+            assert!(team(1).features().active(sampled_preview).await.unwrap());
+            assert!(team(1).features().active(sampled_preview).await.unwrap());
+        })
+        .await;
+    fixture
+        .app
+        .scope(async {
+            assert!(team(1).features().active(sampled_preview).await.unwrap());
+            assert!(!team(2).features().active(sampled_preview).await.unwrap());
+            assert!(!team(3).features().active(sampled_preview).await.unwrap());
+            Lottery::always_win();
+            assert!(!team(2).features().active(sampled_preview).await.unwrap());
+            assert!(team(4).features().active(sampled_preview).await.unwrap());
+            Lottery::determine_results_normally();
+            assert!(team(4).features().active(sampled_preview).await.unwrap());
+            assert!(!team(5).features().active(sampled_preview).await.unwrap());
+            team(1).features().forget(sampled_preview).await.unwrap();
+        })
+        .await;
+    fixture
+        .app
+        .scope(async {
+            assert!(!team(1).features().active(sampled_preview).await.unwrap());
+        })
+        .await;
+    fixture.close().await;
+}
+
 #[flag(name = "new-checkout", before = checkout_override)]
 async fn checkout(team: &Team) -> openrust::Result<bool> {
     Ok(team.member)

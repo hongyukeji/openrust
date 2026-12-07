@@ -73,6 +73,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 导入 `openrust::prelude::*` 后，用户模型、`Option<User>` 和 `Option<&User>` 均可调用 `.features()`。通过名称查找特性并调用 `activate_with` 时，无效的 JSON 值会返回 HTTP 422，存储保留原值。
 
+逐步发布时，在带作用域的特性解析器中调用 `openrust::lottery::Lottery::odds(1, 10).draw()`。首次结果按作用域保存，后续检查继续使用，直到清除该值。应用级抽样测试控制影响新的解析。
+
 ## 类型化特性存储 {#typed-feature-stores}
 
 类型化特性解析注入服务失败时，诊断会包含特性名称。服务返回的应用错误保留 HTTP 状态码和响应头。解析失败时不会保存特性值，下次检查可以重试。

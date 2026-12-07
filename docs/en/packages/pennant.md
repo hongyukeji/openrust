@@ -73,6 +73,8 @@ Use `feature::find(name)` to discover a compiled flag and `scope.features().find
 
 `openrust::prelude::*` brings `.features()` into scope for user models, `Option<User>`, and `Option<&User>`. When `activate_with` receives JSON for a flag found by name, an invalid value returns HTTP 422 and leaves the stored value intact.
 
+For a gradual rollout, call `openrust::lottery::Lottery::odds(1, 10).draw()` in the scoped flag resolver. The first result is stored for each scope, and repeated checks reuse it until the flag is forgotten. Application-level lottery test controls affect new resolutions.
+
 ## Typed feature stores {#typed-feature-stores}
 
 When a typed flag resolves an injected service, a failure names the flag in the diagnostic. Application errors from the service retain their HTTP status and headers. A failed resolution leaves the flag unset, so the next check can retry.

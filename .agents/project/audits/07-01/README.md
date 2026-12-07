@@ -20,7 +20,8 @@
 ## LR-04 应用级概率抽样
 
 - 从 `c7f8c1b1ca1afa5c43733c7f2d31e677d4309455` 接续。固定上游的 `Lottery` 提供常量构造、布尔 `draw`、应用级固定序列及恢复随机抽样。补齐原生 `openrust::lottery::Lottery`，应用容器在创建时装配独立抽样状态，会话清理消费该状态。现有回调型 `support::Lottery` 在没有显式回调替身时也使用同一应用状态。 [固定 Rust 实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/lottery.rs) · [固定消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/lottery.rs)
-- WSL2 x86_64／Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --features inertia --test lottery` 六项通过。HTTP 应用验证会话先抽样、两种 Lottery 入口消费固定序列、并行的应用互不干扰、序列耗尽和重置恢复正常抽样。三语 VitePress 构建及两种部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-lottery/`。固定 feature flag 消费者及 macOS 本机复验仍开放。
+- WSL2 x86_64／Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --features inertia --test lottery` 六项通过。HTTP 应用验证会话先抽样、两种 Lottery 入口消费固定序列、并行的应用互不干扰、序列耗尽和重置恢复正常抽样。三语 VitePress 构建及两种部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-lottery/`。
+- 从 `a83e451c3a2fff13f5fa0e0a600dbd315b4b94bd` 接续固定上游的 `#[flag]` 消费者。使用 `cargo test --locked --offline -p openrust-pennant --features openrust/inertia --test features application_lottery_decides_new_feature_scopes_and_persists_the_result -- --exact`，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次。新作用域消费固定序列，重复读取和后续应用作用域保持数据库值，清除特性后重新按抽样结果解析。三语 Pennant 教程构建及两种部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-lottery-flag/`。macOS 本机复验仍开放。
 
 ## Markdown 与英语词形变化
 
