@@ -1,10 +1,13 @@
 //! 应用第三方登录。
 
 pub(super) mod drivers;
+mod fake;
 mod flow;
 mod oidc;
 
 pub use drivers::{Driver, Drivers, Profile, Tokens};
+pub(super) use fake::register as register_fakes;
+pub use fake::{FakeUser, SocialFake, fake};
 pub use flow::{Error, PendingRedirect, provider, redirect, user};
 
 use std::{borrow::Cow, fmt};

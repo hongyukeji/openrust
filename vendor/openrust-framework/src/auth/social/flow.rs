@@ -22,6 +22,7 @@ use crate::{
 use super::{
     Provider, Token, Tokens, User,
     drivers::{ErasedDriver, GitHub, Registered},
+    fake,
     oidc::Oidc,
 };
 
@@ -114,7 +115,21 @@ impl PendingRedirect {
 
     pub fn redirect(self) -> crate::Result<RedirectResponse> {
         let owner = current_container().ok_or(Error::Unavailable)?;
-        let (driver, credentials) = configured(&owner, &self.provider)?;
+        let custom = registered_driver(&owner, &self.provider)?;
+        if let Some(fake) = fake::active(&owner)? {
+            let mut url = endpoint("https://social.fake")?;
+            url.path_segments_mut()
+                .map_err(|_| Error::Unavailable)?
+                .extend([self.provider.as_str(), "authorize"]);
+            let response = Redirect::away(url.as_str(), Default::default())?;
+            let response = match Request::instance() {
+                Ok(request) => request.with(|request| response.for_external_navigation(request))?,
+                Err(_) => response,
+            };
+            fake.record_redirect(self.provider);
+            return Ok(response);
+        }
+        let (driver, credentials) = configured(&owner, &self.provider, custom)?;
         let callback_url = if let Some(callback) = &credentials.redirect {
             endpoint(&crate::url::to(callback))?.into()
         } else {
@@ -181,7 +196,11 @@ impl PendingRedirect {
 pub async fn user(name: impl Into<Provider>) -> Result<User, Error> {
     let name = name.into();
     let owner = current_container().ok_or(Error::Unavailable)?;
-    let (driver, credentials) = configured(&owner, &name)?;
+    let custom = registered_driver(&owner, &name)?;
+    if let Some(fake) = fake::active(&owner)? {
+        return fake.user(&name);
+    }
+    let (driver, credentials) = configured(&owner, &name, custom)?;
     let (login, code) = callback(&name)?;
     let http = owner.make::<Factory>().map_err(|_| Error::Unavailable)?;
     let response = exchange(driver.as_ref(), &credentials, &login, &code, &http).await?;
@@ -207,15 +226,23 @@ pub async fn user(name: impl Into<Provider>) -> Result<User, Error> {
     })
 }
 
-fn configured(
+fn registered_driver(
     owner: &Container,
     name: &Provider,
-) -> Result<(Arc<dyn ErasedDriver>, Credentials), Error> {
+) -> Result<Option<Arc<dyn ErasedDriver>>, Error> {
     let registered = owner.make::<Registered>().map_err(|_| Error::Unavailable)?;
     let driver = registered.get(name);
     if driver.is_none() && !matches!(name.as_str(), "github" | "google" | "microsoft") {
         return Err(Error::UnknownProvider(name.clone()));
     }
+    Ok(driver)
+}
+
+fn configured(
+    owner: &Container,
+    name: &Provider,
+    driver: Option<Arc<dyn ErasedDriver>>,
+) -> Result<(Arc<dyn ErasedDriver>, Credentials), Error> {
     let config = owner.config().map_err(|_| Error::Unavailable)?;
     let social = match config.get("social") {
         Some(value) => serde_json::from_value(value).map_err(|_| Error::Unavailable)?,

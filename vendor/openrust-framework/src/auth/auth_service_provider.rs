@@ -31,6 +31,7 @@ impl ServiceProvider for AuthServiceProvider {
             })?;
             container.alias("auth", crate::container::ServiceKey::typed::<AuthManager>())?;
             super::social::drivers::register(container)?;
+            super::social::register_fakes(container)?;
             container
                 .bind_if_async::<dyn Authenticatable, _>(|container| {
                     Box::pin(async move {
