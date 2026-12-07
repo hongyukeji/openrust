@@ -1057,6 +1057,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 x86_64 和 Rust 1.95.0 使用发布包附带校验和核对过的 Typesense 29.0。`search_typesense` 的 2 项回归经应用 HTTP 内核、Artisan 和真实服务验证。覆盖首次写入、集合加字段、权重排序、带逗号的筛选值、文本主键、262 条结果跨请求分页、原始结果、文档删除、清空、重复删除、HTTP 200 的逐条导入失败及密钥错误。 [Typesense 29.0 发布说明](https://github.com/typesense/typesense/releases/tag/v29.0)
 - 真实 Meilisearch 回归、6 项 SQLite／MySQL 8.4.13／PostgreSQL 18.7 同步回归、3 项应用配置和 8 项 Scout 回归通过。Rust 1.95.0 全仓格式、Windows 严格 Clippy、三语文档构建及 24 项浏览器检查通过。品牌扫描与基线的 44 项诊断一致。日志位于 `target/tmp/rel-v01-wsl/lr03-search-typesense/`。Typesense 的嵌入、语义和混合搜索继续跟踪。
 
+## LR-03 Turbopuffer 文本搜索
+
+- 从本地 `master` 的 `0a290030dcd8c5cfaedcf9c43f5329c2b6274193` 接续。固定上游使用模型主键作为 `id`，按字段权重和末词前缀计算 BM25，分页通过独立聚合计数。旧版 `origin/v0.x` 的框架和配置未找到对应驱动。本批沿用现有 `Engine`、框架 HTTP 客户端、索引命令和搜索模型同步。 [固定驱动](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/engines/turbopuffer.rs) · [固定驱动测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/search_engines.rs#L796) · [服务查询契约](https://turbopuffer.com/docs/query)
+- WSL2 Ubuntu 24.04 x86_64 和 Rust 1.95.0 下使用本地 TCP HTTP 服务验证应用 HTTP、模型生命周期和 Artisan 发出的请求。断言 Bearer 认证、结构声明、加权查询与筛选、独立计数、10,000 条边界、原始结果、重新导入、文档删除、重复删除、缺失命名空间、HTTP 202、拒绝无效密钥和非法名称。
+- SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 6 项回归、3 项应用配置、8 项 Scout、真实 Meilisearch 1.15.2 与 Typesense 29.0 回归均通过。Rust 1.95.0 全仓格式、Windows 严格 Clippy、三语文档构建及 24 项浏览器检查通过。品牌扫描保持基线的 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-search-turbopuffer/`。
+- 当前环境缺少 Turbopuffer 托管测试密钥。LR-03 接续者取得能在测试区域创建、查询和删除独立命名空间的凭据后，执行实服务写入、索引设置、排名、计数和清理验收。嵌入、语义及混合搜索继续跟踪。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

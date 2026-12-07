@@ -13,7 +13,10 @@ use crate::{
     http::HttpFuture,
 };
 
-use super::{Document, Field, Index, meilisearch::Meilisearch, typesense::Typesense};
+use super::{
+    Document, Field, Index, meilisearch::Meilisearch, turbopuffer::Turbopuffer,
+    typesense::Typesense,
+};
 
 /// 存储模型文档并返回搜索命中主键的驱动。
 pub trait Engine: Send + Sync + 'static {
@@ -212,6 +215,7 @@ impl EngineDefinition {
         match self.driver() {
             "meilisearch" => Ok(Some(Arc::new(Meilisearch::configured(self)?))),
             "typesense" => Ok(Some(Arc::new(Typesense::configured(self)?))),
+            "turbopuffer" => Ok(Some(Arc::new(Turbopuffer::configured(self)?))),
             _ => Ok(None),
         }
     }

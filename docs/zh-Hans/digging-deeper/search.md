@@ -183,6 +183,12 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 首次写入会按模型的字段声明创建缺失的集合。可在导入前运行 `search:index` 创建集合，也可用它为已有集合添加新声明的字段。添加到已有集合的字段为可选字段。Typesense 按 `#[search(weight = …)]` 计算文本排名，每次请求最多获取 250 条结果。模型主键以文本 `id` 保存，支持等值和集合筛选，排序时请选择其他可排序字段。
 
+### Turbopuffer {#turbopuffer}
+
+设置 `SEARCH_ENGINE=turbopuffer` 和 `TURBOPUFFER_API_KEY`。`TURBOPUFFER_REGION` 默认为 `gcp-us-central1`。使用 `TURBOPUFFER_BASE_URL` 可覆盖区域服务地址。
+
+首次写入会创建缺失的命名空间。`search:index` 发送声明的字段结构，`search:flush` 删除命名空间。文本查询按加权 BM25 排名，并按末词匹配前缀。空词查询可按一个字段排序，默认按主键升序。分页最多报告 10,000 条匹配记录。
+
 ### 同步模型写入 {#synchronize-model-writes}
 
 实现 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 注册驱动工厂，再通过 `SEARCH_ENGINE` 选择已注册的名称。工厂通过 `EngineDefinition::settings` 读取 `search.engines.<name>` 下的应用配置，并在首次同步或搜索时初始化。语义搜索尚待接入。

@@ -30,6 +30,15 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                 },
             })
         }
+        "turbopuffer" => {
+            config["engines"] = json!({
+                "turbopuffer": {
+                    "api_key": get(env, "TURBOPUFFER_API_KEY", Value::Null)?,
+                    "region": get(env, "TURBOPUFFER_REGION", "gcp-us-central1")?,
+                    "base_url": get(env, "TURBOPUFFER_BASE_URL", Value::Null)?,
+                },
+            })
+        }
         _ => {}
     }
     Ok(config)

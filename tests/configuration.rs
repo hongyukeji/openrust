@@ -150,6 +150,25 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         let configured = config::load(&root, &environment).unwrap();
         assert_eq!(configured["search"]["engines"]["typesense"], expected);
     }
+    for (settings, expected) in [
+        (
+            "",
+            json!({"region":"gcp-us-central1","base_url":null,"api_key":null}),
+        ),
+        (
+            "TURBOPUFFER_REGION=aws-us-east-1\nTURBOPUFFER_BASE_URL=http://127.0.0.1:8108\nTURBOPUFFER_API_KEY=test-key\n",
+            json!({"region":"aws-us-east-1","base_url":"http://127.0.0.1:8108","api_key":"test-key"}),
+        ),
+    ] {
+        fs::write(
+            root.join(".env"),
+            format!("SEARCH_ENGINE=Turbopuffer\n{settings}"),
+        )
+        .unwrap();
+        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+        let configured = config::load(&root, &environment).unwrap();
+        assert_eq!(configured["search"]["engines"]["turbopuffer"], expected);
+    }
     fs::write(root.join(".env"),"FACEBOOK_CLIENT_ID=facebook-client\nFACEBOOK_CLIENT_SECRET=facebook-secret\nFACEBOOK_REDIRECT_URI=/facebook/callback\n").unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let configured = config::load(&root, &environment).unwrap();

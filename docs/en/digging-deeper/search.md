@@ -183,6 +183,12 @@ Set `SEARCH_ENGINE=typesense` and provide the server's `TYPESENSE_API_KEY`. The 
 
 The first write creates a missing collection from the model's field declarations. Run `search:index` to create a collection before importing or add newly declared fields to an existing one. New fields are optional in an existing collection. Typesense applies `#[search(weight = …)]` to text ranking and reads large result windows in requests of up to 250 hits. It stores model keys as text `id` values. Use equality or set filters on the key, and choose another sortable field for ordering.
 
+### Turbopuffer {#turbopuffer}
+
+Set `SEARCH_ENGINE=turbopuffer` and `TURBOPUFFER_API_KEY`. The default `TURBOPUFFER_REGION` is `gcp-us-central1`. Use `TURBOPUFFER_BASE_URL` to override the regional endpoint.
+
+The first write creates a missing namespace. `search:index` sends the declared field schema and `search:flush` deletes the namespace. Text queries rank by weighted BM25 and match prefixes of the final term. A blank query can order by one field and defaults to ascending primary key. Pagination reports up to 10,000 matching rows.
+
 ### Synchronize model writes {#synchronize-model-writes}
 
 Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Semantic search is pending.

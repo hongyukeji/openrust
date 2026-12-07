@@ -10,6 +10,7 @@ mod key;
 mod meilisearch;
 mod queued;
 mod sync;
+mod turbopuffer;
 mod typesense;
 pub(crate) use key::lookup_key;
 
