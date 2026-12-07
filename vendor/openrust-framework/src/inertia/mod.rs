@@ -277,7 +277,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             if let Some(flash) = flash.into_inner() {
                 response.extensions_mut().insert(flash);
             }
-            Ok(response.into())
+            crate::http::middleware::tag_rendered(request.headers(), response.into()).await
         })
     }
 }

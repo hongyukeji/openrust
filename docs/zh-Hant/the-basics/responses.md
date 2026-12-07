@@ -253,6 +253,8 @@ async fn report_preview() -> Response {
 
 使用 `CacheHeaders` 和原生時間區間設定快取策略。有效期限向下取整至整數秒，處理器既有的 `Cache-Control` 優先。`etag()` 使用 SHA-256 的前 128 位，為不超過 1 MiB 的緩衝 200 回應提供條件式請求支援。
 
+Inertia 回應在頁面算繪完成後計算 ETag。包含使用者工作階段的路由使用 `private()`。頁面資料變更時會產生新的 ETag。
+
 ```rust
 use openrust::{http::middleware::CacheHeaders, time::ToSpan};
 

@@ -84,6 +84,15 @@ fn borrowed_page(request: &mut Request) -> HttpFuture<'_, Result<Page, HttpError
     })
 }
 
+fn plans(request: &mut Request) -> HttpFuture<'_, Result<Page, HttpError>> {
+    Box::pin(async move {
+        let plan = request
+            .query(Some("plan"))?
+            .and_then(|value| value.as_str().map(str::to_owned));
+        Ok(inertia::render("Pages/Plans", props! { plan }).with_view_data("heading", "Plans"))
+    })
+}
+
 fn fixture() -> TestApp {
     fixture_with_head("head")
 }
@@ -105,6 +114,7 @@ fn fixture_with_head(name: &'static str) -> TestApp {
             .with_routing(Routing::default().web(|router: &mut Router| {
                 let middleware: Arc<dyn HttpMiddleware> = inertia::middleware(Pages);
                 router.get("/pages", visit)?.middleware(middleware.clone());
+                router.get("/plans", plans)?.middleware(middleware.clone()).middleware(openrust::http::middleware::CacheHeaders::new().private().etag());
                 router.get("/without", visit)?;
                 router.get("/composed", || {
                     Response::new((
@@ -143,6 +153,59 @@ fn fixture_with_head(name: &'static str) -> TestApp {
     )
     .unwrap();
     app
+}
+
+#[tokio::test]
+async fn cache_headers_tag_rendered_inertia_pages_and_revalidate_their_contents() {
+    let fixture = fixture();
+    let app = fixture.app();
+    let first = MakesHttpRequests::get(app, "/plans?plan=pro")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .await;
+    first
+        .assert_ok()
+        .assert_header("cache-control", "no-store, private")
+        .assert_inertia()
+        .equals("plan", "pro");
+    let tag = first.header("etag").expect("已渲染页面的 ETag").to_owned();
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, first.text().as_bytes());
+    let expected = format!(
+        "\"{}\"",
+        digest.as_ref()[..16]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    assert_eq!(tag, expected);
+    MakesHttpRequests::get(app, "/plans?plan=pro")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .header("if-none-match", &tag)
+        .await
+        .assert_status(304)
+        .assert_header("etag", &tag)
+        .assert_content("");
+    let changed = MakesHttpRequests::get(app, "/plans?plan=team")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .header("if-none-match", &tag)
+        .await;
+    changed.assert_ok().assert_inertia().equals("plan", "team");
+    assert_ne!(changed.header("etag"), Some(tag.as_str()));
+    MakesHttpRequests::get(app, "/plans?plan=pro")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "outdated")
+        .header("if-none-match", &tag)
+        .await
+        .assert_status(409)
+        .assert_header_missing("etag");
+    let html = MakesHttpRequests::get(app, "/plans?plan=pro").await;
+    html.assert_ok()
+        .assert_header("cache-control", "no-store, private")
+        .assert_see("Plans", true)
+        .assert_header_present("etag");
+    assert_ne!(html.header("etag"), Some(tag.as_str()));
 }
 
 #[tokio::test]

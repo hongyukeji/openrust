@@ -253,6 +253,8 @@ async fn report_preview() -> Response {
 
 Use `CacheHeaders` to configure the cache policy with native time spans. Ages are rounded down to whole seconds. The handler's existing `Cache-Control` takes precedence. `etag()` provides conditional responses for buffered 200 responses up to 1 MiB using the first 128 bits of SHA-256.
 
+For Inertia responses, the ETag is computed after rendering the page. Use `private()` for routes with a user session. A changed page payload receives a new ETag.
+
 ```rust
 use openrust::{http::middleware::CacheHeaders, time::ToSpan};
 

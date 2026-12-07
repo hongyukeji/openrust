@@ -35,7 +35,12 @@ impl IntoResponse for crate::Response {
 /// Whether the response is a page render, waiting for the [`InertiaLayer`](super::InertiaLayer)
 /// to resolve its props.
 pub fn is_render(response: &Response) -> bool {
-    response.extensions().get::<PendingRender>().is_some()
+    has_pending_render(response.extensions())
+}
+
+/// 判断响应扩展中是否包含尚未渲染的页面。
+pub fn has_pending_render(extensions: &http::Extensions) -> bool {
+    extensions.get::<PendingRender>().is_some()
 }
 
 /// Render the page a handler returned, if any.

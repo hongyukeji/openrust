@@ -72,7 +72,8 @@
 ### HTTP 中间件时间参数
 
 - 从 `8facd0f7073fa6246e5a3b9b4ce8c5b80584b8cb` 接续。固定 Rust 的 `Timeout::after` 原生区间已由现有入口实现。新增 `CacheHeaders` 类型化构造，支持原生时长、秒级截断、最后一次配置优先、处理器既有策略优先，以及固定上游的 1 MiB 条件响应和 SHA-256 验证器。既有 `cache.headers` 字符串入口保留其 Laravel PHP 兼容行为。 [固定 CacheHeaders](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/middleware/cache.rs)
-- Rust 1.95.0／WSL2 执行 `request_input` 的 `native_cache_headers_accept_spans_and_preserve_handler_policy`、`real_http_removes_headers_and_applies_cache_validators` 及 `request_timeout` 套件，三项实际 TCP HTTP 测试通过。覆盖原生区间、策略覆盖、亚秒舍入、HEAD 304、流式及部分响应、旧入口兼容、超时优先级和取消行为。三语文档构建与两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-cache-headers/`。类型化 Inertia 页面缓存验证仍需联合回归。
+- Rust 1.95.0／WSL2 执行 `request_input` 的 `native_cache_headers_accept_spans_and_preserve_handler_policy`、`real_http_removes_headers_and_applies_cache_validators` 及 `request_timeout` 套件，三项实际 TCP HTTP 测试通过。覆盖原生区间、策略覆盖、亚秒舍入、HEAD 304、流式及部分响应、旧入口兼容、超时优先级和取消行为。三语文档构建与两页面十二项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-cache-headers/`。
+- 从 `beadefec34f7e1267b3af67ce4b292dde931e999` 接续。类型化 CacheHeaders 对待渲染 Inertia 页面延后生成 ETag，由实际 Inertia 层渲染完成后应用条件响应，保留语言选择的私有缓存策略。Rust 1.95.0／WSL2 的 `inertia_http` 八项通过，覆盖实际 JSON 内容摘要、同页面 304、变更页面 200、资源版本冲突 409 及 HTML 页面。两项既有 TCP 缓存中间件回归、三语站点构建及六项浏览器检查通过。内层验收卷空间不足时持有 Cargo 锁清理七个旧测试可执行文件，共回收 1424117760 字节，复验通过。默认关闭 Inertia 的独立构建仍需联合验收。日志见 `target/tmp/rel-v01-wsl/lr04-inertia-cache-headers/`。 [固定 Inertia 缓存消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache_headers.rs)
 
 ## Markdown 与英语词形变化
 

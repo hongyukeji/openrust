@@ -15,6 +15,8 @@ pub use body_limits::{LimitBody, LimitUploads};
 pub use handle_cors::HandleCors;
 pub(crate) use handle_cors::SkipCallback as CorsSkipCallback;
 pub(super) use set_cache_headers::set_public_cache_control;
+#[cfg(feature = "inertia")]
+pub(crate) use set_cache_headers::tag_rendered;
 pub use set_cache_headers::{CacheHeaders, SetCacheHeaders};
 pub use set_locale::{LocaleSelection, SetLocale};
 pub(crate) use spoof_methods::MethodOverrideApplied;

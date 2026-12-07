@@ -126,54 +126,16 @@ impl Middleware for CacheHeaders {
                     .headers
                     .insert(CACHE_CONTROL, HeaderValue::from_str(&policy)?);
             }
-            if self.etag
-                && response.status() == StatusCode::OK
-                && !response.headers().contains_key(ETAG)
-                && !response.is_binary_file()
-                && response
-                    .parts()
-                    .extensions
-                    .get::<crate::http::file::PendingFile>()
-                    .is_none()
-                && response
-                    .parts()
-                    .extensions
-                    .get::<crate::http::response::ResponseKind>()
-                    != Some(&crate::http::response::ResponseKind::Stream)
-                && let Some(length) = response
-                    .body
-                    .size_hint()
-                    .exact()
-                    .filter(|length| *length <= 1024 * 1024)
-            {
-                let bytes = axum::body::to_bytes(response.take_body(), length as usize)
-                    .await
-                    .map_err(internal)?;
-                let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
-                let tag = format!(
-                    "\"{}\"",
-                    digest.as_ref()[..16]
-                        .iter()
-                        .map(|byte| format!("{byte:02x}"))
-                        .collect::<String>()
-                );
-                response
-                    .parts_mut()
-                    .headers
-                    .insert(ETAG, HeaderValue::from_str(&tag)?);
-                response.set_content(bytes);
-                if request
-                    .headers()
-                    .get_all(IF_NONE_MATCH)
-                    .iter()
-                    .filter_map(|value| value.to_str().ok())
-                    .flat_map(comma_list)
-                    .any(|value| value == "*" || value.strip_prefix("W/").unwrap_or(value) == tag)
+            if self.etag {
+                #[cfg(feature = "inertia")]
+                if ::inertia::axum::has_pending_render(&response.parts().extensions) {
+                    response.parts_mut().extensions.insert(PendingCacheTag);
+                } else {
+                    response = tag_response(request.headers(), response).await?;
+                }
+                #[cfg(not(feature = "inertia"))]
                 {
-                    response.parts_mut().status = StatusCode::NOT_MODIFIED;
-                    response.set_content(axum::body::Bytes::new());
-                    response =
-                        response.without_headers([CONTENT_LENGTH, CONTENT_TYPE, CONTENT_ENCODING]);
+                    response = tag_response(request.headers(), response).await?;
                 }
             }
             if request
@@ -186,6 +148,77 @@ impl Middleware for CacheHeaders {
             Ok(response)
         })
     }
+}
+
+#[cfg(feature = "inertia")]
+#[derive(Clone)]
+struct PendingCacheTag;
+
+#[cfg(feature = "inertia")]
+pub(crate) async fn tag_rendered(
+    request: &HeaderMap,
+    mut response: Response,
+) -> Result<Response, HttpError> {
+    if response
+        .parts_mut()
+        .extensions
+        .remove::<PendingCacheTag>()
+        .is_some()
+    {
+        return tag_response(request, response).await;
+    }
+    Ok(response)
+}
+
+async fn tag_response(request: &HeaderMap, mut response: Response) -> Result<Response, HttpError> {
+    if response.status() == StatusCode::OK
+        && !response.headers().contains_key(ETAG)
+        && !response.is_binary_file()
+        && response
+            .parts()
+            .extensions
+            .get::<crate::http::file::PendingFile>()
+            .is_none()
+        && response
+            .parts()
+            .extensions
+            .get::<crate::http::response::ResponseKind>()
+            != Some(&crate::http::response::ResponseKind::Stream)
+        && let Some(length) = response
+            .body
+            .size_hint()
+            .exact()
+            .filter(|length| *length <= 1024 * 1024)
+    {
+        let bytes = axum::body::to_bytes(response.take_body(), length as usize)
+            .await
+            .map_err(internal)?;
+        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
+        let tag = format!(
+            "\"{}\"",
+            digest.as_ref()[..16]
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        );
+        response
+            .parts_mut()
+            .headers
+            .insert(ETAG, HeaderValue::from_str(&tag)?);
+        response.set_content(bytes);
+        if request
+            .get_all(IF_NONE_MATCH)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(comma_list)
+            .any(|value| value == "*" || value.strip_prefix("W/").unwrap_or(value) == tag)
+        {
+            response.parts_mut().status = StatusCode::NOT_MODIFIED;
+            response.set_content(axum::body::Bytes::new());
+            response = response.without_headers([CONTENT_LENGTH, CONTENT_TYPE, CONTENT_ENCODING]);
+        }
+    }
+    Ok(response)
 }
 
 /// Applies the route's HTTP cache directives and checks conditional requests.
