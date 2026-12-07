@@ -12,7 +12,7 @@ pub use crate::model::{MorphRelation, Relation};
 pub use crate::routing::{Bound, Params, RouteModel, Router};
 pub use crate::session::Session;
 pub use crate::support::facades::Route;
-pub use crate::time::ToSpan;
+pub use crate::time::{Dates, ToSpan};
 pub use crate::validation::{
     Query, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
 };

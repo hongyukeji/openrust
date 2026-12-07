@@ -53,7 +53,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **SQLite Worker 回归**。WSL2 的完整 Worker 用例在当前实现和 LR-03 改动前的框架基线均有失败，复核 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - [ ] **Lottery**。固定原生布尔入口和应用级测试控制已通过 HTTP、会话清理及三语检查，固定 feature flag 消费者已通过三库。macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
-- [ ] **Time**。原生 UTC 时钟、Jiff 类型导出及 Prelude 的 `ToSpan` 已通过 HTTP 和既有时间位移回归，继续核对日期辅助 trait、精确时长、时间点、应用自身的测试时钟和模板过滤器。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
+- [ ] **Time**。原生 UTC 时钟、Jiff 类型导出、Prelude 的 `ToSpan` 及 `Dates` 已通过 HTTP 和既有时间位移回归，继续核对精确时长、时间点、应用自身的测试时钟和模板过滤器。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
 - [ ] **持久化 Workflow**。按固定上游核对声明和启动、三库 Store、步骤重放、类型化等待和签名恢复、Artisan 运维及测试替身。沿用 Queue 和 Scheduler，实测独立 Worker 重启、重复唤醒、租约竞争和终态门禁。三语正文已登记当前支持范围。 [LR-04 Workflows](audits/06-04/lr-04-workflows.md)
 
 ### 5. LR-05 可选扩展

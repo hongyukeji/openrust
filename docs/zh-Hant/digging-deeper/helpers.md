@@ -122,6 +122,8 @@ assert_eq!(Arr::flatten(&json!([1,[2,[3]]]), Some(1))?, [json!(1),json!(2),json!
 
 在應用程式或其受管工作中，`openrust::now()` 回傳 UTC 的 `time::ZonedDateTime`，`openrust::time::today()` 回傳 UTC 的 `civil::Date`。兩者均讀取應用程式測試時鐘。匯入 `openrust::time::ToSpan`（Prelude 也提供該 trait）即可執行 `openrust::now().checked_add(1.month())?` 等日曆運算。
 
+匯入 `openrust::time::Dates` 或 Prelude 可使用 `is_today()`、`is_between()`、`plus()`、`minus()`、`diff_in_days()`、`format()`、`for_humans()` 和 `compact_for_humans()`。帶時區的日期依自身時區比較日曆日期，時間戳記和一般日期使用 UTC。日曆天數依夏令時間變化計算，小時差為實際經過的小時。
+
 `now` 和 `today` 傳入 `None` 時讀取應用時區。傳入 `DateTimezone` 可明確選擇 IANA 時區。`today` 取當地零點。
 
 `plus` 和 `minus` 接收有號的 `DateInterval`。`MonthOverflow::Carry` 將多出的天數進位到下個月，`Clamp` 則取月底。使用 `microseconds` 至 `years` 建立區間。

@@ -59,6 +59,40 @@ async fn native_clock() -> openrust::http::Json<serde_json::Value> {
     }))
 }
 
+async fn native_dates() -> openrust::http::Json<serde_json::Value> {
+    use openrust::prelude::*;
+    use openrust::time::{Timestamp, civil::date};
+
+    let previous: Timestamp = "2026-10-04T23:00:00Z".parse().unwrap();
+    let now = openrust::now();
+    let local = previous.in_tz("America/Chicago").unwrap();
+    let today = openrust::time::today();
+    let before_dst = date(2026, 3, 7)
+        .at(12, 0, 0, 0)
+        .in_tz("America/Chicago")
+        .unwrap();
+    let after_dst = before_dst.plus(1.day());
+    openrust::http::Json(serde_json::json!({
+        "utc_yesterday": previous.is_yesterday(),
+        "local_today": local.is_today(),
+        "local_weekend": local.is_weekend(),
+        "today": today.is_today() && !today.is_future() && !today.is_past(),
+        "future": today.plus(1.day()).is_tomorrow(),
+        "past": previous.is_past(),
+        "same_day": local.is_same_day(&now),
+        "inclusive": previous.is_between(&previous, &now.timestamp()),
+        "seconds": previous.diff_in_seconds(&now.timestamp()),
+        "days": before_dst.diff_in_days(&after_dst),
+        "hours": before_dst.diff_in_hours(&after_dst),
+        "minutes": before_dst.diff_in_minutes(&after_dst),
+        "relative": previous.for_humans(),
+        "compact": previous.compact_for_humans(),
+        "calendar_relative": today.minus(7.days()).for_humans(),
+        "formatted": previous.format("%Y-%m-%d"),
+        "date_format": today.format("%Y-%m-%d")
+    }))
+}
+
 fn internal(source: impl Error + Send + Sync + 'static) -> HttpError {
     HttpError::Internal {
         source: Box::new(source),
@@ -106,10 +140,32 @@ fn app() -> TestResult<TestApp> {
             .with_routing(Routing::default().web(|| {
                 Route::get("/clock", clock_route)?;
                 Route::get("/native-clock", native_clock)?;
+                Route::get("/native-dates", native_dates)?;
                 Route::get("/stamp", stamp_route)?;
                 Ok(())
             }))
     })
+}
+
+#[tokio::test]
+async fn native_date_helpers_use_application_clock_and_calendar_timezone() -> TestResult {
+    let mut fixture = app()?;
+    fixture.travel_to(instant("2026-10-05T03:00:00Z"));
+    fixture
+        .get("/native-dates")
+        .await?
+        .assert_ok()
+        .assert_exact_json(&serde_json::json!({
+            "utc_yesterday":true, "local_today":true, "local_weekend":true, "today":true,
+            "future":true,"past":true,"same_day":true,"inclusive":true,"seconds":14400,
+            "days":1,"hours":23,"minutes":1380,"relative":"4 hours ago","compact":"4h ago",
+            "calendar_relative":"1 week ago","formatted":"2026-10-04","date_format":"2026-10-05"
+        }));
+    use openrust::time::{Dates, ToSpan, civil::date};
+    assert_eq!(date(2026, 1, 31).plus(1.month()), date(2026, 2, 28));
+    assert_eq!(date(2026, 2, 1).diff_in_days(&date(2026, 1, 31)), -1);
+    assert!(std::panic::catch_unwind(|| date(2026, 1, 1).format("%H")).is_err());
+    Ok(())
 }
 
 #[tokio::test]
