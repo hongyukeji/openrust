@@ -229,6 +229,14 @@ Windows x64 MSVC 使用 `02f9871d9` 的消费者、Rust 1.95.0、SeaweedFS 4.53 
 
 本批测试从已知回执 ID 唤醒。仅知道远端任务号时，提前通知仍按通用延期扫描恢复。对自动 wake 的定位、生产原文保留、无签名提示、其它三家协议和真实供应商继续跟踪。
 
+### 回调关联的账号与任务隔离 {#callback-account-isolation}
+
+从 `master` 的 `7741dbf486ad3efaab0521a9aba647dceaf5bd1d` 接续。按 D-02，使用原审核快照中的供应商和账号确认回调归属。旧查询先按任务号截取 17 行，再核对归属，其他账号的同号任务数量足以触发误判。现在在原应用与租户的写库查询中使用现有 Query Builder 的精确文本和 JSON 谓词，再截取两条结果来识别同账号歧义。沿用原远端任务号索引、存量审核快照和通用 Webhook 持久恢复。固定 Spatie 实现提供验签、持久接收与派发职责，归属匹配由内容审核定义。 [固定接收实现](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookProcessor.php) · [项目 D-02](../../plans/content-moderation.md#83-d-02可靠接收提前回调及提交补偿)
+
+WSL2 Linux x86_64／Rust 1.95.0 在隔离源码运行 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client --test driver_extensions_app --no-run` 构建实际消费者。`tests/moderation_callback_association_acceptance.py` 通过真实 HTTP、Artisan 和 Worker 验证提前通知、延期、超过原候选上限的跨账号任务号碰撞、大小写差异、同账号重复及原任务认证查单。Sightengine 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 通过。腾讯云与阿里云在 SQLite 通过，Sightengine 另在 SQLite 与独立 Redis 8.10.3 验证断连后的接收及补派。SQLite 的 Hive 无签名提示和认证查单回归一并通过。
+
+首轮从 Windows 挂载路径启动夹具导致 Unix 凭据权限检查拒绝提交。改在同一项目内的 WSL2 原生文件系统快照启动夹具后通过。三语站点构建及 `/`、`/docs/` 六组浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/moderation-callback-scope/`。SQL Server 运行验证归发布矩阵，真实供应商回调仍需获授权的项目及公开 HTTPS 入口。
+
 ## CM-03L Hive V2 点播提交 {#hive-video-submission}
 
 标准 Hive Enterprise 视频项目使用 `api.thehive.ai/api/v2/task/async`、独立项目 Token、`url` 和配置中固定的 HTTPS `callback_url`。取回执核对项目，校验供应商任务 UUID，若服务回显回调地址则核对实际地址。保留只读挂载的 `video_token` 和显式变量引用。对象必须来自已配置私有盘的原版本，正文、临时签名和 Token 沿用 HTTP Client 的出站脱敏。超时、含糊回执、项目错配或服务端故障归为 Unknown，明确拒绝与限流保留独立分类。 [Hive V2 建立任务](https://docs.thehive.ai/reference/submitting-via-task-api) · [视频输入](https://docs.thehive.ai/reference/video)

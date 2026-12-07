@@ -237,6 +237,31 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                 return "\n".join("\t".join("" if value is None else str(value) for value in row) for row in rows)
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
 
+    def seed_unrelated_tasks(review):
+        # 通过 Artisan 创建审核，再写入用于模拟碰撞的账号和远端任务号。
+        assert review["profile"]["account"] == "original-account"
+        unrelated = []
+        for number in range(18):
+            other = json.loads(artisan(
+                REVIEW, "stage", "app", "tenant", f"other-task-{number}", version))
+            profile = other["profile"]
+            remote = task
+            if number < 16:
+                profile["account"] = "Original-account"
+            elif number == 16:
+                profile["driver"] = "other-provider"
+            else:
+                remote = task.swapcase()
+                assert remote != task
+            encoded = json.dumps(profile).replace("'", "''")
+            remote = remote.replace("'", "''")
+            sql(f"UPDATE moderation_reviews SET profile_revision = '{encoded}' "
+                f"WHERE id = '{other['id']}'")
+            sql(f"UPDATE moderation_checks SET submission = 'Submitted', remote_task_id = '{remote}' "
+                f"WHERE id = '{other['check_id']}'")
+            unrelated.append(other)
+        return unrelated
+
     def callback(status, marker, *, other=False, previous=False, fault=None, policy="video_profile",
                  kind="VIDEO"):
         content_type = "application/json"
@@ -396,7 +421,11 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                     reached, release = supplier.gate = (threading.Event(), threading.Event())
                     submission = executor.submit(artisan, REVIEW, "submit", "app", "tenant", early["id"])
                     try:
-                        assert reached.wait(8), "供应商未收到原素材"
+                        if not reached.wait(8):
+                            result = json.loads(submission.result()) if submission.done() else {}
+                            state = result.get("submission", {}).get("state", "仍在提交")
+                            reason = result.get("submission", {}).get("reason", "无")
+                            raise AssertionError(f"供应商未收到原素材，提交状态 {state}，原因 {reason}")
                         if cloud:
                             defects = ("changed", "missing", "duplicate")
                             if aliyun:
@@ -443,6 +472,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                     supplier.query_mode = "finished"
                     supplier.retry_after_headers = ()
                 early_lookups = [] if cloud else [task]
+                unrelated = seed_unrelated_tasks(accepted)
 
                 with gate.interrupted() if gate is not None else nullcontext():
                     assert artisan("drivers:moderation-wake-callback", receipt).strip() == "true"
@@ -457,6 +487,12 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                 consume()
                 associated = read(early)
                 assert associated["callback_receipt"] == receipt
+                check_ids = ",".join(f"'{other['check_id']}'" for other in unrelated)
+                review_ids = ",".join(f"'{other['id']}'" for other in unrelated)
+                assert sql(f"SELECT COUNT(*) FROM moderation_checks WHERE id IN ({check_ids}) "
+                           "AND confirmation_callback_id IS NULL") == str(len(unrelated))
+                sql(f"DELETE FROM moderation_checks WHERE id IN ({check_ids})")
+                sql(f"DELETE FROM moderation_reviews WHERE id IN ({review_ids})")
                 if held is None:
                     assert associated["next_query_at"] < accepted["next_query_at"]
                 else:

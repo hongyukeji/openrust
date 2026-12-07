@@ -1,6 +1,7 @@
 use openrust::database::query::{Expression, UpdateValue};
+use serde_json::json;
 
-use crate::{ModerationError, ModerationResult, ReviewState, TaskId, VideoReview, VideoSubmission};
+use crate::{ModerationError, ModerationResult, ReviewState, TaskId, VideoReview};
 
 use super::{CHECKS, ModerationStore, REVIEWS, database_clock, decode, integer};
 
@@ -17,32 +18,40 @@ impl ModerationStore {
         account: &str,
         task: &TaskId,
     ) -> ModerationResult<ProviderTask> {
-        let rows = self
+        let matching_id = self
             .review_rows()
             .r#where("moderation_checks.remote_task_id", "=", task.as_str())
-            .limit(17)
+            .where_exact_text("moderation_checks.remote_task_id", task.as_str())
+            .r#where("moderation_checks.submission", "=", "Submitted");
+        // 供应商任务号只在对应账号内唯一，须在截取候选之前核对归属。
+        let matching_account = match self.connection.get_driver_name() {
+            "sqlite" => matching_id
+                .where_json_contains("moderation_reviews.profile_revision->driver", json!(driver))
+                .where_json_contains(
+                    "moderation_reviews.profile_revision->account",
+                    json!(account),
+                ),
+            "sqlsrv" => matching_id.where_raw(
+                "json_value(profile_revision, '$.driver') collate Latin1_General_100_BIN2 = ? \
+                 and json_value(profile_revision, '$.account') collate Latin1_General_100_BIN2 = ?",
+                vec![driver.into(), account.into()],
+            ),
+            _ => matching_id.where_json_contains(
+                "moderation_reviews.profile_revision",
+                json!({"driver": driver, "account": account}),
+            ),
+        };
+        let mut rows = matching_account
+            .limit(2)
             .get_rows()
             .await
-            .map_err(|_| ModerationError::ReviewStorage)?;
-        if rows.len() > 16 {
-            return Ok(ProviderTask::Ambiguous);
+            .map_err(|_| ModerationError::ReviewStorage)?
+            .into_iter();
+        match (rows.next(), rows.next()) {
+            (None, None) => Ok(ProviderTask::Missing),
+            (Some(row), None) => Ok(ProviderTask::Found(Box::new(decode(row)?))),
+            _ => Ok(ProviderTask::Ambiguous),
         }
-        let mut found = None;
-        for row in rows {
-            let review = decode(row)?;
-            if review.profile().driver() == driver
-                && review.profile().account() == account
-                && matches!(review.submission(), VideoSubmission::Submitted(id) if id == task)
-            {
-                if found.is_some() {
-                    return Ok(ProviderTask::Ambiguous);
-                }
-                found = Some(review);
-            }
-        }
-        Ok(found.map_or(ProviderTask::Missing, |review| {
-            ProviderTask::Found(Box::new(review))
-        }))
     }
 
     pub(crate) async fn request_confirmation(

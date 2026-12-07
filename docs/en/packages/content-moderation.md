@@ -142,6 +142,8 @@ For Alibaba Cloud, Tencent Cloud and Sightengine, register the named processor w
 
 For a separate queue backend such as Redis, register the processor with `register_with_database_recovery_and_deferred_processing`. Set `recover_dispatch: true` and `atomic_database_queue: false` on the receipt profile, and configure an explicit connection and queue. The receiver saves the verified receipt and its dispatch intent even when Redis is unavailable. Schedule `webhook-client:recover --scope=<scope>` and have Workers consume that connection and queue. An early wake-up updates the same dispatch intent. If dispatch fails, recovery can retry after the dispatch lease expires, within the processing deadline. [Webhook Client dispatch recovery](webhook-client.md#dispatch-recovery)
 
+A callback matches the provider and account alias pinned on the review, within the application and tenant configured for the route. Task IDs and account aliases are case-sensitive. Other accounts can reuse the same task ID. If multiple reviews in the same scope match the provider, account, and task ID, the callback leaves them untouched.
+
 ## Custom drivers {#custom-drivers}
 
 This example sends every text assessment to manual review. Register its provider after the package provider so HTTP, Artisan, and Workers can resolve the same named profiles.

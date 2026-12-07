@@ -142,6 +142,8 @@ Sightengine 語音分段審核須確認原素材和每個片段各有一條音�
 
 使用 Redis 等獨立佇列後端時，透過 `register_with_database_recovery_and_deferred_processing` 註冊處理器。在接收設定設為 `recover_dispatch: true` 和 `atomic_database_queue: false`，並明確指定連線和佇列。Redis 無法使用時，接收端仍會儲存已驗章的接收記錄和派送意圖。定時執行 `webhook-client:recover --scope=<scope>`，並讓 Worker 消費該連線上的佇列。提前喚醒會更新同一派送意圖。派送失敗後，復原指令可在派送租約到期且仍處於處理期限內時重試。 [Webhook Client 派送復原](webhook-client.md#dispatch-recovery)
 
+回呼會在路由設定的應用程式及租戶內，依審核固定的供應商和帳號別名比對工作。工作 ID 和帳號別名區分大小寫。不同帳號可以使用相同的工作 ID。如果同一範圍內有多筆審核記錄符合供應商、帳號和工作 ID，回呼不會更新這些記錄。
+
 ## 自訂驅動 {#custom-drivers}
 
 以下範例會將文字送人工複核。在套件 Provider 之後註冊範例 Provider，HTTP、Artisan 和 Worker 都可解析相同的具名設定。

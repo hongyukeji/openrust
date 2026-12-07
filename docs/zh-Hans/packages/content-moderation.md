@@ -142,6 +142,8 @@ Sightengine 语音分段审核须确认原素材和每个片段各有一条音�
 
 使用 Redis 等独立队列后端时，通过 `register_with_database_recovery_and_deferred_processing` 注册处理器。在接收配置设置 `recover_dispatch: true` 和 `atomic_database_queue: false`，并显式指定连接和队列。Redis 不可用时，接收端仍会保存已验签的接收记录和派发意图。定时运行 `webhook-client:recover --scope=<scope>`，并让 Worker 消费该连接上的队列。提前唤醒会更新同一派发意图。派发失败后，恢复命令可在派发租约到期且仍处于处理期限内时重试。 [Webhook Client 派发恢复](webhook-client.md#dispatch-recovery)
 
+回调在路由配置的应用及租户内，按审核固定的供应商和账号别名匹配任务。任务 ID 和账号别名区分大小写。不同账号可以使用相同的任务 ID。如果同一范围内有多条审核记录匹配供应商、账号和任务 ID，回调不会更新这些记录。
+
 ## 自定义驱动 {#custom-drivers}
 
 以下示例将文本送人工复核。在包 Provider 之后注册示例 Provider，HTTP、Artisan 和 Worker 都可解析相同的具名配置。
