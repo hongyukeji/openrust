@@ -183,6 +183,8 @@ Set `SEARCH_ENGINE=typesense` and provide the server's `TYPESENSE_API_KEY`. The 
 
 The first write creates a missing collection from the model's field declarations. Run `search:index` to create a collection before importing or add newly declared fields to an existing one. New fields are optional in an existing collection. Typesense applies `#[search(weight = …)]` to text ranking and reads large result windows in requests of up to 250 hits. It stores model keys as text `id` values. Use equality or set filters on the key, and choose another sortable field for ordering.
 
+Typesense accepts application vectors for models that declare embedding dimensions. For other models, set `TYPESENSE_EMBEDDING_MODEL` to a model supported by your Typesense server, such as `ts/all-MiniLM-L12-v2`. Run `search:index Post` to set up the vector field before importing existing rows. Typesense uses the model's searchable text fields as input when it generates embeddings. Use `semantic()` or `hybrid()` to query vectors and `min_similarity(...)` to set a similarity threshold.
+
 ### Turbopuffer {#turbopuffer}
 
 Set `SEARCH_ENGINE=turbopuffer` and `TURBOPUFFER_API_KEY`. The default `TURBOPUFFER_REGION` is `gcp-us-central1`. Use `TURBOPUFFER_BASE_URL` to override the regional endpoint.

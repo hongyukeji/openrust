@@ -183,6 +183,8 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 首次写入会按模型的字段声明创建缺失的集合。可在导入前运行 `search:index` 创建集合，也可用它为已有集合添加新声明的字段。添加到已有集合的字段为可选字段。Typesense 按 `#[search(weight = …)]` 计算文本排名，每次请求最多获取 250 条结果。模型主键以文本 `id` 保存，支持等值和集合筛选，排序时请选择其他可排序字段。
 
+Typesense 接受模型声明了嵌入维数的应用向量。其他模型可通过 `TYPESENSE_EMBEDDING_MODEL` 选择服务支持的模型，例如 `ts/all-MiniLM-L12-v2`。导入已有记录前先运行 `search:index Post` 配置向量字段。由 Typesense 生成嵌入时，输入来自模型的可搜索文本字段。用 `semantic()` 或 `hybrid()` 检索向量，用 `min_similarity(...)` 设置相似度阈值。
+
 ### Turbopuffer {#turbopuffer}
 
 设置 `SEARCH_ENGINE=turbopuffer` 和 `TURBOPUFFER_API_KEY`。`TURBOPUFFER_REGION` 默认为 `gcp-us-central1`。使用 `TURBOPUFFER_BASE_URL` 可覆盖区域服务地址。

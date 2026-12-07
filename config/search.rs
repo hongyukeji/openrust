@@ -27,6 +27,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                     "port": get(env, "TYPESENSE_PORT", 8108_u64)?,
                     "protocol": get(env, "TYPESENSE_PROTOCOL", "http")?,
                     "api_key": get(env, "TYPESENSE_API_KEY", Value::Null)?,
+                    "embedding_model": get(env, "TYPESENSE_EMBEDDING_MODEL", Value::Null)?,
                 },
             })
         }

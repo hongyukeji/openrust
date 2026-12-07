@@ -183,6 +183,8 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 首次寫入會依模型的欄位宣告建立缺少的集合。可在匯入前執行 `search:index` 建立集合，也可用它為既有集合新增宣告的欄位。加到既有集合的欄位為選填。Typesense 依 `#[search(weight = …)]` 計算文字排名，每次請求最多取得 250 筆結果。模型主鍵以文字 `id` 儲存，支援等值和集合篩選，排序時請選擇其他可排序欄位。
 
+Typesense 接受模型宣告了嵌入維度的應用程式向量。其他模型可透過 `TYPESENSE_EMBEDDING_MODEL` 選擇伺服器支援的模型，例如 `ts/all-MiniLM-L12-v2`。匯入既有記錄前先執行 `search:index Post` 設定向量欄位。由 Typesense 產生嵌入時，輸入來自模型的可搜尋文字欄位。使用 `semantic()` 或 `hybrid()` 檢索向量，並用 `min_similarity(...)` 設定相似度閾值。
+
 ### Turbopuffer {#turbopuffer}
 
 設定 `SEARCH_ENGINE=turbopuffer` 和 `TURBOPUFFER_API_KEY`。`TURBOPUFFER_REGION` 預設為 `gcp-us-central1`。使用 `TURBOPUFFER_BASE_URL` 可覆寫區域服務位址。

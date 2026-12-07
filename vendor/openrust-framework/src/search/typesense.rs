@@ -11,9 +11,11 @@ use crate::{
 use super::{
     Document, Engine, EngineDefinition, Filter, Hits, Index, Kind, Operator, Ranking, Search,
     engine::{http_found, http_success, weighted_text_fields},
+    semantic::EMBEDDING_COLUMN,
 };
 
 const MAX_PER_PAGE: u64 = 250;
+const NEIGHBORS: u64 = 1000;
 const COLLECTION_SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
 
 #[derive(Deserialize)]
@@ -23,6 +25,7 @@ struct Settings {
     port: u16,
     protocol: String,
     api_key: Option<String>,
+    embedding_model: Option<String>,
 }
 
 impl Default for Settings {
@@ -32,6 +35,7 @@ impl Default for Settings {
             port: 8108,
             protocol: "http".into(),
             api_key: None,
+            embedding_model: None,
         }
     }
 }
@@ -39,6 +43,7 @@ impl Default for Settings {
 pub(super) struct Typesense {
     base: String,
     api_key: HeaderValue,
+    embedding_model: Option<String>,
 }
 
 impl Typesense {
@@ -75,6 +80,9 @@ impl Typesense {
         Ok(Self {
             base: url.as_str().trim_end_matches('/').into(),
             api_key,
+            embedding_model: settings
+                .embedding_model
+                .filter(|model| !model.trim().is_empty()),
         })
     }
 
@@ -98,7 +106,7 @@ impl Typesense {
             .request()?
             .post(
                 &format!("{}/collections", self.base),
-                &json!({"name": index.name, "fields": schema_fields(index)}),
+                &json!({"name": index.name, "fields": self.schema_fields(index)}),
             )
             .await?;
         // 多个 Worker 可以并发首次写入，已存在的集合可直接使用。
@@ -128,15 +136,29 @@ impl Typesense {
 
 impl Engine for Typesense {
     async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
-        if index.dimensions.is_some() {
-            return Err(crate::fail("Typesense 模型向量写入尚未接入"));
-        }
         if documents.is_empty() {
             return Ok(());
+        }
+        if index.dimensions.is_some() {
+            // 缺少向量的 upsert 会保留旧向量，先删除该文档再导入。
+            let unembedded = documents
+                .iter()
+                .filter(|document| {
+                    document
+                        .fields
+                        .get(EMBEDDING_COLUMN)
+                        .is_none_or(Value::is_null)
+                })
+                .map(|document| document.key.clone())
+                .collect::<Vec<_>>();
+            self.delete(index, &unembedded).await?;
         }
         let mut body = Vec::new();
         for document in documents {
             let mut fields = document.fields.clone();
+            if fields.get(EMBEDDING_COLUMN).is_some_and(Value::is_null) {
+                fields.remove(EMBEDDING_COLUMN);
+            }
             fields.insert("id".into(), Value::String(key_text(&document.key)));
             serde_json::to_writer(&mut body, &fields)?;
             body.push(b'\n');
@@ -188,11 +210,8 @@ impl Engine for Typesense {
     }
 
     async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
-        if search.ranking != Ranking::Text {
-            return Err(crate::fail("Typesense 的语义和混合搜索尚未接入"));
-        }
-        let parameters = text_parameters(index, search)?;
-        let url = self.collection(&index.name, "/documents/search")?;
+        let mut parameters = text_parameters(index, search)?;
+        let vector = self.vector_parameters(index, search, &mut parameters)?;
         let mut start = search.offset;
         let end = start.saturating_add(search.limit.unwrap_or(1000));
         let mut first = Value::Null;
@@ -209,20 +228,9 @@ impl Engine for Typesense {
                 page.insert("limit".into(), json!(wanted));
             }
             page.extend(search.options.clone());
-            let query = page.into_iter().map(|(name, value)| match value {
-                Value::String(text) => (name, text),
-                other => (name, other.to_string()),
-            });
-            let Some(response) = http_found(
-                self.request()?
-                    .with_query_parameters(query)
-                    .get(&url)
-                    .await?,
-            )?
-            else {
+            let Some(raw) = self.page(index, page, vector).await? else {
                 return Ok(Hits::new(Vec::new(), 0));
             };
-            let raw: Value = response.json()?;
             let before = keys.len();
             keys.extend(
                 raw["hits"]
@@ -258,7 +266,7 @@ impl Engine for Typesense {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let mut missing = schema_fields(index);
+        let mut missing = self.schema_fields(index);
         missing.retain(|field| !fields.iter().any(|item| item["name"] == field["name"]));
         if !missing.is_empty() {
             for field in &mut missing {
@@ -283,6 +291,144 @@ impl Engine for Typesense {
 }
 
 impl Typesense {
+    fn vector_parameters(
+        &self,
+        index: &Index,
+        search: &Search,
+        parameters: &mut Map<String, Value>,
+    ) -> Result<bool> {
+        let (vector, similarity, alpha) = match &search.ranking {
+            Ranking::Text => return Ok(false),
+            Ranking::Semantic {
+                vector,
+                min_similarity,
+            } => (vector, *min_similarity, None),
+            Ranking::Hybrid {
+                vector,
+                min_similarity,
+                text_weight,
+                semantic_weight,
+            } => {
+                let scale = text_weight.max(*semantic_weight);
+                let text = text_weight / scale;
+                let semantic = semantic_weight / scale;
+                (vector, *min_similarity, Some(semantic / (text + semantic)))
+            }
+        };
+        let components = match (index.dimensions, vector) {
+            (Some(_), Some(vector)) => {
+                if alpha.is_none() {
+                    parameters.insert("q".into(), json!("*"));
+                }
+                vector
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }
+            (None, _) if self.embedding_model.is_some() => {
+                if alpha.is_none() {
+                    parameters.insert("query_by".into(), json!(EMBEDDING_COLUMN));
+                    parameters.remove("query_by_weights");
+                    parameters.insert("prefix".into(), json!("false"));
+                } else {
+                    let query_by = parameters["query_by"].as_str().unwrap_or_default();
+                    let prefix = format!("{}false", "true,".repeat(query_by.split(',').count()));
+                    parameters.insert(
+                        "query_by".into(),
+                        json!(format!("{query_by},{EMBEDDING_COLUMN}")),
+                    );
+                    if let Some(Value::String(weights)) = parameters.get_mut("query_by_weights") {
+                        weights.push_str(",0");
+                    }
+                    parameters.insert("prefix".into(), json!(prefix));
+                }
+                String::new()
+            }
+            _ => {
+                return Err(crate::fail(
+                    "Typesense 语义搜索需要模型应用向量或 TYPESENSE_EMBEDDING_MODEL",
+                ));
+            }
+        };
+        let neighbors = search
+            .offset
+            .saturating_add(search.limit.unwrap_or(1000))
+            .max(NEIGHBORS);
+        let mut options = vec![format!("k: {neighbors}")];
+        if let Some(alpha) = alpha {
+            options.push(format!("alpha: {alpha}"));
+        }
+        if let Some(similarity) = similarity {
+            options.push(format!("distance_threshold: {}", 1.0 - similarity));
+        }
+        parameters.insert(
+            "vector_query".into(),
+            json!(format!(
+                "{EMBEDDING_COLUMN}:([{components}], {})",
+                options.join(", ")
+            )),
+        );
+        parameters.insert("exclude_fields".into(), json!(EMBEDDING_COLUMN));
+        Ok(true)
+    }
+
+    async fn page(
+        &self,
+        index: &Index,
+        parameters: Map<String, Value>,
+        vector: bool,
+    ) -> Result<Option<Value>> {
+        let query = parameters.into_iter().map(|(name, value)| match value {
+            Value::String(text) => (name, text),
+            other => (name, other.to_string()),
+        });
+        if !vector {
+            let url = self.collection(&index.name, "/documents/search")?;
+            let response = self
+                .request()?
+                .with_query_parameters(query)
+                .get(&url)
+                .await?;
+            return http_found(response)?
+                .map(|response| response.json().map_err(Into::into))
+                .transpose();
+        }
+        let mut query = query
+            .map(|(name, value)| (name, Value::String(value)))
+            .collect::<Map<_, _>>();
+        query.insert("collection".into(), json!(index.name));
+        let body = json!({"searches":[query]});
+        let response = self
+            .request()?
+            .post(&format!("{}/multi_search", self.base), &body)
+            .await?;
+        let mut answer: Value = http_success(response)?.json()?;
+        let result = answer["results"][0].take();
+        match (result["code"].as_u64(), result["error"].as_str()) {
+            (Some(404), _) => Ok(None),
+            (None, None) if result.is_object() => Ok(Some(result)),
+            (_, error) => Err(crate::fail(format!(
+                "Typesense 集合 `{}` 查询失败：{}",
+                index.name,
+                error.unwrap_or("服务未返回查询结果")
+            ))),
+        }
+    }
+
+    fn schema_fields(&self, index: &Index) -> Vec<Value> {
+        let mut fields = schema_fields(index);
+        if let Some(dimensions) = index.dimensions {
+            fields.push(json!({"name":EMBEDDING_COLUMN,"type":"float[]","num_dim":dimensions,"optional":true}));
+        } else if let Some(model) = &self.embedding_model {
+            let from = queried_fields(index)
+                .map(|field| field.name)
+                .collect::<Vec<_>>();
+            fields.push(json!({"name":EMBEDDING_COLUMN,"type":"float[]","embed":{"from":from,"model_config":{"model_name":model}}}));
+        }
+        fields
+    }
+
     async fn delete_documents(&self, index: &Index, parameter: &str, value: String) -> Result<()> {
         let response = self
             .request()?
@@ -307,10 +453,7 @@ fn schema_fields(index: &Index) -> Vec<Value> {
 }
 
 fn text_parameters(index: &Index, search: &Search) -> Result<Map<String, Value>> {
-    let fields = weighted_text_fields(index)
-        .into_iter()
-        .filter(|field| field.name != "id")
-        .collect::<Vec<_>>();
+    let fields = queried_fields(index).collect::<Vec<_>>();
     if fields.is_empty() {
         return Err(crate::fail(format!(
             "Typesense 集合 `{}` 需要至少一个可搜索文本字段",
@@ -364,6 +507,12 @@ fn text_parameters(index: &Index, search: &Search) -> Result<Map<String, Value>>
         parameters.insert("sort_by".into(), json!(sort.join(",")));
     }
     Ok(parameters)
+}
+
+fn queried_fields(index: &Index) -> impl Iterator<Item = &super::Field> {
+    weighted_text_fields(index)
+        .into_iter()
+        .filter(|field| field.name != "id")
 }
 
 fn filter_expression(index: &Index, filter: &Filter) -> Result<String> {

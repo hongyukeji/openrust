@@ -1076,6 +1076,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 语义搜索使用原生余弦距离及默认 `0.4` 阈值。混合搜索按权重融合两组各最多 1,000 条候选的倒数排名，按主键降序处理同分，再沿用模型查询装配结果。支持模型与主键读取、分页和简易分页。
 - WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 下通过 PostgreSQL 18.7／pgvector 0.8.7 和 MariaDB 11.8.10 实测。应用 HTTP、Artisan `search:import` 和 `queue:work` 覆盖提交后写入、范围过滤、混合顺序、分页、清除和队列恢复。SQLite 验证向量查询及导入的错误，三库同步 6 项、Meilisearch 2 项和 Scout 8 项回归通过。全仓格式、Windows 严格 Clippy、三语构建及 24 项浏览器检查通过。品牌扫描保持基线的 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-db-search-vectors/`。
 
+## LR-03 Typesense 向量与原生嵌入
+
+- 从 `master` 的 `76821bee7826aa4f27ef4ac13d7727cb56ec4a42` 接续。Typesense 接受应用提供的向量，也可使用 `TYPESENSE_EMBEDDING_MODEL` 从模型的可搜索文本生成嵌入。语义和混合请求通过 `multi_search` 发送，使用余弦距离阈值及向量排名权重。模型清空文本时同步移除旧向量。 [固定驱动](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/engines/typesense.rs) · [Typesense 向量协议](https://typesense.org/docs/29.0/api/vector-search.html)
+- WSL2 Ubuntu 24.04 和 Rust 1.95.0 下使用真实 Typesense 29.0 执行 4 项回归。通过应用 HTTP、Artisan 和模型写入覆盖应用向量、原生模型、语义及混合排名、向量清除、集合不存在、无效向量查询和文本搜索。服务直连 Hugging Face 超时，验收在项目临时目录预置了按模型配置 MD5 核对的 `ts/all-MiniLM-L12-v2` 权重和词表。 [Typesense 模型缓存实现](https://github.com/typesense/typesense/blob/v29.0/src/embedder_manager.cpp)
+- 三库同步 6 项、骨架配置 3 项、全仓格式、Windows 严格 Clippy、三语构建和 24 项浏览器检查通过。品牌扫描保持基线 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-typesense-vectors/`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

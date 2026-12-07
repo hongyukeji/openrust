@@ -134,11 +134,11 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     for (settings, expected) in [
         (
             "",
-            json!({"host":"localhost","port":8108,"protocol":"http","api_key":null}),
+            json!({"host":"localhost","port":8108,"protocol":"http","api_key":null,"embedding_model":null}),
         ),
         (
-            "TYPESENSE_HOST=search.example\nTYPESENSE_PORT=443\nTYPESENSE_PROTOCOL=https\nTYPESENSE_API_KEY=test-key\n",
-            json!({"host":"search.example","port":443,"protocol":"https","api_key":"test-key"}),
+            "TYPESENSE_HOST=search.example\nTYPESENSE_PORT=443\nTYPESENSE_PROTOCOL=https\nTYPESENSE_API_KEY=test-key\nTYPESENSE_EMBEDDING_MODEL=ts/all-MiniLM-L12-v2\n",
+            json!({"host":"search.example","port":443,"protocol":"https","api_key":"test-key","embedding_model":"ts/all-MiniLM-L12-v2"}),
         ),
     ] {
         fs::write(
