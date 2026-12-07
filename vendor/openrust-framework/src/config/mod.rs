@@ -12,6 +12,7 @@ pub(crate) mod typed;
 pub use key::ConfigKey;
 mod repository;
 mod section;
+pub mod social;
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::{Section, section};

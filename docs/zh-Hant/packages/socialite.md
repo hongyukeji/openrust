@@ -12,6 +12,8 @@ cargo run --features socialite -- artisan serve
 
 ## 設定 {#configuration}
 
+Socialite 也會載入型別化設定區段 `openrust::config::social::Social`。透過 `repository.section::<Social>()` 讀取，或在應用程式服務中注入 `Section<Social>`。成對設定 `<PROVIDER>_CLIENT_ID` 和 `<PROVIDER>_CLIENT_SECRET` 即可註冊用戶端，可另設 `<PROVIDER>_REDIRECT_URI`。例如，`GITHUB_ENTERPRISE_CLIENT_ID` 和 `GITHUB_ENTERPRISE_CLIENT_SECRET` 可透過 `client("github-enterprise")` 讀取。`GITHUB_URL` 預設為 `https://github.com`，`MICROSOFT_TENANT` 預設為 `common`。下文的 `Socialite::driver` 範例從 `services` 讀取驅動設定。
+
 透過 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 和 `GITHUB_REDIRECT_URI` 設定 `services.github.client_id`、`client_secret`、`redirect`。以 `/` 開頭的回呼拼接到合法絕對 HTTP(S) `app.url`，絕對回呼保留原值。`services.github.scopes` 向驅動預設值追加 scope。缺少或無效設定明確失敗。供應商登入需要已註冊的 GitHub OAuth 應用程式和對應回呼。
 
 以下驅動同樣設定 client id、client secret 和 redirect；環境變數前綴後接 `_CLIENT_ID`、`_CLIENT_SECRET`、`_REDIRECT_URI`：

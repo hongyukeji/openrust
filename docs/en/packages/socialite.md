@@ -12,6 +12,8 @@ cargo run --features socialite -- artisan serve
 
 ## Configuration {#configuration}
 
+Socialite also loads the typed `openrust::config::social::Social` section. Read it through `repository.section::<Social>()` or inject `Section<Social>` into an application service. A matching pair of `<PROVIDER>_CLIENT_ID` and `<PROVIDER>_CLIENT_SECRET` registers a client, with an optional `<PROVIDER>_REDIRECT_URI`. For example, `GITHUB_ENTERPRISE_CLIENT_ID` and `GITHUB_ENTERPRISE_CLIENT_SECRET` are available through `client("github-enterprise")`. `GITHUB_URL` defaults to `https://github.com`, and `MICROSOFT_TENANT` defaults to `common`. The `Socialite::driver` examples below read provider settings from `services`.
+
 Configure `services.github.client_id`, `client_secret` and `redirect` through `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GITHUB_REDIRECT_URI`. A redirect beginning with `/` is appended to a valid absolute HTTP(S) `app.url`; an absolute callback is retained. `services.github.scopes` adds scopes to the driver defaults. Missing or invalid configuration fails explicitly. Use a registered GitHub OAuth application and its callback for provider login.
 
 The same client ID, client secret and redirect settings apply to these additional drivers. The environment prefix is followed by `_CLIENT_ID`, `_CLIENT_SECRET` and `_REDIRECT_URI`:

@@ -11,6 +11,7 @@ pub mod wechat;
 pub use error::{Error, Result};
 pub use manager::SocialiteManager;
 use openrust::{
+    config::{ConfigSection, Environment, social::Social},
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     http::HttpFuture,
@@ -22,13 +23,21 @@ pub struct SocialiteServiceProvider;
 impl ServiceProvider for SocialiteServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            app.container()
-                .singleton::<SocialiteManager, _>(|container| {
-                    Ok(Arc::new(SocialiteManager::new(
-                        container.get("config")?,
-                        container.make::<openrust::http::client::Factory>()?,
-                    )))
-                })?;
+            let container = app.container();
+            let config = container.config()?;
+            if !config.has(Social::KEY) {
+                let environment = container.make::<Environment>()?;
+                config.set(
+                    Social::KEY,
+                    serde_json::to_value(Social::from_env(&environment))?,
+                )?;
+            }
+            container.singleton::<SocialiteManager, _>(|container| {
+                Ok(Arc::new(SocialiteManager::new(
+                    container.get("config")?,
+                    container.make::<openrust::http::client::Factory>()?,
+                )))
+            })?;
             Ok(())
         })
     }

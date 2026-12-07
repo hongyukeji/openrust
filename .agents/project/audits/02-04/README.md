@@ -1288,7 +1288,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 三语站点构建通过。在 `/` 和 `/docs/` 下使用 Chromium 核对三语 Socialite 章节和通用站点的桌面、移动入口，共 18 项。新增两条 TCP HTTP 回归，分别串接 GitHub OAuth2 的 state、S256 与交换以及 Twitter OAuth1 的临时凭据与签名交换，并检查跨应用会话及回调重放。
 - WSL2 Linux x86_64 和 Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-socialite --features openrust/inertia --no-fail-fast`。51 项非外部数据库测试通过。为现有 HTTP 夹具补齐 `app.locale`，请求记录回归核对 `Host` 与敏感字段脱除。变更文件格式及差异检查通过，品牌扫描仍为基线的 44 个诊断位置。日志见 `target/tmp/rel-v01-wsl/lr05-socialite-location/`。
 - 独立 MySQL 8.4.13 运行 `cargo test --locked --offline -p openrust-socialite --features openrust/inertia --test local_login`，从实际 HTTP 验证已绑定用户登录、数据库会话与 CSRF 轮换、两应用隔离、未绑定账户与失败回调。正式应用分别构建关闭扩展、`socialite` 与 `socialite,inertia`，三组均通过 Artisan `package:discover`、`config:cache`、`vendor:publish --provider=openrust-socialite` 无可发布资产和 `route:list --json`。
-- 上游 `auth::social` 原生入口、`Provider`、`Drivers`／`Driver`、`Profile`／`Tokens`／`Token`、应用配置与密文存储仍待分别接入。Microsoft OIDC、按供应商隔离 state 与强制 PKCE、保留参数、取消和失败状态、测试替身与真实供应商验收单列复核。现有 Socialite 的 `services.<driver>` 和显式请求借用是这一批消费者入口。
+- 上游 `auth::social` 原生入口、`Provider`、`Drivers`／`Driver`、`Profile`／`Tokens`／`Token` 和凭据密文存储仍待分别接入。Microsoft OIDC、按供应商隔离 state 与强制 PKCE、保留参数、取消和失败状态、测试替身与真实供应商验收单列复核。现有 Socialite 的 `services.<driver>` 和显式请求借用是这一批消费者入口。
+
+## LR-05 Socialite 类型化 OAuth 客户端配置
+
+- 从 `master` 的 `793f02a5357dcbd82616ef5d7910f2c375b1edeb` 接续。按固定 `config::social::{Social, Credentials}` 加入成对环境变量、按名称查找、可选回调、GitHub URL、Microsoft 租户以及 `Debug` 隐藏密钥。Socialite Provider 将应用环境快照的结果装配到 `social` 段，显式应用配置和缓存优先。应用通过 `Section<Social>` 使用类型化配置。现有 `Socialite::driver` 从 `services.<driver>` 取得参数。 [固定 Rust 配置实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/config/social.rs)
+- WSL2 Linux x86_64、Rust 1.95.0 下，`cargo test --locked --offline -p openrust-socialite --features openrust/inertia --test configuration --test github --test oauth1` 通过 15 项。HTTP 消费者覆盖不同应用的配置隔离、缺少配对字段、默认值、自定义回调、显式段优先和 Debug 隐藏密钥。根应用 `socialite,inertia` 通过 `package:discover`、`config:cache`、`config:show social.clients.github_enterprise.client_id`、资源发布检查与 `route:list --json`，更换环境值后确认读到缓存值。三语构建和两个站点前缀下 18 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr05-socialite-config/`。
 
 ## 历史对齐记录
 

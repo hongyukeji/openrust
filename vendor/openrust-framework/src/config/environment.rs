@@ -60,6 +60,11 @@ impl Environment {
         self.values.get(key).and_then(|value| value.to_str())
     }
 
+    /// 返回当前应用环境快照中的变量名。
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.values.keys().map(String::as_str)
+    }
+
     pub fn get_utf8(&self, key: &str) -> Result<Option<&str>, ConfigError> {
         self.values
             .get(key)
