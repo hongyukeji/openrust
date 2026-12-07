@@ -53,6 +53,8 @@ let page = Article::search("rust")?
 
 `raw` 返回有序 ID、总数和提供方 JSON。`keys`、`first`、`get`、`paginate` 和 `simple_paginate` 返回 ID、模型或分页。`cursor` 返回流：集合匹配先确定 ID，再通过原生 SQL 按结果顺序流式读取模型。`query(callback)` 修改模型加载查询；`callback` 替换集合引擎初始数据库筛选；`with_raw_results` 在映射模型前调整原始结果。回调返回 `Result` 并保留错误。`within` 和 `options` 向自定义引擎传递设置；集合引擎没有命名索引。
 
+`with_raw_results` 可以改变当前页返回的模型。模型分页和简单分页使用引擎返回的原始总数。`paginate` 带有 `query(callback)` 时，按应用回调后的模型查询计数，额外向引擎读取主键时遵循 `take` 上限。
+
 ## 同步与队列 {#synchronization}
 
 模型支持 `searchable`、`unsearchable`、`searchable_sync` 和 `unsearchable_sync`。导入 `SearchableCollection` 后，原生 Eloquent 集合也可使用这些方法。Sync 方法绕过队列。队列更新重新加载当前模型数据；删除任务携带键值，数据行已经删除时仍能移除索引。

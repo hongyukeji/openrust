@@ -134,6 +134,10 @@ fn search(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let results = Article::search("RUST")
             .map_err(internal)?
             .order_by("id", "asc")
+            .with_raw_results(|mut results| {
+                results.total = 0;
+                Ok(results)
+            })
             .paginate(1, 1)
             .await
             .map_err(internal)?;
@@ -464,6 +468,26 @@ async fn collection_search_filters_maps_callbacks_soft_deletes_pages_and_native_
             .collect::<Vec<_>>(),
         vec![2, 1]
     );
+    let mapped_page = f.search("rust").with_raw_results(|mut results| {
+        results.total = 0;
+        Ok(results)
+    });
+    assert_eq!(mapped_page.paginate(1, 1).await.unwrap().total(), 2);
+    assert!(
+        mapped_page
+            .simple_paginate(1, 1)
+            .await
+            .unwrap()
+            .has_more_pages()
+    );
+    let capped = f
+        .search("rust")
+        .take(1)
+        .query(Ok)
+        .paginate(1, 1)
+        .await
+        .unwrap();
+    assert_eq!(capped.total(), 1);
     let string_keys = f.search("rust").with_raw_results(|mut results| {
         results.ids = results
             .ids
@@ -495,7 +519,12 @@ async fn collection_search_filters_maps_callbacks_soft_deletes_pages_and_native_
             .await
             .is_err()
     );
-    f.app.get("/api/search").await.unwrap().assert_ok();
+    f.app
+        .get("/api/search")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!({"total":2,"title":"Rust Guide"}));
     let mut article = Article::query_on(&f.db).find(1_i64).await.unwrap().unwrap();
     article.delete().await.unwrap();
     assert_eq!(ids(f.search("rust").get().await.unwrap()), vec![2]);

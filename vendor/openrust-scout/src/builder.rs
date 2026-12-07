@@ -255,16 +255,26 @@ impl<M: Searchable> Builder<M> {
         let engine = self.engine()?;
         // Validate native sizes/offsets before executing an engine query.
         Paginator::<M>::with_options(vec![], 0, per_page, Some(page), PaginatorOptions::default())?;
-        let results =
-            self.apply_after_raw_search_callback(engine.paginate(self, per_page, page).await?)?;
+        let raw = engine.paginate(self, per_page, page).await?;
+        let total = engine.get_total_count(&raw);
+        let page_ids = self
+            .query_callback
+            .as_ref()
+            .map(|_| engine.map_ids_from(&raw, &self.model.get_scout_key_name()));
+        let results = self.apply_after_raw_search_callback(raw)?;
         let models = engine.map(self, &results).await?;
-        let total = if self.query_callback.is_some() {
-            let mut all = self.clone();
-            all.limit = None;
-            let raw = engine.search(&all).await?;
-            engine.map(self, &raw).await?.len() as u64
+        let total = if let Some(mut ids) = page_ids {
+            if (ids.len() as u64) < total {
+                let total = usize::try_from(total).unwrap_or(usize::MAX);
+                let limit = self.limit.map_or(total, |limit| limit.min(total));
+                ids = engine.keys(&self.clone().take(limit)).await?;
+            }
+            self.model
+                .query_scout_models_by_ids(self, ids)?
+                .get_count_for_pagination("*")
+                .await?
         } else {
-            engine.get_total_count(&results)
+            total
         };
         let mut paginator = Paginator::with_options(
             models,
@@ -284,16 +294,16 @@ impl<M: Searchable> Builder<M> {
         }
         let engine = self.engine()?;
         SimplePaginator::<M>::new(vec![], per_page, Some(page), PaginatorOptions::default())?;
-        let results =
-            self.apply_after_raw_search_callback(engine.paginate(self, per_page, page).await?)?;
+        let raw = engine.paginate(self, per_page, page).await?;
+        let total = engine.get_total_count(&raw);
+        let results = self.apply_after_raw_search_callback(raw)?;
         let mut paginator = SimplePaginator::new(
             engine.map(self, &results).await?,
             per_page,
             Some(page),
             PaginatorOptions::default(),
         )?;
-        paginator
-            .has_more_pages_when(per_page.saturating_mul(page) < engine.get_total_count(&results));
+        paginator.has_more_pages_when(per_page.saturating_mul(page) < total);
         paginator.append_query(&[("query".into(), self.query.clone())]);
         Ok(paginator)
     }

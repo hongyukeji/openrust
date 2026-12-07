@@ -53,6 +53,8 @@ Use `where(field, operator, value)`, `where_in`, `where_not_in`, `order_by`, `or
 
 `raw` returns ordered IDs, total and provider-specific JSON. `keys`, `first`, `get`, `paginate` and `simple_paginate` return IDs, models or pages. `cursor` is a stream: collection matching first determines IDs, then native SQL streams the mapped models in result order. `query(callback)` modifies the model-loading query; `callback` replaces collection's initial database constraints; `with_raw_results` modifies results before model mapping. Callbacks return `Result` and preserve errors. `within` and `options` are available to custom engines; collection does not maintain named indexes.
 
+`with_raw_results` can change which models a page contains. Numbered and simple model pagination use the engine’s original total. When `paginate` has a `query(callback)`, it counts the model rows matched by the callback and uses `take` to cap any additional engine key lookup.
+
 ## Synchronization and Queues {#synchronization}
 
 `searchable`, `unsearchable`, `searchable_sync` and `unsearchable_sync` operate on a model. Import `SearchableCollection` to use the same methods on native Eloquent collections. Sync variants bypass the queue. Queue updates reload current model data; queued deletions carry keys so deletion still works after the row disappears.
