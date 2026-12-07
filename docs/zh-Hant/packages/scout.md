@@ -48,6 +48,10 @@ Meilisearch 將 `_rankingScore` 等以底線開頭的命中欄位附加到 `get(
 
 `scout:import` 和模型同步會在首次寫入時建立集合。Typesense 將 Scout 主鍵儲存為字串 `id`，排序請使用其他可排序欄位。`scout:flush` 刪除模型的集合，`scout:delete-index` 接收註冊別名或索引名稱。使用 `within(...)` 查詢指定集合，透過 `paginate_raw` 檢視服務回應。
 
+在模型的 `embedding` 設定中透過 `attribute` 指定向量欄位。預設的 `application` 驅動程式要求正整數 `dimensions`，並使用 `services.search().embed_with(...)` 註冊的函式。模型的 `to_searchable_embedding()` 可提供文字或預先計算的向量。使用 `driver: "typesense"` 時，在集合結構中定義 `float[]` 欄位及其 `embed` 設定，由 Typesense 產生嵌入。
+
+使用 `semantic(Some(0.8))` 或 `hybrid(1.0, 3.0, Some(0.8))`。也可透過 `options(...)` 的 `vector` 陣列直接提供查詢向量。混合搜尋要求 `query_by` 至少包含一個文字欄位。Typesense 傳回的 `vector_distance` 可從原始命中讀取。
+
 ## 可搜尋模型 {#searchable-models}
 
 為既有 `Model + Clone` 實作 `openrust_scout::Searchable`。預設 `to_searchable_array` 使用 `to_array`，可以覆寫以選擇欄位。`should_be_searchable` 控制搜尋資格，`search_index_should_be_updated` 控制自動更新。

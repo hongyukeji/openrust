@@ -419,9 +419,24 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search/meilisearch", search_meilisearch)?;
     Route::get("/search/meilisearch/metadata", search_meilisearch_metadata)?;
     Route::get("/search/typesense", search_typesense)?;
+    Route::get("/search/typesense/semantic", search_typesense_semantic)?;
     Route::get("/search/meilisearch/semantic", search_meilisearch_semantic)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_typesense_semantic(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("journey")
+            .map_err(internal)?
+            .within("vectors_scout_articles_index")
+            .hybrid(1.0, 3.0, Some(0.8))
+            .map_err(internal)?
+            .paginate_raw(1, 1)
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_typesense(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1504,6 +1519,189 @@ async fn scout_typesense_service_creates_collections_and_queries_model_results()
         .app()
         .scope(async { assert!(search.keys().await.is_err()) })
         .await;
+}
+
+#[tokio::test]
+async fn scout_typesense_application_and_native_vector_search() {
+    let Ok(port) = std::env::var("TEST_TYPESENSE_PORT") else {
+        assert!(std::env::var_os("REQUIRE_TYPESENSE").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_TYPESENSE_KEY").unwrap();
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("typesense")).unwrap();
+    config.set("scout.prefix", json!("vectors_")).unwrap();
+    config.set("scout.queue", json!(true)).unwrap();
+    config.set("scout.typesense", json!({
+        "client-settings":{"api_key":key,"nodes":[{"host":"127.0.0.1","port":port}]},
+        "model-settings":{
+            (std::any::type_name::<Article>()):{
+                "collection-schema":{"fields":[{"name":"title","type":"string","facet":true}]},
+                "search-parameters":{"query_by":"title"},
+                "embedding":{"attribute":"meaning_vector","dimensions":2}
+            }
+        }
+    })).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            fixture
+                .article(1, "Train travel and railway vacations", "published")
+                .save()
+                .await
+                .unwrap();
+            fixture
+                .article(2, "unrelated sink plumbing", "published")
+                .save()
+                .await
+                .unwrap();
+        })
+        .await;
+    for _ in 0..2 {
+        fixture
+            .app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=scout",
+                "--once",
+                "--sleep=0",
+                "--memory=0",
+            ])
+            .await
+            .assert_successful();
+    }
+    let search = fixture
+        .search("journey")
+        .within("vectors_scout_articles_index");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            let semantic = search.clone().semantic(Some(0.8)).unwrap();
+            assert_eq!(ids(semantic.get().await.unwrap()), [1]);
+            assert_eq!(
+                ids(semantic
+                    .clone()
+                    .options(json!({"vector":[0.0,1.0]}))
+                    .get()
+                    .await
+                    .unwrap()),
+                [2]
+            );
+            assert!(
+                semantic
+                    .clone()
+                    .options(json!({"vector":[1.0]}))
+                    .get()
+                    .await
+                    .is_err()
+            );
+            assert!(
+                semantic
+                    .options(json!({"vector_query":"manual:([1.0,0.0])"}))
+                    .get()
+                    .await
+                    .is_err()
+            );
+            assert!(
+                search
+                    .clone()
+                    .semantic(Some(-0.1))
+                    .unwrap()
+                    .get()
+                    .await
+                    .is_err()
+            );
+        })
+        .await;
+    let response = fixture
+        .app
+        .get("/api/search/typesense/semantic")
+        .await
+        .unwrap();
+    response.assert_ok();
+    let response: Json = response.json().unwrap();
+    assert_eq!(response["data"]["hits"][0]["document"]["id"], "1");
+    assert!(
+        response["data"]["hits"][0]["document"]
+            .get("meaning_vector")
+            .is_none()
+    );
+    assert!(response["data"]["hits"][0]["vector_distance"].is_number());
+    fixture
+        .app
+        .artisan(["scout:delete-index", "Article"])
+        .await
+        .assert_successful();
+
+    let Ok(native_model) = std::env::var("TEST_TYPESENSE_EMBEDDING_MODEL") else {
+        return;
+    };
+    config
+        .set("scout.prefix", json!("native_vectors_"))
+        .unwrap();
+    config.set("scout.queue", json!(false)).unwrap();
+    config
+        .set(
+            "scout.typesense.model-settings",
+            json!({
+                (std::any::type_name::<Article>()):{
+                    "collection-schema":{"fields":[
+                        {"name":"title","type":"string","facet":true},
+                        {"name":"provider_vector","type":"float[]","embed":{
+                            "from":["title"],"model_config":{"model_name":native_model}
+                        }}
+                    ]},
+                    "search-parameters":{"query_by":"title","query_by_weights":"2"},
+                    "embedding":{"attribute":"provider_vector","driver":"typesense"}
+                }
+            }),
+        )
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:import", "Article"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            let name = "native_vectors_scout_articles_index";
+            let semantic = fixture
+                .search("railway holiday")
+                .within(name)
+                .semantic(None)
+                .unwrap();
+            assert_eq!(
+                number(
+                    &semantic
+                        .first()
+                        .await
+                        .unwrap()
+                        .unwrap()
+                        .get_scout_key()
+                        .unwrap()
+                ),
+                1
+            );
+            let hybrid = fixture
+                .search("train trip")
+                .within(name)
+                .hybrid(1.0, 2.0, None)
+                .unwrap();
+            let page = hybrid.paginate(1, 1).await.unwrap();
+            assert_eq!(number(&page.items()[0].get_scout_key().unwrap()), 1);
+        })
+        .await;
+    fixture
+        .app
+        .artisan(["scout:delete-index", "Article"])
+        .await
+        .assert_successful();
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@ use std::{any::type_name, sync::Arc};
 
 use openrust::{
     contracts::config::Repository,
-    search::{Document, Typesense},
+    search::{self, Document, Typesense},
 };
 use serde_json::{Map, Value as Json, json};
 
@@ -10,7 +10,13 @@ use super::{
     Engine, SearchResults,
     remote::{field_name, filters},
 };
-use crate::{Builder, Error, Result, ScoutFuture, Searchable, jobs, searchable::normalized_key};
+use crate::{
+    Builder, Error, Result, ScoutFuture, SearchEmbedding, Searchable, jobs,
+    searchable::normalized_key,
+};
+
+mod embedding;
+use embedding::Embedding;
 
 const SOFT_DELETED: &str = "__soft_deleted";
 const PER_REQUEST: u64 = 250;
@@ -64,10 +70,15 @@ impl TypesenseEngine {
             .unwrap_or_default()
     }
 
-    fn schema(&self, model: &impl Searchable, name: &str) -> Result<Json> {
+    fn schema<M: Searchable>(
+        &self,
+        model: &M,
+        name: &str,
+        embedding: Option<&Embedding>,
+    ) -> Result<Json> {
         let mut schema = match model.typesense_collection_schema()? {
             Some(schema) => schema,
-            None => self.model_settings_for(model)["collection-schema"]
+            None => self.model_settings::<M>()["collection-schema"]
                 .as_object()
                 .cloned()
                 .ok_or_else(|| {
@@ -89,11 +100,10 @@ impl TypesenseEngine {
         {
             fields.push(json!({"name":SOFT_DELETED,"type":"int32","facet":true}));
         }
+        if let Some(embedding) = embedding {
+            embedding.prepare_field(fields)?;
+        }
         Ok(Json::Object(schema))
-    }
-
-    fn model_settings_for<M: Searchable>(&self, _: &M) -> Json {
-        self.model_settings::<M>()
     }
 
     fn import_action(&self) -> Result<String> {
@@ -145,10 +155,11 @@ impl TypesenseEngine {
             .as_object()
             .ok_or_else(|| Error::InvalidConfiguration("Typesense 查询选项必须为对象".into()))?;
         parameters.extend(options.clone());
-        if parameters
-            .get("query_by")
-            .and_then(Json::as_str)
-            .is_none_or(|value| value.trim().is_empty())
+        if !builder.semantic_search
+            && parameters
+                .get("query_by")
+                .and_then(Json::as_str)
+                .is_none_or(|value| value.trim().is_empty())
         {
             return Err(Error::InvalidConfiguration(
                 "Typesense 文本查询需要 query_by".into(),
@@ -229,6 +240,18 @@ impl TypesenseEngine {
             parameters.remove(reserved);
         }
         let end = offset.saturating_add(limit);
+        if builder.semantic_search || builder.hybrid_search.is_some() {
+            let embedding =
+                Embedding::configured(&self.model_settings::<M>())?.ok_or_else(|| {
+                    Error::InvalidConfiguration(format!(
+                        "模型 {} 未配置 Typesense 嵌入",
+                        type_name::<M>()
+                    ))
+                })?;
+            embedding
+                .apply_query(builder, &mut parameters, end.max(1000))
+                .await?;
+        }
         let mut result = SearchResults::default();
         while offset < end {
             let wanted = (end - offset).min(PER_REQUEST);
@@ -283,13 +306,23 @@ impl TypesenseEngine {
 }
 
 impl<M: Searchable> Engine<M> for TypesenseEngine {
+    fn supports_semantic_search(&self) -> bool {
+        true
+    }
+
     fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {
         Box::pin(async move {
             let Some(first) = models.first() else {
                 return Ok(());
             };
             let name = first.indexable_as()?;
+            let embedding = Embedding::configured(&self.model_settings::<M>())?;
+            let application = embedding
+                .as_ref()
+                .filter(|embedding| !embedding.is_native());
             let mut documents = Vec::new();
+            let mut inputs = Vec::new();
+            let mut positions = Vec::new();
             for model in models {
                 let mut fields = model.to_searchable_array()?;
                 if fields.is_empty() {
@@ -299,14 +332,46 @@ impl<M: Searchable> Engine<M> for TypesenseEngine {
                 if self.soft_delete && model.get_deleted_at_column().is_some() {
                     fields.insert(SOFT_DELETED.into(), json!(u8::from(model.trashed())));
                 }
+                if let Some(embedding) = application {
+                    match model.to_searchable_embedding()? {
+                        Some(SearchEmbedding::Text(text)) if !text.trim().is_empty() => {
+                            inputs.push(text);
+                            positions.push(documents.len());
+                        }
+                        Some(SearchEmbedding::Vector(vector)) => {
+                            embedding.validate_vector(&vector)?;
+                            fields.insert(embedding.attribute.clone(), json!(vector));
+                        }
+                        _ => {
+                            return Err(Error::InvalidConfiguration(
+                                "Typesense 应用嵌入需要非空文本或预计算向量".into(),
+                            ));
+                        }
+                    }
+                }
                 documents.push(Document::new(model_key(model)?, fields));
+            }
+            if let Some(embedding) = application
+                && !inputs.is_empty()
+            {
+                let vectors = search::embed_texts(
+                    type_name::<M>(),
+                    embedding.application_dimensions()?,
+                    inputs,
+                )
+                .await?;
+                for (position, vector) in positions.into_iter().zip(vectors) {
+                    documents[position]
+                        .fields
+                        .insert(embedding.attribute.clone(), json!(vector));
+                }
             }
             if !documents.is_empty() {
                 self.client
                     .import_documents(
                         &name,
                         &documents,
-                        &self.schema(first, &name)?,
+                        &self.schema(first, &name, embedding.as_ref())?,
                         &self.import_action()?,
                     )
                     .await?;

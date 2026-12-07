@@ -48,6 +48,10 @@ Under `scout.typesense.model-settings`, use the model’s full Rust type name as
 
 `scout:import` and model synchronization create the collection on the first write. Typesense stores the Scout key as a string `id`. Use another sortable field to order results. `scout:flush` drops the model’s collection, and `scout:delete-index` accepts a registered alias or index name. Use `within(...)` to query a named collection and `paginate_raw` to inspect the provider response.
 
+Configure the vector field under the model’s `embedding` settings. Set `attribute` to the vector field name. The default `application` driver requires a positive `dimensions` value and uses the function registered with `services.search().embed_with(...)`. The model’s `to_searchable_embedding()` can return text or a precomputed vector. For `driver: "typesense"`, define a `float[]` field and its `embed` settings in the collection schema so Typesense generates embeddings.
+
+Use `semantic(Some(0.8))` or `hybrid(1.0, 3.0, Some(0.8))`. Supply a precomputed query with `options(...)` and a `vector` array. Hybrid search requires at least one text field in `query_by`. The raw hit includes `vector_distance` when Typesense reports it.
+
 ## Searchable Models {#searchable-models}
 
 Implement `openrust_scout::Searchable` on an existing `Model + Clone`. Its default `to_searchable_array` uses `to_array`; override it to choose fields. `should_be_searchable` controls eligibility; `search_index_should_be_updated` controls automatic updates.

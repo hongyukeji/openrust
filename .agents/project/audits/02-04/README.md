@@ -1167,6 +1167,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - Scout Typesense 的语义与混合搜索、多节点故障转移、非根路径配置、分组和两个模型覆写入口的独立行为验收仍开放。PHP 独有的远程驱动与 Turbopuffer 按所属契约继续核对。
 - 根应用 Scout 关闭、单独启用及与 Inertia 组合启用均通过实际 Artisan 验收。启用组合核对 Typesense 端口和导入操作进入缓存配置。全仓格式、严格 Clippy、三语文档构建和 30 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
 
+## LR-05 Scout Typesense 向量与混合搜索
+
+- 从 `master` 的 `0033288577228068659239f12523bcfa55fb6ce3` 接续。复用固定 Laravel Rust 的应用嵌入分批生成及 Typesense 多查询客户端。按固定 Scout 对齐逐模型的向量字段、应用与服务嵌入选择、显式查询向量、混合搜索权重及余弦阈值换算。应用模式以配置的维数创建或校验集合向量字段。原生模式使用集合结构指定的服务嵌入器，混合模式按字段配置保留关键词前缀。 [固定 Rust Typesense](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/engines/typesense.rs) · [固定 Scout Typesense](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Engines/TypesenseEngine.php#L479-L603) · [Typesense 29.0 向量搜索](https://typesense.org/docs/29.0/api/vector-search.html)
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 和真实 Typesense 29.0 下，Scout 集成 18 项、框架 Typesense 4 项通过。数据库 Worker 写入应用向量，HTTP 验证混合分页和原始命中距离，应用消费者验证显式向量、维数和阈值失败。Artisan 导入后以本地 `ts/all-MiniLM-L12-v2` 实测服务端嵌入、语义模型映射和混合分页。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-typesense-vectors/`。
+- 多节点故障转移、服务路径、分组结果和模型覆写入口仍待实际消费者验收。
+- MySQL 8.4.13 和 PostgreSQL 18.7 的 Scout 常规回归通过。根应用 Scout 关闭、单独启用及与 Inertia 组合启用均通过实际 Artisan 验收。全仓格式、严格 Clippy、三语文档构建和 30 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。
