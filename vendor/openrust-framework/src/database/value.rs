@@ -1,3 +1,5 @@
+use std::fmt;
+
 use sqlx::{
     Column as _, Row as _, TypeInfo as _, ValueRef as _,
     mysql::MySqlRow,
@@ -183,13 +185,69 @@ macro_rules! integer_values {
 integer_values!(Integer, i64; i8, i16, i32);
 integer_values!(Unsigned, u64; u8, u16, u32, u64);
 
+/// 以文本保存的原生 SQL 类型，用于保留游标的排序键类型。
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CursorValueKind {
+    Date,
+    Time,
+    DateTime,
+    Timestamp,
+    Decimal,
+    Uuid,
+    Ulid,
+}
+
+impl CursorValueKind {
+    pub(super) fn postgres(kind: &str) -> Option<Self> {
+        match kind {
+            "TIMESTAMP" => Some(Self::DateTime),
+            "TIMESTAMPTZ" => Some(Self::Timestamp),
+            "NUMERIC" => Some(Self::Decimal),
+            "UUID" => Some(Self::Uuid),
+            kind => Self::calendar(kind),
+        }
+    }
+
+    pub(super) fn mysql(kind: &str) -> Option<Self> {
+        match kind {
+            "DATETIME" => Some(Self::DateTime),
+            "TIMESTAMP" => Some(Self::Timestamp),
+            "DECIMAL" => Some(Self::Decimal),
+            kind => Self::calendar(kind),
+        }
+    }
+
+    fn calendar(kind: &str) -> Option<Self> {
+        match kind {
+            "DATE" => Some(Self::Date),
+            "TIME" => Some(Self::Time),
+            _ => None,
+        }
+    }
+}
+
 /// Ordered columns from a query. Repeated column names are preserved.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Row(Vec<(String, Value)>);
+#[derive(Clone)]
+pub struct Row(
+    Vec<(String, Value)>,
+    Option<Box<[(usize, CursorValueKind)]>>,
+);
+
+impl fmt::Debug for Row {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Row").field(&self.0).finish()
+    }
+}
+
+impl PartialEq for Row {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
 
 impl Row {
     pub(super) fn from_columns(columns: Vec<(String, Value)>) -> Self {
-        Self(columns)
+        Self(columns, None)
     }
 
     pub(crate) fn into_columns(self) -> Vec<(String, Value)> {
@@ -212,6 +270,13 @@ impl Row {
     pub fn get_at(&self, index: usize) -> Option<&Value> {
         self.0.get(index).map(|(_, value)| value)
     }
+    pub(in crate::database) fn cursor_kind(&self, column: &str) -> Option<CursorValueKind> {
+        let kinds = self.1.as_deref()?;
+        let index = self.0.iter().position(|(name, _)| name == column)?;
+        kinds
+            .iter()
+            .find_map(|(ordinal, kind)| (*ordinal == index).then_some(*kind))
+    }
     pub(super) fn scalar(mut self) -> DatabaseResult<Value> {
         if self.0.len() != 1 {
             return Err(DatabaseError::InvalidScalar);
@@ -221,9 +286,10 @@ impl Row {
 }
 
 macro_rules! decode_row {
-    ($function:ident, $row:ty, $decode:expr) => {
+    ($function:ident, $row:ty, $decode:expr, $kind:expr) => {
         pub(super) fn $function(row: $row) -> DatabaseResult<Row> {
             let mut values = Vec::with_capacity(row.len());
+            let mut cursor_kinds = Vec::new();
             for (index, column) in row.columns().iter().enumerate() {
                 let raw = row
                     .try_get_raw(index)
@@ -231,18 +297,26 @@ macro_rules! decode_row {
                 let value = if raw.is_null() {
                     Value::Null
                 } else {
-                    $decode(&row, index, raw.type_info().name())?
+                    let kind = raw.type_info();
+                    let value = $decode(&row, index, kind.name())?;
+                    if let Some(cursor_kind) = ($kind)(kind.name()) {
+                        cursor_kinds.push((index, cursor_kind));
+                    }
+                    value
                 };
                 values.push((column.name().to_owned(), value));
             }
-            Ok(Row(values))
+            Ok(Row(
+                values,
+                (!cursor_kinds.is_empty()).then(|| cursor_kinds.into_boxed_slice()),
+            ))
         }
     };
 }
 
-decode_row!(sqlite, SqliteRow, sqlite_value);
-decode_row!(mysql, MySqlRow, mysql_value);
-decode_row!(postgres, PgRow, postgres_value);
+decode_row!(sqlite, SqliteRow, sqlite_value, |_: &str| None);
+decode_row!(mysql, MySqlRow, mysql_value, CursorValueKind::mysql);
+decode_row!(postgres, PgRow, postgres_value, CursorValueKind::postgres);
 
 pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     if kind == "vector" {

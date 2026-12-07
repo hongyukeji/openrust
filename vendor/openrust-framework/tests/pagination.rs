@@ -1,7 +1,10 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{extract::State, handler::Handler as _};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE};
+use base64::{
+    Engine as _,
+    engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
+};
 use futures_util::TryStreamExt as _;
 use openrust::{
     contracts::{
@@ -309,6 +312,7 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/native-page", native_page)?;
     Route::get("/pending-page", pending_pages)?;
     Route::get("/pending-bad-column", pending_bad_column)?;
+    Route::get("/typed-cursor-keys", typed_cursor_keys)?;
     Route::get("/length", length_page)?;
     Route::get("/multiple", multiple_pages)?;
     Route::get("/simple", simple_page)?;
@@ -413,6 +417,101 @@ fn pending_bad_column(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
         assert!(matches!(result, Err(DatabaseError::InvalidScalar)));
         Response::json(StatusCode::OK, json!({"bad_column":true}))
     })
+}
+
+#[openrust::model::model(table = "pagination_typed_keys")]
+struct TypedCursorItem {
+    id: i64,
+}
+
+#[derive(openrust::database::FromRow)]
+struct TypedCursorProjection {
+    id: i64,
+}
+
+const TYPED_CURSOR_ORDER: &[&str] = &[
+    "day_key",
+    "clock_key",
+    "local_key",
+    "instant_key",
+    "identifier_key",
+    "amount",
+    "id",
+];
+
+fn typed_cursor_keys(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let mut query = Db::table("pagination_typed_keys")?;
+        let mut models = TypedCursorItem::query();
+        for column in TYPED_CURSOR_ORDER {
+            query = query.order_by_column(*column, "asc");
+            models = models.order_by_column(*column, "asc");
+        }
+        let page = query
+            .cursor_paginate::<TypedCursorProjection>(1)
+            .cursor_name("row")
+            .await?
+            .map(|item| item.id);
+        let models = models
+            .cursor_paginate(1)
+            .cursor_name("model")
+            .await?
+            .map(|item| item.id);
+        Response::json(StatusCode::OK, json!({"query": page, "model": models}))
+    })
+}
+
+async fn prepare_typed_cursor_keys(connection: &Connection) -> DatabaseResult<()> {
+    let types = match connection.get_driver_name() {
+        "pgsql" => [
+            "DATE",
+            "TIME(6)",
+            "TIMESTAMP(6)",
+            "TIMESTAMPTZ(6)",
+            "UUID",
+            "DECIMAL(60, 30)",
+        ],
+        "mysql" => [
+            "DATE",
+            "TIME(6)",
+            "DATETIME(6)",
+            "TIMESTAMP(6)",
+            "CHAR(36)",
+            "DECIMAL(60, 30)",
+        ],
+        _ => ["TEXT"; 6],
+    };
+    connection
+        .statement("DROP TABLE IF EXISTS pagination_typed_keys", &[])
+        .await?;
+    let columns = TYPED_CURSOR_ORDER
+        .iter()
+        .zip(types)
+        .map(|(key, sql_type)| format!("{key} {sql_type} NOT NULL"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    connection
+        .statement(
+            &format!("CREATE TABLE pagination_typed_keys (id BIGINT PRIMARY KEY, {columns})"),
+            &[],
+        )
+        .await?;
+    for id in 1..=3 {
+        connection
+            .statement(
+                &format!(
+                    concat!(
+                        "INSERT INTO pagination_typed_keys VALUES ({id}, '2026-01-02', '12:13:14.123456', ",
+                        "'2026-01-02 08:09:10.123456', '2026-01-02 08:09:10.123456', ",
+                        "'018d9011-01c0-7cc1-b351-a1ab00000001', '12345678901234567890123456.12345678901234567890123456789{id}')"
+                    ),
+                    id = id,
+                ),
+                &[],
+            )
+            .await?;
+    }
+    Ok(())
 }
 
 fn native_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -3117,6 +3216,18 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     ] {
         connection.statement(sql, &[]).await?;
     }
+    prepare_typed_cursor_keys(&connection).await?;
+    let lookahead = connection
+        .table("pagination_activities")
+        .select(["id", "subject_id"])
+        .order_by_column("id", "asc")
+        .order_by_column("subject_id", "asc")
+        .cursor_paginate::<TypedCursorProjection>(4)
+        .await;
+    assert!(matches!(
+        lookahead,
+        Err(DatabaseError::Pagination(PaginationError::InvalidCursor))
+    ));
     let table = || connection.table("pagination_articles");
     if connection.get_driver_name() == "mysql" {
         let mut session = connection.begin_transaction().await?;
@@ -3446,6 +3557,68 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert!(pending["previous_link"].is_null());
     let next_page = request(address, next).await;
     assert_eq!(next_page["cursor"]["data"], json!([3, 4]));
+    let typed = request(address, "/api/typed-cursor-keys").await;
+    let typed_query = &typed["query"];
+    assert_eq!(typed_query["data"], json!([1]));
+    let token = typed_query["next_cursor"].as_str().unwrap();
+    assert_eq!(token, typed["model"]["next_cursor"].as_str().unwrap());
+    let keys: Json = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(token).unwrap()).unwrap();
+    if connection.get_driver_name() == "sqlite" {
+        assert_eq!(keys["day_key"], "2026-01-02");
+        assert_eq!(keys["instant_key"], "2026-01-02 08:09:10.123456");
+        assert!(keys["amount"].is_string());
+    } else {
+        assert_eq!(keys["day_key"]["date"], "2026-01-02");
+        assert_eq!(keys["clock_key"]["time"], "12:13:14.123456");
+        assert_eq!(keys["local_key"]["datetime"], "2026-01-02T08:09:10.123456");
+        assert_eq!(
+            keys["instant_key"]["timestamp"],
+            "2026-01-02T08:09:10.123456Z"
+        );
+        let amount = keys["amount"]["decimal"]
+            .as_str()
+            .unwrap()
+            .parse::<openrust::numeric::Decimal>()
+            .unwrap();
+        assert_eq!(
+            amount,
+            "12345678901234567890123456.123456789012345678901234567891"
+                .parse::<openrust::numeric::Decimal>()
+                .unwrap()
+        );
+        if connection.get_driver_name() == "pgsql" {
+            assert_eq!(
+                keys["identifier_key"]["uuid"],
+                "018d9011-01c0-7cc1-b351-a1ab00000001"
+            );
+        }
+    }
+    let mut with_ulid = keys.clone();
+    with_ulid["extra"] = json!({"ulid": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "z_extension": true});
+    let tagged = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&with_ulid).unwrap());
+    let next_typed = request(
+        address,
+        &format!("/api/typed-cursor-keys?row={tagged}&model={tagged}"),
+    )
+    .await;
+    assert_eq!(next_typed["query"]["data"], json!([2]));
+    assert_eq!(next_typed["model"]["data"], json!([2]));
+    with_ulid["extra"] = json!({"ulid": "invalid"});
+    let invalid = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&with_ulid).unwrap());
+    let first_typed = request(address, &format!("/api/typed-cursor-keys?row={invalid}")).await;
+    assert_eq!(first_typed["query"]["data"], json!([1]));
+    with_ulid["extra"] = json!({"timestamp": "2026-01-02T08:09:10"});
+    let unzoned = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&with_ulid).unwrap());
+    let first_typed = request(address, &format!("/api/typed-cursor-keys?row={unzoned}")).await;
+    assert_eq!(first_typed["query"]["data"], json!([1]));
+    let back = next_typed["query"]["prev_cursor"].as_str().unwrap();
+    let previous_typed = request(
+        address,
+        &format!("/api/typed-cursor-keys?row={back}&model={back}"),
+    )
+    .await;
+    assert_eq!(previous_typed["query"]["data"], json!([1]));
+    assert_eq!(previous_typed["model"]["data"], json!([1]));
     let padded = URL_SAFE.encode(br#"{"_pointsToNextItems":true,"id":2,"other":150}"#);
     assert!(padded.ends_with('='));
     let next_padded = request(address, &format!("/api/pending-page?since={padded}")).await;

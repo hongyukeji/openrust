@@ -960,6 +960,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 以 `cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test inertia_scroll --no-run` 构建，随后运行 17 项测试。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 TCP HTTP 消费者验证带填充游标、额外键、缺失键、前后翻页及显式选项拒绝不匹配的键。Inertia 验证当前页保留原始填充文本和超长游标失败。三语 VitePress 构建及 18 项浏览器检查通过，品牌扫描维持原 44 条诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-cursor-request/`。
 - MySQL 8.4.13 独立探针使用两条仅在最后一位小数有差异的 `DECIMAL(65,30)` 记录。预备语句中传入文本边界和显式 `CAST` 的对照都只返回大于边界的记录。待结合框架游标线协议验收实际驱动绑定。
 
+## LR-03 原生游标排序键
+
+- 从 `master` 的 `30eb4876a` 接续。固定 Laravel Rust 对原生日期、时间、无时区与带时区的时间戳、十进制数及 UUID 写入对应游标标签，并读取 ULID 标签。SQLite 使用数据库返回的整数、浮点或文本类型。固定实现也检查预读行的排序键。 [固定游标编解码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs) · [固定原生行读取](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/neutral/row.rs)
+- 原生查询和 Eloquent 水合复用已有的行值解码与驱动绑定，并在游标边界保留类型标签。显式 `CursorOptions` 继续支持既有标量游标。MySQL 维持预备语句绑定，PostgreSQL 依服务端推断类型转换参数。链式分页核对预读行的排序键，预读行不会解码成分页结果类型。
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --features inertia --test pagination --test inertia_scroll --no-run`，两个测试二进制共 17 项通过。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的 TCP HTTP 验证 Query Builder 和 Eloquent 生成相同游标、前后翻页、有效和无效的 ULID 标签、拒绝缺少偏移量的时间戳标签，以及拒绝预读行的空排序键。MySQL 和 PostgreSQL 使用仅末位小数有差异的记录，游标能精确定位。PostgreSQL DECIMAL 的返回刻度与 MySQL 不同，回归按精确数值比较。Windows x64 的两个测试目标通过 Rust 1.95.0 严格 Clippy。三语 VitePress 构建及 18 项浏览器检查通过。证据位于 `target/tmp/rel-v01-wsl/lr03-typed-cursor-keys/`。
+- 固定上游还有限定列名、投影别名及分组游标契约。当前分页器在部分路径使用结果列名作为游标键，并限制分组查询，后续按实际消费者继续对齐。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

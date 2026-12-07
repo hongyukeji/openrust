@@ -2,7 +2,8 @@ use std::{collections::HashSet, mem};
 
 use crate::{
     database::{
-        AnyRow, DatabaseError, DatabaseResult, FromRow, Row, Value, events::with_query_caller,
+        AnyRow, CursorValueKind, DatabaseError, DatabaseResult, FromRow, Row, Value,
+        events::with_query_caller,
     },
     pagination::{
         Cursor, CursorOptions, CursorPaginator, Links, OffsetPage, PageOptions, Paginate,
@@ -18,6 +19,7 @@ pub(in crate::database) struct CursorPage {
     pub cursor: Option<Cursor>,
     pub names: Vec<String>,
     pub hidden_order_columns: Vec<String>,
+    pub typed: bool,
 }
 
 pub(in crate::database) enum CursorSelection {
@@ -223,20 +225,22 @@ impl<'connection> Builder<'connection> {
                 let query = query.into_query();
                 let decode = query.row_mapper::<T>();
                 let rows = query.select().await?;
-                // 预读行仅用于检测下一页，不解码成应用模型。
+                // 预读行也须具有有效排序键，但不解码成应用模型。
                 let items = rows
                     .into_iter()
-                    .enumerate()
-                    .map(|(index, row)| {
-                        let keys = ((index as u64) < size)
-                            .then(|| cursor_keys(&row, &names))
-                            .transpose()?;
+                    .map(|row| {
+                        let keys = cursor_keys(&row, &names)?;
                         Ok((row, keys))
                     })
                     .collect::<DatabaseResult<Vec<_>>>()?;
                 CursorPaginator::from_ordered(items, size, links, cursor, |(_, keys), next| {
-                    let keys = keys.as_ref().ok_or(PaginationError::InvalidCursor)?;
-                    Cursor::from_keys(names.iter().map(String::as_str).zip(keys), next)
+                    Cursor::from_keys(
+                        names
+                            .iter()
+                            .zip(keys)
+                            .map(|(name, (value, kind))| (name.as_str(), value, *kind)),
+                        next,
+                    )
                 })?
                 .try_map(|(row, _)| decode(&row))
             }))
@@ -277,7 +281,7 @@ impl<'connection> Builder<'connection> {
                 size,
                 Links::current(cursor_name),
                 cursor,
-                |row, next| make_cursor(|name| row.get(name), &names, next),
+                |row, next| make_cursor(|name| row.get(name), |_| None, &names, next),
             )?)
         })
     }
@@ -308,6 +312,7 @@ impl<'connection> Builder<'connection> {
         selection: CursorSelection,
         project_joined_orders: bool,
     ) -> DatabaseResult<CursorPage> {
+        let typed = matches!(&selection, CursorSelection::Text(_));
         let CursorWindow {
             query,
             cursor,
@@ -332,6 +337,7 @@ impl<'connection> Builder<'connection> {
             cursor,
             names,
             hidden_order_columns,
+            typed,
         })
     }
 
@@ -358,16 +364,17 @@ impl<'connection> Builder<'connection> {
         self.executor.bind()?;
         let order = self.cursor_order()?;
         let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
+        let mysql = self.grammar()?.is_mysql();
         let position = match selection {
             CursorSelection::Exact(Some(cursor)) => {
-                let keys = cursor.keys(&names)?;
+                let keys = cursor.keys(&names, mysql)?;
                 Some((cursor, keys))
             }
             CursorSelection::Exact(None) => None,
             CursorSelection::Text(text) => text
                 .and_then(|text| Cursor::from_encoded(&text).ok())
                 .and_then(|cursor| {
-                    let keys = cursor.keys_for_order(&names).ok()?;
+                    let keys = cursor.keys_for_order(&names, mysql).ok()?;
                     Some((cursor, keys))
                 }),
         };
@@ -640,17 +647,20 @@ fn valid_key(value: &Value) -> bool {
     }
 }
 
-fn cursor_keys(row: &AnyRow, names: &[String]) -> DatabaseResult<Vec<Value>> {
+fn cursor_keys(
+    row: &AnyRow,
+    names: &[String],
+) -> DatabaseResult<Vec<(Value, Option<CursorValueKind>)>> {
     names
         .iter()
         .map(|name| {
-            let value = row
-                .try_get::<Value>(name.as_str())
+            let (value, kind) = row
+                .cursor_value(name)
                 .map_err(|_| PaginationError::InvalidCursor)?;
             if !valid_key(&value) {
                 return Err(PaginationError::InvalidCursor.into());
             }
-            Ok(value)
+            Ok((value, kind))
         })
         .collect()
 }
@@ -674,13 +684,18 @@ pub(in crate::database) fn validate_cursor_keys<'a, T: 'a>(
 
 pub(in crate::database) fn make_cursor<'a>(
     get: impl Fn(&str) -> Option<&'a Value>,
+    kind: impl Fn(&str) -> Option<CursorValueKind>,
     names: &[String],
     next: bool,
 ) -> Result<Cursor, PaginationError> {
     Cursor::from_keys(
-        names
-            .iter()
-            .map(|name| (name.as_str(), get(name).expect("validated cursor column"))),
+        names.iter().map(|name| {
+            (
+                name.as_str(),
+                get(name).expect("validated cursor column"),
+                kind(name),
+            )
+        }),
         next,
     )
 }

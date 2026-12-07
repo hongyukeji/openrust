@@ -114,6 +114,7 @@ pub use query::{Search, Values, Vector, excluded, search, vector};
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use sqlx;
+pub(crate) use value::CursorValueKind;
 #[doc(hidden)]
 pub use value::{__NewtypeValue, __enum_value};
 pub use value::{Row, Value};

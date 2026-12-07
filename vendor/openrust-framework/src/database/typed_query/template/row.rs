@@ -12,7 +12,7 @@ use ulid::Ulid;
 use uuid::Uuid;
 
 use crate::{
-    database::{Connection, DatabaseError, DatabaseResult, Value, value},
+    database::{Connection, CursorValueKind, DatabaseError, DatabaseResult, Value, value},
     numeric::Decimal,
 };
 
@@ -94,6 +94,34 @@ impl AnyRow {
         }?;
         T::decode_query_value(value)
     }
+
+    pub(in crate::database) fn cursor_value(
+        &self,
+        name: &str,
+    ) -> DatabaseResult<(Value, Option<CursorValueKind>)> {
+        let column = QueryColumn::Name(name);
+        match self {
+            Self::Postgres(row) => {
+                read_column(row, column, (Value::Null, None), |row, index, kind| {
+                    Ok((
+                        value::postgres_value(row, index, kind)?,
+                        CursorValueKind::postgres(kind),
+                    ))
+                })
+            }
+            Self::MySql(row) => {
+                read_column(row, column, (Value::Null, None), |row, index, kind| {
+                    Ok((
+                        value::mysql_value(row, index, kind)?,
+                        CursorValueKind::mysql(kind),
+                    ))
+                })
+            }
+            Self::Sqlite(row) => {
+                read_value(row, column, value::sqlite_value).map(|value| (value, None))
+            }
+        }
+    }
 }
 
 fn read_value<R: Row>(
@@ -101,6 +129,19 @@ fn read_value<R: Row>(
     column: QueryColumn<'_>,
     decode: impl FnOnce(&R, usize, &str) -> DatabaseResult<Value>,
 ) -> DatabaseResult<Value>
+where
+    usize: ColumnIndex<R>,
+    for<'a> &'a str: ColumnIndex<R>,
+{
+    read_column(row, column, Value::Null, decode)
+}
+
+fn read_column<R: Row, T>(
+    row: &R,
+    column: QueryColumn<'_>,
+    null: T,
+    decode: impl FnOnce(&R, usize, &str) -> DatabaseResult<T>,
+) -> DatabaseResult<T>
 where
     usize: ColumnIndex<R>,
     for<'a> &'a str: ColumnIndex<R>,
@@ -114,7 +155,7 @@ where
         .try_get_raw(index)
         .map_err(DatabaseError::driver("read neutral query column"))?;
     if raw.is_null() {
-        return Ok(Value::Null);
+        return Ok(null);
     }
     decode(row, index, raw.type_info().name())
 }

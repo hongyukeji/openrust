@@ -5152,6 +5152,16 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         links: Links,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<CursorPaginator<M>> {
+        let key_kinds: BTreeMap<_, _> = if let Some(row) = page.rows.first().filter(|_| page.typed)
+        {
+            page.names
+                .iter()
+                .filter_map(|name| row.cursor_kind(name).map(|kind| (name.as_str(), kind)))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
+        let validate_rows = if page.typed { u64::MAX } else { page.size };
         let raw_keys = callbacks.is_empty().then(|| {
             page.rows
                 .iter()
@@ -5183,15 +5193,25 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         load_eager(hydration.eager, &mut models).await?;
         if let Some(raw_keys) = raw_keys {
             // 关联水合会把 Pivot 投影移出模型，游标仍使用查询返回的排序值。
-            query::validate_cursor_keys(raw_keys.iter(), page.size, &page.names, |keys, name| {
-                keys.get(name)
-            })?;
+            query::validate_cursor_keys(
+                raw_keys.iter(),
+                validate_rows,
+                &page.names,
+                |keys, name| keys.get(name),
+            )?;
             let mut paginator = CursorPaginator::from_ordered(
                 models.into_iter().zip(raw_keys).collect(),
                 page.size,
                 links,
                 page.cursor,
-                |(_, keys), next| query::make_cursor(|name| keys.get(name), &page.names, next),
+                |(_, keys), next| {
+                    query::make_cursor(
+                        |name| keys.get(name),
+                        |name| key_kinds.get(name).copied(),
+                        &page.names,
+                        next,
+                    )
+                },
             )?
             .map(|(model, _)| model);
             paginator.apply_model_collection();
@@ -5200,10 +5220,15 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let models: Vec<_> = run_after_query(callbacks, M::new_collection(models))?
             .into_iter()
             .collect();
-        query::validate_cursor_keys(models.iter(), page.size, &page.names, M::get_attribute)?;
+        query::validate_cursor_keys(models.iter(), validate_rows, &page.names, M::get_attribute)?;
         let paginator =
             CursorPaginator::from_ordered(models, page.size, links, page.cursor, |model, next| {
-                query::make_cursor(|name| model.get_attribute(name), &page.names, next)
+                query::make_cursor(
+                    |name| model.get_attribute(name),
+                    |name| key_kinds.get(name).copied(),
+                    &page.names,
+                    next,
+                )
             })?;
         if page.hidden_order_columns.is_empty() {
             return Ok(paginator);

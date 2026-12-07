@@ -60,6 +60,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `cursor_paginate` compares the values of ordered columns and fetches one extra row. Pass the returned `next_cursor` or `prev_cursor` in the request. Use `.cursor_name("after")` to change the query parameter and `.cursor(token)` to supply owned or borrowed cursor text. `None` reads the request. URL-safe Base64 input accepts optional padding. The token must contain every sort column. Malformed text or a missing sort column starts on the first page. Inertia scroll metadata keeps the accepted cursor text for the current page. In Query Builder, order by selected, non-null scalar columns with a unique final tie-breaker. An Eloquent query without an explicit order uses the primary key. Grouped queries, unions and raw order expressions use offset pagination.
 
+The extra row also needs a non-null value for every sort key. PostgreSQL and MySQL cursors retain native calendar and decimal types. PostgreSQL also retains native UUIDs. SQLite cursors use the stored scalar values. The cursor reader accepts a tagged ULID value.
+
 `next_cursor()`, `previous_cursor()`, `next_page_url()`, and `previous_page_url()` return `Option<String>`. Use `next_cursor_value()` or `previous_cursor_value()` when a `CursorOptions` call needs a borrowed `Cursor`. That API requires an exact match with the query's sort keys. A cursor that exceeds the encoding limit has no text or URL. Serializing that page reports the encoding error.
 
 All three paginator types implement `Clone` when their items do. A clone has its own link options, so it can use a different path or query string.
