@@ -1,4 +1,5 @@
 use openrust::process::{Command, Error, Factory};
+use openrust::time::ToSpan;
 
 #[tokio::test]
 async fn streamed_fake_output_reaches_the_callback_without_replay() {
@@ -54,8 +55,14 @@ async fn fake_configuration_and_results_are_isolated() {
         .env([("MODE", "test")])
         .remove_env("HOME")
         .input(b"payload")
+        .timeout(5.minutes())
+        .idle_timeout(30.seconds())
         .run();
-    let right_run = right.run(["tool", "value with spaces"]);
+    let right_run = right
+        .command(["tool", "value with spaces"])
+        .timeout((-1).seconds())
+        .idle_timeout(0.seconds())
+        .run();
     let (left_result, right_result) = tokio::join!(left_run, right_run);
     let left_result = left_result.unwrap();
     assert_eq!(left_result.exit_code(), 3);
@@ -68,6 +75,8 @@ async fn fake_configuration_and_results_are_isolated() {
     assert_eq!(right_result.unwrap().output(), b"right");
     left.assert_ran(|process, result| {
         result.is_some_and(|result| result.exit_code() == 3)
+            && process.timeout() == Some(5.minutes().into())
+            && process.idle_timeout() == Some(30.seconds().into())
             && process
                 .environment
                 .get(std::ffi::OsStr::new("MODE"))
@@ -75,7 +84,10 @@ async fn fake_configuration_and_results_are_isolated() {
             && process.environment.get(std::ffi::OsStr::new("HOME")) == Some(&None)
             && process.input == b"payload"
     });
-    right.assert_ran_times(|_, _| true, 1);
+    right.assert_ran_times(
+        |process, _| process.timeout().is_none() && process.idle_timeout().is_none(),
+        1,
+    );
     assert!(matches!(
         left.run(["other"]).await,
         Err(Error::StrayProcess)
@@ -366,6 +378,7 @@ mod unix {
     }
     #[tokio::test]
     async fn timeouts_and_cancellation_kill_the_unix_process_group() {
+        use openrust::time::ToSpan;
         let factory = Factory::new();
         let directory = TestDirectory::new();
         let script = "(sleep 0.45; printf survived > marker) & printf ready; wait";
@@ -373,7 +386,7 @@ mod unix {
         let result = factory
             .command(script)
             .path(&directory.0)
-            .timeout(Duration::from_millis(100))
+            .timeout(100.milliseconds())
             .run()
             .await;
         assert!(matches!(result, Err(Error::TimedOut { idle: false, .. })));
@@ -382,7 +395,7 @@ mod unix {
         let result = factory
             .command(script)
             .path(&directory.0)
-            .idle_timeout(Duration::from_millis(100))
+            .idle_timeout(100.milliseconds())
             .run()
             .await;
         assert!(matches!(result, Err(Error::TimedOut { idle: true, .. })));

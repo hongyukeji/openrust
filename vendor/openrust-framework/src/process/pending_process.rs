@@ -142,12 +142,14 @@ impl PendingProcess {
         self
     }
 
-    pub fn timeout(mut self, timeout: Duration) -> Self {
+    pub fn timeout(mut self, timeout: impl Into<crate::time::ExactDuration>) -> Self {
+        let timeout = Duration::from(timeout.into());
         self.timeout = (!timeout.is_zero()).then_some(timeout);
         self
     }
 
-    pub fn idle_timeout(mut self, timeout: Duration) -> Self {
+    pub fn idle_timeout(mut self, timeout: impl Into<crate::time::ExactDuration>) -> Self {
+        let timeout = Duration::from(timeout.into());
         self.idle_timeout = (!timeout.is_zero()).then_some(timeout);
         self
     }

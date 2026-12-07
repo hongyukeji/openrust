@@ -76,6 +76,11 @@
 - 从 `beadefec34f7e1267b3af67ce4b292dde931e999` 接续。类型化 CacheHeaders 对待渲染 Inertia 页面延后生成 ETag，由实际 Inertia 层渲染完成后应用条件响应，保留语言选择的私有缓存策略。Rust 1.95.0／WSL2 的 `inertia_http` 八项通过，覆盖实际 JSON 内容摘要、同页面 304、变更页面 200、资源版本冲突 409 及 HTML 页面。两项既有 TCP 缓存中间件回归、三语站点构建及六项浏览器检查通过。内层验收卷空间不足时持有 Cargo 锁清理七个旧测试可执行文件，共回收 1424117760 字节，复验通过。日志见 `target/tmp/rel-v01-wsl/lr04-inertia-cache-headers/`。 [固定 Inertia 缓存消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache_headers.rs)
 - 对固定本地源码 `89dda627d7cdf5510966f2efe43b9fb2ca4098bc` 复验默认关闭组合。Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test request_input` 的原生 CacheHeaders 与既有缓存验证器两个定向 TCP 测试，均通过。`cargo tree --locked --offline -p openrust-framework --no-default-features --edges normal` 确认默认框架依赖图没有 Inertia。日志见 `target/tmp/rel-v01-wsl/lr04-cache-headers-default/`。
 
+### 进程原生超时参数
+
+- 从 `f6c6827613bd4335729d769adfbe29575ff5f185` 接续。`PendingProcess::timeout`、`idle_timeout` 接收原生精确时长和日历区间，非正时长关闭对应时限。`RecordedProcess` 提供可选精确时长的同名读取入口，用于测试断言。旧版未找到对应的独立 Process 实现。 [固定进程实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/process/mod.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test processes`，18 项全部通过。实际 Unix 子进程验证总超时、空闲超时和进程组回收，替身记录验证分钟、秒、零值及负值。三语 VitePress 构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-process-time/`。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

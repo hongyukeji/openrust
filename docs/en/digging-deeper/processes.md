@@ -5,13 +5,12 @@
 Use `Process` from `openrust::support::facades` within an application. A command string runs through the platform shell. Pass an argument array when values should be passed literally. Outside an application, use `openrust::process::Factory`. The example below uses a Unix shell.
 
 ```rust
-use openrust::process::Factory;
-use std::time::Duration;
+use openrust::{process::Factory, time::ToSpan};
 
 let processes = Factory::new();
 let result = processes.command(["/bin/sh", "-c", r#"printf '%s' "$MODE""#])
     .env([("MODE", "test")])
-    .timeout(Duration::from_secs(2))
+    .timeout(2.seconds())
     .run()
     .await?
     .throw()?;
@@ -19,6 +18,8 @@ assert_eq!(result.output(), b"test");
 ```
 
 Set the working directory with `path`, add or remove environment variables with `env` and `remove_env`, and send bytes with `input`. The default timeout is 60 seconds. `idle_timeout` limits the time without output and `forever` removes the total deadline. Nonzero exit status is available through `exit_code`. Call `throw` to turn it into an error.
+
+Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()` and `30.seconds()`. Zero or negative durations disable the corresponding deadline. Recorded processes expose `timeout()` and `idle_timeout()` as optional exact durations for testing assertions.
 
 ## Running asynchronously {#running-asynchronously}
 

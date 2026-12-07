@@ -40,6 +40,18 @@ pub struct RecordedProcess {
     pub tty: bool,
 }
 
+impl RecordedProcess {
+    /// 返回记录的总超时时长。
+    pub fn timeout(&self) -> Option<crate::time::ExactDuration> {
+        self.timeout.map(Into::into)
+    }
+
+    /// 返回记录的空闲超时时长。
+    pub fn idle_timeout(&self) -> Option<crate::time::ExactDuration> {
+        self.idle_timeout.map(Into::into)
+    }
+}
+
 impl Factory {
     pub fn new() -> Self {
         Self::default()

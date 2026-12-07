@@ -5,13 +5,12 @@
 在應用程式內使用 `openrust::support::facades` 中的 `Process`。字串命令透過平台 Shell 執行。參數需要原樣傳入時，使用參數陣列。應用程式外使用 `openrust::process::Factory`。下方範例使用 Unix Shell。
 
 ```rust
-use openrust::process::Factory;
-use std::time::Duration;
+use openrust::{process::Factory, time::ToSpan};
 
 let processes = Factory::new();
 let result = processes.command(["/bin/sh", "-c", r#"printf '%s' "$MODE""#])
     .env([("MODE", "test")])
-    .timeout(Duration::from_secs(2))
+    .timeout(2.seconds())
     .run()
     .await?
     .throw()?;
@@ -19,6 +18,8 @@ assert_eq!(result.output(), b"test");
 ```
 
 用 `path` 設定工作目錄，用 `env` 和 `remove_env` 增刪環境變數，用 `input` 傳送位元組。預設逾時為 60 秒。`idle_timeout` 限制沒有輸出的時間，`forever` 取消總逾時。`exit_code` 可讀取非零結束代碼，`throw` 可將其轉成錯誤。
+
+`timeout` 和 `idle_timeout` 均支援 `5.minutes()` 和 `30.seconds()` 等原生時間區間。零或負時長關閉相應時限。測試中的程序紀錄透過 `timeout()` 和 `idle_timeout()` 傳回選用精確時長以進行斷言。
 
 ## 非同步執行 {#running-asynchronously}
 

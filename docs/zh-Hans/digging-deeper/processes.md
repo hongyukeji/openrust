@@ -5,13 +5,12 @@
 在应用内使用 `openrust::support::facades` 中的 `Process`。字符串命令通过平台 Shell 运行。参数需要按原样传入时，使用参数数组。应用外使用 `openrust::process::Factory`。下面的示例使用 Unix Shell。
 
 ```rust
-use openrust::process::Factory;
-use std::time::Duration;
+use openrust::{process::Factory, time::ToSpan};
 
 let processes = Factory::new();
 let result = processes.command(["/bin/sh", "-c", r#"printf '%s' "$MODE""#])
     .env([("MODE", "test")])
-    .timeout(Duration::from_secs(2))
+    .timeout(2.seconds())
     .run()
     .await?
     .throw()?;
@@ -19,6 +18,8 @@ assert_eq!(result.output(), b"test");
 ```
 
 用 `path` 设置工作目录，用 `env` 和 `remove_env` 增删环境变量，用 `input` 发送字节。默认超时为 60 秒。`idle_timeout` 限制无输出的时间，`forever` 取消总超时。`exit_code` 可读取非零退出码，`throw` 可将其转换为错误。
+
+`timeout` 和 `idle_timeout` 均支持 `5.minutes()` 和 `30.seconds()` 等原生时间区间。零或负时长关闭相应时限。测试中的进程记录通过 `timeout()` 和 `idle_timeout()` 返回可选精确时长以进行断言。
 
 ## 异步运行 {#running-asynchronously}
 
