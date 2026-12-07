@@ -111,6 +111,8 @@ pub fn callback(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 
 `driver("github", request)` 与 `with("github", request)` 借用当前请求，用户缓存仅存于该借用期，不在 manager 全局缓存。`redirect` 返回原生跳转响应。Session 保存随机 40 字符 state，回调先消费它再交换 code；缺失、不匹配、数组、空值及重放均失败。`enable_pkce()` 可选；在跳转与回调两次 provider 上同时启用，保存 96 字符 verifier 并发送 S256 challenge 与 verifier。
 
+Inertia 登录请求会发送 `X-Inertia`。Socialite 返回 `409 Conflict`，在 `X-Inertia-Location` 中提供授权地址，由浏览器整页跳转到供应商。普通链接收到 `302 Found`，通过 `Location` 跳转。两种响应均保留回调所需的会话。
+
 manager 与 facade 返回 `Provider`，共同入口为 `redirect().await?` 和 `user().await?`。OAuth1 跳转前需通过 HTTP 获取临时凭据，因此统一跳转入口异步。使用 `scopes`、`stateless`、`refresh_token` 等 OAuth2 方法前，执行 `manager.driver("github", request)?.oauth2()?`；Twitter 的 `scope` 和 `user_from_token_and_secret` 则使用 `.oauth1()?`。协议不符明确返回错误。具体 OAuth2 provider 仍保留同步 `redirect()`。
 
 Twitter OAuth1 使用可选 `services.twitter.scope`／`TWITTER_SCOPE` 或 `.scope("write")`，与 OAuth2 的 `scopes` 分开。scope 非空且不等于 `"0"` 时，临时凭据请求通过 query 发送 `x_auth_access_type`。Session `oauth.temp` 保存临时凭据；回调要求同时存在 `oauth_token` 和 `oauth_verifier`，HTTP 交换前严格核对临时标识，读取但不消费保存的凭据。临时 token 的单次使用由远端服务器执行。此跳转／回调流程要求 Session，OAuth1 不提供 `stateless()`。

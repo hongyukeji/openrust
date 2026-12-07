@@ -286,10 +286,8 @@ impl<'a> AbstractProvider<'a> {
     }
     pub fn redirect(&mut self) -> Result<openrust::http::RedirectResponse> {
         let target = self.authorization_url()?;
-        Ok(openrust::support::facades::Redirect::away(
-            &target,
-            Default::default(),
-        )?)
+        let redirect = openrust::support::facades::Redirect::away(&target, Default::default())?;
+        Ok(redirect.for_external_navigation(self.request))
     }
     pub fn authorization_url(&mut self) -> Result<String> {
         let mut fields = Map::from_iter([

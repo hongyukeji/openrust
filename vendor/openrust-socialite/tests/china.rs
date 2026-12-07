@@ -282,7 +282,14 @@ async fn three_drivers_exchange_profiles_refresh_and_redact_real_http() {
     for (request, response) in factory.recorded() {
         assert!(request.url.query().is_none());
         assert!(request.body.is_none());
-        assert!(request.headers.is_empty());
+        assert!(request.headers.contains_key(http::header::HOST));
+        assert!(!request.headers.contains_key(http::header::AUTHORIZATION));
+        assert!(
+            !request
+                .headers
+                .values()
+                .any(http::HeaderValue::is_sensitive)
+        );
         assert!(response.unwrap().body().unwrap().is_empty());
     }
     task.abort();
@@ -444,7 +451,10 @@ async fn rp(base: &str) -> (String, tokio::task::JoinHandle<()>) {
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 ("services".into(), services()),
-                ("app".into(), json!({"key":"k".repeat(32),"env":"testing"})),
+                (
+                    "app".into(),
+                    json!({"key":"k".repeat(32),"env":"testing","locale":"en"}),
+                ),
                 (
                     "session".into(),
                     json!({"driver":"array","cookie":"china_session","lottery":[0,100]}),

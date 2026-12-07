@@ -230,7 +230,11 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .oauth2()
             .unwrap();
         provider.enable_pkce();
-        Ok(provider.redirect().unwrap().into())
+        Ok(provider
+            .redirect()
+            .unwrap()
+            .with_fragment("continue")?
+            .into())
     })
 }
 fn callback(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -258,7 +262,7 @@ fn callback(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 async fn rp(base: &str) -> (String, tokio::task::JoinHandle<()>) {
     let mut app=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([
  ("services".into(),json!({"github":{"client_id":"rp","client_secret":"secret","redirect":"https://rp.test/callback"}})),
- ("app".into(),json!({"key":"k".repeat(32),"env":"testing"})),("session".into(),json!({"driver":"array","cookie":"socialite_session","lottery":[0,100]})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}}))].into())).with_providers(vec![Box::new(SocialiteServiceProvider)]).with_routing(Routing::default().web(routes)).create().unwrap();
+ ("app".into(),json!({"key":"k".repeat(32),"env":"testing","locale":"en"})),("session".into(),json!({"driver":"array","cookie":"socialite_session","lottery":[0,100]})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}}))].into())).with_providers(vec![Box::new(SocialiteServiceProvider)]).with_routing(Routing::default().web(routes)).create().unwrap();
     app.boot().await.unwrap();
     app.make::<SocialiteManager>().await.unwrap().extend(
         "github",
@@ -304,6 +308,15 @@ fn cookie(response: &openrust::http::client::Response) -> String {
 #[tokio::test]
 async fn github_browser_session_state_is_consumed_replay_and_cross_application_fail_before_token_exchange()
  {
+    github_browser_session(false).await;
+}
+
+#[tokio::test]
+async fn github_inertia_visit_leaves_for_the_provider_and_preserves_pkce_session() {
+    github_browser_session(true).await;
+}
+
+async fn github_browser_session(inertia: bool) {
     let remote = Arc::new(Remote::default());
     let (base, server) = serve(
         Router::new()
@@ -316,15 +329,27 @@ async fn github_browser_session_state_is_consumed_replay_and_cross_application_f
     let (one, first) = rp(&base).await;
     let (two, second) = rp(&base).await;
     let client = Factory::new().unwrap();
-    let response = client
-        .pending_request()
-        .without_redirecting()
-        .get(&format!("{one}/login"))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 302);
+    let mut request = client.pending_request().without_redirecting();
+    if inertia {
+        request = request.with_headers(http::HeaderMap::from_iter([(
+            http::HeaderName::from_static("x-inertia"),
+            http::HeaderValue::from_static("true"),
+        )]));
+    }
+    let response = request.get(&format!("{one}/login")).await.unwrap();
+    let location = response.header("location").unwrap();
+    if inertia {
+        assert_eq!(response.status(), 409);
+        assert_eq!(response.header("x-inertia-location"), Some(location));
+        assert!(response.body().unwrap().is_empty());
+    } else {
+        assert_eq!(response.status(), 302);
+        assert!(response.header("x-inertia-location").is_none());
+    }
     let session = cookie(&response);
-    let redirect = url::Url::parse(response.header("location").unwrap().to_str().unwrap()).unwrap();
+    let redirect = url::Url::parse(location.to_str().unwrap()).unwrap();
+    assert_eq!(redirect.path(), "/authorize");
+    assert_eq!(redirect.fragment(), Some("continue"));
     let state = redirect
         .query_pairs()
         .find(|(k, _)| k == "state")

@@ -252,7 +252,7 @@ struct App {
 }
 async fn app(remote: &str, url: &str, letter: &str) -> App {
     let settings:BTreeMap<String,Value>=[
-        ("app".into(),json!({"key":letter.repeat(32),"env":"production","debug":false})),
+        ("app".into(),json!({"key":letter.repeat(32),"env":"production","locale":"en","debug":false})),
         ("services".into(),json!({"github":{"client_id":"github-client","client_secret":"github-secret","redirect":"https://rp.test/callback"},"work":{"client_id":"work-client","client_secret":"work-secret","redirect":"https://rp.test/callback"}})),
         ("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":url}}})),
         ("session".into(),json!({"driver":"database","table":"sessions","cookie":"local_session","lottery":[0,100]})),

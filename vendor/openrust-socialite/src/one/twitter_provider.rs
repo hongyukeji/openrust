@@ -117,10 +117,9 @@ impl<'a> AbstractProvider<'a> {
         let mut target = url::Url::parse(&self.definition.authorization)
             .map_err(|_| Error::Configuration("OAuth1 authorization URL"))?;
         target.query_pairs_mut().append_pair("oauth_token", &token);
-        Ok(openrust::support::facades::Redirect::away(
-            target.as_str(),
-            Default::default(),
-        )?)
+        let redirect =
+            openrust::support::facades::Redirect::away(target.as_str(), Default::default())?;
+        Ok(redirect.for_external_navigation(self.request))
     }
     pub async fn user(&mut self) -> Result<User> {
         // Request::has semantics distinguish absence from null/empty values.

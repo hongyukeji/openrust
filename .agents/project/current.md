@@ -57,6 +57,8 @@ LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测�
 
 LR-05 Fortify API 预设的根路径已通过真实 HTTP 和完整用户套件回归。资料、密码和双因素管理重合的账户路由由 API 处理，仍支持单独配置的 Fortify 地址和邮件落地。 [用户套件账本](audits/user-auth-starter/README.md#lr-05-api-预设的根路径与-fortify-装配)
 
+LR-05 Socialite 已在实际 TCP HTTP 上通过 Inertia 授权跳转、普通浏览器跳转及 OAuth1／OAuth2 回调的回归。三语站点已验。接续固定 Laravel Rust 的 `auth::social` 原生入口、类型化配置和驱动，Microsoft 与真实供应商验收仍待完成。 [Socialite 验收](audits/02-04/README.md#lr-05-socialite-的-inertia-授权跳转)
+
 LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节的本地化链接。现有浏览器脚本已覆盖正文指向其他导航章节的片段。逐章 API 和真实示例仍按所属批次验收。 [三语导航账本](audits/laravel-rust-navigation.md)
 
 ## 专项与外部条件

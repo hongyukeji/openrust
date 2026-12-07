@@ -310,7 +310,7 @@ fn direct(r: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 async fn rp(remote: &str) -> (String, Arc<Factory>, tokio::task::JoinHandle<()>) {
     let mut app=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([
         ("services".into(),json!({"twitter":{"client_id":"client","client_secret":"consumer + %25","redirect":"https://rp.test/callback","scope":"read"}})),
-        ("app".into(),json!({"key":"k".repeat(32),"env":"testing"})),("session".into(),json!({"driver":"array","cookie":"one_session","lottery":[0,100]})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}}))
+        ("app".into(),json!({"key":"k".repeat(32),"env":"testing","locale":"en"})),("session".into(),json!({"driver":"array","cookie":"one_session","lottery":[0,100]})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}}))
     ].into())).with_providers(vec![Box::new(SocialiteServiceProvider)]).with_routing(Routing::default().web(routes)).create().unwrap();
     app.boot().await.unwrap();
     let http = app.make::<Factory>().await.unwrap();
@@ -369,12 +369,38 @@ async fn call(http: &Factory, url: &str, cookie: Option<&str>) -> openrust::http
 }
 #[tokio::test]
 async fn real_sessions_sign_exchange_map_cache_and_reject_cross_app_and_replay() {
+    signed_browser_session(false).await;
+}
+
+#[tokio::test]
+async fn inertia_visit_leaves_for_the_provider_and_preserves_temporary_credentials() {
+    signed_browser_session(true).await;
+}
+
+async fn signed_browser_session(inertia: bool) {
     let (remote, r, remote_task) = remote().await;
     let (one, observations, first) = rp(&remote).await;
     let (two, _, second) = rp(&remote).await;
     let http = Factory::new().unwrap();
-    let start = call(&http, &format!("{one}/login"), None).await;
-    assert_eq!(start.status(), StatusCode::FOUND);
+    let mut request = http.pending_request().without_redirecting();
+    if inertia {
+        request = request.with_headers(http::HeaderMap::from_iter([(
+            http::HeaderName::from_static("x-inertia"),
+            http::HeaderValue::from_static("true"),
+        )]));
+    }
+    let start = request.get(&format!("{one}/login")).await.unwrap();
+    if inertia {
+        assert_eq!(start.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            start.headers()["x-inertia-location"],
+            start.headers()["location"]
+        );
+        assert!(start.body().unwrap().is_empty());
+    } else {
+        assert_eq!(start.status(), StatusCode::FOUND);
+        assert!(!start.headers().contains_key("x-inertia-location"));
+    }
     assert_eq!(
         start.headers()["location"],
         format!("{remote}/authorize?oauth_token=temp")

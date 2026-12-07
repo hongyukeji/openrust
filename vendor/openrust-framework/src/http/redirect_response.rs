@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use ::http::{
-    HeaderValue,
+    HeaderName, HeaderValue,
     header::{CONTENT_TYPE, LOCATION},
 };
 use serde_json::{Map, Value};
@@ -14,6 +14,8 @@ use crate::{
 };
 
 use super::{Body, HeaderMap, HttpError, Request, Response, StatusCode};
+
+const INERTIA_LOCATION: HeaderName = HeaderName::from_static("x-inertia-location");
 
 #[derive(Clone, Copy)]
 pub(super) struct RedirectMarker;
@@ -36,6 +38,19 @@ impl RedirectResponse {
             .header(LOCATION, location);
         response.parts_mut().extensions.insert(RedirectMarker);
         Ok(Self(response))
+    }
+
+    /// 让 Inertia 客户端以整页导航打开授权站点。
+    pub fn for_external_navigation(mut self, request: &Request) -> Self {
+        if request.headers().contains_key("x-inertia") {
+            let parts = self.0.parts_mut();
+            let location = parts.headers[LOCATION].clone();
+            parts.headers.insert(INERTIA_LOCATION, location);
+            parts.headers.remove(CONTENT_TYPE);
+            parts.status = StatusCode::CONFLICT;
+            self.0.set_content(bytes::Bytes::new());
+        }
+        self
     }
 
     /// Attaches an exception to the response.
@@ -146,8 +161,13 @@ impl RedirectResponse {
 
     fn with_target(mut self, target: &str) -> UrlResult<Self> {
         let location = redirect_location(target)?;
+        let parts = self.0.parts_mut();
+        if parts.status == StatusCode::CONFLICT {
+            parts.headers.insert(INERTIA_LOCATION, location.clone());
+        } else {
+            self.0.body = redirect_body(target);
+        }
         self.0.parts_mut().headers.insert(LOCATION, location);
-        self.0.body = redirect_body(target);
         Ok(self)
     }
 
