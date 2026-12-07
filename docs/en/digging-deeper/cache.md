@@ -70,6 +70,16 @@ Set `CACHE_STORE=null` to select the `null` store, or use `Cache::store(Some("nu
 
 Use `Cache::store(Some("file"))` for a named store or call the facade directly for the default store. Entries hold JSON values or bytes. A positive `Ttl::Seconds` sets a lifetime, and `None` stores the value indefinitely. A zero or negative TTL deletes an entry when passed to `put`. `add` atomically inserts a missing entry. `touch` updates its lifetime. `pull` atomically retrieves and removes it.
 
+The facade accepts native time spans such as `10.minutes()` in `put`, `put_many`, `add`, `touch`, `remember`, and `flexible`. Positive fractions of a second round up to the cache store's second precision. A named repository accepts the same duration via `Some(Ttl::from(10.minutes()))`.
+
+```rust
+use openrust::{cache::{CacheResult, Value}, support::facades::Cache, time::ToSpan};
+
+pub async fn cache_report() -> CacheResult<bool> {
+    Cache::put("reports:latest", &Value::from("ready"), 10.minutes()).await
+}
+```
+
 `cache:forget` removes one entry. `cache:clear` clears the selected data store, including every prefix sharing its database table. The lock store has a separate namespace. Cache files and database entries use OpenRust encoding.
 
 ```sh

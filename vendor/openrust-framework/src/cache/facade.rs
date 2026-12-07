@@ -10,7 +10,7 @@ use crate::{
 };
 
 use super::{
-    CacheManager, CacheResult, FlexibleOptions, Repository, TaggedCache, Ttl, Value,
+    CacheManager, CacheResult, FlexibleOptions, IntoTtl, Repository, TaggedCache, Ttl, Value,
     limiters::ConcurrencyLimiterBuilder,
 };
 
@@ -156,8 +156,8 @@ impl Cache {
         Self::store(None)?.many(keys).await
     }
 
-    pub async fn put_many(values: &[(String, Value)], ttl: Option<Ttl>) -> CacheResult<bool> {
-        Self::store(None)?.put_many(values, ttl).await
+    pub async fn put_many(values: &[(String, Value)], ttl: impl IntoTtl) -> CacheResult<bool> {
+        Self::store(None)?.put_many(values, ttl.into_ttl()).await
     }
 
     pub async fn get(key: &str) -> CacheResult<Option<Value>> {
@@ -175,20 +175,20 @@ impl Cache {
         Self::store(None)?.get_or_else(key, default).await
     }
 
-    pub async fn put(key: &str, value: &Value, ttl: Option<Ttl>) -> CacheResult<bool> {
-        Self::store(None)?.put(key, value, ttl).await
+    pub async fn put(key: &str, value: &Value, ttl: impl IntoTtl) -> CacheResult<bool> {
+        Self::store(None)?.put(key, value, ttl.into_ttl()).await
     }
 
-    pub async fn add(key: &str, value: &Value, ttl: Option<Ttl>) -> CacheResult<bool> {
-        Self::store(None)?.add(key, value, ttl).await
+    pub async fn add(key: &str, value: &Value, ttl: impl IntoTtl) -> CacheResult<bool> {
+        Self::store(None)?.add(key, value, ttl.into_ttl()).await
     }
 
     pub async fn forever(key: &str, value: &Value) -> CacheResult<bool> {
         Self::store(None)?.forever(key, value).await
     }
 
-    pub async fn touch(key: &str, ttl: Ttl) -> CacheResult<bool> {
-        Self::store(None)?.touch(key, ttl).await
+    pub async fn touch(key: &str, ttl: impl Into<Ttl>) -> CacheResult<bool> {
+        Self::store(None)?.touch(key, ttl.into()).await
     }
 
     pub async fn has(key: &str) -> CacheResult<bool> {
@@ -228,19 +228,21 @@ impl Cache {
 
     pub async fn remember(
         key: &str,
-        ttl: Option<Ttl>,
+        ttl: impl IntoTtl,
         resolve: impl Future<Output = CacheResult<Value>>,
     ) -> CacheResult<Value> {
-        Self::store(None)?.remember(key, ttl, resolve).await
+        Self::store(None)?
+            .remember(key, ttl.into_ttl(), resolve)
+            .await
     }
 
     pub async fn remember_with_warmth(
         key: &str,
-        ttl: Option<Ttl>,
+        ttl: impl IntoTtl,
         resolve: impl Future<Output = CacheResult<Value>>,
     ) -> CacheResult<(Value, bool)> {
         Self::store(None)?
-            .remember_with_warmth(key, ttl, resolve)
+            .remember_with_warmth(key, ttl.into_ttl(), resolve)
             .await
     }
 
@@ -270,7 +272,7 @@ impl Cache {
 
     pub async fn flexible<F>(
         key: &str,
-        ttl: [i64; 2],
+        ttl: [impl Into<Ttl>; 2],
         resolve: impl FnOnce() -> F + Send + 'static,
     ) -> CacheResult<Value>
     where

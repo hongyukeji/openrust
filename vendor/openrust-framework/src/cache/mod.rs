@@ -56,7 +56,14 @@ mod tag_set;
 mod tagged_cache;
 mod typed;
 
-use std::{error::Error, future::Future, pin::Pin, time::SystemTime};
+use std::{
+    error::Error,
+    future::Future,
+    pin::Pin,
+    time::{Duration, SystemTime},
+};
+
+use crate::time::{ExactDuration, SignedDuration, Span};
 
 pub use array_lock::ArrayLock;
 pub use array_store::ArrayStore;
@@ -138,6 +145,56 @@ pub enum CacheError {
 pub enum Ttl {
     Seconds(i64),
     Until(SystemTime),
+}
+
+impl From<i64> for Ttl {
+    fn from(value: i64) -> Self {
+        Self::Seconds(value)
+    }
+}
+
+impl From<Duration> for Ttl {
+    fn from(value: Duration) -> Self {
+        let seconds = value
+            .as_secs()
+            .saturating_add(u64::from(value.subsec_nanos() > 0));
+        Self::Seconds(i64::try_from(seconds).unwrap_or(i64::MAX))
+    }
+}
+
+impl From<ExactDuration> for Ttl {
+    fn from(value: ExactDuration) -> Self {
+        Duration::from(value).into()
+    }
+}
+
+impl From<Span> for Ttl {
+    fn from(value: Span) -> Self {
+        ExactDuration::from(value).into()
+    }
+}
+
+impl From<SignedDuration> for Ttl {
+    fn from(value: SignedDuration) -> Self {
+        ExactDuration::from(value).into()
+    }
+}
+
+/// 将缓存门面的有效期参数转换为仓储的可选有效期。
+pub trait IntoTtl {
+    fn into_ttl(self) -> Option<Ttl>;
+}
+
+impl<T: Into<Ttl>> IntoTtl for T {
+    fn into_ttl(self) -> Option<Ttl> {
+        Some(self.into())
+    }
+}
+
+impl IntoTtl for Option<Ttl> {
+    fn into_ttl(self) -> Option<Ttl> {
+        self
+    }
 }
 
 /// A cached value, including binary payloads and null.

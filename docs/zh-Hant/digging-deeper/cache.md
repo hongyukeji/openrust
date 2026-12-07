@@ -70,6 +70,16 @@ CACHE_STORAGE_PATH=framework/cache/items
 
 用 `Cache::store(Some("file"))` 選擇具名儲存，也可直接呼叫門面使用預設儲存。快取值支援 JSON 和位元組。正數 `Ttl::Seconds` 設定有效期，`None` 表示永久儲存。傳給 `put` 的 TTL 為零或負數時會刪除該項。`add` 原子插入缺少的項目，`touch` 延長或調整有效期，`pull` 原子讀取並移除。
 
+門面的 `put`、`put_many`、`add`、`touch`、`remember` 和 `flexible` 支援 `10.minutes()` 等原生時間區間。正的不足一秒的時長向上取整至快取儲存的秒級精度。具名儲存庫透過 `Some(Ttl::from(10.minutes()))` 接收相同的時長。
+
+```rust
+use openrust::{cache::{CacheResult, Value}, support::facades::Cache, time::ToSpan};
+
+pub async fn cache_report() -> CacheResult<bool> {
+    Cache::put("reports:latest", &Value::from("ready"), 10.minutes()).await
+}
+```
+
 `cache:forget` 移除一個快取項目。`cache:clear` 清空所選資料儲存，包括共用同一資料表的所有前綴。鎖使用獨立命名空間。檔案及資料庫快取使用 OpenRust 編碼。
 
 ```sh

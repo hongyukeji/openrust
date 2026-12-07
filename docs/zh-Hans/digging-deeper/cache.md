@@ -70,6 +70,16 @@ CACHE_STORAGE_PATH=framework/cache/items
 
 用 `Cache::store(Some("file"))` 选择具名存储，也可以直接调用门面使用默认存储。缓存值支持 JSON 和字节。正数 `Ttl::Seconds` 设置有效期，`None` 表示永久保存。传给 `put` 的 TTL 为零或负数时会删除该项。`add` 原子插入缺失项，`touch` 延长或调整有效期，`pull` 原子读取并移除。
 
+门面的 `put`、`put_many`、`add`、`touch`、`remember` 和 `flexible` 支持 `10.minutes()` 等原生时间区间。正的不足一秒的时长向上取整至缓存存储的秒级精度。具名仓储通过 `Some(Ttl::from(10.minutes()))` 接收相同的时长。
+
+```rust
+use openrust::{cache::{CacheResult, Value}, support::facades::Cache, time::ToSpan};
+
+pub async fn cache_report() -> CacheResult<bool> {
+    Cache::put("reports:latest", &Value::from("ready"), 10.minutes()).await
+}
+```
+
 `cache:forget` 移除一个缓存项。`cache:clear` 清空所选数据存储，包括共用同一数据库表的所有前缀。锁使用独立命名空间。文件及数据库缓存使用 OpenRust 编码。
 
 ```sh

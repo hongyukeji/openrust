@@ -21,11 +21,11 @@ pub struct FlexibleOptions {
 }
 
 impl Repository {
-    /// Returns fresh or stale cache data. The durations are in seconds from the last write.
+    /// Returns fresh or stale cache data. Durations are relative to the last write.
     pub async fn flexible<F>(
         &self,
         key: &str,
-        ttl: [i64; 2],
+        ttl: [impl Into<Ttl>; 2],
         resolve: impl FnOnce() -> F + Send + 'static,
     ) -> CacheResult<Value>
     where
@@ -33,7 +33,7 @@ impl Repository {
     {
         self.flexible_with(
             key,
-            ttl.map(Ttl::Seconds),
+            ttl.map(Into::into),
             resolve,
             FlexibleOptions::default(),
         )

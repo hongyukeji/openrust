@@ -53,6 +53,11 @@
 - 从 `bd3153e525faf4bc238ba06fd82ea2f37998c47e` 接续。固定上游模板的 `date`、`for_humans`、`compact_for_humans` 在本框架使用 Blade 的已有辅助函数调用语法实现。支持 UTC 默认格式、显式时区、日期与时间戳字符串、Unix 整数秒、空值及应用相对时间。 [固定模板日期实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/view/jinja/dates.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，八项通过。实际 HTTP 响应经过 Blade 渲染，核对冻结时钟、格式、时区、短相对时间、纯日期、整数秒、空值和渲染失败。三语 Blade 教程构建及六项定向浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-date-template/`。
 
+### 缓存原生时间参数
+
+- 从 `1eeaeb2d347e44b0831c0d273acb684cb8727920` 接续。对照固定缓存教程及门面，支持 `Span`、`SignedDuration`、`ExactDuration` 和标准库 `Duration`。现有可选 TTL 与秒级存储契约保留，具名仓储可显式转换为 `Ttl`，正亚秒时长向上取整。 [固定缓存教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/cache.md) · [固定缓存入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/cache/mod.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test cache_facade` 八项通过。实际 HTTP 消费者在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次，覆盖原生时间区间写入、批量写入、条件写入、回调缓存、弹性缓存、更新期限、非正时长及实际过期。数据库整数秒的向上取整导致初次过期断言提前，按现有存储精度修订等待后全部复验通过。三语 VitePress 构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-cache-ttl/`。缓存锁的原生时长参数仍待核对。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

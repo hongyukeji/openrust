@@ -11,6 +11,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, StatusCode},
     support::facades::{App, Cache, RateLimiter, Route},
+    time::{ExactDuration, ToSpan},
 };
 use serde_json::{Value as Json, json};
 use std::{
@@ -207,6 +208,32 @@ async fn backend() -> CacheResult<Json> {
     )
     .await?;
     assert_eq!(Cache::get("past").await?, None);
+    let value = Value::from("native ttl");
+    assert!(Cache::add("native_add", &value, Duration::from_secs(30)).await?);
+    assert!(!Cache::add("native_add", &value, 30.seconds()).await?);
+    assert!(Cache::put_many(&[("native_many".into(), value.clone())], 30.seconds()).await?);
+    assert_eq!(Cache::get("native_many").await?, Some(value.clone()));
+    assert_eq!(
+        Cache::remember("native_remember", 30.seconds(), async { Ok(value.clone()) }).await?,
+        value
+    );
+    assert_eq!(
+        Cache::flexible("native_flexible", [10.seconds(), 30.seconds()], || async {
+            Ok(Value::from("fresh"))
+        })
+        .await?,
+        Value::from("fresh")
+    );
+    assert!(Cache::touch("native_add", ExactDuration::from(30.seconds())).await?);
+    assert!(Cache::touch("native_many", 0.seconds()).await?);
+    assert!(Cache::missing("native_many").await?);
+    assert!(!Cache::add("native_negative", &value, (-1).seconds()).await?);
+    assert!(Cache::put("relative", &value, 2.seconds()).await?);
+    assert_eq!(Cache::get("relative").await?, Some(value.clone()));
+    // 数据库后端向上取整到整数秒，最多增加不足一秒的有效期。
+    tokio::time::sleep(Duration::from_millis(3100)).await;
+    assert!(Cache::missing("relative").await?);
+    assert_eq!(Cache::get("native_add").await?, Some(value));
     let repository = Cache::store(None)?;
     Cache::set_default_cache_time(Some(17))?;
     let memo = Cache::memo(None)?;
@@ -385,6 +412,12 @@ async fn kernel(label: &str) -> (tempfile::TempDir, Kernel) {
             .unwrap())
         })
         .with_routing(Routing::default().api(routes))
+        .with_exceptions(|exceptions| {
+            exceptions.report::<HttpError>(|error| {
+                eprintln!("HTTP cache fixture: {error:?}");
+                openrust::foundation::configuration::ReportDecision::Stop
+            });
+        })
         .create()
         .unwrap();
     let mut kernel = Kernel::new(app);
