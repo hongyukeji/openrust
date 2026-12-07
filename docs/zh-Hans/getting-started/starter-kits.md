@@ -16,6 +16,8 @@
 
 两种预设都启用第一方 stateful API 认证。完整预设增加登录、注册和本人页面；API 预设仅保留邮件链接落地页面。API 路径遵循 `config/api.rs` 和 `API_PREFIX`：受保护用户接口默认为 `/api/user`，设置 `API_PREFIX=api/admin` 后为 `/api/admin/user`。原有公开 API 信息路由保持可用。
 
+API 预设可用 `API_PREFIX=` 将路由挂载到应用根路径。资料、密码和双因素管理与 Fortify 路由共用地址时，由 API 处理。独立地址上的 Fortify 路由和邮件链接落地页面保持可用。完整预设及通行密钥功能需要非空的 API 前缀。
+
 Cookie 客户端须先获取 CSRF Cookie，并发送最新的 `X-XSRF-TOKEN`，登录导致会话轮换后也要更新。请求 JSON 不代表签发个人令牌。参阅 [Sanctum](../packages/sanctum.md) 和 [Fortify](../packages/fortify.md)。
 
 ## 配置与已有应用 {#scope}

@@ -46,6 +46,12 @@ where
     }))?;
     Ok(())
 }
+
+pub(crate) fn client_routes_registered()
+-> Result<bool, openrust::contracts::container::BindingResolutionError> {
+    Ok(App::get_facade_application()?.is_some_and(|app| app.container().bound::<Handlers>()))
+}
+
 async fn handlers() -> Result<Option<Arc<Handlers>>, HttpError> {
     let Some(app) = App::get_facade_application()? else {
         return Ok(None);

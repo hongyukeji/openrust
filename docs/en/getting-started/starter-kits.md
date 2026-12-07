@@ -16,6 +16,8 @@ Run from a configured application with its database and mail settings. The comma
 
 Both presets enable first-party stateful API authentication. The full preset adds login, registration and account pages; the API preset keeps only email-link landing pages. API paths follow `config/api.rs` and `API_PREFIX`: the protected user endpoint defaults to `/api/user`, or `/api/admin/user` with `API_PREFIX=api/admin`. The public API information route is preserved.
 
+The API preset can use `API_PREFIX=` to mount routes at the application root. The API handles profile, password and two-factor management where its routes share an address with Fortify. Fortify routes on separate addresses and email-link landing pages remain available. The full preset and Passkeys require a nonempty API prefix.
+
 For Cookie clients, obtain CSRF cookies and send the latest `X-XSRF-TOKEN`, including after authentication rotates the session. JSON requests alone do not issue personal access tokens. See [Sanctum](../packages/sanctum.md) and [Fortify](../packages/fortify.md).
 
 ## Configuration and existing applications {#scope}

@@ -422,22 +422,30 @@ async fn avatar_native_html_form_requires_csrf_and_recent_password_then_serves_i
 #[tokio::test]
 async fn avatar_client_auth_errors_remain_json_with_empty_or_multilevel_prefix_and_html_accept() {
     for prefix in ["", "api/admin"] {
-        let server = start_security("api", false, false, prefix).await;
+        let server = start_security("api", false, true, prefix).await;
         let mut client = Client {
             address: server.address,
             cookies: Default::default(),
             csrf: String::new(),
         };
-        let path = format!("/{}/user/profile-photo", prefix.trim_matches('/')).replace("//", "/");
-        let (status, headers, body) = client.exchange("DELETE", &path, "", false).await;
-        assert_eq!(status, 401, "{prefix}: {body}");
-        assert!(headers.contains("application/json"));
-        assert!(headers.contains("no-store"));
-        assert!(!headers.to_ascii_lowercase().contains("set-cookie:"));
-        assert_eq!(
-            serde_json::from_str::<Value>(&body).unwrap()["code"],
-            "unauthenticated"
-        );
+        for (method, path) in [
+            ("DELETE", "profile-photo"),
+            ("PUT", "profile-information"),
+            ("PUT", "password"),
+            ("POST", "two-factor-authentication"),
+            ("GET", "two-factor-recovery-codes"),
+        ] {
+            let path = format!("/{prefix}/user/{path}").replace("//", "/");
+            let (status, headers, body) = client.exchange(method, &path, "", false).await;
+            assert_eq!(status, 401, "{method} {path}: {body}");
+            assert!(headers.contains("application/json"));
+            assert!(headers.contains("no-store"));
+            assert!(!headers.to_ascii_lowercase().contains("set-cookie:"));
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap()["code"],
+                "unauthenticated"
+            );
+        }
     }
 }
 

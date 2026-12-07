@@ -36,16 +36,29 @@ pub(crate) fn register() -> Result<(), RoutingError> {
     let fortify = Resolver::<Fortify>::get_facade_root()
         .map_err(|source| RoutingError::ContainerFailed { source })?;
     Route::push_middleware_to_group(BUSINESS_JSON, Arc::new(BusinessJson).into())?;
+    let prefix = fortify.string("fortify.prefix", "");
     let mut group = RouteGroup::new()
-        .prefix(fortify.string("fortify.prefix", ""))
+        .prefix(prefix.clone())
         .middleware_name(BUSINESS_JSON);
-    if let Some(domain) = fortify
+    let domain = fortify
         .config
         .get("fortify.domain")
-        .and_then(|v| v.as_str().map(str::to_owned))
-    {
-        group = group.domain(domain);
+        .and_then(|v| v.as_str().map(str::to_owned));
+    if let Some(domain) = &domain {
+        group = group.domain(domain.clone());
     }
+    #[cfg(feature = "sanctum")]
+    let client_prefix = if domain.is_none()
+        && fortify.string("user.profile", "") == "api"
+        && crate::starter::web::client_routes_registered()
+            .map_err(|source| RoutingError::ContainerFailed { source })?
+    {
+        Some(fortify.string("api.prefix", "api"))
+    } else {
+        None
+    };
+    #[cfg(not(feature = "sanctum"))]
+    let client_prefix: Option<String> = None;
     let middleware = fortify
         .config
         .get("fortify.middleware")
@@ -75,6 +88,20 @@ pub(crate) fn register() -> Result<(), RoutingError> {
             .get(&format!("fortify.paths.{name}"))
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_else(|| default.to_owned())
+    };
+    let web_account_path = |name: &str, default: &str| {
+        let selected = path(name, default);
+        let full_path = |prefix: &str, path: &str| {
+            format!("{}/{}", prefix.trim_matches('/'), path.trim_matches('/'))
+        };
+        // API 预设由客户端路由处理相同地址，自定义网页地址继续独立装配。
+        client_prefix
+            .as_deref()
+            .is_none_or(|client| {
+                full_path(&prefix, &selected).trim_start_matches('/')
+                    != full_path(client, default).trim_start_matches('/')
+            })
+            .then_some(selected)
     };
     Route::group(group, |router| {
         if views {
@@ -225,13 +252,14 @@ pub(crate) fn register() -> Result<(), RoutingError> {
         if features
             .enabled(crate::Features::update_profile_information())
             .map_err(|_| RoutingError::InvalidAction)?
+            && let Some(uri) = web_account_path(
+                "user-profile-information.update",
+                "/user/profile-information",
+            )
         {
             router
                 .put(
-                    &path(
-                        "user-profile-information.update",
-                        "/user/profile-information",
-                    ),
+                    &uri,
                     ControllerDispatcher::new(ProfileInformationController::update),
                 )?
                 .middleware_name(auth.clone())
@@ -240,12 +268,10 @@ pub(crate) fn register() -> Result<(), RoutingError> {
         if features
             .enabled(crate::Features::update_passwords())
             .map_err(|_| RoutingError::InvalidAction)?
+            && let Some(uri) = web_account_path("user-password.update", "/user/password")
         {
             router
-                .put(
-                    &path("user-password.update", "/user/password"),
-                    ControllerDispatcher::new(PasswordController::update),
-                )?
+                .put(&uri, ControllerDispatcher::new(PasswordController::update))?
                 .middleware_name(auth.clone())
                 .name("user-password.update");
         }
@@ -384,14 +410,13 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 .map_err(|_| RoutingError::InvalidAction)?;
             macro_rules! management_route {
                 ($method:expr,$key:expr,$default:expr,$action:expr,$name:expr) => {
-                    let route = router.r#match(
-                        &[$method],
-                        &path($key, $default),
-                        ControllerDispatcher::new($action),
-                    )?;
-                    route.middleware_name(auth.clone()).name($name);
-                    if confirm {
-                        route.middleware_name("password.confirm");
+                    if let Some(uri) = web_account_path($key, $default) {
+                        let route =
+                            router.r#match(&[$method], &uri, ControllerDispatcher::new($action))?;
+                        route.middleware_name(auth.clone()).name($name);
+                        if confirm {
+                            route.middleware_name("password.confirm");
+                        }
                     }
                 };
             }

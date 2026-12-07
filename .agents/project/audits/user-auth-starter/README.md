@@ -872,3 +872,10 @@ A01-01至A01-05所选首版实现与本地可控组合验收已闭合，共5／5
 | 独立扩展 | 本套件使用Sanctum及已选可选认证 | JWT、Passport／install:api --passport、OIDC按独立计划；不隐式安装。 |
 
 清理遵循项目规范：本机闲置profile净释放9,174,818,816字节；Windows来宾编译盘释放14,969,524,224字节并ReTrim；Linux远端编译盘净释放25,514,733,568字节。三个文件系统层级不能相加冒充Mac物理回收。最终本机余量见preflight-delivery-space.json，保留全部验收记录、源文件、依赖、数据库和数据卷。
+
+## LR-05 API 预设的根路径与 Fortify 装配
+
+- 从 `master` 的 `1035d2f882083599882182b42aea31e5dfe7e680` 接续。`starter_ui` 实际启动复现空 `API_PREFIX` 时原生及客户端均注册 `PUT /user/profile-information`。继续核对同路径的密码与双因素管理。固定 Fortify v1.43.0 的原生路由由 `fortify.features`、`fortify.paths` 和 Web 中间件控制，固定 Laravel Rust 未定义此用户套件的两种预设，旧版 `origin/v0.x` 未找到同名装配。 [固定 Fortify 路由](https://github.com/laravel/fortify/blob/v1.43.0/routes/routes.php)
+- 已装配客户端路由的 API 预设在域名及规范化路径相同的账户入口上使用该客户端路由。不同地址的 Fortify 入口、邮件落地、独立 Fortify 及完整预设沿用各自路由。保持默认路由名、`fortify.paths` 和共享处理器。
+- WSL2 Ubuntu 24.04 x86_64 使用 Rust 1.95.0，沿用[默认用户模型批次](../02-04/README.md#lr-03-默认用户模型工厂与-seeder)的应用及 Fortify 组合构建。`starter_ui` 全套 103 项通过，另通过 16 项安装器回归和密码重置 Artisan 用例。真实 TCP 请求覆盖空及多级前缀下的头像、资料、密码、双因素管理和收据限流。未认证客户端收到 JSON 和 `no-store`，且无会话 Cookie。三语站点构建与两种挂载路径上的 18 项浏览器检查通过，证据位于 `target/tmp/rel-v01-wsl/lr05-fortify-api-root/`。
+- Windows x64 使用 Rust 1.95.0，Fortify 默认特性通过严格 Clippy。使用 `cargo clippy --no-deps -p openrust-fortify --features sanctum,socialite --lib --test starter_ui --test install -- -D warnings`，Fortify 的组合特性与消费者也通过。把依赖一并纳入严格检查时，框架的 `sanctum/token_store.rs` 现有参数借用触发了 `needless_borrows_for_generic_args`。macOS 本机及最终 REL-V01 待验。
