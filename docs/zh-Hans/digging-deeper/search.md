@@ -177,6 +177,12 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 运行 `search:index` 同步文本、筛选和排序字段，再用 `search:import Post` 导入已有记录。索引按 `#[search(weight = …)]` 从高到低排列可搜索属性。查询显式指定的排序优先，同值默认按主键降序，已有主键排序时沿用查询设定。`search:index` 返回时索引和设置已就绪。文档写入和删除在 Meilisearch 处理对应任务后可见。
 
+### Typesense {#typesense}
+
+设置 `SEARCH_ENGINE=typesense` 并提供服务的 `TYPESENSE_API_KEY`。`TYPESENSE_HOST`、`TYPESENSE_PORT` 和 `TYPESENSE_PROTOCOL` 分别默认为 `localhost`、`8108` 和 `http`。
+
+首次写入会按模型的字段声明创建缺失的集合。可在导入前运行 `search:index` 创建集合，也可用它为已有集合添加新声明的字段。添加到已有集合的字段为可选字段。Typesense 按 `#[search(weight = …)]` 计算文本排名，每次请求最多获取 250 条结果。模型主键以文本 `id` 保存，支持等值和集合筛选，排序时请选择其他可排序字段。
+
 ### 同步模型写入 {#synchronize-model-writes}
 
 实现 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 注册驱动工厂，再通过 `SEARCH_ENGINE` 选择已注册的名称。工厂通过 `EngineDefinition::settings` 读取 `search.engines.<name>` 下的应用配置，并在首次同步或搜索时初始化。语义搜索尚待接入。

@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, time::Duration};
+use std::time::Duration;
 
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
@@ -6,10 +6,13 @@ use serde_json::{Value, json};
 
 use crate::{
     Result,
-    http::client::{Error as HttpError, Http, PendingRequest, Response},
+    http::client::{Http, PendingRequest},
 };
 
-use super::{Document, Engine, EngineDefinition, Filter, Hits, Index, Operator, Ranking, Search};
+use super::{
+    Document, Engine, EngineDefinition, Filter, Hits, Index, Operator, Ranking, Search,
+    engine::{http_found as found, http_success as success, weighted_text_fields},
+};
 
 const HOST: &str = "http://localhost:7700";
 const INDEX_SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
@@ -241,13 +244,10 @@ impl Engine for Meilisearch {
         let mut ranking = vec![json!("sort")];
         ranking.extend(rules.into_iter().filter(|rule| rule != "sort"));
 
-        let mut text = index
-            .fields
+        let searchable = weighted_text_fields(index)
             .iter()
-            .filter(|field| field.text.is_some())
+            .map(|field| field.name)
             .collect::<Vec<_>>();
-        text.sort_by_key(|field| Reverse(field.weight));
-        let searchable = text.iter().map(|field| field.name).collect::<Vec<_>>();
         let marked = |role: fn(&super::Field) -> bool| {
             std::iter::once(index.key)
                 .chain(
@@ -276,22 +276,6 @@ impl Engine for Meilisearch {
             return Ok(false);
         }
         Ok(found(self.request()?.send(http::Method::DELETE, &url).await?)?.is_some())
-    }
-}
-
-fn success(response: Response) -> Result<Response> {
-    if response.successful() {
-        Ok(response)
-    } else {
-        Err(HttpError::RequestFailed(Box::new(response)).into())
-    }
-}
-
-fn found(response: Response) -> Result<Option<Response>> {
-    if response.status() == http::StatusCode::NOT_FOUND {
-        Ok(None)
-    } else {
-        success(response).map(Some)
     }
 }
 

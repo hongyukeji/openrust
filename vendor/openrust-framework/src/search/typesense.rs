@@ -1,0 +1,418 @@
+use http::{HeaderValue, Method, StatusCode, header::HeaderName};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::{
+    Result,
+    http::client::{Http, PendingRequest},
+};
+
+use super::{
+    Document, Engine, EngineDefinition, Filter, Hits, Index, Kind, Operator, Ranking, Search,
+    engine::{http_found, http_success, weighted_text_fields},
+};
+
+const MAX_PER_PAGE: u64 = 250;
+const COLLECTION_SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct Settings {
+    host: String,
+    port: u16,
+    protocol: String,
+    api_key: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            host: "localhost".into(),
+            port: 8108,
+            protocol: "http".into(),
+            api_key: None,
+        }
+    }
+}
+
+pub(super) struct Typesense {
+    base: String,
+    api_key: HeaderValue,
+}
+
+impl Typesense {
+    pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
+        let settings = definition
+            .settings::<Option<Settings>>()?
+            .unwrap_or_default();
+        let key = settings
+            .api_key
+            .as_deref()
+            .filter(|key| !key.is_empty())
+            .ok_or_else(|| crate::fail("Typesense 需要通过 TYPESENSE_API_KEY 配置 API 密钥"))?;
+        let mut api_key = HeaderValue::from_str(key)
+            .map_err(|_| crate::fail("Typesense API 密钥包含无效字符"))?;
+        api_key.set_sensitive(true);
+        let host = if settings.host.parse::<std::net::Ipv6Addr>().is_ok() {
+            format!("[{}]", settings.host)
+        } else {
+            settings.host
+        };
+        let url = reqwest::Url::parse(&format!("{}://{host}:{}", settings.protocol, settings.port))
+            .map_err(|_| crate::fail("Typesense 服务地址无效"))?;
+        if !matches!(url.scheme(), "http" | "https")
+            || url.host().is_none()
+            || url.path() != "/"
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || settings.port == 0
+        {
+            return Err(crate::fail("Typesense 服务地址无效"));
+        }
+        Ok(Self {
+            base: url.as_str().trim_end_matches('/').into(),
+            api_key,
+        })
+    }
+
+    fn request(&self) -> Result<PendingRequest> {
+        Ok(Http::accept_json()?.without_redirecting().with_header(
+            HeaderName::from_static("x-typesense-api-key"),
+            self.api_key.clone(),
+        ))
+    }
+
+    fn collection(&self, name: &str, suffix: &str) -> Result<String> {
+        if name.is_empty() || matches!(name, "." | "..") {
+            return Err(crate::fail("Typesense 集合名称无效"));
+        }
+        let name = utf8_percent_encode(name, COLLECTION_SEGMENT);
+        Ok(format!("{}/collections/{name}{suffix}", self.base))
+    }
+
+    async fn create(&self, index: &Index) -> Result<()> {
+        let response = self
+            .request()?
+            .post(
+                &format!("{}/collections", self.base),
+                &json!({"name": index.name, "fields": schema_fields(index)}),
+            )
+            .await?;
+        // 多个 Worker 可以并发首次写入，已存在的集合可直接使用。
+        if response.status() != StatusCode::CONFLICT {
+            http_success(response)?;
+        }
+        Ok(())
+    }
+
+    async fn import(
+        &self,
+        index: &Index,
+        body: Vec<u8>,
+    ) -> Result<Option<crate::http::client::Response>> {
+        let response = self
+            .request()?
+            .with_query_parameters([("action".into(), "upsert".into())])
+            .with_body(body, HeaderValue::from_static("text/plain"))
+            .send(
+                Method::POST,
+                &self.collection(&index.name, "/documents/import")?,
+            )
+            .await?;
+        http_found(response)
+    }
+}
+
+impl Engine for Typesense {
+    async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
+        if documents.is_empty() {
+            return Ok(());
+        }
+        let mut body = Vec::new();
+        for document in documents {
+            let mut fields = document.fields.clone();
+            fields.insert("id".into(), Value::String(key_text(&document.key)));
+            serde_json::to_writer(&mut body, &fields)?;
+            body.push(b'\n');
+        }
+        let response = match self.import(index, body.clone()).await? {
+            Some(response) => response,
+            None => {
+                self.create(index).await?;
+                self.import(index, body).await?.ok_or_else(|| {
+                    crate::fail(format!("Typesense 集合 `{}` 创建后仍不可用", index.name))
+                })?
+            }
+        };
+        let bytes = response.body()?;
+        let mut imported = 0;
+        for line in bytes
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.iter().all(u8::is_ascii_whitespace))
+        {
+            let result: Value = serde_json::from_slice(line)?;
+            if result["success"] != true {
+                let error = result["error"].as_str().unwrap_or("服务未返回成功状态");
+                return Err(crate::fail(format!(
+                    "Typesense 导入集合 `{}` 失败：{error}",
+                    index.name
+                )));
+            }
+            imported += 1;
+        }
+        if imported != documents.len() {
+            return Err(crate::fail(format!(
+                "Typesense 集合 `{}` 返回的导入结果数量不匹配",
+                index.name
+            )));
+        }
+        Ok(())
+    }
+
+    async fn delete(&self, index: &Index, keys: &[Value]) -> Result<()> {
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let ids = keys
+            .iter()
+            .map(|key| quote(&key_text(key)))
+            .collect::<Result<Vec<_>>>()?;
+        self.delete_documents(index, "filter_by", format!("id:=[{}]", ids.join(",")))
+            .await
+    }
+
+    async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
+        if search.ranking != Ranking::Text {
+            return Err(crate::fail("Typesense 的语义和混合搜索尚未接入"));
+        }
+        let parameters = text_parameters(index, search)?;
+        let url = self.collection(&index.name, "/documents/search")?;
+        let mut start = search.offset;
+        let end = start.saturating_add(search.limit.unwrap_or(1000));
+        let mut first = Value::Null;
+        let mut total = 0;
+        let mut keys = Vec::new();
+        while start < end {
+            let wanted = (end - start).min(MAX_PER_PAGE);
+            let mut page = parameters.clone();
+            if start.is_multiple_of(wanted) {
+                page.insert("page".into(), json!((start / wanted).saturating_add(1)));
+                page.insert("per_page".into(), json!(wanted));
+            } else {
+                page.insert("offset".into(), json!(start));
+                page.insert("limit".into(), json!(wanted));
+            }
+            page.extend(search.options.clone());
+            let query = page.into_iter().map(|(name, value)| match value {
+                Value::String(text) => (name, text),
+                other => (name, other.to_string()),
+            });
+            let Some(response) = http_found(
+                self.request()?
+                    .with_query_parameters(query)
+                    .get(&url)
+                    .await?,
+            )?
+            else {
+                return Ok(Hits::new(Vec::new(), 0));
+            };
+            let raw: Value = response.json()?;
+            let before = keys.len();
+            keys.extend(
+                raw["hits"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|hit| hit["document"]["id"].clone()),
+            );
+            total = raw["found"].as_u64().unwrap_or_default();
+            if first.is_null() {
+                first = raw;
+            }
+            start += wanted;
+            if ((keys.len() - before) as u64) < wanted || start >= total {
+                break;
+            }
+        }
+        Ok(Hits::new(keys, total).raw(first))
+    }
+
+    async fn flush(&self, index: &Index) -> Result<()> {
+        self.delete_documents(index, "truncate", "true".into())
+            .await
+    }
+
+    async fn sync_index(&self, index: &Index) -> Result<()> {
+        let url = self.collection(&index.name, "")?;
+        let Some(response) = http_found(self.request()?.get(&url).await?)? else {
+            return self.create(index).await;
+        };
+        let current: Value = response.json()?;
+        let fields = current["fields"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut missing = schema_fields(index);
+        missing.retain(|field| !fields.iter().any(|item| item["name"] == field["name"]));
+        if !missing.is_empty() {
+            for field in &mut missing {
+                field["optional"] = json!(true);
+            }
+            http_success(
+                self.request()?
+                    .patch(&url, &json!({"fields":missing}))
+                    .await?,
+            )?;
+        }
+        Ok(())
+    }
+
+    async fn delete_index(&self, name: &str) -> Result<bool> {
+        let response = self
+            .request()?
+            .send(Method::DELETE, &self.collection(name, "")?)
+            .await?;
+        Ok(http_found(response)?.is_some())
+    }
+}
+
+impl Typesense {
+    async fn delete_documents(&self, index: &Index, parameter: &str, value: String) -> Result<()> {
+        let response = self
+            .request()?
+            .with_query_parameters([(parameter.into(), value)])
+            .send(Method::DELETE, &self.collection(&index.name, "/documents")?)
+            .await?;
+        http_found(response)?;
+        Ok(())
+    }
+}
+
+fn schema_fields(index: &Index) -> Vec<Value> {
+    index.fields.iter().filter(|field| field.name != "id").map(|field| {
+        let kind = match field.kind {
+            Kind::Text | Kind::Id => "string",
+            Kind::Integer | Kind::Timestamp | Kind::Date => "int64",
+            Kind::Float => "float",
+            Kind::Bool => "bool",
+        };
+        json!({"name":field.name,"type":kind,"facet":field.filter,"optional":field.optional,"sort":field.sort})
+    }).collect()
+}
+
+fn text_parameters(index: &Index, search: &Search) -> Result<Map<String, Value>> {
+    let fields = weighted_text_fields(index)
+        .into_iter()
+        .filter(|field| field.name != "id")
+        .collect::<Vec<_>>();
+    if fields.is_empty() {
+        return Err(crate::fail(format!(
+            "Typesense 集合 `{}` 需要至少一个可搜索文本字段",
+            index.name
+        )));
+    }
+    let terms = if search.terms.trim().is_empty() {
+        "*"
+    } else {
+        &search.terms
+    };
+    let names = fields
+        .iter()
+        .map(|field| field.name)
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut parameters = Map::from_iter([
+        ("q".into(), json!(terms)),
+        ("query_by".into(), json!(names)),
+        ("include_fields".into(), json!("id")),
+    ]);
+    if fields.iter().any(|field| field.weight != 1) {
+        let weights = fields
+            .iter()
+            .map(|field| field.weight.to_string())
+            .collect::<Vec<_>>();
+        parameters.insert("query_by_weights".into(), json!(weights.join(",")));
+    }
+    if !search.filters.is_empty() {
+        let filters = search
+            .filters
+            .iter()
+            .map(|filter| filter_expression(index, filter))
+            .collect::<Result<Vec<_>>>()?;
+        parameters.insert("filter_by".into(), json!(filters.join(" && ")));
+    }
+    if !search.sort.is_empty() {
+        if search.sort.iter().any(|sort| sort.field == index.key) {
+            return Err(crate::fail(
+                "Typesense 以文本 id 保存主键，请指定其他可排序字段",
+            ));
+        }
+        let sort = search
+            .sort
+            .iter()
+            .map(|sort| {
+                let order = if sort.descending { "desc" } else { "asc" };
+                format!("{}:{order}", sort.field)
+            })
+            .collect::<Vec<_>>();
+        parameters.insert("sort_by".into(), json!(sort.join(",")));
+    }
+    Ok(parameters)
+}
+
+fn filter_expression(index: &Index, filter: &Filter) -> Result<String> {
+    let key = filter.field == index.key;
+    let name = if key { "id" } else { &filter.field };
+    let is_text = index
+        .field(name)
+        .is_some_and(|field| matches!(field.kind, Kind::Text | Kind::Id));
+    let operator = match filter.operator {
+        Operator::Eq | Operator::In => ":=",
+        Operator::Ne | Operator::NotIn => ":!=",
+        _ if key || is_text => {
+            return Err(crate::fail(format!(
+                "Typesense 文本字段 `{name}` 只支持等值或集合筛选"
+            )));
+        }
+        Operator::Lt => ":<",
+        Operator::Le => ":<=",
+        Operator::Gt => ":>",
+        Operator::Ge => ":>=",
+    };
+    let format_value = |value: &Value| {
+        if key {
+            quote(&key_text(value))
+        } else {
+            match value {
+                Value::String(text) => quote(text),
+                other => Ok(other.to_string()),
+            }
+        }
+    };
+    let value = match &filter.value {
+        Value::Array(values) => format!(
+            "[{}]",
+            values
+                .iter()
+                .map(format_value)
+                .collect::<Result<Vec<_>>>()?
+                .join(",")
+        ),
+        value => format_value(value)?,
+    };
+    Ok(format!("{name}{operator}{value}"))
+}
+
+fn key_text(key: &Value) -> String {
+    key.as_str().map_or_else(|| key.to_string(), str::to_owned)
+}
+
+fn quote(text: &str) -> Result<String> {
+    if text.contains('`') {
+        return Err(crate::fail("Typesense 筛选值不能包含反引号"));
+    }
+    Ok(format!("`{text}`"))
+}

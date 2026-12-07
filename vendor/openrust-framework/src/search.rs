@@ -10,6 +10,7 @@ mod key;
 mod meilisearch;
 mod queued;
 mod sync;
+mod typesense;
 pub(crate) use key::lookup_key;
 
 pub use self::engine::{

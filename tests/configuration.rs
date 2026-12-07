@@ -131,6 +131,25 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         let configured = config::load(&root, &environment).unwrap();
         assert_eq!(configured["search"]["engines"]["meilisearch"], expected);
     }
+    for (settings, expected) in [
+        (
+            "",
+            json!({"host":"localhost","port":8108,"protocol":"http","api_key":null}),
+        ),
+        (
+            "TYPESENSE_HOST=search.example\nTYPESENSE_PORT=443\nTYPESENSE_PROTOCOL=https\nTYPESENSE_API_KEY=test-key\n",
+            json!({"host":"search.example","port":443,"protocol":"https","api_key":"test-key"}),
+        ),
+    ] {
+        fs::write(
+            root.join(".env"),
+            format!("SEARCH_ENGINE=Typesense\n{settings}"),
+        )
+        .unwrap();
+        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+        let configured = config::load(&root, &environment).unwrap();
+        assert_eq!(configured["search"]["engines"]["typesense"], expected);
+    }
     fs::write(root.join(".env"),"FACEBOOK_CLIENT_ID=facebook-client\nFACEBOOK_CLIENT_SECRET=facebook-secret\nFACEBOOK_REDIRECT_URI=/facebook/callback\n").unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let configured = config::load(&root, &environment).unwrap();

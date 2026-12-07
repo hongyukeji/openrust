@@ -13,7 +13,7 @@ use crate::{
     http::HttpFuture,
 };
 
-use super::{Document, Index, meilisearch::Meilisearch};
+use super::{Document, Field, Index, meilisearch::Meilisearch, typesense::Typesense};
 
 /// 存储模型文档并返回搜索命中主键的驱动。
 pub trait Engine: Send + Sync + 'static {
@@ -207,6 +207,14 @@ impl EngineDefinition {
             crate::Error::from(error).context(format!("无法读取搜索引擎 `{}` 的设置", self.driver))
         })
     }
+
+    fn builtin(&self) -> Result<Option<Arc<dyn ErasedEngine>>> {
+        match self.driver() {
+            "meilisearch" => Ok(Some(Arc::new(Meilisearch::configured(self)?))),
+            "typesense" => Ok(Some(Arc::new(Typesense::configured(self)?))),
+            _ => Ok(None),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -227,14 +235,10 @@ impl Runtime {
 
     pub(crate) fn validate(&self, config: &dyn crate::contracts::config::Repository) -> Result<()> {
         let (driver, settings) = configured(config);
-        match driver.as_str() {
-            "database" | "discard" => {}
-            "meilisearch" => {
-                Meilisearch::configured(&EngineDefinition { driver, settings })?;
-            }
-            _ => {
-                self.factory(&driver)?;
-            }
+        let definition = EngineDefinition { driver, settings };
+        if !matches!(definition.driver(), "database" | "discard") && definition.builtin()?.is_none()
+        {
+            self.factory(definition.driver())?;
         }
         Ok(())
     }
@@ -244,18 +248,47 @@ impl Runtime {
         container: Arc<Container>,
         definition: EngineDefinition,
     ) -> Result<Arc<dyn ErasedEngine>> {
-        let engine =
-            self.engine
-                .get_or_try_init(|| async {
-                    if definition.driver() == "meilisearch" {
-                        return Ok(Arc::new(Meilisearch::configured(&definition)?)
-                            as Arc<dyn ErasedEngine>);
-                    }
-                    let factory = self.factory(&definition.driver)?;
-                    factory(container, definition).await
-                })
-                .await?;
+        let engine = self
+            .engine
+            .get_or_try_init(|| async {
+                if let Some(engine) = definition.builtin()? {
+                    return Ok(engine);
+                }
+                let factory = self.factory(&definition.driver)?;
+                factory(container, definition).await
+            })
+            .await?;
         Ok(engine.clone())
+    }
+}
+
+pub(super) fn weighted_text_fields(index: &Index) -> Vec<&Field> {
+    let mut fields = index
+        .fields
+        .iter()
+        .filter(|field| field.text.is_some())
+        .collect::<Vec<_>>();
+    fields.sort_by_key(|field| std::cmp::Reverse(field.weight));
+    fields
+}
+
+pub(super) fn http_success(
+    response: crate::http::client::Response,
+) -> Result<crate::http::client::Response> {
+    if response.successful() {
+        Ok(response)
+    } else {
+        Err(crate::http::client::Error::RequestFailed(Box::new(response)).into())
+    }
+}
+
+pub(super) fn http_found(
+    response: crate::http::client::Response,
+) -> Result<Option<crate::http::client::Response>> {
+    if response.status() == http::StatusCode::NOT_FOUND {
+        Ok(None)
+    } else {
+        http_success(response).map(Some)
     }
 }
 

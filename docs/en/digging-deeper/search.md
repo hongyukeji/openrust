@@ -177,6 +177,12 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 Run `search:index` to synchronize text, filter and sort fields, then use `search:import Post` for existing records. The index orders searchable attributes by descending `#[search(weight = …)]`. An explicit sort takes priority and breaks ties by descending primary key unless the query already sorts by that key. Index creation and settings changes are ready when `search:index` returns. Document writes and deletions become visible after Meilisearch processes their tasks.
 
+### Typesense {#typesense}
+
+Set `SEARCH_ENGINE=typesense` and provide the server's `TYPESENSE_API_KEY`. The defaults for `TYPESENSE_HOST`, `TYPESENSE_PORT`, and `TYPESENSE_PROTOCOL` are `localhost`, `8108`, and `http`.
+
+The first write creates a missing collection from the model's field declarations. Run `search:index` to create a collection before importing or add newly declared fields to an existing one. New fields are optional in an existing collection. Typesense applies `#[search(weight = …)]` to text ranking and reads large result windows in requests of up to 250 hits. It stores model keys as text `id` values. Use equality or set filters on the key, and choose another sortable field for ordering.
+
 ### Synchronize model writes {#synchronize-model-writes}
 
 Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Semantic search is pending.

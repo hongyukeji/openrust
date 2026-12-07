@@ -5,21 +5,32 @@ use super::env::get;
 
 pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
     let engine = get(env, "SEARCH_ENGINE", "database")?;
-    let meilisearch = engine
-        .as_str()
-        .is_some_and(|name| name.eq_ignore_ascii_case("meilisearch"));
+    let driver = engine.as_str().unwrap_or_default().to_ascii_lowercase();
     let mut config = json!({
         "engine": engine,
         "prefix": get(env, "SEARCH_PREFIX", "")?,
         "queue": get(env, "SEARCH_QUEUE", false)?,
     });
-    if meilisearch {
-        config["engines"] = json!({
-            "meilisearch": {
-                "host": get(env, "MEILISEARCH_HOST", "http://localhost:7700")?,
-                "key": get(env, "MEILISEARCH_KEY", Value::Null)?,
-            },
-        });
+    match driver.as_str() {
+        "meilisearch" => {
+            config["engines"] = json!({
+                "meilisearch": {
+                    "host": get(env, "MEILISEARCH_HOST", "http://localhost:7700")?,
+                    "key": get(env, "MEILISEARCH_KEY", Value::Null)?,
+                },
+            })
+        }
+        "typesense" => {
+            config["engines"] = json!({
+                "typesense": {
+                    "host": get(env, "TYPESENSE_HOST", "localhost")?,
+                    "port": get(env, "TYPESENSE_PORT", 8108_u64)?,
+                    "protocol": get(env, "TYPESENSE_PROTOCOL", "http")?,
+                    "api_key": get(env, "TYPESENSE_API_KEY", Value::Null)?,
+                },
+            })
+        }
+        _ => {}
     }
     Ok(config)
 }
