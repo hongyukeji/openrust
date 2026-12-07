@@ -1,6 +1,8 @@
 use crate::{
     Error, Result, ScoutFuture, Searchable,
-    engines::{CollectionEngine, DatabaseEngine, Engine, MeilisearchEngine, NullEngine},
+    engines::{
+        CollectionEngine, DatabaseEngine, Engine, MeilisearchEngine, NullEngine, TypesenseEngine,
+    },
 };
 use openrust::{contracts::config::Repository, foundation::Application};
 use std::{
@@ -96,6 +98,7 @@ impl EngineManager {
             "database" => Ok(Arc::new(DatabaseEngine)),
             "null" => Ok(Arc::new(NullEngine)),
             "meilisearch" => Ok(Arc::new(self.meilisearch()?)),
+            "typesense" => Ok(Arc::new(self.typesense()?)),
             _ => Err(Error::InvalidConfiguration(format!(
                 "Driver [{name}] not supported."
             ))),
@@ -103,6 +106,9 @@ impl EngineManager {
     }
     pub(crate) fn meilisearch(&self) -> Result<MeilisearchEngine> {
         MeilisearchEngine::configured(self.config.clone(), self.boolean("soft_delete"))
+    }
+    fn typesense(&self) -> Result<TypesenseEngine> {
+        TypesenseEngine::configured(self.config.clone(), self.boolean("soft_delete"))
     }
     fn custom_engine<M: Searchable>(&self, name: &str) -> Option<Arc<dyn Engine<M>>> {
         self.engines
@@ -144,6 +150,7 @@ impl EngineManager {
             .copied();
         custom.or(match driver {
             "meilisearch" => Some(manage_meilisearch_index),
+            "typesense" => Some(manage_typesense_index),
             _ => None,
         })
     }
@@ -310,8 +317,14 @@ fn manage_index<'a, M: Searchable>(
 ) -> ScoutFuture<'a, bool> {
     Box::pin(async move {
         let Some(engine) = manager.custom_engine::<M>(driver) else {
-            if driver == "meilisearch" {
-                return manage_meilisearch_index(manager, driver, name, operation).await;
+            match driver {
+                "meilisearch" => {
+                    return manage_meilisearch_index(manager, driver, name, operation).await;
+                }
+                "typesense" => {
+                    return manage_typesense_index(manager, driver, name, operation).await;
+                }
+                _ => {}
             }
             return if has_no_index(driver) {
                 Ok(false)
@@ -332,6 +345,23 @@ fn manage_index<'a, M: Searchable>(
             IndexOperation::Delete => engine.delete_index(name).await,
         }?;
         Ok(true)
+    })
+}
+
+fn manage_typesense_index<'a>(
+    manager: &'a EngineManager,
+    _: &'a str,
+    name: &'a str,
+    operation: IndexOperation<'a>,
+) -> ScoutFuture<'a, bool> {
+    Box::pin(async move {
+        match operation {
+            IndexOperation::Create { .. } => Ok(false),
+            IndexOperation::Delete => {
+                manager.typesense()?.drop_collection(name).await?;
+                Ok(true)
+            }
+        }
     })
 }
 

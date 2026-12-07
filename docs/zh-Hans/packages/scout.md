@@ -40,6 +40,14 @@ Scout 为 Eloquent 模型提供搜索引擎、模型生命周期同步和队列�
 
 Meilisearch 将 `_rankingScore` 等以下划线开头的命中字段附加到 `get()`、`first()`、模型分页和 `cursor()` 返回的模型。使用 `model.scout_metadata()` 读取这些字段。使用 `model.with_scout_metadata(key, value)` 设置自定义元数据，随模型写入 Meilisearch 文档。Scout 元数据属于模型实例，独立于 Eloquent 属性及其 JSON 表示。
 
+## Typesense {#typesense}
+
+设置 `SCOUT_DRIVER=typesense`，并配置 `TYPESENSE_API_KEY`、`TYPESENSE_HOST`、`TYPESENSE_PORT` 和 `TYPESENSE_PROTOCOL`。Scout 默认通过 HTTP 连接 `localhost:8108`。编译型配置 `scout.typesense.client-settings` 接收 API 密钥以及 `nearest_node` 或 `nodes` 中的第一项。
+
+在 `scout.typesense.model-settings` 中使用模型的完整 Rust 类型名作为键。通过 `collection-schema.fields` 定义集合字段，并把 `search-parameters.query_by` 设为以逗号分隔的文本字段。模型可通过 `typesense_collection_schema()` 覆盖集合结构，通过 `typesense_search_parameters()` 添加查询参数。
+
+`scout:import` 和模型同步在首次写入时创建集合。Typesense 将 Scout 主键存为字符串 `id`，排序请使用其他可排序字段。`scout:flush` 删除模型的集合，`scout:delete-index` 接收注册别名或索引名。使用 `within(...)` 查询指定集合，通过 `paginate_raw` 查看服务响应。
+
 ## 可搜索模型 {#searchable-models}
 
 为已有 `Model + Clone` 实现 `openrust_scout::Searchable`。默认 `to_searchable_array` 使用 `to_array`，可以覆盖以选择字段。`should_be_searchable` 控制搜索资格，`search_index_should_be_updated` 控制自动更新。

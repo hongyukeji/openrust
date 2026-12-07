@@ -12,11 +12,13 @@ impl ServiceProvider for ScoutServiceProvider {
             if !app.configuration_is_cached() {
                 let env = app.make::<openrust::config::Environment>().await?;
                 let defaults = crate::configuration::load(&env)?;
-                self.replace_config_recursively_from(
-                    app,
-                    defaults["meilisearch"].clone(),
-                    "scout.meilisearch",
-                )?;
+                for driver in ["meilisearch", "typesense"] {
+                    self.replace_config_recursively_from(
+                        app,
+                        defaults[driver].clone(),
+                        &format!("scout.{driver}"),
+                    )?;
+                }
                 self.merge_config_from(app, defaults, "scout")?;
             }
             app.container().singleton::<crate::EngineManager, _>(|c| {

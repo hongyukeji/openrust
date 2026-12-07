@@ -1,0 +1,375 @@
+use std::{any::type_name, sync::Arc};
+
+use openrust::{
+    contracts::config::Repository,
+    search::{Document, Typesense},
+};
+use serde_json::{Map, Value as Json, json};
+
+use super::{
+    Engine, SearchResults,
+    remote::{field_name, filters},
+};
+use crate::{Builder, Error, Result, ScoutFuture, Searchable, jobs, searchable::normalized_key};
+
+const SOFT_DELETED: &str = "__soft_deleted";
+const PER_REQUEST: u64 = 250;
+
+pub(crate) struct TypesenseEngine {
+    client: Typesense,
+    config: Arc<dyn Repository>,
+    soft_delete: bool,
+}
+
+impl TypesenseEngine {
+    pub(crate) fn configured(config: Arc<dyn Repository>, soft_delete: bool) -> Result<Self> {
+        let settings = config
+            .get("scout.typesense.client-settings")
+            .unwrap_or_default();
+        let node = settings
+            .get("nearest_node")
+            .filter(|node| !node.is_null())
+            .or_else(|| settings["nodes"].as_array().and_then(|nodes| nodes.first()))
+            .cloned()
+            .unwrap_or_default();
+        let port = match &node["port"] {
+            Json::Null => Some(8108),
+            Json::Number(value) => value.as_u64().and_then(|value| u16::try_from(value).ok()),
+            Json::String(value) => value.parse::<u16>().ok(),
+            _ => None,
+        }
+        .ok_or_else(|| Error::InvalidConfiguration("Typesense 端口无效".into()))?;
+        let host = node["host"].as_str().unwrap_or("localhost").to_owned();
+        let protocol = node["protocol"].as_str().unwrap_or("http").to_owned();
+        let api_key = settings["api_key"].as_str().unwrap_or_default().to_owned();
+        if node["path"]
+            .as_str()
+            .is_some_and(|path| !matches!(path, "" | "/"))
+        {
+            return Err(Error::NotSupported(
+                "当前 Typesense 驱动要求服务根路径".into(),
+            ));
+        }
+        Ok(Self {
+            client: Typesense::new(host, port, protocol, api_key)?,
+            config,
+            soft_delete,
+        })
+    }
+
+    fn model_settings<M: Searchable>(&self) -> Json {
+        self.config
+            .get("scout.typesense.model-settings")
+            .and_then(|settings| settings.get(type_name::<M>()).cloned())
+            .unwrap_or_default()
+    }
+
+    fn schema(&self, model: &impl Searchable, name: &str) -> Result<Json> {
+        let mut schema = match model.typesense_collection_schema()? {
+            Some(schema) => schema,
+            None => self.model_settings_for(model)["collection-schema"]
+                .as_object()
+                .cloned()
+                .ok_or_else(|| {
+                    Error::InvalidConfiguration(format!(
+                        "Typesense 集合 `{name}` 缺少 collection-schema"
+                    ))
+                })?,
+        };
+        schema.insert("name".into(), json!(name));
+        let fields = schema
+            .get_mut("fields")
+            .and_then(Json::as_array_mut)
+            .ok_or_else(|| {
+                Error::InvalidConfiguration("Typesense 集合结构缺少 fields 数组".into())
+            })?;
+        if self.soft_delete
+            && model.get_deleted_at_column().is_some()
+            && !fields.iter().any(|field| field["name"] == SOFT_DELETED)
+        {
+            fields.push(json!({"name":SOFT_DELETED,"type":"int32","facet":true}));
+        }
+        Ok(Json::Object(schema))
+    }
+
+    fn model_settings_for<M: Searchable>(&self, _: &M) -> Json {
+        self.model_settings::<M>()
+    }
+
+    fn import_action(&self) -> Result<String> {
+        let action = self
+            .config
+            .get("scout.typesense.import_action")
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "upsert".into());
+        if !matches!(action.as_str(), "upsert" | "create" | "update" | "emplace") {
+            return Err(Error::InvalidConfiguration(format!(
+                "无效的 Typesense 导入操作 `{action}`"
+            )));
+        }
+        Ok(action)
+    }
+
+    pub(crate) async fn drop_collection(&self, name: &str) -> Result<()> {
+        openrust::search::Engine::delete_index(&self.client, name).await?;
+        Ok(())
+    }
+
+    fn parameters<M: Searchable>(&self, builder: &Builder<M>) -> Result<Map<String, Json>> {
+        if builder.callback.is_some() {
+            return Err(Error::NotSupported(
+                "Typesense 不支持 SQL 搜索回调，加载模型时可使用 query 回调".into(),
+            ));
+        }
+        let settings = self.model_settings::<M>();
+        let mut parameters = Map::from_iter([
+            (
+                "q".into(),
+                json!(if builder.query.trim().is_empty() {
+                    "*"
+                } else {
+                    builder.query.as_str()
+                }),
+            ),
+            ("highlight_start_tag".into(), json!("<mark>")),
+            ("highlight_end_tag".into(), json!("</mark>")),
+            ("snippet_threshold".into(), json!(30)),
+            ("prefix".into(), json!(true)),
+        ]);
+        if let Some(configured) = settings["search-parameters"].as_object() {
+            parameters.extend(configured.clone());
+        }
+        parameters.extend(builder.model.typesense_search_parameters()?);
+        let options = builder
+            .options
+            .as_object()
+            .ok_or_else(|| Error::InvalidConfiguration("Typesense 查询选项必须为对象".into()))?;
+        parameters.extend(options.clone());
+        if parameters
+            .get("query_by")
+            .and_then(Json::as_str)
+            .is_none_or(|value| value.trim().is_empty())
+        {
+            return Err(Error::InvalidConfiguration(
+                "Typesense 文本查询需要 query_by".into(),
+            ));
+        }
+        let mut expressions = filters(builder)?
+            .iter()
+            .map(|filter| {
+                let text = filter.value.is_string();
+                Typesense::filter_expression(&builder.model.get_scout_key_name(), filter, text)
+            })
+            .collect::<openrust::Result<Vec<_>>>()?;
+        if let Some(extra) = parameters
+            .get("filter_by")
+            .and_then(Json::as_str)
+            .filter(|value| !value.is_empty())
+        {
+            expressions.insert(0, format!("({extra})"));
+        }
+        if !expressions.is_empty() {
+            parameters.insert("filter_by".into(), json!(expressions.join(" && ")));
+        }
+        if !builder.orders.is_empty() {
+            let mut orders = Vec::new();
+            if let Some(configured) = parameters
+                .get("sort_by")
+                .and_then(Json::as_str)
+                .filter(|order| !order.is_empty())
+            {
+                orders.push(configured.to_owned());
+            }
+            for (field, direction) in &builder.orders {
+                field_name(field)?;
+                if field == &builder.model.get_scout_key_name() || field == "id" {
+                    return Err(Error::NotSupported(
+                        "Typesense 请使用可排序的非主键字段".into(),
+                    ));
+                }
+                orders.push(format!("{field}:{direction}"));
+            }
+            parameters.insert("sort_by".into(), json!(orders.join(",")));
+        }
+        for (option, include) in [("include_fields", true), ("exclude_fields", false)] {
+            if let Some(fields) = parameters.get_mut(option) {
+                let names = fields.as_str().ok_or_else(|| {
+                    Error::InvalidConfiguration(format!(
+                        "Typesense {option} 必须为逗号分隔的字符串"
+                    ))
+                })?;
+                let mut names: Vec<_> = names
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty() && *name != "id")
+                    .collect();
+                if include {
+                    names.push("id");
+                }
+                *fields = json!(names.join(","));
+            }
+        }
+        Ok(parameters)
+    }
+
+    async fn search_range<M: Searchable>(
+        &self,
+        builder: &Builder<M>,
+        mut offset: u64,
+        limit: u64,
+    ) -> Result<SearchResults> {
+        let name = match &builder.index {
+            Some(name) => name.clone(),
+            None => builder
+                .manager
+                .in_context(|| builder.model.searchable_as())?,
+        };
+        let mut parameters = self.parameters(builder)?;
+        for reserved in ["page", "per_page", "offset", "limit"] {
+            parameters.remove(reserved);
+        }
+        let end = offset.saturating_add(limit);
+        let mut result = SearchResults::default();
+        while offset < end {
+            let wanted = (end - offset).min(PER_REQUEST);
+            let mut page = parameters.clone();
+            if offset.is_multiple_of(wanted) {
+                page.insert("page".into(), json!(offset / wanted + 1));
+                page.insert("per_page".into(), json!(wanted));
+            } else {
+                page.insert("offset".into(), json!(offset));
+                page.insert("limit".into(), json!(wanted));
+            }
+            let vector = page.contains_key("vector_query");
+            let Some(mut raw) = self.client.search_page(&name, page, vector).await? else {
+                break;
+            };
+            let hit_key = if raw["grouped_hits"].is_array() {
+                "grouped_hits"
+            } else {
+                "hits"
+            };
+            let batch = raw[hit_key]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            for hit in batch {
+                let key = if hit_key == "hits" {
+                    &hit["document"]["id"]
+                } else {
+                    &hit["hits"][0]["document"]["id"]
+                };
+                result
+                    .ids
+                    .push(normalized_key(&builder.model, jobs::key_from_json(key)?));
+            }
+            let received = batch.len() as u64;
+            result.total = raw["found"].as_u64().unwrap_or_default();
+            if result.raw.is_null() {
+                result.raw = raw;
+            } else if let (Some(all), Some(next)) = (
+                result.raw[hit_key].as_array_mut(),
+                raw[hit_key].take().as_array_mut(),
+            ) {
+                all.append(next);
+            }
+            offset += wanted;
+            if received < wanted || offset >= result.total {
+                break;
+            }
+        }
+        Ok(result)
+    }
+}
+
+impl<M: Searchable> Engine<M> for TypesenseEngine {
+    fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {
+        Box::pin(async move {
+            let Some(first) = models.first() else {
+                return Ok(());
+            };
+            let name = first.indexable_as()?;
+            let mut documents = Vec::new();
+            for model in models {
+                let mut fields = model.to_searchable_array()?;
+                if fields.is_empty() {
+                    continue;
+                }
+                fields.extend(model.scout_metadata().clone());
+                if self.soft_delete && model.get_deleted_at_column().is_some() {
+                    fields.insert(SOFT_DELETED.into(), json!(u8::from(model.trashed())));
+                }
+                documents.push(Document::new(model_key(model)?, fields));
+            }
+            if !documents.is_empty() {
+                self.client
+                    .import_documents(
+                        &name,
+                        &documents,
+                        &self.schema(first, &name)?,
+                        &self.import_action()?,
+                    )
+                    .await?;
+            }
+            Ok(())
+        })
+    }
+    fn delete<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(first) = models.first() {
+                let keys = models.iter().map(model_key).collect::<Result<Vec<_>>>()?;
+                self.client
+                    .delete_keys(&first.indexable_as()?, &keys)
+                    .await?;
+            }
+            Ok(())
+        })
+    }
+    fn search<'a>(&'a self, builder: &'a Builder<M>) -> ScoutFuture<'a, SearchResults> {
+        let maximum = self
+            .config
+            .get("scout.typesense.max_total_results")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(1000);
+        Box::pin(
+            self.search_range(
+                builder,
+                0,
+                builder
+                    .limit
+                    .map_or(PER_REQUEST, |limit| limit as u64)
+                    .min(maximum),
+            ),
+        )
+    }
+    fn paginate<'a>(
+        &'a self,
+        builder: &'a Builder<M>,
+        per_page: u64,
+        page: u64,
+    ) -> ScoutFuture<'a, SearchResults> {
+        Box::pin(self.search_range(
+            builder,
+            page.saturating_sub(1).saturating_mul(per_page),
+            per_page,
+        ))
+    }
+    fn flush<'a>(&'a self, model: &'a M) -> ScoutFuture<'a, ()> {
+        Box::pin(async move { self.drop_collection(&model.indexable_as()?).await })
+    }
+    fn create_index<'a>(&'a self, _: &'a str, _: &'a Json) -> ScoutFuture<'a, ()> {
+        Box::pin(async {
+            Err(Error::NotSupported("Typesense 在首次同步时创建集合".into()))
+        })
+    }
+    fn delete_index<'a>(&'a self, name: &'a str) -> ScoutFuture<'a, ()> {
+        Box::pin(self.drop_collection(name))
+    }
+}
+
+fn model_key(model: &impl Searchable) -> Result<Json> {
+    let key = model
+        .get_scout_key()
+        .ok_or_else(|| Error::InvalidConfiguration("可搜索模型必须有 Scout 主键".into()))?;
+    jobs::key_to_json(key)
+}

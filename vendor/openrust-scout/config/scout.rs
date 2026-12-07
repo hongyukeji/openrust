@@ -38,6 +38,18 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             "key":env.get_utf8("MEILISEARCH_KEY")?,
             "index-settings":{},
             "model-settings":{}
+        },
+        "typesense":{
+            "client-settings":{
+                "api_key":env.get_utf8("TYPESENSE_API_KEY")?,
+                "nodes":[{
+                    "host":env.get_utf8("TYPESENSE_HOST")?.unwrap_or("localhost"),
+                    "port":env.get_utf8("TYPESENSE_PORT")?.unwrap_or("8108"),
+                    "protocol":env.get_utf8("TYPESENSE_PROTOCOL")?.unwrap_or("http")
+                }]
+            },
+            "model-settings":{},
+            "import_action":env.get_utf8("TYPESENSE_IMPORT_ACTION")?.unwrap_or("upsert")
         }}),
     )
 }

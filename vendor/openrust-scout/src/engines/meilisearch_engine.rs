@@ -2,13 +2,16 @@ use std::{any::type_name, sync::Arc};
 
 use openrust::{
     contracts::config::Repository,
-    database::{Value, query::Vector},
-    search::{self, Document, Filter, Operator},
+    database::query::Vector,
+    search::{self, Document},
 };
 use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
 
-use super::{Engine, SearchResults};
+use super::{
+    Engine, SearchResults,
+    remote::{field_name, filters},
+};
 use crate::{Builder, Error, Result, ScoutFuture, SearchEmbedding, Searchable, jobs};
 
 const SOFT_DELETED: &str = "__soft_deleted";
@@ -426,70 +429,4 @@ fn model_key(model: &impl Searchable) -> Result<Json> {
         .get_scout_key()
         .ok_or_else(|| Error::InvalidConfiguration("可搜索模型必须有 Scout 主键".into()))?;
     jobs::key_to_json(key)
-}
-
-fn filters<M: Searchable>(builder: &Builder<M>) -> Result<Vec<Filter>> {
-    let mut filters = Vec::new();
-    for condition in &builder.wheres {
-        field_name(&condition.field)?;
-        let operator = match condition.operator.as_str() {
-            "=" | "==" => Operator::Eq,
-            "!=" | "<>" => Operator::Ne,
-            "<" => Operator::Lt,
-            "<=" => Operator::Le,
-            ">" => Operator::Gt,
-            ">=" => Operator::Ge,
-            _ => {
-                return Err(Error::NotSupported(format!(
-                    "Meilisearch 不支持筛选运算符 {}",
-                    condition.operator
-                )));
-            }
-        };
-        filters.push(Filter::new(
-            &condition.field,
-            operator,
-            scalar(&condition.value)?,
-        ));
-    }
-    for (operator, sets) in [
-        (Operator::In, &builder.where_ins),
-        (Operator::NotIn, &builder.where_not_ins),
-    ] {
-        for (field, values) in sets {
-            field_name(field)?;
-            let values = values.iter().map(scalar).collect::<Result<Vec<_>>>()?;
-            filters.push(Filter::new(field, operator, Json::Array(values)));
-        }
-    }
-    Ok(filters)
-}
-
-fn field_name(field: &str) -> Result<()> {
-    if field.split('.').all(|segment| {
-        !segment.is_empty()
-            && segment
-                .bytes()
-                .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
-    }) {
-        Ok(())
-    } else {
-        Err(Error::InvalidConfiguration(format!(
-            "无效的 Meilisearch 筛选或排序字段 `{field}`"
-        )))
-    }
-}
-
-fn scalar(value: &Value) -> Result<Json> {
-    match value {
-        Value::Null => Ok(Json::Null),
-        Value::Bool(value) => Ok(json!(value)),
-        Value::Integer(value) => Ok(json!(value)),
-        Value::Unsigned(value) => Ok(json!(value)),
-        Value::Real(value) if value.is_finite() => Ok(json!(value)),
-        Value::Text(value) => Ok(json!(value)),
-        _ => Err(Error::InvalidConfiguration(
-            "Meilisearch 筛选值必须为标量".into(),
-        )),
-    }
 }

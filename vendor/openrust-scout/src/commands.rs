@@ -191,6 +191,8 @@ impl Operation {
         if managed {
             let action = if create { "已创建" } else { "已删除" };
             output.info(&format!("{action} Scout 搜索索引 `{index}`"));
+        } else if driver == "typesense" && create {
+            output.info(&format!("Typesense 集合 `{index}` 将在首次同步时创建"));
         } else {
             output.info(&format!("Scout 引擎 `{driver}` 无独立索引 `{index}`"));
         }

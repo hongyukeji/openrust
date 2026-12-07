@@ -418,9 +418,32 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search/trigram", search_trigram)?;
     Route::get("/search/meilisearch", search_meilisearch)?;
     Route::get("/search/meilisearch/metadata", search_meilisearch_metadata)?;
+    Route::get("/search/typesense", search_typesense)?;
     Route::get("/search/meilisearch/semantic", search_meilisearch_semantic)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_typesense(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("rust")
+            .map_err(internal)?
+            .within("typed_scout_articles_index")
+            .where_in("title", vec!["Rust 001".into(), "Rust 002".into()])
+            .order_by("title", "asc")
+            .options(json!({"include_fields":"title"}))
+            .paginate_raw_with(
+                1,
+                None,
+                PaginatorOptions {
+                    page_name: Some("hits"),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_meilisearch_metadata(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1306,6 +1329,181 @@ async fn scout_meilisearch_semantic_search_uses_application_and_native_embedders
         .assert_successful();
     assert!(query_calls.load(std::sync::atomic::Ordering::Relaxed) > 0);
     server.abort();
+}
+
+#[tokio::test]
+async fn scout_typesense_service_creates_collections_and_queries_model_results() {
+    let Ok(port) = std::env::var("TEST_TYPESENSE_PORT") else {
+        assert!(std::env::var_os("REQUIRE_TYPESENSE").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_TYPESENSE_KEY").unwrap();
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("typesense")).unwrap();
+    config.set("scout.prefix", json!("typed_")).unwrap();
+    config.set("scout.chunk.searchable", json!(500)).unwrap();
+    config.set("scout.typesense", json!({
+        "client-settings":{"api_key":key,"nodes":[{"host":"127.0.0.1","port":port,"protocol":"http"}]},
+        "model-settings":{
+            (std::any::type_name::<Article>()):{
+                "collection-schema":{"fields":[
+                    {"name":"title","type":"string","facet":true,"sort":true}
+                ]},
+                "search-parameters":{"query_by":"title"}
+            }
+        }
+    })).unwrap();
+    fixture
+        .app
+        .artisan(["scout:index", "Article"])
+        .await
+        .assert_successful()
+        .expects_output("   INFO  Typesense 集合 `typed_scout_articles_index` 将在首次同步时创建");
+    let search = fixture
+        .search("rust")
+        .within("typed_scout_articles_index")
+        .order_by("title", "asc");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(search.keys().await.unwrap().is_empty());
+        })
+        .await;
+
+    let records = (1_i64..=253)
+        .map(|id| {
+            let title = format!("Rust {id:03}");
+            [
+                ("id".into(), id.into()),
+                ("title".into(), title.into()),
+                ("status".into(), "published".into()),
+                ("category".into(), 0_i64.into()),
+            ]
+            .into()
+        })
+        .collect::<Vec<_>>();
+    for chunk in records.chunks(100) {
+        fixture
+            .db
+            .table("scout_articles")
+            .insert(chunk)
+            .await
+            .unwrap();
+    }
+    fixture
+        .app
+        .artisan(["scout:import", "Article"])
+        .await
+        .assert_successful();
+    let response = fixture
+        .app
+        .get("/api/search/typesense?hits=2")
+        .await
+        .unwrap();
+    response.assert_ok();
+    let response: Json = response.json().unwrap();
+    assert_eq!(response["total"], 2);
+    assert_eq!(response["data"]["hits"][0]["document"]["title"], "Rust 002");
+    assert_eq!(response["data"]["hits"][0]["document"]["id"], "2");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            let raw = search.clone().take(252).raw().await.unwrap();
+            assert_eq!(raw.total, 253);
+            assert_eq!(raw.ids.len(), 252);
+            assert_eq!(raw.raw["hits"].as_array().unwrap().len(), 252);
+            assert_eq!(number(&raw.ids[251]), 252);
+            assert_eq!(
+                ids(search
+                    .clone()
+                    .r#where("id", "=", 2_i64)
+                    .get()
+                    .await
+                    .unwrap()),
+                [2]
+            );
+            let page = search.paginate(251, 1).await.unwrap();
+            assert_eq!(page.items().len(), 251);
+            assert_eq!(page.total(), 253);
+        })
+        .await;
+
+    let mut article = Article::query_on(&fixture.db)
+        .find(1_i64)
+        .await
+        .unwrap()
+        .unwrap();
+    fixture.app.app().scope(article.delete()).await.unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert_eq!(ids(search.clone().only_trashed().get().await.unwrap()), [1]);
+            assert_eq!(ids(search.clone().take(1).get().await.unwrap()), [2]);
+        })
+        .await;
+    config.set("scout.queue", json!(true)).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(article.force_delete())
+        .await
+        .unwrap();
+    fixture
+        .app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=scout",
+            "--once",
+            "--sleep=0",
+            "--memory=0",
+        ])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(
+                search
+                    .clone()
+                    .only_trashed()
+                    .get()
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        })
+        .await;
+    fixture
+        .app
+        .artisan(["scout:flush", "Article"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(search.keys().await.unwrap().is_empty());
+        })
+        .await;
+    fixture
+        .app
+        .artisan(["scout:delete-index", "scout_articles_index"])
+        .await
+        .assert_successful();
+    config
+        .set("scout.typesense.client-settings.api_key", json!("invalid"))
+        .unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async { assert!(search.keys().await.is_err()) })
+        .await;
 }
 
 #[tokio::test]

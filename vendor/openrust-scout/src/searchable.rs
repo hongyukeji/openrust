@@ -84,6 +84,14 @@ pub trait Searchable: Model + Clone {
     fn push_soft_delete_metadata(&mut self) -> &mut Self {
         self.with_scout_metadata("__soft_deleted", u8::from(self.trashed()))
     }
+    /// 覆盖该模型的 Typesense 集合结构。
+    fn typesense_collection_schema(&self) -> Result<Option<Map<String, Json>>> {
+        Ok(None)
+    }
+    /// 为该模型追加 Typesense 查询参数。
+    fn typesense_search_parameters(&self) -> Result<Map<String, Json>> {
+        Ok(Map::new())
+    }
     /// 数据库引擎使用的持久化搜索列及其匹配方式。
     fn database_search_columns() -> &'static [SearchColumn] {
         &[]
