@@ -2,7 +2,7 @@ use std::{
     future::Future,
     num::NonZeroU64,
     sync::{Arc, RwLock},
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
 use crate::{
@@ -638,7 +638,7 @@ pub(super) fn seconds(ttl: Ttl) -> Option<NonZeroU64> {
     match ttl {
         Ttl::Seconds(value) => NonZeroU64::new(value.try_into().ok()?),
         Ttl::Until(time) => {
-            let duration = time.duration_since(SystemTime::now()).ok()?;
+            let duration = time.duration_since(super::engine::system_now()).ok()?;
             NonZeroU64::new(
                 duration
                     .as_secs()

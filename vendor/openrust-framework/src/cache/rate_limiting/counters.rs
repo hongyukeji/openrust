@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, UNIX_EPOCH},
 };
 
 use crate::{
@@ -43,14 +43,14 @@ impl Counter {
 }
 
 pub(crate) fn clock() -> CacheResult<u64> {
-    SystemTime::now()
+    super::super::engine::system_now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs())
         .map_err(|_| CacheError::InvalidValue)
 }
 
 fn millis() -> CacheResult<u64> {
-    let duration = SystemTime::now()
+    let duration = super::super::engine::system_now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| CacheError::InvalidValue)?;
     u64::try_from(duration.as_millis()).map_err(|_| CacheError::InvalidValue)

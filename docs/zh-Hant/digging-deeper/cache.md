@@ -72,6 +72,8 @@ CACHE_STORAGE_PATH=framework/cache/items
 
 門面的 `put`、`put_many`、`add`、`touch`、`remember` 和 `flexible` 支援 `10.minutes()` 等原生時間區間。正的不足一秒的時長向上取整至快取儲存的秒級精度。具名儲存庫透過 `Some(Ttl::from(10.minutes()))` 接收相同的時長。
 
+陣列、檔案及資料庫儲存使用應用程式測試時鐘計算快取值的到期時間與鎖租期。應用程式測試可用 `app.travel(...)` 推進時鐘，無需等待真實時間。Redis 和 Memcached 由各自的伺服器時鐘控制到期，阻塞等待鎖使用實際經過的時間。
+
 ```rust
 use openrust::{cache::{CacheResult, Value}, support::facades::Cache, time::ToSpan};
 

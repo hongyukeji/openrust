@@ -113,7 +113,12 @@ impl Repository {
         value: Value,
         ttl: Ttl,
     ) -> CacheResult<()> {
-        let revision = Value::from(Uuid::now_v7().to_string().as_str());
+        let time = engine::system_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| CacheError::InvalidValue)?;
+        let timestamp =
+            uuid::Timestamp::from_unix(uuid::NoContext, time.as_secs(), time.subsec_nanos());
+        let revision = Value::from(Uuid::new_v7(timestamp).to_string().as_str());
         self.put_many(&[(key, value), (created_key, revision)], Some(ttl))
             .await?;
         Ok(())

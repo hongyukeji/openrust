@@ -168,9 +168,11 @@ impl Store for StoreCore {
             match &self.data {
                 Engine::File(store) => {
                     let store = std::sync::Arc::clone(store);
-                    tokio::task::spawn_blocking(move || store.change_with_sync(&key, true, update))
-                        .await
-                        .map_err(super::backend)?
+                    tokio::task::spawn_blocking(super::engine::with_file_clock(move || {
+                        store.change_with_sync(&key, true, update)
+                    }))
+                    .await
+                    .map_err(super::backend)?
                 }
                 Engine::Database(_) => self.data.change(key, update).await,
                 Engine::Array(_) | Engine::Session(_) => Err(CacheError::AtomicUpdateUnsupported),

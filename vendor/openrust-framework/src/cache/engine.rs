@@ -12,6 +12,10 @@ use super::{
 
 pub(super) const FOREVER: i64 = i64::MAX;
 
+tokio::task_local! {
+    static FILE_CLOCK: Option<SystemTime>;
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Record {
     pub value: Value,
@@ -72,7 +76,7 @@ impl Engine {
             }
             Self::File(store) => {
                 let store = Arc::clone(store);
-                tokio::task::spawn_blocking(move || store.change(&key, edit))
+                tokio::task::spawn_blocking(with_file_clock(move || store.change(&key, edit)))
                     .await
                     .map_err(backend)?
             }
@@ -114,7 +118,25 @@ impl Engine {
 }
 
 pub(super) fn now() -> CacheResult<i64> {
-    epoch_millis(SystemTime::now())
+    epoch_millis(system_now())
+}
+
+fn frozen_time() -> Option<SystemTime> {
+    crate::support::facades::current_container()?;
+    crate::support::frozen_utc_now().map(crate::time::as_system_time)
+}
+
+pub(super) fn system_now() -> SystemTime {
+    FILE_CLOCK
+        .try_with(|time| *time)
+        .unwrap_or_else(|_| frozen_time())
+        .unwrap_or_else(SystemTime::now)
+}
+
+/// 文件操作在阻塞线程执行，继承调用方的冻结时钟。
+pub(super) fn with_file_clock<T>(operation: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    let frozen = frozen_time();
+    move || FILE_CLOCK.sync_scope(frozen, operation)
 }
 
 pub(super) fn epoch_millis(time: SystemTime) -> CacheResult<i64> {

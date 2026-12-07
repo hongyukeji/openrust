@@ -63,6 +63,11 @@
 - 从 `717723c320ef18905231019fcb5fa12a5cb1a179` 接续。固定 Rust 锁的租期、阻塞等待、重试间隔与显式续期接入 `ExactDuration`，直接传入的租期必须为正数。既有可选 `Duration` 与对象安全的 `Lock`／`LockProvider` 保持兼容，通过 `block_for`、`block_with`、`between_attempts`、`refresh_for` 接收原生时长。旧版缓存主文件及子模块未找到可复用对应入口。 [固定锁实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/cache/src/cache/lock.rs) · [固定缓存测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test cache_facade` 八项通过。同一 HTTP 消费者在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各实测通过一次，覆盖非正租期拒绝、恢复句柄续期、超过原租期后仍持有、竞争超时、非所有者续期失败、回调执行和释放。三语站点构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-cache-lock/`。上游应用时钟控制缓存值和锁过期的行为仍需专项核对。
 
+### 应用时钟控制缓存过期
+
+- 从 `c8558acb5093f22f242abbcd4d39ba2540ed5e78` 接续。数组、文件和数据库缓存的绝对期限计算、值过期、锁租期、限流计数时间及弹性缓存创建时间复用应用时钟。文件阻塞线程继承调用方冻结时间，锁等待仍以单调时间计量。固定 Rust 的 Redis 实现使用服务端相对 TTL。 [固定缓存测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/cache.rs) · [固定内存实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/cache/src/cache/memory.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test cache_facade` 九项通过。实际 HTTP 时钟测试在数组、SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次，覆盖精确过期边界、绝对时间、永久值、更新期限、弹性缓存、锁续期和限流窗口。三语 VitePress 构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-cache-clock/`。外部驱动、会话及存储型缓存的专项行为和 macOS 本机复验仍开放。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

@@ -72,6 +72,8 @@ Use `Cache::store(Some("file"))` for a named store or call the facade directly f
 
 The facade accepts native time spans such as `10.minutes()` in `put`, `put_many`, `add`, `touch`, `remember`, and `flexible`. Positive fractions of a second round up to the cache store's second precision. A named repository accepts the same duration via `Some(Ttl::from(10.minutes()))`.
 
+The array, file, and database stores use the application's test clock for value expiration and lock leases. In application tests, `app.travel(...)` advances that clock without waiting for real time. Redis and Memcached expire entries on their server clocks. Blocking lock waits use elapsed real time.
+
 ```rust
 use openrust::{cache::{CacheResult, Value}, support::facades::Cache, time::ToSpan};
 

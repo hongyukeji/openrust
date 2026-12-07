@@ -72,6 +72,8 @@ CACHE_STORAGE_PATH=framework/cache/items
 
 门面的 `put`、`put_many`、`add`、`touch`、`remember` 和 `flexible` 支持 `10.minutes()` 等原生时间区间。正的不足一秒的时长向上取整至缓存存储的秒级精度。具名仓储通过 `Some(Ttl::from(10.minutes()))` 接收相同的时长。
 
+数组、文件和数据库存储使用应用测试时钟计算缓存值的过期时间和锁租期。应用测试可用 `app.travel(...)` 推进时钟，无需等待真实时间。Redis 和 Memcached 由各自的服务器时钟控制过期，阻塞等待锁使用实际经过的时间。
+
 ```rust
 use openrust::{cache::{CacheResult, Value}, support::facades::Cache, time::ToSpan};
 

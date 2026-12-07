@@ -11,7 +11,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, StatusCode},
     support::facades::{App, Cache, RateLimiter, Route},
-    time::{ExactDuration, ToSpan},
+    time::{ExactDuration, Timestamp, ToSpan},
 };
 use serde_json::{Value as Json, json};
 use std::{
@@ -374,6 +374,64 @@ fn http_error(error: CacheError) -> HttpError {
     }
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
+    Route::get("/clock-flexible", || async {
+        let value = Cache::flexible("clock-flexible", [5.seconds(), 10.seconds()], || async {
+            Ok(Value::from(openrust::time::now().timestamp().as_second()))
+        })
+        .await
+        .map_err(http_error)?;
+        Ok::<_, HttpError>(json!(value.as_i64()))
+    })?;
+    Route::get("/clock-write", || async {
+        let value = Value::from("ready");
+        Cache::put("clock-value", &value, 10.seconds())
+            .await
+            .map_err(http_error)?;
+        let until =
+            SystemTime::try_from("2026-10-12T12:00:10Z".parse::<Timestamp>().unwrap()).unwrap();
+        Cache::put("clock-absolute", &value, Ttl::Until(until))
+            .await
+            .map_err(http_error)?;
+        Cache::put("clock-touch", &value, 10.seconds())
+            .await
+            .map_err(http_error)?;
+        Cache::forever("clock-forever", &value)
+            .await
+            .map_err(http_error)?;
+        let mut lock = Cache::lock_with_owner("clock-lock", 10.seconds(), Some("clock-owner"))
+            .map_err(http_error)?;
+        assert!(lock.get().await.map_err(http_error)?);
+        RateLimiter::hit("clock-quota", 10)
+            .await
+            .map_err(http_error)?;
+        Ok::<_, HttpError>(json!(true))
+    })?;
+    Route::get("/clock-touch", || async {
+        assert!(
+            Cache::touch("clock-touch", 10.seconds())
+                .await
+                .map_err(http_error)?
+        );
+        assert!(
+            Cache::restore_lock("clock-lock", "clock-owner")
+                .map_err(http_error)?
+                .refresh_for(10.seconds())
+                .await
+                .map_err(http_error)?
+        );
+        Ok::<_, HttpError>(json!(true))
+    })?;
+    Route::get("/clock-state", || async {
+        let mut lock = Cache::restore_lock("clock-lock", "clock-owner").map_err(http_error)?;
+        Ok::<_, HttpError>(json!({
+            "value": Cache::has("clock-value").await.map_err(http_error)?,
+            "absolute": Cache::has("clock-absolute").await.map_err(http_error)?,
+            "touch": Cache::has("clock-touch").await.map_err(http_error)?,
+            "forever": Cache::has("clock-forever").await.map_err(http_error)?,
+            "locked": lock.is_owned_by_current_process().await.map_err(http_error)?,
+            "quota": RateLimiter::available_in("clock-quota").await.map_err(http_error)?,
+        }))
+    })?;
     Route::get("/application", || async {
         application_change().await.map_err(http_error)
     })?;
@@ -562,6 +620,42 @@ async fn facade_macros_bind_the_selected_repository_and_are_isolated() {
 async fn facade_reads_writes_locks_and_memo_follow_backend_changes() {
     let (_root, k) = kernel("backend").await;
     assert_eq!(call(&k, "backend").await, json!({"backend":"ok"}));
+}
+
+#[tokio::test]
+async fn application_clock_controls_cache_expiry_across_http_requests() {
+    let (_root, kernel) = kernel("clock").await;
+    let app = kernel
+        .get_application()
+        .make::<Application>()
+        .await
+        .unwrap();
+    app.travel_to("2026-10-12T12:00:00Z".parse::<Timestamp>().unwrap());
+    assert_eq!(call(&kernel, "clock-write").await, true);
+    let first_revision = call(&kernel, "clock-flexible").await;
+    app.travel(4.seconds());
+    assert_eq!(call(&kernel, "clock-flexible").await, first_revision);
+    app.travel(5.seconds());
+    assert_eq!(
+        call(&kernel, "clock-state").await,
+        json!({"value":true,"absolute":true,"touch":true,"forever":true,"locked":true,"quota":1})
+    );
+    assert_eq!(call(&kernel, "clock-touch").await, true);
+    app.travel(1.second());
+    assert_eq!(
+        call(&kernel, "clock-flexible").await.as_i64(),
+        first_revision.as_i64().map(|time| time + 10)
+    );
+    assert_eq!(
+        call(&kernel, "clock-state").await,
+        json!({"value":false,"absolute":false,"touch":true,"forever":true,"locked":true,"quota":0})
+    );
+    app.travel(9.seconds());
+    assert_eq!(
+        call(&kernel, "clock-state").await,
+        json!({"value":false,"absolute":false,"touch":false,"forever":true,"locked":false,"quota":0})
+    );
+    app.travel_back();
 }
 #[tokio::test]
 async fn facade_dispatcher_refresh_preserves_old_selection_until_requested() {
