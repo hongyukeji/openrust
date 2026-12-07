@@ -24,6 +24,14 @@ On PostgreSQL, `options(...)` accepts `language`, `mode` (`plain`, `phrase`, `we
 
 On PostgreSQL with pgvector or MariaDB with vector support, add a nullable vector column and return its dimension from `database_embedding_dimensions()`. Override `searchable_embedding_column()` if the column has a different name from `embedding`. `to_searchable_embedding()` can return `SearchEmbedding::Text` or `SearchEmbedding::Vector`. Its default joins searchable strings, and `None` clears a stored vector. Register query embeddings with `services.search().embed_with(...)`. Use `semantic(Some(0.75))` or `hybrid(1.0, 2.0, Some(0.75))` to rank matches. The default cosine threshold is `0.4`. Scout writes vectors on model index updates, including Artisan imports and queued updates.
 
+## Algolia {#algolia}
+
+Set `SCOUT_DRIVER=algolia`, `ALGOLIA_APP_ID`, and `ALGOLIA_SECRET`. Use `ALGOLIA_BASE_URL` for a custom endpoint. `ALGOLIA_BATCH_SIZE` controls how many records are sent with each indexing request. Algolia stores the Scout key as a string in `objectID` and creates the index on the first write. `scout:flush` clears its records and `scout:delete-index` deletes the index.
+
+Configure index settings by index name or registered model alias in scout.algolia.index-`settings`. Apply them with `scout:sync-index-settings --driver=algolia`. For soft-deleting models with `SCOUT_SOFT_DELETE=true`, this command adds `filterOnly(__soft_deleted)` to the faceting attributes. Add application filters to the index settings before searching.
+
+Use `within(...)` to select an index or a replica configured for a different sort order. Use `paginate_raw` to read Algolia's `hits` and `nbHits`. Ranking details requested with `getRankingInfo` are available in the model's `scout_metadata()`.
+
 ## Meilisearch {#meilisearch}
 
 Set `SCOUT_DRIVER=meilisearch` and configure `MEILISEARCH_HOST` and `MEILISEARCH_KEY`. The host defaults to `http://localhost:7700`. Scout uses its own driver selection and index prefix. In compiled configuration, set `scout.meilisearch.index-settings` by the resolved index name or registered model alias. Use Meilisearch settings such as `searchableAttributes`, `filterableAttributes`, and `sortableAttributes`.

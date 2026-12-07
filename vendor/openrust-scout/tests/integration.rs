@@ -465,9 +465,31 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search/typesense", search_typesense)?;
     Route::get("/search/typesense/semantic", search_typesense_semantic)?;
     Route::get("/search/turbopuffer", search_turbopuffer)?;
+    Route::get("/search/algolia", search_algolia)?;
     Route::get("/search/meilisearch/semantic", search_meilisearch_semantic)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_algolia(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("rust")
+            .map_err(internal)?
+            .where_in("id", vec![1_i64.into(), 2_i64.into()])
+            .r#where("status", "!=", "O'Reilly")
+            .options(json!({"filters":"visible:true","getRankingInfo":true}))
+            .paginate_raw_with(
+                1,
+                None,
+                PaginatorOptions {
+                    page_name: Some("hits"),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 
 fn search_turbopuffer(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1957,6 +1979,188 @@ async fn scout_typesense_uses_node_paths_and_maps_grouped_results_after_failover
     for (_, server) in servers {
         server.abort();
     }
+}
+
+#[tokio::test]
+async fn scout_algolia_uses_the_http_contract_for_artisan_worker_and_pagination() {
+    use axum::{
+        Router,
+        body::to_bytes,
+        extract::{Request as WireRequest, State},
+        http::{Method, StatusCode},
+        response::IntoResponse as _,
+    };
+    type Calls = Arc<Mutex<Vec<(Method, String, Json)>>>;
+    let calls: Calls = Arc::default();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/search-mock", listener.local_addr().unwrap());
+    let app = Router::new()
+        .fallback(
+            |State(calls): State<Calls>, request: WireRequest| async move {
+                let (request, body) = request.into_parts();
+                if request.headers["x-algolia-application-id"] != "LOCAL123"
+                    || request.headers["x-algolia-api-key"] != "algolia-fixture"
+                {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                let body = to_bytes(body, 1024 * 1024).await.unwrap();
+                let body: Json = if body.is_empty() {
+                    Json::Null
+                } else {
+                    serde_json::from_slice(&body).unwrap()
+                };
+                let path = request.uri.path();
+                calls
+                    .lock()
+                    .unwrap()
+                    .push((request.method, path.to_owned(), body.clone()));
+                if path.ends_with("/query") {
+                    if path.contains("/missing/") {
+                        return StatusCode::NOT_FOUND.into_response();
+                    }
+                    let hits = [
+                        json!({"objectID":"2","_rankingInfo":{"nbTypos":0}}),
+                        json!({"objectID":"1","_rankingInfo":{"nbTypos":1}}),
+                    ];
+                    let size = body["hitsPerPage"].as_u64().unwrap_or(2) as usize;
+                    let offset = body["page"].as_u64().unwrap_or(0) as usize * size;
+                    let hits = hits.into_iter().skip(offset).take(size).collect::<Vec<_>>();
+                    return axum::Json(json!({"hits": hits,"nbHits":2})).into_response();
+                }
+                axum::Json(json!({"taskID":7})).into_response()
+            },
+        )
+        .with_state(calls.clone());
+    let service = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("algolia")).unwrap();
+    config.set("scout.prefix", json!("test_")).unwrap();
+    config
+        .set(
+            "scout.algolia",
+            json!({
+                "base_url":base,"id":"LOCAL123","secret":"algolia-fixture","batch_size":1,
+                "index-settings":{"Article":{"attributesForFaceting":["status"]}}
+            }),
+        )
+        .unwrap();
+    let mut first = fixture.article(1, "Rust guide", "published");
+    let mut second = fixture.article(2, "Rust book", "published");
+    fixture
+        .app
+        .app()
+        .scope(async {
+            first.save().await.unwrap();
+            second.save().await.unwrap();
+            let results = fixture.search("rust").get().await.unwrap();
+            assert_eq!(number(&results[0].get_scout_key().unwrap()), 2);
+            assert_eq!(results[0].scout_metadata()["_rankingInfo"]["nbTypos"], 0);
+            assert!(
+                fixture
+                    .search("rust")
+                    .where_in("id", vec![])
+                    .keys()
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+            assert!(
+                fixture
+                    .search("rust")
+                    .within("missing")
+                    .keys()
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        })
+        .await;
+    let response = fixture.app.get("/api/search/algolia?hits=2").await.unwrap();
+    response.assert_ok();
+    let response: Json = response.json().unwrap();
+    assert_eq!(response["data"]["hits"][0]["objectID"], "1");
+    assert_eq!(response["total"], 2);
+    assert_eq!(response["current_page"], 2);
+    fixture
+        .app
+        .artisan(["scout:index", "Article"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:import", "Article"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:sync-index-settings", "--driver=algolia"])
+        .await
+        .assert_successful();
+    config.set("scout.queue", json!(true)).unwrap();
+    fixture
+        .app
+        .app()
+        .scope(second.force_delete())
+        .await
+        .unwrap();
+    fixture
+        .app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=scout",
+            "--once",
+            "--sleep=0",
+            "--memory=0",
+        ])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:flush", "Article"])
+        .await
+        .assert_successful();
+    fixture
+        .app
+        .artisan(["scout:delete-index", "scout_articles_index"])
+        .await
+        .assert_successful();
+    config
+        .set("scout.algolia.secret", json!("invalid"))
+        .unwrap();
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(fixture.search("rust").keys().await.is_err());
+        })
+        .await;
+    let calls = calls.lock().unwrap();
+    assert!(calls.iter().any(|(_, path, body)| path.ends_with("/query")
+        && body["page"] == 1 && body["hitsPerPage"] == 1
+        && body["filters"] == r"visible:true AND __soft_deleted:'0' AND NOT status:'O\'Reilly' AND (objectID:'1' OR objectID:'2')"));
+    assert!(
+        calls
+            .iter()
+            .any(|(method, path, body)| method == Method::PUT
+                && path.ends_with("/settings")
+                && body["attributesForFaceting"]
+                    == json!(["status", "filterOnly(__soft_deleted)"]))
+    );
+    assert!(calls.iter().any(|(_, path, body)| path.ends_with("/batch")
+        && body["requests"] == json!([{"action":"deleteObject","body":{"objectID":"2"}}])));
+    assert!(calls.iter().any(|(_, path, body)| path.ends_with("/batch")
+        && body["requests"][0]["body"]["objectID"] == "1"
+        && body["requests"][0]["body"]["__soft_deleted"] == 0));
+    assert!(calls.iter().any(|(_, path, _)| path.ends_with("/clear")));
+    assert!(
+        calls
+            .iter()
+            .any(|(method, path, _)| method == Method::DELETE
+                && path == "/search-mock/1/indexes/test_scout_articles_index")
+    );
+    service.abort();
 }
 
 #[tokio::test]

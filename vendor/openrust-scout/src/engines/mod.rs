@@ -1,3 +1,4 @@
+mod algolia_engine;
 mod collection_engine;
 mod database_engine;
 mod meilisearch_engine;
@@ -6,6 +7,7 @@ mod remote;
 mod turbopuffer_engine;
 mod typesense_engine;
 use crate::{Builder, ScoutFuture, Searchable};
+pub(crate) use algolia_engine::AlgoliaEngine;
 pub use collection_engine::CollectionEngine;
 pub use database_engine::DatabaseEngine;
 pub(crate) use meilisearch_engine::MeilisearchEngine;

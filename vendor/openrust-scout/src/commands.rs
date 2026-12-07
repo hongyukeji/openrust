@@ -197,6 +197,8 @@ impl Operation {
             output.info(&format!(
                 "Turbopuffer 命名空间 `{index}` 将在首次同步时创建"
             ));
+        } else if driver == "algolia" && create {
+            output.info(&format!("Algolia 索引 `{index}` 将在首次写入时创建"));
         } else {
             output.info(&format!("Scout 引擎 `{driver}` 无独立索引 `{index}`"));
         }
@@ -214,10 +216,14 @@ async fn sync_index_settings(
         .get_one::<String>("driver")
         .cloned()
         .unwrap_or_else(|| manager.get_default_driver());
-    if driver != "meilisearch" {
-        return Err(error(format!("Scout 引擎 `{driver}` 不支持同步索引设置")));
-    }
-    let configured = manager.config.get("scout.meilisearch.index-settings");
+    let service = match driver.as_str() {
+        "algolia" => "Algolia",
+        "meilisearch" => "Meilisearch",
+        _ => return Err(error(format!("Scout 引擎 `{driver}` 不支持同步索引设置"))),
+    };
+    let configured = manager
+        .config
+        .get(&format!("scout.{driver}.index-settings"));
     let indexes = match configured {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Object(values)) => values
@@ -236,10 +242,18 @@ async fn sync_index_settings(
         _ => return Err(error("Scout 索引设置配置须为对象或索引名称列表")),
     };
     if indexes.is_empty() {
-        output.info("Scout 未配置 Meilisearch 索引设置");
+        output.info(&format!("Scout 未配置 {service} 索引设置"));
         return Ok(0);
     }
-    let engine = manager.meilisearch().map_err(error)?;
+    enum Engine {
+        Algolia(crate::engines::AlgoliaEngine),
+        Meilisearch(crate::engines::MeilisearchEngine),
+    }
+    let engine = if driver == "algolia" {
+        Engine::Algolia(manager.algolia().map_err(error)?)
+    } else {
+        Engine::Meilisearch(manager.meilisearch().map_err(error)?)
+    };
     let mut updates = Vec::with_capacity(indexes.len());
     for (name, settings) in indexes {
         let registration = manager
@@ -252,18 +266,20 @@ async fn sync_index_settings(
             Some(model) => (model.index_target)(manager).map_err(error)?,
             None => (manager.qualify_index(&name), false),
         };
-        updates.push((
-            index,
-            engine
-                .prepare_index_settings(settings, uses_soft_deletes)
-                .map_err(error)?,
-        ));
+        let settings = match &engine {
+            Engine::Algolia(engine) => engine.prepare_index_settings(settings, uses_soft_deletes),
+            Engine::Meilisearch(engine) => {
+                engine.prepare_index_settings(settings, uses_soft_deletes)
+            }
+        };
+        updates.push((index, settings.map_err(error)?));
     }
     for (index, settings) in updates {
-        engine
-            .apply_index_settings(&index, settings)
-            .await
-            .map_err(error)?;
+        match &engine {
+            Engine::Algolia(engine) => engine.apply_index_settings(&index, settings).await,
+            Engine::Meilisearch(engine) => engine.apply_index_settings(&index, settings).await,
+        }
+        .map_err(error)?;
         output.info(&format!("已同步 Scout 索引 `{index}` 的设置"));
     }
     Ok(0)

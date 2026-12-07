@@ -24,6 +24,14 @@ Scout 為 Eloquent 模型提供搜尋引擎、模型生命週期同步和佇列�
 
 使用 PostgreSQL 的 pgvector 或支援向量的 MariaDB 時，新增可空的向量欄位，並透過 `database_embedding_dimensions()` 傳回維度。欄位名稱預設為 `embedding`，也可覆寫 `searchable_embedding_column()`。`to_searchable_embedding()` 可以傳回 `SearchEmbedding::Text` 或 `SearchEmbedding::Vector`。預設串接可搜尋字串，傳回 `None` 會清除已儲存的向量。用 `services.search().embed_with(...)` 註冊搜尋詞的嵌入函式。透過 `semantic(Some(0.75))` 或 `hybrid(1.0, 2.0, Some(0.75))` 排名。預設餘弦相似度閾值為 `0.4`。模型索引更新、Artisan 匯入與佇列更新皆可寫入向量。
 
+## Algolia {#algolia}
+
+設定 `SCOUT_DRIVER=algolia`、`ALGOLIA_APP_ID` 和 `ALGOLIA_SECRET`。透過 `ALGOLIA_BASE_URL` 指定自訂服務位址。`ALGOLIA_BATCH_SIZE` 控制單個索引請求傳送的記錄數。Algolia 將 Scout 主鍵以字串存入 `objectID`，首次寫入時建立索引。`scout:flush` 清空記錄，`scout:delete-index` 刪除索引。
+
+在 scout.algolia.index-`settings` 中依索引名稱或已註冊的模型別名配置索引設定，再執行 `scout:sync-index-settings --driver=algolia`。模型使用軟刪除且設定 `SCOUT_SOFT_DELETE=true` 時，命令會將 `filterOnly(__soft_deleted)` 加入分面屬性。查詢前請在索引設定中配置業務篩選欄位。
+
+透過 `within(...)` 選擇索引或使用其他排序規則的複本索引。使用 `paginate_raw` 讀取 Algolia 的 `hits` 和 `nbHits`。透過 `getRankingInfo` 請求的排名詳情可從模型的 `scout_metadata()` 讀取。
+
 ## Meilisearch {#meilisearch}
 
 設定 `SCOUT_DRIVER=meilisearch`，並設定 `MEILISEARCH_HOST` 和 `MEILISEARCH_KEY`。預設主機位址為 `http://localhost:7700`。Scout 使用獨立的驅動程式選擇和索引前綴。在編譯型設定的 `scout.meilisearch.index-settings` 中，依解析後的索引名稱或已註冊的模型別名設定 `searchableAttributes`、`filterableAttributes`、`sortableAttributes` 等 Meilisearch 參數。

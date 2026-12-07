@@ -1,8 +1,8 @@
 use crate::{
     Error, Result, ScoutFuture, Searchable,
     engines::{
-        CollectionEngine, DatabaseEngine, Engine, MeilisearchEngine, NullEngine, TurbopufferEngine,
-        TypesenseEngine,
+        AlgoliaEngine, CollectionEngine, DatabaseEngine, Engine, MeilisearchEngine, NullEngine,
+        TurbopufferEngine, TypesenseEngine,
     },
 };
 use openrust::{contracts::config::Repository, foundation::Application};
@@ -100,6 +100,7 @@ impl EngineManager {
             "collection" => Ok(Arc::new(CollectionEngine)),
             "database" => Ok(Arc::new(DatabaseEngine)),
             "null" => Ok(Arc::new(NullEngine)),
+            "algolia" => Ok(Arc::new(self.algolia()?)),
             "meilisearch" => Ok(Arc::new(self.meilisearch()?)),
             "typesense" => Ok(Arc::new(self.typesense()?)),
             "turbopuffer" => Ok(Arc::new(self.turbopuffer()?)),
@@ -107,6 +108,9 @@ impl EngineManager {
                 "Driver [{name}] not supported."
             ))),
         }
+    }
+    pub(crate) fn algolia(&self) -> Result<AlgoliaEngine> {
+        AlgoliaEngine::configured(self.config.as_ref(), self.boolean("soft_delete"))
     }
     pub(crate) fn meilisearch(&self) -> Result<MeilisearchEngine> {
         MeilisearchEngine::configured(self.config.clone(), self.boolean("soft_delete"))
@@ -173,6 +177,7 @@ impl EngineManager {
             .get(driver)
             .copied();
         custom.or(match driver {
+            "algolia" => Some(manage_algolia_index),
             "meilisearch" => Some(manage_meilisearch_index),
             "typesense" => Some(manage_typesense_index),
             "turbopuffer" => Some(manage_turbopuffer_index),
@@ -343,6 +348,9 @@ fn manage_index<'a, M: Searchable>(
     Box::pin(async move {
         let Some(engine) = manager.custom_engine::<M>(driver) else {
             match driver {
+                "algolia" => {
+                    return manage_algolia_index(manager, driver, name, operation).await;
+                }
                 "meilisearch" => {
                     return manage_meilisearch_index(manager, driver, name, operation).await;
                 }
@@ -373,6 +381,23 @@ fn manage_index<'a, M: Searchable>(
             IndexOperation::Delete => engine.delete_index(name).await,
         }?;
         Ok(true)
+    })
+}
+
+fn manage_algolia_index<'a>(
+    manager: &'a EngineManager,
+    _: &'a str,
+    name: &'a str,
+    operation: IndexOperation<'a>,
+) -> ScoutFuture<'a, bool> {
+    Box::pin(async move {
+        match operation {
+            IndexOperation::Create { .. } => Ok(false),
+            IndexOperation::Delete => {
+                manager.algolia()?.drop_index(name).await?;
+                Ok(true)
+            }
+        }
     })
 }
 

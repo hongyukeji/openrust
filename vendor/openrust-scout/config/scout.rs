@@ -41,6 +41,13 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         "soft_delete":boolean("SCOUT_SOFT_DELETE",false)?,
         "chunk":{"searchable":500,"unsearchable":500},
         "identify":boolean("SCOUT_IDENTIFY",false)?,
+        "algolia":{
+            "id":env.get_utf8("ALGOLIA_APP_ID")?,
+            "secret":env.get_utf8("ALGOLIA_SECRET")?,
+            "base_url":env.get_utf8("ALGOLIA_BASE_URL")?,
+            "batch_size":integer("ALGOLIA_BATCH_SIZE",1000)?,
+            "index-settings":{}
+        },
         "meilisearch":{
             "host":env.get_utf8("MEILISEARCH_HOST")?.unwrap_or("http://localhost:7700"),
             "key":env.get_utf8("MEILISEARCH_KEY")?,
