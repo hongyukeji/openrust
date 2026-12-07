@@ -69,10 +69,13 @@ impl Searchable for Article {
 let page = Article::search_on(&db, "openrust")
     .order_by("id", "asc")
     .paginate(10)
+    .page_name("search_page")
     .await?;
 ```
 
 Within the application, use `Article::search(term)?` to resolve the model’s connection. Use `with_trashed` or `only_trashed` to change soft-delete filtering. A blank term keeps the model’s regular filters. The database maintains the index as part of the write transaction.
+
+Both search pagination methods return [`Paginate<P>`](../database/pagination.md). Use `.page(2)` to override the request's page or `.page_name("search_page")` to read a different parameter. Links keep the request's search term and filters, including repeated filter keys. Use `simple_paginate` for previous and next links without a total count. Use `.into_future()` with `std::future::IntoFuture` when passing a pending page to an API that requires `Future` directly.
 
 PostgreSQL model searches with full-text columns use `ts_rank` followed by descending primary key when no explicit sort is supplied. Both the rank and the tie-breaker apply before pagination. Override the default full-text settings on a model with `full_text_options()`.
 

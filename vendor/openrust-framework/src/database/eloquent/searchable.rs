@@ -2,7 +2,7 @@ use crate::{
     database::{
         Connection, DatabaseResult, Value, events::with_query_caller, query::FullTextOptions,
     },
-    pagination::{PageOptions, Paginator, SimplePaginator},
+    pagination::{OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator},
 };
 
 use super::{Builder, Collection, Model};
@@ -156,10 +156,28 @@ impl<M: Searchable> SearchBuilder<M> {
         self.into_query().get_collection().await
     }
 
+    fn pagination_query(&self) -> DatabaseResult<Builder<'static, M>> {
+        Ok(Self {
+            query: self.query.snapshot_connection_query()?,
+            key_order: self.key_order.clone(),
+            relevance: self.relevance.clone(),
+        }
+        .into_query())
+    }
+
+    /// 按匹配结果分页并统计总数。分页链接保留当前请求的查询参数。
     #[track_caller]
-    pub fn paginate(self, per_page: u64) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
-        with_query_caller(std::panic::Location::caller(), async move {
-            self.into_query().paginate(per_page).await
+    pub fn paginate(&self, per_page: u64) -> Paginate<Paginator<M>> {
+        let query = self.pagination_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                query?
+                    .paginate_selected(page, links, |_, _| Ok(()))
+                    .await
+                    .map(Paginator::with_query_string)
+            }))
         })
     }
 
@@ -173,13 +191,19 @@ impl<M: Searchable> SearchBuilder<M> {
         })
     }
 
+    /// 多读一条匹配结果判断是否有下一页。分页链接保留当前请求的查询参数。
     #[track_caller]
-    pub fn simple_paginate(
-        self,
-        per_page: u64,
-    ) -> impl Future<Output = DatabaseResult<SimplePaginator<M>>> {
-        with_query_caller(std::panic::Location::caller(), async move {
-            self.into_query().simple_paginate(per_page).await
+    pub fn simple_paginate(&self, per_page: u64) -> Paginate<SimplePaginator<M>> {
+        let query = self.pagination_query();
+        let caller = std::panic::Location::caller();
+        Paginate::new("page", move |links, requested| {
+            Box::pin(with_query_caller(caller, async move {
+                let page = OffsetPage::new(requested.as_deref(), per_page);
+                query?
+                    .simple_paginate_selected(page, links, |_, _| Ok(()))
+                    .await
+                    .map(SimplePaginator::with_query_string)
+            }))
         })
     }
 }

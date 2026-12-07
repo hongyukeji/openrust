@@ -132,6 +132,15 @@ async fn model_search_respects_scopes_soft_deletes_and_search_strategies() {
     let rust = Note::search_on(&db, "rust").paginate(1).await.unwrap();
     assert_eq!(rust.total(), 2);
     assert_eq!(rust.items()[0].get_key(), Some(&123.into()));
+    let query = Note::search_on(&db, "rust");
+    let numbered = query.paginate(1).page(2);
+    let simple = query.simple_paginate(1).page(1);
+    assert_eq!(query.get().await.unwrap().len(), 2);
+    assert_eq!(
+        numbered.await.unwrap().items()[0].get_key(),
+        Some(&12.into())
+    );
+    assert!(simple.await.unwrap().has_more_pages());
     let ordered = Note::search_on(&db, "rust")
         .order_by("id", "asc")
         .get()
@@ -568,6 +577,17 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         page.items()[0].get_attribute("title"),
         Some(&Value::from("OpenRust cookbook"))
     );
+    let simple = Article::search_on(&db, "openrust")
+        .order_by("id", "asc")
+        .simple_paginate(1)
+        .page(2)
+        .await
+        .unwrap();
+    assert_eq!(
+        simple.items()[0].get_attribute("title"),
+        Some(&Value::from("OpenRust cookbook"))
+    );
+    assert!(!simple.has_more_pages());
     assert_eq!(
         Article::search_on(&db, "oxide").get().await.unwrap().len(),
         1
@@ -686,18 +706,41 @@ async fn model_search_paginates_through_the_http_entry_point() {
             let internal = |source: DatabaseError| HttpError::Internal {
                 source: Box::new(source),
             };
-            let page = Note::search(&term)
-                .map_err(internal)?
-                .paginate(1)
-                .await
-                .map_err(internal)?;
-            Response::json(
-                StatusCode::OK,
-                page.map(|note| match note.get_key() {
-                    Some(Value::Integer(id)) => *id,
-                    _ => panic!("expected integer key"),
-                }),
-            )
+            let note_id = |note: Note| match note.get_key() {
+                Some(Value::Integer(id)) => *id,
+                _ => panic!("expected integer key"),
+            };
+            let query = Note::search(&term).map_err(internal)?;
+            let mode = request.query(Some("mode"))?;
+            let page = match mode.as_ref().and_then(Json::as_str) {
+                Some("simple") => {
+                    let page = query
+                        .simple_paginate(1)
+                        .page_name("result_page")
+                        .await
+                        .map_err(internal)?;
+                    json!(page.map(note_id))
+                }
+                Some("explicit") => {
+                    let page = query
+                        .paginate(1)
+                        .page_name("result_page")
+                        .page(1)
+                        .await
+                        .map_err(internal)?;
+                    json!(page.map(note_id))
+                }
+                Some("failure") => {
+                    query
+                        .r#where("notes.missing_search_column", "=", 1)
+                        .paginate(1)
+                        .await
+                        .map_err(internal)?;
+                    unreachable!("查询应在执行时返回数据库错误");
+                }
+                _ => json!(query.paginate(1).await.map_err(internal)?.map(note_id)),
+            };
+            Response::json(StatusCode::OK, page)
         })
     }
 
@@ -740,6 +783,7 @@ async fn model_search_paginates_through_the_http_entry_point() {
         .connection(None)
         .unwrap();
     seed_notes(&db).await.unwrap();
+    db.enable_query_log();
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -747,21 +791,67 @@ async fn model_search_paginates_through_the_http_entry_point() {
         .fallback(transport)
         .with_state(Arc::new(kernel));
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let response = Factory::new()
-        .unwrap()
-        .get(&format!("http://{address}/search?q=rust&page=2"))
-        .await
-        .unwrap();
-    assert!(
-        response.ok(),
-        "{}",
-        String::from_utf8_lossy(&response.body().unwrap())
-    );
-    let page = response.json::<Json>().unwrap();
+    let client = Factory::new().unwrap();
+    let get = |path: &str, status: u16| {
+        let url = format!("http://{address}{path}");
+        let client = &client;
+        async move {
+            let response = client
+                .pending_request()
+                .accept_json()
+                .get(&url)
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                status,
+                "{}",
+                String::from_utf8_lossy(&response.body().unwrap())
+            );
+            response.json::<Json>().unwrap()
+        }
+    };
+    let page = get("/search?q=rust&page=2", 200).await;
     assert_eq!(page["total"], 2);
     assert_eq!(page["current_page"], 2);
     assert_eq!(page["data"], json!([12]));
+    assert_eq!(page["prev_page_url"], "/search?q=rust&page=1");
+    assert!(
+        db.get_query_log()
+            .iter()
+            .any(|entry| entry.query.contains("count("))
+    );
+    db.flush_query_log();
+    let simple = get(
+        "/search?q=rust&mode=simple&tag=a&tag=b&result_page=1&result_page=9",
+        200,
+    )
+    .await;
+    assert_eq!(simple["data"], json!([123]));
+    assert!(simple.get("total").is_none());
+    let queries = db.get_query_log();
+    assert_eq!(queries.len(), 1);
+    assert!(!queries[0].query.contains("count("));
+    assert_eq!(
+        simple["next_page_url"],
+        "/search?q=rust&mode=simple&tag=a&tag=b&result_page=2"
+    );
+    let next = get(simple["next_page_url"].as_str().unwrap(), 200).await;
+    assert_eq!(next["data"], json!([12]));
+    assert!(next["next_page_url"].is_null());
+    let explicit = get("/search?q=rust&mode=explicit&result_page=9", 200).await;
+    assert_eq!(explicit["data"], json!([123]));
+    assert_eq!(explicit["current_page"], 1);
+    assert_eq!(
+        explicit["next_page_url"],
+        "/search?q=rust&mode=explicit&result_page=2"
+    );
+    let empty = get("/search?q=rust&page=9", 200).await;
+    assert_eq!(empty["data"], json!([]));
+    assert_eq!(empty["total"], 2);
+    get("/search?q=rust&mode=failure", 500).await;
     server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 fn postgres_search_connection() -> Option<Connection> {
@@ -847,13 +937,9 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     let get_ids = |page| {
         let db = &db;
         async move {
-            let options = PageOptions {
-                per_page: Some(1),
-                page: Some(page),
-                ..Default::default()
-            };
             let result = Article::search_on(db, "runs")
-                .paginate_with(options)
+                .paginate(1)
+                .page(page)
                 .await
                 .unwrap();
             assert_eq!(result.total(), 3);

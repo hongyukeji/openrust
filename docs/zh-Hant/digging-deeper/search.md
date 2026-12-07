@@ -69,10 +69,13 @@ impl Searchable for Article {
 let page = Article::search_on(&db, "openrust")
     .order_by("id", "asc")
     .paginate(10)
+    .page_name("search_page")
     .await?;
 ```
 
 在應用程式內用 `Article::search(term)?` 取得模型連線。用 `with_trashed` 或 `only_trashed` 調整軟刪除篩選。空搜尋詞保留模型的一般篩選。資料庫在寫入交易中維護索引。
+
+兩個搜尋分頁方法都傳回 [`Paginate<P>`](../database/pagination.md)。用 `.page(2)` 覆寫請求頁碼，或用 `.page_name("search_page")` 讀取其他參數。分頁連結保留請求中的搜尋詞與篩選條件，包括重複的篩選鍵。只需要上一頁和下一頁連結時，使用 `simple_paginate` 可以省去總筆數查詢。傳給直接要求 `Future` 的介面時，匯入 `std::future::IntoFuture` 並呼叫 `.into_future()`。
 
 PostgreSQL 模型有全文欄位且未明確指定排序時，先依 `ts_rank` 排序，分數相同時依主鍵遞減。排序在分頁前生效。可用模型的 `full_text_options()` 調整預設全文設定。
 
