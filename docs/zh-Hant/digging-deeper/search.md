@@ -137,6 +137,35 @@ let posts = Post::search(term)?.with(Post::comments).paginate(10).await?;
 
 `options` 接受 JSON 物件。`options(json!({}))` 維持原本的查詢。只要有一次呼叫傳入非空物件，資料庫引擎就會在執行 SQL 前回傳不支援錯誤。使用 `filter` 和 `limit` 控制資料庫查詢。傳入其他 JSON 型別會立即 panic。
 
+### 宣告搜尋索引 {#declared-index}
+
+用 `#[model(searchable)]` 註冊模型的搜尋宣告，索引名稱預設取模型的資料表名稱。多個模型共用同一張表時，可以用 `index = "published_posts"` 指定不同的索引名稱。`SEARCH_PREFIX` 會加在 `Index::of::<Post>()` 傳回的索引名稱前。資料庫搜尋仍會查詢模型的資料表。應用程式啟動時會回報重複的索引名稱。
+
+```rust
+use openrust::{model::model, search::{Index, Searchable}};
+
+#[model(searchable(index = "published_posts"))]
+struct Post {
+    id: i64,
+    #[search(full_text, weight = 2)]
+    title: String,
+    #[search(filterable)]
+    published: bool,
+}
+
+impl Searchable for Post {}
+
+let index = Index::of::<Post>();
+let posts = Post::search(term)
+    .filter(Post::published.eq(true))
+    .get()
+    .await?;
+```
+
+產生的 `Post::search(term)` 只建立查詢，讀取結果時再解析資料庫連線。`SEARCH_ENGINE` 預設為 `database`。`full_text` 在 MySQL 與 PostgreSQL 使用原生全文比對，在 SQLite 使用不區分大小寫的子字串比對。空白搜尋詞會選取 `indexed` 允許的所有資料列，明確指定的排序優先於相關性。資料庫會將欄位權重保留在索引中繼資料中。
+
+使用自訂搜尋文件時，宣告 `#[model(searchable(document = PostDocument))]`，為 `PostDocument` 衍生 `openrust::search::Document` 並實作 `From<&Post>`，再將搜尋標記移到文件中。資料庫只比對名稱對應模型實際資料行的文字欄位。依計算產生的文件欄位篩選或排序會在執行 SQL 前回報錯誤。外部索引同步及語意搜尋尚待接入。
+
 ### 交易後的索引可見性 {#index-transactions}
 
 PostgreSQL 在同一筆交易中維護資料表與 GIN 索引。寫入交易內的搜尋能看到自身的更新或刪除，其他工作階段在提交前仍看到上次提交的資料。回復會保留先前的搜尋結果。可透過連線的交易嘗試次數參數重試序列化失敗和死結。

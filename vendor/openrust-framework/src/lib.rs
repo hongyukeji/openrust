@@ -76,6 +76,7 @@ pub mod routing;
 pub mod sanctum;
 #[path = "sanctum/service_provider.rs"]
 mod sanctum_service_provider;
+pub mod search;
 pub mod session;
 pub mod str {
     pub use ulid::Ulid;

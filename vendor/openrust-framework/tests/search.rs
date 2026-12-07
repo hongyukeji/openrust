@@ -13,6 +13,7 @@ use openrust::{
     model::model,
     pagination::PageOptions,
     routing::Router,
+    search::{self as model_search, __Declared, Index, Kind, Text},
 };
 use serde_json::{Value as Json, json};
 
@@ -28,7 +29,7 @@ fn connection(config: Json) -> Connection {
 
 struct Article(ModelState);
 
-#[model(table = "query_search_articles")]
+#[model(table = "query_search_articles", searchable(index = "ranked_articles"))]
 struct SearchArticle {
     id: i64,
     #[search(full_text)]
@@ -175,6 +176,85 @@ impl Searchable for SearchRelatedNote {
             .filter(Self::tenant_id.eq(7_i64) & Self::deleted_at.is_null())
             .with(Self::tenant)
     }
+}
+
+#[model(table = "notes", searchable(document = NoteDocument, embedding(dimensions = 4)))]
+struct DocumentNote {
+    id: i64,
+    tenant_id: i64,
+    title: String,
+    slug: String,
+    deleted_at: Option<String>,
+}
+
+#[derive(model_search::Document)]
+struct NoteDocument {
+    #[search(full_text, weight = 2)]
+    title: String,
+    #[search(sortable)]
+    tenant_id: i64,
+    #[search(filterable, sortable)]
+    excerpt: Option<String>,
+    #[search]
+    external_text: String,
+}
+
+impl From<&DocumentNote> for NoteDocument {
+    fn from(note: &DocumentNote) -> Self {
+        Self {
+            title: note.title.clone(),
+            tenant_id: note.tenant_id,
+            excerpt: None,
+            external_text: format!("external/{}", note.slug),
+        }
+    }
+}
+
+impl Searchable for DocumentNote {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.filter(Self::tenant_id.eq(7_i64) & Self::deleted_at.is_null())
+    }
+}
+
+#[model(table = "notes", searchable(index = "external_notes", document = ExternalDocument))]
+struct ExternalNote {
+    id: i64,
+}
+
+#[derive(model_search::Document)]
+struct ExternalDocument {
+    #[search]
+    generated: String,
+}
+
+impl From<&ExternalNote> for ExternalDocument {
+    fn from(note: &ExternalNote) -> Self {
+        Self {
+            generated: format!("note/{}", note.id),
+        }
+    }
+}
+
+impl Searchable for ExternalNote {}
+
+#[test]
+fn declared_search_exposes_model_index_and_builds_without_an_application() {
+    let search: model_search::Query<SearchArticle> = SearchArticle::search("rust".to_owned());
+    drop(search);
+    model_search::check_registrations().unwrap();
+    let index = Index::of::<SearchArticle>();
+    assert_eq!(
+        (index.name.as_str(), index.model, index.key, index.key_kind),
+        ("ranked_articles", "SearchArticle", "id", Kind::Integer)
+    );
+    assert_eq!(index.field("title").unwrap().text, Some(Text::FullText));
+    assert!(!index.optional("id"));
+    assert!(index.optional("body"));
+    let document = Index::of::<DocumentNote>();
+    assert_eq!(document.name, "notes");
+    assert_eq!(document.dimensions, Some(4));
+    assert_eq!(document.field("title").unwrap().weight, 2);
+    assert!(document.optional("excerpt"));
 }
 
 #[tokio::test]
@@ -342,10 +422,22 @@ async fn verify_indexed_search(db: &Connection) {
 
 #[tokio::test]
 async fn sqlite_indexed_search_preserves_scope_and_eager_loading() {
-    verify_indexed_search(&connection(
-        json!({"driver":"sqlite","database":":memory:"}),
-    ))
-    .await;
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    verify_indexed_search(&db).await;
+    seed_notes(&db).await.unwrap();
+    assert_eq!(
+        DocumentNote::search_on(&db, "Rust").keys().await.unwrap(),
+        [12]
+    );
+    assert_eq!(
+        DocumentNote::search_on(&db, " ").keys().await.unwrap(),
+        [123, 12, 3]
+    );
+    assert!(matches!(
+        DocumentNote::search_on(&db, "rust")
+            .order_by(col("excerpt").asc()).raw().await,
+        Err(DatabaseError::InvalidSearch(message)) if message.contains("excerpt")
+    ));
 }
 
 #[tokio::test]
@@ -837,10 +929,27 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         Ok(ResponseJson(ids))
     }
 
+    async fn declared() -> Result<ResponseJson<Json>, HttpError> {
+        let query = SearchArticle::search("  rust  ");
+        let page = query.paginate(2).await?;
+        let sorted = SearchArticle::search("rust")
+            .order_by(SearchArticle::id.asc())
+            .keys()
+            .await?;
+        Ok(ResponseJson(json!({
+            "index": Index::of::<SearchArticle>().name,
+            "total": page.total(),
+            "ranked": query.keys().await?,
+            "paged": page.items().iter().map(|article| article.id).collect::<Vec<_>>(),
+            "sorted": sorted,
+        })))
+    }
+
     let root = tempfile::tempdir().unwrap();
     let configuration = json!({
         "app": {"env":"testing", "locale":"en", "debug":true},
         "database": {"default":"search", "connections":{"search":{"driver":driver,"url":url}}},
+        "search": {"prefix":"example_"},
     });
     std::fs::write(
         root.path().join("search-settings.json"),
@@ -854,6 +963,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         })
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.get("/indexed-articles", ranked)?;
+            router.get("/declared-search", declared)?;
             Ok(())
         }))
         .create()
@@ -863,10 +973,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!(
-        "http://{}/api/indexed-articles",
-        listener.local_addr().unwrap()
-    );
+    let url = format!("http://{}/api", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
         let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
             kernel.clone().handle_transport(request)
@@ -878,11 +985,27 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
-    let response = client.get(url).send().await.unwrap();
+    let response = client
+        .get(format!("{url}/indexed-articles"))
+        .send()
+        .await
+        .unwrap();
     let status = response.status();
     let body: Json = response.json().await.unwrap();
     assert_eq!(status, 200, "{body}");
     assert_eq!(body, json!([4, 1, 2]));
+    let response = client
+        .get(format!("{url}/declared-search"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Json = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body,
+        json!({"index":"example_ranked_articles", "total":3, "ranked":[4,1,2], "paged":[4,1], "sorted":[1,2,4]})
+    );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     db.get_schema_builder().drop(table).await.unwrap();
@@ -1187,6 +1310,31 @@ async fn model_search_paginates_through_the_http_entry_point() {
                         .map_err(internal)?;
                     unreachable!("引擎选项应在执行 SQL 前被拒绝");
                 }
+                Some("declared-document") => {
+                    let query = DocumentNote::search(&term).order_by(DocumentNote::tenant_id.asc());
+                    let page = query.simple_paginate(2).await.map_err(internal)?;
+                    json!(
+                        page.items()
+                            .iter()
+                            .map(|note| {
+                                let document = note.__document();
+                                json!({"key": document.key, "fields": document.fields})
+                            })
+                            .collect::<Vec<_>>()
+                    )
+                }
+                Some("invalid-document-field") => {
+                    let _ = DocumentNote::search(&term)
+                        .filter(col("excerpt").is_null())
+                        .get()
+                        .await
+                        .map_err(internal)?;
+                    unreachable!("文档字段必须能映射数据库列");
+                }
+                Some("document-without-column") => {
+                    let _ = ExternalNote::search(&term).keys().await.map_err(internal)?;
+                    unreachable!("数据库模式需要一个映射到数据库列的搜索文本字段");
+                }
                 Some("keys_error") => json!(
                     query
                         .r#where("notes.missing_search_column", "=", 1)
@@ -1347,6 +1495,19 @@ async fn model_search_paginates_through_the_http_entry_point() {
     );
     db.flush_query_log();
     get("/search?q=rust&mode=engine-options", 500).await;
+    assert!(db.get_query_log().is_empty());
+    let document = get("/search?q=%20Rust%20&mode=declared-document", 200).await;
+    assert_eq!(
+        document,
+        json!([{"key":12, "fields":{"title":"Rust cookbook", "tenant_id":7, "excerpt":null, "external_text":"external/guide"}}])
+    );
+    assert_eq!(
+        get("/search?q=%25&mode=declared-document", 200).await,
+        json!([])
+    );
+    db.flush_query_log();
+    get("/search?q=rust&mode=invalid-document-field", 500).await;
+    get("/search?q=rust&mode=document-without-column", 500).await;
     assert!(db.get_query_log().is_empty());
     get("/search?q=rust&mode=keys_error", 500).await;
     get("/search?q=rust&mode=failure", 500).await;

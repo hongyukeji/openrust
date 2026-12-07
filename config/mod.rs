@@ -20,6 +20,7 @@ mod inertia;
 mod logging;
 mod mail;
 mod queue;
+mod search;
 mod server;
 mod services;
 mod session;
@@ -62,6 +63,7 @@ pub(crate) fn load(
         ),
         ("mail".to_owned(), mail::load(base_path, env, &app.url)?),
         ("queue".to_owned(), queue),
+        ("search".to_owned(), search::load(env)?),
         ("server".to_owned(), server::load(env)?),
         ("services".to_owned(), services::load(env)?),
         (

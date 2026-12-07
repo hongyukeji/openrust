@@ -34,6 +34,10 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     assert_eq!(defaults["app"]["locale_header"], "Accept-Language");
     assert_eq!(defaults["app"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(
+        defaults["search"],
+        json!({"engine": "database", "prefix": ""})
+    );
+    assert_eq!(
         defaults["logging"]["channels"]["slack"]["username"],
         format!("{} Log", env!("CARGO_PKG_NAME"))
     );
@@ -55,6 +59,8 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
             "logging",
             "mail",
             "queue",
+            "search",
+            "server",
             "services",
             "session",
             "sms",
@@ -96,13 +102,14 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         );
     }
 
-    fs::write(root.join(".env"),"APP_LOCALE_FORM_FIELD=preferred_locale\nAPP_LOCALE_COOKIE=lang\nAPP_LOCALE_QUERY_PARAMETER=lang\nAPP_LOCALE_HEADER=X-Language\nGOOGLE_CLIENT_ID=google-client\nGOOGLE_CLIENT_SECRET=google-secret\nGOOGLE_REDIRECT_URI=/google/callback\n").unwrap();
+    fs::write(root.join(".env"),"APP_LOCALE_FORM_FIELD=preferred_locale\nAPP_LOCALE_COOKIE=lang\nAPP_LOCALE_QUERY_PARAMETER=lang\nAPP_LOCALE_HEADER=X-Language\nGOOGLE_CLIENT_ID=google-client\nGOOGLE_CLIENT_SECRET=google-secret\nGOOGLE_REDIRECT_URI=/google/callback\nSEARCH_PREFIX=staging_\n").unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let configured = config::load(&root, &environment).unwrap();
     assert_eq!(configured["app"]["locale_cookie"], "lang");
     assert_eq!(configured["app"]["locale_form_field"], "preferred_locale");
     assert_eq!(configured["app"]["locale_query_parameter"], "lang");
     assert_eq!(configured["app"]["locale_header"], "X-Language");
+    assert_eq!(configured["search"]["prefix"], "staging_");
     assert_eq!(
         configured["services"]["google"],
         json!({"client_id":"google-client","client_secret":"google-secret","redirect":"/google/callback"})

@@ -126,6 +126,14 @@ pub fn model(args: TokenStream, input: TokenStream) -> TokenStream {
     .into()
 }
 
+/// 声明自定义搜索文档中的索引字段。
+#[proc_macro_derive(Document, attributes(search))]
+pub fn derive_search_document(input: TokenStream) -> TokenStream {
+    model::derive_document(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 声明返回模型类型化创建草稿的工厂。
 #[proc_macro_attribute]
 pub fn factory(args: TokenStream, input: TokenStream) -> TokenStream {

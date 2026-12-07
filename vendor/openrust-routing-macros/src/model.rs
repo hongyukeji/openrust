@@ -13,8 +13,12 @@ use syn::{
 
 use super::join_row::{identifier, snake_case};
 
+mod search_declaration;
+use search_declaration::SearchableOptions;
+pub(super) use search_declaration::derive_document;
+
 #[derive(Default)]
-pub(super) struct Options(HashMap<String, Expr>);
+pub(super) struct Options(HashMap<String, Expr>, Option<SearchableOptions>);
 
 impl Parse for Options {
     fn parse(input: ParseStream<'_>) -> Result<Self> {
@@ -25,7 +29,15 @@ impl Parse for Options {
 impl Options {
     fn from_options(options: Punctuated<Meta, Token![,]>) -> Result<Self> {
         let mut items = HashMap::new();
+        let mut searchable = None;
         for option in options {
+            if option.path().is_ident("searchable") {
+                let declaration = SearchableOptions::parse(&option)?;
+                if searchable.replace(declaration).is_some() {
+                    return Err(Error::new_spanned(option, "模型搜索声明重复"));
+                }
+                continue;
+            }
             let (path, value) = match option {
                 Meta::NameValue(option) => (option.path, option.value),
                 Meta::Path(path) if path.is_ident("hooks") => (path, syn::parse_quote!(true)),
@@ -38,10 +50,15 @@ impl Options {
                 return Err(Error::new_spanned(ident, "模型选项重复"));
             }
         }
-        Ok(Self(items))
+        Ok(Self(items, searchable))
     }
 
     fn validate(&self, allowed: &[&str]) -> Result<()> {
+        if let Some(searchable) = &self.1
+            && !allowed.contains(&"searchable")
+        {
+            return Err(Error::new(searchable.span, "只有模型支持 `searchable`"));
+        }
         for (name, value) in &self.0 {
             if !allowed.contains(&name.as_str()) {
                 return Err(Error::new_spanned(value, format!("不支持选项 `{name}`")));
@@ -289,6 +306,7 @@ fn relation_options(
 #[derive(Default)]
 struct SearchMark {
     matching: Option<Ident>,
+    weight: Option<syn::LitInt>,
     filterable: bool,
     sortable: bool,
 }
@@ -299,6 +317,16 @@ impl SearchMark {
         let mut text = matches!(attribute.meta, Meta::Path(_));
         if !text {
             attribute.parse_nested_meta(|option| {
+                if option.path.is_ident("weight") {
+                    let weight: syn::LitInt = option.value()?.parse()?;
+                    if weight.base10_parse::<u32>()? == 0 {
+                        return Err(option.error("搜索权重必须为正整数"));
+                    }
+                    if mark.weight.replace(weight).is_some() {
+                        return Err(option.error("搜索列权重重复"));
+                    }
+                    return Ok(());
+                }
                 if option.path.is_ident("prefix") || option.path.is_ident("full_text") {
                     if mark.matching.is_some() {
                         return Err(option.error("搜索列只能指定一种前缀或全文匹配方式"));
@@ -318,9 +346,9 @@ impl SearchMark {
                 } else if option.path.is_ident("sortable") {
                     &mut mark.sortable
                 } else {
-                    return Err(
-                        option.error("搜索列支持 text、prefix、full_text、filterable 和 sortable")
-                    );
+                    return Err(option.error(
+                        "搜索列支持 text、prefix、full_text、weight、filterable 和 sortable",
+                    ));
                 };
                 if std::mem::replace(flag, true) {
                     return Err(option.error("搜索列标记重复"));
@@ -328,7 +356,7 @@ impl SearchMark {
                 Ok(())
             })?;
         }
-        if text && mark.matching.is_none() {
+        if (text || mark.weight.is_some()) && mark.matching.is_none() {
             mark.matching = Some(Ident::new("Contains", attribute.path().span()));
         }
         if mark.matching.is_none() && !mark.filterable && !mark.sortable {
@@ -824,6 +852,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         "hidden",
         "fillable",
         "casts",
+        "searchable",
     ])?;
     let has_hooks = options.flag("hooks")?;
     if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
@@ -891,6 +920,18 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let primary = &key.column;
     let key_ty = &key.ty;
     let key_field = &key.field;
+    let search_declaration = options
+        .1
+        .as_ref()
+        .map(|searchable| searchable.expand(name, vis, &table, key, &columns))
+        .transpose()?;
+    let search_schema = options.1.as_ref().map(|_| {
+        quote! {
+            fn __search_schema() -> ::core::option::Option<::openrust::search::__Schema> {
+                ::core::option::Option::Some(::openrust::search::__Schema::of::<Self>())
+            }
+        }
+    });
     let integer_key = matches!(&key.ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64")));
     let route = options
         .literal("route_key")?
@@ -1598,9 +1639,13 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
         #default_hooks
 
+        #search_declaration
+
         impl ::openrust::model::Model for #name {
             type Key = #key_ty;
             type Create = #create;
+
+            #search_schema
 
             fn metadata() -> &'static #framework::ModelMetadata {
                 static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)

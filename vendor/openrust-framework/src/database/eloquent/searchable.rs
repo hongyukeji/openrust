@@ -2,9 +2,11 @@ use crate::{
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Value,
         events::with_query_caller,
-        query::{FullTextOptions, IntoCondition, Order},
+        query::{FullTextOptions, IntoCondition, Order, any, col, search},
     },
     pagination::{OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator},
+    search::{__Declared, __Schema, Field, Text},
+    support::facades::Config,
 };
 
 use super::{Builder, Collection, IntoEager, Model, OrderColumn};
@@ -45,11 +47,17 @@ pub trait Searchable: Model {
     fn search(term: &str) -> DatabaseResult<SearchBuilder<Self>> {
         let mut query = Self::indexed(Self::query()?);
         let postgres = query.bind_source_connection()?.is_postgres();
+        if let Some(schema) = Self::__search_schema() {
+            return Ok(SearchBuilder::with_schema(query, term.into(), schema));
+        }
         Ok(SearchBuilder::new(query, term, postgres))
     }
 
     fn search_on(connection: &Connection, term: &str) -> SearchBuilder<Self> {
         let query = Self::indexed(Self::query_on(connection));
+        if let Some(schema) = Self::__search_schema() {
+            return SearchBuilder::with_schema(query, term.into(), schema);
+        }
         let postgres = query.source_connection().map_or_else(
             |_| connection.is_postgres(),
             |selected| selected.is_postgres(),
@@ -66,9 +74,101 @@ pub struct SearchBuilder<M: Searchable> {
     limit: Option<u64>,
     invalid: Option<String>,
     has_engine_options: bool,
+    declared: Option<DeclaredSearch>,
+}
+
+#[derive(Clone)]
+struct DeclaredSearch {
+    terms: String,
+    schema: __Schema,
+    explicit_order: bool,
+    invalid_column: Option<String>,
+}
+
+enum SearchError {
+    Invalid(String),
+    Unsupported(&'static str),
+}
+
+impl SearchError {
+    fn to_database_error(&self) -> DatabaseError {
+        match self {
+            Self::Invalid(message) => DatabaseError::InvalidSearch(message.clone()),
+            Self::Unsupported(message) => DatabaseError::UnsupportedOperation(message),
+        }
+    }
+}
+
+impl DeclaredSearch {
+    fn text_columns(&self) -> impl Iterator<Item = (&'static str, Text)> {
+        self.schema.fields.iter().filter_map(|field| {
+            self.schema
+                .columns
+                .contains(&field.name)
+                .then_some((field.name, field.text?))
+        })
+    }
+
+    fn apply<M: Searchable>(self, mut query: Builder<'static, M>) -> Builder<'static, M> {
+        let terms = self.terms.trim();
+        if !terms.is_empty() {
+            let native_full_text = query.source_connection().is_ok_and(|source| {
+                matches!(source.get_driver_name(), "pgsql" | "mysql" | "mariadb")
+            });
+            let mut alternatives = Vec::new();
+            let mut full_text = Vec::new();
+            for (name, matching) in self.text_columns() {
+                let column = col(query.qualify_column(name));
+                match matching {
+                    Text::Prefix => alternatives.push(column.starts_with(terms)),
+                    Text::FullText if native_full_text => full_text.push(column),
+                    Text::FullText | Text::Contains => alternatives.push(column.contains(terms)),
+                }
+            }
+            if !full_text.is_empty() {
+                let relevance = search(full_text, terms);
+                alternatives.push(relevance.clone().into());
+                if !self.explicit_order {
+                    query = query.order_by(relevance);
+                }
+            }
+            query = query.filter(any(alternatives));
+        }
+        let key = query.qualify_column(M::metadata().primary_key);
+        query.order_by_column(&key, "desc")
+    }
 }
 
 impl<M: Searchable> SearchBuilder<M> {
+    #[doc(hidden)]
+    pub fn __declared(terms: impl Into<String>) -> Self
+    where
+        M: __Declared,
+    {
+        Self::with_schema(
+            M::indexed(M::__declared_query()),
+            terms.into(),
+            __Schema::of::<M>(),
+        )
+    }
+
+    fn with_schema(query: Builder<'static, M>, terms: String, schema: __Schema) -> Self {
+        Self {
+            query,
+            key_order: None,
+            relevance: None,
+            limit: None,
+            invalid: None,
+            has_engine_options: false,
+            declared: Some(DeclaredSearch {
+                terms,
+                schema,
+                explicit_order: false,
+                invalid_column: None,
+            }),
+        }
+    }
+
     fn new(mut query: Builder<'static, M>, term: &str, postgres: bool) -> Self {
         let columns = M::searchable_columns();
         let key = M::metadata().primary_key;
@@ -132,6 +232,7 @@ impl<M: Searchable> SearchBuilder<M> {
             limit: None,
             invalid: None,
             has_engine_options: false,
+            declared: None,
         }
     }
 
@@ -151,9 +252,13 @@ impl<M: Searchable> SearchBuilder<M> {
         let Some(column) = condition.search_filter_column() else {
             return self.reject("搜索筛选每次接受一个字段与值的比较、空值判断或列表条件".into());
         };
-        if let Err(error) =
-            Self::validate_field(column, M::metadata().filterable, "筛选", "filterable")
-        {
+        if let Err(error) = self.validate_field(
+            column,
+            M::metadata().filterable,
+            |field| field.filter,
+            "筛选",
+            "filterable",
+        ) {
             return self.reject(error);
         }
         self.query = self.query.filter(condition);
@@ -166,12 +271,20 @@ impl<M: Searchable> SearchBuilder<M> {
         let Some(column) = order.search_sort_column() else {
             return self.reject("搜索排序需要使用模型字段".into());
         };
-        if let Err(error) = Self::validate_field(column, M::metadata().sortable, "排序", "sortable")
-        {
+        if let Err(error) = self.validate_field(
+            column,
+            M::metadata().sortable,
+            |field| field.sort,
+            "排序",
+            "sortable",
+        ) {
             return self.reject(error);
         }
         self.query = self.query.order_by(order);
         self.relevance = None;
+        if let Some(declared) = &mut self.declared {
+            declared.explicit_order = true;
+        }
         self
     }
 
@@ -179,6 +292,9 @@ impl<M: Searchable> SearchBuilder<M> {
     pub fn order_by_column(mut self, column: &str, direction: &str) -> Self {
         self.query = self.query.order_by_column(column, direction);
         self.relevance = None;
+        if let Some(declared) = &mut self.declared {
+            declared.explicit_order = true;
+        }
         self
     }
 
@@ -218,8 +334,10 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     fn validate_field(
+        &mut self,
         column: &str,
         allowed: &[&str],
+        marked: impl Fn(&Field) -> bool,
         operation: &str,
         mark: &str,
     ) -> Result<(), String> {
@@ -234,13 +352,35 @@ impl<M: Searchable> SearchBuilder<M> {
             }
             None => column,
         };
-        if field == metadata.primary_key || allowed.contains(&field) {
-            Ok(())
-        } else {
-            Err(format!(
-                "搜索不能使用 `{field}` {operation}，请将该字段声明为 `#[search({mark})]`"
-            ))
+        let permitted = self.declared.as_ref().map_or_else(
+            || allowed.contains(&field),
+            |declared| {
+                declared
+                    .schema
+                    .fields
+                    .iter()
+                    .any(|spec| spec.name == field && marked(spec))
+            },
+        );
+        if field == metadata.primary_key {
+            return Ok(());
         }
+        if !permitted {
+            return Err(format!(
+                "搜索不能使用 `{field}` {operation}，请将该字段声明为 `#[search({mark})]`"
+            ));
+        }
+        if let Some(declared) = &mut self.declared
+            && !declared.schema.columns.contains(&field)
+        {
+            declared.invalid_column.get_or_insert_with(|| {
+                format!(
+                    "数据库搜索无法使用 `{field}` {operation}，该搜索文档字段不是 `{}` 的数据库列",
+                    metadata.table
+                )
+            });
+        }
+        Ok(())
     }
 
     fn reject(mut self, message: String) -> Self {
@@ -296,17 +436,15 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     fn ordered_query(self) -> Builder<'static, M> {
-        let query = match (self.invalid, self.has_engine_options) {
-            (Some(error), _) => self
+        if let Some(error) = self.validation_error() {
+            return self
                 .query
-                .before_query(move |_| Err(DatabaseError::InvalidSearch(error.clone()))),
-            (None, true) => self.query.before_query(|_| {
-                Err(DatabaseError::UnsupportedOperation(
-                    ENGINE_OPTIONS_UNSUPPORTED,
-                ))
-            }),
-            (None, false) => self.query,
-        };
+                .before_query(move |_| Err(error.to_database_error()));
+        }
+        if let Some(declared) = self.declared {
+            return declared.apply(self.query);
+        }
+        let query = self.query;
         if let Some((columns, term, key)) = self.relevance {
             return query
                 .order_by_full_text(columns, term, M::full_text_options())
@@ -326,7 +464,39 @@ impl<M: Searchable> SearchBuilder<M> {
             limit: self.limit,
             invalid: self.invalid.clone(),
             has_engine_options: self.has_engine_options,
+            declared: self.declared.clone(),
         })
+    }
+
+    fn validation_error(&self) -> Option<SearchError> {
+        if let Some(error) = &self.invalid {
+            return Some(SearchError::Invalid(error.clone()));
+        }
+        if self.has_engine_options {
+            return Some(SearchError::Unsupported(ENGINE_OPTIONS_UNSUPPORTED));
+        }
+        if let Some(declared) = &self.declared {
+            let engine = Config::get("search.engine").ok().flatten();
+            if engine
+                .as_ref()
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|engine| engine != "database")
+            {
+                return Some(SearchError::Unsupported(
+                    "声明式模型搜索目前只支持数据库引擎",
+                ));
+            }
+            if let Some(error) = &declared.invalid_column {
+                return Some(SearchError::Invalid(error.clone()));
+            }
+            if declared.text_columns().next().is_none() {
+                return Some(SearchError::Invalid(format!(
+                    "模型表 `{}` 没有可用于搜索的文本列",
+                    M::metadata().table
+                )));
+            }
+        }
+        None
     }
 
     /// 捕获当前搜索并按排序返回模型列表。
@@ -374,26 +544,24 @@ impl<M: Searchable> SearchBuilder<M> {
 
     /// 数据库搜索直接执行模型查询，因此没有可返回的搜索引擎响应。
     pub fn raw(&self) -> impl Future<Output = DatabaseResult<serde_json::Value>> + Send + 'static {
-        std::future::ready(Err(match &self.invalid {
-            Some(error) => DatabaseError::InvalidSearch(error.clone()),
-            None if self.has_engine_options => {
-                DatabaseError::UnsupportedOperation(ENGINE_OPTIONS_UNSUPPORTED)
-            }
-            None => DatabaseError::UnsupportedOperation(
+        std::future::ready(Err(self.validation_error().map_or(
+            DatabaseError::UnsupportedOperation(
                 "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
             ),
-        }))
+            |error| error.to_database_error(),
+        )))
     }
 
     /// 按匹配结果分页并统计总数。分页链接保留当前请求的查询参数。
     #[track_caller]
     pub fn paginate(&self, per_page: u64) -> Paginate<Paginator<M>> {
-        let query = self.snapshot().map(Self::ordered_query);
+        let query = self.snapshot();
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let page = OffsetPage::new(requested.as_deref(), per_page);
                 query?
+                    .ordered_query()
                     .paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(Paginator::with_query_string)
@@ -414,12 +582,13 @@ impl<M: Searchable> SearchBuilder<M> {
     /// 多读一条匹配结果判断是否有下一页。分页链接保留当前请求的查询参数。
     #[track_caller]
     pub fn simple_paginate(&self, per_page: u64) -> Paginate<SimplePaginator<M>> {
-        let query = self.snapshot().map(Self::ordered_query);
+        let query = self.snapshot();
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let page = OffsetPage::new(requested.as_deref(), per_page);
                 query?
+                    .ordered_query()
                     .simple_paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(SimplePaginator::with_query_string)

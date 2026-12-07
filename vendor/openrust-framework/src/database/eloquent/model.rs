@@ -63,6 +63,11 @@ pub trait Model: Sized + Send + Sync + 'static {
         + Send;
 
     fn metadata() -> &'static ModelMetadata;
+
+    #[doc(hidden)]
+    fn __search_schema() -> Option<crate::search::__Schema> {
+        None
+    }
     fn from_state(state: ModelState) -> Self;
     fn state(&self) -> &ModelState;
     fn state_mut(&mut self) -> &mut ModelState;

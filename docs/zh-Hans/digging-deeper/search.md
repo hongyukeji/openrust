@@ -137,6 +137,35 @@ let posts = Post::search(term)?.with(Post::comments).paginate(10).await?;
 
 `options` 接受 JSON 对象。`options(json!({}))` 保持查询原样。任意一次调用传入非空对象，数据库引擎都会在执行 SQL 前返回不支持错误。用 `filter` 和 `limit` 控制数据库查询。传入其他 JSON 类型会立即 panic。
 
+### 声明搜索索引 {#declared-index}
+
+用 `#[model(searchable)]` 注册模型的搜索声明，索引名默认取模型表名。多个模型共用同一张表时，可以用 `index = "published_posts"` 指定不同的索引名。`SEARCH_PREFIX` 会加在 `Index::of::<Post>()` 返回的索引名前。数据库搜索仍查询模型表。应用启动时会报告重复的索引名。
+
+```rust
+use openrust::{model::model, search::{Index, Searchable}};
+
+#[model(searchable(index = "published_posts"))]
+struct Post {
+    id: i64,
+    #[search(full_text, weight = 2)]
+    title: String,
+    #[search(filterable)]
+    published: bool,
+}
+
+impl Searchable for Post {}
+
+let index = Index::of::<Post>();
+let posts = Post::search(term)
+    .filter(Post::published.eq(true))
+    .get()
+    .await?;
+```
+
+生成的 `Post::search(term)` 只构建查询，读取结果时再解析数据库连接。`SEARCH_ENGINE` 默认为 `database`。`full_text` 在 MySQL 和 PostgreSQL 使用原生全文匹配，在 SQLite 使用不区分大小写的子串匹配。空搜索词选取 `indexed` 允许的所有记录，显式排序优先于相关度。数据库把字段权重保留在索引元数据中。
+
+使用自定义搜索文档时，声明 `#[model(searchable(document = PostDocument))]`，为 `PostDocument` 派生 `openrust::search::Document` 并实现 `From<&Post>`，再将搜索标记移到文档。数据库只匹配名称对应模型真实列的文本字段。按计算出的文档字段筛选或排序会在执行 SQL 前报错。外部索引同步和语义搜索尚待接入。
+
 ### 事务后的索引可见性 {#index-transactions}
 
 PostgreSQL 在同一事务中维护表和 GIN 索引。写事务内的搜索能看到自身更新或删除，其他会话在提交前仍看到上次提交的数据。回滚保留先前的搜索结果。可通过连接的事务尝试次数参数重试序列化失败和死锁。

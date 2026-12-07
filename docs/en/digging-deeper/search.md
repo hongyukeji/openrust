@@ -137,6 +137,35 @@ let posts = Post::search(term)?.with(Post::comments).paginate(10).await?;
 
 Pass a JSON object to `options`. `options(json!({}))` leaves the query unchanged. The database engine returns an unsupported-operation error before executing SQL if any call supplied a nonempty object. Use `filter` and `limit` for database query controls. Passing a JSON value other than an object causes an immediate panic.
 
+### Declare a searchable index {#declared-index}
+
+Use `#[model(searchable)]` to register a model for search. The model’s table name is the default index name. Set `index = "published_posts"` to give it a different name when several models share a table. `SEARCH_PREFIX` prefixes the name returned by `Index::of::<Post>()`. Database searches continue to use the model’s table. Application boot reports duplicate index names.
+
+```rust
+use openrust::{model::model, search::{Index, Searchable}};
+
+#[model(searchable(index = "published_posts"))]
+struct Post {
+    id: i64,
+    #[search(full_text, weight = 2)]
+    title: String,
+    #[search(filterable)]
+    published: bool,
+}
+
+impl Searchable for Post {}
+
+let index = Index::of::<Post>();
+let posts = Post::search(term)
+    .filter(Post::published.eq(true))
+    .get()
+    .await?;
+```
+
+The generated `Post::search(term)` builds the query, and the result methods resolve the connection. `SEARCH_ENGINE` defaults to `database`. MySQL and PostgreSQL use native full-text matching for `full_text`; SQLite uses a case-insensitive substring match. Blank terms select all rows allowed by `indexed`, and an explicit sort takes precedence over relevance. The database keeps field weights as index metadata.
+
+For a custom index document, use `#[model(searchable(document = PostDocument))]`, derive `openrust::search::Document` on `PostDocument`, and implement `From<&Post>` for it. Move the search marks to the document. The database matches only marked text fields whose names correspond to actual model columns. Filtering or sorting on a computed document field returns an error before SQL runs. External index synchronization and semantic search are pending.
+
 ### Index visibility after a transaction {#index-transactions}
 
 PostgreSQL updates the table and GIN index in the same transaction. A search inside the write transaction sees its own update or delete. Other sessions see the previous committed rows until the transaction commits. A rollback preserves the previous search results. Use the connection's transaction attempts setting to retry serialization failures and deadlocks.
