@@ -44,6 +44,7 @@ pub struct EngineManager {
     pub(crate) queue: Arc<openrust::queue::QueueManager>,
     engines: RwLock<Engines>,
     index_engines: RwLock<HashMap<String, ManageIndex>>,
+    typesense: RwLock<Option<(serde_json::Value, bool, TypesenseEngine)>>,
     disabled: RwLock<HashSet<TypeId>>,
     registered: RwLock<HashSet<TypeId>>,
     pub(crate) models: RwLock<BTreeMap<String, Registration>>,
@@ -55,6 +56,7 @@ impl EngineManager {
             queue,
             engines: RwLock::default(),
             index_engines: RwLock::default(),
+            typesense: RwLock::default(),
             disabled: RwLock::default(),
             registered: RwLock::default(),
             models: RwLock::default(),
@@ -108,7 +110,24 @@ impl EngineManager {
         MeilisearchEngine::configured(self.config.clone(), self.boolean("soft_delete"))
     }
     fn typesense(&self) -> Result<TypesenseEngine> {
-        TypesenseEngine::configured(self.config.clone(), self.boolean("soft_delete"))
+        let settings = self
+            .config
+            .get("scout.typesense.client-settings")
+            .unwrap_or_default();
+        let soft_delete = self.boolean("soft_delete");
+        let mut cached = self
+            .typesense
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((previous, soft, engine)) = cached.as_ref()
+            && *previous == settings
+            && *soft == soft_delete
+        {
+            return Ok(engine.clone());
+        }
+        let engine = TypesenseEngine::configured(self.config.clone(), &settings, soft_delete)?;
+        *cached = Some((settings, soft_delete, engine.clone()));
+        Ok(engine)
     }
     fn custom_engine<M: Searchable>(&self, name: &str) -> Option<Arc<dyn Engine<M>>> {
         self.engines

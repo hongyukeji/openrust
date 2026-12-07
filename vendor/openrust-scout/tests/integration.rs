@@ -346,6 +346,50 @@ impl Searchable for Article {
         Ok(json!({"title":match self.get_attribute("title"){Some(Value::Text(v))=>v.clone(),_=>String::new()},"nested":{"locale":"中文"}}).as_object().unwrap().clone())
     }
 }
+
+#[derive(Clone)]
+struct GroupedArticle(ModelState);
+
+impl Model for GroupedArticle {
+    type Key = i64;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
+
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("scout_articles").timestamps(None, None);
+        &META
+    }
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+impl Searchable for GroupedArticle {
+    fn typesense_collection_schema(
+        &self,
+    ) -> openrust_scout::Result<Option<serde_json::Map<String, Json>>> {
+        Ok(json!({"fields":[
+            {"name":"title","type":"string"},
+            {"name":"category","type":"int32","facet":true}
+        ]})
+        .as_object()
+        .cloned())
+    }
+
+    fn typesense_search_parameters(&self) -> openrust_scout::Result<serde_json::Map<String, Json>> {
+        Ok(
+            json!({"query_by":"title","group_by":"category","group_limit":2})
+                .as_object()
+                .unwrap()
+                .clone(),
+        )
+    }
+}
 fn config(
     root: &std::path::Path,
     _: &openrust::config::Environment,
@@ -1702,6 +1746,202 @@ async fn scout_typesense_application_and_native_vector_search() {
         .artisan(["scout:delete-index", "Article"])
         .await
         .assert_successful();
+}
+
+#[tokio::test]
+async fn scout_typesense_uses_node_paths_and_maps_grouped_results_after_failover() {
+    use axum::{
+        Router,
+        body::{Body, to_bytes},
+        extract::Request as ProxyRequest,
+        http::StatusCode,
+        response::Response as ProxyResponse,
+    };
+    use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
+    let Ok(real_port) = std::env::var("TEST_TYPESENSE_PORT") else {
+        assert!(std::env::var_os("REQUIRE_TYPESENSE").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_TYPESENSE_KEY").unwrap();
+    let mut servers = Vec::new();
+    let nearest_status = Arc::new(AtomicU16::new(503));
+    let nearest_calls = Arc::new(AtomicUsize::new(0));
+    let backup_calls = Arc::new(AtomicUsize::new(0));
+    let backup_status = Arc::new(AtomicU16::new(200));
+    for (status, calls) in [
+        (nearest_status.clone(), nearest_calls.clone()),
+        (backup_status, backup_calls.clone()),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let factory = openrust::http::client::Factory::new().unwrap();
+        let base = format!("http://127.0.0.1:{real_port}");
+        let router = Router::new().fallback(move |incoming: ProxyRequest| {
+            let (base, status, calls, factory) =
+                (base.clone(), status.clone(), calls.clone(), factory.clone());
+            async move {
+                let (request, body) = incoming.into_parts();
+                let Some(path) = request
+                    .uri
+                    .path_and_query()
+                    .and_then(|path| path.as_str().strip_prefix("/search-api/"))
+                else {
+                    return ProxyResponse::builder()
+                        .status(404)
+                        .body(Body::empty())
+                        .unwrap();
+                };
+                calls.fetch_add(1, Ordering::SeqCst);
+                let code = status.load(Ordering::SeqCst);
+                if code != 200 {
+                    return ProxyResponse::builder()
+                        .status(code)
+                        .body(Body::empty())
+                        .unwrap();
+                }
+                let mut outgoing = factory.pending_request().without_redirecting();
+                if let Some(key) = request.headers.get("x-typesense-api-key") {
+                    outgoing = outgoing.with_header(
+                        axum::http::HeaderName::from_static("x-typesense-api-key"),
+                        key.clone(),
+                    );
+                }
+                if let Some(content_type) = request.headers.get("content-type") {
+                    outgoing = outgoing.with_body(
+                        to_bytes(body, 1024 * 1024).await.unwrap(),
+                        content_type.clone(),
+                    );
+                }
+                let response = outgoing
+                    .send(request.method, &format!("{base}/{path}"))
+                    .await
+                    .unwrap();
+                ProxyResponse::builder()
+                    .status(response.status())
+                    .body(Body::from(response.body().unwrap()))
+                    .unwrap()
+            }
+        });
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        servers.push((port, server));
+    }
+    // 释放端口，以便连接该节点时收到拒绝。
+    let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead_port = dead.local_addr().unwrap().port();
+    drop(dead);
+
+    let mut fixture = Fixture::new(true).await;
+    fixture
+        .manager
+        .register::<GroupedArticle>(fixture.app.app(), "GroupedArticle")
+        .await
+        .unwrap();
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("typesense")).unwrap();
+    config.set("scout.prefix", json!("network_")).unwrap();
+    config.set("scout.typesense.client-settings", json!({
+        "api_key":key,
+        "nearest_node":{"host":"127.0.0.1","port":servers[0].0,"path":"/search-api"},
+        "nodes":[{"host":"127.0.0.1","port":dead_port}, {"host":"127.0.0.1","port":servers[1].0,"path":"/search-api/"}],
+        "num_retries":2,"connection_timeout_seconds":0.2,"healthcheck_interval_seconds":2,"retry_interval_seconds":0
+    })).unwrap();
+    let records = [
+        (1, "Rust first", 10),
+        (2, "Rust second", 10),
+        (3, "Rust last", 20),
+    ]
+    .map(|(id, title, category)| {
+        [
+            ("id".into(), id.into()),
+            ("title".into(), title.into()),
+            ("status".into(), "published".into()),
+            ("category".into(), category.into()),
+        ]
+        .into()
+    });
+    fixture
+        .db
+        .table("scout_articles")
+        .insert(&records)
+        .await
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:import", "GroupedArticle"])
+        .await
+        .assert_successful();
+    assert_eq!(nearest_calls.load(Ordering::SeqCst), 1);
+    let search = fixture
+        .app
+        .app()
+        .scope(async {
+            GroupedArticle::search("Rust")
+                .unwrap()
+                .order_by("category", "asc")
+        })
+        .await;
+    fixture
+        .app
+        .app()
+        .scope(async {
+            use futures_util::TryStreamExt as _;
+            let raw = search.clone().paginate_raw(1, 1).await.unwrap();
+            assert_eq!(
+                raw.results().raw["grouped_hits"][0]["hits"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            );
+            assert_eq!(raw.results().total, 2);
+            let page = search.paginate(1, 2).await.unwrap();
+            assert_eq!(page.items()[0].get_scout_key().unwrap(), 3_i64.into());
+            let cursor = search.cursor().try_collect::<Vec<_>>().await.unwrap();
+            assert_eq!(cursor.len(), 2);
+        })
+        .await;
+    assert_eq!(nearest_calls.load(Ordering::SeqCst), 1);
+    assert!(backup_calls.load(Ordering::SeqCst) > 0);
+
+    nearest_status.store(200, Ordering::SeqCst);
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert_eq!(search.keys().await.unwrap().len(), 2);
+        })
+        .await;
+    assert!(nearest_calls.load(Ordering::SeqCst) > 1);
+    let backup_before = backup_calls.load(Ordering::SeqCst);
+    nearest_status.store(StatusCode::UNAUTHORIZED.as_u16(), Ordering::SeqCst);
+    fixture
+        .app
+        .app()
+        .scope(async {
+            assert!(search.keys().await.is_err());
+        })
+        .await;
+    assert_eq!(backup_calls.load(Ordering::SeqCst), backup_before);
+    nearest_status.store(503, Ordering::SeqCst);
+    config
+        .set("scout.typesense.import_action", json!("create"))
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:import", "GroupedArticle"])
+        .await
+        .assert_exit_code(1);
+    assert_eq!(backup_calls.load(Ordering::SeqCst), backup_before);
+    nearest_status.store(200, Ordering::SeqCst);
+    fixture
+        .app
+        .artisan(["scout:delete-index", "GroupedArticle"])
+        .await
+        .assert_successful();
+    for (_, server) in servers {
+        server.abort();
+    }
 }
 
 #[tokio::test]

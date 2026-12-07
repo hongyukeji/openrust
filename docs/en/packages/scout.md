@@ -42,7 +42,7 @@ Meilisearch adds underscore-prefixed hit fields such as `_rankingScore` to the m
 
 ## Typesense {#typesense}
 
-Set `SCOUT_DRIVER=typesense` and configure `TYPESENSE_API_KEY`, `TYPESENSE_HOST`, `TYPESENSE_PORT`, and `TYPESENSE_PROTOCOL`. Scout uses `localhost:8108` over HTTP by default. Its compiled `scout.typesense.client-settings` accepts an API key with a `nearest_node` or the first entry of `nodes`.
+Set `SCOUT_DRIVER=typesense` and configure `TYPESENSE_API_KEY`, `TYPESENSE_HOST`, `TYPESENSE_PORT`, and `TYPESENSE_PROTOCOL`. Scout uses `localhost:8108` over HTTP by default. In `scout.typesense.client-settings`, supply an API key, ordered `nodes`, and an optional preferred `nearest_node`. Configure a reverse-proxy prefix with `TYPESENSE_PATH` or the node `path`. Scout retries a failed node after `healthcheck_interval_seconds`. Use `num_retries`, `connection_timeout_seconds`, and `retry_interval_seconds` to tune failover.
 
 Under `scout.typesense.model-settings`, use the model’s full Rust type name as the key. Define `collection-schema.fields` and set `search-parameters.query_by` to a comma-separated list of text fields. Models can override the schema through `typesense_collection_schema()` and add options through `typesense_search_parameters()`.
 

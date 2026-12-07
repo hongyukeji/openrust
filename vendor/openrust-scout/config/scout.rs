@@ -45,7 +45,8 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "nodes":[{
                     "host":env.get_utf8("TYPESENSE_HOST")?.unwrap_or("localhost"),
                     "port":env.get_utf8("TYPESENSE_PORT")?.unwrap_or("8108"),
-                    "protocol":env.get_utf8("TYPESENSE_PROTOCOL")?.unwrap_or("http")
+                    "protocol":env.get_utf8("TYPESENSE_PROTOCOL")?.unwrap_or("http"),
+                    "path":env.get_utf8("TYPESENSE_PATH")?.unwrap_or("")
                 }]
             },
             "model-settings":{},

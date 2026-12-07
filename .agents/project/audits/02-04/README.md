@@ -1174,6 +1174,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 多节点故障转移、服务路径、分组结果和模型覆写入口仍待实际消费者验收。
 - MySQL 8.4.13 和 PostgreSQL 18.7 的 Scout 常规回归通过。根应用 Scout 关闭、单独启用及与 Inertia 组合启用均通过实际 Artisan 验收。全仓格式、严格 Clippy、三语文档构建和 30 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
 
+## LR-05 Scout Typesense 节点与分组
+
+- 从 `master` 的 `21a77fb5435bf0c1114d2e3a99fc4d45382a4338` 接续。按固定 Scout 节点配置和固定 Rust 客户端接缝实现首选节点、备用节点、连接超时、重试间隔、健康检查冷却和 HTTP 路径前缀。Scout 应用共享节点状态，配置变化后重建客户端。可安全重放的请求在 408、5xx 和传输失败后重试，非幂等导入只在明确尚未建立连接时切换。4xx 认证错误直接返回。Rust 使用配置顺序优先选择健康节点。 [固定 Scout 配置](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/config/scout.php#L160-L211) · [Typesense PHP 客户端](https://github.com/typesense/typesense-php/blob/master/src/ApiCall.php) · [Typesense 29.0 搜索](https://typesense.org/docs/29.0/api/search.html)
+- WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0 和真实 Typesense 29.0 下，Scout 集成 19 项、框架 Typesense 4 项通过。实际反向代理验证路径、503 与连接拒绝后的切换、冷却期间复用备用节点、重新探测恢复节点、401 和非幂等导入。Artisan 和原生查询实测两个模型覆写入口、分组原始分页、组首模型和游标。代理端点共享真实 Typesense 服务。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-typesense-nodes/`。
+- MySQL、PostgreSQL 常规回归、根应用三种 Scout 功能组合、全仓格式、严格 Clippy 和三语文档检查通过。启用组合验证 `TYPESENSE_PATH` 进入配置缓存，30 项浏览器检查通过。品牌扫描维持 44 处既有诊断。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

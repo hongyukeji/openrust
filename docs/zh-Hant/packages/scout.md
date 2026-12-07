@@ -42,7 +42,7 @@ Meilisearch 將 `_rankingScore` 等以底線開頭的命中欄位附加到 `get(
 
 ## Typesense {#typesense}
 
-設定 `SCOUT_DRIVER=typesense`，並設定 `TYPESENSE_API_KEY`、`TYPESENSE_HOST`、`TYPESENSE_PORT` 和 `TYPESENSE_PROTOCOL`。Scout 預設透過 HTTP 連線至 `localhost:8108`。編譯型設定 `scout.typesense.client-settings` 接收 API 金鑰及 `nearest_node` 或 `nodes` 中的第一項。
+設定 `SCOUT_DRIVER=typesense`，並設定 `TYPESENSE_API_KEY`、`TYPESENSE_HOST`、`TYPESENSE_PORT` 和 `TYPESENSE_PROTOCOL`。Scout 預設透過 HTTP 連線至 `localhost:8108`。在 `scout.typesense.client-settings` 設定 API 金鑰、有序的 `nodes` 和選用的優先節點 `nearest_node`。透過 `TYPESENSE_PATH` 或節點的 `path` 設定反向代理前綴。Scout 在 `healthcheck_interval_seconds` 後重新嘗試故障節點。使用 `num_retries`、`connection_timeout_seconds` 和 `retry_interval_seconds` 調整容錯移轉。
 
 在 `scout.typesense.model-settings` 中使用模型的完整 Rust 型別名稱作為鍵。透過 `collection-schema.fields` 定義集合欄位，並將 `search-parameters.query_by` 設為以逗號分隔的文字欄位。模型可透過 `typesense_collection_schema()` 覆寫集合結構，透過 `typesense_search_parameters()` 新增查詢參數。
 

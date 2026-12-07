@@ -1,3 +1,8 @@
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
 use http::{HeaderValue, Method, StatusCode, header::HeaderName};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
@@ -5,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     Result,
-    http::client::{Http, PendingRequest},
+    http::client::{Error as HttpError, Http, PendingRequest, Response},
 };
 
 use super::{
@@ -42,9 +47,80 @@ impl Default for Settings {
 
 /// 核心模型搜索与扩展共用的 Typesense 客户端。
 pub struct Typesense {
-    base: String,
+    nodes: Vec<TypesenseNode>,
+    retry: TypesenseRetry,
     api_key: HeaderValue,
     embedding_model: Option<String>,
+}
+
+/// Typesense 节点的服务地址及连接状态。
+pub struct TypesenseNode {
+    base: String,
+    retry_after: Mutex<Option<Instant>>,
+}
+
+impl TypesenseNode {
+    pub fn new(host: &str, port: u16, protocol: &str, path: &str) -> Result<Self> {
+        let host = if host.parse::<std::net::Ipv6Addr>().is_ok() {
+            format!("[{host}]")
+        } else {
+            host.to_owned()
+        };
+        let mut url = reqwest::Url::parse(&format!("{protocol}://{host}:{port}"))
+            .map_err(|_| crate::fail("Typesense 服务地址无效"))?;
+        if !matches!(url.scheme(), "http" | "https")
+            || url.host().is_none()
+            || url.path() != "/"
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || port == 0
+        {
+            return Err(crate::fail("Typesense 服务地址无效"));
+        }
+        let path = path.trim_end_matches('/');
+        if !path.is_empty() {
+            if !path.starts_with('/')
+                || path[1..].split('/').any(|part| {
+                    part.is_empty()
+                        || matches!(part, "." | "..")
+                        || part.bytes().any(|byte| {
+                            !(byte.is_ascii_alphanumeric()
+                                || matches!(byte, b'-' | b'_' | b'.' | b'~'))
+                        })
+                })
+            {
+                return Err(crate::fail("Typesense 服务路径无效"));
+            }
+            url.set_path(path);
+        }
+        Ok(Self {
+            base: url.as_str().trim_end_matches('/').to_owned(),
+            retry_after: Mutex::new(None),
+        })
+    }
+
+    fn available(&self, now: Instant) -> bool {
+        self.retry_after
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_none_or(|retry_after| now >= retry_after)
+    }
+
+    fn set_retry_after(&self, after: Option<Instant>) {
+        *self
+            .retry_after
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = after;
+    }
+}
+
+pub struct TypesenseRetry {
+    pub connect_timeout: Duration,
+    pub health_check_interval: Duration,
+    pub retry_interval: Duration,
+    pub retries: u32,
 }
 
 impl Typesense {
@@ -66,54 +142,116 @@ impl Typesense {
     }
 
     fn from_settings(settings: Settings) -> Result<Self> {
-        let key = settings
-            .api_key
-            .as_deref()
-            .filter(|key| !key.is_empty())
-            .ok_or_else(|| crate::fail("Typesense 需要通过 TYPESENSE_API_KEY 配置 API 密钥"))?;
+        let node = TypesenseNode::new(&settings.host, settings.port, &settings.protocol, "")?;
+        let mut client = Self::with_nodes(
+            vec![node],
+            settings.api_key.as_deref().unwrap_or_default(),
+            TypesenseRetry {
+                connect_timeout: Duration::from_secs(10),
+                health_check_interval: Duration::ZERO,
+                retry_interval: Duration::ZERO,
+                retries: 0,
+            },
+        )?;
+        client.embedding_model = settings
+            .embedding_model
+            .filter(|model| !model.trim().is_empty());
+        Ok(client)
+    }
+
+    pub fn with_nodes(nodes: Vec<TypesenseNode>, key: &str, retry: TypesenseRetry) -> Result<Self> {
+        if key.is_empty() {
+            return Err(crate::fail(
+                "Typesense 需要通过 TYPESENSE_API_KEY 配置 API 密钥",
+            ));
+        }
+        if nodes.is_empty() || retry.connect_timeout.is_zero() {
+            return Err(crate::fail("Typesense 需要配置节点及有效的连接超时"));
+        }
         let mut api_key = HeaderValue::from_str(key)
             .map_err(|_| crate::fail("Typesense API 密钥包含无效字符"))?;
         api_key.set_sensitive(true);
-        let host = if settings.host.parse::<std::net::Ipv6Addr>().is_ok() {
-            format!("[{}]", settings.host)
-        } else {
-            settings.host
-        };
-        let url = reqwest::Url::parse(&format!("{}://{host}:{}", settings.protocol, settings.port))
-            .map_err(|_| crate::fail("Typesense 服务地址无效"))?;
-        if !matches!(url.scheme(), "http" | "https")
-            || url.host().is_none()
-            || url.path() != "/"
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-            || settings.port == 0
-        {
-            return Err(crate::fail("Typesense 服务地址无效"));
-        }
         Ok(Self {
-            base: url.as_str().trim_end_matches('/').into(),
+            nodes,
+            retry,
             api_key,
-            embedding_model: settings
-                .embedding_model
-                .filter(|model| !model.trim().is_empty()),
+            embedding_model: None,
         })
     }
 
     fn request(&self) -> Result<PendingRequest> {
-        Ok(Http::accept_json()?.without_redirecting().with_header(
-            HeaderName::from_static("x-typesense-api-key"),
-            self.api_key.clone(),
-        ))
+        Ok(Http::accept_json()?
+            .without_redirecting()
+            .distinguish_connection_setup_failure()
+            .connect_timeout(self.retry.connect_timeout)
+            .with_header(
+                HeaderName::from_static("x-typesense-api-key"),
+                self.api_key.clone(),
+            ))
     }
 
-    fn collection(&self, name: &str, suffix: &str) -> Result<String> {
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        replay: bool,
+        configure: impl Fn(PendingRequest) -> PendingRequest + Send + Sync,
+    ) -> Result<Response> {
+        let now = Instant::now();
+        let mut nodes: Vec<_> = self.nodes.iter().collect();
+        nodes.sort_by_key(|node| !node.available(now));
+        let attempts = u64::from(self.retry.retries) + 1;
+        for (attempt, node) in (1..=attempts).zip(nodes.into_iter().cycle()) {
+            let response = configure(self.request()?)
+                .send(method.clone(), &format!("{}{path}", node.base))
+                .await;
+            let retry = match &response {
+                Ok(response)
+                    if response.server_error()
+                        || response.status() == StatusCode::REQUEST_TIMEOUT =>
+                {
+                    replay
+                }
+                Ok(_) => {
+                    node.set_retry_after(None);
+                    false
+                }
+                Err(HttpError::ConnectionNotEstablished) => true,
+                Err(HttpError::Connection | HttpError::Timeout) => replay,
+                Err(_) => false,
+            };
+            if !retry {
+                return response.map_err(Into::into);
+            }
+            node.set_retry_after(Instant::now().checked_add(self.retry.health_check_interval));
+            if attempt == attempts {
+                return response.map_err(Into::into);
+            }
+            tokio::time::sleep(self.retry.retry_interval).await;
+        }
+        unreachable!("Typesense 节点和尝试次数非空")
+    }
+
+    async fn send_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: &Value,
+        replay: bool,
+    ) -> Result<Response> {
+        let body = bytes::Bytes::from(serde_json::to_vec(body)?);
+        self.send(method, path, replay, |request| {
+            request.with_body(body.clone(), HeaderValue::from_static("application/json"))
+        })
+        .await
+    }
+
+    fn collection(name: &str, suffix: &str) -> Result<String> {
         if name.is_empty() || matches!(name, "." | "..") {
             return Err(crate::fail("Typesense 集合名称无效"));
         }
         let name = utf8_percent_encode(name, COLLECTION_SEGMENT);
-        Ok(format!("{}/collections/{name}{suffix}", self.base))
+        Ok(format!("/collections/{name}{suffix}"))
     }
 
     async fn create(&self, index: &Index) -> Result<()> {
@@ -123,8 +261,7 @@ impl Typesense {
 
     pub async fn create_collection(&self, schema: &Value) -> Result<()> {
         let response = self
-            .request()?
-            .post(&format!("{}/collections", self.base), schema)
+            .send_json(Method::POST, "/collections", schema, true)
             .await?;
         // 多个 Worker 可以并发首次写入，已存在的集合可直接使用。
         if response.status() != StatusCode::CONFLICT {
@@ -139,11 +276,14 @@ impl Typesense {
         action: &str,
         body: Vec<u8>,
     ) -> Result<Option<crate::http::client::Response>> {
+        let path = Self::collection(name, "/documents/import")?;
+        let body = bytes::Bytes::from(body);
         let response = self
-            .request()?
-            .with_query_parameters([("action".into(), action.into())])
-            .with_body(body, HeaderValue::from_static("text/plain"))
-            .send(Method::POST, &self.collection(name, "/documents/import")?)
+            .send(Method::POST, &path, action == "upsert", |request| {
+                request
+                    .with_query_parameters([("action".into(), action.into())])
+                    .with_body(body.clone(), HeaderValue::from_static("text/plain"))
+            })
             .await?;
         http_found(response)
     }
@@ -287,8 +427,12 @@ impl Engine for Typesense {
     }
 
     async fn sync_index(&self, index: &Index) -> Result<()> {
-        let url = self.collection(&index.name, "")?;
-        let Some(response) = http_found(self.request()?.get(&url).await?)? else {
+        let path = Self::collection(&index.name, "")?;
+        let Some(response) = http_found(
+            self.send(Method::GET, &path, true, |request| request)
+                .await?,
+        )?
+        else {
             return self.create(index).await;
         };
         let current: Value = response.json()?;
@@ -303,8 +447,7 @@ impl Engine for Typesense {
                 field["optional"] = json!(true);
             }
             http_success(
-                self.request()?
-                    .patch(&url, &json!({"fields":missing}))
+                self.send_json(Method::PATCH, &path, &json!({"fields":missing}), false)
                     .await?,
             )?;
         }
@@ -313,8 +456,12 @@ impl Engine for Typesense {
 
     async fn delete_index(&self, name: &str) -> Result<bool> {
         let response = self
-            .request()?
-            .send(Method::DELETE, &self.collection(name, "")?)
+            .send(
+                Method::DELETE,
+                &Self::collection(name, "")?,
+                true,
+                |request| request,
+            )
             .await?;
         Ok(http_found(response)?.is_some())
     }
@@ -414,11 +561,12 @@ impl Typesense {
             other => (name, other.to_string()),
         });
         if !vector {
-            let url = self.collection(name, "/documents/search")?;
+            let path = Self::collection(name, "/documents/search")?;
+            let query = query.collect::<Vec<_>>();
             let response = self
-                .request()?
-                .with_query_parameters(query)
-                .get(&url)
+                .send(Method::GET, &path, true, |request| {
+                    request.with_query_parameters(query.clone())
+                })
                 .await?;
             return http_found(response)?
                 .map(|response| response.json().map_err(Into::into))
@@ -430,8 +578,7 @@ impl Typesense {
         query.insert("collection".into(), json!(name));
         let body = json!({"searches":[query]});
         let response = self
-            .request()?
-            .post(&format!("{}/multi_search", self.base), &body)
+            .send_json(Method::POST, "/multi_search", &body, true)
             .await?;
         let mut answer: Value = http_success(response)?.json()?;
         let result = answer["results"][0].take();
@@ -460,9 +607,12 @@ impl Typesense {
 
     async fn delete_documents(&self, name: &str, parameter: &str, value: String) -> Result<()> {
         let response = self
-            .request()?
-            .with_query_parameters([(parameter.into(), value)])
-            .send(Method::DELETE, &self.collection(name, "/documents")?)
+            .send(
+                Method::DELETE,
+                &Self::collection(name, "/documents")?,
+                true,
+                |request| request.with_query_parameters([(parameter.into(), value.clone())]),
+            )
             .await?;
         http_found(response)?;
         Ok(())

@@ -1,8 +1,8 @@
-use std::{any::type_name, sync::Arc};
+use std::{any::type_name, sync::Arc, time::Duration};
 
 use openrust::{
     contracts::config::Repository,
-    search::{self, Document, Typesense},
+    search::{self, Document, Typesense, TypesenseNode, TypesenseRetry},
 };
 use serde_json::{Map, Value as Json, json};
 
@@ -21,43 +21,45 @@ use embedding::Embedding;
 const SOFT_DELETED: &str = "__soft_deleted";
 const PER_REQUEST: u64 = 250;
 
+#[derive(Clone)]
 pub(crate) struct TypesenseEngine {
-    client: Typesense,
+    client: Arc<Typesense>,
     config: Arc<dyn Repository>,
     soft_delete: bool,
 }
 
 impl TypesenseEngine {
-    pub(crate) fn configured(config: Arc<dyn Repository>, soft_delete: bool) -> Result<Self> {
-        let settings = config
-            .get("scout.typesense.client-settings")
+    pub(crate) fn configured(
+        config: Arc<dyn Repository>,
+        settings: &Json,
+        soft_delete: bool,
+    ) -> Result<Self> {
+        let nearest = settings.get("nearest_node").filter(|node| !node.is_null());
+        let nodes = settings["nodes"]
+            .as_array()
+            .map(Vec::as_slice)
             .unwrap_or_default();
-        let node = settings
-            .get("nearest_node")
-            .filter(|node| !node.is_null())
-            .or_else(|| settings["nodes"].as_array().and_then(|nodes| nodes.first()))
-            .cloned()
-            .unwrap_or_default();
-        let port = match &node["port"] {
-            Json::Null => Some(8108),
-            Json::Number(value) => value.as_u64().and_then(|value| u16::try_from(value).ok()),
-            Json::String(value) => value.parse::<u16>().ok(),
-            _ => None,
+        let mut nodes = nearest
+            .into_iter()
+            .chain(nodes.iter())
+            .map(parse_node)
+            .collect::<Result<Vec<_>>>()?;
+        if nodes.is_empty() {
+            nodes.push(parse_node(&Json::Null)?);
         }
-        .ok_or_else(|| Error::InvalidConfiguration("Typesense 端口无效".into()))?;
-        let host = node["host"].as_str().unwrap_or("localhost").to_owned();
-        let protocol = node["protocol"].as_str().unwrap_or("http").to_owned();
-        let api_key = settings["api_key"].as_str().unwrap_or_default().to_owned();
-        if node["path"]
-            .as_str()
-            .is_some_and(|path| !matches!(path, "" | "/"))
-        {
-            return Err(Error::NotSupported(
-                "当前 Typesense 驱动要求服务根路径".into(),
-            ));
-        }
+        let api_key = settings["api_key"].as_str().unwrap_or_default();
+        let retry = TypesenseRetry {
+            connect_timeout: duration(settings, "connection_timeout_seconds", 2.0)?,
+            health_check_interval: duration(settings, "healthcheck_interval_seconds", 30.0)?,
+            retry_interval: duration(settings, "retry_interval_seconds", 0.1)?,
+            retries: setting_u64(settings, "num_retries", 3)?
+                .try_into()
+                .map_err(|_| {
+                    Error::InvalidConfiguration("Typesense num_retries 超出范围".into())
+                })?,
+        };
         Ok(Self {
-            client: Typesense::new(host, port, protocol, api_key)?,
+            client: Arc::new(Typesense::with_nodes(nodes, api_key, retry)?),
             config,
             soft_delete,
         })
@@ -121,7 +123,7 @@ impl TypesenseEngine {
     }
 
     pub(crate) async fn drop_collection(&self, name: &str) -> Result<()> {
-        openrust::search::Engine::delete_index(&self.client, name).await?;
+        openrust::search::Engine::delete_index(self.client.as_ref(), name).await?;
         Ok(())
     }
 
@@ -303,6 +305,42 @@ impl TypesenseEngine {
         }
         Ok(result)
     }
+}
+
+fn parse_node(node: &Json) -> Result<TypesenseNode> {
+    let port = setting_u64(node, "port", 8108)?
+        .try_into()
+        .map_err(|_| Error::InvalidConfiguration("Typesense 端口超出范围".into()))?;
+    Ok(TypesenseNode::new(
+        node["host"].as_str().unwrap_or("localhost"),
+        port,
+        node["protocol"].as_str().unwrap_or("http"),
+        node["path"].as_str().unwrap_or_default(),
+    )?)
+}
+
+fn setting_u64(settings: &Json, name: &str, default: u64) -> Result<u64> {
+    let value = &settings[name];
+    match value {
+        Json::Null => Some(default),
+        Json::Number(value) => value.as_u64(),
+        Json::String(value) => value.parse().ok(),
+        _ => None,
+    }
+    .ok_or_else(|| Error::InvalidConfiguration(format!("Typesense {name} 必须为非负整数")))
+}
+
+fn duration(settings: &Json, name: &str, default: f64) -> Result<Duration> {
+    let value = &settings[name];
+    let seconds = match value {
+        Json::Null => Some(default),
+        Json::Number(value) => value.as_f64(),
+        Json::String(value) => value.parse().ok(),
+        _ => None,
+    };
+    seconds
+        .and_then(|value| Duration::try_from_secs_f64(value).ok())
+        .ok_or_else(|| Error::InvalidConfiguration(format!("Typesense {name} 必须为有效秒数")))
 }
 
 impl<M: Searchable> Engine<M> for TypesenseEngine {
