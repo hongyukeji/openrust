@@ -6454,6 +6454,7 @@ dependencies = [
  "iri-string",
  "jiff 0.2.46",
  "jixel",
+ "jsonwebtoken",
  "jxl-oxide",
  "lettre",
  "libc",

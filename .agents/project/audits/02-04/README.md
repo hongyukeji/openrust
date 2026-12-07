@@ -1305,7 +1305,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 从 `master` 的 `fa2c82f80f39c5b5aa200e0a41e8378b80bcd838` 接续。接入 `auth::social::{redirect, provider, user}`、`PendingRedirect`、`Driver`、`Drivers`、`Profile`、`Tokens`、`Email`、`Token`、`User` 和 `Registrar::social()`。驱动工厂在启动时读取应用配置，自定义驱动与 GitHub 共用授权、令牌交换和应用 HTTP 客户端。Session 按供应商保存 state、64 字符 PKCE verifier 和回调地址。回调先消费状态再发请求。凭据与供应商错误正文按现有 HTTP 脱敏机制处理。 [固定 Rust 授权流程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/auth/social/mod.rs) · [固定 Rust 驱动](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/auth/social/drivers.rs)
 - 在 WSL2 Linux x86_64、Rust 1.95.0 运行 `cargo test --locked --offline -p openrust-socialite --features openrust/inertia --no-fail-fast`。54 项实际执行通过，依赖独立 MySQL 的既有条件用例本批未运行。HTTP 内核经 TCP 访问本地供应商，覆盖 GitHub 和应用注册的驱动、同一会话按供应商隔离、PKCE 验证、Inertia 与普通跳转、注册工厂一次执行、已验证邮箱、取消、回放、未知供应商和远端失败脱敏。三语站点与 18 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr05-socialite-flow/`。
 - 正式应用关闭扩展、单独启用 `socialite` 和组合 `socialite,inertia` 均通过构建与 Artisan 包发现、配置缓存、资源发布和路由清单验收。自定义驱动工厂接收本仓的 `&dyn Repository`，可用 `section::<Social>()` 读取类型化配置。供应商回调出现重复 `state`、`code` 或 `error` 参数时拒绝处理。
-- Google／Microsoft OIDC、`Tokens::id_token`、原生 Fake、令牌专用加密持久化回归、真实供应商账号及 macOS 本机验收继续开放。
+- 原生 Fake、令牌专用加密持久化回归、真实供应商账号及 macOS 本机验收继续开放。Google／Microsoft 的后续对齐见下节。
+
+## LR-05 原生 Google 与 Microsoft OIDC
+
+- 从 `master` 的 `9c42379878073228160cb61bdb9df65a2841bb0c` 接续。原生 `Provider::GOOGLE` 和 `Provider::MICROSOFT` 接入现有授权、Session 和 HTTP 客户端。Google 核对 issuer 并以 `sub` 识别用户。Microsoft 核对租户、issuer 与密钥的 issuer 限制，以 `oid` 识别用户，并保留固定 Rust 基线的邮箱验证规则。自定义驱动通过 `Tokens::id_token()` 从直接 HTTPS 交换读取声明和核对 audience。内置驱动增加供应商公钥验签与时间边界检查，复用工作区已有的 `jsonwebtoken` 版本。 [固定 Rust 供应商](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/auth/social/providers.rs) · [OpenID Connect 校验契约](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) · [Microsoft 个人账户发现文档](https://login.microsoftonline.com/consumers/v2.0/.well-known/openid-configuration)
+- WSL2 Linux x86_64 和 Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-socialite --features openrust/inertia --test native_oidc --test native_flow --test google`。7 项测试通过，原生 OIDC 用例从应用 HTTP 路由进入，以应用 HTTP 客户端替身和 RSA 签名夹具验证 15 种回调。覆盖成功、错误签名和公钥、错误受众和签发方、租户不符、缺少令牌、过期、尚未生效和自定义驱动的明文交换拒绝。`socialite,inertia` 正式应用通过包发现、配置缓存、资源发布与路由清单，三语站点与 18 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr05-socialite-oidc/`。
+- 真实 Google 与 Microsoft 账号尚待验收。本批的正式应用构建覆盖组合 feature，历史关闭与单独启用证据见上一节，最终功能组合随 REL-V01 重跑。
 
 ## 历史对齐记录
 

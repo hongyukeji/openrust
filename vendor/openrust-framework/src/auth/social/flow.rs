@@ -22,6 +22,7 @@ use crate::{
 use super::{
     Provider, Token, Tokens, User,
     drivers::{ErasedDriver, GitHub, Registered},
+    oidc::Oidc,
 };
 
 const RESERVED: [&str; 7] = [
@@ -188,6 +189,7 @@ pub async fn user(name: impl Into<Provider>) -> Result<User, Error> {
         .user(&Tokens {
             response: &response,
             http: &http,
+            client_id: &credentials.client_id,
         })
         .await?;
     if profile.id.is_empty() {
@@ -211,7 +213,7 @@ fn configured(
 ) -> Result<(Arc<dyn ErasedDriver>, Credentials), Error> {
     let registered = owner.make::<Registered>().map_err(|_| Error::Unavailable)?;
     let driver = registered.get(name);
-    if driver.is_none() && name != &Provider::GITHUB {
+    if driver.is_none() && !matches!(name.as_str(), "github" | "google" | "microsoft") {
         return Err(Error::UnknownProvider(name.clone()));
     }
     let config = owner.config().map_err(|_| Error::Unavailable)?;
@@ -229,7 +231,13 @@ fn configured(
         .filter(|client| !client.client_id.is_empty() && !client.client_secret.is_empty())
         .cloned()
         .ok_or_else(|| Error::NotConfigured(name.clone()))?;
-    let driver = driver.unwrap_or_else(|| Arc::new(GitHub::configured(config.as_ref(), &social)));
+    let driver = match (driver, name.as_str()) {
+        (Some(driver), _) => driver,
+        (None, "github") => Arc::new(GitHub::configured(config.as_ref(), &social)),
+        (None, "google") => Arc::new(Oidc::Google),
+        (None, "microsoft") => Arc::new(Oidc::microsoft(social.microsoft_tenant)?),
+        _ => return Err(Error::UnknownProvider(name.clone())),
+    };
     Ok((driver, credentials))
 }
 
@@ -325,11 +333,12 @@ async fn exchange(
             response.status().as_u16()
         )));
     }
-    let token: TokenResponse = serde_json::from_value(body)
+    let mut token: TokenResponse = serde_json::from_value(body)
         .map_err(|_| Error::Provider("供应商令牌响应无法解析".into()))?;
     if token.access_token.is_empty() {
         return Err(Error::Provider("供应商未返回有效的访问令牌".into()));
     }
+    token.https_exchange = url.scheme() == "https";
     Ok(token)
 }
 
@@ -339,9 +348,21 @@ pub(super) struct TokenResponse {
     refresh_token: Option<String>,
     expires_in: Option<i64>,
     scope: Option<String>,
+    id_token: Option<String>,
+    #[serde(skip)]
+    https_exchange: bool,
 }
 
 impl TokenResponse {
+    pub(super) fn id_token(&self) -> Result<&str, Error> {
+        if !self.https_exchange {
+            return Err(super::oidc::invalid_token());
+        }
+        self.id_token
+            .as_deref()
+            .ok_or_else(super::oidc::invalid_token)
+    }
+
     fn into_token(self) -> Token {
         let expires_at = self.expires_in.and_then(|seconds| {
             Date::now(None)

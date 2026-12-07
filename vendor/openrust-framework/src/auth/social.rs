@@ -2,6 +2,7 @@
 
 pub(super) mod drivers;
 mod flow;
+mod oidc;
 
 pub use drivers::{Driver, Drivers, Profile, Tokens};
 pub use flow::{Error, PendingRedirect, provider, redirect, user};

@@ -46,6 +46,7 @@ bytes = "1"
 cap-std = "4.0.3"
 crc32fast = "1.5.5"
 jiff = { version = "=0.2.46", features = ["serde"] }
+jsonwebtoken = { version = "=11.1.0", default-features = false, features = ["aws_lc_rs"] }
 css-inline = { version = "=0.20.0", default-features = false }
 clap = "4.6.1"
 console = "0.16.6"

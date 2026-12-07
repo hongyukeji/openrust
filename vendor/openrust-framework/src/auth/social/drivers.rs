@@ -130,6 +130,7 @@ pub struct Profile {
 pub struct Tokens<'a> {
     pub(super) response: &'a TokenResponse,
     pub(super) http: &'a Factory,
+    pub(super) client_id: &'a str,
 }
 
 impl fmt::Debug for Tokens<'_> {
@@ -142,6 +143,35 @@ impl Tokens<'_> {
     #[must_use]
     pub fn access_token(&self) -> &str {
         &self.response.access_token
+    }
+
+    /// 读取经直接 HTTPS 令牌交换取得的 ID Token，并核对应用的 audience。
+    /// 自定义驱动须按供应商契约校验 issuer。
+    pub fn id_token(&self) -> Result<Value, Error> {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+
+        let token = self.response.id_token()?;
+        let mut parts = token.split('.');
+        let claims = parts.nth(1).ok_or_else(super::oidc::invalid_token)?;
+        if parts.next().is_none() || parts.next().is_some() {
+            return Err(super::oidc::invalid_token());
+        }
+        let bytes = URL_SAFE_NO_PAD
+            .decode(claims)
+            .map_err(|_| super::oidc::invalid_token())?;
+        let claims: Value =
+            serde_json::from_slice(&bytes).map_err(|_| super::oidc::invalid_token())?;
+        let audience_matches = match claims.get("aud") {
+            Some(Value::String(audience)) => audience == self.client_id,
+            Some(Value::Array(audiences)) => audiences
+                .iter()
+                .any(|audience| audience.as_str() == Some(self.client_id)),
+            _ => false,
+        };
+        if !audience_matches {
+            return Err(super::oidc::invalid_token());
+        }
+        Ok(claims)
     }
 
     pub async fn user_info(&self, url: impl Into<String>) -> Result<Profile, Error> {
@@ -287,6 +317,6 @@ fn identifier(value: &Value, name: &str) -> Option<String> {
     }
 }
 
-fn string(value: &Value, name: &str) -> Option<String> {
+pub(super) fn string(value: &Value, name: &str) -> Option<String> {
     value.get(name)?.as_str().map(str::to_owned)
 }
