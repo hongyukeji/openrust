@@ -168,7 +168,7 @@ let posts = Post::search(term)
 
 ### 同步模型寫入 {#synchronize-model-writes}
 
-實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步時初始化。自訂引擎目前支援文件寫入，搜尋結果讀取、背景佇列及語意搜尋尚待接入。
+實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。背景佇列及語意搜尋尚待接入。
 
 模型寫入會在資料庫交易提交後自動同步。驅動程式收到 `Searchable::indexed` 允許的最新資料列，並刪除已經超出範圍的主鍵。`needs_reindex` 決定更新是否觸發同步。具備索引範圍或自訂搜尋文件的模型預設檢查每次更新，其他模型檢查主鍵與已標記欄位。自動同步失敗會在資料庫寫入後回報，手動同步的錯誤會傳回呼叫端。
 
@@ -179,6 +179,12 @@ use openrust::search;
 
 search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
+
+### 使用自訂引擎搜尋 {#custom-engine-search}
+
+引擎會收到搜尋詞、型別化篩選與排序、分頁範圍及 JSON 選項。多次呼叫 `options` 時，後傳入的同名鍵會覆寫原值，其他設定會保留。SQL 查詢條件可放在 `Searchable::indexed` 中。可由引擎執行的篩選與排序使用 `filter` 和 `order_by`，亦可使用自訂文件中宣告的欄位。
+
+`get`、`first` 和分頁會依引擎傳回的順序載入模型，包括 `with` 指定的關聯。已刪除或超出 `indexed` 範圍的資料列會跳過。`keys()` 讀取引擎傳回的有序主鍵，`raw()` 讀取引擎原始回應，這兩種方法都不載入模型。一般分頁使用引擎傳回的總數，簡易分頁多讀一個比對項目並略過計數。
 
 ### 交易後的索引可見性 {#index-transactions}
 

@@ -305,7 +305,7 @@ fn ensure_embeddings_supported<M: __Declared>() -> Result<()> {
 }
 
 async fn write<M: Searchable + __Declared>(
-    engine: &dyn engine::WriteEngine,
+    engine: &dyn engine::ErasedEngine,
     index: &Index,
     connection: &Connection,
     keys: Vec<Value>,

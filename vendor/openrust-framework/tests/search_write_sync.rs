@@ -9,12 +9,13 @@ use std::{
 
 use openrust::{
     contracts::http::Kernel as _,
-    database::{DatabaseError, Db},
+    database::{DatabaseError, Db, eloquent::Builder, query::col},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, Json},
-    model::{Changes, Model, create, model},
+    http::{HttpError, HttpFuture, Json, Request, Response, StatusCode},
+    model::{Changes, HasMany, Model, create, model},
+    pagination::PageOptions,
     routing::Router,
-    search::{self, Document, Engine, Hits, Index, Search, Searchable},
+    search::{self, Document, Engine, Hits, Index, Operator, Search, Searchable},
 };
 use serde_json::{Value, json};
 
@@ -47,6 +48,51 @@ struct AllEntry {
 
 impl Searchable for AllEntry {}
 
+#[model(table = "search_write_entries", searchable(index = "labels", document = LookupDocument))]
+struct LookupEntry {
+    id: i64,
+    title: String,
+    visible: bool,
+    #[has_many(foreign_key = "entry_id")]
+    remarks: HasMany<SearchRemark>,
+}
+
+#[model(table = "search_write_remarks")]
+struct SearchRemark {
+    id: i64,
+    entry_id: i64,
+    label: String,
+}
+
+#[derive(search::Document)]
+struct LookupDocument {
+    #[search]
+    title: String,
+    #[search(filterable, sortable)]
+    score: i64,
+    #[search(filterable)]
+    note: Option<String>,
+    #[search(filterable)]
+    released_at: Option<jiff::Timestamp>,
+}
+
+impl From<&LookupEntry> for LookupDocument {
+    fn from(entry: &LookupEntry) -> Self {
+        Self {
+            title: entry.title.clone(),
+            score: entry.id,
+            note: None,
+            released_at: None,
+        }
+    }
+}
+
+impl Searchable for LookupEntry {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.filter(Self::visible.eq(true))
+    }
+}
+
 #[test]
 fn reindex_checks_declared_fields_and_indexed_predicates() {
     let entry = Entry::from_state(Default::default());
@@ -60,6 +106,7 @@ fn reindex_checks_declared_fields_and_indexed_predicates() {
 #[derive(Default)]
 struct Recording {
     documents: Mutex<HashMap<(String, String), Document>>,
+    searches: Mutex<Vec<Search>>,
     changes: AtomicUsize,
     attempts: AtomicUsize,
     fail_once: AtomicBool,
@@ -106,8 +153,36 @@ impl Engine for RecordingEngine {
         Ok(())
     }
 
-    async fn search(&self, _: &Index, _: &Search) -> openrust::Result<Hits> {
-        Err(openrust::fail("write consumer should not request search"))
+    async fn search(&self, index: &Index, request: &Search) -> openrust::Result<Hits> {
+        assert_eq!(index.name, "site_labels");
+        self.0.searches.lock().unwrap().push(request.clone());
+        let values = match request.terms.as_str() {
+            "lookup" => vec![
+                json!("6"),
+                json!(7),
+                json!(4),
+                json!(99),
+                json!(6),
+                json!(5),
+            ],
+            "page" => vec![json!(6), json!(4), json!(5)],
+            "bad key" => vec![json!(true)],
+            "failure" => return Err(openrust::fail("fixture search failed")),
+            _ => Vec::new(),
+        };
+        let total = values.len() as u64;
+        let keys = values
+            .into_iter()
+            .skip(usize::try_from(request.offset).unwrap_or(usize::MAX))
+            .take(
+                request
+                    .limit
+                    .and_then(|limit| usize::try_from(limit).ok())
+                    .unwrap_or(usize::MAX),
+            )
+            .collect::<Vec<_>>();
+        let raw = json!({"index":index.name,"keys":keys,"options":request.options});
+        Ok(Hits::new(keys, total).raw(raw))
     }
 
     async fn flush(&self, index: &Index) -> openrust::Result<()> {
@@ -141,6 +216,152 @@ async fn create_through_http() -> Result<Json<i64>, HttpError> {
     Ok(Json(model.id))
 }
 
+fn read_through_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let page = LookupEntry::search("page")
+            .filter(col("score").ge(1_i64))
+            .with(LookupEntry::remarks)
+            .options(json!({"locale": "en"}))
+            .limit(1)
+            .paginate(2)
+            .page_name("n")
+            .await?;
+        Response::json(
+            StatusCode::OK,
+            json!(page.map(|entry| json!({
+                "id": entry.id,
+                "remarks": entry.remarks.iter().map(|remark| &remark.label).collect::<Vec<_>>(),
+            }))),
+        )
+    })
+}
+
+async fn verify_read_requests(recording: &Recording) {
+    let db = Db::connection(None).unwrap();
+    db.enable_query_log();
+    let keys = LookupEntry::search("lookup").keys().await.unwrap();
+    assert_eq!(keys, [6, 7, 4, 99, 6, 5]);
+    let instant: jiff::Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
+    let raw = LookupEntry::search("lookup")
+        .filter(col("score").ge(5_i64))
+        .filter(!col("note").is_null())
+        .filter(col("released_at").is_in([instant]))
+        .filter(!col("score").is_in([1_i64, 2]))
+        .order_by(col("score").desc())
+        .options(json!({"limit":3,"locale":"zh-Hans"}))
+        .options(json!({"limit":4}))
+        .raw()
+        .await
+        .unwrap();
+    assert_eq!(raw["options"], json!({"limit":4,"locale":"zh-Hans"}));
+    {
+        let requests = recording.searches.lock().unwrap();
+        let request = requests.last().unwrap();
+        assert_eq!(
+            request
+                .filters
+                .iter()
+                .map(|spec| (spec.field.as_str(), spec.operator, spec.value.clone()))
+                .collect::<Vec<_>>(),
+            [
+                ("score", Operator::Ge, json!(5)),
+                ("note", Operator::Ne, Value::Null),
+                ("released_at", Operator::In, json!([instant.as_second()])),
+                ("score", Operator::NotIn, json!([1, 2])),
+            ]
+        );
+        assert_eq!(request.sort[0].field, "score");
+        assert!(request.sort[0].descending);
+        assert!(!request.count);
+    }
+    let requests_before = recording.searches.lock().unwrap().len();
+    assert!(matches!(
+        LookupEntry::search("lookup")
+            .filter(LookupEntry::title.eq("hidden"))
+            .keys()
+            .await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(matches!(
+        LookupEntry::search("lookup")
+            .order_by_column("score", "asc")
+            .raw()
+            .await,
+        Err(DatabaseError::UnsupportedOperation(_))
+    ));
+    assert_eq!(recording.searches.lock().unwrap().len(), requests_before);
+    assert!(matches!(
+        LookupEntry::search("bad key").get().await,
+        Err(DatabaseError::InvalidSearch(_))
+    ));
+    assert!(
+        matches!(LookupEntry::search("failure").get().await, Err(DatabaseError::SearchEngine(error)) if error.to_string().contains("fixture search failed"))
+    );
+    assert!(db.get_query_log().is_empty());
+
+    let got = LookupEntry::search("lookup").get().await.unwrap();
+    assert_eq!(
+        got.into_iter().map(|entry| entry.id).collect::<Vec<_>>(),
+        [6, 4, 5]
+    );
+    assert_eq!(
+        LookupEntry::search("page")
+            .first()
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        6
+    );
+    assert_eq!(
+        recording.searches.lock().unwrap().last().unwrap().limit,
+        Some(1)
+    );
+    let page = LookupEntry::search("page")
+        .limit(1)
+        .simple_paginate(2)
+        .await
+        .unwrap();
+    assert_eq!(
+        page.items()
+            .iter()
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>(),
+        [6, 4]
+    );
+    assert!(page.has_more_pages());
+    {
+        let requests = recording.searches.lock().unwrap();
+        let request = requests.last().unwrap();
+        assert_eq!(request.limit, Some(3));
+        assert!(!request.count);
+    }
+
+    let page = LookupEntry::search("page")
+        .paginate_with(PageOptions {
+            page: Some(2),
+            per_page: Some(2),
+            per_page_using: Some(&|total| {
+                assert_eq!(total, 3);
+                Ok(Some(1))
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(page.items()[0].id, 4);
+    let requests = recording.searches.lock().unwrap();
+    let requests = &requests[requests.len() - 2..];
+    assert_eq!(
+        (requests[0].offset, requests[0].limit, requests[0].count),
+        (0, Some(0), true)
+    );
+    assert_eq!(
+        (requests[1].offset, requests[1].limit, requests[1].count),
+        (1, Some(1), false)
+    );
+}
+
 async fn verify_write_sync(connection: Value) {
     let recording = Arc::new(Recording::default());
     let root = tempfile::tempdir().unwrap();
@@ -172,6 +393,7 @@ async fn verify_write_sync(connection: Value) {
         })
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/search-entries", create_through_http)?;
+            router.get("/search-reads", read_through_http)?;
             Ok(())
         }))
         .create()
@@ -198,10 +420,7 @@ async fn verify_write_sync(connection: Value) {
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let endpoint = format!(
-        "http://{}/api/search-entries",
-        listener.local_addr().unwrap()
-    );
+    let endpoint = format!("http://{}/api", listener.local_addr().unwrap());
     let server = tokio::spawn({
         let kernel = kernel.clone();
         async move {
@@ -211,12 +430,13 @@ async fn verify_write_sync(connection: Value) {
             axum::serve(listener, router).await.unwrap();
         }
     });
-    let response = reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(10))
         .build()
-        .unwrap()
-        .post(endpoint)
+        .unwrap();
+    let response = client
+        .post(format!("{endpoint}/search-entries"))
         .send()
         .await
         .unwrap();
@@ -374,12 +594,53 @@ async fn verify_write_sync(connection: Value) {
                 "still muted"
             );
 
-            Db::connection(None)
-                .unwrap()
-                .get_schema_builder()
-                .drop("search_write_entries")
+            let db = Db::connection(None).unwrap();
+            db.get_schema_builder()
+                .create("search_write_remarks", |table| {
+                    table.id();
+                    table.big_integer("entry_id");
+                    table.string("label", 70);
+                })
                 .await
                 .unwrap();
+            create!(SearchRemark {
+                id: 11,
+                entry_id: 6,
+                label: "verified"
+            })
+            .await
+            .unwrap();
+            verify_read_requests(&recording).await;
+        })
+        .await;
+
+    let response = client
+        .get(format!("{endpoint}/search-reads?q=page&n=1"))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let page: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(
+        page["data"],
+        json!([{"id":6,"remarks":["verified"]},{"id":4,"remarks":[]}])
+    );
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["next_page_url"], "/api/search-reads?q=page&n=2");
+    {
+        let searches = recording.searches.lock().unwrap();
+        let last = searches.last().unwrap();
+        assert_eq!((last.offset, last.limit, last.count), (0, Some(2), true));
+    }
+
+    kernel
+        .get_application()
+        .scope(async {
+            let mut schema = Db::connection(None).unwrap().get_schema_builder();
+            for table in ["search_write_remarks", "search_write_entries"] {
+                schema.drop(table).await.unwrap();
+            }
         })
         .await;
     server.abort();

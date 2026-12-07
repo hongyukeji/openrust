@@ -168,7 +168,7 @@ For a custom index document, use `#[model(searchable(document = PostDocument))]`
 
 ### Synchronize model writes {#synchronize-model-writes}
 
-Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync. Custom engine support currently covers document writes. Search result retrieval through those engines, background queue processing, and semantic search are pending.
+Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Background queue processing and semantic search are pending.
 
 Model writes automatically sync after the database transaction commits. The driver receives the latest rows allowed by `Searchable::indexed` and removes keys that no longer match. `needs_reindex` controls whether an update triggers a sync. For models with an index scope or a custom document, the default checks all updates. For other models, the default checks the primary key and the marked fields. An automatic sync failure is reported after the database write, and an explicit sync returns its error to the caller.
 
@@ -179,6 +179,12 @@ use openrust::search;
 
 search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
+
+### Search through a custom engine {#custom-engine-search}
+
+The engine receives the terms, typed filters and sorting, pagination window, and JSON options. Later calls to `options` replace matching keys and keep the other settings. To express a SQL constraint, put it in `Searchable::indexed`. Use `filter` and `order_by` for conditions and ordering the engine can apply, including fields declared on a custom document.
+
+`get`, `first`, and paginated reads load models in the order returned by the engine, including any relations requested with `with`. Rows that have been deleted or no longer match `indexed` are skipped. `keys()` reads the engine’s ordered primary keys, and `raw()` reads its original response. Both methods run without loading models. Numbered pagination uses the engine’s total. Simple pagination requests an extra match and skips counting.
 
 ### Index visibility after a transaction {#index-transactions}
 

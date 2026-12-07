@@ -381,24 +381,60 @@ pub struct Conditions(
 );
 
 impl Conditions {
-    pub(in crate::database) fn search_filter_column(&self) -> Option<&str> {
+    pub(in crate::database) fn search_filter(&self) -> Option<crate::search::Filter> {
+        use crate::search::{Filter, Operator};
+        use serde_json::Value as Json;
+
+        fn comparison(operator: &str) -> Option<Operator> {
+            Some(match operator {
+                "=" => Operator::Eq,
+                "!=" | "<>" => Operator::Ne,
+                "<" => Operator::Lt,
+                "<=" => Operator::Le,
+                ">" => Operator::Gt,
+                ">=" => Operator::Ge,
+                _ => return None,
+            })
+        }
+
+        fn literal(operand: &ValueOperand) -> Option<Json> {
+            match operand {
+                ValueOperand::Value(value) => Some(search_json(value)),
+                ValueOperand::Column(value) => value.search_literal(),
+                ValueOperand::Expression(_) => None,
+            }
+        }
+
         let [(Boolean::And, predicate)] = self.0.as_slice() else {
             return None;
         };
         if self.1.is_some() {
             return None;
         }
-        let comparison =
-            |operator: &str| matches!(operator, "=" | "!=" | "<>" | "<" | "<=" | ">" | ">=");
-        match predicate {
-            Predicate::Value(name, operator, ..) if comparison(operator) => Some(name),
-            Predicate::ExpressionComparison(Column::Identifier(name), operator, _)
-            | Predicate::OperandComparison(
-                Column::Identifier(name),
-                operator,
-                ValueOperand::Value(_),
-            ) if comparison(operator) => Some(name),
-            Predicate::Null(name, ..) | Predicate::In(name, ..) => Some(name),
+        let (field, operator, value) = match predicate {
+            Predicate::Value(name, operation, value, _) => {
+                (name, comparison(operation)?, search_json(value))
+            }
+            Predicate::ExpressionComparison(Column::Identifier(name), operation, value) => {
+                (name, comparison(operation)?, search_json(value))
+            }
+            Predicate::OperandComparison(Column::Identifier(name), operation, value) => {
+                (name, comparison(operation)?, literal(value)?)
+            }
+            Predicate::Null(name, negated, _) => (
+                name,
+                if *negated { Operator::Ne } else { Operator::Eq },
+                Json::Null,
+            ),
+            Predicate::In(name, values, negated) => (
+                name,
+                if *negated {
+                    Operator::NotIn
+                } else {
+                    Operator::In
+                },
+                Json::Array(values.iter().map(search_json).collect()),
+            ),
             Predicate::Group(Conditions(predicates, None), true) => match predicates.as_slice() {
                 [(Boolean::And, Predicate::Null(name, false, _))]
                 | [
@@ -406,18 +442,42 @@ impl Conditions {
                         Boolean::And,
                         Predicate::ExpressionComparison(Column::Identifier(name), "=", Value::Null),
                     ),
-                ] => Some(name),
-                _ => None,
+                ] => (name, Operator::Ne, Json::Null),
+                _ => return None,
             },
-            Predicate::Membership(Column::Identifier(name), Membership::Values(values), _)
-                if values
-                    .iter()
-                    .all(|value| matches!(value, ValueOperand::Value(_))) =>
-            {
-                Some(name)
-            }
-            _ => None,
-        }
+            Predicate::Membership(
+                Column::Identifier(name),
+                Membership::Values(values),
+                negated,
+            ) => (
+                name,
+                if *negated {
+                    Operator::NotIn
+                } else {
+                    Operator::In
+                },
+                Json::Array(values.iter().map(literal).collect::<Option<_>>()?),
+            ),
+            _ => return None,
+        };
+        Some(Filter {
+            field: field.clone(),
+            operator,
+            value,
+        })
+    }
+}
+
+pub(super) fn search_json(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(value) => (*value).into(),
+        Value::Integer(value) => (*value).into(),
+        Value::Unsigned(value) => (*value).into(),
+        Value::Real(value) => (*value).into(),
+        Value::Text(value) => value.clone().into(),
+        Value::Bytes(value) => value.clone().into(),
+        Value::Json(value) => value.clone(),
     }
 }
 

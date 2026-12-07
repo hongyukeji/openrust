@@ -508,6 +508,27 @@ impl Column {
         ))
     }
 
+    pub(super) fn search_literal(&self) -> Option<serde_json::Value> {
+        let Self::Computed(ComputedColumn(operation)) = self else {
+            return None;
+        };
+        match operation.as_ref() {
+            ColumnOperation::Bound(value) => Some(super::conditions::search_json(value)),
+            ColumnOperation::TemporalValue(TemporalValue::Timestamp(value)) => {
+                Some(value.as_second().into())
+            }
+            ColumnOperation::TemporalValue(TemporalValue::Date(value)) => Some(
+                value
+                    .at(0, 0, 0, 0)
+                    .to_zoned(jiff::tz::TimeZone::UTC)
+                    .map_or(serde_json::Value::Null, |date| {
+                        date.timestamp().as_second().into()
+                    }),
+            ),
+            _ => None,
+        }
+    }
+
     pub(super) fn bound_value(&self) -> Option<&Value> {
         let Self::Computed(ComputedColumn(operation)) = self else {
             return None;
@@ -988,13 +1009,13 @@ impl Order {
         })
     }
 
-    pub(in crate::database) fn search_sort_column(&self) -> Option<&str> {
+    pub(in crate::database) fn search_sort(&self) -> Option<(&str, bool)> {
         match &self.0 {
             OrderClause::Column {
                 column: Column::Identifier(name),
                 direction,
                 ..
-            } if matches!(direction.as_str(), "asc" | "desc") => Some(name),
+            } if matches!(direction.as_str(), "asc" | "desc") => Some((name, direction == "desc")),
             _ => None,
         }
     }

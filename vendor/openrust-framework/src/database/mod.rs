@@ -177,6 +177,7 @@ pub enum DatabaseError {
     },
     InvalidQuery(&'static str),
     InvalidSearch(String),
+    SearchEngine(crate::Error),
     ThroughCreation {
         relation: &'static str,
         via: &'static str,
@@ -292,6 +293,7 @@ impl std::fmt::Display for DatabaseError {
             Self::UnknownFakerFormatter(name) => write!(formatter, "Unknown format {name:?}"),
             Self::InvalidQuery(part) => write!(formatter, "invalid query {part}"),
             Self::InvalidSearch(message) => formatter.write_str(message),
+            Self::SearchEngine(error) => write!(formatter, "搜索引擎执行失败：{error}"),
             Self::RelationQuery(source) => write!(formatter, "无法构建关联查询：{source}"),
             Self::Subquery(source) => write!(formatter, "无法构建子查询：{source}"),
             Self::QueryBinding(source) => write!(formatter, "无法绑定查询条件：{source}"),
@@ -425,6 +427,7 @@ impl std::error::Error for DatabaseError {
             Self::SchemaIo(source) => Some(source),
             Self::QueryDiagnosticIo(source) => Some(source),
             Self::QueryDate(source) => Some(source),
+            Self::SearchEngine(source) => Some(source.cause()),
             Self::RelationQuery(source) | Self::Subquery(source) => Some(source.as_ref()),
             Self::QueryBinding(source) => Some(source.as_ref()),
             Self::Translation(source) => Some(source.as_ref()),

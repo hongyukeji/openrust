@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Number, Value};
 
-mod engine;
+pub(crate) mod engine;
 mod sync;
 
 pub use self::engine::{
@@ -122,15 +122,21 @@ pub struct __Schema {
     pub(crate) columns: &'static [&'static str],
     pub(crate) custom_document: bool,
     pub(crate) dimensions: Option<u32>,
+    pub(crate) index: fn() -> Index,
+    pub(crate) key_kind: Kind,
+    pub(crate) key_json: fn(crate::database::Value) -> crate::database::DatabaseResult<Value>,
 }
 
 impl __Schema {
-    pub const fn of<M: __Declared>() -> Self {
+    pub const fn of<M: Searchable + __Declared>() -> Self {
         Self {
             fields: M::__FIELDS,
             columns: M::__COLUMNS,
             custom_document: M::__DOCUMENT.is_some(),
             dimensions: M::__DIMENSIONS,
+            index: Index::of::<M>,
+            key_kind: M::__KEY,
+            key_json: M::__key_json,
         }
     }
 }

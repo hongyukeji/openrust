@@ -1,15 +1,19 @@
+use serde_json::{Map, Value as Json};
+
 use crate::{
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Value,
         events::with_query_caller,
-        query::{FullTextOptions, IntoCondition, Order, any, col, search},
+        query::{Conditions, FullTextOptions, IntoCondition, Order, any, col, search},
     },
-    pagination::{OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator},
-    search::{__Declared, __Schema, Field, Text},
-    support::facades::Config,
+    pagination::{Links, OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator, lookahead},
+    search::{__Declared, __Schema, Field, Filter, Sort, Text},
 };
 
 use super::{Builder, Changes, Collection, IntoEager, Model, OrderColumn};
+
+mod remote;
+use remote::Remote;
 
 const ENGINE_OPTIONS_UNSUPPORTED: &str = "数据库模型搜索不接受引擎专用选项，请使用 filter 或 limit";
 
@@ -101,7 +105,7 @@ pub struct SearchBuilder<M: Searchable> {
     relevance: Option<(Vec<String>, String, String)>,
     limit: Option<u64>,
     invalid: Option<String>,
-    has_engine_options: bool,
+    options: Map<String, Json>,
     declared: Option<DeclaredSearch>,
 }
 
@@ -111,6 +115,9 @@ struct DeclaredSearch {
     schema: __Schema,
     explicit_order: bool,
     invalid_column: Option<String>,
+    filters: Vec<(Conditions, Filter)>,
+    orders: Vec<(Order, Option<Sort>)>,
+    sql_controls: bool,
 }
 
 enum SearchError {
@@ -162,6 +169,12 @@ impl DeclaredSearch {
             }
             query = query.filter(any(alternatives));
         }
+        for (condition, _) in self.filters {
+            query = query.filter(condition);
+        }
+        for (order, _) in self.orders {
+            query = query.order_by(order);
+        }
         let key = query.qualify_column(M::metadata().primary_key);
         query.order_by_column(&key, "desc")
     }
@@ -187,12 +200,15 @@ impl<M: Searchable> SearchBuilder<M> {
             relevance: None,
             limit: None,
             invalid: None,
-            has_engine_options: false,
+            options: Map::new(),
             declared: Some(DeclaredSearch {
                 terms,
                 schema,
                 explicit_order: false,
                 invalid_column: None,
+                filters: Vec::new(),
+                orders: Vec::new(),
+                sql_controls: false,
             }),
         }
     }
@@ -259,13 +275,16 @@ impl<M: Searchable> SearchBuilder<M> {
             relevance,
             limit: None,
             invalid: None,
-            has_engine_options: false,
+            options: Map::new(),
             declared: None,
         }
     }
 
     pub fn r#where(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
         self.query.r#where(column, operator, value);
+        if let Some(declared) = &mut self.declared {
+            declared.sql_controls = true;
+        }
         self
     }
 
@@ -277,51 +296,67 @@ impl<M: Searchable> SearchBuilder<M> {
         if let Some(error) = condition.binding_failure() {
             return self.reject(error.to_string());
         }
-        let Some(column) = condition.search_filter_column() else {
+        let Some(mut filter) = condition.search_filter() else {
             return self.reject("搜索筛选每次接受一个字段与值的比较、空值判断或列表条件".into());
         };
-        if let Err(error) = self.validate_field(
-            column,
+        let field = match self.validate_field(
+            &filter.field,
             M::metadata().filterable,
             |field| field.filter,
             "筛选",
             "filterable",
         ) {
-            return self.reject(error);
+            Ok(field) => field,
+            Err(error) => return self.reject(error),
+        };
+        if let Some(declared) = &mut self.declared {
+            filter.field = field.to_owned();
+            declared.filters.push((condition, filter));
+        } else {
+            self.query = self.query.filter(condition);
         }
-        self.query = self.query.filter(condition);
         self
     }
 
     /// 按声明为可排序的模型字段或主键排序。
     pub fn order_by(mut self, order: impl Into<Order>) -> Self {
         let order = order.into();
-        let Some(column) = order.search_sort_column() else {
+        let Some((column, descending)) = order.search_sort() else {
             return self.reject("搜索排序需要使用模型字段".into());
         };
-        if let Err(error) = self.validate_field(
+        let field = match self.validate_field(
             column,
             M::metadata().sortable,
             |field| field.sort,
             "排序",
             "sortable",
         ) {
-            return self.reject(error);
-        }
-        self.query = self.query.order_by(order);
+            Ok(field) => field.to_owned(),
+            Err(error) => return self.reject(error),
+        };
         self.relevance = None;
         if let Some(declared) = &mut self.declared {
             declared.explicit_order = true;
+            declared
+                .orders
+                .push((order, Some(Sort { field, descending })));
+        } else {
+            self.query = self.query.order_by(order);
         }
         self
     }
 
     /// 通过数据库列名和方向追加排序。
     pub fn order_by_column(mut self, column: &str, direction: &str) -> Self {
-        self.query = self.query.order_by_column(column, direction);
         self.relevance = None;
         if let Some(declared) = &mut self.declared {
             declared.explicit_order = true;
+            declared.sql_controls = true;
+            declared
+                .orders
+                .push((Order::column(col(column), direction, false), None));
+        } else {
+            self.query = self.query.order_by_column(column, direction);
         }
         self
     }
@@ -361,14 +396,14 @@ impl<M: Searchable> SearchBuilder<M> {
         }
     }
 
-    fn validate_field(
+    fn validate_field<'a>(
         &mut self,
-        column: &str,
+        column: &'a str,
         allowed: &[&str],
         marked: impl Fn(&Field) -> bool,
         operation: &str,
         mark: &str,
-    ) -> Result<(), String> {
+    ) -> Result<&'a str, String> {
         let metadata = M::metadata();
         let field = match column.rsplit_once('.') {
             Some((table, field)) if table == metadata.table => field,
@@ -391,7 +426,7 @@ impl<M: Searchable> SearchBuilder<M> {
             },
         );
         if field == metadata.primary_key {
-            return Ok(());
+            return Ok(field);
         }
         if !permitted {
             return Err(format!(
@@ -408,7 +443,7 @@ impl<M: Searchable> SearchBuilder<M> {
                 )
             });
         }
-        Ok(())
+        Ok(field)
     }
 
     fn reject(mut self, message: String) -> Self {
@@ -433,7 +468,7 @@ impl<M: Searchable> SearchBuilder<M> {
         self
     }
 
-    /// 接受 JSON 对象。非空对象会使数据库搜索在执行时返回不支持错误。
+    /// 将 JSON 对象中的键合并到引擎请求。非空设置只用于外部引擎。
     ///
     /// # Panics
     ///
@@ -443,7 +478,7 @@ impl<M: Searchable> SearchBuilder<M> {
         let serde_json::Value::Object(options) = options else {
             panic!("搜索 options 需要 JSON 对象");
         };
-        self.has_engine_options |= !options.is_empty();
+        self.options.extend(options);
         self
     }
 
@@ -455,6 +490,17 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     pub fn into_query(self) -> Builder<'static, M> {
+        if self.remote().is_some() {
+            return self.query.before_query(|_| {
+                Err(DatabaseError::UnsupportedOperation(
+                    "外部引擎搜索无法转换成数据库查询",
+                ))
+            });
+        }
+        self.limited_database_query()
+    }
+
+    fn limited_database_query(self) -> Builder<'static, M> {
         let limit = self.limit;
         let query = self.ordered_query();
         match limit {
@@ -464,7 +510,7 @@ impl<M: Searchable> SearchBuilder<M> {
     }
 
     fn ordered_query(self) -> Builder<'static, M> {
-        if let Some(error) = self.validation_error() {
+        if let Some(error) = self.database_error() {
             return self
                 .query
                 .before_query(move |_| Err(error.to_database_error()));
@@ -491,29 +537,19 @@ impl<M: Searchable> SearchBuilder<M> {
             relevance: self.relevance.clone(),
             limit: self.limit,
             invalid: self.invalid.clone(),
-            has_engine_options: self.has_engine_options,
+            options: self.options.clone(),
             declared: self.declared.clone(),
         })
     }
 
-    fn validation_error(&self) -> Option<SearchError> {
+    fn database_error(&self) -> Option<SearchError> {
         if let Some(error) = &self.invalid {
             return Some(SearchError::Invalid(error.clone()));
         }
-        if self.has_engine_options {
+        if !self.options.is_empty() {
             return Some(SearchError::Unsupported(ENGINE_OPTIONS_UNSUPPORTED));
         }
         if let Some(declared) = &self.declared {
-            let engine = Config::get("search.engine").ok().flatten();
-            if engine
-                .as_ref()
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|engine| !engine.eq_ignore_ascii_case("database"))
-            {
-                return Some(SearchError::Unsupported(
-                    "声明式模型搜索目前只支持数据库引擎",
-                ));
-            }
             if let Some(error) = &declared.invalid_column {
                 return Some(SearchError::Invalid(error.clone()));
             }
@@ -525,6 +561,11 @@ impl<M: Searchable> SearchBuilder<M> {
             }
         }
         None
+    }
+
+    fn remote(&self) -> Option<Remote> {
+        self.declared.as_ref()?;
+        Remote::configured(&self.query)
     }
 
     /// 捕获当前搜索并按排序返回模型列表。
@@ -540,7 +581,13 @@ impl<M: Searchable> SearchBuilder<M> {
     /// 返回由模型集合工厂建立的搜索结果集合。
     #[track_caller]
     pub fn get_collection(self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
-        self.into_query().get_collection()
+        with_query_caller(std::panic::Location::caller(), async move {
+            let Some(remote) = self.remote() else {
+                return self.limited_database_query().get_collection().await;
+            };
+            let hits = remote.hits(&self, 0, self.limit, false).await?;
+            remote::load(self.query, hits).await
+        })
     }
 
     /// 按当前排序读取第一个匹配模型。搜索无匹配时返回 `None`。
@@ -563,21 +610,46 @@ impl<M: Searchable> SearchBuilder<M> {
         Box::pin(with_query_caller(
             std::panic::Location::caller(),
             async move {
-                let query = search?.into_query();
+                let search = search?;
+                if let Some(remote) = search.remote() {
+                    let schema = search
+                        .declared
+                        .as_ref()
+                        .expect("外部搜索需要模型声明")
+                        .schema;
+                    return remote
+                        .hits(&search, 0, search.limit, false)
+                        .await?
+                        .keys
+                        .into_iter()
+                        .map(|key| {
+                            remote::lookup_key(schema, key).and_then(M::Key::decode_query_value)
+                        })
+                        .collect();
+                }
+                let query = search.limited_database_query();
                 let key = query.qualify_column(M::metadata().primary_key);
                 query.to_base()?.pluck(key).await
             },
         ))
     }
 
-    /// 数据库搜索直接执行模型查询，因此没有可返回的搜索引擎响应。
+    /// 读取外部引擎的原始响应，无需装配模型。
+    #[track_caller]
     pub fn raw(&self) -> impl Future<Output = DatabaseResult<serde_json::Value>> + Send + 'static {
-        std::future::ready(Err(self.validation_error().map_or(
-            DatabaseError::UnsupportedOperation(
-                "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
-            ),
-            |error| error.to_database_error(),
-        )))
+        let search = self.snapshot();
+        with_query_caller(std::panic::Location::caller(), async move {
+            let search = search?;
+            if let Some(remote) = search.remote() {
+                return Ok(remote.hits(&search, 0, search.limit, false).await?.raw);
+            }
+            Err(search.database_error().map_or(
+                DatabaseError::UnsupportedOperation(
+                    "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
+                ),
+                |error| error.to_database_error(),
+            ))
+        })
     }
 
     /// 按匹配结果分页并统计总数。分页链接保留当前请求的查询参数。
@@ -588,7 +660,14 @@ impl<M: Searchable> SearchBuilder<M> {
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let page = OffsetPage::new(requested.as_deref(), per_page);
-                query?
+                let query = query?;
+                if let Some(remote) = query.remote() {
+                    return query
+                        .engine_page(remote, page, links, None)
+                        .await
+                        .map(Paginator::with_query_string);
+                }
+                query
                     .ordered_query()
                     .paginate_selected(page, links, |_, _| Ok(()))
                     .await
@@ -603,7 +682,27 @@ impl<M: Searchable> SearchBuilder<M> {
         options: PageOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.ordered_query().paginate_with(options).await
+            let Some(remote) = self.remote() else {
+                return self.ordered_query().paginate_with(options).await;
+            };
+            let mut search = self;
+            let page = options.resolve_page().to_string();
+            let mut total = options.resolve_total()?;
+            if options.per_page_using.is_some() && total.is_none() {
+                total = Some(remote.hits(&search, 0, Some(0), true).await?.total);
+            }
+            let size = options
+                .resolve_per_page(total.unwrap_or_default())?
+                .unwrap_or(M::metadata().per_page);
+            search.query = search.query.select(options.columns.iter().copied());
+            search
+                .engine_page(
+                    remote,
+                    OffsetPage::new(Some(&page), size),
+                    Links::current(options.page_name),
+                    total,
+                )
+                .await
         })
     }
 
@@ -615,12 +714,63 @@ impl<M: Searchable> SearchBuilder<M> {
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let page = OffsetPage::new(requested.as_deref(), per_page);
-                query?
+                let query = query?;
+                if let Some(remote) = query.remote() {
+                    remote.validate(&query)?;
+                    let models = match page.offset() {
+                        Some(offset) => {
+                            let hits = remote
+                                .hits(&query, offset, Some(lookahead(page.size)), false)
+                                .await?;
+                            remote::load(query.query, hits).await?
+                        }
+                        None => M::new_collection(Vec::new()),
+                    };
+                    return Ok(SimplePaginator::from_model_query(
+                        models,
+                        page.number,
+                        page.size,
+                        links,
+                    )
+                    .with_query_string());
+                }
+                query
                     .ordered_query()
                     .simple_paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(SimplePaginator::with_query_string)
             }))
         })
+    }
+
+    async fn engine_page(
+        self,
+        remote: Remote,
+        page: OffsetPage,
+        links: Links,
+        total: Option<u64>,
+    ) -> DatabaseResult<Paginator<M>> {
+        remote.validate(&self)?;
+        let hits = match (page.offset(), total) {
+            (Some(offset), Some(total)) if offset >= total => {
+                crate::search::Hits::new(Vec::new(), total)
+            }
+            (Some(offset), _) => {
+                remote
+                    .hits(&self, offset, Some(page.limit()), total.is_none())
+                    .await?
+            }
+            (None, Some(total)) => crate::search::Hits::new(Vec::new(), total),
+            (None, None) => remote.hits(&self, 0, Some(0), true).await?,
+        };
+        let total = total.unwrap_or(hits.total);
+        let models = remote::load(self.query, hits).await?;
+        Ok(Paginator::from_model_query(
+            models,
+            total,
+            page.number,
+            page.size,
+            links,
+        ))
     }
 }

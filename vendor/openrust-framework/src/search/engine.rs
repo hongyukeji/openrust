@@ -109,16 +109,17 @@ impl Hits {
     }
 }
 
-pub(super) trait WriteEngine: Send + Sync {
+pub(crate) trait ErasedEngine: Send + Sync {
     fn upsert<'a>(
         &'a self,
         index: &'a Index,
         documents: &'a [Document],
     ) -> HttpFuture<'a, Result<()>>;
     fn delete<'a>(&'a self, index: &'a Index, keys: &'a [Value]) -> HttpFuture<'a, Result<()>>;
+    fn search<'a>(&'a self, index: &'a Index, request: &'a Search) -> HttpFuture<'a, Result<Hits>>;
 }
 
-impl<E: Engine> WriteEngine for E {
+impl<E: Engine> ErasedEngine for E {
     fn upsert<'a>(
         &'a self,
         index: &'a Index,
@@ -130,10 +131,14 @@ impl<E: Engine> WriteEngine for E {
     fn delete<'a>(&'a self, index: &'a Index, keys: &'a [Value]) -> HttpFuture<'a, Result<()>> {
         Box::pin(Engine::delete(self, index, keys))
     }
+
+    fn search<'a>(&'a self, index: &'a Index, request: &'a Search) -> HttpFuture<'a, Result<Hits>> {
+        Box::pin(Engine::search(self, index, request))
+    }
 }
 
 type Factory = Arc<
-    dyn Fn(Arc<Container>, EngineDefinition) -> HttpFuture<'static, Result<Arc<dyn WriteEngine>>>
+    dyn Fn(Arc<Container>, EngineDefinition) -> HttpFuture<'static, Result<Arc<dyn ErasedEngine>>>
         + Send
         + Sync,
 >;
@@ -153,7 +158,7 @@ impl Drivers {
             name.to_ascii_lowercase(),
             Arc::new(move |container, definition| {
                 let engine = factory(container, definition);
-                Box::pin(async move { Ok(Arc::new(engine.await?) as Arc<dyn WriteEngine>) })
+                Box::pin(async move { Ok(Arc::new(engine.await?) as Arc<dyn ErasedEngine>) })
             }),
         );
         self
@@ -192,7 +197,7 @@ impl EngineDefinition {
 #[derive(Default)]
 pub(crate) struct Runtime {
     drivers: RwLock<HashMap<String, Factory>>,
-    engine: OnceCell<Arc<dyn WriteEngine>>,
+    engine: OnceCell<Arc<dyn ErasedEngine>>,
 }
 
 impl Runtime {
@@ -217,7 +222,7 @@ impl Runtime {
         &self,
         container: Arc<Container>,
         definition: EngineDefinition,
-    ) -> Result<Arc<dyn WriteEngine>> {
+    ) -> Result<Arc<dyn ErasedEngine>> {
         let engine = self
             .engine
             .get_or_try_init(|| async {
@@ -229,7 +234,7 @@ impl Runtime {
     }
 }
 
-pub(super) fn configured(config: &dyn crate::contracts::config::Repository) -> (String, Value) {
+pub(crate) fn configured(config: &dyn crate::contracts::config::Repository) -> (String, Value) {
     let driver = config
         .get("search.engine")
         .and_then(|name| name.as_str().map(str::to_ascii_lowercase))
@@ -240,7 +245,7 @@ pub(super) fn configured(config: &dyn crate::contracts::config::Repository) -> (
     (driver, settings)
 }
 
-pub(super) async fn current(container: Arc<Container>) -> Result<Option<Arc<dyn WriteEngine>>> {
+pub(crate) async fn current(container: Arc<Container>) -> Result<Option<Arc<dyn ErasedEngine>>> {
     let config = container.make::<dyn crate::contracts::config::Repository>()?;
     let (driver, settings) = configured(config.as_ref());
     if matches!(driver.as_str(), "database" | "discard") {
