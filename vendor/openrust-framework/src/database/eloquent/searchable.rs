@@ -623,7 +623,8 @@ impl<M: Searchable> SearchBuilder<M> {
                         .keys
                         .into_iter()
                         .map(|key| {
-                            remote::lookup_key(schema, key).and_then(M::Key::decode_query_value)
+                            crate::search::lookup_key(schema, key)
+                                .and_then(M::Key::decode_query_value)
                         })
                         .collect();
                 }

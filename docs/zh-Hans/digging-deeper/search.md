@@ -168,7 +168,7 @@ let posts = Post::search(term)
 
 ### 同步模型写入 {#synchronize-model-writes}
 
-实现 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 注册驱动工厂，再通过 `SEARCH_ENGINE` 选择已注册的名称。工厂通过 `EngineDefinition::settings` 读取 `search.engines.<name>` 下的应用配置，并在首次同步或搜索时初始化。后台队列和语义搜索尚待接入。
+实现 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 注册驱动工厂，再通过 `SEARCH_ENGINE` 选择已注册的名称。工厂通过 `EngineDefinition::settings` 读取 `search.engines.<name>` 下的应用配置，并在首次同步或搜索时初始化。语义搜索尚待接入。
 
 模型写入在数据库事务提交后自动同步。驱动收到 `Searchable::indexed` 允许的最新记录，并删除已经不符合范围的主键。`needs_reindex` 决定更新是否触发同步。带索引范围或自定义搜索文档的模型默认检查每次更新，其他模型检查主键和已标记字段。自动同步失败会在数据库写入后报告，手动同步的错误会返回给调用方。
 
@@ -179,6 +179,8 @@ use openrust::search;
 
 search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
+
+设置 `SEARCH_QUEUE=true` 可将同步任务发到应用的默认队列。Worker 执行时通过 `indexed` 重读当前记录，遇到驱动错误会重试。同一索引、数据库连接和主键连续发生自动写入时，后续任务替代此前仍在等待的任务。应用配置 `search.debounce_for` 和 `search.max_wait` 可按秒设置静默窗口和最长等待时间，默认分别为 5 秒和 60 秒。不同主机上的 Worker 需要共享缓存才能协调这些任务。显式 `search::sync` 每批最多派发 500 个主键，无需等待静默窗口。
 
 ### 使用自定义引擎搜索 {#custom-engine-search}
 

@@ -168,7 +168,7 @@ let posts = Post::search(term)
 
 ### 同步模型寫入 {#synchronize-model-writes}
 
-實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。背景佇列及語意搜尋尚待接入。
+實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。語意搜尋尚待接入。
 
 模型寫入會在資料庫交易提交後自動同步。驅動程式收到 `Searchable::indexed` 允許的最新資料列，並刪除已經超出範圍的主鍵。`needs_reindex` 決定更新是否觸發同步。具備索引範圍或自訂搜尋文件的模型預設檢查每次更新，其他模型檢查主鍵與已標記欄位。自動同步失敗會在資料庫寫入後回報，手動同步的錯誤會傳回呼叫端。
 
@@ -179,6 +179,8 @@ use openrust::search;
 
 search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
+
+設定 `SEARCH_QUEUE=true` 可將同步任務送到應用程式的預設佇列。Worker 執行時透過 `indexed` 重新讀取目前的資料列，遇到驅動程式錯誤會重試。同一索引、資料庫連線和主鍵連續發生自動寫入時，後續任務會取代先前仍在等候的任務。應用程式設定 `search.debounce_for` 與 `search.max_wait` 可按秒設定靜默區間和最長等候時間，預設分別為 5 秒和 60 秒。不同主機上的 Worker 需要共用快取才能協調這些任務。明確呼叫 `search::sync` 時，每批最多派發 500 個主鍵，且無須等候靜默區間。
 
 ### 使用自訂引擎搜尋 {#custom-engine-search}
 

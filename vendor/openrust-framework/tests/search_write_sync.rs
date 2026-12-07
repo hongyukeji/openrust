@@ -8,7 +8,7 @@ use std::{
 };
 
 use openrust::{
-    contracts::http::Kernel as _,
+    contracts::{foundation::Application as _, http::Kernel as _},
     database::{DatabaseError, Db, eloquent::Builder, query::col},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Json, Request, Response, StatusCode},
@@ -16,6 +16,7 @@ use openrust::{
     pagination::PageOptions,
     routing::Router,
     search::{self, Document, Engine, Hits, Index, Operator, Search, Searchable},
+    testing::TestApp,
 };
 use serde_json::{Value, json};
 
@@ -650,6 +651,204 @@ async fn verify_write_sync(connection: Value) {
 #[tokio::test]
 async fn sqlite_model_write_sync() {
     verify_write_sync(json!({"driver":"sqlite","database":":memory:"})).await;
+}
+
+#[tokio::test]
+async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
+    let recording = Arc::new(Recording::default());
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok(BTreeMap::from([
+            ("app".into(), json!({"locale":"en","env":"testing"})),
+            ("database".into(), json!({"default":"search","connections":{"search":{"driver":"sqlite","database":":memory:"}}})),
+            ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
+            ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","connection":"search","table":"jobs","queue":"search","retry_after":90}},"failed":{"driver":"null"}})),
+            ("search".into(), json!({"engine":"recording","prefix":"site_","queue":true,"debounce_for":120,"max_wait":120})),
+        ]))).with_services({
+            let recording = recording.clone();
+            move |services| {
+                services.search().extend("recording", move |_, _| {
+                    let recording = recording.clone();
+                    async move { Ok(RecordingEngine(recording)) }
+                });
+            }
+        })
+    }).unwrap();
+    app.boot().await.unwrap();
+    let db = app
+        .app()
+        .scope(async {
+            let db = Db::connection(None).unwrap();
+            let mut schema = db.get_schema_builder();
+            schema
+                .create("search_write_entries", |table| {
+                    table.id();
+                    table.string("title", 100);
+                    table.boolean("visible");
+                    table.string("memo", 80);
+                })
+                .await
+                .unwrap();
+            schema
+                .create("jobs", |table| {
+                    table.id();
+                    table.string("queue", 255);
+                    table.long_text("payload");
+                    table.unsigned_integer("attempts");
+                    table.unsigned_big_integer("reserved_at").nullable();
+                    table.unsigned_big_integer("available_at");
+                    table.unsigned_big_integer("created_at");
+                })
+                .await
+                .unwrap();
+
+            let rollback = Db::transaction(
+                |_| {
+                    Box::pin(async {
+                        add_entry(1, "rollback", true).await?;
+                        assert_eq!(
+                            Db::connection(None)?
+                                .table("jobs")
+                                .count_column("*")
+                                .await?,
+                            0
+                        );
+                        Err::<(), _>(DatabaseError::InvalidQuery("rollback search job"))
+                    })
+                },
+                1,
+            )
+            .await;
+            assert!(rollback.is_err());
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+            Db::transaction(
+                |_| {
+                    Box::pin(async {
+                        let mut entry = add_entry(2, "first", true).await?;
+                        entry.title = "committed".into();
+                        entry.save().await?;
+                        assert_eq!(
+                            Db::connection(None)?
+                                .table("jobs")
+                                .count_column("*")
+                                .await?,
+                            0
+                        );
+                        Ok(())
+                    })
+                },
+                1,
+            )
+            .await
+            .unwrap();
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 2);
+            db
+        })
+        .await;
+
+    let args = [
+        "queue:work",
+        "database",
+        "--queue=search",
+        "--once",
+        "--sleep=0",
+        "--memory=0",
+    ];
+    assert_eq!(recording.changes(), 0);
+    app.artisan(args).await.assert_successful();
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 2);
+    let release_jobs = || {
+        db.table("jobs")
+            .update(BTreeMap::from([("available_at".into(), 0_i64.into())]))
+    };
+    release_jobs().await.unwrap();
+    app.artisan(args).await.assert_successful();
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
+    assert_eq!(recording.changes(), 0, "过期派发不写索引");
+    recording.fail_once.store(true, Ordering::SeqCst);
+    app.artisan(args).await.assert_successful();
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
+    assert_eq!(recording.changes(), 0);
+    db.table("search_write_entries")
+        .r#where("id", "=", 2_i64)
+        .update(BTreeMap::from([("title".into(), "read again".into())]))
+        .await
+        .unwrap();
+    release_jobs().await.unwrap();
+    app.artisan(args).await.assert_successful();
+    assert_eq!(
+        recording.fields("site_entries", 2).unwrap()["title"],
+        "read again"
+    );
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+
+    app.app()
+        .scope(async {
+            Entry::query()
+                .find(2)
+                .await
+                .unwrap()
+                .unwrap()
+                .delete()
+                .await
+                .unwrap();
+        })
+        .await;
+    assert!(recording.fields("site_entries", 2).is_some());
+    release_jobs().await.unwrap();
+    app.artisan(args).await.assert_successful();
+    assert!(recording.fields("site_entries", 2).is_none());
+
+    app.app()
+        .scope(async {
+            search::without_syncing(async || {
+                add_entry(3, "batch A", true).await?;
+                add_entry(4, "batch B", true).await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+            search::sync(Entry::query().filter(Entry::id.ge(3_i64)))
+                .await
+                .unwrap();
+        })
+        .await;
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
+    app.artisan(args).await.assert_successful();
+    assert_eq!(
+        recording.fields("site_entries", 3).unwrap()["title"],
+        "batch A"
+    );
+    assert_eq!(
+        recording.fields("site_entries", 4).unwrap()["title"],
+        "batch B"
+    );
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+
+    app.app()
+        .config()
+        .unwrap()
+        .set("search.max_wait", json!(0))
+        .unwrap();
+    app.app()
+        .scope(async {
+            let mut entry = add_entry(9, "waiting", true).await.unwrap();
+            entry.title = "deadline".into();
+            entry.save().await.unwrap();
+            entry.title = "latest".into();
+            entry.save().await.unwrap();
+        })
+        .await;
+    let before = recording.changes();
+    app.artisan(args).await.assert_successful();
+    assert_eq!(recording.changes(), before);
+    app.artisan(args).await.assert_successful();
+    assert_eq!(
+        recording.fields("site_entries", 9).unwrap()["title"],
+        "latest"
+    );
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
+    app.artisan(args).await.assert_successful();
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
 }
 
 #[tokio::test]

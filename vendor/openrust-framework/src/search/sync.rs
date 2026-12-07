@@ -18,7 +18,7 @@ use crate::{
     support::facades::{application_scope, current_container},
 };
 
-use super::{__Declared, __Registration, Index, Searchable, engine};
+use super::{__Declared, __Registration, __Schema, Index, Searchable, engine, lookup_key, queued};
 
 const CHUNK: usize = 500;
 
@@ -52,9 +52,9 @@ async fn sync_selected<M: Searchable + __Declared>(
         return Ok(());
     }
     ensure_embeddings_supported::<M>()?;
-    let Some(engine) = engine::current(container).await? else {
+    if driver == "database" {
         return Ok(());
-    };
+    }
     let index = Index::of::<M>();
     let mut groups = BTreeMap::new();
     for row in rows {
@@ -66,7 +66,11 @@ async fn sync_selected<M: Searchable + __Declared>(
     }
     for (connection, keys) in groups.values() {
         for chunk in keys.chunks(CHUNK) {
-            write::<M>(engine.as_ref(), &index, connection, chunk.to_vec()).await?;
+            if queued::enabled(config.as_ref()) {
+                queued::dispatch::<M>(config.as_ref(), &index, connection, chunk, false).await?;
+            } else if let Some(engine) = engine::current(container.clone()).await? {
+                write::<M>(engine.as_ref(), &index, connection, chunk.to_vec()).await?;
+            }
         }
     }
     Ok(())
@@ -154,6 +158,10 @@ pub(crate) fn listen(application: &Application) -> Result<()> {
     runtime.validate(config.as_ref())?;
     let (driver, _) = engine::configured(config.as_ref());
     if !matches!(driver.as_str(), "database" | "discard") {
+        application
+            .container()
+            .make::<crate::queue::QueueManager>()?
+            .register(queued::NAME, std::sync::Arc::new(queued::Worker))?;
         for registration in inventory::iter::<__Registration> {
             (registration.listen)(application)?;
         }
@@ -267,26 +275,75 @@ async fn sync_written<M: Searchable + __Declared>(connection: Connection, keys: 
     };
     let run = application_scope(container.clone(), async {
         ensure_embeddings_supported::<M>()?;
+        let config = container.make::<dyn Repository>()?;
+        let index = Index::of::<M>();
+        if queued::enabled(config.as_ref()) {
+            for key in keys {
+                queued::dispatch::<M>(config.as_ref(), &index, &connection, &[key], true).await?;
+            }
+            return Ok(());
+        }
         let Some(engine) = engine::current(container).await? else {
             return Ok(());
         };
-        let index = Index::of::<M>();
         for key in keys {
-            let id = M::__key_json(key.clone())?;
-            let lock = Cache::lock(
-                &format!("search:{}:{id}", index.name),
-                Some(Duration::from_secs(60)),
-            )?;
-            lock.block_with(Duration::from_secs(10), || async {
-                Ok(write::<M>(engine.as_ref(), &index, &connection, vec![key]).await)
-            })
-            .await??;
+            write_one::<M>(engine.as_ref(), &index, &connection, key, true).await?;
         }
         Ok::<(), crate::Error>(())
     })
     .await;
     if let Err(error) = run {
         report_sync_error::<M>(error);
+    }
+}
+
+pub(super) fn sync_queued<M: Searchable + __Declared>(
+    connection: Connection,
+    keys: Vec<serde_json::Value>,
+) -> DatabaseFuture<'static, Result<bool>> {
+    Box::pin(async move {
+        let Some(container) = current_container() else {
+            return Err(crate::fail("搜索队列任务缺少应用作用域"));
+        };
+        ensure_embeddings_supported::<M>()?;
+        let Some(engine) = engine::current(container).await? else {
+            return Ok(true);
+        };
+        let index = Index::of::<M>();
+        let schema = __Schema::of::<M>();
+        let mut keys = keys
+            .into_iter()
+            .map(|key| lookup_key(schema, key))
+            .collect::<DatabaseResult<Vec<_>>>()?;
+        if keys.len() == 1 {
+            return write_one::<M>(engine.as_ref(), &index, &connection, keys.remove(0), false)
+                .await;
+        }
+        write::<M>(engine.as_ref(), &index, &connection, keys).await?;
+        Ok(true)
+    })
+}
+
+async fn write_one<M: Searchable + __Declared>(
+    engine: &dyn engine::ErasedEngine,
+    index: &Index,
+    connection: &Connection,
+    key: Value,
+    wait: bool,
+) -> Result<bool> {
+    let id = M::__key_json(key.clone())?;
+    let lock = Cache::lock(
+        &format!("search:{}:{id}", index.name),
+        Some(Duration::from_secs(60)),
+    )?;
+    let work = || async { Ok(write::<M>(engine, index, connection, vec![key]).await) };
+    if wait {
+        lock.block_with(Duration::from_secs(10), work).await??;
+        return Ok(true);
+    }
+    match lock.get_with(work).await? {
+        Some(result) => result.map(|()| true),
+        None => Ok(false),
     }
 }
 

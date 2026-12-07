@@ -168,7 +168,7 @@ For a custom index document, use `#[model(searchable(document = PostDocument))]`
 
 ### Synchronize model writes {#synchronize-model-writes}
 
-Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Background queue processing and semantic search are pending.
+Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Semantic search is pending.
 
 Model writes automatically sync after the database transaction commits. The driver receives the latest rows allowed by `Searchable::indexed` and removes keys that no longer match. `needs_reindex` controls whether an update triggers a sync. For models with an index scope or a custom document, the default checks all updates. For other models, the default checks the primary key and the marked fields. An automatic sync failure is reported after the database write, and an explicit sync returns its error to the caller.
 
@@ -179,6 +179,8 @@ use openrust::search;
 
 search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
+
+Set `SEARCH_QUEUE=true` to send sync jobs to the application's default queue. The Worker reloads the current row through `indexed` when it processes the job, and retries if the driver fails. Repeated automatic writes for the same index, database connection, and key replace earlier waiting work. The application settings `search.debounce_for` and `search.max_wait` set the quiet period and maximum wait in seconds. They default to 5 and 60 respectively. Workers on different hosts need a shared cache for this coordination. Explicit `search::sync` queues chunks of up to 500 keys without the quiet period.
 
 ### Search through a custom engine {#custom-engine-search}
 
