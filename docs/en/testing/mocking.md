@@ -71,6 +71,8 @@ async fn records_reports() -> Result<(), Box<dyn std::error::Error + Send + Sync
 
 `TestApp::travel_to` freezes the application clock at a `Date`. `freeze_time` uses the current instant, and `freeze_second` drops its fractional second. Use `travel(5).minutes().await?` to move forward or pass a negative number to move backward. Days, weeks, months and years follow the fixture's application timezone. `travel_back().await?` restores the system clock.
 
+Use `app.app().travel_to(timestamp).travel(1.month()).freeze_second()` when working with the native `Application` API. It counts calendar units in UTC, works before boot, and uses the same fixture clock. Call `app.app().travel_back()` to restore the system clock. Import `openrust::time::ToSpan` for spans.
+
 ```rust
 use openrust::{support::Date, testing::TestApp};
 

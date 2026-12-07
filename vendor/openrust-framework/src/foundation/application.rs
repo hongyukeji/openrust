@@ -604,6 +604,9 @@ impl Application {
         } = http;
         let container = Arc::new(Container::default());
         container
+            .instance(Arc::new(crate::support::TestClock::default()))
+            .expect("应用时钟初始未绑定");
+        container
             .instance(Arc::new(crate::lottery::Draws::default()))
             .expect("应用抽样状态初始未绑定");
         container
@@ -982,6 +985,62 @@ impl Application {
             self.container_handle(),
             future,
         ))
+    }
+
+    /// 按 UTC 日历计算应用时间并冻结于计算结果。
+    #[track_caller]
+    pub fn travel(&self, amount: impl Into<crate::time::ZonedDateTimeArithmetic>) -> &Self {
+        let time = self
+            .application_clock()
+            .now()
+            .unwrap_or_else(crate::time::Timestamp::now)
+            .to_zoned(crate::time::tz::TimeZone::UTC)
+            .checked_add(amount)
+            .expect("测试时间超出 1970 至 2554 年范围");
+        self.travel_to(time)
+    }
+
+    /// 将应用时钟冻结于指定时间点。
+    #[track_caller]
+    pub fn travel_to(&self, time: impl Into<crate::time::Timestamp>) -> &Self {
+        let time = time.into();
+        assert!(
+            u64::try_from(time.as_nanosecond())
+                .ok()
+                .and_then(|nanos| nanos.checked_add(1))
+                .is_some(),
+            "测试时间超出 1970 至 2554 年范围：{time}"
+        );
+        self.application_clock().set(Some(time));
+        self
+    }
+
+    /// 冻结当前应用时间。
+    pub fn freeze_time(&self) -> &Self {
+        self.travel_to(
+            self.application_clock()
+                .now()
+                .unwrap_or_else(crate::time::Timestamp::now),
+        )
+    }
+
+    /// 冻结在当前秒的起点。
+    pub fn freeze_second(&self) -> &Self {
+        let time = self
+            .application_clock()
+            .now()
+            .unwrap_or_else(crate::time::Timestamp::now);
+        self.travel_to(crate::time::Timestamp::from_second(time.as_second()).expect("秒时间戳有效"))
+    }
+
+    /// 恢复系统时钟。
+    pub fn travel_back(&self) -> &Self {
+        self.application_clock().set(None);
+        self
+    }
+
+    pub(crate) fn application_clock(&self) -> Arc<crate::support::TestClock> {
+        self.shared.container.make().expect("应用时钟已初始化")
     }
 
     pub(crate) fn container_handle(&self) -> Arc<Container> {

@@ -220,6 +220,55 @@ async fn native_date_helpers_use_application_clock_and_calendar_timezone() -> Te
 }
 
 #[tokio::test]
+async fn application_time_travel_works_before_boot_and_across_http() -> TestResult {
+    use openrust::time::{Timestamp, ToSpan};
+
+    let mut first = app()?;
+    let mut second = app()?;
+    let time: Timestamp = "2026-01-31T23:00:00.9Z".parse()?;
+    first
+        .app()
+        .travel_to(time)
+        .travel(1.month())
+        .freeze_second();
+    second.app().travel_to(Timestamp::UNIX_EPOCH).freeze_time();
+    let (left, right) = tokio::join!(first.get("/native-clock"), second.get("/native-clock"));
+    left?.assert_ok().assert_exact_json(&serde_json::json!({
+        "timestamp":"2026-02-28T23:00:00Z","utc":true,"date":"2026-02-28","next":"2026-03-28"
+    }));
+    right?.assert_ok().assert_exact_json(&serde_json::json!({
+        "timestamp":"1970-01-01T00:00:00Z","utc":true,"date":"1970-01-01","next":"1970-02-01"
+    }));
+    let bad_time = Timestamp::from_second(-1)?;
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| first
+            .app()
+            .travel_to(bad_time)))
+        .is_err()
+    );
+    assert_eq!(
+        first
+            .app()
+            .scope(async { openrust::now().timestamp() })
+            .await,
+        "2026-02-28T23:00:00Z".parse::<Timestamp>()?
+    );
+    first.app().travel(Duration::from_secs(3600));
+    assert_eq!(
+        first.app().scope(async { openrust::now().date() }).await,
+        openrust::time::civil::date(2026, 3, 1)
+    );
+    first.app().travel_back();
+    let before = Timestamp::now();
+    let actual = first
+        .app()
+        .scope(async { openrust::now().timestamp() })
+        .await;
+    assert!((before..=Timestamp::now()).contains(&actual));
+    Ok(())
+}
+
+#[tokio::test]
 async fn native_application_clock_is_utc_and_uses_the_existing_test_clock() -> TestResult {
     let mut first = app()?;
     let mut second = app()?;

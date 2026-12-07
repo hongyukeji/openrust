@@ -82,8 +82,7 @@ impl TestApp {
         app.use_testing_environment();
         let query_counts = Arc::new(TestQueryCounts::default());
         app.container().instance(query_counts.clone())?;
-        let clock = Arc::new(TestClock::default());
-        app.container().instance(clock.clone())?;
+        let clock = app.application_clock();
         Ok(Self {
             app,
             original_exception_handler: None,

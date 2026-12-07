@@ -71,6 +71,8 @@ async fn records_reports() -> Result<(), Box<dyn std::error::Error + Send + Sync
 
 `TestApp::travel_to` 將應用程式時鐘凍結在指定的 `Date`。`freeze_time` 凍結目前時刻，`freeze_second` 凍結在目前整秒。使用 `travel(5).minutes().await?` 向前移動，傳入負數可向後移動。天、週、月和年的計算使用測試應用程式的時區。呼叫 `travel_back().await?` 還原系統時間。
 
+使用原生 `Application` API 時，可呼叫 `app.app().travel_to(timestamp).travel(1.month()).freeze_second()`。它依 UTC 日曆單位進行計算，支援啟動前使用，並與測試夾具共用時鐘。呼叫 `app.app().travel_back()` 還原系統時間。匯入 `openrust::time::ToSpan` 建構區間。
+
 ```rust
 use openrust::{support::Date, testing::TestApp};
 
