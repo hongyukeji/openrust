@@ -3,9 +3,12 @@ use crate::{
     Scope,
 };
 use serde_json::Value;
-use std::sync::{
-    Arc, RwLock,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Default)]
@@ -107,37 +110,45 @@ impl Driver for ArrayDriver {
             Ok(values)
         })
     }
-    fn resolve_typed<'a>(
+    fn typed_values<'a>(
+        &'a self,
+        feature: &'a str,
+        scopes: &'a [Scope],
+    ) -> FeatureFuture<'a, BTreeMap<String, String>> {
+        Box::pin(async move {
+            let states = self.states.read().map_err(|_| Error::StateUnavailable)?;
+            let Some(stored) = states.get(feature) else {
+                return Ok(BTreeMap::new());
+            };
+            let morph_map = self.use_morph_map.load(Ordering::Relaxed);
+            Ok(scopes
+                .iter()
+                .filter_map(|scope| {
+                    let key = scope.serialize(morph_map);
+                    stored.get(&key).map(|value| (key, value.to_string()))
+                })
+                .collect())
+        })
+    }
+    fn save_resolved<'a>(
         &'a self,
         feature: &'a str,
         scope: &'a Scope,
         valid: fn(&Value) -> bool,
-        resolver: openrust::feature::__StoreFuture<'a, Value>,
-    ) -> openrust::feature::__StoreFuture<'a, Value> {
+        value: Value,
+        _: bool,
+    ) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
             let key = scope.serialize(self.use_morph_map.load(Ordering::Relaxed));
-            if let Some(value) = self
-                .states
-                .read()
-                .map_err(|_| Error::StateUnavailable)?
-                .get(feature)
-                .and_then(|scopes| scopes.get(&key))
-                .filter(|value| valid(value))
-                .cloned()
-            {
-                return Ok(value);
-            }
-            let value = resolver.await?;
             let mut states = self.states.write().map_err(|_| Error::StateUnavailable)?;
-            let stored = states
-                .entry(feature.to_owned())
-                .or_default()
-                .entry(key)
-                .or_insert_with(|| value.clone());
-            if !valid(stored) {
-                *stored = value;
+            let entry = states.entry(feature.to_owned()).or_default().entry(key);
+            match entry {
+                indexmap::map::Entry::Occupied(mut entry) if !valid(entry.get()) => {
+                    entry.insert(value.clone());
+                    Ok(value)
+                }
+                entry => Ok(entry.or_insert(value).clone()),
             }
-            Ok(stored.clone())
         })
     }
     fn set<'a>(

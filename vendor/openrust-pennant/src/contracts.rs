@@ -30,16 +30,23 @@ pub trait Driver: Send + Sync {
     }
     fn get<'a>(&'a self, feature: &'a str, scope: &'a Scope) -> FeatureFuture<'a, Value>;
     #[doc(hidden)]
-    fn resolve_typed<'a>(
+    fn typed_values<'a>(
+        &'a self,
+        _feature: &'a str,
+        _scopes: &'a [Scope],
+    ) -> FeatureFuture<'a, BTreeMap<String, String>> {
+        Box::pin(async { Err(crate::Error::Unsupported("reading typed feature values")) })
+    }
+    #[doc(hidden)]
+    fn save_resolved<'a>(
         &'a self,
         _feature: &'a str,
         _scope: &'a Scope,
         _valid: fn(&Value) -> bool,
-        _resolver: openrust::feature::__StoreFuture<'a, Value>,
-    ) -> openrust::feature::__StoreFuture<'a, Value> {
-        Box::pin(async {
-            Err(openrust::fail("存储驱动不支持类型化特性的首次解析"))
-        })
+        _value: Value,
+        _replace: bool,
+    ) -> FeatureFuture<'a, Value> {
+        Box::pin(async { Err(crate::Error::Unsupported("storing typed feature values")) })
     }
     fn get_all<'a>(&'a self, features: &'a FeatureScopes) -> FeatureFuture<'a, FeatureValues>;
     fn set<'a>(&'a self, feature: &'a str, scope: &'a Scope, value: Value)

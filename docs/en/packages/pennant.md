@@ -67,6 +67,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 Return `bool` or `Option<T>` for a rich value. The function can be asynchronous and return `openrust::Result`. `Inject<T>` and `Section<T>` are resolved when the default function runs. Use `before = function` for an override on each check. The override is temporary. With the `array` store, typed flags persist in memory for the application instance.
 
 
+Use `feature::fake(flag, value)` or `feature::fake_using(flag, |scope| ...)` in an application context. A fake overrides the `before` hook and the stored value for that application instance. `feature::load(flag, scopes)` reads the remaining scopes together and keeps the results in the current request or job context. The next context reads the store again.
+
 ## Feature classes {#feature-classes}
 
 Implement `FeatureDefinition`, then register an asynchronous factory with `define_class`. The factory may resolve container dependencies. `name` supplies a custom name; `accepts_null_scope` explicitly replaces PHP parameter reflection. A non-null result from `before` overrides stored values without persisting it. Values already cached take precedence; `flush_cache` lets the hook run again. Returning `None` from `before` delegates to the driver.

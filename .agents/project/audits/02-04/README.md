@@ -1219,6 +1219,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 根应用关闭 Pennant、单独启用、与 Inertia 组合启用均通过 Artisan、包发现及配置缓存检查。启用组合通过资源发布、清理命令和特性类生成。相关 Rust 文件格式、扩展及宏严格 Clippy、三语站点构建和 36 项浏览器检查通过。品牌扫描维持 44 处既有诊断。
 - 类型化测试替身、上下文记忆、批量加载、按名发现、批量修改、对应中间件与公开存储注册仍待对齐。启动时重复标识检查及配置段注入本批仅有编译覆盖，后续加入独立消费者。
 
+## LR-05 Pennant 替身、上下文缓存和批量加载
+
+- 从 `master` 的 `3ccc41472` 接续。按固定 Rust 顺序读取特性替身、`before`、游客默认、当前上下文缓存和存储。应用单例保存 `fake` 和 `fake_using`，执行上下文保存持久值缓存。类型化写入成功后更新当前缓存，删除成功后清除，禁止对仅接受具名作用域的特性写入游客值。 [固定 Rust 检查与写入](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/check.rs)
+- `load` 为单个特性批量读取尚需检查的作用域，使用一个绑定查询并保留已有原子首次写入。三库的实际查询日志验证重复作用域去重、跳过临时覆盖及替身、后续检查直接使用当前缓存。HTTP 验证应用之间的替身隔离和同一应用跨请求可见。Rust 1.95.0 WSL2 的 SQLite 套件通过 23 项，MySQL 和 PostgreSQL 的特性套件各通过 10 项。严格 Clippy、三语站点构建和 36 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr05-pennant-fakes/`。
+- 根应用关闭 Pennant、单独启用、与 Inertia 组合启用，均通过 Artisan、包发现与配置缓存检查。启用组合通过资源发布、清理命令及特性类生成。相关 Rust 文件格式检查通过，品牌扫描维持 44 处既有诊断。
+- 接续按名发现、批量修改、类型化中间件与公开存储注册。继续补启动重复标识检查和配置段注入的独立消费者。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

@@ -28,6 +28,10 @@ impl ServiceProvider for PennantServiceProvider {
             })?;
             let memory = Arc::new(crate::drivers::ArrayDriver::default());
             app.container()
+                .singleton::<openrust::feature::Fakes, _>(|_| Ok(Arc::default()))?;
+            app.container()
+                .scoped::<openrust::feature::Memos, _>(|_| Ok(Arc::default()))?;
+            app.container()
                 .scoped::<dyn openrust::feature::__Store, _>(move |container| {
                     Ok(Arc::new(crate::typed_store::TypedStore {
                         manager: container.make::<FeatureManager>()?,

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use openrust::feature::{__Store, __StoreFuture, ScopeKey};
 use serde_json::Value;
@@ -21,17 +21,39 @@ impl TypedStore {
 }
 
 impl __Store for TypedStore {
-    fn resolve<'a>(
+    fn get_many<'a>(
+        &'a self,
+        name: &'a str,
+        scopes: &'a [ScopeKey],
+    ) -> __StoreFuture<'a, BTreeMap<String, String>> {
+        Box::pin(async move {
+            let scopes = scopes
+                .iter()
+                .map(|key| Scope::Custom(key.as_str().into()))
+                .collect::<Vec<_>>();
+            Ok(self.driver()?.typed_values(name, &scopes).await?)
+        })
+    }
+
+    fn save_resolved<'a>(
         &'a self,
         name: &'a str,
         scope: &'a ScopeKey,
         valid: fn(&Value) -> bool,
-        value: __StoreFuture<'a, Value>,
+        value: Value,
+        replace: bool,
     ) -> __StoreFuture<'a, Value> {
         Box::pin(async move {
-            self.driver()?
-                .resolve_typed(name, &Scope::Custom(scope.as_str().into()), valid, value)
-                .await
+            Ok(self
+                .driver()?
+                .save_resolved(
+                    name,
+                    &Scope::Custom(scope.as_str().into()),
+                    valid,
+                    value,
+                    replace,
+                )
+                .await?)
         })
     }
 

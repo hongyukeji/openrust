@@ -420,7 +420,6 @@ async fn typed_flags_resolve_borrowed_scopes_and_reuse_persisted_values() {
                     .as_deref(),
                 Some("guest")
             );
-            assert_eq!(Some(&team).features().value(banner).await.unwrap(), None);
             team.override_value = Some(false);
             assert!(!team.features().active(checkout).await.unwrap());
             team.override_value = None;
@@ -440,6 +439,7 @@ async fn typed_flags_resolve_borrowed_scopes_and_reuse_persisted_values() {
                 .await
                 .unwrap();
             assert_eq!(team.features().value(banner).await.unwrap(), None);
+            assert_eq!(Some(&team).features().value(banner).await.unwrap(), None);
             assert_eq!(
                 driver
                     .get("banner", &Scope::Custom("Team|19".into()))
@@ -517,6 +517,110 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
         second.get("/api/typed").await.unwrap().assert_ok().body(),
         b"first"
     );
+    first
+        .app()
+        .scope(async {
+            feature::fake(release_name, Some("pretend".into()));
+            feature::activate_with(release_name, "stored".to_owned())
+                .await
+                .unwrap();
+            assert_eq!(
+                feature::value(release_name).await.unwrap().as_deref(),
+                Some("pretend")
+            );
+        })
+        .await;
+    assert_eq!(
+        first.get("/api/typed").await.unwrap().assert_ok().body(),
+        b"pretend"
+    );
+    assert_eq!(
+        second.get("/api/typed").await.unwrap().assert_ok().body(),
+        b"first"
+    );
+}
+
+#[tokio::test]
+async fn typed_flag_loading_reads_once_and_keeps_memos_local() {
+    let fixture = Fixture::new().await;
+    let one = Team {
+        id: 1,
+        member: false,
+        override_value: None,
+    };
+    let two = Team {
+        id: 2,
+        member: false,
+        override_value: None,
+    };
+    let overridden = Team {
+        id: 3,
+        member: true,
+        override_value: Some(false),
+    };
+    let first_key = Scope::Custom("Team|1".into());
+    let second_key = Scope::Custom("Team|2".into());
+    let driver = fixture
+        .app
+        .make::<FeatureManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .unwrap()
+        .get_driver();
+    driver
+        .set("new-checkout", &first_key, json!(true))
+        .await
+        .unwrap();
+    driver
+        .set("new-checkout", &second_key, json!(true))
+        .await
+        .unwrap();
+    fixture.connection.enable_query_log();
+    fixture
+        .app
+        .scope(async {
+            feature::load(checkout, [&one, &two, &one, &overridden])
+                .await
+                .unwrap();
+            let queries = fixture.connection.get_query_log();
+            assert_eq!(queries.len(), 1);
+            assert!(matches!(
+                &queries[0].bindings,
+                openrust::database::events::QueryBindings::Positional(values) if values.len() == 3
+            ));
+            assert!(one.features().active(checkout).await.unwrap());
+            assert!(two.features().active(checkout).await.unwrap());
+            assert!(!overridden.features().active(checkout).await.unwrap());
+            assert_eq!(fixture.connection.get_query_log().len(), 1);
+
+            driver
+                .set("new-checkout", &first_key, json!(false))
+                .await
+                .unwrap();
+            assert!(one.features().active(checkout).await.unwrap());
+            two.features().deactivate(checkout).await.unwrap();
+            assert!(!two.features().active(checkout).await.unwrap());
+            assert!(feature::guest::<Team>().activate(checkout).await.is_err());
+        })
+        .await;
+
+    fixture
+        .app
+        .scope(async {
+            assert!(!one.features().active(checkout).await.unwrap());
+            fixture.connection.flush_query_log();
+            feature::fake_using(checkout, |team| team.id == 3);
+            feature::load(checkout, [&one, &overridden]).await.unwrap();
+            assert!(!one.features().active(checkout).await.unwrap());
+            assert!(overridden.features().active(checkout).await.unwrap());
+            assert!(!feature::guest::<Team>().active(checkout).await.unwrap());
+            assert!(fixture.connection.get_query_log().is_empty());
+            feature::fake(checkout, true);
+            assert!(feature::guest::<Team>().active(checkout).await.unwrap());
+        })
+        .await;
+    fixture.close().await;
 }
 impl openrust_pennant::FeatureDefinition for Preview {
     fn name() -> &'static str {

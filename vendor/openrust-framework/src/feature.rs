@@ -1,10 +1,15 @@
 //! 类型化特性开关及其作用域。
 
-use std::{fmt, future::Future, sync::Arc};
+use std::{collections::BTreeMap, fmt, future::Future, sync::Arc};
 
 use futures_util::future::BoxFuture;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value as Json;
+
+mod check;
+#[doc(hidden)]
+pub use check::{Fakes, Memos};
+pub use check::{fake, fake_using, load};
 
 use crate::{
     Result, auth::Authenticatable, container::__ServiceDependency,
@@ -202,12 +207,18 @@ pub type __StoreFuture<'a, T> = BoxFuture<'a, Result<T>>;
 /// 将框架特性入口接入应用配置的存储实现。
 #[doc(hidden)]
 pub trait __Store: Send + Sync {
-    fn resolve<'a>(
+    fn get_many<'a>(
+        &'a self,
+        name: &'a str,
+        scopes: &'a [ScopeKey],
+    ) -> BoxFuture<'a, Result<BTreeMap<String, String>>>;
+    fn save_resolved<'a>(
         &'a self,
         name: &'a str,
         scope: &'a ScopeKey,
         valid: fn(&Json) -> bool,
-        value: BoxFuture<'a, Result<Json>>,
+        value: Json,
+        replace: bool,
     ) -> BoxFuture<'a, Result<Json>>;
     fn write<'a>(
         &'a self,
@@ -234,29 +245,7 @@ impl<S: HasFeatures> Features<'_, S> {
     }
 
     pub async fn value<F: Feature<Scope = S>>(&self, _: F) -> Result<F::Value> {
-        use sealed::Value as _;
-        if F::__input(self.scope).is_none() {
-            return Ok(F::Value::inactive());
-        }
-        if let Some(value) = F::__before(self.scope) {
-            return Ok(value);
-        }
-        let scope = self.key();
-        let resolver = async {
-            let resolve = F::__resolve(self.scope).expect("已核对特性的作用域参数");
-            resolve.await?.encode()
-        };
-        let json = store()
-            .await?
-            .resolve(
-                F::NAME,
-                &scope,
-                |json| F::Value::decode(json.clone()).is_some(),
-                Box::pin(resolver),
-            )
-            .await?;
-        F::Value::decode(json)
-            .ok_or_else(|| crate::fail(format!("特性 {} 的存储值无法解码", F::NAME)))
+        check::value::<F>(self.scope).await
     }
 
     pub async fn activate<F: Feature<Scope = S, Value = bool>>(&self, flag: F) -> Result<()> {
@@ -280,15 +269,7 @@ impl<S: HasFeatures> Features<'_, S> {
     }
 
     async fn write<F: Feature<Scope = S>>(&self, _: F, value: Option<F::Value>) -> Result<()> {
-        let value = value.as_ref().map(sealed::Value::encode).transpose()?;
-        store().await?.write(F::NAME, &self.key(), value).await
-    }
-
-    fn key(&self) -> ScopeKey {
-        self.scope.map_or_else(
-            || ScopeKey("__feature_null".into()),
-            HasFeatures::feature_key,
-        )
+        check::write::<F>(self.scope, value).await
     }
 }
 

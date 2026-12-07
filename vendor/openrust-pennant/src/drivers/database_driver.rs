@@ -168,20 +168,49 @@ impl Driver for DatabaseDriver {
             self.persist_resolution(feature, scope, value).await
         })
     }
-    fn resolve_typed<'a>(
+    fn typed_values<'a>(
+        &'a self,
+        feature: &'a str,
+        scopes: &'a [Scope],
+    ) -> FeatureFuture<'a, BTreeMap<String, String>> {
+        Box::pin(async move {
+            if scopes.is_empty() {
+                return Ok(BTreeMap::new());
+            }
+            let morph_map = self.use_morph_map.load(Ordering::Relaxed);
+            let rows = self
+                .connection
+                .table(&self.table)
+                .r#where("name", "=", feature)
+                .where_in(
+                    "scope",
+                    scopes
+                        .iter()
+                        .map(|scope| Sql::Text(scope.serialize(morph_map)))
+                        .collect(),
+                )
+                .get_rows()
+                .await?;
+            rows.into_iter()
+                .map(|row| match (row.get("scope"), row.get("value")) {
+                    (Some(Sql::Text(scope)), Some(Sql::Text(value))) => {
+                        Ok((scope.clone(), value.clone()))
+                    }
+                    _ => Err(Error::InvalidValue),
+                })
+                .collect()
+        })
+    }
+    fn save_resolved<'a>(
         &'a self,
         feature: &'a str,
         scope: &'a Scope,
         valid: fn(&Value) -> bool,
-        resolver: openrust::feature::__StoreFuture<'a, Value>,
-    ) -> openrust::feature::__StoreFuture<'a, Value> {
+        value: Value,
+        replace: bool,
+    ) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
-            let stored = self.retrieve(feature, scope, false).await?;
-            if let Some(value) = stored.as_ref().filter(|value| valid(value)) {
-                return Ok(value.clone());
-            }
-            let value = resolver.await?;
-            if stored.is_none() {
+            if !replace {
                 let winner = self
                     .persist_resolution(feature, scope, value.clone())
                     .await?;

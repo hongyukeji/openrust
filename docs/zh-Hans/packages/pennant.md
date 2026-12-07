@@ -67,6 +67,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 特性返回 `bool` 或表示丰富值的 `Option<T>`，可以使用异步函数和 `openrust::Result`。默认函数执行时解析 `Inject<T>` 和 `Section<T>`。使用 `before = function` 为每次检查提供临时覆盖。选择 `array` 存储时，类型化特性值保存在应用实例的内存中。
 
 
+在应用上下文中使用 `feature::fake(flag, value)` 或 `feature::fake_using(flag, |scope| ...)`。替身在该应用实例中优先于 `before` 和存储值。`feature::load(flag, scopes)` 批量读取尚需查询的作用域，将结果保留在当前请求或任务上下文中。下一次进入上下文时重新读取存储。
+
 ## 类式特性 {#feature-classes}
 
 实现 `FeatureDefinition`，用 `define_class` 登记异步工厂。工厂可以解析容器依赖。`name` 指定自定义名称；`accepts_null_scope` 显式替代 PHP 参数反射。`before` 返回非空结果时覆盖已存储值，但不会持久化覆盖值。已有缓存优先；`flush_cache` 后重新运行钩子。`before` 返回 `None` 时交由驱动处理。
