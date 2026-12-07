@@ -192,6 +192,19 @@ The engine receives the terms, typed filters and sorting, pagination window, and
 
 PostgreSQL updates the table and GIN index in the same transaction. A search inside the write transaction sees its own update or delete. Other sessions see the previous committed rows until the transaction commits. A rollback preserves the previous search results. Use the connection's transaction attempts setting to retry serialization failures and deadlocks.
 
+### Manage indexes with Artisan {#search-index-commands}
+
+Run `search:index` during deployment to create or update every registered model index. Pass a model to sync one index. Use `search:import` to import records in primary-key batches using the model's `Searchable::indexed` scope. With `SEARCH_QUEUE=true`, a worker imports each batch. `--fresh` clears the index before any batch is dispatched or written.
+
+```shell
+cargo run -- artisan search:index
+cargo run -- artisan search:import Post --fresh
+cargo run -- artisan search:flush posts
+cargo run -- artisan search:delete-index old_posts
+```
+
+Pass the Rust model name, its index name, or the prefixed index name. `search:flush` removes documents. `search:delete-index` also accepts the name of a retired index and adds `SEARCH_PREFIX` if needed. Deleting an absent index succeeds. The `database` and `discard` drivers report that they have no separate index to manage.
+
 ## Search capabilities {#search-capabilities}
 
 The built-in database search supports MySQL-compatible and PostgreSQL full-text predicates and Eloquent model search. Vector indexes, embedding providers, reranking, and standalone Scout engines require their own drivers.

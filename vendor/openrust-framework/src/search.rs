@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Number, Value};
 
+pub(crate) mod commands;
 pub(crate) mod engine;
 mod key;
 mod queued;
@@ -254,6 +255,8 @@ pub struct __Registration {
     model: &'static str,
     listen: fn(&crate::foundation::Application) -> crate::database::DatabaseResult<()>,
     sync_queued: queued::Run,
+    import: sync::Import,
+    index_of: fn() -> Index,
 }
 
 inventory::collect!(__Registration);
@@ -265,6 +268,8 @@ impl __Registration {
             model: M::__NAME,
             listen: sync::listen_to::<M>,
             sync_queued: sync::sync_queued::<M>,
+            import: sync::import::<M>,
+            index_of: Index::of::<M>,
         }
     }
 }

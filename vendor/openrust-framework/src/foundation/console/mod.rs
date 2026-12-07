@@ -437,6 +437,7 @@ impl Kernel {
                     package_manifest_command::register(&mut self.artisan)?;
                     crate::cache::console::register(&mut self.artisan)?;
                     crate::queue::console::register(&mut self.artisan)?;
+                    crate::search::commands::register(&mut self.artisan)?;
                     crate::notifications::console::register(&mut self.artisan)?;
                     crate::concurrency::register(&mut self.artisan)?;
                     crate::view::console::register(&mut self.artisan)?;

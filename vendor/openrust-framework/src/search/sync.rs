@@ -1,7 +1,10 @@
 use std::{
     collections::{BTreeMap, HashSet},
+    sync::Arc,
     time::Duration,
 };
+
+use futures_util::TryStreamExt as _;
 
 use crate::{
     Result,
@@ -21,6 +24,50 @@ use crate::{
 use super::{__Declared, __Registration, __Schema, Index, Searchable, engine, lookup_key, queued};
 
 const CHUNK: usize = 500;
+
+pub(super) type Import = fn(
+    Option<Arc<dyn engine::ErasedEngine>>,
+    Arc<dyn Repository>,
+    bool,
+) -> DatabaseFuture<'static, Result<u64>>;
+
+pub(super) fn import<M: Searchable + __Declared>(
+    engine: Option<Arc<dyn engine::ErasedEngine>>,
+    config: Arc<dyn Repository>,
+    fresh: bool,
+) -> DatabaseFuture<'static, Result<u64>> {
+    Box::pin(async move {
+        ensure_embeddings_supported::<M>()?;
+        let Some(engine) = engine else {
+            return Ok(0);
+        };
+        let index = Index::of::<M>();
+        if fresh {
+            engine.flush(&index).await?;
+        }
+        let queued = queued::enabled(config.as_ref());
+        let query = M::indexed(M::query()?).use_write_pdo();
+        let mut pages = query
+            .lazy_by_id_column(CHUNK as u64, None, None)
+            .try_chunks(CHUNK);
+        let mut rows = 0;
+        while let Some(models) = pages.try_next().await.map_err(|error| error.1)? {
+            rows += models.len() as u64;
+            if queued {
+                let connection = models[0].get_connection()?;
+                let keys = models
+                    .iter()
+                    .map(M::__update_key)
+                    .collect::<DatabaseResult<Vec<_>>>()?;
+                queued::dispatch::<M>(config.as_ref(), &index, &connection, &keys, false).await?;
+            } else {
+                let documents = models.iter().map(M::__document).collect::<Vec<_>>();
+                engine.upsert(&index, &documents).await?;
+            }
+        }
+        Ok(rows)
+    })
+}
 
 tokio::task_local! {
     static MUTED: ();

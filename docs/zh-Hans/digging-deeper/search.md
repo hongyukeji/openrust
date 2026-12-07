@@ -192,6 +192,19 @@ search::sync(Post::query().filter(Post::published.eq(true))).await?;
 
 PostgreSQL 在同一事务中维护表和 GIN 索引。写事务内的搜索能看到自身更新或删除，其他会话在提交前仍看到上次提交的数据。回滚保留先前的搜索结果。可通过连接的事务尝试次数参数重试序列化失败和死锁。
 
+### 使用 Artisan 管理索引 {#search-index-commands}
+
+部署时运行 `search:index`，创建或更新所有已注册模型的索引。传入模型可单独同步其索引。`search:import` 按主键分批导入记录，遵循模型的 `Searchable::indexed` 范围。启用 `SEARCH_QUEUE=true` 时由 Worker 执行各批次。`--fresh` 在派发或写入首批记录前清空索引。
+
+```shell
+cargo run -- artisan search:index
+cargo run -- artisan search:import Post --fresh
+cargo run -- artisan search:flush posts
+cargo run -- artisan search:delete-index old_posts
+```
+
+可传入 Rust 模型名、索引名或已加前缀的索引名。`search:flush` 清空索引中的文档。`search:delete-index` 也接受已经停用的索引名，并在需要时加上 `SEARCH_PREFIX`。索引不存在时，删除命令仍返回成功。`database` 和 `discard` 驱动会提示没有独立索引可管理。
+
 ## 搜索能力 {#search-capabilities}
 
 内置数据库搜索支持 MySQL 兼容及 PostgreSQL 全文谓词和 Eloquent 模型搜索。向量索引、嵌入生成、重排和独立 Scout 引擎各自需要对应驱动。

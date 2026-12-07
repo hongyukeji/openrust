@@ -111,6 +111,7 @@ struct Recording {
     changes: AtomicUsize,
     attempts: AtomicUsize,
     fail_once: AtomicBool,
+    synced_indexes: Mutex<Vec<String>>,
 }
 
 impl Recording {
@@ -190,7 +191,12 @@ impl Engine for RecordingEngine {
         self.delete_index(&index.name).await.map(drop)
     }
 
-    async fn sync_index(&self, _: &Index) -> openrust::Result<()> {
+    async fn sync_index(&self, index: &Index) -> openrust::Result<()> {
+        self.0
+            .synced_indexes
+            .lock()
+            .unwrap()
+            .push(index.name.clone());
         Ok(())
     }
 
@@ -651,6 +657,177 @@ async fn verify_write_sync(connection: Value) {
 #[tokio::test]
 async fn sqlite_model_write_sync() {
     verify_write_sync(json!({"driver":"sqlite","database":":memory:"})).await;
+    verify_index_commands(json!({"driver":"sqlite","database":":memory:"})).await;
+}
+
+async fn verify_index_commands(connection: Value) {
+    let recording = Arc::new(Recording::default());
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, _| {
+                let bytes = std::fs::read(root.join("search.json")).unwrap();
+                Ok(serde_json::from_slice(&bytes).unwrap())
+            })
+            .with_services({
+                let recording = recording.clone();
+                move |services| {
+                    services.search().extend("recording", move |_, _| {
+                        let recording = recording.clone();
+                        async move { Ok(RecordingEngine(recording)) }
+                    });
+                }
+            })
+    })
+    .unwrap();
+    let config = json!({
+        "app":{"locale":"en","env":"testing"},
+        "database":{"default":"search","connections":{"search":connection}},
+        "search":{"engine":"recording","prefix":"site_"},
+    });
+    std::fs::write(
+        app.app().base_path().join("search.json"),
+        config.to_string(),
+    )
+    .unwrap();
+    app.boot().await.unwrap();
+    let db = app
+        .app()
+        .scope(async {
+            let db = Db::connection(None).unwrap();
+            db.get_schema_builder()
+                .create("search_write_entries", |table| {
+                    table.id();
+                    table.string("title", 100);
+                    table.boolean("visible");
+                    table.string("memo", 80);
+                })
+                .await
+                .unwrap();
+            search::without_syncing(async || {
+                for id in 1..=502 {
+                    add_entry(id, "imported", id != 501).await?;
+                }
+                Ok(())
+            })
+            .await
+            .unwrap();
+            db
+        })
+        .await;
+
+    let list = app.artisan(["list", "--raw"]).await;
+    list.assert_successful();
+    for name in [
+        "search:import",
+        "search:flush",
+        "search:index",
+        "search:delete-index",
+    ] {
+        assert!(
+            list.stdout
+                .lines()
+                .any(|line| line.split_whitespace().next() == Some(name)),
+            "{name}"
+        );
+    }
+    app.artisan(["search:index", "Entry"])
+        .await
+        .assert_successful();
+    assert_eq!(*recording.synced_indexes.lock().unwrap(), ["site_entries"]);
+    app.artisan(["search:index"]).await.assert_successful();
+    let mut indexes = recording.synced_indexes.lock().unwrap().clone();
+    indexes.sort_unstable();
+    assert_eq!(
+        indexes,
+        [
+            "site_all_entries",
+            "site_entries",
+            "site_entries",
+            "site_labels"
+        ]
+    );
+
+    for operation in ["search:import", "search:flush", "search:index"] {
+        let unknown = app.artisan([operation, "Missing"]).await;
+        assert_ne!(unknown.status, 0);
+        assert!(
+            unknown.stderr.contains("Missing") && unknown.stderr.contains("Entry"),
+            "{unknown:?}"
+        );
+    }
+    recording.fail_once.store(true, Ordering::SeqCst);
+    let failed = app.artisan(["search:import", "entries"]).await;
+    assert_ne!(failed.status, 0);
+    assert!(
+        failed.stderr.contains("fixture engine unavailable"),
+        "{failed:?}"
+    );
+
+    app.artisan(["search:import", "site_entries"])
+        .await
+        .assert_successful();
+    assert_eq!(recording.changes(), 2);
+    assert!(recording.fields("site_entries", 1).is_some());
+    assert!(recording.fields("site_entries", 501).is_none());
+    assert!(recording.fields("site_entries", 502).is_some());
+
+    db.table("search_write_entries")
+        .r#where("id", "=", 1_i64)
+        .delete()
+        .await
+        .unwrap();
+    app.artisan(["search:import", "Entry", "--fresh"])
+        .await
+        .assert_successful();
+    assert!(recording.fields("site_entries", 1).is_none());
+    assert!(recording.fields("site_entries", 502).is_some());
+    app.artisan(["search:flush", "entries"])
+        .await
+        .assert_successful();
+    assert!(recording.fields("site_entries", 502).is_none());
+
+    app.artisan(["search:import", "Entry"])
+        .await
+        .assert_successful();
+    app.artisan(["search:delete-index", "Entry"])
+        .await
+        .assert_successful();
+    assert!(recording.fields("site_entries", 502).is_none());
+    for name in ["retired_entries", "site_retired_entries"] {
+        let deleted = app.artisan(["search:delete-index", name]).await;
+        deleted.assert_successful();
+        assert!(
+            deleted.stdout.contains("`site_retired_entries`"),
+            "{deleted:?}"
+        );
+    }
+    db.get_schema_builder()
+        .drop("search_write_entries")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn index_commands_can_run_without_an_indexed_driver() {
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    for engine in ["database", "discard"] {
+        app.app()
+            .config()
+            .unwrap()
+            .set("search.engine", json!(engine))
+            .unwrap();
+        for arguments in [
+            vec!["search:import", "Entry", "--fresh"],
+            vec!["search:flush", "Entry"],
+            vec!["search:index"],
+            vec!["search:delete-index", "retired_entries"],
+        ] {
+            let result = app.artisan(arguments).await;
+            result.assert_successful();
+            assert!(result.stdout.contains(engine), "{result:?}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -849,6 +1026,14 @@ async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
     assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
     app.artisan(args).await.assert_successful();
     assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+
+    let imported = app.artisan(["search:import", "Entry", "--fresh"]).await;
+    imported.assert_successful();
+    assert!(imported.stdout.contains("已排队导入"), "{imported:?}");
+    assert!(recording.fields("site_entries", 9).is_none());
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
+    app.artisan(args).await.assert_successful();
+    assert!(recording.fields("site_entries", 9).is_some());
 }
 
 #[tokio::test]
@@ -857,7 +1042,9 @@ async fn mysql_model_write_sync() {
         assert!(std::env::var_os("REQUIRE_SEARCH_MYSQL").is_none());
         return;
     };
-    verify_write_sync(json!({"driver":"mysql","url":url})).await;
+    let connection = json!({"driver":"mysql","url":url});
+    verify_write_sync(connection.clone()).await;
+    verify_index_commands(connection).await;
 }
 
 #[tokio::test]
@@ -866,5 +1053,7 @@ async fn postgres_model_write_sync() {
         assert!(std::env::var_os("REQUIRE_SEARCH_POSTGRES").is_none());
         return;
     };
-    verify_write_sync(json!({"driver":"pgsql","url":url})).await;
+    let connection = json!({"driver":"pgsql","url":url});
+    verify_write_sync(connection.clone()).await;
+    verify_index_commands(connection).await;
 }

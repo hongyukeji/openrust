@@ -117,6 +117,9 @@ pub(crate) trait ErasedEngine: Send + Sync {
     ) -> HttpFuture<'a, Result<()>>;
     fn delete<'a>(&'a self, index: &'a Index, keys: &'a [Value]) -> HttpFuture<'a, Result<()>>;
     fn search<'a>(&'a self, index: &'a Index, request: &'a Search) -> HttpFuture<'a, Result<Hits>>;
+    fn flush<'a>(&'a self, index: &'a Index) -> HttpFuture<'a, Result<()>>;
+    fn sync_index<'a>(&'a self, index: &'a Index) -> HttpFuture<'a, Result<()>>;
+    fn delete_index<'a>(&'a self, name: &'a str) -> HttpFuture<'a, Result<bool>>;
 }
 
 impl<E: Engine> ErasedEngine for E {
@@ -134,6 +137,18 @@ impl<E: Engine> ErasedEngine for E {
 
     fn search<'a>(&'a self, index: &'a Index, request: &'a Search) -> HttpFuture<'a, Result<Hits>> {
         Box::pin(Engine::search(self, index, request))
+    }
+
+    fn flush<'a>(&'a self, index: &'a Index) -> HttpFuture<'a, Result<()>> {
+        Box::pin(Engine::flush(self, index))
+    }
+
+    fn sync_index<'a>(&'a self, index: &'a Index) -> HttpFuture<'a, Result<()>> {
+        Box::pin(Engine::sync_index(self, index))
+    }
+
+    fn delete_index<'a>(&'a self, name: &'a str) -> HttpFuture<'a, Result<bool>> {
+        Box::pin(Engine::delete_index(self, name))
     }
 }
 
