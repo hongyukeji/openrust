@@ -60,6 +60,9 @@ impl JobHandler for Handler {
                 .lock()
                 .unwrap()
                 .push((context.queue().into(), context.attempts(), value));
+            if value == 42 && context.attempts() == 1 {
+                context.release(5.minutes());
+            }
             Ok(())
         })
     }
@@ -105,6 +108,7 @@ fn send_chain(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             .delay(5.minutes()),
             "successor" => Bus::chain([payload().without_delay(), payload().delay(5.minutes())])
                 .delay(5.minutes()),
+            "released" => Bus::chain([Payload::new(JOB, json!({"user_id":42}))?, payload()]),
             _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
         };
         assert!(matches!(
@@ -583,34 +587,43 @@ async fn verify_database(db_config: Value) {
         .await;
     assert!(matches!(unknown, Err(QueueError::UnknownJob(_))));
 
-    for kind in ["relative", "absolute", "successor"] {
+    for kind in ["relative", "absolute", "successor", "released"] {
         assert_eq!(request(address, &format!("chain/{kind}")).await, "queued");
     }
     worker_app
         .scope(async {
-            let (status, _) = Artisan::call_captured(
-                "queue:work",
-                &[
-                    "database".into(),
-                    "--queue=successor".into(),
-                    "--once".into(),
-                ],
-            )
-            .await
-            .unwrap();
-            assert_eq!(status, 0);
+            for kind in ["successor", "released"] {
+                let (status, _) = Artisan::call_captured(
+                    "queue:work",
+                    &[
+                        "database".into(),
+                        format!("--queue={kind}").into(),
+                        "--once".into(),
+                    ],
+                )
+                .await
+                .unwrap();
+                assert_eq!(status, 0);
+            }
         })
         .await;
-    assert_eq!(handler.0.lock().unwrap().len(), 4);
+    assert_eq!(handler.0.lock().unwrap().len(), 5);
+    assert_eq!(
+        handler.0.lock().unwrap().last(),
+        Some(&("released".into(), 1, 42))
+    );
     let rows = db
         .table(&table)
         .order_by_column("queue", "asc")
-        .select(["queue", "available_at", "created_at"])
+        .select(["queue", "available_at", "created_at", "attempts"])
         .get_rows()
         .await
         .unwrap();
-    assert_eq!(rows.len(), 3);
-    for (row, kind) in rows.into_iter().zip(["absolute", "relative", "successor"]) {
+    assert_eq!(rows.len(), 4);
+    for (row, kind) in rows
+        .into_iter()
+        .zip(["absolute", "relative", "released", "successor"])
+    {
         assert_eq!(row.get("queue").unwrap(), &kind.into());
         let seconds = |column| match row.get(column).unwrap() {
             openrust::database::Value::Integer(value) => *value,
@@ -622,6 +635,7 @@ async fn verify_database(db_config: Value) {
         } else {
             assert_eq!(seconds("available_at") - seconds("created_at"), 300);
         }
+        assert_eq!(seconds("attempts"), if kind == "released" { 1 } else { 0 });
         assert!(queue.pop(Some(kind)).await.unwrap().is_none());
     }
     server.abort();

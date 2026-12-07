@@ -829,7 +829,7 @@ fn register_batch_events() -> EventResult<()> {
 
 ## 工作中介軟體 {#job-middleware}
 
-透過 `JobHandler::middleware` 傳回中介軟體。使用 `JobNext::run` 繼續執行，或以 `JobContext::release` 安排下一次嘗試。
+透過 `JobHandler::middleware` 傳回中介軟體。使用 `JobNext::run` 繼續執行，或以 `JobContext::release` 安排下一次嘗試。釋放延遲接受原生時間區間，例如匯入 `openrust::time::ToSpan` 後使用 `5.minutes()`，也接受標準函式庫的 `Duration`。
 
 產生的中介層位於 `app/jobs/middleware`，其處理器將承載資料與上下文交給下一步。
 

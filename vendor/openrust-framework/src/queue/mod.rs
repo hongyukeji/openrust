@@ -568,8 +568,8 @@ pub struct JobContext<'tx> {
 }
 
 impl JobContext<'_> {
-    pub fn release(&mut self, delay: Duration) {
-        self.release_after = Some(delay);
+    pub fn release(&mut self, delay: impl Into<crate::time::ExactDuration>) {
+        self.release_after = Some(delay.into().into());
     }
 
     /// 获取处理器显式请求的重新投递延迟。

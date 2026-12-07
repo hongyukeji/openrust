@@ -829,7 +829,7 @@ Run the command periodically to delete batches that finished more than 24 hours 
 
 ## Job middleware {#job-middleware}
 
-Return middleware from `JobHandler::middleware`. Call `JobNext::run` to continue, or call `JobContext::release` to schedule another attempt.
+Return middleware from `JobHandler::middleware`. Call `JobNext::run` to continue, or call `JobContext::release` to schedule another attempt. Pass a native time span such as `5.minutes()` (import `openrust::time::ToSpan`) or an existing `Duration`.
 
 Generate a middleware under `app/jobs/middleware`. Its handler forwards the payload and context to the next step.
 

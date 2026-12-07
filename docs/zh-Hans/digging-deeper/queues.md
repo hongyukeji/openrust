@@ -829,7 +829,7 @@ fn register_batch_events() -> EventResult<()> {
 
 ## 任务中间件 {#job-middleware}
 
-通过 `JobHandler::middleware` 返回中间件。用 `JobNext::run` 继续执行，或用 `JobContext::release` 安排下一次尝试。
+通过 `JobHandler::middleware` 返回中间件。用 `JobNext::run` 继续执行，或用 `JobContext::release` 安排下一次尝试。释放延迟接受原生时间区间，例如导入 `openrust::time::ToSpan` 后使用 `5.minutes()`，也接受标准库的 `Duration`。
 
 生成的中间件位于 `app/jobs/middleware`，其处理器将载荷与上下文交给下一步。
 
