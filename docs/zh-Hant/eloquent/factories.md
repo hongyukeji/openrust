@@ -316,7 +316,7 @@ fn seeded_names() -> DatabaseResult<Vec<String>> {
 ```
 內建產生方法還包括 `first_name`、`last_name`、`free_email`、`user_name`、`street_name`、`postcode`、`phone_number`、`company` 和 `word`。這些方法也可透過 `unique` 呼叫。樣本取自 fake-rs 中對應語言的資料集。
 
-用 `number_between(first, second)` 產生整數，包含兩個端點，端點可以任意排序。`random_digit()` 回傳 0 至 9，`random_digit_not_null()` 回傳 1 至 9。`date_time_between(start, end)` 接收明確的 UTC 日期時間，以整秒取樣並包含兩端，起始秒晚於結束秒時回傳錯誤。四種方法均支援 `unique`。
+用 `number_between(first, second)` 產生整數，包含兩個端點，端點可以任意排序。`random_digit()` 回傳 0 至 9，`random_digit_not_null()` 回傳 1 至 9。`date_time_between(start, end)` 接收明確的 UTC 日期時間，以整秒取樣並包含兩端，起始秒晚於結束秒時回傳錯誤。四種方法均支援 `unique`。原生的 `past(1.month())`、`future(1.day())`、`past_date(1.month())` 和 `future_date(1.day())` 依應用程式 UTC 時鐘取樣。匯入 `openrust::time::ToSpan` 建立區間。使用 `between(start, end)` 以整秒取樣時間戳記，使用 `date_between(start, end)` 以日為單位取樣日曆日期，兩種方法均包含端點。無效或倒序的原生區間會觸發 panic。
 
 `random_digit_not(except)` 排除指定數字。`random_number(digits, strict)` 的位數傳入 `None` 時隨機選擇一至九位。嚴格模式產生確切位數，非嚴格模式也接受零位並回傳零。明確位數超過九位或嚴格模式指定零位時回傳錯誤。兩種方法皆支援 `unique`。
 

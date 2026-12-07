@@ -122,6 +122,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
     use openrust::contracts::{
         container::Container as _, foundation::Application as _, http::Kernel as _,
     };
+    use openrust::time::{Timestamp, ToSpan, civil::Date, tz::TimeZone};
 
     async fn transport(
         axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,
@@ -149,10 +150,21 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                 router.get("/generated", || async {
                     JsonResponse(fake(Some("en")).unwrap().uuid().to_string())
                 })?;
+                router.get("/generated-dates", || async {
+                    let faker = fake(Some("en")).unwrap();
+                    JsonResponse(json!({
+                        "past": faker.past(1.month()).to_string(),
+                        "future": faker.future(1.day()).to_string(),
+                        "past_date": faker.past_date(1.month()).to_string(),
+                        "future_date": faker.future_date(1.day()).to_string(),
+                    }))
+                })?;
                 Ok(())
             }))
             .create()
             .unwrap();
+        let now = "2026-03-01T12:00:00Z".parse::<Timestamp>().unwrap();
+        app.travel_to(now);
         __with_application(app, seed_label, async |app| {
             let connection = app
                 .container()
@@ -165,7 +177,8 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                 &[],
             ).await.unwrap();
             let model = Factory::<Author>::with_faker(|faker| {
-                Attributes::from([("name".into(), faker.uuid().to_string().into())])
+                let name = format!("{}|{}", faker.uuid(), faker.past_date(1.month()));
+                Attributes::from([("name".into(), name.into())])
             })
             .create_on(&connection)
             .await
@@ -196,7 +209,8 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
                 .await
                 .unwrap();
-            let url = format!("http://{}/generated", listener.local_addr().unwrap());
+            let server_address = listener.local_addr().unwrap();
+            let url = format!("http://{server_address}/generated");
             let service = axum::Router::new()
                 .fallback(transport)
                 .with_state(Arc::new(kernel));
@@ -204,11 +218,42 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             let response = reqwest::get(url).await.unwrap();
             assert_eq!(response.status().as_u16(), 200);
             let actual: String = serde_json::from_str(&response.text().await.unwrap()).unwrap();
+            let url = format!("http://{server_address}/generated-dates");
+            let generated: Json = reqwest::get(url).await.unwrap().json().await.unwrap();
+            let timestamp = |key: &str| {
+                generated[key]
+                    .as_str()
+                    .unwrap()
+                    .parse::<Timestamp>()
+                    .unwrap()
+            };
+            let date = |key: &str| generated[key].as_str().unwrap().parse::<Date>().unwrap();
+            let now = now.to_zoned(TimeZone::UTC);
+            let before = now.checked_sub(1.month()).unwrap();
+            let after = now.checked_add(1.day()).unwrap();
+            assert!((before.timestamp()..=now.timestamp()).contains(&timestamp("past")));
+            assert!((now.timestamp()..=after.timestamp()).contains(&timestamp("future")));
+            assert!((before.date()..=now.date()).contains(&date("past_date")));
+            assert!((now.date()..=after.date()).contains(&date("future_date")));
             server.abort();
             assert!(server.await.unwrap_err().is_cancelled());
             let expected = openrust::database::eloquent::factories::Faker::new("en").unwrap();
             expected.seed(17);
             assert_eq!(actual, expected.uuid().to_string());
+            assert_eq!(expected.between(now.clone(), now.clone()), now.timestamp());
+            assert_eq!(expected.date_between(now.clone(), now.clone()), now.date());
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    expected.between(after.clone(), now.clone())
+                }))
+                .is_err()
+            );
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    expected.date_between(after.date(), now.date())
+                }))
+                .is_err()
+            );
             (result, value)
         })
         .await

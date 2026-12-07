@@ -46,6 +46,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **绑定多对多关系**。直接 `sole`、`find`、`find_or_fail`、`find_many`、`first_or_fail`、类型化 `value`、分页、流式游标、借用基础键、普通中间表表达式、类型化同步键、查询回调写入范围和 UUID、ULID 键已通过 WSL2 三库、实际 HTTP、独立 Artisan 和三语示例。绑定 `pluck`、链式 `pluck_typed` 和游标分页已通过同类验收。声明式 `Newtype` 主键输入已通过同类验收。绑定多对多的声明式枚举主键已通过同类验收。模型直接查找与声明列等值已通过同类验收。模型批量枚举主键和声明列比较已通过同类验收。声明列聚合投影和模型单列子查询已通过同类验收。模型 UNION 与声明列的类型化单列读取已通过同类验收。分组表达式、组合 HAVING 和声明式模型分组计数已通过定向消费者验收。 [中间表写入验收](audits/02-04/README.md#lr-03-绑定多对多查询与中间表写入) · [查询终结方法验收](audits/02-04/README.md#lr-03-绑定多对多查询终结方法与借用键) · [表达式写入验收](audits/02-04/README.md#lr-03-普通中间表表达式写入) · [类型化同步键验收](audits/02-04/README.md#lr-03-多对多同步的类型化关联键) · [回调写入范围](audits/02-04/README.md#lr-03-多对多查询回调的写入范围) · [UUID 与 ULID](audits/02-04/README.md#lr-03-多对多-uuid-与-ulid-关联键) · [绑定主键查找](audits/02-04/README.md#lr-03-绑定多对多主键查找) · [单列读取与游标分页](audits/02-04/README.md#lr-03-多对多单列读取与游标分页) · [Newtype 关联键](audits/02-04/README.md#lr-03-声明式-newtype-关联键) · [枚举关联键](audits/02-04/README.md#lr-03-声明式枚举关联键) · [模型枚举主键的直接查询](audits/02-04/README.md#lr-03-模型枚举主键的直接查询) · [声明列比较与批量主键](audits/02-04/README.md#lr-03-声明列比较与批量模型主键) · [声明列聚合与模型单列子查询](audits/02-04/README.md#lr-03-声明列聚合与模型单列子查询) · [模型 UNION 与类型化单列读取](audits/02-04/README.md#lr-03-模型-union-与类型化单列读取) · [分组表达式与组合 HAVING](audits/02-04/README.md#lr-03-分组表达式与组合-having)
 
+- [x] **Faker 原生日期区间**。六个日期入口已通过实际 HTTP、SQLite 工厂持久化与三语文档验收。 [工厂验收](audits/02-04/README.md#lr-03-faker-原生日期区间)
+
 ### 4. LR-04 核心服务与运行生命周期
 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。

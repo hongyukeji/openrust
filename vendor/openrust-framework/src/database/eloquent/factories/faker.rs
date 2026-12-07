@@ -4922,6 +4922,60 @@ impl Faker {
         Ok(self.number_between(min, max))
     }
 
+    /// 使用应用 UTC 时钟，在给定区间之前取样。
+    pub fn past(&self, span: impl Into<jiff::ZonedArithmetic>) -> Timestamp {
+        let now = crate::time::now();
+        let start = now.checked_sub(span).expect("Faker 日期区间超出范围");
+        self.between(start, now)
+    }
+
+    /// 使用应用 UTC 时钟，在给定区间之后取样。
+    pub fn future(&self, span: impl Into<jiff::ZonedArithmetic>) -> Timestamp {
+        let now = crate::time::now();
+        let end = now.checked_add(span).expect("Faker 日期区间超出范围");
+        self.between(now, end)
+    }
+
+    /// 在两个时间点之间按整秒取样，包含两端。
+    pub fn between(&self, start: impl Into<Timestamp>, end: impl Into<Timestamp>) -> Timestamp {
+        let (start, end) = (start.into(), end.into());
+        assert!(start <= end, "Faker 起始时间晚于结束时间");
+        self.date_time_between(start, end)
+            .expect("Faker 日期区间超出范围")
+    }
+
+    /// 使用应用 UTC 日历，在给定区间之前取样日期。
+    pub fn past_date(&self, span: impl Into<jiff::ZonedArithmetic>) -> CivilDate {
+        let now = crate::time::now();
+        let start = now.checked_sub(span).expect("Faker 日期区间超出范围");
+        self.date_between(start, now)
+    }
+
+    /// 使用应用 UTC 日历，在给定区间之后取样日期。
+    pub fn future_date(&self, span: impl Into<jiff::ZonedArithmetic>) -> CivilDate {
+        let now = crate::time::now();
+        let end = now.checked_add(span).expect("Faker 日期区间超出范围");
+        self.date_between(now, end)
+    }
+
+    /// 在两个日历日期之间按日取样，包含两端。
+    pub fn date_between(
+        &self,
+        start: impl Into<CivilDate>,
+        end: impl Into<CivilDate>,
+    ) -> CivilDate {
+        let (start, end) = (start.into(), end.into());
+        assert!(start <= end, "Faker 起始日期晚于结束日期");
+        let days = start
+            .until((jiff::Unit::Day, end))
+            .expect("Faker 日期区间超出范围")
+            .get_days();
+        let offset = self.number_between(0, i64::from(days));
+        start
+            .checked_add(Span::new().days(offset))
+            .expect("Faker 日期区间超出范围")
+    }
+
     /// Samples an inclusive interval at Unix-second precision.
     pub fn date_time_between(&self, start: Timestamp, end: Timestamp) -> DatabaseResult<Timestamp> {
         let (start, end) = (timestamp_seconds(start), timestamp_seconds(end));

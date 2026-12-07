@@ -67,6 +67,8 @@ Socialite 的类型化配置、供应商名称和原生 OAuth2 已通过 HTTP、
 
 LR-06 已核对固定 67 章的三语实际目标，并修复繁中配置章节的本地化链接。现有浏览器脚本已覆盖正文指向其他导航章节的片段。逐章 API 和真实示例仍按所属批次验收。 [三语导航账本](audits/laravel-rust-navigation.md)
 
+LR-03 Faker 原生日期区间已通过实际 HTTP、SQLite 工厂持久化和三语文档验收。 [工厂验收](audits/02-04/README.md#lr-03-faker-原生日期区间)
+
 ## 专项与外部条件
 
 Sightengine、腾讯云和阿里云签名回调已在 WSL2 通过 SQLite、PostgreSQL 和 MySQL 配独立 Redis 的 9 组联合验收。覆盖断连接收、延期、补派、Worker 关联及原任务确认，三家默认同库队列的 SQLite 回归和三语浏览器检查也通过。实际供应商回调继续按 CM-04 验收。 [独立队列验收](audits/content-moderation/README.md#signed-callback-redis-recovery)

@@ -912,6 +912,11 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 三语工厂文档采用可失败的具名工厂示例。VitePress 构建、18 项浏览器检查、21 段工厂示例及 3 段凭据示例的独立编译通过。具名工厂的剩余迁移集中在默认应用用户模型的认证适配及默认 Seeder 验收。
 - Windows x64 使用 Rust 1.95.0 通过 `cargo check --workspace --all-targets` 的 17 项可选 feature 组合及框架定向 `cargo clippy -- -D warnings`。全仓格式和差异检查通过。WSL 独占 Cargo 目录清理了 1.3 GiB 的 Fortify 与 Passport 旧编译产物以完成构建。日志保存在 `target/tmp/rel-v01-wsl/lr03-factory-definition/`。macOS 本机与最终 REL-V01 待验。
 
+## LR-03 Faker 原生日期区间
+
+- 从 `ba4c5cd8f65dcf060f46064526282ce42e9d7e28` 接续，补齐 `past`、`future`、`between`、`past_date`、`future_date` 和 `date_between`。复用现有 Faker 随机序列及整秒采样，采用应用 UTC 时钟和日历运算，倒序区间和越界遵循固定 Rust 的 panic 契约。 [固定 Faker 实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/model/faker.rs)
+- Rust 1.95.0／WSL2 的 `cargo test --locked --offline -p openrust-framework --no-default-features --test eloquent_factories test_seed_keeps_http_fake_and_persisted_factory_values_reproducible -- --exact` 通过。实际 TCP HTTP 验证冻结时间下的相对日期区间，SQLite 工厂写入验证随机序列及持久化结果，另覆盖时间和日期相同端点及倒序 panic。三语站点构建及六项浏览器检查通过。首次编译的验收卷空间不足，持有 Cargo 锁清理三个已验证的旧测试可执行文件后复验通过。日志见 `target/tmp/rel-v01-wsl/lr03-native-faker-dates/`。
+
 ## LR-03 默认用户模型、工厂与 Seeder
 
 - 从 `master` 的 `13161700bbe2462fd11d39f670a11f414620ceda` 接续。固定 Rust 骨架用 `#[model]`、`#[derive(Authenticatable)]`、`#[factory(User)]` 和 `#[seeder(default, without_events)]`，默认示例以类型化创建写入已验证用户。旧版 `6d1a81924` 的 `User` 包装认证属性和共享 Provider。当前应用保留该 Provider 界面所需的动态属性、密码重置与邮箱验证能力。 [固定用户与工厂](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/models/user.rs) · [固定默认 Seeder](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/database/seeders/mod.rs)
