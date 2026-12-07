@@ -48,6 +48,11 @@
 - 从 `661ecc44083979db0608e303870df613179ba442` 接续。固定队列教程的延迟参数支持日历区间、时间戳和带时区日期。提供对应的 `Delay` 转换及 `DispatchOptions::delay`，保留数据库队列的相对与绝对存储契约。 [固定队列教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queues.md)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test queues database_queue_over_http_on_sqlite -- --exact`，SQLite 通过，对应 MySQL 8.4.13 和 PostgreSQL 18.7 测试均实际运行通过。派发消费者核对相对延迟、绝对时间戳、带时区时间、未到期领取以及真实 HTTP、事务与既有队列回归。三语队列教程构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-queue-delay/`。
 
+### 模板日期辅助入口
+
+- 从 `bd3153e525faf4bc238ba06fd82ea2f37998c47e` 接续。固定上游模板的 `date`、`for_humans`、`compact_for_humans` 在本框架使用 Blade 的已有辅助函数调用语法实现。支持 UTC 默认格式、显式时区、日期与时间戳字符串、Unix 整数秒、空值及应用相对时间。 [固定模板日期实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/view/jinja/dates.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，八项通过。实际 HTTP 响应经过 Blade 渲染，核对冻结时钟、格式、时区、短相对时间、纯日期、整数秒、空值和渲染失败。三语 Blade 教程构建及六项定向浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-date-template/`。
+
 ## Markdown 与英语词形变化
 
 - 固定 Laravel 的 `Str::markdown` 使用 GFM，行内入口省略段落包装。Rust 沿用现有 pulldown-cmark，提供表格、删除线、任务列表及类型化 HTML 和链接策略。默认转义 HTML 并过滤链接协议。Rust 行内入口以已解析 Markdown 省略常用块包装，PHP InlinesOnly 解析器和扩展对象作为适配差异。与邮件共用链接过滤，并拒绝控制字符和反斜线。 [固定 Str](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php)

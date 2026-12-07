@@ -5,6 +5,8 @@ use super::{
 };
 use crate::support::Arr;
 
+mod dates;
+
 #[derive(Serialize, Deserialize)]
 enum Operation {
     CurrentLocale,
@@ -30,6 +32,9 @@ enum Operation {
     Head,
     VendorAsset,
     Feature,
+    Date,
+    ForHumans,
+    CompactForHumans,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,6 +83,9 @@ impl Helper {
             ("config", Operation::Config, 1, 2),
             ("head", Operation::Head, 0, 0),
             ("feature", Operation::Feature, 1, 1),
+            ("date", Operation::Date, 1, 3),
+            ("for_humans", Operation::ForHumans, 1, 1),
+            ("compact_for_humans", Operation::CompactForHumans, 1, 1),
             ("route", Operation::Route, 1, 3),
             ("vendor_asset", Operation::VendorAsset, 2, 2),
             ("URL::route", Operation::Route, 1, 3),
@@ -210,6 +218,13 @@ impl Helper {
                 .map_err(|source| super::ViewError::RenderFailed(Box::new(source)))
         };
         match self.operation {
+            Operation::Date => dates::format(
+                arguments[0].as_ref(),
+                arguments.get(1).map(|value| value.as_ref()),
+                arguments.get(2).map(|value| value.as_ref()),
+            ),
+            Operation::ForHumans => dates::relative(arguments[0].as_ref(), false),
+            Operation::CompactForHumans => dates::relative(arguments[0].as_ref(), true),
             Operation::ViteMacro(ref name) => {
                 crate::support::facades::Vite::macro_call::<ViewValue, _>(
                     name,

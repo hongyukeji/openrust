@@ -51,6 +51,10 @@ Use `Arr::query($array)` to encode query parameters and `Arr::except($array, $ke
 
 Pass `$query`, `$parameter` and `$candidates` as view data. Use `Arr::except($query, [$parameter])` to remove only the language parameter. Keep the default escaped output: query encoding and HTML escaping serve different purposes. These helpers also work in includes and component attributes. The template does not execute arbitrary PHP functions or static methods.
 
+### Date formatting {#date-helpers}
+
+Use `date($value)` to display a date in UTC, or `date($value, '%Y-%m-%d', 'America/Chicago')` for an explicit format and timezone. The helpers accept date strings, timestamps and integer Unix seconds. `for_humans($value)` and `compact_for_humans($value)` display relative time using the application clock. Null values render an empty string.
+
 ### Reading requests and configuration {#request-config-helpers}
 
 HTTP views can read the current request and loaded configuration directly, without repeating controller data:

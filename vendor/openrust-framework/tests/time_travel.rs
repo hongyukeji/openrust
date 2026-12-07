@@ -73,6 +73,20 @@ async fn native_duration() -> openrust::http::Json<serde_json::Value> {
     }))
 }
 
+async fn native_date_view() -> openrust::Result<openrust::http::Html> {
+    use openrust::view::{Blade, ViewData};
+    let data = ViewData::from([
+        ("time".into(), "2026-10-05T02:57:00Z".into()),
+        ("day".into(), "2026-10-05".into()),
+        ("seconds".into(), 0_i64.into()),
+    ]);
+    let rendered = Blade::render(
+        "{{ date($time) }}|{{ date($time, '%Y-%m-%d %H:%M', 'America/Chicago') }}|{{ for_humans($time) }}|{{ compact_for_humans($time) }}|{{ for_humans($day) }}|{{ date($seconds, '%Y-%m-%d') }}|{{ date(null) }}",
+        &data,
+    )?;
+    Ok(openrust::http::Html::raw(rendered))
+}
+
 async fn native_dates() -> openrust::http::Json<serde_json::Value> {
     use openrust::prelude::*;
     use openrust::time::{Timestamp, civil::date};
@@ -156,10 +170,42 @@ fn app() -> TestResult<TestApp> {
                 Route::get("/native-clock", native_clock)?;
                 Route::get("/native-dates", native_dates)?;
                 Route::get("/native-duration", native_duration)?;
+                Route::get("/native-date-view", native_date_view)?;
                 Route::get("/stamp", stamp_route)?;
                 Ok(())
             }))
     })
+}
+
+#[tokio::test]
+async fn native_date_template_helpers_render_with_application_clock() -> TestResult {
+    let mut fixture = app()?;
+    fixture
+        .app()
+        .travel_to("2026-10-05T03:00:00Z".parse::<Timestamp>()?);
+    let response = fixture.get("/native-date-view").await?;
+    response.assert_ok().assert_see(
+        "October 5, 2026|2026-10-04 21:57|3 minutes ago|3m ago|today|1970-01-01|",
+        false,
+    );
+    fixture
+        .app()
+        .scope(async {
+            use openrust::view::{Blade, ViewData};
+            for invalid in [
+                "{{ date('unknown') }}",
+                "{{ date('2026-10-05', '%Y', 'INVALID') }}",
+                "{{ date('2026-10-05', '%') }}",
+                "{{ for_humans(true) }}",
+            ] {
+                assert!(
+                    Blade::render(invalid, &ViewData::new()).is_err(),
+                    "{invalid}"
+                );
+            }
+        })
+        .await;
+    Ok(())
 }
 
 #[tokio::test]

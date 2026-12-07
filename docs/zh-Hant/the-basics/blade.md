@@ -51,6 +51,10 @@ Blade 範本使用 `.blade.html` 副檔名。一般 `.html` 視圖以 UTF-8 HTML
 
 將 `$query`、`$parameter` 和 `$candidates` 作為視圖資料傳入。使用 `Arr::except($query, [$parameter])` 只刪除語言參數。保留預設跳脫輸出：查詢編碼與 HTML 跳脫各有作用。上述助手也可用於子視圖及元件屬性；模板不執行任意 PHP 函式或靜態方法。
 
+### 日期格式化 {#date-helpers}
+
+使用 `date($value)` 依 UTC 展示日期，也可使用 `date($value, '%Y-%m-%d', 'America/Chicago')` 指定格式與時區。助手接受日期字串、時間戳記及 Unix 整數秒。`for_humans($value)` 和 `compact_for_humans($value)` 依應用程式時鐘展示相對時間。空值轉譯為空字串。
+
 ### 請求與設定讀取 {#request-config-helpers}
 
 HTTP 視圖可直接讀取目前請求與已載入的設定，不必由控制器重複傳入：
