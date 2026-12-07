@@ -177,6 +177,8 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 Run `search:index` to synchronize text, filter and sort fields, then use `search:import Post` for existing records. The index orders searchable attributes by descending `#[search(weight = …)]`. An explicit sort takes priority and breaks ties by descending primary key unless the query already sorts by that key. Index creation and settings changes are ready when `search:index` returns. Document writes and deletions become visible after Meilisearch processes their tasks.
 
+For models without application-provided vectors, set `MEILISEARCH_EMBEDDER` to the name of an existing embedder on the index. To let `search:index` configure the embedder, set `MEILISEARCH_EMBEDDING_SOURCE` to `huggingFace` or `openAi` and set `MEILISEARCH_EMBEDDING_MODEL`. `openAi` also requires `MEILISEARCH_EMBEDDING_API_KEY`. Choose one configuration. The managed embedder uses the reserved name `application` and the model's searchable text fields. Run `search:index Post` after changing or removing the managed model. Use `semantic()` or `hybrid()` to search, and `min_similarity(...)` to set a ranking score threshold.
+
 ### Typesense {#typesense}
 
 Set `SEARCH_ENGINE=typesense` and provide the server's `TYPESENSE_API_KEY`. The defaults for `TYPESENSE_HOST`, `TYPESENSE_PORT`, and `TYPESENSE_PROTOCOL` are `localhost`, `8108`, and `http`.

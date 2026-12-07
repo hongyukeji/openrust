@@ -1,5 +1,12 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
+use axum::{Json as WireJson, Router as WireRouter, extract::State, routing::get};
 use openrust::{
     contracts::foundation::Application as _,
     database::{Db, query::Vector},
@@ -56,7 +63,20 @@ async fn ranked_results() -> Result<Json<Vec<i64>>, HttpError> {
     Ok(Json(articles.iter().map(|article| article.id).collect()))
 }
 
+async fn native_meaning_results() -> Result<Json<Vec<i64>>, HttpError> {
+    let keys = Article::search("meaning")
+        .semantic()
+        .min_similarity(0.8)
+        .keys()
+        .await?;
+    Ok(Json(keys))
+}
+
 fn application(host: &str, key: &str, prefix: &str) -> TestApp {
+    application_with_embedder(host, key, prefix, json!({}))
+}
+
+fn application_with_embedder(host: &str, key: &str, prefix: &str, settings: Value) -> TestApp {
     let app = TestApp::create(|builder| {
         builder
             .with_config(|root, _| {
@@ -66,6 +86,7 @@ fn application(host: &str, key: &str, prefix: &str) -> TestApp {
             .with_routing(Routing::default().api(|router: &mut Router| {
                 router.get("/ranked-articles", ranked_results)?;
                 router.get("/meaning", meaning_results)?;
+                router.get("/native-meaning", native_meaning_results)?;
                 Ok(())
             }))
             .with_services(|services| {
@@ -85,13 +106,17 @@ fn application(host: &str, key: &str, prefix: &str) -> TestApp {
             })
     })
     .unwrap();
-    let config = json!({
+    let mut config = json!({
         "app":{"env":"testing","locale":"en"},
         "database":{"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}}},
         "cache":{"default":"array","stores":{"array":{"driver":"array"}}},
         "queue":{"default":"database","connections":{"database":{"driver":"database","connection":"sqlite","table":"jobs","queue":"search","retry_after":90}},"failed":{"driver":"null"}},
         "search":{"engine":"Meilisearch","prefix":prefix,"engines":{"meilisearch":{"host":host,"key":key}}},
     });
+    config["search"]["engines"]["meilisearch"]
+        .as_object_mut()
+        .unwrap()
+        .extend(settings.as_object().unwrap().clone());
     std::fs::write(
         app.app().base_path().join("search.json"),
         config.to_string(),
@@ -450,4 +475,243 @@ async fn native_meilisearch_imports_and_queries_application_vectors() {
         .await
         .assert_successful();
     wait_for_idle(&client, &host, &key, &index).await;
+}
+
+#[tokio::test]
+async fn native_meilisearch_queries_a_named_rest_embedder() {
+    let Ok(host) = std::env::var("TEST_MEILISEARCH_URL") else {
+        assert!(std::env::var_os("REQUIRE_MEILISEARCH").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_MEILISEARCH_KEY").unwrap();
+    let prefix = format!("native_semantic_{}_", std::process::id());
+    let index = format!("{prefix}articles");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let routes = WireRouter::new()
+        .route(
+            "/embed",
+            axum::routing::post(
+                |State(calls): State<Arc<AtomicUsize>>, WireJson(input): WireJson<Value>| async move {
+                    let text = input["input"].as_str().unwrap();
+                    if text == "meaning" {
+                        calls.fetch_add(1, Ordering::Relaxed);
+                    }
+                    let vector = if text.contains("unrelated") {
+                        [0.0, 1.0]
+                    } else {
+                        [1.0, 0.0]
+                    };
+                    WireJson(json!({"embedding":vector}))
+                },
+            ),
+        )
+        .with_state(calls.clone());
+    let service = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let mut app = application_with_embedder(&host, &key, &prefix, json!({"embedder":"fixture"}));
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .get_schema_builder()
+                .create("articles", |table| {
+                    table.id();
+                    table.string("title", 128);
+                    table.string("body", 128);
+                    table.boolean("visible");
+                    table.integer("priority");
+                })
+                .await
+                .unwrap();
+            search::without_syncing(async || {
+                create_article(1, "relevant", "straw", true).await?;
+                create_article(2, "unrelated", "needle", true).await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+    app.artisan(["search:index", "Article"])
+        .await
+        .assert_successful();
+    let settings_url = format!("{host}/indexes/{index}/settings");
+    client
+        .patch(&settings_url)
+        .bearer_auth(&key)
+        .json(&json!({"embedders":{
+            "application":{"source":"userProvided","dimensions":2},
+            "fixture":{
+                "source":"rest", "url":format!("http://{address}/embed"), "dimensions":2,
+                "request":{"input":"{{text}}"}, "response":{"embedding":"{{embedding}}"},
+                "documentTemplate":"{{doc.title}}"
+            }
+        }}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.artisan(["search:index", "Article"])
+        .await
+        .assert_successful();
+    let settings: Value = client
+        .get(settings_url)
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(settings["embedders"].get("application").is_none());
+    assert_eq!(settings["embedders"]["fixture"]["source"], "rest");
+    app.artisan(["search:import", "Article"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.get("/api/native-meaning")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!([1]));
+    assert!(calls.load(Ordering::Relaxed) > 0);
+    app.app()
+        .scope(async {
+            let page = Article::search("meaning")
+                .hybrid()
+                .weights(1.0, 2.0)
+                .paginate(1)
+                .await
+                .unwrap();
+            assert_eq!(page.items()[0].id, 1);
+        })
+        .await;
+    app.artisan(["search:delete-index", "Article"])
+        .await
+        .assert_successful();
+    service.abort();
+}
+
+#[tokio::test]
+async fn meilisearch_artisan_manages_only_its_own_embedder() {
+    for (settings, message) in [
+        (
+            json!({"embedder":"fixture","embedding_source":"openAi"}),
+            "只能设置一个",
+        ),
+        (
+            json!({"embedding_source":"unknown"}),
+            "仅支持 huggingFace 或 openAi",
+        ),
+        (
+            json!({"embedding_source":"huggingFace"}),
+            "MEILISEARCH_EMBEDDING_MODEL",
+        ),
+        (
+            json!({"embedding_source":"openAi","embedding_model":"text-embedding-3-small"}),
+            "MEILISEARCH_EMBEDDING_API_KEY",
+        ),
+    ] {
+        let error = application_with_embedder("http://localhost:7700", "", "", settings)
+            .boot()
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+    }
+
+    let current = Arc::new(Mutex::new(
+        json!({"embedders":{"fixture":{"source":"rest"}}}),
+    ));
+    let patches = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let routes = WireRouter::new()
+        .route("/indexes/articles", get(|| async { WireJson(json!({})) }))
+        .route(
+            "/indexes/articles/settings",
+            get({
+                let current = current.clone();
+                move || async move { WireJson(current.lock().unwrap().clone()) }
+            })
+            .patch({
+                let current = current.clone();
+                let patches = patches.clone();
+                move |WireJson(input): WireJson<Value>| async move {
+                    if let Some(changes) = input["embedders"].as_object() {
+                        let mut current = current.lock().unwrap();
+                        let embedders = current["embedders"].as_object_mut().unwrap();
+                        for (name, settings) in changes {
+                            if settings.is_null() {
+                                embedders.remove(name);
+                            } else {
+                                let mut settings = settings.clone();
+                                if settings.get("apiKey").is_some() {
+                                    settings["apiKey"] = json!("masked");
+                                }
+                                embedders.insert(name.clone(), settings);
+                            }
+                        }
+                    }
+                    patches.lock().unwrap().push(input);
+                    WireJson(json!({"taskUid":1}))
+                }
+            }),
+        )
+        .route(
+            "/tasks/1",
+            get(|| async { WireJson(json!({"status":"succeeded"})) }),
+        );
+    let service = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    let mut app = application_with_embedder(
+        &address,
+        "",
+        "",
+        json!({
+            "embedding_source":"openAi","embedding_model":"text-embedding-3-small",
+            "embedding_api_key":"fixture-provider-key"
+        }),
+    );
+    for _ in 0..2 {
+        app.artisan(["search:index", "Article"])
+            .await
+            .assert_successful();
+    }
+    let mut named = application_with_embedder(&address, "", "", json!({"embedder":"application"}));
+    named
+        .artisan(["search:index", "Article"])
+        .await
+        .assert_successful();
+    let mut unconfigured = application(&address, "", "");
+    unconfigured
+        .artisan(["search:index", "Article"])
+        .await
+        .assert_successful();
+    let patches = patches.lock().unwrap();
+    assert_eq!(patches.len(), 4);
+    assert_eq!(
+        patches[0]["embedders"],
+        json!({"application":{
+            "source":"openAi","model":"text-embedding-3-small",
+            "documentTemplate":"{{doc.body}}\n\n{{doc.title}}","apiKey":"fixture-provider-key"
+        }})
+    );
+    assert!(patches[1].get("embedders").is_none());
+    assert!(patches[2].get("embedders").is_none());
+    assert_eq!(patches[3]["embedders"], json!({"application":null}));
+    assert_eq!(
+        current.lock().unwrap()["embedders"],
+        json!({"fixture":{"source":"rest"}})
+    );
+    service.abort();
 }

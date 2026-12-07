@@ -16,6 +16,7 @@ use super::{
 };
 
 const HOST: &str = "http://localhost:7700";
+const MANAGED_EMBEDDER: &str = "application";
 const INDEX_SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
 const RANKING_RULES: &[&str] = &[
     "words",
@@ -31,6 +32,10 @@ const RANKING_RULES: &[&str] = &[
 struct Settings {
     host: String,
     key: Option<String>,
+    embedder: Option<String>,
+    embedding_source: Option<String>,
+    embedding_model: Option<String>,
+    embedding_api_key: Option<String>,
 }
 
 impl Default for Settings {
@@ -38,11 +43,28 @@ impl Default for Settings {
         Self {
             host: HOST.into(),
             key: None,
+            embedder: None,
+            embedding_source: None,
+            embedding_model: None,
+            embedding_api_key: None,
         }
     }
 }
 
-pub(super) struct Meilisearch(Settings);
+enum Embedder {
+    Named(String),
+    Managed {
+        source: String,
+        model: String,
+        api_key: Option<String>,
+    },
+}
+
+pub(super) struct Meilisearch {
+    host: String,
+    key: Option<String>,
+    embedder: Option<Embedder>,
+}
 
 impl Meilisearch {
     pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
@@ -62,19 +84,64 @@ impl Meilisearch {
                 "Meilisearch 地址必须为有效的 HTTP 或 HTTPS URL",
             ));
         }
-        Ok(Self(settings))
+        let name = settings.embedder.filter(|value| !value.is_empty());
+        let source = settings.embedding_source.filter(|value| !value.is_empty());
+        let embedder = match (name, source) {
+            (Some(_), Some(_)) => {
+                return Err(crate::fail(
+                    "MEILISEARCH_EMBEDDER 与 MEILISEARCH_EMBEDDING_SOURCE 只能设置一个",
+                ));
+            }
+            (Some(name), None) => Some(Embedder::Named(name)),
+            (None, None) => None,
+            (None, Some(source)) => {
+                if !matches!(source.as_str(), "huggingFace" | "openAi") {
+                    return Err(crate::fail(
+                        "MEILISEARCH_EMBEDDING_SOURCE 仅支持 huggingFace 或 openAi",
+                    ));
+                }
+                let model = settings
+                    .embedding_model
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| {
+                        crate::fail("配置 Meilisearch 嵌入来源后须设置 MEILISEARCH_EMBEDDING_MODEL")
+                    })?;
+                let api_key = if source == "openAi" {
+                    Some(
+                        settings
+                            .embedding_api_key
+                            .filter(|value| !value.is_empty())
+                            .ok_or_else(|| {
+                                crate::fail("使用 openAi 嵌入须设置 MEILISEARCH_EMBEDDING_API_KEY")
+                            })?,
+                    )
+                } else {
+                    None
+                };
+                Some(Embedder::Managed {
+                    source,
+                    model,
+                    api_key,
+                })
+            }
+        };
+        Ok(Self {
+            host: host.as_str().trim_end_matches('/').into(),
+            key: settings.key,
+            embedder,
+        })
     }
 
     fn request(&self) -> Result<PendingRequest> {
         let request = Http::accept_json()?.without_redirecting();
-        Ok(match self.0.key.as_deref().filter(|key| !key.is_empty()) {
+        Ok(match self.key.as_deref().filter(|key| !key.is_empty()) {
             Some(key) => request.with_token(key),
             None => request,
         })
     }
 
     fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.0.host.trim_end_matches('/'))
+        format!("{}{path}", self.host)
     }
 
     fn index_url(&self, name: &str, suffix: &str) -> Result<String> {
@@ -188,13 +255,23 @@ impl Engine for Meilisearch {
             }
         };
         if let Some((vector, similarity, ratio)) = semantics {
-            let vector = vector.as_ref().ok_or_else(|| crate::fail(
-                "Meilisearch 语义搜索需要在模型上声明 embedding(dimensions = N) 并注册应用嵌入函数",
-            ))?;
-            body.insert("vector".into(), json!(vector));
+            let name = if let Some(vector) = vector {
+                body.insert("vector".into(), json!(vector));
+                EMBEDDING_COLUMN
+            } else {
+                match &self.embedder {
+                    Some(Embedder::Named(name)) => name,
+                    Some(Embedder::Managed { .. }) => MANAGED_EMBEDDER,
+                    None => {
+                        return Err(crate::fail(
+                            "Meilisearch 语义搜索需要应用向量或已配置的 Meilisearch 嵌入器",
+                        ));
+                    }
+                }
+            };
             body.insert(
                 "hybrid".into(),
-                json!({"embedder":EMBEDDING_COLUMN,"semanticRatio":ratio}),
+                json!({"embedder":name,"semanticRatio":ratio}),
             );
             if let Some(similarity) = similarity {
                 body.insert("rankingScoreThreshold".into(), json!(similarity));
@@ -298,14 +375,55 @@ impl Engine for Meilisearch {
             "filterableAttributes": marked(|field| field.filter),
             "sortableAttributes": marked(|field| field.sort),
         });
+        let existing = &current["embedders"];
+        let mut embedders = serde_json::Map::new();
         if let Some(dimensions) = index.dimensions {
-            let wanted = json!({"source":"userProvided","dimensions":dimensions});
-            let existing = &current["embedders"][EMBEDDING_COLUMN];
-            if existing["source"] != wanted["source"] || existing["dimensions"] != dimensions {
-                body["embedders"] = json!({EMBEDDING_COLUMN: wanted});
+            embedders.insert(
+                EMBEDDING_COLUMN.into(),
+                json!({"source":"userProvided","dimensions":dimensions}),
+            );
+        } else if let Some(Embedder::Managed {
+            source,
+            model,
+            api_key,
+        }) = &self.embedder
+        {
+            let template = index
+                .fields
+                .iter()
+                .filter(|field| field.text.is_some())
+                .map(|field| format!("{{{{doc.{}}}}}", field.name))
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            let mut managed = json!({"source":source,"model":model,"documentTemplate":template});
+            if let Some(key) = api_key {
+                managed["apiKey"] = json!(key);
             }
+            embedders.insert(MANAGED_EMBEDDER.into(), managed);
         }
-        let response = self.request()?.patch(&settings_url, &body).await?;
+        let using_named =
+            matches!(&self.embedder, Some(Embedder::Named(name)) if name == MANAGED_EMBEDDER);
+        if !using_named && existing.get(MANAGED_EMBEDDER).is_some() {
+            embedders.entry(MANAGED_EMBEDDER).or_insert(Value::Null);
+        }
+        embedders.retain(|name, wanted| {
+            !wanted.as_object().is_some_and(|fields| {
+                fields
+                    .iter()
+                    .all(|(field, value)| field == "apiKey" || existing[name][field] == *value)
+            })
+        });
+        let mut request = self.request()?;
+        if !embedders.is_empty() {
+            if embedders
+                .values()
+                .any(|value| value.get("apiKey").is_some())
+            {
+                request = request.redact_payload();
+            }
+            body["embedders"] = Value::Object(embedders);
+        }
+        let response = request.patch(&settings_url, &body).await?;
         self.wait_for_task(success(response)?.json()?, "更新索引设置", false)
             .await
     }

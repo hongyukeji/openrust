@@ -1088,6 +1088,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 和 Rust 1.95.0 下经本地 TCP HTTP 服务验证 2 项 Turbopuffer 回归。应用模型搜索和 Artisan 覆盖向量结构、应用向量及空文档零向量、原生文本输入、ANN、混合查询权重、嵌套响应、分页及阈值错误。托管服务仍待能创建、查询和删除测试命名空间的密钥。三库同步 6 项、骨架配置 3 项、三语构建与 24 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-turbopuffer-vectors/`。
 - Meilisearch 1.15.2 的 2 项回归、Windows 严格 Clippy 和全仓格式检查通过。品牌扫描保持基线的 44 项诊断。
 
+## LR-03 Meilisearch 原生嵌入
+
+- 从 `master` 的 `77339b1d5eb2069ada3dae1d8144b50f2d13fb5b` 接续。核对固定 Laravel Rust 的命名嵌入器、配置校验、索引设置同步和语义请求。保留四个环境变量入口。框架管理的服务端名称按项目品牌约定使用 `application`，模型自带向量时沿用 `embedding`。 [固定配置](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/config.rs) · [固定驱动](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/engines/meilisearch.rs)
+- WSL2 Ubuntu 24.04 和 Rust 1.95.0 下构建 `cargo test --locked --offline -p openrust-framework --features inertia --test search_meilisearch --no-run`。4 项消费者通过。真实 Meilisearch 1.15.2 连接本地 REST 嵌入器，覆盖 Artisan 同步和导入、保留手动配置、移除受管理名称、HTTP 语义检索、混合分页，以及应用向量、文本和 Worker 回归。独立本地 HTTP 服务验证 OpenAI 设置、文档模板、重复同步、切换和启动失败。直接连接 OpenAI 需要获授权的嵌入 API 密钥，Hugging Face 验收需要 Meilisearch 可用的模型权重。 [REST 嵌入协议](https://www.meilisearch.com/blog/meilisearch-1-10)
+- 三库同步 6 项、骨架配置 3 项、全仓格式、Windows 严格 Clippy、三语文档构建及 24 项浏览器检查通过。品牌扫描保持基线 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-meilisearch-embedders/`。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

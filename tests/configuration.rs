@@ -116,10 +116,17 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         json!({"client_id":"google-client","client_secret":"google-secret","redirect":"/google/callback"})
     );
     for (settings, expected) in [
-        ("", json!({"host":"http://localhost:7700","key":null})),
         (
-            "MEILISEARCH_HOST=http://127.0.0.1:7701\nMEILISEARCH_KEY=test-key\n",
-            json!({"host":"http://127.0.0.1:7701","key":"test-key"}),
+            "",
+            json!({"host":"http://localhost:7700","key":null,"embedder":null,"embedding_source":null,"embedding_model":null,"embedding_api_key":null}),
+        ),
+        (
+            "MEILISEARCH_HOST=http://127.0.0.1:7701\nMEILISEARCH_KEY=test-key\nMEILISEARCH_EMBEDDER=custom\n",
+            json!({"host":"http://127.0.0.1:7701","key":"test-key","embedder":"custom","embedding_source":null,"embedding_model":null,"embedding_api_key":null}),
+        ),
+        (
+            "MEILISEARCH_EMBEDDING_SOURCE=openAi\nMEILISEARCH_EMBEDDING_MODEL=text-embedding-3-small\nMEILISEARCH_EMBEDDING_API_KEY=fixture-provider-key\n",
+            json!({"host":"http://localhost:7700","key":null,"embedder":null,"embedding_source":"openAi","embedding_model":"text-embedding-3-small","embedding_api_key":"fixture-provider-key"}),
         ),
     ] {
         fs::write(

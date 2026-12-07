@@ -177,6 +177,8 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 執行 `search:index` 同步文字、篩選和排序欄位，再用 `search:import Post` 匯入既有記錄。索引依 `#[search(weight = …)]` 由高到低排列可搜尋屬性。查詢明確指定的排序優先，同值預設依主鍵遞減排序，已有主鍵排序時沿用查詢設定。`search:index` 返回時索引和設定已就緒。文件寫入和刪除在 Meilisearch 處理對應任務後可見。
 
+模型未宣告應用程式向量時，可以用 `MEILISEARCH_EMBEDDER` 選擇索引中既有的嵌入器。若由 `search:index` 設定嵌入器，請將 `MEILISEARCH_EMBEDDING_SOURCE` 設為 `huggingFace` 或 `openAi`，並設定 `MEILISEARCH_EMBEDDING_MODEL`。`openAi` 也需要 `MEILISEARCH_EMBEDDING_API_KEY`。兩種設定擇一使用。框架管理的嵌入器使用保留名稱 `application`，以模型的可搜尋文字欄位作為輸入。變更或移除受管理的模型後，請執行 `search:index Post`。使用 `semantic()` 或 `hybrid()` 檢索，並以 `min_similarity(...)` 設定排名分數閾值。
+
 ### Typesense {#typesense}
 
 設定 `SEARCH_ENGINE=typesense` 並提供伺服器的 `TYPESENSE_API_KEY`。`TYPESENSE_HOST`、`TYPESENSE_PORT` 和 `TYPESENSE_PROTOCOL` 分別預設為 `localhost`、`8108` 和 `http`。

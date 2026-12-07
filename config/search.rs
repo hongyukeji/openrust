@@ -17,6 +17,10 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "meilisearch": {
                     "host": get(env, "MEILISEARCH_HOST", "http://localhost:7700")?,
                     "key": get(env, "MEILISEARCH_KEY", Value::Null)?,
+                    "embedder": get(env, "MEILISEARCH_EMBEDDER", Value::Null)?,
+                    "embedding_source": get(env, "MEILISEARCH_EMBEDDING_SOURCE", Value::Null)?,
+                    "embedding_model": get(env, "MEILISEARCH_EMBEDDING_MODEL", Value::Null)?,
+                    "embedding_api_key": get(env, "MEILISEARCH_EMBEDDING_API_KEY", Value::Null)?,
                 },
             })
         }
