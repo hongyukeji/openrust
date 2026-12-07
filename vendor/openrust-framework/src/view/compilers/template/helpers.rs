@@ -29,6 +29,7 @@ enum Operation {
     Request(RequestOperation),
     Head,
     VendorAsset,
+    Feature,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -76,6 +77,7 @@ impl Helper {
             ("old", Operation::Request(RequestOperation::Old), 0, 2),
             ("config", Operation::Config, 1, 2),
             ("head", Operation::Head, 0, 0),
+            ("feature", Operation::Feature, 1, 1),
             ("route", Operation::Route, 1, 3),
             ("vendor_asset", Operation::VendorAsset, 2, 2),
             ("URL::route", Operation::Route, 1, 3),
@@ -315,6 +317,15 @@ impl Helper {
             Operation::Head => crate::head::render()
                 .map(|html| ViewValue::String(html.to_string()))
                 .map_err(|source| super::ViewError::RenderFailed(Box::new(source))),
+            Operation::Feature => {
+                let name = arguments[0]
+                    .as_ref()
+                    .as_str()
+                    .ok_or_else(|| render_error("特性名称必须是字符串"))?;
+                crate::feature::template_value(name)
+                    .map(ViewValue::from)
+                    .map_err(|source| super::ViewError::RenderFailed(Box::new(source)))
+            }
             Operation::Config | Operation::HasConfig => {
                 let key = arguments[0]
                     .as_ref()

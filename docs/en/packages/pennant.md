@@ -85,6 +85,18 @@ Attach `RequireFeature::new(checkout_preview)` with `.middleware(...)` on a rout
 
 An inactive flag returns HTTP 400 by default. Debug responses include the stored flag name. Use `RequireFeature::new(checkout_preview).otherwise(upgrade)` to run an alternative route handler that can receive the original request's arguments and injected services. For scopes such as teams, resolve the scope in application middleware and call `scope.features().active(flag).await?`.
 
+## Sharing flags with Blade {#share-features}
+
+Attach `openrust::feature::ShareFeatures::<User>::new()` to a route or web middleware group. Each request loads the current user's flags, or their guest values, together with global flags in one batch. Later typed checks in the same request reuse the stored values already loaded.
+
+```blade
+@if(feature('checkout-preview'))
+    <a href="/checkout">Try the checkout preview</a>
+@endif
+```
+
+`feature(name)` returns `false` for an inactive flag and the JSON value for an active flag. Use the stored name. Rendering fails if the route is missing `ShareFeatures`, the flag is unknown, or its scope belongs to another type.
+
 ## Feature classes {#feature-classes}
 
 Implement `FeatureDefinition`, then register an asynchronous factory with `define_class`. The factory may resolve container dependencies. `name` supplies a custom name; `accepts_null_scope` explicitly replaces PHP parameter reflection. A non-null result from `before` overrides stored values without persisting it. Values already cached take precedence; `flush_cache` lets the hook run again. Returning `None` from `before` delegates to the driver.

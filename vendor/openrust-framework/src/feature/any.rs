@@ -6,10 +6,10 @@ use std::{
 };
 
 use futures_util::future::BoxFuture;
-use serde_json::Value as Json;
+use serde_json::{Map, Value as Json};
 
 use super::{
-    __Registration, __Store, Feature, HasFeatures, ScopeKey,
+    __Registration, __Store, Feature, Global, HasFeatures, ScopeKey,
     check::{self, Check, Lookup},
     sealed::Value as _,
 };
@@ -151,10 +151,40 @@ pub(super) async fn find_for<S: HasFeatures>(
         .map(|name| AnyFlag(Kind::External(Arc::from(name)))))
 }
 
-pub(super) async fn all_for<S: HasFeatures>(
-    scope: Option<&S>,
-) -> Result<serde_json::Map<String, Json>> {
+pub(super) async fn all_for<S: HasFeatures>(scope: Option<&S>) -> Result<Map<String, Json>> {
     let store = super::store().await?;
+    let flags = flags_for(scope, store.as_ref()).await?;
+    values(&flags, store.as_ref()).await
+}
+
+pub(super) async fn shared_for<U: HasFeatures>(user: Option<&U>) -> Result<Map<String, Json>> {
+    let store = super::store().await?;
+    let mut flags = flags_for(user, store.as_ref()).await?;
+    flags.extend(flags_for(Some(&Global), store.as_ref()).await?);
+    flags.sort_by(|left, right| left.flag.name().cmp(right.flag.name()));
+    values(&flags, store.as_ref()).await
+}
+
+struct ScopedFlag<'a> {
+    flag: AnyFlag,
+    scope: Erased<'a>,
+    key: ScopeKey,
+}
+
+impl<'a> ScopedFlag<'a> {
+    fn new<S: HasFeatures>(flag: AnyFlag, scope: Option<&'a S>, key: ScopeKey) -> Self {
+        Self {
+            flag,
+            scope: scope.map(|scope| scope as &(dyn Any + Send + Sync)),
+            key,
+        }
+    }
+}
+
+async fn flags_for<'a, S: HasFeatures>(
+    scope: Option<&'a S>,
+    store: &dyn __Store,
+) -> Result<Vec<ScopedFlag<'a>>> {
     let key = check::key(scope);
     let mut flags = defined()
         .filter(|flag| flag.is_for::<S>())
@@ -164,41 +194,33 @@ pub(super) async fn all_for<S: HasFeatures>(
             flags.push(AnyFlag(Kind::External(Arc::from(name))));
         }
     }
-    values(scope, &flags, store.as_ref()).await
+    Ok(flags
+        .into_iter()
+        .map(|flag| ScopedFlag::new(flag, scope, key.clone()))
+        .collect())
 }
 
-async fn values<S: HasFeatures>(
-    scope: Option<&S>,
-    flags: &[AnyFlag],
-    store: &dyn __Store,
-) -> Result<serde_json::Map<String, Json>> {
+async fn values(flags: &[ScopedFlag<'_>], store: &dyn __Store) -> Result<Map<String, Json>> {
     let check = Check::current()?;
-    let erased = scope.map(|scope| scope as &(dyn Any + Send + Sync));
-    let external_key = check::key(scope);
-    let mut resolved = serde_json::Map::new();
+    let mut resolved = vec![Json::Null; flags.len()];
     let mut pending = Vec::new();
-    for flag in flags {
+    for (index, ScopedFlag { flag, scope, key }) in flags.iter().enumerate() {
         let lookup = match &flag.0 {
-            Kind::Defined(flag) => {
-                AnyFlag::expect_scope::<S>(flag)?;
-                (flag.lookup)(&check, erased)?
-            }
-            Kind::External(name) => match check.memo(name, &external_key) {
+            Kind::Defined(flag) => (flag.lookup)(&check, *scope)?,
+            Kind::External(name) => match check.memo(name, key) {
                 Some(value) => Lookup::Decided(value),
-                None => Lookup::Missing(external_key.clone()),
+                None => Lookup::Missing(key.clone()),
             },
         };
         match lookup {
-            Lookup::Decided(value) => {
-                resolved.insert(flag.name().into(), value);
-            }
-            Lookup::Missing(key) => pending.push((flag, key)),
+            Lookup::Decided(value) => resolved[index] = value,
+            Lookup::Missing(key) => pending.push((index, key)),
         }
     }
     if !pending.is_empty() {
         let names = pending
             .iter()
-            .map(|(flag, _)| flag.name())
+            .map(|(index, _)| flags[*index].flag.name())
             .collect::<Vec<_>>();
         let mut keys = pending
             .iter()
@@ -207,10 +229,11 @@ async fn values<S: HasFeatures>(
         keys.sort_unstable();
         keys.dedup();
         let mut stored = store.get_many(&names, &keys).await?;
-        for (flag, key) in pending {
+        for (index, key) in pending {
+            let ScopedFlag { flag, scope, .. } = &flags[index];
             let record = stored.remove(&(flag.name().into(), key.as_str().into()));
-            let value = match &flag.0 {
-                Kind::Defined(flag) => (flag.settle)(&check, store, erased, key, record).await?,
+            resolved[index] = match &flag.0 {
+                Kind::Defined(flag) => (flag.settle)(&check, store, *scope, key, record).await?,
                 Kind::External(name) => check.remember(
                     name,
                     key,
@@ -220,9 +243,13 @@ async fn values<S: HasFeatures>(
                         .unwrap_or(Json::Bool(false)),
                 ),
             };
-            resolved.insert(flag.name().into(), value);
         }
     }
+    let mut resolved = flags
+        .iter()
+        .zip(resolved)
+        .map(|(entry, value)| (entry.flag.name().to_owned(), value))
+        .collect::<Map<_, _>>();
     resolved.sort_keys();
     Ok(resolved)
 }
@@ -336,7 +363,8 @@ impl<S: HasFeatures> __For<S> for &AnyFlag {
             AnyFlag::expect_scope::<S>(flag)?;
         }
         let store = super::store().await?;
-        let mut results = values(scope, std::slice::from_ref(self), store.as_ref()).await?;
+        let flags = [ScopedFlag::new(self.clone(), scope, check::key(scope))];
+        let mut results = values(&flags, store.as_ref()).await?;
         Ok(results
             .remove(self.name())
             .expect("每个已查询特性都有返回值"))

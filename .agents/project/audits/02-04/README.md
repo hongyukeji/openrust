@@ -1246,6 +1246,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 实际 HTTP 验证登录和游客、可选用户作用域、全局富值、同一路由的多个守卫、调试与生产文案、POST 备用处理器的原正文和注入服务，以及保留解析器返回的 422。独立 Rust 消费者可以挂载全局守卫，尝试挂载团队特性时得到预期的 E0277 提示。WSL2 Linux x86_64 和 Rust 1.95.0 的 Pennant 组合 Inertia 套件共 29 项通过，含原有认证和 Worker 回归。
 - 根应用关闭 Pennant、单独启用及组合 Inertia 均通过包发现、配置缓存和 Artisan 命令检查。启用组合还验证了资源发布及特性类生成。定向严格 Clippy、三语站点构建、36 项浏览器检查及全仓格式检查通过。品牌扫描维持 44 处既有诊断。日志见 `target/tmp/rel-v01-wsl/lr05-pennant-require/`。继续实现 `ShareFeatures`、模板消费及其余配置与命令契约。
 
+## LR-05 Pennant 请求共享与 Blade 消费
+
+- 从 `master` 的 `cf9abc0fc` 接续。`ShareFeatures::<User>` 用当前请求身份同时读取用户和全局特性，游客使用访客作用域。跨作用域的批量读取复用已有类型化解析、替身、外部名称和缓存。模板接入 OpenRust 的 Blade `feature(name)`，响应保留布尔值和 JSON 富值。 [固定 Rust 中间件与模板契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/middleware.rs)
+- 实际 Artisan 建表及 HTTP Blade 消费验证登录和游客请求。每个请求对特性表只有一次批量查询，绑定同时包含全局与用户或游客作用域。后续检查复用结果。覆盖缺少中间件、未知名称建议和其他作用域错误。WSL2 Linux x86_64 使用 Rust 1.95.0，SQLite 扩展套件 30 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的存储回归各 14 项通过。
+- 根应用关闭 Pennant、单独启用及组合 Inertia 均通过包发现、配置缓存和 Artisan 检查。定向严格 Clippy、全仓格式、三语站点构建和 36 项浏览器检查通过。品牌扫描维持 44 处既有诊断。日志见 `target/tmp/rel-v01-wsl/lr05-pennant-share/`。类型化配置读取和注入、重复名称的独立消费者，以及 Artisan 与类型化存储的一致性继续对齐。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

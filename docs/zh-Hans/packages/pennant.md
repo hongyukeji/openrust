@@ -85,6 +85,18 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 特性未启用时默认返回 HTTP 400，调试响应会包含特性的存储名称。使用 `RequireFeature::new(checkout_preview).otherwise(upgrade)` 可运行备用路由处理器，它可以读取原请求的参数和注入服务。团队等其他作用域由应用中间件解析，再调用 `scope.features().active(flag).await?`。
 
+## 与 Blade 共享特性 {#share-features}
+
+将 `openrust::feature::ShareFeatures::<User>::new()` 加到路由或 Web 中间件组。每个请求会批量读取当前用户或游客的特性以及全局特性。同一请求后续的类型化检查会复用已加载的存储值。
+
+```blade
+@if(feature('checkout-preview'))
+    <a href="/checkout">试用新版结账</a>
+@endif
+```
+
+`feature(name)` 在特性未启用时返回 `false`，启用时返回其 JSON 值。请使用特性的存储名称。路由缺少 `ShareFeatures`、特性未知或特性属于其他类型的作用域时，模板会报告渲染错误。
+
 ## 类式特性 {#feature-classes}
 
 实现 `FeatureDefinition`，用 `define_class` 登记异步工厂。工厂可以解析容器依赖。`name` 指定自定义名称；`accepts_null_scope` 显式替代 PHP 参数反射。`before` 返回非空结果时覆盖已存储值，但不会持久化覆盖值。已有缓存优先；`flush_cache` 后重新运行钩子。`before` 返回 `None` 时交由驱动处理。

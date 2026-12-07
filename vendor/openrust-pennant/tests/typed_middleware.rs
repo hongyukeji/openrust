@@ -2,13 +2,15 @@ use openrust::{
     auth::{AuthManager, Authenticatable, RememberToken},
     container::Inject,
     contracts::auth::Authenticatable as RequestUser,
-    feature::{RequireFeature, flag},
+    database::{DatabaseManager, events::QueryBindings},
+    feature::{self, HasFeatures, RequireFeature, ScopeKey, ShareFeatures, flag},
     foundation::{Application, configuration::Routing},
     hash::PasswordHash,
-    http::{HttpFuture, Json, Method, StatusCode},
+    http::{Html, HttpFuture, Json, Method, StatusCode},
     routing::Router,
     support::{ProviderResult, ServiceProvider},
     testing::{MakesHttpRequests, TestApp, TestRequest},
+    view::{Blade, ViewData},
 };
 use openrust_pennant::PennantServiceProvider;
 use serde_json::{Value, json};
@@ -38,6 +40,34 @@ fn global_banner() -> Option<String> {
 #[flag]
 fn planned() -> openrust::Result<bool> {
     Err(openrust::abort_with(422, "读取发布配置失败"))
+}
+
+struct Team;
+
+impl HasFeatures for Team {
+    fn feature_key(&self) -> ScopeKey {
+        ScopeKey::new("Team", 1)
+    }
+}
+
+#[flag]
+fn team_preview(_: &Team) -> bool {
+    true
+}
+
+async fn shared_page() -> openrust::Result<Html> {
+    let banner = feature::value(global_banner).await?;
+    let data = ViewData::from([("banner".into(), banner.into())]);
+    Ok(Html::raw(Blade::render(
+        "@if(feature('member-preview'))\nmember\n@endif\n@if(feature('guest_preview'))\nguest\n@endif\n{{ feature('global_banner') }} {{ $banner }}",
+        &data,
+    )?))
+}
+
+fn template_error(template: &str) -> String {
+    let error = Blade::render(template, &ViewData::new()).unwrap_err();
+    let source = std::error::Error::source(&error).expect("模板错误应包含具体原因");
+    source.to_string()
 }
 
 struct Customers;
@@ -83,14 +113,15 @@ async fn served() -> &'static str {
     "preview"
 }
 
-fn app(debug: bool) -> TestApp {
+fn app(debug: bool, store: &'static str) -> TestApp {
     TestApp::create(|builder| {
         builder
             .with_env("PENNANT_GUARD_TEST_DEBUG", if debug { "1" } else { "0" })
-            .with_env("FEATURE_STORE", "memory")
+            .with_env("FEATURE_STORE", store)
             .with_config(|_, env| Ok([
                 ("app".into(), json!({"locale":"en", "debug": env.get_utf8("PENNANT_GUARD_TEST_DEBUG")? == Some("1")})),
                 ("auth".into(), json!({"defaults":{"guard":"preview"},"guards":{"preview":{"driver":"preview-customer"}}})),
+                ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:","max_connections":1}}})),
             ].into()))
             .with_providers(vec![Box::new(Customers), Box::new(PennantServiceProvider)])
             .with_services(|services| {
@@ -106,6 +137,12 @@ fn app(debug: bool) -> TestApp {
                     .middleware(RequireFeature::new(member_preview).otherwise(fallback));
                 router.get("/broken", served)?
                     .middleware(RequireFeature::new(planned).otherwise(fallback));
+                router.get("/shared", shared_page)?.middleware(ShareFeatures::<Customer>::new());
+                router.get("/unshared", || async { template_error("{{ feature('global_banner') }}") })?;
+                router.get("/unknown", || async { template_error("{{ feature('global-banner') }}") })?
+                    .middleware(ShareFeatures::<Customer>::default());
+                router.get("/wrong-scope", || async { template_error("{{ feature('team_preview') }}") })?
+                    .middleware(ShareFeatures::<Customer>::new());
                 Ok(())
             }))
     }).unwrap()
@@ -120,7 +157,7 @@ fn request(app: &TestApp, method: Method, path: &str, customer: &str) -> TestReq
 
 #[tokio::test]
 async fn require_feature_resolves_users_guests_and_global_flags() {
-    let app = app(true);
+    let app = app(true, "memory");
     let call = async |path, customer| request(&app, Method::GET, path, customer).await;
     assert_eq!(
         call("/api/member", "member").await.assert_ok().body(),
@@ -137,7 +174,7 @@ async fn require_feature_resolves_users_guests_and_global_flags() {
 
 #[tokio::test]
 async fn require_feature_preserves_request_for_fallback_and_propagates_errors() {
-    let app = app(false);
+    let app = app(false, "memory");
     request(&app, Method::GET, "/api/member", "")
         .await
         .assert_status(400)
@@ -158,4 +195,55 @@ async fn require_feature_preserves_request_for_fallback_and_propagates_errors() 
         .await
         .assert_status(422)
         .assert_json_path("message", &json!("读取发布配置失败"));
+}
+
+#[tokio::test]
+async fn share_features_batches_scopes_and_reuses_values_in_a_blade_request() {
+    let mut app = app(false, "database");
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async { feature::fake(planned, false) })
+        .await;
+    let database = app.app().make::<DatabaseManager>().await.unwrap();
+    let connection = database.connection(None).unwrap();
+    connection.enable_query_log();
+    for (customer, expected, key) in [
+        ("member", "member preview preview", "Customer|7"),
+        ("", "guest preview preview", "__feature_null"),
+    ] {
+        connection.flush_query_log();
+        let response = request(&app, Method::GET, "/api/shared", customer).await;
+        let body = std::str::from_utf8(response.assert_ok().body()).unwrap();
+        assert_eq!(
+            body.split_whitespace().collect::<Vec<_>>().join(" "),
+            expected
+        );
+        let reads = connection
+            .get_query_log()
+            .into_iter()
+            .filter(|entry| {
+                entry.query.to_ascii_lowercase().starts_with("select")
+                    && entry.query.contains("features")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(reads.len(), 1);
+        assert!(
+            matches!(&reads[0].bindings, QueryBindings::Positional(values)
+            if values.iter().any(|value| value == &key.into()) && values.iter().any(|value| value == &"__feature_global".into()))
+        );
+    }
+    request(&app, Method::GET, "/api/unshared", "member")
+        .await
+        .assert_ok()
+        .assert_see("需要当前路由启用 ShareFeatures", false);
+    request(&app, Method::GET, "/api/unknown", "member")
+        .await
+        .assert_ok()
+        .assert_see("是否指 `global_banner`", false);
+    request(&app, Method::GET, "/api/wrong-scope", "member")
+        .await
+        .assert_ok()
+        .assert_see("不属于当前用户或全局作用域", false);
 }

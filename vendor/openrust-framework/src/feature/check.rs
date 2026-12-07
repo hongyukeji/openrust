@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use serde_json::Value as Json;
+use serde_json::{Map, Value as Json};
 
 use super::{__Store, Feature, HasFeatures, ScopeKey, sealed::Value as _};
 use crate::{
@@ -28,7 +28,24 @@ pub struct Fakes(Mutex<HashMap<&'static str, Fake>>);
 
 /// 当前执行上下文已读取或写入的持久值。
 #[derive(Default)]
-pub struct Memos(Mutex<HashMap<String, HashMap<ScopeKey, Json>>>);
+pub struct Memos {
+    values: Mutex<HashMap<String, HashMap<ScopeKey, Json>>>,
+    shared: Mutex<Option<Map<String, Json>>>,
+}
+
+impl Memos {
+    pub(super) fn share(&self, values: Map<String, Json>) {
+        *self.shared.lock().unwrap_or_else(PoisonError::into_inner) = Some(values);
+    }
+
+    pub(super) fn shared_value(&self, name: &str) -> Option<Option<Json>> {
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|values| values.get(name).cloned())
+    }
+}
 
 impl Fakes {
     #[track_caller]
@@ -123,7 +140,7 @@ impl Check {
 
     pub(super) fn memo(&self, name: &str, key: &ScopeKey) -> Option<Json> {
         self.memos
-            .0
+            .values
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(name)
@@ -133,7 +150,7 @@ impl Check {
 
     pub(super) fn remember(&self, name: &str, key: ScopeKey, json: Json) -> Json {
         self.memos
-            .0
+            .values
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(name.to_owned())
@@ -240,7 +257,11 @@ pub(super) async fn write_json(name: &str, key: ScopeKey, value: Option<Json>) -
         .await?
         .write(name, &key, value.clone())
         .await?;
-    let mut memos = check.memos.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut memos = check
+        .memos
+        .values
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some(value) = value {
         memos.entry(name.to_owned()).or_default().insert(key, value);
     } else if let Some(scopes) = memos.get_mut(name) {
@@ -254,7 +275,7 @@ pub(super) async fn write_everyone(name: &str, value: Option<Json>) -> Result<()
     super::store().await?.write_everyone(name, value).await?;
     check
         .memos
-        .0
+        .values
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(name);

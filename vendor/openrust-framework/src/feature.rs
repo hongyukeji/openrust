@@ -14,7 +14,8 @@ pub use any::{__Activate, __ActivateWith, __Flag, __For, AnyFlag, defined, find}
 #[doc(hidden)]
 pub use check::{Fakes, Memos};
 pub use check::{fake, fake_using, load};
-pub use middleware::{__RequestScope, RequireFeature};
+pub(crate) use middleware::template_value;
+pub use middleware::{__RequestScope, RequireFeature, ShareFeatures};
 #[doc(hidden)]
 pub use store::__registered_store;
 pub use store::{Drivers, FeatureStore, StoredValues};

@@ -1,14 +1,19 @@
-use std::{fmt, future::Future, sync::Arc};
+use std::{fmt, future::Future, io, marker::PhantomData, sync::Arc};
+
+use serde_json::Value as Json;
 
 use crate::{
     auth::Authenticatable,
-    contracts::{auth::Authenticatable as RequestUser, http::Middleware, routing::Handler},
+    contracts::{
+        auth::Authenticatable as RequestUser, container::Container as _, http::Middleware,
+        routing::Handler,
+    },
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
     routing::IntoRouteHandler,
-    support::facades::Config,
+    support::facades::{Config, current_container},
 };
 
-use super::{Feature, Features, Global, HasFeatures};
+use super::{Feature, Features, Global, HasFeatures, Memos, any};
 
 /// 路由要求某项特性启用。支持全局特性及当前请求用户的特性。
 #[derive(Clone)]
@@ -92,4 +97,64 @@ impl __RequestScope for Global {
     async fn of(_request: &mut Request) -> Result<Option<Self>, HttpError> {
         Ok(Some(Self))
     }
+}
+
+/// 在一个请求内批量加载用户和全局特性，供 Blade 的 `feature(name)` 使用。
+pub struct ShareFeatures<U>(PhantomData<fn() -> U>);
+
+impl<U: Authenticatable + RequestUser> ShareFeatures<U> {
+    #[must_use]
+    pub fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<U: Authenticatable + RequestUser> Default for ShareFeatures<U> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<U> fmt::Debug for ShareFeatures<U> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "ShareFeatures<{}>", std::any::type_name::<U>())
+    }
+}
+
+impl<U: Authenticatable + RequestUser> Middleware for ShareFeatures<U> {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let user = U::of(request).await?;
+            let values = any::shared_for(user.as_ref()).await?;
+            let container = current_container()
+                .ok_or(crate::contracts::container::BindingResolutionError::FacadeNotSet)?;
+            container.make::<Memos>()?.share(values);
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+pub(crate) fn template_value(name: &str) -> io::Result<Json> {
+    let value = current_container()
+        .and_then(|container| container.make::<Memos>().ok())
+        .and_then(|memos| memos.shared_value(name))
+        .ok_or_else(|| io::Error::other("Blade 的 feature() 需要当前路由启用 ShareFeatures"))?;
+    if let Some(value) = value {
+        return Ok(value);
+    }
+    if any::find(name).is_some() {
+        return Err(io::Error::other(format!(
+            "特性 `{name}` 不属于当前用户或全局作用域"
+        )));
+    }
+    let normalized = name.replace('-', "_");
+    let similar = any::defined().find(|flag| flag.name().replace('-', "_") == normalized);
+    Err(io::Error::other(match similar {
+        Some(flag) => format!("未知特性 `{name}`，是否指 `{}`？", flag.name()),
+        None => format!("未知特性 `{name}`"),
+    }))
 }
