@@ -75,6 +75,15 @@ let page = Article::search_on(&db, "openrust")
 
 在應用程式內用 `Article::search(term)?` 取得模型連線。用 `with_trashed` 或 `only_trashed` 調整軟刪除篩選。空搜尋詞保留模型的一般篩選。資料庫在寫入交易中維護索引。
 
+```rust
+let search = Article::search(term)?.limit(10);
+let matches = search.get().await?;
+let first = search.first().await?;
+let keys = search.keys().await?;
+```
+
+`get()` 依搜尋順序傳回模型清單 `Vec`。需要模型集合工廠或自訂集合鍵時，使用 `get_collection()`。`first()` 讀取首筆符合的資料，沒有符合時傳回 `None`。`keys()` 依搜尋順序讀取主鍵，無需裝配模型。主鍵型別使用與型別化 SQL 相同的 `QueryDecode`。`limit` 限制 `get()` 和 `keys()` 的回傳筆數，普通分頁和簡易分頁查詢全部符合的資料。資料庫模型搜尋呼叫 `raw()` 時會傳回不支援操作的錯誤。
+
 兩個搜尋分頁方法都傳回 [`Paginate<P>`](../database/pagination.md)。用 `.page(2)` 覆寫請求頁碼，或用 `.page_name("search_page")` 讀取其他參數。分頁連結保留請求中的搜尋詞與篩選條件，包括重複的篩選鍵。只需要上一頁和下一頁連結時，使用 `simple_paginate` 可以省去總筆數查詢。傳給直接要求 `Future` 的介面時，匯入 `std::future::IntoFuture` 並呼叫 `.into_future()`。
 
 PostgreSQL 模型有全文欄位且未明確指定排序時，先依 `ts_rank` 排序，分數相同時依主鍵遞減。排序在分頁前生效。可用模型的 `full_text_options()` 調整預設全文設定。

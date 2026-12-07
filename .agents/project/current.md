@@ -49,6 +49,8 @@ LR-03 `TypedConnection::query` 与 `Transaction::query::<DB>` 已在 WSL2 通过
 
 LR-03 分页结果的命名、页码提取、消费式链接及资源响应已通过三库真实 HTTP、Inertia 和 Scout 验收。Query Builder、Eloquent、已绑定的多对多及数据库模型搜索接入 `Paginate<P>`，动态行和事务调用使用 `*_rows`。`CursorPaginator` 的上下页游标和链接采用文本返回。三种结果的 `Clone` 和常量访问器已通过独立消费者及三库 HTTP。游标填充、各驱动的类型标签及精确绑定、预读行空排序键和 Inertia 原始游标文本已验。链式分页的限定列名、通配投影定位、别名、分组游标及模型 `Option` 排序列的查询前拒绝已通过三库。搜索分页链接保留查询串，简易分页通过查询日志验证只读取匹配行。接续核对搜索的类型化筛选与排序、扩展回调和其余关系分页入口。 [链式选页验收](audits/02-04/README.md#lr-03-链式选页与类型化查询) · [游标请求验收](audits/02-04/README.md#lr-03-游标请求文本) · [原生排序键验收](audits/02-04/README.md#lr-03-原生游标排序键) · [限定列与分组验收](audits/02-04/README.md#lr-03-限定列名与分组游标) · [可空排序列验收](audits/02-04/README.md#lr-03-可空模型排序列) · [搜索分页验收](audits/02-04/README.md#lr-03-数据库搜索分页)
 
+LR-03 数据库搜索的借用式 `get`、`first`、`keys`、直接读取限制和数据库 `raw` 错误已验收。`get` 返回模型列表，使用模型集合工厂的调用方改用 `get_collection`。独立消费者已复现类型化筛选、排序及 `when_some` 的入口差异，接续核对模型搜索字段声明与执行前校验。 [搜索结果读取验收](audits/02-04/README.md#lr-03-数据库搜索结果读取)
+
 LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测试入口。三语队列教程登记现有支持范围。实现从具名 Store、迁移和运行账本接续，随后接独立 Worker 和 Scheduler 推进。 [Workflows 账本](audits/06-04/lr-04-workflows.md)
 
 LR-05 Fortify API 预设的根路径已通过真实 HTTP 和完整用户套件回归。资料、密码和双因素管理重合的账户路由由 API 处理，仍支持单独配置的 Fortify 地址和邮件落地。 [用户套件账本](audits/user-auth-starter/README.md#lr-05-api-预设的根路径与-fortify-装配)

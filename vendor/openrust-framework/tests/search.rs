@@ -112,6 +112,32 @@ impl Searchable for Note {
     }
 }
 
+#[model(table = "search_labels")]
+struct SearchLabel {
+    #[key]
+    code: String,
+}
+
+impl Searchable for SearchLabel {
+    fn searchable_columns() -> &'static [SearchColumn] {
+        &[SearchColumn::Contains("code")]
+    }
+}
+
+#[tokio::test]
+async fn search_keys_decode_the_declared_text_primary_key() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    db.unprepared(
+        "CREATE TABLE search_labels (code TEXT PRIMARY KEY);
+         INSERT INTO search_labels VALUES ('rust-a'), ('rust-b'), ('other');",
+    )
+    .await
+    .unwrap();
+    let search = SearchLabel::search_on(&db, "rust").order_by("code", "asc");
+    assert_eq!(search.keys().await.unwrap(), ["rust-a", "rust-b"]);
+    assert_eq!(search.limit(1).keys().await.unwrap(), ["rust-a"]);
+}
+
 async fn seed_notes(db: &Connection) -> DatabaseResult<()> {
     db.unprepared(
         "CREATE TABLE notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, slug TEXT, deleted_at TEXT);
@@ -141,6 +167,36 @@ async fn model_search_respects_scopes_soft_deletes_and_search_strategies() {
         Some(&12.into())
     );
     assert!(simple.await.unwrap().has_more_pages());
+    let limited = Note::search_on(&db, "rust").limit(0);
+    assert!(limited.get().await.unwrap().is_empty());
+    assert!(limited.keys().await.unwrap().is_empty());
+    assert_eq!(
+        limited.first().await.unwrap().unwrap().get_key(),
+        Some(&123.into())
+    );
+    let page = limited
+        .paginate_with(PageOptions {
+            page: Some(2),
+            per_page: Some(1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(page.total(), 2);
+    assert_eq!(page.items()[0].get_key(), Some(&12.into()));
+    assert!(
+        Note::search_on(&db, "kotlin")
+            .first()
+            .await
+            .unwrap()
+            .is_none()
+    );
+    db.enable_query_log();
+    assert!(matches!(
+        Note::search_on(&db, "rust").raw().await,
+        Err(DatabaseError::UnsupportedOperation(_))
+    ));
+    assert!(db.get_query_log().is_empty());
     let ordered = Note::search_on(&db, "rust")
         .order_by("id", "asc")
         .get()
@@ -588,6 +644,21 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         Some(&Value::from("OpenRust cookbook"))
     );
     assert!(!simple.has_more_pages());
+    let limited = Article::search_on(&db, "openrust")
+        .order_by("id", "asc")
+        .limit(1);
+    assert_eq!(limited.keys().await.unwrap(), [1]);
+    assert_eq!(limited.get().await.unwrap().len(), 1);
+    assert_eq!(
+        limited
+            .first()
+            .await
+            .unwrap()
+            .unwrap()
+            .get_attribute("title"),
+        Some(&Value::from("OpenRust framework"))
+    );
+    assert_eq!(limited.paginate(1).page(2).await.unwrap().total(), 2);
     assert_eq!(
         Article::search_on(&db, "oxide").get().await.unwrap().len(),
         1
@@ -715,6 +786,7 @@ async fn model_search_paginates_through_the_http_entry_point() {
             let page = match mode.as_ref().and_then(Json::as_str) {
                 Some("simple") => {
                     let page = query
+                        .limit(1)
                         .simple_paginate(1)
                         .page_name("result_page")
                         .await
@@ -723,6 +795,7 @@ async fn model_search_paginates_through_the_http_entry_point() {
                 }
                 Some("explicit") => {
                     let page = query
+                        .limit(1)
                         .paginate(1)
                         .page_name("result_page")
                         .page(1)
@@ -730,6 +803,25 @@ async fn model_search_paginates_through_the_http_entry_point() {
                         .map_err(internal)?;
                     json!(page.map(note_id))
                 }
+                Some("keys") => json!(query.limit(1).keys().await.map_err(internal)?),
+                Some("first") => json!(query.first().await.map_err(internal)?.map(note_id)),
+                Some("limited") => json!(
+                    query
+                        .limit(1)
+                        .get()
+                        .await
+                        .map_err(internal)?
+                        .into_iter()
+                        .map(note_id)
+                        .collect::<Vec<_>>()
+                ),
+                Some("keys_error") => json!(
+                    query
+                        .r#where("notes.missing_search_column", "=", 1)
+                        .keys()
+                        .await
+                        .map_err(internal)?
+                ),
                 Some("failure") => {
                     query
                         .r#where("notes.missing_search_column", "=", 1)
@@ -842,6 +934,7 @@ async fn model_search_paginates_through_the_http_entry_point() {
     let explicit = get("/search?q=rust&mode=explicit&result_page=9", 200).await;
     assert_eq!(explicit["data"], json!([123]));
     assert_eq!(explicit["current_page"], 1);
+    assert_eq!(explicit["total"], 2);
     assert_eq!(
         explicit["next_page_url"],
         "/search?q=rust&mode=explicit&result_page=2"
@@ -849,6 +942,19 @@ async fn model_search_paginates_through_the_http_entry_point() {
     let empty = get("/search?q=rust&page=9", 200).await;
     assert_eq!(empty["data"], json!([]));
     assert_eq!(empty["total"], 2);
+    db.flush_query_log();
+    assert_eq!(get("/search?q=rust&mode=keys", 200).await, json!([123]));
+    let key_queries = db.get_query_log();
+    assert_eq!(key_queries.len(), 1);
+    assert!(
+        key_queries[0]
+            .query
+            .starts_with("select \"notes\".\"id\" from ")
+    );
+    assert_eq!(get("/search?q=rust&mode=limited", 200).await, json!([123]));
+    assert_eq!(get("/search?q=rust&mode=first", 200).await, json!(123));
+    assert_eq!(get("/search?q=kotlin&mode=first", 200).await, Json::Null);
+    get("/search?q=rust&mode=keys_error", 500).await;
     get("/search?q=rust&mode=failure", 500).await;
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
@@ -949,6 +1055,13 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     assert_eq!(get_ids(1).await, 1.into());
     assert_eq!(get_ids(2).await, 3.into());
     assert_eq!(get_ids(3).await, 2.into());
+    let limited = Article::search_on(&db, "runs").limit(2);
+    assert_eq!(limited.keys().await.unwrap(), [1, 3]);
+    assert_eq!(
+        limited.first().await.unwrap().unwrap().get_key(),
+        Some(&1.into())
+    );
+    assert_eq!(limited.paginate(1).page(3).await.unwrap().total(), 3);
     let explicit = Article::search_on(&db, "runs")
         .order_by("id", "asc")
         .get()

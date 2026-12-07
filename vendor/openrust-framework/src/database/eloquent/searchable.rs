@@ -1,6 +1,7 @@
 use crate::{
     database::{
-        Connection, DatabaseResult, Value, events::with_query_caller, query::FullTextOptions,
+        Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode, Value,
+        events::with_query_caller, query::FullTextOptions,
     },
     pagination::{OffsetPage, PageOptions, Paginate, Paginator, SimplePaginator},
 };
@@ -52,6 +53,7 @@ pub struct SearchBuilder<M: Searchable> {
     query: Builder<'static, M>,
     key_order: Option<String>,
     relevance: Option<(Vec<String>, String, String)>,
+    limit: Option<u64>,
 }
 
 impl<M: Searchable> SearchBuilder<M> {
@@ -115,6 +117,7 @@ impl<M: Searchable> SearchBuilder<M> {
             query,
             key_order,
             relevance,
+            limit: None,
         }
     }
 
@@ -139,7 +142,23 @@ impl<M: Searchable> SearchBuilder<M> {
         self
     }
 
+    /// 限制直接读取的结果数量。分页仍在全部匹配结果中选页。
+    #[must_use]
+    pub const fn limit(mut self, limit: u64) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+
     pub fn into_query(self) -> Builder<'static, M> {
+        let limit = self.limit;
+        let query = self.ordered_query();
+        match limit {
+            Some(limit) => query.limit(limit),
+            None => query,
+        }
+    }
+
+    fn ordered_query(self) -> Builder<'static, M> {
         if let Some((columns, term, key)) = self.relevance {
             return self
                 .query
@@ -152,23 +171,69 @@ impl<M: Searchable> SearchBuilder<M> {
         }
     }
 
-    pub async fn get(self) -> DatabaseResult<Collection<M>> {
-        self.into_query().get_collection().await
-    }
-
-    fn pagination_query(&self) -> DatabaseResult<Builder<'static, M>> {
+    fn snapshot(&self) -> DatabaseResult<Self> {
         Ok(Self {
             query: self.query.snapshot_connection_query()?,
             key_order: self.key_order.clone(),
             relevance: self.relevance.clone(),
-        }
-        .into_query())
+            limit: self.limit,
+        })
+    }
+
+    /// 捕获当前搜索并按排序返回模型列表。
+    #[track_caller]
+    pub fn get(&self) -> DatabaseFuture<'static, DatabaseResult<Vec<M>>> {
+        let search = self.snapshot();
+        Box::pin(with_query_caller(
+            std::panic::Location::caller(),
+            async move { Ok(search?.get_collection().await?.into_iter().collect()) },
+        ))
+    }
+
+    /// 返回由模型集合工厂建立的搜索结果集合。
+    #[track_caller]
+    pub fn get_collection(self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.into_query().get_collection()
+    }
+
+    /// 按当前排序读取第一个匹配模型。搜索无匹配时返回 `None`。
+    #[track_caller]
+    pub fn first(&self) -> DatabaseFuture<'static, DatabaseResult<Option<M>>> {
+        let search = self.snapshot();
+        Box::pin(with_query_caller(
+            std::panic::Location::caller(),
+            async move { Ok(search?.limit(1).get_collection().await?.into_iter().next()) },
+        ))
+    }
+
+    /// 按当前排序读取主键，不装配模型或触发模型检索事件。
+    #[track_caller]
+    pub fn keys(&self) -> DatabaseFuture<'static, DatabaseResult<Vec<M::Key>>>
+    where
+        M::Key: QueryDecode,
+    {
+        let search = self.snapshot();
+        Box::pin(with_query_caller(
+            std::panic::Location::caller(),
+            async move {
+                let query = search?.into_query();
+                let key = query.qualify_column(M::metadata().primary_key);
+                query.to_base()?.pluck(key).await
+            },
+        ))
+    }
+
+    /// 数据库搜索直接执行模型查询，因此没有可返回的搜索引擎响应。
+    pub fn raw(&self) -> impl Future<Output = DatabaseResult<serde_json::Value>> + Send + 'static {
+        std::future::ready(Err(DatabaseError::UnsupportedOperation(
+            "数据库模型搜索无法读取引擎原始响应，请使用 get 或 keys",
+        )))
     }
 
     /// 按匹配结果分页并统计总数。分页链接保留当前请求的查询参数。
     #[track_caller]
     pub fn paginate(&self, per_page: u64) -> Paginate<Paginator<M>> {
-        let query = self.pagination_query();
+        let query = self.snapshot().map(Self::ordered_query);
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
@@ -187,14 +252,14 @@ impl<M: Searchable> SearchBuilder<M> {
         options: PageOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.into_query().paginate_with(options).await
+            self.ordered_query().paginate_with(options).await
         })
     }
 
     /// 多读一条匹配结果判断是否有下一页。分页链接保留当前请求的查询参数。
     #[track_caller]
     pub fn simple_paginate(&self, per_page: u64) -> Paginate<SimplePaginator<M>> {
-        let query = self.pagination_query();
+        let query = self.snapshot().map(Self::ordered_query);
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {

@@ -75,6 +75,15 @@ let page = Article::search_on(&db, "openrust")
 
 在应用内用 `Article::search(term)?` 解析模型连接。用 `with_trashed` 或 `only_trashed` 调整软删除过滤。空搜索词保留模型的常规过滤。数据库在写事务中维护索引。
 
+```rust
+let search = Article::search(term)?.limit(10);
+let matches = search.get().await?;
+let first = search.first().await?;
+let keys = search.keys().await?;
+```
+
+`get()` 按搜索顺序返回模型列表 `Vec`。需要模型集合工厂或自定义集合键时，使用 `get_collection()`。`first()` 读取首条匹配结果，无匹配时返回 `None`。`keys()` 按搜索顺序读取主键，无需装配模型。主键类型使用与类型化 SQL 相同的 `QueryDecode`。`limit` 限制 `get()` 和 `keys()` 的返回条数，普通分页和简易分页查询全部匹配结果。数据库模型搜索调用 `raw()` 会返回不支持操作的错误。
+
 两个搜索分页方法都返回 [`Paginate<P>`](../database/pagination.md)。用 `.page(2)` 覆盖请求页码，或用 `.page_name("search_page")` 读取其他参数。分页链接保留请求中的搜索词和筛选条件，包括重复的筛选键。只需要上一页和下一页链接时，使用 `simple_paginate` 可以省去总数查询。传给直接要求 `Future` 的接口时，导入 `std::future::IntoFuture` 并调用 `.into_future()`。
 
 PostgreSQL 模型有全文列且未明确指定排序时，先按 `ts_rank` 排序，分数相同时按主键降序。排序在分页前生效。可用模型的 `full_text_options()` 调整默认全文设置。
