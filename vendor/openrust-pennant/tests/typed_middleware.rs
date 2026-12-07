@@ -113,6 +113,26 @@ async fn served() -> &'static str {
     "preview"
 }
 
+mod prelude_consumer {
+    use openrust::{auth::guard::Auth, prelude::*};
+    use serde_json::{Value, json};
+
+    use super::{Customer, guest_preview, member_preview};
+
+    pub(super) async fn read(auth: Auth<Customer>) -> openrust::Result<Json<Value>> {
+        let customer = auth.user().await?;
+        let member = customer.features().active(member_preview).await?;
+        let guest = customer.as_ref().features().active(guest_preview).await?;
+        Ok(Json(json!({"member": member, "guest": guest})))
+    }
+}
+
+async fn write_named_banner(Json(value): Json<Value>) -> openrust::Result<Json<Option<String>>> {
+    let flag = feature::find("global_banner").unwrap();
+    feature::activate_with(&flag, value).await?;
+    Ok(Json(feature::value(global_banner).await?))
+}
+
 fn app(debug: bool, store: &'static str) -> TestApp {
     TestApp::create(|builder| {
         builder
@@ -138,6 +158,9 @@ fn app(debug: bool, store: &'static str) -> TestApp {
                 router.get("/broken", served)?
                     .middleware(RequireFeature::new(planned).otherwise(fallback));
                 router.get("/shared", shared_page)?.middleware(ShareFeatures::<Customer>::new());
+                router.get("/scope", prelude_consumer::read)?;
+                router.post("/banner", write_named_banner)?;
+                router.get("/banner", || async { feature::value(global_banner).await.map(Json) })?;
                 router.get("/unshared", || async { template_error("{{ feature('global_banner') }}") })?;
                 router.get("/unknown", || async { template_error("{{ feature('global-banner') }}") })?
                     .middleware(ShareFeatures::<Customer>::default());
@@ -146,6 +169,38 @@ fn app(debug: bool, store: &'static str) -> TestApp {
                 Ok(())
             }))
     }).unwrap()
+}
+
+#[tokio::test]
+async fn prelude_exposes_option_scopes_to_http_consumers() {
+    let app = app(false, "memory");
+    for (customer, member, guest) in [("member", true, false), ("", false, true)] {
+        request(&app, Method::GET, "/api/scope", customer)
+            .await
+            .assert_ok()
+            .assert_exact_json(&json!({"member":member,"guest":guest}));
+    }
+}
+
+#[tokio::test]
+async fn invalid_named_activation_returns_422_and_keeps_the_stored_value() {
+    let app = app(false, "memory");
+    request(&app, Method::POST, "/api/banner", "")
+        .json("selected")
+        .await
+        .assert_ok()
+        .assert_exact_json(&json!("selected"));
+    for input in [json!({"color":"red"}), json!(false)] {
+        request(&app, Method::POST, "/api/banner", "")
+            .json(input)
+            .await
+            .assert_status(422)
+            .assert_see("global_banner", false);
+        request(&app, Method::GET, "/api/banner", "")
+            .await
+            .assert_ok()
+            .assert_exact_json(&json!("selected"));
+    }
 }
 
 fn request(app: &TestApp, method: Method, path: &str, customer: &str) -> TestRequest {

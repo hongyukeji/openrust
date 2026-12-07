@@ -2,6 +2,7 @@
 
 pub use crate::auth::{Access, Authenticated, Authorizable};
 pub use crate::container::Inject;
+pub use crate::feature::{HasFeatures, OptionalFeatures as _};
 pub use crate::foundation::Application;
 pub use crate::http::{
     Body, HttpError, HttpFuture, IntoResponse, Json, Redirect, RedirectResponse, Request, Response,

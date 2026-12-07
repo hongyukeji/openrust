@@ -1264,6 +1264,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - HTTP 消费者在特性解析器注入配置，核对显式内存和既有数组驱动。命名数据库通过配置断言及真实读写验收。独立测试程序验证同一 crate 内两个模块的重名特性导致启动失败，错误输出包含两处声明路径。Rust 1.95.0 WSL2 的 SQLite 扩展套件通过 31 项，MySQL 8.4.13 和 PostgreSQL 18.7 的定向套件各通过 14 项。
 - 根应用在关闭 Pennant、单独启用和组合 Inertia 时通过 Artisan 包发现、配置缓存、资源发布和命令检查。全仓格式、定向严格 Clippy、三语站点构建和 36 项浏览器检查通过。品牌扫描维持 44 处既有诊断。日志见 `target/tmp/rel-v01-wsl/lr05-pennant-config/`。
 
+## LR-05 Pennant 公开读取与按名错误
+
+- 从 `master` 的 `9e19a6077` 接续。`openrust::prelude::*` 公开 `HasFeatures`，并将可选作用域的 `OptionalFeatures` 方法带入作用域。`Features<'_, S>` 对齐固定版本的 `Debug`、`Clone`、`Copy` 派生。 [固定 Rust prelude](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/prelude.rs) · [固定 Rust Features](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/mod.rs)
+- `AnyFlag` 具名修改的输入类型错误在写入存储前返回 422，错误包含存储名称。直接作用域和 `Everyone` 共用此解码。实际 HTTP 验证已登录用户的 `Option<User>`、访客的 `Option<&User>`、合法富值、错误 JSON 类型、保留值 `false` 和后续读取原值。 [固定 Rust AnyFlag](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/any.rs)
+- Rust 1.95.0 WSL2 的 SQLite 扩展套件通过 33 项，MySQL 8.4.13 和 PostgreSQL 18.7 的定向套件各通过 14 项。根应用关闭 Pennant、单独启用及组合 Inertia 均通过 Artisan 包发现、配置缓存、资源发布和命令检查。全仓格式、定向严格 Clippy、三语站点构建和 36 项浏览器检查通过。品牌扫描维持 44 处既有诊断。日志见 `target/tmp/rel-v01-wsl/lr05-pennant-api/`。
+- 仍缺 `feature::table!()` 的编译期应用迁移入口。现有包迁移承担默认建表，新增应用入口需防止双重注册并核对历史迁移。上游测试环境默认用内存存储，本仓定向用例目前显式选择 `FEATURE_STORE=memory` 或 `PENNANT_STORE=array`，隐式选择规则仍需核对。 [固定 Rust 迁移与测试文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/feature-flags.md)
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

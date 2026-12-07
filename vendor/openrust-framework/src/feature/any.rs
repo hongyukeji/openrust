@@ -46,18 +46,25 @@ impl __Registration {
             },
             write: |scope, value| {
                 Box::pin(async move {
-                    let value = value.map(F::Value::decode_input).transpose()?;
+                    let value = decode_activation::<F>(value)?;
                     check::write::<F>(downcast::<F>(scope), value).await
                 })
             },
             write_everyone: |value| {
                 Box::pin(async move {
-                    let value = value.map(F::Value::decode_input).transpose()?;
+                    let value = decode_activation::<F>(value)?;
                     write_everyone(F::NAME, value).await
                 })
             },
         }
     }
+}
+
+fn decode_activation<F: Feature>(value: Option<Json>) -> Result<Option<F::Value>> {
+    value
+        .map(F::Value::decode_input)
+        .transpose()
+        .map_err(|_| crate::abort_with(422, format!("特性 `{}` 的值类型不匹配", F::NAME)))
 }
 
 fn downcast<F: Feature>(scope: Erased<'_>) -> Option<&F::Scope> {
@@ -412,7 +419,13 @@ impl<I: Into<Activation<Json>>> __ActivateWith<I> for &AnyFlag {
         }
         let value = value.into().0;
         if value == Json::Bool(false) {
-            return Err(crate::abort_with(422, "使用 deactivate 停用特性"));
+            return Err(crate::abort_with(
+                422,
+                format!(
+                    "特性 `{}` 的值不能为 false，请使用 deactivate 停用",
+                    self.name()
+                ),
+            ));
         }
         Ok(value)
     }

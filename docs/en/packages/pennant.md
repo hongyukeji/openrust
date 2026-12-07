@@ -71,6 +71,8 @@ Use `feature::fake(flag, value)` or `feature::fake_using(flag, |scope| ...)` in 
 
 Use `feature::find(name)` to discover a compiled flag and `scope.features().find(name).await?` to include flags declared by the active store. `feature::defined()` lists compiled flags by stored name. `scope.features().all().await?` reads the values for the scope. For a named flag, `is_for::<Scope>()` checks its scope and `is_rich()` identifies flags that accept a rich value. `feature::everyone()` changes or clears stored values across scopes. A scope without a value still uses the flag's resolver.
 
+`openrust::prelude::*` brings `.features()` into scope for user models, `Option<User>`, and `Option<&User>`. When `activate_with` receives JSON for a flag found by name, an invalid value returns HTTP 422 and leaves the stored value intact.
+
 ## Typed feature stores {#typed-feature-stores}
 
 Read the effective configuration with `Section<openrust::config::features::Features>`. It exposes `store`, `connection`, and `table`. The `Store` enum represents `Memory`, `Database`, or `Custom(name)`. A flag resolver can take this section as an injected argument. Duplicate stored names prevent startup, and the error identifies both Rust declarations.

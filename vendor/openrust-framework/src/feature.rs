@@ -278,6 +278,7 @@ async fn store() -> Result<Arc<dyn __Store>> {
     Ok(container.resolve::<dyn __Store>().await?)
 }
 
+#[derive(Debug, Clone, Copy)]
 pub struct Features<'a, S> {
     scope: Option<&'a S>,
 }

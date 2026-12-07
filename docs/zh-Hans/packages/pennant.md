@@ -71,6 +71,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 使用 `feature::find(name)` 查找编译期特性，或通过 `scope.features().find(name).await?` 同时查找当前存储声明的特性。`feature::defined()` 按存储名列出编译期特性，`scope.features().all().await?` 读取当前作用域的值。按名获得特性后，可用 `is_for::<Scope>()` 核对作用域，用 `is_rich()` 判断是否接收丰富值。`feature::everyone()` 批量更新或清除各作用域已保存的值，首次遇到的作用域仍通过解析器取值。
 
+导入 `openrust::prelude::*` 后，用户模型、`Option<User>` 和 `Option<&User>` 均可调用 `.features()`。通过名称查找特性并调用 `activate_with` 时，无效的 JSON 值会返回 HTTP 422，存储保留原值。
+
 ## 类型化特性存储 {#typed-feature-stores}
 
 使用 `Section<openrust::config::features::Features>` 读取实际配置，其中包含 `store`、`connection` 和 `table`。存储枚举 `Store` 区分 `Memory`、`Database` 和 `Custom(name)`。特性解析器可以将此配置段作为注入参数。存储名称重复会导致启动失败，错误会列出两处 Rust 声明。
