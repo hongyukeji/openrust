@@ -100,7 +100,7 @@
 ### 文件系统临时链接原生时间参数
 
 - 从 `cfa2711eec584f85d37572f97aab59cec6ebfcb7` 接续。`Storage` 及 `FilesystemAdapter` 临时上传、下载与请求构造入口接收 `Moment`，原生区间依应用时钟计算，绝对 `SystemTime` 保留原有精度和范围。自定义 URL 回调及 S3 后端仍接收解析后的绝对时间。 [固定存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/storage.rs)
-- Rust 1.95.0／WSL2 执行 `--no-default-features` 的 `urls::serves_private_local_files_only_with_the_matching_temporary_method`、`time_travel` 及 `filesystem_custom`，共 13 项通过。真实本地 HTTP 上传下载验证相对和绝对有效期、应用时钟推进后的失效，以及自定义存储和队列时间回归。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-storage-time/`。S3 真实服务组合仍需复验。
+- Rust 1.95.0／WSL2 执行 `--no-default-features` 的 `urls::serves_private_local_files_only_with_the_matching_temporary_method`、`time_travel` 及 `filesystem_custom`，共 13 项通过。真实本地 HTTP 上传下载验证相对和绝对有效期、应用时钟推进后的失效，以及自定义存储和队列时间回归。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-storage-time/`。SeaweedFS 4.53（4ab66fb76da83700739f5839e62fcaf15fb7d02a，Linux amd64）独立真实服务通过 Rust 1.95.0／WSL2 的 `--no-default-features --test filesystem_s3 native_time_parameters_presign_s3_upload_and_download -- --exact`，使用原生相对区间签发上传链接、绝对 Timestamp 签发下载链接并通过实际 HTTP 往返验证对象内容及有效期。日志见 `target/tmp/rel-v01-wsl/lr04-native-storage-s3/verification.log`。托管 AWS S3 环境待专项验收。
 
 ## Markdown 与英语词形变化
 

@@ -413,6 +413,45 @@ async fn anonymous_status(service: &Service, key: &str) -> u16 {
 }
 
 #[tokio::test]
+async fn native_time_parameters_presign_s3_upload_and_download() {
+    use openrust::time::{Timestamp, ToSpan};
+
+    let Some(service) = Service::start("TEST_S3").await else {
+        assert!(env::var_os("REQUIRE_S3_PRESIGN").is_none());
+        return;
+    };
+    let disk = service.manager().disk(None).unwrap();
+    let path = "native-time/report.txt";
+    let upload = disk.temporary_upload_url(path, 1.minute()).await.unwrap();
+    let client = reqwest::Client::new();
+    let mut request = client.put(&upload.url).body("native time payload");
+    for (name, value) in &upload.headers {
+        request = request.header(name, value);
+    }
+    request.send().await.unwrap().error_for_status().unwrap();
+    let expires = Timestamp::now().checked_add(1.minute()).unwrap();
+    let download = disk.temporary_url(path, expires).await.unwrap();
+    let parsed = url::Url::parse(&download).unwrap();
+    let expiry: u64 = parsed
+        .query_pairs()
+        .find(|(key, _)| key == "X-Amz-Expires")
+        .unwrap()
+        .1
+        .parse()
+        .unwrap();
+    assert!((55..=60).contains(&expiry));
+    let response = client
+        .get(download)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(response.text().await.unwrap(), "native time payload");
+    service.clear().await;
+}
+
+#[tokio::test]
 async fn presigned_download_and_upload_work_without_client_credentials() {
     let Some(service) = Service::start("TEST_S3").await else {
         assert!(env::var_os("REQUIRE_S3_PRESIGN").is_none());
