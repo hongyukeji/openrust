@@ -60,6 +60,8 @@ Meilisearch 将 `_rankingScore` 等以下划线开头的命中字段附加到 `g
 
 通过 `paginate_raw` 查看命中行及匹配总数。`options(...)` 中的原生 `filters` 与 Scout 条件合并。空词查询可指定一个排序字段，全文查询使用 BM25 排名。
 
+向量查询通过模型的 `embedding.attribute` 指定嵌入字段。默认的 `application` 驱动使用 `dimensions` 和通过 `services.search().embed_with(...)` 注册的函数。使用 `driver: "turbopuffer"` 时，在该字符串字段的 schema 中设置 `embed`，由服务生成向量。使用 `semantic(None)` 进行向量查询，或用 `hybrid(1.0, 2.0, None)` 按加权 RRF 合并 BM25 与向量排名。模型通过 `scout_metadata()` 中的 `_turbopuffer_dist` 公开服务分数。`TURBOPUFFER_TIMEOUT`、`TURBOPUFFER_CONNECT_TIMEOUT` 和 `TURBOPUFFER_RETRIES` 控制请求重试，超时单位为秒。
+
 ## 可搜索模型 {#searchable-models}
 
 为已有 `Model + Clone` 实现 `openrust_scout::Searchable`。默认 `to_searchable_array` 使用 `to_array`，可以覆盖以选择字段。`should_be_searchable` 控制搜索资格，`search_index_should_be_updated` 控制自动更新。

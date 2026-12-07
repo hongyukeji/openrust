@@ -60,6 +60,8 @@ In `scout.turbopuffer.model-settings`, key each entry by the model’s full Rust
 
 Use `paginate_raw` to inspect rows and the matching count. Native `filters` in `options(...)` are combined with Scout filters. Empty queries accept one sort field. Full-text queries use BM25 ranking.
 
+For vector search, configure `embedding.attribute` in the model settings. The default `application` driver uses `dimensions` and the function registered with `services.search().embed_with(...)`. Use `driver: "turbopuffer"` with a string attribute whose schema includes `embed` to generate embeddings in the service. Use `semantic(None)` for vector search or `hybrid(1.0, 2.0, None)` to combine BM25 and vector rankings with weighted RRF. The model exposes the provider score as `_turbopuffer_dist` in `scout_metadata()`. `TURBOPUFFER_TIMEOUT`, `TURBOPUFFER_CONNECT_TIMEOUT`, and `TURBOPUFFER_RETRIES` control transport retries. The timeout values are in seconds.
+
 ## Searchable Models {#searchable-models}
 
 Implement `openrust_scout::Searchable` on an existing `Model + Clone`. Its default `to_searchable_array` uses `to_array`; override it to choose fields. `should_be_searchable` controls eligibility; `search_index_should_be_updated` controls automatic updates.

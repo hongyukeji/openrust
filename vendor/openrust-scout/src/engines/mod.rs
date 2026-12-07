@@ -75,6 +75,15 @@ pub trait Engine<M: Searchable>: Send + Sync {
     fn metadata_hits<'a>(&self, _results: &'a SearchResults) -> &'a [Json] {
         &[]
     }
+    fn metadata_key(&self, model: &M) -> String {
+        model.get_scout_key_name()
+    }
+    fn metadata_fields(&self, hit: &Map<String, Json>) -> Map<String, Json> {
+        hit.iter()
+            .filter(|(name, _)| name.starts_with('_'))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
+    }
     fn keys<'a>(&'a self, builder: &'a Builder<M>) -> ScoutFuture<'a, Vec<Value>> {
         Box::pin(async move { Ok(self.map_ids(&self.search(builder).await?)) })
     }
@@ -105,7 +114,7 @@ pub trait Engine<M: Searchable>: Send + Sync {
         if results.ids.is_empty() {
             return futures_util::stream::empty().boxed();
         }
-        let metadata = hit_metadata(&builder.model, self.metadata_hits(results));
+        let metadata = hit_metadata(self, &builder.model, self.metadata_hits(results));
         match builder
             .model
             .query_scout_models_by_ids(builder, results.ids.clone())
@@ -152,7 +161,7 @@ pub trait Engine<M: Searchable>: Send + Sync {
                     .iter()
                     .position(|id| model.get_scout_key().is_some_and(|key| same_key(id, &key)))
             });
-            let metadata = hit_metadata(&builder.model, self.metadata_hits(results));
+            let metadata = hit_metadata(self, &builder.model, self.metadata_hits(results));
             for model in &mut models {
                 apply_hit_metadata(model, &metadata);
             }
@@ -161,13 +170,17 @@ pub trait Engine<M: Searchable>: Send + Sync {
     }
 }
 
-fn hit_metadata(model: &impl Searchable, hits: &[Json]) -> HashMap<Json, Map<String, Json>> {
+fn hit_metadata<M: Searchable>(
+    engine: &(impl Engine<M> + ?Sized),
+    model: &M,
+    hits: &[Json],
+) -> HashMap<Json, Map<String, Json>> {
     use crate::{jobs::key_from_json, searchable::normalized_key};
     let mut metadata = HashMap::new();
     if hits.is_empty() {
         return metadata;
     }
-    let primary_key = model.get_scout_key_name();
+    let primary_key = engine.metadata_key(model);
     for hit in hits.iter().filter_map(Json::as_object) {
         let Some(key) = hit
             .get(&primary_key)
@@ -178,11 +191,7 @@ fn hit_metadata(model: &impl Searchable, hits: &[Json]) -> HashMap<Json, Map<Str
         let Ok(key) = crate::jobs::key_to_json(normalized_key(model, key)) else {
             continue;
         };
-        let fields = hit
-            .iter()
-            .filter(|(name, _)| name.starts_with('_'))
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect::<Map<_, _>>();
+        let fields = engine.metadata_fields(hit);
         if !fields.is_empty() {
             metadata.insert(key, fields);
         }

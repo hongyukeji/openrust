@@ -60,6 +60,8 @@ Meilisearch 將 `_rankingScore` 等以底線開頭的命中欄位附加到 `get(
 
 透過 `paginate_raw` 檢視命中資料列及符合總數。`options(...)` 中的原生 `filters` 與 Scout 條件合併。空詞查詢可指定一個排序欄位，全文查詢使用 BM25 排名。
 
+向量查詢透過模型的 `embedding.attribute` 指定嵌入欄位。預設的 `application` 驅動程式使用 `dimensions` 和透過 `services.search().embed_with(...)` 註冊的函式。使用 `driver: "turbopuffer"` 時，在該字串欄位的 schema 中設定 `embed`，由服務產生向量。使用 `semantic(None)` 進行向量查詢，或用 `hybrid(1.0, 2.0, None)` 依加權 RRF 合併 BM25 與向量排名。模型透過 `scout_metadata()` 中的 `_turbopuffer_dist` 提供服務分數。`TURBOPUFFER_TIMEOUT`、`TURBOPUFFER_CONNECT_TIMEOUT` 和 `TURBOPUFFER_RETRIES` 控制請求重試，逾時單位為秒。
+
 ## 可搜尋模型 {#searchable-models}
 
 為既有 `Model + Clone` 實作 `openrust_scout::Searchable`。預設 `to_searchable_array` 使用 `to_array`，可以覆寫以選擇欄位。`should_be_searchable` 控制搜尋資格，`search_index_should_be_updated` 控制自動更新。

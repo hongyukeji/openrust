@@ -1960,7 +1960,7 @@ async fn scout_typesense_uses_node_paths_and_maps_grouped_results_after_failover
 }
 
 #[tokio::test]
-async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pagination() {
+async fn scout_turbopuffer_uses_the_http_contract_for_artisan_worker_and_pagination() {
     use axum::{
         Router,
         body::to_bytes,
@@ -1972,6 +1972,8 @@ async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pa
     struct Namespace {
         requests: Vec<(Method, String, Json)>,
         rows: BTreeMap<u64, Json>,
+        fail_next_query: bool,
+        rejected_queries: usize,
     }
     let namespace = Arc::new(Mutex::new(Namespace::default()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1999,6 +2001,10 @@ async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pa
                 namespace
                     .requests
                     .push((request.method.clone(), path.to_owned(), body.clone()));
+                if path.ends_with("/query") && std::mem::take(&mut namespace.fail_next_query) {
+                    namespace.rejected_queries += 1;
+                    return StatusCode::TOO_MANY_REQUESTS.into_response();
+                }
                 if request.method == Method::DELETE {
                     namespace.rows.clear();
                     return StatusCode::OK.into_response();
@@ -2026,6 +2032,18 @@ async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pa
                     return axum::Json(json!({"aggregations":{"count":rows.len()}}))
                         .into_response();
                 }
+                if body.get("queries").is_some() || body["rank_by"][1] == "ANN" {
+                    let rows = rows
+                        .into_iter()
+                        .map(|row| json!({"id":row["id"],"$dist":0.1}))
+                        .collect::<Vec<_>>();
+                    return axum::Json(if body.get("queries").is_some() {
+                        json!({"results":[{"rows":rows}]})
+                    } else {
+                        json!({"rows":rows})
+                    })
+                    .into_response();
+                }
                 let page: Vec<_> = rows
                     .into_iter()
                     .skip(body["offset"].as_u64().unwrap_or(0) as usize)
@@ -2045,7 +2063,7 @@ async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pa
         .set(
             "scout.turbopuffer",
             json!({
-                "base_url":base,"api_key":"local-scout-fixture",
+                "base_url":base,"api_key":"local-scout-fixture","retries":1,
                 "model-settings":{(std::any::type_name::<Article>()):{
                     "searchable-attributes":{"title":3},
                     "schema":{"visible":"bool"}
@@ -2108,6 +2126,102 @@ async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pa
             );
         })
         .await;
+    config
+        .set(
+            "scout.turbopuffer.model-settings",
+            json!({
+                (std::any::type_name::<Article>()):{
+                    "searchable-attributes":["title"],
+                    "embedding":{"attribute":"vector_data","dimensions":2}
+                }
+            }),
+        )
+        .unwrap();
+    fixture
+        .app
+        .artisan(["scout:import", "Article"])
+        .await
+        .assert_successful();
+    namespace.lock().unwrap().fail_next_query = true;
+    fixture
+        .app
+        .app()
+        .scope(async {
+            use futures_util::TryStreamExt as _;
+            let semantic = search
+                .clone()
+                .semantic(None)
+                .unwrap()
+                .options(json!({"vector":[1.0,0.0]}));
+            let hits = semantic.clone().get().await.unwrap();
+            assert_eq!(
+                hits.first().unwrap().scout_metadata()["_turbopuffer_dist"],
+                0.1
+            );
+            assert_eq!(
+                semantic
+                    .cursor()
+                    .try_collect::<Vec<_>>()
+                    .await
+                    .unwrap()
+                    .len(),
+                2
+            );
+            let hybrid = search
+                .clone()
+                .hybrid(1.0, 2.0, None)
+                .unwrap()
+                .options(json!({"consistency":{"level":"strong"},"vector_encoding":"float"}));
+            let page = hybrid.paginate_raw(1, 2).await.unwrap();
+            assert_eq!(page.results().raw["rows"][0]["id"], 2);
+            assert_eq!(page.results().total, 2);
+            assert!(
+                search
+                    .clone()
+                    .semantic(Some(0.8))
+                    .unwrap()
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            assert!(
+                search
+                    .clone()
+                    .semantic(None)
+                    .unwrap()
+                    .options(json!({"vector":[1.0]}))
+                    .keys()
+                    .await
+                    .is_err()
+            );
+        })
+        .await;
+    config.set("scout.turbopuffer.model-settings", json!({
+        (std::any::type_name::<Article>()):{
+            "searchable-attributes":["title"],
+            "schema":{"title":{"type":"string","embed":{"model":"fixture-model","attribute":"generated_vector"}}},
+            "embedding":{"attribute":"title","driver":"turbopuffer"}
+        }
+    })).unwrap();
+    first.with_scout_metadata("generated_vector", json!([1.0, 0.0]));
+    fixture
+        .app
+        .app()
+        .scope(async {
+            first.searchable_sync().await.unwrap();
+            assert_eq!(
+                search
+                    .clone()
+                    .semantic(None)
+                    .unwrap()
+                    .keys()
+                    .await
+                    .unwrap()
+                    .len(),
+                2
+            );
+        })
+        .await;
     fixture.app.app().scope(first.delete()).await.unwrap();
     config.set("scout.queue", json!(true)).unwrap();
     fixture
@@ -2150,6 +2264,33 @@ async fn scout_turbopuffer_text_uses_the_http_contract_for_artisan_worker_and_pa
         .await;
 
     let wire = namespace.lock().unwrap();
+    assert_eq!(wire.rejected_queries, 1);
+    let app_rank = json!(["vector_data", "ANN", [1.0, 0.0]]);
+    assert!(
+        wire.requests
+            .windows(2)
+            .any(|pair| { pair[0].2["rank_by"] == app_rank && pair[0] == pair[1] })
+    );
+    assert!(wire.requests.iter().any(|(_, _, body)| {
+        body["upsert_rows"][0]["vector_data"] == json!([1.0, 0.0])
+            && body["schema"]["vector_data"] == json!({"type":"[2]f32","ann":true})
+    }));
+    assert!(wire.requests.iter().any(|(_, _, body)| {
+        body["rerank_by"] == json!(["RRF",{"weights":[1.0,2.0]}])
+            && body["consistency"]["level"] == "strong"
+            && body["vector_encoding"] == "float"
+            && body["queries"][1]["limit"] == 2
+            && body["queries"][1].get("consistency").is_none()
+    }));
+    assert!(
+        wire.requests
+            .iter()
+            .any(|(_, _, body)| body["rank_by"] == json!(["title", "ANN", ["Embed", "rust"]]))
+    );
+    assert!(wire.requests.iter().any(|(_, _, body)| {
+        body["schema"]["title"]["embed"]["attribute"] == "generated_vector"
+            && body["upsert_rows"][0].get("generated_vector").is_none()
+    }));
     let write = &wire
         .requests
         .iter()

@@ -1,10 +1,12 @@
+use std::time::Duration;
+
 use http::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::{
     Result,
-    http::client::{Http, PendingRequest},
+    http::client::{Error as HttpError, Http, PendingRequest},
 };
 
 use super::{
@@ -24,6 +26,9 @@ struct Settings {
     region: String,
     base_url: Option<String>,
     embedding_model: Option<String>,
+    timeout: Option<u64>,
+    connect_timeout: Option<u64>,
+    retries: usize,
 }
 
 impl Default for Settings {
@@ -33,6 +38,9 @@ impl Default for Settings {
             region: "gcp-us-central1".into(),
             base_url: None,
             embedding_model: None,
+            timeout: None,
+            connect_timeout: None,
+            retries: 0,
         }
     }
 }
@@ -42,6 +50,9 @@ pub struct Turbopuffer {
     base: String,
     api_key: String,
     embedding_model: Option<String>,
+    timeout: Option<Duration>,
+    connect_timeout: Option<Duration>,
+    attempts: usize,
 }
 
 impl Turbopuffer {
@@ -90,19 +101,47 @@ impl Turbopuffer {
         {
             return Err(crate::fail("Turbopuffer 服务地址无效"));
         }
+        if settings.timeout == Some(0) || settings.connect_timeout == Some(0) {
+            return Err(crate::fail("Turbopuffer 超时须大于零"));
+        }
         Ok(Self {
             base: url.as_str().trim_end_matches('/').into(),
             api_key,
             embedding_model: settings
                 .embedding_model
                 .filter(|model| !model.trim().is_empty()),
+            timeout: settings.timeout.map(Duration::from_secs),
+            connect_timeout: settings.connect_timeout.map(Duration::from_secs),
+            attempts: settings.retries.saturating_add(1),
         })
     }
 
     fn request(&self) -> Result<PendingRequest> {
-        Ok(Http::accept_json()?
+        let mut request = Http::accept_json()?
             .without_redirecting()
-            .with_token(&self.api_key))
+            .with_token(&self.api_key);
+        if let Some(timeout) = self.timeout {
+            request = request.timeout(timeout);
+        }
+        if let Some(timeout) = self.connect_timeout {
+            request = request.connect_timeout(timeout);
+        }
+        if self.attempts > 1 {
+            request = request
+                .retry(self.attempts, Duration::from_millis(250))
+                .throw_on_retry_failure(false)
+                .retry_when(|error| match error {
+                    HttpError::Connection
+                    | HttpError::ConnectionNotEstablished
+                    | HttpError::Timeout => true,
+                    HttpError::RequestFailed(response) => matches!(
+                        response.status().as_u16(),
+                        408 | 409 | 429 | 500 | 502 | 503 | 504
+                    ),
+                    _ => false,
+                });
+        }
+        Ok(request)
     }
 
     fn namespace(&self, name: &str, suffix: &str) -> Result<String> {

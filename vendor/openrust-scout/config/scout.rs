@@ -20,6 +20,14 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     };
     let driver = env.get_utf8("SCOUT_DRIVER")?.unwrap_or("collection");
     let prefix = env.get_utf8("SCOUT_PREFIX")?.unwrap_or("");
+    let integer = |key: &str, default| -> Result<u64, ConfigError> {
+        env.get_utf8(key)?.map_or(Ok(default), |value| {
+            value.parse().map_err(|_| ConfigError::InvalidType {
+                key: key.into(),
+                expected: "a non-negative integer",
+            })
+        })
+    };
     /*
     |--------------------------------------------------------------------------
     | 模型同步、事务与软删除
@@ -56,6 +64,9 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             "api_key":env.get_utf8("TURBOPUFFER_API_KEY")?,
             "region":env.get_utf8("TURBOPUFFER_REGION")?.unwrap_or("gcp-us-central1"),
             "base_url":env.get_utf8("TURBOPUFFER_BASE_URL")?,
+            "timeout":integer("TURBOPUFFER_TIMEOUT",60)?,
+            "connect_timeout":integer("TURBOPUFFER_CONNECT_TIMEOUT",5)?,
+            "retries":integer("TURBOPUFFER_RETRIES",3)?,
             "model-settings":{}
         }}),
     )

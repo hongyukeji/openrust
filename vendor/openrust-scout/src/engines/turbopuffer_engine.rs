@@ -1,7 +1,9 @@
 use std::{any::type_name, sync::Arc};
 
 use openrust::{
-    contracts::config::Repository, database::eloquent::ModelKeyType, search::Turbopuffer,
+    contracts::config::Repository,
+    database::eloquent::ModelKeyType,
+    search::{self, Turbopuffer},
 };
 use serde_json::{Map, Value as Json, json};
 
@@ -9,7 +11,13 @@ use super::{
     Engine, SearchResults,
     remote::{field_name, filters},
 };
-use crate::{Builder, Error, Result, ScoutFuture, Searchable, jobs, searchable::normalized_key};
+use crate::{
+    Builder, Error, Result, ScoutFuture, SearchEmbedding, Searchable, jobs,
+    searchable::normalized_key,
+};
+
+mod embedding;
+use embedding::Embedding;
 
 const MAX_WINDOW: u64 = 10_000;
 const SOFT_DELETED: &str = "__soft_deleted";
@@ -42,8 +50,7 @@ impl TurbopufferEngine {
             .unwrap_or_default()
     }
 
-    fn schema<M: Searchable>(&self, model: &M) -> Result<Map<String, Json>> {
-        let settings = self.model_settings::<M>();
+    fn schema(&self, model: &impl Searchable, settings: &Json) -> Result<Map<String, Json>> {
         let mut schema = match settings.get("schema") {
             None | Some(Json::Null) => Map::new(),
             Some(Json::Object(schema)) => schema.clone(),
@@ -53,7 +60,7 @@ impl TurbopufferEngine {
                 ));
             }
         };
-        for (attribute, _) in searchable_attributes(&settings)? {
+        for (attribute, _) in searchable_attributes(settings)? {
             let entry = schema.entry(attribute).or_insert_with(|| json!("string"));
             if let Json::String(kind) = entry {
                 *entry = json!({"type":kind,"full_text_search":true});
@@ -124,7 +131,35 @@ impl TurbopufferEngine {
                 .filter(|value| !value.is_null()),
         );
         let filters = combine("And", clauses);
-        let (rank, matching) = self.rank(builder, &key, parameters.remove("rank_by"))?;
+        let vector_search = builder.semantic_search || builder.hybrid_search.is_some();
+        let custom = parameters.remove("rank_by");
+        let (rank, matching) = if vector_search {
+            if custom.is_some() || !builder.orders.is_empty() {
+                return Err(Error::InvalidConfiguration(
+                    "Turbopuffer 向量查询不能同时指定自定义排名或排序".into(),
+                ));
+            }
+            if builder.minimum_similarity.is_some() {
+                return Err(Error::NotSupported(
+                    "Turbopuffer 向量查询不支持 min_similarity".into(),
+                ));
+            }
+            let settings = self.model_settings::<M>();
+            let embedding = Embedding::configured(&settings)?.ok_or_else(|| {
+                Error::InvalidConfiguration(format!(
+                    "模型 {} 未配置 Turbopuffer 嵌入",
+                    type_name::<M>()
+                ))
+            })?;
+            (
+                embedding
+                    .rank::<M>(&builder.query, parameters.remove("vector"))
+                    .await?,
+                None,
+            )
+        } else {
+            self.rank(builder, &key, custom)?
+        };
         for (option, include) in [("include_attributes", true), ("exclude_attributes", false)] {
             if let Some(Json::Array(fields)) = parameters.get_mut(option) {
                 fields.retain(|field| field != "id");
@@ -134,22 +169,44 @@ impl TurbopufferEngine {
             }
         }
         let consistency = parameters.get("consistency").cloned();
-        parameters.insert("rank_by".into(), rank);
-        parameters.insert("limit".into(), json!(limit));
-        if offset != 0 {
+        parameters.insert(
+            "limit".into(),
+            json!(if vector_search {
+                offset.saturating_add(limit)
+            } else {
+                limit
+            }),
+        );
+        if offset != 0 && !vector_search {
             parameters.insert("offset".into(), json!(offset));
         }
         if let Some(filters) = &filters {
             parameters.insert("filters".into(), filters.clone());
         }
+        let request = if let Some((text_weight, semantic_weight)) = builder.hybrid_search {
+            let mut root = Map::new();
+            for option in ["consistency", "vector_encoding"] {
+                if let Some(value) = parameters.remove(option) {
+                    root.insert(option.into(), value);
+                }
+            }
+            let mut text = parameters.clone();
+            text.insert("rank_by".into(), self.rank(builder, &key, None)?.0);
+            parameters.insert("rank_by".into(), rank);
+            root.insert("queries".into(), json!([text, parameters]));
+            root.insert(
+                "rerank_by".into(),
+                json!(["RRF",{"weights":[text_weight,semantic_weight]}]),
+            );
+            Json::Object(root)
+        } else {
+            parameters.insert("rank_by".into(), rank);
+            Json::Object(parameters)
+        };
         let mut raw = if limit == 0 {
             json!({"rows":[]})
         } else {
-            let Some(raw) = self
-                .client
-                .query_namespace(&name, &Json::Object(parameters))
-                .await?
-            else {
+            let Some(raw) = self.client.query_namespace(&name, &request).await? else {
                 return Ok(SearchResults {
                     raw: json!({"rows":[],"total":0}),
                     ..Default::default()
@@ -157,6 +214,22 @@ impl TurbopufferEngine {
             };
             raw
         };
+        if vector_search {
+            let rows = if builder.hybrid_search.is_some() && raw["results"].is_array() {
+                raw["results"][0]["rows"].as_array().cloned()
+            } else {
+                raw["rows"].take().as_array_mut().map(std::mem::take)
+            }
+            .ok_or_else(|| {
+                Error::InvalidConfiguration("Turbopuffer 查询响应缺少 rows 数组".into())
+            })?;
+            raw["rows"] = Json::Array(
+                rows.into_iter()
+                    .skip(offset.min(MAX_WINDOW) as usize)
+                    .take(limit as usize)
+                    .collect(),
+            );
+        }
         let ids = raw["rows"]
             .as_array()
             .ok_or_else(|| {
@@ -242,12 +315,34 @@ impl TurbopufferEngine {
 }
 
 impl<M: Searchable> Engine<M> for TurbopufferEngine {
+    fn supports_semantic_search(&self) -> bool {
+        true
+    }
+
+    fn metadata_hits<'a>(&self, results: &'a SearchResults) -> &'a [Json] {
+        results.raw["rows"].as_array().map_or(&[], Vec::as_slice)
+    }
+
+    fn metadata_key(&self, _: &M) -> String {
+        "id".into()
+    }
+
+    fn metadata_fields(&self, hit: &Map<String, Json>) -> Map<String, Json> {
+        hit.get("$dist")
+            .map(|distance| Map::from_iter([("_turbopuffer_dist".into(), distance.clone())]))
+            .unwrap_or_default()
+    }
+
     fn update<'a>(&'a self, models: &'a [M]) -> ScoutFuture<'a, ()> {
         Box::pin(async move {
             let Some(first) = models.first() else {
                 return Ok(());
             };
-            let mut rows = Vec::new();
+            let settings = self.model_settings::<M>();
+            let embedding = Embedding::configured(&settings)?;
+            let mut rows = Vec::<Map<String, Json>>::new();
+            let mut inputs = Vec::new();
+            let mut positions = Vec::new();
             for model in models {
                 let mut row = model.to_searchable_array()?;
                 if row.is_empty() {
@@ -258,14 +353,57 @@ impl<M: Searchable> Engine<M> for TurbopufferEngine {
                     row.insert(SOFT_DELETED.into(), json!(u8::from(model.trashed())));
                 }
                 row.insert("id".into(), model_key(model)?);
-                rows.push(Json::Object(row));
+                if let Some(embedding) = &embedding {
+                    match embedding {
+                        Embedding::Application {
+                            attribute,
+                            dimensions,
+                        } => match model.to_searchable_embedding()? {
+                            Some(SearchEmbedding::Text(text)) if !text.trim().is_empty() => {
+                                inputs.push(text);
+                                positions.push(rows.len());
+                            }
+                            Some(SearchEmbedding::Vector(vector)) => {
+                                embedding::validate_vector(&vector, *dimensions)?;
+                                row.insert(attribute.clone(), json!(vector));
+                            }
+                            _ => {
+                                return Err(Error::InvalidConfiguration(
+                                    "Turbopuffer 应用嵌入需要非空文本或预计算向量".into(),
+                                ));
+                            }
+                        },
+                        Embedding::Native { generated, .. } => {
+                            row.remove(generated);
+                        }
+                    }
+                }
+                rows.push(row);
             }
             if !rows.is_empty() {
+                let mut schema = self.schema(first, &settings)?;
+                if let Some(Embedding::Application {
+                    attribute,
+                    dimensions,
+                }) = &embedding
+                {
+                    if !inputs.is_empty() {
+                        let vectors =
+                            search::embed_texts(type_name::<M>(), *dimensions, inputs).await?;
+                        for (position, vector) in positions.into_iter().zip(vectors) {
+                            rows[position].insert(attribute.clone(), json!(vector));
+                        }
+                    }
+                    schema
+                        .entry(attribute)
+                        .or_insert_with(|| json!({"type":format!("[{dimensions}]f32"),"ann":true}));
+                }
+                let mut body = json!({"upsert_rows":rows,"schema":schema});
+                if embedding.is_some() {
+                    body["distance_metric"] = json!("cosine_distance");
+                }
                 self.client
-                    .write_namespace(
-                        &first.indexable_as()?,
-                        &json!({"upsert_rows":rows,"schema":self.schema(first)?}),
-                    )
+                    .write_namespace(&first.indexable_as()?, &body)
                     .await?;
             }
             Ok(())
