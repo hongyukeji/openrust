@@ -112,22 +112,27 @@ impl Driver for ArrayDriver {
     }
     fn typed_values<'a>(
         &'a self,
-        feature: &'a str,
+        features: &'a [&'a str],
         scopes: &'a [Scope],
-    ) -> FeatureFuture<'a, BTreeMap<String, String>> {
+    ) -> FeatureFuture<'a, openrust::feature::__StoredValues> {
         Box::pin(async move {
             let states = self.states.read().map_err(|_| Error::StateUnavailable)?;
-            let Some(stored) = states.get(feature) else {
-                return Ok(BTreeMap::new());
-            };
             let morph_map = self.use_morph_map.load(Ordering::Relaxed);
-            Ok(scopes
+            let keys = scopes
                 .iter()
-                .filter_map(|scope| {
-                    let key = scope.serialize(morph_map);
-                    stored.get(&key).map(|value| (key, value.to_string()))
-                })
-                .collect())
+                .map(|scope| scope.serialize(morph_map))
+                .collect::<Vec<_>>();
+            let mut result = BTreeMap::new();
+            for name in features {
+                if let Some(stored) = states.get(*name) {
+                    for key in &keys {
+                        if let Some(value) = stored.get(key) {
+                            result.insert(((*name).into(), key.clone()), value.to_string());
+                        }
+                    }
+                }
+            }
+            Ok(result)
         })
     }
     fn save_resolved<'a>(

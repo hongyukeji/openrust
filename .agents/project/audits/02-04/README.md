@@ -1226,6 +1226,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - 根应用关闭 Pennant、单独启用、与 Inertia 组合启用，均通过 Artisan、包发现与配置缓存检查。启用组合通过资源发布、清理命令及特性类生成。相关 Rust 文件格式检查通过，品牌扫描维持 44 处既有诊断。
 - 接续按名发现、批量修改、类型化中间件与公开存储注册。继续补启动重复标识检查和配置段注入的独立消费者。
 
+## LR-05 Pennant 按名查找和批量修改
+
+- 从 `master` 的 `2f80ee89e` 接续。增加 `AnyFlag`、`defined`、`find`、作用域 `all` 与 `everyone`。按名得到的编译期特性复用类型化的替身、临时覆盖、缓存和存储。按名修改时校验作用域及值类型。为自定义存储接入既有驱动的外部特性查询入口。 [固定 Rust 按名特性 API](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/feature/src/feature/any.rs) · [固定 Rust 消费者测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/feature.rs)
+- HTTP 验证按保存名称查询全局特性。三库查询日志验证 `all()` 一次读取同一作用域的多项特性。批量启用、停用和清除覆盖已有值、新作用域默认值、缓存失效及形状错误。Rust 1.95.0 WSL2 的 SQLite 套件通过 24 项，MySQL 与 PostgreSQL 的特性套件各通过 11 项。扩展及宏严格 Clippy、三语站点构建和 36 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr05-pennant-discovery/`。
+- 根应用关闭 Pennant、单独启用、与 Inertia 组合启用均通过 Artisan、包发现和配置缓存检查。启用组合另通过资源发布、清理命令及特性类生成。相关文件格式检查通过，品牌扫描维持 44 处既有诊断。
+- 外部存储声明路径本批完成编译核对，实测随公开 `FeatureStore` 注册入口接续。类型化中间件、独立重复名称与配置段注入消费者仍待补齐。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

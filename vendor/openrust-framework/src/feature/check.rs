@@ -28,7 +28,7 @@ pub struct Fakes(Mutex<HashMap<&'static str, Fake>>);
 
 /// 当前执行上下文已读取或写入的持久值。
 #[derive(Default)]
-pub struct Memos(Mutex<HashMap<&'static str, HashMap<ScopeKey, Json>>>);
+pub struct Memos(Mutex<HashMap<String, HashMap<ScopeKey, Json>>>);
 
 impl Fakes {
     #[track_caller]
@@ -67,18 +67,18 @@ pub fn fake_using<F: Feature>(
     drop(previous);
 }
 
-enum Lookup<V> {
+pub(super) enum Lookup<V> {
     Decided(V),
     Missing(ScopeKey),
 }
 
-struct Check {
+pub(super) struct Check {
     fakes: Arc<Fakes>,
     memos: Arc<Memos>,
 }
 
 impl Check {
-    fn current() -> Result<Self> {
+    pub(super) fn current() -> Result<Self> {
         let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
         Ok(Self {
             fakes: container.make()?,
@@ -86,7 +86,7 @@ impl Check {
         })
     }
 
-    fn lookup<F: Feature>(&self, scope: Option<&F::Scope>) -> Lookup<F::Value> {
+    pub(super) fn lookup<F: Feature>(&self, scope: Option<&F::Scope>) -> Lookup<F::Value> {
         let fake = self
             .fakes
             .0
@@ -115,21 +115,35 @@ impl Check {
             return Lookup::Decided(F::Value::inactive());
         }
         let key = key(scope);
-        let memo = self
-            .memos
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(F::NAME)
-            .and_then(|scopes| scopes.get(&key))
-            .cloned();
-        match memo.and_then(F::Value::decode) {
+        match self.memo(F::NAME, &key).and_then(F::Value::decode) {
             Some(value) => Lookup::Decided(value),
             None => Lookup::Missing(key),
         }
     }
 
-    async fn settle<F: Feature>(
+    pub(super) fn memo(&self, name: &str, key: &ScopeKey) -> Option<Json> {
+        self.memos
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .and_then(|scopes| scopes.get(key))
+            .cloned()
+    }
+
+    pub(super) fn remember(&self, name: &str, key: ScopeKey, json: Json) -> Json {
+        self.memos
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(name.to_owned())
+            .or_default()
+            .entry(key)
+            .or_insert(json)
+            .clone()
+    }
+
+    pub(super) async fn settle<F: Feature>(
         &self,
         store: &dyn __Store,
         scope: Option<&F::Scope>,
@@ -155,16 +169,7 @@ impl Check {
                     .await?
             }
         };
-        let json = self
-            .memos
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(F::NAME)
-            .or_default()
-            .entry(key)
-            .or_insert(json)
-            .clone();
+        let json = self.remember(F::NAME, key, json);
         F::Value::decode(json)
             .ok_or_else(|| crate::fail(format!("特性 {} 的存储值无法解码", F::NAME)))
     }
@@ -178,9 +183,9 @@ pub(super) async fn value<F: Feature>(scope: Option<&F::Scope>) -> Result<F::Val
     };
     let store = super::store().await?;
     let stored = store
-        .get_many(F::NAME, std::slice::from_ref(&key))
+        .get_many(&[F::NAME], std::slice::from_ref(&key))
         .await?
-        .remove(key.as_str());
+        .remove(&(F::NAME.into(), key.as_str().into()));
     check.settle::<F>(store.as_ref(), scope, key, stored).await
 }
 
@@ -205,9 +210,9 @@ pub async fn load<'scope, F: Feature>(
         .iter()
         .map(|(_, key)| key.clone())
         .collect::<Vec<_>>();
-    let mut stored = store.get_many(F::NAME, &keys).await?;
+    let mut stored = store.get_many(&[F::NAME], &keys).await?;
     for (scope, key) in pending {
-        let existing = stored.remove(key.as_str());
+        let existing = stored.remove(&(F::NAME.into(), key.as_str().into()));
         check
             .settle::<F>(store.as_ref(), Some(scope), key, existing)
             .await?;
@@ -222,26 +227,41 @@ pub(super) async fn write<F: Feature>(
     if F::__input(scope).is_none() {
         return Err(crate::fail(format!("特性 {} 不接受游客作用域", F::NAME)));
     }
-    let check = Check::current()?;
-    let key = key(scope);
     let value = value
         .as_ref()
         .map(super::sealed::Value::encode)
         .transpose()?;
+    write_json(F::NAME, key(scope), value).await
+}
+
+pub(super) async fn write_json(name: &str, key: ScopeKey, value: Option<Json>) -> Result<()> {
+    let check = Check::current()?;
     super::store()
         .await?
-        .write(F::NAME, &key, value.clone())
+        .write(name, &key, value.clone())
         .await?;
     let mut memos = check.memos.0.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(value) = value {
-        memos.entry(F::NAME).or_default().insert(key, value);
-    } else if let Some(scopes) = memos.get_mut(F::NAME) {
+        memos.entry(name.to_owned()).or_default().insert(key, value);
+    } else if let Some(scopes) = memos.get_mut(name) {
         scopes.remove(&key);
     }
     Ok(())
 }
 
-fn key<S: HasFeatures>(scope: Option<&S>) -> ScopeKey {
+pub(super) async fn write_everyone(name: &str, value: Option<Json>) -> Result<()> {
+    let check = Check::current()?;
+    super::store().await?.write_everyone(name, value).await?;
+    check
+        .memos
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(name);
+    Ok(())
+}
+
+pub(super) fn key<S: HasFeatures>(scope: Option<&S>) -> ScopeKey {
     scope.map_or_else(
         || ScopeKey("__feature_null".into()),
         HasFeatures::feature_key,

@@ -170,18 +170,24 @@ impl Driver for DatabaseDriver {
     }
     fn typed_values<'a>(
         &'a self,
-        feature: &'a str,
+        features: &'a [&'a str],
         scopes: &'a [Scope],
-    ) -> FeatureFuture<'a, BTreeMap<String, String>> {
+    ) -> FeatureFuture<'a, openrust::feature::__StoredValues> {
         Box::pin(async move {
-            if scopes.is_empty() {
+            if features.is_empty() || scopes.is_empty() {
                 return Ok(BTreeMap::new());
             }
             let morph_map = self.use_morph_map.load(Ordering::Relaxed);
             let rows = self
                 .connection
                 .table(&self.table)
-                .r#where("name", "=", feature)
+                .where_in(
+                    "name",
+                    features
+                        .iter()
+                        .map(|name| Sql::Text((*name).into()))
+                        .collect(),
+                )
                 .where_in(
                     "scope",
                     scopes
@@ -192,12 +198,14 @@ impl Driver for DatabaseDriver {
                 .get_rows()
                 .await?;
             rows.into_iter()
-                .map(|row| match (row.get("scope"), row.get("value")) {
-                    (Some(Sql::Text(scope)), Some(Sql::Text(value))) => {
-                        Ok((scope.clone(), value.clone()))
-                    }
-                    _ => Err(Error::InvalidValue),
-                })
+                .map(
+                    |row| match (row.get("name"), row.get("scope"), row.get("value")) {
+                        (Some(Sql::Text(name)), Some(Sql::Text(scope)), Some(Sql::Text(value))) => {
+                            Ok(((name.clone(), scope.clone()), value.clone()))
+                        }
+                        _ => Err(Error::InvalidValue),
+                    },
+                )
                 .collect()
         })
     }

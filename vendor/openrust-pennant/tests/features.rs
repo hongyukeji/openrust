@@ -488,8 +488,13 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
                 .with_routing(
                     Routing::default().api(|router: &mut openrust::routing::Router| {
                         router.get("/typed", || async {
+                            let flag = feature::find("release_name").unwrap();
                             Ok::<_, openrust::Error>(
-                                feature::value(release_name).await?.unwrap_or_default(),
+                                feature::value(flag)
+                                    .await?
+                                    .as_str()
+                                    .unwrap_or_default()
+                                    .to_owned(),
                             )
                         })?;
                         Ok(())
@@ -538,6 +543,108 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
         second.get("/api/typed").await.unwrap().assert_ok().body(),
         b"first"
     );
+}
+
+#[tokio::test]
+async fn named_flags_and_everyone_preserve_scope_and_value_contracts() {
+    let fixture = Fixture::new().await;
+    let first = Team {
+        id: 31,
+        member: true,
+        override_value: None,
+    };
+    let second = Team {
+        id: 32,
+        member: true,
+        override_value: None,
+    };
+    let new = Team {
+        id: 33,
+        member: true,
+        override_value: None,
+    };
+    let flags = feature::defined()
+        .map(|flag| flag.name().to_owned())
+        .collect::<Vec<_>>();
+    assert!(flags.windows(2).all(|pair| pair[0] < pair[1]));
+    let checkout_flag = feature::find("new-checkout").unwrap();
+    assert!(checkout_flag.is_for::<Team>());
+    assert!(!checkout_flag.is_for::<feature::Global>());
+    assert!(!checkout_flag.is_rich());
+    assert!(!checkout_flag.is_external());
+    assert!(feature::find("missing-flag").is_none());
+    let manager = fixture.app.make::<FeatureManager>().await.unwrap();
+    let driver = manager.store(None).unwrap().get_driver();
+    for id in [31, 32] {
+        let scope = Scope::Custom(format!("Team|{id}"));
+        driver
+            .set("new-checkout", &scope, json!(true))
+            .await
+            .unwrap();
+        driver
+            .set("banner", &scope, json!("preview"))
+            .await
+            .unwrap();
+    }
+    fixture.connection.enable_query_log();
+    fixture
+        .app
+        .scope(async {
+            let flags = first.features().all().await.unwrap();
+            assert_eq!(flags.get("new-checkout"), Some(&json!(true)));
+            assert_eq!(flags.get("banner"), Some(&json!("preview")));
+            assert!(!flags.contains_key("release_name"));
+            let queries = fixture.connection.get_query_log();
+            assert_eq!(queries.len(), 1);
+            assert!(matches!(
+                &queries[0].bindings,
+                openrust::database::events::QueryBindings::Positional(values) if values.len() == 3
+            ));
+            assert!(feature::active(&checkout_flag).await.is_err());
+            assert!(
+                first
+                    .features()
+                    .find("missing-flag")
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            let banner_flag = first.features().find("banner").await.unwrap().unwrap();
+            assert!(banner_flag.is_rich());
+            assert!(first.features().activate(&banner_flag).await.is_err());
+            assert!(
+                first
+                    .features()
+                    .activate_with(&banner_flag, json!({"invalid":true}))
+                    .await
+                    .is_err()
+            );
+            let value = json!("general");
+            feature::everyone()
+                .activate_with(&banner_flag, &value)
+                .await
+                .unwrap();
+            assert_eq!(
+                first.features().value(&banner_flag).await.unwrap(),
+                "general"
+            );
+            assert_eq!(
+                second.features().value(banner).await.unwrap().as_deref(),
+                Some("general")
+            );
+            assert_eq!(new.features().value(&banner_flag).await.unwrap(), false);
+            feature::everyone()
+                .deactivate(&checkout_flag)
+                .await
+                .unwrap();
+            assert!(!first.features().active(&checkout_flag).await.unwrap());
+            assert!(!second.features().active(checkout).await.unwrap());
+            assert!(new.features().active(checkout).await.unwrap());
+            feature::everyone().forget(&checkout_flag).await.unwrap();
+            assert!(first.features().active(checkout).await.unwrap());
+        })
+        .await;
+    fixture.close().await;
 }
 
 #[tokio::test]

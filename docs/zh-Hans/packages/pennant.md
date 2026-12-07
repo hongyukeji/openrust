@@ -69,6 +69,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 在应用上下文中使用 `feature::fake(flag, value)` 或 `feature::fake_using(flag, |scope| ...)`。替身在该应用实例中优先于 `before` 和存储值。`feature::load(flag, scopes)` 批量读取尚需查询的作用域，将结果保留在当前请求或任务上下文中。下一次进入上下文时重新读取存储。
 
+使用 `feature::find(name)` 查找编译期特性，或通过 `scope.features().find(name).await?` 同时查找当前存储声明的特性。`feature::defined()` 按存储名列出编译期特性，`scope.features().all().await?` 读取当前作用域的值。按名获得特性后，可用 `is_for::<Scope>()` 核对作用域，用 `is_rich()` 判断是否接收丰富值。`feature::everyone()` 批量更新或清除各作用域已保存的值，首次遇到的作用域仍通过解析器取值。
+
 ## 类式特性 {#feature-classes}
 
 实现 `FeatureDefinition`，用 `define_class` 登记异步工厂。工厂可以解析容器依赖。`name` 指定自定义名称；`accepts_null_scope` 显式替代 PHP 参数反射。`before` 返回非空结果时覆盖已存储值，但不会持久化覆盖值。已有缓存优先；`flush_cache` 后重新运行钩子。`before` 返回 `None` 时交由驱动处理。

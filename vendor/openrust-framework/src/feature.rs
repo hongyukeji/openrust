@@ -6,7 +6,9 @@ use futures_util::future::BoxFuture;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value as Json;
 
+mod any;
 mod check;
+pub use any::{__Activate, __ActivateWith, __Flag, __For, AnyFlag, defined, find};
 #[doc(hidden)]
 pub use check::{Fakes, Memos};
 pub use check::{fake, fake_using, load};
@@ -118,13 +120,16 @@ mod sealed {
     use super::{DeserializeOwned, Json, Result, Serialize};
 
     pub trait Value: Sized {
+        const RICH: bool;
         fn inactive() -> Self;
         fn is_active(&self) -> bool;
         fn encode(&self) -> Result<Json>;
         fn decode(json: Json) -> Option<Self>;
+        fn decode_input(json: Json) -> serde_json::Result<Self>;
     }
 
     impl Value for bool {
+        const RICH: bool = false;
         fn inactive() -> Self {
             false
         }
@@ -137,9 +142,13 @@ mod sealed {
         fn decode(json: Json) -> Option<Self> {
             Some(json != Json::Bool(false))
         }
+        fn decode_input(json: Json) -> serde_json::Result<Self> {
+            serde_json::from_value(json)
+        }
     }
 
     impl<T: Serialize + DeserializeOwned> Value for Option<T> {
+        const RICH: bool = true;
         fn inactive() -> Self {
             None
         }
@@ -163,6 +172,12 @@ mod sealed {
                 return Some(None);
             }
             serde_json::from_value(json).ok().map(Some)
+        }
+        fn decode_input(json: Json) -> serde_json::Result<Self> {
+            if json == Json::Bool(false) {
+                return Ok(None);
+            }
+            serde_json::from_value(json).map(Some)
         }
     }
 }
@@ -197,6 +212,13 @@ pub async fn __dependency<T: __ServiceDependency>() -> Result<T> {
 pub struct __Registration {
     pub name: &'static str,
     pub crate_name: &'static str,
+    scope: fn() -> std::any::TypeId,
+    scope_name: fn() -> &'static str,
+    rich: bool,
+    lookup: fn(&check::Check, any::Erased<'_>) -> Result<check::Lookup<Json>>,
+    settle: any::Settle,
+    write: for<'a> fn(any::Erased<'a>, Option<Json>) -> BoxFuture<'a, Result<()>>,
+    write_everyone: fn(Option<Json>) -> BoxFuture<'static, Result<()>>,
 }
 
 inventory::collect!(__Registration);
@@ -204,14 +226,17 @@ inventory::collect!(__Registration);
 #[doc(hidden)]
 pub type __StoreFuture<'a, T> = BoxFuture<'a, Result<T>>;
 
+#[doc(hidden)]
+pub type __StoredValues = BTreeMap<(String, String), String>;
+
 /// 将框架特性入口接入应用配置的存储实现。
 #[doc(hidden)]
 pub trait __Store: Send + Sync {
     fn get_many<'a>(
         &'a self,
-        name: &'a str,
+        names: &'a [&'a str],
         scopes: &'a [ScopeKey],
-    ) -> BoxFuture<'a, Result<BTreeMap<String, String>>>;
+    ) -> BoxFuture<'a, Result<__StoredValues>>;
     fn save_resolved<'a>(
         &'a self,
         name: &'a str,
@@ -226,6 +251,12 @@ pub trait __Store: Send + Sync {
         scope: &'a ScopeKey,
         value: Option<Json>,
     ) -> BoxFuture<'a, Result<()>>;
+    fn write_everyone<'a>(
+        &'a self,
+        name: &'a str,
+        value: Option<Json>,
+    ) -> BoxFuture<'a, Result<()>>;
+    fn defined_for<'a>(&'a self, scope: &'a ScopeKey) -> BoxFuture<'a, Result<Vec<String>>>;
 }
 
 async fn store() -> Result<Arc<dyn __Store>> {
@@ -238,38 +269,42 @@ pub struct Features<'a, S> {
 }
 
 impl<S: HasFeatures> Features<'_, S> {
-    pub async fn active<F: Feature<Scope = S>>(&self, flag: F) -> Result<bool> {
-        self.value(flag)
-            .await
-            .map(|value| sealed::Value::is_active(&value))
+    pub async fn active<F: __For<S>>(&self, flag: F) -> Result<bool> {
+        self.value(flag).await.map(|value| F::__is_active(&value))
     }
 
-    pub async fn value<F: Feature<Scope = S>>(&self, _: F) -> Result<F::Value> {
-        check::value::<F>(self.scope).await
+    pub async fn value<F: __For<S>>(&self, flag: F) -> Result<F::Value> {
+        flag.__value(self.scope).await
     }
 
-    pub async fn activate<F: Feature<Scope = S, Value = bool>>(&self, flag: F) -> Result<()> {
-        self.write(flag, Some(true)).await
+    pub async fn activate<F: __For<S> + __Activate>(&self, flag: F) -> Result<()> {
+        let value = flag.__active()?;
+        flag.__write(self.scope, Some(value)).await
     }
 
-    pub async fn activate_with<F, T>(&self, flag: F, value: T) -> Result<()>
-    where
-        F: Feature<Scope = S, Value = Option<T>>,
-        Option<T>: Value,
-    {
-        self.write(flag, Some(Some(value))).await
+    pub async fn activate_with<F: __For<S> + __ActivateWith<T>, T>(
+        &self,
+        flag: F,
+        value: T,
+    ) -> Result<()> {
+        let value = flag.__with(value)?;
+        flag.__write(self.scope, Some(value)).await
     }
 
-    pub async fn deactivate<F: Feature<Scope = S>>(&self, flag: F) -> Result<()> {
-        self.write(flag, Some(sealed::Value::inactive())).await
+    pub async fn deactivate<F: __For<S>>(&self, flag: F) -> Result<()> {
+        flag.__write(self.scope, Some(F::__inactive())).await
     }
 
-    pub async fn forget<F: Feature<Scope = S>>(&self, flag: F) -> Result<()> {
-        self.write(flag, None).await
+    pub async fn forget<F: __For<S>>(&self, flag: F) -> Result<()> {
+        flag.__write(self.scope, None).await
     }
 
-    async fn write<F: Feature<Scope = S>>(&self, _: F, value: Option<F::Value>) -> Result<()> {
-        check::write::<F>(self.scope, value).await
+    pub async fn find(&self, name: &str) -> Result<Option<AnyFlag>> {
+        any::find_for(self.scope, name).await
+    }
+
+    pub async fn all(&self) -> Result<serde_json::Map<String, Json>> {
+        any::all_for(self.scope).await
     }
 }
 
@@ -277,30 +312,60 @@ pub fn guest<S: HasFeatures>() -> Features<'static, S> {
     Features { scope: None }
 }
 
-pub async fn active<F: Feature<Scope = Global>>(flag: F) -> Result<bool> {
+pub async fn active<F: __For<Global>>(flag: F) -> Result<bool> {
     Global.features().active(flag).await
 }
 
-pub async fn value<F: Feature<Scope = Global>>(flag: F) -> Result<F::Value> {
+pub async fn value<F: __For<Global>>(flag: F) -> Result<F::Value> {
     Global.features().value(flag).await
 }
 
-pub async fn activate<F: Feature<Scope = Global, Value = bool>>(flag: F) -> Result<()> {
+pub async fn activate<F: __For<Global> + __Activate>(flag: F) -> Result<()> {
     Global.features().activate(flag).await
 }
 
-pub async fn activate_with<F, T>(flag: F, value: T) -> Result<()>
-where
-    F: Feature<Scope = Global, Value = Option<T>>,
-    Option<T>: Value,
-{
+pub async fn activate_with<F: __For<Global> + __ActivateWith<T>, T>(
+    flag: F,
+    value: T,
+) -> Result<()> {
     Global.features().activate_with(flag, value).await
 }
 
-pub async fn deactivate<F: Feature<Scope = Global>>(flag: F) -> Result<()> {
+pub async fn deactivate<F: __For<Global>>(flag: F) -> Result<()> {
     Global.features().deactivate(flag).await
 }
 
-pub async fn forget<F: Feature<Scope = Global>>(flag: F) -> Result<()> {
+pub async fn forget<F: __For<Global>>(flag: F) -> Result<()> {
     Global.features().forget(flag).await
+}
+
+pub async fn all() -> Result<serde_json::Map<String, Json>> {
+    Global.features().all().await
+}
+
+#[derive(Debug)]
+pub struct Everyone(());
+
+pub fn everyone() -> Everyone {
+    Everyone(())
+}
+
+impl Everyone {
+    pub async fn activate<F: __Activate>(&self, flag: F) -> Result<()> {
+        let value = flag.__active()?;
+        flag.__write_everyone(Some(value)).await
+    }
+
+    pub async fn activate_with<F: __ActivateWith<T>, T>(&self, flag: F, value: T) -> Result<()> {
+        let value = flag.__with(value)?;
+        flag.__write_everyone(Some(value)).await
+    }
+
+    pub async fn deactivate<F: __Flag>(&self, flag: F) -> Result<()> {
+        flag.__write_everyone(Some(F::__inactive())).await
+    }
+
+    pub async fn forget<F: __Flag>(&self, flag: F) -> Result<()> {
+        flag.__write_everyone(None).await
+    }
 }

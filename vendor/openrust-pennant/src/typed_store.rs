@@ -1,6 +1,6 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
-use openrust::feature::{__Store, __StoreFuture, ScopeKey};
+use openrust::feature::{__Store, __StoreFuture, __StoredValues, ScopeKey};
 use serde_json::Value;
 
 use crate::{Driver, FeatureManager, Scope, drivers::ArrayDriver};
@@ -23,15 +23,15 @@ impl TypedStore {
 impl __Store for TypedStore {
     fn get_many<'a>(
         &'a self,
-        name: &'a str,
+        names: &'a [&'a str],
         scopes: &'a [ScopeKey],
-    ) -> __StoreFuture<'a, BTreeMap<String, String>> {
+    ) -> __StoreFuture<'a, __StoredValues> {
         Box::pin(async move {
             let scopes = scopes
                 .iter()
                 .map(|key| Scope::Custom(key.as_str().into()))
                 .collect::<Vec<_>>();
-            Ok(self.driver()?.typed_values(name, &scopes).await?)
+            Ok(self.driver()?.typed_values(names, &scopes).await?)
         })
     }
 
@@ -72,6 +72,27 @@ impl __Store for TypedStore {
                 driver.delete(name, &scope).await?;
             }
             Ok(())
+        })
+    }
+
+    fn write_everyone<'a>(&'a self, name: &'a str, value: Option<Value>) -> __StoreFuture<'a, ()> {
+        Box::pin(async move {
+            let driver = self.driver()?;
+            if let Some(value) = value {
+                driver.set_for_all_scopes(name, value).await?;
+            } else {
+                driver.purge(Some(&[name.to_owned()])).await?;
+            }
+            Ok(())
+        })
+    }
+
+    fn defined_for<'a>(&'a self, scope: &'a ScopeKey) -> __StoreFuture<'a, Vec<String>> {
+        Box::pin(async move {
+            Ok(self
+                .driver()?
+                .defined_features_for_scope(&Scope::Custom(scope.as_str().into()))?
+                .unwrap_or_default())
         })
     }
 }

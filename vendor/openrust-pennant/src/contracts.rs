@@ -32,9 +32,9 @@ pub trait Driver: Send + Sync {
     #[doc(hidden)]
     fn typed_values<'a>(
         &'a self,
-        _feature: &'a str,
+        _features: &'a [&'a str],
         _scopes: &'a [Scope],
-    ) -> FeatureFuture<'a, BTreeMap<String, String>> {
+    ) -> FeatureFuture<'a, openrust::feature::__StoredValues> {
         Box::pin(async { Err(crate::Error::Unsupported("reading typed feature values")) })
     }
     #[doc(hidden)]
