@@ -208,7 +208,7 @@ let matches = Post::search("green travel")
     .hybrid().weights(1.0, 2.0).min_similarity(0.5).get().await?;
 ```
 
-僅依向量排名時使用 `semantic()`。向 Meilisearch 匯入向量文件前，先執行 `search:index Post`。自訂引擎從搜尋的 `Ranking` 和寫入文件的 `embedding` 欄位讀取向量。
+僅依向量排名時使用 `semantic()`。向 Meilisearch 匯入向量文件前，先執行 `search:index Post`。自訂引擎從搜尋的 `Ranking` 讀取查詢向量，並從寫入文件的 `embedding` 欄位讀取文件向量。嵌入輸入為空時，寫入文件省略該欄位，引擎更新文件時應清除原有向量。模型由引擎產生嵌入時，`Ranking` 中的向量為空，引擎仍會收到搜尋詞。
 
 使用 `SEARCH_ENGINE=database` 時，新增與宣告維度相符且允許空值的 `embedding` 向量欄位。資料庫使用啟用 pgvector 的 PostgreSQL，或支援向量的 MariaDB。執行 `search:import Post` 為既有記錄產生向量。模型寫入在交易提交後同步向量，`SEARCH_QUEUE=true` 將工作交給佇列工作程序。輸入為空會清除向量欄位。語意搜尋的最低餘弦相似度預設為 `0.4`。混合搜尋從兩種排名各取最多 1,000 筆候選，合併後最多傳回 1,000 筆結果。
 
@@ -249,4 +249,4 @@ cargo run -- artisan search:delete-index old_posts
 
 ## 搜尋功能 {#search-capabilities}
 
-內建資料庫搜尋支援 MySQL 相容及 PostgreSQL 全文述詞與 Eloquent 模型搜尋。向量索引、嵌入生成、重新排序和獨立 Scout 引擎各自需要對應的驅動程式。
+內建資料庫搜尋支援 MySQL 相容及 PostgreSQL 全文述詞、Eloquent 模型搜尋，以及啟用 pgvector 的 PostgreSQL 或支援向量的 MariaDB 上的向量排名。啟用選用的 Scout 擴充套件後，可以使用它的引擎註冊與模型觀察器。

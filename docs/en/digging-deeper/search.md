@@ -208,7 +208,7 @@ let matches = Post::search("green travel")
     .hybrid().weights(1.0, 2.0).min_similarity(0.5).get().await?;
 ```
 
-Use `semantic()` for vector ranking alone. Run `search:index Post` before importing vector documents into Meilisearch. A custom engine receives the vector in `Ranking` on queries and in the `embedding` document field during writes.
+Use `semantic()` for vector ranking alone. Run `search:index Post` before importing vector documents into Meilisearch. A custom engine receives the query vector in `Ranking` and the document vector in the `embedding` field during writes. A write with blank embedding input omits that field, so clear any stored vector when applying that write. When the model leaves embedding to the engine, `Ranking` carries no vector and the engine receives the query text.
 
 With `SEARCH_ENGINE=database`, add a nullable `embedding` vector column with the declared dimensions. Use PostgreSQL with pgvector or MariaDB with vector support. Run `search:import Post` to populate existing rows. Model writes synchronize the vector after commit, and `SEARCH_QUEUE=true` delegates that work to a queue worker. Blank input clears the column. Semantic search defaults to a minimum cosine similarity of `0.4`. Hybrid search combines up to 1,000 candidates from each ranking and returns at most 1,000 results.
 
@@ -249,4 +249,4 @@ Pass the Rust model name, its index name, or the prefixed index name. `search:fl
 
 ## Search capabilities {#search-capabilities}
 
-The built-in database search supports MySQL-compatible and PostgreSQL full-text predicates and Eloquent model search. Vector indexes, embedding providers, reranking, and standalone Scout engines require their own drivers.
+The built-in database search supports MySQL-compatible and PostgreSQL full-text predicates, Eloquent model search, and vector ranking on PostgreSQL with pgvector or MariaDB with vector support. Enable the optional Scout package to use its engine registry and model observers.

@@ -9,13 +9,17 @@ use std::{
 
 use openrust::{
     contracts::{foundation::Application as _, http::Kernel as _},
-    database::{DatabaseError, Db, eloquent::Builder, query::col},
+    database::{
+        DatabaseError, Db,
+        eloquent::Builder,
+        query::{Vector, col},
+    },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Json, Request, Response, StatusCode},
     model::{Changes, HasMany, Model, create, model},
     pagination::PageOptions,
     routing::Router,
-    search::{self, Document, Engine, Hits, Index, Operator, Search, Searchable},
+    search::{self, Document, Engine, Hits, Index, Operator, Ranking, Search, Searchable},
     testing::TestApp,
 };
 use serde_json::{Value, json};
@@ -48,6 +52,23 @@ struct AllEntry {
 }
 
 impl Searchable for AllEntry {}
+
+#[model(
+    table = "search_write_entries",
+    searchable(index = "vector_entries", embedding(dimensions = 2))
+)]
+struct VectorEntry {
+    id: i64,
+    #[search]
+    title: String,
+    memo: String,
+}
+
+impl Searchable for VectorEntry {
+    fn embedding_input(&self) -> Option<String> {
+        Some(self.memo.clone())
+    }
+}
 
 #[model(table = "search_write_entries", searchable(index = "labels", document = LookupDocument))]
 struct LookupEntry {
@@ -156,7 +177,10 @@ impl Engine for RecordingEngine {
     }
 
     async fn search(&self, index: &Index, request: &Search) -> openrust::Result<Hits> {
-        assert_eq!(index.name, "site_labels");
+        assert!(matches!(
+            index.name.as_str(),
+            "site_labels" | "site_vector_entries"
+        ));
         self.0.searches.lock().unwrap().push(request.clone());
         let values = match request.terms.as_str() {
             "lookup" => vec![
@@ -241,6 +265,17 @@ fn read_through_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             }))),
         )
     })
+}
+
+async fn read_vectors_through_http() -> Result<Json<Vec<i64>>, HttpError> {
+    let keys = VectorEntry::search("page")
+        .hybrid()
+        .weights(1.0, 3.0)
+        .min_similarity(0.75)
+        .limit(2)
+        .keys()
+        .await?;
+    Ok(Json(keys))
 }
 
 async fn verify_read_requests(recording: &Recording) {
@@ -396,11 +431,22 @@ async fn verify_write_sync(connection: Value) {
                         Ok(RecordingEngine(recording))
                     }
                 });
+                services.search().embed_with(|texts| async move {
+                    texts
+                        .iter()
+                        .map(|text| match text.as_str() {
+                            "page" => Ok(Vector::from(vec![0.0, 1.0])),
+                            "initial" => Ok(Vector::from(vec![1.0, 0.0])),
+                            _ => Err(openrust::fail("fixture embedding failed")),
+                        })
+                        .collect()
+                });
             }
         })
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/search-entries", create_through_http)?;
             router.get("/search-reads", read_through_http)?;
+            router.get("/search-vectors", read_vectors_through_http)?;
             Ok(())
         }))
         .create()
@@ -618,6 +664,40 @@ async fn verify_write_sync(connection: Value) {
             .await
             .unwrap();
             verify_read_requests(&recording).await;
+            let mut entry = VectorEntry::query().find(6).await.unwrap().unwrap();
+            search::sync(&entry).await.unwrap();
+            let fields = recording.fields("site_vector_entries", 6).unwrap();
+            assert_eq!(fields["embedding"], json!([1.0, 0.0]));
+            entry.memo.clear();
+            entry.save().await.unwrap();
+            let fields = recording.fields("site_vector_entries", 6).unwrap();
+            assert!(fields.get("embedding").is_none());
+
+            assert_eq!(
+                LookupEntry::search("page").semantic().keys().await.unwrap(),
+                [6, 4, 5]
+            );
+            let search_count = {
+                let requests = recording.searches.lock().unwrap();
+                assert_eq!(
+                    requests.last().unwrap().ranking,
+                    Ranking::Semantic {
+                        vector: None,
+                        min_similarity: None
+                    }
+                );
+                requests.len()
+            };
+            let error = VectorEntry::search("invalid input")
+                .semantic()
+                .keys()
+                .await
+                .unwrap_err();
+            assert!(
+                error.to_string().contains("fixture embedding failed"),
+                "{error}"
+            );
+            assert_eq!(recording.searches.lock().unwrap().len(), search_count);
         })
         .await;
 
@@ -640,6 +720,34 @@ async fn verify_write_sync(connection: Value) {
         let last = searches.last().unwrap();
         assert_eq!((last.offset, last.limit, last.count), (0, Some(2), true));
     }
+    let vectors: Vec<i64> = client
+        .get(format!("{endpoint}/search-vectors"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(vectors, [6, 4]);
+    let ranking = recording
+        .searches
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .ranking
+        .clone();
+    assert_eq!(
+        ranking,
+        Ranking::Hybrid {
+            vector: Some(Vector::from(vec![0.0, 1.0])),
+            min_similarity: Some(0.75),
+            text_weight: 1.0,
+            semantic_weight: 3.0,
+        }
+    );
 
     kernel
         .get_application()
@@ -743,7 +851,8 @@ async fn verify_index_commands(connection: Value) {
             "site_all_entries",
             "site_entries",
             "site_entries",
-            "site_labels"
+            "site_labels",
+            "site_vector_entries",
         ]
     );
 
