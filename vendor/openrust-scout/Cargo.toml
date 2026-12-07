@@ -12,6 +12,7 @@ providers = true
 
 [dependencies]
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
+serde = "1.0"
 serde_json = "1.0"
 clap = "4.6.1"
 futures-util = "0.3"

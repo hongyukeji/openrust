@@ -55,6 +55,8 @@ let page = Article::search("rust")?
 
 `with_raw_results` 可以改变当前页返回的模型。模型分页和简单分页使用引擎返回的原始总数。`paginate` 带有 `query(callback)` 时，按应用回调后的模型查询计数，额外向引擎读取主键时遵循 `take` 上限。
 
+用 `paginate_raw(per_page, page)` 或 `simple_paginate_raw(per_page, page)` 分页读取提供方响应。`results()` 提供主键、总数和提供方数据，`pagination()` 提供分页信息和链接。序列化为 JSON 时，`data` 包含经过 `with_raw_results` 处理的提供方数据。原始结果分页采用回调调整后的计数。设置 `query(callback)` 时，带总数的原始分页会统计匹配的模型行，页内数据仍来自提供方。若要从具名请求参数读取页码，使用 `paginate_raw_with` 或 `simple_paginate_raw_with`，传入 `None` 和 `PaginatorOptions { page_name: Some("hits"), ..Default::default() }`。
+
 ## 同步与队列 {#synchronization}
 
 模型支持 `searchable`、`unsearchable`、`searchable_sync` 和 `unsearchable_sync`。导入 `SearchableCollection` 后，原生 Eloquent 集合也可使用这些方法。Sync 方法绕过队列。队列更新重新加载当前模型数据；删除任务携带键值，数据行已经删除时仍能移除索引。

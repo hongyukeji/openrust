@@ -7,6 +7,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing},
     http::{HttpError, HttpFuture, Request, Response},
+    pagination::PaginatorOptions,
     support::{ProviderResult, ServiceProvider, facades::Route},
     testing::TestApp,
 };
@@ -126,8 +127,32 @@ impl ServiceProvider for Register {
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/search", search)?;
+    Route::get("/search/raw", search_raw)?;
     Route::get("/sync", manual_sync)?;
     Ok(())
+}
+
+fn search_raw(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let page = Article::search("RUST")
+            .map_err(internal)?
+            .order_by("id", "asc")
+            .with_raw_results(|mut results| {
+                results.raw["provider"] = json!("fixture");
+                Ok(results)
+            })
+            .paginate_raw_with(
+                1,
+                None,
+                PaginatorOptions {
+                    page_name: Some("hits"),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(internal)?;
+        Response::json(openrust::http::StatusCode::OK, page)
+    })
 }
 fn search(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
@@ -583,6 +608,93 @@ async fn collection_search_filters_maps_callbacks_soft_deletes_pages_and_native_
         .unwrap();
     assert!(f.search("").get().await.is_err());
 }
+#[tokio::test]
+async fn raw_engine_pages_preserve_provider_payload_and_pagination_contract() {
+    let mut fixture = Fixture::new(true).await;
+    fixture
+        .article(1, "Rust Guide", "published")
+        .save()
+        .await
+        .unwrap();
+    fixture
+        .article(2, "Trust in Rust", "published")
+        .save()
+        .await
+        .unwrap();
+
+    let response = fixture.app.get("/api/search/raw?hits=2").await.unwrap();
+    response
+        .assert_ok()
+        .assert_json_path("current_page", &json!(2))
+        .assert_json_path("total", &json!(2))
+        .assert_json_path("from", &json!(2))
+        .assert_json_path("to", &json!(2))
+        .assert_json_path("data.results.0.title", &json!("Trust in Rust"))
+        .assert_json_path("data.provider", &json!("fixture"))
+        .assert_json_path("prev_page_url", &json!("/api/search/raw?query=RUST&hits=1"));
+
+    let adjusted = fixture.search("rust").with_raw_results(|mut results| {
+        results.total = 1;
+        results.raw = json!({"hits":results.raw["results"],"trace":{"id":"fixture"}});
+        Ok(results)
+    });
+    let page = adjusted.paginate_raw(1, 1).await.unwrap();
+    assert_eq!(page.pagination().total(), 1);
+    assert_eq!(
+        page.results().ids.iter().map(number).collect::<Vec<_>>(),
+        [2]
+    );
+    assert_eq!(page.into_results().raw["trace"]["id"], "fixture");
+    let page = adjusted.simple_paginate_raw(1, 1).await.unwrap();
+    assert!(!page.pagination().has_more_pages());
+    assert_eq!(
+        serde_json::to_value(page).unwrap()["data"]["hits"][0]["id"],
+        2
+    );
+
+    let filtered = fixture.search("rust").query(|mut query| {
+        query.r#where("id", "=", 1_i64);
+        Ok(query)
+    });
+    let numbered = filtered.paginate_raw(1, 1).await.unwrap();
+    assert_eq!(numbered.pagination().total(), 1);
+    assert_eq!(number(&numbered.results().ids[0]), 2);
+    let simple = filtered.simple_paginate_raw(1, 1).await.unwrap();
+    assert!(simple.pagination().has_more_pages());
+    assert_eq!(number(&simple.results().ids[0]), 2);
+
+    let rejected = fixture.search("rust").with_raw_results(|_| {
+        Err(openrust_scout::Error::NotSupported(
+            "fixture callback failed".into(),
+        ))
+    });
+    assert_eq!(
+        rejected.paginate_raw(1, 1).await.unwrap_err().to_string(),
+        "fixture callback failed"
+    );
+    assert_eq!(
+        rejected
+            .simple_paginate_raw(1, 1)
+            .await
+            .unwrap_err()
+            .to_string(),
+        "fixture callback failed"
+    );
+    assert!(matches!(
+        rejected.paginate_raw(0, 1).await,
+        Err(openrust_scout::Error::Pagination(_))
+    ));
+    assert!(matches!(
+        rejected.simple_paginate_raw(0, 1).await,
+        Err(openrust_scout::Error::Pagination(_))
+    ));
+
+    let empty = fixture.search("absent").paginate_raw(1, 1).await.unwrap();
+    assert_eq!(empty.pagination().total(), 0);
+    assert!(empty.results().ids.is_empty());
+    assert!(serde_json::to_value(empty).unwrap()["from"].is_null());
+}
+
 #[tokio::test]
 async fn observer_waits_for_outer_commit_discards_rollback_and_tracks_soft_delete_lifecycle() {
     let f = Fixture::new(true).await;

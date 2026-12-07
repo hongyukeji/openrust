@@ -9,6 +9,7 @@ mod importer;
 pub mod jobs;
 mod model_observer;
 mod provider;
+mod raw_page;
 mod searchable;
 pub mod facades {
     use openrust::{container::ServiceKey, support::facades::Facade};
@@ -24,6 +25,7 @@ pub use builder::Builder;
 pub use engine_manager::EngineManager;
 pub use model_observer::ModelObserver;
 pub use provider::ScoutServiceProvider;
+pub use raw_page::RawPage;
 pub use searchable::Searchable;
 #[path = "../config/scout.rs"]
 mod configuration;

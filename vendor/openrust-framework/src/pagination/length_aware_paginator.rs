@@ -207,6 +207,18 @@ impl<T: Serialize> Serialize for Paginator<T> {
 }
 
 impl<T> Paginator<T> {
+    /// 使用指定数据序列化分页响应，保留当前页的项目范围和链接。
+    pub fn serialize_with_data<S: Serializer>(
+        &self,
+        serializer: S,
+        data: &impl Serialize,
+    ) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_map(Some(13))?;
+        self.serialize_metadata(&mut fields)?;
+        fields.serialize_entry("data", data)?;
+        fields.end()
+    }
+
     pub(crate) fn serialize_metadata<S: serde::ser::SerializeMap>(
         &self,
         fields: &mut S,

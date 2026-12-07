@@ -6778,6 +6778,7 @@ dependencies = [
  "clap",
  "futures-util",
  "openrust-framework",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

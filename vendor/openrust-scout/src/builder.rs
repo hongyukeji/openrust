@@ -1,5 +1,5 @@
 use crate::{
-    EngineManager, Error, Result, Searchable,
+    EngineManager, Error, RawPage, Result, Searchable,
     engines::{Engine, SearchResults},
 };
 use openrust::{
@@ -257,25 +257,10 @@ impl<M: Searchable> Builder<M> {
         Paginator::<M>::with_options(vec![], 0, per_page, Some(page), PaginatorOptions::default())?;
         let raw = engine.paginate(self, per_page, page).await?;
         let total = engine.get_total_count(&raw);
-        let page_ids = self
-            .query_callback
-            .as_ref()
-            .map(|_| engine.map_ids_from(&raw, &self.model.get_scout_key_name()));
+        let page_ids = self.countable_page_ids(engine.as_ref(), &raw);
         let results = self.apply_after_raw_search_callback(raw)?;
         let models = engine.map(self, &results).await?;
-        let total = if let Some(mut ids) = page_ids {
-            if (ids.len() as u64) < total {
-                let total = usize::try_from(total).unwrap_or(usize::MAX);
-                let limit = self.limit.map_or(total, |limit| limit.min(total));
-                ids = engine.keys(&self.clone().take(limit)).await?;
-            }
-            self.model
-                .query_scout_models_by_ids(self, ids)?
-                .get_count_for_pagination("*")
-                .await?
-        } else {
-            total
-        };
+        let total = self.page_total(engine.as_ref(), total, page_ids).await?;
         let mut paginator = Paginator::with_options(
             models,
             total,
@@ -306,6 +291,99 @@ impl<M: Searchable> Builder<M> {
         paginator.has_more_pages_when(per_page.saturating_mul(page) < total);
         paginator.append_query(&[("query".into(), self.query.clone())]);
         Ok(paginator)
+    }
+    /// 返回当前页的引擎响应和总数，保留提供方数据结构。
+    pub async fn paginate_raw(&self, per_page: u64, page: u64) -> Result<RawPage<Paginator<()>>> {
+        self.paginate_raw_with(per_page, Some(page), PaginatorOptions::default())
+            .await
+    }
+    pub async fn paginate_raw_with(
+        &self,
+        per_page: u64,
+        page: Option<u64>,
+        options: PaginatorOptions<'_>,
+    ) -> Result<RawPage<Paginator<()>>> {
+        let page = SimplePaginator::<()>::new(vec![], per_page, page, options)?.current_page();
+        let engine = self.engine()?;
+        let results =
+            self.apply_after_raw_search_callback(engine.paginate(self, per_page, page).await?)?;
+        let total = self
+            .page_total(
+                engine.as_ref(),
+                engine.get_total_count(&results),
+                self.countable_page_ids(engine.as_ref(), &results),
+            )
+            .await?;
+        let mut pagination = Paginator::with_options(
+            vec![(); results.ids.len()],
+            total,
+            per_page,
+            Some(page),
+            options,
+        )?;
+        pagination.append_query(&[("query".into(), self.query.clone())]);
+        Ok(RawPage {
+            results,
+            pagination,
+        })
+    }
+    /// 返回当前页的引擎响应及上一页和下一页链接。
+    pub async fn simple_paginate_raw(
+        &self,
+        per_page: u64,
+        page: u64,
+    ) -> Result<RawPage<SimplePaginator<()>>> {
+        self.simple_paginate_raw_with(per_page, Some(page), PaginatorOptions::default())
+            .await
+    }
+    pub async fn simple_paginate_raw_with(
+        &self,
+        per_page: u64,
+        page: Option<u64>,
+        options: PaginatorOptions<'_>,
+    ) -> Result<RawPage<SimplePaginator<()>>> {
+        let page = SimplePaginator::<()>::new(vec![], per_page, page, options)?.current_page();
+        let engine = self.engine()?;
+        let results =
+            self.apply_after_raw_search_callback(engine.paginate(self, per_page, page).await?)?;
+        let mut pagination =
+            SimplePaginator::new(vec![(); results.ids.len()], per_page, Some(page), options)?;
+        pagination
+            .has_more_pages_when(per_page.saturating_mul(page) < engine.get_total_count(&results));
+        pagination.append_query(&[("query".into(), self.query.clone())]);
+        Ok(RawPage {
+            results,
+            pagination,
+        })
+    }
+    fn countable_page_ids(
+        &self,
+        engine: &dyn Engine<M>,
+        results: &SearchResults,
+    ) -> Option<Vec<Value>> {
+        self.query_callback
+            .as_ref()
+            .map(|_| engine.map_ids_from(results, &self.model.get_scout_key_name()))
+    }
+    async fn page_total(
+        &self,
+        engine: &dyn Engine<M>,
+        total: u64,
+        ids: Option<Vec<Value>>,
+    ) -> Result<u64> {
+        let Some(mut ids) = ids else {
+            return Ok(total);
+        };
+        if (ids.len() as u64) < total {
+            let total = usize::try_from(total).unwrap_or(usize::MAX);
+            let limit = self.limit.map_or(total, |limit| limit.min(total));
+            ids = engine.keys(&self.clone().take(limit)).await?;
+        }
+        Ok(self
+            .model
+            .query_scout_models_by_ids(self, ids)?
+            .get_count_for_pagination("*")
+            .await?)
     }
     pub fn cursor(&self) -> futures_util::stream::BoxStream<'static, Result<M>> {
         use futures_util::StreamExt as _;

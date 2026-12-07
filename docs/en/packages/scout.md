@@ -55,6 +55,8 @@ Use `where(field, operator, value)`, `where_in`, `where_not_in`, `order_by`, `or
 
 `with_raw_results` can change which models a page contains. Numbered and simple model pagination use the engine’s original total. When `paginate` has a `query(callback)`, it counts the model rows matched by the callback and uses `take` to cap any additional engine key lookup.
 
+Use `paginate_raw(per_page, page)` or `simple_paginate_raw(per_page, page)` for the provider’s paginated response. `results()` exposes its IDs, total, and original provider structure. `pagination()` exposes page metadata and links. When serialized as JSON, `data` contains the provider payload, including any changes made by `with_raw_results`. Raw pagination uses the adjusted total. With `query(callback)`, numbered raw pagination counts matching model rows while keeping the provider’s page data. To resolve the page from a named request parameter, use `paginate_raw_with` or `simple_paginate_raw_with` with `None` and `PaginatorOptions { page_name: Some("hits"), ..Default::default() }`.
+
 ## Synchronization and Queues {#synchronization}
 
 `searchable`, `unsearchable`, `searchable_sync` and `unsearchable_sync` operate on a model. Import `SearchableCollection` to use the same methods on native Eloquent collections. Sync variants bypass the queue. Queue updates reload current model data; queued deletions carry keys so deletion still works after the row disappears.
