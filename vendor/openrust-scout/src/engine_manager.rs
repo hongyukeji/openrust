@@ -45,6 +45,7 @@ pub struct EngineManager {
     pub(crate) queue: Arc<openrust::queue::QueueManager>,
     engines: RwLock<Engines>,
     index_engines: RwLock<HashMap<String, ManageIndex>>,
+    algolia: RwLock<Option<(serde_json::Value, bool, AlgoliaEngine)>>,
     typesense: RwLock<Option<(serde_json::Value, bool, TypesenseEngine)>>,
     disabled: RwLock<HashSet<TypeId>>,
     registered: RwLock<HashSet<TypeId>>,
@@ -57,6 +58,7 @@ impl EngineManager {
             queue,
             engines: RwLock::default(),
             index_engines: RwLock::default(),
+            algolia: RwLock::default(),
             typesense: RwLock::default(),
             disabled: RwLock::default(),
             registered: RwLock::default(),
@@ -110,7 +112,21 @@ impl EngineManager {
         }
     }
     pub(crate) fn algolia(&self) -> Result<AlgoliaEngine> {
-        AlgoliaEngine::configured(self.config.as_ref(), self.boolean("soft_delete"))
+        let settings = self.config.get("scout.algolia").unwrap_or_default();
+        let soft_delete = self.boolean("soft_delete");
+        let mut cached = self
+            .algolia
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((previous, soft, engine)) = cached.as_ref()
+            && *previous == settings
+            && *soft == soft_delete
+        {
+            return Ok(engine.clone());
+        }
+        let engine = AlgoliaEngine::configured(&settings, soft_delete)?;
+        *cached = Some((settings, soft_delete, engine.clone()));
+        Ok(engine)
     }
     pub(crate) fn meilisearch(&self) -> Result<MeilisearchEngine> {
         MeilisearchEngine::configured(self.config.clone(), self.boolean("soft_delete"))

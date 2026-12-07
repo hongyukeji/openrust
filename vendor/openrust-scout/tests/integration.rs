@@ -2164,6 +2164,139 @@ async fn scout_algolia_uses_the_http_contract_for_artisan_worker_and_pagination(
 }
 
 #[tokio::test]
+async fn scout_algolia_routes_retries_through_the_configured_hosts() {
+    use axum::{
+        Router,
+        body::to_bytes,
+        extract::Request as WireRequest,
+        http::{Method, StatusCode},
+        response::IntoResponse as _,
+    };
+    use std::sync::atomic::{AtomicU16, Ordering};
+    use std::time::Duration;
+
+    type Calls = Arc<Mutex<Vec<(Method, String, Json)>>>;
+    async fn service(
+        status: Arc<AtomicU16>,
+        calls: Calls,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/algolia", listener.local_addr().unwrap());
+        let router = Router::new().fallback(move |request: WireRequest| {
+            let status = status.clone();
+            let calls = calls.clone();
+            async move {
+                let (request, body) = request.into_parts();
+                assert_eq!(request.headers["x-algolia-application-id"], "LOCAL123");
+                assert_eq!(request.headers["x-algolia-api-key"], "test-algolia-key");
+                let body = to_bytes(body, 1024 * 1024).await.unwrap();
+                let body = if body.is_empty() {
+                    Json::Null
+                } else {
+                    serde_json::from_slice(&body).unwrap()
+                };
+                let path = request.uri.path().to_owned();
+                calls
+                    .lock()
+                    .unwrap()
+                    .push((request.method, path.clone(), body));
+                let code = status.load(Ordering::SeqCst);
+                if code == 429 {
+                    status.store(200, Ordering::SeqCst);
+                    return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "1")]).into_response();
+                }
+                if code == 201 {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                }
+                if code >= 400 {
+                    return StatusCode::from_u16(code).unwrap().into_response();
+                }
+                let result = if path.ends_with("/query") {
+                    json!({"hits":[{"objectID":"1"}],"nbHits":1})
+                } else {
+                    json!({"taskID":1})
+                };
+                axum::Json(result).into_response()
+            }
+        });
+        let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        (url, task)
+    }
+
+    let primary = Arc::new(AtomicU16::new(429));
+    let backup = Arc::new(AtomicU16::new(200));
+    let primary_calls: Calls = Arc::default();
+    let backup_calls: Calls = Arc::default();
+    let (primary_url, primary_server) = service(primary.clone(), primary_calls.clone()).await;
+    let (backup_url, backup_server) = service(backup.clone(), backup_calls.clone()).await;
+
+    let mut fixture = Fixture::new(true).await;
+    let config = fixture.app.app().config().unwrap();
+    config.set("scout.driver", json!("algolia")).unwrap();
+    config
+        .set(
+            "scout.algolia",
+            json!({
+                "base_url":primary_url, "fallback_urls":[backup_url],
+                "id":"LOCAL123", "secret":"test-algolia-key", "connect_timeout":1,
+                "read_timeout":1, "write_timeout":3, "max_rate_limit_retries":1,
+            }),
+        )
+        .unwrap();
+    let search = fixture.search("rust").within("transport");
+    let query = || search.keys();
+
+    let retry_start = std::time::Instant::now();
+    assert_eq!(fixture.app.app().scope(query()).await.unwrap().len(), 1);
+    assert!(retry_start.elapsed() >= Duration::from_secs(1));
+    assert_eq!(primary_calls.lock().unwrap().len(), 2);
+    assert!(backup_calls.lock().unwrap().is_empty());
+    {
+        let retries = primary_calls.lock().unwrap();
+        assert_eq!(retries[0], retries[1]);
+    }
+
+    primary.store(201, Ordering::SeqCst);
+    assert_eq!(fixture.app.app().scope(query()).await.unwrap().len(), 1);
+    assert_eq!(backup_calls.lock().unwrap().len(), 1);
+    fixture
+        .app
+        .artisan(["scout:delete-index", "transport"])
+        .await
+        .assert_successful();
+    assert_eq!(primary_calls.lock().unwrap().len(), 4);
+    assert_eq!(backup_calls.lock().unwrap().len(), 1);
+
+    primary.store(401, Ordering::SeqCst);
+    assert!(fixture.app.app().scope(query()).await.is_err());
+    assert_eq!(backup_calls.lock().unwrap().len(), 1);
+
+    primary.store(503, Ordering::SeqCst);
+    assert_eq!(fixture.app.app().scope(query()).await.unwrap().len(), 1);
+    let failed_primary = primary_calls.lock().unwrap().len();
+    assert_eq!(fixture.app.app().scope(query()).await.unwrap().len(), 1);
+    assert_eq!(primary_calls.lock().unwrap().len(), failed_primary);
+    fixture
+        .app
+        .artisan(["scout:delete-index", "transport"])
+        .await
+        .assert_successful();
+    assert_eq!(
+        backup_calls.lock().unwrap().last().unwrap().0,
+        Method::DELETE
+    );
+
+    backup.store(503, Ordering::SeqCst);
+    assert!(fixture.app.app().scope(query()).await.is_err());
+    primary.store(200, Ordering::SeqCst);
+    assert_eq!(fixture.app.app().scope(query()).await.unwrap().len(), 1);
+    assert_eq!(primary_calls.lock().unwrap().len(), failed_primary + 1);
+
+    primary_server.abort();
+    backup_server.abort();
+}
+
+#[tokio::test]
 async fn scout_turbopuffer_uses_the_http_contract_for_artisan_worker_and_pagination() {
     use axum::{
         Router,

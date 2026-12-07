@@ -1,12 +1,6 @@
-use openrust::{
-    contracts::config::Repository,
-    http::{
-        HeaderMap, Method, StatusCode, Uri,
-        client::{Error as HttpError, Http, Response},
-    },
-    search::Operator,
-};
-use serde::Deserialize;
+use std::sync::Arc;
+
+use openrust::{http::Method, search::Operator};
 use serde_json::{Map, Value as Json, json};
 
 use super::{Engine, SearchResults, remote};
@@ -15,121 +9,41 @@ use crate::{Builder, Error, Result, ScoutFuture, Searchable, jobs, searchable::n
 const OBJECT_ID: &str = "objectID";
 const SOFT_DELETED: &str = "__soft_deleted";
 
-#[derive(Deserialize)]
-struct Settings {
-    id: Option<String>,
-    secret: Option<String>,
-    base_url: Option<String>,
-    #[serde(default = "default_batch_size")]
-    batch_size: usize,
-}
+mod transport;
+use transport::{Operation, Settings, Transport};
 
-const fn default_batch_size() -> usize {
-    1000
-}
-
+#[derive(Clone)]
 pub(crate) struct AlgoliaEngine {
-    search_url: String,
-    write_url: String,
-    headers: HeaderMap,
+    transport: Arc<Transport>,
     batch_size: usize,
     soft_delete: bool,
 }
 
 impl AlgoliaEngine {
-    pub(crate) fn configured(config: &dyn Repository, soft_delete: bool) -> Result<Self> {
-        let settings: Settings =
-            serde_json::from_value(config.get("scout.algolia").unwrap_or_else(|| json!({})))?;
-        let id = settings
-            .id
-            .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-            .ok_or_else(|| {
-                Error::InvalidConfiguration("Algolia 需要有效的 ALGOLIA_APP_ID".into())
-            })?;
-        let secret = settings
-            .secret
-            .filter(|secret| !secret.trim().is_empty())
-            .ok_or_else(|| Error::InvalidConfiguration("Algolia 需要 ALGOLIA_SECRET".into()))?;
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "x-algolia-application-id",
-            id.parse().map_err(|_| invalid_header())?,
-        );
-        headers
-            .entry("x-algolia-api-key")
-            .or_insert(secret.parse().map_err(|_| invalid_header())?)
-            .set_sensitive(true);
-        if settings.batch_size == 0 {
+    pub(crate) fn configured(value: &Json, soft_delete: bool) -> Result<Self> {
+        let settings: Settings = if value.is_null() {
+            Settings::default()
+        } else {
+            serde_json::from_value(value.clone())?
+        };
+        let batch_size = settings.batch_size.unwrap_or(1000);
+        if batch_size == 0 {
             return Err(Error::InvalidConfiguration(
                 "Algolia batch_size 须大于零".into(),
             ));
         }
-        let (search_url, write_url) = match settings.base_url {
-            Some(base) => {
-                let uri: Uri = base.parse().map_err(|_| invalid_url())?;
-                if !matches!(uri.scheme_str(), Some("http" | "https"))
-                    || uri.host().is_none()
-                    || uri
-                        .authority()
-                        .is_some_and(|value| value.as_str().contains('@'))
-                    || uri.query().is_some()
-                    || base.contains(['#', '{', '}'])
-                {
-                    return Err(invalid_url());
-                }
-                let base = base.trim_end_matches('/').to_owned();
-                (base.clone(), base)
-            }
-            None => (
-                format!("https://{id}-dsn.algolia.net"),
-                format!("https://{id}.algolia.net"),
-            ),
-        };
         Ok(Self {
-            search_url,
-            write_url,
-            headers,
-            batch_size: settings.batch_size,
+            transport: Arc::new(Transport::configured(settings)?),
+            batch_size,
             soft_delete,
         })
-    }
-
-    async fn request(
-        &self,
-        base: &str,
-        name: &str,
-        suffix: &str,
-        method: Method,
-        body: &Json,
-    ) -> Result<Option<Response>> {
-        if name.is_empty() || matches!(name, "." | "..") {
-            return Err(Error::InvalidConfiguration("Algolia 索引名称无效".into()));
-        }
-        let request = Http::accept_json()
-            .map_err(openrust::Error::from)?
-            .without_redirecting()
-            .with_headers(self.headers.clone())
-            .with_url_parameters(Map::from_iter([("index".into(), json!(name))]));
-        let url = format!("{base}/1/indexes/{{index}}{suffix}");
-        let response = match method {
-            Method::POST if !body.is_null() => request.post(&url, body).await,
-            Method::PUT => request.put(&url, body).await,
-            _ => request.send(method, &url).await,
-        }
-        .map_err(openrust::Error::from)?;
-        if response.status() == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        if !response.successful() {
-            return Err(openrust::Error::from(HttpError::RequestFailed(Box::new(response))).into());
-        }
-        Ok(Some(response))
     }
 
     async fn write(&self, name: &str, suffix: &str, method: Method, body: &Json) -> Result<()> {
         let allow_missing = method == Method::DELETE || suffix == "/clear";
         if self
-            .request(&self.write_url, name, suffix, method, body)
+            .transport
+            .request(Operation::Write, name, suffix, method, body)
             .await?
             .is_none()
             && !allow_missing
@@ -238,8 +152,9 @@ impl AlgoliaEngine {
             options.insert("hitsPerPage".into(), json!(limit));
         }
         let Some(response) = self
+            .transport
             .request(
-                &self.search_url,
+                Operation::Read,
                 &name,
                 "/query",
                 Method::POST,
@@ -418,14 +333,6 @@ fn no_hits() -> SearchResults {
         raw: json!({"hits":[],"nbHits":0}),
         ..SearchResults::default()
     }
-}
-
-fn invalid_header() -> Error {
-    Error::InvalidConfiguration("Algolia 凭据包含无效的 HTTP 标头字符".into())
-}
-
-fn invalid_url() -> Error {
-    Error::InvalidConfiguration("Algolia 服务地址无效".into())
 }
 
 fn invalid_response(field: &str) -> Error {

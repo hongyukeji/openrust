@@ -28,7 +28,9 @@ On PostgreSQL with pgvector or MariaDB with vector support, add a nullable vecto
 
 Set `SCOUT_DRIVER=algolia`, `ALGOLIA_APP_ID`, and `ALGOLIA_SECRET`. Use `ALGOLIA_BASE_URL` for a custom endpoint. `ALGOLIA_BATCH_SIZE` controls how many records are sent with each indexing request. Algolia stores the Scout key as a string in `objectID` and creates the index on the first write. `scout:flush` clears its records and `scout:delete-index` deletes the index.
 
-Configure index settings by index name or registered model alias in scout.algolia.index-`settings`. Apply them with `scout:sync-index-settings --driver=algolia`. For soft-deleting models with `SCOUT_SOFT_DELETE=true`, this command adds `filterOnly(__soft_deleted)` to the faceting attributes. Add application filters to the index settings before searching.
+Scout uses Algolia’s read and write hosts and tries backup hosts after connection failures, timeouts, and server errors. For a custom endpoint, set `ALGOLIA_FALLBACK_URLS` to a comma-separated list of backup URLs. `ALGOLIA_CONNECT_TIMEOUT`, `ALGOLIA_READ_TIMEOUT`, and `ALGOLIA_WRITE_TIMEOUT` default to 2, 5, and 30 seconds. `ALGOLIA_MAX_RATE_LIMIT_RETRIES` defaults to 3 and controls retries on the same host after HTTP 429.
+
+Configure index settings by index name or registered model alias in `scout.algolia.index-settings`. Apply them with `scout:sync-index-settings --driver=algolia`. For soft-deleting models with `SCOUT_SOFT_DELETE=true`, this command adds `filterOnly(__soft_deleted)` to the faceting attributes. Add application filters to the index settings before searching.
 
 Use `within(...)` to select an index or a replica configured for a different sort order. Use `paginate_raw` to read Algolia's `hits` and `nbHits`. Ranking details requested with `getRankingInfo` are available in the model's `scout_metadata()`.
 

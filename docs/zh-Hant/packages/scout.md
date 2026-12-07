@@ -28,7 +28,9 @@ Scout 為 Eloquent 模型提供搜尋引擎、模型生命週期同步和佇列�
 
 設定 `SCOUT_DRIVER=algolia`、`ALGOLIA_APP_ID` 和 `ALGOLIA_SECRET`。透過 `ALGOLIA_BASE_URL` 指定自訂服務位址。`ALGOLIA_BATCH_SIZE` 控制單個索引請求傳送的記錄數。Algolia 將 Scout 主鍵以字串存入 `objectID`，首次寫入時建立索引。`scout:flush` 清空記錄，`scout:delete-index` 刪除索引。
 
-在 scout.algolia.index-`settings` 中依索引名稱或已註冊的模型別名配置索引設定，再執行 `scout:sync-index-settings --driver=algolia`。模型使用軟刪除且設定 `SCOUT_SOFT_DELETE=true` 時，命令會將 `filterOnly(__soft_deleted)` 加入分面屬性。查詢前請在索引設定中配置業務篩選欄位。
+Scout 使用 Algolia 的讀寫主機，遇到連線失敗、逾時或伺服器錯誤時嘗試備援主機。使用自訂服務位址時，透過 `ALGOLIA_FALLBACK_URLS` 設定以逗號分隔的備援位址。`ALGOLIA_CONNECT_TIMEOUT`、`ALGOLIA_READ_TIMEOUT` 和 `ALGOLIA_WRITE_TIMEOUT` 的單位皆為秒，預設值分別為 2、5 和 30。`ALGOLIA_MAX_RATE_LIMIT_RETRIES` 控制 HTTP 429 後在同一主機重試的次數，預設值為 3。
+
+在 `scout.algolia.index-settings` 中依索引名稱或已註冊的模型別名配置索引設定，再執行 `scout:sync-index-settings --driver=algolia`。模型使用軟刪除且設定 `SCOUT_SOFT_DELETE=true` 時，命令會將 `filterOnly(__soft_deleted)` 加入分面屬性。查詢前請在索引設定中配置業務篩選欄位。
 
 透過 `within(...)` 選擇索引或使用其他排序規則的複本索引。使用 `paginate_raw` 讀取 Algolia 的 `hits` 和 `nbHits`。透過 `getRankingInfo` 請求的排名詳情可從模型的 `scout_metadata()` 讀取。
 

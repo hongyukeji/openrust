@@ -45,6 +45,17 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             "id":env.get_utf8("ALGOLIA_APP_ID")?,
             "secret":env.get_utf8("ALGOLIA_SECRET")?,
             "base_url":env.get_utf8("ALGOLIA_BASE_URL")?,
+            "fallback_urls":env.get_utf8("ALGOLIA_FALLBACK_URLS")?.map(|urls| {
+                if urls.trim().is_empty() {
+                    Vec::new()
+                } else {
+                    urls.split(',').map(str::trim).collect::<Vec<_>>()
+                }
+            }),
+            "connect_timeout":integer("ALGOLIA_CONNECT_TIMEOUT",2)?,
+            "read_timeout":integer("ALGOLIA_READ_TIMEOUT",5)?,
+            "write_timeout":integer("ALGOLIA_WRITE_TIMEOUT",30)?,
+            "max_rate_limit_retries":integer("ALGOLIA_MAX_RATE_LIMIT_RETRIES",3)?,
             "batch_size":integer("ALGOLIA_BATCH_SIZE",1000)?,
             "index-settings":{}
         },

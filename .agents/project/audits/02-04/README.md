@@ -1199,6 +1199,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 x86_64、Rust 1.95.0。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的 Scout 集成各 21 项通过。用本地 HTTP 契约夹具实测鉴权、原始响应及具名分页、模型顺序及排名元数据、Artisan 设置同步、Worker 删除、空筛选、索引缺失和认证失败。根应用三种 Scout 功能组合、三语站点构建及 30 项浏览器检查通过。
 - Rust 格式、Scout 严格 Clippy 通过，品牌扫描维持 44 处既有诊断。多主机回退及连接、读写超时配置待对齐。托管服务验收需有权限的 Algolia 应用与密钥。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-algolia/`。
 
+## LR-05 Scout Algolia 主机回退与超时
+
+- 从 `master` 的 `5375aee63` 接续。固定 Laravel Rust 没有 Algolia 驱动，旧版 `origin/v0.x` 的 `6d1a81924` 也未包含对应包。按固定 Scout 的连接、读、写超时入口和 Algolia PHP SDK 4.55.1 的主机策略补齐。读写各优先使用对应服务主机，自动打乱官方备用主机的顺序。自定义端点使用显式配置的备用地址。应用级客户端共享主机状态，配置变更时重建。429 按 `Retry-After` 在同一主机重试，认证失败直接返回。 [固定 Scout 超时配置](https://github.com/laravel/scout/blob/6f6560dbcda3ec99d9ba90bd6eebed5e0f16e363/src/Engines/Algolia4Engine.php#L33-L52) · [Algolia PHP 重试实现](https://github.com/algolia/algoliasearch-client-php/blob/7a3786a9c7266fc7dc17ff7d6a4927ca17389ec1/lib/RetryStrategy/ApiWrapper.php) · [Algolia 主机协议](https://www.algolia.com/doc/rest-api/search#retry-strategy)
+- 本地双端点夹具经实际模型搜索及 Artisan 验证同主机重试、读超时、独立写超时、认证失败、5xx 回退和全部节点失败后的恢复。托管服务验收需有权限的 Algolia 应用与密钥。日志位于 `target/tmp/rel-v01-wsl/lr05-scout-algolia-transport/`。
+- WSL2 Ubuntu 24.04 x86_64 的 Rust 1.95.0 下，SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 Scout 集成各通过 22 项。根应用关闭 Scout、单独启用、与 Inertia 组合启用均通过 Artisan、包发现、配置缓存和资源发布检查。启用组合核对备用地址、超时和限流控制进入配置缓存。Scout 格式、严格 Clippy、三语站点构建与 30 项浏览器检查通过，品牌扫描维持 44 处既有诊断。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。
