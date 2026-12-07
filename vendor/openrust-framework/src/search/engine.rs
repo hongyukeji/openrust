@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    Document, Field, Index, meilisearch::Meilisearch, turbopuffer::Turbopuffer,
+    Document, Field, Index, meilisearch::Meilisearch, semantic::Embedder, turbopuffer::Turbopuffer,
     typesense::Typesense,
 };
 
@@ -163,7 +163,10 @@ type Factory = Arc<
 
 /// 为应用注册可延迟创建的搜索引擎。
 #[derive(Default)]
-pub struct Drivers(HashMap<String, Factory>);
+pub struct Drivers {
+    factories: HashMap<String, Factory>,
+    embedder: Option<Embedder>,
+}
 
 impl Drivers {
     pub fn extend<E, F, Work>(&mut self, name: &str, factory: F) -> &mut Self
@@ -172,7 +175,7 @@ impl Drivers {
         F: Fn(Arc<Container>, EngineDefinition) -> Work + Send + Sync + 'static,
         Work: Future<Output = Result<E>> + Send + 'static,
     {
-        self.0.insert(
+        self.factories.insert(
             name.to_ascii_lowercase(),
             Arc::new(move |container, definition| {
                 let engine = factory(container, definition);
@@ -182,13 +185,29 @@ impl Drivers {
         self
     }
 
+    /// 注册按输入顺序返回向量的应用嵌入函数。
+    pub fn embed_with<F, Work>(&mut self, embedder: F) -> &mut Self
+    where
+        F: Fn(Vec<String>) -> Work + Send + Sync + 'static,
+        Work: Future<Output = Result<Vec<Vector>>> + Send + 'static,
+    {
+        self.embedder = Some(Arc::new(move |texts| Box::pin(embedder(texts))));
+        self
+    }
+
     pub(crate) fn install(self, container: &Container) -> Result<()> {
         let runtime = container.make::<Runtime>()?;
         runtime
             .drivers
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(self.0);
+            .extend(self.factories);
+        if let Some(embedder) = self.embedder {
+            *runtime
+                .embedder
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(embedder);
+        }
         Ok(())
     }
 }
@@ -224,10 +243,18 @@ impl EngineDefinition {
 #[derive(Default)]
 pub(crate) struct Runtime {
     drivers: RwLock<HashMap<String, Factory>>,
+    embedder: RwLock<Option<Embedder>>,
     engine: OnceCell<Arc<dyn ErasedEngine>>,
 }
 
 impl Runtime {
+    pub(super) fn embedder(&self) -> Option<Embedder> {
+        self.embedder
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     fn factory(&self, name: &str) -> Result<Factory> {
         self.drivers
             .read()

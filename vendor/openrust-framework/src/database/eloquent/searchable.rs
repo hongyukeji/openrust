@@ -107,6 +107,16 @@ pub struct SearchBuilder<M: Searchable> {
     invalid: Option<String>,
     options: Map<String, Json>,
     declared: Option<DeclaredSearch>,
+    mode: Mode,
+    similarity: Option<f64>,
+    weights: Option<(f64, f64)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Text,
+    Semantic,
+    Hybrid,
 }
 
 #[derive(Clone)]
@@ -201,6 +211,9 @@ impl<M: Searchable> SearchBuilder<M> {
             limit: None,
             invalid: None,
             options: Map::new(),
+            mode: Mode::Text,
+            similarity: None,
+            weights: None,
             declared: Some(DeclaredSearch {
                 terms,
                 schema,
@@ -277,6 +290,9 @@ impl<M: Searchable> SearchBuilder<M> {
             invalid: None,
             options: Map::new(),
             declared: None,
+            mode: Mode::Text,
+            similarity: None,
+            weights: None,
         }
     }
 
@@ -489,6 +505,59 @@ impl<M: Searchable> SearchBuilder<M> {
         self
     }
 
+    /// 按查询文本与文档向量的相似度排序。
+    pub const fn semantic(mut self) -> Self {
+        self.mode = Mode::Semantic;
+        self
+    }
+
+    /// 结合文本排名和向量相似度排名。
+    pub const fn hybrid(mut self) -> Self {
+        self.mode = Mode::Hybrid;
+        self
+    }
+
+    /// 设置语义匹配的最低相似度，范围为 0 到 1。
+    pub const fn min_similarity(mut self, similarity: f64) -> Self {
+        self.similarity = Some(similarity);
+        self
+    }
+
+    /// 设置混合搜索中文本和语义排名的相对权重。
+    pub const fn weights(mut self, text: f64, semantic: f64) -> Self {
+        self.weights = Some((text, semantic));
+        self
+    }
+
+    fn validate_ranking(&self) -> DatabaseResult<()> {
+        let invalid = |message: &str| Err(DatabaseError::InvalidSearch(message.into()));
+        if let Some(similarity) = self.similarity {
+            if self.mode == Mode::Text {
+                return invalid("min_similarity 仅用于语义或混合搜索");
+            }
+            if !(0.0..=1.0).contains(&similarity) {
+                return invalid("搜索相似度必须在 0 到 1 之间");
+            }
+        }
+        if let Some((text, semantic)) = self.weights {
+            if self.mode != Mode::Hybrid {
+                return invalid("weights 仅用于混合搜索");
+            }
+            if !text.is_finite() || !semantic.is_finite() || text <= 0.0 || semantic <= 0.0 {
+                return invalid("混合搜索权重必须为有限正数");
+            }
+        }
+        if self.mode != Mode::Text
+            && self
+                .declared
+                .as_ref()
+                .is_some_and(|search| search.explicit_order)
+        {
+            return invalid("语义和混合搜索按相似度排名，请移除字段排序");
+        }
+        Ok(())
+    }
+
     pub fn into_query(self) -> Builder<'static, M> {
         if self.remote().is_some() {
             return self.query.before_query(|_| {
@@ -539,10 +608,21 @@ impl<M: Searchable> SearchBuilder<M> {
             invalid: self.invalid.clone(),
             options: self.options.clone(),
             declared: self.declared.clone(),
+            mode: self.mode,
+            similarity: self.similarity,
+            weights: self.weights,
         })
     }
 
     fn database_error(&self) -> Option<SearchError> {
+        if let Err(DatabaseError::InvalidSearch(message)) = self.validate_ranking() {
+            return Some(SearchError::Invalid(message));
+        }
+        if self.mode != Mode::Text {
+            return Some(SearchError::Unsupported(
+                "数据库引擎的语义和混合搜索尚未接入",
+            ));
+        }
         if let Some(error) = &self.invalid {
             return Some(SearchError::Invalid(error.clone()));
         }

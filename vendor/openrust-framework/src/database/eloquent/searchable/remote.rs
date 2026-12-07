@@ -4,11 +4,11 @@ use crate::{
     container::Container,
     contracts::{config::Repository, container::Container as _},
     database::{Connection, DatabaseError, DatabaseResult},
-    search::{Hits, Ranking, Search, engine, lookup_key},
+    search::{Hits, Ranking, Search, engine, lookup_key, semantic},
     support::facades::{application_scope, current_container},
 };
 
-use super::{Builder, Collection, SearchBuilder, Searchable};
+use super::{Builder, Collection, Mode, SearchBuilder, Searchable};
 
 pub(super) enum Remote {
     Discard,
@@ -32,6 +32,7 @@ impl Remote {
     }
 
     pub(super) fn validate<M: Searchable>(&self, search: &SearchBuilder<M>) -> DatabaseResult<()> {
+        search.validate_ranking()?;
         if let Some(error) = &search.invalid {
             return Err(DatabaseError::InvalidSearch(error.clone()));
         }
@@ -59,7 +60,7 @@ impl Remote {
             return Ok(Hits::new(Vec::new(), 0));
         };
         let declared = search.declared.as_ref().expect("外部搜索需要模型声明");
-        let query = Search {
+        let mut query = Search {
             terms: declared.terms.clone(),
             ranking: Ranking::Text,
             filters: declared
@@ -78,12 +79,39 @@ impl Remote {
             options: search.options.clone(),
         };
         application_scope(container.clone(), async {
+            let index = (declared.schema.index)();
+            if search.mode != Mode::Text {
+                let vector = if let Some(dimensions) = index.dimensions {
+                    semantic::embed(&index, dimensions, vec![query.terms.clone()])
+                        .await
+                        .map_err(DatabaseError::SearchEngine)?
+                        .pop()
+                } else {
+                    None
+                };
+                query.ranking = match search.mode {
+                    Mode::Semantic => Ranking::Semantic {
+                        vector,
+                        min_similarity: search.similarity,
+                    },
+                    Mode::Hybrid => {
+                        let (text_weight, semantic_weight) = search.weights.unwrap_or((1.0, 1.0));
+                        Ranking::Hybrid {
+                            vector,
+                            min_similarity: search.similarity,
+                            text_weight,
+                            semantic_weight,
+                        }
+                    }
+                    Mode::Text => Ranking::Text,
+                };
+            }
             let engine = engine::current(container.clone())
                 .await
                 .map_err(DatabaseError::SearchEngine)?
                 .ok_or(DatabaseError::InvalidQuery("应用的搜索引擎已变更"))?;
             engine
-                .search(&(declared.schema.index)(), &query)
+                .search(&index, &query)
                 .await
                 .map_err(DatabaseError::SearchEngine)
         })

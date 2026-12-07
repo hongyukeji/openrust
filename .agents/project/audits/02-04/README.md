@@ -1064,6 +1064,12 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 6 项回归、3 项应用配置、8 项 Scout、真实 Meilisearch 1.15.2 与 Typesense 29.0 回归均通过。Rust 1.95.0 全仓格式、Windows 严格 Clippy、三语文档构建及 24 项浏览器检查通过。品牌扫描保持基线的 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-search-turbopuffer/`。
 - 当前环境缺少 Turbopuffer 托管测试密钥。LR-03 接续者取得能在测试区域创建、查询和删除独立命名空间的凭据后，执行实服务写入、索引设置、排名、计数和清理验收。嵌入、语义及混合搜索继续跟踪。
 
+## LR-03 应用向量与 Meilisearch 语义搜索
+
+- 从本地 `master` 的 `fa509bf89b7c5a9d3c3eccfc6d757c4993fe8f78` 接续。按固定 Laravel Rust 接入 `services.search().embed_with(...)` 和 `semantic`、`hybrid`、`min_similarity`、`weights`。模型同步与导入按批次生成向量，校验数量、维数和有限值。应用注册的嵌入函数沿用框架服务容器。 [固定嵌入契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/semantic.rs) · [固定检索契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/query.rs)
+- 在 WSL2 Ubuntu 24.04 x86_64 和 Rust 1.95.0 下使用 Meilisearch 1.15.2，经 Artisan 创建向量索引并导入，经应用 HTTP 查询最近向量，经分页验证混合排名。通过模型保存验证空文本清除旧向量。失败路径覆盖错误维数、非有限向量、语义查询显式排序和不合法的排名参数。Meilisearch、Typesense、Turbopuffer 文本回归、三库的 6 项同步回归与 Scout 的 8 项回归通过。
+- Rust 1.95.0 全仓格式、Windows 严格 Clippy、三语文档构建及 24 项浏览器检查通过。品牌扫描保持基线的 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-search-semantic/`。数据库向量存储和排名、Typesense 和 Turbopuffer 向量检索、引擎原生嵌入及独立自定义向量引擎消费者仍待验收。
+
 ## 历史对齐记录
 
 对照固定 Laravel 13.x 的[联结](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#joins)、[UNION](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#unions)、[子查询](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#advanced-where-clauses)、[写入](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#insert-statements)和[悲观锁](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queries.md#pessimistic-locking)。核对 [Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)、通用及 MySQL/SQLite Grammar 和[上游回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseQueryBuilderTest.php)。参考固定  复用事务连接。提取旧版 `6d1a8192` 的 `query/subqueries.rs` 来源校验和 `query/insert_id.rs`、`query/insert_id_tests.rs` 的同连接生成 ID 与回滚回归。

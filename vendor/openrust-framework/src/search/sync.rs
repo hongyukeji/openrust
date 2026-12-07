@@ -21,7 +21,9 @@ use crate::{
     support::facades::{application_scope, current_container},
 };
 
-use super::{__Declared, __Registration, __Schema, Index, Searchable, engine, lookup_key, queued};
+use super::{
+    __Declared, __Registration, __Schema, Index, Searchable, engine, lookup_key, queued, semantic,
+};
 
 const CHUNK: usize = 500;
 
@@ -37,8 +39,8 @@ pub(super) fn import<M: Searchable + __Declared>(
     fresh: bool,
 ) -> DatabaseFuture<'static, Result<u64>> {
     Box::pin(async move {
-        ensure_embeddings_supported::<M>()?;
         let Some(engine) = engine else {
+            ensure_database_embeddings_supported::<M>()?;
             return Ok(0);
         };
         let index = Index::of::<M>();
@@ -61,7 +63,7 @@ pub(super) fn import<M: Searchable + __Declared>(
                     .collect::<DatabaseResult<Vec<_>>>()?;
                 queued::dispatch::<M>(config.as_ref(), &index, &connection, &keys, false).await?;
             } else {
-                let documents = models.iter().map(M::__document).collect::<Vec<_>>();
+                let documents = semantic::documents(&index, &models).await?;
                 engine.upsert(&index, &documents).await?;
             }
         }
@@ -98,8 +100,8 @@ async fn sync_selected<M: Searchable + __Declared>(
     if driver == "discard" {
         return Ok(());
     }
-    ensure_embeddings_supported::<M>()?;
     if driver == "database" {
+        ensure_database_embeddings_supported::<M>()?;
         return Ok(());
     }
     let index = Index::of::<M>();
@@ -321,7 +323,6 @@ async fn sync_written<M: Searchable + __Declared>(connection: Connection, keys: 
         return;
     };
     let run = application_scope(container.clone(), async {
-        ensure_embeddings_supported::<M>()?;
         let config = container.make::<dyn Repository>()?;
         let index = Index::of::<M>();
         if queued::enabled(config.as_ref()) {
@@ -352,7 +353,6 @@ pub(super) fn sync_queued<M: Searchable + __Declared>(
         let Some(container) = current_container() else {
             return Err(crate::fail("搜索队列任务缺少应用作用域"));
         };
-        ensure_embeddings_supported::<M>()?;
         let Some(engine) = engine::current(container).await? else {
             return Ok(true);
         };
@@ -398,10 +398,10 @@ fn report_sync_error<M: __Declared>(error: crate::Error) {
     crate::report(error.context(format!("模型 `{}` 已保存，但搜索索引同步失败", M::__NAME)));
 }
 
-fn ensure_embeddings_supported<M: __Declared>() -> Result<()> {
+fn ensure_database_embeddings_supported<M: __Declared>() -> Result<()> {
     if M::__DIMENSIONS.is_some() {
         return Err(crate::fail(format!(
-            "模型 `{}` 的搜索向量同步尚未接入",
+            "模型 `{}` 的数据库搜索向量同步尚未接入",
             M::__NAME
         )));
     }
@@ -417,12 +417,8 @@ async fn write<M: Searchable + __Declared>(
     let mut query = M::indexed(M::query_on(connection)).use_write_pdo();
     let column = query.qualify_column(M::__primary_key());
     query.where_in(&column, keys.clone());
-    let documents = query
-        .get()
-        .await?
-        .into_iter()
-        .map(|model| model.__document())
-        .collect::<Vec<_>>();
+    let models = query.get().await?.into_iter().collect::<Vec<_>>();
+    let documents = semantic::documents(index, &models).await?;
     let present = documents
         .iter()
         .map(|document| document.key.to_string())

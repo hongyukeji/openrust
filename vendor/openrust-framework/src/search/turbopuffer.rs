@@ -128,6 +128,9 @@ impl Turbopuffer {
 
 impl Engine for Turbopuffer {
     async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
+        if index.dimensions.is_some() {
+            return Err(crate::fail("Turbopuffer 模型向量写入尚未接入"));
+        }
         if documents.is_empty() {
             return Ok(());
         }

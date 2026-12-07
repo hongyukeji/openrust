@@ -9,6 +9,7 @@ use crate::{
     http::client::{Http, PendingRequest},
 };
 
+use super::semantic::EMBEDDING_COLUMN;
 use super::{
     Document, Engine, EngineDefinition, Filter, Hits, Index, Operator, Ranking, Search,
     engine::{http_found as found, http_success as success, weighted_text_fields},
@@ -133,6 +134,10 @@ impl Engine for Meilisearch {
             .map(|document| {
                 let mut fields = document.fields.clone();
                 fields.insert(index.key.to_owned(), document.key.clone());
+                if index.dimensions.is_some() {
+                    let embedding = fields.remove(EMBEDDING_COLUMN).unwrap_or(Value::Null);
+                    fields.insert("_vectors".into(), json!({EMBEDDING_COLUMN: embedding}));
+                }
                 fields
             })
             .collect::<Vec<_>>();
@@ -160,13 +165,41 @@ impl Engine for Meilisearch {
     }
 
     async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
-        if search.ranking != Ranking::Text {
-            return Err(crate::fail("Meilisearch 的语义和混合搜索尚未接入"));
-        }
         let mut body = serde_json::Map::from_iter([
             ("q".into(), json!(search.terms)),
             ("attributesToRetrieve".into(), json!([index.key])),
         ]);
+        let semantics = match &search.ranking {
+            Ranking::Text => None,
+            Ranking::Semantic {
+                vector,
+                min_similarity,
+            } => Some((vector, *min_similarity, 1.0)),
+            Ranking::Hybrid {
+                vector,
+                min_similarity,
+                text_weight,
+                semantic_weight,
+            } => {
+                let scale = text_weight.max(*semantic_weight);
+                let text = text_weight / scale;
+                let semantic = semantic_weight / scale;
+                Some((vector, *min_similarity, semantic / (text + semantic)))
+            }
+        };
+        if let Some((vector, similarity, ratio)) = semantics {
+            let vector = vector.as_ref().ok_or_else(|| crate::fail(
+                "Meilisearch 语义搜索需要在模型上声明 embedding(dimensions = N) 并注册应用嵌入函数",
+            ))?;
+            body.insert("vector".into(), json!(vector));
+            body.insert(
+                "hybrid".into(),
+                json!({"embedder":EMBEDDING_COLUMN,"semanticRatio":ratio}),
+            );
+            if let Some(similarity) = similarity {
+                body.insert("rankingScoreThreshold".into(), json!(similarity));
+            }
+        }
         if !search.filters.is_empty() {
             body.insert("filter".into(), json!(filter_expression(&search.filters)));
         }
@@ -259,12 +292,19 @@ impl Engine for Meilisearch {
                 )
                 .collect::<Vec<_>>()
         };
-        let body = json!({
+        let mut body = json!({
             "rankingRules": ranking,
             "searchableAttributes": searchable,
             "filterableAttributes": marked(|field| field.filter),
             "sortableAttributes": marked(|field| field.sort),
         });
+        if let Some(dimensions) = index.dimensions {
+            let wanted = json!({"source":"userProvided","dimensions":dimensions});
+            let existing = &current["embedders"][EMBEDDING_COLUMN];
+            if existing["source"] != wanted["source"] || existing["dimensions"] != dimensions {
+                body["embedders"] = json!({EMBEDDING_COLUMN: wanted});
+            }
+        }
         let response = self.request()?.patch(&settings_url, &body).await?;
         self.wait_for_task(success(response)?.json()?, "更新索引设置", false)
             .await

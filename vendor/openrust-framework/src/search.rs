@@ -9,6 +9,7 @@ pub(crate) mod engine;
 mod key;
 mod meilisearch;
 mod queued;
+pub(crate) mod semantic;
 mod sync;
 mod turbopuffer;
 mod typesense;

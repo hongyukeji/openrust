@@ -128,6 +128,9 @@ impl Typesense {
 
 impl Engine for Typesense {
     async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
+        if index.dimensions.is_some() {
+            return Err(crate::fail("Typesense 模型向量写入尚未接入"));
+        }
         if documents.is_empty() {
             return Ok(());
         }

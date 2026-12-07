@@ -191,7 +191,18 @@ The first write creates a missing namespace. `search:index` sends the declared f
 
 ### Synchronize model writes {#synchronize-model-writes}
 
-Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search. Semantic search is pending.
+Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search.
+
+### Semantic and hybrid search {#semantic-and-hybrid-search}
+
+With Meilisearch or a custom engine that accepts application vectors, declare `#[model(searchable(embedding(dimensions = 2)))]` with the dimensions returned by your embedding provider. In `with_services`, register an async function with `services.search().embed_with(...)`. It takes a `Vec<String>` and returns one `Vector` per input in the same order. The default document input joins the searchable text fields. Implement `Searchable::embedding_input` to supply different text. Blank document text clears the vector in Meilisearch.
+
+```rust
+let matches = Post::search("green travel")
+    .hybrid().weights(1.0, 2.0).min_similarity(0.5).get().await?;
+```
+
+Use `semantic()` for vector ranking alone. Run `search:index Post` before importing vector documents into Meilisearch. A custom engine receives the vector in `Ranking` on queries and in the `embedding` document field during writes.
 
 Model writes automatically sync after the database transaction commits. The driver receives the latest rows allowed by `Searchable::indexed` and removes keys that no longer match. `needs_reindex` controls whether an update triggers a sync. For models with an index scope or a custom document, the default checks all updates. For other models, the default checks the primary key and the marked fields. An automatic sync failure is reported after the database write, and an explicit sync returns its error to the caller.
 

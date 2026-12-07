@@ -191,7 +191,18 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 ### 同步模型寫入 {#synchronize-model-writes}
 
-實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。語意搜尋尚待接入。
+實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。
+
+### 語意與混合搜尋 {#semantic-and-hybrid-search}
+
+使用 Meilisearch 或支援應用程式向量的自訂引擎時，宣告 `#[model(searchable(embedding(dimensions = 2)))]`，維度須與嵌入服務的輸出一致。在 `with_services` 中以 `services.search().embed_with(...)` 註冊非同步函式。它接收 `Vec<String>`，並依相同順序為每筆輸入傳回一個 `Vector`。預設輸入串接文件的可搜尋文字欄位，可實作 `Searchable::embedding_input` 指定其他文字。文件文字為空時，Meilisearch 會清除向量。
+
+```rust
+let matches = Post::search("green travel")
+    .hybrid().weights(1.0, 2.0).min_similarity(0.5).get().await?;
+```
+
+僅依向量排名時使用 `semantic()`。向 Meilisearch 匯入向量文件前，先執行 `search:index Post`。自訂引擎從搜尋的 `Ranking` 和寫入文件的 `embedding` 欄位讀取向量。
 
 模型寫入會在資料庫交易提交後自動同步。驅動程式收到 `Searchable::indexed` 允許的最新資料列，並刪除已經超出範圍的主鍵。`needs_reindex` 決定更新是否觸發同步。具備索引範圍或自訂搜尋文件的模型預設檢查每次更新，其他模型檢查主鍵與已標記欄位。自動同步失敗會在資料庫寫入後回報，手動同步的錯誤會傳回呼叫端。
 

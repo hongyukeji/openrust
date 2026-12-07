@@ -2,7 +2,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use openrust::{
     contracts::foundation::Application as _,
-    database::Db,
+    database::{Db, query::Vector},
     foundation::configuration::Routing,
     http::{HttpError, Json},
     model::{Model, create, model},
@@ -27,6 +27,27 @@ struct Article {
 
 impl Searchable for Article {}
 
+#[model(
+    table = "vector_articles",
+    searchable(index = "vector_articles", embedding(dimensions = 2))
+)]
+struct VectorArticle {
+    id: i64,
+    #[search]
+    title: String,
+}
+
+impl Searchable for VectorArticle {}
+
+async fn meaning_results() -> Result<Json<Vec<i64>>, HttpError> {
+    let keys = VectorArticle::search("meaning")
+        .semantic()
+        .min_similarity(0.8)
+        .keys()
+        .await?;
+    Ok(Json(keys))
+}
+
 async fn ranked_results() -> Result<Json<Vec<i64>>, HttpError> {
     let articles = Article::search("needle")
         .filter(Article::visible.eq(true))
@@ -44,8 +65,24 @@ fn application(host: &str, key: &str, prefix: &str) -> TestApp {
             })
             .with_routing(Routing::default().api(|router: &mut Router| {
                 router.get("/ranked-articles", ranked_results)?;
+                router.get("/meaning", meaning_results)?;
                 Ok(())
             }))
+            .with_services(|services| {
+                services.search().embed_with(|texts| async move {
+                    Ok(texts
+                        .iter()
+                        .map(|text| {
+                            Vector::from(match text.as_str() {
+                                "wrong-dimension" => vec![1.0],
+                                "nonfinite" => vec![f32::NAN, 1.0],
+                                "other" => vec![0.0, 1.0],
+                                _ => vec![1.0, 0.0],
+                            })
+                        })
+                        .collect())
+                });
+            })
     })
     .unwrap();
     let config = json!({
@@ -293,4 +330,124 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
     let denied = unauthorized.artisan(["search:index", "Article"]).await;
     assert_ne!(denied.status, 0);
     assert!(denied.stderr.contains("403"), "{denied:?}");
+}
+
+#[tokio::test]
+async fn native_meilisearch_imports_and_queries_application_vectors() {
+    let Ok(host) = std::env::var("TEST_MEILISEARCH_URL") else {
+        assert!(std::env::var_os("REQUIRE_MEILISEARCH").is_none());
+        return;
+    };
+    let key = std::env::var("TEST_MEILISEARCH_KEY").unwrap();
+    let prefix = format!("semantic_{}_", std::process::id());
+    let index = format!("{prefix}vector_articles");
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let mut app = application(&host, &key, &prefix);
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .get_schema_builder()
+                .create("vector_articles", |table| {
+                    table.id();
+                    table.string("title", 100);
+                })
+                .await
+                .unwrap();
+            search::without_syncing(async || {
+                create!(VectorArticle {
+                    id: 1_i64,
+                    title: "relevant"
+                })
+                .await?;
+                create!(VectorArticle {
+                    id: 2_i64,
+                    title: "other"
+                })
+                .await?;
+                create!(VectorArticle {
+                    id: 3_i64,
+                    title: ""
+                })
+                .await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+
+    for _ in 0..2 {
+        app.artisan(["search:index", "VectorArticle"])
+            .await
+            .assert_successful();
+    }
+    app.artisan(["search:import", "VectorArticle", "--fresh"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.get("/api/meaning")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!([1]));
+    app.app()
+        .scope(async {
+            let query = VectorArticle::search("relevant")
+                .hybrid()
+                .weights(1.0, 2.0)
+                .min_similarity(0.8);
+            let page = query.paginate(1).await.unwrap();
+            assert_eq!(page.items()[0].id, 1);
+            for terms in ["wrong-dimension", "nonfinite"] {
+                let error = VectorArticle::search(terms)
+                    .semantic()
+                    .keys()
+                    .await
+                    .unwrap_err();
+                assert!(error.to_string().contains("2 维有限向量"), "{error}");
+            }
+            assert!(
+                VectorArticle::search("meaning")
+                    .semantic()
+                    .order_by(VectorArticle::id.asc())
+                    .raw()
+                    .await
+                    .is_err()
+            );
+            assert!(
+                VectorArticle::search("meaning")
+                    .hybrid()
+                    .weights(0.0, 1.0)
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            assert!(
+                VectorArticle::search("meaning")
+                    .min_similarity(0.5)
+                    .keys()
+                    .await
+                    .is_err()
+            );
+            let mut article = VectorArticle::query().find(1).await.unwrap().unwrap();
+            article.title.clear();
+            article.save().await.unwrap();
+        })
+        .await;
+    wait_for_idle(&client, &host, &key, &index).await;
+    app.get("/api/meaning")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(&json!([]));
+    app.artisan(["search:delete-index", "VectorArticle"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
 }
