@@ -47,6 +47,82 @@ mod queue_migration {
     openrust::queue::tables!();
 }
 
+#[tokio::test]
+async fn workflow_signed_resume_link_delivers_to_waiting_run() {
+    use openrust::workflow;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"locale":"en", "key":"fixture-key-only-for-testing-32a"}),
+                    ),
+                    (
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    ),
+                    ("queue".into(), json!({"default":"sync"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/start-link", || async {
+                    let id = ReplayWorkflow.start().await?;
+                    let link = workflow::resume_url("replay-approval", 2u32)?.to_string();
+                    let webhook = workflow::webhook_url("replay-approval")?.to_string();
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        json!({"id":id,"link":link,"webhook":webhook}),
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let link = started["link"].as_str().unwrap();
+    app.call(
+        http::Request::head(link)
+            .body(openrust::http::Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(405);
+    app.get(link).await.unwrap().assert_status(202);
+    app.get(link).await.unwrap().assert_status(404);
+    let id: RunId = serde_json::from_value(started["id"].clone()).unwrap();
+    let store = app
+        .app()
+        .make::<workflow::StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().output.as_deref(),
+        Some("42")
+    );
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let webhook = started["webhook"].as_str().unwrap();
+    app.call(
+        http::Request::post(webhook)
+            .header("content-type", "application/json")
+            .body(openrust::http::Body::from("2"))
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(202);
+    let id: RunId = serde_json::from_value(started["id"].clone()).unwrap();
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().output.as_deref(),
+        Some("42")
+    );
+}
+
 fn workflow_worker_config(
     root: &std::path::Path,
     _: &openrust::config::Environment,

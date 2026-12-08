@@ -1473,6 +1473,7 @@ impl Application {
         let config = self.configuration_repository()?;
         crate::filesystem::register_signed_routes(&mut routes, config.as_ref())
             .map_err(routing_failed)?;
+        crate::workflow::register_routes(&mut routes).map_err(routing_failed)?;
         routes.validate_unique_routes().map_err(routing_failed)?;
         if let Some(uri) = health {
             if routes.has_health_route_conflict(&uri) {

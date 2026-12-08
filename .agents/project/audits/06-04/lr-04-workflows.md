@@ -122,3 +122,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `dab677f79f338b49512d12e74f32673c5cb00b81` 接续，独立 Artisan Worker 保存首个步骤后进入下一步骤并阻塞，父测试实际终止进程。验证过期前领取返回 Held，等待真实租约过期 61 秒，再由 Artisan 恢复命令派发任务并启动两个独立 Worker 并发消费。验证最终输出来自已持久化首步骤，日志仅保留两个完成步骤。
 - Rust 1.95.0／WSL2 的 SQLite 九项完整测试通过，MySQL 8.4.13 与 PostgreSQL 18.7 各一项故障恢复消费者通过。首次 SQLite 测试的夹具路由登记错误，修正后通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-crash/`。
+
+## 默认签名恢复路由
+
+- 从 `58585fcc3088390f66b8ea07a28b1ff786142cd3` 接续，复用应用 URL 签名及请求抽取契约，实现 `resume_url`、`webhook_url`、`ResumeUrl::expires`、`Resume<T>`，在默认路由处理固定值及 JSON 正文。`Wait` 与 `Inbox` 提供链接生成方法。
+- Rust 1.95.0／WSL2 的 `workflow_store` 十项通过。实际 HTTP 验收固定值链接、JSON 回调、HEAD 返回 405、终态后返回 404 以及工作流输出。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-urls/`。自定义响应路由、过期和无效签名的拒绝行为及类型化抽取器专项仍待验收。

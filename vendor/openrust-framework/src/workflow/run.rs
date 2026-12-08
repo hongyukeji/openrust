@@ -676,6 +676,15 @@ impl<'r, T> Wait<'r, T> {
     pub const fn token(&self) -> &Token<T> {
         &self.token
     }
+    pub fn resume_url(&self, value: impl Into<T>) -> Result<super::ResumeUrl>
+    where
+        T: Serialize,
+    {
+        super::resume_url(&self.token, value.into())
+    }
+    pub fn webhook_url(&self) -> Result<super::ResumeUrl> {
+        super::webhook_url(&self.token)
+    }
     pub fn timeout(self, span: impl Into<ZonedDateTimeArithmetic>) -> TimedWait<'r, T> {
         TimedWait {
             wait: self,
@@ -793,6 +802,15 @@ impl<'r, T> Inbox<'r, T> {
     #[must_use]
     pub const fn token(&self) -> &Token<T> {
         &self.token
+    }
+    pub fn resume_url(&self, value: impl Into<T>) -> Result<super::ResumeUrl>
+    where
+        T: Serialize,
+    {
+        super::resume_url(&self.token, value.into())
+    }
+    pub fn webhook_url(&self) -> Result<super::ResumeUrl> {
+        super::webhook_url(&self.token)
     }
     #[expect(
         clippy::should_implement_trait,

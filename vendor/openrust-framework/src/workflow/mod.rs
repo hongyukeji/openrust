@@ -15,6 +15,7 @@ mod start;
 pub mod store;
 mod tables;
 mod token;
+mod url;
 
 pub(crate) use service_provider::WorkflowServiceProvider;
 
@@ -38,6 +39,8 @@ pub use run::{
 pub use start::{PendingStart, Started};
 pub use tables::WorkflowTables;
 pub use token::Token;
+pub(crate) use url::register_routes;
+pub use url::{Resume, ResumeUrl, resume_url, webhook_url};
 
 /// 在应用迁移中注册默认的工作流存储表。
 #[macro_export]
