@@ -14,6 +14,8 @@ enum Action {
     List,
     Show,
     Cancel,
+    Retry,
+    Recover,
     Prune,
 }
 
@@ -43,6 +45,26 @@ impl Command for WorkflowCommand {
                 Action::List => list(&*store, input, output).await,
                 Action::Show => show(&*store, input, output).await,
                 Action::Cancel => cancel_runs(&*store, input, output).await,
+                Action::Retry => retry_runs(&*store, args, output).await,
+                Action::Recover => {
+                    let runs = store
+                        .overdue(crate::time::clock_timestamp())
+                        .await
+                        .map_err(error)?;
+                    for run in &runs {
+                        super::advance::schedule(
+                            run.id,
+                            &run.workflow,
+                            &run.connection,
+                            &run.queue,
+                            None,
+                        )
+                        .await
+                        .map_err(error)?;
+                    }
+                    output.info(&format!("已唤醒 {} 个逾期工作流运行。", runs.len()));
+                    Ok(0)
+                }
                 Action::Prune => {
                     let hours = *args.get_one::<u32>("hours").expect("默认保留时间");
                     let cutoff = crate::time::clock_timestamp()
@@ -55,6 +77,39 @@ impl Command for WorkflowCommand {
             }
         })
     }
+}
+
+async fn retry_runs(
+    store: &dyn ErasedStore,
+    args: &ArgMatches,
+    output: &mut Output,
+) -> Result<i32, ConsoleError> {
+    let mut failed = false;
+    for given in args.get_many::<String>("ids").expect("必填运行 ID") {
+        let run = match given.parse::<RunId>() {
+            Ok(id) => store.find(id).await.map_err(error)?,
+            Err(_) => None,
+        };
+        let Some(run) = run else {
+            output.error(&format!("未找到工作流运行 {given}。"));
+            failed = true;
+            continue;
+        };
+        if !store
+            .retry(run.id, crate::time::clock_timestamp())
+            .await
+            .map_err(error)?
+        {
+            output.error(&format!("工作流运行 {} 尚未失败或数据已清除。", run.id));
+            failed = true;
+            continue;
+        }
+        super::advance::schedule(run.id, &run.workflow, &run.connection, &run.queue, None)
+            .await
+            .map_err(error)?;
+        output.info(&format!("已重试工作流运行 {}。", run.id));
+    }
+    Ok(i32::from(failed))
 }
 
 fn error(error: impl std::fmt::Display) -> ConsoleError {
@@ -323,6 +378,16 @@ pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
                         .value_parser(value_parser!(u32)),
                 ),
             Action::Prune,
+        ),
+        (
+            Syntax::new("workflow:retry")
+                .about("重试失败的工作流运行")
+                .arg(Arg::new("ids").required(true).num_args(1..)),
+            Action::Retry,
+        ),
+        (
+            Syntax::new("workflow:recover").about("唤醒逾期工作流运行"),
+            Action::Recover,
         ),
     ] {
         artisan.add_command(Box::new(WorkflowCommand(

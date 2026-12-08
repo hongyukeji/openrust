@@ -559,6 +559,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 `openrust::workflow::Token<T>` 透過名稱標識預期的值型別，序列化為名稱字串，也可傳入 `waiting_for`。使用 `./artisan workflow:list --status=waiting --json`、`./artisan workflow:show <id> --json`、`./artisan workflow:cancel <id> --reason="declined"` 或 `./artisan workflow:prune --hours=24` 查詢及管理持久化執行記錄。清單與取消命令支援 `--name`、可重複的 `--attribute=NAME=VALUE` 篩選及 `--limit`。依篩選條件取消時需要確認或提供 `--force`。
 
+使用 `./artisan workflow:retry <id>` 重試仍保留資料的失敗執行。將 `workflow:recover` 加入排程計畫，喚醒已逾期的執行，包括遺失原始佇列投遞的執行。重複恢復命令可能派送多個喚醒工作，租約領取與步驟記錄保護已完成的步驟免於重複執行。
+
 ## 工作鏈 {#job-chaining}
 
 將已註冊的工作承載資料傳給 `Bus::chain`，在建構器上呼叫 `dispatch().await` 派送第一個工作。使用資料庫或 Redis 驅動時，Worker 在同一次儲存操作中確認目前工作成功並將下一項入列。重試或釋放時，工作鏈停在目前工作。工作最終失敗時，工作鏈停止。sync 驅動在目前程序內依序執行。

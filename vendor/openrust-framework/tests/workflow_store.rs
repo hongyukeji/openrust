@@ -130,6 +130,109 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     let run = stored.find(id).await.unwrap().unwrap();
     assert_eq!(run.status, Status::Completed);
     assert_eq!(run.output.as_deref(), Some("42"));
+
+    app.artisan(["workflow:retry", &id.to_string()])
+        .await
+        .assert_exit_code(1);
+    let missing_wakeup = RunId::generate();
+    let mut pending = NewRun::__starting(
+        missing_wakeup,
+        ReplayWorkflow::NAME.into(),
+        serde_json::to_string(&ReplayWorkflow).unwrap(),
+        "{}".into(),
+        ("database".into(), "workflow".into()),
+        Timestamp::now(),
+    );
+    pending.wake_at = Timestamp::UNIX_EPOCH;
+    assert_eq!(stored.create(pending).await.unwrap(), Created::Saved);
+    for _ in 0..2 {
+        app.artisan(["workflow:recover"]).await.assert_successful();
+    }
+    for _ in 0..2 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=workflow",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    assert_eq!(
+        stored.find(missing_wakeup).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+    assert_eq!(stored.entries(missing_wakeup).await.unwrap().len(), 2);
+    app.get("/resume-worker").await.unwrap().assert_status(200);
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(
+        stored
+            .find(missing_wakeup)
+            .await
+            .unwrap()
+            .unwrap()
+            .output
+            .as_deref(),
+        Some("42")
+    );
+
+    let failed_id = RunId::generate();
+    let failed = NewRun::__starting(
+        failed_id,
+        FailingWorkflow::NAME.into(),
+        serde_json::to_string(&FailingWorkflow).unwrap(),
+        "{}".into(),
+        ("database".into(), "workflow".into()),
+        Timestamp::UNIX_EPOCH,
+    );
+    assert_eq!(stored.create(failed).await.unwrap(), Created::Saved);
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(
+        stored.find(failed_id).await.unwrap().unwrap().status,
+        Status::Failed
+    );
+    app.artisan(["workflow:retry", &failed_id.to_string()])
+        .await
+        .assert_successful();
+    assert_eq!(
+        stored.find(failed_id).await.unwrap().unwrap().status,
+        Status::Pending
+    );
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(
+        stored.find(failed_id).await.unwrap().unwrap().status,
+        Status::Failed
+    );
 }
 
 #[tokio::test]

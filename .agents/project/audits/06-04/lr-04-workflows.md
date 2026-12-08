@@ -77,3 +77,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `93d7f7fba0e513c5394ab5318bfd17cdaccd776c` 接续，加入 `Workflow::start`、`PendingStart`、`Started`、类型化 `resume` 和 `Resumed`，实际队列注册推进任务，支持指定连接、队列、延迟、属性、唯一键、提前领取 token 和终态清理，并接入事务提交后回调。
 - Rust 1.95.0／WSL2 的 `workflow_store` 八项通过。HTTP 消费者核对同步队列启动、重复唯一键、恢复及终态门禁。SQLite 实际 Artisan migrate 和两次 queue:work 消费者核对数据库 Store 运行从 pending 到 waiting，再由 HTTP 恢复推进到 completed。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-start/`。声明宏、事务提交及回滚消费者、跨进程 Worker、三库队列消费者、签名恢复 URL、上下文、定时重试和 recover 命令仍待验收。
+
+## 失败重试与丢失唤醒恢复
+
+- 从 `33abd4a0491aa59a9f5263008d0091fd7146725f` 接续，按固定上游补齐 `workflow:retry` 与 `workflow:recover`，复用运行状态、持久化队列目的地和推进任务。重试逐 ID 校验失败及数据保留条件，恢复扫描逾期运行并重新派发。
+- Rust 1.95.0／WSL2 的 `workflow_store` 八项通过。SQLite 实际 Artisan 和 HTTP 消费者验证丢失唤醒、连续两次恢复、重复推进后的日志及输出、已完成运行拒绝重试、失败运行重新入队与再次终态失败。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-recover/`。Scheduler 定时触发、独立进程重启、事务回滚及三库故障恢复仍待验收。
