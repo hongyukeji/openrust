@@ -563,6 +563,8 @@ struct ProductPrice {
 
 #### 精確十進位值 {#exact-decimal-values}
 
+精確十進位輸入使用字串解析。整數透過 `From` 轉換，`TryFrom<f32>` 和 `TryFrom<f64>` 轉換有限的二進位浮點值並拒絕非有限值。透過 `with_scale` 調整小數位數，使用 `normalized` 移除尾零。
+
 需要精確十進位運算的金額可使用 `numeric::Decimal`。`Valid<T>` 和 `Request::parse` 會從表單文字、JSON 字串和 JSON 數字中保留 `Decimal` 欄位送出的數字與尾零，包括 `1e400` 之類的值。`Json<T>` 和 `Request::json_as` 同樣保留 `Decimal` 欄位的 JSON 數字原文。Decimal 值會序列化為字串。`round(digits)` 採用四捨六入五成雙。
 
 已宣告的 Decimal 欄位超出有限浮點範圍時，解析後的輸入會以字串保留送出的數字原文，原始 JSON 位元組仍可讀取。

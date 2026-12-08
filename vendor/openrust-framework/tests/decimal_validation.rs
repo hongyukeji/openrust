@@ -122,6 +122,24 @@ fn decimal_keeps_precision_scale_and_equality_across_arithmetic_and_serde() {
     assert!(Decimal::from(u64::MAX).is_integer());
     assert!(Decimal::try_from(f64::INFINITY).is_err());
     assert_eq!(base.to_i64(), Some(9_007_199_254_740_993));
+    assert_eq!(
+        "1.2300"
+            .parse::<Decimal>()
+            .unwrap()
+            .normalized()
+            .to_string(),
+        "1.23"
+    );
+    assert_eq!(
+        "1.239"
+            .parse::<Decimal>()
+            .unwrap()
+            .with_scale(2)
+            .to_string(),
+        "1.23"
+    );
+    assert_eq!("-1.99".parse::<Decimal>().unwrap().to_i64(), Some(-1));
+    assert_eq!("1.25".parse::<Decimal>().unwrap().to_f64(), Some(1.25));
     assert_eq!(serde_json::to_value(&base).unwrap(), "9007199254740993.25");
     assert_eq!(
         serde_json::from_str::<Decimal>("9007199254740993").unwrap(),
@@ -142,6 +160,34 @@ fn decimal_keeps_precision_scale_and_equality_across_arithmetic_and_serde() {
         "9".repeat(MAX_DECIMAL_DIGITS + 1)
             .parse::<Decimal>()
             .is_err()
+    );
+}
+
+#[test]
+fn decimal_serde_float_visitors_match_native_conversions() {
+    use serde::Deserialize;
+    use serde::de::value::{Error, F32Deserializer, F64Deserializer};
+
+    for value in [0.1_f32, -1.25, f32::MIN_POSITIVE, f32::MAX] {
+        let decoded = Decimal::deserialize(F32Deserializer::<Error>::new(value)).unwrap();
+        assert_eq!(
+            decoded.to_string(),
+            Decimal::try_from(value).unwrap().to_string()
+        );
+    }
+    for value in [0.1_f64, -1.25, f64::MIN_POSITIVE, f64::MAX] {
+        let decoded = Decimal::deserialize(F64Deserializer::<Error>::new(value)).unwrap();
+        assert_eq!(
+            decoded.to_string(),
+            Decimal::try_from(value).unwrap().to_string()
+        );
+    }
+    assert!(Decimal::deserialize(F32Deserializer::<Error>::new(f32::NAN)).is_err());
+    assert!(Decimal::deserialize(F64Deserializer::<Error>::new(f64::INFINITY)).is_err());
+    let malformed = format!("{}x", "9".repeat(MAX_DECIMAL_DIGITS));
+    assert_eq!(
+        malformed.parse::<Decimal>().unwrap_err(),
+        "x".parse::<Decimal>().unwrap_err()
     );
 }
 

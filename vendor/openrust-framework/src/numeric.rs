@@ -52,15 +52,15 @@ pub fn validate_decimal_text(text: &str) -> Result<(), ParseDecimalError> {
     if digits == 0 {
         return Err(INVALID);
     }
-    if digits > MAX_DECIMAL_DIGITS {
-        return Err(DIGITS);
-    }
     if !integer
         .bytes()
         .chain(fraction.bytes())
         .all(|byte| byte.is_ascii_digit())
     {
         return Err(INVALID);
+    }
+    if digits > MAX_DECIMAL_DIGITS {
+        return Err(DIGITS);
     }
     Ok(())
 }
@@ -71,38 +71,47 @@ pub struct Decimal(BigDecimal);
 
 impl Decimal {
     /// 按最接近的值舍入，刚好居中时取末位偶数。
+    #[must_use]
     pub fn round(&self, digits: i64) -> Self {
         Self(self.0.with_scale_round(digits, RoundingMode::HalfEven))
     }
 
+    #[must_use]
     pub fn with_scale(&self, scale: i64) -> Self {
         Self(self.0.with_scale(scale))
     }
 
+    #[must_use]
     pub fn abs(&self) -> Self {
         Self(self.0.abs())
     }
 
+    #[must_use]
     pub fn normalized(&self) -> Self {
         Self(self.0.normalized())
     }
 
+    #[must_use]
     pub fn is_zero(&self) -> bool {
         self.0.is_zero()
     }
 
+    #[must_use]
     pub fn is_integer(&self) -> bool {
         self.0.is_integer()
     }
 
+    #[must_use]
     pub fn fractional_digit_count(&self) -> i64 {
         self.0.fractional_digit_count()
     }
 
+    #[must_use]
     pub fn to_i64(&self) -> Option<i64> {
         self.0.to_i64()
     }
 
+    #[must_use]
     pub fn to_f64(&self) -> Option<f64> {
         self.0.to_f64().filter(|number| number.is_finite())
     }
@@ -180,6 +189,10 @@ impl<'de> Deserialize<'de> for Decimal {
 
             fn visit_u128<E: de::Error>(self, value: u128) -> Result<Self::Value, E> {
                 Ok(value.into())
+            }
+
+            fn visit_f32<E: de::Error>(self, value: f32) -> Result<Self::Value, E> {
+                Decimal::try_from(value).map_err(E::custom)
             }
 
             fn visit_f64<E: de::Error>(self, value: f64) -> Result<Self::Value, E> {

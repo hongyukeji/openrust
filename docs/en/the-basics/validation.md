@@ -567,6 +567,8 @@ Use `numeric::Decimal` for exact base-10 arithmetic. `Valid<T>` and `Request::pa
 
 For a declared Decimal beyond the finite float range, the parsed input view exposes the original number text as a string. The original JSON bytes remain available.
 
+Parse a string for exact decimal input. Integer conversions use `From`, while `TryFrom<f32>` and `TryFrom<f64>` convert finite binary floating-point values and reject non-finite ones. Use `with_scale` to adjust the scale and `normalized` to remove trailing zeros.
+
 ```rust
 use openrust::numeric::Decimal;
 

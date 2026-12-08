@@ -253,3 +253,8 @@
 
 - 从 `2d41c2ea48864ede3c6263e250e95d196c6e5c5b` 接续，核对固定上游 `src/str.rs` 与 `crates/core/src/str/{mod,case,inflect,text,random}.rs`。44 个 trait 方法与五个生成函数均接入 `openrust::str`，并导出 Prelude。复用既有同契约辅助函数及随机源，Rust 上游与 PHP 的字符计数、Unicode Slug 和词形规则存在差异时采用原生入口的规则，原有 support 入口继续提供 PHP 契约。
 - WSL2／Linux x86_64、Rust 1.95.0，`--test strings --test string_editing --test string_inflection --test string_slug` 15 项通过，实际 HTTP 处理器调用完整 44 个方法和生成函数，既有 PHP 对照夹具通过。三语文档构建与六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-str/`。macOS 与最终组合待复验。
+
+## LR-04 原生 Decimal
+
+- 从 `582c2725216c1f385f1ada6dd2d6db4a92fd79be` 接续。核对固定上游 `src/numeric.rs` 与 `crates/core/src/numeric.rs`，两种公开类型与九个 Decimal 方法、算术及转换 trait 已具备。补齐 Serde f32 访问入口、语法优先校验及 must_use 注解。既有原文数字解码和三库映射沿用此前验收。
+- Rust 1.95.0／WSL2，`--test decimal_validation --test typed_numeric_rules` 6 项通过，覆盖实际 TCP HTTP、JSON 数字、定点运算、浮点访问及失败路径。三语文档构建与六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-decimal-contract/`。macOS 与最终组合复验待执行。
