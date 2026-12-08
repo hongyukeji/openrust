@@ -268,6 +268,83 @@ fn routes() -> Result<(), ConsoleError> {
             schedule.command("fixture:hello", []).hourly_at(60);
             return Ok(());
         }
+        if profile == "calendar-invalid" {
+            schedule
+                .command("fixture:hello", [])
+                .yearly_on(13, 1, "00:00");
+            return Ok(());
+        }
+        if profile == "calendar" {
+            use openrust::console::scheduling::Weekday;
+            schedule
+                .timezone(jiff::tz::TimeZone::UTC)
+                .group(|schedule| {
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("daily-pair")
+                        .twice_daily(8, 20);
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("daily-at-pair")
+                        .twice_daily_at(8, 20, 15);
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("weekly")
+                        .weekly();
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("weekly-on")
+                        .weekly_on(Weekday::Monday, "08:00");
+                    schedule
+                        .days([Weekday::Monday, Weekday::Wednesday])
+                        .group(|schedule| {
+                            schedule
+                                .command("fixture:hello", [])
+                                .name("days")
+                                .at("08:00");
+                            Ok(())
+                        })?;
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("monthly")
+                        .monthly();
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("monthly-on")
+                        .monthly_on(29, "08:00");
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("days-of-month")
+                        .days_of_month([1, 15])
+                        .at("09:30");
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("twice-monthly")
+                        .twice_monthly(1, 15, "08:00");
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("last-day")
+                        .last_day_of_month("08:00");
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("quarterly")
+                        .quarterly();
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("quarterly-on")
+                        .quarterly_on(1, "08:00");
+                    schedule
+                        .command("fixture:hello", [])
+                        .name("yearly")
+                        .yearly();
+                    schedule.yearly_on(2, 29, "08:00").group(|schedule| {
+                        schedule.command("fixture:hello", []).name("leap-day");
+                        Ok(())
+                    })?;
+                    Ok(())
+                })?;
+            return Ok(());
+        }
         if profile == "output-mail" {
             schedule
                 .command("fixture:hello", [])
@@ -779,6 +856,18 @@ fn assert_success(output: &Output) {
     );
 }
 
+fn schedule_json_rows(output: &str) -> Vec<Value> {
+    let json = output
+        .lines()
+        .map(|line| {
+            line.strip_prefix("test scheduler_artisan_fixture ... ")
+                .unwrap_or(line)
+        })
+        .find(|line| line.starts_with('['))
+        .unwrap();
+    serde_json::from_str(json).unwrap()
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn artisan_creates_scheduled_output_as_the_configured_linux_user() {
@@ -957,8 +1046,7 @@ async fn artisan_schedule_list_styles_columns_and_keeps_json_plain() {
     .await;
     let stdout = String::from_utf8(json.stdout).unwrap();
     assert!(!stdout.contains('\x1b'));
-    let rows = stdout.lines().find(|line| line.starts_with('[')).unwrap();
-    let rows: Vec<Value> = serde_json::from_str(rows).unwrap();
+    let rows = schedule_json_rows(&stdout);
     assert!(
         rows[0]["command"]
             .as_str()
@@ -1317,6 +1405,61 @@ async fn artisan_sub_minute_tasks_remember_maintenance_until_the_next_run() {
 }
 
 #[tokio::test]
+async fn artisan_schedule_calendar_frequencies_run_on_the_correct_dates() {
+    let root = root(None);
+    let output = run(
+        &root,
+        "calendar",
+        MONDAY,
+        &["schedule:list", "--json", "--timezone=UTC"],
+    )
+    .await;
+    let text = String::from_utf8(output.stdout).unwrap();
+    let rows = schedule_json_rows(&text);
+    for (name, expression) in [
+        ("daily-pair", "0 8,20 * * *"),
+        ("daily-at-pair", "15 8,20 * * *"),
+        ("weekly", "0 0 * * 0"),
+        ("weekly-on", "0 8 * * 1"),
+        ("days", "0 8 * * 1,3"),
+        ("monthly", "0 0 1 * *"),
+        ("monthly-on", "0 8 29 * *"),
+        ("days-of-month", "30 9 1,15 * *"),
+        ("twice-monthly", "0 8 1,15 * *"),
+        ("last-day", "0 8 L * *"),
+        ("quarterly", "0 0 1 1,4,7,10 *"),
+        ("quarterly-on", "0 8 1 1,4,7,10 *"),
+        ("yearly", "0 0 1 1 *"),
+        ("leap-day", "0 8 29 2 *"),
+    ] {
+        let row = rows.iter().find(|row| row["description"] == name).unwrap();
+        assert_eq!(row["expression"], expression, "{name}");
+    }
+    for (date, expected) in [
+        ("2026-01-01T00:00:00Z", 3),
+        ("2026-04-01T08:00:00Z", 4),
+        ("2026-02-28T08:00:00Z", 2),
+        ("2028-02-29T08:00:00Z", 4),
+        ("2026-01-05T08:15:00Z", 1),
+    ] {
+        let at: jiff::Timestamp = date.parse().unwrap();
+        let output = run(&root, "calendar", at.as_second() as u64, &["schedule:run"]).await;
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(
+            text.matches("artisan command").count(),
+            expected,
+            "{date}: {text}"
+        );
+    }
+    let invalid = artisan(&root, "calendar-invalid", MONDAY, &["schedule:run"])
+        .output()
+        .await
+        .unwrap();
+    assert!(!invalid.status.success());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
 async fn artisan_schedule_frequency_fields_compose_with_weekday_constraints() {
     let root = root(None);
     let output = run(
@@ -1327,16 +1470,7 @@ async fn artisan_schedule_frequency_fields_compose_with_weekday_constraints() {
     )
     .await;
     let text = String::from_utf8(output.stdout).unwrap();
-    let rows: Vec<Value> = serde_json::from_str(
-        text.lines()
-            .map(|line| {
-                line.strip_prefix("test scheduler_artisan_fixture ... ")
-                    .unwrap_or(line)
-            })
-            .find(|line| line.starts_with('['))
-            .unwrap(),
-    )
-    .unwrap();
+    let rows = schedule_json_rows(&text);
     for (name, expression) in [
         ("hourly-weekdays", "0 * * * 1-5"),
         ("five-minute-weekends", "*/5 * * * 0,6"),
@@ -1625,8 +1759,7 @@ async fn artisan_clears_redis_schedule_mutexes_for_registered_tasks() {
     let list_mutex = async || {
         let output = run(&root, "overlap", MONDAY, &["schedule:list", "--json"]).await;
         let stdout = String::from_utf8(output.stdout).unwrap();
-        let rows = stdout.lines().find(|line| line.starts_with('[')).unwrap();
-        let rows: Vec<Value> = serde_json::from_str(rows).unwrap();
+        let rows = schedule_json_rows(&stdout);
         rows.into_iter()
             .find(|row| row["command"] == "shared")
             .unwrap()["has_mutex"]

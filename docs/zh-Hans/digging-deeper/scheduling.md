@@ -28,6 +28,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 
 使用 `every_two_minutes()` 至 `every_thirty_minutes()`、`hourly()`、`hourly_at(15)` 或 `every_two_hours()` 至 `every_six_hours()` 设置常用分钟和小时频率。`weekdays()`、`weekends()`、`sundays()` 至 `saturdays()` 可与这些频率及子分钟重复执行组合。例如 `weekdays().hourly_at(15)` 在工作日的每小时第 15 分钟运行。这些频率和星期方法也可作为调度组属性。
 
+日历频率使用 `weekly()`、`weekly_on(Weekday::Monday, "08:00")` 和 `days([Weekday::Monday, Weekday::Wednesday])`，其中 `Weekday` 从 `openrust::console::scheduling` 导入。月度调度可用 `monthly()`、`monthly_on(15, "08:00")`、`days_of_month([1, 15]).at("09:30")`、`twice_monthly(1, 15, "08:00")` 或 `last_day_of_month("08:00")`。`quarterly()` 和 `yearly()` 在对应周期第一天的午夜运行，`quarterly_on(4, "14:00")` 和 `yearly_on(6, 1, "17:00")` 可指定日期和时间。这些方法使用任务配置的时区。原先每天两次的默认时段使用 `twice_daily(1, 13)`，`twice_daily_at(1, 13, 15)` 还可指定分钟。
+
 ### 维护模式 {#maintenance-mode}
 
 应用进入[维护模式](../getting-started/configuration.md#maintenance-mode)后，默认跳过调度任务。需要在维护期间执行的任务，可在 `Schedule::configure` 中调用 `even_in_maintenance_mode()`。

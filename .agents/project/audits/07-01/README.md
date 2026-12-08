@@ -130,7 +130,12 @@
 ### 调度分钟、小时与星期频率
 
 - 从 `b3a3dd22199f69fcbf4762a265334bf0a5d95f59` 接续，按固定 Rust `frequencies.rs` 补齐常用分钟、小时、工作日、周末及逐星期的链式入口，复用五字段表达式、现有调度组属性和验证链。星期约束保留子分钟重复周期，具体频率覆盖继承的执行周期。 [固定频率契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/frequencies.rs)
-- Rust 1.95.0／WSL2 的 `scheduling` 套件运行频率与星期组合、两项既有调度组及 UTC 窗口，共四项通过。实际 `schedule:list --json` 与 `schedule:run` 验证表达式、继承覆盖、到期运行及无效分钟注册失败。三语文档构建与两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-frequency/`。固定上游剩余月、季、年及类型化多星期入口和 `twice_daily` 签名继续核对。
+- Rust 1.95.0／WSL2 的 `scheduling` 套件运行频率与星期组合、两项既有调度组及 UTC 窗口，共四项通过。实际 `schedule:list --json` 与 `schedule:run` 验证表达式、继承覆盖、到期运行及无效分钟注册失败。三语文档构建与两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-frequency/`。固定上游剩余月、季、年及类型化多星期入口和 `twice_daily` 签名见续批。
+
+### 调度日历频率
+
+- 从 `d069f87875c5c51de9c22453e18f0d3bb1d439ca` 接续，补齐 `at`、`days`、周、月、季度、年和月末频率及调度组入口。`twice_daily(first, second)` 与 `twice_daily_at(first, second, minute)` 对齐固定上游，仓内无原零参数调用，原默认时段可用 `twice_daily(1, 13)`。保留本地任务配置时区和 `daily_at` 的 Result 入口。 [固定频率契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/frequencies.rs)
+- Rust 1.95.0／WSL2 的 `scheduling` 中 `artisan_schedule` 筛选的七项测试全部通过，实际 `schedule:list --json` 核对十四个日历表达式，`schedule:run` 验证月末、闰日、多星期、季度及无效月份。首轮既有列表测试受单线程运行器前缀影响，统一 JSON 夹具解析后复验通过。三语文档构建及两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-calendar/`。
 
 ### SSE 保活原生时间参数
 

@@ -269,9 +269,13 @@ impl Schedule {
         })
     }
 
-    pub fn twice_daily(&mut self) -> &mut Self {
-        self.with_pending(|event| {
-            event.twice_daily();
+    pub fn twice_daily(&mut self, first: u8, second: u8) -> &mut Self {
+        self.twice_daily_at(first, second, 0)
+    }
+
+    pub fn twice_daily_at(&mut self, first: u8, second: u8, minute: u8) -> &mut Self {
+        self.with_pending(move |event| {
+            event.twice_daily_at(first, second, minute);
         })
     }
 
@@ -281,6 +285,87 @@ impl Schedule {
         Ok(self.with_pending(move |event| {
             event.daily_at(&time).expect("validated daily time");
         }))
+    }
+
+    pub fn at(&mut self, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.at(&time);
+        })
+    }
+
+    pub fn weekly(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.weekly();
+        })
+    }
+
+    pub fn weekly_on(&mut self, day: super::Weekday, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.weekly_on(day, &time);
+        })
+    }
+
+    pub fn days(&mut self, days: impl IntoIterator<Item = super::Weekday>) -> &mut Self {
+        let days: Vec<_> = days.into_iter().collect();
+        self.with_pending(move |event| {
+            event.days(days.iter().copied());
+        })
+    }
+
+    pub fn monthly(&mut self) -> &mut Self {
+        self.monthly_on(1, "00:00")
+    }
+
+    pub fn monthly_on(&mut self, day: u8, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.monthly_on(day, &time);
+        })
+    }
+
+    pub fn days_of_month(&mut self, days: impl IntoIterator<Item = u8>) -> &mut Self {
+        let days: Vec<_> = days.into_iter().collect();
+        self.with_pending(move |event| {
+            event.days_of_month(days.iter().copied());
+        })
+    }
+
+    pub fn twice_monthly(&mut self, first: u8, second: u8, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.twice_monthly(first, second, &time);
+        })
+    }
+
+    pub fn last_day_of_month(&mut self, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.last_day_of_month(&time);
+        })
+    }
+
+    pub fn quarterly(&mut self) -> &mut Self {
+        self.quarterly_on(1, "00:00")
+    }
+
+    pub fn quarterly_on(&mut self, day: u8, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.quarterly_on(day, &time);
+        })
+    }
+
+    pub fn yearly(&mut self) -> &mut Self {
+        self.yearly_on(1, 1, "00:00")
+    }
+
+    pub fn yearly_on(&mut self, month: u8, day: u8, time: impl AsRef<str>) -> &mut Self {
+        let time = time.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.yearly_on(month, day, &time);
+        })
     }
 
     pub fn every_seconds(&mut self, seconds: u32) -> Result<&mut Self, ConsoleError> {

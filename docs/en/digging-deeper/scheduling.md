@@ -28,6 +28,8 @@ Use `between("23:00", "04:00")` to run within an inclusive UTC time window and `
 
 Use `every_two_minutes()` through `every_thirty_minutes()`, `hourly()`, `hourly_at(15)`, or `every_two_hours()` through `every_six_hours()` for common minute and hour intervals. The weekday methods `weekdays()`, `weekends()`, and `sundays()` through `saturdays()` compose with these frequencies and with sub-minute repeats. For example, `weekdays().hourly_at(15)` runs at minute 15 on weekdays. The same frequency and weekday methods can be used as schedule group attributes.
 
+For calendar frequencies, use `weekly()`, `weekly_on(Weekday::Monday, "08:00")`, and `days([Weekday::Monday, Weekday::Wednesday])` with `openrust::console::scheduling::Weekday`. Use `monthly()`, `monthly_on(15, "08:00")`, `days_of_month([1, 15]).at("09:30")`, `twice_monthly(1, 15, "08:00")`, or `last_day_of_month("08:00")` for monthly schedules. `quarterly()` and `yearly()` run on the first day of their respective periods at midnight, while `quarterly_on(4, "14:00")` and `yearly_on(6, 1, "17:00")` specify the date and time. These methods use the task's configured time zone. `twice_daily(1, 13)` retains the earlier default hours, and `twice_daily_at(1, 13, 15)` sets the minute as well.
+
 ### Maintenance mode {#maintenance-mode}
 
 By default, scheduled tasks are skipped while the application is in [maintenance mode](../getting-started/configuration.md#maintenance-mode). To keep a task eligible during maintenance, add `even_in_maintenance_mode()` inside `Schedule::configure`.

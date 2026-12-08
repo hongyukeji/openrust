@@ -4,7 +4,11 @@ use croner::{
     Cron,
     parser::{CronParser, Seconds, Year},
 };
-use jiff::{Timestamp, civil::Time, tz::TimeZone};
+use jiff::{
+    Timestamp,
+    civil::{Time, Weekday},
+    tz::TimeZone,
+};
 use serde_json::{Map, Value};
 
 use crate::{
@@ -548,8 +552,15 @@ impl Event {
         self.change_frequency(&[(0, "0"), (1, "0")], None)
     }
 
-    pub fn twice_daily(&mut self) -> &mut Self {
-        self.change_frequency(&[(0, "0"), (1, "1,13")], None)
+    pub fn twice_daily(&mut self, first: u8, second: u8) -> &mut Self {
+        self.twice_daily_at(first, second, 0)
+    }
+
+    pub fn twice_daily_at(&mut self, first: u8, second: u8, minute: u8) -> &mut Self {
+        self.change_frequency(
+            &[(0, &minute.to_string()), (1, &format!("{first},{second}"))],
+            None,
+        )
     }
 
     pub fn daily_at(&mut self, time: &str) -> Result<&mut Self, ConsoleError> {
@@ -561,6 +572,73 @@ impl Event {
             ],
             None,
         ))
+    }
+
+    pub fn at(&mut self, time: impl AsRef<str>) -> &mut Self {
+        if let Err(error) = self.daily_at(time.as_ref()) {
+            self.invalid_configuration = Some(error);
+        }
+        self
+    }
+
+    pub fn weekly(&mut self) -> &mut Self {
+        self.daily().sundays()
+    }
+
+    pub fn weekly_on(&mut self, day: Weekday, time: impl AsRef<str>) -> &mut Self {
+        self.days([day]).at(time)
+    }
+
+    pub fn days(&mut self, days: impl IntoIterator<Item = Weekday>) -> &mut Self {
+        let days = frequency_list(days.into_iter().map(|day| match day {
+            Weekday::Sunday => 0,
+            Weekday::Monday => 1,
+            Weekday::Tuesday => 2,
+            Weekday::Wednesday => 3,
+            Weekday::Thursday => 4,
+            Weekday::Friday => 5,
+            Weekday::Saturday => 6,
+        }));
+        self.change_frequency(&[(4, &days)], self.interval)
+    }
+
+    pub fn monthly(&mut self) -> &mut Self {
+        self.monthly_on(1, "00:00")
+    }
+
+    pub fn monthly_on(&mut self, day: u8, time: impl AsRef<str>) -> &mut Self {
+        self.change_frequency(&[(2, &day.to_string())], None)
+            .at(time)
+    }
+
+    pub fn days_of_month(&mut self, days: impl IntoIterator<Item = u8>) -> &mut Self {
+        self.change_frequency(&[(0, "0"), (1, "0"), (2, &frequency_list(days))], None)
+    }
+
+    pub fn twice_monthly(&mut self, first: u8, second: u8, time: impl AsRef<str>) -> &mut Self {
+        self.days_of_month([first, second]).at(time)
+    }
+
+    pub fn last_day_of_month(&mut self, time: impl AsRef<str>) -> &mut Self {
+        self.change_frequency(&[(2, "L")], None).at(time)
+    }
+
+    pub fn quarterly(&mut self) -> &mut Self {
+        self.quarterly_on(1, "00:00")
+    }
+
+    pub fn quarterly_on(&mut self, day: u8, time: impl AsRef<str>) -> &mut Self {
+        self.monthly_on(day, time)
+            .change_frequency(&[(3, "1,4,7,10")], None)
+    }
+
+    pub fn yearly(&mut self) -> &mut Self {
+        self.yearly_on(1, 1, "00:00")
+    }
+
+    pub fn yearly_on(&mut self, month: u8, day: u8, time: impl AsRef<str>) -> &mut Self {
+        self.monthly_on(day, time)
+            .change_frequency(&[(3, &month.to_string())], None)
     }
 
     pub fn every_seconds(&mut self, seconds: u32) -> Result<&mut Self, ConsoleError> {
@@ -914,6 +992,14 @@ pub(super) fn parse_window_time(value: &str) -> Result<Time, ConsoleError> {
     let hour = hour.parse::<i8>().map_err(|_| invalid())?;
     let minute = minute.parse::<i8>().map_err(|_| invalid())?;
     Time::new(hour, minute, 0, 0).map_err(|_| invalid())
+}
+
+fn frequency_list(values: impl IntoIterator<Item = u8>) -> String {
+    values
+        .into_iter()
+        .map(|value| value.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 pub(super) fn repeat_interval(seconds: u32) -> Result<Duration, ConsoleError> {

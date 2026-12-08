@@ -14,6 +14,7 @@ mod scheduling_mutex;
 mod task_output;
 mod task_process;
 
+pub use crate::time::Weekday;
 pub use cache_event_mutex::CacheEventMutex;
 pub use cache_scheduling_mutex::CacheSchedulingMutex;
 pub use callback_event::CallbackEvent;
