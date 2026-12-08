@@ -241,3 +241,140 @@ async fn invalid_ticks_fail_application_boot() {
         Err(openrust::foundation::BootstrapError::Ticks(_))
     ));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn server_ticks_repeat_without_overlap_and_flush_after_shutdown() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let root = tempfile::tempdir().unwrap();
+    let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "server_tick_process_fixture",
+            "--nocapture",
+        ])
+        .env("TICK_TEST_ROOT", root.path())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let url = task::timeout(10.seconds(), async {
+        loop {
+            let line = lines.next_line().await.unwrap().expect("HTTP 服务提前退出");
+            if let Some((_, url)) = line.split_once("Server running on ") {
+                break url.to_owned();
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        reqwest::get(format!("{url}/tick-host"))
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+        "server"
+    );
+    task::timeout(5.seconds(), async {
+        while !root.path().join("second").exists() {
+            task::sleep(10.milliseconds()).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        std::process::Command::new("kill")
+            .args(["-TERM", &child.id().unwrap().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    task::sleep(50.milliseconds()).await;
+    assert!(child.try_wait().unwrap().is_none());
+    assert!(!root.path().join("shutdown").exists());
+    std::fs::write(root.path().join("release"), b"release").unwrap();
+    assert!(
+        task::timeout(5.seconds(), child.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+    assert!(root.path().join("shutdown").exists());
+    assert!(!root.path().join("overlap").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "由 HTTP 周期任务消费者启动"]
+async fn server_tick_process_fixture() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let root = std::path::PathBuf::from(std::env::var_os("TICK_TEST_ROOT").unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let app = openrust::Application::configure(root.clone())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    serde_json::json!({"locale":"en", "host":"127.0.0.1", "port":0}),
+                ),
+                ("server".into(), serde_json::json!({"shutdown_timeout":4})),
+            ]
+            .into())
+        })
+        .with_ticks(move |ticks, _| {
+            let path = root.clone();
+            ticks
+                .every(20.milliseconds(), move || {
+                    let count = count.clone();
+                    let path = path.clone();
+                    async move {
+                        assert!(openrust::foundation::host().unwrap().is_server());
+                        match count.fetch_add(1, Ordering::SeqCst) {
+                            0 => {}
+                            1 => {
+                                std::fs::write(path.join("second"), b"second").unwrap();
+                                while !path.join("release").exists() {
+                                    task::sleep(10.milliseconds()).await;
+                                }
+                            }
+                            _ => {
+                                std::fs::write(path.join("overlap"), b"overlap").unwrap();
+                            }
+                        }
+                    }
+                })
+                .name("repeat")
+                .immediately()
+                .when(|host| host.is_server());
+            ticks
+                .every(1.hours(), move || {
+                    let path = root.clone();
+                    async move {
+                        std::fs::write(path.join("shutdown"), b"shutdown").unwrap();
+                    }
+                })
+                .name("flush")
+                .run_on_shutdown();
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::get("/tick-host", || async {
+                if openrust::foundation::host().is_some_and(|host| host.is_server()) {
+                    "server"
+                } else {
+                    "missing"
+                }
+            })?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    app.start().await.unwrap();
+}

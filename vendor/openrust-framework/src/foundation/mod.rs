@@ -62,3 +62,12 @@ impl Host {
         matches!(self, Self::Command(_))
     }
 }
+
+pub fn host() -> Option<Host> {
+    use crate::contracts::container::Container as _;
+    crate::support::facades::current_container()?
+        .make::<crate::task::ticks::Registry>()
+        .ok()?
+        .host()
+        .cloned()
+}

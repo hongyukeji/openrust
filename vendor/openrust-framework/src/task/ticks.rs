@@ -1,7 +1,10 @@
 use std::{
     fmt,
     future::Future,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -132,19 +135,69 @@ impl Tick {
     fn label(&self) -> &str {
         self.name.as_deref().unwrap_or(self.description)
     }
+
+    fn wait(&self) -> Duration {
+        let jitter = u64::try_from(self.jitter.as_nanos()).unwrap_or(u64::MAX);
+        if jitter == 0 {
+            return self.interval;
+        }
+        let offset = Duration::from_nanos(fastrand::u64(0..=jitter));
+        if fastrand::bool() {
+            self.interval.saturating_add(offset)
+        } else {
+            self.interval.saturating_sub(offset)
+        }
+    }
+
+    async fn run(&self, app: &Application, host: Option<&Host>) -> Result<()> {
+        app.scope(async {
+            let debug = crate::support::facades::Config::get("app.debug")
+                .ok()
+                .flatten()
+                == Some(serde_json::Value::Bool(true));
+            let operation = async {
+                if let Some(host) = host
+                    && self
+                        .condition
+                        .as_ref()
+                        .is_some_and(|condition| !condition(host))
+                {
+                    return Ok(());
+                }
+                (self.call)().await
+            };
+            match crate::errors::panic::catch(debug, operation).await {
+                Ok(result) => result,
+                Err(panic) => Err(panic.into_error()),
+            }
+        })
+        .instrument(tracing::info_span!("tick", tick = self.label()))
+        .await
+    }
+
+    async fn run_and_report(&self, app: &Application, host: &Host) {
+        if let Err(error) = self.run(app, Some(host)).await {
+            app.scope(crate::foundation::exceptions::report_async(error))
+                .await;
+        }
+    }
 }
 
 #[derive(Default)]
-pub(crate) struct Registry(Mutex<Vec<Tick>>);
+pub(crate) struct Registry {
+    entries: Mutex<Vec<Arc<Tick>>>,
+    host: OnceLock<Host>,
+    finished: AtomicBool,
+}
 
 impl Ticks {
     pub(crate) fn install(self, container: &Container) -> crate::support::ProviderResult {
         container
             .make::<Registry>()?
-            .0
+            .entries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(self.entries);
+            .extend(self.entries.into_iter().map(Arc::new));
         Ok(())
     }
 }
@@ -152,7 +205,7 @@ impl Ticks {
 impl Registry {
     pub(crate) fn validate(&self, container: &Container) -> std::result::Result<(), String> {
         let entries = self
-            .0
+            .entries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut names = std::collections::HashSet::new();
@@ -180,25 +233,71 @@ impl Registry {
     }
 
     pub(crate) async fn run_named(&self, app: &Application, name: &str) -> Result<()> {
-        let call = self
-            .0
+        let tick = self
+            .entries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .find(|tick| tick.name.as_deref() == Some(name))
-            .map(|tick| tick.call.clone())
+            .cloned()
             .unwrap_or_else(|| panic!("没有名为 `{name}` 的周期任务"));
-        app.scope(async move {
-            let debug = crate::support::facades::Config::get("app.debug")
-                .ok()
-                .flatten()
-                == Some(serde_json::Value::Bool(true));
-            match crate::errors::panic::catch(debug, call()).await {
-                Ok(result) => result,
-                Err(panic) => Err(panic.into_error()),
-            }
-        })
-        .instrument(tracing::info_span!("tick", tick = name))
-        .await
+        tick.run(app, None).await
+    }
+
+    pub(crate) fn host(&self) -> Option<&Host> {
+        self.host.get()
+    }
+
+    pub(crate) fn start(&self, app: &Application, host: Host) {
+        if self.host.set(host.clone()).is_err() {
+            return;
+        }
+        let entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        for tick in entries {
+            let app = app.share();
+            let host = host.clone();
+            tokio::spawn(async move {
+                let tasks = app.background_tasks();
+                let mut wait = if tick.immediately {
+                    Duration::ZERO
+                } else {
+                    tick.wait()
+                };
+                loop {
+                    tokio::select! { biased; _ = tasks.stopping() => break, _ = tokio::time::sleep(wait) => {} }
+                    let Some(work) = tasks.admit(false) else {
+                        break;
+                    };
+                    tasks.run(work, tick.run_and_report(&app, &host)).await;
+                    wait = tick.wait();
+                }
+            });
+        }
+    }
+
+    pub(crate) async fn finish(&self, app: &Application) {
+        let Some(host) = self.host.get() else {
+            return;
+        };
+        if self.finished.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let tasks = app.background_tasks();
+        let last = futures_util::future::join_all(
+            entries
+                .iter()
+                .filter(|tick| tick.run_on_shutdown)
+                .map(|tick| tick.run_and_report(app, host)),
+        );
+        tokio::select! { biased; _ = tasks.cancelled() => {}, _ = last => {} }
     }
 }

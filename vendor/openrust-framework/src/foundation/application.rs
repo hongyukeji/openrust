@@ -1007,6 +1007,21 @@ impl Application {
             .await
     }
 
+    pub fn host(&self) -> Option<super::Host> {
+        self.container_handle()
+            .make::<crate::task::ticks::Registry>()
+            .ok()?
+            .host()
+            .cloned()
+    }
+
+    pub(crate) fn start_ticks(&self, host: super::Host) {
+        self.container_handle()
+            .make::<crate::task::ticks::Registry>()
+            .expect("已绑定周期任务注册表")
+            .start(self, host);
+    }
+
     pub(crate) fn background_tasks(&self) -> Arc<super::background::BackgroundTasks> {
         self.container_handle()
             .make::<super::background::BackgroundTasks>()
@@ -1015,9 +1030,23 @@ impl Application {
 
     /// 等待后台工作，超过配置的关闭时限后取消剩余工作。
     pub async fn finish_background(&self) {
-        self.background_tasks()
-            .finish(self.shutdown_timeout())
-            .await;
+        let timeout = self.shutdown_timeout();
+        let start = tokio::time::Instant::now();
+        let tasks = self.background_tasks();
+        tasks.finish(timeout).await;
+        let registry = self
+            .container_handle()
+            .make::<crate::task::ticks::Registry>()
+            .expect("已绑定周期任务注册表");
+        if tokio::time::timeout(
+            timeout.saturating_sub(start.elapsed()),
+            registry.finish(self),
+        )
+        .await
+        .is_err()
+        {
+            tasks.cut_off();
+        }
     }
 
     pub(crate) fn shutdown_timeout(&self) -> std::time::Duration {

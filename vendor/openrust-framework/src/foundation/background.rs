@@ -9,6 +9,7 @@ use tokio_util::{
 pub(crate) struct BackgroundTasks {
     state: Mutex<Stage>,
     tasks: TaskTracker,
+    stopping: CancellationToken,
     cancellation: CancellationToken,
 }
 
@@ -34,11 +35,13 @@ impl BackgroundTasks {
         if *stage == Stage::Running {
             *stage = Stage::Stopping;
         }
+        self.stopping.cancel();
     }
 
     pub(crate) fn cut_off(&self) {
         *self.state.lock().expect("后台任务状态锁中毒") = Stage::Closed;
         self.tasks.close();
+        self.stopping.cancel();
         self.cancellation.cancel();
     }
 
@@ -46,9 +49,14 @@ impl BackgroundTasks {
         self.cancellation.cancelled().await;
     }
 
+    pub(crate) async fn stopping(&self) {
+        self.stopping.cancelled().await;
+    }
+
     pub(crate) async fn finish(&self, timeout: Duration) {
         *self.state.lock().expect("后台任务状态锁中毒") = Stage::Closed;
         self.tasks.close();
+        self.stopping.cancel();
         if tokio::time::timeout(timeout, self.tasks.wait())
             .await
             .is_err()

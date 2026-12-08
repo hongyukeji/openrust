@@ -111,6 +111,9 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
             Ok(kernel)
         }) {
             Ok(kernel) => {
+                kernel
+                    .application
+                    .start_ticks(crate::foundation::Host::Server);
                 let services = runner::configured(&kernel.application, None, &filter).await?;
                 runners.start(services).await?;
                 ready.send_replace(Some(Ok(Arc::new(kernel))));
@@ -170,6 +173,7 @@ impl Runner for PrerenderRunner {
             });
             drain_with_deadline(application, context, async {
                 let result = server.await;
+                application.begin_shutdown();
                 let kernel = termination
                     .borrow()
                     .as_ref()

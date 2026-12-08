@@ -507,3 +507,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `86f29ca8bd39d676ce8c503320f35ccabe0a52cb` 接续，核对固定上游 `crates/core/src/task/ticks.rs`、`foundation/hosting.rs` 与 `tests/tasks.rs`，实现 Ticks、Tick、Host、应用 Builder 和 Registrar 注册及 `Application::tick`。使用应用容器注入服务，具名执行返回错误及 panic。配置校验随本仓异步启动执行。
 - Rust 1.95.0／WSL2 下五项 Task 消费者通过，覆盖 Provider／Builder 注册、具名执行、失败与 panic、零间隔以及缺失服务的启动拒绝。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-ticks-register/`。HTTP、Worker 与长运行命令中的周期执行及关停回调继续开放。
+
+## HTTP 周期任务生命周期
+
+- 从 `5d37e913ee33710292a540bcc85fe882a342fd75` 接续，实现 HTTP Host、周期循环、立即运行、条件筛选、抖动、关停停止接收与最终回调。预渲染路径在应用启动完成后开始周期任务，共享既有 HTTP 关停期限和后台任务状态。
+- Rust 1.95.0／WSL2 六项 Task 消费者通过，包含独立 HTTP 进程的 Host、重复执行、不重叠及 SIGTERM 后等待在途任务和最终回调。后台事件四项实际消费者及三语构建、六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-ticks-http/`。继续 Worker 与长运行命令接入。

@@ -6,7 +6,7 @@
 
 ## 周期任务注册 {#registered-ticks}
 
-使用 `ApplicationBuilder::with_ticks` 或 `Registrar::ticks` 声明周期任务。通过 `ticks.every(10.seconds(), callback).name("flush")` 登记异步回调，回调可返回 `()` 或 `openrust::Result<()>`。`Inject<T>` 等依赖在应用内解析。`app.tick("flush").await?` 显式执行具名回调，并将错误或 panic 转换成应用错误。
+使用 `ApplicationBuilder::with_ticks` 或 `Registrar::ticks` 声明周期任务。通过 `ticks.every(10.seconds(), callback).name("flush")` 登记异步回调，回调可返回 `()` 或 `openrust::Result<()>`。`Inject<T>` 等依赖在应用内解析。`app.tick("flush").await?` 显式执行具名回调，并将错误或 panic 转换成应用错误。HTTP 服务运行已注册的周期任务。每次执行结束后开始计算下次间隔，`immediately()` 在启动时立即运行，`when(|host| host.is_server())` 筛选 HTTP 服务。`run_on_shutdown()` 在在途工作结束后、关停期限内执行最后一次。
 
 ## 运行并发任务 {#running-concurrent-tasks}
 

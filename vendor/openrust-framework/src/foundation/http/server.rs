@@ -125,6 +125,7 @@ impl Kernel {
     ) -> RuntimeResult<()> {
         let termination_tasks = self.termination_tasks.clone();
         let application = self.application.share();
+        application.start_ticks(crate::foundation::Host::Server);
         let shutdown_application = application.share();
         let deadline = shutdown.clone();
         let service = handle
@@ -136,6 +137,7 @@ impl Kernel {
         });
         let drain = async {
             let result = server.await;
+            application.begin_shutdown();
             termination_tasks.close();
             termination_tasks.wait().await;
             application.finish_background().await;
