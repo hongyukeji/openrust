@@ -299,3 +299,9 @@ Rust 队列载荷显式保存邮件定义或通知渠道载荷及语言，Worker
 - 从 `1457fe186425b2fe79206a3c93b8cef66f35503e` 接续，对照固定上游 SMS PendingQueue。原生 queue 复用具名发送器、加密与现有投递状态仓储，接入队列连接、队列名、延迟和事务提交后派发。独立 Worker 使用同一投递 ID 识别受理状态。
 - WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager` 8 项通过，独立 SQLite Artisan Worker 夹具由消费者启动。已实测密文载荷、共享文件缓存投递状态、事务回滚和提交、默认及显式队列配置，Worker 完成后任务及失败表均为空。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-queue/`。
 - 原生 Fake、Sms 类型、Telnyx 及独立原生队列的重投递与失败分支专项仍待完成。
+
+## LR-04 原生短信替身
+
+- 从 `4620d5f58b42452ced21b6ee5c9d5ce6f38e6f8b` 接续，核对固定上游 `crates/notifications/src/sms/{fake,message,pending}.rs`，新增应用级短信替身、已校验 Sms 类型及 QueuedSms 的队列与延迟信息。支持嵌套替身恢复，发送及派发先校验号码和配置，队列替身只在事务提交后记录。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager --test sms_providers --test sms_vonage` 11 项通过（独立 Worker 夹具由消费者启动），覆盖跨应用隔离、嵌套、非法号码、事务提交与回滚、队列默认配置、实际 Worker 及供应商协议回归。三语文档构建与六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-fake/`。
+- 稳定消息 ID 的真实传输、发送方默认值与上下文外行为、Telnyx、重投递及最终平台复验继续接续。

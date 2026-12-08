@@ -26,6 +26,14 @@ sms::to("+15555550123")
     .await?;
 ```
 
+In tests, keep `sms::fake()` in scope to record native sends and queued messages for the application. Queued messages are recorded after a transaction commits.
+
+```rust
+let fake = sms::fake();
+sms::to("+15555550123").send("Example message").await?;
+fake.assert_sent_where(|message| message.to() == "+15555550123");
+```
+
 The unified SMS API uses the named-driver design described in [file storage](filesystem.md). Just as `Storage::disk` selects a named disk backed by a registered driver, `Sms::driver` selects a named SMS profile backed by a registered provider driver. Multiple profiles can use the same driver with different settings.
 
 The application supplies the default `log` profile in `config/sms.rs`. If a custom configuration loader replaces the SMS settings, it must provide both `default` and the selected entry under `drivers`; missing settings produce an error.

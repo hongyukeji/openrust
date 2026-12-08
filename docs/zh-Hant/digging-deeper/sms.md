@@ -26,6 +26,14 @@ sms::to("+15555550123")
     .await?;
 ```
 
+測試中持有 `sms::fake()` 可記錄目前應用的原生簡訊傳送和佇列派發。佇列訊息在交易提交後才計入記錄。
+
+```rust
+let fake = sms::fake();
+sms::to("+15555550123").send("Example message").await?;
+fake.assert_sent_where(|message| message.to() == "+15555550123");
+```
+
 統一簡訊 API 使用與[檔案儲存](filesystem.md)相同的具名驅動程式設計。`Storage::disk` 依名稱選擇由已註冊驅動程式支援的磁碟，`Sms::driver` 同樣依名稱選擇由已註冊供應商驅動程式支援的簡訊設定。多個設定可共用同一個驅動程式，並各自指定參數。
 
 應用在 `config/sms.rs` 中提供預設的 `log` 設定。自訂設定載入器替換簡訊設定時，必須提供 `default` 及 `drivers` 下對應的具名設定；缺少設定會回傳錯誤。

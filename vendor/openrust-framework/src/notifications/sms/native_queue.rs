@@ -45,10 +45,11 @@ fn configured_name(key: &str) -> Result<Option<String>> {
 
 pub(crate) async fn queue_native(
     sender: Option<String>,
-    message: SmsMessage,
+    message: crate::sms::Sms,
     mut options: DispatchOptions,
 ) -> Result<()> {
-    let sender = Sms::get_facade_root()?.select_profile(sender.as_deref())?;
+    let manager = Sms::get_facade_root()?;
+    let sender = manager.select_profile(sender.as_deref())?;
     if options.connection.is_none() {
         options.connection = configured_name("sms.queue_connection")?;
     }
@@ -56,7 +57,21 @@ pub(crate) async fn queue_native(
         options.queue = configured_name("sms.queue")?;
     }
     let queue = Queue::get_facade_root()?;
-    queue.connection(options.connection.as_deref())?;
+    let (connection, queue_name) = queue.route_chain_step(&options)?;
+    if let Some(recording) = manager.native_fakes.active() {
+        let delay = match options.delay {
+            None => std::time::Duration::ZERO,
+            Some(crate::queue::Delay::For(duration)) => duration,
+            Some(crate::queue::Delay::Until(time)) => crate::time::Moment::from(time).remaining(),
+        };
+        Db::after_commit(move || async move {
+            recording.queued(message, connection, queue_name, delay);
+            Ok(())
+        })
+        .await?;
+        return Ok(());
+    }
+    let message = message.transport()?;
     let encrypted_message =
         Crypt::encrypt_string(serde_json::to_vec(&Message { sender, message })?)?;
     let dispatch = move || async move { dispatch_native(encrypted_message, options).await };

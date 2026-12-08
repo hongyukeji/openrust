@@ -21,6 +21,81 @@ mod native_sms_migration {
     openrust::queue::tables!();
 }
 
+#[tokio::test]
+async fn native_sms_fake_records_app_scoped_messages_and_committed_queues() {
+    use openrust::{database::Db, sms, testing::TestApp, time::ToSpan};
+    let mut app = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
+    let mut other = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
+    app.boot().await.unwrap();
+    other.boot().await.unwrap();
+    let outer = app.app().scope(async { sms::fake() }).await;
+    outer.assert_nothing_sent();
+    app.app()
+        .scope(async {
+            sms::to("+1 (555) 555-0123")
+                .send(sms::Message::new("first").from("Alerts"))
+                .await
+                .unwrap();
+            assert!(sms::to("123").send("invalid").await.is_err());
+            let nested = sms::fake();
+            sms::to("+15555550123").send("nested").await.unwrap();
+            nested.assert_sent_times(1);
+            drop(nested);
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        sms::to("+15555550123").queue("rollback").await.unwrap();
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            outer.assert_queued_times(0);
+            transaction.roll_back(None).await.unwrap();
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        sms::to("+15555550123")
+                            .queue("commit")
+                            .delay(5.minutes())
+                            .await
+                            .unwrap();
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            outer.assert_queued_times(0);
+            transaction.commit().await.unwrap();
+        })
+        .await;
+    other
+        .app()
+        .scope(async {
+            let fake = sms::fake();
+            sms::to("+15555550123").send("other").await.unwrap();
+            fake.assert_sent_times(1);
+        })
+        .await;
+    outer.assert_sent_times(1).assert_sent_where(|message| {
+        message.to() == "+15555550123"
+            && message.text() == "first"
+            && message.from() == Some("Alerts")
+            && uuid::Uuid::parse_str(message.id())
+                .unwrap()
+                .get_version_num()
+                == 7
+    });
+    outer.assert_queued_times(1).assert_queued_where(|message| {
+        message.text() == "commit"
+            && message.queue() == "native-sms"
+            && message.connection() == "database"
+            && message.delay() == 5.minutes()
+    });
+}
+
 fn native_sms_config(
     root: &std::path::Path,
     _: &openrust::config::Environment,

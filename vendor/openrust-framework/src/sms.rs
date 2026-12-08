@@ -1,5 +1,9 @@
 //! 原生短信发送入口。
 
+mod fake;
+pub(crate) use fake::Fakes;
+pub use fake::{QueuedSms, SmsFake, fake};
+
 use std::{fmt, future::IntoFuture};
 
 use futures_util::future::BoxFuture;
@@ -8,6 +12,7 @@ use crate::{
     Result, fail,
     notifications::sms::{Sms as SmsFacade, SmsMessage},
     queue::DispatchOptions,
+    support::facades::Facade,
     time::Moment,
 };
 
@@ -105,9 +110,44 @@ impl Message {
         self
     }
 
-    fn render(self, to: &PhoneNumber) -> Result<SmsMessage> {
+    fn render(self, to: &PhoneNumber) -> Result<Sms> {
         let to = to.normalized()?;
-        Ok(SmsMessage::new(to.0, self.text)?.with_from(self.from)?)
+        let message = Sms {
+            id: crate::str::uuid7().to_string(),
+            to,
+            text: self.text,
+            from: self.from,
+        };
+        message.transport()?;
+        Ok(message)
+    }
+}
+
+/// 通过号码及正文校验的短信。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sms {
+    id: String,
+    to: PhoneNumber,
+    text: String,
+    from: Option<String>,
+}
+
+impl Sms {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+    pub fn to(&self) -> &PhoneNumber {
+        &self.to
+    }
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+    pub fn from(&self) -> Option<&str> {
+        self.from.as_deref()
+    }
+
+    pub(crate) fn transport(&self) -> Result<SmsMessage> {
+        Ok(SmsMessage::new(self.to.as_str(), &self.text)?.with_from(self.from.clone())?)
     }
 }
 
@@ -211,11 +251,13 @@ impl IntoFuture for PendingSend {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let message = self.message.render(&self.sms.to)?;
-            let sender = match self.sms.sender {
-                Some(name) => SmsFacade::driver(&name)?,
-                None => SmsFacade::default_driver()?,
-            };
-            let submission = sender.submit(message).await?;
+            let manager = SmsFacade::get_facade_root()?;
+            let name = manager.select_profile(self.sms.sender.as_deref())?;
+            if let Some(recording) = manager.native_fakes.active() {
+                recording.sent(message);
+                return Ok(SentSms::default());
+            }
+            let submission = manager.driver(&name)?.submit(message.transport()?).await?;
             Ok(SentSms {
                 id: submission.message_ids.into_iter().next(),
             })

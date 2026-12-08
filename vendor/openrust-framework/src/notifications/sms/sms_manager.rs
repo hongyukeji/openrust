@@ -15,6 +15,7 @@ type DriverFactory = dyn Fn(&Value) -> NotificationResult<Arc<dyn SmsDriver>> + 
 
 /// Resolves named profiles from the current application's SMS configuration.
 pub struct SmsManager {
+    pub(crate) native_fakes: Arc<crate::sms::Fakes>,
     config: Arc<dyn Repository>,
     drivers: RwLock<HashMap<String, ResolvedDriver>>,
     factories: RwLock<HashMap<String, Arc<DriverFactory>>>,
@@ -23,6 +24,7 @@ pub struct SmsManager {
 impl SmsManager {
     pub(in crate::notifications) fn new(config: Arc<dyn Repository>) -> Self {
         let manager = Self {
+            native_fakes: Default::default(),
             config,
             drivers: RwLock::default(),
             factories: RwLock::default(),
@@ -72,10 +74,7 @@ impl SmsManager {
         Ok((profile, factory))
     }
 
-    pub(in crate::notifications) fn select_profile(
-        &self,
-        name: Option<&str>,
-    ) -> NotificationResult<String> {
+    pub(crate) fn select_profile(&self, name: Option<&str>) -> NotificationResult<String> {
         let name = self.profile_name(name)?;
         self.configured_driver(&name)?;
         Ok(name)

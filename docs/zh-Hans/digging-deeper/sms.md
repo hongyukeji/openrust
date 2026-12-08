@@ -26,6 +26,14 @@ sms::to("+15555550123")
     .await?;
 ```
 
+测试中持有 `sms::fake()` 可记录当前应用的原生短信发送和队列派发。队列消息在事务提交后才计入记录。
+
+```rust
+let fake = sms::fake();
+sms::to("+15555550123").send("Example message").await?;
+fake.assert_sent_where(|message| message.to() == "+15555550123");
+```
+
 统一短信 API 使用与[文件存储](filesystem.md)相同的具名驱动设计。`Storage::disk` 按名称选择由已注册驱动支持的磁盘，`Sms::driver` 同样按名称选择由已注册供应商驱动支持的短信配置。多个配置可以复用同一驱动，并分别设置参数。
 
 应用在 `config/sms.rs` 中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。
