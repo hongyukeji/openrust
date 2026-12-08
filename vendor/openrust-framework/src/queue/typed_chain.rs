@@ -85,6 +85,19 @@ pub fn chain<Kind>(jobs: impl IntoJobs<Kind>) -> PendingChain {
 }
 
 impl PendingChain {
+    pub(super) fn into_batch_chain(self) -> Result<crate::bus::BatchChain> {
+        let jobs = self.jobs?;
+        if jobs.is_empty() || self.options.delay.is_some() {
+            return Err(QueueError::InvalidPayload.into());
+        }
+        Ok(crate::bus::BatchChain {
+            jobs,
+            connection: self.options.connection,
+            queue: self.options.queue,
+            catches: self.catches?,
+        })
+    }
+
     pub fn then<Kind>(mut self, jobs: impl IntoJobs<Kind>) -> Self {
         self.jobs = self.jobs.and_then(|mut chain| {
             chain.extend(jobs.into_jobs()?);

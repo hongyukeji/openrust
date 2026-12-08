@@ -1220,7 +1220,7 @@ impl QueueManager {
         &self,
         repository: &DatabaseBatchRepository,
         transaction: &mut Transaction,
-        configured: &ConfiguredQueue,
+        configured: &Arc<ConfiguredQueue>,
         batch: &Batch,
         jobs: Vec<BatchJob>,
     ) -> QueueResult<()> {
@@ -1228,6 +1228,15 @@ impl QueueManager {
             .options
             .get("queue")
             .and_then(serde_json::Value::as_str);
+        let defaults = DispatchOptions {
+            connection: batch
+                .options
+                .get("connection")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            queue: queue.map(str::to_owned),
+            ..Default::default()
+        };
         let owner = self
             .owner
             .upgrade()
@@ -1235,12 +1244,37 @@ impl QueueManager {
         use crate::foundation::observability::{self, Operation, Outcome};
         let mut heads = Vec::with_capacity(jobs.len());
         for entry in jobs {
-            let mut head = entry.into_head(&batch.id)?;
+            let mut head = entry.into_head(&batch.id, &defaults)?;
+            let options = if head.chain_route.is_some() {
+                head.first_chain_options(DispatchOptions {
+                    connection: head
+                        .chain_route
+                        .as_ref()
+                        .and_then(|route| route.connection.clone()),
+                    queue: head
+                        .chain_route
+                        .as_ref()
+                        .and_then(|route| route.queue.clone()),
+                    ..Default::default()
+                })
+            } else {
+                DispatchOptions {
+                    queue: defaults
+                        .queue
+                        .clone()
+                        .or_else(|| head.options().queue.clone()),
+                    ..defaults.clone()
+                }
+            };
+            let configured = if let Some(connection) = &options.connection {
+                let mut destination = serde_json::Map::new();
+                destination.insert("connection".into(), connection.as_str().into());
+                self.resolve_batch_destination(&destination)?
+            } else {
+                Arc::clone(configured)
+            };
             self.capture_context(&mut head)?;
-            let destination = queue
-                .or(head.options().queue.as_deref())
-                .unwrap_or(&configured.default_queue)
-                .to_owned();
+            let destination = configured.queue_name(options.queue.as_deref())?.to_owned();
             let observation = observability::begin(
                 &owner,
                 Operation::JobCreate {
@@ -1253,42 +1287,37 @@ impl QueueManager {
                     failed: false,
                 })
                 .await;
-            heads.push(head.for_dispatch().into_owned());
+            heads.push((configured, destination, head.for_dispatch().into_owned()));
         }
-        if let BatchBackend::Sqs(sqs) = &configured.batch_backend {
-            let mut groups = BTreeMap::<String, Vec<Payload>>::new();
-            for job in heads {
-                let queue = configured
-                    .queue_name(queue.or(job.options().queue.as_deref()))?
-                    .to_owned();
-                let options = DispatchOptions {
-                    queue: Some(queue.clone()),
-                    ..Default::default()
-                };
-                emit_queueing(&owner, configured.queue.as_ref(), &job, &options).await?;
-                groups.entry(queue).or_default().push(job);
-            }
-            for (queue, jobs) in groups {
-                sqs.send_batch(&queue, &jobs).await?;
-            }
-            return Ok(());
-        }
-        for job in &heads {
-            let queue = queue.or(job.options().queue.as_deref());
+        let mut groups = BTreeMap::<(String, String), (Arc<ConfiguredQueue>, Vec<Payload>)>::new();
+        for (configured, queue, job) in heads {
             let options = DispatchOptions {
-                queue: queue.map(str::to_owned),
+                queue: Some(queue.clone()),
                 ..Default::default()
             };
-            emit_queueing(&owner, configured.queue.as_ref(), job, &options).await?;
+            emit_queueing(&owner, configured.queue.as_ref(), &job, &options).await?;
+            if matches!(&configured.batch_backend, BatchBackend::Sqs(_)) {
+                groups
+                    .entry((configured.queue.get_connection_name(), queue))
+                    .or_insert_with(|| (configured, Vec::new()))
+                    .1
+                    .push(job);
+                continue;
+            }
             if let BatchBackend::Database(connection) = &configured.batch_backend
                 && repository.uses_connection(connection)
             {
                 configured
                     .queue
-                    .push_in_transaction(job, queue, None, transaction)
+                    .push_in_transaction(&job, Some(&queue), None, transaction)
                     .await?;
             } else {
-                configured.queue.push(job, queue).await?;
+                configured.queue.push(&job, Some(&queue)).await?;
+            }
+        }
+        for ((_, queue), (configured, jobs)) in groups {
+            if let BatchBackend::Sqs(sqs) = &configured.batch_backend {
+                sqs.send_batch(&queue, &jobs).await?;
             }
         }
         Ok(())

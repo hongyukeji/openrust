@@ -16,9 +16,9 @@ pub(crate) use database_batch_repository::new_batch;
 mod pending_batch;
 mod pending_chain;
 
-#[doc(hidden)]
-pub use pending_batch::BatchJob;
 pub use pending_batch::PendingBatch;
+#[doc(hidden)]
+pub use pending_batch::{BatchChain, BatchJob};
 pub use pending_chain::{ChainCallback, ChainCondition, PendingChain};
 
 use crate::{

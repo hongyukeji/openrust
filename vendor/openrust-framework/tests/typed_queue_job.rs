@@ -492,6 +492,131 @@ async fn typed_batch_dispatches_callbacks_and_waits_for_commit() {
 }
 
 #[tokio::test]
+async fn typed_batch_runs_chains_and_standalone_jobs() {
+    use openrust::{database::migrations::MigrationEntry, time::ToSpan};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let id = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            assert!(
+                queue::batch(queue::chain(ChainRecord("invalid".into())).delay(1.seconds()))
+                    .await
+                    .is_err()
+            );
+            assert!(
+                queue::batch(queue::chain(Vec::<ChainRecord>::new()))
+                    .await
+                    .is_err()
+            );
+            let id = queue::batch((
+                queue::chain((
+                    OrderedRecord {
+                        name: "first".into(),
+                        before: 0,
+                    },
+                    OrderedRecord {
+                        name: "second".into(),
+                        before: 1,
+                    },
+                ))
+                .on_queue("sequence"),
+                ChainRecord("independent".into()),
+            ))
+            .then(BatchRecord("combined".into()))
+            .finally(BatchRecord("combined".into()))
+            .await
+            .unwrap();
+            assert_eq!(
+                queue::find_batch(id).await.unwrap().unwrap().total_jobs(),
+                3
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
+            id
+        })
+        .await;
+    for pending in [2, 1] {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=sequence",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+        app.app()
+            .scope(async {
+                assert_eq!(
+                    queue::find_batch(id).await.unwrap().unwrap().pending_jobs(),
+                    pending
+                );
+            })
+            .await;
+    }
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(id).await.unwrap().unwrap();
+            assert!(batch.is_finished());
+            assert_eq!(batch.pending_jobs(), 0);
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            for name in [
+                "first",
+                "second",
+                "independent",
+                "combined:then",
+                "combined:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_chain_callbacks_restore_input_in_independent_worker() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

@@ -14,6 +14,8 @@
 
 使用 `queue::batch([first, second]).name("Import").then(callback).await?` 创建类型化批次。等待后返回 `BatchId`，使用 `queue::find_batch(id).await?` 查询持久化进度。批次支持类型化 `then`、`catch` 和 `finally` 回调。数据库事务内的派发等待事务提交。
 
+类型化批次可包含独立任务和任务链。使用 `queue::batch((first, queue::chain((second, third))))` 使第一个任务独立运行，另外两个依次执行。批次中的任务链不能指定首任务延迟。
+
 定义同步 `middleware(&self)` 方法，根据恢复后的任务数据选择中间件。可返回 `Middleware`、元组、可选中间件或 `MiddlewareGroup`。首个中间件通过 `Next::run().await` 包装后续中间件和处理方法。 在返回 `openrust::Result<()>` 的异步函数上使用 `#[openrust::queue::middleware]`。服务、配置分区与 `&Attempt` 位于 `Next` 前，拥有所有权的构造参数位于其后。
 
 Artisan 在 `app/jobs` 下生成任务模块。队列任务携带可序列化数据并注册 Worker 所需的处理器。用 `--sync` 生成的任务在等待其 `dispatch` Future 时直接执行。`--test` 生成配套功能测试，`--force` 覆盖现有文件。

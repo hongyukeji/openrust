@@ -14,6 +14,8 @@
 
 使用 `queue::batch([first, second]).name("Import").then(callback).await?` 建立型別化批次。等待後傳回 `BatchId`，使用 `queue::find_batch(id).await?` 查詢持久化進度。批次支援型別化 `then`、`catch` 和 `finally` 回呼。資料庫交易內的派送須等待交易提交。
 
+型別化批次可包含獨立工作和工作鏈。使用 `queue::batch((first, queue::chain((second, third))))` 讓第一個工作獨立執行，另外兩個依序執行。批次中的工作鏈不能指定第一個工作的延遲。
+
 定義同步 `middleware(&self)` 方法，根據恢復後的工作資料選擇中介層。可傳回 `Middleware`、元組、選用中介層或 `MiddlewareGroup`。首個中介層透過 `Next::run().await` 包裝後續中介層和處理方法。 在傳回 `openrust::Result<()>` 的非同步函式上使用 `#[openrust::queue::middleware]`。服務、設定區段與 `&Attempt` 位於 `Next` 前，擁有所有權的建構參數位於其後。
 
 Artisan 在 `app/jobs` 下產生工作模組。佇列工作攜帶可序列化資料並註冊 Worker 所需的處理器。用 `--sync` 產生的工作在等待其 `dispatch` Future 時直接執行。`--test` 產生配套功能測試，`--force` 覆寫現有檔案。

@@ -18,6 +18,16 @@ use super::{Batch, BatchPhase};
 pub enum BatchJob {
     Job(Payload),
     Chain(VecDeque<Payload>),
+    TypedChain(BatchChain),
+}
+
+#[doc(hidden)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct BatchChain {
+    pub(crate) jobs: VecDeque<Payload>,
+    pub(crate) connection: Option<String>,
+    pub(crate) queue: Option<String>,
+    pub(crate) catches: Vec<crate::queue::ChainCatchEntry>,
 }
 
 impl BatchJob {
@@ -25,11 +35,16 @@ impl BatchJob {
         let (job, chain) = match self {
             Self::Job(job) => (Some(job), None),
             Self::Chain(chain) => (None, Some(chain)),
+            Self::TypedChain(chain) => (None, Some(&mut chain.jobs)),
         };
         job.into_iter().chain(chain.into_iter().flatten())
     }
 
-    pub(crate) fn into_head(self, batch_id: &str) -> QueueResult<Payload> {
+    pub(crate) fn into_head(
+        self,
+        batch_id: &str,
+        defaults: &crate::queue::DispatchOptions,
+    ) -> QueueResult<Payload> {
         let mut entry = self;
         for job in entry.members() {
             job.batch_id = Some(batch_id.to_owned());
@@ -41,6 +56,20 @@ impl BatchJob {
                     .pop_front()
                     .ok_or(crate::queue::QueueError::InvalidPayload)?;
                 Ok(head.with_chain(chain, Vec::new()))
+            }
+            Self::TypedChain(mut chain) => {
+                let options = crate::queue::DispatchOptions {
+                    connection: defaults.connection.clone().or(chain.connection),
+                    queue: defaults.queue.clone().or(chain.queue),
+                    ..Default::default()
+                };
+                let head = chain
+                    .jobs
+                    .pop_front()
+                    .ok_or(crate::queue::QueueError::InvalidPayload)?;
+                Ok(head
+                    .with_chain_route(&options)
+                    .with_chain(chain.jobs, chain.catches))
             }
         }
     }

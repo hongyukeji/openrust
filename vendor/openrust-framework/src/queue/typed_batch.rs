@@ -70,6 +70,18 @@ impl<J: Job> IntoBatchJobs for J {
     }
 }
 
+impl sealed::Sealed<()> for super::PendingChain {}
+impl IntoBatchJob for super::PendingChain {
+    fn into_chain(self) -> Result<BatchJob> {
+        Ok(BatchJob::TypedChain(self.into_batch_chain()?))
+    }
+}
+impl IntoBatchJobs for super::PendingChain {
+    fn into_chains(self) -> Result<Vec<BatchJob>> {
+        Ok(vec![self.into_chain()?])
+    }
+}
+
 #[doc(hidden)]
 pub enum Iterable {}
 impl<I: IntoIterator<Item: IntoBatchJob>> sealed::Sealed<Iterable> for I {}

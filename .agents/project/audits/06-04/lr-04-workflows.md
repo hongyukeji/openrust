@@ -255,3 +255,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `b7b611a64c896a9402266c75bdc9e51bd0144a5e` 接续，核对固定上游 `queue/batch.rs`，新增 `queue::batch`、`BatchId`、批次查询与取消入口、单任务、元组和迭代器输入，并接入既有持久化批次和类型化回调。事务内派发延迟至提交。
 - 实际 Artisan Worker 验证事务回滚不创建批次、事务提交后批次可查询、默认任务队列、成功和终态失败回调、原始错误、批次进度与空批次回调。SQLite 类型化消费者 9 项通过，MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项专项通过，既有 queues 测试 9 项通过。三语文档构建及六项浏览器检查通过，日志见 `target/tmp/rel-v01-wsl/lr04-typed-batch/`。
 - 批次和链的双向组合、取消后的跳过、允许失败的完成状态、动态成员、批次去抖及同步/多连接行为继续登记。现有 Bus 持久化机制保留。
+
+## 类型化批次内任务链
+
+- 从 `4bf33992285475e892ec8ad9e13987291feb5281` 接续，核对固定上游 `queue/batch.rs` 的 IntoBatchJob 与 IntoBatchJobs，支持在批次中混合独立任务与任务链，保留链的队列配置、回调及成员计数，拒绝空链和带首任务延迟的链。
+- SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 实际 Artisan Worker 验证不同队列的独立任务及顺序链、每步待处理计数、批次完成与回调。SQLite 类型化消费者 10 项通过，MySQL 和 PostgreSQL 各 1 项通过，既有 queues 回归 9 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-chains/`。
+- 链内批次、批次失败后的未运行链成员结算、取消、动态成员、批次去抖及多连接实际消费仍需验收。
