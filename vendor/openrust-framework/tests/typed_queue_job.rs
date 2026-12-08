@@ -480,6 +480,203 @@ async fn typed_event_queued_macro_discovers_and_runs_in_independent_worker() {
         .await;
 }
 
+#[derive(serde::Deserialize)]
+struct ListenerSettings {
+    locale: String,
+}
+
+impl openrust::config::ConfigSection for ListenerSettings {
+    const KEY: &'static str = "app";
+}
+
+#[derive(queue::Queueable, openrust::event::Event)]
+struct HookEvent {
+    key: String,
+    name: String,
+}
+
+struct HookMiddleware(String);
+
+impl queue::Middleware for HookMiddleware {
+    async fn handle(self, _: &Attempt, next: queue::Next) -> openrust::Result<()> {
+        ChainRecord(format!("before:{}", self.0)).handle().await?;
+        let result = next.run().await;
+        ChainRecord(format!("after:{}", self.0)).handle().await?;
+        result
+    }
+}
+
+struct HookListener;
+
+#[openrust::event::listener(queued, queue = "people", connection = "database", tries = 1, delay = 2.seconds(), debounce_for = 2.seconds(), max_wait = 5.seconds(), timeout = 20.seconds(), backoff = [1.seconds()], max_errors = 1)]
+impl HookListener {
+    fn debounce_id(event: &HookEvent) -> &str {
+        &event.key
+    }
+
+    fn middleware(event: &HookEvent) -> impl queue::IntoMiddleware {
+        (
+            HookMiddleware(event.name.clone()),
+            (event.name == "skip").then_some(SkipWork),
+        )
+    }
+
+    async fn handle(
+        event: openrust::event::Event<HookEvent>,
+        manager: Inject<openrust::database::DatabaseManager>,
+        section: openrust::config::Section<ListenerSettings>,
+        attempt: &Attempt,
+    ) -> openrust::Result<()> {
+        assert_eq!(attempt.queue(), "people");
+        assert_eq!(section.locale, "en");
+        manager.connection(None)?;
+        if event.name == "fail" {
+            return Err(openrust::fail("listener fixture failure"));
+        }
+        ChainRecord(format!("handle:{}", event.name)).handle().await
+    }
+
+    async fn failed(
+        event: openrust::event::Event<HookEvent>,
+        error: &openrust::Error,
+        attempt: &Attempt,
+        section: openrust::config::Section<ListenerSettings>,
+    ) -> openrust::Result<()> {
+        assert_eq!(attempt.number(), 1);
+        assert!(error.to_string().contains("listener fixture failure"));
+        ChainRecord(format!("failed:{}:{}", section.locale, event.name))
+            .handle()
+            .await
+    }
+}
+
+#[tokio::test]
+async fn typed_event_queued_macro_hooks_use_actual_worker() {
+    use openrust::{database::migrations::MigrationEntry, event, time::ToSpan};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            event::Dispatcher::current()
+                .unwrap()
+                .discover(env!("CARGO_CRATE_NAME"));
+            let fake = queue::fake();
+            HookEvent {
+                key: "fake".into(),
+                name: "fake".into(),
+            }
+            .dispatch()
+            .await
+            .unwrap();
+            fake.assert_pushed_where::<event::Queued<HookListener>>(|job| {
+                job.connection() == "database"
+                    && job.queue() == "people"
+                    && job.delay() == 2.seconds()
+            });
+            drop(fake);
+            for (key, name) in [
+                ("same", "old"),
+                ("same", "latest"),
+                ("skip", "skip"),
+                ("fail", "fail"),
+            ] {
+                HookEvent {
+                    key: key.into(),
+                    name: name.into(),
+                }
+                .dispatch()
+                .await
+                .unwrap();
+            }
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 4);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                0
+            );
+        })
+        .await;
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    for _ in 0..4 {
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            tokio::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "typed_worker_fixture",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("TYPED_WORKER_ROOT", app.root())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                8
+            );
+            for name in [
+                "before:latest",
+                "handle:latest",
+                "after:latest",
+                "before:skip",
+                "after:skip",
+                "before:fail",
+                "after:fail",
+                "failed:en:fail",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1,
+                    "{name}"
+                );
+            }
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn typed_event_macro_discovers_crate_once_and_derives_dispatch() {
     let mut app = TestApp::create(|builder| {

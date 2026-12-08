@@ -397,3 +397,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `924b2daa192b50365d33e44098183407fa6aef64` 接续，核对固定上游 `macros/queue/src/listener.rs`，支持队列函数和固有 impl 声明，复用 Job 属性选项、处理器依赖解析以及 `Queued<L>` 模型恢复。Worker 处理器通过编译期注册独立发现，事件监听器由应用 Dispatcher 发现。
 - 实际应用消费者验证条件入队、QueueFake 记录、连接和队列选项，两个独立 Artisan Worker 处理两种声明形式。Rust 1.95.0／WSL2 下 MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，Redis 8.10.3 下完整 SQLite 类型化消费者 38 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-queued-macros/`。
 - 接续扩展钩子的失败、延迟、注入、中间件和去抖等消费者验收，以及默认 `app` 发现、编译诊断、后台派发、广播派生和事件测试替身。
+
+## 队列监听器扩展钩子的 Worker 消费者
+
+- 从 `e00c1cbb1dd393caf076dbfce4f83fc2b1728206` 接续，以现有队列属性宏实际消费者验收延迟派发、连接及队列选择、相同去抖键仅执行最新事件、不同键独立执行、`Inject` 和 `Section` 注入、中间件前后记录及跳过处理，以及失败记录和带原始错误、尝试次数及配置注入的 `failed` 钩子。
+- Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项独立 Worker 专项通过。Redis 8.10.3 下完整 SQLite 类型化消费者 39 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-queued-hooks/`。本批为消费者验收，三语文档沿用已验契约。
