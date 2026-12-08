@@ -992,12 +992,12 @@ impl Application {
         }
     }
 
-    /// 为异步操作装配本应用的容器和 Facade 作用域。
+    /// 为每次异步操作创建独立的应用执行作用域。
     pub fn scope<F: Future>(&self, future: F) -> impl Future<Output = F::Output> {
-        crate::database::ConnectionDefaults::default().scope(crate::support::facades::scope(
+        crate::support::facades::isolated_scope(
             self.container_handle(),
-            future,
-        ))
+            crate::log::context::Origin::without(future),
+        )
     }
 
     /// 停止接收普通后台任务，允许在途事务提交后派发。

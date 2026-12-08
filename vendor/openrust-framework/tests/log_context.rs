@@ -502,3 +502,61 @@ async fn once_attribute_memoizes_arguments_patterns_and_associated_functions() {
         app.get("/").await.unwrap().assert_ok();
     }
 }
+
+#[tokio::test]
+async fn application_scope_creates_a_fresh_context_and_restores_http_scope() {
+    use openrust::{
+        context,
+        foundation::configuration::Routing,
+        support::facades::{App, Facade, Route},
+        testing::TestApp,
+    };
+
+    #[openrust::once]
+    async fn memo() -> String {
+        context::get::<String>("value").unwrap()
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/", || async {
+                let app = App::get_facade_root().unwrap();
+                let request_scope = context::Context::current().unwrap();
+                assert!(request_scope.is_request());
+                context::add("value", "request");
+                assert_eq!(memo().await, "request");
+                app.scope(async {
+                    assert!(!context::Context::current().unwrap().is_request());
+                    assert!(!context::has("value"));
+                    context::add("value", "application");
+                    assert_eq!(memo().await, "application");
+                    let app_scope = context::Context::current().unwrap();
+                    request_scope
+                        .clone()
+                        .scope(async {
+                            assert!(context::Context::current().unwrap().is_request());
+                            assert_eq!(memo().await, "request");
+                            app_scope
+                                .scope(async {
+                                    assert!(!context::Context::current().unwrap().is_request());
+                                    assert_eq!(memo().await, "application");
+                                })
+                                .await;
+                            assert!(context::Context::current().unwrap().is_request());
+                        })
+                        .await;
+                    assert!(!context::Context::current().unwrap().is_request());
+                    assert_eq!(memo().await, "application");
+                })
+                .await;
+                assert!(context::Context::current().unwrap().is_request());
+                assert_eq!(memo().await, "request");
+                "ok"
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.get("/").await.unwrap().assert_ok();
+    assert!(context::Context::current().is_none());
+}

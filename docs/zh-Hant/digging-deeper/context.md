@@ -19,6 +19,8 @@ async fn record_tenant() {
 
 `Context::current()` 在應用作用域之外回傳 `None`。複製上下文會共享同一執行作用域，`is_request()` 判斷是否為 HTTP 請求。資料輔助函式在應用作用域之外觸發 panic。`get` 和 `get_hidden` 在鍵缺少或無法反序列化為指定型別時回傳 `None`。已儲存的 JSON null 可透過 `get::<Option<T>>` 讀取為 `Some(None)`。序列化失敗會記錄日誌並保留既有值。`all` 回傳公開資料，`forget` 移除公開鍵。
 
+每次呼叫 `Application::scope` 都會建立獨立執行作用域，包括在 HTTP 請求中巢狀呼叫時。上下文資料、記憶化結果和作用域服務擁有各自的生命週期。需要延續既有上下文時，透過 `Context::current()` 擷取，並使用其 `scope` 方法。
+
 ## 記憶化資料
 
 使用 `openrust::once` 在請求、命令、任務或應用作用域中重複使用同一呼叫位置的非同步計算結果。依賴鍵的資料使用 `once_for`。也可透過 `openrust::context` 呼叫這兩個函式。

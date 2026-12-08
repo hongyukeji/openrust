@@ -19,6 +19,8 @@ async fn record_tenant() {
 
 `Context::current()` 在应用作用域之外返回 `None`。克隆上下文会共享同一执行作用域，`is_request()` 判断是否为 HTTP 请求。数据辅助函数在应用作用域之外触发 panic。`get` 和 `get_hidden` 在键缺失或无法反序列化为指定类型时返回 `None`；已保存的 JSON null 可通过 `get::<Option<T>>` 读取为 `Some(None)`。序列化失败会记录日志并保留已有值。`all` 返回公开数据，`forget` 移除公开键。
 
+每次调用 `Application::scope` 都会创建独立执行作用域，包括在 HTTP 请求中嵌套调用时。上下文数据、记忆化结果和作用域服务拥有各自的生命周期。需要延续已有上下文时，通过 `Context::current()` 捕获，并使用其 `scope` 方法。
+
 ## 记忆化数据
 
 使用 `openrust::once` 在请求、命令、任务或应用作用域中复用同一调用位置的异步计算结果。依赖键的数据使用 `once_for`。也可通过 `openrust::context` 调用这两个函数。

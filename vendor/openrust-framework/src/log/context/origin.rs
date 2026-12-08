@@ -51,7 +51,7 @@ struct Frame {
     origin: RefCell<Origin>,
 }
 
-tokio::task_local! { static CURRENT: Frame; }
+tokio::task_local! { static CURRENT: Option<Frame>; }
 
 impl Origin {
     pub(crate) fn enabled(owner: &Container) -> bool {
@@ -63,7 +63,8 @@ impl Origin {
 
     pub fn current() -> Option<Self> {
         CURRENT
-            .try_with(|frame| {
+            .try_with(|current| {
+                let frame = current.as_ref()?;
                 Self::matches(frame).then(|| {
                     let mut origin = frame.origin.borrow().clone();
                     if let Self::Http(http) = &mut origin
@@ -82,7 +83,10 @@ impl Origin {
     /// Updates metadata inside the current execution scope only.
     pub fn set(origin: Self) -> bool {
         CURRENT
-            .try_with(|frame| {
+            .try_with(|current| {
+                let Some(frame) = current.as_ref() else {
+                    return false;
+                };
                 if !Self::matches(frame) {
                     return false;
                 }
@@ -121,12 +125,20 @@ impl Origin {
 
     pub(crate) fn run<R>(&self, owner: &Arc<Container>, operation: impl FnOnce() -> R) -> R {
         CURRENT.sync_scope(
-            Frame {
+            Some(Frame {
                 owner: Arc::downgrade(owner),
                 origin: RefCell::new(self.clone()),
-            },
+            }),
             operation,
         )
+    }
+
+    pub(crate) fn run_without<R>(operation: impl FnOnce() -> R) -> R {
+        CURRENT.sync_scope(None, operation)
+    }
+
+    pub(crate) fn without<F: Future>(future: F) -> impl Future<Output = F::Output> {
+        CURRENT.scope(None, future)
     }
 
     pub(crate) async fn scope<F: Future>(
@@ -139,10 +151,10 @@ impl Origin {
         };
         CURRENT
             .scope(
-                Frame {
+                Some(Frame {
                     owner: Arc::downgrade(&owner),
                     origin: RefCell::new(origin),
-                },
+                }),
                 future,
             )
             .await

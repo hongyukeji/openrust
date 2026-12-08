@@ -256,7 +256,7 @@ impl CapturedScope {
                         self.locale.clone().run(|| {
                             views::render_scope(self.errors.clone(), || match &self.origin {
                                 Some(origin) => origin.run(&self.owner, operation),
-                                None => operation(),
+                                None => Origin::run_without(operation),
                             })
                         })
                     })

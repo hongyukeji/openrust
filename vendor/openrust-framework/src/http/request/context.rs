@@ -7,7 +7,7 @@ use std::{
 use crate::{
     container::{Container, ParameterValue},
     routing::binding::RouteModels,
-    support::facades::current_container,
+    support::facades::{WeakContextSnapshot, context_snapshot, current_container},
 };
 
 use super::Request;
@@ -91,6 +91,7 @@ struct Metadata {
 }
 struct RequestContext {
     container: Arc<Container>,
+    application: WeakContextSnapshot,
     metadata: Mutex<Metadata>,
     identity: OnceLock<Arc<()>>,
     session_cache: Mutex<Option<crate::session::CacheAttributes>>,
@@ -99,7 +100,7 @@ struct RequestContext {
 }
 
 tokio::task_local! {
-    static CURRENT: Arc<RequestContext>;
+    static CURRENT: Option<Arc<RequestContext>>;
     pub(crate) static SERVER_SHUTDOWN: tokio_util::sync::CancellationToken;
     static RESOLVING_REQUEST: Option<Arc<tokio::sync::Mutex<Request>>>;
 }
@@ -188,8 +189,9 @@ pub(crate) async fn scope<F: Future>(
 ) -> F::Output {
     CURRENT
         .scope(
-            Arc::new(RequestContext {
+            Some(Arc::new(RequestContext {
                 container,
+                application: context_snapshot().downgrade(),
                 metadata: Mutex::new(Metadata {
                     uri,
                     host,
@@ -202,7 +204,7 @@ pub(crate) async fn scope<F: Future>(
                 session_cache: Mutex::default(),
                 route: Mutex::default(),
                 page_head: OnceLock::new(),
-            }),
+            })),
             future,
         )
         .await
@@ -262,15 +264,21 @@ impl StreamRequestScope {
     }
 
     pub(crate) fn capture() -> Self {
-        Self(CURRENT.try_with(Arc::clone).ok())
+        Self(
+            CURRENT
+                .try_with(|current| {
+                    current
+                        .as_ref()
+                        .filter(|context| context.application.is_current())
+                        .cloned()
+                })
+                .ok()
+                .flatten(),
+        )
     }
 
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
-        match &self.0 {
-            Some(context) => RESOLVING_REQUEST
-                .sync_scope(None, || CURRENT.sync_scope(context.clone(), operation)),
-            None => operation(),
-        }
+        RESOLVING_REQUEST.sync_scope(None, || CURRENT.sync_scope(self.0.clone(), operation))
     }
 }
 
@@ -408,9 +416,12 @@ pub(crate) fn refresh_metadata(request: &Request) {
 
 fn with_context<T>(get: impl FnOnce(&RequestContext) -> T) -> Option<T> {
     CURRENT
-        .try_with(|context| {
+        .try_with(|current| {
+            let context = current.as_ref()?;
             current_container()
-                .filter(|active| Arc::ptr_eq(active, &context.container))
+                .filter(|active| {
+                    context.application.is_current() && Arc::ptr_eq(active, &context.container)
+                })
                 .map(|_| get(context))
         })
         .ok()
@@ -422,8 +433,10 @@ fn read_context<T>(
     get: impl FnOnce(&RequestContext) -> Option<T>,
 ) -> Option<T> {
     CURRENT
-        .try_with(|context| {
+        .try_with(|current| {
+            let context = current.as_ref()?;
             if std::ptr::eq(container, context.container.as_ref())
+                && context.application.is_current()
                 && current_container()
                     .is_some_and(|active| Arc::ptr_eq(&active, &context.container))
             {
@@ -500,7 +513,7 @@ pub(crate) fn route_parameter(container: &Container, name: &str) -> Option<Param
 }
 
 fn update(attributes: &RequestAttributes, set: impl FnOnce(&mut RouteValues)) {
-    let _ = CURRENT.try_with(|context| {
+    let _ = with_context(|context| {
         if Arc::ptr_eq(
             &context
                 .metadata

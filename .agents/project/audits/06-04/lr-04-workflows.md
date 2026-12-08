@@ -593,3 +593,10 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `a60478cb0bdad36fd3e0abfa6a9b6dba5b8566ee` 接续，核对固定上游 `macros/core/src/once.rs`，新增根级属性宏，实现按所有参数组合记忆化结果、参数解构、关联函数及借用参数诊断。
 - WSL2／Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-routing-macros --lib` 13 项，框架 `--no-default-features --test log_context` 8 项，`--doc context::memo::once` 编译负例 1 项均通过。首次负例仅创建未执行 Future 未触发泛型实例化，改为实际 await 后验证捕获变量被拒绝。三语文档构建和六项浏览器检查通过，日志 `target/tmp/rel-v01-wsl/lr04-context-once-attribute/`。
 - 复查 `Context::part` 实际为固定上游内部 `App::part`，其应用部件由内部路由、视图等消费者使用，按实际公开入口继续核对。独立 Artisan／Worker、跨应用嵌套和平台复验待完成。
+
+## 原生 Application 执行作用域
+
+- 从 `f947aa97ae1c47ad5d937670689e17568a03c39a` 接续。固定上游 `crates/core/src/foundation/mod.rs` 的 Application::scope 每次创建独立 Context。本地原来的同应用嵌套调用复用作用域，按基线迁为每次独立容器和 Facade 作用域。需要共享执行状态的调用方使用 `Context::current().scope`，框架内部用于复用已有生命周期的 scope 机制仍用于相应内部入口。
+- 关联请求上下文身份与实际应用执行作用域，捕获和重放时恢复对应请求及日志来源。HTTP 消费者在同一应用嵌套 Application::scope 并往返切换两个捕获作用域，验证上下文数据、记忆化结果与 is_request 的一致性。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test log_context --test native_logger --test task_api` 19 项通过（2 子进程夹具由真实消费者启动）。数据库默认连接跨作用域及 RunsJobs 调用方上下文恢复各 1 项通过。三语构建、两种部署路径六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-context-isolated-scope/`。
+- Application::scope 的上游自动 boot 和异步回调签名仍归 LR-01 启动契约核对。Context 的独立 Artisan／Worker 新接口、跨应用专项和 macOS 复验继续接续。
