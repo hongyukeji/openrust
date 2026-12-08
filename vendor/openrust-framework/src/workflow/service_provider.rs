@@ -18,6 +18,7 @@ impl ServiceProvider for WorkflowServiceProvider {
             container.singleton::<StoreManager, _>(move |_| {
                 Ok(std::sync::Arc::new(StoreManager::new(owner.clone())))
             })?;
+            container.singleton::<super::fake::Fakes, _>(|_| Ok(std::sync::Arc::default()))?;
             Ok(())
         })
     }

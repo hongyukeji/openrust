@@ -5,6 +5,7 @@ pub(crate) mod commands;
 mod drivers;
 mod erased_store;
 pub mod events;
+mod fake;
 mod id;
 mod info;
 mod operations;
@@ -23,6 +24,7 @@ pub(crate) use service_provider::WorkflowServiceProvider;
 pub use advance::{Advanced, advance};
 pub use drivers::{Drivers, StoreDefinition, StoreManager, store};
 pub use erased_store::ErasedStore;
+pub use fake::{WorkflowFake, fake};
 pub use id::{RunId, Status};
 pub use info::{RunInfo, StepInfo};
 #[doc(hidden)]

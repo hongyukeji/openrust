@@ -814,6 +814,136 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 }
 
 #[tokio::test]
+async fn workflow_fake_records_http_starts_and_transaction_commits() {
+    use openrust::{database::Db, workflow};
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct FakeWorkflow {
+        value: u32,
+    }
+
+    #[openrust::workflow::workflow(name = "test.workflow.fake")]
+    impl FakeWorkflow {
+        async fn handle(self, _run: &workflow::Run) -> openrust::Result<u32> {
+            Ok(self.value)
+        }
+    }
+
+    let create = || {
+        TestApp::create(|builder| {
+            builder
+                .with_config(|root, env| {
+                    let mut config = workflow_worker_config(root, env)?;
+                    config.insert(
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    );
+                    config.insert("queue".into(), json!({"default":"sync"}));
+                    Ok(config)
+                })
+                .with_routing(Routing::default().web(|| {
+                    Route::get("/start-fake", || async {
+                        let id = FakeWorkflow { value: 42 }.start().await?;
+                        Ok::<_, openrust::Error>(openrust::http::Response::json(
+                            openrust::http::StatusCode::OK,
+                            id,
+                        )?)
+                    })?;
+                    Ok(())
+                }))
+        })
+        .unwrap()
+    };
+    let mut app = create();
+    app.boot().await.unwrap();
+    let fake = app.app().scope(async { workflow::fake() }).await;
+    fake.assert_nothing_started();
+    let id: RunId = app.get("/start-fake").await.unwrap().json().unwrap();
+    fake.assert_started::<FakeWorkflow>()
+        .assert_started_where::<FakeWorkflow>(|input| input.value == 42);
+    assert!(app.app().scope(workflow::find(id)).await.unwrap().is_none());
+
+    let inner = app.app().scope(async { workflow::fake() }).await;
+    app.get("/start-fake").await.unwrap().assert_status(200);
+    inner.assert_started_times::<FakeWorkflow>(1);
+    fake.assert_started_times::<FakeWorkflow>(1);
+    drop(inner);
+
+    let mut independent = create();
+    let id: RunId = independent
+        .get("/start-fake")
+        .await
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(
+        independent
+            .app()
+            .scope(workflow::find(id))
+            .await
+            .unwrap()
+            .unwrap()
+            .status(),
+        Status::Completed
+    );
+    fake.assert_started_times::<FakeWorkflow>(1);
+
+    app.app()
+        .scope(async {
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            let start = transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        Ok(FakeWorkflow { value: 99 }
+                            .start()
+                            .unique("fake-key")
+                            .await
+                            .unwrap())
+                    })
+                })
+                .await
+                .unwrap();
+            assert!(matches!(start, workflow::Started::Pending(_)));
+            fake.assert_started_times::<FakeWorkflow>(1);
+            transaction.roll_back(None).await.unwrap();
+            fake.assert_started_times::<FakeWorkflow>(1);
+
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            let start = transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        Ok(FakeWorkflow { value: 100 }
+                            .start()
+                            .unique("fake-key")
+                            .await
+                            .unwrap())
+                    })
+                })
+                .await
+                .unwrap();
+            assert!(matches!(start, workflow::Started::Pending(_)));
+            fake.assert_started_times::<FakeWorkflow>(1);
+            transaction.commit().await.unwrap();
+            fake.assert_started_times::<FakeWorkflow>(2)
+                .assert_started_where::<FakeWorkflow>(|input| input.value == 100);
+            assert!(workflow::find(start.id()).await.unwrap().is_none());
+        })
+        .await;
+
+    drop(fake);
+    let id: RunId = app.get("/start-fake").await.unwrap().json().unwrap();
+    assert_eq!(
+        app.app()
+            .scope(workflow::find(id))
+            .await
+            .unwrap()
+            .unwrap()
+            .status(),
+        Status::Completed
+    );
+}
+
+#[tokio::test]
 async fn workflow_public_start_and_resume_dispatch_through_queue() {
     use openrust::workflow::{self, Resumed, Started};
     let mut app = TestApp::create(|builder| {

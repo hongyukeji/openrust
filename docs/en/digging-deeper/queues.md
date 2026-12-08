@@ -563,6 +563,8 @@ Use `./artisan workflow:retry <id>` to resume a failed run whose data is still a
 
 When starting or resuming a workflow within a database transaction, the operation takes effect when the transaction commits. Rolling back discards the operation. A unique start returns `Started::Pending(id)` while awaiting commit, and a resume returns `Resumed::Pending`.
 
+Within an application test context, use `workflow::fake()` to record workflow starts without persisting runs or dispatching jobs. Keep the returned `WorkflowFake` alive while sending requests. Use `started::<W>()`, `assert_started::<W>()`, `assert_started_times::<W>(count)`, `assert_started_where::<W>(predicate)`, or `assert_nothing_started()` to inspect the recorded inputs. Starts within transactions are recorded after commit, and rolling back discards them. Each application has its own fake. Dropping a nested fake restores the previous fake, and dropping the last fake restores actual workflow starts.
+
 Each advance restores the public and hidden logging context saved when the run started. Values from the request that resumes a run remain in that request's context.
 
 Named sleeps retain their original deadline during replay. A timed wait returns `None` when its deadline passes without a value. `Run::inbox_for` reads values in delivery order, including values delivered before the first read when the token was claimed at startup. Register `schedule.command("workflow:recover", []).every_minute()` in the application's schedule to recover overdue runs.

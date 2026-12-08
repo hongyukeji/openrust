@@ -132,3 +132,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `300afcffe1f385e0c0aaa4d689353bded5f0b27c` 接续，复用现有 URL 签名实现 `ResumeUrl::respond`，约束应用处理器的最后一个参数为 `Resume<T>`，并强化工作流有效期校验。
 - Rust 1.95.0／WSL2 的 `workflow_signed_resume_link_delivers_to_waiting_run` 定向 HTTP 消费者通过，覆盖默认恢复、JSON 回调、自定义响应、过期拒绝及终态查询。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-respond/`。自定义路由参数组合和拒绝行为的扩展覆盖仍待继续。
+
+## 工作流启动测试替身
+
+- 从 `3e8f89bf5724e1d380dc42cf722b70f2c7c3e5f5` 接续，核对固定上游 `crates/workflow/src/workflow/fake.rs` 与启动入口，实现 `workflow::fake()`、`WorkflowFake` 及五个公开记录与断言方法。替身按应用隔离，支持嵌套恢复，启动返回临时 ID 并跳过 Store 和 Queue，事务提交后才记录启动。输入通过当前项目的序列化契约恢复，Queueable 模型恢复仍待对齐。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 11 项通过，独立 Artisan Worker 夹具由父测试实际执行。新 HTTP 消费者覆盖类型化输入断言、无持久运行、嵌套替身、应用隔离、事务提交与回滚及释放后恢复真实启动。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-fake/`。`RunsWorkflows`、`TestWorkflow`、`TestRun` 仍待实现和验收。

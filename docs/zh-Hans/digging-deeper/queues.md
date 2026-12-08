@@ -563,6 +563,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 在数据库事务中启动或恢复工作流时，操作在事务提交后生效，事务回滚则丢弃本次操作。唯一启动等待提交时返回 `Started::Pending(id)`，恢复操作等待提交时返回 `Resumed::Pending`。
 
+在应用测试上下文中，使用 `workflow::fake()` 记录工作流启动，期间不持久化运行或派发任务。发送测试请求时持有返回的 `WorkflowFake`。使用 `started::<W>()`、`assert_started::<W>()`、`assert_started_times::<W>(count)`、`assert_started_where::<W>(predicate)` 或 `assert_nothing_started()` 检查记录的输入。事务内启动在提交后记录，回滚则丢弃。各应用独立持有测试替身。释放嵌套替身将恢复上一层替身，释放最后一个替身将恢复真实启动行为。
+
 每次推进都会恢复启动时保存的公开及隐藏日志上下文。触发恢复的请求继续使用自己的上下文值。
 
 具名休眠在重放时保留原始截止时间。限时等待在截止前未收到值时返回 `None`。`Run::inbox_for` 按投递顺序读取恢复值，启动时预先领取 token 后，也能读取首次等待前投递的值。在应用调度计划中注册 `schedule.command("workflow:recover", []).every_minute()`，每分钟恢复逾期运行。
