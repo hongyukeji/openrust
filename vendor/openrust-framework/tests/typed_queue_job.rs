@@ -3270,6 +3270,191 @@ impl EditChain {
 }
 
 #[tokio::test]
+async fn runs_jobs_restores_current_models_and_observes_missing_policy() {
+    use openrust::{database::migrations::MigrationEntry, testing::RunsJobs};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let (person, missing) = app
+        .app()
+        .scope(async {
+            let db = Db::connection(None).unwrap();
+            db.unprepared(
+                "CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)",
+            )
+            .await
+            .unwrap();
+            db.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            db.unprepared(
+                "INSERT INTO typed_job_people (id,name) VALUES (1,'initial'),(2,'missing')",
+            )
+            .await
+            .unwrap();
+            let person = Person::find_or_fail(1).await.unwrap();
+            let missing = Person::find_or_fail(2).await.unwrap();
+            db.unprepared("UPDATE typed_job_people SET name='current' WHERE id=1")
+                .await
+                .unwrap();
+            db.unprepared("DELETE FROM typed_job_people WHERE id=2")
+                .await
+                .unwrap();
+            (person, missing)
+        })
+        .await;
+    let application = app.app();
+    application
+        .job(RecordPerson {
+            person: person.clone(),
+            fail: false,
+        })
+        .await
+        .assert_succeeded();
+    application
+        .job(RecordPerson {
+            person: person.clone(),
+            fail: true,
+        })
+        .await
+        .assert_failed();
+    application
+        .job(RecordPerson {
+            person: missing.clone(),
+            fail: false,
+        })
+        .await
+        .assert_deleted();
+    application
+        .job(RequiredPerson {
+            person: missing.clone(),
+        })
+        .await
+        .assert_failed_with::<queue::QueueError>();
+    application
+        .callback(ChainFailureRecord {
+            label: "callback".into(),
+            person,
+        })
+        .catch(openrust::fail("chain failure fixture"))
+        .await
+        .unwrap();
+    application
+        .callback(ChainFailureRecord {
+            label: "missing".into(),
+            person: missing,
+        })
+        .catch(openrust::fail("chain failure fixture"))
+        .await
+        .unwrap();
+    application
+        .scope(async {
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            for name in ["current", "callback:current"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            let db = Db::connection(None).unwrap();
+            db.unprepared("DROP TABLE typed_job_records").await.unwrap();
+            db.unprepared("DROP TABLE typed_job_people").await.unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
+struct TestAttemptFailure {
+    panic: bool,
+}
+
+#[queue::job]
+impl TestAttemptFailure {
+    async fn handle(self) -> openrust::Result<()> {
+        if self.panic {
+            panic!("test attempt panic");
+        }
+        Err(std::io::Error::other("test attempt error").into())
+    }
+}
+
+#[tokio::test]
+async fn runs_jobs_wraps_middleware_and_retains_failure_types() {
+    use openrust::testing::RunsJobs;
+    let mut app = TestApp::create(|builder| {
+        builder.with_services(|services| {
+            services.instance(MiddlewareEvents::default());
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let application = app.app();
+    application
+        .job(MiddlewareJob { skip: false })
+        .await
+        .assert_succeeded();
+    application
+        .job(MiddlewareJob { skip: true })
+        .await
+        .assert_succeeded();
+    let events = application.make::<MiddlewareEvents>().await.unwrap();
+    assert_eq!(
+        *events.0.lock().unwrap(),
+        [
+            "outer:before",
+            "inner:before",
+            "handle",
+            "inner:after",
+            "outer:after",
+            "outer:before",
+            "inner:before",
+            "inner:after",
+            "outer:after"
+        ]
+    );
+    application
+        .job(TestAttemptFailure { panic: false })
+        .await
+        .assert_failed_with::<std::io::Error>();
+    let panic = application.job(TestAttemptFailure { panic: true }).await;
+    panic.assert_failed();
+    assert!(
+        panic
+            .error()
+            .unwrap()
+            .to_string()
+            .contains("test attempt panic")
+    );
+}
+
+#[tokio::test]
 async fn runs_jobs_executes_single_attempt_and_callbacks_without_queue() {
     use openrust::{database::migrations::MigrationEntry, testing::RunsJobs};
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
