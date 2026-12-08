@@ -200,7 +200,7 @@ Use `after_commit()` and `before_commit()` on `DispatchOptions` or a `Payload` t
 
 ## Running the queue worker
 
-Use `./artisan queue:work database --stop-when-empty` to process pending jobs and exit. `--once` attempts one job. Use `--tries`, `--backoff` and `--timeout` to configure the worker. A job can override these values in `JobOptions`. Import `openrust::time::ToSpan` to configure a native time span with `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])`. On SIGTERM, the worker stops taking new jobs and finishes the current attempt.
+Use `./artisan queue:work database --stop-when-empty` to process pending jobs and exit. `--once` attempts one job. Use `--tries`, `--backoff` and `--timeout` to configure the worker. A job can override these values in `JobOptions`. Use `retry_for(20.minutes())` to replace the attempt-count limit with a retry window measured from dispatch. A release or retry scheduled beyond that window fails the job. Import `openrust::time::ToSpan` to configure a native time span with `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])`. On SIGTERM, the worker stops taking new jobs and finishes the current attempt.
 
 ### Queue workers and deployment {#queue-workers-and-deployment}
 

@@ -881,6 +881,16 @@ impl Worker {
             }
         };
 
+        let result = if result.is_ok()
+            && context
+                .release_after
+                .is_some_and(|delay| job.payload().retry_window_expires_within(delay))
+        {
+            context.fail_immediately = true;
+            Err(QueueError::MaxAttempts)
+        } else {
+            result
+        };
         let missing_model = matches!(&result, Err(QueueError::MissingModel(_)));
         let discard = missing_model && job.payload().delete_when_missing_models;
         let result = if result.is_ok() && !discard && context.release_after.is_none() {
@@ -925,10 +935,24 @@ impl Worker {
                         .await
                     }
                 };
+            let configured = &job.options().backoff;
+            let backoff = if configured.is_empty() {
+                &options.backoff
+            } else {
+                configured
+            };
+            let index = usize::try_from(job.attempts().saturating_sub(1)).unwrap_or(usize::MAX);
+            let delay = backoff
+                .get(index)
+                .or_else(|| backoff.last())
+                .copied()
+                .unwrap_or_default();
+            let release_delay = context.release_after.unwrap_or(delay);
             let terminal = status.handled_failure
                 || crash_exhausted
                 || exceeded_exceptions
                 || policy_stops_retries
+                || job.payload().retry_window_expires_within(release_delay)
                 || (stop_for_timeout || context.release_after.is_none())
                     && (already_exhausted
                         || exceeds_attempts(job, tries, true)
@@ -990,19 +1014,7 @@ impl Worker {
                 return Ok(failure);
             }
 
-            let configured = &job.options().backoff;
-            let backoff = if configured.is_empty() {
-                &options.backoff
-            } else {
-                configured
-            };
-            let index = usize::try_from(job.attempts().saturating_sub(1)).unwrap_or(usize::MAX);
-            let delay = backoff
-                .get(index)
-                .or_else(|| backoff.last())
-                .copied()
-                .unwrap_or_default();
-            job.release(context.release_after.unwrap_or(delay)).await?;
+            job.release(release_delay).await?;
             if context.release_after.is_none() {
                 self.observe_job_event(
                     manager,
@@ -1086,6 +1098,7 @@ impl Worker {
         if job.payload().chained_batch.is_none()
             && let Some(next) = edited_next.or_else(|| job.payload().next_chain_job())
         {
+            let next = next.for_dispatch().into_owned();
             if next.chain_route.is_none() && next.dispatch_options.is_none() {
                 return job.advance_chain(&next).await;
             }
@@ -1296,7 +1309,15 @@ impl BatchCompletion {
 
 fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool) -> bool {
     if let Some(deadline) = job.options().retry_until {
-        return SystemTime::now() >= deadline;
+        if SystemTime::now() >= deadline {
+            return true;
+        }
+    }
+    if job.options().retry_for.is_some() {
+        return job.payload().retry_window_expires_within(Duration::ZERO);
+    }
+    if job.options().retry_until.is_some() {
+        return false;
     }
     tries != 0 && (job.attempts() > tries || including_current && job.attempts() == tries)
 }

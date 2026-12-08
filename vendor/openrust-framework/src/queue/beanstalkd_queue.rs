@@ -56,7 +56,7 @@ impl BeanstalkdQueue {
             Delay::Until(time) => time.duration_since(SystemTime::now()).unwrap_or_default(),
         };
         let delay = u32::try_from(delay.as_secs()).map_err(|_| QueueError::InvalidConfiguration)?;
-        let body = serde_json::to_vec(payload).map_err(backend)?;
+        let body = serde_json::to_vec(payload.for_dispatch().as_ref()).map_err(backend)?;
         if body.len() > MAX_FRAME {
             return Err(QueueError::InvalidPayload);
         }

@@ -200,7 +200,7 @@ FIFO 可使用 `Payload::on_group` 和 `with_deduplication_id` 設定穩定識�
 
 ## 執行佇列 Worker
 
-執行 `./artisan queue:work database --stop-when-empty` 處理待執行工作並結束。`--once` 嘗試一個工作。使用 `--tries`、`--backoff` 和 `--timeout` 設定 Worker，工作可透過 `JobOptions` 覆寫。匯入 `openrust::time::ToSpan` 後，可用 `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])` 設定原生時間區間。收到 SIGTERM 時，Worker 停止領取新工作並完成目前嘗試。
+執行 `./artisan queue:work database --stop-when-empty` 處理待執行工作並結束。`--once` 嘗試一個工作。使用 `--tries`、`--backoff` 和 `--timeout` 設定 Worker，工作可透過 `JobOptions` 覆寫。使用 `retry_for(20.minutes())` 將嘗試次數上限改為從派送開始計算的重試期限。計畫釋放或重試超過期限時，工作進入失敗流程。匯入 `openrust::time::ToSpan` 後，可用 `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])` 設定原生時間區間。收到 SIGTERM 時，Worker 停止領取新工作並完成目前嘗試。
 
 ### 佇列 Worker 與部署 {#queue-workers-and-deployment}
 

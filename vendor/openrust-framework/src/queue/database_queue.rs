@@ -82,6 +82,8 @@ impl DatabaseQueue {
     ) -> QueueResult<Option<String>> {
         let queue = queue_name(queue, &self.queue)?;
         let manager = self.registry.manager()?;
+        let dispatched = payload.for_dispatch();
+        let payload = dispatched.as_ref();
         let (mut sql, bindings) = self.insert(queue, payload.encode()?, 0, delay)?;
         if self.connection.is_postgres() {
             sql.push_str(" returning id");
@@ -380,7 +382,7 @@ impl Reservation for DatabaseReservation {
         Box::pin(async move {
             self.replace(
                 queue_name(queue, &self.queue)?,
-                next.encode()?,
+                next.for_dispatch().encode()?,
                 0,
                 delay.unwrap_or(Delay::For(Duration::ZERO)),
             )

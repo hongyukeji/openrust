@@ -200,7 +200,7 @@ FIFO 可用 `Payload::on_group` 和 `with_deduplication_id` 设置稳定标识�
 
 ## 运行队列 Worker
 
-运行 `./artisan queue:work database --stop-when-empty` 处理待执行任务并退出。`--once` 尝试一个任务。用 `--tries`、`--backoff` 和 `--timeout` 配置 Worker，任务可通过 `JobOptions` 覆盖。导入 `openrust::time::ToSpan` 后，可用 `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])` 设置原生时间区间。收到 SIGTERM 时，Worker 停止领取新任务并完成当前尝试。
+运行 `./artisan queue:work database --stop-when-empty` 处理待执行任务并退出。`--once` 尝试一个任务。用 `--tries`、`--backoff` 和 `--timeout` 配置 Worker，任务可通过 `JobOptions` 覆盖。使用 `retry_for(20.minutes())` 将尝试次数上限改为从派发开始计算的重试期限。计划释放或重试超过期限时，任务进入失败流程。导入 `openrust::time::ToSpan` 后，可用 `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])` 设置原生时间区间。收到 SIGTERM 时，Worker 停止领取新任务并完成当前尝试。
 
 ### 队列 Worker 与部署 {#queue-workers-and-deployment}
 

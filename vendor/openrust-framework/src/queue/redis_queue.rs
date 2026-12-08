@@ -185,6 +185,8 @@ impl RedisQueue {
         let [ready, delayed, _] = self.keys(queue);
         let notify = format!("{ready}:notify");
         let manager = self.registry.manager()?;
+        let dispatched = payload.for_dispatch();
+        let payload = dispatched.as_ref();
         let payload = manager.prepare_redis_payload(payload).await?;
         let job = RedisJob {
             id: new_id()?,
@@ -554,6 +556,8 @@ impl Reservation for RedisReservation {
             let delayed = format!("{ready}:delayed");
             let notify = format!("{ready}:notify");
             let manager = self.registry.manager().ok();
+            let dispatched = next.for_dispatch();
+            let next = dispatched.as_ref();
             let next = match &manager {
                 Some(manager) => manager.prepare_redis_payload(next).await?,
                 None => Cow::Borrowed(next),

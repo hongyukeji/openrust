@@ -63,11 +63,13 @@
 - 从 `74e4deae4f8503fd253ae9b5e7c5d4c3188e8f05` 接续。固定 Rust 的任务选项支持原生区间构造执行时限及逐次退避。OpenRust 的 `JobOptions::timeout` 和 `JobOptions::backoff` 复用 `ExactDuration`，沿用已发布的序列化字段与 Worker 调度。 [固定任务契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/job.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test queues` 的三库 HTTP 消费者各 `--exact` 实测通过。实际 Artisan Worker 读取持久化原生超时、自定义失败后的五分钟退避及保留尝试次数，后继任务未提前执行。MySQL 8.4.13、PostgreSQL 18.7 实际运行。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-job-options/`。
 
-### 队列相对重试期限（待实现）
+### 队列相对重试期限
 
 - 固定 Rust `JobOptions::retry_for` 从实际派发记录的 `Payload::dispatched_at` 计算期限，启用时取代尝试次数上限。Worker 在释放时预判下一次尝试是否超过期限，超过时直接进入终态失败。 [固定任务选项](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/job.rs) · [固定载荷](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/payload.rs) · [固定 Worker](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/worker.rs)
 - 核对本地 `7ae88c415674a9f36a43f2320083cb654a11e642`。现有 `retry_until` 是持久化绝对期限，`worker::exceeds_attempts` 在领取和结算时检查期限，普通异常分支随后才决定退避。显式失败重试通过 `QueueManager::retry_failed_result` 与 `JobHandler::retry_until` 刷新绝对期限。相对期限仍缺少派发时点及释放前预判。
 - 实施需覆盖单次派发、事务提交后的派发、批量派发、链后继任务及显式失败重试。数据库与 Redis 使用 `Payload::encode`，SQS 与 Beanstalkd 有直接序列化入口，失败仓储也调用 `Payload::encode`。派发时间应在入队边界初始化并随重投递保留，避免失败仓储编码时重新计算。保留现有绝对期限和外部驱动公开契约。实际验收应覆盖期限取代尝试次数、延迟超过剩余期限、同一预约重新交付和显式重试的期限处理。
+
+- 从 `399a499628c1313f4cba540e233518ea49a17f80` 接续实现原生 `JobOptions::retry_for`，在派发边界记录起点，经过序列化保留，显式重试重新初始化。Worker 计算相对期限并在释放前判断是否到期。保留既有绝对期限。Rust 1.95.0／WSL2 的 `cargo test --locked --offline -p openrust-framework --no-default-features --test queues` 三库 HTTP 消费者各 `--exact` 实测通过，覆盖原生期限取代尝试次数及超期主动释放进入终态。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-relative-retry-deadline/`。Redis、SQS、Beanstalkd、批量、重复交付及显式重试场景仍待专项复验。
 
 ### 模板日期辅助入口
 

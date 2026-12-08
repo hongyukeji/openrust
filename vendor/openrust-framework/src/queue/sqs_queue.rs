@@ -651,7 +651,7 @@ async fn prepare_message(
     stable_deduplication: bool,
     overflow: Option<&OverflowStore>,
 ) -> QueueResult<SendMessageBatchRequestEntry> {
-    let body = serde_json::to_string(payload).map_err(backend)?;
+    let body = serde_json::to_string(payload.for_dispatch().as_ref()).map_err(backend)?;
     let overflow = overflow.filter(|store| store.always || body.len() >= PAYLOAD_LIMIT);
     if overflow.is_none() && body.len() > PAYLOAD_LIMIT {
         return Err(QueueError::InvalidPayload);

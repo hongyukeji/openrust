@@ -60,7 +60,7 @@ impl JobHandler for Handler {
                 .lock()
                 .unwrap()
                 .push((context.queue().into(), context.attempts(), value));
-            if value == 42 && context.attempts() == 1 {
+            if matches!(value, 42 | 44) && context.attempts() == 1 {
                 context.release(5.minutes());
             }
             if value == 43 {
@@ -118,12 +118,18 @@ fn send_chain(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             "retried" => Bus::chain([
                 Payload::new(JOB, json!({"user_id":43}))?.with_options(
                     JobOptions {
-                        max_tries: Some(3),
+                        max_tries: Some(1),
                         ..Default::default()
                     }
                     .timeout(3.seconds())
-                    .backoff([5.minutes(), 10.minutes()]),
+                    .backoff([5.minutes(), 10.minutes()])
+                    .retry_for(20.minutes()),
                 ),
+                payload(),
+            ]),
+            "expired" => Bus::chain([
+                Payload::new(JOB, json!({"user_id":44}))?
+                    .with_options(JobOptions::default().retry_for(1.minute())),
                 payload(),
             ]),
             _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
@@ -604,12 +610,19 @@ async fn verify_database(db_config: Value) {
         .await;
     assert!(matches!(unknown, Err(QueueError::UnknownJob(_))));
 
-    for kind in ["relative", "absolute", "successor", "released", "retried"] {
+    for kind in [
+        "relative",
+        "absolute",
+        "successor",
+        "released",
+        "retried",
+        "expired",
+    ] {
         assert_eq!(request(address, &format!("chain/{kind}")).await, "queued");
     }
     worker_app
         .scope(async {
-            for kind in ["successor", "released", "retried"] {
+            for kind in ["successor", "released", "retried", "expired"] {
                 let (status, _) = Artisan::call_captured(
                     "queue:work",
                     &[
@@ -624,10 +637,14 @@ async fn verify_database(db_config: Value) {
             }
         })
         .await;
-    assert_eq!(handler.0.lock().unwrap().len(), 6);
+    assert_eq!(handler.0.lock().unwrap().len(), 7);
     assert_eq!(
         &handler.0.lock().unwrap()[4..],
-        &[("released".into(), 1, 42), ("retried".into(), 1, 43)]
+        &[
+            ("released".into(), 1, 42),
+            ("retried".into(), 1, 43),
+            ("expired".into(), 1, 44)
+        ]
     );
     let rows = db
         .table(&table)

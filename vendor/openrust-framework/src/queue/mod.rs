@@ -241,6 +241,8 @@ pub struct JobOptions {
     pub backoff: Vec<Duration>,
     #[serde(default)]
     pub retry_until: Option<SystemTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_for: Option<Duration>,
     #[serde(default)]
     pub fail_on_timeout: bool,
     /// Runs the reserved task in a process that Artisan can terminate at its deadline.
@@ -264,6 +266,12 @@ impl JobOptions {
     /// 配置单次任务的执行时限。
     pub fn timeout(mut self, timeout: impl Into<crate::time::ExactDuration>) -> Self {
         self.timeout = Some(timeout.into().into());
+        self
+    }
+
+    /// 配置从派发开始计算的最长重试期限。
+    pub fn retry_for(mut self, lifetime: impl Into<crate::time::ExactDuration>) -> Self {
+        self.retry_for = Some(lifetime.into().into());
         self
     }
 }
@@ -301,6 +309,8 @@ pub struct Payload {
     display_name: Option<String>,
     data: serde_json::Value,
     options: JobOptions,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dispatched_at: Option<SystemTime>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     delete_when_missing_models: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -367,6 +377,7 @@ impl Payload {
             display_name: None,
             data: serde_json::to_value(data).map_err(|_| QueueError::InvalidPayload)?,
             options: JobOptions::default(),
+            dispatched_at: None,
             delete_when_missing_models: false,
             sqs_group: None,
             sqs_deduplication: None,
@@ -517,6 +528,7 @@ impl Payload {
 
     pub(super) fn renewed(mut self, retry_of: Option<&str>) -> QueueResult<Self> {
         self.unique_lock = None;
+        self.dispatched_at = None;
         self.delivery_id = Some(new_id()?);
         self.retry_of = retry_of.map(str::to_owned);
         Ok(self)
@@ -558,6 +570,29 @@ impl Payload {
 
     pub(crate) fn encode(&self) -> QueueResult<String> {
         serde_json::to_string(self).map_err(|_| QueueError::InvalidPayload)
+    }
+
+    /// 在实际派发时记录相对重试期限的起点。重复交付保留原有起点。
+    pub fn for_dispatch(&self) -> std::borrow::Cow<'_, Self> {
+        if self.options.retry_for.is_some() && self.dispatched_at.is_none() {
+            let mut payload = self.clone();
+            payload.dispatched_at = Some(SystemTime::now());
+            std::borrow::Cow::Owned(payload)
+        } else {
+            std::borrow::Cow::Borrowed(self)
+        }
+    }
+
+    pub(super) fn retry_window_expires_within(&self, delay: Duration) -> bool {
+        self.options.retry_for.is_some_and(|window| {
+            self.dispatched_at.is_none_or(|start| {
+                SystemTime::now()
+                    .duration_since(start)
+                    .unwrap_or_default()
+                    .saturating_add(delay)
+                    >= window
+            })
+        })
     }
 
     pub(crate) fn decode(raw: &str) -> QueueResult<Self> {

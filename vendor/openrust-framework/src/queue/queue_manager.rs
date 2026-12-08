@@ -698,9 +698,11 @@ impl QueueManager {
                                 .map_err(backend)?;
                             return Ok(DispatchResult::Deferred);
                         }
-                        emit_queueing(&owner, &*queue, &payload, &options).await?;
+                        let dispatched = payload.for_dispatch();
+                        let payload = dispatched.as_ref();
+                        emit_queueing(&owner, &*queue, payload, &options).await?;
                         return queue
-                            .push_in_transaction(&payload, selected, options.delay, transaction)
+                            .push_in_transaction(payload, selected, options.delay, transaction)
                             .await
                             .map(dispatch_result);
                     }
@@ -771,6 +773,7 @@ impl QueueManager {
             None
         };
         let payload = payload.renewed(retry_of)?;
+        let payload = payload.for_dispatch().into_owned();
         let claim = if key == job.id {
             Cow::Borrowed(job)
         } else {
@@ -1170,7 +1173,7 @@ impl QueueManager {
                     failed: false,
                 })
                 .await;
-            heads.push(head);
+            heads.push(head.for_dispatch().into_owned());
         }
         let options = DispatchOptions {
             queue: queue.map(str::to_owned),
@@ -1559,6 +1562,8 @@ async fn dispatch(
     options: &DispatchOptions,
     owner: &Arc<Container>,
 ) -> QueueResult<DispatchResult> {
+    let dispatched = payload.for_dispatch();
+    let payload = dispatched.as_ref();
     emit_queueing(owner, queue, payload, options).await?;
     let selected = options.queue.as_deref();
     match options.delay {
