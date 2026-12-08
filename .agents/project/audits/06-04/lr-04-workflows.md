@@ -572,3 +572,5 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `3d2bd40f800776d1fa91c6f010526501d21186bd` 接续，核对固定上游 `src/foundation/mod.rs` 的异步 `booted`。钩子接收应用共享容器，在 Provider 启动后按登记顺序执行并等待完成，支持空值及应用错误。原同步入口迁移至 `booted_sync`。
 - Rust 1.95.0／WSL2 框架消费者 81 项和应用服务解析 4 项通过，隔离 Redis 专项一项保持忽略。覆盖实际启动钩子执行进程、服务解析、失败中断与重复启动门禁。既有本地化测试夹具补齐显式 locale 后通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr01-async-booted/`。
+
+- 在同批提交 `72d18a63fc7a0f721d9a45c6ef7ececb1be7b31d` 上单独启动 Redis 8.10.3，使用隔离环回连接执行先前忽略的具名连接重建、自定义连接器、旧连接句柄和事件回归，一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-redis-connection-regression/consumer.log`。
