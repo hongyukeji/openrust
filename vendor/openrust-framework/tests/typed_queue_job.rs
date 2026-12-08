@@ -320,6 +320,75 @@ impl openrust::support::ServiceProvider for TypedEventProvider {
 
 struct TypedSyncEvent(&'static str);
 
+#[derive(openrust::event::Event)]
+struct DiscoveredEvent(&'static str);
+
+#[openrust::event::listener]
+async fn discovered_listener(
+    event: openrust::event::Event<DiscoveredEvent>,
+    records: Inject<MiddlewareEvents>,
+) {
+    records
+        .0
+        .lock()
+        .unwrap()
+        .push(format!("discovered:{}", event.0));
+}
+
+#[derive(openrust::event::Event)]
+#[event(at_dispatch)]
+struct ImmediateEvent;
+
+#[openrust::event::listener]
+async fn discovered_immediate_listener(
+    _: openrust::event::Event<ImmediateEvent>,
+    records: Inject<MiddlewareEvents>,
+) {
+    records.0.lock().unwrap().push("marked:immediate".into());
+}
+
+#[tokio::test]
+async fn typed_event_macro_discovers_crate_once_and_derives_dispatch() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_services(|services| {
+                services.instance(MiddlewareEvents::default());
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let records = app.app().make::<MiddlewareEvents>().await.unwrap();
+    app.app()
+        .scope(async {
+            openrust::event::Dispatcher::current()
+                .unwrap()
+                .discover(env!("CARGO_CRATE_NAME"))
+                .discover(env!("CARGO_CRATE_NAME"));
+            DiscoveredEvent("first").dispatch().await.unwrap();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(|_| {
+                Box::pin(async {
+                    DiscoveredEvent("rollback").dispatch().await.unwrap();
+                    ImmediateEvent.dispatch().await.unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+            assert_eq!(
+                *records.0.lock().unwrap(),
+                ["discovered:first", "marked:immediate"]
+            );
+            tx.roll_back(None).await.unwrap();
+            assert_eq!(
+                *records.0.lock().unwrap(),
+                ["discovered:first", "marked:immediate"]
+            );
+        })
+        .await;
+}
+
 async fn typed_sync_listener(
     event: openrust::event::Event<TypedSyncEvent>,
     recorded: Inject<MiddlewareEvents>,

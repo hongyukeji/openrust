@@ -4,6 +4,8 @@ The typed `openrust::event` API accepts events with `Queueable` fields for queue
 
 Register asynchronous typed listener functions receiving `Event<T>` and optional injected services or configuration sections through `event::Dispatcher::current()?.listen(handler)`. These listeners run after the active transaction commits. Use `listen_at_dispatch(handler)` to execute inside the transaction. Outside a transaction, listeners execute in registration order.
 
+Declare a typed event with `#[derive(openrust::event::Event)]` and dispatch its value with `.dispatch().await?`. Use `#[event(at_dispatch)]` on the event type for synchronous listeners to execute at dispatch time. Declare asynchronous listener functions with `#[event::listener]` or `#[event::listener(at_dispatch)]`. The application event service discovers listeners in the `app` crate on boot. For other crates, call `event::Dispatcher::discover("crate_name")` on the application dispatcher. Each crate is discovered once per application.
+
 ## Generating Events and Listeners {#generating-events-and-listeners}
 
 Generate event and listener modules with Artisan. Add `--event` to type the handler, `--queued` to dispatch through a queue, and `--test` to generate a matching feature test for a listener. Existing files are preserved unless you pass `--force`.

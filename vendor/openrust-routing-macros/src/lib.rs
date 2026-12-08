@@ -13,6 +13,7 @@ mod authenticatable;
 mod database_binding;
 mod database_row;
 mod embed;
+mod event;
 mod factory;
 mod feature;
 mod input_scalar;
@@ -36,6 +37,20 @@ mod status;
 mod testing;
 mod validation;
 mod workflow;
+
+#[proc_macro_attribute]
+pub fn listener(args: TokenStream, input: TokenStream) -> TokenStream {
+    event::listener(args.into(), parse_macro_input!(input as syn::ItemFn))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+#[proc_macro_derive(Event, attributes(event))]
+pub fn derive_event(input: TokenStream) -> TokenStream {
+    event::derive(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 声明类型化队列任务并注册 Worker 处理器。
 #[proc_macro_attribute]

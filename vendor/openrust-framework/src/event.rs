@@ -8,11 +8,42 @@ use crate::{
     time::Moment,
 };
 
+#[doc(hidden)]
+pub use inventory as __inventory;
+pub use openrust_routing_macros::{Event, listener};
+
+#[doc(hidden)]
+pub struct __Registration {
+    pub crate_name: &'static str,
+    pub name: fn() -> &'static str,
+    pub register: fn(&mut Dispatcher),
+}
+inventory::collect!(__Registration);
+
+#[doc(hidden)]
+pub struct __AtDispatch {
+    pub type_id: fn() -> std::any::TypeId,
+}
+inventory::collect!(__AtDispatch);
+
 /// 应用的类型化事件注册入口，和现有事件服务共享监听器。
 #[derive(Clone, Default)]
 pub struct Dispatcher(Arc<crate::events::Dispatcher>);
 
 impl Dispatcher {
+    pub fn discover(&mut self, crate_name: &str) -> &mut Self {
+        if self.0.mark_typed_discovery(crate_name) {
+            let mut entries: Vec<_> = inventory::iter::<__Registration>
+                .into_iter()
+                .filter(|entry| entry.crate_name == crate_name)
+                .collect();
+            entries.sort_unstable_by_key(|entry| (entry.name)());
+            for entry in entries {
+                (entry.register)(self);
+            }
+        }
+        self
+    }
     pub fn current() -> crate::events::EventResult<Self> {
         Ok(Self(crate::support::facades::Event::dispatcher()?))
     }
@@ -127,7 +158,11 @@ where
                 .clone();
             let listener = self.listener.clone();
             let call = async move { listener.call(event).await };
-            if self.at_dispatch {
+            if self.at_dispatch
+                || inventory::iter::<__AtDispatch>
+                    .into_iter()
+                    .any(|entry| (entry.type_id)() == std::any::TypeId::of::<E>())
+            {
                 call.await
                     .map_err(|error| crate::events::EventError::Listener {
                         source: Box::from(error),

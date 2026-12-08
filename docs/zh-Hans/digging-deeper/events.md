@@ -4,6 +4,8 @@
 
 通过 `event::Dispatcher::current()?.listen(handler)` 注册异步类型化监听函数，监听函数接收 `Event<T>` 和可选的注入服务或配置分区。监听器在活动事务提交后执行。使用 `listen_at_dispatch(handler)` 在事务内部执行监听器。事务外的监听器按注册顺序执行。
 
+使用 `#[derive(openrust::event::Event)]` 声明类型化事件，通过 `.dispatch().await?` 派发事件值。事件类型上的 `#[event(at_dispatch)]` 使同步监听器在派发时执行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 声明异步监听函数。应用事件服务启动时发现 `app` crate 内的监听器。其他 crate 可通过应用 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口注册。每个应用仅发现同一 crate 一次。
+
 ## 生成事件与监听器 {#generating-events-and-listeners}
 
 用 Artisan 生成事件和监听器模块。`--event` 指定事件类型，`--queued` 通过队列执行，`--test` 为监听器生成配套功能测试。传入 `--force` 可覆盖现有文件。

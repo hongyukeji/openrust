@@ -4,6 +4,8 @@
 
 透過 `event::Dispatcher::current()?.listen(handler)` 註冊非同步型別化監聽函式，監聽函式接收 `Event<T>` 和選用的注入服務或設定區段。監聽器在活動交易提交後執行。使用 `listen_at_dispatch(handler)` 在交易內部執行監聽器。交易外的監聽器依註冊順序執行。
 
+使用 `#[derive(openrust::event::Event)]` 宣告型別化事件，透過 `.dispatch().await?` 派發事件值。事件型別上的 `#[event(at_dispatch)]` 使同步監聽器在派發時執行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 宣告非同步監聽函式。應用程式事件服務啟動時探索 `app` crate 內的監聽器。其他 crate 可透過應用程式 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口註冊。每個應用程式僅探索同一 crate 一次。
+
 ## 產生事件與監聽器 {#generating-events-and-listeners}
 
 使用 Artisan 產生事件和監聽器模組。`--event` 指定事件型別，`--queued` 透過佇列執行，`--test` 為監聽器產生配套功能測試。傳入 `--force` 可覆寫現有檔案。

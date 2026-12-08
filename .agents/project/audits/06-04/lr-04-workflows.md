@@ -385,3 +385,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `a111113f00fb8c9a621032f42e78094391749005` 接续，对照固定上游 `Listener<E, Args>`、`Dispatcher::listen` 与 `listen_at_dispatch`，通过类型化入口注册至同一个应用事件服务，沿用现有依赖注入、队列及事务提交机制。
 - 实际 HTTP 请求及三库事务验证注入服务、事务外注册顺序、立即监听、提交后监听和回滚丢弃。Rust 1.95.0／WSL2、Redis 8.10.3 下 SQLite 完整类型化消费者 36 项通过，MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项通过。三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-sync-events/`。接续事件宏、自动发现及测试替身。
+
+## 类型化同步监听器属性宏和 crate 发现
+
+- 从 `dd2abb37594f1ec04c935838d2edee911aef3baf` 接续，核对固定上游事件派生、同步监听器属性及 Dispatcher 发现入口。支持 `#[derive(event::Event)]` 的实例派发、事件和监听器的 `at_dispatch` 属性及指定 crate 的编译期注册发现。
+- 实际应用消费者验证重复调用发现入口、不同事务派发时机、回滚及依赖注入。Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。Redis 8.10.3 下完整 SQLite 类型化消费者 37 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-discovery/`。
+- 默认 `app` crate 的启动自动发现、队列监听器宏、编译诊断、后台派发、广播派生、测试替身和应用 Builder 的事件配置仍需继续验收与对齐。

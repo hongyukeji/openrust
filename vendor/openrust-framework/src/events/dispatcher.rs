@@ -28,6 +28,7 @@ use super::{
 #[derive(Default)]
 struct Registrations {
     listeners: ListenerRegistry,
+    typed_discovered: HashSet<String>,
     deferred_types: HashSet<TypeId>,
     broadcasts: HashMap<TypeId, BroadcastRegistration>,
     fake: Option<Arc<EventFake>>,
@@ -95,6 +96,9 @@ pub struct Dispatcher {
 }
 
 impl Dispatcher {
+    pub(crate) fn mark_typed_discovery(&self, crate_name: &str) -> bool {
+        self.write().typed_discovered.insert(crate_name.to_owned())
+    }
     pub fn new() -> Self {
         Self::default()
     }
