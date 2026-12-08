@@ -375,12 +375,24 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/broadcast/anonymous-now", anonymous_now)?;
     router.get("/broadcast/anonymous", anonymous_queued)?;
     router.get("/broadcast/typed", typed_pending_http)?;
+    router.get("/broadcast/channel", channel_message_http)?;
     router.get("/broadcast/unique/{id}", send_unique::<1>)?;
     router.get("/broadcast/unique-other/{id}", send_unique::<2>)?;
     router.get("/broadcast/unique-now/{id}", send_unique::<3>)?;
     router.get("/broadcast/commit/{id}", transaction_unique::<true>)?;
     router.get("/broadcast/rollback/{id}", transaction_unique::<false>)?;
     Ok(router)
+}
+
+fn channel_message_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        openrust::broadcast::private("exports.42")
+            .send_now("export.progress", json!({"percent": 75}))
+            .to_others()
+            .via("probe")
+            .await?;
+        Ok(Response::empty(StatusCode::NO_CONTENT))
+    })
 }
 
 fn typed_pending_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1019,6 +1031,179 @@ async fn typed_broadcast_fake_records_delivery_without_queueing_or_publishing() 
         .connection(None)
         .unwrap();
     assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries() {
+    use openrust::broadcast;
+    use std::future::IntoFuture;
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("broadcast-probe.sqlite")).unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    app.scope(async {
+        let broadcasts = broadcast::fake();
+        let events = openrust::event::fake();
+        let payload = json!({"id": 73, "nested": {"ready": true}});
+        drop(
+            broadcast::public("updates")
+                .send("ignored", &payload)
+                .into_future(),
+        );
+        for name in ["", "pusher:reserved", "line\nbreak"] {
+            assert!(
+                broadcast::public("updates")
+                    .send(name, &payload)
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(
+            broadcast::public("bad channel")
+                .send("changed", &payload)
+                .await
+                .is_err()
+        );
+        assert!(
+            broadcast::public("updates")
+                .send("changed", json!([1]))
+                .await
+                .is_err()
+        );
+        assert!(
+            broadcast::public("updates")
+                .send("changed", &payload)
+                .except_socket("1.2.3")
+                .await
+                .is_err()
+        );
+        assert!(
+            broadcast::public("updates")
+                .send("changed", &payload)
+                .via("missing")
+                .await
+                .is_err()
+        );
+        assert!(
+            broadcast::public("updates")
+                .send("changed", &payload)
+                .on_connection("missing")
+                .await
+                .is_err()
+        );
+        broadcasts.assert_nothing_broadcasted();
+        let mut transaction = Db::begin_transaction().await.unwrap();
+        transaction
+            .scope(|_| {
+                let payload = payload.clone();
+                Box::pin(async move {
+                    broadcast::public("updates")
+                        .send("TypedQueuedNotice", &payload)
+                        .await
+                        .unwrap();
+                    broadcast::presence("rooms.9")
+                        .send_now(".room.changed", json!({"members": 2}))
+                        .await
+                        .unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        assert!(broadcasts.broadcast_named("TypedQueuedNotice").is_empty());
+        assert!(!broadcasts.broadcast_named(".room.changed")[0].queued);
+        transaction.commit().await.unwrap();
+        let records = broadcasts.broadcast_named("TypedQueuedNotice");
+        assert_eq!(records[0].payload, payload);
+        assert_eq!(records[0].channels, ["updates"]);
+        assert!(records[0].queued);
+        events.assert_not_dispatched::<TypedQueuedNotice>();
+        broadcasts.assert_not_broadcasted::<TypedQueuedNotice>();
+        drop(events);
+        drop(broadcasts);
+        let mut rollback = Db::begin_transaction().await.unwrap();
+        rollback
+            .scope(|_| {
+                let payload = payload.clone();
+                Box::pin(async move {
+                    broadcast::public("updates")
+                        .send("rolled.back", &payload)
+                        .await
+                        .unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        rollback.roll_back(None).await.unwrap();
+        let mut commit = Db::begin_transaction().await.unwrap();
+        commit
+            .scope(|_| {
+                let payload = payload.clone();
+                Box::pin(async move {
+                    broadcast::private("exports.42")
+                        .send("export.progress", &payload)
+                        .on_queue("named")
+                        .await
+                        .unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        commit.commit().await.unwrap();
+    })
+    .await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
+    assert_eq!(queue.size(Some("named")).await.unwrap(), 1);
+    artisan_work(recorder.clone(), root.path(), "named", 1).await;
+    assert_eq!(queue.size(Some("named")).await.unwrap(), 0);
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let client = reqwest::Client::new();
+    for (socket, status) in [("invalid", 400), ("123.456", 204)] {
+        let response = client
+            .get(format!("http://{address}/broadcast/channel"))
+            .header("X-Socket-ID", socket)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+    }
+    server.abort();
+    let deliveries = recorder.delivered.lock().unwrap();
+    assert_eq!(deliveries.len(), 2);
+    assert_eq!(deliveries[0].0, ["private-exports.42"]);
+    assert_eq!(deliveries[0].1, "export.progress");
+    assert_eq!(
+        deliveries[1].2,
+        BroadcastPayload::from_iter([("percent".into(), json!(75))])
+    );
+    assert_eq!(deliveries[1].3.as_deref(), Some("123.456"));
 }
 
 #[tokio::test]

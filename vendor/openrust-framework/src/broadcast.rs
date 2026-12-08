@@ -2,6 +2,8 @@
 
 pub(crate) mod fake;
 pub use fake::{BroadcastFake, Broadcasted, fake};
+mod anonymous;
+pub use anonymous::{PendingChannel, PendingSend, presence, private, public};
 
 use std::{
     any::{Any, TypeId},
@@ -140,6 +142,27 @@ enum Exclude {
     Socket(String),
 }
 
+impl Exclude {
+    fn resolve(self) -> Result<Option<String>> {
+        let socket = match self {
+            Self::None => None,
+            Self::Socket(socket) => Some(socket),
+            Self::Others => crate::http::request_context::broadcast_socket()
+                .map(|value| {
+                    value
+                        .to_str()
+                        .map(str::to_owned)
+                        .map_err(|_| crate::abort_with(400, "广播连接 ID 无效"))
+                })
+                .transpose()?,
+        };
+        if let Some(socket) = &socket {
+            validate_socket(socket)?;
+        }
+        Ok(socket)
+    }
+}
+
 #[must_use = "广播事件仅在等待时派发"]
 pub struct PendingBroadcast<E> {
     event: E,
@@ -183,21 +206,7 @@ impl<E: Broadcast> IntoFuture for PendingBroadcast<E> {
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
     fn into_future(mut self) -> Self::IntoFuture {
         Box::pin(async move {
-            self.options.socket = match self.exclude {
-                Exclude::None => None,
-                Exclude::Socket(socket) => Some(socket),
-                Exclude::Others => crate::http::request_context::broadcast_socket()
-                    .map(|value| {
-                        value
-                            .to_str()
-                            .map(str::to_owned)
-                            .map_err(|_| crate::abort_with(400, "广播连接 ID 无效"))
-                    })
-                    .transpose()?,
-            };
-            if let Some(socket) = &self.options.socket {
-                validate_socket(socket)?;
-            }
+            self.options.socket = self.exclude.resolve()?;
             crate::event::dispatch_with_options(self.event, self.options).await
         })
     }
@@ -246,9 +255,7 @@ fn prepare<E: Broadcast>(event: &(dyn Any + Send + Sync)) -> Result<Option<Broad
         return Ok(None);
     }
     let name = event.broadcast_as();
-    if name.is_empty() || name.len() > 200 || name.starts_with("pusher:") {
-        return Err(crate::fail("广播事件名称无效"));
-    }
+    validate_name(name)?;
     let serde_json::Value::Object(payload) = event.broadcast_with()? else {
         return Err(crate::fail("广播载荷须为 JSON 对象"));
     };
@@ -265,6 +272,17 @@ fn prepare<E: Broadcast>(event: &(dyn Any + Send + Sync)) -> Result<Option<Broad
         delivery.with_live_props(props)?
     };
     Ok(Some(delivery))
+}
+
+fn validate_name(name: &str) -> Result<()> {
+    if name.is_empty()
+        || name.len() > 200
+        || name.starts_with("pusher:")
+        || name.chars().any(char::is_control)
+    {
+        return Err(crate::fail("广播事件名称无效"));
+    }
+    Ok(())
 }
 
 pub(crate) fn registration<E: Send + Sync + 'static>() -> Option<&'static __Registration> {
@@ -285,7 +303,7 @@ impl __Registration {
                 .deliver_typed_broadcast(
                     delivery,
                     self.immediately,
-                    TypeId::of::<E>(),
+                    Some(TypeId::of::<E>()),
                     std::any::type_name::<E>(),
                     options.queue_connection,
                     options.queue,

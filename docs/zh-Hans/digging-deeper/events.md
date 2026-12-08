@@ -4,6 +4,15 @@
 
 使用 `broadcast::event(value).to_others().await?` 排除发起请求的连接。当前请求的 `X-Socket-ID` 必须由点号分隔的两组数字组成。请求外可使用 `.except_socket("123.456")`。使用 `.via(...)` 指定广播连接，使用 `.on_connection(...)` 和 `.on_queue(...)` 指定投递任务的队列连接和名称。未指定队列选项时，优先使用已配置的 `broadcasting.queue_connection` 和 `broadcasting.queue`。
 
+通过 `broadcast::public`、`broadcast::private` 或 `broadcast::presence` 直接向频道发送具名消息。负载须序列化为 JSON 对象。`send` 在活动事务提交后入队，`send_now` 立即发布，两者均支持相同的 Socket 和连接选项。具名消息没有本地事件身份，可以使用 `BroadcastFake::broadcast_named` 检查。
+
+```rust
+broadcast::private("exports.42")
+    .send("export.progress", serde_json::json!({"percent": 75}))
+    .to_others()
+    .await?;
+```
+
 使用 `#[derive(event::Event)]` 和 `#[event(broadcast(private = "orders.{id}", name = "order.updated"))]` 声明类型化广播。载荷包含公开字段，支持 `#[event(rename = "order_id")]`，并省略标记 `#[event(skip)]` 的字段。添加 `immediately` 通过广播驱动直接发送。动态频道可用 `#[event(broadcast)]` 并实现 `openrust::broadcast::Broadcast::broadcast_on`。类型化广播等待活动事务提交。
 
 使用 `event::dispatch_background(event)?` 或派生的 `.dispatch_background()?` 在当前进程中后台派发事件。任务继承调用方的应用作用域和 tracing span。存在活动事务时，所有监听器（包括 `at_dispatch`）均等待事务提交，回滚则丢弃事件。应用关闭时拒绝新的后台派发。HTTP 服务收到关闭信号后，在途请求和已接收的后台任务共用 `server.shutdown_timeout` 秒（默认 20 秒）的关闭期限。期限结束时取消剩余工作。

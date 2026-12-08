@@ -472,3 +472,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `05a1f7ebbb754de6e3801ffc54c2c24ca085c666` 接续，核对固定上游 `crates/events/src/broadcast/fake.rs` 与 `tests/broadcast.rs`。实现类型化广播的 `broadcast::fake()`、`BroadcastFake`、`Broadcasted`、按类型及名称查询、断言与嵌套恢复。验证实际监听器继续运行、事务提交与回滚、广播和队列连接异常、事件替身优先拦截、广播负载及频道和 Socket ID 元数据。
 - Rust 1.95.0／WSL2 下关闭 Inertia feature 的广播消费者七项、完整 SQLite／Redis 类型化消费者 45 项、三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-fake/`。匿名广播入口、独立应用、并发及启用 Inertia feature 的替身验证继续开放。
+
+## 具名频道消息
+
+- 从 `be5bbfca9a8b0b6dfda77ebc305ec484bca0f601` 接续，核对固定上游 `crates/events/src/broadcast/anonymous.rs` 和 `tests/broadcast.rs`。实现 `broadcast::public`、`private`、`presence`、`PendingChannel`、`PendingSend` 与延迟序列化。复用类型化广播投递、连接和 Socket 选项及广播替身，具名消息无本地事件身份。验证非法频道、名称、Socket、连接和非对象载荷、未轮询 Future、提交与回滚、真实 HTTP 及队列 Worker。
+- Rust 1.95.0／WSL2 下广播消费者八项、SQLite／Redis 类型化消费者 45 项、三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-anonymous/`。继续 Inertia feature、跨应用与并发、模型频道占位和相关失败路径验收。

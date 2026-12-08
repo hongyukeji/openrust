@@ -569,14 +569,16 @@ impl Dispatcher {
         &self,
         delivery: BroadcastEvent,
         immediately: bool,
-        event_type: TypeId,
-        name: &'static str,
+        event_type: Option<TypeId>,
+        name: &str,
         connection: Option<String>,
         queue: Option<String>,
     ) -> EventResult<()> {
-        if let Some(recording) = self.broadcast_fakes.active() {
-            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
-            let config = owner.config()?;
+        let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
+        let config = owner.config()?;
+        let factory = owner.make::<dyn BroadcastFactory>()?;
+        let recording = self.broadcast_fakes.active();
+        let records = if recording.is_some() || event_type.is_none() {
             let default = match config.get("broadcasting.default") {
                 Some(serde_json::Value::String(name)) => name,
                 None => "null".into(),
@@ -586,38 +588,28 @@ impl Dispatcher {
                     ));
                 }
             };
-            let factory = owner.make::<dyn BroadcastFactory>()?;
             let records = delivery.recordings(&default, !immediately);
             for record in &records {
                 factory
                     .connection(Some(&record.connection))
                     .map_err(EventError::Broadcast)?;
             }
-            if !immediately {
-                let connection = connection.or_else(|| {
-                    config
-                        .get("broadcasting.queue_connection")
-                        .and_then(|value| value.as_str().map(str::to_owned))
-                });
-                self.queue()?
-                    .connection(connection.as_deref())
-                    .map_err(EventError::Queue)?;
-            }
-            for record in records {
-                recording.record(Some(event_type), record);
-            }
-            return Ok(());
-        }
-        if immediately {
-            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
-            let factory = owner.make::<dyn BroadcastFactory>()?;
-            delivery
-                .handle(factory.as_ref())
-                .await
-                .map_err(EventError::Broadcast)?;
+            records
         } else {
-            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
-            let config = owner.config()?;
+            Vec::new()
+        };
+        if immediately {
+            if let Some(recording) = recording {
+                for record in records {
+                    recording.record(event_type, record);
+                }
+            } else {
+                delivery
+                    .handle(factory.as_ref())
+                    .await
+                    .map_err(EventError::Broadcast)?;
+            }
+        } else {
             let options = crate::queue::DispatchOptions {
                 connection: connection.or_else(|| {
                     config
@@ -631,13 +623,42 @@ impl Dispatcher {
                 }),
                 ..Default::default()
             };
+            let manager = self.queue()?;
+            manager
+                .route_chain_step(&options)
+                .map_err(EventError::Queue)?;
+            if let Some(recording) = recording {
+                crate::database::Db::after_commit(move || async move {
+                    for record in records {
+                        recording.record(event_type, record);
+                    }
+                    Ok(())
+                })
+                .await
+                .map_err(EventError::Transaction)?;
+                return Ok(());
+            }
             let payload = crate::queue::Payload::new(JOB, delivery)
                 .map_err(EventError::Queue)?
                 .with_job_subject(crate::queue::JobType::Broadcast, name);
-            self.queue()?
-                .dispatch(payload, options, None)
+            if crate::database::Db::has_active_transaction().map_err(EventError::Transaction)? {
+                crate::database::Db::after_commit(move || async move {
+                    manager
+                        .dispatch(payload, options, None)
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| DatabaseError::AfterCommit {
+                            source: Box::new(error),
+                        })
+                })
                 .await
-                .map_err(EventError::Queue)?;
+                .map_err(EventError::Transaction)?;
+            } else {
+                manager
+                    .dispatch(payload, options, None)
+                    .await
+                    .map_err(EventError::Queue)?;
+            }
         }
         Ok(())
     }

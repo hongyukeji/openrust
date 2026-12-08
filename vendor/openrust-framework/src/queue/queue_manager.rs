@@ -582,7 +582,7 @@ impl QueueManager {
         Ok((configured.queue.get_connection_name(), queue.into()))
     }
 
-    pub(super) fn route_chain_step(
+    pub(crate) fn route_chain_step(
         &self,
         options: &DispatchOptions,
     ) -> QueueResult<(String, String)> {
