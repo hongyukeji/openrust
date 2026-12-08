@@ -67,3 +67,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `21f211b40dec88eef3086690af0f0411b30e63d2` 接续，按固定上游实现 `Token<T>` 及字符串转换、比较、哈希和序列化契约。实现 `workflow:list/show/cancel/prune`，支持 JSON、状态和名称与属性筛选、结果上限、取消理由和批量确认。 [固定命令](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/commands.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，五项通过。HTTP 消费者验证类型化 token 查询与序列化，实际 Artisan 验证空存储、属性筛选、JSON、过滤取消和理由、重复取消、未知运行及清理终态记录。三语文档构建和两个部署前缀六项浏览器检查通过。首次测试在应用启动前解析 Store 失败，经实际 Artisan 启动后通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-console/`。独立数据库 CLI 消费者、交互确认、运行推进、`workflow:retry/recover`、类型化恢复及其余生命周期事件继续开放。
+
+## 运行状态机与编译期声明
+
+- 从 `cbecd2ab7ec994742365b384e276a8b599acff2c` 接续，基于固定上游实现 `Run`、`Step`、`Sleep`、`Wait`、`TimedWait`、`Inbox`、`current_step`、`fatal`、`retry_after`、编译期工作流注册与租约推进，补齐运行完成与永久失败事件。按本地错误、事件、时钟和序列化体系适配。公开启动与声明宏尚待接入。 [固定运行实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/run.rs) · [固定推进](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/advance.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，六项通过。HTTP 测试使用实际注册的工作流与内存 Store，覆盖步骤持久化重放、等待与恢复、输出和属性、终态门禁、完成与失败事件、永久失败不重试。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-runtime/`。公开启动、签名恢复、Queue Worker 跨进程接入、运行上下文、睡眠及 Inbox、定时重试和租约故障恢复的专项消费者仍开放。

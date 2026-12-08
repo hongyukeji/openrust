@@ -1,5 +1,6 @@
 //! 持久化工作流。
 
+mod advance;
 pub(crate) mod commands;
 mod drivers;
 mod erased_store;
@@ -7,6 +8,8 @@ pub mod events;
 mod id;
 mod info;
 mod operations;
+mod registration;
+mod run;
 mod service_provider;
 pub mod store;
 mod tables;
@@ -14,11 +17,20 @@ mod token;
 
 pub(crate) use service_provider::WorkflowServiceProvider;
 
+#[doc(hidden)]
+pub use advance::{Advanced, advance};
 pub use drivers::{Drivers, StoreDefinition, StoreManager, store};
 pub use erased_store::ErasedStore;
 pub use id::{RunId, Status};
 pub use info::{RunInfo, StepInfo};
+#[doc(hidden)]
+pub use inventory as __inventory;
 pub use operations::{PendingCancel, cancel, find, waiting_for};
+pub use registration::{__Registration, Workflow};
+pub use run::{
+    CurrentStep, Inbox, Run, Sleep, Step, StepFailed, TimedWait, Wait, current_step, fatal,
+    retry_after,
+};
 pub use tables::WorkflowTables;
 pub use token::Token;
 

@@ -1,0 +1,267 @@
+//! 领取租约、驱动日志重放、保存推进结果。
+// 基于固定上游实现，许可证见 LICENSE-UPSTREAM.md。
+
+use std::{
+    collections::HashMap,
+    future::{Future, poll_fn},
+    pin::pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::{Poll, Wake, Waker},
+    time::Duration,
+};
+
+use futures_util::future::BoxFuture;
+use jiff::Timestamp;
+
+use super::{
+    __Registration, ErasedStore, Run, RunId,
+    events::{RunCompleted, RunFailed},
+    run::Ending,
+    store::{Claim, Lease, Outcome, RunRecord},
+};
+use crate::{
+    Error, Result, errors::panic, fail, support::facades::Event, time::clock_timestamp as now,
+};
+
+const LEASE: Duration = Duration::from_secs(60);
+
+/// 单次推进的持久化结果。
+#[derive(Debug)]
+pub enum Advanced {
+    Held,
+    Ended,
+    Waiting {
+        wake_at: Option<Timestamp>,
+        schedule: bool,
+        workflow: String,
+        connection: String,
+        queue: String,
+    },
+    Completed,
+    Failed(Error),
+    Lost,
+}
+
+/// 领取并推进工作流一次。
+pub async fn advance(id: RunId, replacements: HashMap<String, String>) -> Result<Advanced> {
+    let store = super::store().await?;
+    let (record, entries, lease) = match store.claim(id, LEASE).await? {
+        Claim::Claimed {
+            run,
+            entries,
+            lease,
+        } => (*run, entries, lease),
+        Claim::Held => return Ok(Advanced::Held),
+        Claim::Ended => return Ok(Advanced::Ended),
+    };
+    let registration = match __Registration::find(&record.workflow) {
+        Ok(registration) => registration,
+        Err(error) => return fail_run(&*store, &record, &lease, None, error).await,
+    };
+    let run = Arc::new(Run::new(
+        id,
+        lease.clone(),
+        registration.name,
+        record.created_at,
+        Arc::clone(&store),
+        entries,
+        record.attributes.clone(),
+        replacements,
+    ));
+    let handle = (registration.handle)(record.input.clone(), Arc::clone(&run));
+    let handle = Box::pin(async move {
+        panic::catch(false, handle)
+            .await
+            .map_err(|error| error.into_error())?
+    });
+    let Some(driven) = renewing(&*store, id, &lease, drive(&run, handle)).await else {
+        return Ok(Advanced::Lost);
+    };
+    let mut ending = run.state().ending.take();
+    let now = now();
+    let attributes = run.attributes();
+    if attributes != record.attributes && !matches!(ending, Some(Ending::Store(_) | Ending::Lost)) {
+        match store.set_attributes(id, &lease, attributes).await {
+            Ok(true) => {}
+            Ok(false) => ending = Some(Ending::Lost),
+            Err(error) => ending = Some(Ending::Store(error)),
+        }
+    }
+    match (ending, driven) {
+        (Some(Ending::Store(error)), _) => {
+            let _ = store
+                .release(id, &lease, Outcome::Waiting { wake_at: Some(now) }, now)
+                .await;
+            Err(error)
+        }
+        (Some(Ending::Lost), _) => Ok(Advanced::Lost),
+        (Some(Ending::Broken(error)), _) | (None, Driven::Returned(Err(error))) => {
+            fail_run(&*store, &record, &lease, Some(registration), error).await
+        }
+        (None, Driven::Returned(Ok(output))) => {
+            if !store
+                .release(id, &lease, Outcome::Completed { output }, now)
+                .await?
+            {
+                return Ok(Advanced::Lost);
+            }
+            emit(RunCompleted {
+                run_id: id,
+                workflow: record.workflow.clone(),
+            })
+            .await;
+            Ok(Advanced::Completed)
+        }
+        (None, Driven::Suspended(wake_at)) => {
+            if !store
+                .release(id, &lease, Outcome::Waiting { wake_at }, now)
+                .await?
+            {
+                return Ok(Advanced::Lost);
+            }
+            let queued =
+                record.wake_at == wake_at && record.wake_at.is_some_and(|previous| previous > now);
+            Ok(Advanced::Waiting {
+                wake_at,
+                schedule: wake_at.is_some() && !queued,
+                workflow: record.workflow,
+                connection: record.connection,
+                queue: record.queue,
+            })
+        }
+        (None, Driven::Outside) => {
+            let after = run.passed().map_or_else(
+                || "首个操作之前".to_owned(),
+                |passed| format!("{passed} 之后"),
+            );
+            let error = fail(format!(
+                "工作流 {} 在 {after} 等待步骤之外的操作，请将 I/O 放入 run.step",
+                record.workflow
+            ));
+            fail_run(&*store, &record, &lease, Some(registration), error).await
+        }
+    }
+}
+
+async fn fail_run(
+    store: &dyn ErasedStore,
+    record: &RunRecord,
+    lease: &Lease,
+    registration: Option<&__Registration>,
+    error: Error,
+) -> Result<Advanced> {
+    if !store
+        .release(
+            record.id,
+            lease,
+            Outcome::Failed {
+                error: format!("{error:#}"),
+            },
+            now(),
+        )
+        .await?
+    {
+        return Ok(Advanced::Lost);
+    }
+    crate::report(error.clone());
+    if let Some(registration) = registration {
+        match panic::catch(false, (registration.failed)(record.input.clone(), &error)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => crate::report(error),
+            Err(error) => crate::report(error.into_error()),
+        }
+    }
+    emit(RunFailed {
+        run_id: record.id,
+        workflow: record.workflow.clone(),
+        error: error.clone(),
+    })
+    .await;
+    Ok(Advanced::Failed(error))
+}
+
+async fn emit(event: impl crate::contracts::events::Event) {
+    match panic::catch(false, Event::dispatch(event)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => crate::report(error),
+        Err(error) => crate::report(error.into_error()),
+    }
+}
+
+async fn renewing<F: Future>(
+    store: &dyn ErasedStore,
+    id: RunId,
+    lease: &Lease,
+    future: F,
+) -> Option<F::Output> {
+    let mut future = pin!(future);
+    let period = LEASE / 3;
+    let mut renewals = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    loop {
+        tokio::select! {
+            output = &mut future => return Some(output),
+            _ = renewals.tick() => match store.renew(id, lease, LEASE).await {
+                Ok(true) => {},
+                Ok(false) => return None,
+                Err(error) => crate::report(error),
+            }
+        }
+    }
+}
+
+enum Driven {
+    Returned(Result<String>),
+    Suspended(Option<Timestamp>),
+    Outside,
+}
+
+/// Poll 至工作流返回，或所有当前操作停止推进。
+fn drive<'a>(
+    run: &'a Run,
+    mut handle: BoxFuture<'static, Result<String>>,
+) -> impl Future<Output = Driven> + Send + 'a {
+    poll_fn(move |cx| {
+        loop {
+            let flag = Arc::new(Flag {
+                woken: AtomicBool::new(false),
+                waker: cx.waker().clone(),
+            });
+            let waker = Waker::from(Arc::clone(&flag));
+            if let Poll::Ready(output) = handle
+                .as_mut()
+                .poll(&mut std::task::Context::from_waker(&waker))
+            {
+                return Poll::Ready(Driven::Returned(output));
+            }
+            let state = run.state();
+            if state.is_busy() {
+                return Poll::Pending;
+            }
+            if flag.woken.load(Ordering::Acquire) {
+                continue;
+            }
+            return Poll::Ready(match state.suspension() {
+                Some(wake_at) => Driven::Suspended(wake_at),
+                None => Driven::Outside,
+            });
+        }
+    })
+}
+
+struct Flag {
+    woken: AtomicBool,
+    waker: Waker,
+}
+
+impl Wake for Flag {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.woken.store(true, Ordering::Release);
+        self.waker.wake_by_ref();
+    }
+}

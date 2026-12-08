@@ -16,6 +16,137 @@ use openrust::{
 };
 use serde_json::json;
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ReplayWorkflow;
+
+impl openrust::workflow::Workflow for ReplayWorkflow {
+    const NAME: &'static str = "test.workflow.replay";
+    type Output = u32;
+
+    async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<u32> {
+        let initial = run
+            .step("calculate", async {
+                assert_eq!(openrust::workflow::current_step().attempt(), 1);
+                Ok(40u32)
+            })
+            .await?;
+        let result = run.wait_for::<u32>("replay-approval").await?;
+        run.set_attribute("phase", "completed");
+        Ok(initial + result)
+    }
+}
+
+openrust::workflow::__inventory::submit! {
+    openrust::workflow::__Registration::new::<ReplayWorkflow>()
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct FailingWorkflow;
+
+impl openrust::workflow::Workflow for FailingWorkflow {
+    const NAME: &'static str = "test.workflow.failure";
+    type Output = ();
+
+    async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<()> {
+        run.step("decline", async {
+            Err(openrust::workflow::fatal(openrust::fail("declined")))
+        })
+        .await
+    }
+}
+
+openrust::workflow::__inventory::submit! {
+    openrust::workflow::__Registration::new::<FailingWorkflow>()
+}
+
+#[tokio::test]
+async fn workflow_advance_replays_steps_and_waits_in_http_consumer() {
+    use openrust::workflow::{
+        self, Advanced, Workflow,
+        events::{RunCompleted, RunFailed},
+    };
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/workflow-advance", || async {
+                    let store = workflow::store().await?;
+                    let id = RunId::generate();
+                    let mut start = run(id, Timestamp::now());
+                    start.workflow = ReplayWorkflow::NAME.into();
+                    start.input = serde_json::to_string(&ReplayWorkflow)?;
+                    store.create(start).await?;
+                    let events = openrust::support::facades::Event::fake(&[
+                        RunCompleted::NAME,
+                        RunFailed::NAME,
+                    ])?;
+                    assert!(matches!(
+                        workflow::advance(id, Default::default()).await?,
+                        Advanced::Waiting { wake_at: None, .. }
+                    ));
+                    assert_eq!(
+                        store.resume("replay-approval", "2".into()).await?,
+                        Delivery::Due(id)
+                    );
+                    let mut replacements = std::collections::HashMap::new();
+                    replacements.insert("calculate".into(), "999".into());
+                    assert!(matches!(
+                        workflow::advance(id, replacements).await?,
+                        Advanced::Completed
+                    ));
+                    assert!(matches!(
+                        workflow::advance(id, Default::default()).await?,
+                        Advanced::Ended
+                    ));
+                    events.assert_dispatched_times(RunCompleted::NAME, 1);
+                    let info = workflow::find(id).await?.unwrap();
+                    assert_eq!(info.output::<u32>()?, Some(42));
+                    assert_eq!(info.attributes()["phase"], "completed");
+                    assert_eq!(info.steps().len(), 2);
+                    let failed_id = RunId::generate();
+                    let mut failed = run(failed_id, Timestamp::now());
+                    failed.workflow = FailingWorkflow::NAME.into();
+                    failed.input = serde_json::to_string(&FailingWorkflow)?;
+                    store.create(failed).await?;
+                    let Advanced::Failed(error) =
+                        workflow::advance(failed_id, Default::default()).await?
+                    else {
+                        panic!("expected workflow failure")
+                    };
+                    assert!(error.is::<workflow::StepFailed>());
+                    let failed = workflow::find(failed_id).await?.unwrap();
+                    assert_eq!(failed.status(), Status::Failed);
+                    assert_eq!(failed.steps()[0].tries(), 1);
+                    assert!(matches!(
+                        workflow::advance(failed_id, Default::default()).await?,
+                        Advanced::Ended
+                    ));
+                    events.assert_dispatched_times(RunFailed::NAME, 1);
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        info,
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/workflow-advance")
+        .await
+        .unwrap()
+        .assert_json_path("status", &json!("completed"))
+        .assert_json_path("output", &json!(42));
+}
+
 #[tokio::test]
 async fn workflow_public_operations_read_and_cancel_a_waiting_run_over_http() {
     use openrust::{

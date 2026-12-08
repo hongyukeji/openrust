@@ -33,6 +33,8 @@ impl ServiceProvider for WorkflowServiceProvider {
             }
             let workflow = config.section::<Workflow>()?;
             container.make::<StoreManager>()?.validate(&workflow)?;
+            super::__Registration::validate()
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
             Ok(())
         })
     }
